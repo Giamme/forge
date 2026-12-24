@@ -13,6 +13,7 @@ import { diff, merge, patch } from './patch.js'
 const PLACE = { key: 'steps', scope: 'project' }
 const KEPT = 600_000 // characters of steps kept
 const AT_ONCE = 6 // files read at once
+const AGAIN = 5000 // ms until what a file did not get is tried again
 export const CLASH = 'Somebody else changed the same place meanwhile: what they wrote stays'
 
 const fresh = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
@@ -94,12 +95,32 @@ class Work {
     if (now !== was && !this.notes.some((note) => note.made && note.path === path)) this.notes.push({ path, hunks: diff(was, now) })
   }
 
-  // create makes a file: a text, or bytes. One that is there already is refused.
-  async create(path, content) {
-    const taken = typeof content === 'string' ? !(await this.put(path, content, '')) : await this.has(path)
-    if (taken) throw Object.assign(new Error(`${path} is there already`), { kind: 'invalid' })
-    if (typeof content !== 'string') await this.files.put({ ...this.at(path), data: content })
+  // placed has put(path) put something at a path, and answers which one: named, or what it says when it is a function,
+  // (taken) => a path for which taken(path) is false. put answers false where something is there already: then it is asked
+  // for another. A page knows the names in its project from its last look, and the second of two quick presses of a key is
+  // before the next one.
+  async placed(named, put) {
+    const met = new Set()
+    for (;;) {
+      const path = typeof named === 'function' ? named((one) => met.has(one)) : named
+      if (await put(path)) return path
+      if (path === named || met.has(path)) throw Object.assign(new Error(`${path} is there already`), { kind: 'invalid' })
+      met.add(path)
+    }
+  }
+
+  // create makes a file and answers its path: a text, bytes, or what a function makes of the path that it got. One that
+  // is there already is refused, unless the path is a function that has another name for it (placed).
+  async create(named, content) {
+    const path = await this.placed(named, async (path) => {
+      const own = typeof content === 'function' ? content(path) : content
+      if (typeof own === 'string') return this.put(path, own, '')
+      if (await this.has(path)) return false
+      await this.files.put({ ...this.at(path), data: own })
+      return true
+    })
     this.notes.push({ path, made: true, trash: null })
+    return path
   }
 
   async remove(path) {
@@ -107,9 +128,19 @@ class Work {
     this.notes.push({ path, made: false, trash })
   }
 
-  async move(path, to) {
-    await this.files.move({ ...this.at(path), to: this.at(to).path })
+  // move gives a file or a folder another name and answers it. For a file the name can be a function (placed).
+  async move(path, named) {
+    const to = await this.placed(named, async (to) => {
+      try {
+        await this.files.move({ ...this.at(path), to: this.at(to).path })
+        return true
+      } catch (error) {
+        if (to === named || !(await this.has(to))) throw error
+        return false
+      }
+    })
     this.notes.push({ path: to, from: path })
+    return to
   }
 }
 
@@ -146,6 +177,37 @@ async function fits(own, files, back) {
 // touches lets through the steps that have to do with a file, or with a folder and what is in it.
 export const touches = (path) => (step) => step.files.some((file) => within(file.path, path) || (file.from && within(file.from, path)))
 
+// noted has keep note a step that was made, or as much of it as was made before it failed with wrong, which it throws then.
+// Where only the noting fails, as on a full disk, it says that the rest is done.
+export async function noted(keep, wrong = null) {
+  try {
+    await keep()
+  } catch (error) {
+    wrong ??= Object.assign(new Error(`This is done, but undo will not know of it: ${error.message}`, { cause: error }), { kind: error.kind })
+  }
+  if (wrong) throw wrong
+}
+
+// Owed is what the file of an open document did not get, as when the disk is full. The document keeps it, and is among
+// steps.owing, until the file has it: again writes it, every few seconds. tell is called when that begins and when it is
+// over, and with an error when what was kept is lost after all.
+export class Owed {
+  constructor(doc, again, tell) {
+    Object.assign(this, { doc, again, tell, why: null })
+  }
+
+  // is takes the reason why the file did not get the last change, or null when it has all of them.
+  is(why) {
+    const { doc, why: before } = this
+    this.why = why
+    clearTimeout(this.waits)
+    if (why) this.waits = setTimeout(() => this.again().catch((error) => error !== this.why && this.tell(error)), AGAIN)
+    if (!before === !why) return
+    doc.steps.owing = why ? [...doc.steps.owing, doc] : doc.steps.owing.filter((one) => one !== doc)
+    this.tell()
+  }
+}
+
 export class Steps {
   // folder is one of the folders that the manifest declares, or "." for the files of its kinds wherever they are. An
   // extension with files in both gives at instead, which says of a path of the project in which of them it is.
@@ -153,6 +215,7 @@ export class Steps {
     this.bridge = bridge
     this.at = at
     this.list = []
+    this.owing = [] // the open documents whose files did not get all of what they say
     this.busy = Promise.resolve() // what changes files waits its turn
   }
 
@@ -192,21 +255,26 @@ export class Steps {
     return this.queue(async () => {
       const own = new Work(this.bridge.files, this.at)
       let step = null
+      let wrong = null
       try {
         await work(own)
-      } finally {
-        if (own.notes.length) {
-          const before = id()
-          step = { id: before ?? fresh(), title: typeof title === 'function' ? title() : title, by, join, when: Date.now(), undone: 0, files: own.notes }
-          const paths = own.notes.flatMap((note) => [note.path, note.from]).filter(Boolean)
-          await this.change(() => {
-            let list = this.list.filter((one) => one.id !== before)
-            for (const { path, from } of own.notes) if (from) list = renamed(list, from, path)
-            // What was undone in these files cannot be done again on top of this.
-            this.list = [...list.filter((one) => !one.undone || !one.files.some((file) => paths.some((path) => within(file.path, path) || within(path, file.path)))), step]
-          })
-        }
+      } catch (error) {
+        wrong = error
       }
+      const { notes } = own
+      if (notes.length) {
+        const before = id()
+        step = { id: before ?? fresh(), title: typeof title === 'function' ? title() : title, by, join, when: Date.now(), undone: 0, files: notes }
+        const paths = notes.flatMap((note) => [note.path, note.from]).filter(Boolean)
+        const keep = () => {
+          let list = this.list.filter((one) => one.id !== before)
+          for (const { path, from } of notes) if (from) list = renamed(list, from, path)
+          // What was undone in these files cannot be done again on top of this.
+          this.list = [...list.filter((one) => !one.undone || !one.files.some((file) => paths.some((path) => within(file.path, path) || within(path, file.path)))), step]
+        }
+        await noted(() => this.change(keep), wrong)
+      }
+      if (wrong) throw wrong
       return step
     })
   }

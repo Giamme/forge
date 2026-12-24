@@ -81,6 +81,7 @@ export class Studio {
     this.filter = null
     this.marked = new Set() // the paths, or a take's ids, that are picked in the gallery
     this.lead = null // the one of them that keys go on from
+    this.chose = 0 // how often something was marked: an undo that is slow to end leaves alone what was since
     this.doc = null // the drawing that is open
     this.picked = [] // the keys of its elements that are
     this.tool = 'select'
@@ -120,7 +121,8 @@ export class Studio {
     this.project = project
     this.draw()
     if (!project || project.missing) return
-    const [library, steps, takes, asks] = [new Library(this.bridge, this.aside), new Steps(this.bridge), new Takes(this.bridge), new Asks(this.bridge)]
+    const own = this.bridge.for(project) // what is still on its way when another one is picked goes to this one
+    const [library, steps, takes, asks] = [new Library(own, this.aside), new Steps(own), new Takes(own), new Asks(own)]
     await Promise.all([library.load(), steps.load(), takes.load(), asks.load()])
     if (this.project !== project) return
     Object.assign(this, { library, steps, takes, asks, loaded: true })
@@ -189,6 +191,7 @@ export class Studio {
 
   mark(ids, lead = [...ids].at(-1) ?? null) {
     this.marked = new Set(ids)
+    this.chose++
     this.lead = lead
     this.draw()
     this.tellPicked()
@@ -234,7 +237,7 @@ export class Studio {
   // open shows a drawing on the canvas, unless the person went somewhere else before it was read.
   async open(path) {
     const went = ++this.went
-    const doc = await Doc.open(this.steps, path)
+    const doc = await Doc.open(this.steps, path, (error) => (error ? this.fail(error) : this.draw()))
     if (went !== this.went) return doc
     this.leave()
     this.doc = doc
@@ -417,9 +420,15 @@ export class Studio {
     }
   }
 
+  // unwritten says why the file of a drawing did not get what was changed in it, for as long as it does not have it.
+  get unwritten() {
+    return this.steps?.owing[0]?.owed.why ?? null
+  }
+
   fail(error) {
     this.draw()
-    if (error?.kind === 'cancelled') return
+    // What a file did not get stands in a line of its own.
+    if (error?.kind === 'cancelled' || this.steps?.owing.some((doc) => doc.owed.why === error)) return
     this.bridge.ui.toast({ title: error?.message ?? String(error), lamp: 'red' }).catch(() => {})
   }
 
@@ -428,7 +437,7 @@ export class Studio {
   // back takes the last step back, or does it again: that of the open drawing, or of any in the gallery.
   async back(undo = true) {
     this.held = null
-    const { doc } = this
+    const { doc, chose } = this
     if (undo && !doc && this.threw) {
       const back = await this.takes.back()
       return this.mark(back.map((take) => take.id))
@@ -443,7 +452,10 @@ export class Studio {
     this.stepping = null
     if (step && !doc) {
       const there = step.files.map((file) => (undo ? (file.from ?? file.path) : file.path)).filter((path) => this.library.entry(path))
-      if (there.length) this.mark(there)
+      if (there.length && chose === this.chose) {
+        this.mark(there)
+        this.chose = chose
+      }
     }
     this.draw()
     return step

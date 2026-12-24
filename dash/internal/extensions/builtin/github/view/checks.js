@@ -4,13 +4,13 @@ import { silent } from '../hub/next.js'
 import { lasted, on, plural, short } from '../hub/words.js'
 import { icon, key, tool, unread, wait, when, who } from './bits.js'
 
-const RANK = { red: 0, amber: 1, green: 2, off: 3 }
+const RANK = { red: 0, amber: 1, 'hollow-amber': 2, green: 3, off: 4 }
 const SHOWN = 40 // lines of a log
 const OPEN = 3 // logs that show without being asked for
 const POINTS = /^[\s\d|]*[\^~]+\s*$/ // a line that points at a place in the one above it
 // Checks of one kind that a workflow shows; of more the others are one line.
-const FEW = { red: 12, amber: 6, green: 6, off: 3 }
-const MORE = { red: 'that failed', amber: 'on their way', green: 'that passed', off: 'that were left out' }
+const FEW = { red: 12, amber: 6, 'hollow-amber': 6, green: 6, off: 3 }
+const MORE = { red: 'that failed', amber: 'on their way', 'hollow-amber': 'that have not reported', green: 'that passed', off: 'that were left out' }
 
 export function checksPane(page, pull) {
   const { checks, lacks } = pull
@@ -18,7 +18,7 @@ export function checksPane(page, pull) {
   if (!checks) return wait([50, 70, 62], 'Reading the checks')
   const quiet = silent(pull)
   if (!checks.length && !quiet.length) return html`<fd-empty heading="No checks ran on it" description="Checks come from the repository’s workflows, or from services that watch it."></fd-empty>`
-  const all = [...checks, ...quiet.map((name) => ({ name, group: 'Not reported yet', lamp: 'amber', word: `${pull.base} waits for it`, needed: true }))].sort((a, b) => RANK[a.lamp] - RANK[b.lamp] || !!b.needed - !!a.needed)
+  const all = [...checks, ...quiet.map((name) => ({ name, group: 'Not reported yet', lamp: 'hollow-amber', word: `${pull.base} waits for it`, needed: true }))].sort((a, b) => RANK[a.lamp] - RANK[b.lamp] || !!b.needed - !!a.needed)
   const groups = Map.groupBy(all, ({ group }) => group)
   const n = (lamp) => checks.filter((check) => check.lamp === lamp).length
   const parts = [[n('red'), 'failed'], [n('amber'), n('amber') === 1 ? 'runs' : 'run'], [n('green'), 'passed'], [n('off'), 'left out'], [quiet.length, 'not reported yet']].filter(([count]) => count)

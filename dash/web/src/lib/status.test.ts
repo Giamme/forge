@@ -2,9 +2,9 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { runSummary } from '@/test/runs'
+import { partsIn, partTask, runSummary, splitTask } from '@/test/runs'
 import type { RunSummary } from './forge'
-import { look, runState, STATUS, stripOf, taskLook } from './status'
+import { countAtWork, hasBroken, inTheWay, look, reviewLook, runState, runWaitingWord, standingsOf, STATUS, statusesOf, stripOf, taskLook } from './status'
 
 // forge-ui's own vocabulary: its run model's sets, and the words its reader writes.
 function forgeUiWords(): string[] {
@@ -43,7 +43,14 @@ describe('status words', () => {
     expect(look('NEW_THING')).toEqual({ lamp: 'off', word: 'new thing' })
     expect(look(null)).toEqual(STATUS.PENDING)
     expect(taskLook({ status: 'MERGED', accepted: true })).toEqual(STATUS.ACCEPTED)
+    expect(taskLook({ status: 'MERGED', accepted: true, unchanged: true })).toEqual(STATUS.NOCHANGES)
     expect(taskLook({ status: 'FAIL', accepted: true })).toEqual(STATUS.FAIL)
+  })
+
+  it('say of a final review its verdict, or how it stands without one', () => {
+    const words = (verdict: string | null, state: string) => reviewLook({ verdict, state }).word
+    expect([words('PASS', 'done'), words('FAIL', 'done'), words(null, 'running'), words(null, 'orphaned')]).toEqual(['passed', 'failed', 'running', 'interrupted'])
+    expect([reviewLook({ verdict: null, state: 'orphaned' }).lamp, words(null, 'infra')]).toEqual(['hollow-amber', 'stopped by the provider'])
   })
 
   it('name a run by what it most needs', () => {
@@ -86,5 +93,74 @@ describe('status words', () => {
     expect(state({ ...done, verification_status: 'FAIL', landed: { branch: 'main', at: 1 } })).toBe('finished')
     expect(state({ ...done, verification_status: 'FAIL', followed_by: [{ key: 'k2', run_id: null }] })).toBe('finished')
     expect(state({ ...done, verification_status: 'PASS', final_review: 'PASS' })).toBe('finished')
+  })
+})
+
+describe('a task that was split', () => {
+  const of = (statuses: string[], status = 'BLOCKED') => taskLook(splitTask(statuses.map((one, i) => partTask(`part-${i}`, { status: one })), { status }))
+
+  it('stands as its part that asks, else as one that broke, else as one that was stopped', () => {
+    expect(of(['MERGED', 'NEEDS_INPUT'])).toEqual(STATUS.NEEDS_INPUT)
+    expect(of(['FAIL', 'NEEDS_DECISION'])).toEqual(STATUS.NEEDS_DECISION)
+    expect(of(['INFRA', 'FAIL'])).toEqual(STATUS.FAIL)
+    expect(of(['PENDING', 'INFRA'])).toEqual(STATUS.INFRA)
+    expect(of(['INTERRUPTED', 'MERGED'], 'INTERRUPTED')).toEqual(STATUS.INTERRUPTED)
+    expect(of(['MERGED', 'PENDING'])).toEqual(STATUS.BLOCKED)
+    // At work or in, it says so itself, whatever became of a part.
+    expect(of(['RUNNING', 'NEEDS_INPUT'], 'RUNNING')).toEqual(STATUS.RUNNING)
+    expect(of(['FAIL', 'MERGED'], 'MERGED')).toEqual(STATUS.MERGED)
+    // A part that was split again stands as its own parts do.
+    expect(taskLook(splitTask([splitTask([partTask('add', { status: 'ERROR' })], { id: 'cart-code' })]))).toEqual(STATUS.ERROR)
+  })
+
+  const one = (id: string, status: string) => ({ id, status, difficulty: null, title: `The ${id}`, accepted: false })
+  const run = (cart: string, parts: Record<string, string>, over: Partial<RunSummary> = {}) =>
+    runSummary({ task_statuses: [one('cart', cart), one('orders', 'MERGED')], counts: { [cart]: 1, MERGED: cart === 'MERGED' ? 2 : 1 }, task_count: 2, decomposition: partsIn(parts), ...over })
+  const said = (tasks: { id: string; status: string }[]) => tasks.map(({ id, status }) => `${id} ${status}`)
+
+  it('has its parts after it in the run list, until it is in', () => {
+    const asks = run('BLOCKED', { 'cart/cart-code': 'BLOCKED', 'cart/cart-code/add': 'NEEDS_INPUT', 'cart/cart-tests': 'MERGED' })
+    expect(said(statusesOf(asks))).toEqual(['cart BLOCKED', 'cart/cart-code BLOCKED', 'cart/cart-code/add NEEDS_INPUT', 'cart/cart-tests MERGED', 'orders MERGED'])
+    expect(said(standingsOf(asks))).toEqual(['cart NEEDS_INPUT', 'cart/cart-code NEEDS_INPUT', 'cart/cart-code/add NEEDS_INPUT', 'cart/cart-tests MERGED', 'orders MERGED'])
+    expect(stripOf(asks)).toEqual(['hollow-red', 'green'])
+    // What became of the parts is over then, at each level.
+    const over = run('MERGED', { 'cart/cart-code': 'FAIL', 'cart/cart-code/add': 'FAIL' })
+    expect(said(statusesOf(over))).toEqual(['cart MERGED', 'orders MERGED'])
+    expect(said(statusesOf(run('BLOCKED', { 'cart/cart-code': 'MERGED', 'cart/cart-code/add': 'FAIL' })))).toEqual(['cart BLOCKED', 'cart/cart-code MERGED', 'orders MERGED'])
+    // A run with none of them keeps the list it has.
+    const plain = runSummary()
+    expect(statusesOf(plain)).toBe(plain.task_statuses)
+    expect(standingsOf(plain)).toBe(plain.task_statuses)
+  })
+
+  it('has its run ask, or have failed, when a part does', () => {
+    const asks = run('BLOCKED', { 'cart/cart-code': 'NEEDS_INPUT', 'cart/cart-tests': 'FAIL' })
+    expect([runState(asks), runWaitingWord(asks), hasBroken(asks)]).toEqual(['needs-you', 'Needs input', true])
+    const broke = run('BLOCKED', { 'cart/cart-code': 'FAIL', 'cart/cart-tests': 'MERGED' })
+    expect([runState(broke), runWaitingWord(broke), hasBroken(broke)]).toEqual(['failed', null, true])
+    const stops = run('BLOCKED', { 'cart/cart-code': 'INFRA', 'cart/cart-tests': 'PENDING' })
+    expect([runState(stops), hasBroken(stops)]).toEqual(['stopped', false])
+    expect(runState(run('MERGED', { 'cart/cart-code': 'FAIL' }))).toBe('finished')
+    expect(runState(run('RUNNING', { 'cart/cart-code': 'NEEDS_INPUT' }))).toBe('running')
+  })
+
+  it('is counted at work by its parts, and as one again once they are all in', () => {
+    const at = (cart: string, parts: Record<string, string>, more = {}) => {
+      const task_statuses = [{ id: 'cart', status: cart, difficulty: null, title: 'cart', accepted: false }]
+      return countAtWork(runSummary({ task_count: 1, counts: { [cart]: 1, ...more }, task_statuses, decomposition: partsIn(parts) }))
+    }
+    expect(at('RUNNING', { 'cart/cart-code': 'RUNNING', 'cart/cart-tests': 'RUNNING' })).toBe(2)
+    expect(at('RUNNING', { 'cart/cart-code': 'MERGED', 'cart/cart-tests': 'PENDING' })).toBe(0)
+    expect(at('RUNNING', { 'cart/cart-code': 'RUNNING', 'cart/cart-code/lines': 'RUNNING', 'cart/cart-code/rules': 'PENDING' })).toBe(1)
+    expect(at('RUNNING', { 'cart/cart-code': 'MERGED', 'cart/cart-tests': 'MERGED' })).toBe(1)
+    expect(at('MERGED', { 'cart/cart-code': 'MERGED' }, { RUNNING: 2 })).toBe(2)
+  })
+})
+
+describe('what is in the way', () => {
+  it('is first what asks, then what broke, then what was stopped', () => {
+    const of = (...statuses: string[]) => inTheWay(statuses.map((status) => ({ status }))).map(({ status }) => status)
+    expect(of('INTERRUPTED', 'MERGED', 'FAIL', 'RUNNING', 'NEEDS_INPUT', 'PENDING', 'ERROR', 'INFRA', 'EXTERNAL')).toEqual(['NEEDS_INPUT', 'EXTERNAL', 'FAIL', 'ERROR', 'INTERRUPTED', 'INFRA'])
+    expect(of('MERGED', 'RUNNING', 'BLOCKED', 'PENDING')).toEqual([])
   })
 })

@@ -1,6 +1,7 @@
 // find.js: looking for something in the project by a few letters: a part, a system, and what files define or answer:
-// functions, types, addresses, tables, settings.
+// functions, types, addresses, pages, commands, messages, tables, settings.
 import { titleOf } from './names.js'
+import { OFFERS } from './sorts.js'
 import { baseOf, dirOf } from '../read/resolve.js'
 
 // score says how well a text answers a query: the whole word first, then its beginning, then the beginning of a word
@@ -23,9 +24,8 @@ export function score(text, query) {
   return i === query.length && gaps <= query.length * 1.5 ? 12 - gaps / 4 : 0
 }
 
-const OFFERS = { route: ['globe', 'address'], call: null, table: ['database', 'table'], setting: ['settings', 'setting'], rpc: ['radio-tower', 'call'] }
-
-// search answers the best parts, and the best things in files: {parts: [{id, title, note}], names: [{path, line, title, icon, what}]}
+// search answers the best parts, and the best things in files:
+//   {parts: [{id, title, note}], names: [{path, line, title, icon, what}]}
 export function search(atlas, words, { parts: most = 40, names: many = 40 } = {}) {
   const query = words.trim().toLowerCase()
   if (!query) return { parts: [], names: [] }
@@ -45,7 +45,7 @@ export function search(atlas, words, { parts: most = 40, names: many = 40 } = {}
   for (const [path, { after, before }] of atlas.files) {
     const { said } = after ?? before
     for (const [line, name] of said.names) take(path, line, name, 'braces', '')
-    for (const [line, kind, text] of said.offers) if (OFFERS[kind]) take(path, line, text, ...OFFERS[kind])
+    for (const [line, kind, text] of said.offers) if (OFFERS[kind]) take(path, line, text.replace(/^ANY /, ''), OFFERS[kind][2], OFFERS[kind][0])
   }
   const best = (all, count) => all.sort((a, b) => b.score - a.score || a.title.length - b.title.length || (a.title < b.title ? -1 : 1)).slice(0, count)
   return { parts: best(parts, most), names: best(names, many), more: parts.length > most || names.length > many }

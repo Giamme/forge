@@ -10,7 +10,7 @@ import { repoName, repoOf, type RunSummary } from '@/lib/forge'
 import { runTitle } from '@/lib/runview'
 import { SECTIONS, settingAddress, settingId, TAB_SETTINGS, type SettingName } from '@/lib/settings'
 import { shortPath } from '@/lib/short-path'
-import { RUN_STATES, runState, runWaitingWord, taskLook } from '@/lib/status'
+import { RUN_STATES, runState, runWaitingWord, standingsOf, taskLook } from '@/lib/status'
 import { clock } from '@/lib/time'
 import { format, parse } from './address'
 import { shortcut } from './keys'
@@ -105,7 +105,7 @@ export function destinations(data: PaletteData, nav: PaletteNav): PaletteItem[] 
         title: def.title,
         icon: def.icon,
         address: def.root,
-        keys: index >= 0 ? shortcut({ kind: 'area', index }) : undefined,
+        keys: index >= 0 ? shortcut({ kind: 'area', index }) : def.id === 'settings' ? shortcut({ kind: 'settings' }) : undefined,
         words: 'go to area',
         offer: index >= 0 ? index : undefined,
         panel: data.areaPanels.get(def.id),
@@ -270,7 +270,7 @@ export function destinations(data: PaletteData, nav: PaletteNav): PaletteItem[] 
 
   // Tasks: the picked run's first, then the newest runs'.
   for (const run of data.taskRuns) {
-    for (const task of run.task_statuses) {
+    for (const task of standingsOf(run)) {
       const note = TASK_NOTES[task.status]
       const address = format(pageAddress(PAGE_BY_ID['runs/run'], { run: run.key }, 'tasks', { task: task.id }))
       items.push({

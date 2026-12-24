@@ -3,7 +3,9 @@
 // without a window each. Nothing of a page runs here: Play shows it in a window of its own (play.js).
 import * as css from '../doc/css.js'
 import { within } from '../doc/edit.js'
+import { nameIn, rootOf } from '../doc/home.js'
 import { decode, elements, find, value, walk } from '../doc/markup.js'
+import { windowOf } from '../doc/reach.js'
 import { tokensOf } from '../doc/tokens.js'
 
 const SVG = 'http://www.w3.org/2000/svg'
@@ -44,12 +46,15 @@ const BASE = `
   inset: 0 0 auto;
   box-sizing: border-box;
 }
-/* While a thing is carried, it shows beside its frame as well. */
-:host([data-open]) .design-view {
+/* While a thing is carried, it shows beside its frame as well. So does a component on its own page: its frame is about as
+   large as it is, and its shadow lies around it. */
+:host(:is([data-open], [data-part])) .design-view {
   overflow: visible;
   contain: size layout style;
 }
 html { display: flow-root }
+/* What is chosen of the words shows on any page, a light or a dark one, and in the colour that the words have. */
+::selection { background: color-mix(in srgb, var(--pick, Highlight) 38%, transparent); color: currentcolor }
 `
 const STILL = `
 *, *::before, *::after {
@@ -61,6 +66,7 @@ const STILL = `
 }
 [data-design~="through"] { overflow: visible !important }
 [data-design~="ground"] { background: none !important }
+[data-design~="hugs"] { width: max-content !important; min-width: 100% !important }
 `
 
 const made = new Map() // css -> CSSStyleSheet
@@ -124,6 +130,13 @@ export function sheetsOf(board, page, file, uses = []) {
   return list
 }
 
+// as are the attributes of a component seen as one of its variants.
+function as(attrs, { attributes, words }) {
+  const names = words.length ? [{ name: 'class', source: 'class', value: [attrs.find(({ name }) => name === 'class')?.value, ...words].filter(Boolean).join(' ') }] : []
+  const said = [...Object.entries(attributes).map(([name, to]) => ({ name, source: name, value: to })), ...names]
+  return [...attrs.filter(({ name }) => !said.some((one) => one.name === name)), ...said]
+}
+
 // Fonts belong to the document, whatever tree uses them: each view gives its own, once each.
 const fonts = new Map() // view -> [text]
 let fontSheet = null
@@ -138,6 +151,13 @@ function useFonts(view, list) {
   if (!fontSheet) document.adoptedStyleSheets = [...document.adoptedStyleSheets, (fontSheet = new CSSStyleSheet())]
   fontSheet.replaceSync(text)
 }
+
+// inOldWords is a style as a browser says it, with the names of an alignment that every browser knows: newer ones of
+// Chrome say flow-start of what a page calls flex-start, and what is read here is written into pages.
+const NEW = globalThis.CSS?.supports?.('align-items', 'flow-start')
+const old = (value) => (typeof value === 'string' ? value.replace(/\bflow-(start|end)\b/, 'flex-$1') : value)
+export const inOldWords = (style, isNew = NEW) =>
+  isNew ? new Proxy(style, { get: (of, name) => (typeof of[name] === 'function' ? (...said) => old(of[name](...said)) : old(of[name])) }) : style
 
 export class FrameView {
   // host is the element the frame is drawn in.
@@ -158,19 +178,28 @@ export class FrameView {
     this.written = null // the key of the element whose words somebody writes here (words.js): it stays as they have it
     this.rem = 16
     this.page = null
+    this.reaches = null // answers how far a change on this frame goes (doc/reach.js), set where frames are changed by hand
   }
 
-  // draw shows a page of a board: file is its path, env its {width, height, scheme}.
+  get reach() {
+    return this.reaches?.() ?? null
+  }
+
+  // draw shows a page of a board: file is its path, env its {width, height, scheme, guise}, guise the variant that a
+  // component's page is seen as (doc/variants.js). port is the window that it is seen in.
   draw(board, file, env) {
     const page = board.page(file)
-    const { width, height, scheme = 'light' } = env
-    if (this.width !== width || this.height !== height || this.scheme !== scheme || this.sized !== this.rem) {
-      Object.assign(this, { width, height, scheme, sized: this.rem })
-      const [vw, vh] = [width / 100, height / 100]
+    const { width, height, scheme = 'light', guise = null } = env
+    const port = windowOf(board, file, env)
+    const sizes = `${width} ${height} ${port.width} ${port.height}`
+    if (this.sizes !== sizes || this.scheme !== scheme || this.sized !== this.rem) {
+      Object.assign(this, { width, height, port, scheme, sizes, sized: this.rem })
+      const [vw, vh] = [port.width / 100, port.height / 100]
       Object.assign(this.view.style, { width: `${width}px`, height: `${height}px` })
       for (const [name, size] of Object.entries({ vw, vh, vmin: Math.min(vw, vh), vmax: Math.max(vw, vh), rem: this.rem })) this.view.style.setProperty(`--design-${name}`, `${size}px`)
     }
     this.missing = !page
+    this.host.toggleAttribute('data-part', !!nameIn(file))
     if (!page) {
       this.page = this.drawn = null
       this.view.replaceChildren()
@@ -178,11 +207,11 @@ export class FrameView {
       return
     }
     // Nothing it was drawn from says anything else now.
-    const size = `${width} ${height} ${scheme}`
+    const size = `${sizes} ${scheme} ${JSON.stringify(guise)}`
     const { drawn } = this
     if (drawn && page === this.page && board === this.board && this.stamp === board.assets && drawn.size === size && drawn.uses.every(([path, text]) => board.text(path) === text)) return
     this.uses = []
-    const env2 = { width, height, scheme }
+    const env2 = { ...port, scheme }
     this.sheets = sheetsOf(board, page, file, this.uses)
     const loaded = []
     const texts = this.sheets
@@ -199,8 +228,8 @@ export class FrameView {
     if (adopted.length !== now.length || adopted.some((sheet, i) => sheet !== now[i])) this.root.adoptedStyleSheets = adopted
     useFonts(this, loaded)
     const dark = scheme === 'dark' ? tokensOf(board).dark : null
-    if (page !== this.page || board !== this.board || this.stamp !== board.assets || dark !== this.dark) this.build(board, page, file, env2, dark)
-    Object.assign(this, { board, file, page, dark, stamp: board.assets, drawn: { size, uses: this.uses } })
+    if (page !== this.page || board !== this.board || this.stamp !== board.assets || dark !== this.dark || guise !== this.guise) this.build(board, page, file, { ...env2, guise }, dark)
+    Object.assign(this, { board, file, page, dark, guise, stamp: board.assets, drawn: { size, uses: this.uses } })
     this.settle()
   }
 
@@ -231,7 +260,7 @@ export class FrameView {
   // ---- the elements
 
   build(board, page, file, env, dark) {
-    const tools = { page, env, url: addressIn(board, file), seen: new Set() }
+    const tools = { page, env, url: addressIn(board, file), seen: new Set(), guised: env.guise ? rootOf(page)?.key : null }
     const html = whole(page)
     html.attrs = worn(html.attrs, dark)
     const [head, body] = html.children
@@ -268,9 +297,10 @@ export class FrameView {
 
   // dress gives an element the attributes its tag has in the file, but for what would run, move or take the
   // keys, and with addresses that load from here.
-  dress(el, { key, attrs }, { env, url }) {
+  dress(el, { key, attrs: own }, { env, url, guised }) {
     const tag = el.localName
     const list = []
+    const attrs = guised === key ? as(own, env.guise) : own
     for (const a of attrs) {
       if (LEFT_OUT.test(a.name) || EMPTY.has(tag) || (BOXES.has(tag) && !BOX_ATTRS.test(a.name))) continue
       let to = a.value
@@ -326,6 +356,11 @@ export class FrameView {
     const keys = { html: this.keys.get(this.html), body: this.keys.get(this.body) }
     for (const key of Object.values(keys)) this.mark(key, 'ground', false)
     this.kept = null
+    // A component that stands in a line, as a button does, or hugs what it holds, is as wide as it wants to be: its frame
+    // breaks none of its words.
+    const own = nameIn(this.file) && rootOf(this.page)
+    const hugs = (el) => /^(fit|max)-content$/.test(el?.computedStyleMap?.().get('width')?.toString() ?? '')
+    if (own) this.mark(keys.body, 'hugs', /^inline/.test(this.style(own.key)?.display ?? '') || hugs(this.els.get(own.key)))
     const html = getComputedStyle(this.html)
     const body = getComputedStyle(this.body)
     const rem = parseFloat(html.fontSize)
@@ -349,6 +384,8 @@ export class FrameView {
       backgroundClip: 'border-box',
     })
     this.ground.style.colorScheme = /\bdark\b/.test(html.colorScheme) ? 'dark' : 'light'
+    // Nothing white under a plain ground: it would come through along the edges of a page that is drawn smaller.
+    this.ground.style.backgroundColor = !drawn && /^rgb\(/.test(backgroundColor) ? backgroundColor : ''
     this.mark(keys.body, 'through', html.overflow === 'visible' && body.overflow !== 'visible')
     // What lets something through would be there twice, on the ground and on the element.
     if (!drawn && /^rgb\(|^rgba\(.*, 0\)$/.test(backgroundColor)) return
@@ -389,6 +426,20 @@ export class FrameView {
     return { x: clean((r.x - outer.x) / scale), y: clean((r.y - outer.y) / scale), width: clean(r.width / scale), height: clean(r.height / scale) }
   }
 
+  // laid are the boxes of what an element lays out in a row, a column or a grid: all in it that is in its flow, and the
+  // words that stand there by themselves, as a button's beside its icon.
+  laid(key) {
+    const inFlow = (el) =>
+      [...el.childNodes].flatMap((one) => {
+        if (one.nodeType === Node.TEXT_NODE) return one.data.trim() ? [around(one)] : []
+        const { display, position } = one.nodeType === Node.ELEMENT_NODE ? getComputedStyle(one) : { display: 'none' }
+        if (display === 'contents') return inFlow(one)
+        return display === 'none' || /^(absolute|fixed)$/.test(position) ? [] : [one.getBoundingClientRect()]
+      })
+    const el = this.els.get(key)
+    return el ? inFlow(el).map((rect) => this.measure(rect)).filter(Boolean) : []
+  }
+
   // ink is all that shows of an element: its box, and what stands out of it in the frame, as tall letters, a
   // shadow or something it holds may.
   ink(key) {
@@ -403,7 +454,7 @@ export class FrameView {
 
   style(key) {
     const el = this.els.get(key)
-    return el ? getComputedStyle(el) : null
+    return el ? inOldWords(getComputedStyle(el)) : null
   }
 
   // hint is the style of the words that an empty field shows.
@@ -551,7 +602,7 @@ const shadowsOf = (text) =>
         .map((one) => (one.match(/-?[\d.]+px/g) ?? []).map(parseFloat))
         .filter((lengths) => lengths.length === 4)
 
-// around is the box around what an element holds, for one that has no box of its own.
+// around is the box around what an element holds, for one that has no box of its own, or around words.
 function around(el) {
   const range = document.createRange()
   range.selectNodeContents(el)

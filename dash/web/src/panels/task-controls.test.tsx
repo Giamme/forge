@@ -73,20 +73,29 @@ describe('Task', () => {
     expect(h.store.history.current().path).toEqual(['runs', 'k1', 'changes'])
   })
 
-  it('offers no changes of a task whose one try changed nothing', async () => {
+  it('offers the changes of a task once a reviewer had them', async () => {
     const empty = (attempts: number) =>
       task({
         id: 'tests',
         status: 'FAIL',
         attempts_total: attempts,
         stopped: { why: 'empty', said: null },
-        trail: Array.from({ length: attempts }, (_, i) => ({ attempt: i + 1, dwarf: 'sonnet:high', verdict: null, findings: null, worst: null, reason: i ? 'retry' : 'first', executions: [] })),
+        trail: Array.from({ length: attempts }, (_, i) => ({ attempt: i + 1, dwarf: 'sonnet:high', verdict: i + 1 < attempts ? 'FAIL' : null, findings: null, worst: null, reason: i ? 'retry' : 'first', executions: [] })),
       })
     const { h } = await panel('tests', controlsAnswer({ live: false }), with_(empty(1)))
-    expect(await screen.findByText('It ended without changing anything.')).toBeInTheDocument()
+    expect(await screen.findByText('It ended without changing anything. Its work may be in the code already.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'See its changes' })).toBeNull()
     h.send('run:k1', with_(empty(2)))
     expect(await screen.findByRole('button', { name: 'See its changes' })).toBeInTheDocument()
+    // One that was cut off before its review left its work where it was: forge keeps no copy of it.
+    h.send('run:k1', with_(task({ id: 'tests', status: 'INTERRUPTED', executions: [execution({ role: 'dwarf', exit_code: 143 })] })))
+    expect(await screen.findByText('It was cut off, and is taken up again when the run goes on.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'See its changes' })).toBeNull()
+    // Taken as done, it has none either.
+    h.send('run:k1', with_(task({ id: 'tests', status: 'MERGED', accepted: true, unchanged: true })))
+    expect(await screen.findByText('It had nothing to change, and was taken as done.')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'no changes needed' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'See its changes' })).toBeNull()
   })
 
   it('shows what the last review found, the worst first, each in the diff that review read', async () => {
@@ -146,12 +155,45 @@ describe('Task', () => {
       expect(bodies).toEqual([{ kind: 'control.accept', run: 'k1', task: 'tests', reason: 'They are fine', go_on: true }])
     })
 
+    it('take one that had nothing to change as done, or ask it the same once more', async () => {
+      const { bodies } = await panel('tests', controlsAnswer({ live: false }), with_(task({ id: 'tests', status: 'FAIL', stopped: { why: 'empty', said: 'The tests are there already.' } }), { at_work: undefined, scheduler: null }))
+      const ways = await screen.findByRole('group', { name: 'What to do with tests' })
+      expect(within(ways).getAllByRole('button').map((key) => key.textContent)).toEqual(['Try again', 'Another way', 'Take it as done'])
+      expect(screen.getByText('It ended without changing anything. Its model said: “The tests are there already.”')).toBeInTheDocument()
+      await userEvent.click(within(ways).getByRole('button', { name: 'Take it as done' }))
+      expect(await dialogTitle('Take tests as done?')).toBeInTheDocument()
+      expect(await dialogTitle('You say that its work is in the code already. forge merges it with no change of its own, and the run goes on.')).toBeInTheDocument()
+      expect(bodies).toEqual([{ kind: 'control.accept', run: 'k1', task: 'tests', reason: 'The work is in the code already', go_on: true }])
+      await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
+      await userEvent.click(within(ways).getByRole('button', { name: 'Try again' }))
+      expect(await dialogTitle('It is asked the same once more, and the run goes on.')).toBeInTheDocument()
+    })
+
     it('are not there for one that works or waits', async () => {
       await panel('tests')
       await screen.findByRole('heading', { name: 'tests' })
       expect(screen.queryByRole('group', { name: 'What to do with tests' })).toBeNull()
       expect(screen.getByRole('button', { name: 'Follow its session' })).toBeInTheDocument()
     })
+  })
+
+  it('says what its agent does in one line that keeps its place, with the command behind it in the tip', async () => {
+    const at = Date.now() / 1000 - 20
+    const works = (call: object | null, over: object = {}) =>
+      with_(task({ id: 'tests', status: 'RUNNING', now: { role: 'dwarf', execution: 'dwarf-1', attempt: 1, phase: 'model', phase_started: at, started: at, last_output_at: at, call }, ...over } as never))
+    const tests = { kind: 'command', tool: null, command: 'python3 -m unittest discover -s tests\necho done', started: at, check: 'test' }
+    const { h } = await panel('tests', controlsAnswer(), works(null))
+    const line = (await screen.findByText('Thinks')).closest('p')!
+    expect(line).toHaveTextContent(/^Thinks2\ds$/)
+    h.send('run:k1', works(tests))
+    expect(line).toHaveTextContent(/^Runs the tests2\dspython3 -m unittest discover -s tests$/) // the same line, with other words
+    expect(line).toHaveAttribute('title', 'python3 -m unittest discover -s tests')
+    expect(line.parentElement!.querySelectorAll('p')).toHaveLength(2) // the title of the task, and the line
+    // The next try can be followed, and what the reviewer had can be seen, side by side.
+    const trail = [{ attempt: 1, dwarf: 'sonnet:high', verdict: 'FAIL', findings: null, worst: null, reason: 'first', executions: [] }]
+    h.send('run:k1', works(tests, { trail }))
+    const follow = screen.getByRole('button', { name: 'Follow its session' })
+    expect(screen.getByRole('button', { name: 'See its changes' }).parentElement).toBe(follow.parentElement)
   })
 
   it('has the form for what a task asks, unless the run page has it above', async () => {

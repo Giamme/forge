@@ -7,11 +7,13 @@
 //
 // The other way round, ask sends the frame a request of the app's (REQUESTS: a live tool's call, a
 // slot's marks), which the page's kit answers over the same port. What the frame calls while it answers
-// one, naming it (for), works in that request's scope: the project the AI works in.
+// one, naming it (for), works in that request's scope: the project the AI works in. A call may also name the project that
+// it was begun in (project), for when another one is picked before it comes (past-projects.ts).
 // @ts-expect-error -- plain JavaScript, the kit's own: a page asks the same before it sends
 import { unfit as unfitFor } from '../../../internal/extensions/kit/fit.js'
 import { problemText } from './bridge'
 import { ERRORS, LIMITS, methodDef, type ErrorKind } from './bridge-api'
+import { bare } from './hidden'
 
 export class BridgeError extends Error {
   readonly kind: ErrorKind
@@ -31,12 +33,16 @@ export interface BrokerAnswer {
 // one the page shows. Only the page makes one, with the request; a frame names the request by its id.
 export interface CallScope {
   project: string // the project's root
+  reads?: boolean // an AI's call of a tool that only reads: no file of the project is changed for its answer
 }
 
 // What a page method gets besides its parameters.
 export interface CallContext {
   id: string | number // the frame's own name for the call, for events that belong to it
   scope?: CallScope
+  // here says whether the person is at the extension: what they did last, they did in a page of it. Never for a call that
+  // answers a request of the app's (an AI's). What takes the person elsewhere is only offered to them otherwise.
+  here(): Promise<boolean>
   // emit sends the frame an event.
   emit(event: string, params: unknown): void
   // keep holds an undo (an unsubscribe) under a name until the same name is kept again, or the bridge
@@ -57,6 +63,10 @@ export interface HostOptions {
   // activated: the user clicked or typed in the frame just now (the browser's user activation, and the
   // focus in the frame); 'soon' while that is not known yet.
   activated: () => boolean | 'soon'
+  here?: () => boolean // the person is at this frame, or at another of the extension; never at a page nobody sees
+  // scopeOf is where a call goes that names a project by its id: undefined for the picked one, where every other call goes
+  // too. It throws where it can go to that project no more.
+  scopeOf?: (project: string) => CallScope | undefined
   timeout?: number // ms; a call not answered by then ends with timeout
   heard?: () => void // the frame's page said its first word over the port, so it has read its hello
 }
@@ -95,9 +105,10 @@ const CARRY = new Map([
   ['sound.play', 'data'],
 ])
 
-// carriedBy is the parameter of a call that holds bytes, if one does.
+// carriedBy is the parameter of a call that holds a file, if one does: its bytes, or a text that the user saves as one.
 function carriedBy(method: string, params: Params): string | undefined {
   const name = CARRY.get(method)
+  if (method === 'ui.save' && typeof params.text === 'string') return 'text'
   return name !== undefined && isBytes(params[name]) ? name : undefined
 }
 
@@ -107,26 +118,46 @@ function buffersOf(value: unknown): ArrayBuffer[] {
   return [body, bytes].filter((one) => one instanceof ArrayBuffer)
 }
 
+// LAST is what a page may still call for once it is left: it writes what it has begun, and may have to say that it could
+// not.
+const LAST = /^(files\.(?!watch$)|store\.|ui\.toast$)/
+
+// Left is what the kit of a page that is left says of it: whether it has more to write, and whether it says itself that
+// something is not saved.
+export interface Left {
+  more: boolean
+  unsaved: boolean
+}
+
 interface Asked {
   resolve: (result: unknown) => void
   reject: (error: BridgeError) => void
   scope?: CallScope
 }
 
+const hosts = new Set<BridgeHost>() // of the pages there are now
+
+// lastWords has every page that is there write what the person did last in it, as the app is about to end.
+export async function lastWords(): Promise<void> {
+  await Promise.all([...hosts].map((host) => host.finished()))
+}
+
 export class BridgeHost {
   private readonly port: MessagePort
   private readonly options: HostOptions
-  private readonly calls = new Map<string | number, AbortController>()
+  private readonly calls = new Map<string | number, { method: string; controller: AbortController }>()
   private readonly kept = new Map<string, () => void>()
   private readonly asked = new Map<string, Asked>() // the app's requests the frame has not answered yet
   private next = 0
   private closed = false
   private problems = 0 // script errors told, ten per page at most
+  private left: { told: (how: Left) => void; methods: PageMethods } | undefined
 
   constructor(port: MessagePort, options: HostOptions) {
     this.port = port
     this.options = options
     port.onmessage = (event) => void this.receive(event.data)
+    hosts.add(this)
   }
 
   // emit sends an event; nothing once closed. What the app says to the frame, in an event or an answer, is not counted:
@@ -166,17 +197,64 @@ export class BridgeHost {
     })
   }
 
-  close() {
-    if (this.closed) return
-    this.closed = true
-    for (const waiting of [...this.asked.values()]) waiting.reject(new BridgeError('unavailable', 'the page went away'))
-    for (const controller of this.calls.values()) controller.abort()
-    this.calls.clear()
+  // leave tells the page that nobody sees it any more. What it asked for and follows ends, but for what it writes. told
+  // hears from its kit how far that is, and methods are what it may call for besides.
+  leave(told: (how: Left) => void, methods: PageMethods = {}) {
+    this.left = { told, methods }
+    for (const { method, controller } of this.calls.values()) if (this.ended(method)) controller.abort()
+    this.forget()
+    this.emit('page.left', {})
+  }
+
+  // finished leaves the page, where nobody has yet, and resolves once it has written what there was to write. One that says
+  // nothing after first ms is stuck, and none is waited for longer than most ms.
+  finished(first = 300, most = 5_000): Promise<void> {
+    return new Promise((done) => {
+      if (this.closed) return done()
+      const was = this.left
+      let limit = setTimeout(done, was ? most : first)
+      const told = (how: Left) => {
+        was?.told(how)
+        clearTimeout(limit)
+        if (how.more) limit = setTimeout(done, most)
+        else done()
+      }
+      if (was) this.left = { ...was, told }
+      else this.leave(told)
+    })
+  }
+
+  private ended(method: string): boolean {
+    return !!this.left && !LAST.test(method) && !Object.hasOwn(this.left.methods, method)
+  }
+
+  private forget() {
     const kept = [...this.kept.values()]
     this.kept.clear()
     for (const undo of kept) undo()
+  }
+
+  close() {
+    if (this.closed) return
+    this.closed = true
+    hosts.delete(this)
+    for (const waiting of [...this.asked.values()]) waiting.reject(new BridgeError('unavailable', 'the page went away'))
+    for (const { controller } of this.calls.values()) controller.abort()
+    this.calls.clear()
+    this.forget()
     this.port.onmessage = null
     this.port.close()
+  }
+
+  // scopeFor is the project a call works in when it says so: with the request of the app's that it helps to answer (for),
+  // which must not be over, or by the project's id (project).
+  private scopeFor(message: Record<string, unknown>): CallScope | undefined {
+    if (message.for !== undefined) {
+      const asked = typeof message.for === 'string' ? this.asked.get(message.for) : undefined
+      if (!asked) throw new BridgeError('cancelled', 'the request this call was for is over')
+      return asked.scope
+    }
+    return typeof message.project === 'string' ? this.options.scopeOf?.(message.project) : undefined
   }
 
   private answer(id: string | number, result: unknown) {
@@ -210,11 +288,15 @@ export class BridgeHost {
     const method = message.method
     const params = message.params === undefined || message.params === null ? {} : message.params
     if (id === null) {
-      // The notifications a frame sends: cancel {id}, and problem {message, where}, a script error of
-      // its page for the extension's Problems list.
+      // The notifications a frame sends: cancel {id}; problem {message, where}, a script error of
+      // its page for the extension's Problems list; and left {more, unsaved}, of a page that is left.
       if (method === 'cancel' && params && typeof params === 'object') {
         const target = (params as Params).id
-        if (typeof target === 'string' || typeof target === 'number') this.calls.get(target)?.abort('cancelled')
+        if (typeof target === 'string' || typeof target === 'number') this.calls.get(target)?.controller.abort('cancelled')
+      }
+      if (method === 'left' && params && typeof params === 'object') {
+        const { more, unsaved } = params as Params
+        this.left?.told({ more: more === true, unsaved: unsaved === true })
       }
       if (method === 'problem' && params && typeof params === 'object' && this.problems < 10) {
         this.problems++
@@ -245,20 +327,21 @@ export class BridgeHost {
       this.refuse(id, method, 'busy', `a ${method.slice(0, 64)} call came while ${LIMITS.calls} calls of the page were not answered yet`)
       return
     }
-    // for names the app's request this call helps to answer; one that is over gives no scope back.
     let scope: CallScope | undefined
-    if (message.for !== undefined) {
-      const asked = typeof message.for === 'string' ? this.asked.get(message.for) : undefined
-      if (!asked) {
-        this.fail(id, new BridgeError('cancelled', 'the request this call was for is over'))
-        return
-      }
-      scope = asked.scope
+    try {
+      scope = this.scopeFor(message)
+    } catch (error) {
+      this.fail(id, error as BridgeError)
+      return
+    }
+    if (this.ended(method)) {
+      this.fail(id, new BridgeError('cancelled', 'nobody sees this page any more: it may only write what it has begun'))
+      return
     }
     const controller = new AbortController()
-    this.calls.set(id, controller)
+    this.calls.set(id, { method, controller })
     const def = methodDef(method)
-    if (def?.click && !(await activatedSoon(this.options.activated))) {
+    if (def?.click && !(await inTime(this.options.activated))) {
       this.calls.delete(id)
       this.refuse(id, method, 'permission', `${method} came with no click or key in the frame just before`)
       return
@@ -298,7 +381,12 @@ export class BridgeHost {
 
   private async run(id: string | number, method: string, params: Params, signal: AbortSignal, scope?: CallScope): Promise<unknown> {
     const def = methodDef(method)
-    const own = this.options.methods[method]
+    const own = this.left?.methods[method] ?? this.options.methods[method]
+    if (scope?.reads && def?.changes && params.folder !== '~own') {
+      const why = `${method} from a tool that only reads: the manifest says "changes": "document" of one that changes files`
+      this.options.report(method, 'permission', why)
+      throw new BridgeError('permission', why)
+    }
     // A workbench method that needs nothing is the page's alone; everything else, and any name the
     // table does not have, the broker decides on (and keeps a refusal).
     if (!(def && def.answers === 'page' && def.permission === '' && !def.later)) {
@@ -316,13 +404,14 @@ export class BridgeHost {
     return await own(params, {
       id,
       scope,
+      here: async () => !scope && (await inTime(() => !!this.options.here?.())),
       emit: (event, data) => this.emit(event, data),
       keep: (name, undo) => {
         const last = this.kept.get(name)
         this.kept.delete(name)
         last?.()
         if (undo) {
-          if (this.closed) undo()
+          if (this.closed || this.left) undo()
           else this.kept.set(name, undo)
         }
       },
@@ -333,12 +422,12 @@ export class BridgeHost {
 
 // A frame of another process (an extension's, with its opaque origin) tells the page of its click
 // through the browser, and that can reach the page a moment after the frame's own message about it:
-// activatedSoon looks again for a short while before it says no, and for as long as that only shows soon.
+// inTime looks again for a short while before it says no, and for as long as that only shows soon.
 export const ACTIVATION_GRACE = 250
 
-async function activatedSoon(activated: () => boolean | 'soon'): Promise<boolean> {
+async function inTime(look: () => boolean | 'soon'): Promise<boolean> {
   for (let waited = 0; ; waited += 25) {
-    const now = activated()
+    const now = look()
     if (now === true) return true
     if (!now && waited >= ACTIVATION_GRACE) return false
     await new Promise((resolve) => setTimeout(resolve, 25))
@@ -364,6 +453,21 @@ export function text(params: Params, name: string, most: number, required = true
     throw new BridgeError('invalid', `${name} is ${required ? 'a text' : 'a text, if given,'} of ${most} characters at most`)
   }
   return value
+}
+
+// cut is a text of which too much is no reason to refuse it: what is over goes.
+export function cut(params: Params, name: string, most: number, required = true): string {
+  const value = params[name]
+  if (typeof value !== 'string' || value.length <= most) return text(params, name, most, required)
+  return `${value.slice(0, most - 1).replace(/(\s+|[\uD800-\uDBFF])$/, '')}…`
+}
+
+// shownText reads words that the app shows among its own: without the letters that do not show, some of which turn the
+// words around them. read is how they are read: text, or cut.
+export function shownText(params: Params, name: string, most: number, required = true, read = text): string {
+  const words = bare(read(params, name, most, required))
+  if (required && !words.trim()) throw new BridgeError('invalid', `${name} has no letter that shows`)
+  return words
 }
 
 export function flag(params: Params, name: string, fallback: boolean): boolean {

@@ -12,6 +12,13 @@ export function listed(items: readonly string[], word = 'and'): string {
 // quoted is a title in a sentence, cut where it would run on.
 export const quoted = (title: string, most = 72): string => `“${title.length > most ? `${title.slice(0, most - 2).trimEnd()}…` : title}”`
 
+// saysMore is a title where it says more than the name it stands beside, else nothing: beside csv-reader, "CSV reader" is
+// the same words again.
+export function saysMore(name: string, title: string | null | undefined): string {
+  const words = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+  return title && words(title) !== words(name) ? title : ''
+}
+
 // Programs are written as they are typed, at the start of a sentence too.
 const TYPED = new Set(['brew', 'claude', 'codex', 'forge', 'gh', 'git', 'node', 'npm', 'npx', 'pip', 'uv'])
 

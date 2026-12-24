@@ -45,7 +45,7 @@ export class Engines {
 
   card({ id, title, icon, state, lamp }, { does, good, more, facts, keys }) {
     return html`<section class="engine" data-engine=${id} tabindex="-1" aria-label=${title}>
-      <header><fd-icon name=${icon} size="18"></fd-icon><h2>${title}</h2><span class="stands"><fd-lamp state=${lamp}></fd-lamp>${state}</span></header>
+      <header><fd-icon name=${icon} size="18"></fd-icon><h2>${title}</h2><span class="stands"><fd-lamp state=${lamp} decorative></fd-lamp>${state}</span></header>
       <p>${does}</p>
       <ul>${good.map((one) => html`<li><fd-icon name="check" size="13"></fd-icon>${one}</li>`)}</ul>
       ${more ?? nothing}

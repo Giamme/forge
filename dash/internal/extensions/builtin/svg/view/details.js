@@ -12,13 +12,12 @@ import { add, copyFor, drop, keep, openTake, tidyAll } from './files.js'
 import { chooser } from './bring.js'
 import { BY, WAYS } from './gallery.js'
 import { betterFor } from './ground.js'
-import { both, inSizes, some } from './looks.js'
+import { both, grave, inSizes, some } from './looks.js'
 import { exportMenu, homeMenu } from './menu.js'
 import { YOU } from './studio.js'
 import { tidied } from './tidied.js'
 import { bytes, sizeWords } from './words.js'
 
-const LAMPS = { fail: 'red', warn: 'amber', info: 'hollow-route' }
 const SPARE = { least: 100, share: 0.05 } // characters of a file that a tidy-up is worth it for
 const WORDS = { size: 'Size', lines: 'Lines', ends: 'Line ends', corners: 'Corners', paint: 'Colour', butt: 'flat', miter: 'sharp', bevel: 'cut', currentcolor: 'that of the text', none: 'none' }
 
@@ -111,14 +110,14 @@ export class Details {
 
   problems(entry, problems) {
     const { studio } = this
-    if (!problems.length) return html`<section class="fd-section"><h3>Checks</h3><p class="fine"><fd-lamp state="green"></fd-lamp>Nothing wrong with it</p></section>`
+    if (!problems.length) return html`<section class="fd-section"><h3>Checks</h3><p class="fine"><fd-lamp state="green" decorative></fd-lamp>Nothing wrong with it</p></section>`
     const { readOnly } = studio
     const set = studio.library.set(entry.folder)
     const mend = (id) => studio.attempt(() => studio.act((at) => studio.acts.mend(at, [entry.path], id, YOU, { set })))
     const many = problems.filter((one) => one.title && one.lamp !== 'info')
     return html`<section class="fd-section">
       <h3>Checks<span class="fd-spacer"></span>${many.length > 1 && !readOnly ? html`<button type="button" class="more" @click=${() => mend(null)}>Mend all</button>` : nothing}</h3>
-      <ul class="problems">${problems.map((one) => html`<li><fd-lamp state=${LAMPS[one.lamp]}></fd-lamp><div><p>${one.say}</p>${one.title && !readOnly ? html`<button type="button" class="fd-key" data-size="small" @click=${() => mend(one.id)}>${one.title}</button>` : nothing}${one.ground && !readOnly ? html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.attempt(() => copyFor(studio, entry, one.ground))}>Make one for it</button>` : nothing}</div></li>`)}</ul>
+      <ul class="problems">${problems.map((one) => html`<li>${grave(one)}<div><p>${one.say}</p>${one.title && !readOnly ? html`<button type="button" class="fd-key" data-size="small" @click=${() => mend(one.id)}>${one.title}</button>` : nothing}${one.ground && !readOnly ? html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.attempt(() => copyFor(studio, entry, one.ground))}>Make one for it</button>` : nothing}</div></li>`)}</ul>
     </section>`
   }
 
@@ -135,7 +134,7 @@ export class Details {
     }
     const done = smaller.get(drawing)
     if (!done) return html`<section class="fd-section"><h3>Tidy up</h3><p class="fd-caption">Looking what is in the file for nothing</p></section>`
-    if (done.saved <= 0) return html`<section class="fd-section"><h3>Tidy up</h3><p class="fine"><fd-lamp state="green"></fd-lamp>There is nothing in it for nothing</p></section>`
+    if (done.saved <= 0) return html`<section class="fd-section"><h3>Tidy up</h3><p class="fine"><fd-lamp state="green" decorative></fd-lamp>There is nothing in it for nothing</p></section>`
     const share = Math.round((done.saved / drawing.text.length) * 100)
     return html`<section class="fd-section">
       <h3>Tidy up<span class="fd-spacer"></span><small class="n">${share} % smaller</small></h3>
@@ -165,7 +164,7 @@ export class Details {
         <section class="fd-section"><dl class="facts"><dt>Together</dt><dd>${bytes(total)}</dd><dt>Folders</dt><dd>${folders.size === 1 ? [...folders][0] || 'The project’s own' : folders.size}</dd></dl></section>
         ${this.colors(entries.slice(0, 400))}
         ${broken.length && !readOnly
-          ? html`<section class="fd-section"><h3>Checks</h3><ul class="problems"><li><fd-lamp state="amber"></fd-lamp><div><p>${broken.length === 1 ? 'One of them has' : `${broken.length} of them have`} something wrong that can be mended.</p><button type="button" class="fd-key" data-size="small" @click=${() => studio.attempt(() => studio.act((at) => studio.acts.mend(at, broken.map((entry) => entry.path), null, YOU)))}>Mend them</button></div></li></ul></section>`
+          ? html`<section class="fd-section"><h3>Checks</h3><ul class="problems"><li><fd-lamp state="hollow-amber" decorative></fd-lamp><div><p>${broken.length === 1 ? 'One of them has' : `${broken.length} of them have`} something wrong that can be mended.</p><button type="button" class="fd-key" data-size="small" @click=${() => studio.attempt(() => studio.act((at) => studio.acts.mend(at, broken.map((entry) => entry.path), null, YOU)))}>Mend them</button></div></li></ul></section>`
           : nothing}
       </div>`
   }
@@ -203,18 +202,17 @@ export class Details {
     return html`<div class="fd-pane-head"><h2>${shelf.kind === 'folder' ? shelf.path.split('/').at(-1) || 'The project’s own folder' : 'The project’s drawings'}</h2></div>
       <div class="fd-scroll">
         <section class="fd-section"><dl class="facts">
-          <dt>Drawings</dt><dd>${entries.length}</dd>
-          <dt>Together</dt><dd>${bytes(entries.reduce((sum, entry) => sum + entry.size, 0))}</dd>
+          ${entries.length ? html`<dt>Drawings</dt><dd>${entries.length}</dd><dt>Together</dt><dd>${bytes(entries.reduce((sum, entry) => sum + entry.size, 0))}</dd>` : nothing}
           <dt>New ones</dt><dd><button type="button" class="more" aria-haspopup="menu" @click=${(event) => studio.bridge.menu(event.currentTarget, homeMenu(studio))}>go to ${studio.home || 'the project’s own folder'}</button></dd>
         </dl><div class="keys">${chooser(studio, this.on.taken)}</div></section>
         ${set ? this.family(entries, set) : nothing}
-        <section class="fd-section">
+        ${entries.length ? html`<section class="fd-section">
           <h3>Checks</h3>
           ${facts.length < entries.length ? html`<fd-progress value=${facts.length / entries.length} label="Looking them over"></fd-progress>` : nothing}
           ${list.length
-            ? html`<ul class="problems">${list.map((one) => html`<li><fd-lamp state=${LAMPS[one.lamp]}></fd-lamp><div><p>${one.say}</p><button type="button" class="more" @click=${() => studio.mark(one.paths)}>${one.paths.length === 1 ? nameOf(one.paths[0]) : `See the ${one.paths.length}`}</button></div></li>`)}</ul>`
-            : facts.length === entries.length ? html`<p class="fine"><fd-lamp state="green"></fd-lamp>Nothing wrong with them</p>` : nothing}
-        </section>
+            ? html`<ul class="problems">${list.map((one) => html`<li>${grave(one)}<div><p>${one.say}</p><button type="button" class="more" @click=${() => studio.mark(one.paths)}>${one.paths.length === 1 ? nameOf(one.paths[0]) : `See the ${one.paths.length}`}</button></div></li>`)}</ul>`
+            : facts.length === entries.length ? html`<p class="fine"><fd-lamp state="green" decorative></fd-lamp>Nothing wrong with them</p>` : nothing}
+        </section>` : nothing}
         ${this.spare(facts)}
       </div>`
   }

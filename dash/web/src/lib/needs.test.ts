@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { runSummary } from '@/test/runs'
-import { failedPlans, inAll, isAside, needsOf, stoppedOnYou, waitsOnYou } from './needs'
+import { partsIn, runSummary } from '@/test/runs'
+import { failedPlans, inAll, isAside, itemsOf, needsOf, stoppedOnYou, waitsOnYou } from './needs'
 import type { Plan } from './plans'
 
 const now = 1_765_900_600
@@ -16,6 +16,17 @@ describe('what waits for you', () => {
     ]
     expect(needsOf(runs, now)).toEqual({ question: 2, decision: 1, step: 1, stopped: 1, plan: 1 })
     expect(inAll(needsOf(runs, now))).toBe(6)
+  })
+
+  it('counts what a part of a task asks, and has its run', () => {
+    const run = (parts: Record<string, string>, status = 'BLOCKED') => runSummary({ updated: now - 60, counts: { [status]: 1 }, task_count: 1, task_statuses: [{ ...waiting(status), id: 'cart' }], decomposition: partsIn(parts) })
+    const asks = run({ 'cart/cart-code': 'NEEDS_INPUT', 'cart/cart-tests': 'NEEDS_DECISION' })
+    expect(needsOf([asks], now)).toEqual({ question: 1, decision: 1, step: 0, stopped: 0, plan: 0 })
+    expect(itemsOf([asks], now, {}, []).waiting).toEqual([asks])
+    expect(itemsOf([asks], now, {}, [], 'step').waiting).toEqual([])
+    // One that broke stopped its run; once the task is in, that is over.
+    expect(needsOf([run({ 'cart/cart-code': 'FAIL' })], now)).toMatchObject({ question: 0, stopped: 1 })
+    expect(inAll(needsOf([run({ 'cart/cart-code': 'NEEDS_INPUT' }, 'MERGED')], now))).toBe(0)
   })
 
   it('has a run that stopped before its work was done, for three days, unless it was put aside', () => {

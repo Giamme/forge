@@ -137,7 +137,10 @@ function receive(message) {
   }
   if (typeof message.method === 'string') {
     if (message.method === 'theme.changed') applyTheme(message.params)
+    if (message.method === 'keys.changed') appKeys = message.params.keys
     if (message.method === 'press.passed') passPress(message.params)
+    if (message.method === 'visible.changed') behind = !message.params.visible
+    if (message.method === 'page.left') return void leave()
     if (message.method === 'panel.action' || message.method === 'opened') leaveField()
     if (message.method === 'cancel') asked.get(message.params?.id)?.abort()
     // A section whose page does not follow what it is about starts again, about the new thing.
@@ -196,10 +199,10 @@ function focused() {
 // at once waits instead of being refused.
 function pump() {
   while (port && running < LIMITS.calls && queue.length) {
-    const { id, method, params, within, transfer } = queue.shift()
+    const { id, method, params, within, project, transfer } = queue.shift()
     running++
     try {
-      port.postMessage({ jsonrpc: '2.0', id, method, params, ...(within === undefined ? {} : { for: within }) }, transfer ?? [])
+      port.postMessage({ jsonrpc: '2.0', id, method, params, ...(within === undefined ? {} : { for: within }), ...(project ? { project } : {}) }, transfer ?? [])
     } catch (error) {
       // What cannot be sent, such as a function, ends its own call and holds no place of another.
       const { reject, from } = over(id)
@@ -214,7 +217,45 @@ function over(id) {
   pending.delete(id)
   heard.delete(id)
   running--
+  answered = performance.now()
   return call
+}
+
+// ---- the page is left
+//
+// Its panel was closed, or another page of the app came in its place. Nobody sees it any more, and it lives on until it
+// has written what there is to write, a few seconds at most. The field is left, as if the person had gone to another one,
+// and what waits for the hands to rest does so. A page need not know of it, but for what has no use now, such as a sound:
+// forge.on('page.left', ...).
+const RESTS = 1000 // ms after the last key or press by which a page has begun to write what came of it
+const BETWEEN = 100 // ms between two calls of one change, at most
+let touched = -Infinity // when the person last typed or pressed something in the page
+let answered = -Infinity // when the app last answered a call
+let unsaved = false // the page says so of its panel (panel.set)
+
+// A key with Ctrl, Alt or Cmd is a command, such as the one that brings another page.
+const touch = ({ ctrlKey, altKey, metaKey }) => {
+  if (!ctrlKey && !altKey && !metaKey) touched = performance.now()
+}
+for (const type of ['input', 'keydown', 'pointerup']) window.addEventListener(type, touch, { capture: true })
+
+const hasMore = () => unsaved || running + queue.length + asked.size > 0 || performance.now() < Math.max(touched + RESTS, answered + BETWEEN)
+
+async function leave() {
+  // What the page asks for, but for what it writes, is refused as cancelled from now on. Nobody has to catch that. In a
+  // script that still waits for its first answers it is an error, not a promise.
+  window.addEventListener('unhandledrejection', (event) => event.reason?.kind === 'cancelled' && event.preventDefault())
+  window.addEventListener('error', (event) => event.error?.kind === 'cancelled' && event.preventDefault())
+  behind = true
+  leaveField()
+  emit('page.left', {})
+  const told = {}
+  for (;;) {
+    const more = hasMore()
+    if (more !== told.more || unsaved !== told.unsaved) port.postMessage({ jsonrpc: '2.0', method: 'left', params: Object.assign(told, { more, unsaved }) })
+    if (!more) return
+    await new Promise((done) => setTimeout(done, 50))
+  }
 }
 
 // ---- what the app asks of the page: a live tool's call, the marks of a slot
@@ -334,12 +375,13 @@ function flushProblems() {
 if (typeof window !== 'undefined' && window.forgeWatch) window.forgeWatch(tellProblem)
 else if (typeof window !== 'undefined') {
   window.addEventListener('error', (event) => {
+    if (event.error?.kind === 'cancelled') return // as in watch.js
     const file = typeof event.filename === 'string' ? event.filename.split('/').pop() : ''
     tellProblem({ message: event.message, where: file ? `${file}:${event.lineno}` : '' })
   })
   window.addEventListener('unhandledrejection', (event) => {
     const reason = event.reason
-    if (reason?.kind === 'cancelled') return // as in watch.js
+    if (reason?.kind === 'cancelled') return
     tellProblem({ message: `a promise nobody caught: ${reason?.kind ? `${reason.kind}: ` : ''}${reason?.message ?? reason}` })
   })
 }
@@ -348,6 +390,7 @@ const ready = connect().then(({ hello, port: given }) => {
   port = given
   port.onmessage = (event) => receive(event.data)
   applyTheme(hello.theme)
+  appKeys = hello.keys ?? appKeys
   unseen = hello.panel === 'background'
   pump()
   flushProblems()
@@ -378,17 +421,18 @@ function fitSection() {
 
 // call asks one method of the app. signal ends it, transfer is what of params the app takes over, and parts hears
 // the events that come before its answer (local.stream).
-function call(method, params = {}, { signal, within, transfer, parts } = {}) {
+function call(method, params = {}, { signal, within, project, transfer, parts } = {}) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new ForgeError('cancelled', 'the call was cancelled'))
     // Bytes go beside the words: the app knows which methods take them.
     const why = unfit(Object.values(params ?? {}).filter((one) => !ArrayBuffer.isView(one)), LIMITS)
     if (why === 'deep') return reject(new ForgeError('invalid', `the parameters of a ${method} call nest over ${LIMITS.depth} levels deep`))
     if (why) return reject(new ForgeError('too_large', `a ${method} call over 1 MB`))
+    if (method === 'panel.set' && 'dirty' in Object(params)) unsaved = params.dirty === true
     const id = ++next
     pending.set(id, { resolve, reject, method, from: new Error() })
     if (parts) heard.set(id, parts)
-    queue.push({ id, method, params, within, transfer })
+    queue.push({ id, method, params, within, project, transfer })
     signal?.addEventListener('abort', () => {
       const queued = queue.findIndex((q) => q.id === id)
       if (queued >= 0) {
@@ -584,6 +628,12 @@ function* localPart({ text, bytes, event, id }, type) {
 // forge is the bridge, and what the kit adds to it.
 export const forge = { hello: ready, call, on, ...bridge(call), picture, worker, menu }
 
+// forge.for(project) is the bridge for one project, as project.get answers it. A change of a file takes a moment, and should
+// another project be picked meanwhile, the rest of it still goes to this one, for ten minutes:
+//   const own = forge.for(await forge.project.get())
+//   await own.files.update({ folder: 'notes', path: 'today.md' }, add)
+forge.for = (project) => bridge((name, params, options) => call(name, params, { ...options, project: project?.id }))
+
 // forge.tools.handle(name, async (input, call) => answer), on the background page, answers a live tool
 // (handler page). The answer is a text, an object, or {content: [text or a picture (forge.picture)]};
 // an error thrown is what the AI reads. call.files, call.store and the rest work in the AI's project;
@@ -598,7 +648,8 @@ forge.pieces.handle = (id, handler) => handle('piece', id, handler)
 
 // menu opens the app's own menu at an event, an element or a point, and runs the picked entry's run:
 //   forge.menu(event, [{ title: 'Rename', icon: 'pencil', keys: 'F2', run: rename }, null, { … }])
-// null is a line between entries. It answers the picked entry, or null.
+// null is a line between entries, and { paste: true, run } the app's own Paste (the capability clipboard): its run gets
+// the text of the clipboard, which no page may read by itself. It answers the picked entry, or null.
 async function menu(at, entries) {
   const byId = new Map()
   const plain = (list) =>
@@ -606,7 +657,8 @@ async function menu(at, entries) {
       if (entry === null) return { separator: true }
       const id = String(byId.size)
       byId.set(id, entry)
-      const { title, icon, keys, checked, disabled, danger, items } = entry
+      const { title, icon, keys, checked, disabled, danger, paste, items } = entry
+      if (paste) return { id, paste, disabled }
       return { id, title, icon, keys, checked, disabled, danger, ...(items ? { items: plain(items) } : {}) }
     })
   let { x, y } = at ?? {}
@@ -621,35 +673,49 @@ async function menu(at, entries) {
     x = box.left
     y = box.bottom + 4
   }
-  const { picked } = await call('ui.menu', { x: Math.round(x), y: Math.round(y), items: plain(entries) })
+  const { picked, text } = await call('ui.menu', { x: Math.round(x), y: Math.round(y), items: plain(entries) })
   const entry = picked === null || picked === undefined ? null : (byId.get(picked) ?? null)
-  if (entry?.run) await entry.run(entry)
+  if (entry?.run) await entry.run(entry.paste ? text : entry)
   return entry
 }
 
-// worker starts a Web Worker from a module of the extension (the capability workers): a frame's origin
-// is opaque, so the browser starts none from an address. A small worker made here imports the module,
-// and keeps what the page sends until the module listens.
+// A frame's origin is opaque, so the browser starts no worker from an address there, and Chrome none that is a module. So
+// a worker begins with this: it imports the module at url, and keeps what comes until the module listens. The workers that
+// the module starts itself begin the same way: a WebAssembly library has its threads so.
+function thread(url) {
+  const early = []
+  const keep = (event) => early.push(event)
+  self.addEventListener('message', keep)
+  self.Worker = class extends Worker {
+    constructor(address, { type, ...options } = {}) {
+      super(type === 'module' ? threadOf(address) : address, options)
+    }
+  }
+  import(url).then(
+    () => {
+      self.removeEventListener('message', keep)
+      for (const { data, ports } of early) self.dispatchEvent(new MessageEvent('message', { data, ports }))
+    },
+    (error) => setTimeout(() => { throw error }),
+  )
+}
+
+// threadOf is the address of the script that does so: the two functions as text, for a worker to have them too.
+function threadOf(url) {
+  const script = `${thread}\n${threadOf}\nthread(${JSON.stringify(url)})`
+  const address = URL.createObjectURL(new Blob([script], { type: 'text/javascript' }))
+  setTimeout(() => URL.revokeObjectURL(address), 10_000)
+  return address
+}
+
+// worker starts a Web Worker from a module of the extension (the capability workers).
 function worker(path, { name } = {}) {
-  const url = new URL(path, document.baseURI).href
-  const source = `const early = []
-const keep = (event) => early.push(event)
-self.addEventListener('message', keep)
-import(${JSON.stringify(url)}).then(
-  () => {
-    self.removeEventListener('message', keep)
-    for (const { data, ports } of early) self.dispatchEvent(new MessageEvent('message', { data, ports }))
-  },
-  (error) => setTimeout(() => { throw error }),
-)`
-  const blob = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }))
-  const started = new Worker(blob, { name })
-  setTimeout(() => URL.revokeObjectURL(blob), 10_000)
-  return started
+  return new Worker(threadOf(new URL(path, document.baseURI).href), { name })
 }
 
 // forge.models.open(id) answers a model that is ready as { url, file(path) }: fetch(model.file('x.onnx'))
-// reads it, with ranges. forge.models.device() says what this frame can run one on.
+// reads it, with ranges. forge.models.device() says what this frame can run one on, and how many GB of memory the
+// computer has: a page cannot ask how much its graphics card has.
 forge.models.open = async (id) => {
   const { models } = await forge.models.list()
   const model = models.find((m) => m.id === id)
@@ -659,19 +725,23 @@ forge.models.open = async (id) => {
   return { ...model, url, file: (path) => new URL(path, url).href }
 }
 forge.models.device = async () => {
-  const none = { gpu: false, wasm: typeof WebAssembly === 'object' }
+  // Several threads need memory that they share, which only a page with the capability threads has, in Chrome and Edge.
+  const processor = { wasm: typeof WebAssembly === 'object', threads: window.crossOriginIsolated ? navigator.hardwareConcurrency : 1 }
+  const none = { gpu: false, ...processor }
   if (!navigator.gpu) return { ...none, reason: 'This window has no WebGPU. Chrome and Edge have it; on a Mac so have Safari and Forge’s own window, from macOS 26 on.' }
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null)
   if (!adapter) return { ...none, reason: 'The browser found no graphics card it can use for WebGPU.' }
   const { vendor, architecture, description } = adapter.info ?? {}
+  const { memory } = await forge.models.list().catch(() => ({})) // the app may be away: the card is there all the same
   return {
     gpu: true,
-    wasm: true,
+    ...processor,
     software: !!adapter.info?.isFallbackAdapter,
     name: description || [vendor, architecture].filter(Boolean).join(' ') || 'a graphics card',
     half: adapter.features.has('shader-f16'),
     buffer: adapter.limits.maxBufferSize,
     binding: adapter.limits.maxStorageBufferBindingSize,
+    ...(memory && { memory }),
   }
 }
 
@@ -685,35 +755,51 @@ window.addEventListener(
   { capture: true },
 )
 
-// A chord with Ctrl, Alt or Meta that the page let through goes to the app (Ctrl K, the layout keys); those of the
-// clipboard stay with the page. In a field so does all that writes there, edits or goes through its text, as in the
-// app's own fields.
-const CLIPBOARD = /^([cvx]|Insert)$/i
-const EDITING = /^([acvxyz]|Insert|Backspace|Delete|Home|End|Arrow.+)$/i
+// A chord with Ctrl, Alt or Meta that the page let through goes to the app when that has a use for it (Ctrl K, the layout
+// keys). Every other stays with the browser: it copies, reloads and finds with them and, on a Mac, quits.
+let appKeys = [{ code: 'KeyK', ctrl: true }] // until the hello says which
 
-function staysHere(event) {
-  const { key, code, altKey } = event
-  const name = /^[ -~]/.test(key) ? key : /^Key([A-Z])$/.exec(code)?.[1] // by its place, on a Greek or a Russian keyboard
+// writes says whether a press is of the key of a letter or sign: by its place where the keyboard writes another alphabet.
+const writes = ({ key, code }, letter, place) => (/^[!-~]$/.test(key) ? key.toLowerCase() === letter : code === place)
+
+function isAppKey(event) {
+  const { code, ctrlKey, metaKey, altKey, shiftKey } = event
   const at = event.composedPath()[0]
-  if (!(at instanceof HTMLElement) || !(at.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName))) return !altKey && CLIPBOARD.test(name)
-  // On a Mac Option writes @ and [ on many keyboards and goes by words, and Control has the line's own keys.
-  if (/^(Mac|iP)/.test(navigator.platform) && !event.metaKey) return true
-  return !altKey && EDITING.test(name)
+  if (at instanceof HTMLElement && (at.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName))) {
+    // On a Mac Option writes @ and [ on many keyboards and goes by words, and Control has the line's own keys.
+    if (/^(Mac|iP)/.test(navigator.platform) && !metaKey) return false
+    // Its steps back are its own, and what makes words bold, italic or underlined where they can be.
+    if (!altKey && (writes(event, 'z', 'KeyZ') || writes(event, 'y', 'KeyY'))) return false
+    if (at.isContentEditable && at.contentEditable !== 'plaintext-only' && !altKey && /^Key[BIU]$/.test(code)) return false
+  }
+  return appKeys.some(
+    (chord) =>
+      (chord.letter ? writes(event, chord.letter, chord.code) : code === chord.code) &&
+      !!chord.ctrl === (ctrlKey || metaKey) &&
+      !!chord.alt === altKey &&
+      (!!chord.shift === shiftKey || chord.letter === '+'),
+  )
 }
 
 window.addEventListener('keydown', (event) => {
   if (event.defaultPrevented || !(event.ctrlKey || event.altKey || event.metaKey)) return
-  if (['Control', 'Alt', 'Meta', 'Shift'].includes(event.key) || staysHere(event)) return
+  if (!isAppKey(event)) {
+    // With Ctrl S the browser would keep the page as a file, and that is not what one wants to save here.
+    if (!event.altKey && !event.shiftKey && writes(event, 's', 'KeyS')) event.preventDefault()
+    return
+  }
   event.preventDefault()
   const { key, code, ctrlKey: ctrl, altKey: alt, shiftKey: shift, metaKey: meta, repeat } = event
   call('ui.key', { key, code, ctrl, alt, shift, meta, repeat }).catch(() => {})
 })
 
-// The app hears of each press in this page, and only by a message to the window: Chrome says with it whether there was
-// one, for what needs a click or a key (ui.copy). And Safari, for which it is a press in this page alone, hands it on
-// with the message, so that the app's own page may be heard, which plays what a background page says (sound.play).
-for (const name of ['click', 'keydown']) {
-  window.addEventListener(name, (event) => event.isTrusted && window.parent.postMessage({ forge: 'pressed' }, { targetOrigin: '*', includeUserActivation: true }), true)
+// The app hears of each press in this page, with any button and from its way down, and only by a message to the window:
+// Chrome says with it whether there was one, for what needs a click or a key (ui.copy) or opens where it was (ui.menu),
+// and while keys are typed here no question of an AI's comes up. And Safari, for which it is a press in this page alone,
+// hands a click on with the message, so that the app's own page may be heard, which plays what a background page says
+// (sound.play).
+for (const name of ['pointerdown', 'click', 'keydown']) {
+  window.addEventListener(name, (event) => event.isTrusted && window.parent.postMessage({ forge: 'pressed', key: name === 'keydown' }, { targetOrigin: '*', includeUserActivation: true }), true)
 }
 
 // ---- files
@@ -735,7 +821,10 @@ for (const name of ['dragover', 'drop']) {
 // first) goes back to the app, which moves on from there, and when Tab brings the focus in, it lands on
 // the first control (or the last, coming back with Shift+Tab).
 const TABBABLE =
-  'a[href], button, input:not([type="hidden"]), select, textarea, iframe, summary, [contenteditable=""], [contenteditable="true"], [tabindex]'
+  'a[href], button, input:not([type="hidden"]), select, textarea, iframe, summary, [contenteditable]:not([contenteditable="false"]), [tabindex]'
+
+// Where one writes is a stop too, though its tabIndex says -1.
+const isWriting = (el) => el.isContentEditable && !el.hasAttribute('tabindex') && !el.parentElement?.isContentEditable
 
 // modal is the dialog that has the page to itself, while one is open.
 const modal = () => [...document.querySelectorAll('dialog[open]')].findLast((dialog) => dialog.matches(':modal'))
@@ -745,7 +834,7 @@ const modal = () => [...document.querySelectorAll('dialog[open]')].findLast((dia
 function tabbables(from) {
   const stops = [...(modal() ?? document).querySelectorAll(TABBABLE)].filter((el) => {
     if (el === from) return true
-    if (el.tabIndex < 0 || el.disabled) return false
+    if ((el.tabIndex < 0 && !isWriting(el)) || el.disabled) return false
     if (el.closest('[inert], [aria-hidden="true"], [hidden]')) return false
     if (el.tagName === 'SUMMARY' && el.parentElement?.tagName !== 'DETAILS') return false
     return el.getClientRects().length > 0
@@ -869,5 +958,22 @@ document.addEventListener('focusout', () =>
   }),
 )
 window.addEventListener('focus', () => {
+  lostAt = -Infinity
   if (document.activeElement === document.body && had?.el.isConnected) had.el.focus({ preventScroll: true, focusVisible: had.ring })
 })
+
+// The page does not take the keyboard back by itself. A browser lets it do so for some seconds after a press in it, and
+// what the person types elsewhere by then would go into it. So a field that wants the focus back as soon as it loses it
+// has it when the page has the keyboard again, and a page that nobody sees gives the focus to nothing. What a frame in
+// the page itself has, it may take back.
+const AT_ONCE = 300 // ms
+let lostAt = -Infinity // when the page lost the keyboard
+let behind = false // its panel is behind another one, or it was left
+window.addEventListener('blur', () => (lostAt = performance.now()))
+for (const { prototype } of [HTMLElement, SVGElement]) {
+  const { focus } = prototype
+  prototype.focus = function (...how) {
+    const wantsItBack = performance.now() < lostAt + AT_ONCE && !document.hasFocus() && (this === had?.el || had?.el.shadowRoot?.contains(this))
+    if (!behind && !wantsItBack) focus.apply(this, how)
+  }
+}

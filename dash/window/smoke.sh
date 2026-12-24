@@ -2,8 +2,8 @@
 # The CI's try of the app's own window (dash.yml), on Linux, macOS and Windows: builds the window beside
 # dash/bin/forge-dash, opens the app through `forge dash open` with the window's smoke run on
 # (FORGE_DASH_WINDOW_SMOKE: it checks the page's title bar, maximises, restores and minimises through
-# the page's buttons, writes what it found and closes), takes a screenshot while it is up, and fails
-# unless every check passed. Everything it makes goes in OUT: the report, the window's log, the
+# the page's buttons, on macOS also its name, its menu bar and its place in the Dock, writes what it
+# found and closes), takes a screenshot while it is up, and fails unless every check passed. Everything it makes goes in OUT: the report, the window's log, the
 # screenshot, and the app's state.
 #
 #   dash/window/smoke.sh OUT        (from the checkout's root; Linux: under a display)
@@ -22,6 +22,8 @@ if [ "$os" = windows ]; then exe=.exe; tags=production; ldflags='-s -w -H window
 
 export XDG_STATE_HOME=$out/state XDG_CONFIG_HOME=$out/config XDG_DATA_HOME=$out/data XDG_CACHE_HOME=$out/cache
 export FORGE_DASH_FORGE=$root FORGE_DASH_WINDOW_SMOKE=$out/smoke.json
+# the workbench, which the menu bar is for, and not the steps of a first launch
+mkdir -p "$XDG_CONFIG_HOME/forge/dash" && echo '{"setup.done":true}' > "$XDG_CONFIG_HOME/forge/dash/prefs.json"
 # no Chrome to fall back to: a window that does not open fails here rather than open Chrome
 export FORGE_DASH_CHROME=$out/no-chrome FORGE_DASH_BROWSER=
 app=$root/dash/bin/forge-dash$exe
@@ -51,6 +53,15 @@ node -e '
 const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))
 const checks = ["page", "maximise", "restore"].concat(r.os === "darwin" ? [] : ["minimise"])
 const failed = checks.filter((c) => r[c] !== true)
+if (!/^#[0-9a-f]{6}$/.test(r.ground)) failed.push("ground")
+if (r.os === "darwin") {
+  const mac = r.mac || {}
+  // The page leaves its first 80 by 30 pixels to the buttons of a Mac (--corner), and what stands beside them wants some air.
+  if (!(mac.corner && mac.corner.right > 20 && mac.corner.right <= 72 && mac.corner.bottom <= 28)) failed.push("corner " + JSON.stringify(mac.corner))
+  if (mac.name !== "Forge") failed.push("name " + JSON.stringify(mac.name))
+  if (String(mac.menus) !== "Forge,File,Edit,View,Go,Window,Help") failed.push("menus " + JSON.stringify(mac.menus))
+  failed.push(...["picked", "closed", "back"].filter((c) => mac[c] !== true))
+}
 if (r.error || failed.length) { console.error("failed:", failed.join(", "), r.error || ""); process.exit(1) }
-console.log("the window opened and its title bar works:", checks.join(", "))
+console.log("the window opened, its title bar works and it has the colour of the page:", checks.join(", "), r.ground)
 ' "$out/smoke.json"

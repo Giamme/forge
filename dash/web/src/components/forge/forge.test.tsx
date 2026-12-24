@@ -6,7 +6,7 @@ import { Lamp } from './lamp'
 import { Brand, Mark } from './mark'
 import { ModelPlate, Plate } from './plate'
 import { Clock, Stat, Stats } from './readout'
-import { Severity } from './severity'
+import { Severity, SeverityCounts } from './severity'
 import { LAMP_STATES, LAMP_WORDS, stripLabel } from './states'
 import { Strip } from './strip'
 
@@ -51,6 +51,20 @@ describe('Lamp', () => {
     expect(lamps[1]).not.toHaveClass('lamp-live')
     expect(lamps[2]).not.toHaveClass('lamp-live')
   })
+
+  it('opens a ring once when the thing it stands for ends or asks while one looks on', () => {
+    const ring = () => document.querySelector('[data-slot=lamp-news]')
+    const { rerender } = render(<Lamp of="cart" state="off" />)
+    rerender(<Lamp of="cart" state="amber" />)
+    expect(ring()).toBeNull() // what begins has its halo
+    rerender(<Lamp of="cart" state="green" />)
+    expect(ring()).toBeInTheDocument()
+    // The place on the page comes to show another task: how that one ended is no news.
+    rerender(<Lamp of="tests" state="red" />)
+    expect(ring()).toBeNull()
+    rerender(<Lamp of="tests" state="hollow-red" />)
+    expect(ring()).toBeInTheDocument()
+  })
 })
 
 describe('Strip', () => {
@@ -70,6 +84,16 @@ describe('Strip', () => {
     expect(stripLabel(['off', 'off', 'off'])).toBe('3 planned')
     expect(stripLabel([])).toBe('no tasks')
     expect(stripLabel(['red', 'hollow-amber', 'hollow-green'])).toBe('1 failed, 1 interrupted, 1 accepted')
+  })
+
+  it('stays as wide with a long count: the blocks give it their place', () => {
+    const width = (done: number, all: number) => {
+      const { container } = render(<Strip tasks={Array.from({ length: all }, (_, i) => (i < done ? 'green' : 'amber'))} room={92} />)
+      const blocks = [...container.querySelectorAll<HTMLElement>('i[data-state]')].map((block) => Number.parseFloat(block.style.width))
+      return blocks.reduce((sum, one) => sum + one, 0) + 2 * (blocks.length - 1) + 7.5 * `${done}/${all}`.length
+    }
+    expect(width(7, 7)).toBeLessThanOrEqual(92 + 7.5 * 3)
+    for (const [done, all] of [[10, 12], [80, 100], [280, 300], [1200, 1300]]) expect(width(done, all), `${done}/${all}`).toBeLessThanOrEqual(92 + 7.5 * 3 + 1)
   })
 
   it('can leave out the count', () => {
@@ -148,6 +172,16 @@ describe('Severity', () => {
     expect([...chips].map((chip) => chip.textContent)).toEqual(['severity P0', 'severity P1', 'severity P2', 'severity P3'])
     expect(chips[0]).toHaveClass('text-sev-p0')
     expect(chips[3]).toHaveClass('text-sev-p3')
+  })
+
+  it('has a sign for a finding whose reviewer gave no severity', () => {
+    render(<Severity p={null} />)
+    expect(screen.getByTitle('Its reviewer gave no severity')).toHaveTextContent('no severity givenP?')
+  })
+
+  it('counts them side by side, with a number where there is more than one', () => {
+    const { container } = render(<SeverityCounts counts={[[0, 1], [2, 14], [null, 2]]} />)
+    expect(container).toHaveTextContent(/^severity P0severity P214no severity givenP\?2$/)
   })
 })
 

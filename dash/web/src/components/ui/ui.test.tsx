@@ -1,5 +1,5 @@
 // The shadcn parts in the Forge look (D2): their variants, and what each says to a screen reader.
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { AlertDialog, AlertDialogBody, AlertDialogCancel, AlertDialogContent, AlertDialogFooter, AlertDialogTitle } from './alert-dialog'
@@ -324,7 +324,9 @@ describe('Toast', () => {
     })
     expect(await screen.findByText('Run started')).toBeInTheDocument()
     expect(screen.getByText('payments-api')).toBeInTheDocument()
-    expect(screen.getByRole('img', { name: 'running' })).toBeInTheDocument()
+    // The words say it: a lamp read aloud before them would say "running Run started".
+    expect(document.querySelector('[data-slot=toast] [data-slot=lamp]')).toHaveAttribute('data-state', 'amber')
+    expect(within(document.querySelector<HTMLElement>('[data-slot=toast]')!).queryByRole('img')).toBeNull()
     // Base UI keeps the close key out of the reading order until the toast has the focus.
     const close = document.querySelector<HTMLButtonElement>('[data-slot=toast-close]')!
     expect(close).toHaveAttribute('aria-label', 'Dismiss')

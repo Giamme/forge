@@ -130,17 +130,8 @@ export function round(group, next, over = null) {
   return best ?? group
 }
 
-// cyclesIn finds the circles among the parts of one folder, in the state before or after.
-//   [{id, over, parts, way: [part], roads, cut: [road], next}]
-//   way: the shortest circle · cut: the lightest roads that break all · next: Map(part -> the parts it uses)
-export function cyclesIn(atlas, over, side = 'after') {
-  const roads = atlas
-    .inside(over)
-    .roads.map((road) => {
-      const links = road.links.filter((link) => link[side].some(runs))
-      return { ...road, links, weight: links.length }
-    })
-    .filter((road) => road.links.length)
+// cyclesIn finds the circles among the parts of one folder, by the roads between them: [{id, from, to, links, weight}].
+function cyclesIn(atlas, over, roads) {
   if (roads.length < 2) return []
   const next = new Map()
   for (const { from, to } of roads) next.get(from)?.push(to) ?? next.set(from, [to])
@@ -154,11 +145,22 @@ export function cyclesIn(atlas, over, side = 'after') {
   })
 }
 
-// cyclesOf finds those of every folder, the ones nearest to the top first.
+// cyclesOf finds the circles in every folder, in the state before or after, those nearest to the top first.
+//   [{id, over, parts, way: [part], roads, cut: [road], next}]
+//   way: the shortest circle · cut: the lightest roads that break all · next: Map(part -> the parts it uses)
 export function cyclesOf(atlas, side = 'after') {
   return atlas.once(`cycles ${side}`, () => {
-    const out = []
-    for (const part of atlas.parts.values()) if (part.kind === 'folder' && part.parts.length > 1 && !part.outside) out.push(...cyclesIn(atlas, part.id, side))
+    // Folder by folder a link would be looked at once in each that holds it.
+    const all = new Map()
+    for (const link of atlas.links) {
+      if (!link[side].some(runs)) continue
+      const { over, from, to } = atlas.meet(link)
+      const roads = all.get(over) ?? all.set(over, new Map()).get(over)
+      const id = `${from}\n${to}`
+      const road = roads.get(id) ?? roads.set(id, { id, from, to, links: [], weight: 0 }).get(id)
+      road.weight = road.links.push(link)
+    }
+    const out = [...atlas.parts.keys()].flatMap((over) => (all.has(over) ? cyclesIn(atlas, over, [...all.get(over).values()]) : []))
     return out.sort((a, b) => atlas.get(a.over).deep - atlas.get(b.over).deep || b.parts.length - a.parts.length)
   })
 }

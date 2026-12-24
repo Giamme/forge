@@ -9,8 +9,8 @@ import { useDataGrid, type GridColumn } from '@/components/data-grid/grid'
 import { Severity } from '@/components/forge/severity'
 import { AgainKey } from '@/components/again-key'
 import { Reading, Say } from '@/components/say'
+import { SearchField } from '@/components/search-field'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { aboutFinding } from '@/lib/extension-pieces'
 import { useKept } from '@/lib/kept'
@@ -121,16 +121,8 @@ function Findings({ project, projects }: { project: ProjectRow; projects: Projec
             ))}
           </NativeSelect>
         </label>
-        <Input
-          size="sm"
-          type="search"
-          aria-label="Filter the findings"
-          placeholder="Words, a file or a model"
-          value={filter.text}
-          onChange={(e) => setFilter({ ...filter, text: e.target.value })}
-          className="min-w-32 flex-[1_1_140px]"
-        />
-        <span className="flex flex-none items-center gap-1.5">
+        <SearchField label="Filter the findings" placeholder="Words, a file or a model" value={filter.text} onValue={(text) => setFilter({ ...filter, text })} />
+        <span className="ml-auto flex flex-none items-center gap-1.5">
           {shadows > 0 && (
             <label className="mr-1 flex items-center gap-1.5 text-[12.5px] text-ink-2" title="Findings of second reviews, which check the first and hold nothing back">
               <input
@@ -226,7 +218,7 @@ function FindingCell({ finding: f, project }: { finding: Finding; project: strin
   const times = f.count ?? 1
   return (
     <div ref={cell} className="@container relative flex min-w-0 items-start gap-2">
-      {p === null ? <span className="w-7 flex-none text-center mono-meta text-muted-foreground">—</span> : <Severity p={p} className="flex-none" />}
+      <Severity p={p} className="flex-none" />
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2">
           <span className="min-w-0 truncate text-body font-semibold text-ink-strong" title={summaryOf(f)}>

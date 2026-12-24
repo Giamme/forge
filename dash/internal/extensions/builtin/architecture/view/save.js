@@ -7,20 +7,22 @@ import { markdownOf } from '../map/told.js'
 import { flowText } from './flows.js'
 import { Painter } from './paint.js'
 import { SvgPen } from './pen.js'
+import { Solid } from './solid.js'
 
 const slug = (words) => words.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'architecture'
 
 // save gives the person what they asked for: png, svg, mermaid, text, changes or flow.
 export async function save(studio, what) {
   if (what === 'mermaid') return studio.copy(mermaidOf(studio, studio.map.here))
-  const file = await fileOf(studio, what)
-  return studio.give({ ready: `${file.name} is ready`, key: 'Save it', icon: 'download', run: () => studio.forge.ui.save(file) })
+  const { name, text, data } = await fileOf(studio, what)
+  // As bytes: the app takes a text of up to a million letters only, and the map of a large project is longer as SVG.
+  return studio.give({ ready: `${name} is ready`, key: 'Save it', icon: 'download', run: () => studio.forge.ui.save({ name, data: data ?? new TextEncoder().encode(text) }) })
 }
 
 async function fileOf(studio, what) {
   const { atlas, map, project } = studio
   if (what === 'text') return { name: `${slug(project.name)}-architecture.md`, text: architectureOf(studio) }
-  if (what === 'changes') return { name: `${slug(studio.compare.title)}.md`, text: markdownOf({ compare: studio.compare, atlas, book: studio.book }) }
+  if (what === 'changes') return { name: `${slug(studio.compare.title)}.md`, text: markdownOf({ compare: studio.compare, atlas, book: studio.book, felt: studio.felt }) }
   if (what === 'flow') return { name: `${slug(studio.openFlow.title)}.md`, text: flowText(studio, studio.openFlow) }
   const name = slug(`${project.name} ${map.here === '' ? 'architecture' : titleOf(atlas, map.here)}`)
   if (what === 'svg') return { name: `${name}.svg`, text: svgOf(studio) }
@@ -32,33 +34,35 @@ async function fileOf(studio, what) {
 // framed is what the map shows now without the bare ground around it: where the view stands, and its size.
 function framed({ map, scene }, margin = 24) {
   const { size, stage } = map
-  const all = map.box('')
-  const [left, top] = [Math.max(0, all.x - Math.max(margin, scene.aside(stage.at.zoom))), Math.max(0, all.y - margin)]
+  const all = map.frame('')
+  const [left, top] = [Math.max(0, all.x - Math.max(margin, map.camera.flat ? scene.aside(stage.at.zoom) : 0)), Math.max(0, all.y - margin)]
   const [width, height] = [Math.min(size.width, all.x + all.width + margin) - left, Math.min(size.height, all.y + all.height + margin) - top]
   if (width < margin * 3 || height < margin * 3) return { at: stage.at, size }
   return { at: { ...stage.at, x: stage.at.x - left, y: stage.at.y - top }, size: { width: Math.ceil(width), height: Math.ceil(height) } }
 }
-
-// shoot paints that on a canvas, on the theme's ground.
-export function shoot(studio, canvas, scale = 2) {
+// drawn paints that on a canvas, or with a pen of another kind.
+function drawn(studio, canvas, scale, pen) {
   const { map, scene } = studio
   const { at, size } = framed(studio)
-  const painter = new Painter(canvas)
-  const { ctx } = painter
-  painter.draw({ scene, at, size, scale, colours: map.colours, look: { ...studio.look(), hover: null } })
+  const painter = new (map.camera.flat ? Painter : Solid)(canvas, pen)
+  painter.draw({ scene, at, camera: map.camera, size, scale, colours: map.colours, look: { ...studio.look(), hover: null, calm: true } })
+  return { ctx: painter.ctx, size }
+}
+
+// shoot paints it on the theme's ground.
+export function shoot(studio, canvas, scale = 2) {
+  const { ctx, size } = drawn(studio, canvas, scale)
+  ctx.setTransform(scale, 0, 0, scale, 0, 0)
   ctx.globalCompositeOperation = 'destination-over'
-  ctx.fillStyle = map.colours.desk
+  ctx.fillStyle = studio.map.colours.desk
   ctx.fillRect(0, 0, size.width, size.height)
   return canvas
 }
 
 // svgOf draws the same with a pen that writes shapes in place of pixels.
 export function svgOf(studio) {
-  const { scene } = studio
-  const { colours } = studio.map
-  const { at, size } = framed(studio)
-  const pen = new SvgPen(size, colours)
-  new Painter({ width: 0, height: 0 }, pen).draw({ scene, at, size, scale: 1, colours, look: { ...studio.look(), hover: null } })
+  const pen = new SvgPen(framed(studio).size, studio.map.colours)
+  drawn(studio, { width: 0, height: 0 }, 1, pen)
   return pen.text()
 }
 
@@ -87,7 +91,7 @@ export function mermaidOf(studio, folder = '') {
   const joined = new Set(roads.flatMap((road) => [road.from, road.to]))
   // Files nothing joins would make a long row of boxes.
   for (const id of left) if (joined.has(id) || atlas.get(id).kind !== 'file') lines.push(`  ${box(id)}`)
-  for (const road of roads) lines.push(`  ${ids.get(road.from)} ${road.kind === 'call' || road.kind === 'said' || road.soft ? '-.->' : '-->'} ${ids.get(road.to)}`)
+  for (const road of roads) lines.push(`  ${ids.get(road.from)} ${road.kind === 'call' || road.kind === 'sent' || road.kind === 'said' || road.soft ? '-.->' : '-->'} ${ids.get(road.to)}`)
   return `\`\`\`mermaid\n${lines.join('\n')}\n\`\`\`\n`
 }
 

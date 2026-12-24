@@ -15,7 +15,7 @@ import { cachesPane } from './view/caches.js'
 import { flowPane, TABS as FLOW_TABS } from './view/flow.js'
 import { openHelp } from './view/help.js'
 import { homePane } from './view/home.js'
-import { isTyping, Place } from './view/keys.js'
+import { firstIn, isTyping, Place } from './view/keys.js'
 import { listPane, TITLES } from './view/list.js'
 import { CHAT, Page, readingOf } from './view/page.js'
 import { Picker } from './view/picker.js'
@@ -39,8 +39,12 @@ page.help = openHelp
 // ---- drawing
 
 const place = new Place()
-// paneOf is where the keyboard goes when nothing is left of what had it: the list, or what is read.
-const paneOf = () => ($('left').contains(place.within) ? $('rows') : readingOf())
+// paneOf is where the keyboard goes when nothing is left of what had it: the list, or the field over it while nothing is in
+// it; or what is read, or the first key beside it where it could not be read. It is null while that is on its way.
+const paneOf = () => {
+  if ($('left').contains(place.within)) return $('rows') ?? $('find')?.querySelector('input')
+  return readingOf() ?? ($('pane').querySelector('.wait') ? null : firstIn($('pane')))
+}
 addEventListener('focus', () => place.mend(paneOf()))
 
 let drawing = false
@@ -169,8 +173,10 @@ const tell = soon(() => {
   keepSoon()
 }, 120)
 
-forge.on('panel.action', ({ id, item }) => COMMANDS[item ?? id]?.does())
-forge.on('command.run', ({ id }) => COMMANDS[id]?.does())
+// The app shows a key or an entry of the palette a moment longer than the page can do it.
+const runs = (id) => COMMANDS[id]?.when() && COMMANDS[id].does()
+forge.on('panel.action', ({ id, item }) => runs(item ?? id))
+forge.on('command.run', ({ id }) => runs(id))
 
 // ---- keys
 
@@ -273,7 +279,7 @@ async function toJob(id, attempt, job, where) {
   if (!desk.run(id)) await desk.one(String(id)).work
   const newest = desk.run(id)
   if (!newest || !desk.isShown(there)) return true // the page says why it could not be read
-  if (attempt && attempt !== newest.attempt) page.attempt(attempt)
+  if (attempt && attempt !== newest.attempt) page.attempt(newest, attempt)
   const entry = desk.attempt(newest, attempt)
   await entry.work
   const jobs = entry.value && desk.jobs(entry.value)
@@ -315,7 +321,7 @@ async function ofItsRun() {
 let start = null // the reading of the project that is taken up
 async function begin(project, context = null) {
   const isKnown = () => !!desk.repo && !(context?.workflow && !desk.flows)
-  const arrive = () => (!desk.repo ? null : context ? goTo(context) : onRun ? ofItsRun() : null)
+  const arrive = () => (!desk.repo ? null : context ? page.goTo(context) : onRun ? ofItsRun() : null)
   if (project?.id !== desk.project?.id || !!project?.missing !== !!desk.project?.missing) {
     keepPlace()
     page.clear()
@@ -399,10 +405,13 @@ forge.on('runs.changed', () => desk.followRuns().catch(() => {}))
 forge.on('action.ended', ({ action, project }) => project === desk.project?.root && action !== desk.acting && anew())
 
 draw()
-forge.ui.openers({ extension: 'github', panel: 'github' }).then(({ openers }) => {
-  page.github = openers.length > 0
-  draw()
-}, () => {})
+const meetGitHub = () =>
+  forge.ui.openers({ extension: 'github', panel: 'github' }).then(({ openers }) => {
+    page.github = openers.length > 0
+    draw()
+  }, () => {})
+meetGitHub()
+forge.on('openers.changed', meetGitHub)
 forge.runs.follow({}).catch(() => {}) // runs.changed comes from here on
 await begin(await forge.project.get(), hello.context)
 Object.assign(window, { page, desk, html }) // for the pass that drives the app in a browser

@@ -56,6 +56,13 @@ describe('Tasks', () => {
     expect(within(row('token-model')!).getByRole('img', { name: 'merged' })).toBeInTheDocument()
   })
 
+  it('leaves out a title that only says the name of its task again', async () => {
+    const m = await renderPanel(<TasksPanel />, { values: PICKED })
+    m.send('run:k1', runDetail({ tasks: [task({ id: 'csv-reader', title: 'CSV reader' }), task({ id: 'docs', title: 'API docs' })] }))
+    expect(row('csv-reader')).not.toHaveTextContent('CSV reader')
+    expect(row('docs')).toHaveTextContent('API docs')
+  })
+
   it('keeps the tasks of one state, and says when none is in it any more', async () => {
     const m = await renderPanel(<TasksPanel />, { values: PICKED })
     m.send('run:k1', threeTasks())
@@ -130,11 +137,11 @@ describe('Tasks', () => {
     }
     m.send('run:k1', detail)
     expect(grid()).toHaveAttribute('role', 'treegrid')
-    await userEvent.click(within(row('tests')!).getByRole('button', { name: 'Show its subtasks' }))
+    await userEvent.click(within(row('tests')!).getByRole('button', { name: 'Show its parts' }))
     expect(rowIds()).toEqual(['token-model', 'tests', 'tests/unit', 'tests/e2e', 'docs'])
     expect(row('tests/unit')).toHaveAttribute('aria-level', '2')
     expect(row('tests/e2e')).toHaveTextContent('End-to-end tests')
-    await userEvent.click(within(row('tests/unit')!).getByRole('button', { name: 'Show its subtasks' }))
+    await userEvent.click(within(row('tests/unit')!).getByRole('button', { name: 'Show its parts' }))
     expect(row('tests/unit/hashing')).toHaveAttribute('aria-level', '3')
     expect(row('tests/unit/hashing')).toHaveTextContent('hashing')
   })
@@ -194,6 +201,35 @@ describe('Tasks', () => {
     m.event('run:k1', { seq: 2, at: Date.now(), ops: [{ op: 'replace', path: '/tasks/1/attempts_total', value: 2 }] })
     expect(heads()).toEqual(['Task', 'State', 'Dwarf', 'Tries', 'Time'])
     expect(row('docs')).toHaveTextContent(/2/)
+  })
+
+  const found = (P1: number, P2: number, P3: number, bare = 0) => ({ P0: 0, P1, P2, P3, unlabelled: bare, plausible: 0, confirmed: P1 + P2 + P3 + bare, worst: P1 ? ('P1' as const) : null })
+
+  it('puts one finding of a severity before any number of the next, and shows one without a severity', async () => {
+    const m = await renderPanel(<TasksPanel />, { values: PICKED })
+    const one = (id: string, findings: ReturnType<typeof found> | null) => task({ id, trail: [], findings })
+    m.send('run:k1', runDetail({ tasks: [one('a', null), one('b', found(0, 12, 0)), one('c', found(1, 0, 0)), one('d', found(0, 0, 0, 1)), one('e', found(0, 0, 14))] }))
+    await userEvent.click(screen.getByRole('button', { name: 'Findings' }))
+    expect(rowIds()).toEqual(['c', 'b', 'e', 'd', 'a'])
+    expect(within(row('d')!).getByTitle('Its reviewer gave no severity')).toBeInTheDocument()
+  })
+
+  it('gives the findings the room of the task that has the most, so that no number is cut', async () => {
+    const room = () => {
+      const at = within(grid()).getAllByRole('columnheader').findIndex((head) => head.textContent === 'Findings')
+      return Number.parseFloat(grid().querySelectorAll('col')[at].style.width)
+    }
+    const m = await renderPanel(<TasksPanel />, { values: PICKED })
+    m.send('run:k1', runDetail({ tasks: [task({ trail: [], findings: found(5, 0, 0) }), task({ id: 'docs', trail: [], findings: null })] }))
+    expect(room()).toBe(96)
+    // Two badges of 30 px and their digits of 7.8, 2 px before each and 4 between the two, 10 at both edges of the cell: 104.
+    m.event('run:k1', { seq: 2, at: Date.now(), ops: [{ op: 'replace', path: '/tasks/1/findings', value: found(5, 9, 0) }] })
+    expect(room()).toBeGreaterThanOrEqual(104)
+    // With three and five digits it is 163.
+    m.event('run:k1', { seq: 3, at: Date.now(), ops: [{ op: 'replace', path: '/tasks/1/findings', value: found(12, 4, 10) }] })
+    expect(row('docs')).toHaveTextContent('P112')
+    expect(room()).toBeGreaterThanOrEqual(163)
+    expect(room()).toBeLessThan(175)
   })
 
   it('says why it has no rows', async () => {

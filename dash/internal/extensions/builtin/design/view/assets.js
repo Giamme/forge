@@ -7,7 +7,7 @@ import { isUsed } from '../doc/edit.js'
 import { linkSheet, SHEET } from '../doc/links.js'
 import { add } from './adding.js'
 import { command } from './commands.js'
-import { edit, pickCopies, rename, sizesOf } from './copies.js'
+import { edit, pickCopies, rename } from './copies.js'
 import { askFiles } from './files.js'
 import { bringFonts, fontRows, FONTS } from './fonts.js'
 import { bring } from './gestures.js'
@@ -16,7 +16,7 @@ import { findIcons, icons } from '../~kit/lucide.js'
 import { partsOf } from './parts.js'
 import { Library } from './library.js'
 import { bringPictures, pictureOf } from './pictures.js'
-import './preview.js'
+import { among, drawn, looks, stop } from './tiles.js'
 
 const PICTURE = /\.(png|jpe?g|webp|gif|svg|avif)$/i
 const MOST = 240 // icons shown at once
@@ -30,7 +30,7 @@ export class Assets {
     this.library = null // the icons, once they are read
     this.asks = false // whether they are being read
     this.theirs = new Library(studio) // the project's own pictures and typefaces
-    this.widths = new Map() // a component's name -> its text, and how wide its picture is drawn
+    el.addEventListener('keydown', among)
   }
 
   draw() {
@@ -48,7 +48,7 @@ export class Assets {
         },
       )
     }
-    const { board, scheme, readOnly } = studio
+    const { board, readOnly } = studio
     const says = (...words) => !this.find || words.some((word) => word.toLowerCase().includes(this.find.toLowerCase()))
     const components = componentsOf(board).filter((one) => says(one.name))
     const parts = partsOf(studio.tokens).filter((part) => says(part.title))
@@ -59,25 +59,25 @@ export class Assets {
     const faces = this.theirs.fonts(says)
     const part = (title, body, keys = nothing) => html`<section class="fd-section"><h3>${title}<span class="fd-spacer"></span>${keys}</h3>${body}</section>`
     render(
-      html`<div class="find"><fd-search placeholder="Find something to put in" @input=${({ detail }) => ((this.find = detail.value), studio.draw())}></fd-search></div>
+      html`<div class="find"><fd-search placeholder="Find something to put in" @input=${({ detail }) => ((this.find = detail.value), studio.draw())} @change=${() => this.enter()}></fd-search></div>
         <div class="fd-scroll">
           ${components.length || !this.find
             ? part(
                 'Components',
                 components.length
-                  ? html`<div class="gallery wide">${repeat(components, (one) => one.name, (one) => this.component(one, scheme))}</div>`
+                  ? html`<div class="gallery wide">${repeat(components, (one) => one.name, (one, i) => this.component(one, i))}</div>`
                   : html`<p class="fd-caption">Pick something you use more than once and make it a component: its copies follow it when it changes.</p>`,
                 html`<button type="button" class="fd-tool" aria-label="Make a component of what is picked" data-tip="Make a component of what is picked" data-keys="Ctrl Alt K" ?disabled=${!command('component').when(studio)} @click=${() => studio.attempt(() => command('component').run(studio))}><fd-icon name="diamond-plus" size="15"></fd-icon></button>`,
               )
             : nothing}
           ${parts.length
-            ? part('Parts', html`<div class="parts">${parts.map((one) => html`<button type="button" class="part" ?disabled=${readOnly} @pointerdown=${(event) => this.take(event, one)} @click=${(event) => event.detail === 0 && this.put(one)}><fd-icon name=${one.icon} size="17"></fd-icon><span>${one.title}</span></button>`)}</div>`)
+            ? part('Parts', html`<div class="parts">${parts.map((one, i) => html`<button type="button" class="part" data-tile tabindex=${stop(i)} ?disabled=${readOnly} @pointerdown=${(event) => this.take(event, one)} @click=${(event) => event.detail === 0 && this.put(one)}><fd-icon name=${one.icon} size="17"></fd-icon><span>${one.title}</span></button>`)}</div>`)
             : nothing}
           ${pictures.length || !this.find
             ? part(
                 'Pictures',
                 pictures.length
-                  ? html`<div class="gallery small">${repeat(pictures, (one) => one.path, (one) => this.picture(one))}</div>`
+                  ? html`<div class="gallery small">${repeat(pictures, (one) => one.path, (one, i) => this.picture(one, i))}</div>`
                   : html`<p class="fd-caption">Drop pictures on the canvas, or add them here. They are kept in the board’s folder.</p>`,
                 html`<button type="button" class="fd-tool" aria-label="Add pictures" data-tip="Add pictures" ?disabled=${readOnly} @click=${() => askFiles('image/*', (files) => studio.attempt(() => bringPictures(studio, files)))}><fd-icon name="image-plus" size="15"></fd-icon></button>`,
               )
@@ -93,7 +93,7 @@ export class Assets {
           ${drawings.length
             ? part(
                 'Icons',
-                html`<div class="icons">${repeat(drawings.slice(0, MOST), (name) => name, (name) => this.icon(name))}</div>
+                html`<div class="icons">${repeat(drawings.slice(0, MOST), (name) => name, (name, i) => this.icon(name, i))}</div>
                   <p class="fd-caption">${this.find ? (drawings.length > MOST ? `${drawings.length - MOST} more fit.` : nothing) : `${this.library.size} in all: find one by what it shows.`}</p>`,
               )
             : nothing}
@@ -101,28 +101,29 @@ export class Assets {
         </div>`,
       this.el,
     )
+    const first = this.find && !readOnly ? this.el.querySelector('[data-tile]') : null
+    for (const tile of this.el.querySelectorAll('[data-first]')) if (tile !== first) tile.removeAttribute('data-first')
+    first?.setAttribute('data-first', '')
   }
 
-  component(one, scheme) {
+  // enter puts in the first of what was found, and the keys are those of the canvas again.
+  enter() {
+    this.studio.now()
+    const first = this.el.querySelector('[data-first]')
+    if (!first) return
+    first.click()
+    this.studio.canvas.el.focus({ preventScroll: true })
+  }
+
+  component(one, i) {
     const { studio } = this
     const { board } = studio
     const n = copiesOf(board, one.name).length
     const thing = { title: one.name, html: markupOf(one), dress: (draft, file) => linkSheet(draft, file, SHEET), fits: (file) => fits(board, one.name, file) }
-    return html`<button type="button" class="fd-card" aria-label=${`${one.name}, ${n} on the board`} @pointerdown=${(event) => this.take(event, thing)} @click=${(event) => event.detail === 0 && this.put(thing)} @contextmenu=${(event) => (event.preventDefault(), event.stopPropagation(), this.menu(event, one, thing))}>
-      <design-view .what=${{ board, file: one.file, width: this.widthOf(one), height: 600, scheme, key: one.node.key }}></design-view>
+    return html`<button type="button" class="fd-card" data-tile tabindex=${stop(i)} aria-label=${`${one.name}, ${n} on the board`} @pointerdown=${(event) => this.take(event, thing)} @click=${(event) => event.detail === 0 && this.put(thing)} @contextmenu=${(event) => (event.preventDefault(), event.stopPropagation(), this.menu(event, one, thing))}>
+      ${looks(studio, one)}
       <span class="fd-caption"><b>${one.name}</b>${n ? html`<small>${n}</small>` : nothing}</span>
     </button>`
-  }
-
-  // widthOf is how wide a component is drawn for its picture: as wide as where it stands on the board, and where it
-  // stands at several sizes, the one that a tile (5 to 3) shows largest.
-  widthOf({ name, page }) {
-    if (this.widths.get(name)?.text !== page.text) {
-      const room = ({ width, height }) => Math.max(width / 5, height / 3)
-      const sizes = sizesOf(this.studio, name)
-      this.widths.set(name, { text: page.text, width: sizes.length ? sizes.reduce((a, b) => (room(b) < room(a) ? b : a)).width : 390 })
-    }
-    return this.widths.get(name).width
   }
 
   menu(event, one, thing) {
@@ -139,11 +140,11 @@ export class Assets {
     ])
   }
 
-  picture(one) {
+  picture(one, i) {
     const { board } = this.studio
     const name = one.path.split('/').at(-1)
     const thing = pictureOf(this.studio, one.path)
-    return html`<button type="button" class="fd-card" aria-label=${name} data-tip=${name} @pointerdown=${(event) => this.take(event, thing)} @click=${(event) => event.detail === 0 && this.put(thing)} @contextmenu=${(event) => (event.preventDefault(), event.stopPropagation(), this.pictureMenu(event, one, thing))}><img src=${board.address(one.path)} alt="" draggable="false" /></button>`
+    return html`<button type="button" class="fd-card" data-tile tabindex=${stop(i)} aria-label=${name} data-tip=${name} @pointerdown=${(event) => this.take(event, thing)} @click=${(event) => event.detail === 0 && this.put(thing)} @contextmenu=${(event) => (event.preventDefault(), event.stopPropagation(), this.pictureMenu(event, one, thing))}><img src=${board.address(one.path)} alt="" draggable="false" /></button>`
   }
 
   pictureMenu(event, one, thing) {
@@ -157,10 +158,10 @@ export class Assets {
     ])
   }
 
-  icon(name) {
+  icon(name, i) {
     const drawing = this.library.get(name)[1]
     const thing = { title: `the icon ${name}`, html: iconOf(name, drawing) }
-    return html`<button type="button" aria-label=${name} data-tip=${name} ?disabled=${this.studio.readOnly} @pointerdown=${(event) => this.take(event, thing)} @click=${(event) => event.detail === 0 && this.put(thing)}><svg viewBox="0 0 24 24" .innerHTML=${drawing}></svg></button>`
+    return html`<button type="button" data-tile tabindex=${stop(i)} aria-label=${name} data-tip=${name} ?disabled=${this.studio.readOnly} @pointerdown=${(event) => this.take(event, thing)} @click=${(event) => event.detail === 0 && this.put(thing)}>${drawn(drawing)}</button>`
   }
 
   // take follows a press on a thing: a drag brings it to the canvas, a click puts it where the next goes.

@@ -47,11 +47,10 @@
   padding: 0 44px;
 }
 #bar > hr {
-  width: 1px;
   height: 18px;
   margin: 0 5px;
   border: 0;
-  background: var(--fd-rule-2);
+  border-left: 1px solid var(--fd-rule-2);
 }
 #bar > .fd-spacer {
   flex: 1;
@@ -102,6 +101,7 @@
   overflow: hidden;
   outline: 0;
   touch-action: none;
+  -webkit-user-select: none;
   user-select: none;
 }
 #view > canvas {
@@ -245,6 +245,7 @@
   color: var(--fd-muted);
   font-style: normal;
   text-align: right;
+  -webkit-user-select: none;
   user-select: none;
 }
 .broken li > code {
@@ -476,6 +477,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.strip[data-whole] > span {
+  text-wrap: balance;
+  white-space: normal;
 }
 .strip b {
   color: var(--fd-ink-strong);

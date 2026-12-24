@@ -2,9 +2,9 @@
 // The Tasks panel's State column: what a running task's agent does, what a task that does not run waits for, and how
 // one ended that stopped.
 import { describe, expect, it } from 'vitest'
-import { execution, task } from '@/test/runs'
+import { execution, partTask, splitTask, task } from '@/test/runs'
 import type { Task, TaskWaiting } from './forge'
-import { countGroups, nowRank, nowText, taskGroup, taskTime } from './tasknow'
+import { countGroups, nowRank, nowText, partsNow, taskGroup, taskTime } from './tasknow'
 
 const NOW = 1_765_901_000
 
@@ -118,10 +118,67 @@ describe('nowText', () => {
 
   it('says how a task ended, and why when it stopped', () => {
     expect(nowText(task(), NOW)).toEqual({ text: 'Merged', tone: 'done' })
-    expect(nowText(task({ status: 'FAIL', stopped: { why: 'empty' }, attempts_total: 3 }), NOW)).toEqual({ text: 'Failed', detail: 'changed nothing new on the last of its 3 tries', tone: 'done' })
+    expect(nowText(task({ status: 'FAIL', stopped: { why: 'same' }, attempts_total: 3 }), NOW)).toEqual({ text: 'Failed', detail: 'changed nothing new on the last of its 3 tries', tone: 'done' })
+    expect(nowText(task({ status: 'FAIL', stopped: { why: 'empty' }, attempts_total: 3 }), NOW)).toEqual({ text: 'Changed nothing', detail: 'after 3 tries', tone: 'done' })
+    expect(nowText(task({ status: 'FAIL', stopped: { why: 'empty' }, attempts_total: 1, attempt: 1 }), NOW)).toEqual({ text: 'Changed nothing', detail: undefined, tone: 'done' })
     expect(nowText(task({ status: 'FAIL', trail: [], attempts_total: 1 }), NOW)).toMatchObject({ text: 'Failed', detail: 'its review' })
     expect(nowText(task({ status: 'ERROR' }), NOW)).toMatchObject({ text: 'Stopped', detail: 'with an error' })
     expect(nowText(task({ status: 'CONFLICT', stopped: { why: 'conflict', files: ['a.py', 'b.py', 'c.py'] } }), NOW)).toMatchObject({ text: 'Merge conflict', detail: 'in a.py and 2 more' })
+  })
+})
+
+describe('a task that was split', () => {
+  const works = { role: 'task', execution: 'e', attempt: 1, phase: 'dispatch', phase_started: NOW - 60, started: NOW - 60 }
+  const live = (...parts: Task[]) => nowText(splitTask(parts, { status: 'RUNNING', now: works }), NOW)
+  const ended = (...parts: Task[]) => nowText(splitTask(parts), NOW)
+  const [code, tests] = ['cart-code', 'cart-tests'].map((id) => (status: string, over: Partial<Task> = {}) => partTask(id, { status, ...over }))
+  const failed: Partial<Task> = { attempts_total: 2, trail: [1, 2].map((attempt) => ({ attempt, dwarf: null, verdict: 'FAIL', findings: null, worst: null, reason: '', executions: [] })) }
+
+  it('says how many of its parts are done, and which are at work', () => {
+    expect(live(code('RUNNING'), tests('PENDING'))).toEqual({ text: '0 of 2 parts done', detail: 'cart-code at work', tone: 'live' })
+    expect(live(code('RUNNING'), tests('RUNNING')).detail).toBe('cart-code and cart-tests at work')
+    expect(live(code('MERGED'), tests('RUNNING'))).toMatchObject({ text: '1 of 2 parts done', detail: 'cart-tests at work' })
+    expect(live(code('PENDING'), tests('PENDING'))).toEqual({ text: '0 of 2 parts done', detail: undefined, tone: 'live' })
+  })
+
+  it('says which part asks or broke, also while another works', () => {
+    const asks = code('NEEDS_INPUT', { needs_input: 'The implementer asked:\nKeep the items sorted?' })
+    expect(live(asks, tests('RUNNING'))).toEqual({ text: '0 of 2 parts done', detail: 'cart-code has a question', tone: 'live' })
+    expect(ended(asks, tests('MERGED'))).toEqual({ text: 'Needs your answer', detail: 'cart-code: Keep the items sorted?', tone: 'wait' })
+    // The words of forge's own begin small, and go on after the name.
+    expect(ended(code('NEEDS_DECISION', { attempts_total: 8, attempt_cap: 8, decision: { reasons: ['cap'], text: null } }), tests('MERGED')).detail).toBe('cart-code used all of its 8 tries')
+    expect(ended(code('FAIL', failed), tests('MERGED'))).toEqual({ text: 'Stopped', detail: 'cart-code failed its review twice', tone: 'done' })
+    // What asks comes before what broke.
+    expect(ended(code('FAIL', failed), tests('NEEDS_INPUT')).text).toBe('Needs your answer')
+  })
+
+  it('says which part was cut off, or what a provider holds', () => {
+    expect(ended(code('MERGED'), tests('INTERRUPTED'))).toEqual({ text: '1 of 2 parts done', detail: 'cart-tests was cut off', tone: 'wait' })
+    expect(ended(code('INFRA'), tests('PENDING'))).toEqual({ text: '0 of 2 parts done', detail: 'cart-code was stopped by the provider', tone: 'wait' })
+    const waiting: TaskWaiting = { kind: 'infra', scope: 'model:sonnet', model: 'sonnet:high', harness: 'claude', class: 'rate_limit', until: NOW + 130 }
+    expect(live(code('INFRA', { waiting }), tests('MERGED'))).toEqual({ text: '1 of 2 parts done', detail: 'cart-code is paused: sonnet:high on claude rate limited · goes on in 2m10s', tone: 'live' })
+    // With another at work, that one is said.
+    expect(live(code('INFRA', { waiting }), tests('RUNNING')).detail).toBe('cart-tests at work')
+    // One that was split again is named by its own part.
+    expect(ended(splitTask([partTask('add', { status: 'INTERRUPTED' })], { id: 'cart-code', status: 'INTERRUPTED' }), tests('MERGED')).detail).toBe('add was cut off')
+  })
+
+  it('is any task before its first part begins, and once all of them are in', () => {
+    const before = splitTask([code('PENDING'), tests('PENDING')], { status: 'PENDING', deps: ['prices'], waiting: { kind: 'deps', on: ['prices'] } })
+    expect(nowText(before, NOW)).toMatchObject({ text: 'Waits for', tasks: [{ id: 'prices' }] })
+    expect(nowText({ ...before, waiting: null }, NOW).text).toBe('Not started')
+    const [both, reads] = [[code('MERGED'), tests('MERGED')], { ...works, role: 'qa', phase: 'model' }]
+    expect(live(...both)).toEqual({ text: 'Puts its parts together', tone: 'live' })
+    expect(nowText(splitTask(both, { status: 'RUNNING', now: reads }), NOW).text).toBe('In review')
+    // The run ended between the two.
+    expect(ended(...both)).toEqual({ text: '2 of 2 parts done', detail: undefined, tone: 'wait' })
+    expect(partsNow(splitTask(both, { status: 'MERGED' }))).toBeNull()
+    expect(partsNow(splitTask(both, { status: 'FAIL' }))).toBeNull()
+    expect(partsNow(task({ status: 'RUNNING' }))).toBeNull()
+  })
+
+  it('is in the group of what its parts have it stand for', () => {
+    expect([taskGroup(splitTask([code('NEEDS_INPUT')])), taskGroup(splitTask([code('FAIL')])), taskGroup(splitTask([code('PENDING')]))]).toEqual(['you', 'stopped', 'waiting'])
   })
 })
 

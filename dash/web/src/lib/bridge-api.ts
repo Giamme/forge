@@ -17,6 +17,8 @@ export interface MethodDef {
   answers: 'page' | 'broker'
   // click: only while the user has just clicked or typed in the frame (the browser's user activation).
   click?: boolean
+  // changes: it changes files. Those of the project it leaves alone for a tool that only reads.
+  changes?: boolean
   // events: what the frame is sent after it called this method.
   events?: string[]
   // long: the page gives it no time limit of its own; its own limits hold (an action's timeout, the
@@ -42,13 +44,13 @@ export interface RequestDef {
 export const BRIDGE_API_VERSION = 1
 
 export const METHODS: MethodDef[] = [
-  { name: 'hello', permission: '', answers: 'page', about: 'The contract version, the extension and panel, the theme, the granted permissions and the settings; the picked project and run when runs is granted' },
+  { name: 'hello', permission: '', answers: 'page', about: "The contract version, the extension and panel, the theme, the granted permissions, the settings and the app's keys; the picked project and run when runs is granted" },
   { name: 'runs.list', permission: 'runs', answers: 'page', about: "Forge's runs, as the app's own panels read them" },
-  { name: 'runs.get', permission: 'runs', answers: 'page', about: 'One run with its tasks: {run}' },
+  { name: 'runs.get', permission: 'runs', answers: 'page', about: 'One run with its tasks: {run}. The parts of a task that was split are in its decomposition.tasks. Wherever else a task is named, a part is by its path: cart/cart-code' },
   { name: 'runs.follow', permission: 'runs', answers: 'page', events: ['runs.changed'], about: 'runs.changed for the list, or for one run with {run}; {on: false} stops it' },
   { name: 'project.get', permission: 'runs', answers: 'page', events: ['project.changed'], about: 'The picked project: {id, name, root}, with missing: true while its folder is not there; null when none is picked. A page that asks while it is missing has the app look again: project.changed says when the folder is back' },
   { name: 'selection.get', permission: 'runs', answers: 'page', events: ['selection.changed'], about: 'The picked run and task' },
-  { name: 'selection.pick', permission: 'runs', answers: 'page', about: 'Picks a run, and a task in it: {run, task}' },
+  { name: 'selection.pick', permission: 'runs', answers: 'page', about: 'Picks a run, and a task in it, for the user who just did in the extension: {run, task}' },
   {
     name: 'scope.get',
     permission: 'runs',
@@ -75,10 +77,10 @@ export const METHODS: MethodDef[] = [
     permission: '',
     answers: 'page',
     about:
-      'Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. With {extension, panel, context}, a page of another extension, or unavailable when that is not on. With {file}, the page of an extension that opens such a file (app.opens), or of the one named by with. The background page, and a handler that answers an AI, leave a notice with a key instead: the user opens it',
+      'Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. With {extension, panel, context}, a page of another extension, or unavailable when that is not on. With {file}, the page of an extension that opens such a file (app.opens), or of the one named by with. Answers {opened}; or {offered}, with a notice whose key opens it, when the user’s last click or key was not in the extension: from the background page, a page they left, or a handler that answers an AI',
   },
   { name: 'ui.openers', permission: '', answers: 'page', about: 'The other extensions that open a kind of file, for an entry such as Open in SVG Studio: {file}. With {extension, panel}, that extension when it is on and has the page. Answers {openers: [{id, title, icon}]}; ui.open takes an id as with' },
-  { name: 'ui.toast', permission: '', answers: 'page', about: 'A toast: {title, description, lamp}. Three of an extension show or wait at a time, and the next takes the place of one of them' },
+  { name: 'ui.toast', permission: '', answers: 'page', about: 'A toast: {title, description, lamp}, cut at 200 and 400 characters. Three of an extension show or wait at a time, and the next takes the place of one of them' },
   { name: 'ui.status', permission: '', answers: 'page', about: "The extension's status bar item: {text, lamp}; an empty text takes it away" },
   {
     name: 'ui.notify',
@@ -87,7 +89,7 @@ export const METHODS: MethodDef[] = [
     about:
       "A notification in the bell, told once per key: {key, title, meta, panel, context}. A press on it opens panel, one of the extension's own, in the project the call was about, and that page hears opened with the context (4 KB at most); without panel, the extension's first page",
   },
-  { name: 'ui.start_run', permission: '', answers: 'page', about: "Opens Start a run with a goal written in, in the frame's project: {goal}; the user sends it" },
+  { name: 'ui.start_run', permission: '', answers: 'page', about: "Opens Start a run with a goal written in, in the frame's project: {goal}; the user sends it, and has an Undo for what they were writing there. Offered where ui.open is" },
   { name: 'ui.open_url', permission: '', answers: 'page', click: true, about: 'Opens an http or https address in the browser: {url}' },
   { name: 'ui.copy', permission: '', answers: 'page', click: true, about: 'Copies text: {text}' },
   {
@@ -96,9 +98,9 @@ export const METHODS: MethodDef[] = [
     answers: 'page',
     long: true,
     about:
-      'The app’s own menu, at a point of the frame: {x, y, items: [{id, title, icon, keys, checked, disabled, danger, items} or {separator: true}]}. Answers {picked}: the id, or null when the user closed it',
+      'The app’s own menu, at a point of the frame the user just pressed in: {x, y, items: [{id, title, icon, keys, checked, disabled, danger, items} or {separator: true}]}. Answers {picked}: the id, or null when the user closed it. An entry {id, paste: true, disabled} is the app’s own Paste, for the capability clipboard: with its id comes text, what the clipboard holds',
   },
-  { name: 'ui.confirm', permission: '', answers: 'page', long: true, about: 'Asks the user in the app’s dialog: {title, text, confirm, cancel, danger}. Answers {confirmed}' },
+  { name: 'ui.confirm', permission: '', answers: 'page', long: true, about: 'Asks the user in the app’s dialog: {title, text, confirm, cancel, danger}. Answers {confirmed}. After three noes in a row the extension’s questions are busy for a minute, or until the user presses something in its page' },
   {
     name: 'ui.prompt',
     permission: '',
@@ -112,7 +114,7 @@ export const METHODS: MethodDef[] = [
     answers: 'page',
     click: true,
     long: true,
-    about: 'Saves a file among the user’s downloads: {name, text} or {name, data} (an ArrayBuffer, a typed array or a Blob). Answers {path}, the file’s place when the app knows it',
+    about: 'Saves a file among the user’s downloads, 256 MB at most: {name, text} or {name, data} (an ArrayBuffer, a typed array or a Blob). Answers {path}, the file’s place when the app knows it',
   },
   { name: 'ui.key', permission: '', answers: 'page', about: 'Hands a key the frame did not use to the app, so the workbench keys work from it: {key, code, ctrl, alt, shift, meta, repeat}. A Tab past the last control (Shift+Tab before the first) goes on through the app' },
   {
@@ -197,13 +199,14 @@ export const METHODS: MethodDef[] = [
     permission: 'folders',
     answers: 'broker',
     about:
-      "A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those. The folder '~own', here and in every files.* method, holds the files the extension keeps for itself on this computer, with the capability own-files: no project is needed, and they are 2 GB in all at most",
+      "A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those. With late: true too, looking through the project took too long, and files that git does not have yet can be missing. The folder '~own', here and in every files.* method, holds the files the extension keeps for itself on this computer, with the capability own-files: no project is needed, and they are 2 GB in all at most",
   },
   { name: 'files.read', permission: 'folders', answers: 'broker', about: 'Reads a file of a declared folder, or of its kinds in the folder ".": {folder, path}. Answers {path, size, modified, version, href, text} or data (base64) for one that is not text; 2 MB at most' },
   {
     name: 'files.write',
     permission: 'folders',
     answers: 'broker',
+    changes: true,
     about:
       'Writes a file of a declared folder, making its folders: {folder, path, text} or data (base64). No dot files, only the file types the app serves, 2 MB at most; refused in read-only mode. In the folder ".", only the kinds of permissions.files.write, and an .svg that brings a script is refused. With the version that files.read answered, or "" for a new file, it is refused as changed once somebody else wrote the file: files.update of the kit does both',
   },
@@ -211,13 +214,14 @@ export const METHODS: MethodDef[] = [
     name: 'files.put',
     permission: 'folders',
     answers: 'page',
+    changes: true,
     long: true,
     about: 'Writes a file from bytes as they are: {folder, path, data}, data an ArrayBuffer, a typed array or a Blob. As files.write, and 512 MB at most with the capability large-files',
   },
-  { name: 'files.move', permission: 'folders', answers: 'broker', about: 'Gives a file, or a folder of files the extension may write, another path in the same folder: {folder, path, to}. It never writes over a file; folders it leaves empty go' },
-  { name: 'files.remove', permission: 'folders', answers: 'broker', about: "Moves a file, or a folder of files the extension may write, to the extension's trash: {folder, path}. Answers {trash}, which files.restore takes. With gone: true one of its own files is deleted instead, for good" },
-  { name: 'files.restore', permission: 'folders', answers: 'broker', about: 'Puts back what files.remove took: {folder, path, trash}' },
-  { name: 'files.watch', permission: 'folders', answers: 'broker', events: ['files.changed'], about: 'files.changed when a file of a declared folder comes, changes or goes: {folder}; "." for the files of its kinds, looked at less often, and "~own" for its own files' },
+  { name: 'files.move', permission: 'folders', answers: 'broker', changes: true, about: 'Gives a file, or a folder of files the extension may write, another path in the same folder: {folder, path, to}. It never writes over a file; folders it leaves empty go' },
+  { name: 'files.remove', permission: 'folders', answers: 'broker', changes: true, about: "Moves a file, or a folder of files the extension may write, to the extension's trash: {folder, path}. Answers {trash}, which files.restore takes. With gone: true one of its own files is deleted instead, for good" },
+  { name: 'files.restore', permission: 'folders', answers: 'broker', changes: true, about: 'Puts back what files.remove took: {folder, path, trash}' },
+  { name: 'files.watch', permission: 'folders', answers: 'broker', events: ['files.changed'], about: 'files.changed when a file of a declared folder comes, changes or goes: {folder}; "." for the files of its kinds, which a very large project tells of after ten seconds or so, and "~own" for its own files' },
   {
     name: 'terminal.open',
     permission: 'terminal',
@@ -231,7 +235,7 @@ export const METHODS: MethodDef[] = [
     answers: 'page',
     events: ['models.changed'],
     about:
-      'The models of the manifest, with what of each is here: {models: [{id, title, about, license, home, hosts, files, state, have, size, rate, problem, url}]}. hosts are where it comes from, files its paths; state is missing, waiting, getting, paused, ready or failed; url is the folder its files load from (fetch, with ranges) once it is ready',
+      'The models of the manifest, with what of each is here: {models: [{id, title, about, license, home, hosts, files, state, have, size, rate, problem, url}], memory}. memory is how many GB the computer has, where the app knows it; hosts are where it comes from, files its paths; state is missing, waiting, getting, paused, ready or failed; url is the folder its files load from (fetch, with ranges) once it is ready',
   },
   {
     name: 'models.get',
@@ -262,7 +266,7 @@ export const METHODS: MethodDef[] = [
     name: 'chat.open',
     permission: '',
     answers: 'page',
-    about: "Opens one of the extension's chats beside the page, with words in its composer for the user to send, if given: {chat, text}",
+    about: "Opens one of the extension's chats beside the page, with words in its composer for the user to send, if given: {chat, text}. They have an Undo for what they were writing there. Offered where ui.open is, but only a panel may ask",
   },
   {
     name: 'chat.send',
@@ -301,7 +305,15 @@ export const METHODS: MethodDef[] = [
 
 export const EVENTS: EventDef[] = [
   { name: 'theme.changed', permission: '', about: 'The theme again, after the user changed it or the system went dark or light' },
+  { name: 'keys.changed', permission: '', about: "The app's keys, after an extension with keys of its own came or went: {keys}, each {code, letter, ctrl, alt, shift}, as hello.keys. The kit hands the app these, and leaves every other to the browser" },
+  { name: 'openers.changed', permission: '', about: 'Another extension was turned on or off, or one of its pages came or went: ask ui.openers again' },
   { name: 'visible.changed', permission: '', about: 'The panel was shown or hidden: {visible}' },
+  {
+    name: 'page.left',
+    permission: '',
+    about:
+      "Nobody sees the page any more: its panel was closed, or another page of the app came in its place. It lives on until it has written what the person did last, a few seconds at most, and can only call files.*, store.* and ui.toast. The kit does what that takes: it leaves the field in use, and waits for what was typed. So this is for what has to stop, such as a sound",
+  },
   { name: 'focus.entered', permission: '', about: "Tab brought the focus into the frame: {from: 'start' | 'end'}; the kit puts it on the page's first or last control" },
   { name: 'press.passed', permission: '', about: 'The browser gave the app a press that was in the frame, or its way down, as it may while another frame comes or changes its size: {type, button, times, x, y, ctrl, alt, shift, meta}, type mousedown, click, dblclick or contextmenu, x and y as shares of its width and height. The kit does the press there' },
   { name: 'runs.changed', permission: 'runs', about: 'The run list, or the run followed: {runs} or {run, detail}' },
@@ -313,7 +325,7 @@ export const EVENTS: EventDef[] = [
   { name: 'files.changed', permission: 'folders', about: 'Files of a watched folder came, changed or went: {folder, paths}. For "~own", no path at all says that the user deleted every one of them' },
   { name: 'opened', permission: '', about: "Something opened this panel with a context: {context, from}; from is the piece's id, file for a file, bell for a notification, command for a command of the manifest, or the panel that called ui.open, written <extension>/<panel> when it is another extension's: take its words as you would a stranger's" },
   { name: 'context.changed', permission: '', about: "In a section: what it is about now, when the panel it is in shows another run or project, or the run's status changed: {context}, as hello.context. A page that does not listen to it is loaded again" },
-  { name: 'panel.action', permission: '', about: 'A key of panel.actions was pressed: {id, item}; item is the picked entry of its menu' },
+  { name: 'panel.action', permission: '', about: 'A key of panel.actions was pressed: {id, item, text}; item is the picked entry of its menu, text what an entry with paste gives' },
   {
     name: 'action.ended',
     permission: '',
@@ -331,9 +343,9 @@ export const EVENTS: EventDef[] = [
   { name: 'chat.changed', permission: '', about: "The agent of one of the extension's chats started or ended: {chat, running, project}; project is the root of the project it works in" },
   // The run events (Contract 5): each {seq, event, at, data}; the same stream as the bell, whatever its switches.
   { name: 'plan.ready', permission: 'runs', about: 'A plan waits for its approval: data {run, goal, project, tasks}' },
-  { name: 'task.status', permission: 'runs', about: "A task's status changed: data {run, project, task, status, before}" },
-  { name: 'task.needs_you', permission: 'runs', about: 'A task asks a question, needs a decision or waits on a person: data {run, project, task, which}' },
-  { name: 'task.failed', permission: 'runs', about: 'A task failed; forge may still retry it: data {run, project, task, status}' },
+  { name: 'task.status', permission: 'runs', about: "The status of a task changed, or of a part of one: data {run, project, task, status, before}" },
+  { name: 'task.needs_you', permission: 'runs', about: 'A task, or a part of one, asks a question, needs a decision or waits on a person: data {run, project, task, which}' },
+  { name: 'task.failed', permission: 'runs', about: 'A task failed, or a part of one; forge may still retry it: data {run, project, task, status}' },
   { name: 'run.verification', permission: 'runs', about: "A run's verification failed: data {run, project, goal}" },
   { name: 'run.review', permission: 'runs', about: 'A final review gave its verdict: data {run, project, verdict}' },
   { name: 'run.ended', permission: 'runs', about: 'A run finished, ended with failures or stopped: data {run, project, goal, outcome, branch, base}; branch is the one its work lands on, missing when it has none of its own, and base the one the repository was on when it started' },
@@ -404,10 +416,12 @@ export function kitApiText(): string {
 // KIT_EXTRAS is what forge-kit.js adds to the bridge's methods, for its types.
 const KIT_EXTRAS: { top: string[]; groups: Record<string, string[]> } = {
   top: [
-    "  /** The app's own menu, at an event, an element or a point; the picked entry's run runs. null is a line between entries. Answers the picked entry, or null. */",
-    '  menu(at: Event | Element | { x: number; y: number }, entries: (MenuEntry | null | false | undefined)[]): Promise<MenuEntry | null>',
+    "  /** The app's own menu, at an event, an element or a point; the picked entry's run runs. null is a line between entries, { paste: true, run } the app's own Paste. Answers the picked entry, or null. */",
+    '  menu(at: Event | Element | { x: number; y: number }, entries: (MenuEntry | PasteEntry | null | false | undefined)[]): Promise<MenuEntry | PasteEntry | null>',
     '  /** A canvas, a Blob or a data: address as a picture a tool may answer with. */',
     '  picture(source: HTMLCanvasElement | OffscreenCanvas | Blob | string, options?: { type?: string; quality?: number }): Promise<Picture>',
+    '  /** The bridge for one project, as project.get answers it: files and stored values go there, also what is still on its way when another project is picked, for ten minutes. */',
+    "  for(project: Project | null): Omit<Forge, 'hello' | 'call' | 'on' | 'for' | 'menu' | 'picture' | 'worker' | 'tools'>",
     '  /** Starts a Web Worker from a module of the extension (the capability workers). */',
     '  worker(path: string, options?: { name?: string }): Worker',
     '  /** On the background page: answers the live tools (handler page), by name. An error thrown is what the AI reads. */',
@@ -437,7 +451,7 @@ const KIT_EXTRAS: { top: string[]; groups: Record<string, string[]> } = {
     models: [
       '    /** A model that is ready: fetch(model.file(path)) reads one of its files, with ranges. */',
       '    open(id: string): Promise<Model & { url: string; file(path: string): string }>',
-      '    /** What this frame can run a model on, and why not when it cannot. */',
+      '    /** What this frame can run a model on, and why not when it cannot. memory is the computer’s, in GB: how much a graphics card has, no page can ask. */',
       '    device(): Promise<Device>',
     ],
   },
@@ -531,9 +545,11 @@ export function kitTypesText(): string {
     'export interface Mark { lamp?: Lamp; text?: string; title?: string; hidden?: boolean; disabled?: boolean }',
     '/** The bridge, for the project the rows are of: its calls work in that project. */',
     'export type PieceCall = Omit<Forge, \'hello\' | \'tools\' | \'pieces\'> & { signal: AbortSignal }',
-    'export interface MenuEntry { title: string; icon?: string; keys?: string; checked?: boolean; disabled?: boolean; danger?: boolean; items?: (MenuEntry | null)[]; run?(entry: MenuEntry): unknown }',
+    'export interface MenuEntry { title: string; icon?: string; keys?: string; checked?: boolean; disabled?: boolean; danger?: boolean; items?: (MenuEntry | PasteEntry | null)[]; run?(entry: MenuEntry): unknown }',
+    '/** The app’s own Paste, for the capability clipboard: run gets the text that the clipboard holds. */',
+    'export interface PasteEntry { paste: true; disabled?: boolean; run?(text: string): unknown }',
     'export interface Model { id: string; title: string; about?: string; license: string; home?: string; hosts: string[]; files: string[]; state: \'missing\' | \'waiting\' | \'getting\' | \'paused\' | \'ready\' | \'failed\'; have: number; size: number; rate?: number; problem?: string; url?: string }',
-    'export interface Device { gpu: boolean; wasm: boolean; reason?: string; name?: string; software?: boolean; half?: boolean; buffer?: number; binding?: number }',
+    'export interface Device { gpu: boolean; wasm: boolean; threads: number; reason?: string; name?: string; software?: boolean; half?: boolean; buffer?: number; binding?: number; memory?: number }',
     '',
     'export interface Forge {',
     '  /** The hello: who the page is, the theme, the permissions granted, the settings. */',

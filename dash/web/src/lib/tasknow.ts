@@ -4,9 +4,11 @@
 import type { LampState } from '@/components/forge/states'
 import { decisionOf, questionOf } from './asks'
 import { triesOn, type Task, type TaskNow } from './forge'
-import { whatBroke } from './next'
-import { INFRA_CAUSES, isBroken, isDone, taskLook } from './status'
+import { whatBroke, whatHolds } from './next'
+import { ownName, partsLeft, partsOf, withParts } from './parts'
+import { INFRA_CAUSES, inTheWay, isBroken, isDone, taskLook, taskThatStopped } from './status'
 import { duration, span } from './time'
+import { listed } from './words'
 
 const QUIET = 300 // seconds of silence before a log is flagged
 
@@ -63,8 +65,45 @@ export function waitsOn(task: Pick<Task, 'deps'>, all: readonly Pick<Task, 'id' 
   })
 }
 
+// Parts is how far the parts of a task are that was split, until its own work begins: that on all of them together.
+export interface Parts {
+  many: number
+  done: number
+  stuck: Task[] // those that do not go on by themselves, the one to look at first
+  busy: Task[] // those at work
+}
+
+export function partsNow(task: Task): Parts | null {
+  if (!['RUNNING', 'PENDING', 'BLOCKED', 'INTERRUPTED'].includes(task.status)) return null
+  const left = partsLeft(task)
+  const many = partsOf(task).length
+  // One that was split again was only cut off with its own parts.
+  const stuck = inTheWay(withParts(left).filter((part) => !partsLeft(part).length))
+  const busy = left.filter((part) => part.status === 'RUNNING')
+  // Before the first of them begins, it waits as any task does, and once all are in, it is worked on as any is.
+  const on = left.length ? stuck.length || busy.length || left.length < many || task.status === 'RUNNING' : many && task.status !== 'RUNNING'
+  return on ? { many, done: many - left.length, stuck, busy } : null
+}
+
+// ofParts says where such a task is: at work with its parts, or held up by one of them.
+function ofParts(task: Task, { many, done, stuck, busy }: Parts, now: number): NowText {
+  const held = taskThatStopped(stuck)
+  if (held && task.status !== 'RUNNING') {
+    const name = ownName(held.id)
+    if (isBroken(held.status)) return { text: 'Stopped', detail: `${name} ${whatHolds(held)}`, tone: 'done' }
+    const { text, detail, tone } = nowText(held, now)
+    return { text, detail: detail ? `${name}${/^\p{Ll}/u.test(detail) ? '' : ':'} ${detail}` : name, tone }
+  }
+  const [first] = held ? [held] : busy.length ? [] : stuck
+  const paused = first?.waiting?.kind === 'infra' ? nowText(first, now).detail : undefined
+  const at = first ? `${ownName(first.id)} ${paused ? `is paused: ${paused}` : whatHolds(first)}` : busy.length ? `${listed(busy.map((part) => ownName(part.id)))} at work` : undefined
+  return { text: `${done} of ${many} parts done`, detail: at, tone: task.status === 'RUNNING' ? 'live' : 'wait' }
+}
+
 // nowText says where task is at now (epoch seconds); all are the tasks of its run, when they are at hand.
 export function nowText(task: Task, now: number, all: readonly Task[] = []): NowText {
+  const parts = partsNow(task)
+  if (parts) return ofParts(task, parts, now)
   const n = task.now
   if (n) {
     const silent = n.last_output_at ? now - n.last_output_at : null
@@ -72,6 +111,7 @@ export function nowText(task: Task, now: number, all: readonly Task[] = []): Now
     const what = doing(n, now)
     // What a reviewer runs is behind the word that matters: the work is done, and somebody reads it.
     if (n.role === 'qa') return { text: 'In review', code: what.code, detail: [small(what.text), what.detail].filter(Boolean).join(' · '), quiet, tone: 'live' }
+    if (n.role === 'task' && partsOf(task).length && n.phase === 'dispatch') return { text: 'Puts its parts together', tone: 'live' }
     if (n.purpose === 'merge') return { text: 'Settles a conflict', code: what.code, detail: what.detail, quiet, tone: 'live' }
     return { ...what, quiet, tone: 'live' }
   }
@@ -114,6 +154,7 @@ export function nowText(task: Task, now: number, all: readonly Task[] = []): Now
   if (task.status === 'EXTERNAL') return { text: 'Waits for you', detail: 'a step outside forge', tone: 'wait' }
   switch (task.status) {
     case 'FAIL':
+      if (task.stopped?.why === 'empty') return { text: 'Changed nothing', detail: triesOn(task) > 1 ? `after ${triesOn(task)} tries` : undefined, tone: 'done' }
       return { text: 'Failed', detail: whatBroke(task).what.replace(/^failed /, ''), tone: 'done' }
     case 'ERROR':
       return { text: 'Stopped', detail: 'with an error', tone: 'done' }
@@ -159,7 +200,7 @@ const TASK_GROUPS: { id: TaskGroup; word: string; lamp: LampState }[] = [
   { id: 'done', word: 'Done', lamp: 'green' },
 ]
 
-export type Grouped = Pick<Task, 'status' | 'accepted' | 'now' | 'waiting'>
+export type Grouped = Pick<Task, 'status' | 'accepted' | 'now' | 'waiting' | 'decomposition'>
 
 // countGroups is how many of these tasks are in each state, those with any, and keep, one that is picked. What a person
 // or a provider stopped is not red: nothing of it broke.

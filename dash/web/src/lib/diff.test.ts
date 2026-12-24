@@ -2,8 +2,9 @@
 // sources an endpoint names.
 import { describe, expect, it } from 'vitest'
 import { diffDetail, diffFile } from '@/test/diffs'
-import { execution, runDetail, task } from '@/test/runs'
-import { cutShort, defaultDiff, DiffDetail, diffModel, diffURL, fileWords, FIRST, foldedFiles, foldersOf, inFolders, lastMerged, noDiff, oddOf, oddWords, placeOf, reviewWords, whereOf } from './diff'
+import { execution, partTask, runDetail, splitTask, task } from '@/test/runs'
+import { cutShort, defaultDiff, DiffDetail, diffModel, diffURL, fileWords, FIRST, foldedFiles, foldersOf, inFolders, insteadOf, lastMerged, noDiff, oddOf, oddWords, placeOf, reviewLabel, reviewWords, taskDiff, taskFor, whereOf } from './diff'
+import type { Task } from './forge'
 import { problemsOf } from './shape'
 
 describe('diffModel', () => {
@@ -173,6 +174,33 @@ describe('diff sources', () => {
     expect(defaultDiff(runDetail({ tasks: [] }), null)).toBeNull()
   })
 
+  it('reads the changes of a part where the plan of the parts has them', () => {
+    const run = runDetail({ tasks: [task(), splitTask([partTask('cart-code', { status: 'MERGED', executions: [execution({ id: 'code-1' })] }), partTask('cart-tests')])] })
+    expect(taskDiff(run, 'token-model')).toBe('/api/runs/k1/tasks/token-model/diff')
+    expect(taskDiff(run, 'cart/cart-code')).toBe('/api/runs/cart-parts/tasks/cart-code/diff')
+    // And back, to the task the pages know.
+    const part = { kind: 'task', review: null, task: 'cart/cart-code' }
+    expect(whereOf(taskDiff(run, 'cart/cart-code'), run)).toEqual(part)
+    expect(whereOf(diffURL.execution('cart-parts', 'code-1'), run)).toEqual(part)
+    expect(whereOf(diffURL.task('k1', 'cart'), run)?.task).toBe('cart')
+    // A name that two plans have is the one of the plan that is asked.
+    expect(whereOf(diffURL.task('k1', 'cart-code'), run)?.task).toBe('cart-code')
+    expect([taskFor(run, 'cart/cart-code'), taskFor(run, 'cart/nope')]).toEqual(['cart/cart-code', 'token-model'])
+  })
+
+  it('leads from a task that was split to what its parts changed', () => {
+    const read = { attempt: 1, dwarf: null, verdict: 'FAIL', findings: null, worst: null, reason: '', executions: [] }
+    const cart = splitTask([partTask('cart-code', { status: 'MERGED', merged_at: 20 }), partTask('cart-tests', { status: 'FAIL', trail: [read] }), partTask('cart-docs')])
+    const run = { tasks: [task({ id: 'prices', merged_at: 10 }), cart] }
+    const none = { reason: 'no changes.diff', warnings: [], source: { kind: 'task', id: 'cart', which: 'current', execution: null, attempt: null, file: null } }
+    expect(noDiff(none, cart)).toEqual({ title: 'Its changes are in its parts', text: 'cart was split into 3 parts. What they changed together shows here once all of them are in.' })
+    expect(insteadOf(run, 'cart')).toEqual(['cart/cart-code', 'cart/cart-tests'])
+    // Before a reviewer had any of them, and for any other task, it is the one that merged last.
+    expect(insteadOf({ tasks: [run.tasks[0], splitTask([partTask('cart-code')])] }, 'cart')).toEqual(['prices'])
+    expect(insteadOf(run, 'cart/cart-docs')).toEqual(['prices'])
+    expect(insteadOf({ tasks: [cart] }, 'cart/cart-docs')).toEqual([])
+  })
+
   it('says why the whole run has no diff', () => {
     const none = (reason: string, merged = false) => noDiff({ reason, source: { kind: 'run', id: 'k1', which: null, execution: null, attempt: null, file: null }, warnings: [] }, undefined, merged)
     expect(none('no task has merged yet').title).toBe('Nothing merged yet')
@@ -196,6 +224,14 @@ describe('diff sources', () => {
     expect(why(null, task(), 'execution')).toBe('No diff to show. forge-ui found none.')
   })
 
+  it('says that no file changed where a diff is there and empty, unless its task is still at it', () => {
+    const empty = (kind: string, of?: Task) => Object.values(noDiff({ available: true, reason: null, warnings: [], source: { kind, id: of?.id ?? 'k1', which: 'current', execution: null, attempt: 1, file: null } }, of)).join('. ')
+    expect(empty('task', task({ id: 'prices', status: 'FAIL', executions: [execution()] }))).toBe('No file changed. prices left every file as it was.')
+    expect(empty('run')).toBe('No file changed. Every file is as it was.')
+    expect(empty('task', task({ id: 'prices', status: 'RUNNING' }))).toBe('No changes yet. prices is at work. Its changes show here once they go to review.')
+    expect(empty('execution', task({ id: 'prices', status: 'RUNNING' }))).toBe('No file changed. prices left every file as it was.')
+  })
+
   it('knows the task that merged last, for a task that has no diff', () => {
     const run = { tasks: [task({ id: 'a', merged_at: 10 }), task({ id: 'b', merged_at: 30 }), task({ id: 'c', merged_at: 20 }), task({ id: 'd', merged_at: null })] }
     expect(lastMerged(run, 'd')).toBe('b')
@@ -206,6 +242,15 @@ describe('diff sources', () => {
   it('names the review a finding comes from', () => {
     expect(reviewWords({ kind: 'primary', attempt: 2, spec: 'opus:xhigh' })).toBe('review, try 2 · opus:xhigh')
     expect(reviewWords({ kind: 'final', attempt: null, spec: null })).toBe('final review')
+  })
+
+  it('names a final review by what it read, when, and what came of it', () => {
+    const at = 1760601600
+    const label = (verdict: string | null, state: string, name = 'final-review-1') => reviewLabel({ source: 'review', name, verdict, state, at }, at).replace(/^(.*?), .*? · /, '$1 · ')
+    expect(label('FAIL', 'done')).toBe('Final review · asks for changes')
+    expect(label(null, 'running', 'integrate-1')).toBe('Review on the way in · at work')
+    expect(label(null, 'orphaned')).toBe('Final review · cut off')
+    expect(label('UNKNOWN', 'done')).toBe('Final review · unknown')
   })
 
   it('has a shape the test answers meet', () => {

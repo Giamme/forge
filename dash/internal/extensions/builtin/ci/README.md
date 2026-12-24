@@ -37,6 +37,9 @@ What holds it together:
   shows a lamp goes by them.
 - **The newest answer wins.** `Desk.on` drops an answer that comes after another project was picked, and `Desk.ask` one
   that was asked before the same was asked again.
+- **A menu stands open while the page goes on.** An AI or a notice may lead it elsewhere before somebody picks. So an
+  entry is about the run, the job or the branch that the menu was opened for (`page.attempt(run, n)`), never about what
+  shows by then, and in another project it does nothing (`page.menu`, not `forge.menu`).
 - **A change shows everywhere at once.** The app tells every page of the extension when an action has ended
   (`action.ended`), in any window and also when an AI asked for it, and each reads again what that may have changed.
 - **What is kept is changed as it is at that moment** (`update` in `kept.js`), for another window of the page and the tools

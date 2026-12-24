@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { caller, openIn, pageOf, serious, shown, until } from './asks.mjs'
-import { drawn, pace, pressOn, runFacts, tabThrough } from './hands.mjs'
+import { drawn, pace, pasteOn, pressOn, runFacts, tabThrough } from './hands.mjs'
 
 const FAR = 'https://example.invalid'
 const PANEL = 'iframe[data-extension=svg][title="SVG Studio"]'
@@ -103,8 +103,8 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
     writeFileSync(at(path), content)
   }
   const git = (...args) => {
-    const got = spawnSync('git', ['-c', 'user.name=Ada', '-c', 'user.email=ada@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, env, encoding: 'utf8' })
-    if (got.status !== 0) throw new Error(`git ${args.join(' ')}: ${got.stderr}`)
+    const got = spawnSync('git', ['-c', 'user.name=Ada', '-c', 'user.email=ada@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, env, encoding: 'utf8', timeout: 60_000 })
+    if (got.status !== 0) throw new Error(`git ${args.join(' ')}: ${got.stderr || got.error}`)
     return got.stdout.trim()
   }
 
@@ -374,7 +374,7 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   // anew begins a drawing, from the key in the app's header.
   const anew = async (way) => {
     await page.getByRole('button', { name: 'New drawing', exact: true }).click()
-    await pressOn(page, page.getByRole('menuitem', { name: way, exact: true }))
+    await pressOn(page, page.getByRole('menuitem', { name: way, exact: true })) // exact is for a name, not for a pattern
   }
   await anew('From a picture')
   await pressOn(page, frame.locator('#make').getByRole('button', { name: BADGE, exact: true }))
@@ -390,6 +390,27 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   const shapes = (badgeAt ? read(badgeAt).match(/<(path|circle|ellipse|rect)\b/g) : null)?.length ?? 0
   if (!badgeAt || read(badgeAt).trim() !== traced.trim() || shapes !== 3 || !/viewBox="0 0 24 24"/.test(read(badgeAt))) fail(`a picture drawn as an SVG: ${badgeAt}, ${shapes} shapes: ${traced.slice(0, 600)}`)
   else step('a PNG becomes three shapes in an SVG, as large as the icons of the folder it goes to')
+
+  // ---- From the clipboard: its text comes with the app's own Paste, from the key in the header and from a menu of this
+  // page. That page may not read it itself, also once the browser lets the app do so, as after a Paste in a terminal.
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(page.url()).origin })
+  const flag = '<svg viewBox="0 0 24 24"><path id="flag" d="M5 3v18M5 4h13l-3 4 3 4H5"/></svg>'
+  const flags = () => ['pasted', 'pasted-2'].filter((name) => existsSync(at(`src/icons/${name}.svg`)) && read(`src/icons/${name}.svg`).includes('M5 3v18'))
+  await page.getByRole('button', { name: 'New drawing', exact: true }).focus() // who writes to the clipboard has the focus
+  await page.evaluate((text) => navigator.clipboard.writeText(text), flag)
+  await anew(/^Paste/)
+  const fromKey = await until(() => flags().length === 1)
+  const itself = await frame.evaluate(async () => [document.featurePolicy.allowsFeature('clipboard-read'), await navigator.clipboard.readText().catch(({ name }) => name)])
+  await frame.locator('#gallery .wall').click({ button: 'right', position: { x: 6, y: 6 } })
+  await pasteOn(page, page.getByRole('menuitem', { name: /^Paste/ }))
+  const fromMenu = await until(() => flags().length === 2)
+  await frame.locator('#gallery').getByRole('listbox').focus()
+  for (let left = 1; left >= 0; left--) {
+    await page.keyboard.press('ControlOrMeta+KeyZ')
+    await until(() => flags().length === left)
+  }
+  if (!fromKey || !fromMenu || flags().length || `${itself}` !== 'false,NotAllowedError') fail(`what was copied: ${JSON.stringify({ fromKey, fromMenu, left: flags(), itself })}`)
+  else step('what was copied becomes a drawing with Paste, from the header and from a menu of the studio, and goes again; the studio itself cannot read the clipboard')
 
   // ---- From words: the person asks in the studio, the app's chat has their AI (the stand-in claude, which calls the
   // tools as the real one does) draw two ideas, and one of them goes into the project.
@@ -510,7 +531,7 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   await goTo(`#/runs/${encodeURIComponent(key)}/changes?task=${encodeURIComponent(task)}`)
   await page.getByRole('navigation', { name: 'Changed files' }).getByText('truck.svg').click()
   await page.getByRole('button', { name: 'Open in SVG Studio', exact: true }).click()
-  const ofDiff = await pageOf(page, 'svg', 'SVG Studio', () => window.making?.ways.run.one?.read && window.making.ways.run.one.path)
+  const ofDiff = await pageOf(page, 'svg', 'SVG Studio', () => window.making?.ways.run.one?.read && window.making.ways.run.one.path !== 'src/icons/heart.svg') // the one it was left on
   const fromDiff = await ofDiff.evaluate(() => ({ path: window.making.now.one?.path, how: window.making.now.one?.how }))
   if (fromDiff.path !== 'src/icons/truck.svg' || fromDiff.how !== 'new') fail(`from the diff of a drawing: ${JSON.stringify(fromDiff)}`)
   else step("the key over a drawing's diff in the run's changes opens it in the studio")
@@ -540,12 +561,14 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   else step('a drawing of the project, picked over a message, goes with it')
   await goes.getByRole('button', { name: 'Leave out kettle' }).click()
 
-  // ---- With Design, while that is on: a drawing goes from the wall onto the project's board.
+  // ---- With Design, while that is on: a drawing goes from the wall onto the project's board. A page that is open hears
+  // that Design was turned on.
+  await goTo('#/extensions/svg/studio')
+  const wallAgain = await pageOf(page, 'svg', 'SVG Studio', () => window.studio?.loaded)
   const design = ((await app('GET', '/app/extensions')).body?.extensions ?? []).find((one) => one.key === 'built-in:design')
   await app('POST', '/app/extensions/allow', { key: design.key, digest: design.digest })
   const board = spawnSync(bin, ['board', 'new', 'Label'], { env, cwd: dir, encoding: 'utf8', timeout: 60_000 })
-  await goTo('#/extensions/svg/studio')
-  const wallAgain = await pageOf(page, 'svg', 'SVG Studio', () => window.studio?.loaded && window.studio.design)
+  await wallAgain.waitForFunction(() => window.studio.design, null, { timeout: 10_000, polling: 100 })
   // It opens where it was left: on the drawing that was pressed on the project's page.
   const stands = await until(() => wallAgain.evaluate((name) => window.studio.doc?.path.endsWith(`/${name}.svg`), first))
   await wallAgain.evaluate(() => window.studio.go('gallery'))

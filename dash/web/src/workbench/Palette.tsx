@@ -15,8 +15,6 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Kbd } from '@/components/ui/kbd'
 import { agentKey, useAgents, useAgentsVersion } from '@/lib/agents'
 import { useAsk } from '@/lib/ask'
-import type { CommandRequest } from '@/lib/commands'
-import { canRetry, useControls } from '@/lib/controls'
 import { aboutProject, aboutRun, aboutTask } from '@/lib/extension-pieces'
 import { manageAddress, useExtensions } from '@/lib/extensions'
 import { extensionsOff, start } from '@/lib/extensions-off'
@@ -30,7 +28,7 @@ import { usePanelFaces } from '@/lib/panel-face'
 import { usePrefsStore } from '@/lib/prefs'
 import { useProjectNow, useProjects } from '@/lib/projects'
 import { runTitle } from '@/lib/runview'
-import { runState } from '@/lib/status'
+import { runState, statusesOf } from '@/lib/status'
 import { useCatalogue } from '@/lib/skills'
 import { showTerminal, type TerminalList } from '@/lib/terminals'
 import { useNow } from '@/lib/time'
@@ -51,6 +49,7 @@ import { intoFront } from './go-into'
 import { SaveDialog } from './PageHeader'
 import { OFFER, pageCommands, terminalCommands, terminalResults, viewCommands, type PaletteAsk } from './palette-commands'
 import { destinations, nameOf, type PaletteData } from './palette-destinations'
+import { useRunCommands } from './palette-run'
 import { addressIn, isGoal, offered, search, type PaletteItem, type PaletteSection } from './palette-search'
 import { appAddress, AREAS, pageOfPanel, regionOf, type AreaId } from './pages'
 import { pressPiece } from './press-piece'
@@ -250,8 +249,7 @@ function usePaletteItems(store: WorkbenchStore, onAsk: (about: PaletteAsk) => vo
   const root = usePickedRoot()
   const [, setTheme] = useTheme()
   const palettes = usePalettes()
-  const { controls, again } = useControls(picked.run)
-  const live = controls.value
+  const ofPicked = useRunCommands(picked)
   const terminals = useTopic<TerminalList>('terminals')
   const noTerminal = useNoTerminal()
   const [lastOpened] = useLaunchHarness()
@@ -264,7 +262,7 @@ function usePaletteItems(store: WorkbenchStore, onAsk: (about: PaletteAsk) => vo
   // What the extensions offer for what is picked: the keys and entries of the run's header, of the task and of the
   // project's row.
   const about = list?.find((r) => r.key === picked.run)
-  const task = about?.task_statuses.find((t) => t.id === picked.task)
+  const task = about && statusesOf(about).find((t) => t.id === picked.task)
   const ofRun = usePlaced('run.header', about ? aboutRun(about) : null)
   const ofTask = usePlaced('task.actions', about && task ? aboutTask(repoOf(about) ?? '', about.key, task) : null)
   const ofProject = usePlaced('project.row', root ? aboutProject(root) : null)
@@ -281,9 +279,6 @@ function usePaletteItems(store: WorkbenchStore, onAsk: (about: PaletteAsk) => vo
       return []
     }
   }, [stats, facts.value, list])
-
-  const change = (request: CommandRequest, title: string, text: string, action: string, destructive = false) =>
-    ask({ title, text, action, request, destructive, onDone: () => again() })
 
   // Go to and the items: one result per destination, each with its address.
   const byName = new Map(panels.map((def) => [def.title.toLowerCase(), def]))
@@ -369,81 +364,9 @@ function usePaletteItems(store: WorkbenchStore, onAsk: (about: PaletteAsk) => vo
     }
   }
 
-  // Do: what forge can do to the picked run and task now, then the workbench's and the app's.
-  const pickedRun = runs.find((r) => r.key === picked.run)
-  if (pickedRun && live?.live) {
-    const name = runTitle(pickedRun)
-    if (picked.task && canRetry(live, picked.task)) {
-      const task = picked.task
-      items.push({
-        id: 'command:retry',
-        group: 'Do',
-        title: `Retry ${task} now`,
-        meta: 'forge control retry',
-        icon: 'refresh',
-        offer: OFFER.forRun,
-        act: () =>
-          change(
-            { kind: 'control.retry', run: pickedRun.key, task },
-            `Retry ${task} now?`,
-            'It is queued into the live run: the scheduler starts it, or says why not, at its next pass. The escalation policy chooses its model.',
-            'Retry',
-          ),
-      })
-    }
-    if (!live.run.stopping) {
-      items.push(
-        live.run.drained
-          ? {
-              id: 'command:resume',
-              group: 'Do',
-              title: `Resume ${name}`,
-              meta: 'forge control resume',
-              icon: 'refresh',
-              offer: OFFER.forRun,
-              act: () => change({ kind: 'control.resume', run: pickedRun.key }, 'Resume the run?', 'The scheduler starts tasks again at its next pass.', 'Resume'),
-            }
-          : {
-              id: 'command:drain',
-              group: 'Do',
-              title: `Drain ${name}`,
-              meta: 'forge control drain',
-              icon: 'minus',
-              act: () =>
-                change({ kind: 'control.drain', run: pickedRun.key }, 'Drain the run?', 'Running tasks finish, and nothing new starts until you resume it.', 'Drain'),
-            },
-        {
-          id: 'command:stop',
-          group: 'Do',
-          title: `Stop ${name} once its running tasks finish`,
-          meta: 'forge control stop',
-          icon: 'close',
-          act: () =>
-            change(
-              { kind: 'control.stop', run: pickedRun.key },
-              'Stop the run once its running tasks finish?',
-              'Nothing new starts, and the run ends without its verification, unless every task has merged by then.',
-              'Stop',
-            ),
-        },
-        {
-          id: 'command:stop-now',
-          group: 'Do',
-          title: `Stop ${name} now`,
-          meta: 'forge control stop --now',
-          icon: 'close',
-          act: () =>
-            change(
-              { kind: 'control.stop', run: pickedRun.key, now: true },
-              'Stop the run now?',
-              'Running tasks are interrupted, as Ctrl-C does, and the run ends without its verification.',
-              'Stop now',
-              true,
-            ),
-        },
-      )
-    }
-  }
+  // Do: what the run's page offers for the run and the task picked, what the extensions offer for them, then the workbench's
+  // commands and the app's.
+  items.push(...ofPicked)
   for (const [placed, name] of [
     [ofTask, task?.id],
     [ofRun, about && runTitle(about)],

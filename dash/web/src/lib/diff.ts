@@ -4,6 +4,7 @@
 // names, and the rows the Diff panel draws, each finding after the line it names.
 import type { FinalReviewSummary, RunDetail, Task } from './forge'
 import { named, oddIn } from './hidden'
+import { everyTask, findTask, homeOf, partsLeft, partsOf } from './parts'
 import { arr, bool, int, type Infer, literal, nullable, obj, optional, str } from './shape'
 import { taskGroup } from './tasknow'
 import { clock } from './time'
@@ -94,6 +95,13 @@ export const diffURL = {
   review: (run: string, name: string) => `/api/runs/${run}/final-reviews/${enc(name)}/diff`,
 }
 
+// taskDiff is where the changes of a task of the run, or of a part of one, are read.
+export function taskDiff(run: Pick<RunDetail, 'key' | 'tasks'>, id: string): string {
+  const task = findTask(run, id)
+  const at = task ? homeOf(run, task) : { run: run.key, task: id }
+  return diffURL.task(at.run, at.task)
+}
+
 // The two things the Diff panel shows: the whole run, as it is now or as a final review read it, and one task's diffs.
 export type DiffKind = 'run' | 'task'
 
@@ -104,31 +112,35 @@ export interface DiffWhere {
 }
 
 const RUN_URL = /^\/api\/runs\/[^/]+\/diff$/
-const URL_PARTS = /^\/api\/runs\/[^/]+\/(final-reviews|tasks|executions)\/([^/]+)\/diff(?:\/[a-z]+)?$/
+const URL_PARTS = /^\/api\/runs\/([^/]+)\/(final-reviews|tasks|executions)\/([^/]+)\/diff(?:\/[a-z]+)?$/
 
-// whereOf is the source a diff endpoint of run names, or null for one the panel does not offer.
-export function whereOf(url: string, run: Pick<RunDetail, 'tasks'>): DiffWhere | null {
+// whereOf is the source a diff endpoint of run, or of the plan of a task of it that was split, names, or null for one the
+// panel does not offer.
+export function whereOf(url: string, run: Pick<RunDetail, 'key' | 'tasks'>): DiffWhere | null {
   if (RUN_URL.test(url)) return { kind: 'run', review: null, task: null }
-  const parts = URL_PARTS.exec(url)
-  if (!parts) return null
+  const [, key, what, name] = URL_PARTS.exec(url) ?? []
+  if (!key) return null
   let id: string
   try {
-    id = decodeURIComponent(parts[2])
+    id = decodeURIComponent(name)
   } catch {
     return null
   }
-  if (parts[1] === 'final-reviews') return { kind: 'run', review: id, task: null }
-  if (parts[1] === 'tasks') return { kind: 'task', review: null, task: id }
-  const task = run.tasks.find((t) => t.executions.some((e) => e.id === id))
-  return { kind: 'task', review: null, task: task?.id ?? null }
+  if (what === 'final-reviews') return { kind: 'run', review: id, task: null }
+  const named = (task: Task) => {
+    const at = homeOf(run, task)
+    return at.run === key && (what === 'tasks' ? at.task === id : task.executions.some((step) => step.id === id))
+  }
+  return { kind: 'task', review: null, task: everyTask(run.tasks).find(named)?.id ?? (what === 'tasks' ? id : null) }
 }
 
 const VERDICT: Record<string, string> = { PASS: 'passed', FAIL: 'asks for changes' }
+const NO_VERDICT: Record<string, string> = { running: 'at work', infra: 'stopped by the provider', orphaned: 'cut off' }
 
 // reviewLabel names a final review by what it read, and when: "Final review, 14:02 · asks for changes".
 export function reviewLabel(review: Pick<FinalReviewSummary, 'source' | 'name' | 'verdict' | 'state' | 'at'>, now: number): string {
   const what = review.source === 'integrate' || isIntegration(review.name) ? 'Review on the way in' : 'Final review'
-  const how = review.verdict ? (VERDICT[review.verdict] ?? review.verdict.toLowerCase()) : review.state === 'running' ? 'at work' : 'no verdict'
+  const how = review.verdict ? (VERDICT[review.verdict] ?? review.verdict.toLowerCase()) : (NO_VERDICT[review.state] ?? 'no verdict')
   return `${what}, ${clock(review.at, now)} · ${how}`
 }
 
@@ -140,7 +152,7 @@ export function isIntegration(name: string): boolean {
 // taskFor is the task the By task source shows: the one named, the picked one, else the first that
 // merged, else the first.
 export function taskFor(run: Pick<RunDetail, 'tasks'>, ...wanted: (string | null | undefined)[]): string | null {
-  for (const id of wanted) if (id && run.tasks.some((t) => t.id === id)) return id
+  for (const id of wanted) if (id && findTask(run, id)) return id
   return (run.tasks.find((t) => t.status === 'MERGED') ?? run.tasks[0])?.id ?? null
 }
 
@@ -152,12 +164,15 @@ export const hasWhole = (run: Pick<RunDetail, 'kind' | 'tasks'>) => run.kind ===
 export function defaultDiff(run: Pick<RunDetail, 'key' | 'kind' | 'tasks'>, picked: string | null): string | null {
   if (hasWhole(run)) return diffURL.run(run.key)
   const task = taskFor(run, picked)
-  return task ? diffURL.task(run.key, task) : null
+  return task ? taskDiff(run, task) : null
 }
 
 // noDiff says in plain words why a diff is not there: forge-ui's own reason is a short note, often the name of
-// the file that is missing. task is the one whose diff it would be; merged says that some work of the run is in.
-export function noDiff(detail: Pick<DiffDetail, 'reason' | 'source' | 'warnings'>, task: Task | undefined, merged = false): { title: string; text: string } {
+// the file that is missing. One that is there and empty changed nothing. task is the one whose diff it would be; merged
+// says that some work of the run is in.
+export function noDiff(detail: Pick<DiffDetail, 'reason' | 'source' | 'warnings'> & { available?: boolean }, task: Task | undefined, merged = false): { title: string; text: string } {
+  const working = detail.source.kind === 'task' && !!task && taskGroup(task) === 'work'
+  if (detail.available && !working) return { title: 'No file changed', text: task ? `${task.id} left every file as it was.` : 'Every file is as it was.' }
   const reason = detail.reason ?? ''
   if (reason.startsWith('not inlined')) {
     return { title: 'Too large to keep', text: 'forge keeps no copy of a diff over 400 KB. Its reviewer read it in the worktree.' }
@@ -169,9 +184,9 @@ export function noDiff(detail: Pick<DiffDetail, 'reason' | 'source' | 'warnings'
   }
   if (detail.source.kind === 'run') return wholeMissing(reason, merged)
   if (!task || detail.source.kind !== 'task') return { title: 'No diff to show', text: reason ? `forge-ui says: ${reason}.` : 'forge-ui found none.' }
-  const works = taskGroup(task) === 'work'
-  if (works || !task.executions.length) {
-    return { title: 'No changes yet', text: `${task.id} ${works ? 'is at work' : 'has not started'}. Its changes show here once they go to review.` }
+  if (partsLeft(task).length) return { title: 'Its changes are in its parts', text: `${task.id} was split into ${partsOf(task).length} parts. What they changed together shows here once all of them are in.` }
+  if (working || !task.executions.length) {
+    return { title: 'No changes yet', text: `${task.id} ${working ? 'is at work' : 'has not started'}. Its changes show here once they go to review.` }
   }
   return { title: 'No changes kept', text: `${task.id} stopped before its changes went to review.` }
 }
@@ -191,9 +206,19 @@ export function lastMerged(run: Pick<RunDetail, 'tasks'>, other: string | null):
   return merged.sort((a, b) => (b.merged_at ?? 0) - (a.merged_at ?? 0))[0]?.id ?? null
 }
 
+// insteadOf are the tasks to look at while one has no changes to show: its parts whose work a reviewer had, else the one
+// that merged last.
+export function insteadOf(run: Pick<RunDetail, 'tasks'>, id: string | null): string[] {
+  const task = findTask(run, id)
+  const parts = task && partsLeft(task).length ? partsOf(task).filter((part) => part.merged_at !== null || part.trail.some((one) => one.verdict)) : []
+  if (parts.length) return parts.map((part) => part.id)
+  const last = lastMerged(run, id)
+  return last ? [last] : []
+}
+
 // reviewWords names the review a finding comes from: "review, try 2 · opus:xhigh".
 export function reviewWords(review: { kind: string; attempt: number | null; spec: string | null }): string {
-  const kind = review.kind === 'final' ? 'final review' : review.kind === 'shadow' ? 'shadow review' : 'review'
+  const kind = review.kind === 'final' ? 'final review' : review.kind === 'shadow' ? 'second review' : 'review'
   return [kind + (review.attempt !== null ? `, try ${review.attempt}` : ''), review.spec].filter(Boolean).join(' · ')
 }
 

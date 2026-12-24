@@ -1,24 +1,31 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { CLOSE_NOTICED_KEY, setAsked, useAsked } from './quit'
 import { WindowControls as Controls } from '@/workbench/WindowControls'
-import { desktop, edgeAt, inDesktop, titleBar, watchDesktop, windowCommand } from './desktop'
+import { desktop, edgeAt, hearWindow, inDesktop, tellWindow, titleBar, watchDesktop, windowCommand } from './desktop'
 import { inAppWindow, watchOutsideLinks } from './outside'
-import { fakeSocket, Providers } from '@/test/fakes'
+import tokens from '@/theme/tokens.json'
+import { FakeWebSocket, fakeSocket, Providers } from '@/test/fakes'
 import { PrefsStore } from './prefs'
 import { saveDownload, saveText } from './save'
 
 // The close key reads a setting (the first close says the app keeps running), so the buttons need one.
-function WindowControls() {
+function WindowControls({ children }: { children?: ReactNode }) {
+  const [around] = useState(() => ({ socket: fakeSocket(), prefs: new PrefsStore(() => Promise.resolve()) }))
   return (
-    <Providers socket={fakeSocket()} prefs={new PrefsStore(() => Promise.resolve())}>
+    <Providers {...around}>
+      {children}
       <Controls />
     </Providers>
   )
 }
 
 const post = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => ({ name: 'layout.json', path: '~/Downloads/layout.json' })))
-vi.mock('./api', () => ({ api: { post, get: async () => ({}) } }))
+const get = vi.hoisted(() => vi.fn(async (): Promise<unknown> => ({}))) // the settings
+vi.mock('./api', () => ({ api: { post, get } }))
 
 let sent: string[] = []
 let stop: (() => void) | null = null
@@ -39,6 +46,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  cleanup() // before the body is emptied, where the window's buttons stand
   stop?.()
   stop = null
   delete window._wails
@@ -74,6 +82,70 @@ describe('the desktop window', () => {
     expect(desktop()?.os).toBe('windows')
   })
 
+  it('is told the colour of the page, and once more when the theme has changed', async () => {
+    vi.useFakeTimers()
+    const root = document.documentElement
+    const [desk, sheet, key] = ['desk', 'module', 'key'].map((name) => tokens.color.tokens.find((token) => token.name === name)!.value)
+    // change is one of the theme: the page's colour, and the attribute that says so.
+    const change = async (colour: string, rev: string) => {
+      document.body.style.backgroundColor = colour
+      root.dataset.paletteRev = rev
+      await act(async () => {})
+    }
+    try {
+      document.body.style.backgroundColor = desk.dark
+      open('linux')
+      expect(sent).toEqual([`forge:ground:${desk.dark}:system`, 'wails:event:emit:forge:window:ready'])
+      sent = []
+      root.dataset.theme = 'light'
+      await change(sheet.light, '1')
+      await change(desk.light, '2') // slid on: only the last colour is told
+      expect(sent).toEqual([])
+      vi.advanceTimersByTime(200)
+      expect(sent).toEqual([`forge:ground:${desk.light}`])
+      await change(desk.light, '3') // another change of the theme, and the same ground
+      vi.advanceTimersByTime(200)
+      expect(sent).toHaveLength(1)
+      await change(key.dark, '4')
+      stop?.()
+      vi.advanceTimersByTime(200)
+      expect(sent).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+      delete root.dataset.theme
+      delete root.dataset.paletteRev
+      document.body.removeAttribute('style')
+    }
+  })
+
+  it('hears whether the window can start the app, and why it did not', () => {
+    open('darwin')
+    window.__forgeWindowState!({ fullscreen: true, canStart: true })
+    expect(desktop()).toMatchObject({ os: 'darwin', fullscreen: true, maximised: false, canStart: true })
+    expect(desktop()!.notStarted).toBeUndefined()
+    window.__forgeWindowState!({ canStart: true, notStarted: 'forge was not found' })
+    expect(desktop()).toMatchObject({ fullscreen: false, notStarted: 'forge was not found' })
+  })
+
+  it('passes on what the window asks, and says what becomes of the program', () => {
+    open('darwin')
+    const heard = vi.fn()
+    const quiet = hearWindow(heard)
+    window.__forgeCommand!({ kind: 'quit' })
+    expect(heard).toHaveBeenCalledExactlyOnceWith({ kind: 'quit' })
+    quiet()
+    window.__forgeCommand!({ kind: 'quit' })
+    expect(heard).toHaveBeenCalledTimes(1)
+    sent = []
+    tellWindow('took')
+    expect(sent).toEqual(['forge:took'])
+    stop?.()
+    stop = null
+    expect(window.__forgeCommand).toBeUndefined()
+    tellWindow('quit') // a browser
+    expect(sent).toHaveLength(1)
+  })
+
   it('moves the window from the title bar on the first move with the button held, not on a click', () => {
     open('linux')
     sent = []
@@ -88,12 +160,44 @@ describe('the desktop window', () => {
     expect(mouse('click', at('bar')).defaultPrevented).toBe(true)
   })
 
+  it('moves it from there while a question lies over the page, which stays as it is, with the keyboard in it', () => {
+    open('linux')
+    document.body.insertAdjacentHTML('beforeend', '<div id="scrim" data-scrim><div id="box"><input id="answer"></div></div>')
+    document.querySelector('header')!.getBoundingClientRect = () => new DOMRect(0, 0, 1200, 40)
+    const pressed = vi.fn()
+    document.addEventListener('click', pressed)
+    const drag = (id: string, y: number) => {
+      sent = []
+      at('answer').focus()
+      mouse('mousedown', at(id), { clientX: 300, clientY: y })
+      at('answer').blur() // as a browser has it after a press beside the field
+      mouse('mousemove', at(id), { clientX: 310, clientY: y + 2, buttons: 1 })
+      mouse('mouseup', at(id))
+      return sent
+    }
+    expect(drag('scrim', 20)).toEqual(['wails:drag'])
+    expect(at('answer')).toHaveFocus()
+    // Below the title bar, and on the question where it reaches over it.
+    expect(drag('scrim', 300)).toEqual([])
+    expect(at('answer')).not.toHaveFocus()
+    expect(drag('box', 20)).toEqual([])
+    // A press without a move is one on what lies there; the click that ends a move is not.
+    mouse('click', at('scrim'), { clientX: 300, clientY: 20 })
+    expect(pressed).toHaveBeenCalledTimes(1)
+    mouse('mousedown', at('scrim'), { clientX: 300, clientY: 20 })
+    mouse('mousemove', at('scrim'), { clientX: 310, clientY: 22, buttons: 1 })
+    mouse('click', at('scrim'))
+    expect(pressed).toHaveBeenCalledTimes(1)
+    document.removeEventListener('click', pressed)
+  })
+
   it('leaves what takes a click in the title bar alone, and the rest of the page', () => {
     open('linux')
     sent = []
-    expect(titleBar(at('bar'))).toBe(true)
-    expect(titleBar(at('tab'))).toBe(false)
-    expect(titleBar(at('main'))).toBe(false)
+    const on = (id: string) => titleBar({ target: at(id), clientX: 300, clientY: 20 })
+    expect(on('bar')).toBe(true)
+    expect(on('tab')).toBe(false)
+    expect(on('main')).toBe(false)
     mouse('mousedown', at('tab'), { clientX: 300, clientY: 20 })
     mouse('mousemove', at('tab'), { clientX: 320, clientY: 20, buttons: 1 })
     mouse('mousedown', at('main'), { clientX: 300, clientY: 300 })
@@ -168,11 +272,60 @@ describe("the window's buttons", () => {
   })
 
   it('are left to macOS, and to a browser', () => {
-    const { container } = render(<WindowControls />)
-    expect(container.innerHTML).toBe('')
-    open('darwin')
-    const mac = render(<WindowControls />)
-    expect(mac.container.innerHTML).toBe('')
+    render(<WindowControls />)
+    expect(screen.queryByRole('group', { name: 'Window' })).toBeNull()
+    act(() => open('darwin'))
+    expect(screen.queryByRole('group', { name: 'Window' })).toBeNull()
+  })
+
+  it('stay in reach over a dialog, which a press on them neither closes nor takes the keyboard from', async () => {
+    open('linux')
+    const changed = vi.fn()
+    render(
+      <WindowControls>
+        <Dialog open onOpenChange={changed}>
+          <DialogContent>
+            <DialogTitle>Find</DialogTitle>
+            <input aria-label="What" />
+          </DialogContent>
+        </Dialog>
+      </WindowControls>,
+    )
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'What' })).toHaveFocus())
+    sent = []
+    // Behind a dialog nothing has a role; these are not behind it, for the eye and the hand.
+    await userEvent.click(screen.getByRole('button', { name: 'Maximise', hidden: true }))
+    expect(sent).toEqual(['wails:event:emit:forge:window:maximise'])
+    expect(changed).not.toHaveBeenCalled()
+    expect(screen.getByRole('textbox', { name: 'What' })).toHaveFocus()
+  })
+
+  it('say with the first close that the app keeps running, unless nobody knows', async () => {
+    open('linux')
+    function Said() {
+      return <output>{useAsked() ?? 'nothing'}</output>
+    }
+    // close presses Close, and says what came of it.
+    const close = async (settings: Promise<unknown>, connected: boolean) => {
+      get.mockReturnValueOnce(settings)
+      render(
+        <WindowControls>
+          <Said />
+        </WindowControls>,
+      )
+      await act(async () => connected && FakeWebSocket.last().open())
+      sent = []
+      await userEvent.click(screen.getByRole('button', { name: 'Close' }))
+      const came = [screen.getByRole('status').textContent, ...sent]
+      act(() => setAsked(null))
+      cleanup()
+      return came
+    }
+    const closed = 'wails:event:emit:forge:window:close'
+    expect(await close(Promise.resolve({}), true)).toEqual(['close'])
+    expect(await close(Promise.resolve({ [CLOSE_NOTICED_KEY]: true }), true)).toEqual(['nothing', closed])
+    expect(await close(new Promise(() => {}), true)).toEqual(['nothing', closed]) // its settings are still on their way
+    expect(await close(Promise.resolve({}), false)).toEqual(['nothing', closed]) // the app does not answer
   })
 })
 

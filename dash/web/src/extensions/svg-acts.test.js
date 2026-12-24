@@ -87,6 +87,26 @@ describe('what is done to the project’s drawings', () => {
     expect(await text('art/bell.svg')).toBe(page(''))
   })
 
+  it('gives the second of two quick presses the next name, before the library has looked at the project again', async () => {
+    const { at, put } = await desk({ 'icons/bell.svg': page('<path d="M0 0h4"/>') })
+    const twice = (press) => Promise.all([press(), press()])
+    const pasted = await twice(() => acts.create(at, 'icons', [{ name: 'pasted', text: page('') }], 'You'))
+    expect(pasted.map(({ paths }) => paths)).toEqual([['icons/pasted.svg'], ['icons/pasted-2.svg']])
+    expect(await twice(() => acts.copyAll(at, ['icons/bell.svg'], 'You'))).toEqual([['icons/bell-copy.svg'], ['icons/bell-copy-2.svg']])
+    put('art/bell.svg', page('')) // by somebody else
+    expect(await acts.moveTo(at, ['icons/bell.svg'], 'art', 'You')).toEqual(['art/bell-2.svg'])
+    expect(at.steps.list.map(({ title }) => title)).toEqual(['Add pasted', 'Add pasted-2', 'Copy bell', 'Copy bell', 'Move bell'])
+  })
+
+  it('copies what a drawing says now, also when the library read it before the last change', async () => {
+    const { at, text } = await desk({ 'art/bell.svg': page('<path fill="#f00" d="M0 0h4v4z"/>') })
+    await at.library.text(at.library.entry('art/bell.svg'))
+    await acts.recolorAll(at, ['art/bell.svg'], '#ff0000', 'currentColor', 'You')
+    await acts.copyAll(at, ['art/bell.svg'], 'You')
+    expect(await text('art/bell-copy.svg')).toBe(page('<path fill="currentColor" d="M0 0h4v4z"/>'))
+    await expect(acts.copyAll(at, ['art/gone.svg'], 'You')).rejects.toThrow('there is no art/gone.svg')
+  })
+
   it('makes one of a drawing for the ground that it is lost on, and calls it so', async () => {
     const logo = (word, leaf = '#f2b33d') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 30"><path fill="${leaf}" d="M0 0h30v30H0z"/><path fill="${word}" d="M40 5h40v20H40z"/></svg>\n`
     const { at, text } = await desk({ 'brand/logo.svg': logo('#1d2b26'), 'brand/bell-ring.svg': page(''), 'marks/SignLight.svg': logo('#f6f2ea', '#8a2432'), 'marks/BellRing.svg': page('') })

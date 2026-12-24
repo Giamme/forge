@@ -4,10 +4,9 @@
 import { useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { AgainKey } from '@/components/again-key'
-import { Icon } from '@/components/icons'
 import { Reading, Say } from '@/components/say'
+import { SearchField } from '@/components/search-field'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { useAsk } from '@/lib/ask'
 import type { Live } from '@/lib/forgedata'
 import { useForgeData, useRead } from '@/lib/live'
@@ -23,7 +22,6 @@ import {
   type SkillsView,
 } from '@/lib/skills'
 import { agoSaid, useNow } from '@/lib/time'
-import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
 import { Bar, Foot } from './library-parts'
 import { installAsk, updateAsk } from './skill-asks'
@@ -73,10 +71,7 @@ export default function SkillMarketPanel() {
   return (
     <div data-slot="skill-market" className="flex h-full min-h-0 flex-col">
       <Bar>
-        <span className="relative flex min-w-40 flex-[0_1_260px] items-center">
-          <Icon name="search" size={13} className="pointer-events-none absolute left-2 text-muted-foreground" />
-          <Input size="sm" aria-label="Filter the marketplace" placeholder="Filter by name or text" value={text} onChange={(e) => setText(e.target.value)} className="w-full pl-7" />
-        </span>
+        <SearchField label="Filter the marketplace" placeholder="Filter by name or text" value={text} onValue={setText} />
         <span className="flex-1" />
         <span className="mono-code text-muted-foreground">{m.index ? m.index.replace(/^https:\/\/raw\.githubusercontent\.com\/([^/]+\/[^/]+)\/.*$/, '$1') : ''}</span>
         <AgainKey label="Read the index again" onAgain={() => void again()} />
@@ -118,7 +113,8 @@ function Card({ entry, view, picked, onOpen, onPress }: { entry: MarketEntry; vi
   return (
     <li
       aria-label={entry.name}
-      className={cn('relative flex min-w-0 flex-col gap-1.5 rounded-panel border bg-module-2 px-3.5 py-3 transition-[background-color] hover:bg-key-hover', picked ? 'border-route bg-key' : 'border-rule')}
+      data-picked={picked || undefined}
+      className="relative card-key flex min-w-0 flex-col gap-1.5 px-3.5 py-3"
     >
       <span className="flex min-h-key-small items-center gap-2">
         <button type="button" aria-pressed={picked} onClick={onOpen} className="min-w-0 flex-1 cursor-pointer truncate rounded-small text-left font-mono text-[13px] font-semibold text-ink-strong after:absolute after:inset-0" title={entry.name}>

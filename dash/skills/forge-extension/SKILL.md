@@ -96,6 +96,13 @@ Either may also have these. Read the page before you use one:
      write what you made from an older read: `forge.store.update({key, scope}, (value) => next)` and
      `forge.files.update({folder, path}, (text) => next)` ask your function again when somebody else was
      faster. It gets `undefined` where there is nothing yet, and answering `undefined` changes nothing.
+   - Another project may be picked at any moment, also in another window, while a change is still on its way:
+     the rest of it would go to a file of the same name there. Give `forge.for(project)`, the bridge for one
+     project, to what changes a project's files or keeps something with it (`scope: 'project'`), and write what
+     is still unsaved when `project.changed` comes.
+   - A page may be left right after the last key. It lives on out of sight until what you began to write within a
+     second is written, longer while it says `forge.panel.set({ dirty: true })`. Then only `files.*`, `store.*` and
+     `ui.toast` answer. Stop a sound at `page.left`.
    - A refusal throws an error with a `kind`: permission, invalid, unavailable, timeout, busy,
      too_large, changed or cancelled. `cancelled` means the person said no, and `changed` that another
      version is there by now. Show the error. Never leave a promise uncaught: the app lists that as a
@@ -137,7 +144,8 @@ Either may also have these. Read the page before you use one:
 - It tells the person what happened in their words: "Tagged 1a2b3c4 as v1.2.0", not "Success".
 - One primary key at most. An icon alone has a tooltip and a name (`data-tip`, `aria-label`).
 - What is picked is a filled tile with a thin ring around it. Never mark it with a coloured left edge.
-- Everything works from the keyboard, with the focus in sight.
+- Everything works from the keyboard, with the focus in sight. The page never takes the keyboard from where the user is:
+  no field that gives itself the focus back when it loses it, no dialog that opens in a panel nobody sees.
 - It stays usable at 320 pixels wide, unless it is an app's main page.
 
 ## Hard rules
@@ -174,11 +182,12 @@ your own.
 
 | Command | What it does |
 |---|---|
-| `forge dash ext schema` | the manifest's schema, the slots, the bridge, and the kit's elements and icons |
+| `forge dash ext schema` | the manifest's schema, the slots, the bridge, and the kit's elements and icons; `--types`: the kit's types, for one who writes TypeScript with a bundler of their own (plain modules need neither) |
 | `forge dash ext new NAME --in DIR` | a starter in a new folder: a panel, or an app with `--template app` |
 | `forge dash ext check DIR…` | problems (exit 5) and warnings, as the app checks; `--live` also loads its pages in the running app |
 | `forge dash ext dev DIR` | loads the folder in the running app, reloads on every save, and prints what goes wrong there, until Ctrl C |
 | `forge dash ext add DIR` | copies it into the extensions folder, where the app shows its card |
 | `forge dash ext list` | the extensions, their state and their problems (`--json`) |
+| `forge dash ext models` | the models that the extensions that are on bring, and what of each is here (`--json`) |
 | `forge dash ext tools` | the tools the extensions that are on offer |
 | `forge dash ext call TOOL FIELD=VALUE…` | a call of one, as an AI makes it; `--fields JSON` for what is not text |

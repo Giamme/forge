@@ -4,7 +4,7 @@
 // that leaves the board. What such a page says is as little to be trusted as the page.
 import { html, keyed, live, nothing, render } from '../~kit/html.js'
 import { FOLDER } from '../doc/board.js'
-import { PRESETS } from './commands.js'
+import { named, SCREENS } from '../doc/sizes.js'
 import { frameOf } from './frame.js'
 
 const LATE = 500 // ms that a page has to say where it is, once it has loaded
@@ -183,7 +183,7 @@ export class Play {
     const { screens } = this
     const n = screens.findIndex((frame) => frame.id === at.id)
     const key = (title, icon, run, { on = null, keys, off = false } = {}) => html`<button type="button" class="fd-tool" aria-label=${title} data-tip=${title} data-keys=${keys ?? nothing} aria-pressed=${on === null ? nothing : on} ?disabled=${off} @click=${run}><fd-icon name=${icon} size="16"></fd-icon></button>`
-    const sizes = [{ value: '', title: `As drawn, ${at.width} × ${at.height}` }, ...PRESETS.map((p, i) => ({ value: String(i), title: `${p.title}, ${p.width} × ${p.height}` }))]
+    const sizes = [{ value: '', title: `As drawn, ${at.width} × ${at.height}` }, ...SCREENS.map((size) => ({ value: size.id, title: `${size.title}, ${size.width} × ${size.height}` }))]
     return render(
       html`<div class="fd-bar">
           <button type="button" class="fd-key" data-size="small" data-close @click=${() => this.close()}><fd-icon name="arrow-left" size="14"></fd-icon>Back to the board</button>
@@ -191,7 +191,7 @@ export class Play {
             ${key('The frame before', 'chevron-left', () => this.step(-1), { keys: '←', off: n < 1 })}
             <fd-select label="The frame" placeholder=${at.file} .options=${screens.map((frame) => ({ value: frame.id, title: frame.title || frame.id }))} .value=${live(at.id ?? '')} @change=${({ detail }) => this.open(board.frame(detail.value))}></fd-select>
             ${key('The next frame', 'chevron-right', () => this.step(1), { keys: '→', off: n < 0 || n === screens.length - 1 })}
-            <fd-select label="The size" .options=${sizes} .value=${live(this.size ? String(PRESETS.indexOf(this.size)) : '')} @change=${({ detail }) => ((this.size = PRESETS[detail.value] ?? null), this.draw())}></fd-select>
+            <fd-select label="The size" .options=${sizes} .value=${live(this.size?.id ?? '')} @change=${({ detail }) => ((this.size = named(detail.value) ?? null), this.draw())}></fd-select>
           </div>
           <span class="fd-spacer"></span>
           ${key('Start again', 'rotate-ccw', () => this.again(), { keys: 'R' })}

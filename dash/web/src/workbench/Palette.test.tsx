@@ -12,7 +12,7 @@ import type { TerminalInfo } from '@/lib/terminals'
 import { FakeWebSocket, fakeSocket, stubFetch } from '@/test/fakes'
 import { report } from '@/test/harnesses'
 import { harbor } from '@/test/pieces'
-import { runSummary, whole } from '@/test/runs'
+import { runDetail, runSummary, task, whole } from '@/test/runs'
 import { fakeWindows } from '@/test/workbench'
 import { BAR_VIEWS_KEY, MAX_BAR_VIEWS } from './bar-views'
 import { KEYMAP, shortcut, words } from './keys'
@@ -42,11 +42,12 @@ const session = (id: string, over: Partial<TerminalInfo> = {}): TerminalInfo => 
   id, title: 'zsh', command: ['zsh'], dir: '/src/payments-api', opener: 'you', cols: 80, rows: 24, pid: 1, started: '', running: true, attached: 0, ...over,
 })
 
-async function renderApp(prefs: Record<string, unknown> = {}) {
+async function renderApp(prefs: Record<string, unknown> = {}, routes: Record<string, unknown> = {}) {
   const asked = stubFetch({
     '/app/prefs': { 'setup.done': true, ...prefs },
     '/app/layouts': { layouts: [], read_only: false },
     '/api/projects': { projects: [{ id: 'p1', name: 'payments-api', root: '/src/payments-api', exists: true, runs: 3, live: 1 }] },
+    ...routes,
   })
   window.history.replaceState(null, '', '/')
   render(<App socket={fakeSocket()} prefs={new PrefsStore()} />)
@@ -235,6 +236,39 @@ describe('the command palette', () => {
     type(input, 'traffic')
     const shown = names(await within(dialog).findAllByRole('option')).filter((n) => n.startsWith('Traffic'))
     expect(shown).toEqual(['Traffic Webhook retries with backoff'])
+  })
+
+  it('offers what comes next on the run it stands on, finds the rest by forge’s words too, and asks first', async () => {
+    const asked: unknown[] = []
+    const { event } = await renderApp({}, {
+      '/api/runs/k2/landing': { run: 'k2', gone: false, branch: 'main', has: false, dirty: null, change: null },
+      'POST /app/commands': (body: { kind: string }) => {
+        asked.push(body)
+        return { id: 'c1', kind: body.kind, run: 'k2', line: 'forge', copy: 'forge', state: 'prepared', output: [], prepared: 1, timeout: 120 }
+      },
+    })
+    act(() => {
+      window.location.hash = '#/runs/k2/tasks'
+    })
+    await waitFor(() => expect(areaOn('Runs')).toHaveAttribute('aria-current', 'page'))
+    const done = { key: 'k2', goal: 'Webhook retries with backoff', tasks: [task({ status: 'MERGED' })], counts: { MERGED: 1 }, task_count: 1, verification_status: 'PASS', at_work: undefined, approval: undefined }
+    event('run:k2', whole(runDetail(done)))
+    const { dialog, input } = await openPalette()
+    const commands = within(dialog).getByRole('group', { name: 'Do' })
+    await waitFor(() => expect(names(within(commands).getAllByRole('option'))).toContain('Take this run into main Webhook retries with backoff'))
+    for (const [query, name] of [
+      ['take it into main', /^Take this run into main/], // as its key says
+      ['integrate', /^Take this run into main/],
+      ['final review', /^Have the whole run reviewed/],
+      ['follow-up', /^Plan a follow-up/],
+    ] as const) {
+      type(input, query)
+      expect(await within(dialog).findByRole('option', { name })).toBeInTheDocument()
+    }
+    type(input, 'merge')
+    fireEvent.click(await within(dialog).findByRole('option', { name: /^Take this run into main/ }))
+    expect(within(await screen.findByRole('alertdialog')).getByText('Take this run into main?')).toBeInTheDocument()
+    await waitFor(() => expect(asked).toEqual([{ kind: 'run.integrate', plan: 'k2' }]))
   })
 
   it('offers what the extensions add to the run and the task picked, and presses it', async () => {

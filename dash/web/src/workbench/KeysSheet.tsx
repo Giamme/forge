@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Kbd } from '@/components/ui/kbd'
 import { useWorkbench } from './context'
 import { KEYS_HERE } from '@/panels/terminal-parts'
-import { available, chordsFor, describe, historyKeys, IN_LIST, IN_PALETTE, IN_TERMINAL, KEY_GROUPS, KEYMAP, platform, words, type Command } from './keys'
+import { available, chordsFor, commandsHere, describe, historyKeys, IN_LIST, IN_PALETTE, IN_TERMINAL, KEY_GROUPS, platform, words, type Command } from './keys'
 import { BAR_AREAS } from './pages'
 
 // The app's own modifier, as the chords beside it are written.
@@ -50,7 +50,7 @@ function rowsOf(kinds: Command['kind'][]): Row[] {
       continue
     }
     const seen = new Set<string>()
-    for (const [, command] of KEYMAP) {
+    for (const command of commandsHere()) {
       const id = JSON.stringify(command)
       if (command.kind !== kind || !available(command) || seen.has(id)) continue
       seen.add(id)

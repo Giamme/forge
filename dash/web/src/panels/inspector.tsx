@@ -10,7 +10,7 @@ import { Lamp } from '@/components/forge/lamp'
 import { PathWords } from '@/components/forge/path-words'
 import { ModelPlate } from '@/components/forge/plate'
 import { Clock } from '@/components/forge/readout'
-import { Severity } from '@/components/forge/severity'
+import { Severity, SeverityCounts } from '@/components/forge/severity'
 import { KeyValue } from '@/components/key-value'
 import { Said } from '@/components/said'
 import { Reading } from '@/components/say'
@@ -37,20 +37,21 @@ import { aboutRun } from '@/lib/extension-pieces'
 import { minutesOf } from '@/lib/controls'
 import { useKept } from '@/lib/kept'
 import { useRead, useRun } from '@/lib/live'
+import { findTask, homeOf, ownName } from '@/lib/parts'
 import { usePref } from '@/lib/prefs'
-import { said } from '@/lib/results'
+import { bySeverity, said } from '@/lib/results'
 import { useRunModel } from '@/lib/runmap'
 import { totalsOf } from '@/lib/runtotals'
 import { runTitle } from '@/lib/runview'
-import { isDone, look, taskLook } from '@/lib/status'
+import { isDone, look, reviewLook, taskLook } from '@/lib/status'
 import { providerOf, stopText } from '@/lib/stops'
 import { taskTime } from '@/lib/tasknow'
-import { capital, tryName } from '@/lib/transcript'
+import { capital, ofTheWhole, stepWords } from '@/lib/transcript'
 import { triesOf, type Try } from '@/lib/task-story'
 import { clock, duration, useNow } from '@/lib/time'
 import { compact } from '@/lib/models'
 import { cn } from '@/lib/utils'
-import { begun, listed } from '@/lib/words'
+import { begun, listed, saysMore } from '@/lib/words'
 import { useCommands, useOpenConversation, usePickToDraw, useSelection } from '@/workbench/context'
 import { copyText } from '@/lib/clipboard'
 import { PickTask } from '@/workbench/PickInPlace'
@@ -76,7 +77,7 @@ export default function InspectorPanel() {
   const [pressed, setPressed] = useKept<Pressed | null>(`inspector:${picked.run}`, null)
   const run = live.value
   if (!run) return <Reading what="the run" error={live.error} />
-  const task = run.tasks.find((t) => t.id === picked.task)
+  const task = findTask(run, picked.task)
   const node = task ? undefined : findNode(run, picked.task)
   // A pressed tab stays until another task is picked. A pick shows the task, or its prompts when those were
   // read last; with none picked the run shows.
@@ -97,7 +98,7 @@ export default function InspectorPanel() {
         {task ? (
           <TaskTab run={run} task={task} />
         ) : node ? (
-          <SubtaskTab node={node} onOpen={() => commands.openRun(node.run)} />
+          <PartTab node={node} onOpen={() => commands.openRun(node.run)} />
         ) : (
           <PickTask run={run} what="Inspector" />
         )}
@@ -116,6 +117,7 @@ export default function InspectorPanel() {
   )
 }
 
+// findNode is what an older forge says of a part of a task that was split: how it stands, and no more.
 function findNode(run: RunDetail, id: string | null): DecompositionNode | undefined {
   if (!id) return undefined
   for (const task of run.tasks) {
@@ -145,18 +147,7 @@ function Model({ spec }: { spec: string | null | undefined }) {
 
 function FindingCounts({ findings }: { findings: FindingsSummary | null }) {
   if (!findings || !findings.confirmed) return null
-  return (
-    <span className="inline-flex flex-wrap items-center gap-1">
-      {(['P0', 'P1', 'P2', 'P3'] as const).map((p, i) =>
-        findings[p] ? (
-          <span key={p} className="inline-flex items-center gap-0.5">
-            <Severity p={i as 0 | 1 | 2 | 3} />
-            {findings[p] > 1 && <span className="mono-meta">{findings[p]}</span>}
-          </span>
-        ) : null,
-      )}
-    </span>
-  )
+  return <SeverityCounts counts={bySeverity(findings)} className="flex-wrap" />
 }
 
 // ---- Task
@@ -165,10 +156,12 @@ function TaskTab({ run, task }: { run: RunDetail; task: Task }) {
   const now = useNow(task.status === 'RUNNING' ? 1000 : 3_600_000) / 1000
   const state = taskLook(task)
   const time = taskTime(task, now)
-  const detail = useRead(`/api/runs/${run.key}/tasks/${enc(task.id)}`, TaskDetail, task)[0]
+  const home = homeOf(run, task)
+  const detail = useRead(`/api/runs/${home.run}/tasks/${enc(home.task)}`, TaskDetail, task)[0]
   const openConversation = useOpenConversation(run.key)
   const tries = triesOf(task, now)
   const read = (execution: string) => openConversation(task.id, execution)
+  const about = task.summary?.text ?? saysMore(ownName(task.id), task.title)
   return (
     <div data-slot="inspector-task">
       <div className="flex flex-col gap-0.5 px-3 pt-3 pb-2.5">
@@ -180,7 +173,7 @@ function TaskTab({ run, task }: { run: RunDetail; task: Task }) {
         <div className="pl-[17px] mono-meta text-muted-foreground">
           {[state.word, tryOf(task), task.wave !== null && `wave ${task.wave}`].filter(Boolean).join(' · ')}
         </div>
-        <p className="m-0 mt-1 pl-[17px] text-body text-ink">{task.summary?.text ?? task.title}</p>
+        {about && <p className="m-0 mt-1 pl-[17px] text-body text-ink">{about}</p>}
       </div>
       <Section title="Tries">
         {tries.length === 0 && <span className="mono-meta text-muted-foreground">No try yet.</span>}
@@ -191,7 +184,7 @@ function TaskTab({ run, task }: { run: RunDetail; task: Task }) {
         </ol>
       </Section>
       <Section title="Findings">
-        <Findings run={run.key} task={task.id} detail={detail.value} error={detail.error} />
+        <Findings run={run} task={task} detail={detail.value} error={detail.error} />
       </Section>
       <Section title="Checks">
         <Checks run={run} task={task} />
@@ -242,18 +235,17 @@ function OneTry({ task, one, now, onRead }: { task: Task; one: Try; now: number;
   // forge's own process around a try has nothing to say beside the agents in it.
   const agents = all.filter((step) => step.role !== 'task')
   const trail = task.trail.find((t) => t.attempt === one.n)
-  const name = tryName(one.n)
   return (
     <li data-slot="try" className="flex min-w-0 flex-col gap-1">
       <div className="flex min-w-0 items-center gap-2 text-[13px] leading-5">
         <Lamp state={one.lamp} decorative />
         <span className="min-w-0 truncate text-ink">
-          {capital(name)} {one.words}
+          {capital(one.name)} {one.words}
         </span>
         {trail && <FindingCounts findings={trail.findings} />}
         <span className="ml-auto flex-none mono-meta text-muted-foreground">{one.time ? duration(one.time) : ''}</span>
       </div>
-      <ul aria-label={`Steps of ${name}`} className="m-0 flex list-none flex-col gap-1 p-0 pl-[17px]">
+      <ul aria-label={`Steps of ${one.name}`} className="m-0 flex list-none flex-col gap-1 p-0 pl-[17px]">
         {(agents.length ? agents : all).map((step) => (
           <Step key={step.id} step={step} now={now} judged={trail?.verdict ?? null} onRead={step.role === 'task' ? undefined : () => onRead(step.id)} />
         ))}
@@ -356,7 +348,7 @@ function FindingList({ findings, onOpen }: { findings: Finding[]; onOpen?: (inde
     <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
       {findings.map((finding, i) => (
         <li key={i} className="flex items-start gap-2">
-          {finding.severity ? <Severity p={SEVERITY_INDEX[finding.severity]} className="flex-none" /> : <span className="w-[26px] flex-none" />}
+          <Severity p={finding.severity ? SEVERITY_INDEX[finding.severity] : null} className="flex-none" />
           <span className="flex min-w-0 flex-col">
             <span className="text-[13px] text-ink-strong">
               <Said text={said(finding)} />
@@ -396,8 +388,9 @@ function useOpenDiff(run: string) {
   }
 }
 
-function Findings({ run, task, detail, error }: { run: string; task: string; detail?: TaskDetail; error?: string }) {
-  const open = useOpenDiff(run)
+function Findings({ run, task, detail, error }: { run: RunDetail; task: Task; detail?: TaskDetail; error?: string }) {
+  const open = useOpenDiff(run.key)
+  const home = homeOf(run, task)
   if (!detail) return <Reading small what="the findings" error={error} />
   if (!detail.reviews.length) return <span className="mono-meta text-muted-foreground">No review yet.</span>
   return (
@@ -405,10 +398,7 @@ function Findings({ run, task, detail, error }: { run: string; task: string; det
       {detail.reviews.map((review, i) => (
         <div key={`${review.execution ?? review.kind}-${i}`} className="flex flex-col gap-1.5">
           <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-ink-2">
-            <span>
-              {review.kind === 'shadow' ? 'Second review' : 'Review'}
-              {review.attempt !== null && ` of try ${review.attempt}`}
-            </span>
+            <span>{stepWords({ role: 'qa', attempt: review.attempt, shadow: review.kind === 'shadow' }, task)}</span>
             <Model spec={review.spec} />
             {review.verdict && <span className={review.verdict === 'PASS' ? 'text-ink-2' : 'text-alert-ink'}>{look(review.verdict).word}</span>}
             {review.tests && <span className="mono-meta text-muted-foreground">tests {review.tests.status.replace(/_/g, ' ')}</span>}
@@ -417,7 +407,7 @@ function Findings({ run, task, detail, error }: { run: string; task: string; det
             <FindingList
               findings={review.findings}
               onOpen={(index) =>
-                open(review.execution ? diffURL.execution(run, review.execution) : diffURL.task(run, task), `${review.execution ?? review.kind}:${index}`)
+                open(review.execution ? diffURL.execution(home.run, review.execution) : diffURL.task(home.run, home.task), `${review.execution ?? review.kind}:${index}`)
               }
             />
           ) : (
@@ -430,7 +420,8 @@ function Findings({ run, task, detail, error }: { run: string; task: string; det
 }
 
 function Checks({ run, task }: { run: RunDetail; task: Task }) {
-  const [checks] = useRead(`/api/runs/${run.key}/tasks/${enc(task.id)}/checks`, TaskChecks, task)
+  const home = homeOf(run, task)
+  const [checks] = useRead(`/api/runs/${home.run}/tasks/${enc(home.task)}/checks`, TaskChecks, task)
   const openConversation = useOpenConversation(run.key)
   const value = checks.value
   if (!value) return <Reading small what="the checks" error={checks.error} />
@@ -487,7 +478,7 @@ function Checks({ run, task }: { run: RunDetail; task: Task }) {
   )
 }
 
-function SubtaskTab({ node, onOpen }: { node: DecompositionNode; onOpen: () => void }) {
+function PartTab({ node, onOpen }: { node: DecompositionNode; onOpen: () => void }) {
   const state = look(node.status)
   return (
     <div className="flex flex-col gap-2 p-3">
@@ -618,12 +609,12 @@ function FinalReview({ run, name, outdated, mergedSince }: { run: RunDetail; nam
   const openConversation = useOpenConversation(run.key)
   const review = detail.value
   if (!review) return <Reading small what="the review" error={detail.error} />
-  const state = review.verdict ? look(review.verdict) : look(review.state === 'running' ? 'RUNNING' : null)
+  const state = reviewLook(review)
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <Lamp state={state.lamp} label={state.word} />
-        <span className="text-[13px] text-ink-strong">{begun(review.verdict ? state.word : review.state)}</span>
+        <span className="text-[13px] text-ink-strong">{begun(state.word)}</span>
         <Model spec={review.spec} />
         {review.threshold && <span className="mono-meta text-muted-foreground">{review.threshold} blocks</span>}
         {review.duration_s !== null && <span className="mono-meta text-muted-foreground">{duration(review.duration_s)}</span>}
@@ -648,7 +639,8 @@ function FinalReview({ run, name, outdated, mergedSince }: { run: RunDetail; nam
 // ---- Prompts
 
 function PromptsTab({ run, task }: { run: RunDetail; task: Task }) {
-  const [detail] = useRead(`/api/runs/${run.key}/tasks/${enc(task.id)}`, TaskDetail, task)
+  const home = homeOf(run, task)
+  const [detail] = useRead(`/api/runs/${home.run}/tasks/${enc(home.task)}`, TaskDetail, task)
   return (
     <div data-slot="inspector-prompts" className="flex flex-col">
       <Section title="The task's prompt">
@@ -657,15 +649,15 @@ function PromptsTab({ run, task }: { run: RunDetail; task: Task }) {
       {task.executions
         .filter((step) => step.role !== 'task')
         .map((step) => (
-          <StepPrompt key={step.id} run={run} step={step} />
+          <StepPrompt key={step.id} run={home.run} task={task} step={step} />
         ))}
     </div>
   )
 }
 
-function StepPrompt({ run, step }: { run: RunDetail; step: Execution }) {
+function StepPrompt({ run, task, step }: { run: string; task: Task; step: Execution }) {
   const [open, setOpen] = useState(false)
-  const title = `${step.shadow ? 'Second review' : (ROLE[step.role] ?? step.role)}${step.attempt ? ` of try ${step.attempt}` : ''}`
+  const title = `${step.shadow ? 'Second review' : (ROLE[step.role] ?? step.role)}${step.attempt ? ` of ${ofTheWhole(step, task) ? 'the whole' : `try ${step.attempt}`}` : ''}`
   return (
     <Section
       title={title}
@@ -684,8 +676,8 @@ function StepPrompt({ run, step }: { run: RunDetail; step: Execution }) {
   )
 }
 
-function StepPromptText({ run, step }: { run: RunDetail; step: Execution }) {
-  const [detail] = useRead(`/api/runs/${run.key}/executions/${enc(step.id)}`, ExecutionDetail, step)
+function StepPromptText({ run, step }: { run: string; step: Execution }) {
+  const [detail] = useRead(`/api/runs/${run}/executions/${enc(step.id)}`, ExecutionDetail, step)
   if (!detail.value) return <Reading small what="the prompt" error={detail.error} className="mt-1" />
   return detail.value.prompt ? <PromptText text={detail.value.prompt} /> : <p className="m-0 mt-1 mono-meta text-muted-foreground">No prompt recorded.</p>
 }

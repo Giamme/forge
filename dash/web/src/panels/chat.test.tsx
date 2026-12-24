@@ -1,7 +1,7 @@
 // The planning chat: Start a run's talk with a model before forge plans (Chat, Chats), and the Markdown its
 // answers are drawn with. A message is a read-only model call (POST /app/chats/<key>/say); planning the
 // drafted goal goes through the confirm dialog like any plan.
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Markdown } from '@/components/forge/markdown'
@@ -90,6 +90,22 @@ describe('Chat', () => {
     await userEvent.type(screen.getByRole('textbox', { name: 'Your message' }), 'Cursor, please.{Shift>}{Enter}{/Shift}Keep the API stable.{Enter}')
     await waitFor(() => expect(posts).toEqual([{ path: 'say', body: { text: 'Cursor, please.\nKeep the API stable.' } }]))
     expect(screen.getByRole('textbox', { name: 'Your message' })).toHaveValue('')
+  })
+
+  it('says that you look at the chat while its window is in front, so that no notice tells of its answer', async () => {
+    const looks = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    const { h } = await panel(<ChatPanel />)
+    // What the page is subscribed to, as the app has it: internal/chats Looked.
+    const looked = () => (h.ws.sent as { type: string; topics?: string[] }[]).filter((m) => m.topics?.includes('chat:c1')).at(-1)?.type
+    await waitFor(() => expect(looked()).toBe('subscribe'))
+    looks.mockReturnValue(false) // another window
+    fireEvent(window, new Event('blur'))
+    await waitFor(() => expect(looked()).toBe('unsubscribe'))
+    looks.mockReturnValue(true)
+    fireEvent(window, new Event('focus'))
+    await waitFor(() => expect(looked()).toBe('subscribe'))
+    act(() => h.store.openChat(null)) // another chat
+    await waitFor(() => expect(looked()).toBe('unsubscribe'))
   })
 
   it('keeps a reply you are writing while another page shows', async () => {
@@ -227,7 +243,8 @@ describe('Chat', () => {
   it('a usage limit says when it lifts and that another model can answer; read-only mode has no Try again', async () => {
     const { h } = await panel(<ChatPanel />, { routes: { [PATH]: ended({ text: "Claude's usage limit is reached.", failure: { code: 8, cause: 'usage_limit', harness: 'claude', reset_at: NOW + 7230 } }) } })
     const said = (await screen.findByText("Claude's usage limit is reached.")).closest('[data-slot="chat-failed"]') as HTMLElement
-    expect(said).toHaveTextContent(/It lifts at \d\d:\d\d, in 2h00m\. Another model can answer meanwhile: pick it below\./)
+    // In the evening it lifts on the next day, and the day is said too: "Dec 24 00:04".
+    expect(said).toHaveTextContent(/It lifts at (\w{3} \d{1,2} )?\d\d:\d\d, in 2h00m\. Another model can answer meanwhile: pick it below\./)
     h.event('status', { read_only: true })
     await waitFor(() => expect(within(said).queryByRole('button', { name: 'Try again' })).toBeNull())
     expect(screen.getByRole('button', { name: 'Draft the goal' })).toBeDisabled()

@@ -12,13 +12,15 @@ export function soon(work, ms) {
   }
 }
 
-// idle has work done when the page has nothing else to do, and answers a function that calls it off. WebKit, which draws the
-// app's own window on macOS and Linux, does not say when that is: there it is a moment later.
+// idle has work done when the page has nothing else to do, and answers a function that calls it off. A page that is busy with
+// every frame never has such a moment: after LONGEST ms it is done all the same. WebKit, which draws the app's own window on
+// macOS and Linux, does not say when that is: there it is a moment later.
+const LONGEST = 400
 export function idle(work) {
   if (!globalThis.requestIdleCallback) {
     const timer = setTimeout(work, 16)
     return () => clearTimeout(timer)
   }
-  const asked = requestIdleCallback(() => work())
+  const asked = requestIdleCallback(() => work(), { timeout: LONGEST })
   return () => cancelIdleCallback(asked)
 }

@@ -59,20 +59,19 @@ func Kill(pid int) error {
 	return syscall.Kill(pid, syscall.SIGKILL)
 }
 
-func terminateTree(pid int) {
+func terminateTree(cmd *exec.Cmd) { signalTree(cmd.Process.Pid, syscall.SIGTERM) }
+
+func killTree(cmd *exec.Cmd) { signalTree(cmd.Process.Pid, syscall.SIGKILL) }
+
+func signalTree(pid int, signal syscall.Signal) {
 	if pid < 2 {
 		return
 	}
-	if syscall.Kill(-pid, syscall.SIGTERM) != nil {
-		_ = syscall.Kill(pid, syscall.SIGTERM)
+	if syscall.Kill(-pid, signal) != nil {
+		_ = syscall.Kill(pid, signal)
 	}
 }
 
-func killTree(pid int) {
-	if pid < 2 {
-		return
-	}
-	if syscall.Kill(-pid, syscall.SIGKILL) != nil {
-		_ = syscall.Kill(pid, syscall.SIGKILL)
-	}
-}
+// A process group has everything that a command starts: there is no more to keep.
+func keep(*exec.Cmd)  {}
+func letGo(*exec.Cmd) {}

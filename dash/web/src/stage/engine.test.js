@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import { createEngine } from '@forge-ui-static/iso.js'
 import { execution, runDetail, runSummary, task } from '@/test/runs'
+import { BUILT_IN, colours } from '@/theme/palettes'
 import { createStage } from './load'
 
 const drawn = vi.hoisted(() => ({ frame: () => {} }))
@@ -199,6 +200,57 @@ describe("a label's print", () => {
   })
 })
 
+describe('the colours of the page', () => {
+  // pen is a canvas that notes how a lamp is drawn: a disc is filled, a ring is only its line
+  function pen() {
+    const drawn = []
+    const x = new Proxy({}, { get: (own, name) => own[name] ?? (() => ['fill', 'stroke'].includes(name) && drawn.push([name, own[`${name}Style`]])) })
+    return { x, drawn }
+  }
+  let sheet
+  beforeEach(() => {
+    sheet = document.head.appendChild(document.createElement('style'))
+    sheet.textContent = '.st-pass { --st: lime } .st-waiting { --st: red; --st-fill: transparent }'
+    document.body.append(host)
+  })
+  afterEach(() => {
+    sheet.remove()
+    host.remove()
+  })
+  const lamps = (own) =>
+    ['PASS', 'waiting'].map((state) => {
+      const { x, drawn } = pen()
+      own.lamp(x, 1, 0, 0, 3, state)
+      return drawn
+    })
+  const hex = (name) => `#${new THREE.Color(name).getHexString()}`
+
+  it('make a state hollow in 3D whose lamp is, where the page asks for it', async () => {
+    const asIs = await createEngine(host)
+    expect(['PASS', 'waiting'].map(asIs.isHollow)).toEqual([false, false])
+    expect(lamps(asIs)).toEqual([[['fill', hex('lime')]], [['fill', hex('red')]]])
+    asIs.dispose()
+
+    host.style.setProperty('--stage-hollow', '1')
+    const own = await createEngine(host)
+    expect(['PASS', 'waiting'].map(own.isHollow)).toEqual([false, true])
+    expect(lamps(own)).toEqual([[['fill', hex('lime')]], [['stroke', hex('red')]]])
+    own.dispose()
+  })
+
+  it('give what is picked an edge of its own; without one it has the accent', async () => {
+    host.style.setProperty('--stage-accent', 'orange')
+    const asIs = await createEngine(host)
+    expect([asIs.PALC.acc, asIs.PALC.pick]).toEqual([hex('orange'), hex('orange')])
+    asIs.dispose()
+
+    host.style.setProperty('--stage-picked', 'navy')
+    const own = await createEngine(host)
+    expect([own.PALC.acc, own.PALC.pick]).toEqual([hex('orange'), hex('navy')])
+    own.dispose()
+  })
+})
+
 describe("a label of the screen's size", () => {
   // where the label stands on the canvas of 800 by 600: its left edge and its foot, in pixels
   function edges({ mesh }) {
@@ -333,6 +385,62 @@ describe('what lies over the stage', () => {
     const stage = await createStage(host, {})
     expect(host.querySelector('.stage-ctl')).toHaveAttribute('data-overlay')
     stage.dispose()
+  })
+})
+
+// seenAgain has what tells the engine that its tab is in front again.
+function seenAgain() {
+  let seen
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(then) {
+        seen = then
+      }
+      observe() {}
+      disconnect() {}
+    },
+  )
+  return () => seen([{ isIntersecting: true }])
+}
+
+describe('a block of a run', () => {
+  const run = (...statuses) => runDetail({ tasks: statuses.map((status, i) => task({ id: `t${i}`, status })) })
+  const drawnIn = (stage) => stage.debug().nodes.flatMap(({ id, col }) => (id.startsWith('t:') ? [col] : []))
+
+  it('has the colour of a state that it came to while its tab was behind another', async () => {
+    const { 'lit-green': green, 'lit-amber': amber } = colours(BUILT_IN[0], 'light')
+    const lamps = { 'st-merged': green, 'st-running': amber }
+    // Only what is in the page has a colour there.
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el) => {
+      const color = (el.isConnected && lamps[el.className.split(' ').at(-1)]) || ''
+      return { color, getPropertyValue: () => color }
+    })
+    const seen = seenAgain()
+    document.body.append(host)
+    const stage = await createStage(host, {})
+    stage.showRun(run('MERGED', 'PENDING'))
+    host.remove()
+    stage.showRun(run('MERGED', 'RUNNING'))
+    document.body.append(host)
+    seen()
+    expect(drawnIn(stage)).toEqual([green, amber])
+    stage.dispose()
+    host.remove()
+  })
+
+  it('is hollow by the same rule, when its state was first asked for there', async () => {
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el) => ({ color: '', getPropertyValue: (name) => (el.isConnected ? ({ '--stage-hollow': '1', '--st-fill': 'transparent' }[name] ?? '') : '') }))
+    const seen = seenAgain()
+    document.body.append(host)
+    const engine = await createEngine(host)
+    host.remove()
+    expect(engine.isHollow('waiting')).toBe(false)
+    document.body.append(host)
+    seen()
+    expect(engine.isHollow('waiting')).toBe(true)
+    engine.dispose()
+    host.remove()
   })
 })
 

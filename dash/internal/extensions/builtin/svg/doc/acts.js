@@ -2,6 +2,7 @@
 // takes, and is taken back as one.
 import { check, inTurn } from './check.js'
 import { colorKey, colorsOf, recolor } from './colors.js'
+import { missing } from './doc.js'
 import { Draft, Drawing } from './drawing.js'
 import { apart, traits } from './family.js'
 import { forGround } from './inks.js'
@@ -55,6 +56,10 @@ export function mended(draft, ids, { name = '', set = null } = {}) {
 export const mend = (at, paths, id, by, { set = null } = {}) =>
   change(at, paths, { title: id ? 'Mend a problem' : (changed) => `Mend ${many(changed)}`, by }, (draft, path) => mended(draft, id, { name: nameOf(path), set }))
 
+// open names a new file of a folder for a step (work.create, work.move): as a drawing nobody has, neither the library nor
+// the ones that the step made before it.
+const open = (library, folder, name, mine) => (taken) => free(folder, name, (one) => library.has(one) || mine.includes(one) || taken(one), spelling(library.namesIn(folder)))
+
 // create makes files of texts: [{name, text, folder, over}], in a folder unless one has its own, each with a name nobody
 // has, written as the others there are. over is the path of a file that one takes the place of. With some, one that the
 // app refuses, which does not read as a drawing or is too large, does not keep the others out. It answers their paths, and
@@ -63,13 +68,12 @@ export async function create({ steps, library }, folder, files, by, title = null
   const paths = []
   const left = []
   const as = (of) => spelling(library.namesIn(of))
-  const added = () => `Add ${files.length === 1 ? as(files[0].folder ?? folder).write(files[0].name) : many(paths)}`
+  const added = () => `Add ${files.length === 1 ? nameOf(paths[0]) : many(paths)}`
   const step = await steps.run({ title: title ?? added, by }, async (work) => {
     for (const { name, text, folder: own = folder, over = null } of files) {
-      const path = over ?? free(own, as(own).write(name), (one) => library.has(one) || paths.includes(one), as(own))
       try {
-        await (over ? work.write(path, text) : work.create(path, text))
-        paths.push(path)
+        if (over) await work.write(over, text)
+        paths.push(over ?? (await work.create(open(library, own, as(own).write(name), paths), text)))
       } catch (error) {
         if (!some || !/^(invalid|permission|too_large)$/.test(error.kind)) throw error
         left.push({ name, error })
@@ -109,17 +113,8 @@ export async function rename({ steps, library }, path, name, by) {
 // moveTo puts files into another folder; one whose name is taken there gets a number.
 export async function moveTo({ steps, library }, paths, folder, by) {
   const out = []
-  const as = spelling(library.namesIn(folder))
   await steps.run({ title: `Move ${many(paths)}`, by }, async (work) => {
-    for (const path of paths) {
-      if (folderOf(path) === folder) {
-        out.push(path)
-        continue
-      }
-      const to = free(folder, nameOf(path), (one) => library.has(one) || out.includes(one), as)
-      await work.move(path, to)
-      out.push(to)
-    }
+    for (const path of paths) out.push(folderOf(path) === folder ? path : await work.move(path, open(library, folder, nameOf(path), out)))
   })
   return out
 }
@@ -141,14 +136,13 @@ export function copyOf({ name, text }, as, ground = null) {
 export async function copyAll({ steps, library }, paths, by, { ground = null } = {}) {
   const out = []
   await steps.run({ title: ground ? `Make ${many(paths)} for a ${ground} ground` : `Copy ${many(paths)}`, by }, async (work) => {
-    // As the files are now: what the library has of one is from its last look, before a change just made in the editor.
-    const files = await Promise.all(paths.map(async (path) => ({ path, text: (await work.look(path))?.text ?? (await library.text(library.entry(path))) })))
-    for (const { path, text } of files) {
-      const as = spelling(library.namesIn(folderOf(path)))
-      const copy = copyOf({ name: nameOf(path), text }, as, ground)
-      const to = free(folderOf(path), copy.name, (one) => library.has(one) || out.includes(one), as)
-      await work.create(to, copy.text)
-      out.push(to)
+    for (const path of paths) {
+      // As the file is now: what the library has of it is from its last look, before a change just made in the editor.
+      const text = await work.read(path)
+      if (text === null) throw missing(path)
+      const folder = folderOf(path)
+      const copy = copyOf({ name: nameOf(path), text }, spelling(library.namesIn(folder)), ground)
+      out.push(await work.create(open(library, folder, copy.name, out), copy.text))
     }
   })
   return out

@@ -1,7 +1,8 @@
 // The extensions' kit (#363), as a page gets it at ./~kit/: its elements in the DOM, and its bridge
 // client over a port, with the app's part played by the test. The kit is plain JavaScript served as it
 // is, so it is loaded here from its folder.
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { frameChords } from '@/workbench/keys'
 
 interface Kit {
   forge: Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -33,6 +34,7 @@ beforeAll(async () => {
   const channel = new MessageChannel()
   app = channel.port1
   near = channel.port2
+  near.addEventListener('message', ({ data }) => data === 'is that all?' && near.postMessage('that was all'))
   app.onmessage = (event) => {
     if (event.data === 'that was all') return askers.shift()!()
     const data = event.data as { id: number; method: string; params: unknown }
@@ -41,7 +43,7 @@ beforeAll(async () => {
   const hello = {
     jsonrpc: '2.0',
     method: 'hello',
-    params: { nonce, version: 1, extension: { id: 'x', name: 'X' }, panel: 'p', theme: { mode: 'light', palette: 'slate', tokens: { module: 'white', 'bad name': 'x' } }, permissions: {}, settings: {} },
+    params: { nonce, version: 1, extension: { id: 'x', name: 'X' }, panel: 'p', keys: frameChords(), theme: { mode: 'light', palette: 'slate', tokens: { module: 'white', 'bad name': 'x' } }, permissions: {}, settings: {} },
   }
   window.dispatchEvent(new MessageEvent('message', { data: hello, source: window, ports: [channel.port2] }))
   await kit.forge.hello
@@ -51,13 +53,24 @@ afterAll(() => app.close())
 
 const answer = (id: number, result: unknown) => app.postMessage({ jsonrpc: '2.0', id, result })
 
-// heard waits until all has come that the kit has said so far. A timeout cannot tell: on a slow machine it ends first.
-const heard = () => new Promise<void>((done) => (askers.push(done), near.postMessage('that was all')))
+// heard waits until the kit has heard all that it was told, and all has come that it said. A timeout cannot tell: on a
+// slow machine it ends first.
+const heard = () => new Promise<void>((done) => (askers.push(done), app.postMessage('is that all?')))
+
+// shown says whether somebody sees the page, and waits until the kit has heard it.
+const shown = (visible: boolean) =>
+  new Promise<void>((done) => {
+    const off = kit.forge.on('visible.changed', () => {
+      off()
+      done()
+    })
+    app.postMessage({ jsonrpc: '2.0', method: 'visible.changed', params: { visible } })
+  })
 
 // A page has eight calls on their way at most: what a test leaves without an answer would hold the next one's back.
 afterEach(async () => {
-  await heard()
-  for (const { id } of calls.splice(0)) answer(id, {})
+  await shown(true)
+  for (await heard(); calls.length; await heard()) for (const { id } of calls.splice(0)) answer(id, {})
 })
 
 describe("the kit's client", () => {
@@ -92,6 +105,33 @@ describe("the kit's client", () => {
     expect(await Promise.all(all)).toHaveLength(10)
   })
 
+  it('says what this frame can run a model on, with the memory of the computer', async () => {
+    const adapter = { info: { vendor: 'apple', architecture: 'metal-3', isFallbackAdapter: false }, features: new Set(['shader-f16']), limits: { maxBufferSize: 4096, maxStorageBufferBindingSize: 2048 } }
+    vi.stubGlobal('navigator', { ...navigator, gpu: { requestAdapter: async () => adapter } })
+    onTestFinished(() => void vi.unstubAllGlobals())
+    const card = { gpu: true, software: false, name: 'apple metal-3', half: true, buffer: 4096, binding: 2048 }
+    const asks = async (says: (id: number) => void) => {
+      calls.length = 0
+      const device = kit.forge.models.device()
+      await vi.waitFor(() => expect(calls.at(-1)?.method).toBe('models.list'))
+      says(calls.at(-1)!.id)
+      return device
+    }
+    const known = await asks((id) => answer(id, { models: [], memory: 8 }))
+    expect(known).toMatchObject({ ...card, memory: 8 })
+    const unknown = await asks((id) => app.postMessage({ jsonrpc: '2.0', id, error: { code: -32000, message: 'the app is away', data: { kind: 'unavailable' } } }))
+    expect(unknown).toMatchObject(card)
+    expect(unknown).not.toHaveProperty('memory')
+  })
+
+  it('says how many threads WebAssembly can have: one where threads share no memory', async () => {
+    vi.stubGlobal('navigator', { ...navigator, gpu: undefined, hardwareConcurrency: 8 })
+    onTestFinished(() => void vi.unstubAllGlobals())
+    expect(await kit.forge.models.device()).toMatchObject({ gpu: false, wasm: true, threads: 1 })
+    vi.stubGlobal('crossOriginIsolated', true)
+    expect(await kit.forge.models.device()).toMatchObject({ gpu: false, wasm: true, threads: 8 })
+  })
+
   it('ends a call that cannot be sent, and goes on with the others', async () => {
     calls.length = 0
     // As many as are on their way at once, and one more: none of them keeps its place.
@@ -109,6 +149,77 @@ describe("the kit's client", () => {
     await vi.waitFor(() => expect(calls.at(-1)?.method).toBe('runs.list'))
     app.postMessage({ jsonrpc: '2.0', id: calls.at(-1)!.id, error: { code: -32003, message: 'no', data: { kind: 'permission' } } })
     await expect(done).rejects.toMatchObject({ name: 'ForgeError', kind: 'permission' })
+  })
+
+  it('finishes what the page has begun once it is left, and says when that is done', async () => {
+    const told: { more: boolean; unsaved: boolean }[] = []
+    const was = app.onmessage!
+    app.onmessage = (event) => (event.data?.method === 'left' ? told.push(event.data.params) : was.call(app, event))
+    let now = performance.now() + 60_000 // nobody has typed for long
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    const left = vi.fn()
+    const off = kit.forge.on('page.left', left)
+    const field = document.body.appendChild(document.createElement('textarea'))
+    const leave = () => {
+      told.length = 0
+      app.postMessage({ jsonrpc: '2.0', method: 'page.left', params: {} })
+    }
+    const [writing, over] = [{ more: true, unsaved: false }, { more: false, unsaved: false }]
+    try {
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: '1', code: 'Digit1', ctrlKey: true, bubbles: true })) // the app's own key
+      await vi.waitFor(() => expect(calls.at(-1)?.method).toBe('ui.key'))
+      answer(calls.at(-1)!.id, {})
+      const next = kit.forge.state.get() // answered after it
+      await vi.waitFor(() => expect(calls.at(-1)?.method).toBe('state.get'))
+      answer(calls.at(-1)!.id, {})
+      await next
+      now += 200
+      // What a page that is left asks for in vain need not be caught by it, nor by a script of it that still starts.
+      const reason = Object.assign(new Error('nobody sees this page any more'), { kind: 'cancelled' })
+      const caught = () => [new Event('unhandledrejection', { cancelable: true }), new Event('error', { cancelable: true })].map((event) => !window.dispatchEvent(Object.assign(event, { reason, error: reason })))
+      expect(caught()).toEqual([false, false])
+      leave()
+      await vi.waitFor(() => expect(told).toEqual([over]))
+      expect(left).toHaveBeenCalledTimes(1)
+      expect(caught()).toEqual([true, true])
+
+      // What was typed is written once the hands rest: the field is left, and the page waits for that.
+      field.focus()
+      field.dispatchEvent(new InputEvent('input', { bubbles: true }))
+      leave()
+      await vi.waitFor(() => expect(told).toEqual([writing]))
+      expect(document.activeElement).toBe(document.body)
+      now += 900
+      await new Promise((resolve) => setTimeout(resolve, 120))
+      expect(told).toHaveLength(1)
+      const written = kit.forge.files.write({ folder: 'notes', path: 'a.md', text: 'tea' })
+      now += 5000
+      await new Promise((resolve) => setTimeout(resolve, 120))
+      expect(told).toHaveLength(1)
+      answer(calls.at(-1)!.id, { version: 'v2' })
+      await written
+      now += 200
+      await vi.waitFor(() => expect(told).toEqual([writing, over]))
+
+      // A page that says that it is not saved may try again.
+      const says = async (dirty: boolean) => {
+        const said = kit.forge.panel.set({ dirty })
+        await vi.waitFor(() => expect(calls.at(-1)).toMatchObject({ method: 'panel.set', params: { dirty } }))
+        answer(calls.at(-1)!.id, {})
+        await said
+        now += 200
+      }
+      await says(true)
+      leave()
+      await vi.waitFor(() => expect(told).toEqual([{ more: true, unsaved: true }]))
+      await says(false)
+      await vi.waitFor(() => expect(told.at(-1)).toEqual(over))
+    } finally {
+      off()
+      field.remove()
+      clock.mockRestore()
+      app.onmessage = was
+    }
   })
 
   it('changes what is stored, or a file, as it is at that moment, and asks again when somebody else was faster', async () => {
@@ -153,6 +264,26 @@ describe("the kit's client", () => {
         throw new Error('no more')
       }),
     ).rejects.toThrow('no more')
+    app.onmessage = was
+  })
+
+  it('has the bridge for one project, whose every call names it, also those that a change is made of', async () => {
+    const said: unknown[] = []
+    const was = app.onmessage
+    app.onmessage = (event) => {
+      const { id, method, project } = event.data as { id: number; method: string; project?: string }
+      said.push([method, project])
+      answer(id, method === 'files.read' ? { text: '- tea\n', version: 'v1' } : method === 'store.get' ? { found: false, version: '' } : {})
+    }
+    const own = kit.forge.for({ id: 'shop', name: 'Shop', root: '/src/shop' })
+    await own.files.update({ folder: 'notes', path: 'today.md' }, (text: string) => `${text}- milk\n`)
+    await own.store.update({ key: 'list', scope: 'project' }, () => ['a'])
+    await own.ui.openers()
+    expect(said.splice(0)).toEqual([['files.read', 'shop'], ['files.write', 'shop'], ['store.get', 'shop'], ['store.set', 'shop'], ['ui.openers', 'shop']])
+    // Without a project it is the bridge as it always is, which works in the picked one.
+    await kit.forge.for(null).files.read({ folder: 'notes', path: 'today.md' })
+    await kit.forge.files.read({ folder: 'notes', path: 'today.md' })
+    expect(said).toEqual([['files.read', undefined], ['files.read', undefined]])
     app.onmessage = was
   })
 
@@ -437,7 +568,7 @@ describe("the kit's client", () => {
 
   it('sends a chord the page did not use to the app, and leaves typing alone', async () => {
     calls.length = 0
-    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }))
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', ctrlKey: true, bubbles: true, cancelable: true }))
     await vi.waitFor(() => expect(calls.at(-1)).toMatchObject({ method: 'ui.key', params: { key: 'k', ctrl: true, repeat: false } }))
     answer(calls.at(-1)!.id, { handled: true })
     const input = document.createElement('input')
@@ -448,7 +579,7 @@ describe("the kit's client", () => {
     const copy = new KeyboardEvent('keydown', { key: 'c', ctrlKey: true, bubbles: true, cancelable: true })
     document.body.dispatchEvent(copy)
     expect(copy.defaultPrevented).toBe(false)
-    const used = new KeyboardEvent('keydown', { key: 'j', ctrlKey: true, bubbles: true, cancelable: true })
+    const used = new KeyboardEvent('keydown', { key: 'j', code: 'KeyJ', ctrlKey: true, bubbles: true, cancelable: true })
     used.preventDefault()
     document.body.dispatchEvent(used)
     await new Promise((resolve) => setTimeout(resolve, 20))
@@ -456,9 +587,12 @@ describe("the kit's client", () => {
     input.remove()
   })
 
-  it('leaves a field its own keys, and a Mac all but those with Cmd', () => {
-    const box = make('<textarea></textarea><p tabindex="0">Here</p><div></div>')
+  it('hands the app its own keys and leaves the browser its, a field too, and on a Mac all but those with Cmd', async () => {
+    const box = make('<textarea></textarea><p tabindex="0">Here</p><div></div><h1>A name</h1>')
     const field = box.querySelector('textarea')!
+    const text = box.querySelector('p')!
+    const name = box.querySelector('h1')!
+    Object.defineProperty(name, 'isContentEditable', { value: true }) // jsdom does not know it
     const inside = document.createElement('input')
     box.querySelector('div')!.attachShadow({ mode: 'open' }).append(inside)
     // stays says that the kit leaves a key to the browser, and does not hand it to the app.
@@ -472,19 +606,41 @@ describe("the kit's client", () => {
     expect(stays('ArrowLeft', { ...ctrl, shiftKey: true }), 'a word is picked').toBe(true)
     expect(stays('ArrowLeft', ctrl, inside), 'a field in a shadow').toBe(true)
     expect(stays('\u044f', { ...ctrl, code: 'KeyZ' }), 'undo on a Russian keyboard').toBe(true)
-    expect(stays('k', ctrl), 'the palette').toBe(false)
-    expect(stays('b', ctrl), 'the sidebar').toBe(false)
-    expect(stays('ArrowRight', { altKey: true, shiftKey: true }), 'the next panel').toBe(false)
-    expect(stays('ArrowLeft', { ...ctrl, altKey: true, shiftKey: true }), 'a tab goes left').toBe(false)
-    expect(stays('ArrowLeft', ctrl, box.querySelector('p')!), 'outside of a field').toBe(false)
+    const [k, b, left, right] = ['KeyK', 'KeyB', 'ArrowLeft', 'ArrowRight'].map((code) => ({ code }))
+    for (const at of [field, inside, text]) {
+      expect(stays('k', { ...ctrl, ...k }, at), 'the palette').toBe(false)
+      expect(stays('b', { ...ctrl, ...b }, at), 'the sidebar').toBe(false)
+      expect(stays('ArrowRight', { altKey: true, shiftKey: true, ...right }, at), 'the next panel').toBe(false)
+      expect(stays('ArrowLeft', { ...ctrl, altKey: true, shiftKey: true, ...left }, at), 'a tab goes left').toBe(false)
+      expect(stays('ArrowLeft', { altKey: true, ...left }, at), 'back').toBe(false)
+      expect(stays('+', { ...ctrl, code: 'BracketRight' }, at), 'larger, on an Italian keyboard').toBe(false)
+      expect(stays('*', { ...ctrl, shiftKey: true, code: 'BracketRight' }, at), 'another sign of that key').toBe(true)
+      for (const key of ['r', 'f', 'p', 'c', 'v']) expect(stays(key, { ...ctrl, code: `Key${key.toUpperCase()}` }, at), key).toBe(true)
+      expect(stays('s', { ...ctrl, code: 'KeyS' }, at), 'the page as a file').toBe(false)
+    }
+    expect(stays('z', { ...ctrl, code: 'KeyZ' }, text), 'undo, outside of a field').toBe(false)
+    expect(stays('\u044f', { ...ctrl, code: 'KeyZ' }, text), 'undo on a Russian keyboard, outside of a field').toBe(false)
+    expect(stays('b', { ...ctrl, ...b }, name), 'bold').toBe(true)
+    expect(stays('k', { ...ctrl, ...k }, name), 'the palette').toBe(false)
+    expect(stays('2', { ...ctrl, code: 'Digit2' }, name), 'the second area').toBe(false)
+    Object.defineProperty(name, 'contentEditable', { value: 'plaintext-only' })
+    expect(stays('b', { ...ctrl, ...b }, name), 'the sidebar, where no word can be bold').toBe(false)
     const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
     expect(stays('@', { altKey: true, code: 'KeyL' }), '@ on a German keyboard').toBe(true)
-    expect(stays('ArrowLeft', { altKey: true }), 'a word to the left').toBe(true)
-    expect(stays('k', ctrl), 'to the end of the line').toBe(true)
-    expect(stays('ArrowLeft', { metaKey: true }), 'the begin of the line').toBe(true)
-    expect(stays('k', { metaKey: true }), 'the palette on a Mac').toBe(false)
-    expect(stays('@', { altKey: true, code: 'KeyL' }, box.querySelector('p')!), 'outside of a field').toBe(false)
+    expect(stays('ArrowLeft', { altKey: true, ...left }), 'a word to the left').toBe(true)
+    expect(stays('k', { ...ctrl, ...k }), 'to the end of the line').toBe(true)
+    expect(stays('ArrowLeft', { metaKey: true, ...left }), 'the begin of the line').toBe(true)
+    expect(stays('k', { metaKey: true, ...k }), 'the palette on a Mac').toBe(false)
+    expect(stays('q', { metaKey: true, code: 'KeyQ' }, text), 'to quit').toBe(true)
     platform.mockRestore()
+    // An extension with a key of its own is turned on, and off again.
+    const own = { altKey: true, shiftKey: true, code: 'KeyG' }
+    const told = (keys: unknown[]) => (app.postMessage({ jsonrpc: '2.0', method: 'keys.changed', params: { keys } }), heard())
+    expect(stays('G', own, text)).toBe(true)
+    await told([...frameChords(), { code: 'KeyG', alt: true, shift: true }])
+    expect(stays('G', own, text)).toBe(false)
+    await told(frameChords())
+    expect(stays('G', own, text)).toBe(true)
     box.remove()
   })
 
@@ -505,6 +661,25 @@ describe("the kit's client", () => {
     expect(document.activeElement).toBe(box.querySelector('p'))
     off()
     box.remove()
+  })
+
+  it('runs the entry that was picked in the app’s menu, a Paste with the text of the clipboard', async () => {
+    const [copy, paste] = [vi.fn(), vi.fn()]
+    const entries = [{ title: 'Copy', keys: 'Ctrl C', run: copy }, null, false, { paste: true, run: paste }]
+    const picks = async (picked: Record<string, unknown>) => {
+      const entry = kit.forge.menu({ x: 4, y: 5 }, entries)
+      await heard()
+      const [{ id, method, params }] = calls.splice(0)
+      expect({ method, params }).toEqual({ method: 'ui.menu', params: { x: 4, y: 5, items: [{ id: '0', title: 'Copy', keys: 'Ctrl C' }, { separator: true }, { id: '1', paste: true }] } })
+      answer(id, picked)
+      return entry
+    }
+    expect(await picks({ picked: '1', text: '<svg/>' })).toBe(entries[3])
+    expect(paste.mock.calls).toEqual([['<svg/>']])
+    expect(await picks({ picked: '0' })).toBe(entries[0])
+    expect(copy.mock.calls).toEqual([[entries[0]]])
+    expect(await picks({ picked: null })).toBeNull()
+    expect([copy, paste].map((run) => run.mock.calls.length)).toEqual([1, 1])
   })
 
   describe('does a press that the browser gave to the app', () => {
@@ -640,6 +815,39 @@ describe('the keyboard in a page', () => {
     return handed.length ? `the app ${JSON.stringify([handed[0].method, (handed[0].params as { shift: boolean }).shift])}` : event.defaultPrevented ? here() : 'the browser'
   }
   const back = (from: string) => tab(from, true)
+  it('does not take it back by itself: not at once, and not while nobody sees the page', async () => {
+    page('<input id="own"><input id="other">')
+    let now = performance.now()
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    const has = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    onTestFinished(() => (clock.mockRestore(), has.mockRestore()))
+    const goes = (id: string) => (el(id).focus(), here())
+    const loses = () => {
+      away()
+      window.dispatchEvent(new Event('blur'))
+      now += 20
+    }
+    expect(goes('own')).toBe('own')
+    // The person goes on to a field of the app, and this one wants the keyboard back whenever it loses it.
+    loses()
+    expect(goes('own')).toBe('nothing')
+    expect(again()).toBe('own') // the page has it again
+    // Another field, or the same one later, is a thing of its own, and so is what a frame in the page had.
+    loses()
+    expect(goes('other')).toBe('other')
+    loses()
+    now += 400
+    expect(goes('other')).toBe('other')
+    loses()
+    has.mockReturnValue(true)
+    expect(goes('other')).toBe('other')
+
+    await shown(false)
+    expect(goes('own')).toBe('other')
+    await shown(true)
+    expect(goes('own')).toBe('own')
+  })
+
   // The app takes the keyboard out of the page for a menu of its own, and gives it back to the page's window.
   const away = () => (document.activeElement as HTMLElement).blur()
   const again = () => {
@@ -659,6 +867,16 @@ describe('the keyboard in a page', () => {
     expect([await back('beside'), await back('last'), await back('first')]).toEqual(['the browser', 'the browser', 'the app ["ui.key",true]'])
     // WebKit on Linux has no name for Shift and Tab.
     expect(await tab('first', true, 'Unidentified')).toBe('the app ["ui.key",true]')
+  })
+
+  it('stops where one writes too, though its tabIndex does not say so', async () => {
+    page('<button id="first"></button><div id="script" contenteditable="plaintext-only"></div>')
+    Object.defineProperty(el('script'), 'isContentEditable', { value: true }) // jsdom does not know it
+    expect(await tab('first')).toBe('the browser')
+    el('script').tabIndex = -1 // jsdom gives the keys to nothing else, and takes it for no stop
+    el('script').focus()
+    el('script').removeAttribute('tabindex')
+    expect([await back(''), await tab()]).toEqual(['the browser', 'the app ["ui.key",false]'])
   })
 
   it('goes from a key into the small panel that it opened, and on from there', async () => {
@@ -783,20 +1001,26 @@ describe("the kit's elements", () => {
 })
 
 // components.json is what `forge dash ext schema` tells an author about the elements: the tags
-// elements.js and controls.js define, each attribute an element watches, and each property it has.
+// elements.js, controls.js and ramp.js define, each attribute an element watches, and each property it has.
 describe("the kit's list of elements", () => {
   it('is the elements as they are', async () => {
+    // @ts-expect-error -- plain JavaScript, which a page imports by its address
+    await import('../../../internal/extensions/kit/ramp.js')
     const { components } = (await import('../../../internal/extensions/kit/components.json')).default as {
       components: { tag: string; attributes?: Record<string, string>; properties?: Record<string, string>; methods?: Record<string, string> }[]
     }
     const listed = components.map((c) => c.tag).sort()
-    expect(listed).toHaveLength(28)
+    expect(listed).toHaveLength(29)
     for (const c of components) {
       const element = customElements.get(c.tag) as (CustomElementConstructor & { observedAttributes?: string[] }) | undefined
       expect(element, c.tag).toBeDefined()
       for (const name of element!.observedAttributes ?? []) expect(Object.keys(c.attributes ?? {}), `${c.tag} [${name}]`).toContain(name)
       for (const name of Object.keys(c.properties ?? {})) expect(name in element!.prototype, `${c.tag}.${name}`).toBe(true)
       for (const name of Object.keys(c.methods ?? {})) expect(name.replace(/\(.*$/, '') in element!.prototype, `${c.tag}.${name}`).toBe(true)
+      // What a page or its templates do to any element, remove() say, does the same to these. Two are meant: the focus goes
+      // to the control inside, and a log takes lines.
+      const own = Object.getOwnPropertyNames(element!.prototype).filter((name) => !['constructor', 'focus', 'append'].includes(name) && name in HTMLElement.prototype)
+      expect(own, c.tag).toEqual([])
     }
   })
 })

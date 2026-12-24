@@ -222,6 +222,9 @@ func TestAWaitingUpdateCanBeCancelledAndStopsWithTheApp(t *testing.T) {
 	if _, err := h.runner.StartWhenIdle(second.ID); err != nil {
 		t.Fatal(err)
 	}
+	if at := h.runner.AtWork(); len(at) != 1 || at[0] != second.Line { // not the one that was cancelled
+		t.Errorf("at work are %q", at)
+	}
 	h.runner.Close()
 	if state, _ := h.runner.Get(second.ID); state.State != Stopped || state.Detail != "the app stopped before it ran" {
 		t.Errorf("after Close: %+v", state)

@@ -130,10 +130,15 @@ func TestTheCheckSaysWhatIsWrongAndHowToFixIt(t *testing.T) {
 		fix   string
 	}{
 		{"misspelt field", func(m map[string]any) { m["permisions"] = m["permissions"] }, "/permisions", "not a field of the manifest", `did you mean "permissions"`},
+		{"a kind of file that is only read", func(m map[string]any) {
+			m["permissions"].(map[string]any)["files"] = map[string]any{"read": []any{"bin", "mtl"}, "write": []any{"glb", "bin"}}
+		}, "/permissions/files/write/1", "it must be one of", ""},
 		{"unknown nested field", func(m map[string]any) { panel(m, 0)["onclick"] = "x" }, "/panels/0/onclick", "not a field", "remove it"},
 		{"bad id", func(m map[string]any) { m["id"] = "GitHub" }, "/id", "does not match", "lower-case"},
 		{"the app's own address", func(m map[string]any) { m["id"] = "manage" }, "/id", "the app's own page of extensions", "another id"},
 		{"missing name", func(m map[string]any) { delete(m, "name") }, "/name", "missing", `add "name"`},
+		{"a name that turns what follows it", func(m map[string]any) { m["name"] = "GitHub\u202e" }, "/name", "it has the letter U+202E", "take it out"},
+		{"a title that steers a terminal", func(m map[string]any) { action(m, "comment")["title"] = "Comment\x1b[2K" }, "/actions/comment/title", "it has the letter U+001B", "take it out"},
 		{"page not there", func(m map[string]any) { panel(m, 0)["page"] = "gone.html" }, "/panels/0/page", `"gone.html" is not in the folder`, ""},
 		{"page leaves the folder", func(m map[string]any) { panel(m, 0)["page"] = "../x.html" }, "/panels/0/page", "is not a path inside the folder", ""},
 		{"same panel id", func(m map[string]any) { panel(m, 1)["id"] = "prs" }, "/panels/1/id", "another panel", ""},

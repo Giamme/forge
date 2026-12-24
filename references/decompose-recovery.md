@@ -378,16 +378,23 @@ Five more commands steer a live scheduler (exit 3 when none is live):
   `drained — N task(s) waiting` once) and infrastructure waits keep counting down. `resume <plan>`
   ends the drain. This is the supported way to pause a run; nothing has to be signalled. A drain
   holds only tasks still to start: when none is left (or waiting on infrastructure), the run
-  ends as it would without the drain, verification included.
+  ends as it would without the drain, verification included. The subtasks of a split task are held
+  with it, at every level.
 - `stop <plan>` starts nothing new and ends the run once the running tasks are done: a waiting
   infrastructure pause ends too, unstarted tasks stay `PENDING`, verification is skipped and `run`
   exits 130. When every task has merged by then, nothing was cut short: the run ends as usual,
-  verifies and exits 0. `stop --now` interrupts the running tasks
-  as SIGTERM would.
+  verifies and exits 0. A split task lets its subtasks at work finish and is `BLOCKED` on the others, which
+  the next `run` starts. `stop --now` interrupts the running tasks
+  as SIGTERM would. With no scheduler live it ends the command that holds the plan, its whole process tree: a
+  `run` that gets ready or is at its checks, `verify`, `review`, `attribute`, a standalone `retry`, or an
+  `integrate` that has not begun to merge into the user's branch (exit 3 from then on). Without `--now` it exits 3
+  and says what is at work.
 - `retry <plan> <task> [--dwarf <spec>]` and `add <plan> <task>` only queue a request, one JSON
   file in `control.requests/`. At its next pass the scheduler applies or refuses it and appends
   an outcome line to `control.log` with the same `request` id (`actor` `scheduler`, `outcome`
-  `applied|refused`, `reason`). `retry` takes a `FAIL`, `UNKNOWN`, `TIMEOUT`, `ERROR`,
+  `applied|refused`, `reason`). `--wait` (`accept` too) waits for that line, for up to 30 seconds, and exits 3
+  with the reason when the request was refused; before that it waits as long for a run that gets ready or is at its
+  checks, which takes no request. `retry` takes a `FAIL`, `UNKNOWN`, `TIMEOUT`, `ERROR`,
   `BLOCKED`, `INTERRUPTED` or `STALE` task that is neither running nor waiting. A `STALE`
   task is re-dispatched with the changed prompt on the same implementer, and `--dwarf` is
   refused. The others are prepared exactly as `forge-parallel.sh retry` does. A
@@ -421,13 +428,14 @@ the interrupt and again at the next scheduler start (a scheduler killed outright
 `run` skips verification and its rerun, prints `forge-parallel.sh retry <plan> <id>` for each
 interrupted task, releases the plan lock and exits **130**. A signal that arrives during
 verification stops the verify command's whole process tree (TERM, then KILL after a few
-seconds) and records `verification.status` `INTERRUPTED`; that verification is not rerun.
+seconds) and records `verification.status` `INTERRUPTED`; that verification is not rerun. The same holds for
+`verify`, which then exits 130 too.
 
 **A split task resumes with its subtasks.** `run <plan>` enters a split task again and runs its
 sub-plan (`<plan>/tasks/<id>/sub`) where it stands: merged subtasks are skipped, and no subtask
 is made twice. A task `BLOCKED` with `sub.waiting` is waiting for subtasks that failed or need a
 person; deal with each in the sub-plan (`retry <plan>/tasks/<id>/sub <subtask> …`), then `run
-<plan>`. `forge handoff resume` recovers stale `RUNNING` subtasks in each sub-plan the same way
+<plan>` unless that run is still live: it goes on by itself. `forge handoff resume` recovers stale `RUNNING` subtasks in each sub-plan the same way
 it recovers tasks. A plan made with Fractal (removed in 0.23) is never resumed: `run`, `retry`
 and `forge handoff resume` refuse it, exit 3.
 
@@ -586,6 +594,10 @@ Four subcommands act on plans after tasks have run. Full usage and refusal condi
   when the reviewed commit is still the branch tip and the worktree still matches
   `source.fingerprint`. It records `known_issues.md` and `accepted.by`, merges through `merge_task`,
   and restores the prior state if the merge fails. The orchestrator never runs it unprompted.
+  A task whose last attempt changed nothing (`noretry` with an empty `changes.diff`) is taken as done
+  while its worktree still is its base: an empty commit merges for it, and `accepted.by` says `change=none`.
+  Tell the user what the implementer said (`dwarf.last`) before asking for this. An accepted member of a
+  `review=group` group is merged by itself, and the group's review goes on with the others.
 - **`review <plan> [--qa <spec>]`** and **`integrate --final-review <spec>`** run one QA dispatch
   over the combined result (`integration.base..tip`, or `parent..candidate`) in a disposable
   checkout with the goal, every task's requirements, known issues, drift, guard notes and the

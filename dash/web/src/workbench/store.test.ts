@@ -2,6 +2,8 @@
 // roles, one arrangement per page, the regions, and the placement contract's ten rules, one test each.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toast } from '@/components/ui/toast'
+import { watchDesktop } from '@/lib/desktop'
+import type { TerminalInfo } from '@/lib/terminals'
 import { mountWorkbench, where, type Mounted } from '@/test/workbench'
 import { format, parse } from './address'
 import { crumbs, PAGES, resolve } from './pages'
@@ -98,6 +100,10 @@ describe('addresses (Z1)', () => {
     expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'There is nothing at that address', description: 'Showing Skills instead.' }))
     m.store.go('#/nowhere')
     expect(hash()).toBe('#/home')
+    // The run is there, but not that page of it.
+    m.store.go('#/runs/k9/no-such-page')
+    expect(hash()).toBe('#/runs/k9')
+    expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'There is nothing at that address', description: 'Showing the run instead.' }))
   })
 
   it('says a run that is gone is gone, and shows the runs', () => {
@@ -250,6 +256,35 @@ describe('pages and regions (Z2, Z3)', () => {
     for (let left = drawer.group.panels.length; left; left--) m.store.run({ kind: 'close' })
     expect(m.store.regionShown('drawer')).toBe(false)
     expect(m.api.activePanel?.id).toBe('tasks')
+  })
+
+  it('opens the settings by a key, and closes by another the terminal in front, or else the window', () => {
+    const sent: string[] = []
+    const closed = () => sent.filter((message) => message === 'wails:event:emit:forge:window:close').length
+    window._wails = { invoke: (message) => sent.push(message), environment: { OS: 'darwin' } }
+    const leave = watchDesktop()
+    try {
+      const m = mount()
+      m.store.run({ kind: 'settings' })
+      expect(hash()).toMatch(/^#\/settings/)
+      m.store.go('#/terminals')
+      m.store.openTile({ id: 't1', title: 'zsh', command: ['zsh'], dir: '/src/shop', running: true } as TerminalInfo)
+      expect(m.api.activePanel?.id).toBe('terminal:t1')
+      m.store.run({ kind: 'close-front' })
+      expect(m.api.getPanel('terminal:t1')).toBeUndefined()
+      expect(closed()).toBe(0)
+      m.store.run({ kind: 'close-front' })
+      expect(closed()).toBe(1)
+
+      m.store.go('#/runs/k1/tasks')
+      const panels = m.api.panels.length
+      m.store.run({ kind: 'close-front' }) // a panel of the app's own page stays: its key is Close the panel
+      expect(m.api.panels).toHaveLength(panels)
+      expect(closed()).toBe(2)
+    } finally {
+      leave()
+      delete window._wails
+    }
   })
 
   it('leaves the sidebar as it is for the other pages on a page that has none', () => {
@@ -435,6 +470,24 @@ describe('the placement contract', () => {
     m.store.openPanel('ext.github.issues')
     expect(hash()).toBe('#/extensions/github/issues')
     expect(m.store.hasPanel('ext.github.detail')).toBe(true)
+  })
+
+  it('keeps what the page of an extension says once another page is on, with the one that it was on', () => {
+    registry.setExtension('github', [{ panel: 'prs', title: 'Pull requests', role: 'main', icon: 'branch', closable: true, needsRun: false, summary: 'A panel.' }])
+    const m = mount({}, [], '#/extensions/github/prs')
+    const draft = () => m.api.getPanel('ext.github.prs')!.params?.state
+    m.api.getPanel('ext.github.prs')!.api.updateParameters({ state: 'a red' })
+    m.store.go('#/home')
+    m.store.keepState('ext:github', 'ext.github.prs', 'a red boat')
+    m.store.keepState('ext:github', 'ext.github.gone', 'of a panel that is not there')
+    m.store.go('#/extensions/github/prs')
+    expect(draft()).toBe('a red boat')
+    // Now the page that is on says what is kept, and one that was left before it does not.
+    m.api.getPanel('ext.github.prs')!.api.updateParameters({ state: 'a red boat at dawn' })
+    m.store.keepState('ext:github', 'ext.github.prs', 'a red boat on')
+    m.store.go('#/home')
+    m.store.go('#/extensions/github/prs')
+    expect(draft()).toBe('a red boat at dawn')
   })
 
   it('updates never move things: a kept page comes back as the user left it', async () => {

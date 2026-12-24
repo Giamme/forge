@@ -18,11 +18,14 @@ to low, and a plan is worth thinking about). Nothing is sent from a repository w
 A chat can have an agent of its own instead of the planning brief: --setup FILE (JSON) names who answers
 and with what, for a program that keeps a chat of its own (the dashboard app does for its extensions):
   {brief, agent: {name, instructions, skills: [{path, name}], mode, fallback},
-   servers: [{name, command: [...], call: [...], env: {...}, tools: [{name, title, description, input}]}], about}
+   servers: [{name, command: [...], call: [...], env: {...}, tools: [{name, title, description, input}]}],
+   commands: "any" | "read", about}
 brief stands in the place of the planning brief. The agent's skills load for this chat alone. Each server
 is an MCP program the harness starts for it (grok calls its tools from the shell, with `call`; antigravity
 cannot have one, so a chat with servers fails there). about is kept and shown as it is. The model still
-changes nothing in the repository: what it may change is what the servers let it.
+changes nothing in the repository: what it may change is what the servers let it. commands says which
+commands it may run: any (the default), or read, only those its harness knows to change nothing, for an
+agent whose instructions and skills somebody else wrote (forge_skillset.py says how each harness is held to it).
 
 usage: forge run chat new --repo DIR --model SPEC [--chat-dir DIR] [--setup FILE]
        forge run chat say CHAT_DIR --text-file FILE|- [--context-file FILE] [--image FILE]... [--setup FILE]
@@ -252,7 +255,7 @@ def setup_of(value) -> dict:
         raise Usage(f'--setup {value} could not be read: {error}') from None
     if len(raw) > MAX_SETUP or not isinstance(data, dict):
         raise Usage(f'--setup {value} is a JSON object of at most {MAX_SETUP >> 20} MB')
-    unknown = sorted(set(data) - {'brief', 'agent', 'servers', 'about'})
+    unknown = sorted(set(data) - {'brief', 'agent', 'servers', 'commands', 'about'})
     if unknown:
         raise Usage(f'--setup: unknown field: {", ".join(unknown)}')
     out = {'brief': text_field(data, 'brief', 'brief', 32000), 'about': data.get('about')}
@@ -289,13 +292,16 @@ def setup_of(value) -> dict:
         if problem:
             raise Usage(f'--setup: servers: {problem}')
     out['servers'] = servers
+    out['commands'] = data.get('commands') or 'any'
+    if out['commands'] not in ('any', 'read'):
+        raise Usage('--setup: commands is any or read')
     return out
 
 
 def agent_spec(setup: dict, continued: bool) -> dict | None:
     """What forge-dispatch.sh --agent-spec gets for one turn, or None when the chat has no setup of its own."""
-    agent, servers = setup.get('agent'), setup.get('servers') or []
-    if not agent and not servers:
+    agent, servers, commands = setup.get('agent'), setup.get('servers') or [], setup.get('commands') or 'any'
+    if not agent and not servers and commands == 'any':
         return None
     if agent:
         from forge_skills import content_hash
@@ -305,7 +311,7 @@ def agent_spec(setup: dict, continued: bool) -> dict | None:
             skills.append({'name': skill['name'], 'id': f'{skill["name"]}#{digest}', 'path': skill['path'], 'hash': digest})
         agent = dict(agent, skills=skills)
     return {'version': 1, 'task': None, 'role': 'side', 'agent': agent, 'agent_from': 'chat', 'force': [], 'force_missing': [],
-            'block': [], 'servers': servers, 'continued': continued}
+            'block': [], 'servers': servers, 'commands': commands, 'continued': continued}
 
 
 def setup_digest(setup: dict) -> str | None:

@@ -1,7 +1,7 @@
 // The diff (E8): each finding under the line it names, the keys that move between files and findings,
 // the sources, a long diff drawn only where it shows, and a finding in the inspector opening the diff
 // at its line.
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { syncPanels, type Extension } from '@/lib/extensions'
@@ -331,6 +331,18 @@ describe('Diff', () => {
     await userEvent.click(screen.getByRole('button', { name: "Show token-model's changes" }))
     expect(await screen.findByRole('region', { name: /^Diff of/ })).toBeInTheDocument()
     expect(h.saved.get('diff')).toEqual({ run: 'k1', url: TASK_DIFF })
+  })
+
+  it('says of a task that changed no file that it did not, with the changes that merged last', async () => {
+    const mine = '/api/runs/k1/tasks/docs/diff'
+    const source = { kind: 'task', id: 'docs', which: 'current', execution: null, attempt: 1, file: 'tasks/docs/changes.diff' }
+    const h = await open({ [mine]: diffDetail({ source, files: [], findings: [], bytes: 0 }), [TASK_DIFF]: diffDetail() }, { url: mine })
+    expect(await screen.findByText('No file changed')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: "Show token-model's changes" }))
+    expect(await screen.findByText(/^File 1 of/)).toBeInTheDocument()
+    act(() => h.store.selection.pickDiff({ run: 'k1', url: mine }))
+    expect(await screen.findByText('No file changed')).toBeInTheDocument()
+    expect(screen.queryByText(/^File 1 of/)).toBeNull() // that was the other one's place
   })
 
   it('draws only the lines in view of a long diff', async () => {

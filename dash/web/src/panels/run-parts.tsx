@@ -41,7 +41,7 @@ const REST = 355 // px of the row for its strip, its repository, its tag and its
 export const RunRow = memo(function RunRow({ run, id, selected, now, onPick, onOpen, onClick }: RunRowProps) {
   const state = runState(run)
   const look = RUN_STATES[state]
-  const tag = runTag(run)
+  const tag = runTag(run, { counted: true })
   const row = useRef<HTMLLIElement>(null)
   const placed = useRowSlot('runs.row', aboutRun(run), row)
   return (
@@ -59,7 +59,7 @@ export const RunRow = memo(function RunRow({ run, id, selected, now, onPick, onO
         )}
       >
         <span className="flex min-w-0 items-center gap-2">
-          <Lamp state={look.lamp} label={look.word} />
+          <Lamp of={run.key} state={look.lamp} label={look.word} />
           <span className={cn('min-w-0 flex-1 truncate text-[15px] leading-5 font-semibold', selected ? 'text-ink-strong' : 'text-ink')}>
             {runTitle(run)}
           </span>

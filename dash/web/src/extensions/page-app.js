@@ -1,21 +1,9 @@
 // The app around an extension's page, for the tests that run the page from its own main.js: the bridge it talks over,
 // what jsdom lacks, and a person's eyes and hands.
-import { afterAll, afterEach, expect, vi } from 'vitest'
+import { afterEach, expect, vi } from 'vitest'
 import { menuItems } from '@/lib/extension-menu'
+import './clocks.js'
 import { lineOf, ownFile } from './github-world.js'
-
-// A page looks for news every few seconds as long as it is open. Here it is shut with the last test of a file: later its
-// clocks would find no document any more.
-const clocks = []
-for (const [begin, end] of [['setInterval', 'clearInterval'], ['setTimeout', 'clearTimeout']]) {
-  const does = globalThis[begin]
-  globalThis[begin] = window[begin] = (...args) => {
-    const id = does(...args)
-    clocks.push(() => globalThis[end](id))
-    return id
-  }
-}
-afterAll(() => clocks.forEach((stop) => stop()))
 
 // The letters that the app takes of a page (workbench/extension-methods.ts and extension-app-methods.ts). It refuses a
 // call that has more as a whole, of which a person may see nothing at all. So here too such a call does not come through,
@@ -105,8 +93,14 @@ export function stage(id, page = ownFile(id, 'index.html')) {
     el.dataset.opened = on
     el.dispatchEvent(Object.assign(new Event('toggle'), { newState: on ? 'open' : 'closed' }))
   }
-  HTMLElement.prototype.showPopover = function () { shows(this, true) }
+  // One that opens closes the others, and so does a press beside it. A tip closes none.
+  const dismiss = (at) => $$('[popover="auto"][data-opened="true"]').filter((one) => !one.contains(at) && !one.anchor?.contains(at)).forEach((one) => one.hidePopover())
+  HTMLElement.prototype.showPopover = function () {
+    if (this.getAttribute('popover') === 'auto') dismiss(this)
+    shows(this, true)
+  }
   HTMLElement.prototype.hidePopover = function () { shows(this, false) }
+  document.addEventListener('click', ({ target }) => dismiss(target), true)
   Object.defineProperty(customElements.get('fd-popover').prototype, 'opened', { get() { return this.dataset.opened === 'true' } })
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', '') }
   HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); this.dispatchEvent(new Event('close')) }

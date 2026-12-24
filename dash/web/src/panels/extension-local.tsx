@@ -20,7 +20,7 @@ const PHASES: Record<LocalPhase, { lamp: LampState; word: string }> = {
   '': { lamp: 'off', word: 'not looked for yet' },
   running: { lamp: 'green', word: 'runs' },
   missing: { lamp: 'off', word: 'does not run' },
-  locked: { lamp: 'amber', word: 'wants a key' },
+  locked: { lamp: 'hollow-red', word: 'wants a key' },
   off: { lamp: 'off', word: 'you switched it off here' },
 }
 

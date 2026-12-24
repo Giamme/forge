@@ -5,7 +5,7 @@ import { duplicate, remove, rename } from '../../../extensions/model/doc/acts.js
 import { comesBack, openMenuOf } from '../../../extensions/model/view/keyboard.js'
 import { Studio, YOU } from '../../../extensions/model/view/studio.js'
 import { ago, Wall } from '../../../extensions/model/view/wall.js'
-import { project, serve } from './model-kit.js'
+import { project, serve, slow } from './model-kit.js'
 
 const SHOP = { id: 'shop', name: 'Shop', root: '/home/ada/shop' }
 const CUBE = `${JSON.stringify({ forge_model: 1, objects: [{ name: 'Cube', shape: 'box' }] }, null, 2)}\n`
@@ -13,19 +13,19 @@ const CUBE = `${JSON.stringify({ forge_model: 1, objects: [{ name: 'Cube', shape
 beforeEach(() => vi.stubGlobal('IntersectionObserver', class { observe() {} }))
 afterEach(() => vi.unstubAllGlobals())
 
-async function walled(names, { problem, looks = {}, readOnly } = {}) {
+async function walled(names, { problem, looks = {}, readOnly, files = {} } = {}) {
   document.body.innerHTML = '<div id="wall"></div><button id="other"></button>'
-  const lab = project({ ...Object.fromEntries(names.map((name) => [`models/${name}/scene.json`, CUBE])), 'assets/crate.obj': 'o crate\n' })
+  const lab = project({ ...Object.fromEntries(names.map((name) => [`models/${name}/scene.json`, CUBE])), 'assets/crate.obj': 'o crate\n', ...files })
   serve(lab)
   const [opened, asked] = [[], []]
   const studio = new Studio(lab.bridge, { readOnly, draw: () => wall.draw() })
-  Object.assign(studio, { stage: { problem, changed() {} } })
+  Object.assign(studio, { stage: { problem, changed() {}, update() {} } })
   const el = document.getElementById('wall')
   const wall = new Wall(studio, el, { of: ({ name }) => looks[name] ?? null }, { starters: [{ id: 'lamp', title: 'Desk lamp', src: null }], starter: async (id) => `the scene of ${id}`, open: (one) => opened.push(one.path), menu: (_, one) => asked.push(one?.path ?? null) })
   await studio.start(SHOP)
   studio.now()
   for (const one of names) wall.seen.add(`models/${one}`)
-  wall.seen.add('assets/crate.obj')
+  for (const one of ['assets/crate.obj', ...Object.keys(files)]) wall.seen.add(one)
   studio.now()
   const cards = () => wall.cards().map((one) => one.dataset.path.slice('models/'.length))
   const at = () => document.activeElement.dataset.path?.slice('models/'.length) ?? document.activeElement.tagName
@@ -86,6 +86,34 @@ describe('what moves on the first page', () => {
     expect(wall.moving(starter.querySelector('span'))).toMatchObject({ at: starter.querySelector('i'), key: 'lamp' })
     expect(await wall.moving(starter).read()).toBe('the scene of lamp')
     expect(wall.moving([...el.querySelectorAll('.starter')].find((one) => one.textContent === 'Empty'))).toBeNull()
+  })
+})
+
+describe('the other 3D files', () => {
+  it('say when they do not read and why, and stand with their folder where their name says nothing', async () => {
+    const why = 'It needs assets/old_car/scene.bin, which cannot be read'
+    const files = { 'assets/old_car/scene.gltf': '{}', 'assets/red/plate.obj': 'v', 'assets/blue/plate.obj': 'v', 'cup.obj': 'v', 'model.obj': 'v' }
+    const { el } = await walled(['boat'], { files, looks: { 'scene.gltf': { wrong: why }, 'cup.obj': { src: 'data:,', left: 'Left out: the picture gone.png' } } })
+    const cards = Object.fromEntries([...el.querySelectorAll('.small .card')].map((one) => [one.title, one]))
+    const said = (path) => cards[path].textContent.replace(/\s+/g, ' ').trim()
+    expect(Object.keys(cards).sort()).toEqual([...Object.keys(files), 'assets/crate.obj'].sort())
+    expect(['assets/old_car/scene.gltf', 'assets/red/plate.obj', 'assets/blue/plate.obj', 'assets/crate.obj', 'cup.obj', 'model.obj'].map(said)).toEqual(['old_car/scene.gltf does not read', 'red/plate.obj 1 B', 'blue/plate.obj 1 B', 'crate.obj 8 B', 'cup.obj 1 B', 'model.obj 1 B'])
+    expect(cards['assets/old_car/scene.gltf'].querySelector('.wrong-look').dataset.tip).toBe(why)
+    expect(cards['cup.obj'].querySelector('.left').dataset.tip).toBe('Not all of it reads. Left out: the picture gone.png')
+  })
+
+  it('may not be all there where the project takes long to look through, and the page says so', async () => {
+    const lab = await walled(['boat'])
+    const looks = async () => {
+      await lab.studio.reload()
+      lab.studio.now()
+      return [lab.el.querySelectorAll('.small .card').length, lab.el.textContent.includes('some of its 3D files may be missing here')]
+    }
+    expect(await looks()).toEqual([1, false])
+    const ends = slow(lab)
+    expect(await looks()).toEqual([0, true])
+    ends()
+    expect(await looks()).toEqual([1, false])
   })
 })
 

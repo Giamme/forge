@@ -2,11 +2,11 @@
 import { readScene } from '../doc/scene.js'
 
 export const STARTERS = [
-  { id: 'lamp', title: 'Desk lamp' },
-  { id: 'robot', title: 'Robot' },
-  { id: 'rocket', title: 'Rocket' },
-  { id: 'cup', title: 'Coffee cup' },
-  { id: 'island', title: 'Island' },
+  { id: 'lamp', title: 'Desk lamp', icon: 'starter/lamp.svg' },
+  { id: 'robot', title: 'Robot', icon: 'bot' },
+  { id: 'rocket', title: 'Rocket', icon: 'rocket' },
+  { id: 'cup', title: 'Coffee cup', icon: 'starter/cup.svg' },
+  { id: 'island', title: 'Island', icon: 'starter/island.svg' },
 ]
 
 // starterOf reads one of them.

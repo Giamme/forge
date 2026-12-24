@@ -48,11 +48,13 @@
   --stage-label: var(--fd-module);
   --stage-bg: var(--fd-stage-bg);
   --stage-accent: var(--lamp-amber);
+  --stage-picked: var(--fd-route);
   --stage-body: var(--fd-stage-body);
   --stage-line: var(--fd-stage-line);
   --stage-major: var(--fd-stage-major);
   --stage-edge: var(--fd-stage-edge);
   --stage-recess: var(--fd-stage-recess);
+  --stage-hollow: 1;
   --lamp-wait: var(--fd-lamp-wait);
   --lamp-edge: var(--fd-lamp-edge);
   --lit-green: var(--fd-lit-green);
@@ -72,16 +74,15 @@
 #root .forge-stage { zoom: calc(1 / var(--fd-zoom, 0.9)); }
 #root .forge-stage .stage-ctl, #root .forge-stage .stage-legend, #root .forge-stage .stage-tip > * { zoom: var(--fd-zoom, 0.9); }
 
-/* a lamp per forge state; a hollow lamp is its family but not its plain case */
-.forge-stage .st-merged, .forge-stage .st-pass, .forge-stage .st-accepted, .forge-stage .st-nochanges { --st: var(--lamp-green); --st-lit: var(--lit-green); }
-.forge-stage .st-running, .forge-stage .st-interrupted { --st: var(--lamp-amber); --st-lit: var(--lit-amber); }
-.forge-stage .st-pending, .forge-stage .st-none, .forge-stage .st-unknown, .forge-stage .st-invalidated, .forge-stage .st-outdated, .forge-stage .st-stale { --st: var(--lamp-off); --st-lit: var(--lamp-off); }
-.forge-stage .st-fail, .forge-stage .st-error, .forge-stage .st-conflict, .forge-stage .st-infra, .forge-stage .st-timeout, .forge-stage .st-blocked, .forge-stage .st-bounced, .forge-stage .st-incomplete { --st: var(--lamp-red); --st-lit: var(--lit-red); }
-.forge-stage .st-needs_input, .forge-stage .st-needs_decision, .forge-stage .st-external, .forge-stage .st-waiting, .forge-stage .st-implemented { --st: var(--lamp-wait); --st-lit: var(--lit-wait); }
+/* A lamp per forge state, the one that the lists have (lib/status.ts; stage.test.ts lays them side by side). A hollow one
+   waits for a person or was cut short, and its part on the stage is hollow too (--stage-hollow, read by iso.js). */
+.forge-stage .st-merged, .forge-stage .st-pass, .forge-stage .st-accepted, .forge-stage .st-nochanges, .forge-stage .st-known { --st: var(--lamp-green); --st-lit: var(--lit-green); }
+.forge-stage .st-running, .forge-stage .st-interrupted, .forge-stage .st-infra, .forge-stage .st-implemented, .forge-stage .st-flaky { --st: var(--lamp-amber); --st-lit: var(--lit-amber); }
+.forge-stage .st-fail, .forge-stage .st-error, .forge-stage .st-conflict, .forge-stage .st-timeout, .forge-stage .st-bounced, .forge-stage .st-incomplete, .forge-stage .st-cutoff { --st: var(--lamp-red); --st-lit: var(--lit-red); }
+.forge-stage .st-needs_input, .forge-stage .st-needs_decision, .forge-stage .st-external, .forge-stage .st-waiting { --st: var(--lamp-wait); --st-lit: var(--lit-wait); }
+.forge-stage .st-pending, .forge-stage .st-none, .forge-stage .st-unknown, .forge-stage .st-blocked, .forge-stage .st-invalidated, .forge-stage .st-outdated, .forge-stage .st-stale { --st: var(--lamp-off); --st-lit: var(--lamp-off); }
 .forge-stage [class^='st-'], .forge-stage [class*=' st-'] { --st-fill: var(--st); --st-ring: var(--lamp-edge); }
-.forge-stage .st-accepted, .forge-stage .st-nochanges, .forge-stage .st-interrupted, .forge-stage .st-infra, .forge-stage .st-timeout, .forge-stage .st-blocked, .forge-stage .st-outdated, .forge-stage .st-stale, .forge-stage .st-needs_input, .forge-stage .st-needs_decision, .forge-stage .st-external, .forge-stage .st-waiting, .forge-stage .st-implemented { --st-fill: transparent; --st-ring: var(--st); }
-.forge-stage .st-flaky { --st: var(--lamp-amber); --st-lit: var(--lit-amber); --st-fill: transparent; --st-ring: var(--st); }
-.forge-stage .st-known { --st: var(--lamp-green); --st-lit: var(--lit-green); --st-fill: transparent; --st-ring: var(--st); }
+.forge-stage .st-accepted, .forge-stage .st-nochanges, .forge-stage .st-known, .forge-stage .st-interrupted, .forge-stage .st-infra, .forge-stage .st-implemented, .forge-stage .st-flaky, .forge-stage .st-needs_input, .forge-stage .st-needs_decision, .forge-stage .st-external, .forge-stage .st-waiting, .forge-stage .st-outdated, .forge-stage .st-stale { --st-fill: transparent; --st-ring: var(--st); }
 /* review severity is a shape on a ramp of its own, never a status lamp */
 .forge-stage .sev-P0 { --sev: var(--sev-p0); --sev-shape: polygon(50% 0, 100% 100%, 0 100%); }
 .forge-stage .sev-P1 { --sev: var(--sev-p1); --sev-shape: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
@@ -131,7 +132,7 @@
 .forge-stage .stage-ctl { position: absolute; z-index: 4; right: var(--gap); top: 50%; translate: 0 -50%; display: grid; gap: 2px; padding: 3px; border: 1px solid var(--rule); border-radius: calc(var(--r-key) + 3px); background: var(--module); box-shadow: var(--ply-1); }
 .forge-stage .stage-ctl[hidden] { display: none; }
 .forge-stage .stage-ctl .icon-btn[aria-pressed='true'] { background: var(--key); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule-2); }
-.forge-stage .stage-ctl-rule { height: 1px; margin: 2px 4px; background: var(--rule); }
+.forge-stage .stage-ctl-rule { margin: 2px 4px; border-top: 1px solid var(--rule); }
 .forge-stage .stage-ctl-group { display: grid; gap: 2px; }
 /* the sheet of keys lists forge-ui's page, not the app's: its key is not shown (StageView keeps ? from opening it) */
 .forge-stage .stage-ctl [data-ctl='keys'] { display: none; }

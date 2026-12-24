@@ -43,6 +43,12 @@ What holds it together:
 - **The newest answer wins.** `Desk.on` drops an answer that comes after another project was picked, and `Desk.fill` one
   that was asked before the same was asked again, as after a merge. After a change, and after one that GitHub refused,
   what was read before is read again.
+- **A menu stands open while the page goes on.** An AI or a notice may lead it elsewhere before somebody picks. So an
+  entry changes what the menu was opened about (`page.order(part, section)`, `page.edit(id, field, item)`), never what
+  shows by then, and in another project it does nothing (`page.menu`, not `forge.menu`). A picker that fills in a form
+  reads what stands there once a name is picked.
+- **A row is one place in the list.** An issue with two labels stands in two groups, so the keys go by the rows
+  (`page.rows()`), not by the issues.
 - **A change shows everywhere at once.** The app tells every page of the extension when an action has ended
   (`action.ended`), in any window and also when an AI asked for it, and each reads again what that may have changed.
 - **What is kept is changed as it is at that moment** (`update` in `kept.js`), for another window of the page and the tools

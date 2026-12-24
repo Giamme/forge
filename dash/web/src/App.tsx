@@ -20,6 +20,7 @@ import { runState } from '@/lib/status'
 import { nameTab } from '@/lib/tab-key'
 import { useNow } from '@/lib/time'
 import { api } from '@/lib/api'
+import { useAppGone, type Gone } from '@/lib/app-gone'
 import { useAsk } from '@/lib/ask'
 import { useExtensionPanels, usePickedRoot } from '@/lib/extensions'
 import { extensionsOff } from '@/lib/extensions-off'
@@ -48,7 +49,7 @@ import { Sidebar } from '@/workbench/Sidebar'
 import { Tour } from '@/workbench/TourCard'
 import { WindowControls } from '@/workbench/WindowControls'
 import { Brand } from '@/components/forge/mark'
-import { aboutPanel, goesOn, heldByDialog, match } from '@/workbench/keys'
+import { aboutPanel, goesOn, heldByDialog, match, toNoPanel } from '@/workbench/keys'
 import { markHere } from '@/workbench/mark-here'
 import { markWithin } from '@/workbench/mark-within'
 import { KeysSheet } from '@/workbench/KeysSheet'
@@ -60,6 +61,7 @@ import { StatusBar } from '@/workbench/StatusBar'
 import { LayoutsStore } from '@/workbench/saved-layouts'
 import { WorkbenchStore } from '@/workbench/store'
 import { extensionCommandFor, runExtensionCommand, type CommandPlace } from '@/workbench/extension-commands'
+import { useWindowMenu } from '@/workbench/window-menu'
 import { Workbench } from '@/workbench/Workbench'
 
 const Gallery = import.meta.env.DEV ? lazy(() => import('@/gallery/Gallery')) : null
@@ -87,6 +89,8 @@ export function App({ socket, prefs }: { socket: Socket; prefs: PrefsStore }) {
                 )}
               </CommandDialogProvider>
             </Toaster>
+            <QuitDialog />
+            <WindowControls />
           </TooltipProvider>
         </PrefsProvider>
       </LiveProvider>
@@ -103,13 +107,12 @@ function Desk() {
   useTheme() // applies light or dark
   usePalettes({ apply: true }) // applies the chosen theme's palette
   useAppearance() // and the text size and motion
-  const connection = useSocketState()
-  if (!loaded) return <div className="h-full bg-desk" aria-busy="true" />
+  const gone = useAppGone(useSocketState())
+  if (!loaded) return <div className="h-full bg-desk" data-window-drag aria-busy="true" />
   return (
     <>
-      <LoadedDesk layouts={layouts} />
-      <QuitDialog />
-      <AppGone connection={connection} />
+      <LoadedDesk layouts={layouts} gone={gone} />
+      <AppGone gone={gone} />
       <AppUpdated />
     </>
   )
@@ -123,7 +126,7 @@ function comeForward(from: Window) {
   if (found && found !== window) found.close()
 }
 
-function LoadedDesk({ layouts }: { layouts: LayoutsStore }) {
+function LoadedDesk({ layouts, gone }: { layouts: LayoutsStore; gone: Gone | null }) {
   const prefs = usePrefsStore()
   const [store] = useState(() => new WorkbenchStore(prefs, layouts))
   const status = useAppStatus()
@@ -167,11 +170,12 @@ function LoadedDesk({ layouts }: { layouts: LayoutsStore }) {
       // A dialog keeps the keys to itself: the workbench behind it does not move (Ctrl K still toggles
       // the palette).
       if (heldByDialog(event.target) && command.kind !== 'palette') return
-      // With nothing of the page's to undo, the key is the browser's.
+      // With nothing of the page's to undo, and no page of the app's to go back to, the key is the browser's.
       if ((command.kind === 'undo' && !store.canUndo()) || (command.kind === 'redo' && !store.canRedo())) return
+      if ((command.kind === 'back' && !store.history.canBack()) || (command.kind === 'forward' && !store.history.canForward())) return
       event.preventDefault()
       if (event.repeat && !goesOn(command)) return
-      root.dataset.keyboard = 'on'
+      if (!toNoPanel(command)) root.dataset.keyboard = 'on'
       store.run(command)
       if (event.view && event.view !== window && !aboutPanel(command)) comeForward(event.view)
     }
@@ -216,7 +220,9 @@ function LoadedDesk({ layouts }: { layouts: LayoutsStore }) {
   }, [store, projects])
 
   // Not when the settings could not be read: the setup would come back on every load.
-  if (!setupDone && !blocker && !prefs.failed) {
+  const firstSteps = !setupDone && !blocker && !prefs.failed
+  useWindowMenu(store, { desk: !firstSteps && !blocker, waiting: waiting ?? 0, gone })
+  if (firstSteps) {
     return (
       <WorkbenchProvider store={store}>
         <SetupPage />
@@ -228,12 +234,15 @@ function LoadedDesk({ layouts }: { layouts: LayoutsStore }) {
     <WorkbenchProvider store={store}>
       {blocker && status ? (
         <div className="flex h-full flex-col">
-          <header data-slot="header" data-window-drag className="flex min-h-11 items-center gap-2.5 bg-desk px-3.5 box-border">
+          <header
+            data-slot="header"
+            data-window-drag
+            className="flex min-h-11 items-center gap-2.5 bg-desk pr-[max(14px,var(--window-keys))] pl-[max(14px,var(--corner))] box-border"
+          >
             <Brand />
             <span className="flex-1" />
             <Bell />
             <AppMenu />
-            <WindowControls />
           </header>
           <main className="min-h-0 min-w-0 flex-1" aria-label="forge">
             <BlockedPage status={status} blocker={blocker} />

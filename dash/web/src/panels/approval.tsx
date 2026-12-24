@@ -47,7 +47,9 @@ function PlanView({ planKey }: { planKey: string }) {
     return (
       <Empty className="h-full">
         <EmptyIcon name="list" />
-        <EmptyTitle>This plan is gone</EmptyTitle>
+        <EmptyTitle role="heading" aria-level={2}>
+          This plan is gone
+        </EmptyTitle>
         <EmptyDescription>It was discarded, or its folder was removed.</EmptyDescription>
         <EmptyContent>
           <Button variant="outline" onClick={() => store.showPlan(null, { replace: true })}>
@@ -199,7 +201,7 @@ function Waiting({ plan, run }: { plan: Plan; run?: RunDetail }) {
   const [draft, change] = useDraft()
   const readOnly = useAppStatus()?.read_only ?? false
   const tasks = plan.tasks ?? []
-  const dwarves = dwarvesOf(tasks, maxParallel(plan))
+  const dwarves = dwarvesOf(tasks, maxParallel(plan), run)
   const crew = many(dwarves, 'dwarf').replace('dwarfs', 'dwarves')
   const approve = () =>
     ask({

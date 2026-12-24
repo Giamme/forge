@@ -1,12 +1,13 @@
 {
-  "about": "The kit's parts: custom elements a page writes in its HTML after importing ./~kit/forge-kit.js. They draw in the page's own DOM with the app's tokens; text is always set as text. lib/kit.test.ts holds this list to elements.js and controls.js.",
+  "about": "The kit's parts: custom elements a page writes in its HTML after importing ./~kit/forge-kit.js. They draw in the page's own DOM with the app's tokens; text is always set as text. lib/kit.test.ts holds this list to elements.js, controls.js and ramp.js.",
   "components": [
     {
       "tag": "fd-lamp",
-      "about": "A state, with its word for a screen reader. Green is done, amber running, red failed; hollow means waiting on a person.",
+      "about": "A state, with its word for a screen reader. Green is done, red failed, and amber beats: it is for what is at work now, and nothing else. Hollow red waits for a person, hollow amber is a remark or what stopped, off is still to come.",
       "attributes": {
         "state": "off, green, amber, red, hollow-green, hollow-amber, hollow-red or route",
-        "label": "the word a screen reader says (default: the state's word)"
+        "label": "the word a screen reader says (default: the state's word)",
+        "decorative": "present where the words beside it say the same: a screen reader passes it by"
       },
       "example": "<fd-lamp state=\"green\" label=\"merged\"></fd-lamp>"
     },
@@ -264,6 +265,29 @@
       "example": "<fd-color label=\"Fill\" value=\"#5bd57d\"></fd-color>"
     },
     {
+      "tag": "fd-ramp",
+      "about": "The colours of a gradient on a bar, for a page that imports ./~kit/ramp.js beside the kit: a stop is pulled along it, a press between two makes another, and the keys do the same.",
+      "attributes": {
+        "label": "its accessible name",
+        "least": "how few stops may stay (2)",
+        "disabled": "present when it cannot be changed"
+      },
+      "properties": {
+        "stops": "[{at, color}], at from 0 to 1; whatever else one holds stays with it",
+        "at": "which of them is picked",
+        "space": "how a browser mixes them, as CSS says it: in oklab",
+        "resolve": "what a stop's colour stands for, a var(--token) say: (color, stop) => a colour",
+        "disabled": "true or false"
+      },
+      "methods": { "takeOut(i)": "takes a stop away: the one that is picked, unless another is named" },
+      "events": {
+        "pick": "detail {value}: another stop was picked",
+        "input": "detail {value, at}: the stops, while one is pulled",
+        "change": "detail {value, at}: the stops in their order, once, when it is done; those from before, and {back: true}, when Escape took it back"
+      },
+      "example": "<fd-ramp label=\"Colours of the fill\"></fd-ramp>"
+    },
+    {
       "tag": "fd-search",
       "about": "A search field: Escape empties it.",
       "attributes": {
@@ -385,11 +409,13 @@
     { "file": "forge-kit.js", "about": "forge (the bridge), connect, applyTheme, ForgeError, dots() (how many dots of the screen a px of the page is: what a canvas needs to be sharp), and every element. Beside the bridge: forge.tools.handle(name, async (input, call) => answer) and forge.pieces.handle(id, async (rows) => states) on the background page, forge.menu(event, entries), forge.picture(canvas), forge.worker(path), forge.models.open(id), forge.models.device()." },
     { "file": "html.js", "about": "lit-html: html, svg, render, nothing, noChange, repeat, classMap, styleMap, ifDefined, live, ref, createRef, keyed, guard, until. Templates that redraw only what changed; what they are given is text, never HTML. .value=${typing(value, of)} is for a field that is kept on @change: what somebody is typing stays while the page is drawn anew, for as long as the field is about the same thing (of); Enter keeps it, Escape takes it back." },
     { "file": "stage.js", "about": "stage(view, world, options): a surface that pans and zooms, for a canvas, a map or a picture. Its place is where somebody is, to be kept, and back(place) goes there in a window of any size." },
+    { "file": "ramp.js", "about": "<fd-ramp>, the colours of a gradient on a bar; colorAt(stops, at, shows): the colour a gradient has at a place." },
     { "file": "snap.js", "about": "snap(box, others, reach): how far to move a box for it to line up with others, and the lines to show; spread(…): the same for even gaps; distances(box, other), union, inside, touch, middle." },
+    { "file": "cursor.js", "about": "sizing(side, degrees): the arrow over a side or a corner of a box that may be turned; turning(corner, degrees): the one for turning it there." },
     { "file": "history.js", "about": "history(options): undo and redo with titles, one step after the other." },
     { "file": "css.js", "about": "parse(text): a stylesheet as rules and declarations that know their place in it; setDecl, dropDecl, addRule, dropBlock: a change as the few characters it replaces, which apply(text, edits) does; inline(text) for a style attribute; weight(selector)." },
-    { "file": "patch.js", "about": "diff(before, after): what a change did to a text, small enough to keep; patch(text, hunks, back): does it again, or takes it back, on a text that has changed since in other places; merge(base, mine, theirs, {wins}): two changes of one text in one, undefined where both changed the same place, and null is a file that is not there; Changes: those that a file does not have yet, which go on with what others write in it: add({from, now}), onto(was, mine, there), written(change)." },
-    { "file": "steps.js", "about": "Steps: what was done to a project's files, kept in the extension's store, for undo and redo that a page and the AI's tools share: Steps.open(forge, {folder}), run({title, by, join}, async (work) => work.write(path, text, from) | create | remove | move), undo(touches(path)), redo(…). A path may be a folder. For files in two places, {at: (path) => ({folder, path})} says which one is where. With from, the text that was read, a write keeps what others wrote meanwhile. An undo takes back what the step did, not what others wrote since." },
+    { "file": "patch.js", "about": "diff(before, after): what a change did to a text, small enough to keep; patch(text, hunks, back): does it again, or takes it back, on a text that has changed since in other places; merge(base, mine, theirs, {wins}): two changes of one text in one, undefined where both changed the same place, and null is a file that is not there; Changes: those that a file does not have yet, which go on with what others write in it: add({from, now}), onto(was, mine, there), written(change), undone()." },
+    { "file": "steps.js", "about": "Steps: what was done to a project's files, kept in the extension's store, for undo and redo that a page and the AI's tools share: Steps.open(forge, {folder}), run({title, by, join}, async (work) => work.write(path, text, from) | create | remove | move), undo(touches(path)), redo(…). A path may be a folder. For files in two places, {at: (path) => ({folder, path})} says which one is where. With from, the text that was read, a write keeps what others wrote meanwhile. create and move answer the path; as a function, (taken) => path, it is asked for another name while a file has that one, also one that came after your last look at the project. An undo takes back what the step did, not what others wrote since. Owed: what the file of an open document did not get, as on a full disk, which is tried again until the file has it: new Owed(doc, again, tell), is(error or null)." },
     { "file": "background.js", "about": "Background: what a page asks of the extension's background page, which runs in one window of the app only and may start later than the page: new Background(forge, {told, opened}) and await background.ask(what, data), on every other page; answers(forge, {what: async (data) => answer}) on the background page, which gives tell(data) for every page to hear." },
     { "file": "sound.js", "about": "Players: the <audio> elements that a page's sounds play in, one after the other. Safari, and forge's own window on Linux, let a page be heard only through an element that was loaded at a press: new Players() as the page starts, element = players.take(), players.give(element) once the sound is over. For a background page, which nobody can press anything in, new AppPlayers(forge) with the same take and give: the app's own page plays them." },
     { "file": "desk.js", "about": "Desk: a project as an AI's live tools work on it: new Desk(async (call, project, before) => …) and desk.on(call, (mine) => …) take one call after the other for each project and keep what was read, until nobody asked for a while ({close} is told of it); inside(said, project) is a path as an AI says it, as one of the project." },
@@ -397,10 +423,10 @@
     { "file": "markdown.js", "about": "markdown(text, options): the elements <fd-markdown> shows; tasksIn(text) counts the boxes of its task lists, {all, done}; tick(text, line, on) ticks one." },
     { "file": "icons.js", "about": "ICONS: the drawings by name. controls.js exports icon(name, size), an <svg>." },
     { "file": "lucide.js", "about": "icons(): every icon of Lucide, about 2,200, for a page that puts icons in what it makes; findIcons(all, words); iconHtml(drawing)." },
-    { "file": "controls.js", "about": "Beside the elements: sum(text) reads a number or a sum, rgba(colour) and hex([r, g, b, a]) read and write colours, chord(event) writes a key press as data-keys does ('Ctrl Shift G', where Cmd counts as Ctrl) on every keyboard, caps(keys) is that as this computer's keyboard has it, a list for <kbd> (⌘ ⇧ G on a Mac), onMac says whether it is one (a press with Ctrl has button 2 there, the right one), isTyping(element) says that keys pressed there are text, isWriting() that somebody is in the middle of typing in a field, undoes(event) that a key press is the page's undo or redo, in a field too while nobody types there; steady(event, work) runs what a key does, and when the key is held no faster than that gets done, so that an undo ends when the key is let go." }
+    { "file": "controls.js", "about": "Beside the elements: sum(text) reads a number or a sum, rgba(colour) and hex([r, g, b, a]) read and write colours, chord(event) writes a key press as data-keys does ('Ctrl Shift G', where Cmd counts as Ctrl) on every keyboard, caps(keys) is that as this computer's keyboard has it, a list for <kbd> (⌘ ⇧ G on a Mac), onMac says whether it is one (a press with Ctrl has button 2 there, the right one), isTyping(element) says that keys pressed there are text, isWriting() that somebody is in the middle of typing in a field, undoes(event) that a key press is the page's undo or redo, in a field too while nobody types there; keysBack(view, panes) gives the keys back to a canvas once a control in the panes beside it has done what it is for, so that the next letter is a tool; pressOnce(work) is a press that makes something new, of which a double click is one; steady(event, work) runs what a key does, and when the key is held no faster than that gets done, so that an undo ends when the key is let go." }
   ],
   "attributes": {
-    "data-tip": "on any element: its tooltip",
+    "data-tip": "on any element: its tooltip, left out where the element says the same in full",
     "data-keys": "beside data-tip: the keys that do the same, separated by spaces: Ctrl Shift G, which a Mac shows as ⌘ ⇧ G",
     "data-tip-side": "top, bottom, left or right"
   }

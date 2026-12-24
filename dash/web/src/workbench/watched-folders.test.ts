@@ -22,6 +22,7 @@ function setUp() {
     },
   }
   return {
+    ws,
     frame: () => new WatchedFolders(env),
     listeners,
     pick(next: string) {
@@ -73,6 +74,27 @@ describe('the folders a frame watches', () => {
     page.add('/src/shop', watching('shop icons')) // answered after it was gone
     expect(topics()).toEqual([])
     expect(listeners.size).toBe(0)
+  })
+
+  it('are looked at soon once the person comes back to the app, by listening anew', () => {
+    const { frame, pick, topics, ws } = setUp()
+    const folders = frame()
+    folders.add('/src/shop', watching('shop design'))
+    folders.add('/src/other', watching('other design')) // of the project before
+    const asked = () => ws.sent.splice(0).filter((one) => (one as { topics?: string[] }).topics)
+    topics()
+    asked()
+    window.dispatchEvent(new Event('focus'))
+    expect(asked()).toEqual([
+      { type: 'unsubscribe', topics: ['shop design'] },
+      { type: 'subscribe', topics: ['shop design'] },
+    ])
+    pick('/src/other')
+    folders.leave()
+    topics()
+    asked()
+    window.dispatchEvent(new Event('focus'))
+    expect(asked()).toEqual([])
   })
 
   it('may have no topic: what an extension keeps for itself', () => {

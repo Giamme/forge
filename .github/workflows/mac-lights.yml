@@ -1,6 +1,6 @@
-# A throwaway probe: where a Mac draws the buttons of the app's own window, and what the page hears under its title bar.
+# A throwaway probe: the app in its own window on a Mac, used as a person would, with a picture of each step in the job's log.
 # The branch goes when it has answered.
-name: Mac title bar probe
+name: Mac app probe
 on:
   push:
     branches: [ci/mac-lights]
@@ -11,17 +11,30 @@ concurrency:
   cancel-in-progress: true
 jobs:
   probe:
-    name: The title bar of the app's window on a Mac
+    name: The app on a Mac
     runs-on: macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: dash/web/package-lock.json
       - uses: actions/setup-go@v6
         with:
-          go-version-file: dash/window/go.mod
-          cache-dependency-path: dash/window/go.sum
-      - name: Ask
+          go-version-file: dash/go.mod
+          cache-dependency-path: |
+            dash/go.sum
+            dash/window/go.sum
+      - name: Build
+        run: |
+          (cd dash/web && npm ci && npm run build)
+          (cd dash && go build -ldflags "-s -w -X github.com/Giamme/forge/dash/internal/buildinfo.ForgeVersion=$(cat ../VERSION)" -o bin/forge-dash .)
+          (cd dash/window && CGO_ENABLED=0 go build -trimpath -tags 'purego production' -ldflags '-s -w' -o ../bin/forge-dash-window .)
+      - name: The window's own check
+        if: always()
+        run: dash/window/smoke.sh "$RUNNER_TEMP/window"
+      - name: Use it
+        if: always()
         run: bash probe/probe.sh

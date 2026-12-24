@@ -1,7 +1,7 @@
 // The app's end of the bridge (#362): JSON-RPC over the frame's port, the limits, the broker asked for
 // whatever needs a permission, and the page's refusals reported.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BridgeHost, type BrokerAnswer, type HostOptions, type PageMethods } from './bridge-host'
+import { BridgeError, BridgeHost, type BrokerAnswer, type HostOptions, lastWords, type PageMethods } from './bridge-host'
 
 interface Reply {
   id?: number | string
@@ -114,6 +114,17 @@ describe('the bridge host', () => {
     expect((put.mock.calls as unknown as [{ data: Uint8Array }][])[0][0].data.byteLength).toBe(3 << 20)
     // Any other method takes no more than a message, bytes or not.
     t.call(2, 'ui.toast', { title: 'x', data: 'x'.repeat(1 << 20) })
+    expect((await t.answer(2)).error?.data.kind).toBe('too_large')
+  })
+
+  it('takes a long text that the user saves as a file, and nothing else as long beside it', async () => {
+    const save = vi.fn(() => ({}))
+    const t = setup({ activated: () => true }, { 'ui.save': save })
+    const long = 'x'.repeat(3 << 20)
+    t.call(1, 'ui.save', { name: 'map.svg', text: long })
+    expect((await t.answer(1)).result).toEqual({})
+    expect((save.mock.calls as unknown as [{ text: string }][])[0][0].text).toHaveLength(long.length)
+    t.call(2, 'ui.save', { name: long, text: 'x' })
     expect((await t.answer(2)).error?.data.kind).toBe('too_large')
   })
 
@@ -263,6 +274,64 @@ describe('the bridge host', () => {
     expect(broker).toHaveBeenCalledTimes(1)
   })
 
+  it('changes no file of the project for a tool that only reads', async () => {
+    const broker = vi.fn(async (): Promise<BrokerAnswer> => ({ result: {} }))
+    const t = setup({ broker })
+    // calls are what the page calls to answer the tool, each with what came of it.
+    const calls: [string, object][] = [
+      ['files.write', { folder: '.', path: 'a.md', text: '' }],
+      ['files.remove', { folder: 'notes', path: 'a.md' }],
+      ['files.read', { folder: '.', path: 'a.md' }],
+      ['store.set', { key: 'seen', value: 1 }],
+      ['files.write', { folder: '~own', path: 'kept.json', text: '' }],
+    ]
+    const came = async (reads: boolean) => {
+      t.replies.length = 0
+      void t.host.ask('tool.call', {}, { scope: { project: '/p', reads } }).catch(() => {})
+      await vi.waitFor(() => expect(t.replies.some((r) => r.method === 'tool.call')).toBe(true))
+      const asked = t.replies.find((r) => r.method === 'tool.call')!.id
+      calls.forEach(([method, params], i) => t.send({ jsonrpc: '2.0', id: `${reads}-${i}`, method, params, for: asked }))
+      return Promise.all(calls.map(async (_, i) => (await t.answer(`${reads}-${i}`)).error?.data.kind))
+    }
+    expect(await came(true)).toEqual(['permission', 'permission', undefined, undefined, undefined])
+    expect(t.report.mock.calls.map(([method, kind]) => [method, kind] as unknown)).toEqual([['files.write', 'permission'], ['files.remove', 'permission']])
+    expect(broker).toHaveBeenCalledTimes(3)
+    expect(await came(false)).toEqual([undefined, undefined, undefined, undefined, undefined])
+  })
+
+  it('says whether the person is at the page, and never for what answers an AI', async () => {
+    let at = false
+    const seen: boolean[] = []
+    const t = setup({ here: () => at }, { 'ui.toast': async (_params, call) => ({ here: seen.push(await call.here()) }) })
+    t.call(1, 'ui.toast', { title: 'x' })
+    await t.answer(1)
+    // Their click in another process's page is known a moment after the page's message.
+    t.call(2, 'ui.toast', { title: 'x' })
+    setTimeout(() => (at = true), 60)
+    await t.answer(2)
+    void t.host.ask('tool.call', {}, { scope: { project: '/p' } }).catch(() => {})
+    await vi.waitFor(() => expect(t.replies.some((r) => r.method === 'tool.call')).toBe(true))
+    t.send({ jsonrpc: '2.0', id: 3, method: 'ui.toast', params: { title: 'x' }, for: t.replies.find((r) => r.method === 'tool.call')!.id })
+    await t.answer(3)
+    expect(seen).toEqual([false, true, false])
+  })
+
+  it('has a call that names its project work there, or says why it cannot', async () => {
+    const broker = vi.fn(async (): Promise<BrokerAnswer> => ({ result: {} }))
+    const scopeOf = vi.fn((project: string) => {
+      if (project === 'gone') throw new BridgeError('cancelled', 'the project is not the picked one any more')
+      return project === 'left' ? { project: '/src/left' } : undefined
+    })
+    const t = setup({ broker, scopeOf })
+    const what = { folder: 'notes', path: 'a.md', text: 'a' }
+    for (const [i, project] of ['left', 'picked', undefined, 7].entries()) t.send({ jsonrpc: '2.0', id: i, method: 'files.write', params: what, project })
+    await t.answer(3)
+    expect(broker.mock.calls.map((call) => (call as unknown[])[3])).toEqual([{ project: '/src/left' }, undefined, undefined, undefined])
+    t.send({ jsonrpc: '2.0', id: 9, method: 'files.write', params: what, project: 'gone' })
+    expect((await t.answer(9)).error).toMatchObject({ message: 'the project is not the picked one any more', data: { kind: 'cancelled' } })
+    expect([broker.mock.calls.length, scopeOf.mock.calls]).toEqual([4, [['left'], ['picked'], ['gone']]])
+  })
+
   it('gives up on a request the frame does not answer, and says why it failed', async () => {
     const t = setup()
     await expect(t.host.ask('tool.call', {}, { timeout: 30 })).rejects.toMatchObject({ kind: 'timeout' })
@@ -274,6 +343,61 @@ describe('the bridge host', () => {
     const left = t.host.ask('tool.call', {})
     t.host.close()
     await expect(left).rejects.toMatchObject({ kind: 'unavailable' })
+  })
+
+  it('lets a page that is left write what it has begun, and ends the rest', async () => {
+    let written: (answer: BrokerAnswer) => void = () => {}
+    const broker = vi.fn((method: string): Promise<BrokerAnswer> => {
+      if (method === 'net.fetch') return new Promise(() => {})
+      return method === 'files.write' ? new Promise((done) => (written = done)) : Promise.resolve({ result: {} })
+    })
+    const undo = vi.fn()
+    const t = setup({ broker }, { 'state.get': (_params, call) => (call.keep('x', undo), {}) })
+    t.call('state', 'state.get')
+    await t.answer('state')
+    t.call('write', 'files.write', { folder: 'notes', path: 'a.md', text: 'tea' })
+    t.call('fetch', 'net.fetch', { url: 'https://example.com' })
+    await vi.waitFor(() => expect(broker).toHaveBeenCalledTimes(2))
+
+    const told = vi.fn()
+    t.host.leave(told)
+    expect((await t.answer('fetch')).error?.data.kind).toBe('cancelled')
+    expect(undo).toHaveBeenCalledTimes(1)
+    expect(t.replies.filter((r) => r.method === 'page.left')).toHaveLength(1)
+    written({ result: { version: 'v2' } })
+    expect((await t.answer('write')).result).toEqual({ version: 'v2' })
+    const late = ['files.read', 'store.set', 'ui.toast', 'files.watch', 'runs.list', 'state.get']
+    for (const method of late) t.call(method, method, {})
+    const how = await Promise.all(late.map(async (method) => (await t.answer(method)).error?.data.kind))
+    expect(how).toEqual([undefined, undefined, undefined, 'cancelled', 'cancelled', 'cancelled'])
+    expect(t.report).not.toHaveBeenCalled()
+
+    for (const params of [{ more: true, unsaved: true }, { more: 'yes' }]) t.send({ jsonrpc: '2.0', method: 'left', params })
+    await vi.waitFor(() => expect(told).toHaveBeenCalledTimes(2))
+    expect(told.mock.calls).toEqual([[{ more: true, unsaved: true }], [{ more: false, unsaved: false }]])
+  })
+
+  it('waits for what the pages write as the app ends, but for none that is stuck', async () => {
+    const [writes, done, stuck, leftBefore, gone] = [setup(), setup(), setup(), setup(), setup()]
+    const says = (t: typeof done, more: boolean) => t.send({ jsonrpc: '2.0', method: 'left', params: { more, unsaved: false } })
+    const before = vi.fn()
+    leftBefore.host.leave(before)
+    says(leftBefore, true)
+    await vi.waitFor(() => expect(before).toHaveBeenCalledTimes(1))
+    gone.host.close()
+
+    let over = false
+    const all = lastWords().then(() => (over = true))
+    for (const t of [writes, done, stuck, leftBefore]) await vi.waitFor(() => expect(t.replies.filter((r) => r.method === 'page.left')).toHaveLength(1))
+    expect(gone.replies).toEqual([])
+    says(writes, true)
+    says(done, false)
+    says(leftBefore, false)
+    await vi.waitFor(() => expect(before).toHaveBeenCalledTimes(2)) // whoever waited for it still hears it
+    await new Promise((resolve) => setTimeout(resolve, 400)) // stuck is given up
+    expect(over).toBe(false)
+    says(writes, false)
+    await all
   })
 
   it('sends events, and undoes what a method kept when it closes', async () => {

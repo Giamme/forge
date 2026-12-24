@@ -76,7 +76,7 @@ describe('other findings', () => {
     for (let i = 0; i < 13; i++) Object.assign(files, { [`web/${i}.js`]: "import '../core/hub'", [`core/low/${i}.js`]: '' })
     const atlas = atlasOf(files)
     expect(found(atlas)).toEqual(['low long: hub.js has 1,011 lines', 'low hub: hub.js is used by 13 files and uses 11 others'])
-    const history = turnsOf(Array.from({ length: 9 }, () => ({ time: 5, files: [['core/hub.js', 3]] })))
+    const history = turnsOf(Array.from({ length: 9 }, () => ({ time: 5, files: ['core/hub.js'] })))
     expect(found(atlas, history)).toContain('mid long: hub.js has 1,011 lines and changed in 9 of the last 9 commits')
   })
   it('files that nothing uses, but not those that are run by themselves', () => {
@@ -95,6 +95,11 @@ describe('other findings', () => {
     const atlas = atlasOf({ 'web/a.js': '' }, { parts: { web: { title: 'Pages' }, old: { title: 'Old' } }, flows: [{ id: 'x', title: 'X', steps: [{ from: 'person:Buyer', to: 'web' }, { from: 'web', to: 'gone.js' }] }] })
     expect(found(atlas)).toEqual(['low stale: The map still speaks of 2 parts that are gone: old, gone.js'])
   })
+  it('and nothing of parts with words that somebody left off the map', () => {
+    const atlas = atlasOf({ 'web/a.js': '', 'scripts/dev/start.js': '' }, { hidden: ['scripts'], parts: { scripts: { title: 'Scripts' }, 'scripts/dev': { about: 'Starts it.' } } })
+    expect(atlas.at('scripts')).toBe(null)
+    expect(found(atlas)).toEqual([])
+  })
   it('have a title for each kind and level', () => {
     expect(Object.keys(KIND_TITLES)).toHaveLength(11)
     expect(LEVEL_TITLES.high).toBe('Mend these first')
@@ -102,7 +107,7 @@ describe('other findings', () => {
 })
 
 describe('what the history says', () => {
-  const commit = (...paths) => ({ time: 9, files: paths.map((path) => [path, 1]) })
+  const commit = (...files) => ({ time: 9, files })
   it('counts the commits of a file, and of two together, large commits left out', () => {
     const history = turnsOf([commit('a', 'b'), commit('b', 'a', 'c'), commit(...Array.from({ length: 50 }, (_, i) => `x${i}`), 'a', 'b')])
     expect([history.turns.get('a'), history.pairs.get('a\nb'), history.commits, history.since]).toEqual([3, 2, 3, 9])

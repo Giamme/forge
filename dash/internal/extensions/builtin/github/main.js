@@ -17,7 +17,7 @@ import { findingLine, issueFrom } from './hub/ties.js'
 import { clip, firstLine } from './hub/words.js'
 import { openHelp } from './view/help.js'
 import { readingPane } from './view/item.js'
-import { isTyping, Place } from './view/keys.js'
+import { firstIn, isTyping, Place } from './view/keys.js'
 import { listPane } from './view/list.js'
 import { reviewBox } from './view/merge.js'
 import { CHAT, Page, readingOf } from './view/page.js'
@@ -43,8 +43,12 @@ let visible = true
 // ---- drawing
 
 const place = new Place()
-// paneOf is where the keyboard goes when nothing is left of what had it: the list, or what is read.
-const paneOf = () => ($('left').contains(place.within) ? $('rows') : readingOf())
+// paneOf is where the keyboard goes when nothing is left of what had it: the list, or the field over it while nothing is in
+// it; or what is read, or the first key beside it where it could not be read. It is null while that is on its way.
+const paneOf = () => {
+  if ($('left').contains(place.within)) return $('rows') ?? $('find')?.querySelector('input')
+  return readingOf() ?? ($('pane').querySelector('.wait') ? null : firstIn($('pane')))
+}
 addEventListener('focus', () => place.mend(paneOf()))
 
 let drawing = false
@@ -134,7 +138,7 @@ const soon = (work, ms) => {
 
 // keepPlace notes where the person is: the list that shows, the order of each, and what is open in which project.
 function keepPlace() {
-  const { section, shown, tab, lists, project } = desk
+  const { picked: section, shown, tab, lists, project } = desk
   if (!project) return
   const orders = Object.fromEntries(Object.entries(lists).map(([kind, { sort, group }]) => [kind, { sort, group }]))
   Object.assign(kept, { section, orders, at: { project: project.id, shown: shown?.form ? null : shown, tab } })
@@ -197,8 +201,10 @@ function whereNow() {
   return [parts.join(' ') || 'The GitHub page is open, but shows no repository.', desk.repo && !desk.shown && 'They are at its overview.', picked && `They picked these words:\n${picked.slice(0, 2000)}`].filter(Boolean).join('\n')
 }
 
-forge.on('panel.action', ({ id, item }) => COMMANDS[item ?? id]?.run())
-forge.on('command.run', ({ id }) => COMMANDS[id]?.run())
+// The app shows a key or an entry of the palette a moment longer than the page can do it.
+const runs = (id) => COMMANDS[id]?.when() && COMMANDS[id].run()
+forge.on('panel.action', ({ id, item }) => runs(item ?? id))
+forge.on('command.run', ({ id }) => runs(id))
 
 // ---- keys
 
@@ -282,7 +288,8 @@ document.addEventListener('keydown', (event) => {
 // goTo opens what the page was opened for: {pr, tab, file, line, side}, {issue}, {milestone}, {number}, the pull request
 // of a branch ({branch, base, goal}), a form with something in it ({newIssue: {…}}, {newPull: {…}}, {form}), or a row of
 // the app's own: a run, a finding. A person who goes elsewhere while something is read for it stays there.
-async function goTo(context) {
+const goTo = (context) => lead(context).catch((error) => desk.fail(error, 'It did not open'))
+async function lead(context) {
   if (!context || typeof context !== 'object') return undefined
   const number = (key) => (Number.isInteger(Number(context[key])) && Number(context[key]) > 0 ? Number(context[key]) : null)
   const [pr, issue, milestone, any, line] = ['pr', 'issue', 'milestone', 'number', 'line'].map(number)
@@ -403,12 +410,16 @@ forge.on('action.ended', ({ action, project }) => project === desk.project?.root
 
 draw()
 // What of it another extension can show: a check in CI, a change on the Architecture map.
-for (const [extension, panel] of [['ci', 'ci'], ['architecture', 'map']]) {
-  forge.ui.openers({ extension, panel }).then(({ openers }) => {
-    page.others[extension] = openers.length > 0
-    draw()
-  }, () => {})
+const meetOthers = () => {
+  for (const [extension, panel] of [['ci', 'ci'], ['architecture', 'map']]) {
+    forge.ui.openers({ extension, panel }).then(({ openers }) => {
+      page.others[extension] = openers.length > 0
+      draw()
+    }, () => {})
+  }
 }
+meetOthers()
+forge.on('openers.changed', meetOthers)
 forge.runs.follow({}).catch(() => {}) // runs.changed comes from here on
 await begin(await forge.project.get(), hello.context)
 Object.assign(window, { page, desk, html }) // for the pass that drives the app in a browser

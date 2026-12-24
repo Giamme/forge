@@ -4,14 +4,14 @@
 // are the ones Every run's filters keep (the Filters panel; one filter for both, kept per layout). A
 // click picks a run, as in Every run, and its card shows here; a double click, Enter, or Open opens it
 // in the Run layout. Runs can be dragged anywhere: where each is dropped is kept per layout, in the app's
-// settings, and the Positions menu puts them back, or saves and loads them as a file. Without WebGL the
+// settings, and the View menu puts them back, or saves and loads them as a file. Without WebGL the
 // panel says so and points to Every run, which shows the same runs flat.
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type Ref } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
 import { Reading, Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { CLOUD_LAYOUTS, CLOUD_SHAPES, isCloudLayout, isCloudShape, isPositions, movedCount, trimPositions, type CloudLayout, type CloudShape, type Positions } from '@/lib/cloud'
 import { repoName, repoOf, type RunSummary } from '@/lib/forge'
 import { useRuns } from '@/lib/live'
@@ -121,9 +121,8 @@ export default function RunCloudPanel() {
   return (
     <div data-slot="run-cloud" className="flex h-full min-h-0 flex-col">
       <Bar>
-        <h2 className="m-0 text-[15px] font-semibold text-ink-strong">Run cloud</h2>
         <span aria-live="polite" className="mono-meta text-muted-foreground">
-          {all ? `${shown.length} of ${all.length} ${all.length === 1 ? 'run' : 'runs'}` : ''}
+          {all && `${shown.length < all.length ? `${shown.length} of ` : ''}${all.length} ${all.length === 1 ? 'run' : 'runs'}`}
         </span>
         <span className="flex-1" />
         <Button variant="ghost" size="sm" onClick={() => workbench.openPanel('run-filters')}>
@@ -133,12 +132,16 @@ export default function RunCloudPanel() {
           <>
             <Choices label="Layout" value={layout} options={CLOUD_LAYOUTS.map(({ value, label }) => ({ value, label }))} onChange={setLayout} />
             <Choices label="Run shape" value={shape} options={CLOUD_SHAPES} onChange={setShape} />
-            <Button variant="ghost" size="sm" disabled={!cloud} onClick={() => cloud?.resetView()} title="Frame every run again (0)">
-              Reset view
-            </Button>
             <DropdownMenu>
-              <DropdownMenuTrigger render={<Button variant="ghost" size="sm" disabled={!cloud} />}>{moved ? `Positions · ${moved} moved` : 'Positions'}</DropdownMenuTrigger>
+              <DropdownMenuTrigger render={<Button variant="outline" size="sm" disabled={!cloud} aria-label={moved ? `View: ${moved} moved` : 'View'} />}>
+                View{moved > 0 && <span className="mono-meta text-muted-foreground">· {moved} moved</span>}
+              </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-72">
+                <DropdownMenuItem onClick={() => cloud?.resetView()}>
+                  Show every run again
+                  <DropdownMenuShortcut>0</DropdownMenuShortcut>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
                 <DropdownMenuGroup>
                   <DropdownMenuLabel>
                     {moved

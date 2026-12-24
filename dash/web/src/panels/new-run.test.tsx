@@ -13,7 +13,7 @@ import { inFull } from '@/test/in-full'
 import { SCAN } from '@/test/models'
 import { renderPanel } from '@/test/panel'
 import { pickModel } from '@/test/pick-model'
-import { controlsAnswer, runDetail, runSummary, task, taskDetail } from '@/test/runs'
+import { controlsAnswer, partTask, runDetail, runSummary, splitTask, task, taskDetail } from '@/test/runs'
 import ApprovalPanel from './approval'
 import PlanSettingsPanel from './plan-settings'
 import PlannerPanel from './planner'
@@ -316,7 +316,7 @@ describe('Plan settings', () => {
       values: { 'newrun.draft': { goal: 'Another goal', repo: '/src/blog' }, 'newrun.plan': 'p1', 'newrun.goals': [{ plan: 'p1', goal: 'Paginate the product search\n\nCursor, not offset.' }] },
       routes: { [PLAN_PATH]: plan() },
     })
-    const again = await screen.findByRole('button', { name: 'Plan again' })
+    const again = await screen.findByRole('button', { name: 'Plan again' }, { timeout: 2000 })
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Profile' }), 'cheap')
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Split' }), 'high')
     await userEvent.click(screen.getByRole('button', { name: "Planner: sol, the profile's" }))
@@ -352,7 +352,8 @@ describe('Plan settings', () => {
       values: { 'newrun.plan': 'p1', 'newrun.draft': { goal: '', repo: '/src/shop', profile: 'cheap', gate: 'always' } },
       routes: { [PLAN_PATH]: stage },
     })
-    expect(await screen.findByText(/^Its models are those of the run before it\./)).toBeInTheDocument()
+    // The models of its tasks do not come here: the rest is not held up for them beyond a second.
+    expect(await screen.findByText(/^Its models are those of the run before it\./, {}, { timeout: 2000 })).toBeInTheDocument()
     expect(screen.queryByRole('combobox', { name: 'Profile' })).toBeNull()
     expect(screen.queryByRole('combobox', { name: 'Make a plan' })).toBeNull()
     expect(screen.queryByRole('region', { name: 'Who does what' })).toBeNull()
@@ -374,7 +375,7 @@ describe('Plan settings', () => {
       values: { 'newrun.plan': 'p1' },
       routes: { [PLAN_PATH]: plan(), '/api/runs/p1/controls': controlsAnswer(), '/api/agents?run=p1': { agents: [] }, '/app/models': SCAN },
     })
-    await screen.findByRole('button', { name: 'Plan again' })
+    await screen.findByRole('button', { name: 'Plan again' }, { timeout: 2000 })
     h.send('run:p1', detail)
     const models = within(await screen.findByRole('region', { name: 'The models of this plan' }))
     await userEvent.click(models.getAllByRole('button', { name: /^Change the/ })[0])
@@ -382,6 +383,29 @@ describe('Plan settings', () => {
     await pickModel(models.getByRole('button', { name: /^Another model than haiku/ }), 'opus')
     await userEvent.click(models.getByRole('button', { name: 'Use this model' }))
     await waitFor(() => expect(bodies).toEqual([expect.objectContaining({ kind: 'control.models', run: 'p1', dwarf: 'opus:medium' })]))
+  })
+
+  it('shows the models of a plan that has just been made together with the words around them', async () => {
+    let answer = (_: unknown) => {}
+    let made = plan({ state: 'planning', tasks: undefined })
+    const { h } = await panel(<PlanSettingsPanel />, {
+      values: { 'newrun.plan': 'p1' },
+      routes: { [`GET ${PLAN_PATH}`]: () => new Response(JSON.stringify(made)), 'GET /api/runs/p1/controls': () => new Promise((resolve) => (answer = resolve)), '/api/agents?run=p1': { agents: [] } },
+    })
+    expect(await screen.findByRole('heading', { name: 'For your next plan' })).toBeInTheDocument()
+    const profile = screen.getByRole('combobox', { name: 'Profile' })
+    made = plan()
+    h.send('plans', { at: 2 })
+    await waitFor(() => expect(JSON.stringify(h.ws.sent)).toContain('run:p1'))
+    h.send('run:p1', runDetail({ key: 'p1', approval: 'waiting', tasks: [task({ id: 'api-cursor', status: 'PENDING' })] }))
+    await waitFor(() => expect(h.fetch).toHaveBeenCalledWith('/api/runs/p1/controls', expect.anything()))
+    // The models are being read: nothing moves the settings yet.
+    expect(screen.getByRole('heading', { name: 'For your next plan' })).toBeInTheDocument()
+    await act(async () => answer(new Response(JSON.stringify(controlsAnswer()))))
+    expect(await screen.findByRole('region', { name: 'The models of this plan' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'To plan it again' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Plan again' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Profile' })).toBe(profile)
   })
 
   it('says when no profile gives the tasks their models', async () => {
@@ -469,6 +493,22 @@ describe('Approval', () => {
     expect(screen.getByText(inFull(/forge-parallel\.sh run .* --max-parallel 3/))).toBeInTheDocument()
   })
 
+  it('shows what a task is told, its approach too, only once it has both', async () => {
+    let say = (_: Response) => {}
+    const told = taskDetail({ run: 'p1', id: 'api-cursor', texts: { ...taskDetail().texts, prompt: PROMPT, approach: 'Reuse the list.' } })
+    const { h } = await panel(<ApprovalPanel />, {
+      values: { 'newrun.plan': 'p1' },
+      routes: { [PLAN_PATH]: plan(), 'GET /api/runs/p1/tasks/api-cursor': () => new Promise<Response>((answer) => (say = answer)) },
+    })
+    await screen.findByText('Waits for your approval')
+    h.send('run:p1', detail())
+    const brief = within(await screen.findByRole('region', { name: 'The task api-cursor' }))
+    expect(await brief.findByText('Reading what its dwarf is told.')).toBeInTheDocument()
+    expect(brief.queryByRole('region')).toBeNull()
+    await act(async () => say(new Response(JSON.stringify(told))))
+    expect((await brief.findAllByRole('region')).map((part) => part.getAttribute('aria-label'))).toEqual(['The approach', 'What its dwarf is told'])
+  })
+
   it('shows the tasks in the groups their planner made, with what each makes', async () => {
     const groups = [
       { id: 'search', title: 'The search', goal: 'Results come page by page.', members: ['ui-pager', 'api-cursor'], review: 'task' },
@@ -536,6 +576,71 @@ describe('Approval', () => {
     // Then goes to the task that waits on it.
     await userEvent.click(within(pager).getByRole('button', { name: 'docs' }))
     expect(screen.getByRole('region', { name: 'The task docs' })).toHaveTextContent('api-cursor')
+  })
+
+  // cart is split into its code, which is split once more, and its tests, which wait for the code.
+  const SPLIT = [
+    { id: 'cart', title: 'A cart', difficulty: 'medium', deps: [], files: ['shop/cart.py'], dwarf: 'opus:high', qa: 'opus', wave: 1 },
+    { id: 'docs', title: 'docs', difficulty: 'low', deps: ['cart'], files: ['docs/cart.md'], dwarf: 'sol', qa: 'opus', wave: 2 },
+  ]
+  const inner = splitTask([partTask('lines', { dwarf: 'sol' }), partTask('rules', { dwarf: 'haiku' })], { id: 'cart-code', title: 'The module', status: 'PENDING', executions: [] })
+  const inParts = () =>
+    runDetail({
+      key: 'p1',
+      approval: 'waiting',
+      waves: [['cart'], ['docs']],
+      tasks: [
+        splitTask([inner, partTask('cart-tests', { dwarf: 'haiku:high', deps: ['cart-code'], files: ['tests/test_cart.py'] })], { ...SPLIT[0], status: 'PENDING', executions: [] }),
+        task({ ...SPLIT[1], status: 'PENDING', executions: [] }),
+      ],
+    })
+  const told = (run: string, id: string, prompt: string) => ({ [`/api/runs/${run}/tasks/${id}`]: taskDetail({ run, id, texts: { ...taskDetail().texts, prompt, approach: null } }) })
+  const split = (values = {}) =>
+    panel(<ApprovalPanel />, {
+      values: { 'newrun.plan': 'p1', ...values },
+      routes: { [PLAN_PATH]: plan({ tasks: SPLIT }), ...told('p1', 'cart', 'A cart that keeps its lines.'), ...told('cart-parts', 'cart-tests', 'Test what the cart refuses.') },
+    })
+
+  it('has the parts of a task that is split under it, at every level, and says what the task itself is for', async () => {
+    const { h } = await split()
+    const list = within(await screen.findByRole('region', { name: "The plan's tasks" }))
+    expect(screen.getByText('Starts 1 dwarf in 1 worktree')).toBeInTheDocument()
+    h.send('run:p1', inParts())
+    const parts = within(list.getByRole('list', { name: 'The parts of cart' }))
+    expect(within(parts.getByRole('list', { name: 'The parts of cart-code' })).getAllByRole('button').map((b) => b.dataset.task)).toEqual(['cart/cart-code/lines', 'cart/cart-code/rules'])
+    // Who does it is said of its parts: the task itself has no dwarf until its whole is sent back.
+    expect(document.querySelector('[data-task="cart"]')).toHaveTextContent('cart A cart in 2 parts')
+    expect(document.querySelector('[data-task="cart/cart-tests"]')).toHaveTextContent('cart-tests The cart-tests haiku high')
+    // Its first part starts as two.
+    expect(screen.getByText('Starts 2 dwarves in 2 worktrees')).toBeInTheDocument()
+    const cart = screen.getByRole('region', { name: 'The task cart' })
+    expect(cart).toHaveTextContent('The module and its tests can be written side by side.')
+    expect(cart).toHaveTextContent('only if the whole is sent back')
+    expect(within(await within(cart).findByRole('region', { name: 'What the whole is checked against' })).getByText('A cart that keeps its lines.')).toBeInTheDocument()
+    await userEvent.click(within(cart).getByRole('button', { name: 'cart-code' }))
+    expect(screen.getByRole('region', { name: 'The task cart/cart-code' })).toHaveTextContent('nothing: it starts with cart')
+  })
+
+  it('opens a part as a task: what its dwarf is told is in the plan of the parts, and the arrow keys reach it', async () => {
+    const { h } = await split()
+    await screen.findByRole('region', { name: "The plan's tasks" })
+    h.send('run:p1', inParts())
+    document.querySelector<HTMLElement>('[data-task="cart/cart-code/rules"]')!.focus()
+    await userEvent.keyboard('{ArrowDown}')
+    const part = await screen.findByRole('region', { name: 'The task cart/cart-tests' })
+    expect(within(part).getByRole('heading', { name: 'cart-tests' })).toBeInTheDocument()
+    expect(part).toHaveTextContent('A part of cart')
+    expect(within(await within(part).findByRole('region', { name: 'What its dwarf is told' })).getByText('Test what the cart refuses.')).toBeInTheDocument()
+    // What it waits for, and what waits for that, go by their short names.
+    await userEvent.click(within(part).getByRole('button', { name: 'cart-code' }))
+    const code = screen.getByRole('region', { name: 'The task cart/cart-code' })
+    expect(within(code).getByRole('button', { name: 'cart-tests' })).toBeInTheDocument()
+    // On the map its task stands for it.
+    await userEvent.click(screen.getByRole('button', { name: 'Map' }))
+    expect(within(screen.getByRole('list', { name: 'The plan, wave by wave' })).getByRole('button', { name: /in 2 parts/, pressed: true })).toHaveTextContent('cart')
+    expect(screen.getByRole('region', { name: 'The task cart/cart-code' })).toBeInTheDocument()
+    await userEvent.click(within(screen.getByRole('region', { name: 'The task cart/cart-code' })).getAllByRole('button', { name: 'cart' })[0])
+    expect(screen.getByRole('region', { name: 'The task cart' })).toBeInTheDocument()
   })
 
   it('draws the plan with its lines once forge lists it, and shows the goal it is read against', async () => {
@@ -683,7 +788,7 @@ describe('Approval', () => {
 
   it('says when the plan is gone', async () => {
     const { h } = await panel(<ApprovalPanel />, { values: { 'newrun.plan': 'gone' } })
-    expect(await screen.findByText('This plan is gone')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'This plan is gone', level: 2 })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Write a new goal' }))
     expect(h.store.selection.getPlan()).toBeNull()
   })

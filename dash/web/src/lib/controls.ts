@@ -15,12 +15,6 @@ export const ROLES = ['dwarf', 'qa'] as const
 export type Role = (typeof ROLES)[number]
 export const ROLE_LABEL: Record<Role, string> = { dwarf: 'dwarf', qa: 'reviewer' }
 
-// The statuses a task is retried from once it ended without passing (forge-schedule.py RETRYABLE); a
-// task the escalation policy stopped is retried too.
-const RETRYABLE = new Set(['FAIL', 'UNKNOWN', 'TIMEOUT', 'ERROR', 'INTERRUPTED', 'BLOCKED', 'INVALIDATED'])
-// A task that waits for a person is answered or decided in Needs you, never retried from here.
-const WAITING = new Set(['NEEDS_INPUT', 'NEEDS_DECISION', 'EXTERNAL'])
-
 const AGENT_NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/ // scripts/forge-control.py AGENT_NAME
 const SKILL_REF = /^[A-Za-z0-9_.][A-Za-z0-9_.:@-]{0,127}(#[0-9a-f]{8})?$/ // internal/command skillRef
 
@@ -112,14 +106,6 @@ export function finished(controls: Controls): boolean {
   return !controls.live && tasks.length > 0 && tasks.every((t) => t.status === 'MERGED')
 }
 
-// canRetry: Retry now is offered while the run is live, for a task that ended without passing or that
-// the escalation policy stopped. Never for one that waits for a person.
-export function canRetry(controls: Controls, id: string): boolean {
-  const task = controls.tasks[id]
-  if (!controls.live || !task || task.status === 'MERGED' || WAITING.has(task.status)) return false
-  return RETRYABLE.has(task.status) || task.escalation_stop
-}
-
 // planAgent is the agent a role takes from the plan, leaving the task's own aside: the tier's, else the
 // role's ("-" is none).
 export function planAgent(controls: Controls, id: string, role: Role): string | null {
@@ -171,7 +157,7 @@ const KEY_LABEL: Record<string, string> = {
   'max-parallel': 'Tasks at once',
   'pre-review-tests': 'Tests before a review',
   'pre-review-parallel': 'Test slots',
-  'max-attempts': 'Attempt cap',
+  'max-attempts': 'Tries at most',
   'converge-window': 'Converge window',
   summaries: 'Summaries',
   'summaries-model': 'Summaries model',
@@ -278,15 +264,20 @@ export interface ControlsData {
   again: () => void // reads the controls again now, as after a change
 }
 
-// useControls is a run's controls, read again whenever the run's details move: forge-ui stamps a run
-// `updated` when control.log or a control file changes, so a change made in a terminal shows at the
-// next update. Only a plan has controls.
+// useControls is a run's controls. Only a plan has some.
 export function useControls(key: string | null): ControlsData {
   const run = useRun(key)
-  const detail = run.value
-  const path = detail && detail.kind === 'plan' ? `/api/runs/${encodeURIComponent(detail.key)}/controls` : null
-  const [controls, again] = useRead(path, Controls, detail?.updated)
-  return { run, controls: path ? controls : NOTHING, again }
+  const [controls, again] = usePlanControls(run.value)
+  return { run, controls, again }
+}
+
+// usePlanControls are the controls of the plan that has a task of run: the run's own, or that of a task which was split.
+// They are read again whenever the run's details move: forge-ui stamps a run `updated` when control.log or a control file
+// changes in it or in the plan of such a task, so a change made in a terminal shows at the next update.
+export function usePlanControls(run: Pick<RunDetail, 'key' | 'kind' | 'updated'> | undefined, plan = run?.key): [Live<Controls>, () => void] {
+  const path = run?.kind === 'plan' && plan ? `/api/runs/${encodeURIComponent(plan)}/controls` : null
+  const [controls, again] = useRead(path, Controls, run?.updated)
+  return [path ? controls : NOTHING, again]
 }
 
 // useAgentList is the agents this machine has, for a run's pickers (its repository's and the user's).

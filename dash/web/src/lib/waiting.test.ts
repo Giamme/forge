@@ -1,8 +1,9 @@
 // What waits for the person now (the bell's "Needs you"): the same tasks and plans as Home counts, and the terminals,
 // whether a note told of them or not.
 import { describe, expect, it } from 'vitest'
-import { runSummary } from '@/test/runs'
-import { waitingOnYou, waitsForApproval, type RunSummary } from './forge'
+import { partsIn, runSummary } from '@/test/runs'
+import type { RunSummary } from './forge'
+import { inAll, needsOf } from './needs'
 import type { Note } from './notifications'
 import type { TerminalInfo } from './terminals'
 import { waitingNow } from './waiting'
@@ -52,13 +53,22 @@ describe('what waits now', () => {
     expect(lines(waiting)).toEqual([
       'Which date decides the payout day? | shop · Reconcile payouts',
       'Plan ready: Goal of k3 | 6 tasks · shop',
-      'Do T2 needs your decision | shop',
+      'T2 waits for your decision | shop · Do T2',
       'Rotate the key waits on a person | shop · Goal of k2',
     ])
-    expect(waiting).toHaveLength(runs.reduce((sum, r) => sum + waitingOnYou(r) + (waitsForApproval(r, NOW / 1000) ? 1 : 0), 0))
+    expect(waiting).toHaveLength(inAll({ ...needsOf(runs, NOW / 1000), stopped: 0 }))
     expect(waiting.map((n) => n.lamp)).toEqual(Array(4).fill('hollow-red'))
     // Nobody knows since when a task waits that no note told of: it has no time.
     expect(waiting.map((n) => n.at)).toEqual([ago(5), ago(41), 0, 0])
+  })
+
+  it('has a part of a task that waits, by its path', () => {
+    const runs = [run('k1', { task_statuses: [status('cart', 'BLOCKED')], decomposition: partsIn({ 'cart/cart-code': 'NEEDS_INPUT', 'cart/cart-tests': 'MERGED' }) })]
+    const waiting = waitingNow({ notes: [], runs, terminals: [], now: NOW })
+    expect(lines(waiting)).toEqual(['cart/cart-code has a question | shop · The cart/cart-code'])
+    expect(waiting[0]).toMatchObject({ run: 'k1', task: 'cart/cart-code' })
+    const told = note('n1', { title: 'Keep the items sorted?', meta: 'shop · The module', run: 'k1', task: 'cart/cart-code' })
+    expect(lines(waitingNow({ notes: [told], runs, terminals: [], now: NOW }))).toEqual(['Keep the items sorted? | shop · The module'])
   })
 
   it('has the terminals that wait for the person, and not one they were in since', () => {
@@ -76,7 +86,12 @@ describe('what waits now', () => {
   })
 
   it('goes by the notes while forge’s list of runs is not there', () => {
-    const notes = [note('n2', { run: 'k1', task: 'T1' }), note('n1', { run: 'k1', task: 'T2', waiting: false }), note('n0', { kind: 'terminal', terminal: 'gone' })]
-    expect(waitingNow({ notes, runs: undefined, terminals: [], now: NOW }).map((n) => n.id)).toEqual(['n2'])
+    const notes = [
+      note('n3', { kind: 'plan-ready', run: 'k2' }),
+      note('n2', { run: 'k1', task: 'T1' }),
+      note('n1', { run: 'k1', task: 'T2', waiting: false }),
+      note('n0', { kind: 'terminal', terminal: 'gone' }),
+    ]
+    expect(waitingNow({ notes, runs: undefined, terminals: [], now: NOW }).map((n) => n.id)).toEqual(['n3', 'n2'])
   })
 })

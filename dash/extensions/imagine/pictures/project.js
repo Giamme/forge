@@ -25,15 +25,23 @@ export class Project {
     this.files = [] // {path, name, folder, kind, size, modified, href, and once measured: width, height, moves}
     this.place = null // the folder that was picked for new pictures
     this.cut = false // whether there are more than the app lists
+    this.late = false // whether the project took too long to look through
     this.known = new Map() // what the files' first bytes said, by path, size and time
   }
 
   async load() {
-    const [{ entries, truncated }, { value }] = await Promise.all([this.bridge.files.list({ folder: '.', kinds: SHOWN }), this.bridge.store.get(PLACE), this.steps.load()])
+    const [{ entries, truncated, late }, { value }] = await Promise.all([this.bridge.files.list({ folder: '.', kinds: SHOWN }), this.bridge.store.get(PLACE), this.steps.load()])
     this.files = entries.map(({ path, size, modified, href }) => ({ path, name: nameOf(path), folder: folderOf(path), kind: kindOf(path), size, modified, href, ...this.known.get(`${path} ${size} ${modified}`) }))
     this.cut = truncated
+    this.late = !!late
     this.place = value ?? null
     return this
+  }
+
+  // missing says why these may not be all of the project's pictures, where that is so.
+  get missing() {
+    if (this.late) return 'This project takes long to look through: some of its pictures may be missing here.'
+    return this.cut ? `The project has more pictures than can be listed: these are ${this.files.length} of them.` : ''
   }
 
   find = (path) => this.files.find((one) => one.path === path) ?? null
@@ -90,16 +98,18 @@ export class Project {
   read = async ({ href }) => (await fetch(href)).blob()
 
   // write puts pictures into the project, all of them as one step: each is {path, file}, and old when it stands in the place
-  // of another, whose file goes, whether it has the same name or not. Where one of them fails, none is there.
+  // of another, whose file goes, whether it has the same name or not. A new one gets a number behind its name where a file
+  // came there since, and its path says so. Where one of them fails, none is there.
   async write(pieces, { by, title }) {
     const { steps } = this
     const before = steps.undoes()?.id
     try {
       return await steps.run({ title, by }, async (work) => {
-        for (const { path, file, old } of pieces) {
+        for (const piece of pieces) {
+          const { path, file, old } = piece
           if (old && path !== old && this.has(path)) throw new Error(`${path} is there already.`)
           if (old) await work.remove(old)
-          await work.create(path, file)
+          piece.path = await work.create(old ? path : (taken) => free(path, (one) => taken(one) || (one !== path && this.has(one))), file)
         }
       })
     } catch (error) {

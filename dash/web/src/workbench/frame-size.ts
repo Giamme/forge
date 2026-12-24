@@ -16,7 +16,9 @@ export function framesFollowZoom(): boolean {
     const width = frame.contentDocument?.documentElement.clientWidth ?? 0
     frame.remove()
     if (width === 0) return !/AppleWebKit\/(?!.*(Chrome|jsdom)\/)/.test(navigator.userAgent)
-    follows = width === 100
+    // It is about 100 or about 50. On a screen at 125%, as on many laptops with Windows, half of the frame does not end at a
+    // whole dot, and the page finds 101.
+    follows = width > 75
   }
   return follows
 }

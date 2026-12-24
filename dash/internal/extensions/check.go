@@ -302,6 +302,7 @@ func check(fsys fs.FS, root string) *verdict {
 		}
 	}
 	schema.validate(value, "", &c.problems)
+	unsteady(value, "", &c.problems)
 	var m Manifest
 	if err := json.Unmarshal(data, &m); err != nil {
 		// The schema check has said why; the rest needs the manifest.

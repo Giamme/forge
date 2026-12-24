@@ -2,13 +2,17 @@
 // files is told as a link between the highest two parts that had none, once, with every line that makes it. Where a
 // change closes a circle, breaks a rule or brings in a system, it says so first.
 import { baseOf, dirOf } from '../read/resolve.js'
-import { runs } from './atlas.js'
+import { runs, strongest } from './atlas.js'
 import { cyclesOf, round } from './cycles.js'
 import { listOf, many, titleOf } from './names.js'
 import { breakWords, brokenRules, freshOf, ruleWords } from './rules.js'
+import { OFFERS } from './sorts.js'
+
+// By what one part uses another where no plain import does.
+const BY = { type: [', for its types only'], name: [', by its name in a text'], call: [', over its addresses'], sent: [', by messages'] }
 
 // How much a change says of the architecture; the list is in this order.
-const WEIGHT = { rule: 100, cycle: 95, system: 80, part: 75, link: 60, moved: 50, route: 45, table: 45, package: 40, setting: 35, size: 20, small: 10 }
+const WEIGHT = { rule: 100, cycle: 95, system: 80, part: 75, link: 60, moved: 50, route: 45, page: 45, table: 45, take: 44, command: 43, package: 40, setting: 35, size: 20, small: 10 }
 
 const lineUses = (link, side) => link[side].map(({ from, line, kind, names, text, to, answered }) => ({ path: from, line, side, kind, ...(names && { names }), ...(text && { text }), ...(answered && { to, answered }) }))
 const evidence = (links, side) => links.flatMap((link) => lineUses(link, side))
@@ -68,12 +72,18 @@ function offered(state, atlas, kind) {
   return out
 }
 
-// needs lists the outside packages the manifests of a state ask for: 'npm react' -> {name, kind, version, path}.
+// needs lists the outside packages the manifests of a state ask for: 'npm react' -> {name, kind, version, path, by}. The
+// manifests of one project may ask for several versions, by: Map(path -> version); the first is that of the highest.
 function needs(state) {
   const out = new Map()
-  for (const [path, said] of state.manifests) {
-    if (!said.needs) continue
-    for (const [name, version] of Object.entries(said.needs)) if (!/^(path|workspace|file|link):/.test(version)) out.set(`${said.kind} ${name}`, { name, kind: said.kind, version, path })
+  const steps = (path) => path.split('/').length
+  for (const [path, { kind, needs: all }] of [...state.manifests].sort(([a], [b]) => steps(a) - steps(b) || (a < b ? -1 : 1))) {
+    for (const [name, version] of Object.entries(all ?? {})) {
+      if (/^(path|workspace|file|link):/.test(version)) continue
+      const id = `${kind} ${name}`
+      if (!out.has(id)) out.set(id, { name, kind, version, path, by: new Map() })
+      out.get(id).by.set(path, version)
+    }
   }
   return out
 }
@@ -81,6 +91,17 @@ const major = (version) => /(\d+)(?:\.(\d+))?/.exec(version)?.slice(1, 3).map(Nu
 const isBig = (one, two) => {
   const [a, b] = [major(one), major(two)]
   return !!a && !!b && (a[0] !== b[0] || (a[0] === 0 && a[1] !== b[1]))
+}
+// raised finds the packages that are asked for in another large version now, each manifest held against what it said
+// itself before, and against all of them where none of those is left.
+function raised(had, has) {
+  return [...has].flatMap(([id, { name, kind, by }]) => {
+    const old = had.get(id)?.by
+    if (!old) return []
+    const same = [...by.keys()].some((path) => old.has(path))
+    const found = [...by].find(([path, version]) => (same ? old.has(path) && isBig(old.get(path), version) : [...old.values()].every((was) => isBig(was, version))))
+    return found ? [{ name, kind, path: found[0], version: found[1], was: old.get(found[0]) ?? [...old.values()][0] }] : []
+  })
 }
 
 // changesOf answers every change, the ones that say most first:
@@ -135,7 +156,7 @@ export function changesOf(atlas) {
     const [had, has] = [needs(before), needs(after)]
     const fresh = [...has].filter(([id]) => !had.has(id)).map(([, one]) => one)
     const gone = [...had].filter(([id]) => !has.has(id)).map(([, one]) => one)
-    const other = [...has].filter(([id, one]) => had.has(id) && isBig(had.get(id).version, one.version)).map(([id, one]) => ({ ...one, was: had.get(id).version }))
+    const other = raised(had, has)
     if (fresh.length) add('package', 'new', 'all', { say: [`${many(fresh.length, 'new package')}: `, ...names(fresh.map((one) => one.name))], packages: fresh, at: fresh.map(({ path }) => ({ path, line: 0, side: 'after' })) })
     if (gone.length) add('package', 'gone', 'all', { say: [`${many(gone.length, 'package')} less: `, ...names(gone.map((one) => one.name))], packages: gone, at: gone.map(({ path }) => ({ path, line: 0, side: 'before' })), weight: WEIGHT.package - 5 })
     if (other.length) add('package', 'changed', 'all', { say: [`${many(other.length, 'package')} in another version: `, ...names(other.map((one) => `${one.name} ${one.version}`))], packages: other, at: other.map(({ path }) => ({ path, line: 0, side: 'after' })) })
@@ -145,20 +166,24 @@ export function changesOf(atlas) {
     const inGone = (id) => atlas.chain(id).slice(0, -1).some((over) => over !== '' && atlas.get(over).was === 'gone')
     const movedFrom = new Map()
     for (const part of atlas.parts.values()) {
+      if (part.id === '' || part.outside || part.kind !== 'folder' || atlas.chain(part.id).some((over) => movedFrom.has(over))) continue
+      const from = movedAll(atlas, part)
+      if (from === null) continue
+      movedFrom.set(part.id, from)
+      add('moved', 'changed', part.id, { say: [{ name: from }, ' moved to ', { part: part.id }], parts: [part.id], from, count: part.files, at: [] })
+    }
+    const left = new Set(movedFrom.values())
+    for (const part of atlas.parts.values()) {
       if (part.id === '' || part.outside) continue
       const folder = part.kind === 'folder'
-      if (folder && movedAll(atlas, part) !== null && !atlas.chain(part.id).some((over) => movedFrom.has(over))) {
-        const from = movedAll(atlas, part)
-        movedFrom.set(part.id, from)
-        add('moved', 'changed', part.id, { say: [{ name: from }, ' moved to ', { part: part.id }], parts: [part.id], from, count: part.files, at: [] })
-      }
       const over = part.over ? [' in ', { part: part.over }] : []
       const size = `${many(part.files, 'file')}, ${many(part.lines, 'line')}`
       if (part.was === 'new' && folder && !inNew(part.id)) {
         const near = around(atlas, part.id, 'new')
         add('part', 'new', part.id, { say: ['New part ', { part: part.id }, ...over, ...(near.used.length ? [', used by ', ...listOf(near.used)] : [', used by nothing yet'])], parts: [part.id], count: part.files, size, ...near, weight: WEIGHT.part - part.deep })
       }
-      if (part.was === 'gone' && folder && !inGone(part.id)) add('part', 'gone', part.id, { say: [{ part: part.id }, ...over, ' is gone'], parts: [part.id], count: part.files, size, ...around(atlas, part.id, 'gone'), weight: WEIGHT.part - part.deep - 0.5 })
+      // Of one that moved nothing is said where it was.
+      if (part.was === 'gone' && folder && !inGone(part.id) && !left.has(part.path)) add('part', 'gone', part.id, { say: [{ part: part.id }, ...over, ' is gone'], parts: [part.id], count: part.files, size, ...around(atlas, part.id, 'gone'), weight: WEIGHT.part - part.deep - 0.5 })
     }
     // Files that moved by themselves are told by where they went, each way once.
     const ways = new Map()
@@ -196,10 +221,12 @@ export function changesOf(atlas) {
         }
         const [a, b] = [atlas.get(from), atlas.get(to)]
         const soft = own.every((link) => link.soft)
+        const kinds = [...new Set(own.map((link) => link.kind))]
+        const by = BY[soft || kinds.length === 1 ? strongest(kinds) : ''] ?? []
         const file = a.kind === 'file' || b.kind === 'file'
         const [one, two] = [atlas.closer(from, own.map((link) => link.from)), atlas.closer(to, own.map((link) => link.to))]
         add('link', was, `${from} ${to}`, {
-          say: [{ part: one }, was === 'new' ? ' now uses ' : ' no longer uses ', { part: two }, ...(soft ? [', for its types only'] : own.every((link) => link.kind === 'call') ? [', over its addresses'] : [])],
+          say: [{ part: one }, was === 'new' ? ' now uses ' : ' no longer uses ', { part: two }, ...by],
           parts: [one, two],
           road: { from: one, to: two },
           links: own,
@@ -212,7 +239,8 @@ export function changesOf(atlas) {
     }
 
     // ---- what it answers, stores and needs
-    for (const [kind, one, more, verb] of [['route', 'address', 'addresses', 'Answers'], ['table', 'table', 'tables', 'Stores'], ['setting', 'setting', 'settings', 'Reads']]) {
+    for (const [kind, verb] of [['route', 'Answers'], ['page', 'Shows'], ['command', 'Has'], ['take', 'Takes'], ['table', 'Stores'], ['setting', 'Reads']]) {
+      const [one, more] = OFFERS[kind]
       const [old, now] = [offered(before, atlas, kind), offered(after, atlas, kind)]
       const added = [...now].filter(([text]) => !old.has(text))
       const left = [...old].filter(([text]) => !now.has(text))
@@ -252,22 +280,21 @@ function around(atlas, id, was) {
   return { uses: uses.map((one) => one.part), used: used.map((one) => one.part), links, at: evidence(links, side) }
 }
 
-// movedAll is the folder all files of a part came from; null when they did not come from one.
+// movedAll is the folder that most files of a part came from, each to the place it had there; null when there is no such,
+// or when it still holds something.
 function movedAll(atlas, part) {
   if (!atlas.moved.size) return null
-  let from = null
-  let moved = 0
-  for (const path of atlas.under(part.id)) {
+  const all = atlas.under(part.id)
+  const from = new Map()
+  for (const path of all) {
     const was = atlas.get(path).moved
-    if (!was) continue
     const inner = path.slice(part.path.length + 1)
-    if (!was.endsWith(`/${inner}`)) continue
-    const folder = was.slice(0, -inner.length - 1)
-    if (from !== null && folder !== from) return null
-    from = folder
-    moved++
+    if (was?.endsWith(`/${inner}`)) from.set(was.slice(0, -inner.length - 1), (from.get(was.slice(0, -inner.length - 1)) ?? 0) + 1)
   }
-  return from !== null && from !== part.path && moved >= Math.max(1, atlas.under(part.id).length * 0.6) && !atlas.at(from) ? from : null
+  const [folder, moved] = [...from].reduce((best, one) => (one[1] > best[1] ? one : best), [null, 0])
+  if (folder === null || folder === part.path || moved < all.length * 0.6) return null
+  const now = atlas.at(folder)
+  return now === null || atlas.get(now).was === 'gone' ? folder : null
 }
 
 // placeOf is the smallest folder that holds all that changed: where to look first.
@@ -296,8 +323,16 @@ export function headline(atlas, changes = changesOf(atlas)) {
     ...some(count('cycle', 'gone'), 'circle less', 'circles less'),
   ]
   if (words.length) return words.slice(0, 4).join(', ')
-  if (changes.some((one) => ['route', 'table', 'setting', 'package'].includes(one.kind))) return 'The same parts and links; other addresses, data or packages'
-  return changes.length ? 'The same parts and links; only small things inside them' : atlas.root.changed ? 'The architecture stays as it is' : 'Nothing changed'
+  if (changes.some((one) => ['route', 'page', 'command', 'take', 'table', 'setting', 'package'].includes(one.kind))) return 'The same parts and links; other addresses, data or packages'
+  return changes.length ? 'The same parts and links; only small things inside them' : atlas.root.changed || atlas.unmapped.length ? 'The architecture stays as it is' : 'Nothing changed'
+}
+
+// unmappedWords says which files changed that have no place on the map, '' when there are none. write writes a path.
+export function unmappedWords({ root, unmapped }, write = baseOf) {
+  const [count, names] = [unmapped.length, unmapped.slice(0, 3).map(({ path }) => write(path))]
+  if (!count) return ''
+  const which = count > 3 ? `, such as ${names[0]}` : `: ${names.join(', ').replace(/, ([^,]*)$/, ' and $1')}`
+  return `${many(count, root.changed ? 'more file' : 'file')} changed that ${count === 1 ? 'is' : 'are'} not on the map${which}.`
 }
 
 // wordsOf writes a change as plain text.

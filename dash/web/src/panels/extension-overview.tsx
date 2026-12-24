@@ -315,7 +315,7 @@ function Remove({ extension: e, busy, off, onRemove }: { extension: Extension; b
         Remove…
       </Button>
       <AlertDialog open={asking} onOpenChange={setAsking}>
-        <AlertDialogContent className="w-[min(460px,calc(100vw-32px))]">
+        <AlertDialogContent className="w-[min(460px,calc(100%-32px))]">
           <AlertDialogBody>
             <AlertDialogTitle>Remove {e.name}?</AlertDialogTitle>
             <AlertDialogDescription>

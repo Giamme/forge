@@ -25,7 +25,8 @@ function TooltipContent({
 }: TooltipPrimitive.Popup.Props & Pick<TooltipPrimitive.Positioner.Props, 'align' | 'side' | 'sideOffset'>) {
   return (
     <TooltipPrimitive.Portal container={usePopupHome()}>
-      <TooltipPrimitive.Positioner side={side} sideOffset={sideOffset} align={align} className="isolate z-50">
+      {/* Above all else: what it names is on top, or the pointer could not be on it (the window's own buttons are). */}
+      <TooltipPrimitive.Positioner side={side} sideOffset={sideOffset} align={align} className="isolate z-[1002]">
         <TooltipPrimitive.Popup
           data-slot="tooltip-content"
           className={cn(

@@ -1,7 +1,6 @@
 package main
 
 import (
-	_ "embed"
 	"errors"
 	"fmt"
 	"io"
@@ -12,56 +11,77 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
-//go:embed icon.png
-var icon []byte
-
 // title names the window in the system's window lists (the window shows no title of its own).
 const title = "Forge"
 
-// desk is the app's dark desk colour (--fd-desk), which the window shows before the page paints.
-var desk = application.NewRGB(0x0d, 0x11, 0x0f)
-
 // desktop is the window and what it remembers of itself.
 type desktop struct {
-	o      options
-	goos   string
-	link   *url.URL
-	app    *application.App
-	win    *application.WebviewWindow
-	stderr io.Writer
-	start  time.Time
+	o       options
+	goos    string
+	link    *url.URL
+	app     *application.App
+	win     *application.WebviewWindow
+	stderr  io.Writer
+	start   time.Time
+	starter starter // starts the app again
 
-	mu   sync.Mutex
-	size windowSize   // the size to open with next time
-	told *windowState // what the page was last told; nil when it knows nothing yet
+	mu         sync.Mutex
+	size       windowSize   // the size to open with next time, and the page's ground
+	ground     string       // the ground as this page said it; empty until it has
+	told       *windowState // what the page was last told; nil when it knows nothing yet
+	menu       menuState    // what the page last said for the menu bar; nothing until it has
+	closed     bool         // the window is closed and the program goes on without it: on a Mac (mayClose)
+	notStarted string       // why the app did not start again
 
-	unlisten func()         // removes liveFile; nil until the page is up
-	forward  func(*url.URL) // what a second open asks for: bringForward (tests stand in)
+	leaving  atomic.Bool   // the program ends: nothing is asked any more
+	asking   atomic.Bool   // the page is asked whether it may (mayQuit)
+	starting atomic.Bool   // the app is started again
+	took     chan struct{} // the page's word that it takes care of Quit
+	items    []menuItem    // the items of the menu bar that change
+
+	unlisten func() // removes liveFile; nil until the page is up
+	// What the parts above do to the window, and ask of it; tests stand in for them.
+	forward func(*url.URL) // bringForward: what a second open asks for
+	tell    func(string)   // runs a script in the page
+	hide    func()         // closes the window alone
+	end     func()         // ends the program
+	look    func() view    // how the window stands on the screen
+	onMain  func(func())   // runs something on the main thread
 
 	ready     sync.Once
 	loaded    sync.Once
 	pageCheck chan bool // the smoke run's question to the page, answered
 }
 
+// view is how the window stands on the screen. Its size is nothing while it has one that is not its own.
+type view struct {
+	maximised, fullscreen, minimised bool
+	width, height                    int
+}
+
 // show opens the window on the app and returns when it closes.
-func show(o options, link *url.URL, stderr io.Writer) int {
+func show(o options, link *url.URL, s starter, stderr io.Writer) int {
 	if err := canShow(); err != nil {
 		fmt.Fprintf(stderr, "forge-dash-window: %v\n", err)
 		return exitWindow
 	}
-	d := &desktop{o: o, goos: runtime.GOOS, link: link, stderr: stderr, start: time.Now(),
-		size: loadSize(o.stateDir), pageCheck: make(chan bool, 1)}
-	d.forward = d.bringForward
+	d := &desktop{o: o, goos: runtime.GOOS, link: link, stderr: stderr, start: time.Now(), starter: s,
+		size: loadSize(o.stateDir), took: make(chan struct{}, 1), pageCheck: make(chan bool, 1)}
+	d.size.Ground = d.size.Ground.opening(systemDark())
+	d.forward, d.hide, d.end = d.bringForward, d.closeAlone, d.finish
+	d.tell = func(script string) { d.win.ExecJS(script) }
+	d.look, d.onMain = d.lookAtWindow, application.InvokeSync
 	d.app = application.New(application.Options{
 		Name:        title,
 		Description: "forge's dashboard app",
-		Icon:        icon, // the Dock's icon on macOS, the window's on Linux
+		Icon:        icon,
 		// Wails serves a page of its own at wails://; this window shows the app's server instead.
 		Assets:   application.AssetOptions{Handler: http.NotFoundHandler()},
 		Logger:   slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelWarn})),
@@ -75,10 +95,13 @@ func show(o options, link *url.URL, stderr io.Writer) int {
 			}
 			fmt.Fprintf(stderr, "forge-dash-window: %v\n", err)
 		},
-		Mac: application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
+		// A Mac's program goes on when its window closes (mayClose), and says itself when it is over (finish).
+		Mac:        application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: false},
+		ShouldQuit: d.mayQuit,
 		// The name the window goes by on Linux (WM_CLASS, Wayland's app_id); WebKitGTK keeps the page's
 		// storage under it too: ~/.local/share/forge-dash.
-		Linux: application.LinuxOptions{ProgramName: "forge-dash"},
+		Linux:             application.LinuxOptions{ProgramName: "forge-dash"},
+		RawMessageHandler: func(_ application.Window, message string, from *application.OriginInfo) { d.hear(message, from) },
 		// WebView2 would keep its data in %APPDATA%\forge-dash-window.exe; the app's state folder holds it.
 		Windows: application.WindowsOptions{WebviewUserDataPath: filepath.Join(o.stateDir, "webview")},
 		OnShutdown: func() {
@@ -95,19 +118,6 @@ func show(o options, link *url.URL, stderr io.Writer) int {
 	if d.size.Maximised {
 		start = application.WindowStateMaximised
 	}
-	bar, strip := application.MacTitleBarHidden, 28
-	switch os.Getenv("FORGE_PROBE") {
-	case "hidden0":
-		strip = 0
-	case "compact0":
-		bar, strip = application.MacTitleBarHiddenInset, 0
-		bar.ToolbarStyle = application.MacToolbarStyleUnifiedCompact
-	case "compact28":
-		bar = application.MacTitleBarHiddenInset
-		bar.ToolbarStyle = application.MacToolbarStyleUnifiedCompact
-	case "unified0":
-		bar, strip = application.MacTitleBarHiddenInsetUnified, 0
-	}
 	d.win = d.app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:            "forge",
 		Title:           title,
@@ -122,13 +132,15 @@ func show(o options, link *url.URL, stderr io.Writer) int {
 		// its edges resize the window. macOS keeps its frame with a clear title bar over the page, so the
 		// system's buttons and edges stay: Wails hides the buttons of a frameless macOS window.
 		Frameless: frameless(runtime.GOOS),
+		// Wails could drag the window by its top 28 points itself (InvisibleTitleBarHeight). It does not ask what is there,
+		// so a press on a key of the header with a hand that is not quite still took the window along: the page drags it.
 		Mac: application.MacWindow{
-			TitleBar:                bar,
-			InvisibleTitleBarHeight: strip,
+			TitleBar: macTitleBar(),
 			// What an extension says aloud by itself (a run has ended) comes with no click before it.
 			WebviewPreferences: application.MacWebviewPreferences{EnableAutoplayWithoutUserAction: application.Enabled},
 		},
-		BackgroundColour: desk,
+		// What shows until the page has painted, and beside it while the window is made larger.
+		BackgroundColour: d.size.Ground.rgba(),
 		// The page sends the window its button presses as bare events (eventMinimise and the rest).
 		AllowSimpleEventEmit: true,
 		// The webview's own right-click menu (Back, Reload) has no place in an app: Windows drops it here;
@@ -142,7 +154,11 @@ func show(o options, link *url.URL, stderr io.Writer) int {
 			application.PermissionGeolocation:   application.PermissionDeny,
 		},
 	})
+	if d.goos == "darwin" {
+		d.app.Menu.Set(d.menuBar())
+	}
 	d.wire()
+	paintGround(d.size.Ground)
 	if err := d.app.Run(); err != nil {
 		fmt.Fprintf(stderr, "forge-dash-window: %v\n", err)
 		return exitWindow
@@ -179,7 +195,57 @@ func (d *desktop) wire() {
 		events.Common.WindowUnFullscreen, events.Common.WindowMinimise, events.Common.WindowUnMinimise} {
 		d.win.OnWindowEvent(event, func(*application.WindowEvent) { d.track() })
 	}
-	d.win.RegisterHook(events.Common.WindowClosing, func(*application.WindowEvent) { d.saveSize() })
+	d.win.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
+		d.saveSize()
+		if !d.mayClose() {
+			event.Cancel()
+		}
+	})
+	// Another page comes: nothing the last one said of itself holds for it.
+	d.win.OnWindowEvent(events.Mac.WebViewDidCommitNavigation, func(*application.WindowEvent) { d.setMenu(menuState{}) })
+	// What closeAlone waited for.
+	d.win.OnWindowEvent(events.Mac.WindowDidExitFullScreen, func(*application.WindowEvent) {
+		if d.isClosed() {
+			d.win.Hide()
+			d.showMenu()
+		}
+	})
+	// A press on the icon in the Dock while no window is there.
+	d.app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) {
+		if d.isClosed() {
+			d.forward(nil)
+		}
+	})
+}
+
+func (d *desktop) isClosed() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.closed
+}
+
+// closeAlone takes the window off the screen and lets the program go on. A window that has a screen to itself leaves it
+// first: the screen would stay behind, with nothing on it.
+func (d *desktop) closeAlone() {
+	d.mu.Lock()
+	d.closed = true
+	d.mu.Unlock()
+	if d.win.IsFullscreen() {
+		d.win.UnFullscreen() // it is hidden once that is done (wire)
+		return
+	}
+	d.win.Hide()
+	d.showMenu()
+}
+
+// finish ends the program without another word.
+func (d *desktop) finish() {
+	d.leaving.Store(true)
+	if d.goos == "darwin" {
+		d.app.Quit()
+		return
+	}
+	d.win.Close()
 }
 
 // loadFinished is the event of a page done loading on goos.
@@ -224,27 +290,83 @@ func (d *desktop) pageReady() {
 // track notes the window's size and state after a change: the size to open with next time (the one it
 // had before it was maximised), and what the page is told.
 func (d *desktop) track() {
-	maximised, fullscreen, minimised := d.win.IsMaximised(), d.win.IsFullscreen(), d.win.IsMinimised()
-	width, height := 0, 0
-	if !maximised && !fullscreen && !minimised {
-		width, height = d.win.Size()
-	}
-	state := windowState{Maximised: maximised, Fullscreen: fullscreen}
+	now := d.look()
+	state := windowState{Maximised: now.maximised, Fullscreen: now.fullscreen, CanStart: d.starter.Program != ""}
 	d.mu.Lock()
-	if !minimised && !fullscreen {
-		d.size.Maximised = maximised
+	state.NotStarted = d.notStarted
+	if !now.minimised && !now.fullscreen {
+		d.size.Maximised = now.maximised
 	}
-	if width >= minWidth && height >= minHeight {
-		d.size.Width, d.size.Height = width, height
+	if now.width >= minWidth && now.height >= minHeight {
+		d.size.Width, d.size.Height = now.width, now.height
 	}
-	tell := !minimised && (d.told == nil || *d.told != state)
+	tell := !now.minimised && (d.told == nil || *d.told != state)
 	if tell {
 		d.told = &state
 	}
 	d.mu.Unlock()
 	if tell {
-		d.win.ExecJS(stateScript(state))
+		d.tell(stateScript(state))
+		d.showMenu()
 	}
+}
+
+func (d *desktop) lookAtWindow() view {
+	v := view{maximised: d.win.IsMaximised(), fullscreen: d.win.IsFullscreen(), minimised: d.win.IsMinimised()}
+	if !v.maximised && !v.fullscreen && !v.minimised {
+		v.width, v.height = d.win.Size()
+	}
+	return v
+}
+
+// hear takes the words of the page, each in a goroutine of its own: the colour of its ground, as it loads and each time its
+// theme changes, what the menu bar of a Mac shows of it, and what becomes of the program. An extension's frame has the bridge
+// too. Of the colour it may speak; on the rest only the page is heard, where the system says who speaks: on a Mac, the one
+// that has the menu bar and asks before it ends. Elsewhere the most a frame can do with them is close the window, as with
+// eventClose.
+func (d *desktop) hear(message string, from *application.OriginInfo) {
+	if g, ok := readGround(message); ok {
+		d.setGround(g)
+		return
+	}
+	if d.goos == "darwin" && (from == nil || !from.IsMainFrame) {
+		return
+	}
+	switch message {
+	case wordTook:
+		select {
+		case d.took <- struct{}{}:
+		default:
+		}
+	case wordFront:
+		d.forward(nil)
+	case wordQuit:
+		d.end()
+	case wordStart:
+		d.startAgain()
+	default:
+		if s, ok := readMenu(message); ok && d.goos == "darwin" {
+			d.setMenu(s)
+		}
+	}
+}
+
+func (d *desktop) setGround(g ground) {
+	d.mu.Lock()
+	changed := d.size.Ground.Colour != g.Colour
+	d.size.Ground, d.ground = g, g.Colour
+	d.mu.Unlock()
+	if changed {
+		d.win.SetBackgroundColour(g.rgba())
+		application.InvokeSync(func() { paintGround(g) })
+	}
+}
+
+// heard is the colour the page said its ground has, or empty when it has said none.
+func (d *desktop) heard() string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.ground
 }
 
 // current is the app's link the window shows now: another open may have given it a new one.
@@ -273,7 +395,16 @@ func (d *desktop) answer(found bool) {
 
 // frameless says whether the window drops the system's frame. Not on macOS: there Wails hides the
 // close, minimise and zoom buttons of a frameless window, so the window keeps its frame and clears its
-// title bar instead (MacTitleBarHidden), which leaves the buttons over the page's header.
+// title bar instead (macTitleBar), which leaves the buttons over the page.
 func frameless(goos string) bool {
 	return goos != "darwin"
+}
+
+// macTitleBar is a title bar with nothing in it but the three buttons. An empty compact toolbar puts them 19 points down, in
+// one line with the words of the page's top row; without one they stand 14 down. The page knows how far they reach
+// (--lights in dash/web/src/index.css), and the smoke run measures it (corner_darwin.go).
+func macTitleBar() application.MacTitleBar {
+	bar := application.MacTitleBarHiddenInset
+	bar.ToolbarStyle = application.MacToolbarStyleUnifiedCompact
+	return bar
 }

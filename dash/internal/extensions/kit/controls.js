@@ -74,9 +74,17 @@ let tipOf = null
 let tipTimer = 0
 let tipGone = 0
 
+// saysIt tells that an element, such as a card with its name under a picture, has the words of its tip to read already, in full.
+function saysIt(target, text) {
+  if (target.dataset.keys) return false
+  const words = [target, ...target.querySelectorAll('*')].find((el) => !el.childElementCount && el.textContent.trim() === text)
+  const box = words?.clientWidth ? words : words?.parentElement
+  return !!box && box.scrollWidth <= box.clientWidth
+}
+
 function showTip(target) {
   const text = target.dataset.tip
-  if (!text || !target.isConnected) return
+  if (!text || !target.isConnected || saysIt(target, text)) return
   if (!tip) {
     tip = make('div', 'fd-tip', { role: 'tooltip', popover: 'manual' })
     document.body.append(tip)
@@ -512,6 +520,7 @@ define(
       if (!this.options.some((o) => String(o.value) === value)) {
         const none = make('option', '', { value })
         none.textContent = value || (this.getAttribute('placeholder') ?? 'Mixed')
+        if (!value) none.disabled = none.hidden = true // it says how things are, and is nothing to choose
         nodes.push(none)
       }
       for (const { value: id, title, group: name } of this.options) {
@@ -688,8 +697,17 @@ define(
       if (!this.hasAttribute('popover')) this.setAttribute('popover', 'auto')
       if (this.wired) return
       this.wired = true
+      // The browser closes it with Escape. Where the focus is not in it, the page behind does not hear of the key, which
+      // would do something of its own with it.
+      const quiet = (event) => {
+        // One that is taken away while it is open closes without a word.
+        if (!this.opened) window.removeEventListener('keydown', quiet, true)
+        else if (event.key === 'Escape' && !this.contains(event.target)) event.stopPropagation()
+      }
       this.addEventListener('toggle', (event) => {
-        if (event.newState !== 'closed') return
+        if (event.target !== this) return
+        if (event.newState !== 'closed') return window.addEventListener('keydown', quiet, true)
+        window.removeEventListener('keydown', quiet, true)
         this.anchor?.setAttribute('aria-expanded', 'false')
         this.dispatchEvent(new CustomEvent('close'))
       })
@@ -804,6 +822,67 @@ export const isWriting = () => !!field?.isConnected
 // undoes says that a key press takes a step back or puts it back, and is the page's though a field has the focus: nobody
 // is in the middle of a word there.
 export const undoes = (event) => /^Ctrl (Z|Y|Shift Z)$/.test(chord(event)) && !isWriting()
+
+// pressOnce is a press that makes something new, such as a script: the second one of a double click makes no second one.
+export const pressOnce = (work) => {
+  let last = -Infinity
+  return (...given) => {
+    const now = performance.now()
+    const again = now - last < 500
+    last = now
+    return again ? undefined : work(...given)
+  }
+}
+
+// keysBack gives the keys back to the view of a page, such as a canvas, once a control in one of its panes has done what
+// it is for: after a press on a key or a choice from a list, when Enter took what a field says, when Escape leaves one to
+// look for something, and as a small panel closes. So the next letter is a tool, as in other programs to draw with.
+// Whoever comes into the panes by the keyboard stays where they are. when says that the view is there to have them.
+export function keysBack(view, panes, { when = () => true } = {}) {
+  const inside = (el) => panes.some((pane) => pane.contains(el))
+  let byHand = false // what was used last is the pointer, not a key
+  let came = false // and so somebody came into the panes
+  let led = false // and so to the small panel that is open
+  let enters = false // the Enter that gave the keys back is still held down
+  const back = () => when() && view.focus({ preventScroll: true })
+  // What a press opened, or a field that it led to, has the keys itself.
+  const later = () =>
+    setTimeout(() => {
+      const el = document.activeElement
+      const opened = document.querySelector('dialog[open]') || [...document.querySelectorAll('fd-popover')].some((one) => one.opened)
+      if (inside(el) && el.matches('button:not([role="slider"]), a, summary, select') && !opened) back()
+    })
+  window.addEventListener('pointerdown', ({ target }) => ((byHand = true), (came ||= inside(target))), { capture: true })
+  window.addEventListener(
+    'keydown',
+    (event) => {
+      byHand = false
+      enters &&= event.repeat && event.key === 'Enter'
+      if (!enters) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+    },
+    { capture: true },
+  )
+  document.addEventListener('beforetoggle', ({ newState }) => newState === 'open' && (led = came), { capture: true })
+  document.addEventListener('toggle', ({ newState }) => newState === 'closed' && (came ||= led) && later(), { capture: true })
+  for (const pane of panes) {
+    pane.addEventListener('focusin', ({ target, relatedTarget }) => {
+      if (!inside(relatedTarget) || (!byHand && !isTyping(target))) came = byHand
+    })
+    pane.addEventListener('click', () => byHand && later())
+    pane.addEventListener('change', ({ target }) => byHand && target.matches('select') && later())
+    pane.addEventListener('keydown', (event) => {
+      const { key, target } = event
+      if (event.defaultPrevented || event.isComposing || !target.matches('input') || target.closest('fd-popover')) return
+      // Escape in a field to look for something takes the words away first, and then it leaves.
+      if (key === 'Escape' && target.closest('fd-search')) back()
+      if (key !== 'Enter' || !came || target.closest('fd-search, form')) return
+      enters = true
+      back()
+    })
+  }
+}
 
 // steady runs what a key does, and leaves out what a key that is held asks for while the last is still at work: it goes on
 // as fast as that gets done, and ends when the key is let go.
@@ -1019,7 +1098,8 @@ define(
         this.draw()
         if (this.picker === picker) this.picker = null
       })
-      document.body.append(picker)
+      // A popover that stands in another one leaves that open.
+      ;(this.closest('[popover]') ?? document.body).append(picker)
       paint()
       picker.open(this.chip, { side: 'left', gap: 10 })
       const current = list?.querySelector('[aria-current]')

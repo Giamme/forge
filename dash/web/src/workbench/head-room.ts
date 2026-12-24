@@ -13,11 +13,17 @@ const STEPS = ['', 'search', 'search keys guests', 'search keys guests main', 's
 export const SHORT = 'relative in-[[data-short~=keys]]:px-2'
 export const WORDS = 'in-[[data-short~=keys]]:sr-only'
 
-const tooWide = (row: HTMLElement) => row.scrollWidth > row.clientWidth + 1 // a zoomed page rounds
+// A row is too wide when a part of it runs over its edge, or past the end of line, which is as long as the row's own room:
+// after it stand the window's keys in the app's own window, and scrollWidth does not count what is in a padding.
+function tooWide(row: HTMLElement, line: HTMLElement): boolean {
+  const inRow = ([...row.children] as HTMLElement[]).filter((part) => getComputedStyle(part).position !== 'absolute')
+  const end = Math.max(0, ...inRow.map((part) => part.offsetLeft + part.offsetWidth))
+  return row.scrollWidth > row.clientWidth + 1 || end > line.offsetLeft + line.offsetWidth + 1 // a zoomed page rounds
+}
 
 // The names of where one is come before the words of the keys, as long as they have less than names pixels.
-function isRoomy(row: HTMLElement, names: number): boolean {
-  if (tooWide(row)) return false
+function isRoomy(row: HTMLElement, line: HTMLElement, names: number): boolean {
+  if (tooWide(row, line)) return false
   const trail = row.querySelector('nav')
   if (!trail || trail.clientWidth >= names) return true
   return [...trail.querySelectorAll('.truncate')].every((name) => name.scrollWidth <= name.clientWidth + 1)
@@ -25,22 +31,23 @@ function isRoomy(row: HTMLElement, names: number): boolean {
 
 export function useHeadRoom(names: number) {
   const row = useRef<HTMLDivElement>(null)
-  const width = useRef<HTMLSpanElement>(null) // a line of no height across the row, which the second row does not change
+  const width = useRef<HTMLSpanElement>(null) // a line of no height across the row's room, which the second row does not change
   useLayoutEffect(() => {
     const head = row.current
-    if (!head || !width.current) return
+    const line = width.current
+    if (!head || !line) return
     const settle = () => {
       for (const step of STEPS) {
         const last = step === STEPS.at(-1)
-        if (last && !tooWide(head)) return // only the names are short of room, and a second row has none for them
+        if (last && !tooWide(head, line)) return // only the names are short of room, and a second row has none for them
         head.dataset.short = step
-        if (last || isRoomy(head, names)) return
+        if (last || isRoomy(head, line, names)) return
       }
     }
     settle()
     void document.fonts?.ready.then(settle)
     const sizes = new ResizeObserver(settle)
-    sizes.observe(width.current)
+    sizes.observe(line)
     const parts = new MutationObserver(settle)
     parts.observe(head, { childList: true, characterData: true, subtree: true })
     return () => {

@@ -4,7 +4,7 @@
 // one sentence, and Khronos's own checker and a plain three.js viewer open the .glb of it. Files from outside come in, the
 // app's own pages show the models and what a run did to them, and an app that may only look changes nothing.
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import validator from 'gltf-validator'
@@ -36,8 +36,43 @@ const lighthouse = scene('Lighthouse', [{ name: 'Tower', shape: 'cylinder', radi
 const CORNERS = [[-1, 0, -1], [1, 0, -1], [1, 2, -1], [-1, 2, -1], [-1, 0, 1], [1, 0, 1], [1, 2, 1], [-1, 2, 1]]
 const SIDES = [[4, 3, 2, 1], [5, 6, 7, 8], [1, 2, 6, 5], [2, 3, 7, 6], [3, 4, 8, 7], [4, 1, 5, 8]]
 const CRATE = `o crate\n${CORNERS.map((at) => `v ${at.map((n) => n * 0.25).join(' ')}`).join('\n')}\n${SIDES.map((side) => `f ${side.join(' ')}`).join('\n')}\n`
+// PAINT is a picture of four colours: red and green over blue and yellow.
+const PAINT = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR42mO45mrgtSCMQTvp5Kf9+gAl/wXCG+oDXAAAAABJRU5ErkJggg==', 'base64')
 const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
 const ANCHOR = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path fill="#1b3a57" d="M22 14h4v22c5-1 9-4 10-9l3 3 3-5-9-3 1 4c-1 3-4 5-8 6V20h6v-4h-6v-2z"/><circle cx="24" cy="9" r="5" fill="#c4312b"/></svg>\n'
+
+// PIECES are crates as other programs write them, in files that belong together: a .gltf with its numbers in a .bin, and an
+// .obj with its colours in an .mtl. Either has PAINT on each of its sides.
+const PIECES = (() => {
+  const at = [0, 1, 2, 0, 2, 3] // of the four corners of a side those of its two triangles
+  const corners = SIDES.flatMap((side) => at.flatMap((k) => CORNERS[side[k] - 1].map((n) => n * 0.25)))
+  const paint = SIDES.flatMap(() => at.flatMap((k) => [[0, 1], [1, 1], [1, 0], [0, 0]][k]))
+  const numbers = Buffer.from(Float32Array.from([...corners, ...paint]).buffer)
+  const count = corners.length / 3
+  const gltf = {
+    asset: { version: '2.0' },
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [{ name: 'Crate', mesh: 0 }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0, TEXCOORD_0: 1 }, material: 0 }] }],
+    materials: [{ name: 'Paint', pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicFactor: 0 } }],
+    textures: [{ source: 0 }],
+    images: [{ uri: 'textures/four%20colours.png' }],
+    accessors: [{ bufferView: 0, componentType: 5126, count, type: 'VEC3', min: [-0.25, 0, -0.25], max: [0.25, 0.5, 0.25] }, { bufferView: 1, componentType: 5126, count, type: 'VEC2' }],
+    bufferViews: [{ buffer: 0, byteLength: count * 12 }, { buffer: 0, byteOffset: count * 12, byteLength: count * 8 }],
+    buffers: [{ uri: 'scene.bin', byteLength: numbers.length }],
+  }
+  const sides = SIDES.map((side) => `f ${side.map((corner, i) => `${corner}/${i + 1}`).join(' ')}`)
+  const obj = ['mtllib box.mtl', ...CRATE.split('\n').filter((line) => line.startsWith('v ')), 'vt 0 0', 'vt 1 0', 'vt 1 1', 'vt 0 1', 'usemtl Paint', ...sides, '']
+  return {
+    'painted-crate/scene.gltf': json(gltf),
+    'painted-crate/scene.bin': numbers,
+    'painted-crate/textures/four colours.png': PAINT,
+    'box/box.obj': obj.join('\n'),
+    'box/box.mtl': 'newmtl Paint\nKd 0.8 0.8 0.8\nNs 40\nmap_Kd textures\\four colours.png\n',
+    'box/textures/four colours.png': PAINT,
+  }
+})()
 
 const FILES = {
   'package.json': json({ name: 'harbour-game', private: true }),
@@ -89,6 +124,15 @@ const LAMP = [
   { tool: 'model__export', input: { model: 'desk-lamp', as: 'glb' } },
   { say: 'It nods, and the .glb of it is beside its scene.' },
 ]
+
+// groundOf is a hilly ground as an .obj, with so many corners a side. The one in the middle is no number.
+function groundOf(side) {
+  const middle = (side / 2) * side + side / 2
+  const lines = ['o Ground']
+  for (let i = 0; i < side * side; i++) lines.push(i === middle ? 'v nan nan nan' : `v ${((i % side) / 10).toFixed(6)} ${Math.sin(i / 40).toFixed(6)} ${(Math.floor(i / side) / 10).toFixed(6)}`)
+  for (let i = 1; i <= side * (side - 1); i++) if (i % side) lines.push(`f ${i} ${i + side} ${i + 1}`, `f ${i + 1} ${i + side} ${i + side + 1}`)
+  return `${lines.join('\n')}\n`
+}
 
 // inViewer opens a .glb in a page that has nothing in it but three.js as npm has it, of another version than the one that
 // Model draws with. It answers the names in it, its clips, its size, how many degrees the object called `name` has turned
@@ -171,8 +215,8 @@ async function begin(given) {
     writeFileSync(at(path), content)
   }
   const git = (...args) => {
-    const got = spawnSync('git', ['-c', 'user.name=Ada', '-c', 'user.email=ada@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, env, encoding: 'utf8' })
-    if (got.status !== 0) throw new Error(`git ${args.join(' ')}: ${got.stderr}`)
+    const got = spawnSync('git', ['-c', 'user.name=Ada', '-c', 'user.email=ada@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, env, encoding: 'utf8', timeout: 60_000 })
+    if (got.status !== 0) throw new Error(`git ${args.join(' ')}: ${got.stderr || got.error}`)
     return got.stdout.trim()
   }
 
@@ -517,6 +561,10 @@ async function thatMoves({ page, step, fail, picture, bin, env, dir, at, write, 
   if (!right(hand) || !right(ai) || hand.corner !== 255 || ai.corner || ai.size !== '160 x 120' || !told.text.includes('![Ferry](models/ferry/small.png)')) fail(`a picture that moves, as the browser plays it: ${JSON.stringify({ hand, ai })}; the AI is told ${told.text}`)
   else step(`a ferry's crossing goes into the project as a .gif of ${hand.size} pixels, which the browser plays; an AI has it with nothing behind it, for the README`)
 
+  // The page hears of the AI's picture a moment after the AI has its answer, and goes along to the ferry. On the wall it
+  // would open it again: wait until it has told of it.
+  if (!(await shown(frame.locator('#told'), /Export small\.png/))) fail('the person hears nothing of the picture that an AI made')
+
   // On the wall it crosses while the pointer is on it. It would for the keyboard too, which comes back to its card.
   await studio(() => window.model.studio.go('wall'))
   const its = card('Ferry')
@@ -647,7 +695,7 @@ async function fromOutside({ page, step, fail, picture, at, read, frame, studio,
   const chooser = page.waitForEvent('filechooser')
   await wall.getByRole('group', { name: 'Start from' }).getByRole('button', { name: 'A file', exact: true }).click()
   await (await chooser).setFiles([{ name: 'Big Box.obj', mimeType: 'text/plain', buffer: Buffer.from(CRATE) }])
-  const chosen = await named('big-box', 'Big box')
+  const chosen = await named('big-box', 'Big Box')
   if (chosen?.file !== 'models/big-box/parts/big-box.obj' || read(chosen.file) !== CRATE) fail(`a file from the computer: ${JSON.stringify(chosen)}`)
   else step('a drawing stands on the crate that it is let go of on, and a picture beside it; a part goes to another model over the clipboard; a file from the computer is kept with the model that it becomes')
 }
@@ -674,6 +722,129 @@ async function thatDoesNotRead({ page, step, fail, picture, write, read, frame, 
   write('models/broken/scene.json', FILES['models/broken/scene.json'])
   if (!said || !asks || !mended || !gone || !same) fail(`a model that does not read: ${JSON.stringify({ said, asks, mended: !!mended, gone: !!gone, same: !!same })}`)
   else step('a model whose file does not read shows the line where it stops, offers it to the AI, is there once the file is mended by whomever, and a press brings back how it was')
+}
+
+// besideThePage opens what a thread of its own reads: an .obj of more than a megabyte, with a corner that is no number, and
+// a .glb whose bodies are packed with Draco.
+async function besideThePage({ page, step, fail, picture, at, write, frame, studio, wall }) {
+  const [ground, cart] = ['assets/ground.obj', 'assets/cart.glb']
+  write(ground, groundOf(150))
+  copyFileSync(join(import.meta.dirname, 'fixtures', 'cart-draco.glb'), at(cart))
+  const pane = frame.locator('#right')
+  const opened = async (path) => {
+    await studio(() => window.model.studio.go('wall'))
+    const its = wall.locator(`[data-path="${path}"]`)
+    await its.locator('img').waitFor({ timeout: 30_000 })
+    await pressOn(page, its)
+    return until(() => studio((one) => {
+      const { doc } = window.model.studio
+      const { triangles } = window.model.stage.world.count()
+      return doc?.path === one && !window.model.stage.fresh && triangles && { triangles, clips: Object.keys(doc.scene.clips).join() }
+    }, path), 20) // prettier-ignore
+  }
+  const large = await opened(ground)
+  const lost = await until(async () => /What is wrong[\s\S]*6 of its triangles are left out: they have corners that are no numbers/.test(await pane.innerText()))
+  await picture('model-large')
+  if (large?.triangles !== 44_396 || !lost) fail(`a large .obj with a corner that is no number: ${JSON.stringify({ large, lost: !!lost, pane: await pane.innerText() })}`)
+  const packed = await opened(cart)
+  const parts = (await frame.locator('#objects').getByRole('treeitem').evaluateAll((all) => all.map((one) => one.dataset.id))).join()
+  await picture('model-packed')
+  if (packed?.triangles !== 204 || packed.clips !== 'roll' || parts !== 'Bed,Axle,Wheel') fail(`a .glb that is packed with Draco: ${JSON.stringify({ packed, parts })}`)
+  if (large && lost && packed) step('a large .obj shows without what has no place in it, and its pane says so; a .glb that was packed with Draco shows its parts and moves')
+  await studio(() => window.model.studio.go('wall'))
+  for (const path of [ground, cart]) rmSync(at(path))
+}
+
+// paints says which of the colours of PAINT a picture of the page has on it, or the view, which can only be read right after
+// it was drawn.
+const paints = (one) => {
+  const [width, height] = one.tagName === 'IMG' ? [one.naturalWidth, one.naturalHeight] : [one.width, one.height]
+  const context = Object.assign(document.createElement('canvas'), { width, height }).getContext('2d')
+  if (one.tagName === 'CANVAS') window.model.stage.draw()
+  context.drawImage(one, 0, 0)
+  const { data } = context.getImageData(0, 0, width, height)
+  const seen = { red: 0, green: 0, blue: 0, yellow: 0 }
+  for (let i = 0; i < data.length; i += 4) {
+    const [r, g, b, solid] = data.subarray(i, i + 4)
+    if (solid < 200) continue
+    if (r > 1.6 * g && r > 1.6 * b) seen.red++
+    else if (g > 1.3 * r && g > 1.3 * b) seen.green++
+    else if (b > 1.4 * r && b > 1.4 * g) seen.blue++
+    else if (r > 1.7 * b && g > 1.7 * b) seen.yellow++
+  }
+  return Object.keys(seen).filter((one) => seen[one] > (width * height) / 200).join()
+}
+
+// inPieces opens models that lie in several files, a .gltf and an .obj, each with what it names beside it, which comes later:
+// so it is where somebody copies a folder into the project. A picture on a material changes while its model is open. Then a
+// folder with one of the models is let go of over the first page, and becomes a model with one .glb.
+async function inPieces({ page, step, fail, picture, at, read, write, frame, studio, wall }) {
+  const ALL = 'red,green,blue,yellow'
+  const [crateFile, boxFile] = ['assets/painted-crate/scene.gltf', 'assets/box/box.obj']
+  const cardOf = (path) => wall.locator(`[data-path="${path}"]`)
+  await studio(() => window.model.studio.go('wall'))
+  write(crateFile, PIECES['painted-crate/scene.gltf'])
+  await cardOf(crateFile).filter({ hasText: 'does not read' }).waitFor({ timeout: 30_000 })
+  for (const [path, content] of Object.entries(PIECES)) write(`assets/${path}`, content)
+  const seen = {}
+  for (const path of [crateFile, boxFile]) {
+    await studio(() => window.model.studio.go('wall'))
+    const its = cardOf(path)
+    const img = its.locator('img')
+    const colours = async () => (await img.count()) && img.evaluate(paints)
+    await until(async () => (await colours()) === ALL, 30)
+    const card = { says: (await its.innerText()).replace(/\s+/g, ' ').trim(), colours: await colours(), wrong: await its.locator('.wrong-look, .left').count() }
+    await pressOn(page, its)
+    const triangles = await until(() => studio((one) => window.model.studio.doc?.path === one && !window.model.stage.fresh && window.model.stage.world.count().triangles, path), 20)
+    await drawn(frame)
+    await picture(`model-pieces-${path.split('.').pop()}`)
+    seen[path] = { ...card, triangles, left: /Left out/.test(await frame.locator('#right').innerText()) }
+  }
+  const right = ({ colours, wrong, triangles, left }) => colours === ALL && !wrong && triangles === 12 && !left
+  if (!Object.values(seen).every(right) || !seen[crateFile].says.startsWith('painted-crate/scene.gltf')) fail(`models that lie in several files: ${JSON.stringify(seen)}`)
+  else step('a .gltf shows with the numbers and the picture that lie beside it as soon as they are there, and an .obj with its colours')
+
+  const map = 'assets/box/textures/four colours.png'
+  write('models/parcel/scene.json', scene('Parcel', [{ name: 'Parcel', shape: 'box', material: 'Paper' }], { materials: { Paper: { map } } }))
+  await until(() => studio(() => !!window.model.studio.library.model('models/parcel')), 20)
+  await studio(() => window.model.studio.open('models/parcel').then(() => 'open'))
+  const view = frame.locator('#view canvas').first()
+  // views waits until the view shows so many of the colours, and answers which they are.
+  const views = async (least, most) => {
+    let seen = ''
+    const fits = async () => ((seen = await view.evaluate(paints)), seen && seen.split(',').length >= least && seen.split(',').length <= most)
+    return { came: await until(fits, 30), seen }
+  }
+  const first = await views(3, 4) // not every side of it is before the eye
+  write(map, Buffer.from(PIXEL, 'base64')) // which is all green
+  const saved = await views(1, 1)
+  if (!first.came || !saved.came || saved.seen !== 'green') fail(`a picture on a material: ${JSON.stringify({ first, saved })}`)
+  else step('a picture on a material shows in the view, and another as soon as somebody saves one over it')
+
+  await studio(() => window.model.studio.go('wall'))
+  await wall.waitFor()
+  const folder = at('assets/painted-crate')
+  const { x, y, width, height } = await page.locator(PANEL).boundingBox()
+  const hand = await page.context().newCDPSession(page)
+  for (const type of ['dragEnter', 'dragOver', 'drop']) await hand.send('Input.dispatchDragEvent', { type, x: x + width / 2, y: y + height / 2, data: { items: [], files: [folder], dragOperationsMask: 1 } })
+  const own = 'models/painted-crate'
+  const crate = () => existsSync(at(`${own}/scene.json`)) && JSON.parse(read(`${own}/scene.json`)).objects?.[0]
+  // Chrome keeps a folder from a page like this one: a line says so then, and its key has it chosen.
+  const key = frame.getByRole('button', { name: 'Choose the folder', exact: true })
+  const asked = await until(async () => ((await key.count()) ? 'by way of a line that asks for it' : crate() && 'at once'), 20)
+  if (asked && !crate()) {
+    await picture('model-folder')
+    const chooser = page.waitForEvent('filechooser')
+    await key.click()
+    await (await chooser).setFiles(folder)
+  }
+  const made = await until(crate, 20)
+  const shows = await until(() => studio((own) => window.model.studio.doc?.folder === own && !window.model.stage.fresh && window.model.stage.world.count().triangles === 12, own), 20)
+  const files = existsSync(at(own)) && readdirSync(at(own), { recursive: true }).map((path) => path.replaceAll('\\', '/')).sort().join()
+  if (made?.name !== 'Painted crate' || made.file !== `${own}/parts/painted-crate.glb` || !shows || files !== 'parts,parts/painted-crate.glb,scene.json' || (await key.count())) fail(`a folder with a model in it: ${JSON.stringify({ asked, made, shows: !!shows, files, line: await key.count() })}`)
+  else step(`a folder let go of over the first page comes in ${asked}, as a model with one .glb of all that is in it`)
+  await studio(() => window.model.studio.go('wall'))
+  for (const path of [own, 'models/parcel', 'assets/painted-crate', 'assets/box']) rmSync(at(path), { recursive: true })
 }
 
 // looks has axe read every page, dark and light, and goes through the studio with Tab. Nothing may move while axe reads.
@@ -794,7 +965,7 @@ async function inTheApp({ page, step, fail, app, picture, read, goTo, runDir, pr
   else step('Ctrl K begins a new model from another page of the app, and the next key adds something to it')
 }
 
-const PARTS = { byKeys, byHand, fromWords, fromTerminal, thatMoves, fromOutside, aFile, thatDoesNotRead, looks, inTheApp }
+const PARTS = { byKeys, byHand, fromWords, fromTerminal, thatMoves, fromOutside, aFile, thatDoesNotRead, besideThePage, inPieces, looks, inTheApp }
 
 // ---- at the end of the pass, when the app was started anew
 

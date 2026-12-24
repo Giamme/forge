@@ -579,7 +579,7 @@ const GridRow = memo(function GridRow<T extends object>({
                   <button
                     type="button"
                     tabIndex={-1}
-                    aria-label={row.getIsExpanded() ? 'Hide its subtasks' : 'Show its subtasks'}
+                    aria-label={row.getIsExpanded() ? 'Hide its parts' : 'Show its parts'}
                     onClick={(event) => {
                       event.stopPropagation()
                       row.toggleExpanded()

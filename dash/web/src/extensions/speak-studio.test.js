@@ -1,5 +1,5 @@
 // What Speak's page shows, when the project's files answer late: a person who went on stays where they went.
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Studio } from '../../../extensions/speak/view/studio.js'
 import { speakWorld } from './speak-world.js'
 
@@ -116,6 +116,30 @@ it('leaves another project alone that is picked before the turn of a press has c
   go()
   await Promise.all(pressed)
   expect([world.has('voice/welcome.md'), world.toasts]).toEqual([true, []])
+})
+
+it('says in one line that lasts why a file did not get what was written, wherever the person is, and not in notices', async () => {
+  vi.useFakeTimers()
+  onTestFinished(() => void vi.useRealTimers())
+  const { world, studio } = await opened()
+  await studio.open('welcome.md')
+  const { write } = world.bridge.files
+  world.bridge.files.write = async () => Promise.reject(Object.assign(new Error('welcome.md could not be written: the disk is full'), { kind: 'unavailable' }))
+  for (const said of ['Good morning.', 'Good evening.']) studio.edit('Edit the line', (script) => (script.items[0].text = said))
+  await vi.advanceTimersByTimeAsync(6000)
+  studio.go('words')
+  expect([studio.unwritten?.message, world.toasts]).toEqual(['welcome.md could not be written: the disk is full', []])
+  await studio.open('welcome.md')
+  expect(studio.script.items[0].text).toBe('Good evening.')
+  world.bridge.files.write = write
+  await vi.advanceTimersByTimeAsync(5000)
+  expect([studio.unwritten, world.text('voice/welcome.md')]).toEqual([null, FILES['voice/welcome.md'].replace('Hello there.', 'Good evening.')])
+  // One of a project that was left is told: its line is not there any more.
+  world.bridge.files.write = async () => Promise.reject(Object.assign(new Error('welcome.md could not be written: the disk is full'), { kind: 'unavailable' }))
+  studio.edit('Edit the line', (script) => (script.items[0].text = 'Good night.'))
+  await studio.start({ ...SHOP, id: 'other' })
+  await vi.advanceTimersByTimeAsync(100)
+  expect([studio.unwritten, world.toasts.map(({ title }) => title)]).toEqual([null, ['welcome.md could not be written: the disk is full']])
 })
 
 it('deletes a sound once however often the key was pressed, and undo pressed at once brings that one back', async () => {

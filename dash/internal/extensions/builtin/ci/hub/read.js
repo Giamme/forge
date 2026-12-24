@@ -158,7 +158,7 @@ export async function readStep(gh, repo, job, step, options) {
   return lines
 }
 
-const LAMPS = { failure: 'red', warning: 'amber', notice: 'off' }
+const LAMPS = { failure: 'red', warning: 'hollow-amber', notice: 'off' }
 const EXIT = /^Process completed with exit code \d+\.?$/ // which GitHub notes on every job that failed
 const notesOf = (raw) => raw.filter(({ text }) => !EXIT.test(text ?? '')).map(({ path, line, title, text, level }) => ({ path: path === '.github' ? null : path, line, title: title ?? '', text: text ?? '', lamp: LAMPS[level?.toLowerCase()] ?? 'off' }))
 
@@ -188,7 +188,7 @@ export async function readRunNotes(gh, repo, run, jobs, { newest = true, ...opti
     read.push(...(await Promise.all(loud.map(async (job) => [job, await readNotes(gh, repo, job.id, options).catch(() => [])]))))
   }
   const all = read.flatMap(([job, notes]) => notes.map((note) => ({ job, note })))
-  const ORDER = ['red', 'amber', 'off']
+  const ORDER = ['red', 'hollow-amber', 'off']
   return [...Map.groupBy(all, ({ note }) => JSON.stringify(note)).values()].map((same) => ({ ...same[0].note, jobs: [...new Set(same.map(({ job }) => job))] })).sort((a, b) => ORDER.indexOf(a.lamp) - ORDER.indexOf(b.lamp))
 }
 

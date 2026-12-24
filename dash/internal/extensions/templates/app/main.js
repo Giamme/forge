@@ -5,10 +5,10 @@ import { history } from './~kit/history.js'
 import { html, live, render } from './~kit/html.js'
 import { aboutRun, FOLDER, nameOf, notes } from './notes.js'
 
-const doc = notes(forge)
 const page = document.getElementById('app')
 
 let project = null // the picked project, {id, name, root}, when its folder is there
+let doc = null // its notes
 let readOnly = false // the app was started with --read-only
 let list = [] // the notes, the one changed last first
 let find = '' // what the search field holds
@@ -33,9 +33,12 @@ const keep = (change, by, join) =>
   })
 
 async function change(title, texts, join) {
+  const at = project
   const made = await doc.change(title, texts)
+  if (at !== project) return made // another one was picked meanwhile, and has its own history
   if (made.notes.length) await keep(made, 'You', join)
   await refresh()
+  return made
 }
 
 // refresh reads the folder again. What is being typed stays, also when it was typed while the file was read; a note that
@@ -71,10 +74,13 @@ function save() {
   clearTimeout(soon)
   saving = saving.catch(() => {}).then(async () => {
     while (open !== null && text !== saved) {
-      const now = text
-      await change(`Edit ${open}`, { [open]: now }, `edit ${open}`)
+      const [at, name, now, was] = [project, open, text, saved]
+      const { notes } = await change(`Edit ${name}`, { [name]: now }, `edit ${name}`)
+      if (at !== project) return
       saved = now
       draw()
+      // An AI, or another program, wrote it since you began to type. Your words stay, and theirs are one step back.
+      if (notes[0] && notes[0].before !== was) forge.ui.toast({ title: `${name} was changed while you typed`, description: 'Your text is in it now. Undo brings the other one back' })
     }
   })
   return saving
@@ -275,9 +281,11 @@ forge.on('bus.message', ({ topic, data }) => {
   if (topic === 'change' && data.root === project?.root) attempt(() => keep(data.change, data.by))
 })
 
-// begin shows a project's notes.
+// begin shows a project's notes. What was typed and is not written yet still goes to the project it was typed in.
 async function begin(now) {
+  if (text !== saved) attempt(() => doc.change(`Edit ${open}`, { [open]: text }))
   project = now && !now.missing ? now : null
+  doc = notes(forge.for(project))
   open = null
   text = saved = ''
   list = []

@@ -112,7 +112,9 @@ describe('Home', () => {
     const agents = await screen.findByRole('list', { name: /At work in Add auth/ })
     const agent = within(agents).getByRole('link')
     expect(agent.getAttribute('href')).toBe('#/runs/k1/tasks?task=tests')
-    expect(agent).toHaveTextContent(/tests.*Runs the tests 1m2\ds.*pytest -q/)
+    // One line for each agent: the command behind it comes and goes, and is in the row's tip.
+    expect(agent).toHaveTextContent(/^testsRuns the tests 1m2\ds$/)
+    expect(agent).toHaveAttribute('title', 'Tests for the token model\npytest -q')
   })
 
   it('shows a plan being made as work, the very first one too, each a link to New run', async () => {

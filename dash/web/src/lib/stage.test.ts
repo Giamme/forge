@@ -1,5 +1,6 @@
 // The stage of a run (Z12) from its state alone.
 import { describe, expect, it } from 'vitest'
+import { partsIn } from '@/test/runs'
 import { stageOf } from './stage'
 
 const run = (over: Partial<Parameters<typeof stageOf>[0]> = {}): Parameters<typeof stageOf>[0] => ({
@@ -35,6 +36,17 @@ describe('stageOf', () => {
     expect(stageOf(run({ task_count: 3, counts: { MERGED: 2, FAIL: 1 } }))).toEqual({ stage: 'work', note: '2/3', alert: true })
   })
 
+  it('is an alert when a part of a task broke, or asks with nothing at work beside it', () => {
+    const split = (parts: Record<string, string>, over = {}) => {
+      const task_statuses = [{ id: 'cart', status: 'BLOCKED', difficulty: null, title: 'cart', accepted: false }]
+      return stageOf(run({ task_count: 3, counts: { MERGED: 2, BLOCKED: 1 }, task_statuses, decomposition: partsIn(parts), ...over }))
+    }
+    expect(split({ 'cart/cart-code': 'FAIL' })).toEqual({ stage: 'work', note: '2/3', alert: true })
+    expect(split({ 'cart/cart-code': 'NEEDS_INPUT' }).alert).toBe(true)
+    expect(split({ 'cart/cart-code': 'NEEDS_INPUT' }, { counts: { MERGED: 1, BLOCKED: 1, RUNNING: 1 } }).alert).toBe(false)
+    expect(split({ 'cart/cart-code': 'MERGED', 'cart/cart-tests': 'PENDING' }).alert).toBe(false)
+  })
+
   it('counts the tasks it is told of when task_count is behind', () => {
     expect(stageOf(run({ task_count: 2, counts: { MERGED: 2, RUNNING: 1 } })).note).toBe('2/3')
   })
@@ -44,6 +56,7 @@ describe('stageOf', () => {
     expect(stageOf(run(done))).toEqual({ stage: 'review', note: 'to review', alert: false })
     expect(stageOf(run({ ...done, verification_status: 'RUNNING' }))).toEqual({ stage: 'review', note: 'checking', alert: false })
     expect(stageOf(run({ ...done, verification_status: 'FAIL' }))).toEqual({ stage: 'review', note: 'checks fail', alert: true })
+    expect(stageOf(run({ ...done, verification_status: 'INTERRUPTED' }))).toEqual({ stage: 'review', note: 'checks stopped', alert: false })
     expect(stageOf(run({ ...done, final_review: 'FAIL' }))).toEqual({ stage: 'review', note: 'failed', alert: true })
     expect(stageOf(run({ ...done, verification_status: 'PASS', final_review: 'PASS' }))).toEqual({ stage: 'shipped', note: 'to take in', alert: false })
     expect(stageOf(run({ ...done, verification_status: 'PASS', landed: { branch: 'main', at: 1 } }))).toEqual({ stage: 'shipped', alert: false })
@@ -59,6 +72,18 @@ describe('stageOf', () => {
   it('says which command works on the whole of a run that is done', () => {
     const at = (command: string) => stageOf(run({ task_count: 1, counts: { MERGED: 1 }, landed: { branch: 'main', at: 1 }, at_work: { command, at: 1 } })).note
     expect(['run', 'verify', 'review', 'integrate'].map(at)).toEqual(['checking', 'checking', 'under review', 'taking it in'])
+  })
+
+  it('says of a run that changed nothing that there is nothing to review or to take in', () => {
+    const done = { task_count: 1, counts: { NOCHANGES: 1 } }
+    const nothing = { stage: 'review', note: 'changed nothing', alert: false }
+    expect(stageOf(run(done), 0)).toEqual(nothing)
+    expect(stageOf(run({ ...done, final_review: 'PASS' }), 0)).toEqual(nothing)
+    expect(stageOf(run({ ...done, final_review: 'PASS', final_review_outdated: true }), 0)).toEqual(nothing)
+    // What stands in the way comes first, and a change of one file is one.
+    expect(stageOf(run({ ...done, verification_status: 'FAIL' }), 0).note).toBe('checks fail')
+    expect(stageOf(run({ ...done, final_review: 'FAIL' }), 0).note).toBe('failed')
+    expect(stageOf(run(done), 1).note).toBe('to review')
   })
 
   it('is Review again when work merged after the final review', () => {

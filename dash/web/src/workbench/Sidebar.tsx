@@ -1,14 +1,30 @@
 // The sidebar (Z5): the items of the open area, by name, beside the area bar. Rows are links (the
 // address shows on hover and can be copied); one click opens the item. Up and Down move between rows,
-// Enter opens, typing goes to the filter field. Groups fold. The width (200 to 420 px), the folds and
-// the scroll are kept per area. Ctrl B hides it; Home has none.
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type PointerEvent as ReactPointerEvent } from 'react'
+// Enter opens, typing goes to the filter field. Groups fold, and what is open stays in sight. The width (200 to
+// 420 px), the folds and the scroll are kept per area. Ctrl B hides it; Home has none.
+import {
+  Children,
+  createContext,
+  isValidElement,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+  type PointerEvent as ReactPointerEvent,
+} from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'
 import { Icon, type IconName } from '@/components/icons'
+import { SearchField } from '@/components/search-field'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useChats, chatTitle } from '@/lib/chats'
 import { extensionIcon } from '@/lib/extension-icons'
@@ -18,6 +34,7 @@ import { PICKED_KEY as HARNESS_PICKED, useHarnessUpdates } from '@/lib/harnesses
 import { useKeysHome } from '@/lib/keys-home'
 import { arrowsGo, oneStop, plain } from '@/lib/one-stop'
 import { useRun, useRuns, useTopic } from '@/lib/live'
+import { findTask } from '@/lib/parts'
 import { PLAN_LOOKS, planHref, planTitle, usePlans, useUnlistedPlans, type Plan } from '@/lib/plans'
 import { usePref } from '@/lib/prefs'
 import { useProjectNow, useProjects } from '@/lib/projects'
@@ -58,8 +75,11 @@ const fit = (width: number) => Math.round(Math.min(MAX, Math.max(MIN, width)))
 const isWidths = (value: unknown): value is Record<string, number> => !!value && typeof value === 'object' && !Array.isArray(value)
 const isFolds = (value: unknown): value is Record<string, boolean> => !!value && typeof value === 'object' && !Array.isArray(value)
 
-// scrolls keeps each area's scroll while the page lives.
-const scrolls = new Map<string, number>()
+// scrolls keeps each area's scroll while the page lives, and the address that was open when one scrolled.
+const scrolls = new Map<string, { top: number; at: string }>()
+
+// Filter is what one looks for in the list, for its groups: '' for nothing.
+const Filter = createContext('')
 
 // The rows and the heads of their groups are one stop of the Tab key.
 const HEAD = '[data-slot="side-head"]'
@@ -83,7 +103,7 @@ export function Sidebar() {
   }
   useLayoutEffect(() => {
     const el = list.current
-    if (el && area) el.scrollTop = scrolls.get(area) ?? 0
+    if (el && area) el.scrollTop = scrolls.get(area)?.top ?? 0
   }, [area])
   // In a narrow window the sidebar lays over the page (Z28): it closes after a choice, which moves the
   // app to another address, or on Esc, or on a click beside it.
@@ -116,6 +136,7 @@ export function Sidebar() {
     setWidths({ ...widths, [area]: fit(w) })
   }
   const title = AREA_BY_ID[area].title
+  const looked = filter.trim().toLowerCase()
 
   // The arrow keys go through the list as through a tree: Left goes from a row to the head of its group and folds it,
   // Right opens it.
@@ -159,7 +180,7 @@ export function Sidebar() {
         if (over && (event.target as Element).closest('[data-slot=side-row]')) queueMicrotask(close)
       }}
     >
-      <div className="flex h-11 flex-none items-center gap-1.5 pr-2 pl-3.5">
+      <div data-window-drag className="flex h-11 flex-none items-center gap-1.5 pr-2 pl-[max(14px,var(--corner))]">
         <h2 className="m-0 min-w-0 flex-1 truncate label-plate text-[14px] text-ink-strong">{title}</h2>
         {area === 'terminals' && <NewTerminalKey />}
         {area === 'workspaces' && <NewWorkspaceKey store={store} />}
@@ -170,35 +191,29 @@ export function Sidebar() {
         </Tip>
       </div>
       <div className="flex-none px-2">
-        <Input
+        <SearchField
           ref={field}
-          size="sm"
-          type="search"
-          aria-label={`Filter ${title.toLowerCase()}`}
-          placeholder="Filter"
-          className="w-full"
+          label={`Filter ${title.toLowerCase()}`}
           value={filter}
-          onChange={(event) => setFilter(event.target.value)}
+          onValue={setFilter}
           onKeyDown={(event) => {
-            if (event.key === 'ArrowDown') {
-              event.preventDefault()
-              list.current?.querySelector<HTMLElement>('[data-slot="side-row"]')?.focus()
-            }
-            if (event.key === 'Escape' && filter) {
-              event.stopPropagation()
-              setFilter('')
-            }
+            if (event.key !== 'ArrowDown') return
+            event.preventDefault()
+            list.current?.querySelector<HTMLElement>('[data-slot="side-row"]')?.focus()
           }}
+          className="max-w-none"
         />
       </div>
       <div
         ref={list}
         className="min-h-0 flex-1 overflow-y-auto px-2 pt-1 pb-3"
-        onScroll={(event) => scrolls.set(area, event.currentTarget.scrollTop)}
+        onScroll={(event) => scrolls.set(area, { top: event.currentTarget.scrollTop, at: addressNow })}
         onKeyDown={onKeyDown}
       >
         <nav ref={asOneStop} aria-label={`${title}: items`}>
-          <AreaList area={area} store={store} filter={filter.trim().toLowerCase()} />
+          <Filter value={looked}>
+            <AreaList area={area} store={store} filter={looked} />
+          </Filter>
         </nav>
       </div>
       <Resizer width={width} onDrag={(w) => setDragged(fit(w))} onWidth={keepWidth} />
@@ -209,7 +224,7 @@ export function Sidebar() {
     // A place of no width after the bar, which the sidebar and its scrim hang from.
     <div className="relative w-0 flex-none">
       {/* A click beside the sidebar closes it, and only that: the page under it does not act. */}
-      <div aria-hidden data-slot="sidebar-scrim" className="absolute top-0 bottom-0 left-0 z-30 w-[200vw] bg-scrim" onPointerDown={close} />
+      <div aria-hidden data-slot="sidebar-scrim" data-scrim className="absolute top-0 bottom-0 left-0 z-30 w-[200vw] bg-scrim" onPointerDown={close} />
       {body}
     </div>
   )
@@ -284,6 +299,15 @@ export function SideRow({ href, label, about, current, lamp, lampLabel, icon, me
   const store = useWorkbench()
   const row = useRef<HTMLAnchorElement>(null)
   useKeysHome(row)
+  // What was just opened comes in sight, also when it was opened from the palette or by a link. If one has scrolled the
+  // list since, it stays where it is.
+  const opened = useEffectEvent(() => {
+    if (scrolls.get(store.area() ?? '')?.at !== format(store.address())) row.current?.scrollIntoView?.({ block: 'nearest' })
+  })
+  useEffect(() => {
+    if (current) opened()
+  }, [current])
+  const lampSays = lampLabel?.toLowerCase() === meta?.toLowerCase() ? undefined : lampLabel // once is enough
   return (
     <a
       ref={row}
@@ -304,14 +328,14 @@ export function SideRow({ href, label, about, current, lamp, lampLabel, icon, me
         if (event.detail) intoFront(store) // as a tile of the bar
       }}
       className={cn(
-        'flex min-h-[30px] items-center gap-2 rounded-small px-2 text-[13px] text-ink-2 no-underline hover:bg-key-hover hover:text-ink-strong focus-visible:-outline-offset-1',
+        'flex min-h-[30px] scroll-my-8 items-center gap-2 rounded-small px-2 text-[13px] text-ink-2 no-underline hover:bg-key-hover hover:text-ink-strong focus-visible:-outline-offset-1',
         'data-current:tile-raised',
         indent && 'pl-[30px]',
         about && 'py-1',
       )}
     >
       {/* The spaces are for a screen reader: a row's name is its lamp, its label and its number in words. */}
-      {lamp ? <Lamp state={lamp} label={lampLabel} decorative={!lampLabel} /> : icon ? <Icon name={icon} size={15} className="flex-none" /> : null}{' '}
+      {lamp ? <Lamp state={lamp} label={lampSays} decorative={!lampSays} /> : icon ? <Icon name={icon} size={15} className="flex-none" /> : null}{' '}
       {about ? (
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate">{label}</span> <span className="truncate text-[12px] leading-4 text-muted-foreground">{about}</span>
@@ -329,24 +353,30 @@ export function SideRow({ href, label, about, current, lamp, lampLabel, icon, me
   )
 }
 
-// SideGroup is a foldable group of rows; its fold is kept per area.
+// SideGroup is a foldable group of rows; its fold is kept per area. Folded, it still shows the row of what is open. What
+// the filter finds shows in a folded group too: its head then folds it for these words only.
 export function SideGroup({ id, title, children, count }: { id: string; title: string; children: ReactNode; count?: number }) {
+  const filter = useContext(Filter)
   const [folds, setFolds] = usePref<Record<string, boolean>>('sidebar.folds', {}, isFolds)
-  const folded = folds[id] === true
+  const [foldedFor, setFoldedFor] = useState('')
+  const folded = filter ? foldedFor === filter : folds[id] === true
+  const fold = () => (filter ? setFoldedFor(folded ? '' : filter) : setFolds({ ...folds, [id]: !folded }))
+  const all = Children.toArray(children)
+  const rows = folded ? all.filter((row) => isValidElement<{ current?: boolean }>(row) && row.props.current) : all
   return (
     <div role="group" aria-label={title} data-slot="side-group">
       <button
         type="button"
         data-slot="side-head"
         aria-expanded={!folded}
-        onClick={() => setFolds({ ...folds, [id]: !folded })}
+        onClick={fold}
         className="flex w-full cursor-pointer items-center gap-1 border-0 bg-transparent px-2 pt-3 pb-1 text-left label-small text-muted-foreground hover:text-ink"
       >
         <Icon name={folded ? 'chev-r' : 'chev-d'} size={12} />
         <span className="flex-1">{title}</span>
         {count !== undefined && <span className="tabular-nums">{count}</span>}
       </button>
-      {!folded && <div className="flex flex-col gap-px">{children}</div>}
+      {rows.length > 0 && <div className="flex flex-col gap-px">{rows}</div>}
     </div>
   )
 }
@@ -413,10 +443,11 @@ function RunsList({ store, filter }: { store: WorkbenchStore; filter: string }) 
       ) : (
         RUN_GROUPS.map((group) => {
           const plans = group.id === 'runs.planned' ? making : []
+          // The newest 30 of what has ended, and the one that is open, however old it is.
           const rows = shown
             .filter((run) => group.states.includes(runState(run)))
             .sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0))
-            .slice(0, group.id === 'runs.recent' && !filter ? 30 : undefined)
+            .filter((run, index) => group.id !== 'runs.recent' || filter || index < 30 || run.key === current)
           if (!rows.length && !plans.length) return null
           return (
             <SideGroup key={group.id} id={group.id} title={group.title} count={rows.length + plans.length}>
@@ -535,7 +566,8 @@ function endedToday(t: TerminalInfo, now = new Date()): boolean {
 
 // TaskRow is the tile of a task of the run the view follows, with its lamp and what it does now.
 function TaskRow({ run, task, ...row }: { run: string; task: string } & RowProps) {
-  const found = useRun(run).value?.tasks.find((t) => t.id === task)
+  const { value } = useRun(run)
+  const found = value && findTask(value, task)
   const look = found && taskLook(found)
   const now = useNow(60_000)
   return <SideRow {...row} about={found?.now ? nowText(found, now / 1000).text : undefined} lamp={look?.lamp ?? 'off'} lampLabel={look?.word} />
@@ -866,24 +898,20 @@ function SettingsList({ store, filter }: { store: WorkbenchStore; filter: string
   if (!app.length && !other.length) return <Say>No setting is named so.</Say>
   // The setting one was led to is marked while the filter lists it, else its section.
   const led = [...app, ...other].some((s) => s.id === named && s.found.some(({ name }) => settingId(name) === setting))
-  const rows = ({ id, title, shown, found }: { id: string; title: string; shown: boolean; found: SettingName[] }) => (
-    <Fragment key={id}>
-      {shown && <SideRow href={`#/settings/${id}`} label={title} current={!led && section === id} />}
-      {found.map(({ name }) => (
-        <SideRow key={name} href={settingAddress(id, name)} label={name} about={title} current={named === id && setting === settingId(name)} />
-      ))}
-    </Fragment>
-  )
+  const rows = ({ id, title, shown, found }: { id: string; title: string; shown: boolean; found: SettingName[] }) => [
+    shown && <SideRow key={id} href={`#/settings/${id}`} label={title} current={!led && section === id} />,
+    ...found.map(({ name }) => <SideRow key={`${id} ${name}`} href={settingAddress(id, name)} label={name} about={title} current={named === id && setting === settingId(name)} />),
+  ]
   return (
     <>
       {app.length > 0 && (
         <SideGroup id="settings.app" title="The app">
-          {app.map(rows)}
+          {app.flatMap(rows)}
         </SideGroup>
       )}
       {other.length > 0 && (
         <SideGroup id="settings.more" title="forge and storage">
-          {other.map(rows)}
+          {other.flatMap(rows)}
         </SideGroup>
       )}
     </>

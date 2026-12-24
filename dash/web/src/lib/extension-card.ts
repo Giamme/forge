@@ -80,6 +80,7 @@ export function commandLine(action: ManifestAction, programs?: Record<string, st
 const CAPABILITIES: Record<string, string> = {
   wasm: 'Run compiled code (WebAssembly) inside its own page',
   workers: 'Do long work beside its own page, so the page stays quick',
+  threads: 'Use several cores of the processor at once for that work',
   fullscreen: 'Fill the screen when you ask it to',
   'pointer-lock': 'Hold the pointer inside its page while you drag or look around',
   clipboard: 'Copy pictures and other data to the clipboard, and read it when you paste',

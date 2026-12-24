@@ -12,6 +12,7 @@ import type { DockviewApi, DockviewGroupPanel, IDockviewPanel, LayoutChangeEvent
 import { sizeIn } from '@/panels/terminal-box'
 import { DEFAULT_UI_SCALE, isUIScale, stepScale, UI_SCALE_KEY, zoomNow } from '@/theme/theme'
 import { toast } from '@/components/ui/toast'
+import { windowCommand } from '@/lib/desktop'
 import { guardDroppedFiles } from '@/lib/dropped-files'
 import { own } from '@/lib/own'
 import type { PrefsStore } from '@/lib/prefs'
@@ -749,12 +750,12 @@ export class WorkbenchStore {
     const to: Address = path.length ? { path, query: {} } : { path: ['home'], query: {} }
     this.history.go(to, { replace: true })
     this.showResolved(to)
-    this.sayInstead(words)
+    this.sayInstead(words, a)
   }
 
   // sayInstead tells why another page shows than the one asked for, and which.
-  private sayInstead(words: string) {
-    toast.add({ title: words, description: this.resolved ? `Showing ${placeWords(this.resolved)} instead.` : undefined, data: { lamp: 'amber' } })
+  private sayInstead(words: string, asked?: Address) {
+    toast.add({ title: words, description: this.resolved ? `Showing ${placeWords(this.resolved, asked?.path)} instead.` : undefined, data: { lamp: 'hollow-amber' } })
   }
 
   // leave goes from the page of an item that is gone to its area's root, in place, and says so if asked.
@@ -1222,7 +1223,7 @@ export class WorkbenchStore {
     const now = asKept ? this.toKeep() : null
     this.base = { kept: this.keptNow(), here: now ? JSON.stringify(now) : '', shape: now ? shapeOf(now) : '' }
     if (this.fill) this.keepFilled(this.fill)
-    if (skipped.length) toast.add({ title: `This page lost a panel`, description: skippedWords(skipped), data: { lamp: 'amber' } })
+    if (skipped.length) toast.add({ title: `This page lost a panel`, description: skippedWords(skipped), data: { lamp: 'hollow-amber' } })
   }
 
   // isBehind: the page is as it came, and an update of the app or of its extension gave it another default
@@ -1662,6 +1663,15 @@ export class WorkbenchStore {
     this.base = { kept: here, here, shape }
   }
 
+  // keepState is for what the page of an extension wants kept with its panel once another page of the app is on: it goes
+  // into what is kept of the one it was on.
+  keepState(page: string, panel: string, state: unknown) {
+    const kept = this.prefs.get(working(page)) as SerializedDockview | undefined
+    const was = kept?.panels?.[panel]
+    if (!kept || !was || page === this.key) return
+    void this.prefs.set(working(page), { ...kept, panels: { ...kept.panels, [panel]: { ...was, params: { ...was.params, state } } } })
+  }
+
   // ---- workspaces
 
   // workspaces are the user's workspaces, then the extensions'.
@@ -2082,7 +2092,7 @@ export class WorkbenchStore {
       this.go(pageAddress(page, params, own.tab?.id ?? params.panel, query))
       if (this.resolved?.page.id !== page.id) {
         // No run is picked: All runs shows, to open one from.
-        if (page.needs === 'run' && !params.run) toast.add({ title: 'Open a run first', description: `${def.title} shows the run you open from this list.`, data: { lamp: 'amber' } })
+        if (page.needs === 'run' && !params.run) toast.add({ title: 'Open a run first', description: `${def.title} shows the run you open from this list.`, data: { lamp: 'hollow-amber' } })
         return
       }
       const shown = own.tab?.panel ?? id
@@ -2713,6 +2723,15 @@ export class WorkbenchStore {
     this.openRun(run, 'tasks', task)
   }
 
+  // openWhole shows a plan that is that of a task which was split on the page of its run, which has its tasks as parts of
+  // that one: at the tab shown, with the part picked that was.
+  openWhole(run: string, task: string) {
+    const r = this.resolved
+    if (r?.page.id !== 'runs/run') return
+    const picked = this.address().query.task
+    this.go(pageAddress(r.page, { run }, r.tab?.id ?? null, { task: picked ? `${task}/${picked}` : task }), { replace: true })
+  }
+
   // openSession follows an agent at work in the Session panel, its run and task picked: on the page shown,
   // unless that is about another run (a run's page, a workspace that shows one); then on its run's page.
   openSession(run: string, task: string | null) {
@@ -3103,6 +3122,12 @@ export class WorkbenchStore {
     this.changed()
   }
 
+  // frontCloses: the panel in use has a close key of its own, and shows.
+  frontCloses(): boolean {
+    const id = this.api?.activePanel?.id
+    return !!id && !!registry.get(id)?.closable && this.shows(id)
+  }
+
   // lockRefuses: the command would open, move or close something in a page that is locked.
   private lockRefuses(command: Command): boolean {
     if (!this.locked()) return false
@@ -3141,7 +3166,7 @@ export class WorkbenchStore {
     })
   }
 
-  run(command: Command) {
+  run(command: Command): void {
     if (command.kind === 'palette') return this.setPalette(!this.paletteOpen)
     if (command.kind === 'keys') return this.setKeys(true)
     if (this.lockRefuses(command)) return this.sayLocked()
@@ -3177,6 +3202,11 @@ export class WorkbenchStore {
         return this.undo()
       case 'redo':
         return this.redo()
+      case 'settings':
+        return byKey(() => this.goArea('settings'))
+      case 'close-front':
+        // What a key closes is what the person opened, a terminal. The pages of the app are not closed: their window is.
+        return this.frontCloses() ? this.run({ kind: 'close' }) : windowCommand('close')
     }
     const api = this.api
     if (!api) return
@@ -3322,7 +3352,7 @@ export class WorkbenchStore {
       this.hear?.(own)
       own.document.title = `${nameOfPanel(panel)} · Forge` // then as its tab says (tab-name.ts)
     } else {
-      toast.add({ title: 'The browser opened no window', description: 'Allow pop-ups for this address, then try again.', data: { lamp: 'amber' } })
+      toast.add({ title: 'The browser opened no window', description: 'Allow pop-ups for this address, then try again.', data: { lamp: 'hollow-amber' } })
     }
   }
 

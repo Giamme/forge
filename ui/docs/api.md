@@ -586,7 +586,8 @@ Every RunSummary field, plus:
 - `verification.state` is `running` when the run's newest `verification` execution (the newest
   of `timeline.verifications`) is running, `done` when it has ended, and `null` when the run has
   none. While it runs, `status` is `RUNNING`, whatever a `verification.status` left by an earlier
-  verification says.
+  verification says. One that ended with no word was stopped or killed: `status` is `INTERRUPTED`, and so is the
+  RunDetail's `verification_status`.
 - `verification.mode` is `lanes` when `verification.lanes.json` exists and was written at or
   after the newest verification execution started (or there is none), else `single`. A lanes file
   an earlier verification left is not read.
@@ -641,7 +642,8 @@ Every RunSummary field, plus:
   executions (`null` while one is unfinished or there is none).
   `state`, `branch` and `commit` come from `integrate.result` and `conflicts` (at most 50 paths) from
   `conflict.files`: the three are `null` and `conflicts` is `[]` for one that did not get that far or was made by an
-  older forge.
+  older forge. With the state `refused` (git did not make the merge, though no file conflicts) `said` is its reason,
+  the last line of `merge.log`, or `null`.
 - `final_review` is the newest FinalReviewSummary (review and integrate dirs together, by the
   epoch in the name), or `null`; `final_reviews` lists the newest 20, newest first. That newest
   review's `outdated` is its own. `final_review_outdated` stays the published review's flag, so
@@ -652,7 +654,8 @@ Every RunSummary field, plus:
   most 12 lines without colour codes or a harness's JSON, when it ended with another code than 0, or has no `.done`
   while nothing works on the run (it was killed); else `null`. A solo run has no `launch`.
 - `scheduler`: `live` is whether the process in `scheduler.live` runs. Only then are the
-  rest read: `drained` (a `drain` file), `stopping` (`stop` holds `graceful` or `now`, else `null`),
+  rest read: `drained` (a `drain` file), `stopping` (`stop` holds `graceful` or `now`, else `null`; in a sub-plan
+  these two files of the live run above it count as well),
   `max_parallel` (the `max_parallel` file when it holds 1 to 64, else `null`) and `pauses` (the scopes of
   `infra.paused`, `[]` without it; each with `needs_you` (`true` only for a bool `true`), `hint` (a string or
   `null`) and `reset_at` (an epoch or `null`), which an older scope lacks, so they read as `false`, `null`, `null`);
@@ -813,7 +816,8 @@ Every RunSummary field, plus:
 - `verdict`: `"PASS"`, `"FAIL"` or `null`, from `qa.last` as described above.
 - `accepted`: `true` when `accepted.by` is a non-empty file, on `task_statuses` and on the task.
   `status` stays what the merged marker or `status` file says (`MERGED` when the marker is there)
-  and `counts` do not change.
+  and `counts` do not change. `unchanged` is `true` on the task when a person took it as done after a try that left no
+  change (`change=none` in `accepted.by`), and absent otherwise.
 - `accepted_attempt`: the integer `attempt=` of `accepted.by`, or `null` when the key is missing
   or not an integer (not an integer is warned). On the task, not on `task_statuses`.
 - `accepted_over`: `"FAIL"` or `"UNKNOWN"` when `status=` in `accepted.by` says so; `null` for any
@@ -861,7 +865,8 @@ Every RunSummary field, plus:
 - `decisions`: the rows of `tasks/<id>/decisions.tsv` as `{at, attempt, choice, reason}`, `reason` `null` when
   empty; `[]` without the file. A human's `retry=N` grants N more attempts (see `attempt_cap`).
 - `attempts_total`: the number of `attempts.tsv` rows whose status is not `INFRA`: an infrastructure stop
-  spends no attempt. `attempt` is still the highest attempt number.
+  spends no attempt. A `MERGED` row of an attempt that has one already is not counted either: the merge came after
+  it (`accept`, or a retry of the merge alone). `attempt` is still the highest attempt number.
 - `attempt_cap`: the attempt cap of the task: the plan's `max_attempts` (`8` without the file, `null` when it
   is `0`, no cap) plus the N of each `retry=N` decision; `null` when there is no cap. Solo runs have `null`.
 - `known_issues`: whether `known_issues.md` is a non-empty file.
@@ -875,8 +880,11 @@ Every RunSummary field, plus:
   last line, the log's mtime. Every value but the call is `null` when unknown.
 - `stopped`: what only the run dir tells of why the task stopped, absent when it has nothing to add:
   `{"why": "conflict", "files", "tried"}` for `CONFLICT` (at most 50 lines of `conflict.files`; `tried`: a retry had
-  the implementer resolve it, in `remerge.d/`, and it did not hold), `{"why": "empty"}` for a `FAIL` whose last attempt
-  changed nothing new (`noretry`), `{"why": "error", "said"}` for `ERROR`: the last line of its `task.out`, followed
+  the implementer resolve it, in `remerge.d/`, and it did not hold; when no file conflicts, git did not make the merge,
+  and `said` is its reason, from `merge.out`), `{"why": "empty", "said"}` for a `FAIL` whose last attempt
+  left no change at all (`noretry`, an empty `changes.diff`) and `{"why": "same", "said"}` for one that left what the
+  attempt before it had (`said`: the first line of its implementer's last message, past a heading and without Markdown's
+  marks, `null` when no model worked on it), `{"why": "error", "said"}` for `ERROR`: the last line of its `task.out`, followed
   through each `see FILE` to the log of the task that has the reason, or `null`.
 - `waiting`: why a task that is not running waits, as far as the run dir says, or `null`:
   `{"kind": "stale", "status": "RUNNING", "command": "forge handoff resume <plan>"}` for a task a forge
@@ -1052,8 +1060,10 @@ The group endpoint returns that summary plus the review itself:
   and it is the newest execution of its role in its dir, else `orphaned`. The owner is live
   when: the task's status is `RUNNING` (task executions and their children); the solo
   status is `RUNNING`; a shadow has no `shadow.status`; a final review's `state` is
-  `running`; a group's `status` is `REVIEWING` (its QA dispatch); always, for the run's own
-  `parallel` and `verification`. A `dwarf` or `qa` whose parent is not `running` is `orphaned`.
+  `running`; a group's `status` is `REVIEWING` (its QA dispatch); for the run's own `parallel` and
+  `verification`, while they are in hand. A `dwarf` or `qa` whose parent is not `running` is `orphaned`.
+  Something is in hand while the process that works on the plan (`schedule.holder`, else `scheduler.live`) runs
+  and did so before it began. A run dir that names no process tells nothing, and counts as in hand.
 - `parent`: for `dwarf` and `qa`, the `task` (or `solo`) execution `dataset.json` names, else
   the latest one whose run (`started` to `ended`, open while unfinished) contains this
   start, else `null`. `task`, `solo`, `parallel` and `verification` have no parent.
@@ -1121,7 +1131,7 @@ RunFindings' Findings carry `facts` too.
 - `published`: the plan's `final-review` link resolves to this dir (a link leaving the plan
   publishes nothing).
 - `state`: `done` with a verdict, `infra` with `qa.infra`, `running` when it is the newest
-  review and has `qa.input`, else `orphaned`.
+  review, has `qa.input` and is still in hand (below), else `orphaned`: it was stopped or killed.
 - `spec`, `threshold`, `base`, `tip`, `integration` come from `review.meta` (`threshold=none` is
   `null`). `integration` is the integration-branch commit the reviewed result contains, or `null`
   when missing, empty, or not a commit. A commit is the object name `git rev-parse` writes: 40
@@ -1496,7 +1506,7 @@ part of no summary: the branch and the changes nobody committed are the user's, 
 ```json
 {"run": "3f9a0c1d2e4b", "gone": false, "branch": "main", "has": false,
  "dirty": {"total": 2, "paths": ["README.md", "notes.txt"]},
- "change": {"files": 12, "added": 340, "removed": 25}}
+ "change": {"files": 12, "added": 340, "removed": 25}, "hooks": ["pre-commit"]}
 ```
 
 - `gone`: the run's repository is not there (the other fields are `null`).
@@ -1506,6 +1516,9 @@ part of no summary: the branch and the changes nobody committed are the user's, 
 - `dirty`: what is changed and not committed, on which `integrate` refuses, without forge's own `.forge/memory.md` and
   `.forge/ledger.tsv`: how many paths, and the first 10. `null` when git did not say.
 - `change`: the files and lines the run changed in all, `.forge` left out; `null` before the first merge.
+- `hooks`: the commit hooks the repository has (of `pre-commit`, `prepare-commit-msg`, `commit-msg` and
+  `pre-merge-commit`). They do not run on forge's own commits, so what they check has not been checked; `[]` where
+  `FORGE_COMMIT_HOOKS=on` has forge run them.
 
 ## Models
 
@@ -1585,7 +1598,7 @@ RunSummary (and RunDetail):
   `{"limits": {"depth", "children", "nodes", "frozen"}, "split", "subtasks", "statuses"}`. `limits`
   are the tree's (the root plan's, each default where it set none: 2, 6, 24), `frozen` once the
   plan has run. `split` counts this plan's tasks that have subtasks, `subtasks` the tasks of every
-  sub-plan below it, and `statuses` is `[{"id": "d/a", "status"}]` for those, in tree order.
+  sub-plan below it, and `statuses` is `[{"id": "d/a", "status", "title"}]` for those, in tree order.
 
 RunDetail:
 
@@ -1599,11 +1612,12 @@ Task (in RunDetail `tasks` and in TaskDetail), only on a plan with `decompositio
 "decomposition": {
   "decision": "split", "reason": "two halves that can be reviewed apart", "by": "user", "at": 1760621000.0,
   "sub": {"key": "9d2c41aa07fe", "run_id": "20261016-153012-ab12--page", "path": "…/tasks/page/sub"},
-  "merged": false, "waiting": ["docs"], "start": "keep", "kept": null,
+  "merged": false, "waiting": ["docs FAIL"], "start": "keep", "kept": null,
   "nodes": [{"id": "page/markup", "parent": null, "run": "9d2c41aa07fe", "run_id": "20261016-153012-ab12--page",
              "task": "markup", "level": 1, "title": "Write the markup", "status": "MERGED", "difficulty": "low",
              "model": "sol:high", "qa": "opus", "decision": "atomic", "reason": null, "by": "default",
-             "attempts": 1, "tokens": {"input": 1200, "cached": 900, "output": 300}, "has_diff": true}]
+             "attempts": 1, "tokens": {"input": 1200, "cached": 900, "output": 300}, "has_diff": true}],
+  "tasks": [{"id": "markup", "status": "MERGED", "…": "…"}], "scheduler": {"live": false, "…": "…"}
 }
 ```
 
@@ -1611,8 +1625,13 @@ Task (in RunDetail `tasks` and in TaskDetail), only on a plan with `decompositio
   task runs as one). `by`: `planner`, `user`, `auto` (`run --auto-split`) or `default` (nobody
   decided). `reason` and `at` may be `null`.
 - `sub`: the sub-plan as a run, or `null` for a task that is not split. `merged`: its subtasks'
-  work is on the task's branch. `waiting`: the subtasks the task waits for. `start`: `keep` or
-  `fresh`; `kept`: the commit `fresh` set aside, else `null`.
+  work is on the task's branch. `waiting`: the subtasks the task waits for, each with the status it
+  had when the task began to wait. `start`: `keep` or `fresh`; `kept`: the commit `fresh` set aside,
+  else `null`.
+- `tasks` and `scheduler`: only on a split task. Its subtasks, each a whole Task as in RunDetail
+  `tasks` (`needs_input`, `stopped`, `trail`, `executions`…, and its own `decomposition` where it is
+  split again), and the `scheduler` of the sub-plan's run. They are what the sub-plan's own
+  RunDetail says, so one answer tells everything about a run and what its subtasks ask.
 - `nodes`: every subtask below the task, through every level, in tree order (at most 600; past it
   the detail's `truncated` names `decomposition`). `id` is the path from the task
   (`page/markup/one`), `parent` the node above (`null` for a direct subtask), `run` the key of the
@@ -1774,7 +1793,7 @@ for them only unknown keys and runs the catalog does not hold are `404`. Every w
 `run` (the plan-wide controls; `qa_threshold` is the effective level and `qa_threshold_source` is `set` or `default`), `tasks` (per task: `status`, `difficulty` (`low`, `medium`, `high` or `null`), `dwarf`, `qa`, `qa_threshold`,
 `retry_budget`, `retries_used`, `pin`, `escalation_stop`, `escalation_next`), `log`, `tiers` (per
 difficulty `low`/`medium`/`high`: `tasks`, `pending` (not started yet) and the `dwarf` and `qa` specs those
-pending tasks use, and `agents`: `{dwarf: [names], qa: [names]}`, `none` for a task without one), `models`
+pending tasks use, subtasks counted at every level, and `agents`: `{dwarf: [names], qa: [names]}`, `none` for a task without one), `models`
 ({spec: "gpt-6.2-sol on codex"} for every spec the tasks name), `agents` (the plan's agents, #239: `null` for a
 plan without `agents.json`, else `{roles: {dwarf: {any?, low?, medium?, high?}, qa: {...}}, agents: {name: {mode,
 fallback, roles, level, description, skills}}, tasks: {id: {dwarf: {agent, from, forced, blocked}, qa: {...},
@@ -1786,8 +1805,9 @@ is needed to read it. Of `run` the page also reads `max_parallel` (1–64 or `nu
 (`graceful`, `now` or `null`) while live, and `infra_paused` while live: one
 `{scope, class, harness, model, tasks, cycle, until, exhausted}` per paused scope (`scope` is
 `all`, `harness:<h>` or `model:<h>/<m>`; `until` an epoch, `exhausted` true once its retries are
-spent). `log` is the newest `control.log` lines first; a scheduler's answer to a queued request
-is a line with `actor: "scheduler"`, the request's `request` id, `outcome` (`applied` or
+spent). `log` is the newest `control.log` lines first, those of the sub-plans among them: there a subtask is
+named by its path (`"task": "cart/cart-code"`), and a line about a whole sub-plan has the path of the task that was
+split. A scheduler's answer to a queued request is a line with `actor: "scheduler"`, the request's `request` id, `outcome` (`applied` or
 `refused`) and `reason`.
 
 ### `POST /api/runs/<key>/controls`

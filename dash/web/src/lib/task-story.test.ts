@@ -1,9 +1,9 @@
 // @vitest-environment node
 // What a task's page tells first: which task, what happened to it, its tries and the ways on.
 import { describe, expect, it } from 'vitest'
-import { execution, runDetail, task } from '@/test/runs'
+import { execution, partTask, runDetail, splitTask, task } from '@/test/runs'
 import type { Task, TaskDetail, TrailEntry } from './forge'
-import { lastReview, storyOf, taskToShow, triesOf, waysOn } from './task-story'
+import { lastReview, stepLook, storyOf, taskToShow, triesOf, waysOn } from './task-story'
 
 const NOW = 1_765_901_000
 const trail = (attempt: number, verdict: string | null, over: Partial<TrailEntry> = {}): TrailEntry => ({ attempt, dwarf: 'sonnet:medium', verdict, findings: null, worst: null, reason: 'first', executions: [], ...over })
@@ -21,16 +21,27 @@ describe('the task a run is about', () => {
     expect(of(done, task({ id: 'again', status: 'PENDING', attempts_total: 1 }))).toBe('again')
     expect(of(done, task({ id: 'waits', status: 'PENDING', attempt: null, attempts_total: 0 }))).toBeNull()
   })
+
+  it('is the part of one that was split, until all of its parts are in', () => {
+    const cart = (...states: string[]) => splitTask(states.map((status, i) => partTask(`part-${i}`, { status })), { status: 'RUNNING' })
+    expect(of(task({ id: 'done' }), cart('MERGED', 'RUNNING'))).toBe('cart/part-1')
+    expect(of(cart('RUNNING', 'NEEDS_INPUT'))).toBe('cart/part-1')
+    expect(of(cart('MERGED', 'MERGED'))).toBe('cart')
+  })
 })
 
 describe('what happened to a task', () => {
   it('is told in a sentence, with the last words of what broke', () => {
     expect(storyOf(task({ status: 'ERROR', stopped: { why: 'error', said: 'segmentation fault' } }), NOW)).toEqual({ text: 'It stopped with an error.', words: 'segmentation fault' })
-    expect(storyOf(task({ status: 'FAIL', attempts_total: 3, stopped: { why: 'empty' } }), NOW).text).toBe('It changed nothing new on the last of its 3 tries.')
+    expect(storyOf(task({ status: 'FAIL', attempts_total: 3, stopped: { why: 'same', said: 'The rounding is right as it is' } }), NOW).text).toBe(
+      'It changed nothing new on the last of its 3 tries. Its model said: “The rounding is right as it is.”',
+    )
+    expect(storyOf(task({ status: 'FAIL', attempts_total: 1, attempt: 1, stopped: { why: 'empty' } }), NOW).text).toBe('It ended without changing anything. Its work may be in the code already.')
     expect(storyOf(task({ status: 'CONFLICT', stopped: { why: 'conflict', files: ['a.py'] } }), NOW).text).toBe('It is ready, but work merged before it changed the same lines. In a.py.')
     expect(storyOf(task({ status: 'MERGED', attempt: 1, attempts_total: 1 }), NOW).text).toBe('It passed its review and is merged.')
     expect(storyOf(task({ status: 'MERGED', attempt: 3, attempts_total: 3 }), NOW).text).toBe('It passed its review on try 3, and is merged.')
     expect(storyOf(task({ status: 'MERGED', accepted: true }), NOW).text).toBe('It is merged as it was, over what its review found.')
+    expect(storyOf(task({ status: 'MERGED', accepted: true, unchanged: true }), NOW).text).toBe('It had nothing to change, and was taken as done.')
     const kept = { actor: 'ui', at: 1, chars: 10, text: 'round once,\nat the end' }
     expect(storyOf(task({ status: 'MERGED', attempt: 1, attempts_total: 1, steer_waiting: [kept] }), NOW).text).toBe(
       'It passed its review and is merged. It never read what was kept for its next try: “round once, at the end”.',
@@ -49,6 +60,89 @@ describe('what happened to a task', () => {
   })
 })
 
+describe('what happened to a task that nothing of its own stopped', () => {
+  it('is why it was cut off, or what the provider said and when it goes on', () => {
+    expect(storyOf(task({ status: 'INTERRUPTED' }), NOW).text).toBe('It was cut off, and is taken up again when the run goes on.')
+    const infra = { cause: 'usage_limit', harness: 'claude', model: 'claude-opus', reset_at: NOW + 4320, detail: null, needs_you: false, hint: null }
+    const stopped = (over: object) => storyOf(task({ status: 'INFRA', waiting: null, infra: { ...infra, ...over } }), NOW).text
+    expect(stopped({})).toMatch(/^It was stopped by the provider\. Claude's usage limit is reached\. It lifts at .*, in 1h12m\.$/)
+    expect(stopped({ reset_at: NOW - 60 })).toBe("It was stopped by the provider. Claude's usage limit stopped the run. It has lifted since.")
+    expect(stopped({ cause: 'auth', needs_you: true, hint: 'log in to claude again', reset_at: null })).toBe('It was stopped by the provider. Claude is not signed in. Log in to Claude again.')
+    expect(storyOf(task({ status: 'INFRA', waiting: null }), NOW).text).toBe('It was stopped by the provider.')
+  })
+})
+
+describe('what happened to a task that was split', () => {
+  const of = (parts: Task[], over: Partial<Task> = {}) => storyOf(splitTask(parts, over), NOW).text
+  const part = (id: string, status: string, over: Partial<Task> = {}) => partTask(id, { status, ...over })
+  const works = { role: 'task', execution: 'e', attempt: 1, phase: 'dispatch', phase_started: NOW, started: NOW }
+
+  it('is how far its parts are, and which of them is in the way', () => {
+    expect(of([part('cart-code', 'RUNNING'), part('cart-tests', 'PENDING')], { status: 'RUNNING', now: works })).toBe('It was split into 2 parts. cart-code is at work.')
+    expect(of([part('a', 'MERGED'), part('b', 'RUNNING'), part('c', 'RUNNING')], { status: 'RUNNING', now: works })).toBe('It was split into 3 parts, and one of them is done. b and c are at work.')
+    expect(of([part('a', 'MERGED'), part('b', 'MERGED'), part('c', 'NEEDS_INPUT')])).toBe('It was split into 3 parts, and 2 of them are done. c has a question.')
+    expect(of([part('a', 'TIMEOUT'), part('b', 'INTERRUPTED'), part('c', 'NEEDS_INPUT'), part('d', 'INFRA')])).toBe('It was split into 4 parts. c has a question. a ran out of time. b was cut off.')
+  })
+
+  it('is that all of them are in, and what the review of the whole said', () => {
+    const done = [part('a', 'MERGED'), part('b', 'MERGED')]
+    const merged = { status: 'MERGED', attempt: 1, attempts_total: 1 }
+    expect(of(done, merged)).toBe('It was split into 2 parts. Both are in, and the whole passed its review.')
+    expect(of([...done, part('c', 'MERGED')], { ...merged, attempt: 2, attempts_total: 2 })).toBe('It was split into 3 parts. All are in, and the whole passed its review on try 2.')
+    // One that a person took as it was says so, as any task does.
+    expect(of(done, { ...merged, accepted: true })).toBe('It is merged as it was, over what its review found.')
+  })
+
+  it('names what a part waits for by its own name', () => {
+    const [, tests] = [part('cart-code', 'FAIL'), partTask('cart-tests', { waiting: { kind: 'deps', on: ['cart/cart-code'], stopped: ['cart/cart-code'] } })]
+    expect(storyOf(tests, NOW).text).toBe('It waits for cart-code. cart-code stopped.')
+  })
+})
+
+describe('the tries of a task that was split', () => {
+  const [code, tests] = [partTask('cart-code', { status: 'MERGED' }), partTask('cart-tests', { status: 'MERGED' })]
+  const ran = step('task', 1, 900, { model: null, exit_code: 1 }) // what ran the plan of its parts
+  const read = (attempt: number, verdict: string | null, over: object = {}) => step('qa', attempt, 100 - attempt, { id: `qa-${attempt}`, verdict, ...over })
+
+  it('are none while its parts are worked on', () => {
+    expect(triesOf(splitTask([code, partTask('cart-tests', { status: 'RUNNING' })], { status: 'RUNNING', trail: [trail(1, null)], executions: [ran] }), NOW)).toEqual([])
+  })
+
+  it('begin with the review of all of them together, which no dwarf had', () => {
+    const [whole] = triesOf(splitTask([code, tests], { status: 'MERGED', trail: [trail(1, 'PASS')], executions: [ran, read(1, 'PASS')] }), NOW)
+    expect(whole).toMatchObject({ n: 1, name: 'the whole', spec: null, lamp: 'green', words: 'passed its review', dwarf: null, qa: 'qa-1' })
+    // Where that asks for changes, a dwarf has the next.
+    const both = triesOf(splitTask([code, tests], { status: 'RUNNING', trail: [trail(1, 'FAIL'), trail(2, null)], executions: [ran, read(1, 'FAIL'), step('dwarf', 2, 50, { state: 'running', ended: null })] }), NOW)
+    expect(both.map(({ name, words, spec }) => [name, words, spec])).toEqual([
+      ['try 2', 'is at work', 'sonnet:medium'],
+      ['the whole', 'failed its review', null],
+    ])
+  })
+
+  it('were its own before it was split', () => {
+    const before = triesOf(splitTask([code, partTask('cart-tests')], { trail: [trail(1, 'FAIL'), trail(2, null)], executions: [step('dwarf', 1, 900), read(1, 'FAIL'), step('task', 2, 500)] }), NOW)
+    expect(before.map(({ n, name, dwarf }) => [n, name, dwarf])).toEqual([[1, 'try 1', 'dwarf-1']])
+  })
+})
+
+describe('how a step of a task went', () => {
+  it('is how its try ended for a dwarf, and its own verdict for a reviewer', () => {
+    const failed = task({ status: 'FAIL', trail: [trail(1, 'FAIL')], executions: [step('dwarf', 1, 900), step('qa', 1, 880, { verdict: 'FAIL' })] })
+    const [dwarf, qa] = failed.executions
+    // It ended well, and its try did not.
+    expect(stepLook(dwarf, failed)).toEqual({ state: 'red', label: 'failed its review' })
+    expect(stepLook(qa, failed)).toEqual({ state: 'red', label: 'asks for changes' })
+    expect(stepLook(dwarf, null)).toEqual({ state: 'green', label: 'done' })
+  })
+
+  it('is amber while it runs, and no failure where it was cut off', () => {
+    const one = task({ status: 'RUNNING', trail: [trail(1, null)], executions: [step('dwarf', 1, 90, { state: 'running', ended: null })] })
+    expect(stepLook(one.executions[0], one)).toEqual({ state: 'amber', label: 'at work' })
+    expect(stepLook(step('qa', 1, 90, { state: 'orphaned', exit_code: null }), one)).toEqual({ state: 'hollow-amber', label: 'cut off' })
+    expect(stepLook(step('qa', 1, 90, { timed_out: true, exit_code: 124 }), one)).toEqual({ state: 'red', label: 'out of time' })
+  })
+})
+
 describe('the tries of a task', () => {
   it('are told the newest first: how each ended, its time and the sessions to read', () => {
     const found = { P0: 0, P1: 1, P2: 1, P3: 0, unlabelled: 0, plausible: 0, confirmed: 2, worst: 'P1' as const }
@@ -63,11 +157,19 @@ describe('the tries of a task', () => {
       NOW,
     )
     expect(tried.map((t) => [t.n, t.spec, t.lamp, t.words, t.findings, t.time])).toEqual([
-      [3, 'opus:high', 'red', 'changed nothing', 0, 10],
+      [3, 'opus:high', 'red', 'changed nothing new', 0, 10],
       [2, 'sonnet:medium', 'red', 'ran out of time', 0, 10],
       [1, 'sonnet:medium', 'red', 'failed its review', 2, 20],
     ])
     expect([tried[2].dwarf, tried[2].qa, tried[0].qa]).toEqual(['dwarf-1', 'qa-1', null])
+  })
+
+  it('say of one that changed nothing whether there was anything of it before', () => {
+    const last = (over: Partial<Task>) => triesOf(task({ status: 'FAIL', trail: [trail(2, null)], executions: [step('dwarf', 2, 90)], ...over }), NOW)[0]
+    expect(last({ stopped: { why: 'empty' } })).toMatchObject({ lamp: 'red', words: 'changed nothing' })
+    expect(last({ stopped: { why: 'same' } })).toMatchObject({ lamp: 'red', words: 'changed nothing new' })
+    // Taken as done, it is no fault any more.
+    expect(last({ status: 'MERGED', accepted: true, unchanged: true })).toMatchObject({ lamp: 'off', words: 'changed nothing' })
   })
 
   it('say what the one at work does, and what stopped one that has no verdict', () => {
@@ -90,6 +192,13 @@ describe('the tries of a task', () => {
     expect(ended('FAIL').words).toBe('changed nothing')
   })
 
+  it('say how one ended that was taken as it is', () => {
+    const taken = (attempts: Task['attempts'], ...steps: Task['executions']) =>
+      triesOf(task({ status: 'MERGED', accepted: true, trail: [trail(1, null)], attempts, executions: steps }), NOW)[0].words
+    expect(taken([{ attempt: 1, status: 'TIMEOUT', infra: null }, { attempt: 1, status: 'ACCEPTED', infra: null }], step('dwarf', 1, 90))).toBe('ran out of time')
+    expect(taken([{ attempt: 1, status: 'ACCEPTED', infra: null }], step('dwarf', 1, 90))).toBe('had no review')
+  })
+
   it('has the merge of a conflict as a line of its own', () => {
     const merge = (over: Partial<Task>) =>
       triesOf(task({ trail: [trail(1, 'PASS')], executions: [step('dwarf', 1, 900), step('dwarf', 1, 100, { id: 'fix', purpose: 'merge' }), step('qa', 1, 80, { id: 'read', purpose: 'merge' })], ...over }), NOW)
@@ -105,7 +214,8 @@ describe('the tries of a task', () => {
 describe('the ways on for a task that stopped', () => {
   it('are the ones forge takes', () => {
     expect(waysOn(task({ status: 'FAIL', attempts_total: 2 }))).toEqual(['retry', 'dwarf', 'accept'])
-    expect(waysOn(task({ status: 'FAIL', attempts_total: 1, attempt: 1, stopped: { why: 'empty' } }))).toEqual(['retry', 'dwarf'])
+    expect(waysOn(task({ status: 'FAIL', stopped: { why: 'same' } }))).toEqual(['retry', 'dwarf', 'accept'])
+    expect(waysOn(task({ status: 'FAIL', stopped: { why: 'empty' } }))).toEqual(['retry', 'dwarf', 'as-done'])
     expect(waysOn(task({ status: 'ERROR' }))).toEqual(['retry', 'dwarf'])
     expect(waysOn(task({ status: 'CONFLICT' }))).toEqual(['retry'])
     expect(waysOn(task({ status: 'PENDING', waiting: { kind: 'escalation' } }))).toEqual(['retry', 'dwarf'])

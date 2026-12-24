@@ -127,6 +127,20 @@ samp {
   }
 }
 
+/* ---- a press
+   It has two halves, and a browser says nothing of it when what the first one fell on is gone at the second: the icon
+   that turned into another, the picture that came in place of the mark that waited for it. So what lies in a key leaves
+   the pointer to the key, and only what has words of its own to say (a tip, a title) keeps it. Where a thing that is
+   pressed may hold keys of its own, as a row and a card do, that goes for its pictures. */
+:where(button) :where(:not([title], [data-tip])),
+:where([role="button"], [role="option"], [role="tab"], [role="radio"], [role="treeitem"], [role^="menuitem"], summary, label, .fd-card, .fd-row)
+  :where(img, svg, canvas, video, fd-icon, fd-lamp):not([title], [data-tip]) {
+  pointer-events: none;
+}
+:where(button) :where([title], [data-tip]) {
+  pointer-events: auto;
+}
+
 /* ---- fd-lamp: a 9px disc for a state; fd-strip: a row of task blocks */
 fd-lamp {
   display: inline-block;
@@ -370,7 +384,7 @@ fd-button[variant] > button:disabled {
   color: var(--fd-muted);
   box-shadow: none;
   filter: none;
-  cursor: not-allowed;
+  cursor: default;
 }
 
 /* ---- fd-field: a label over its input, select or textarea, and a line of help or error */
@@ -863,10 +877,9 @@ fd-markdown [data-align="right"] {
   text-align: right;
 }
 fd-markdown hr {
-  height: 1px;
   margin: var(--fd-space-4) 0;
   border: 0;
-  background: var(--fd-rule);
+  border-top: 1px solid var(--fd-rule);
 }
 fd-markdown img {
   max-width: 100%;

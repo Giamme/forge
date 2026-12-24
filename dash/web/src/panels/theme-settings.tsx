@@ -86,7 +86,7 @@ export function ThemeSettings() {
     toast.add({
       title: `${before ? 'Updated' : 'Added'} ${theme.name}`,
       ...(read.left.length ? { description: `Without ${plural(read.left.length, 'value')} a theme does not take: ${some}.` } : {}),
-      data: { lamp: read.left.length ? 'amber' : 'green' },
+      data: { lamp: read.left.length ? 'hollow-amber' : 'green' },
     })
     return null
   }

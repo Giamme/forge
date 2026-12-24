@@ -38,6 +38,20 @@ onmessage = ({ data }) => {
 }
 `
 
+// The stand-in for what the voices' runtime does to use several cores: it puts a script together, runs it, and starts it
+// once more as a worker of its own, which writes into the memory that both have.
+const SHARES = `const script = URL.createObjectURL(new Blob([\`
+  if (self.name === 'helper') onmessage = ({ data }) => postMessage((new Int32Array(data.buffer)[0] = 7))
+  export const start = () => new Worker(import.meta.url, { type: 'module', name: 'helper' })
+\`], { type: 'text/javascript' }))
+const { start } = await import(script)
+const memory = new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true })
+const helper = start()
+helper.onerror = () => postMessage('its helper did not start')
+helper.onmessage = () => postMessage(new Int32Array(memory.buffer)[0])
+helper.postMessage(memory)
+`
+
 // bell is a sound of two seconds that the project has already: a new one goes beside it.
 function bell() {
   const samples = Int16Array.from({ length: 16_000 }, (_, i) => 9000 * Math.sin(i / 3) * (1 - i / 16_000))
@@ -92,6 +106,7 @@ export async function speak({ page, app, step, fail, shots, bin, env, projectDir
   const box = mkdtempSync(join(tmpdir(), 'forge-dash-speak-'))
   cpSync(SOURCE, join(box, 'speak'), { recursive: true })
   writeFileSync(join(box, 'speak', 'engine', 'worker.js'), HUM)
+  writeFileSync(join(box, 'speak', 'engine', 'shares.js'), SHARES)
   install(join(box, 'speak'), 'speak')
   rmSync(box, { recursive: true, force: true })
   if (!(await until(async () => (await about())?.state === 'consent'))) throw new Error(`Speak did not show: ${JSON.stringify(await about())}`)
@@ -109,6 +124,19 @@ export async function speak({ page, app, step, fail, shots, bin, env, projectDir
   let frame = await opened()
   const ask = (work, given) => frame.evaluate(work, given)
   const button = (name, exact = true) => frame.getByRole('button', { name, exact })
+  const shares = await ask(async () => {
+    const { bridge } = window.studio
+    const thread = bridge.worker('./engine/shares.js')
+    const wrote = await new Promise((done) => {
+      thread.onmessage = ({ data }) => done(data)
+      thread.onerror = ({ message }) => done(message)
+      setTimeout(() => done('nothing for 15 s'), 15_000)
+    })
+    thread.terminate()
+    return { wrote, ...(await bridge.models.device()) }
+  })
+  if (shares.wrote !== 7 || !(shares.threads > 1)) fail(`Speak's voices cannot use several cores: ${JSON.stringify(shares)}`)
+  else step('several cores of the processor work on one piece of memory in a page that asked for it, a library that starts its threads itself included')
   // tape waits until a file of the project, or the sample of a voice, is heard.
   const tape = () => until(() => ask(() => window.studio.tape.element?.currentTime > 0 && window.studio.tape.id))
   await pressOn(page, frame.getByRole('radio', { name: /^Jack/ }))
@@ -410,6 +438,17 @@ export async function speak({ page, app, step, fail, shots, bin, env, projectDir
   const passed = await tabThrough(page, await frame.frameElement())
   if (passed.wrong) fail(`the Tab key in Speak: ${passed.wrong}`)
   else step(`every page of Speak passes axe, light and dark, and Tab goes through and out of it (to "${passed.after}")`)
+
+  // ---- What is typed just before another page of the app comes: the page that was left writes it, unseen, and is gone.
+  await ask(() => window.studio.open('how-tea-is-made.md'))
+  await frame.locator('.item[data-kind=line] .text').first().click()
+  await page.keyboard.press('End')
+  await page.keyboard.type(' So put the kettle on.')
+  await page.evaluate(() => (location.hash = '#/home'))
+  const last = await until(() => read(file).includes('So put the kettle on.'))
+  const went = await until(() => page.evaluate(() => !document.querySelector('#extension-pages-left iframe')))
+  if (!last || !went) fail(`what is typed just before another page comes: in the file ${last}, its page gone ${went}`)
+  else step('what is typed just before another page comes is in the file: the page that was left writes it')
   // It stays on: an app that may only look turns nothing on (speakLocked).
   const before = ((await app('GET', '/api/projects')).body?.projects ?? []).find((one) => one.root === projectDir)
   await app('PUT', '/app/prefs/projects.picked', before.id)

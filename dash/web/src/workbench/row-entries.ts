@@ -1,7 +1,6 @@
 // What the app itself does with a thing from its row's menu (RowMenu.tsx), wherever a list shows it.
 import { toast } from '@/components/ui/toast'
 import { copyText } from '@/lib/clipboard'
-import { diffURL } from '@/lib/diff'
 import type { RunSummary } from '@/lib/forge'
 import { summaryOf, type Finding, type ProjectRow } from '@/lib/projects'
 import { runTitle } from '@/lib/runview'
@@ -13,7 +12,7 @@ import type { WorkbenchStore } from './store'
 function copy(text: string, what: string) {
   void copyText(text).then(
     () => toast.add({ title: `${what} copied`, description: text }),
-    () => toast.add({ title: `${what} was not copied`, description: text, data: { lamp: 'amber' } }),
+    () => toast.add({ title: `${what} was not copied`, description: text, data: { lamp: 'hollow-amber' } }),
   )
 }
 
@@ -25,24 +24,26 @@ export function runEntries(store: WorkbenchStore, run: RunSummary): RowEntry[] {
   ]
 }
 
-export function taskEntries(store: WorkbenchStore, run: string, task: string): RowEntry[] {
+// diff is where the changes of the task are read (lib/diff.ts taskDiff).
+export function taskEntries(store: WorkbenchStore, run: string, task: string, diff: string): RowEntry[] {
   const pick = () => store.selection.pickTask(task, run)
   const show = (panel: string) => () => {
     pick()
     store.openPanel(panel)
   }
   return [
-    { title: 'Open in the Inspector', icon: 'arrow', keys: 'Enter', run: show('inspector') },
+    { title: 'Open', icon: 'arrow', keys: 'Enter', run: show('task-controls') },
     { title: 'Its session', icon: 'term', run: show('session') },
     {
-      title: 'Its diff',
+      title: 'Its changes',
       icon: 'split',
       run: () => {
         pick()
-        store.selection.pickDiff({ run, url: diffURL.task(run, task) })
+        store.selection.pickDiff({ run, url: diff })
         store.openPanel('diff')
       },
     },
+    { title: 'Open in the Inspector', icon: 'inspect', run: show('inspector') },
     { title: 'Copy its id', icon: 'copy', run: () => copy(task, 'The task’s id') },
   ]
 }

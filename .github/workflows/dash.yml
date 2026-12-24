@@ -72,10 +72,12 @@ jobs:
         run: python3 -m unittest -v test_dash
       - name: End-to-end pass
         if: ${{ !cancelled() && steps.binary.outcome == 'success' }}
+        timeout-minutes: 12 # it takes 5 or 6
         working-directory: dash/web
         run: npm run e2e
       - name: Extensions' end-to-end pass (a hostile extension, the starter, each built-in one, keyboard)
         if: ${{ !cancelled() && steps.binary.outcome == 'success' }}
+        timeout-minutes: 18 # it takes 7 to 12; one that stands still ends before its job does, which would take its log along
         working-directory: dash/web
         env:
           FORGE_DASH_E2E_FAILURES: ${{ runner.temp }}/ext-failures
@@ -163,12 +165,14 @@ jobs:
         working-directory: dash
         run: go build -trimpath -o bin/forge-dash${{ runner.os == 'Windows' && '.exe' || '' }} .
       - name: End-to-end pass, one theme
+        timeout-minutes: 12 # it takes 5 or 6
         working-directory: dash/web
         env:
           FORGE_DASH_E2E_THEMES: dark
         run: npm run e2e
       - name: Extensions' end-to-end pass (a hostile extension, the starter, each built-in one, keyboard)
         if: ${{ !cancelled() && steps.binary.outcome == 'success' }}
+        timeout-minutes: 18 # it takes 7 to 12; one that stands still ends before its job does, which would take its log along
         working-directory: dash/web
         env:
           FORGE_DASH_E2E_FAILURES: ${{ runner.temp }}/ext-failures
