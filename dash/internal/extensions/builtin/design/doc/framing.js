@@ -1,6 +1,7 @@
 // framing.js: the frame that shows a component's own page is as large as the component, and stays so as the component
 // changes, until somebody gives that frame another size.
 import { SIDE } from './board.js'
+import { isRecolored } from './css.js'
 import { nameIn, rootOf } from './home.js'
 import { SCREENS, sheetOf } from './sizes.js'
 
@@ -86,10 +87,12 @@ export function follows(draft, frames, uses) {
   })
 }
 
-// touches tells the frames whose pages look otherwise by a draft: it says something else of a file that they are drawn from.
+// touches tells the frames whose pages may take another size by a draft: it says something else in the page itself, or in a stylesheet
+// that it is drawn with, but for a colour. One that is not drawn yet may be with any.
 function touches(draft, uses) {
-  const changed = [...draft.texts].filter(([path, text]) => /\.(html|css)$/.test(path) && text !== (draft.base.get(path) ?? null)).map(([path]) => path)
-  return (frame) => changed.includes(frame.file) || (changed.length > 0 && (uses(frame) ?? changed).some((path) => changed.includes(path)))
+  const changed = [...draft.texts].filter(([path, text]) => text !== (draft.base.get(path) ?? null)).map(([path]) => path)
+  const sheets = changed.filter((path) => path.endsWith('.css') && !isRecolored(draft.base.get(path), draft.texts.get(path)))
+  return (frame) => changed.includes(frame.file) || (sheets.length > 0 && (uses(frame) ?? sheets).some((path) => sheets.includes(path)))
 }
 
 // grows lists the frames of pages that a draft may make longer: {frame, now}. A slide or a sheet of paper stays as high as it

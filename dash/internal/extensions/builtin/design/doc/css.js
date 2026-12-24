@@ -136,6 +136,11 @@ export function isValue(text) {
 
 export const queries = (sheet) => [...walk(sheet.items)].filter((item) => item.kind === 'at' && (item.name === 'media' || item.name === 'import')).map((item) => (item.name === 'media' ? item.prelude : ''))
 
+// isRecolored says that a sheet differs from what it was by nothing but colours: all that it dresses takes the room it took. A
+// selector can read like a colour, but what comes after that is a block.
+const COLORS = /(?:#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([^()]*\))(?=[^{};]*[;}])/gi
+export const isRecolored = (was, now) => !!was && !!now && was.replace(COLORS, '#') === now.replace(COLORS, '#')
+
 // ---- values
 
 const SIDES = ['top', 'right', 'bottom', 'left']

@@ -77,7 +77,7 @@ export function ProjectStrip({ store, id }: { store: WorkbenchStore; id: string 
           </Tip>
         </>
       ) : (
-        <p className="m-0 text-body text-alert-ink">This folder is gone. What ran in it can still be read.</p>
+        <p className="m-0 text-body text-alert-ink">This folder is gone.{row.runs > 0 && ' What ran in it can still be read.'}</p>
       )}
     </section>
   )

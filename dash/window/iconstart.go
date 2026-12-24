@@ -1,5 +1,3 @@
-//go:build darwin || windows
-
 package main
 
 import (
@@ -10,7 +8,23 @@ import (
 	"strings"
 )
 
-// A window that was opened by its icon, in the Dock or in the taskbar, has no terminal to say something in.
+// A window that was opened by its icon, in the Dock or in a taskbar, has no terminal to say something in.
+
+// openByIcon opens Forge for whoever pressed its button in a taskbar, as `forge dash open` does: that finds the app or starts it,
+// and brings a window forward that is open already. (A Mac starts the bundle: openFromDock.)
+func openByIcon(stateDir string) int {
+	stderr, done := ownLog(stateDir)
+	defer done()
+	s, err := readStarter(filepath.Join(stateDir, startFile))
+	if err == nil {
+		err = s.openWindow(stderr)
+	}
+	if err != nil {
+		didNotStart(stderr, err)
+		return exitWindow
+	}
+	return exitOK
+}
 
 // ownLog is the window's log, to be written to until done.
 func ownLog(stateDir string) (log io.Writer, done func()) {

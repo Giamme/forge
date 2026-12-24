@@ -1,12 +1,16 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"syscall"
+
+	"github.com/ebitengine/purego"
+	"github.com/ebitengine/purego/objc"
 )
 
 // wentOn says whether the program went on from its bundle a moment ago.
@@ -15,9 +19,29 @@ func wentOn() bool {
 	return os.Getenv(bundledVariable) != ""
 }
 
+// makeKnown puts the bundle on the system's list of programs (Launch Services), by which it looks up who notifies. It does so
+// by itself for a program that is opened by its icon. For this one, which takes the place of another in a terminal, it did not
+// (macOS 15 to 27), and refused each notification at once: the person never saw the question whether Forge may.
+func makeKnown(app string) {
+	services, err := purego.Dlopen("/System/Library/Frameworks/CoreServices.framework/CoreServices", purego.RTLD_LAZY|purego.RTLD_GLOBAL)
+	if err != nil {
+		return
+	}
+	at, err := purego.Dlsym(services, "LSRegisterURL")
+	if err != nil {
+		return
+	}
+	var register func(url objc.ID, anew bool) int32
+	purego.RegisterFunc(&register, at)
+	register(send(class("NSURL"), "fileURLWithPath:isDirectory:", nsString(app), true), true)
+}
+
 // goOn goes on as the program run, with the same arguments, the same input and the same process, so that whoever waits for the
 // window still does. It answers only when that does not work.
 func goOn(run string) error {
+	if app, ok := bundleOf(run); ok {
+		makeKnown(app)
+	}
 	return syscall.Exec(run, append([]string{run}, os.Args[1:]...), append(os.Environ(), bundledVariable+"=1"))
 }
 
@@ -56,6 +80,14 @@ func goOnAsNew(stateDir string, s starter, stderr io.Writer) {
 		err = goOn(run)
 	}
 	fmt.Fprintf(stderr, "forge-dash-window: the window stays as it was before the update: %v\n", err)
+}
+
+// starts says whether the system lets the window's program run: it is asked for its usage, which opens nothing. One that the
+// system does not let is killed, and does not end by itself.
+func starts(program string) bool {
+	var ended *exec.ExitError
+	err := exec.Command(program, "--help").Run()
+	return err == nil || errors.As(err, &ended) && ended.Exited()
 }
 
 // ownBundle is the bundle that this program was started from.

@@ -17,6 +17,7 @@ type corner struct {
 type macReport struct {
 	Corner *corner  `json:"corner"`
 	Name   string   `json:"name"`   // what the system calls the program
+	Known  bool     `json:"known"`  // the system has the bundle on its list of programs
 	Menus  []string `json:"menus"`  // the titles in the menu bar
 	Picked bool     `json:"picked"` // an item picked there reached the page
 	Closed bool     `json:"closed"` // the window closed and the program went on
