@@ -16,6 +16,10 @@ type Landing = RunLanding | null | undefined
 // lastStep is what worked on it last, its dwarf or its reviewer; null while neither has begun.
 const lastStep = (task: Pick<Task, 'executions'>): Execution | null => task.executions.findLast((step) => !step.shadow && (step.role === 'dwarf' || step.role === 'qa')) ?? null
 
+// movedUnder says of a task whose files changed when they should not have what that means for its review.
+export const movedUnder = (task: Pick<Task, 'executions'>): string =>
+  lastStep(task)?.role === 'qa' ? 'Files changed while the review read them, so it does not count.' : 'Files changed before the review began, so there was none.'
+
 const well = (step: Execution) => step.state === 'done' && step.exit_code === 0
 
 const CHANGES: Act = { do: 'see', tab: 'changes', label: 'See the changes' }
@@ -102,7 +106,7 @@ export function nextOfSolo(run: RunDetail, now: number, landing: Landing): Next 
     case 'INVALIDATED':
       return {
         lamp: 'hollow-amber',
-        text: review ? 'Files changed while the review read them, so it does not count.' : 'Files changed before the review began, so there was none.',
+        text: movedUnder(task),
         why: whole,
         ...keys(...changes, ...commit),
       }

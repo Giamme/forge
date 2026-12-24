@@ -5,6 +5,7 @@ import { cutOff, type Execution, type Review, type RunDetail, type Task, type Ta
 import { whatBroke, whatHolds } from './next'
 import { findTask, ownName, partsLeft, partsOf, triesOn, workedOn } from './parts'
 import { splittingText } from './splits'
+import { movedUnder } from './solo'
 import { isBroken, isDone, taskThatStopped } from './status'
 import { hintText, liftsAt, providerOf, stopText, toldBy } from './stops'
 import { nowText, partsNow, taskTime } from './tasknow'
@@ -57,7 +58,7 @@ function whatOff({ status, infra }: Task, now: number, solo: boolean): string {
 // storyOf says where a task is, in sentences: what it does, what it waits for, or how it ended. solo: it is the one of a run
 // of one task, which forge neither merges nor takes up again.
 export function storyOf(task: Task, now: number, all: readonly Task[] = [], solo = false): Story {
-  if (solo && task.status === 'INVALIDATED') return { text: 'Files changed while it was reviewed, so its review does not count.' }
+  if (solo && task.status === 'INVALIDATED') return { text: movedUnder(task) }
   if (isBroken(task.status) || task.status === 'UNKNOWN' || task.status === 'INVALIDATED') {
     const { what, why, words } = whatBroke(task)
     return { text: [`It ${what}.`, why].filter(Boolean).join(' '), words }
@@ -107,6 +108,7 @@ const ENDED: Record<string, { lamp: LampState; words: string }> = {
   INCOMPLETE: { lamp: 'red', words: 'left it unfinished' },
   CUTOFF: { lamp: 'red', words: 'ran out of room to finish' },
   NOCHANGES: { lamp: 'hollow-green', words: 'changed nothing' },
+  INVALIDATED: { lamp: 'hollow-amber', words: 'has no review that counts' },
 }
 
 const WENT_IN = ['PASS', 'ACCEPTED', 'MERGED']
@@ -151,11 +153,13 @@ export function triesOf(task: Task, now: number): Try[] {
     const running = mine.some((step) => step.state === 'running')
     const end: { lamp: LampState; words: string } = running
       ? { lamp: 'amber', words: latest('qa')?.state === 'running' ? 'is in review' : 'is at work' }
-      : trail?.verdict === 'PASS'
-        ? { lamp: 'green', words: 'passed its review' }
-        : trail?.verdict === 'FAIL'
-          ? { lamp: 'red', words: 'failed its review' }
-          : howItEnded(task, n, n === numbers[0], mine)
+      : task.status === 'INVALIDATED' && n === numbers[0]
+        ? ENDED.INVALIDATED
+        : trail?.verdict === 'PASS'
+          ? { lamp: 'green', words: 'passed its review' }
+          : trail?.verdict === 'FAIL'
+            ? { lamp: 'red', words: 'failed its review' }
+            : howItEnded(task, n, n === numbers[0], mine)
     return {
       key: String(n),
       n,

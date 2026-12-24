@@ -94,7 +94,8 @@ describe('what happened to the task of a run of one', () => {
   it('is not that forge merges it, or takes it up again', () => {
     expect(says({ status: 'PASS' })).toBe('It passed its review.')
     expect(says({ status: 'INTERRUPTED' })).toBe('It was cut off.')
-    expect(says({ status: 'INVALIDATED' })).toBe('Files changed while it was reviewed, so its review does not count.')
+    expect(says({ status: 'INVALIDATED', executions: [step('dwarf', 1, 90), step('qa', 1, 20)] })).toBe('Files changed while the review read them, so it does not count.')
+    expect(says({ status: 'INVALIDATED', executions: [step('dwarf', 1, 90)] })).toBe('Files changed before the review began, so there was none.')
     expect(says({ status: 'NOCHANGES' })).toBe('It changed nothing.')
     expect(says({ status: 'NOCHANGES', stopped: { why: 'empty', said: 'There are two lists.', asks: 'Which one?' } })).toBe('It changed nothing. It said: “There are two lists.” It asked: “Which one?”')
   })
@@ -205,6 +206,11 @@ describe('the tries of a task', () => {
       [1, 'sonnet:medium', 'red', 'failed its review', 2, 20],
     ])
     expect([tried[2].dwarf, tried[2].qa, tried[0].qa]).toEqual(['dwarf-1', 'qa-1', null])
+  })
+
+  it('do not say of the last one that it passed when its review does not count any more', () => {
+    const tried = triesOf(task({ status: 'INVALIDATED', trail: [trail(1, 'FAIL'), trail(2, 'PASS')], executions: [step('dwarf', 1, 90), step('qa', 1, 80), step('dwarf', 2, 40), step('qa', 2, 20)] }), NOW)
+    expect(tried.map((t) => [t.lamp, t.words])).toEqual([['hollow-amber', 'has no review that counts'], ['red', 'failed its review']])
   })
 
   it('say of one that changed nothing whether there was anything of it before', () => {
