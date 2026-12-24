@@ -8,7 +8,7 @@ button:is(.words, .repo, .fact, .pick, .todo, .cell, .stand-title, .find-row, .j
   color: inherit;
   font: inherit;
   text-align: left;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 button.words {
   color: var(--fd-ink);
@@ -65,7 +65,7 @@ time {
   font: 12px / 1.4 var(--fd-font-mono);
 }
 button.sha {
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 button.sha:hover {
   color: var(--fd-ink-strong);
@@ -286,7 +286,7 @@ button.place {
   text-decoration-color: var(--fd-glass-off);
   text-decoration-style: dotted;
   text-underline-offset: 3px;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 button.place:hover {
   color: var(--fd-glass-ink);

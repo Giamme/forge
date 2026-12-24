@@ -158,7 +158,7 @@ button.repo > fd-icon {
   font: 12px / 1 var(--fd-font-sans);
   text-overflow: ellipsis;
   white-space: nowrap;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .chip:hover {
   background: var(--fd-key-hover);
@@ -487,7 +487,7 @@ button.branch:hover {
   background: transparent;
   color: var(--fd-ink-2);
   font: 500 13px / 1 var(--fd-font-sans);
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .tabs > button:hover {
   background: var(--fd-row-hover);
@@ -884,7 +884,7 @@ button.fact:hover {
   border-radius: var(--fd-radius-small);
   background: transparent;
   color: var(--fd-muted);
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 button.fold:hover {
   background: var(--fd-key-hover);
@@ -1259,7 +1259,7 @@ button.sum {
   border-radius: var(--fd-radius-small);
   background: transparent;
   font: 12px / 1 var(--fd-font-sans);
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 button.sum:hover {
   background: var(--fd-key-hover);
@@ -1325,7 +1325,7 @@ label.seen,
   gap: 6px;
   color: var(--fd-ink-2);
   font-size: 12px;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 input[type="checkbox"] {
   width: 14px;
@@ -1434,7 +1434,7 @@ code[role="cell"] {
   color: inherit;
   font: inherit;
   line-height: 20px;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
   scroll-margin-block: 44px 24px;
 }
 .no:not(:has(button)) {
@@ -1936,7 +1936,6 @@ button.pick > fd-icon:last-child {
   min-height: 36px;
   padding: 0 12px;
   color: var(--fd-ink);
-  cursor: pointer;
 }
 .between > ul {
   margin: 0;

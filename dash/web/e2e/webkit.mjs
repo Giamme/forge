@@ -126,7 +126,8 @@ async function openWebKit() {
     size: (width, height) => call('POST', `${at}/window/rect`, { width, height }),
     into: (frame) => call('POST', `${at}/frame`, { id: frame }),
     move: (x, y) => pointer(to(x, y)),
-    click: (x, y) => pointer(to(x, y), { type: 'pointerDown', button: 0 }, { type: 'pause', duration: 30 }, { type: 'pointerUp', button: 0 }),
+    click: (x, y, button = 0) => pointer(to(x, y), { type: 'pointerDown', button }, { type: 'pause', duration: 30 }, { type: 'pointerUp', button }),
+    pull: (x, y, toX, toY) => pointer(to(x, y), { type: 'pointerDown', button: 0 }, to(toX, toY), { type: 'pointerUp', button: 0 }),
     type: (words) =>
       call('POST', `${at}/actions`, { actions: [{ type: 'key', id: 'keyboard', actions: [...words].flatMap((value) => [{ type: 'keyDown', value }, { type: 'keyUp', value }]) }] }),
     picture: async (name) => shots && writeFileSync(join(shots, `${name}.png`), Buffer.from(await call('GET', `${at}/screenshot`), 'base64')),
@@ -300,7 +301,39 @@ try {
     }
     if (under.size) fail(`in the app's own window on ${os} this lies under the window's buttons: ${[...under].join(', ')}`)
     else step(`the app's own window, as on ${os}: nothing lies under its buttons`)
-    if (os === 'darwin') continue // the system draws them over everything
+
+    // The mouse there is a program's and no web page's (lib/own-mouse.ts). Whether the engine may show its menu is asked last of
+    // all, and none opens here: it would hold the driver.
+    await go('#/new/describe')
+    await webkit.script(`addEventListener('contextmenu', (e) => { window.mayShow = !e.defaultPrevented; e.preventDefault() })`)
+    const menuAt = async (...spot) => {
+      await webkit.script('window.mayShow = null')
+      await webkit.click(...spot, 2)
+      return webkit.script('return window.mayShow')
+    }
+    const pulled = async (...way) => {
+      await webkit.pull(...way)
+      return webkit.script('return String(getSelection())')
+    }
+    // The heading over the message, the sentence under it and the message's field: where their words begin and end.
+    const [heading, sentence, field] = await webkit.script(`const field = [...document.querySelectorAll('textarea')].find((e) => e.checkVisibility({ visibilityProperty: true }))
+      const over = (tag) => [...document.querySelectorAll(tag)].filter((e) => e.compareDocumentPosition(field) & 4).at(-1)
+      return [over('h2'), over('p'), field].map((e) => {
+        const words = document.createRange()
+        words.selectNodeContents(e)
+        const { left, right, top, height } = (e === field ? e : words).getBoundingClientRect()
+        return { left, right, y: top + height / 2 }
+      })`)
+    const wrongly = []
+    if (await menuAt(heading.left + 20, heading.y)) wrongly.push('a right click on a heading shows a web page\'s menu')
+    if (!(await menuAt(field.left + 60, field.y))) wrongly.push('a right click in a field shows no menu to paste with')
+    const beside = await pulled(heading.right + 60, heading.y, heading.right + 60, sentence.y)
+    if (beside) wrongly.push(`a pull beside a heading marks "${beside.trim()}"`)
+    if (!(await pulled(sentence.left + 4, sentence.y, sentence.left + 124, sentence.y))) wrongly.push('the words of a sentence cannot be marked')
+    else if (!(await menuAt(sentence.left + 40, sentence.y))) wrongly.push('a right click on marked words shows no menu to copy with')
+    for (const one of wrongly) fail(`in the app's own window on ${os} ${one}`)
+    if (!wrongly.length) step(`the app's own window, as on ${os}: a menu only where words can be copied or pasted, and no press marks what it is not on`)
+    if (os === 'darwin') continue // the system draws its buttons over everything
     await press('[data-slot=page-header] button', 'Search or go to')
     if (!(await until(() => webkit.script(`return !!document.querySelector('[data-slot=dialog-content][data-open]')`)))) fail('the palette did not open')
     const covered = await webkit.script(`return [...document.querySelectorAll('[data-window-control]')].filter((key) => {

@@ -951,6 +951,11 @@ itself that it is on (`aria-selected`, `aria-pressed`, `aria-current`) has an ou
 without its own colours, such as a canvas or a swatch, keeps them with `forced-color-adjust: none`. Chrome's developer
 tools show a page so: Rendering, "forced-colors".
 
+The app's own window is a program and no web page, and the app sees to it on your page too: a right click brings the web
+view's menu only in a field and on marked words, and a marking begins only on words. What can be pressed has an arrow
+there, and a hand in a browser, where a page has one: write `cursor: var(--fd-hand, pointer)`, as the kit's elements do.
+A menu of your own still opens with `contextmenu` and `preventDefault()`.
+
 A page is often drawn anew while somebody types in it: an AI's tool has just changed the same document. The
 kit's number and colour fields keep what is being typed. A field of your own does with `typing`, which takes
 its value and what the field is about, so that words typed for one thing are never kept for another:

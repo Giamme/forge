@@ -63,7 +63,7 @@ h3 {
   text-decoration: underline;
   text-decoration-color: var(--fd-rule-2);
   text-underline-offset: 3px;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .link:hover {
   text-decoration-color: currentColor;
@@ -103,7 +103,7 @@ h3 {
   color: var(--fd-ink-2);
   font: 13px / normal var(--fd-font-sans);
   text-align: left;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .entry > b {
   flex: 1;
@@ -226,7 +226,7 @@ h3 {
   color: var(--fd-ink-2);
   font: 13px / normal var(--fd-font-sans);
   font-variant-numeric: tabular-nums;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .pill:hover {
   background: var(--fd-key-hover);
@@ -345,7 +345,7 @@ h3 {
   position: relative;
   flex: none;
   min-width: 0;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .picture,
 .tile {
@@ -522,7 +522,7 @@ h3 {
   color: var(--fd-ink-2);
   font: 12px / 1.5 var(--fd-font-sans);
   text-align: left;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .sample > img {
   width: 100%;
@@ -702,7 +702,7 @@ h3 {
   border-radius: var(--fd-radius-small);
   background: var(--fd-module-2);
   opacity: 0.6;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .brother > img {
   display: block;
@@ -924,7 +924,7 @@ dd.path {
   background: none;
   color: var(--fd-ink-2);
   font: 12px / 1.3 var(--fd-font-sans);
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .look > :is(img, .blank) {
   width: 100%;
@@ -986,7 +986,7 @@ dd.path {
   color: var(--fd-ink-2);
   font: 13px / 1.4 var(--fd-font-sans);
   text-align: left;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .shape > b,
 .choice b {

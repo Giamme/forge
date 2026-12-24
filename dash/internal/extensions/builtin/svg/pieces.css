@@ -26,7 +26,7 @@ body {
   color: var(--fd-muted);
   font: 12px / 24px var(--fd-font-sans);
   text-align: left;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .shot:hover {
   border-color: var(--fd-rule-2);
@@ -106,7 +106,7 @@ body {
   white-space: nowrap;
 }
 .tile {
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .check {
   position: absolute;

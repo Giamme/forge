@@ -164,7 +164,7 @@ button.repo > fd-icon {
   font: 12px / 1 var(--fd-font-sans);
   text-overflow: ellipsis;
   white-space: nowrap;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .chip:hover {
   background: var(--fd-key-hover);
@@ -470,7 +470,7 @@ button.branch:hover {
   background: transparent;
   color: var(--fd-ink-2);
   font: 500 13px / 1 var(--fd-font-sans);
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .tabs > button:hover {
   background: var(--fd-row-hover);
@@ -852,7 +852,6 @@ button.find-row[aria-pressed="true"] {
 .cause summary {
   margin-top: 5px;
   color: var(--fd-ink-2);
-  cursor: pointer;
 }
 
 /* ---- since when, notes, what it left */
@@ -887,7 +886,7 @@ button.find-row[aria-pressed="true"] {
   min-height: 30px;
   margin-left: -1px;
   color: var(--fd-muted);
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
   list-style: none;
 }
 .between > summary::-webkit-details-marker {
@@ -1083,7 +1082,7 @@ button.gantt-name {
   color: var(--fd-ink);
   font: inherit;
   text-align: left;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 button.gantt-name:hover {
   background: var(--fd-row-hover);
@@ -1168,7 +1167,7 @@ button.gantt-name:hover {
   flex: 1 1 0;
   min-width: 0;
   background: color-mix(in srgb, var(--fd-lamp-green) 78%, var(--fd-module));
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .ran > i:hover {
   background: var(--fd-lamp-green);
@@ -1259,7 +1258,7 @@ button.gantt-name:hover {
   border: 0;
   border-radius: 3px;
   background: none;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .bars > button:hover {
   background: color-mix(in srgb, var(--fd-muted) 14%, transparent);
@@ -1368,7 +1367,7 @@ button.block {
   color: var(--fd-ink);
   font: inherit;
   text-align: left;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 button.block:hover {
   background: var(--fd-key-hover);

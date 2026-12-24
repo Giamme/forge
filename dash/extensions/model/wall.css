@@ -101,7 +101,7 @@
   background: transparent;
   color: var(--fd-ink-2);
   font: 12px / 16px var(--fd-font-sans);
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 /* Beside a chat they stay in one row, each a little narrower. */
 @media (min-width: 680px) and (max-width: 840px) {

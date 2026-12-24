@@ -48,6 +48,7 @@ type desktop struct {
 
 	opens    area          // where the window opens; nothing where the desktop decides it
 	grows    atomic.Bool   // it is made as large as its screen once it is there (placed)
+	trims    atomic.Bool   // the webview has its menu looked over before it opens (trimMenu)
 	framed   atomic.Bool   // the system draws an edge beside the window that resizes it (drawFrame)
 	leaving  atomic.Bool   // the program ends: nothing is asked any more
 	asking   atomic.Bool   // the page is asked whether it may (mayQuit)
@@ -175,9 +176,6 @@ func (d *desktop) make() {
 		BackgroundColour: d.size.Ground.rgba(),
 		// The page sends the window its button presses as bare events (eventMinimise and the rest).
 		AllowSimpleEventEmit: true,
-		// The webview's own right-click menu (Back, Reload) has no place in an app: Windows drops it here;
-		// on Linux and macOS the page keeps it to text it can cut, copy or paste.
-		DefaultContextMenuDisabled: true,
 		// The app asks for system notifications (when its setting is on), and for nothing else.
 		Permissions: map[application.PermissionType]application.Permission{
 			application.PermissionNotifications: application.PermissionAllow,
