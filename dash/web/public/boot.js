@@ -74,3 +74,20 @@ window.addEventListener(
   },
   true,
 )
+
+// ---- a throwaway probe: the last things the page heard, over the page
+addEventListener('DOMContentLoaded', () => {
+  const log = document.createElement('div')
+  Object.assign(log.style, { position: 'fixed', right: '4px', bottom: '30px', zIndex: 99999, background: '#ffef9e', color: '#000', font: '11px monospace', pointerEvents: 'none', whiteSpace: 'pre' })
+  document.documentElement.append(log)
+  const lines = []
+  let last = ''
+  for (const type of ['mousedown', 'mouseup', 'click', 'keydown', 'dragenter', 'dragover', 'dragleave', 'drop', 'focus', 'blur']) addEventListener(type, (e) => {
+    if ((type === 'focus' || type === 'blur') && e.target !== window) return
+    const at = e.target && e.target.nodeType === 1 ? (e.target.getAttribute('data-slot') || e.target.className || e.target.tagName).toString().slice(0, 22) : 'window'
+    const what = type + ' ' + (e.key ? (e.ctrlKey ? 'Ctrl ' : '') + e.key : '') + ' ' + at + (e.dataTransfer ? ' ' + [...e.dataTransfer.types].join(',') : '')
+    if (what === last) return
+    last = what
+    setTimeout(() => { lines.push(what + (e.dataTransfer ? ' >' + e.dataTransfer.dropEffect + (e.defaultPrevented ? ' taken' : '') : e.defaultPrevented ? ' taken' : '')); log.textContent = lines.slice(-14).join('\n') })
+  }, true)
+})

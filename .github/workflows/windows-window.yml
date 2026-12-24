@@ -24,7 +24,13 @@ jobs:
         with:
           go-version-file: dash/window/go.mod
           cache-dependency-path: dash/go.sum
+      - uses: actions/cache@v4
+        id: built
+        with:
+          path: dash/bin
+          key: probe-windows-${{ hashFiles('dash/**') }}
       - name: Build it
+        if: steps.built.outputs.cache-hit != 'true'
         shell: bash
         run: |
           (cd dash/window && CGO_ENABLED=0 go build -trimpath -tags production -ldflags '-s -w -H windowsgui' -o ../bin/forge-dash-window.exe .) &

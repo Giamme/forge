@@ -38,7 +38,7 @@ function Pull($x1, $y1, $x2, $y2, [scriptblock]$Middle) {
   if ($Middle) { & $Middle }
   [W]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 1200
 }
-function Type($text) { [System.Windows.Forms.SendKeys]::SendWait(($text -replace '([+^%~(){}\[\]])', '{$1}')); Start-Sleep -Milliseconds 500 }
+function Words($text) { [System.Windows.Forms.SendKeys]::SendWait(($text -replace '([+^%~(){}\[\]])', '{$1}')); Start-Sleep -Milliseconds 500 }
 function Key($keys) { [System.Windows.Forms.SendKeys]::SendWait($keys); Start-Sleep -Milliseconds 800 }
 function Front { $s = New-Object System.Text.StringBuilder 200; [void][W]::GetWindowText([W]::GetForegroundWindow(), $s, 200); $s.ToString() }
 
@@ -65,7 +65,7 @@ function Api($method, $path, $body) {
 "=== where it opens"
 OpenIt; How 'the first time'; Shot '1-first'
 [void][W]::MoveWindow($h, 60, 40, 760, 560, $true); Start-Sleep 1; How 'made smaller'
-$r = Rect; Pull ($r.L + 230) ($r.T + 18) ($r.L + 230 + 90) ($r.T + 18 + 45); How 'dragged by 90,45'
+$r = Rect; Pull ($r.L + 185) ($r.T + 18) ($r.L + 185 + 90) ($r.T + 18 + 45); How 'dragged by 90,45'; Shot '1b-dragged'
 CloseIt; Kept
 OpenIt; How 'opened again'
 [void][W]::ShowWindow($h, 3); Start-Sleep 1; How 'maximised'
@@ -98,8 +98,11 @@ else {
     $id = if ($made.id) { $made.id } else { $made.session.id }
     [void][W]::SetForegroundWindow($h); Start-Sleep 1
     $r = Rect; $x = $r.L + 200; $y = $r.B - 90
-    if ($first) { Press ($r.L + 220) ($r.T + 400); Key '^j'; Start-Sleep 3 }
-    Start-Sleep 2; Press $x $y; Type $shell[2]
+    if ($first) {
+      Press ($r.L + 220) ($r.T + 620); Key '^j'; Start-Sleep 2; Shot '3a-ctrl-j'
+      if ($env:DRAWER_KEY) { Press ($r.Rt - 180) ($r.T + 20); Start-Sleep 2; Shot '3b-key' }
+    }
+    Start-Sleep 2; Press $x $y; Words $shell[2]
     if ($first) { Shot '3-typed' }
     [void][W]::SetForegroundWindow($f); Start-Sleep 1
     $item = Item 'It'
@@ -108,7 +111,7 @@ else {
     Press ([int]($b.X + 40)) ([int]($b.Y + $b.Height / 2)); Key '^a'
     Pull ([int]($b.X + 40)) ([int]($b.Y + $b.Height / 2)) $x $y $(if ($first) { { Shot '4-over' } })
     "in front after it: $(Front)"
-    Type "> $Out\paths-$($shell[0]).txt".Replace($(if ($shell[0] -eq 'bash') { '\' } else { "`0" }), '/'); Key '{ENTER}'; Start-Sleep 1
+    Words "> $Out\paths-$($shell[0]).txt".Replace($(if ($shell[0] -eq 'bash') { '\' } else { "`0" }), '/'); Key '{ENTER}'; Start-Sleep 1
     Shot "5-$($shell[0])"
     "what $($shell[0]) made of it:"; Get-Content "$Out\paths-$($shell[0]).txt" -ErrorAction SilentlyContinue
     [void](Api DELETE "/app/terminals/$id" ''); Start-Sleep 1
