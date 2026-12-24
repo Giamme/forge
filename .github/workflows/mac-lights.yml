@@ -10,8 +10,12 @@ concurrency:
   cancel-in-progress: true
 jobs:
   probe:
-    name: Notifications of the app's window on a Mac
-    runs-on: macos-latest
+    name: Notifications of the app's window on ${{ matrix.on }}
+    strategy:
+      fail-fast: false
+      matrix:
+        on: [macos-26, macos-15, xcode-27]
+    runs-on: ${{ matrix.on }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5

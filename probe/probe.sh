@@ -4,11 +4,14 @@ set -u
 here=$PWD/probe
 out=$RUNNER_TEMP/probe
 mkdir -p "$out"
-sw_vers | tail -2
+sw_vers | tail -2; csrutil status
+# GitHub's Macs have the notification centre switched off, which draws the notifications and asks for the permission.
+launchctl load -w /System/Library/LaunchAgents/com.apple.notificationcenterui.plist
+sleep 1; launchctl list | grep -i "notif\|usernoted"
 clang -framework ApplicationServices -Wno-everything -o "$out/press" "$here/press.c" || exit 1
 build() { (cd dash/window && GOARCH=$1 CGO_ENABLED=0 go build -trimpath -tags 'purego production' -ldflags '-s -w -macsdk=26.6.0' -o "$out/window-$1" .); }
 build arm64 & build amd64 & wait
-echo "--- what makes room for a signature"; otool -L /usr/bin/codesign_allocate | head -5
+echo "--- what makes room for a signature"; otool -L /usr/bin/codesign_allocate | sed -n 2p
 log=$out/heard.log; : > "$log"
 node "$here/serve.mjs" 8821 "$log" "$out/todo" & server=$!
 sleep 0.5
@@ -43,14 +46,16 @@ open_() { # ARCH STATE: opens the window from a terminal, as `forge dash open` d
   sleep 2
 }
 
+if [ "$(uname -m)" = arm64 ] && arch -x86_64 /usr/bin/true 2>/dev/null; then
 echo "=== an Intel program, through Rosetta"
 open_ amd64 intel
 tail -2 "$log" | cut -c1-200; cat "$out/intel.err"
 codesign -dv "$out/intel/Forge.app" 2>&1 | grep -v Executable; codesign --verify --strict --verbose=2 "$out/intel/Forge.app"
 pkill -f "$out/intel/Forge.app/Contents/MacOS/Forge"; sleep 1; : > "$log"
+fi
 
 echo "=== this Mac's own"
-open_ arm64 state
+open_ "$(uname -m | sed s/x86_64/amd64/)" state
 pid=$(pgrep -f "$out/state/Forge.app/Contents/MacOS/Forge" | head -1)
 echo "the window's program: $(ps -o command= -p "$pid" | cut -c1-160)"
 codesign -dvv "$out/state/Forge.app" 2>&1 | grep -v Executable; codesign --verify --strict --verbose=2 "$out/state/Forge.app"
@@ -71,5 +76,10 @@ do_ "show('a', 'Planning needs an answer', 'payments · the first of three quest
 shot 4-note
 echo "--- the centre"; centre
 tail -4 "$log"; echo '--- err'; cat "$out/state.err"
-kill "$pid" $server
+kill "$pid"; sleep 1; : > "$log"
+echo "=== the same bundle, signed by codesign, with its resources sealed"
+cp -R "$out/state" "$out/sealed"
+codesign --force --sign - "$out/sealed/Forge.app" && codesign -dv "$out/sealed/Forge.app" 2>&1 | grep -v Executable; codesign --verify --strict --verbose=2 "$out/sealed/Forge.app"
+cat "$out/sealed/Forge.app/Contents/_CodeSignature/CodeResources"
+kill $server
 exit 0
