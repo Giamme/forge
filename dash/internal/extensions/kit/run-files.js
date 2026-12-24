@@ -79,6 +79,21 @@ export async function changesOf(bridge, about, as = (files) => files) {
   return { goal, list: [...list.values()] }
 }
 
+// sameThings is an as for changesOf, for pictures, sounds and what else has a format: a file that went while one of the
+// same name came with another ending is the same thing still, most often made lighter.
+export function sameThings(files) {
+  const bare = (path) => path.replace(/\.[^./]+$/, '')
+  const went = new Map(files.filter(({ how }) => how === 'gone').map(({ path }) => [bare(path), path]))
+  const list = files.map((one) => {
+    const was = one.how === 'new' && went.get(bare(one.path))
+    if (!was) return one
+    went.delete(bare(one.path))
+    return { ...one, was, how: 'changed' }
+  })
+  const left = new Set(went.values())
+  return list.filter(({ how, path }) => how !== 'gone' || left.has(path))
+}
+
 // bothOf reads what some of them were and what they are: each gets {before, after}, null where there was or is none, and
 // read. at(commit, path) reads one of them; came is told of each that is there.
 export async function bothOf(list, at, came = () => {}) {

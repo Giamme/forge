@@ -1,8 +1,8 @@
 // run.js: the pictures that a run of Forge changed, or one task of it: which they are, what each weighs, and each of them
 // as it was where the run began and as it is where its work stands (the kit's run-files.js, by the actions of the manifest).
-import { blobAt, bothOf, changesOf, nameAt, weigh } from '../~kit/run-files.js'
+import { blobAt, bothOf, changesOf, nameAt, sameThings, weigh } from '../~kit/run-files.js'
 import { smallOf } from './canvas.js'
-import { bare, kindOf } from './project.js'
+import { kindOf } from './project.js'
 
 // What can have become of a picture, as a page says it.
 export const HOW = { changed: 'Changed', new: 'New', moved: 'Moved', gone: 'Gone' }
@@ -13,22 +13,8 @@ const WHOLE = 6 // pictures that are kept as they are, beside the small ones: th
 const idOf = (one) => `${nameAt(one, 'before')} ${nameAt(one, 'after')}`
 const forget = ({ before, after }) => [before, after].forEach((side) => side?.small && URL.revokeObjectURL(side.small))
 
-// pictures are the files, but for one that went while its name came with another ending: that is the same picture, most
-// often made lighter.
-function pictures(files) {
-  const went = new Map(files.filter(({ how }) => how === 'gone').map(({ path }) => [bare(path), path]))
-  const list = files.map((one) => {
-    const was = one.how === 'new' && went.get(bare(one.path))
-    if (!was) return one
-    went.delete(bare(one.path))
-    return { ...one, was, how: 'changed' }
-  })
-  const left = new Set(went.values())
-  return list.filter(({ how, path }) => how !== 'gone' || left.has(path))
-}
-
 // picturesOf are those of a run, and with a task its own: {goal, list: [{path, was, how, from, to}]}, how being one of HOW.
-export const picturesOf = (bridge, about) => changesOf(bridge, about, pictures)
+export const picturesOf = (bridge, about) => changesOf(bridge, about, sameThings)
 
 export class Changed {
   // about is {run, task}; came is told whenever there is more to see; most is the size that a picture has at most where it
