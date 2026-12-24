@@ -8,6 +8,7 @@ import { mountWorkbench, where, type Mounted } from '@/test/workbench'
 import { format, parse } from './address'
 import { crumbs, PAGES, resolve } from './pages'
 import { onCloseInside } from './panel-close'
+import { onFindInside } from './panel-find'
 import { registry } from './registry'
 import type { SavedLayout } from './saved-layouts'
 import { working } from './store'
@@ -303,6 +304,23 @@ describe('pages and regions (Z2, Z3)', () => {
     }
   })
 
+  it('searches in the panel in use when that has a search of its own, else in the page', () => {
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    const show = vi.spyOn(m.store.search, 'show').mockResolvedValue()
+    const inside = vi.fn()
+    const no = onFindInside('session', inside)
+    m.api.getPanel('tasks')!.api.setActive()
+    m.store.run({ kind: 'find' })
+    expect([show, inside].map((search) => search.mock.calls.length)).toEqual([1, 0])
+    m.api.getPanel('session')!.api.setActive()
+    m.store.run({ kind: 'find' })
+    expect([show, inside].map((search) => search.mock.calls.length)).toEqual([1, 1])
+    no()
+    m.store.run({ kind: 'find' })
+    expect([show, inside].map((search) => search.mock.calls.length)).toEqual([2, 1])
+  })
+
   it('leaves the sidebar as it is for the other pages on a page that has none', () => {
     const m = mount({ 'sidebar.hidden': true })
     m.store.go('#/home')
@@ -438,7 +456,7 @@ describe('the placement contract', () => {
       if (seen.has(shown)) expect(view, shown).toBe(seen.get(shown))
       else seen.set(shown, view)
     }
-  })
+  }, 30_000) // two seconds for the 200 pages, and more than vitest's five on a busy machine
 
   it('rule 8, Context stays on screen: the page says where the user is', () => {
     const m = mount()

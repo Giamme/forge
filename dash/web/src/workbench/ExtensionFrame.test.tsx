@@ -17,6 +17,7 @@ import { BackgroundFrames } from './BackgroundFrames'
 import { contextOf, openedWith } from './extension-frames'
 import { ExtensionPanel } from './ExtensionPanel'
 import { frameChords, type Chord } from './keys'
+import { askerOf } from './panel-find'
 import { PANELS } from './panels'
 import { PieceFrame } from './PieceFrame'
 import { registry } from './registry'
@@ -211,6 +212,19 @@ describe('an extension’s frame', () => {
     expect(load).toHaveBeenCalledWith('/ext/github/KEY/prs.html')
   })
 
+  it('is another one once its extension was off, however short: nothing of the page before goes on', async () => {
+    const h = await renderFrame()
+    const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
+    act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'broken', message: 'main.js is not there', stopped: true }, source: frame.contentWindow })))
+    expect(await screen.findByText('Pull requests did not start')).toBeInTheDocument()
+    const again = extension({ frame: '/ext/github/NEXT/' })
+    act(() => syncPanels([again])) // the list of the time between never came
+    h.event('extensions', { dir: '/x', extensions: [again] })
+    const next = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
+    expect([frame.isConnected, next.getAttribute('src')]).toEqual([false, '/ext/github/NEXT/prs.html'])
+    expect(screen.queryByText('Pull requests did not start')).toBeNull()
+  })
+
   it('says what its page asks for and the app does not have, and tries again', async () => {
     const h = await renderFrame(undefined, { 'HEAD /ext/github/KEY/view/list.js': new Response(null, { status: 404 }) })
     const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
@@ -329,7 +343,21 @@ describe('an extension’s pages under a name of its own', () => {
 describe('a page that loads', () => {
   const dressed = () => screen.getByTitle('Pull requests, GitHub').hasAttribute('data-dressed')
 
-  it('is not seen in the kit’s own colours: only once it has read the app’s from its hello', async () => {
+  it('has the app’s theme as the name of its frame, to wear it from its first picture on, and hears of another', async () => {
+    const root = document.documentElement
+    root.dataset.palette = 'ember'
+    onTestFinished(() => void delete root.dataset.palette)
+    await renderFrame()
+    const named = () => (JSON.parse((screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement).name) as { palette: string }).palette
+    expect(named()).toBe('ember')
+    const { heard, port } = connect()
+    act(() => void (root.dataset.palette = 'quiet'))
+    await vi.waitFor(() => expect(heard).toMatchObject([{ method: 'theme.changed', params: { palette: 'quiet' } }]))
+    expect(named()).toBe('quiet')
+    port.close()
+  })
+
+  it('is not seen while it may be bare: only once it said a word after its hello', async () => {
     await renderFrame()
     expect(dressed()).toBe(false)
     const { call, port } = connect()
@@ -839,6 +867,7 @@ describe('the files events', () => {
     h.event('extension-files', { key: 'user:github', project: '/src/other', folder: 'design', paths: ['b.html'] }) // another project
     h.event('extension-files', { key: 'user:github', project: '/src/shop', folder: 'src', paths: ['c.go'] }) // not its folder
     h.event('extension-files', { key: 'user:other', project: '', folder: '~own', paths: ['a.png'] }) // another's own files
+    h.event('extension-files', { key: 'user:github', project: '', folder: 'design', paths: ['d.html'] }) // of no project
     h.event('extension-files', { key: 'user:github', project: '/src/shop', folder: 'design', paths: ['board.json'] })
     h.event('extension-files', { key: 'user:github', project: '', folder: '~own', paths: ['made/a.png'] }) // its own, whatever the project
     await vi.waitFor(() => expect(heard.filter((m) => m.method === 'files.changed')).toHaveLength(2))
@@ -1080,6 +1109,45 @@ describe('an extension’s actions', () => {
     await screen.findByText(inFull('gh pr merge 3'))
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect((await merging).error?.data.kind).toBe('cancelled')
+  })
+})
+
+describe('the search within an extension’s page', () => {
+  const FIND = { words: 'run', to: 'here' }
+
+  it('is asked of its kit, which has the keys first when it is to open its own', async () => {
+    await renderFrame()
+    const { port, heard } = connect()
+    const into = vi.spyOn(frameFocus, 'intoFrame').mockImplementation(() => {})
+    const ask = askerOf('ext.github.prs')!
+    const answered = ask({ open: true })
+    expect(into).toHaveBeenCalledExactlyOnceWith(screen.getByTitle('Pull requests, GitHub'))
+    await vi.waitFor(() => expect(heard.at(-1)).toMatchObject({ method: 'page.find', params: { open: true } }))
+    port.postMessage({ jsonrpc: '2.0', id: heard.at(-1)!.id, result: { own: false } })
+    expect(await answered).toEqual({ own: false })
+    const found = ask(FIND)
+    await vi.waitFor(() => expect(heard.at(-1)).toMatchObject({ method: 'page.find', params: FIND }))
+    port.postMessage({ jsonrpc: '2.0', id: heard.at(-1)!.id, result: { count: 2 } })
+    expect(await found).toEqual({ count: 2 })
+    expect(into).toHaveBeenCalledOnce() // one is typing in the app's own field now
+    into.mockRestore()
+    port.close()
+  })
+
+  it('is over in a second where nothing answers, and has nobody to ask once the panel is gone', async () => {
+    await renderFrame()
+    const { port } = connect()
+    vi.useFakeTimers()
+    onTestFinished(() => void vi.useRealTimers())
+    const late = vi.fn()
+    askerOf('ext.github.prs')!(FIND).catch(late)
+    await vi.advanceTimersByTimeAsync(900)
+    expect(late).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(200)
+    expect(late).toHaveBeenCalledOnce()
+    cleanup()
+    expect(askerOf('ext.github.prs')).toBeNull()
+    port.close()
   })
 })
 

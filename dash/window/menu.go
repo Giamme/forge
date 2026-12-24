@@ -131,7 +131,7 @@ func (d *desktop) addItem(into *application.Menu, entry menuEntry) {
 	}
 }
 
-// menuState is what the page says of itself for the menu bar and the Dock (dash/web/src/workbench/window-menu.ts).
+// menuState is what the page says of itself for the menu bar, the Dock and the taskbar (dash/web/src/workbench/window-menu.ts).
 type menuState struct {
 	Can     []string `json:"can"`     // what it can do now: "app" once it is there, "page" with the desk, and what an item Needs
 	Shown   []string `json:"shown"`   // what of it is shown: the sidebar, the drawer, the detail pane
@@ -175,9 +175,10 @@ func (e menuEntry) face(s menuState, fullscreen, closed bool) (title string, ena
 	return e.Title, enabled
 }
 
-// showMenu brings the menu bar and the Dock in step with the page and the window. The caller holds no lock.
+// showMenu brings the menu bar and the icon in the Dock, or in the taskbar of Windows, in step with the page and the window. The
+// caller holds no lock.
 func (d *desktop) showMenu() {
-	if d.goos != "darwin" {
+	if d.goos == "linux" {
 		return
 	}
 	d.onMain(func() {
@@ -193,7 +194,7 @@ func (d *desktop) showMenu() {
 				m.item.SetEnabled(enabled)
 			}
 		}
-		badge(badgeText(s.Waiting))
+		badge(d.win, s.Waiting)
 	})
 }
 
@@ -221,6 +222,14 @@ func badgeText(n int) string {
 	return strconv.Itoa(n)
 }
 
+// waitingWords says it for whoever hears the taskbar and does not see it.
+func waitingWords(n int) string {
+	if n == 1 {
+		return "1 thing waits for you"
+	}
+	return strconv.Itoa(n) + " things wait for you"
+}
+
 // command has the page do what an item of the menu says. A closed window comes back for it.
 func (d *desktop) command(c json.RawMessage) {
 	if d.isClosed() {
@@ -228,6 +237,12 @@ func (d *desktop) command(c json.RawMessage) {
 	}
 	d.tell(commandScript(c))
 }
+
+// What the side buttons of a mouse do, as in a browser (takeMouse).
+const (
+	backCommand    = `{"kind":"back"}`
+	forwardCommand = `{"kind":"forward"}`
+)
 
 // openAddress opens an address in the browser of the person: the window has no way back from another site.
 func (d *desktop) openAddress(address string) {

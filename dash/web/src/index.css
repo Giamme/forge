@@ -640,6 +640,14 @@ p[aria-busy='true']::before {
   @apply on-in-contrast;
 }
 
+/* The same for a part that has an edge of its own, a push button: that edge is the ring, or there would be two. */
+@utility tile-on-edge {
+  border-color: var(--fd-tile-line);
+  background: var(--fd-module-2);
+  color: var(--fd-ink-strong);
+  @apply on-in-contrast;
+}
+
 @utility tile-raised {
   background: var(--fd-key);
   color: var(--fd-ink-strong);

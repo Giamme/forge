@@ -31,7 +31,7 @@ import {
   type Note,
 } from '@/lib/notifications'
 import { usePrefsStore } from '@/lib/prefs'
-import { inFront, tellSystem, useSystemNotes } from '@/lib/system-notes'
+import { inFront, tellSystem, useSystemNotes, useSystemPress } from '@/lib/system-notes'
 import { sessionOf, type TerminalList } from '@/lib/terminals'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
@@ -99,6 +99,10 @@ export function Bell({ bar = false }: { bar?: boolean }) {
   }
   // Only a data server that stopped and a terminal that is closed have nowhere to go.
   const leads = (note: Note) => note.kind !== 'data-down' && !(note.terminal && terminals && !sessionOf(terminals, note.terminal))
+  useSystemPress(list !== undefined, (id) => {
+    const note = notes.find((one) => one.id === id)
+    if (note && leads(note)) openNote(store, note, ask)
+  })
   const row = (note: Note) => <Row key={note.id} note={note} fresh={unseen.has(note.id) || !note.read} now={now} onPick={leads(note) ? pick : null} />
   const label = unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'
 
@@ -110,7 +114,7 @@ export function Bell({ bar = false }: { bar?: boolean }) {
             bar ? (
               <button type="button" aria-label={label} data-slot="bar-tile" className={BAR_TILE} />
             ) : (
-              <Button variant="ghost" size="icon" aria-label={label} className="relative text-ink-2" />
+              <Button variant="ghost" size="icon-sm" aria-label={label} className="relative text-ink-2" />
             )
           }
         >
@@ -232,12 +236,12 @@ function throughRows(event: KeyboardEvent<HTMLElement>) {
 // SystemNotifications is the choice to show them as the system's too, where that can be chosen: Settings has it as
 // well, and says why it cannot be.
 function SystemNotifications() {
-  const { on, off, choose } = useSystemNotes()
+  const { on, off, asks, says, choose } = useSystemNotes()
   if (off) return null
   return (
     <label className="flex min-h-9 flex-none items-center gap-2 border-t border-rule px-4 text-[12px] text-ink-2">
       <input type="checkbox" className="m-0 accent-route" checked={on} onChange={(event) => void choose(event.target.checked)} />
-      Also as system notifications
+      {asks ? says : 'Also as system notifications'}
     </label>
   )
 }
@@ -379,8 +383,12 @@ function useReadHere(notes: readonly Note[]) {
 const noticeOf = (note: Note) => (note.terminal ? `terminal:${note.terminal}` : `note:${note.id}`)
 const noticed = new Map<string, string>()
 
+// The notes that the system shows, by id: whether each waited, and how to take it back.
+const inSystem = new Map<string, { waited: boolean; back: () => void }>()
+
 // useAnnounce tells each fresh note once: a toast while the page is in front, a system notification
-// while it is not (when the user chose them and the browser allows them).
+// while it is not (when the user chose them and the browser allows them). The system's goes once the note is read, or what
+// waited is answered.
 function useAnnounce(store: WorkbenchStore, ask: AskFunction) {
   const socket = useSocket()
   const prefs = usePrefsStore()
@@ -395,10 +403,19 @@ function useAnnounce(store: WorkbenchStore, ask: AskFunction) {
           noticed.delete(notice)
           toast.close(notice)
         }
+        for (const [id, { waited, back }] of inSystem) {
+          const note = event.notes.find((one) => one.id === id)
+          if (note && !note.read && (note.waiting || !waited)) continue
+          inSystem.delete(id)
+          back()
+        }
         if (fresh.length === 0) return
         for (const note of fresh) told.add(note.id)
         if (!inFront()) {
-          for (const note of fresh) tellSystem(prefs, { id: note.id, title: note.title, body: note.meta }, () => openNote(store, note, ask))
+          for (const note of fresh) {
+            const back = tellSystem(prefs, { id: note.id, title: note.title, body: note.meta })
+            if (back) inSystem.set(note.id, { waited: note.waiting === true, back })
+          }
         }
         if (document.visibilityState === 'visible') {
           const news = inFront() ? fresh.filter((note) => !saidHere(store.address(), note)) : fresh

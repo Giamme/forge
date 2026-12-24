@@ -6,6 +6,7 @@ import subprocess
 import sys
 import time
 import unittest
+import urllib.parse
 from unittest.mock import patch
 
 from forge_ui import control, server as ui_server
@@ -279,6 +280,13 @@ class ProjectsTests(EndpointCase):
         self.assertEqual((status, body['root'], [r['key'] for r in body['runs']]), (200, self.rrepo, [self.key]))
         self.assertEqual(self.get('/api/projects/00000000')[0], 404)
         self.assertEqual(self.get('/api/projects?x=1')[0], 400)
+        self.assertEqual(self.calls(), [])
+
+    def test_a_folder_says_which_project_it_is_in(self):
+        status, body = self.get('/api/projects/of?folder=' + urllib.parse.quote(self.rrepo))
+        self.assertEqual((status, body['id'], body['root']), (200, self.pid(), self.rrepo))
+        for query in ('', '?folder=', '?folder=app', '?folder=' + urllib.parse.quote(self.rrepo + '/gone'), '?x=1'):
+            self.assertEqual(self.get('/api/projects/of' + query)[0], 400, query)
         self.assertEqual(self.calls(), [])
 
     def test_findings_ask_the_dataset_and_forge_issues_online_then_answer_from_the_cache(self):

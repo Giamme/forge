@@ -112,20 +112,22 @@ describe('the tour', () => {
 })
 
 describe("the areas' empty states", () => {
-  it('say what goes there and how to start, each key going to an address the app knows', () => {
+  it('say what goes there and how to start, each link going to an address the app knows', () => {
     expect(Object.keys(AREA_EMPTY).sort()).toEqual(['extensions', 'projects', 'runs'])
     for (const [area, say] of Object.entries(AREA_EMPTY)) {
       expect(say.title, area).not.toBe('')
       expect(say.text.length, area).toBeGreaterThan(60)
       expect(say.actions.length, area).toBeGreaterThan(0)
-      for (const action of say.actions) expect(resolve(parse(action.href)!), action.href).not.toBeNull()
+      for (const action of say.actions) if ('href' in action) expect(resolve(parse(action.href)!), action.href).not.toBeNull()
     }
   })
 
   it('show in the sidebar of an area with nothing in it', async () => {
-    renderShell({}, '#/projects')
+    const { store } = renderShell({}, '#/projects')
     const side = screen.getByRole('complementary', { name: 'Projects sidebar' })
     await waitFor(() => expect(side).toHaveTextContent('No projects yet'))
     expect(within(side).getByRole('link', { name: 'New run' })).toHaveAttribute('href', '#/new/describe')
+    await userEvent.click(within(side).getByRole('button', { name: 'Open a folder' }))
+    expect(store.openingFolder).toBe(true)
   })
 })

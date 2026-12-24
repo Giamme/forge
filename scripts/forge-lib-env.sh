@@ -57,9 +57,6 @@ forge_repo_memory_off() {
 
 forge_ensure_python3() {
   forge_is_windows || return 0
-  # Native Windows Python reads and writes in the ANSI code page (cp1252): a model's reply with a
-  # curly quote was mangled and then lost when saved. UTF-8 mode, unless the user chose otherwise.
-  export PYTHONUTF8="${PYTHONUTF8:-1}"
 
   local current exe win_exe cand base shim_dir shim cmd_shim expected cmd_expected
   current="$(command -v python3 2>/dev/null || true)"

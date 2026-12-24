@@ -133,6 +133,19 @@ def replace(src: os.PathLike | str, dst: os.PathLike | str, wait: float = 2) -> 
         time.sleep(0.02)
 
 
+def open_read(path: os.PathLike | str, mode: str = 'r', *, wait: float = 0.3, **how):
+    """open, to read. On Windows nobody can open a file in the moment in which another process replaces it: there it is
+    tried again for ``wait`` seconds, so that a file of a run is not taken for one that is missing."""
+    deadline = time.monotonic() + wait
+    while True:
+        try:
+            return open(path, mode, **how)
+        except PermissionError:
+            if not IS_WINDOWS or time.monotonic() >= deadline:
+                raise
+        time.sleep(0.005)
+
+
 def replace_at(handle: int | str, src: str, dst: str) -> None:
     if isinstance(handle, int):
         os.replace(src, dst, src_dir_fd=handle, dst_dir_fd=handle)

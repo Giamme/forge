@@ -20,6 +20,7 @@
     "items": [
       { "title": "New Run", "keys": "Cmd+N", "command": { "kind": "new-run" }, "opens": true },
       { "title": "New Terminal", "keys": "Cmd+T", "command": { "kind": "terminal" }, "opens": true },
+      { "title": "Open Folder…", "keys": "Cmd+O", "command": { "kind": "open-folder" }, "opens": true },
       {},
       { "title": "Split Terminal Right", "keys": "Cmd+D", "command": { "kind": "split", "to": "right" }, "needs": "split" },
       { "title": "Split Terminal Down", "keys": "Cmd+Shift+D", "command": { "kind": "split", "to": "below" }, "needs": "split" },
@@ -38,7 +39,11 @@
       { "title": "Copy", "keys": "Cmd+C", "role": "copy" },
       { "title": "Paste", "keys": "Cmd+V", "role": "paste" },
       { "title": "Delete", "role": "delete" },
-      { "title": "Select All", "keys": "Cmd+A", "role": "select-all" }
+      { "title": "Select All", "keys": "Cmd+A", "role": "select-all" },
+      {},
+      { "title": "Find…", "keys": "Cmd+F", "command": { "kind": "find" } },
+      { "title": "Find Next", "keys": "Cmd+G", "command": { "kind": "find-next" }, "needs": "found" },
+      { "title": "Find Previous", "keys": "Cmd+Shift+G", "command": { "kind": "find-previous" }, "needs": "found" }
     ]
   },
   {

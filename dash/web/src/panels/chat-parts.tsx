@@ -16,6 +16,7 @@ import { repoName } from '@/lib/forge'
 import { bare, named, unseen } from '@/lib/hidden'
 import { messageBox } from '@/lib/message-boxes'
 import { specWords, useProfiles } from '@/lib/plans'
+import { sameFolder } from '@/lib/projects'
 import { useRepos } from '@/lib/repos'
 import { cn } from '@/lib/utils'
 
@@ -176,53 +177,56 @@ export function Composer({
           round one, which stays in its corner. */}
       <div className={cn('flex min-w-0 items-end gap-1.5 px-2 pb-2', keys && 'flex-wrap justify-end')}>
         <div className={cn('flex min-w-0 flex-wrap items-center gap-1', keys ? 'flex-auto' : 'flex-1')}>
-          {onPictures && (
-            <>
-              <Button size="icon-sm" variant="ghost" aria-label="Attach pictures" title="Attach pictures (or paste them)" disabled={disabled} onClick={() => file.current?.click()}>
-                <Icon name="kit:image-plus" size={15} />
-              </Button>
-              <input
-                ref={file}
-                type="file"
-                accept={PICTURES}
-                multiple
-                hidden
-                aria-label="Pictures"
-                onChange={(event) => {
-                  const files = picturesIn(event.target.files)
-                  event.target.value = ''
-                  if (files.length) onPictures(files)
-                }}
-              />
-            </>
-          )}
-          {onText && (
-            <>
-              <Button size="icon-sm" variant="ghost" aria-label="The text from a file" title="Take the text from a file (or drop one here)" disabled={disabled} onClick={() => words.current?.click()}>
-                <Icon name="kit:file-text" size={15} />
-              </Button>
-              <input
-                ref={words}
-                type="file"
-                accept={TEXTS}
-                hidden
-                aria-label="The goal from a file"
-                onChange={(event) => {
-                  const chosen = event.target.files?.[0]
-                  event.target.value = ''
-                  if (chosen) onText(chosen)
-                }}
-              />
-            </>
-          )}
-          {attach}
+          {/* What attaches something: one row of keys, the app's and those of extensions. */}
+          <span className="inline-flex flex-none items-center empty:hidden">
+            {onPictures && (
+              <>
+                <Button size="icon-sm" variant="ghost" aria-label="Attach pictures" title="Attach pictures (or paste them)" disabled={disabled} onClick={() => file.current?.click()}>
+                  <Icon name="kit:image-plus" size={15} />
+                </Button>
+                <input
+                  ref={file}
+                  type="file"
+                  accept={PICTURES}
+                  multiple
+                  hidden
+                  aria-label="Pictures"
+                  onChange={(event) => {
+                    const files = picturesIn(event.target.files)
+                    event.target.value = ''
+                    if (files.length) onPictures(files)
+                  }}
+                />
+              </>
+            )}
+            {onText && (
+              <>
+                <Button size="icon-sm" variant="ghost" aria-label="The text from a file" title="Take the text from a file (or drop one here)" disabled={disabled} onClick={() => words.current?.click()}>
+                  <Icon name="kit:file-text" size={15} />
+                </Button>
+                <input
+                  ref={words}
+                  type="file"
+                  accept={TEXTS}
+                  hidden
+                  aria-label="The goal from a file"
+                  onChange={(event) => {
+                    const chosen = event.target.files?.[0]
+                    event.target.value = ''
+                    if (chosen) onText(chosen)
+                  }}
+                />
+              </>
+            )}
+            {attach}
+          </span>
           {chips}
         </div>
         {value.length > MAX_MESSAGE && <span className="self-center mono-meta text-alert-ink">{value.length - MAX_MESSAGE} over</span>}
         {extra}
         {keys ?? (busy && onStop ? (
           <Button
-            size="icon-lg"
+            size="icon"
             variant="outline"
             aria-label="Stop the answer"
             title="Stop the answer"
@@ -237,7 +241,7 @@ export function Composer({
             <span aria-hidden="true" className="size-2.5 rounded-[2px] bg-ink" />
           </Button>
         ) : (
-          <Button size="icon-lg" aria-label="Send" title="Send (Enter)" disabled={!ready} onClick={onSend} className="rounded-full">
+          <Button size="icon" aria-label="Send" title="Send (Enter)" disabled={!ready} onClick={onSend} className="rounded-full">
             <Icon name="arrow" size={14} className="-rotate-90" />
           </Button>
         ))}
@@ -246,8 +250,9 @@ export function Composer({
   )
 }
 
+// As high as the keys at the end of the composer's bar.
 const chip =
-  'inline-flex h-key-small max-w-[min(260px,100%)] min-w-0 items-center gap-1.5 rounded-full border border-rule bg-transparent px-2 text-[12px] text-ink-2 hover:bg-key-hover hover:text-ink data-popup-open:bg-key-hover'
+  'inline-flex h-key max-w-[min(260px,100%)] min-w-0 items-center gap-1.5 rounded-full border border-rule bg-transparent px-2 text-[12px] text-ink-2 hover:bg-key-hover hover:text-ink data-popup-open:bg-key-hover'
 
 // ProfileChip shows the profile a goal is planned with, which says what model plans, writes and reviews,
 // and picks another. With no default one and no routing in forge's own settings, forge would stop before
@@ -341,7 +346,7 @@ function SpecChoices({ picked, models, none, onPick }: { picked: string; models:
         <label htmlFor={`${id}-spec`} className="sr-only">
           Another model
         </label>
-        <Input id={`${id}-spec`} className="h-key-small flex-1 font-mono text-[12px]" placeholder="alias:effort:harness" value={typed} onChange={(event) => setTyped(event.target.value)} />
+        <Input id={`${id}-spec`} size="sm" className="flex-1 font-mono" placeholder="alias:effort:harness" value={typed} onChange={(event) => setTyped(event.target.value)} />
         <Button type="submit" size="sm" variant="outline" disabled={!validSpec(typed)}>
           Use
         </Button>
@@ -503,14 +508,14 @@ export function RepoChip({ repo, onPick, fixed = false }: { repo: string; onPick
           <button
             key={r.path}
             type="button"
-            aria-pressed={r.path === repo}
+            aria-pressed={sameFolder(r.path, repo)}
             onClick={() => pick(r.path)}
             title={r.path}
             className="flex min-h-7 items-center gap-2 rounded-small px-1.5 py-1 text-left text-[13px] text-ink hover:bg-key-hover aria-pressed:bg-key-hover"
           >
             <span className="truncate">{r.label}</span>
             <span className="flex-1" />
-            {r.path === repo && <Icon name="check" size={12} />}
+            {sameFolder(r.path, repo) && <Icon name="check" size={12} />}
           </button>
         ))}
         <form
@@ -525,7 +530,8 @@ export function RepoChip({ repo, onPick, fixed = false }: { repo: string; onPick
           </label>
           <Input
             id={`${id}-folder`}
-            className="h-key-small flex-1 font-mono text-[12px]"
+            size="sm"
+            className="flex-1 font-mono"
             placeholder="/home/you/src/shop"
             value={typed}
             aria-invalid={problem ? true : undefined}

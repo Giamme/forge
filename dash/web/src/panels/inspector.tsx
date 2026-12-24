@@ -15,6 +15,7 @@ import { KeyValue } from '@/components/key-value'
 import { Said } from '@/components/said'
 import { Reading } from '@/components/say'
 import { ScrollPre } from '@/components/scroll-pre'
+import { WordKey } from '@/components/word-key'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs'
 import {
@@ -266,20 +267,6 @@ function OneTry({ task, one, now, onRead }: { task: Task; one: Try; now: number;
   )
 }
 
-// A link in the inspector's small print: a check's place in its conversation, a task on the critical path.
-function SmallLink({ children, label, onClick }: { children: ReactNode; label?: string; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={label}
-      className="cursor-pointer border-0 bg-transparent p-0 label-small text-ink-2 underline underline-offset-2 hover:text-ink-strong"
-    >
-      {children}
-    </button>
-  )
-}
-
 // The runner's names for the phases of a step, as a person says them.
 const PHASE: Record<string, string> = { preparation: 'getting ready', finalization: 'wrapping up', verification: 'checks', model: 'the model' }
 
@@ -358,14 +345,13 @@ function FindingList({ findings, onOpen }: { findings: Finding[]; onOpen?: (inde
               {onOpen ? (
                 <>
                   {' · '}
-                  <button
-                    type="button"
+                  <WordKey
                     onClick={() => onOpen(i)}
                     aria-label={`Open ${finding.location ?? 'this finding'} in the diff`}
-                    className="cursor-pointer border-0 bg-transparent p-0 font-mono text-[12px] wrap-anywhere text-ink-2 underline underline-offset-2 hover:text-ink-strong"
+                    className={cn('text-left', finding.location ? 'mono-code wrap-anywhere' : 'mono-meta')}
                   >
                     {finding.location ?? 'in the diff'}
-                  </button>
+                  </WordKey>
                 </>
               ) : (
                 finding.location && ` · ${finding.location}`
@@ -593,9 +579,9 @@ function CriticalPath({ run, now, onOpenTask }: { run: RunDetail; now: number; o
                 {waits.has(id) ? `→ waited ${model.fmtDur(waits.get(id)!)} →` : '→'}
               </span>
             )}
-            <SmallLink onClick={() => onOpenTask(id)} label={`Open ${id} in the Task tab`}>
-              <span className="mono-code normal-case">{id}</span>
-            </SmallLink>
+            <WordKey onClick={() => onOpenTask(id)} aria-label={`Open ${id} in the Task tab`} className="mono-code">
+              {id}
+            </WordKey>
           </li>
         ))}
       </ol>
@@ -619,13 +605,13 @@ function FinalReview({ run, name, outdated, mergedSince }: { run: RunDetail; nam
         {review.threshold && <span className="mono-meta text-muted-foreground">{review.threshold} blocks</span>}
         {review.duration_s !== null && <span className="mono-meta text-muted-foreground">{duration(review.duration_s)}</span>}
         {review.execution && (
-          <SmallLink onClick={() => review.execution && openConversation(null, review.execution)} label="Conversation of the final reviewer">
+          <WordKey onClick={() => review.execution && openConversation(null, review.execution)} aria-label="Conversation of the final reviewer" className="mono-meta">
             Conversation
-          </SmallLink>
+          </WordKey>
         )}
       </div>
       {outdated && (
-        <span className="label-small text-warn-ink">
+        <span className="mono-meta text-warn-ink">
           Outdated{mergedSince.length ? `: ${mergedSince.join(', ')} merged since` : ''}
         </span>
       )}

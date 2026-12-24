@@ -212,7 +212,7 @@ def chat_dir(value) -> Path:
 
 def read_text(path, cap=1 << 20):
     try:
-        with open(path, 'r', encoding='utf-8', errors='replace') as handle:
+        with forge_posix.open_read(path, encoding='utf-8', errors='replace') as handle:
             return handle.read(cap)
     except OSError:
         return None

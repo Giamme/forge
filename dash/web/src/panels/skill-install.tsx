@@ -4,6 +4,7 @@
 // and what holds each now, and the install itself runs only after that, on a second confirm. A folder
 // that holds a skill installed by hand, a link or a changed copy is left as it is unless "Replace" is
 // ticked. Files are copied and checked against the index; nothing a skill ships is run.
+import { useId } from 'react'
 import { CommandLine } from '@/components/command-line'
 import { Reading, Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
@@ -63,6 +64,7 @@ function Install({
   onCancel: () => void
 }) {
   const ask = useAsk()
+  const forHarnesses = useId()
   const [choiceOf, choose] = useInstallChoice()
   const { harnesses: ticked, force } = choiceOf(entry.name)
   const harnesses = ticked ?? start // which harnesses are here can be known later than the skill is
@@ -96,8 +98,10 @@ function Install({
           ))}
         </section>
       )}
-      <fieldset className="m-0 flex flex-col gap-1 border-0 border-t border-rule px-3 py-2.5">
-        <legend className="float-left mb-1 label-small text-muted-foreground">For</legend>
+      <div role="group" aria-labelledby={forHarnesses} className="flex flex-col gap-1 border-t border-rule px-3 py-2.5">
+        <h3 id={forHarnesses} className="m-0 mb-1 label-small text-muted-foreground">
+          For
+        </h3>
         {view.HARNESSES.map((h) => (
           <label key={h} className="flex items-center gap-2 text-body text-ink">
             <input
@@ -112,7 +116,7 @@ function Install({
             </span>
           </label>
         ))}
-      </fieldset>
+      </div>
       <label className="flex items-start gap-2 border-t border-rule px-3 py-2.5 text-body text-ink">
         <input type="checkbox" checked={force} onChange={(e) => choose(entry.name, { force: e.target.checked })} className="mt-0.5 accent-[var(--fd-route)]" />
         <span>

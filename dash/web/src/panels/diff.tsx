@@ -48,6 +48,7 @@ import {
   type DiffWhere,
 } from '@/lib/diff'
 import { FilesAnswer } from '@/lib/files'
+import { useOverscan } from '@/lib/finding'
 import { repoOf, type RunDetail } from '@/lib/forge'
 import { spelled } from '@/lib/hidden'
 import { useRead, useRun } from '@/lib/live'
@@ -380,7 +381,7 @@ function DiffView({ url, detail, authors, pick, onReached, onAt, ref }: DiffView
     getItemKey: (index) => model.rows[index].key,
     estimateSize: (index) => estimate(model.rows[index]),
     scrollPaddingStart: spot.finding === null ? 0 : NAME_HIGH + 4,
-    overscan: 24,
+    overscan: useOverscan(model.rows.length, 24),
   })
 
   // A place another panel opened the diff at: go there once, now that the diff is here.

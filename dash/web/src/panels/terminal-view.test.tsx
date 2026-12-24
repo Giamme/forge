@@ -501,7 +501,7 @@ describe('a terminal view', () => {
       found(-1, 1000) // more than are counted
       expect(screen.getByRole('search')).toHaveTextContent('1000+')
       found(-1, 0)
-      expect(screen.getByRole('search')).toHaveTextContent('no match')
+      expect(screen.getByRole('search')).toHaveTextContent('No match')
     })
 
     it('matches the case when asked, counting anew, and marks nothing once its field is empty', () => {
@@ -533,6 +533,17 @@ describe('a terminal view', () => {
       expect(term.textarea).toHaveFocus()
       act(() => void term.keys?.(press('f', { ctrlKey: true, shiftKey: true })))
       expect(screen.getByRole('textbox', { name: 'Find in the terminal' })).toHaveValue('fix-the-login')
+    })
+
+    it('closes at once at Escape from its keys too', async () => {
+      const { term } = open()
+      const user = userEvent.setup()
+      await user.tab()
+      expect(screen.getByRole('button', { name: 'Match case' })).toHaveFocus()
+      expect(await screen.findByText('Match case', undefined, { timeout: 2000 })).toBeVisible() // the tip, which closes at Escape too
+      await user.keyboard('{Escape}')
+      expect(screen.queryByRole('search')).toBeNull()
+      expect(term.textarea).toHaveFocus()
     })
   })
 })

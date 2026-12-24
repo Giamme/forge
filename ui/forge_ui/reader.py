@@ -170,7 +170,7 @@ def _under(root, name):
 
 
 def _open(path):
-    return open(path, 'rb')
+    return forge_posix.open_read(path, 'rb')
 
 
 def _is_regular(path):

@@ -370,10 +370,8 @@ function missing() {
   const { project, problem, work, atlas } = studio
   const say = (icon, title, text, more = nothing) => html`<div class="say"><fd-icon name=${icon} size="24"></fd-icon><fd-empty heading=${title} description=${text}></fd-empty>${more}</div>`
   const again = (title) => html`<button type="button" class="fd-key" @click=${() => studio.attempt(() => studio.refresh())}>${title}</button>`
-  if (project === undefined) return nothing // which one it is comes in a moment
+  if (!project || project.missing) return nothing
   if (atlas) return atlas.root.parts.length ? nothing : say('waypoints', 'No code to map yet', 'The map reads JavaScript, TypeScript, Go, Python, Rust, Java, C#, Ruby, PHP and twenty more. It shows here with the first files.', again('Scan again'))
-  if (!project) return say('folder', 'Pick a project', 'The map is of one project: pick it in the bar at the top, or start a run in it.')
-  if (project.missing) return say('folder', 'The project’s folder is not there', `${project.root} was moved or deleted.`, again('Look again'))
   if (problem) return say(problem.icon, problem.title, problem.text, again('Try again'))
   if (studio.fresh) return nothing
   return say('waypoints', `Reading ${project.name}`, 'The first time every file is read once. After that only what changed.', html`<fd-progress .value=${work?.share ?? null} label="Reading the project"></fd-progress>`)

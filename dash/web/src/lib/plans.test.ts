@@ -115,7 +115,10 @@ describe('earlier goals', () => {
   it('are of the picked repository when it has any', () => {
     expect(keys('/src/blog')).toEqual(['blog'])
     expect(keys('/src/other')).toEqual(['new', 'blog'])
-    const onWindows = [run('c', 'Dark mode', 'C:/src/blog', 20), run('d', 'Paginate the search', 'C:/src/shop', 30)]
-    expect(earlierGoals(onWindows, 'C:\\src\\blog', 8).map((r) => r.key)).toEqual(['c'])
+  })
+
+  it('are of the picked repository on Windows, whichever way a run writes its folder', () => {
+    const there = [run('one', 'Sort the list', 'C:/code/shop', 10), run('two', 'Add a cart', 'C:\\code\\shop', 20), run('blog', 'Dark mode', 'C:/code/blog', 30)]
+    expect(earlierGoals(there, 'C:/code/shop', 8).map((r) => r.key)).toEqual(['two', 'one'])
   })
 })

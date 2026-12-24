@@ -3,9 +3,10 @@
 
    The tokens come first (forge-kit-tokens.css, written from the app's tokens.json): every colour, face,
    size and shape as a --fd-<name> variable, and the type styles as classes (.text-body, .label-small,
-   .mono-meta ...). The app sets its current theme over them at hello and at each change, so a page that
-   uses only these variables looks like an app panel in every theme. Then the page's ground, focus rings,
-   and the fd-* elements (elements.js; those of controls.js, and an app's layout, are controls.css). */
+   .mono-meta ...). The app's own theme is set over them before the page's first picture and at each change,
+   so a page that uses only these variables looks like an app panel in every theme. Then the page's ground,
+   focus rings, and the fd-* elements (elements.js; those of controls.js, and an app's layout, are
+   controls.css). */
 @import url("./forge-kit-tokens.css");
 @import url("./controls.css");
 
@@ -421,6 +422,12 @@ textarea.fd-input {
   transition: border-color, box-shadow;
   transition-duration: var(--fd-motion-fast);
 }
+/* A long name in a select ends in "…": WebKit cuts it in the middle of a letter without all three. */
+:where(fd-field select, select.fd-input) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 /* A number is typed, or stepped with the arrow keys: the small arrows of a browser lie over the end of the field. */
 :where(fd-field input, input.fd-input):where([type="number"]) {
   appearance: textfield;
@@ -483,7 +490,7 @@ fd-tabs > [role="tablist"] {
   margin-bottom: var(--fd-space-2);
 }
 fd-tabs > [role="tablist"] > button {
-  height: 28px;
+  height: var(--fd-size-key-small);
   padding: 0 10px;
   border: 0;
   border-radius: var(--fd-radius-small);

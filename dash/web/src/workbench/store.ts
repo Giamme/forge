@@ -89,7 +89,9 @@ import { describeChange, rearranged, UNDO_DEPTH, type ChangeKind } from './undo-
 import { BAR_LABELS_KEY, BAR_VIEWS_KEY, barViewsOf, MAX_BAR_VIEWS, newViewId, type BarView } from './bar-views'
 import { BLANK, TEMPLATE_BY_ID, templateMark, templateOf } from './templates'
 import { draggedTab, endTabDrag, isTabDrag } from './tab-drag'
+import { PageSearch, type Front } from './page-search'
 import { closeInside } from './panel-close'
+import { askerOf, findInside } from './panel-find'
 import { focusEmptyGroup, focusEmptyView, focusGroup, focusPanel, focusSidebar, inSidebar, keepFocus, keysFree, leaveGroup, takesFocus } from './panel-focus'
 import { didNotStart, terminalFor } from './terminal-for'
 import {
@@ -321,7 +323,9 @@ export class WorkbenchStore {
   keysOpen = false
   adding = false // the list of Add panel is open
   movedOpen = false // the "What moved" sheet, asked for again
+  readonly search = new PageSearch()
   barDialog: { mode: 'add'; fromPage?: boolean } | { mode: 'edit'; id: string } | null = null // "Add a view to the bar"
+  openingFolder = false // "Open a folder" (OpenFolder.tsx)
 
   constructor(prefs: PrefsStore, saved: LayoutsStore = new LayoutsStore(), history: History = new History()) {
     this.prefs = prefs
@@ -3239,6 +3243,12 @@ export class WorkbenchStore {
     this.changed()
   }
 
+  setOpeningFolder(open: boolean) {
+    this.openingFolder = open
+    if (open) this.paletteOpen = this.keysOpen = false
+    this.changed()
+  }
+
   // viewName is the name a view of the page shown takes at first: its item's, else its title.
   viewName(): string {
     const r = this.resolved
@@ -3277,6 +3287,18 @@ export class WorkbenchStore {
       if (registry.get(id)?.closable) return this.run({ kind: 'close' })
     }
     windowCommand('close')
+  }
+
+  // find is Cmd F: a panel in use that has a search of its own opens that, as a terminal does, and else the page's opens.
+  private find() {
+    const id = this.api?.activePanel?.id
+    if (!id || !this.shows(id) || !findInside(id)) void this.search.show()
+  }
+
+  // front is the panel in use, as the search within the page takes it (page-search.ts).
+  front(): Front {
+    const id = this.api?.activePanel?.id
+    return { box: this.api?.activeGroup?.element.querySelector('.dv-content-container') ?? null, ask: id ? askerOf(id) : null }
   }
 
   // lockRefuses: the command would open, move or close something in a page that is locked.
@@ -3342,6 +3364,8 @@ export class WorkbenchStore {
         return this.toggleRegion(command.region)
       case 'new-run':
         return this.openPlan(null)
+      case 'open-folder':
+        return this.setOpeningFolder(true)
       case 'back':
         return this.back()
       case 'forward':
@@ -3358,6 +3382,12 @@ export class WorkbenchStore {
         return byKey(() => this.goArea('settings'))
       case 'close-front':
         return this.closeFront()
+      case 'find':
+        return this.find()
+      case 'find-next':
+        return void this.search.step(1)
+      case 'find-previous':
+        return void this.search.step(-1)
     }
     const api = this.api
     if (!api) return

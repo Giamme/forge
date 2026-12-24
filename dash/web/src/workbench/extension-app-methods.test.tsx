@@ -491,6 +491,31 @@ describe('what a frame does once the user picked something of its own on the pag
     }
     p.close()
   })
+
+  it('is what they said yes to, where the question came from their press: a no, and a question out of the blue, give nothing', async () => {
+    Object.defineProperty(navigator, 'userActivation', { value: { isActive: true, hasBeenActive: true }, configurable: true })
+    onTestFinished(() => {
+      delete (navigator as { userActivation?: unknown }).userActivation
+    })
+    const user = userEvent.setup()
+    const p = page(canvas(), 'g2')
+    const copied = async () => (await p.call('ui.copy', { text: 'x' })).error?.data.kind
+    const asked = async (says: string) => {
+      const answer = p.send('ui.confirm', { title: 'Copy it all?', confirm: 'Yes' })
+      const key = await screen.findByRole('button', { name: says })
+      await waitFor(() => expect(screen.getByRole('alertdialog')).not.toHaveAttribute('data-held'))
+      await user.click(key)
+      expect((await answer()).result).toEqual({ confirmed: says === 'Yes' })
+      return copied()
+    }
+    await user.keyboard('x')
+    expect(await asked('Yes')).toBe('permission')
+    pressIn(canvas())
+    expect(await asked('Cancel')).toBe('permission')
+    pressIn(canvas())
+    expect(await asked('Yes')).toBeUndefined()
+    p.close()
+  })
 })
 
 describe('a file that a frame gives the user', () => {

@@ -19,7 +19,7 @@ import type { AskFunction } from '@/lib/ask'
 import { brokenOf, helloFor, isKey, isPress, readyNonce, type Broken } from '@/lib/bridge'
 import { RUN_EVENTS, type ErrorKind } from '@/lib/bridge-api'
 import { BridgeHost } from '@/lib/bridge-host'
-import { frameTheme, watchTheme } from '@/lib/bridge-theme'
+import { onThemeWords, themeWords } from '@/lib/bridge-theme'
 import { brokerCall } from '@/lib/extension-broker'
 import type { Extension } from '@/lib/extensions'
 import { activated, inSight, isPressed, isWith, lastInputIn, pressedIn, watchInput } from '@/lib/frame-input'
@@ -75,9 +75,9 @@ const nameOf = (src: string) => src.replace(/^.*?\/ext\/[^/]+\/[^/]+\//, '').rep
 const homeOf = (src: string) => new URL(src, window.location.href).origin
 
 // useFrameProject is the project a page is about: the one with the root folder at, else the picked one, as
-// the Projects panels pick it; whether its folder is there, how to find another by its root, and how to have
-// forge look again whether their folders are there.
-function useFrameProject(at?: string): [FrameProject | null, boolean, (root: string) => FrameProject | null, () => void] {
+// the Projects panels pick it; whether its folder is there, how to find another by its root, how to have
+// forge look again whether their folders are there, and whether the projects are read at all yet.
+function useFrameProject(at?: string): [FrameProject | null, boolean, (root: string) => FrameProject | null, () => Promise<void>, boolean] {
   const [projects, readAgain] = useProjects()
   const list = projects.value?.projects
   const [picked] = usePickedProject(list)
@@ -98,7 +98,7 @@ function useFrameProject(at?: string): [FrameProject | null, boolean, (root: str
     return found ? seen(found) : null
   }, [])
   const lookAgain = useCallback(() => reads.current(), [])
-  return [project, there, projectAt, lookAgain]
+  return [project, there, projectAt, lookAgain, !!list]
 }
 
 const seen = ({ id, name, root, exists }: { id: string; name: string; root: string; exists: boolean }): FrameProject =>
@@ -135,9 +135,9 @@ function storeChanged(key: string, from: BridgeHost, params: unknown) {
   tellFrames(key, 'store.changed', { key: p.key, scope: p.scope === 'project' ? 'project' : 'global' }, from)
 }
 
-// A page has the app's theme from its hello on. Before that it is in the kit's own colours, which are light where the
-// app is dark, so the frame is not seen until it is dressed: once the page said a word after the hello, or a while after
-// that for one that says nothing, or after it loaded for one that has no kit. One that lost its page never is.
+// A page may link its stylesheet only by the kit, and be bare until then. So the frame is not seen until it is dressed: once
+// the page said a word after the hello, or a while after that for one that says nothing, or after it loaded for one that
+// has no kit. One that lost its page never is.
 const QUIET = 300 // ms
 const dress = (element: HTMLIFrameElement) => element.setAttribute('data-dressed', '')
 
@@ -226,6 +226,8 @@ function useHello(
           const now = latest.current
           const root = scope ? scope.project : now.there && now.project ? now.project.root : ''
           const answer = await brokerCall(key, root, method, params, { signal, tool: !!scope })
+          // The list has its folder still. The page hears of it once the app says so in its place.
+          if (answer.error?.gone) await env.lookAgain?.()
           if ((method === 'store.set' || method === 'store.remove') && !answer.error) storeChanged(key, host, params)
           if (method === 'files.watch' && !answer.error) return { result: folders.add(root, answer.result) }
           return answer
@@ -270,29 +272,17 @@ function useHello(
   }, [listen, whole])
 }
 
-// useFrameEvents sends what a frame gets unasked: theme.changed, keys.changed when an extension with keys of its own came
-// or went, openers.changed when any did, and settings.changed after the user changed them. A save in the extension's folder (forge dash ext dev, or an edit in place) changes its
-// hash: the frame loads its page again (reload), and the page asks for a new hello.
-function useFrameEvents(connection: RefObject<Connection | null>, entry: Extension | undefined, reload: () => void) {
-  useEffect(() => {
-    let last = JSON.stringify(frameTheme())
-    let pending = 0
-    const stop = watchTheme(() => {
-      cancelAnimationFrame(pending)
-      pending = requestAnimationFrame(() => {
-        const theme = frameTheme()
-        const text = JSON.stringify(theme)
-        if (text === last) return
-        last = text
-        connection.current?.host.emit('theme.changed', theme)
-      })
-    })
-    return () => {
-      cancelAnimationFrame(pending)
-      stop()
-    }
-  }, [connection])
+// useThemeEvents tells a page that is open of another theme. It had the first one before its first picture, as the name of
+// its frame (useThemeWords).
+function useThemeEvents(connection: RefObject<Connection | null>) {
+  useEffect(() => onThemeWords(() => connection.current?.host.emit('theme.changed', JSON.parse(themeWords()))), [connection])
+}
 
+// useFrameEvents sends what a frame gets unasked: keys.changed when an extension with keys of its own came or went,
+// openers.changed when any did, and settings.changed after the user changed them. A save in the extension's folder (forge
+// dash ext dev, or an edit in place) changes its hash: the frame loads its page again (reload), and the page asks for a
+// new hello.
+function useFrameEvents(connection: RefObject<Connection | null>, entry: Extension | undefined, reload: () => void) {
   useEffect(() => {
     let last = JSON.stringify(appKeys())
     let openers = openersNow()
@@ -493,12 +483,12 @@ function useFileEvents(connection: RefObject<Connection | null>, latest: RefObje
   useEffect(
     () =>
       socket.subscribe(FILES_TOPIC, (message) => {
-        const change = (message ?? {}) as { key?: unknown; project?: unknown; folder?: unknown; paths?: unknown }
+        const change = (message ?? {}) as { key?: unknown; project?: string; folder?: unknown; paths?: unknown }
         const { entry, project } = latest.current
         if (typeof change.key !== 'string' || change.key !== entry?.key || typeof change.folder !== 'string') return
         if (change.folder !== '~own') {
           const { folders, files } = entry.manifest?.permissions ?? {}
-          if (!(change.folder === '.' ? files : folders?.includes(change.folder)) || change.project !== (project?.root ?? '')) return
+          if (!(change.folder === '.' ? files : folders?.includes(change.folder)) || !sameFolder(change.project, project?.root)) return
         }
         connection.current?.host.emit('files.changed', { folder: change.folder, paths: Array.isArray(change.paths) ? change.paths : [] })
       }),
@@ -557,7 +547,7 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
   const socket = useSocket()
   const store = useCommands()
   const prefs = usePrefsStore()
-  const [project, there, projectAt, lookAgain] = useFrameProject(at)
+  const [project, there, projectAt, lookAgain, known] = useFrameProject(at)
   const { latest, onProject } = useLatest(extension, project, there)
   const [stopped, setStopped] = useState<Stopped | null>(null)
   const why = useRef<Stopped | null>(null) // the same, as it is told
@@ -640,9 +630,10 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
     frame,
     useCallback((press: PassedPress) => connection.current?.host.emit('press.passed', press), [connection]),
   )
+  useThemeEvents(connection)
   useFrameEvents(connection, extension, changed)
   useRunEvents(connection, latest)
   useFileEvents(connection, latest)
   useActEvents(connection, latest)
-  return { frame, connection, listen, stopped, stop, again, leave }
+  return { frame, connection, listen, stopped, stop, again, leave, within: known ? project : undefined }
 }

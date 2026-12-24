@@ -89,7 +89,8 @@ func TestOnlyTheUserLetsAChangeRunWithoutAskingAndAChangedLineTurnsItOff(t *test
 	if _, err := l.m.SetAuto(e.Key, project, 0, true); !errors.Is(err, ErrNotOn) {
 		t.Fatalf("a read's switch: %v", err)
 	}
-	if _, err := l.m.SetAuto(e.Key, project, 1, true); err != nil {
+	// The page names the project as git writes its path, with / on Windows too.
+	if _, err := l.m.SetAuto(e.Key, filepath.ToSlash(project), 1, true); err != nil {
 		t.Fatal(err)
 	}
 	if e = l.one(e.Key, project); !e.Triggers[1].Auto {

@@ -53,6 +53,7 @@ import { aboutPanel, goesOn, heldByDialog, match, toNoPanel } from '@/workbench/
 import { markHere } from '@/workbench/mark-here'
 import { markWithin } from '@/workbench/mark-within'
 import { KeysSheet } from '@/workbench/KeysSheet'
+import { OpenFolder } from '@/workbench/OpenFolder'
 import { WhatMoved } from '@/workbench/WhatMoved'
 import { TerminalAsks } from '@/panels/terminal-asks'
 import { Palette } from '@/workbench/Palette'
@@ -62,6 +63,7 @@ import { LayoutsStore } from '@/workbench/saved-layouts'
 import { WorkbenchStore } from '@/workbench/store'
 import { extensionCommandFor, runExtensionCommand, type CommandPlace } from '@/workbench/extension-commands'
 import { useWindowMenu } from '@/workbench/window-menu'
+import { FindBar } from '@/workbench/FindBar'
 import { Workbench } from '@/workbench/Workbench'
 
 const Gallery = import.meta.env.DEV ? lazy(() => import('@/gallery/Gallery')) : null
@@ -212,6 +214,7 @@ function LoadedDesk({ layouts, gone }: { layouts: LayoutsStore; gone: Gone | nul
   useEffect(() => {
     if (list) store.setRuns(list.map((run) => ({ key: run.key, repo: run.repo, repo_root: run.repo_root, state: runState(run) })))
   }, [store, list])
+  const page = useRef<HTMLDivElement>(null)
   const projects = useProjects()[0].value?.projects
   useEffect(() => {
     if (!projects) return
@@ -257,9 +260,9 @@ function LoadedDesk({ layouts, gone }: { layouts: LayoutsStore; gone: Gone | nul
         >
           <AreaBar waiting={waiting} working={working} />
           <Sidebar />
-          <div className="flex min-w-0 flex-1 flex-col">
+          <div ref={page} className="flex min-w-0 flex-1 flex-col">
             <PageHeader />
-            <main className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label="Workbench">
+            <main className="relative flex min-h-0 min-w-0 flex-1 flex-col" aria-label="Workbench">
               <DataBanner status={status} />
               <ReadOnlyBanner status={status} />
               <NoExtensionsBanner />
@@ -268,12 +271,14 @@ function LoadedDesk({ layouts, gone }: { layouts: LayoutsStore; gone: Gone | nul
               <div className="min-h-0 flex-1 overflow-clip">
                 <Workbench />
               </div>
+              <FindBar page={page} />
             </main>
             <StatusBar connection={connection} status={status} working={working} waiting={waiting} />
           </div>
         </div>
       )}
       <Palette />
+      <OpenFolder />
       <KeysSheet />
       <WhatMoved />
       {blocker ? null : <Tour />}

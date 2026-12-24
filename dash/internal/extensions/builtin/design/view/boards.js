@@ -36,9 +36,7 @@ export class Boards {
   page() {
     const { studio } = this
     const { project, boards, readOnly } = studio
-    if (project === undefined) return nothing
-    if (!project) return this.empty('Pick a project', 'A board is a folder of a project. Pick one in the sidebar, and its boards show here.')
-    if (project.missing) return this.empty('Its folder is not there', `${project.root} cannot be found. Mend its folder in Projects.`)
+    if (!project || project.missing) return nothing
     // The tab of one board, while that is not there. As it was held here, it can be put back.
     if (studio.alone) return studio.alone.page(false, studio.lost ? html`<button type="button" class="fd-key" data-variant="primary" ?disabled=${readOnly} @click=${() => this.restore()}>Put it back</button>` : nothing)
     if (!boards) return nothing
@@ -65,8 +63,6 @@ export class Boards {
       ${list.length || !this.find ? nothing : html`<fd-empty heading="No board is called that"></fd-empty>`}
     </div>`
   }
-
-  empty = (heading, description) => html`<fd-empty heading=${heading} description=${description}></fd-empty>`
 
   card(one) {
     const peek = this.shelf.get(one)

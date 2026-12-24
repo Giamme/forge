@@ -94,10 +94,7 @@ takeMaterials(studio)
 if (stage.hands) stage.hands.onmenu = (point) => menuHere(point ?? middleOfView())
 
 // called gives a model another name; the one that is open stays so (studio.follow).
-async function called(path, name) {
-  const to = await studio.act((on) => renameModel(on, path, name, YOU))
-  if (!studio.doc) studio.mark([to])
-}
+const called = (path, name) => studio.act((on) => renameModel(on, path, name, YOU), (to) => [to])
 async function askName(model) {
   const { value } = await forge.ui.prompt({ title: `Rename ${wordsOf(model.name)}`, label: 'Name', value: wordsOf(model.name), confirm: 'Rename' })
   if (value?.trim()) await called(model.path, value)
@@ -427,7 +424,8 @@ async function inTab() {
 // context is what the page is opened with, by the app, by a piece of our own, or as somebody else wishes: from is then
 // <extension>/<page>, and nothing is made because of it.
 async function begin(project, context = null, from = '') {
-  if (project?.id !== studio.project?.id || studio.project === undefined) {
+  // Another project, or this one once its folder is there, if it was not when the page began.
+  if (project?.id !== studio.project?.id || studio.project === undefined || (studio.project?.missing && !project.missing)) {
     await studio.start(project ?? null)
     if (studio.loaded) await (studio.tab ? inTab() : onWall())
   }

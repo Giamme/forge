@@ -12,7 +12,8 @@
       "summary": "The project's pull requests, issues and milestones, and the one you read.",
       "page": "index.html",
       "icon": "git-pull-request",
-      "role": "main"
+      "role": "main",
+      "needs": "project"
     },
     {
       "id": "prs",
@@ -21,6 +22,7 @@
       "page": "index.html",
       "icon": "git-pull-request",
       "role": "main",
+      "needs": "project",
       "scope": "project",
       "rail": true
     },
@@ -31,6 +33,7 @@
       "page": "index.html",
       "icon": "circle-dot",
       "role": "main",
+      "needs": "project",
       "scope": "project"
     },
     {
@@ -39,7 +42,8 @@
       "summary": "The project's issues and pull requests, to put one into a message.",
       "page": "pieces.html",
       "icon": "circle-dot",
-      "role": "detail"
+      "role": "detail",
+      "needs": "project"
     }
   ],
   "commands": [

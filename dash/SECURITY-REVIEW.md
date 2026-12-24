@@ -133,16 +133,41 @@ else of its own:
 
 - It loads only a link of the shape `launcher.Link` makes: `http` on `127.0.0.1`, path `/`, a token.
   Anything else, from its standard input, is refused (`TestReadLinkRefusesAnyOtherAddress`).
-- The page reaches the window only through Wails' bridge, and only with Wails' own window messages
-  (move, resize) and four bare events: minimise, maximise, close, and "back to the app". The window
-  binds no Go method for the page to call, serves no page of its own (its asset server answers 404),
-  and takes no event with data. A page of another site that gets into the window (a link the page's
+- The page reaches the window only through Wails' bridge: with Wails' own window messages (move,
+  resize), with bare events (`window/page.go`: minimise, maximise, close, the window's menu, a drag
+  and a pull at an edge on Linux, "back to the app"), and with a few words that the window reads
+  strictly (`hear` in `window/window.go`): the colour of the page's ground, what the menu bar and
+  the icon show of it, what the system is to notify, and what becomes of the program. The bridge is
+  in the frame of an extension too. On macOS, where the system says who speaks, only the page is
+  heard on the menu bar and on Quit; elsewhere the most that a frame can do is close the window,
+  which leaves the app and its runs as they are, or put a wrong number on its button in the
+  taskbar. The window binds no Go method for the page to call and serves no page of its own (its
+  asset server answers 404). A page of another site that gets into the window (a link the page's
   own handling missed) is sent back to the app's address; outside links go to the user's browser
   through `POST /app/open-url` as they do from the Chrome window.
+- It can start the app itself: when the app has stopped, from the Dock of a Mac, and from a button
+  that is pinned to the Windows taskbar or by the entry of a Linux desktop (`--start`). It runs the
+  `forge-dash` that the last `forge dash open` named, with that launch's settings, which it keeps in
+  `start.json` (0600, in the state folder, or in `Forge.app` there): paths, a port and the locale, no
+  token and no key (`TestTheStarterIsWhatTheLauncherSays`).
+- Notifications of the system stand in Forge's name, so only the page may have the window show one: it
+  says each with a random key of 128 bits that the window tells the page of the app's own address
+  alone, and no frame in it (`window/notes.go`, `TestOnlyWhoHasTheKeyNotifies`). They are off until
+  the person turns them on, carry the titles that the bell has, and stay on this computer. Where a
+  Linux desktop reads them as markup, their words are escaped (`TestTheWordsOfANoteAreNoMarkup`).
+- On macOS the program in `Forge.app` has a signature that the window writes (`window/sign.go`), as the
+  system notifies in the name of no other. It is ad hoc, like the one that Go's linker writes: it says
+  that the program is as it was written, not who wrote it, and gives it no entitlement. The program
+  itself is the one of the release, whose file was checked as below. The window also puts the bundle
+  on the system's list of programs, where one that is opened by its icon comes by itself.
+- On Linux the window writes one file outside the app's folders:
+  `applications/io.github.giamme.forge.desktop` in the person's data folder, which names Forge, its
+  icon and `forge-dash-window --start` for the desktop (`TestTheEntryNamesTheProgramAndHowItStarts`).
+  Over the session's bus it notifies, and reads one setting of the desktop: light or dark
+  (`window/dark_linux.go`).
 - Built with `-tags production`: no web inspector. The web view's own sandbox stays on: the variable
   that turns WebKitGTK's off is used only in this review's container, which runs as root.
-- It grants the page no microphone, camera or location. System notifications only where the web view
-  can show them.
+- It grants the page no microphone, camera or location.
 - `POST /app/save-file` (exports, as the web view does not download): a name and text from the page,
   or an `/api/` address of the data server, whose answer the app fetches with its own token. The file
   goes in the user's Downloads folder only, under a name stripped of folders and of characters the
@@ -177,7 +202,8 @@ else of its own:
 - 307 packages since the end-to-end pass added two development tools (`playwright-core`, `axe-core`);
   neither ships in the page.
 - The desktop window links Wails 3.1.0, purego, go-ole, godbus and `golang.org/x/sys`; CI runs
-  `govulncheck` on it too.
+  `govulncheck` on it too. Its `go.mod` also names go-toast, which Wails has for notifications on
+  Windows: the window uses those on macOS alone, so it is in no binary.
 
 ### The downloaded program
 
@@ -247,10 +273,10 @@ outside its folders, or turn itself on. The guide is [docs/extensions.md](../doc
 
 | Check | How it holds | Tests |
 |---|---|---|
-| The token | An extension's pages are served from `/ext/<id>/<key>/`, where the key is 32 random bytes made at each start of the app. That address opens only the extension's own files (no dot file, no link) and no `/app/` or `/api/` route, and wants no token, since a sandboxed frame sends no cookie. Every call goes through one `MessagePort` to the page, which posts it to the server with the token itself. | `TestAnExtensionsKeyOpensOnlyItsOwnFiles`, `TestAnExtensionThatIsOffAnswersNothing` |
+| The token | An extension's pages are served from `/ext/<id>/<key>/`, where the key is 32 random bytes, made anew each time the extension comes on: with that, no page of the time before goes on. That address opens only the extension's own files (no dot file, no link) and no `/app/` or `/api/` route, and wants no token, since a sandboxed frame sends no cookie. Every call goes through one `MessagePort` to the page, which posts it to the server with the token itself. | `TestAnExtensionsKeyOpensOnlyItsOwnFiles`, `TestAnExtensionThatIsOffAnswersNothing`, `TestAnExtensionThatIsBackOnHasAnotherAddress` |
 | The frame | `sandbox="allow-scripts allow-forms"` (opaque origin: no cookie, no storage of the app's), and the answer's own `Content-Security-Policy`: `sandbox`, `default-src 'none'`, scripts, styles, pictures and fetches from its own address only (the kit is served under it), `frame-ancestors` the app, no workers (but for the capability), objects, forms or base. The one script written in a page is the app's (`watch.js`, allowed by its hash): it posts to the page around it that the page came, and which of its files did not. The app asks for such a file again only when it is in the extension's own folder. The kit's `~kit/watch.js` comes after it, an ordinary file of the page: it posts what kept the page from running, which the app shows as text. | `TestTheExtensionRoutesHaveTheirOwnHeaders`, `TestAPageOfAnExtensionTellsWhatOfItDidNotCome`, `whole-page.test.ts`, `watch.test.ts` |
 | A name for each | Where the browser holds sites apart, an extension's pages come from `http://x-<id>-<mark>.localhost:<port>`: a site, and so a process, of their own. Under such a name only the `/ext/` routes answer, with an extension's files only under its own, and no token opens anything. The app's policy lets its page frame `*.localhost` at its own port, and ask one address there, `forge.localhost`, for a word that the server makes at each start: no name is used until that came, so not one that leads elsewhere (through a tunnel, or in a browser that asks a name server). Only the app's own page is told the word. | `TestAnExtensionsPageHasANameOfItsOwn`, `TestANameOpensNothingElse`, `TestTheAppsPageCanSeeThatANameLeadsHere` |
-| A click in the frame | What needs one (a copy, a link, a saved file, a terminal, a message to a chat, the box for a secret) asks the browser whether somebody pressed something in that very frame a moment ago. The app gives the keyboard to a page as it opens, and that is no press. The kit tells the app of each press in the page; Chrome says itself whether such a message comes from a frame somebody pressed in, and elsewhere its word counts only once the browser showed a press in a page of that extension. | `frame-input.test.ts`, `bridge-host.test.ts`, the hostile extension below |
+| A click in the frame | What needs one (a copy, a link, a saved file, a terminal, a message to a chat, the box for a secret) asks the browser whether somebody pressed something in that very frame a moment ago. The app gives the keyboard to a page as it opens, and that is no press. What a person picks of the page's on the app's own, an entry of its menu, a key of its in the header, a command of its or the Yes to a question that came after a press, counts as one in it; a Yes to a question that came by itself does not. The kit tells the app of each press in the page; Chrome says itself whether such a message comes from a frame somebody pressed in, and elsewhere its word counts only once the browser showed a press in a page of that extension. | `frame-input.test.ts`, `bridge-host.test.ts`, the hostile extension below |
 | The broker | The server checks every call: the extension is on, the method is known, the manifest grants it. A refusal is answered as an error, listed on the extension with its field and fix, and never reaches the program, host or file. | `TestACallWithoutItsPermissionIsRefusedAndListed`, `TestEveryRefusalIsAProblemWithAFix` |
 | Actions | Only declared command lines run, as an argument list with no shell. The program is a bare name in `permissions.programs`; shells, interpreters, `env`, `xargs`, `sudo`, `ssh` and the like are refused. A field fills one whole argument, matches its pattern and never starts with `-`; `git -c`, `--exec` and aliases are refused. A command that prints a sign-in token (`gh auth token`, `gh auth status -t`, `git credential`, a token from `glab config`) is never run. The environment is a short list, without `SSH_AUTH_SOCK` or anything of the app's. A changing verb of `git`, `gh` or `glab` must be declared `changes: true`. | `TestAnActCallIsCheckedAgainstItsAction`, `TestTheCheckSaysWhatIsWrongAndHowToFixIt`, `TestTheAppTellsWhichCommandsChangeSomething`, `TestAReadEndsWithItsTimeAndItsOutputIsCapped` |
 | Changes ask first | A changing action, a non-GET fetch, a run control and a trigger's changing action go to the page's confirm dialog with the exact command line, and into the command log with the extension's id. Read-only mode refuses each of them in the server. | `TestAChangeIsLeftToTheConfirmDialog`, `TestAChangeIsAskedForAndReadOnlyRefusesIt`, `TestARunControlOnTheListIsLeftToTheConfirmDialog` |
@@ -423,3 +449,16 @@ has an extension open what its author chose, and a page that takes the person, t
 | # | Finding | Severity | Status | Tests |
 |---|---|---|---|---|
 | 18 | A layout file or an extension's workspace could hold the tab of a document in a project of its author's choice, and the page read there although another project was picked. An export told the folder of the person's project. | Low | **Fixed** before it was released (above) | `saved-layouts.test.ts` |
+
+## Addendum: folders opened as projects
+
+A folder is a project before a run was in it once the user opens it as one. The extensions they allowed can then work in
+it, each with what its card says. The threat is a folder that says more than its name (the home folder, or all of the
+user's repositories at once), and somebody other than the user who opens one.
+
+| Check | How it holds | Tests |
+|---|---|---|
+| Who opens one | The app's page alone, with the folder dialog of the app. The route wants the token and the page's origin, as every other does, and no method of an extension's bridge leads to it: an extension can only be told that another project is picked. | `TestAFolderIsOpenedAndTakenOffTheList` (server), `open-folder.test.tsx` |
+| Which folder | A folder of this computer, named by its whole path. The home folder and every one above it are refused, and so is a folder whose project would be one of them, as with a home folder that is a repository. The dialog has that said on its key before the press. | `TestAFolderIsOpenedAsTheProjectItIsIn` (app), `test_a_folder_in_a_home_that_is_a_repository_or_beside_a_bare_one_is_its_own`, `folder-picker.test.tsx` |
+| What it changes | A line in the app's own list, `projects.json` (0600). Nothing in the folder, and nothing of forge's, so an app that runs read-only does it too. forge-ui, which lists the projects, only reads that file, and takes no more than a megabyte of it. | `opened_test.go`, `test_projects.py` |
+| No project, or a folder that is gone | The app says so itself, over the page of the extension, which hears of no other folder meanwhile. What needs a project fails in the broker, whatever the page tries. | `WithoutProject.test.tsx`, `files_test.go` |

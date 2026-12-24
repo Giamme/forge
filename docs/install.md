@@ -24,9 +24,6 @@ see [Windows: MSYS2 mode](#windows-msys2-mode).
 - **`python3` shim:** When `python3` resolves to the Microsoft Store alias, forge writes a
   per-user wrapper in `%LOCALAPPDATA%\forge\bin` (`python3` and `python3.cmd`) pointing at your
   installed `python` or `py -3`.
-- **UTF-8 mode:** Windows Python otherwise reads and writes in the ANSI code page, so forge sets
-  `PYTHONUTF8=1` for itself and for what it starts (harness CLIs, setup and verify commands). A
-  `PYTHONUTF8` you set yourself is kept.
 - **Known platform differences:**
   - Skill links under `.claude`, `.codex`, and `.openclaude` use NTFS directory junctions
     (`mklink /J`), which do not require Administrator privileges or Developer Mode; Antigravity still

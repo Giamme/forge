@@ -1,4 +1,4 @@
-# Throwaway, never merged: a person's whole way through a run on Windows, with a stand-in for the model.
+# Throwaway, never merged: what a Mac's bash 3.2 does when a stop comes in the moment a harness is started.
 name: Windows probe
 on:
   push:
@@ -7,30 +7,13 @@ permissions:
   contents: read
 jobs:
   probe:
-    name: ${{ matrix.what }} (windows-latest, Python ${{ matrix.python }})
-    runs-on: windows-latest
-    timeout-minutes: 14
+    name: stop at the start (macos-latest, Python ${{ matrix.python }})
+    runs-on: macos-latest
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - what: a file that is just being renewed, then the tests of processes five times
-            python: '3.9'
-            run: |
-              python3 probe/flow/renew.py .
-              cd tests && bad=0
-              for i in 1 2 3 4 5; do if python3 -m unittest test_proc test_cross_platform > /tmp/out.txt 2>&1; then tail -3 /tmp/out.txt; else bad=1; tail -40 /tmp/out.txt; fi; done
-              exit $bad
-          - what: a file that is just being renewed, then the new test file three times
-            python: '3.x'
-            run: |
-              python3 probe/flow/renew.py .
-              cd tests && bad=0
-              for i in 1 2 3; do if python3 -m unittest test_harness_processes > /tmp/out.txt 2>&1; then tail -3 /tmp/out.txt; else bad=1; tail -60 /tmp/out.txt; fi; done
-              exit $bad
-          - what: the whole Windows check
-            python: '3.x'
-            run: bash tests/check.sh
+        python: ['3.9']
     defaults:
       run:
         shell: bash
@@ -39,5 +22,4 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
-          allow-prereleases: true
-      - run: ${{ matrix.run }}
+      - run: python3 probe/mac/mac_stop.py .

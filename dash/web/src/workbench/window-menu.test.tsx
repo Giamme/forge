@@ -34,6 +34,7 @@ function fakeStore(more: Partial<Record<keyof WorkbenchStore, unknown>> = {}) {
     regionShown: (region: string) => region === 'sidebar',
     activePanel: () => undefined,
     history: { canBack: () => true, canForward: () => false },
+    search: { found: { words: '' }, subscribe: () => () => {} },
     subscribe: (listener: () => void) => (heard.add(listener), () => heard.delete(listener)),
     run: vi.fn(),
     ...more,
@@ -71,7 +72,8 @@ describe('the menu bar', () => {
   })
 
   it('needs nothing the page does not speak of', () => {
-    const all = menuState(fakeStore({ activePanel: () => ({ id: 'terminal:t1' }), history: { canBack: () => true, canForward: () => true } }), { desk: true, waiting: 1, gone: null })
+    const searched = { found: { words: 'auth' }, subscribe: () => () => {} }
+    const all = menuState(fakeStore({ activePanel: () => ({ id: 'terminal:t1' }), history: { canBack: () => true, canForward: () => true }, search: searched }), { desk: true, waiting: 1, gone: null })
     for (const { title, needs } of items) if (needs) expect(all.can, title).toContain(needs)
   })
 })
@@ -137,9 +139,20 @@ describe('the page and its window', () => {
     expect(said().at(-1)).toEqual({ can: [], shown: [], waiting: 0 })
   })
 
-  it('says nothing where there is no menu bar', () => {
+  it('says how many wait on Windows too, where the taskbar shows it, and nothing on Linux', () => {
+    open('windows')
+    const store = fakeStore()
+    const page = render(<Page store={store} waiting={1} />)
+    vi.advanceTimersByTime(200)
+    page.rerender(<Page store={store} waiting={0} />)
+    vi.advanceTimersByTime(200)
+    expect(said().map((state) => state.waiting)).toEqual([1, 0])
+    page.unmount()
+    leave!()
+
+    sent = []
     open('linux')
-    render(<Page store={fakeStore()} />)
+    render(<Page store={fakeStore()} waiting={1} />)
     vi.advanceTimersByTime(500)
     expect(said()).toEqual([])
   })

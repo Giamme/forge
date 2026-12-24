@@ -155,6 +155,18 @@ page shows another. Role and scope are on the consent card. The older `home` sti
 role; `ext check` warns about it. Under Extensions, Manage, an extension's page lists each of its panels,
 commands and workspaces with where it shows, and a switch hides any one of them.
 
+A panel that is about a project says so with `"needs": "project"`. While there is none to work in, the app says that in
+its place, with **Open a folder**; when the project's folder was moved away, it says so too, with **Look again** and a
+menu of the other projects. The page is loaded all the same and hears `project.changed`: draw nothing until
+`forge.project.get()` gives a project, and nothing while it says `missing`. Once the folder is back, the same project
+comes with the same `id` and without `missing`: begin then if you had not, and go on as you were if you had. Meanwhile
+the header has none of your keys, and a notice of an error of yours (`ui.toast` with `lamp: 'red'`) is not shown: it
+would say the same again.
+
+The header of an extension that reads runs, files or folders, or runs a command in the project, names the project after
+the extension's name, with a menu that picks another one. It is one project for the whole app. A document's tab stays
+with the project it was opened in.
+
 ### With your AI
 
 In the Extensions area, **New extension** asks whether it is a panel or an app, for a name and a
@@ -820,9 +832,10 @@ them all. For a panel: `fd-lamp`, `fd-button`, `fd-list`, `fd-table`, `fd-log`, 
 a picker, a search field, a tree that draws ten thousand rows as easily as ten, a bar between two panes,
 tooltips with their keys, and about 400 icons.
 
-A page comes in once, when it stands: the kit holds it back while it still asks for what the app has at hand (the
-project, its state, its files) and while it draws, 400 ms at the most, so nobody sees it built up. A program, the
-network or a model takes longer: say in the page what it waits for.
+A page wears the app's theme from its first picture on, before any script of its own runs, and comes in once, when it
+stands: the kit holds it back while it still asks for what the app has at hand (the project, its state, its files) and
+while it draws, 400 ms at the most, so nobody sees it built up. A program, the network or a model takes longer: say in
+the page what it waits for.
 
 Beside it are eighteen modules, for a page that needs them:
 
@@ -890,9 +903,18 @@ Option or Control. Tab goes through a panel's page where the panel shows: from i
 past its last one to the rest of the app. What stands in an `<fd-popover>` comes right after the key that opened it, and
 in a dialog Tab goes round. When a menu or a question of the app is closed, the focus is back where it was.
 
+In the app's own window, which is no browser, Ctrl F (Cmd F on a Mac) opens a search of the app's. It goes through your
+page too, and lights what it finds where that stands: you have nothing to do for it. It reads what shows, in shadow
+roots as well, and passes over what only a screen reader hears, a field's text, and an element with `data-unfound`. A
+page that has more than it draws, a canvas or an `fd-tree` say, does better with a search of its own: listen for
+Ctrl F, open yours and call `preventDefault()`, and the app's stays closed.
+
 What somebody types belongs where they are. So `focus()` does nothing while your panel is behind another tab, and a field
 that wants the focus back as soon as the page has lost it gets it when the page has the keyboard again. A page that
 takes the keys all the same while nobody sees it is ended by the app, which says so in the panel and among the problems.
+
+A press with the middle button is yours too (`auxclick`), as to move a canvas or to open a document in a tab. On Linux the
+browser pastes with it what was selected last, in whatever program: with the kit it does so in a field alone.
 
 The ring around what has the focus stays away after a click, also after the one that opened your page, and comes
 with the next key. Where you draw one of your own, on a canvas say, begin its rule with
@@ -1347,6 +1369,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `panels[].icon` | string |  | `^([a-z0-9-]{1,24}\|[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\.svg)$` | A name from the app's icon set, or an SVG file of the extension. |
 | `panels[].id` | string | yes | `^[a-z][a-z0-9-]{0,31}$` |  |
 | `panels[].min_height` | integer |  | from 0; up to 600 |  |
+| `panels[].needs` | one of the values |  | `project` | What it cannot be without: the picked project. While there is none, or its folder is gone, the app says so in the panel's place, with keys that help; the page stays open and hears project.changed. |
 | `panels[].page` | string | yes | `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\.html$`; at most 200 characters | An HTML file inside the folder. |
 | `panels[].rail` | boolean |  |  | Listed under its extension in the Extensions sidebar. |
 | `panels[].role` | one of the values |  | `main`, `detail`, `stream`, `tool` | What the panel is, which places it: main is a tab of a page, detail opens in the detail pane, stream in the drawer, tool in the detail pane beside the page. |
@@ -1512,12 +1535,12 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 
 ### The bridge's methods
 
-`forge.call(method, params)` in the kit, or the kit's helpers. "After a click" means the user's own click or key in the frame just before: a page that was just opened has the keyboard, but nobody has clicked in it yet.
+`forge.call(method, params)` in the kit, or the kit's helpers. "After a click" means the user's own click or key in the frame just before: a page that was just opened has the keyboard, but nobody has clicked in it yet. What they pick of yours in the app counts too: an entry of your menu, your key in the header, your command, and their yes to a question that you asked after a click.
 
 | Method | Permission | Answered by | What it does |
 |---|---|---|---|
 | `hello` | none | the page | The contract version, the extension and panel, the theme, the granted permissions, the settings and the app's keys; the picked project and run when runs is granted |
-| `runs.list` | runs | the page | Forge's runs, as the app's own panels read them |
+| `runs.list` | runs | the page | Forge's runs, as the app's own panels read them. One is of the project whose root is its repo_root, or its repo where it has none: repo alone is the folder it was started in |
 | `runs.get` | runs | the page | One run with its tasks: {run}. The parts of a task that was split are in its decomposition.tasks. Wherever else a task is named, a part is by its path: cart/cart-code |
 | `runs.follow` | runs | the page | runs.changed for the list, or for one run with {run}; {on: false} stops it |
 | `project.get` | runs | the page | The picked project: {id, name, root}, with missing: true while its folder is not there; null when none is picked. A page that asks while it is missing has the app look again: project.changed says when the folder is back |
@@ -1626,6 +1649,7 @@ Requests the app sends the background page over the same port. `forge.tools.hand
 
 | Request | What it asks |
 |---|---|
+| `page.find` | The user searches the page that has the keys, in the app’s own window, where no browser does. The kit answers it, and no page has to. {open: true} asks first whether the page has a search of its own: the kit gives it Ctrl F (Cmd F on a Mac) as a press, and a page that takes the key, with preventDefault, has opened its own, {own: true}. {words, to} looks for words and goes to a place that has them: here, next, before, first, last or none; answers {count, at, went, spot}. {over: true} ends it |
 | `tool.call` | An AI calls one of the live tools (handler page): {tool, input, by, changes}. Answers a text, an object, or {content: [{type: "text", text} or {type: "image", data, mime}]}. The calls the handler makes with the call it was given work in the project the AI works in |
 | `piece.state` | The app’s own panels show a mark of the extension, or a key, a menu entry or a section that has a state: {piece, rows: [the context of each row]}, 50 rows of one project at most. Answers {states: [{lamp, text, title, hidden, disabled} or null]}, one per row; null shows nothing there. The app keeps an answer for 30 seconds, or until pieces.changed. The calls the handler makes with the call it was given work in the rows’ project |
 

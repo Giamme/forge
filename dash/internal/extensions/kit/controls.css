@@ -264,8 +264,8 @@ body.fd-app {
   scale: 0.98;
 }
 .fd-tool {
-  min-width: 28px;
-  height: 28px;
+  min-width: var(--fd-size-key-small);
+  height: var(--fd-size-key-small);
   padding: 0 5px;
   border-radius: var(--fd-radius-small);
 }
@@ -388,7 +388,7 @@ fd-color {
   display: flex;
   align-items: center;
   min-width: 0;
-  height: 28px;
+  height: var(--fd-size-key-small);
   border: 1px solid var(--fd-rule);
   border-radius: var(--fd-radius-small);
   background: var(--fd-field);
@@ -471,7 +471,9 @@ fd-select > select {
   background: transparent;
   color: inherit;
   font: 12px / normal var(--fd-font-sans);
+  overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 fd-select > select option,
 fd-select > select optgroup {
@@ -504,7 +506,7 @@ fd-slider {
   display: flex;
   align-items: center;
   min-width: 0;
-  height: 28px;
+  height: var(--fd-size-key-small);
 }
 fd-slider > input {
   width: 100%;
@@ -586,7 +588,7 @@ fd-switch > span:empty {
 fd-segmented {
   display: inline-flex;
   gap: 2px;
-  height: 28px;
+  height: var(--fd-size-key-small);
   padding: 2px;
   border-radius: var(--fd-radius-key);
   background: var(--fd-groove);

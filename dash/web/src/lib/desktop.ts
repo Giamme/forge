@@ -1,16 +1,16 @@
 // The app's desktop window (dash/window: `forge dash open` starts it): a window of the system's own
 // webview with no title bar, where the header is the title bar. The header drags the window and a double
 // click on it maximises the window; on Linux and Windows the window's buttons stand at its end
-// (WindowControls) and the window's edges resize it, while macOS keeps its own buttons, inset in the
-// header, and its own edges.
+// (WindowControls) and the page's edges resize it, but where a Linux desktop draws an edge beside the window,
+// while macOS keeps its own buttons, inset in the header, and its own edges.
 //
 // The window puts a bridge in the page once it has loaded, window._wails.invoke(message), and says so
 // with the event wails:runtime-config-ready. The page sends it Wails' own messages (wails:drag,
 // wails:resize:<edge>, wails:drag:doubleclick), the window's events, bare names (forge:window:...), and
 // words: the colour under everything (forge:ground:#rrggbb), what the menu bar of a Mac shows
-// (forge:menu:{...}) and what becomes of the program (forge:quit...). The window tells the page its state through
-// window.__forgeWindowState, and asks something of it through window.__forgeCommand. The window's side is
-// dash/window/page.go.
+// (forge:menu:{...}), what becomes of the program (forge:quit...) and what the system is to notify
+// (forge:notes:<key>:{...}). The window tells the page its state through window.__forgeWindowState, and asks something of
+// it through window.__forgeCommand. The window's side is dash/window/page.go.
 import { useSyncExternalStore } from 'react'
 import { watchTheme } from './bridge-theme'
 import { returnFocus } from './frame-focus'
@@ -21,15 +21,27 @@ export type DesktopOS = 'darwin' | 'linux' | 'windows'
 export interface WindowState {
   maximised: boolean
   fullscreen: boolean
+  framed?: boolean // the system draws an edge beside the window that resizes it, so the page needs none (Linux)
   behind?: boolean // another window is in front: index.css
   canStart?: boolean // it can start an app that has stopped again (workbench/AppGone.tsx)
   notStarted?: string // why it did not, the last time
+  notes?: NotificationPermission // what the system lets it notify; not there where the window shows none itself
 }
 
-// What the window asks of the page: an item of the menu bar, in the words of the page's keys (workbench/window-menu.ts), or
-// Quit (workbench/Quit.tsx). On a Mac alone.
+// What the window asks of the page: an item of the menu bar, in the words of the page's keys (workbench/window-menu.ts),
+// Quit (workbench/Quit.tsx), or a notification of the system's that the person pressed (system-notes.ts), by its id.
 export interface WindowAsk {
   kind: string
+  id?: string
+}
+
+// What the page says of the system's notifications: ask the person whether Forge may, show one, take some back, open the
+// place where the person can change what they said.
+export interface NotesWord {
+  ask?: true
+  show?: { id: string; title: string; body?: string }
+  gone?: string[]
+  settings?: true
 }
 
 // What the menu bar and the Dock of a Mac show of the page.
@@ -51,7 +63,7 @@ declare global {
     _wails?: { invoke?: Invoke; environment?: { OS?: string } }
     webkit?: { messageHandlers?: { external?: unknown } }
     chrome?: { webview?: unknown }
-    __forgeWindowState?: (state: Partial<WindowState>) => void
+    __forgeWindowState?: (state: Partial<WindowState> & { key?: string }) => void
     __forgeCommand?: (ask: WindowAsk) => void
   }
 }
@@ -102,6 +114,13 @@ export function tellWindow(word: WindowWord) {
   invoke?.(`forge:${word}`)
 }
 
+// tellNotes says something of the system's notifications. The window gives the page a key for it, which it gives to no
+// extension: what stands under Forge's name comes from Forge.
+let notesKey = ''
+export function tellNotes(word: NotesWord) {
+  if (notesKey) invoke?.(`forge:notes:${notesKey}:${JSON.stringify(word)}`)
+}
+
 const hearers = new Set<(ask: WindowAsk) => void>()
 
 // hearWindow hears what the window asks of the page.
@@ -112,12 +131,13 @@ export function hearWindow(hear: (ask: WindowAsk) => void): () => void {
   }
 }
 
-// tellMenu says what the menu bar shows of the page, once it has stood still for a moment, and only what is new: the window
-// takes what comes close together in any order.
+// tellMenu says what the menu bar of a Mac shows of the page, and how many things wait, which the icon in the Dock or in the
+// taskbar of Windows says. It does so once the page has stood still for a moment, and only what is new: the window takes what
+// comes close together in any order.
 let menu = ''
 let menuSoon = 0
 export function tellMenu(state: () => MenuState) {
-  if (current?.os !== 'darwin') return
+  if (!current || current.os === 'linux') return
   window.clearTimeout(menuSoon)
   menuSoon = window.setTimeout(() => {
     const now = JSON.stringify(state())
@@ -190,7 +210,16 @@ function attach(os: DesktopOS): () => void {
   root.dataset.desktop = os
   window.__forgeWindowState = (state) => {
     if (!current) return
-    current = { os: current.os, maximised: state.maximised === true, fullscreen: state.fullscreen === true, canStart: state.canStart === true, notStarted: state.notStarted }
+    current = {
+      os: current.os,
+      maximised: state.maximised === true,
+      fullscreen: state.fullscreen === true,
+      framed: state.framed === true,
+      canStart: state.canStart === true,
+      notStarted: state.notStarted,
+      notes: state.notes,
+    }
+    notesKey = state.key ?? ''
     if (current.fullscreen) root.dataset.windowFullscreen = ''
     else delete root.dataset.windowFullscreen
     if (state.behind) root.dataset.windowBehind = ''
@@ -228,6 +257,7 @@ function attach(os: DesktopOS): () => void {
     delete root.dataset.windowBehind
     setEdge(null)
     current = null
+    notesKey = ''
     notify()
   }
 }
@@ -277,8 +307,8 @@ export function titleBar({ target, clientX: x, clientY: y }: Pick<MouseEvent, 't
   return !control || !bar.contains(control)
 }
 
-// The edges a window with no frame resizes by, on Linux and Windows: 5px, and 15px along each side
-// from a corner for the corner.
+// The edges that a window with nothing around it resizes by, on Windows and on some Linux desktops: 5px, and 15px along each
+// side from a corner for the corner.
 const EDGE = 5
 const CORNER = 15
 
@@ -303,7 +333,7 @@ export function edgeAt(x: number, y: number, width: number, height: number): Edg
 }
 
 function edgeOf(event: MouseEvent): Edge | null {
-  if (!current || current.os === 'darwin' || current.maximised || current.fullscreen) return null
+  if (!current || current.os === 'darwin' || current.framed || current.maximised || current.fullscreen) return null
   // The window's own buttons keep their corner: a press on Close closes.
   if (event.target instanceof Element && event.target.closest('[data-window-control]')) return null
   return edgeAt(event.clientX, event.clientY, window.innerWidth, window.innerHeight)
@@ -346,7 +376,9 @@ function onMouseMove(event: MouseEvent) {
   if (armed && event.buttons & 1) {
     // A press beside a field takes the keyboard from it. Moving the window is no reason to: one writes on afterwards.
     if (writing?.isConnected && document.activeElement === document.body && returnFocus(writing)) (writing as HTMLElement).focus({ preventScroll: true })
-    invoke?.(armed === 'move' ? 'wails:drag' : `wails:resize:${armed}-resize`)
+    // On Linux the window takes both words itself: dash/window/mouse_linux.go says why.
+    if (current?.os === 'linux') invoke?.(`wails:event:emit:forge:window:${armed === 'move' ? 'move' : `resize:${armed}`}`)
+    else invoke?.(armed === 'move' ? 'wails:drag' : `wails:resize:${armed}-resize`)
     armed = null
     moving = true
     setEdge(null)
@@ -380,9 +412,15 @@ function onDoubleClick(event: MouseEvent) {
 }
 
 // The webview's own right-click menu (Back, Reload) has no place in the app; it stays where it can cut,
-// copy or paste. A menu of the app's own has taken the event already. (Windows' window has none.)
+// copy or paste. A menu of the app's own has taken the event already. (Windows' window has none.) On the title bar the
+// window shows its own (Move, Minimise, Close), as every window does on Linux and Windows.
 function onContextMenu(event: MouseEvent) {
   if (event.defaultPrevented) return
+  if (current && current.os !== 'darwin' && titleBar(event)) {
+    event.preventDefault()
+    invoke?.('wails:event:emit:forge:window:menu')
+    return
+  }
   const target = event.target instanceof Element ? event.target : null
   const editable = target?.closest('input, textarea, [contenteditable=""], [contenteditable="true"]')
   const selected = (window.getSelection()?.toString() ?? '') !== ''

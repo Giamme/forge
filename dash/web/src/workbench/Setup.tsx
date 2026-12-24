@@ -82,7 +82,7 @@ export function SetupPage() {
                 aria-current={index === step ? 'step' : undefined}
                 onClick={() => go(index)}
                 className={cn(
-                  'flex h-7 cursor-pointer items-center gap-1.5 rounded-key px-2.5 text-[12px] outline-none focus-visible:ring-2 focus-visible:ring-route',
+                  'flex h-key-small cursor-pointer items-center gap-1.5 rounded-key px-2.5 text-[12px] outline-none focus-visible:ring-2 focus-visible:ring-route',
                   index === step ? 'tile-raised' : 'text-muted-foreground hover:bg-key hover:text-ink',
                 )}
               >

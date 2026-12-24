@@ -3,6 +3,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { watchDesktop } from '@/lib/desktop'
 import { syncPanels, type Extension, type Manifest } from '@/lib/extensions'
 import { clearFace, setFace } from '@/lib/panel-face'
 import { fakeSocket, Providers, stubFetch } from '@/test/fakes'
@@ -252,6 +253,24 @@ describe('a document', () => {
     expect(m.store.mayOpen(PAGE, { ...kettle, document: 'models/3' })).toBe(true)
   })
 
+  it('is what Cmd W closes, one after the other, before the window', () => {
+    const sent: string[] = []
+    window._wails = { invoke: (message) => sent.push(message), environment: { OS: 'darwin' } }
+    const leave = watchDesktop()
+    try {
+      const m = start()
+      for (const [of, title] of [[kettle, 'Kettle'], [lamp, 'Lamp']] as const) m.store.openDocument(PAGE, of, { title, beside: PAGE })
+      const left = [1, 2, 3].map(() => {
+        m.store.run({ kind: 'close-front' })
+        return [tabs(m), sent.filter((message) => message.endsWith('window:close')).length]
+      })
+      expect(left).toEqual([[['Model', 'Kettle'], 0], [['Model'], 0], [['Model'], 1]])
+    } finally {
+      leave()
+      delete window._wails
+    }
+  })
+
   it('closes in a page that is locked, which nothing else does', () => {
     const m = start()
     const id = m.store.openDocument(PAGE, kettle, { title: 'Kettle', beside: PAGE })!
@@ -286,13 +305,17 @@ describe('the tabs of the page', () => {
     await userEvent.click(tab('Kettle'))
     expect(front(m)).toBe('Kettle')
     // The extension's name before that of the document leads to its page, unless the document's own page has it lead back.
+    // The document's name is there before its page has said one.
     const { id } = m.store.frontPanel()!
     const press = vi.fn()
     const face = { title: 'Kettle', keys: [], commands: [], extension: 'Model', press, run: vi.fn(), focus: vi.fn() }
-    const name = () => within(screen.getByRole('navigation', { name: 'Where you are' })).getByRole('link', { name: 'Model' })
+    const trail = screen.getByRole('navigation', { name: 'Where you are' })
+    expect(trail).toHaveTextContent(/^Model.*Kettle$/)
+    const name = () => within(trail).getByRole('link', { name: 'Model' })
     act(() => setFace(id, face))
     await userEvent.click(name())
     expect(at(m)).toBe('#/extensions/model/studio')
+    expect(trail).toHaveTextContent(/^Model$/)
     await userEvent.click(tab('Kettle'))
     act(() => setFace(id, { ...face, home: true }))
     await userEvent.click(name())

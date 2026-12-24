@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 	"net/url"
@@ -49,6 +50,11 @@ func tryDesktop(goos string) *tried {
 		w.closed = false
 		w.desktop.mu.Unlock()
 	}
+	w.allow = func(token string) {
+		if token != "" {
+			w.note("let forward by " + token)
+		}
+	}
 	w.tell = func(script string) { w.note(script) }
 	w.hide = func() {
 		w.note("hide")
@@ -59,12 +65,14 @@ func tryDesktop(goos string) *tried {
 	w.end = func() { w.note("end") }
 	w.look = func() view { return w.screen }
 	w.onMain = func(do func()) { do() }
+	w.ready.Do(func() {}) // the launcher knows already that the window is up
 	return w
 }
 
 const (
 	pageState = `forge:menu:{"can":["app","page","sidebar"],"shown":["sidebar"],"waiting":2}`
 	askedQuit = `window.__forgeCommand && window.__forgeCommand({"kind":"quit"});`
+	tellsPage = `location.origin === "http://127.0.0.1:1" && window.__forgeWindowState && window.__forgeWindowState(`
 )
 
 var pageItself = &application.OriginInfo{Origin: "http://127.0.0.1:8766/", IsMainFrame: true}
@@ -255,6 +263,16 @@ func TestTheDockSaysHowManyWait(t *testing.T) {
 			t.Errorf("%d: %q", n, got)
 		}
 	}
+	for n, want := range map[int]string{1: "1 thing waits for you", 12: "12 things wait for you"} {
+		if got := waitingWords(n); got != want {
+			t.Errorf("%d: %q", n, got)
+		}
+	}
+	w := tryDesktop("windows") // where the button in the taskbar says it
+	w.hear(`forge:menu:{"can":["app"],"waiting":3}`, nil)
+	if w.menu.Waiting != 3 {
+		t.Errorf("Windows was told that 3 wait, and has %d", w.menu.Waiting)
+	}
 }
 
 // On a Mac the window closes alone, as long as there is an app that goes on behind it.
@@ -325,5 +343,21 @@ func TestQuitAsksThePage(t *testing.T) {
 	w.leaving.Store(true)
 	if !w.mayQuit() || !w.mayClose() {
 		t.Error("it asks again on its way out")
+	}
+}
+
+// The side buttons of a mouse do what Back and Forward of the menu bar do.
+func TestSideButtonsAreTheMenusBackAndForward(t *testing.T) {
+	commands := map[string]string{}
+	for _, menu := range menuEntries() {
+		for _, entry := range menu.Items {
+			var command bytes.Buffer
+			if entry.Command != nil && json.Compact(&command, entry.Command) == nil {
+				commands[entry.Title] = command.String()
+			}
+		}
+	}
+	if commands["Back"] != backCommand || commands["Forward"] != forwardCommand {
+		t.Errorf("the menu has %s and %s", commands["Back"], commands["Forward"])
 	}
 }

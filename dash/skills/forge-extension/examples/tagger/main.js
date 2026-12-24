@@ -80,12 +80,12 @@ form.addEventListener('submit', async (event) => {
 })
 tag.addEventListener('click', () => form.requestSubmit())
 again.addEventListener('click', read)
-forge.on('project.changed', () => {
+
+// Without a project, or while its folder is gone, the app says so in the page's place (needs in the manifest).
+function begin(project) {
   picked = ''
   ready()
-  read()
-})
-
-const project = await forge.project.get()
-if (project?.root) await read()
-else none.hidden = false
+  if (project && !project.missing) read()
+}
+forge.on('project.changed', begin)
+begin(await forge.project.get())

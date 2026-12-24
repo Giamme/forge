@@ -70,7 +70,8 @@ def state_of(told) -> str | None:
 def read(run) -> dict | None:
     """What split.json tells, with `state`."""
     try:
-        told = json.loads((Path(run) / FILE).read_text(encoding='utf-8'))
+        with forge_posix.open_read(Path(run) / FILE, encoding='utf-8') as kept:
+            told = json.loads(kept.read())
     except (OSError, ValueError):
         return None
     state = state_of(told)

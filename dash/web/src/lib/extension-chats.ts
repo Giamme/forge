@@ -6,6 +6,7 @@ import { useMemo, useSyncExternalStore } from 'react'
 import { toast } from '@/components/ui/toast'
 import { changeDesk, deskAt, type ContextItem } from './chat-desk'
 import { useAllChats, type ChatSummary } from './chats'
+import { sameFolder } from './projects'
 
 // chatPlace names a chat panel's desk in a project: what is written there stays there.
 export function chatPlace(extension: string, chat: string, project: string): string {
@@ -120,7 +121,7 @@ export function carried(about: About): ContextItem[] {
 export function useExtensionChats(extension: string, chat: string, project: string) {
   const all = useAllChats()
   const value = useMemo(
-    () => all.value?.filter((c) => c.about?.extension === extension && c.about.chat === chat && c.repo === project),
+    () => all.value?.filter((c) => c.about?.extension === extension && c.about.chat === chat && sameFolder(c.repo, project)),
     [all.value, extension, chat, project],
   )
   return { ...all, value }
@@ -146,5 +147,5 @@ export function setAnswering(chats: readonly ChatSummary[] | undefined): readonl
 }
 
 export function isAnswering(extension: string, chat: string, project: string): boolean {
-  return answering.some((a) => a.extension === extension && a.chat === chat && a.project === project)
+  return answering.some((a) => a.extension === extension && a.chat === chat && sameFolder(a.project, project))
 }
