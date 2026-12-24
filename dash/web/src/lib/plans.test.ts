@@ -115,5 +115,7 @@ describe('earlier goals', () => {
   it('are of the picked repository when it has any', () => {
     expect(keys('/src/blog')).toEqual(['blog'])
     expect(keys('/src/other')).toEqual(['new', 'blog'])
+    const onWindows = [run('c', 'Dark mode', 'C:/src/blog', 20), run('d', 'Paginate the search', 'C:/src/shop', 30)]
+    expect(earlierGoals(onWindows, 'C:\\src\\blog', 8).map((r) => r.key)).toEqual(['c'])
   })
 })

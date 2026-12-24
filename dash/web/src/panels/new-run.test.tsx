@@ -192,6 +192,16 @@ describe('Start a run', () => {
     await waitFor(() => expect(h.saved.get('newrun.draft')).toMatchObject({ goal: '', repo: '/src/shop' }), { timeout: 2000 })
   })
 
+  it('offers a repository once that is written in two ways, as on Windows', async () => {
+    const { h } = await panel(<StartRunPanel />, { values: { 'newrun.draft': { repo: 'C:\\src\\shop' } } })
+    const run = (key: string, repo: string, updated: number) => runSummary({ key, repo_root: repo, repo, updated })
+    h.send('runs', { runs: [run('k1', 'C:/src/shop', 5), run('k2', 'C:/src/blog', 10), run('k3', 'C:/src/api', 1)] })
+    await userEvent.click(await screen.findByRole('button', { name: /^Repository\s*shop$/ }))
+    const popup = (await screen.findByText('In the repository')).closest('[data-slot="popover-content"]') as HTMLElement
+    await waitFor(() => expect(within(popup).getAllByRole('button').slice(0, 3).map((b) => b.textContent)).toEqual(['blog', 'shop', 'api']))
+    expect(within(popup).getByRole('button', { pressed: true })).toHaveTextContent('shop')
+  })
+
   it('says what the goal lacks before asking forge anything', async () => {
     const { h, bodies } = await panel(<StartRunPanel />)
     expect(screen.getByRole('button', { name: /Plan it/ })).toBeDisabled()
