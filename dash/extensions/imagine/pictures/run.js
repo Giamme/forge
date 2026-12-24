@@ -1,26 +1,16 @@
 // run.js: the pictures that a run of Forge changed, or one task of it: which they are, what each weighs, and each of them
 // as it was where the run began and as it is where its work stands (the kit's run-files.js, by the actions of the manifest).
-import { bothOf, changesOf, read } from '../~kit/run-files.js'
+import { blobAt, bothOf, changesOf, nameAt, weigh } from '../~kit/run-files.js'
 import { smallOf } from './canvas.js'
 import { bare, kindOf } from './project.js'
 
 // What can have become of a picture, as a page says it.
 export const HOW = { changed: 'Changed', new: 'New', moved: 'Moved', gone: 'Gone' }
 
-const MANY = 60 // names that git is asked for at once: 64 KB of them can go in
-const MOST = 16 * 1024 * 1024 // bytes of a picture that the app hands over
 const TOGETHER = 6 // pictures that are read before the next are taken up
 const WHOLE = 6 // pictures that are kept as they are, beside the small ones: those that were looked at last
-const LARGE_FILE = /^version https:\/\/git-lfs\.github\.com\/spec\/v1\n[^]*^size (\d+)$/m // what Git LFS has in a file's place
 
-const cannot = (words) => Object.assign(new Error(words), { kind: 'cannot' })
-
-// nameOf is what git calls one side of a picture, before or after. null where there is none.
-function nameOf({ from, was, to, path, how }, side) {
-  if (side === 'before') return was && `${from}:${was}`
-  return how === 'gone' ? null : `${to}:${path}`
-}
-const idOf = (one) => `${nameOf(one, 'before')} ${nameOf(one, 'after')}`
+const idOf = (one) => `${nameAt(one, 'before')} ${nameAt(one, 'after')}`
 const forget = ({ before, after }) => [before, after].forEach((side) => side?.small && URL.revokeObjectURL(side.small))
 
 // pictures are the files, but for one that went while its name came with another ending: that is the same picture, most
@@ -57,7 +47,7 @@ export class Changed {
   // commit of the run until it was read anew.
   async load() {
     const { goal, list } = await picturesOf(this.bridge, this)
-    await this.weigh(list.flatMap((one) => [nameOf(one, 'before'), nameOf(one, 'after')]).filter((name) => name && !name.includes('\n') && !this.weights.has(name)))
+    await weigh(this.bridge, list.flatMap((one) => [nameAt(one, 'before'), nameAt(one, 'after')]), this.weights)
     const known = new Map((this.list ?? []).map((one) => [one.path, one]))
     this.goal = goal
     this.list = Object.keys(HOW).flatMap((how) => list.filter((one) => one.how === how)).map((one) => {
@@ -69,16 +59,8 @@ export class Changed {
     known.forEach(forget)
   }
 
-  async weigh(names) {
-    for (let at = 0; at < names.length; at += MANY) {
-      const some = names.slice(at, at + MANY)
-      const said = (await read(this.bridge, 'weights', { names: some.join('\n') }))?.split('\n') ?? []
-      some.forEach((name, i) => /^\d+$/.test(said[i]) && this.weights.set(name, Number(said[i])))
-    }
-  }
-
   // weight is how many bytes one side has, or null where nobody knows.
-  weight = (one, side) => this.weights.get(nameOf(one, side)) ?? null
+  weight = (one, side) => this.weights.get(nameAt(one, side)) ?? null
 
   find = (path) => this.list?.find((one) => one.path === path || one.was === path) ?? null
 
@@ -106,7 +88,9 @@ export class Changed {
 
   async seen(name) {
     try {
-      const picture = await createImageBitmap(await this.file(name)).catch(() => Promise.reject(cannot('This does not read as a picture.')))
+      const file = await this.file(name)
+      const picture = await createImageBitmap(file).catch(() => null)
+      if (!picture) return { wrong: 'This does not read as a picture.' }
       const { width, height } = picture
       const small = URL.createObjectURL(await smallOf(picture, this.most))
       picture.close()
@@ -118,23 +102,12 @@ export class Changed {
   }
 
   // file is a picture as git has it, a Blob.
-  async file(name) {
-    if (this.weights.get(name) > MOST) throw cannot('It is too heavy to show here.')
-    const data = await read(this.bridge, 'picture', { at: name }, { base64: true })
-    if (data === null) throw cannot('Git could not read it.')
-    const bytes = Uint8Array.from(atob(data), (letter) => letter.charCodeAt(0))
-    const [, large] = (bytes.length < 1024 && LARGE_FILE.exec(new TextDecoder().decode(bytes))) || []
-    if (large) {
-      this.weights.set(name, Number(large))
-      throw cannot('Git LFS keeps it, outside of the repository.')
-    }
-    return new Blob([bytes], { type: `image/${kindOf(name).replace('jpg', 'jpeg')}` })
-  }
+  file = (name) => blobAt(this.bridge, 'picture', name, { type: `image/${kindOf(name).replace('jpg', 'jpeg')}`, weights: this.weights })
 
   // address is where a page finds one side as it is, to show it large. Until it was read that is null.
   address(one, side) {
     const { whole } = this
-    const name = nameOf(one, side)
+    const name = nameAt(one, side)
     const there = whole.get(name)
     whole.delete(name)
     whole.set(name, there ?? null) // those that were asked for last are the last of them

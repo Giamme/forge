@@ -112,7 +112,7 @@ describe('the pictures that a run changed', () => {
     expect(some.map(({ path, after }) => [path, after.wrong])).toEqual([
       ['odd/broken.png', 'This does not read as a picture.'],
       ['odd/film.png', 'Git LFS keeps it, outside of the repository.'],
-      ['odd/huge.png', 'It is too heavy to show here.'],
+      ['odd/huge.png', 'It is over 16 MB, too heavy to read here.'],
     ])
     expect(some.map((one) => changed.weight(one, 'after')).slice(1)).toEqual([88_000_000, 16 * 1024 * 1024 + 1])
     expect(read).not.toContain('odd/huge.png')

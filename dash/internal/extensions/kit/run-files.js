@@ -5,9 +5,17 @@
 //
 //   const { goal, list } = await changesOf(forge, { run })
 //   await bothOf(list, (commit, path) => read(forge, 'recipe', { at: `${commit}:${path}` }))
+//
+// A picture or a sound is read by its name, which nameAt says, with weigh and blobAt:
+//
+//   const weights = await weigh(forge, list.map((one) => nameAt(one, 'after')))
+//   const file = await blobAt(forge, 'sound', nameAt(list[0], 'after'), { type: 'audio/ogg', weights })
 
 const AT_ONCE = 3 // the app runs four of an extension's reads at once
 const RETRIES = 40
+const MANY = 60 // names that git is asked for at once: 64 KB of them can go in
+const MOST = 16 * 1024 * 1024 // bytes that the app hands over of a file
+const LARGE_FILE = /^version https:\/\/git-lfs\.github\.com\/spec\/v1\n[^]*^size (\d+)$/m // what Git LFS has in a file's place
 
 // read runs a read of the manifest and answers what it prints: a text, or base64 where the options ask for that. null when
 // git knows no such thing, or when it is more than the app hands over. It asks once more while the extension's other pages
@@ -85,4 +93,36 @@ export async function bothOf(list, at, came = () => {}) {
     }
   }
   await Promise.all(Array.from({ length: AT_ONCE }, next))
+}
+
+// nameAt is what git calls one side of a file, before or after: `${commit}:${path}`. null where there is none.
+export function nameAt({ from, was, to, path, how }, side) {
+  if (side === 'before') return was && `${from}:${was}`
+  return how === 'gone' ? null : `${to}:${path}`
+}
+
+// weigh finds out how many bytes files have as commits hold them, by the action weights, which gets their names one on a
+// line. It puts them into weights, a Map by name, and asks for none that is in it already.
+export async function weigh(bridge, names, weights = new Map()) {
+  const left = [...new Set(names)].filter((name) => name && !name.includes('\n') && !weights.has(name))
+  for (let at = 0; at < left.length; at += MANY) {
+    const some = left.slice(at, at + MANY)
+    const said = (await read(bridge, 'weights', { names: some.join('\n') }))?.split('\n') ?? []
+    some.forEach((name, i) => /^\d+$/.test(said[i]) && weights.set(name, Number(said[i])))
+  }
+  return weights
+}
+
+// blobAt is a file as a commit holds it, by an action that reads one: a Blob of a type. Where there is nothing to have, the
+// error, of the kind cannot, says why; of one that Git LFS keeps elsewhere, weights has the true weight then.
+export async function blobAt(bridge, action, name, { type = '', weights = new Map() } = {}) {
+  const cannot = (words) => Object.assign(new Error(words), { kind: 'cannot' })
+  if (weights.get(name) > MOST) throw cannot('It is over 16 MB, too heavy to read here.')
+  const data = await read(bridge, action, { at: name }, { base64: true })
+  if (data === null) throw cannot('Git could not read it.')
+  const bytes = Uint8Array.from(atob(data), (letter) => letter.charCodeAt(0))
+  const [, large] = (bytes.length < 1024 && LARGE_FILE.exec(new TextDecoder().decode(bytes))) || []
+  if (!large) return new Blob([bytes], { type })
+  weights.set(name, Number(large))
+  throw cannot('Git LFS keeps it, outside of the repository.')
 }

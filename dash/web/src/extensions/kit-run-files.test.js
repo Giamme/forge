@@ -2,13 +2,14 @@
 // What a run changed, as the kit tells an extension (run-files.js), with the actions of the guide on a repository of its own.
 import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { bothOf, changesOf, commitOf, read } from '../../../internal/extensions/kit/run-files.js'
+import { blobAt, bothOf, changesOf, commitOf, nameAt, read, weigh } from '../../../internal/extensions/kit/run-files.js'
 import { gitProject } from './git-project.js'
 
 // The actions are read from the guide, so that what it shows is what works.
 const guide = readFileSync(new URL('../../../../docs/extensions.md', import.meta.url), 'utf8')
-const said = /### What a run changed[\s\S]*?```json\n([\s\S]*?)```/.exec(guide)[1]
-const { actions } = JSON.parse(`{${said}}`)
+const chapter = guide.slice(guide.indexOf('### What a run changed'))
+const shown = [...chapter.matchAll(/```json\n([\s\S]*?)```/g)].slice(0, 2)
+const actions = Object.assign({}, ...shown.map(([, said]) => JSON.parse(`{${said}}`).actions))
 
 const BEFORE = { 'recipes/bread.md': 'Flour, water.\n', 'recipes/soup.md': 'Water, salt, and all that the garden has in autumn.\n', 'recipes/old.md': 'Turnips.\n', 'notes.md': 'Buy flour.\n' }
 const AFTER = { 'recipes/bread.md': 'Flour, water, salt.\n', 'recipes/soup.md': null, 'recipes/winter/soup.md': BEFORE['recipes/soup.md'], 'recipes/old.md': null, 'recipes/tëa.md': 'Tea.\n', 'notes.md': 'Buy salt.\n' }
@@ -66,6 +67,29 @@ describe('the files that a run changed', () => {
     expect(await read(bridge, 'recipe', { at }, { base64: true })).toBe(btoa('Turnips.\n'))
     expect(await read(bridge, 'recipe', { at: `${run.integration.base}:recipes/none.md` })).toBeNull()
     expect(await read({ act: async () => ({ stdout: 'half of it', code: 0, truncated: true }) }, 'recipe', { at })).toBeNull()
+  })
+
+  it('are weighed by their names, and come as they are, or with why there is nothing to have', async () => {
+    const { list } = await changesOf(bridge, { run: 'k1' })
+    const of = (path) => list.find((one) => one.path === path)
+    const [bread, old, tea] = ['recipes/bread.md', 'recipes/old.md', 'recipes/tëa.md'].map(of)
+    expect([nameAt(bread, 'before'), nameAt(tea, 'before'), nameAt(old, 'after')]).toEqual([`${run.integration.base}:recipes/bread.md`, null, null])
+    const names = [nameAt(bread, 'before'), nameAt(bread, 'after'), nameAt(tea, 'after'), nameAt(tea, 'before'), `${run.integration.base}:recipes/none.md`]
+    const known = await weigh(bridge, names)
+    expect([...known.values()]).toEqual([14, 20, 5])
+    // What is known already is asked for no more.
+    let asked = 0
+    const counts = { ...bridge, act: (...one) => ((asked += 1), bridge.act(...one)) }
+    expect([await weigh(counts, names.slice(0, 3), known), asked]).toEqual([known, 0])
+    const file = await blobAt(bridge, 'recipe', nameAt(tea, 'after'), { type: 'text/markdown' })
+    expect([file.type, await file.text()]).toEqual(['text/markdown', 'Tea.\n'])
+    const why = (bytes, weight) => blobAt({ act: async () => bytes }, 'recipe', 'a:b', { weights: new Map([['a:b', weight]]) }).catch(({ kind, message }) => [kind, message])
+    expect(await why({ code: 128 }, 1)).toEqual(['cannot', 'Git could not read it.'])
+    expect(await why({ code: 0, data: '' }, 17_000_000)).toEqual(['cannot', 'It is over 16 MB, too heavy to read here.'])
+    const large = new Map()
+    const pointer = `version https://git-lfs.github.com/spec/v1\noid sha256:${'4'.repeat(64)}\nsize 88000000\n`
+    await expect(blobAt({ act: async () => ({ code: 0, data: btoa(pointer) }) }, 'recipe', 'a:b', { weights: large })).rejects.toThrow('Git LFS keeps it, outside of the repository.')
+    expect(large.get('a:b')).toBe(88_000_000)
   })
 
   it('are none before the run has anything', async () => {
