@@ -297,14 +297,16 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   // The tools under a drawing go by the room that the panes beside it leave, and stay one row.
   const size = page.viewportSize()
   const rows = []
-  for (const wide of [1450, 1350, 1250, 1100]) {
-    await page.setViewportSize({ width: wide, height: size.height })
+  for (const width of [1120, 1020, 940]) {
+    await page.setViewportSize({ width, height: size.height })
+    await until(() => frame.evaluate((wide) => innerWidth < wide, width))
     await drawn(frame)
-    rows.push(await frame.evaluate(() => [innerWidth, document.querySelector('#canvas').offsetWidth, document.querySelector('#float > .fd-float').offsetHeight]))
+    rows.push(await frame.evaluate(() => [innerWidth, document.querySelector('#float > .fd-float').offsetHeight]))
   }
   await page.setViewportSize(size)
-  if (rows.some(([, , high]) => high > 44)) fail(`the tools in more than one row: ${rows.map(([page, stage, high]) => `${high} px high in a page of ${page} px whose drawing has ${stage}`).join('; ')}`)
-  else step(`the tools stay one row in a page of ${rows.map(([page]) => page).join(', ')} pixels`)
+  await until(() => frame.evaluate((wide) => innerWidth > wide, rows[0][0]))
+  if (rows.some(([, high]) => high > 44)) fail(`the tools in more than one row: ${rows.map(([wide, high]) => `${high} px high in a page of ${wide}`).join('; ')}`)
+  else step(`the tools stay one row in a page of ${rows.map(([wide]) => wide).join(', ')} pixels`)
 
   // ---- A sign that comes while the studio is open: its gradient turned on the drawing, a word that Escape keeps, and one
   // of it for a dark ground. All of it goes back.
