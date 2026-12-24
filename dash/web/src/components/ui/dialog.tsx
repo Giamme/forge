@@ -35,7 +35,7 @@ function DialogContent({ className, children, top, initialFocus, finalFocus, ...
         <DialogPrimitive.Popup
           data-slot="dialog-content"
           className={cn(
-            'relative flex max-h-full w-[min(640px,100%)] flex-col overflow-hidden rounded-panel border border-rule-2 bg-module-2 text-ink-2 shadow-pop outline-none opens',
+            'relative flex max-h-full w-[min(640px,100%)] flex-col overflow-hidden rounded-panel border border-rule-2 bg-module-2 [--tile-fill:var(--fd-key-hover)] text-ink-2 shadow-pop outline-none opens',
             className,
           )}
           ref={popup}
