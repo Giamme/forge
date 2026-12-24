@@ -251,7 +251,13 @@ ci-log:not([wrap]) .log-line > code {
   color: var(--fd-glass-ink);
 }
 .log-line[data-hit] mark {
-  outline: 1px solid var(--fd-glass-amber);
+  background: var(--fd-glass-amber);
+  color: var(--fd-glass);
+}
+/* A red word on amber could hardly be read, and "failed" is what one looks for. */
+.log-line mark > [class] {
+  background: none;
+  color: inherit;
 }
 button.log-rest {
   border: 0;
@@ -505,6 +511,7 @@ button.log-head:not(:disabled):hover {
   }
   /* What was found, and among it the one that is looked at. */
   .log-line mark,
+  .log-line[data-hit] mark,
   .log-rest[data-lit] {
     background: Highlight;
     color: HighlightText;
