@@ -137,14 +137,6 @@ class InterruptHarnessTests(unittest.TestCase):
         self.assertFalse((self.plan / 'tasks' / 'a' / 'dwarf.harness').exists())
 
 
-# Sourced by the dispatch's bash (BASH_ENV): a TERM that comes when the harness was started and its pid is not noted
-# yet. bash acts on a signal between two commands, and a DEBUG trap runs before each, so this is that very moment.
-WORST_MOMENT = """case "$0" in *forge-dispatch.sh)
-  trap 'case "$BASH_COMMAND" in "hpid=\\$!") trap - DEBUG; kill -TERM $$ ;; esac' DEBUG ;;
-esac
-"""
-
-
 class StoppedDispatchTests(unittest.TestCase):
     """One dispatch, stopped by a signal: nothing of it goes on, the model least of all."""
     git = fixtures.ForgeTests.git
@@ -173,8 +165,8 @@ class StoppedDispatchTests(unittest.TestCase):
             except OSError:
                 pass
 
-    def dispatch(self):
-        return subprocess.Popen(['bash', str(ROOT / 'scripts' / 'forge-dispatch.sh'), 'dwarf', 'sol', '--repo', str(self.repo),
+    def dispatch(self, forge=ROOT):
+        return subprocess.Popen(['bash', str(forge / 'scripts' / 'forge-dispatch.sh'), 'dwarf', 'sol', '--repo', str(self.repo),
                                  '--run-dir', str(self.root / 'run'), '--prompt-file', str(self.root / 'prompt.md')],
                                 env=self.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 
@@ -187,10 +179,17 @@ class StoppedDispatchTests(unittest.TestCase):
         self.assertEqual(json.loads(metrics.read_text())['exit_code'], 143)      # and the attempt is on record
 
     def test_a_stop_in_the_moment_the_harness_is_started_stops_it_too(self):
-        hook = self.root / 'worst-moment.sh'
-        hook.write_text(WORST_MOMENT)
-        self.env['BASH_ENV'] = str(hook)
-        self.assert_nothing_goes_on(self.dispatch())
+        # A copy of the dispatch that gets its TERM when the harness was started and its pid is not noted yet: bash acts on
+        # a signal between two commands. A DEBUG trap set through BASH_ENV would need no copy; macOS's bash 3.2 runs none.
+        forge, noted = self.root / 'forge', '\nhpid=$!\n'
+        (forge / 'scripts').mkdir(parents=True)
+        for one in [*ROOT.glob('[!.]*'), *(ROOT / 'scripts').iterdir()]:
+            if one.name not in ('scripts', 'forge-dispatch.sh'):
+                (forge / one.relative_to(ROOT)).symlink_to(one)
+        text = (ROOT / 'scripts' / 'forge-dispatch.sh').read_text()
+        self.assertEqual(text.count(noted), 1)
+        (forge / 'scripts' / 'forge-dispatch.sh').write_text(text.replace(noted, '\nkill -TERM $$' + noted))
+        self.assert_nothing_goes_on(self.dispatch(forge))
 
     def test_a_second_stop_does_not_cut_the_first_one_short(self):
         # The harness does not leave on TERM, and its dispatch hears a second one while it ends it.
