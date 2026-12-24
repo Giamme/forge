@@ -375,6 +375,7 @@ forge_profile_plan() {
   repo="$REPO"; [ -n "$repo" ] || repo="$(cat "$PLAN/repo" 2>/dev/null)"
   out="$(forge_profile_py freeze "$PLAN" ${repo:+--repo "$repo"} ${args[@]+"${args[@]}"})" || exit $?
   while IFS="$(printf '\t')" read -r key val; do
+    val="${val%$'\r'}"   # Python on Windows ends each line but the last with \r\n
     case "$key" in
       routing.dwarf.any) D_ANY="$val" ;;
       routing.dwarf.low) D_LO="$val" ;;
@@ -401,6 +402,7 @@ forge_profile_run_values() { # forge_profile_run_values <plan-dir>
   local key val
   [ -f "$1/profile.json" ] || return 0
   while IFS="$(printf '\t')" read -r key val; do
+    val="${val%$'\r'}"
     case "$key" in
       policy.retry_failed) [ "$PP_RETRY_FAILED_SET" = 1 ] || PP_RETRY_FAILED="$val" ;;
       policy.infra_retries) [ "$PP_INFRA_RETRIES_SET" = 1 ] || PP_INFRA_RETRIES="$val" ;;
@@ -460,6 +462,7 @@ forge_features_resolve() { # forge_features_resolve <plan>
   local plan="$1" key val
   local u_retro=off u_brief=off u_scope=task u_bmodel="" u_summ=off u_smodel=""
   while IFS== read -r key val; do
+    val="${val%$'\r'}"
     case "$key" in
       retro) case "$val" in on|deep) u_retro="$val" ;; esac ;;
       brief) [ -n "$val" ] && u_brief="$val" ;;
@@ -1039,7 +1042,8 @@ do_plan() {
     [ -d "$REPO" ] || die "--repo '$REPO' is not a directory"
     (cd "$REPO" && git rev-parse --git-dir >/dev/null 2>&1) \
       || die "'$REPO' is not a git repository. Decomposed runs need worktrees, and there is no honest fallback without them." 3
-    (cd "$REPO" && pwd) > "$PLAN/repo"
+    # As every program of this system reads it: on Windows Git Bash's own /c/Users/... is no folder to Python or to git.
+    forge_host_path "$(cd "$REPO" && pwd)" > "$PLAN/repo"
   fi
   [ -s "$PLAN/repo" ] || die "plan needs --repo the first time"
   REPO="$(cat "$PLAN/repo")"
@@ -1114,6 +1118,7 @@ PY
       # The columns score-plan prints: id, warnings, drift. Read in lockstep with
       # cmd_score_plan.
       while IFS="$(printf '\t')" read -r jid jwarn jdrift; do
+        jdrift="${jdrift%$'\r'}"
         [ -n "$jid" ] || continue
         if [ "${FORGE_JEV_SHADOW:-}" != on ]; then
           case "$jwarn" in
@@ -1316,6 +1321,7 @@ EOF
     if [ "$jev_coupling_rc" -eq 0 ] && [ -n "$jev_coupling" ]; then
       local ca cb cp ckind dep_added=0 advisory=0
       while IFS="$(printf '\t')" read -r ca cb cp ckind; do
+        ckind="${ckind%$'\r'}"
         [ -n "$ca" ] || continue
         # An earlier task written against work that has not been built yet, which its own
         # review cannot catch. The last column says what `on` did about it.
@@ -2234,11 +2240,13 @@ run_script_task() { # run_script_task <plan> <id> <tdir> <wt> <base>
     echo ERROR > "$tdir/status"
     note "$id: could not reset the worktree to its base — see $tdir/script.reset.out"; return 1
   fi
-  : > "$tdir/script.log"
+  : > "$tdir/script.log"; rm -f "$tdir/script.orphans"
   started="$(python3 -c 'import time; print(time.time())')"
-  # exec keeps the pid: forge-guard.py session makes it a process group leader, so pid is the group id.
+  # exec keeps the pid: forge-guard.py session makes it a process group leader, so pid is the group id. On native
+  # Windows, where it says nothing, the session itself ends what the command leaves running.
   ( cd "$wt" && export FORGE_TASK_ID="$id" FORGE_PLAN="$PLAN" FORGE_WORKTREE="$wt" FORGE_BASE_REF="$base" \
-      && exec python3 "$SKILL_DIR/scripts/forge-guard.py" session -- "${cmd[@]}" ) </dev/null >"$tdir/script.log" 2>&1 &
+      && exec python3 "$SKILL_DIR/scripts/forge-guard.py" session --orphans "$tdir/script.orphans" -- "${cmd[@]}" \
+      ) </dev/null >"$tdir/script.log" 2>&1 &
   pid=$!
   deadline=$(( SECONDS + limit ))
   while kill -0 "$pid" 2>/dev/null; do
@@ -2717,6 +2725,7 @@ do_task_body() (
       > "$tdir/qa-screens.txt" || : > "$tdir/qa-screens.txt"
   if [ -s "$tdir/qa-screens.txt" ] && [ -s "$tdir/qa-screens/images.list" ]; then
     while IFS= read -r qa_image; do
+      qa_image="${qa_image%$'\r'}"
       [ ! -f "$qa_image" ] || qa_images+=(--image "$qa_image")
     done < "$tdir/qa-screens/images.list"
   fi
@@ -3783,7 +3792,7 @@ run_wait() { # run_wait <pid>
 RETRY_STOP_WAIT=20     # seconds; a dispatch's EXIT trap needs about 1 s plus its ~6 s reap
 retry_stop() { # retry_stop <job pid> <plan> <task>
   local record
-  python3 "$SKILL_DIR/scripts/forge-guard.py" stop-tree "$1" --wait "$RETRY_STOP_WAIT" >/dev/null 2>&1 \
+  python3 "$SKILL_DIR/scripts/forge-guard.py" stop-tree "$(forge_winpid "$1")" --wait "$RETRY_STOP_WAIT" >/dev/null 2>&1 \
     || kill -TERM "$1" 2>/dev/null
   [ -n "$2" ] && [ -n "$3" ] || return 0
   for record in "$2/tasks/$3/dwarf.harness" "$2/tasks/$3/qa.harness"; do
@@ -4378,7 +4387,7 @@ do_run() {
   local mem_home=""
   [ -f "$PLAN/no_memory" ] || mem_home="$(/bin/bash "$MEMORY" where "$REPO" 2>/dev/null)"
   if [ -n "$mem_home" ] && [ -s "$mem_home/.forge/memory.md" ]; then
-    if [ "$mem_home" = "$REPO" ]; then
+    if [ "$(forge_host_path "$mem_home")" = "$(forge_host_path "$REPO")" ]; then
       echo "project memory: $(grep -c '^- ' "$mem_home/.forge/memory.md") fact(s) in .forge/ —"
       echo "  uncommitted, and the only thing forge wrote outside its own branches."
       echo
@@ -4745,6 +4754,7 @@ do_auto() {
     forge_profile_precheck "$PLAN" "${PLAN_ARGS[@]}"
     profile_lines="$(forge_auto_profile "$PLAN" "$REPO" "$PF_NAME" "$PF_NONE")" || exit $?
     while IFS="$(printf '\t')" read -r key val; do
+      val="${val%$'\r'}"
       case "$key" in
         routing.planner) profile_planner="$val" ;;
         policy.fast) profile_fast="$val" ;;

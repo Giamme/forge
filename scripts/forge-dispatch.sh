@@ -1088,7 +1088,9 @@ esac
 RUNCMD=("${CMD[@]}")
 # Windows MSYS2 mode (forge-win.sh): the harness gets the PATH it had in Git Bash, not MSYS2's.
 [ -z "${FORGE_WIN_AGENT_PATH:-}" ] || RUNCMD=(env -u MSYS -u FORGE_WIN_AGENT_PATH "PATH=$FORGE_WIN_AGENT_PATH" "MSYSTEM=${FORGE_WIN_MSYSTEM-}" "${CMD[@]}")
-[ "$GUARD_ON" != 1 ] || RUNCMD=(python3 "$D_GUARD" session -- "${RUNCMD[@]}")
+D_FILES=()   # on native Windows the guard stays beside the harness, and tells its own pid and what was left running
+! forge_is_windows || D_FILES=(--record "$D_RUN_DIR/$ROLE.harness" --orphans "$D_RUN_DIR/$ROLE.orphans")
+[ "$GUARD_ON" != 1 ] || RUNCMD=(python3 "$D_GUARD" session ${D_FILES[@]+"${D_FILES[@]}"} -- "${RUNCMD[@]}")
 role_env() {
   [ -z "$D_ROLE_TMP" ] || export TMPDIR="$D_ROLE_TMP" TMP="$D_ROLE_TMP" TEMP="$D_ROLE_TMP"
   local kv
@@ -1110,7 +1112,16 @@ else
   ( cd "$REPO" && role_env && { ! forge_is_windows || export MSYS_NO_PATHCONV=1; } && exec "${RUNCMD[@]}" </dev/null ) > "$LOG" 2>&1 &
 fi
 hpid=$!
-hwinpid="$(forge_winpid "$hpid")"
+if forge_is_windows && [ "$GUARD_ON" = 1 ]; then
+  # What bash says of $hpid now is a step on the way to the guard, whose number is soon somebody else's.
+  hwinpid="" looks=0
+  while [ ! -s "$RUN_DIR/$ROLE.harness" ] && [ "$looks" -lt 100 ] && [ -z "$signalled" ] && kill -0 "$hpid" 2>/dev/null; do
+    sleep 0.1; looks=$((looks + 1))
+  done
+  { IFS=$'\t' read -r hwinpid _ < "$RUN_DIR/$ROLE.harness"; } 2>/dev/null || hwinpid=""
+else
+  hwinpid="$(forge_winpid "$hpid")"
+fi
 # Log clock: when the log grew, so forge-ui can time the commands of a harness whose events
 # carry no time (codex, grok). Advisory and off with FORGE_LOG_CLOCK=off; it ends on its own
 # if this dispatch dies first.
@@ -1122,7 +1133,7 @@ esac
 # reaches it; only the EXIT trap below does. Record it for the scheduler's backstop
 # (forge-guard.py stop) in case this dispatch dies before the trap finishes. The start time
 # tells the pid apart from a later reuse, and survives the exec chain $! still goes through.
-if [ "$GUARD_ON" = 1 ]; then
+if [ "$GUARD_ON" = 1 ] && ! forge_is_windows; then
   hident="$(python3 "$GUARD" identity "$hwinpid" 2>/dev/null)" || hident=""
   if [ -n "$hident" ]; then
     printf '%s\t%s\n' "$hwinpid" "$hident" > "$RUN_DIR/.$ROLE.harness.tmp" \
@@ -1133,7 +1144,7 @@ fi
 # own (a test runner's web server) leaves the group the reap below signals, but the tracker saw
 # it as a descendant, so the reap finds it by pid and start time. Advisory, like the guard.
 tpid=""
-if [ "$GUARD_ON" = 1 ]; then
+if [ "$GUARD_ON" = 1 ] && [ -n "$hwinpid" ]; then
   python3 "$GUARD" track "$hwinpid" "$RUN_DIR/$ROLE.tracked" </dev/null >/dev/null 2>&1 & tpid=$!
 fi
 
@@ -1227,7 +1238,7 @@ if [ -n "$tpid" ]; then kill -TERM "$tpid" 2>/dev/null; wait "$tpid" 2>/dev/null
 # count it as an orphan, and what it left unsent goes back to the queue for the next attempt.
 [ "$LIVE" != 1 ] || stop_feeder
 if [ "$GUARD_ON" = 1 ]; then
-  orphans_found="$(python3 "$GUARD" reap "$hwinpid" "$RUN_DIR/$ROLE.orphans" --tracked "$RUN_DIR/$ROLE.tracked" 2>/dev/null)"
+  orphans_found="$(python3 "$GUARD" reap "${hwinpid:-0}" "$RUN_DIR/$ROLE.orphans" --tracked "$RUN_DIR/$ROLE.tracked" 2>/dev/null)"
   case "$orphans_found" in ''|*[!0-9]*|0) ;; *) note "$HARNESS left $orphans_found process(es) running after it exited; killed — see $RUN_DIR/$ROLE.orphans" ;; esac
 fi
 reaped=1

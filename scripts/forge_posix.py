@@ -11,6 +11,7 @@ import errno
 import os
 import re
 import stat
+import time
 
 IS_WINDOWS = os.name == 'nt'
 _MSYS_PATH_RE = re.compile(r'^/([a-zA-Z])(?:/(.*))?$')
@@ -19,6 +20,10 @@ O_NOFOLLOW = getattr(os, 'O_NOFOLLOW', 0)
 O_NONBLOCK = getattr(os, 'O_NONBLOCK', 0)
 O_CLOEXEC = getattr(os, 'O_CLOEXEC', 0)
 O_DIRECTORY = getattr(os, 'O_DIRECTORY', 0)
+
+if not hasattr(os, 'fchmod'):
+    # Windows has it only since Python 3.13. Its files have no such modes, so nothing is lost without it.
+    os.fchmod = lambda fd, mode: None
 
 _REPARSE_ATTR = getattr(stat, 'FILE_ATTRIBUTE_REPARSE_POINT', 0x400)
 
@@ -29,6 +34,23 @@ SUPPORTS_DIR_FD = (
     and os.mkdir in os.supports_dir_fd
     and os.rename in os.supports_dir_fd
 )
+
+
+def is_terminal(stream) -> bool:
+    """Whether a person can answer on stream. On Windows it must be a console too: isatty() takes any
+    character device for a terminal, NUL included (bpo-28654), and a question asked there reads end of input."""
+    try:
+        if stream is None or not stream.isatty():
+            return False
+        if not IS_WINDOWS:
+            return True
+        import ctypes
+        import msvcrt
+        mode = ctypes.c_ulong()
+        handle = ctypes.c_void_p(msvcrt.get_osfhandle(stream.fileno()))
+        return bool(ctypes.windll.kernel32.GetConsoleMode(handle, ctypes.byref(mode)))
+    except (AttributeError, OSError, ValueError):
+        return False
 
 
 def _is_link_or_reparse(st: os.stat_result) -> bool:
@@ -98,11 +120,37 @@ def open_at(handle: int | str, leaf: str, flags: int, mode: int = 0o644) -> int:
     return open_nofollow(os.path.join(handle, leaf), flags, mode)
 
 
+def replace(src: os.PathLike | str, dst: os.PathLike | str, wait: float = 2) -> None:
+    """os.replace. Windows replaces no file that somebody has open, if only to read it (the dashboard reads a run's files
+    all the time): there it is tried again for ``wait`` seconds."""
+    deadline = time.monotonic() + wait
+    while True:
+        try:
+            return os.replace(src, dst)
+        except PermissionError:
+            if not IS_WINDOWS or time.monotonic() >= deadline:
+                raise
+        time.sleep(0.02)
+
+
+def open_read(path: os.PathLike | str, mode: str = 'r', *, wait: float = 0.3, **how):
+    """open, to read. On Windows nobody can open a file in the moment in which another process replaces it: there it is
+    tried again for ``wait`` seconds, so that a file of a run is not taken for one that is missing."""
+    deadline = time.monotonic() + wait
+    while True:
+        try:
+            return open(path, mode, **how)
+        except PermissionError:
+            if not IS_WINDOWS or time.monotonic() >= deadline:
+                raise
+        time.sleep(0.005)
+
+
 def replace_at(handle: int | str, src: str, dst: str) -> None:
     if isinstance(handle, int):
         os.replace(src, dst, src_dir_fd=handle, dst_dir_fd=handle)
     else:
-        os.replace(os.path.join(handle, src), os.path.join(handle, dst))
+        replace(os.path.join(handle, src), os.path.join(handle, dst))
 
 
 def unlink_at(handle: int | str, leaf: str) -> None:
@@ -123,3 +171,33 @@ def host_path(path: os.PathLike | str) -> str:
             rest = m.group(2) or ''
             return f'{m.group(1).upper()}:/{rest}'
     return text
+
+
+def _other_names(path: str) -> list[str]:
+    """On Windows, a place that is there by its long and by its short names (RUNNER~1). None elsewhere."""
+    if not IS_WINDOWS:
+        return []
+    import ctypes
+    found = []
+    for ask in (ctypes.windll.kernel32.GetLongPathNameW, ctypes.windll.kernel32.GetShortPathNameW):
+        size = ask(path, None, 0)
+        said = ctypes.create_unicode_buffer(size or 1)
+        if size and ask(path, said, size):
+            found.append(said.value)
+    return found
+
+
+def path_pattern(path: os.PathLike | str) -> re.Pattern:
+    """What finds a path inside a longer text, so that it can be taken out before the text is shared. On Windows a run's
+    files name one place in many ways: `C:\\a\\b`, `C:/a/b`, Git Bash's `/c/a/b`, with its backslashes doubled in quoted
+    text, in capitals or not, and by its short names. A space may have a shell's backslash before it on any system."""
+    def written(name):
+        return re.escape(name).replace('\\ ', '\\\\?\\ ')
+
+    text = host_path(path)
+    if not re.match(r'[A-Za-z]:[\\/]', text):
+        return re.compile(written(text))
+    ways = [[part for part in re.split(r'[\\/]+', way) if part] for way in (text, *_other_names(text))]
+    ways = [way for way in ways if len(way) == len(ways[0])]
+    names = ['|'.join(sorted({written(way[i]) for way in ways}, key=len, reverse=True)) for i in range(1, len(ways[0]))]
+    return re.compile(r'(?:%s:|/%s)' % (text[0], text[0]) + ''.join(r'[\\/]+(?:%s)' % name for name in names), re.IGNORECASE)
