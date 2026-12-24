@@ -534,5 +534,16 @@ describe('a terminal view', () => {
       act(() => void term.keys?.(press('f', { ctrlKey: true, shiftKey: true })))
       expect(screen.getByRole('textbox', { name: 'Find in the terminal' })).toHaveValue('fix-the-login')
     })
+
+    it('closes at once at Escape from its keys too', async () => {
+      const { term } = open()
+      const user = userEvent.setup()
+      await user.tab()
+      expect(screen.getByRole('button', { name: 'Match case' })).toHaveFocus()
+      expect(await screen.findByText('Match case', undefined, { timeout: 2000 })).toBeVisible() // the tip, which closes at Escape too
+      await user.keyboard('{Escape}')
+      expect(screen.queryByRole('search')).toBeNull()
+      expect(term.textarea).toHaveFocus()
+    })
   })
 })

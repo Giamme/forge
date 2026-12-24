@@ -1,6 +1,6 @@
 #!/bin/bash
-# find.sh: the search within the page and the side buttons of a mouse in the app's own window on a Mac, with a picture of
-# each step.
+# cut.sh: the search within the page where words are cut off, and the slider that replays a run, in the app's own window on
+# a Mac, with a picture of each step.
 set -u
 root=$PWD here=$PWD/probe out=$RUNNER_TEMP/probe lab=$HOME/lab
 mkdir -p "$out/bin" "$lab"
@@ -36,36 +36,23 @@ say "the window"
 wait_for 60 '[ -n "$(window)" ]'; sleep 7
 pid=$(window | awk '{print $1}'); read -r x y w h <<< "$("$out/windows" "$pid" | head -1)"; echo "  the window: $x $y $w $h"
 events "tell (first process whose unix id is $pid) to set frontmost to true"; sleep 1
-for one in design github ci; do ask allow "built-in:$one"; done; sleep 1
+ask allow built-in:ci; sleep 1
 menu() { osa "tell application \"System Events\" to tell process \"Forge\" to click menu item \"$2\" of menu \"$1\" of menu bar 1"; sleep "${3:-1}"; }
 grey() { osa "tell application \"System Events\" to tell process \"Forge\" to get enabled of menu items of menu \"$1\" of menu bar 1"; }
 goto() { key k 'command down' 1; type "$1"; sleep 1.4; code 36 "${2:-3}"; }
 
-say "a project's page: Cmd F, words, on to the next"
-goto payments-api 4; shot project
-key f 'command down' 1; shot bar
-type pay; sleep 1; shot pay
-key g 'command down' 0.7; key g 'command down' 0.7; shot pay-next
-menu Edit 'Find Next'; shot pay-menu; grey Edit
-key a 'command down' 0.4; type 'token model'; sleep 1; shot cut
-code 53 1; shot closed
+say "words on a line that a card does not show"
+goto Marketplace 6; key f 'command down' 1; type release; sleep 1; shot clamp; key g 'command down' 0.8; shot clamp-next; key g 'command down' 0.8; shot clamp-third; code 53 1; shot clamp-back
 
-say "the side buttons"
-goto catalog-service 4; shot second
-"$out/press" side3 "$(at "$x + $w / 2")" "$(at "$y + $h / 2")"; sleep 2; shot back
-"$out/press" side4 "$(at "$x + $w / 2")" "$(at "$y + $h / 2")"; sleep 2; shot forward
+say "words behind the end of a title"
+goto 'All runs' 4; key f 'command down' 1; type 'and docs'; sleep 1; shot title; code 53 1; shot title-back
 
-say "keys, tabs and cards: the Library, dark"
-osa 'tell application "System Events" to tell appearance preferences to set dark mode to true'; sleep 2
-goto Marketplace 5; key f 'command down' 1; type in; sleep 1; key g 'command down' 0.7; shot library; code 53 0.6
+say "the slider that replays a run"
+goto 'add auth' 4; "$out/press" press "$(at "$x + 126")" "$(at "$y + 145")"; sleep 5; shot map
+"$out/press" press "$(at "$x + 350")" "$(at "$y + 217")"; sleep 2; shot map-half
 
-say "an extension's page"
-goto GitHub 9; "$out/press" press "$(at "$x + $w / 2")" "$(at "$y + $h - 60")"; sleep 1.5
-key f 'command down' 1.4; type re; sleep 1.4; key g 'command down' 1; shot github; key g 'command down' 1; key g 'command down' 1; shot github-next; code 53 0.6
-"$out/press" side3 "$(at "$x + $w / 2")" "$(at "$y + $h / 2")"; sleep 2.5; shot github-back
-
-say "Design has a search of its own"
-goto Design 9; "$out/press" press "$(at "$x + $w / 2")" "$(at "$y + $h - 90")"; sleep 1; key f 'command down' 2; shot design; code 53 0.6
+say "the log of CI"
+goto CI 9; shot ci; key f 'command down' 1; type failed; sleep 1; shot ci-find; code 53 0.6
 key q 'command down' 3; wait_for 40 '[ -z "$(window)" ]'; "$app" stop > /dev/null 2>&1
 
 say "what the window said"

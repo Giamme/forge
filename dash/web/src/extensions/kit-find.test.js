@@ -14,6 +14,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   delete Range.prototype.getBoundingClientRect
+  delete Range.prototype.getClientRects
   document.getSelection().removeAllRanges()
   document.body.replaceChildren()
   vi.useRealTimers()
@@ -184,10 +185,10 @@ describe('going from one to the next', () => {
     expect(at(finder)).toEqual([-1, 0])
   })
 
-  it('scrolls to a place out of sight, and moves words behind their "…" into it for as long as one is there', () => {
+  it('scrolls to a place out of sight, and shows words behind their "…" for as long as one is there', () => {
     page(`
       <p style="overflow: hidden; text-overflow: ellipsis">a long title of a run</p>
-      <p style="overflow: hidden; -webkit-line-clamp: 2; line-height: 20px">many lines about a run</p>
+      <p style="overflow: hidden; -webkit-line-clamp: 2; height: 40px; line-height: 20px">many lines about a run</p>
       <section style="overflow-y: auto"><p>a run</p></section>`)
     const [title, lines, list, last] = document.querySelectorAll('p, section')
     const box = (el, [left, top, width, height], inside = {}) => {
@@ -197,25 +198,43 @@ describe('going from one to the next', () => {
     box(title, [0, 0, 100, 20], { scrollWidth: 300 })
     box(lines, [0, 20, 100, 40], { scrollHeight: 120 })
     box(list, [0, 60, 100, 200], { scrollHeight: 900 })
-    const words = new Map([[title, new DOMRect(240, 2, 20, 16)], [lines, new DOMRect(10, 82, 20, 16)], [last, new DOMRect(10, 700, 20, 16)]])
+    // What is behind the "…" stands where that begins, with no width, until it is gone: as in WebKit.
+    let line = new DOMRect(10, 82, 20, 16)
+    const words = new Map([
+      [title, () => (title.style.textOverflow === 'clip' ? new DOMRect(240, 2, 20, 16) : new DOMRect(78, 2, 0, 16))],
+      [lines, () => line],
+      [last, () => new DOMRect(10, 700, 20, 16)],
+    ])
     Range.prototype.getBoundingClientRect = function () {
-      return words.get(this.startContainer.parentElement)
+      return words.get(this.startContainer.parentElement)()
     }
-    const stands = () => [title.style.textOverflow, title.scrollLeft, lines.scrollTop, list.scrollTop]
+    Range.prototype.getClientRects = function () {
+      return [this.getBoundingClientRect()]
+    }
+    const stands = () => [title.style.textOverflow, title.scrollLeft, lines.style.webkitLineClamp, lines.scrollTop, list.scrollTop]
     const finder = new Finder(document.body)
     finder.look('run')
     finder.go('first')
-    expect(stands()).toEqual(['clip', 200, 0, 0]) // in the middle of its line
+    expect(stands()).toEqual(['clip', 200, '2', 0, 0]) // in the middle of its line
     finder.go('next')
-    expect(stands()).toEqual(['ellipsis', 0, 40, 0]) // two lines on, on the last that shows
+    expect(stands()).toEqual(['ellipsis', 0, 'none', 40, 0]) // two lines on, on the last that shows
+    expect(lines.style.maxHeight).toBe('40px') // no higher than it was
     finder.go('next')
-    expect(stands()).toEqual(['ellipsis', 0, 0, 548])
+    expect(stands()).toEqual(['ellipsis', 0, '2', 0, 548])
+    expect(lines.style.maxHeight).toBe('')
+    line = new DOMRect(94, 42, 0, 16) // at the end of the last line that shows
+    finder.go('before')
+    expect(stands()).toEqual(['ellipsis', 0, 'none', 0, 548])
+    line = new DOMRect(10, 42, 20, 16) // at its beginning, and it is seen
+    finder.go('first')
+    finder.go('next')
+    expect(stands()).toEqual(['ellipsis', 0, '2', 0, 548])
     finder.go('first')
     finder.look('about')
-    expect(stands()).toEqual(['ellipsis', 0, 0, 548])
+    expect(stands()).toEqual(['ellipsis', 0, '2', 0, 548])
     finder.go('here')
     finder.close()
-    expect(stands()).toEqual(['ellipsis', 0, 0, 548])
+    expect(stands()).toEqual(['ellipsis', 0, '2', 0, 548])
   })
 
   it('hears what changes in a shadow root', async () => {

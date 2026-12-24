@@ -33,6 +33,8 @@ type smokeReport struct {
 	Page bool `json:"page"`
 	// Popovers: the page can open one.
 	Popovers bool `json:"popovers"`
+	// Search: the page's own search, which the window has in place of a browser's, found a word in it.
+	Search bool `json:"search"`
 	// Ground: the colour of the page's ground, which the page tells the window to open in next time.
 	Ground string     `json:"ground"`
 	Mac    *macReport `json:"mac,omitempty"`
@@ -73,13 +75,14 @@ func (d *desktop) smoke() {
 	}()
 	time.Sleep(time.Second) // the page settles: its first layout, the window's state
 	d.win.ExecJS(pageCheckScript(d.goos))
-	select {
-	case answer := <-d.pageCheck:
-		report.Page, report.Popovers = answer != eventPageBad, answer == eventPageOK
-	case <-time.After(smokeWait):
+	answer := d.answered()
+	if answer == "" {
 		report.Error = "the page did not answer"
 		return
 	}
+	report.Page, report.Popovers = answer != eventPageBad, answer == eventPageOK
+	d.win.ExecJS(searchScript(d.goos))
+	report.Search = d.answered() == eventFound
 	waitFor(func() bool { report.Ground = d.heard(); return report.Ground != "" })
 	// The button (or on macOS the double click) toggles: a window that opens as large as the screen
 	// (a small one, as a CI machine's may be) counts as maximised from the start.

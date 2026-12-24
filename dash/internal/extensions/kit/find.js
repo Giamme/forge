@@ -160,25 +160,31 @@ function scrolls(box) {
   return [can(overflowX) && box.scrollWidth > box.clientWidth, can(overflowY) && box.scrollHeight > box.clientHeight]
 }
 
-// uncover moves words that end in "…" where they are cut off, on one line or after some lines, so that a place behind it is
-// seen. It answers how to put them back.
+// uncover shows a place that stands behind the "…" of words that are cut off, on one line or after some lines, and answers how
+// to put them back. The browser draws nothing past the "…", also where that is scrolled to, and WebKit says of all that is
+// behind it that it stands where the "…" begins, with no width: so that goes first, and the place is measured again.
 function uncover(range) {
   const moved = []
   for (let box = above(range.startContainer); box; box = above(box)) {
-    const { textOverflow, webkitLineClamp, lineHeight } = getComputedStyle(box)
+    const { textOverflow, webkitLineClamp, lineHeight, height } = getComputedStyle(box)
     const lines = parseInt(webkitLineClamp) > 0
-    if (!lines && (textOverflow !== 'ellipsis' || box.scrollWidth <= box.clientWidth)) continue
-    const { scrollLeft, scrollTop } = box
-    const [at, room] = [range.getBoundingClientRect(), box.getBoundingClientRect()]
+    if (lines ? box.scrollHeight <= box.clientHeight : textOverflow !== 'ellipsis' || box.scrollWidth <= box.clientWidth) continue
+    const end = () => [...range.getClientRects()].at(-1) ?? range.getBoundingClientRect()
+    const [at, room] = [end(), box.getBoundingClientRect()]
     const zoom = room.height / box.offsetHeight || 1
     const line = (parseFloat(lineHeight) || at.height / zoom) * zoom
-    if (lines ? at.bottom <= room.bottom : at.right <= room.right - line) continue
-    const cut = box.style.textOverflow
-    if (!lines) box.style.textOverflow = 'clip' // the browser draws nothing past its "…", also where that is scrolled to
-    if (lines) box.scrollTop += (Math.ceil((at.bottom - room.bottom) / line) * line) / zoom
-    else box.scrollLeft += (at.left + at.right - room.left - room.right) / 2 / zoom
+    const below = ({ top, bottom }) => (lines ? Math.ceil(((top + bottom) / 2 - room.bottom) / line) : 0) // lines past the last that shows
+    // The "…" and the letter that it cuts are together no wider than two lines are high.
+    if (at.width && (below(at) < 0 || (!below(at) && at.right <= room.right - 2 * line))) continue
+    const { style, scrollLeft, scrollTop } = box
+    const whole = lines ? { webkitLineClamp: 'none', maxHeight: height } : { textOverflow: 'clip' }
+    const was = Object.fromEntries(Object.keys(whole).map((name) => [name, style[name]]))
+    Object.assign(style, whole)
+    const stands = end()
+    if (lines) box.scrollTop += (Math.max(0, below(stands)) * line) / zoom
+    else box.scrollLeft += (stands.left + stands.right - room.left - room.right) / 2 / zoom
     moved.push(() => {
-      box.style.textOverflow = cut
+      Object.assign(style, was)
       Object.assign(box, { scrollLeft, scrollTop })
     })
   }
