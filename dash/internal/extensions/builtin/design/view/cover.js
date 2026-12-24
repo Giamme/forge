@@ -82,18 +82,23 @@ function shapeOf(view, { key, tag }) {
   }
 }
 
-// inkOf tells the same of a drawing: an icon is in the way as a whole, of a larger one what is filled is.
+// inkOf tells the same of a drawing: an icon is in the way as a whole, of a larger one what is filled is. by leads from the frame's
+// own pixels to those of a shape, so that it makes no difference where the canvas has gone since. For a shape that is scaled to
+// nothing there is no such way, and it is nowhere.
 const isIcon = (view, { key, tag }) => tag === 'svg' && Math.max(view.box(key).width, view.box(key).height) <= 64
 function inkOf(view, { key, tag }) {
   const box = view.box(key)
   if (isIcon(view, { key, tag })) return within(box, 0.1 * Math.min(box.width, box.height))
+  const [[left, top], [right]] = [view.onScreen({ x: 0, y: 0 }), view.onScreen({ x: 1, y: 0 })]
+  const onScreen = new DOMMatrix([right - left, 0, 0, right - left, left, top])
   const parts = [...view.el(key).querySelectorAll('path, rect, circle, ellipse, polygon')].slice(0, 100).flatMap((el) => {
     const { fill, fillOpacity, visibility } = getComputedStyle(el)
     const isFilled = /^url/.test(fill) || (colour(fill)?.[3] ?? 0) * (parseFloat(fillOpacity) || 0) >= HALF
-    const by = isFilled && visibility === 'visible' && !el.closest('defs, clipPath, mask, symbol, pattern, marker') && el.isPointInFill && el.getScreenCTM()?.inverse()
-    return by ? [{ el, by }] : []
+    const isSeen = isFilled && visibility === 'visible' && !el.closest('defs, clipPath, mask, symbol, pattern, marker')
+    const at = isSeen && el.isPointInFill && el.getScreenCTM()
+    return at ? [{ el, by: DOMMatrix.fromMatrix(at).inverse().multiply(onScreen) }] : []
   })
-  return (at) => parts.some(({ el, by }) => el.isPointInFill(new DOMPoint(...view.onScreen(at)).matrixTransform(by)))
+  return ({ x, y }) => parts.some(({ el, by }) => el.isPointInFill(new DOMPoint(x, y).matrixTransform(by)))
 }
 
 // cutsOf are the things that cut off what of an element is outside of them. What is placed only heeds those that it stands by.

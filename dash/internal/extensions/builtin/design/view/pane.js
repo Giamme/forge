@@ -39,8 +39,13 @@ export class Pane {
     const view = this.studio.canvas.viewOf(frame.id)
     if (!view) return
     this.looked = { view, drawn: view.drawn }
-    const found = yield* checking(board, frame, view)
-    if (hasDark(board)) found.push(...(yield* checkingOther(board, frame, this.other(frame))))
+    let found = []
+    try {
+      found = yield* checking(board, frame, view)
+      if (hasDark(board)) found.push(...(yield* checkingOther(board, frame, this.other(frame))))
+    } catch (error) {
+      reportError(error) // no more is said of this one until it changes, and the others have their turn
+    }
     this.checked.set(frame.id, { said, found })
   }
 

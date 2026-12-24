@@ -293,3 +293,34 @@ it('looks at a long page a bit at a time, and from the start once the page is an
   studio.close()
   vi.unstubAllGlobals()
 })
+
+it('has the other pages looked at where one makes a check fail, and that one again once it is another', async () => {
+  const asked = []
+  vi.stubGlobal('requestIdleCallback', (work) => asked.push(work))
+  vi.stubGlobal('cancelIdleCallback', () => {})
+  const told = vi.spyOn(globalThis, 'reportError').mockImplementation(() => {})
+  const { studio, board } = await studioOf({ home: ['<p>Home</p>'], cart: ['<img src="a.png" />'] })
+  const views = Object.fromEntries(['home', 'cart'].map((id) => [id, studio.canvas.viewOf(id)]))
+  studio.canvas.viewOf = (id) => views[id]
+  const { style } = views.home
+  const error = new Error('nothing is known of it')
+  views.home.style = () => { throw error }
+  const pane = new Pane(studio)
+  studio.draw = () => studio.board && pane.check()
+  const all = () => {
+    pane.check()
+    while (asked.length) asked.shift()()
+    const { left, found } = pane.check()
+    return [left, titles(found)]
+  }
+  expect(all()).toEqual([0, ['Its picture is not there', 'A picture without words']])
+  expect(told.mock.calls).toEqual([[error]])
+
+  views.home.style = style
+  await studio.act('Write', (draft) => draft.write('frames/home.html', draft.text('frames/home.html').replace('<p>Home</p>', '<img src="b.png" alt="" />')))
+  views.home.draw(board, 'frames/home.html', { width: 400, height: 800, scheme: 'light' })
+  expect(all()).toEqual([0, ['Its picture is not there', 'Its picture is not there', 'A picture without words']])
+  expect(told).toHaveBeenCalledTimes(1)
+  studio.close()
+  vi.unstubAllGlobals()
+})
