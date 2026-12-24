@@ -423,3 +423,16 @@ has an extension open what its author chose, and a page that takes the person, t
 | # | Finding | Severity | Status | Tests |
 |---|---|---|---|---|
 | 18 | A layout file or an extension's workspace could hold the tab of a document in a project of its author's choice, and the page read there although another project was picked. An export told the folder of the person's project. | Low | **Fixed** before it was released (above) | `saved-layouts.test.ts` |
+
+## Addendum: folders opened as projects
+
+A folder is a project before a run was in it once the user opens it as one. The extensions they allowed can then work in
+it, each with what its card says. The threat is a folder that says more than its name (the home folder, or all of the
+user's repositories at once), and somebody other than the user who opens one.
+
+| Check | How it holds | Tests |
+|---|---|---|
+| Who opens one | The app's page alone, with the folder dialog of the app. The route wants the token and the page's origin, as every other does, and no method of an extension's bridge leads to it: an extension can only be told that another project is picked. | `TestAFolderIsOpenedAndTakenOffTheList` (server), `open-folder.test.tsx` |
+| Which folder | A folder of this computer, named by its whole path. The home folder and every one above it are refused, and so is a folder whose project would be one of them, as with a home folder that is a repository. The dialog has that said on its key before the press. | `TestAFolderIsOpenedAsTheProjectItIsIn` (app), `test_a_folder_in_a_home_that_is_a_repository_or_beside_a_bare_one_is_its_own`, `folder-picker.test.tsx` |
+| What it changes | A line in the app's own list, `projects.json` (0600). Nothing in the folder, and nothing of forge's, so an app that runs read-only does it too. forge-ui, which lists the projects, only reads that file, and takes no more than a megabyte of it. | `opened_test.go`, `test_projects.py` |
+| No project, or a folder that is gone | The app says so itself, over the page of the extension, which hears of no other folder meanwhile. What needs a project fails in the broker, whatever the page tries. | `WithoutProject.test.tsx`, `files_test.go` |

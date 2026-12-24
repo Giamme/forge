@@ -562,6 +562,12 @@ changed.
 
 ## Projects, the Library and Settings
 
+A project is a repository that a run worked in, or any folder that you opened as one: **Open a folder** is on the Projects
+page, in its sidebar, in Ctrl K, and in the menu behind the project's name in the header of an extension. A folder inside
+a repository opens the repository. One that is no repository is a project for extensions and terminals, and a run can
+start there once you ran `git init`. The home folder and those above it are refused: they hold everything of yours. While
+no run was in a project, **Take it off the list** in its menu takes it away again, and nothing in the folder changes.
+
 | Page | What it has |
 |---|---|
 | **A finished run** | its page as for any run: the finish line under Controls, the diff with its files under Changes, the checks under Verification |
@@ -768,7 +774,7 @@ forge itself, and the harnesses your runs call, reach the network as they always
 | Where | What |
 |---|---|
 | `<state home>/forge/dash` (`~/.local/state` unless `XDG_STATE_HOME` says otherwise) | `server.json` (the running app's port, pid and token, readable by you only), `server.log`, `lock`, `open.html`, the desktop window's size and colour (`window-size.json`) and log (`window.log`), the Chrome window's browser profile (`window/`), the notifications, the harnesses' state and history, New run's plans, and `commands.jsonl`, the log of every change the app made |
-| `<config home>/forge/dash` (`~/.config`) | `prefs.json` (the settings) and `layouts.json` (your workspaces) |
+| `<config home>/forge/dash` (`~/.config`) | `prefs.json` (the settings), `layouts.json` (your workspaces) and `projects.json` (the folders you opened as projects) |
 | `<data home>/forge/dash` (`~/.local/share`) | the downloaded program and a note of its version |
 
 These are the same on every system, Windows included (under your user folder). The app reads forge's
