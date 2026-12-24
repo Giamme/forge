@@ -9,11 +9,12 @@ import type { LampState } from '@/components/forge/states'
 import { NO_CHAIN, type Chain, type Link } from './chain'
 import { finalVerdict, working, type RunDetail, type RunLanding, type Task } from './forge'
 import { findTask, partsLeft, triesOn, withParts } from './parts'
-import { foundIn, foundWords, said } from './results'
+import { foundIn, foundWords, said, sizeOf } from './results'
+import { nextOfSolo } from './solo'
 import { splitSaid } from './splits'
 import { allDone, asksForChanges, countTasks, isDone } from './status'
-import { HARNESSES, hintText, lastWord, liftsAt, providerOf, stopText } from './stops'
-import { ended, listed, quoted } from './words'
+import { HARNESSES, hintText, lastWord, liftsAt, providerOf, stopText, toldBy } from './stops'
+import { counted, joined, listed, quoted } from './words'
 
 // What a key does. go-on starts the run again (forge handoff resume), after each task of retry was made ready for
 // another try; see shows one of the run page's tabs, task one of its tasks, plan the plan in New run (of another run
@@ -36,7 +37,9 @@ export type Act =
   | { do: 'review' }
   | { do: 'take-in' }
   | { do: 'by-hand' } // a terminal with the merge typed
+  | { do: 'commit' } // a terminal with the line that commits what a run of one task left in your files
   | { do: 'see'; tab: 'verification' | 'changes'; label: string; findings?: boolean }
+  | { do: 'read'; task: string; step: string; label: string } // what its dwarf or its reviewer said and did
   | { do: 'task'; task: string }
 
 export interface Next {
@@ -52,8 +55,6 @@ export interface Next {
   also: Act[]
 }
 
-const counted = (n: number, one: string) => `${n.toLocaleString('en')} ${n === 1 ? one : `${one}s`}`
-const joined = (...parts: (string | number | null | undefined | false)[]) => parts.filter(Boolean).join(' ') || undefined
 // some names a few things, and how many more there are.
 const some = (names: readonly string[], total = names.length) => (total <= 3 ? listed(names) : `${names.slice(0, 2).join(', ')} and ${total - 2} more`)
 
@@ -94,7 +95,7 @@ export const whatHolds = (task: Task): string => ASKS[task.status] ?? OFF[task.s
 // stopped, the reason, and its last words.
 export function whatBroke(task: Task, many = false): { what: string; why?: string; words?: string } {
   const its = many ? 'their' : 'its'
-  const model = task.stopped?.said ? `Its model said: ${quoted(ended(task.stopped.said), 240)}` : undefined
+  const model = task.stopped && toldBy('Its model', task.stopped)
   switch (task.status) {
     case 'CONFLICT': {
       const { files = [], said } = task.stopped ?? {}
@@ -426,7 +427,7 @@ function finished(run: RunDetail, now: number, landing: RunLanding | null | unde
   const all = total === 1 ? 'The task is in' : `${total === 2 ? 'Both' : `All ${total}`} tasks are in`
   const see: Act = { do: 'see', tab: 'changes', label: 'See the changes' }
   const change = landing?.change
-  const size = change && `${counted(change.files, 'file')}, ${counted(change.added, 'line')} added and ${change.removed.toLocaleString('en')} removed.`
+  const size = change && sizeOf(change)
   const left = stagesLeft(run)
   const fails = run.verification_status === 'FAIL'
   const changes = !fails && asksForChanges(run)
@@ -517,11 +518,12 @@ function stuck(run: RunDetail): Next | null {
   return broken.length ? broke(run, all, broken) : groupStuck(run)
 }
 
-// nextOf is what comes next on a run, or null when there is nothing to say: its work goes on, or it is a solo run or
-// the subtasks of a task, which their owner looks after. now is in epoch seconds; landing is where its work would go,
-// once it is done, and chain the runs around it.
+// nextOf is what comes next on a run, or null when there is nothing to say: its work goes on, or it is the subtasks of a
+// task, which their owner looks after. now is in epoch seconds; landing is where its work would go, once it is done, and
+// chain the runs around it.
 export function nextOf(run: RunDetail, now: number, landing?: RunLanding | null, chain: Chain = NO_CHAIN): Next | null {
-  if (run.kind !== 'plan' || run.removed || run.parent || !countTasks(run).total) return null
+  if (run.removed || run.parent || !countTasks(run).total) return null
+  if (run.kind === 'solo') return nextOfSolo(run, now, landing)
   if (run.approval === 'waiting') return { lamp: 'hollow-red', text: 'The plan waits for your approval.', why: 'Nothing runs before that.', act: { do: 'plan', label: 'Review plan' }, also: [] }
   if (run.approval === 'failed') return { lamp: 'red', text: 'The planning failed.', why: 'New run has what the planner said.', act: { do: 'plan', label: 'See the plan' }, also: [] }
   const cut = run.at_work && SPLITS.has(run.at_work.command) ? splits(run) : null

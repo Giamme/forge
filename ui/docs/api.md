@@ -186,16 +186,22 @@ raise because of one. Older solo dirs have `verdict` and not `status`.
 | `dwarf.resolved`, `qa.resolved` | `key=value` lines; `alias=` and `effort=` name the model that ran |
 | `attempts.tsv` | `epoch<TAB>n<TAB>status<TAB>infra class<TAB>dwarf spec`. The fifth column is recorded for forge and is not a separate attempt field |
 | `attempts/<role>-<uuid>/` | the run's executions: `solo`, `dwarf`, `qa` |
+| `pipeline.lock`, `pipeline.holder` | held while the run or something it started lives; the run's process, `{"pid", "command": "solo", "at", "id"}`. An older forge wrote no holder |
+| `dwarf.infra`, `qa.infra` | the stop record of an `INFRA` run, as a task's `infra.txt`, with `role` for `stage` |
+| `solo.out` | the last words of a run that an error of its own ended |
 | `dwarf.input`, `qa.input`, `qa.gate`, `known_issues.md` | as for a plan task |
 | `dwarf.last`, `qa.last` | the role's final message. `qa.last` carries `FORGE_VERDICT:` the same way a plan task does |
 | `profile.json` | as for a plan: the profile the run froze. `settings.profile` is `{name, level, overridden}`, or `null` when the file is absent, unreadable or not that shape |
 | `dwarf.log`, `qa.log` | raw logs. The summary stats them and does not read them, so `updated` moves while a model writes |
-| `changes.diff`, `existing.diff` | the run's change, and the uncommitted changes the repo already had when it started |
+| `changes.diff`, `existing.diff` | the run's change (of a run that ended before its review, what there was of it by then), and the uncommitted changes the repo already had when it started |
+| `dwarf.head.before`, `reviewed.tree` | the commit the run began on, and the tree its review read |
 | `fractal-selection.json` | as for a plan |
 | `retro.md`, `retro/notes.jsonl` | as for a plan; `retro` in the detail is read the same way |
 
 **Solo status** is the first word of `status`, otherwise the first word of `verdict`, otherwise
-`UNKNOWN`.
+`UNKNOWN`. `RUNNING` reads as `INTERRUPTED` when the process in `pipeline.holder` is gone (or the dir has no
+such file) and nobody holds `pipeline.lock`: the run was killed outright. A dir without `pipeline.lock` reads
+as it says.
 
 **Which dirs are runs:** `tasks.tsv` means a plan, even when `prompt.md` and `repo` are also
 present. Otherwise `prompt.md` and `repo`, both regular files, means a solo run. Anything else
@@ -305,7 +311,7 @@ its last 20,000 behind a leading `…`. Their `truncated` lists the field names 
 | `GET /api/runs/<key>/adoptions/<name>` | `200 AdoptionDetail`; `<name>` is the `adopt-<e>-<p>` an `adoptions.tsv` row names: `{name, adoption, verdict, threshold, gate, started, ended, duration_s, qa_input, qa_last, known_issues, findings, tests, diff}` (`adoption` is its row in `RunDetail.adoptions`; `diff` says the range's diff is there) |
 | `GET /api/runs/<key>/adoptions/<name>/diff` | `200 DiffDetail` of the range (`range.diff`, else the prompt's fence), the review's findings pinned; unavailable with a reason past the 400 KB inline limit |
 | `GET /api/runs/<key>/diff` | `200 DiffDetail` of everything the run changed so far, read from its repository; `404` for a solo run |
-| `GET /api/runs/<key>/landing` | `200 RunLanding`: the branch the run would be taken into now, and whether it can be; `404` for a solo run |
+| `GET /api/runs/<key>/landing` | `200 RunLanding`: the branch the run would be taken into now, and whether it can be; for a solo run, what became of its change |
 | `GET /api/runs/<key>/files` | `200 Files` |
 | `GET /api/runs/<key>/findings` | `200 RunFindings` |
 | `GET /api/runs/<key>/executions/<qa-or-dwarf>/transcript` | `200 ExecutionTranscript` |
@@ -465,9 +471,10 @@ nothing when there is none. Every other response keeps
   `verify`, `integrate`, `retry`...), else the scheduler in `scheduler.live` (`run`), else a command that was
   started on its own at most 15 s ago and shows nothing yet (its `<command>-<epoch>.log` with no `.done`; `run`
   for a `resume`): a plan that was just approved reads as at work, not as stopped. `at` is when it began.
-  Absent while nothing works on the run, and on a solo run. A run whose tasks all wait (for a pause to end, for
-  an answer) has it and no task `RUNNING`; a run that stopped has not. `split` while nothing works on the run but a
-  planner that `forge run split` asked.
+  Absent while nothing works on the run. A run whose tasks all wait (for a pause to end, for an answer) has it and
+  no task `RUNNING`; a run that stopped has not. `split` while nothing works on the run but a planner that
+  `forge run split` asked. On a solo run it is `{command: "solo", at}` while the process that `pipeline.holder` names
+  is there: `forge control stop --now` can end it. A run of an older forge names none.
 - `split`: the last `forge run split` of the run, `{task, planner, at, state, waits, ended, parts, text, words, failure}`;
   absent when there was none, and on a sub-plan and a solo run. `task` is a path in the run (`page/markup`), `state`
   `working`, how it ended (`split`: the run has its subtasks; `whole`: the planner keeps the task in one piece;
@@ -901,7 +908,8 @@ Every RunSummary field, plus:
   and `said` is its reason, from `merge.out`), `{"why": "empty", "said"}` for a `FAIL` whose last attempt
   left no change at all (`noretry`, an empty `changes.diff`) and `{"why": "same", "said"}` for one that left what the
   attempt before it had (`said`: the first line of its implementer's last message, past a heading and without Markdown's
-  marks, `null` when no model worked on it), `{"why": "error", "said"}` for `ERROR`: the last line of its `task.out`, followed
+  marks, `null` when no model worked on it; with `asks`, the first sentence of that message that ends with a question
+  mark, when one does), `{"why": "error", "said"}` for `ERROR`: the last line of its `task.out`, followed
   through each `see FILE` to the log of the task that has the reason, or `null`.
 - `waiting`: why a task that is not running waits, as far as the run dir says, or `null`:
   `{"kind": "stale", "status": "RUNNING", "command": "forge handoff resume <plan>"}` for a task a forge
@@ -974,8 +982,10 @@ in `attempts.tsv`, or `null`. `escalations`, `route` and `shadow` are empty. `ve
 `qa_tail` come from `qa.last`, and `prompt` comes from `prompt.md`. `deps` and `files` are
 `[]`; `difficulty`, `accepted_by`, `approach`, `retry_findings` and `needs_input` are `null`; `accepted` is
 false; `accepted_attempt` and `accepted_over` are `null`; `explored` is false; `waiting` and `sweep` are `null`, `swept` is `[]`.
-`infra` and `decision` are `null`, `lateral`, `ledger` and `decisions` are `[]`, `attempt_cap` is `null`, and `attempts_total`
-counts the run dir's `attempts.tsv` rows that are not `INFRA`. `request` on
+`decision` is `null`, `lateral`, `ledger` and `decisions` are `[]`, `attempt_cap` is `null`, and `attempts_total`
+counts the run dir's `attempts.tsv` rows that are not `INFRA`. `infra` comes from `qa.infra`, else `dwarf.infra`. `stopped`
+is `{"why": "empty", "said"}` for `NOCHANGES` (the first line of `dwarf.last`, with `asks` as above) and `{"why": "error", "said"}` for `ERROR` (the
+last line of `solo.out`, followed as a task's is, else of the log of what it started last). `request` on
 the detail is `request.md`. `header` and `trail` follow the same rules. `prompt.md`, `approach.md`
 and `retry_sources.tsv` are read from the run directory (next to `attempts.tsv`); `escalations` is
 empty, so a later attempt whose dwarf changed is `unknown` unless a retry source or a queued retry
@@ -1271,7 +1281,7 @@ of Findings, in place of the summary), `tests` (as on a TaskDetail review), `tru
 | `source.which` | `current` `prev` `committed` `existing` (task), `reviewed` (execution, final review) |
 | `source.execution`, `attempt` | the qa execution whose prompt held the diff (a final review: its newest), its attempt; a task's `current` and `committed` carry the task's attempt, `prev` and `existing` `null` |
 | `source.file` | the file read, relative to the run dir; `null` when none was |
-| `sources` | what else can be shown. Task (and its executions): every diff file present (`id` = `which`, `label` = file name, `bytes` its size), then every primary and shadow qa execution whose prompt has a fence (`id` the execution, `label` `reviewed diff, attempt N` / `shadow review, attempt N`, `attempt`, `verdict`, `kind` `primary`/`shadow`, `bytes` of the fenced diff). Final review: itself plus the newest 20 reviews that kept a `combined.diff` (`id` the name, `kind` `final`, `verdict`, `bytes` or `null`). Fractal: `[{"id": "candidate", "label": "candidate.diff", "bytes"}]`. Every entry but fractal's has `url`, the endpoint that shows it |
+| `sources` | what else can be shown. Task (and its executions): every diff file present, but for an empty `existing.diff` (`id` = `which`, `label` = file name, `bytes` its size), then every primary and shadow qa execution whose prompt has a fence (`id` the execution, `label` `reviewed diff, attempt N` / `shadow review, attempt N`, `attempt`, `verdict`, `kind` `primary`/`shadow`, `bytes` of the fenced diff). Final review: itself plus the newest 20 reviews that kept a `combined.diff` (`id` the name, `kind` `final`, `verdict`, `bytes` or `null`). Fractal: `[{"id": "candidate", "label": "candidate.diff", "bytes"}]`. Every entry but fractal's has `url`, the endpoint that shows it |
 | `available`, `reason` | whether a diff was read; else why: `no changes.diff` (any missing file's name), `unreadable (see warnings)`, `no diff in the review prompt`, `no review prompt`, `no review of this attempt` (a dwarf), `not inlined (larger than 400 KB)` (final reviews), `no review prompt yet`, `no candidate diff yet` |
 | `bytes` | the file's size, or the fenced diff's (UTF-8); `null` when unavailable |
 | `truncated` | the read stopped at 8 MiB (at a line end), the fence never closed, more than 300 files, or a file is `truncated` |
@@ -1538,6 +1548,24 @@ part of no summary: the branch and the changes nobody committed are the user's, 
 - `hooks`: the commit hooks the repository has (of `pre-commit`, `prepare-commit-msg`, `commit-msg` and
   `pre-merge-commit`). They do not run on forge's own commits, so what they check has not been checked; `[]` where
   `FORGE_COMMIT_HOOKS=on` has forge run them.
+
+A solo run works in the user's own checkout, and nobody merges it: its change is theirs to commit.
+
+```json
+{"run": "8c1d5a7e90b2", "gone": false, "branch": "main", "has": false,
+ "dirty": {"total": 2, "paths": ["src/cart.ts", "src/cart.test.ts"]}, "others": 1, "alone": false,
+ "change": {"files": 2, "added": 70, "removed": 0}, "hooks": []}
+```
+
+- `change`: the files and lines of `changes.diff`; `null` without one.
+- `dirty`: which of the run's own files are changed and not committed yet, the first 200 of them. A file counts as
+  committed when the branch has it as it was reviewed, or a commit changed it since the run began, whatever was
+  written into it later. `null` when `change` says of no file.
+- `others`: how many other paths of the repository are changed and not committed, forge's own memory aside.
+- `alone`: `true` when `dirty` is all that is changed in the repository, so that `git add -A` takes it and no more: not
+  with forge's memory beside it, or with something written later into a file that is committed.
+- `has`: `true` once its change is committed, `false` while some of it is not, or when it is in neither the files nor
+  the branch (`dirty.total` is 0: thrown away, stashed or on another branch); `null` when git did not say.
 
 ## Models
 

@@ -15,6 +15,7 @@ import { repoAt } from '@/lib/folders'
 import { repoName } from '@/lib/forge'
 import { bare, named, unseen } from '@/lib/hidden'
 import { messageBox } from '@/lib/message-boxes'
+import { useOptionKeys } from '@/lib/option-keys'
 import { specWords, useProfiles } from '@/lib/plans'
 import { sameFolder } from '@/lib/projects'
 import { useRepos } from '@/lib/repos'
@@ -444,6 +445,64 @@ export function SpecField({
   )
 }
 
+const FIND_FROM = 9 // repositories: fewer are read at a glance
+
+// RepoChoices are the repositories to pick from. Many of them have a field that finds one, and scroll on their own: the ways
+// to any other folder stay in sight under them.
+function RepoChoices({ repos, repo, onPick }: { repos: ReturnType<typeof useRepos>; repo: string; onPick: (path: string) => void }) {
+  const [text, setText] = useState('')
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean)
+  const shown = repos.filter(({ path }) => words.every((word) => path.toLowerCase().includes(word)))
+  const keys = useOptionKeys({ count: shown.length, first: words.length > 0, onPick: (at) => onPick(shown[at].path) })
+  const row = 'flex min-h-7 flex-none cursor-pointer items-center gap-2 rounded-small px-1.5 py-1 text-left text-[13px] text-ink hover:bg-key-hover'
+  const name = ({ path, label }: (typeof repos)[number]) => (
+    <>
+      <span className="truncate">{label}</span>
+      <span className="flex-1" />
+      {sameFolder(path, repo) && <Icon name="check" size={12} />}
+    </>
+  )
+  if (repos.length < FIND_FROM) {
+    return repos.map((r) => (
+      <button key={r.path} type="button" aria-pressed={sameFolder(r.path, repo)} onClick={() => onPick(r.path)} title={r.path} className={cn(row, 'aria-pressed:bg-key-hover')}>
+        {name(r)}
+      </button>
+    ))
+  }
+  return (
+    <>
+      <div className="relative flex flex-none items-center">
+        <Icon name="search" size={13} className="pointer-events-none absolute left-2 text-muted-foreground" />
+        <Input
+          size="sm"
+          spellCheck={false}
+          aria-label="Find a repository"
+          placeholder="Find by name or folder"
+          value={text}
+          onChange={(event) => {
+            setText(event.target.value)
+            keys.again()
+          }}
+          className="w-full pl-7"
+          {...keys.field}
+        />
+      </div>
+      {shown.length > 0 ? (
+        <div {...keys.list} aria-label="Repositories" className="flex max-h-72 flex-col overflow-y-auto">
+          {shown.map((r, n) => (
+            <div key={r.path} {...keys.option(n)} title={r.path} className={cn(row, 'aria-selected:bg-key-hover')}>
+              {name(r)}
+              {sameFolder(r.path, repo) && <span className="sr-only">, picked now</span>}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="m-0 px-1.5 py-1 text-[12px] text-muted-foreground">No repository here is called that.</p>
+      )}
+    </>
+  )
+}
+
 // RepoChip shows the repository the chat is about, and picks another: one a run worked in, or any folder.
 export function RepoChip({ repo, onPick, fixed = false }: { repo: string; onPick?: (path: string) => void; fixed?: boolean }) {
   const [open, setOpen] = useState(false)
@@ -497,23 +556,10 @@ export function RepoChip({ repo, onPick, fixed = false }: { repo: string; onPick
         <Icon name="chev-d" size={11} />
       </PopoverTrigger>
       <PopoverContent align="start" side="top" className="w-72 gap-1 p-2">
-        <PopoverTitle className="px-1 pb-1">In the repository</PopoverTitle>
-        {repos.map((r) => (
-          <button
-            key={r.path}
-            type="button"
-            aria-pressed={sameFolder(r.path, repo)}
-            onClick={() => pick(r.path)}
-            title={r.path}
-            className="flex min-h-7 items-center gap-2 rounded-small px-1.5 py-1 text-left text-[13px] text-ink hover:bg-key-hover aria-pressed:bg-key-hover"
-          >
-            <span className="truncate">{r.label}</span>
-            <span className="flex-1" />
-            {sameFolder(r.path, repo) && <Icon name="check" size={12} />}
-          </button>
-        ))}
+        <PopoverTitle className="px-1 pb-1">{repos.length ? 'In the repository' : 'The folder of your repository'}</PopoverTitle>
+        <RepoChoices repos={repos} repo={repo} onPick={pick} />
         <form
-          className="mt-1 flex items-center gap-1.5 border-t border-rule pt-2"
+          className={cn('flex items-center gap-1.5', repos.length > 0 && 'mt-1 border-t border-rule pt-2')}
           onSubmit={(event) => {
             event.preventDefault()
             void use()

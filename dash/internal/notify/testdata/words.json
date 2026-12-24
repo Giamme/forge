@@ -84,5 +84,27 @@
     {"split": {"task": "cart", "state": "split", "parts": 3}, "title": "", "why": ""},
     {"split": {"task": "cart", "state": "stopped"}, "title": "", "why": ""},
     {"split": {"task": "cart", "state": "working"}, "title": "", "why": ""}
+  ],
+  "solo": [
+    {"name": "passed", "status": "PASS", "steps": [0, 0], "says": "The change passed its review."},
+    {"name": "failed", "status": "FAIL", "steps": [0, 0], "says": "The change failed its review."},
+    {"name": "nothing changed", "status": "NOCHANGES", "steps": [0], "says": "Its dwarf ended without changing anything."},
+    {"name": "its dwarf took too long", "status": "TIMEOUT", "steps": [124], "says": "Its dwarf ran out of time."},
+    {"name": "its reviewer took too long", "status": "TIMEOUT", "steps": [0, 124], "says": "Its reviewer ran out of time."},
+    {"name": "a model nobody knows", "status": "ERROR", "steps": [], "says": "The run could not start."},
+    {"name": "its dwarf broke", "status": "ERROR", "steps": [1], "says": "Its dwarf stopped with an error."},
+    {"name": "its reviewer broke", "status": "ERROR", "steps": [0, 1], "says": "Its reviewer stopped with an error."},
+    {"name": "forge broke between the two", "status": "ERROR", "steps": [0], "says": "The run stopped with an error."},
+    {"name": "cut off at once", "status": "INTERRUPTED", "steps": [], "says": "The run was cut off before its work began."},
+    {"name": "its dwarf was cut off", "status": "INTERRUPTED", "steps": [null], "says": "Its dwarf was cut off."},
+    {"name": "its reviewer was cut off", "status": "INTERRUPTED", "steps": [0, null], "says": "Its reviewer was cut off."},
+    {"name": "cut off between the two", "status": "INTERRUPTED", "steps": [0], "says": "The run was cut off."},
+    {"name": "the limit of its dwarf", "status": "INFRA", "steps": [8], "infra": {"cause": "usage_limit", "harness": "claude", "model": "opus", "needs_you": false}, "says": "Claude's usage limit is reached."},
+    {"name": "signed out at its review", "status": "INFRA", "steps": [0, 8], "infra": {"cause": "auth", "harness": "codex", "model": null, "needs_you": true}, "says": "Codex is not signed in."},
+    {"name": "a stop of an older forge", "status": "INFRA", "steps": [8], "says": "The provider stopped the run."},
+    {"name": "files that changed under the review", "status": "INVALIDATED", "steps": [0, 0], "says": "Files changed while the review read them, so it does not count."},
+    {"name": "files that changed before it", "status": "INVALIDATED", "steps": [0], "says": "Files changed before the review began, so there was none."},
+    {"name": "no verdict", "status": "UNKNOWN", "steps": [0, 0], "says": "The review has no clear verdict."},
+    {"name": "no word of its end", "status": "UNKNOWN", "steps": [null], "says": "forge did not write down how the run ended."}
   ]
 }

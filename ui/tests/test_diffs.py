@@ -397,6 +397,8 @@ class EndpointTests(unittest.TestCase):
             status, data = self.get(f'/api/runs/{self.solo_key}/tasks/solo/diff{which}')
             self.assertEqual((status, data['source']['file'], data['available']), (200, name, True))
         self.assertEqual([item['id'] for item in data['sources']], ['current', 'existing', F.SOLO_QA])
+        F.write(self.solo / 'existing.diff', '')     # nothing was changed before that run
+        self.assertEqual([item['id'] for item in self.get(f'/api/runs/{self.solo_key}/tasks/solo/diff')[1]['sources']], ['current', F.SOLO_QA])
 
     def test_run_findings_name_each_finding_as_the_diff_that_pins_it(self):
         status, data = self.get(f'/api/runs/{self.key}/findings')

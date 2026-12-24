@@ -468,6 +468,20 @@ work, and steps to the next. The line under it talks to the task: a word while i
 its question, or what to do differently on its next try. A message to a task that is in review waits for its
 next try, and the app says so when there was none.
 
+### A run of one task
+
+`/forge` in an agent's session runs a single task without a plan
+([a solo run](commands.md#scriptsforge-solosh)). Its dwarf works in your own files, not in a worktree, one review
+reads what it changed, and forge commits nothing: the change is yours to look at and to commit. So its page has four
+stages, Goal, Work, Review and Shipped, which is your commit.
+
+While it works, leave those files as they are. **Stop it** ends its dwarf or its reviewer with all they started, and
+what was changed so far stays in your files. Once it has ended, the page says how, whether anybody reviewed the change,
+and where that is now: in your files, committed, or not there any more. **Commit it** opens a terminal with the line
+typed for you, and leaves Enter to you. It takes the run's own files alone when you have changed others too.
+
+Such a run is not taken up again: to go on, start it again where you started it.
+
 ### Needs you
 
 **Needs you**, on Home and as a panel, collects what waits for a person: a question to answer, a decision on
@@ -477,8 +491,8 @@ last days that stopped or whose tasks, checks or final review failed. Each is an
 ### New run
 
 Home and the **New run** page start a run with no agent session. Write the goal, pick the repository
-(from the ones runs worked in, or **Browse folders**, which marks the folders that are a git repository and
-takes a path you type) and press **Plan it**: the app runs `forge run plan` there. A folder without git is
+(from the ones runs worked in, with a field that finds one when there are many, or **Browse folders**, which marks the
+folders that are a git repository and takes a path you type) and press **Plan it**: the app runs `forge run plan` there. A folder without git is
 said where you type it, and a repository without a commit is refused before a model is called. New run also
 lists the goals of earlier runs, to start from one. **Plan settings** beside it has the profile, the
 planner, how far to split the work, the tasks at once and the time limit, and sends only what you change. A
