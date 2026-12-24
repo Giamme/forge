@@ -40,6 +40,11 @@ jobs:
       - name: Build the binary
         working-directory: dash
         run: go build -trimpath -o bin/forge-dash.exe .
+      - name: Each part runs, whatever became of another
+        working-directory: dash/web
+        run: |
+          sed -i -E 's/^  await (github|ci|local|design|designHands|designTabs|architecture|svg|speak|imagine|openFolder|model)\((.*)\)$/  await \1(\2).catch((error) => fail(`\1 stopped: ${error.message}`))/' e2e/extensions.mjs
+          grep -c 'stopped: ' e2e/extensions.mjs
       - name: The extensions' pass
         timeout-minutes: 18
         working-directory: dash/web
