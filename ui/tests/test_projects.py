@@ -115,6 +115,86 @@ class GroupingTests(unittest.TestCase):
         self.assertEqual([r['repo_branch'] for r in screen.detail(catalog, pid)['runs']], ['then'] * 3)
 
 
+class OpenedFolderTests(unittest.TestCase):
+    """A folder is a project before any run was in it, once the person opened it as one (FOLDERS_ENV)."""
+
+    def setUp(self):
+        self.tmp = Path(os.path.realpath(tempfile.mkdtemp()))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.file = self.tmp / 'projects.json'
+        env = patch.dict(os.environ, {P.FOLDERS_ENV: str(self.file)})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def repository(self, name):
+        root = self.tmp / name
+        root.mkdir(parents=True)
+        git(root, 'init', '-q', '-b', 'main')
+        (root / 'f').write_text('1\n'); git(root, 'add', 'f'); git(root, 'commit', '-qm', 'base')
+        return root
+
+    def opened(self, *rows):
+        self.file.write_text(json.dumps(dict(folders=[dict(root=str(root), opened=when) for root, when in rows])))
+
+    def test_it_is_listed_and_has_its_folder_and_its_branch(self):
+        root = self.repository('app')
+        self.opened((root, 1700000000))
+        catalog = reader.Catalog(plans=[], registry=False)
+        screen = P.Screen()
+        found = screen.listing(catalog)['projects']
+        self.assertEqual([(p['root'], p['name'], p['exists'], p['runs'], p['last'], p['checkouts'], p['opened'], p['open_findings']) for p in found],
+                         [(str(root), 'app', True, 0, None, 1, 1700000000, 0)])
+        detail = screen.detail(catalog, found[0]['id'])
+        self.assertEqual((detail['runs'], detail['live']), ([], 0))
+        self.assertEqual(detail['checkouts'], [dict(path=str(root), exists=True, branch='main', runs=0, root=True)])
+        shutil.rmtree(root)
+        self.assertEqual([(p['root'], p['exists']) for p in P.Screen().listing(catalog)['projects']], [(str(root), False)])
+
+    def test_with_its_first_run_it_is_the_same_project(self):
+        root, other = self.repository('app'), self.repository('other')
+        plan = plan_dir(self.tmp / 'runs', 'one', root)
+        catalog = reader.Catalog(plans=[plan], registry=False)
+        self.opened((root, 1700000000), (other, 9999999999))
+        found = P.Screen().listing(catalog)['projects']
+        # The one opened last comes before one whose newest run is older than that.
+        self.assertEqual([(p['name'], p['runs'], p['opened']) for p in found], [('other', 0, 9999999999), ('app', 1, 1700000000)])
+        self.assertEqual([c['runs'] for c in P.Screen().detail(catalog, P.project_id(str(root)))['checkouts']], [1])
+
+    def test_a_file_that_is_not_as_expected_adds_nothing(self):
+        catalog = reader.Catalog(plans=[], registry=False)
+        for text in (None, '', '{', '[]', '{}', '{"folders": 1}', '{"folders": [1]}', '{"folders": [{"root": "app"}, {"root": 4}]}'):
+            if text is not None:
+                self.file.write_text(text)
+            self.assertEqual(P.Screen().listing(catalog)['projects'], [], text)
+        self.file.write_text(json.dumps(dict(folders=[dict(root=str(self.tmp), opened='yes')])))
+        self.assertEqual([p['opened'] for p in P.Screen().listing(catalog)['projects']], [0])
+        with patch.dict(os.environ):
+            del os.environ[P.FOLDERS_ENV]
+            self.assertEqual(P.Screen().listing(catalog)['projects'], [])
+
+    def test_a_folder_belongs_to_its_repository(self):
+        root = self.repository('app')
+        (root / 'src' / 'deep').mkdir(parents=True)
+        git(root, 'worktree', 'add', '-q', '-b', 'side', str(self.tmp / 'side'))
+        whole = dict(id=P.project_id(str(root)), root=str(root), name='app', git=True)
+        for folder in (root, root / 'src' / 'deep', self.tmp / 'side'):
+            self.assertEqual(P.of_folder(str(folder)), whole, folder)
+        plain = self.tmp / 'notes'
+        plain.mkdir()
+        self.assertEqual(P.of_folder(str(plain)), dict(id=P.project_id(str(plain)), root=str(plain), name='notes', git=False))
+
+    def test_a_folder_in_a_home_that_is_a_repository_or_beside_a_bare_one_is_its_own(self):
+        home = self.repository('home')
+        (home / 'code').mkdir()
+        with patch.dict(os.environ, HOME=str(home), USERPROFILE=str(home)):
+            self.assertEqual(P.of_folder(str(home / 'code'))['root'], str(home / 'code'))
+        bare = self.tmp / 'store.git'
+        git(self.repository('app'), 'clone', '-q', '--bare', '.', str(bare))
+        git(bare, 'worktree', 'add', '-q', str(self.tmp / 'work'), 'main')
+        (self.tmp / 'work' / 'src').mkdir()
+        self.assertEqual(P.of_folder(str(self.tmp / 'work' / 'src'))['root'], str(self.tmp / 'work'))
+
+
 class MemoryLinesTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
