@@ -24,7 +24,7 @@ shot() { screencapture -x "$out/$1.png"; base64 -i "$out/$1.png" | tr -d '\n' | 
 # act WHAT WORDS: does WHAT with the notification that has WORDS in it
 act() {
   osascript - "$1" "$2" 2>&1 <<'SCRIPT' | tr '\n' ' ' | cut -c1-600
-on run {what, words}
+on run {doing, wanted}
   set seen to ""
   tell application "System Events" to tell process "NotificationCenter"
     repeat with one in windows
@@ -38,11 +38,11 @@ on run {what, words}
               end try
             end repeat
             set seen to seen & "[" & (subrole of part) & ": " & told & "] "
-            if told contains words then
+            if told contains wanted then
               repeat with one_act in actions of part
-                if (description of one_act) is what then
+                if (description of one_act) is doing then
                   perform one_act
-                  return "did: " & what & " on " & told
+                  return "did: " & doing & " on " & told
                 end if
               end repeat
             end if
@@ -51,7 +51,7 @@ on run {what, words}
       end repeat
     end repeat
   end tell
-  return "not there: " & words & ". Seen: " & seen
+  return "not there: " & wanted & ". Seen: " & seen
 end run
 SCRIPT
   echo
@@ -87,6 +87,14 @@ do_ "show('b', 'The checks failed', 'payments · 2 of 40')"
 act nothing "The checks"
 do_ "say({ gone: ['b'] })"
 act nothing "The checks"; shot 4-taken-back
+
+echo "=== pressed while the window is closed and Forge is only in the Dock"
+osascript -e 'tell application "System Events" to tell process "Forge" to click (first button of window 1 whose subrole is "AXCloseButton")' 2>&1 | cut -c1-200
+sleep 1; echo "windows: $(osascript -e 'tell application "System Events" to count windows of process "Forge"' 2>&1)"
+away
+do_ "show('d', 'Two runs wait for you', 'payments and ledger')"
+act press "Two runs wait"; sleep 2; echo "in front: $(front), windows: $(osascript -e 'tell application "System Events" to count windows of process "Forge"' 2>&1)"; news
+away
 
 echo "=== one that starts the app"
 do_ "show('c', 'A plan is ready', 'payments · for your approval')"
