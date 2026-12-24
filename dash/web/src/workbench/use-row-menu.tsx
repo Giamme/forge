@@ -1,6 +1,7 @@
 // The right-click menu of a list's rows, and the menu key's (or Shift F10) for the picked row: put onContextMenu
 // on the list and menu beside it. Each row carries data-row, its id.
 import { useState, type MouseEvent, type ReactNode } from 'react'
+import { inDesktop } from '@/lib/desktop'
 import type { SlotName } from '@/lib/extension-pieces'
 import { RowMenu, type RowThing } from './RowMenu'
 import type { Point } from './use-pieces'
@@ -11,8 +12,8 @@ export function useRowMenu(slot: SlotName, thingOf: (row: string) => RowThing | 
   const [open, setOpen] = useState<{ thing: RowThing; point: Point; key: number } | null>(null)
   const onContextMenu = (event: MouseEvent<HTMLElement>) => {
     const target = event.target as Element
-    // A field or a link keeps the browser's own menu.
-    if (event.defaultPrevented || target.closest('input, textarea, a[href]')) return
+    // A field keeps the browser's own menu, and so does a link in a browser: the app's own window has nothing to say of one.
+    if (event.defaultPrevented || target.closest(inDesktop() ? 'input, textarea' : 'input, textarea, a[href]')) return
     const row = target.closest<HTMLElement>('[data-row]') ?? (byKey(event) ? rowIn(event.currentTarget, picked) : null)
     const thing = row?.dataset.row ? thingOf(row.dataset.row) : null
     if (!row || !thing) return

@@ -15,6 +15,7 @@
 import { useSyncExternalStore } from 'react'
 import { watchTheme } from './bridge-theme'
 import { returnFocus } from './frame-focus'
+import { watchMouse } from './own-mouse'
 
 export type DesktopOS = 'darwin' | 'linux' | 'windows'
 
@@ -271,6 +272,7 @@ function attach(os: DesktopOS): () => void {
   window.addEventListener('click', onClick, options)
   window.addEventListener('dblclick', onDoubleClick)
   window.addEventListener('contextmenu', onContextMenu)
+  const unwatchMouse = watchMouse() // after the title bar's own menu
   const unwatchGround = watchGround()
   notify()
   invoke?.('wails:event:emit:forge:window:ready')
@@ -282,6 +284,7 @@ function attach(os: DesktopOS): () => void {
     window.removeEventListener('click', onClick, options)
     window.removeEventListener('dblclick', onDoubleClick)
     window.removeEventListener('contextmenu', onContextMenu)
+    unwatchMouse()
     window.clearTimeout(menuSoon)
     delete window.__forgeWindowState
     delete window.__forgeCommand
@@ -445,18 +448,10 @@ function onDoubleClick(event: MouseEvent) {
   invoke?.(current.os === 'darwin' ? 'wails:drag:doubleclick' : 'wails:event:emit:forge:window:maximise')
 }
 
-// The webview's own right-click menu (Back, Reload) has no place in the app; it stays where it can cut,
-// copy or paste. A menu of the app's own has taken the event already. (Windows' window has none.) On the title bar the
-// window shows its own (Move, Minimise, Close), as every window does on Linux and Windows.
+// A right click on the title bar brings the window's own menu (Move, Minimise, Close), as on every window on Linux and
+// Windows. What it brings elsewhere: own-mouse.ts.
 function onContextMenu(event: MouseEvent) {
-  if (event.defaultPrevented) return
-  if (current && current.os !== 'darwin' && titleBar(event)) {
-    event.preventDefault()
-    invoke?.('wails:event:emit:forge:window:menu')
-    return
-  }
-  const target = event.target instanceof Element ? event.target : null
-  const editable = target?.closest('input, textarea, [contenteditable=""], [contenteditable="true"]')
-  const selected = (window.getSelection()?.toString() ?? '') !== ''
-  if (!editable && !selected) event.preventDefault()
+  if (event.defaultPrevented || !current || current.os === 'darwin' || !titleBar(event)) return
+  event.preventDefault()
+  invoke?.('wails:event:emit:forge:window:menu')
 }

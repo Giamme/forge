@@ -8,6 +8,7 @@ import (
 // takeMouse has the side buttons of the mouse go back and forward, as in a browser: AppKit counts them as 3 and 4. WebKit takes
 // them for the middle one, so the window has them first, and the page hears nothing of them.
 func (d *desktop) takeMouse() {
+	d.trimMenu()
 	const (
 		down     = 25 // NSEventTypeOtherMouseDown
 		downOrUp = 1<<down | 1<<(down+1)

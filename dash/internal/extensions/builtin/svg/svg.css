@@ -211,7 +211,7 @@
   color: var(--fd-ink-2);
   font: 13px / 1.3 var(--fd-font-sans);
   text-align: left;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .entry > fd-icon {
   color: var(--fd-muted);
@@ -401,7 +401,7 @@ input.title:focus {
   text-overflow: ellipsis;
   text-underline-offset: 3px;
   white-space: nowrap;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .more:hover {
   color: var(--fd-ink-strong);
@@ -991,7 +991,7 @@ kbd {
   font: inherit;
   text-overflow: ellipsis;
   white-space: nowrap;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .crumbs > button:hover {
   background: var(--fd-key-hover);
@@ -1274,7 +1274,7 @@ svg-compare .says {
   font: 13px / 1.5 var(--fd-font-sans);
   text-align: center;
   justify-items: center;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .zone:hover {
   background: var(--fd-module-2);
@@ -1327,7 +1327,7 @@ svg-compare .says {
   background: transparent;
   color: var(--fd-ink-2);
   font: 12px / 24px var(--fd-font-sans);
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .thumbs > button > .ground {
   aspect-ratio: 4 / 3;
@@ -1452,7 +1452,7 @@ dialog::backdrop {
   border-radius: var(--fd-radius-small);
   color: var(--fd-ink-2);
   font: 12px / 1.3 var(--fd-font-sans);
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .sizes input {
   position: absolute;
@@ -1587,7 +1587,7 @@ dialog::backdrop {
   color: var(--fd-ink-2);
   font: 13px / 1.4 var(--fd-font-sans);
   text-align: left;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .tries > button:hover {
   box-shadow: 0 0 0 1px var(--fd-rule-2);
@@ -1659,7 +1659,7 @@ dd.path {
   padding: 0;
   border: 0;
   box-shadow: 0 0 0 1px var(--fd-rule);
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .tries-of > button:hover {
   box-shadow: 0 0 0 1px var(--fd-rule-2);
