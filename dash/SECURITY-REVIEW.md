@@ -404,3 +404,22 @@ fail with their fix taken out.
 - A page that has the keyboard can hand the app a chord that nobody pressed (`ui.key`). It moves through
   the app or changes the layout, which Undo takes back, or opens a terminal with nothing typed in it. No
   chord approves, stops or runs anything.
+
+## Addendum: documents as tabs (#397)
+
+A page of an extension can have several of its documents open at once, each in a tab with an address of its own. What
+an AI wants a person to see comes up in the page they look at. The threat is an address or a layout from elsewhere that
+has an extension open what its author chose, and a page that takes the person, their project or their keys along.
+
+| Check | How it holds | Tests |
+|---|---|---|
+| A person opens a tab | `ui.open` with a `document` opens a tab in the extension's own pages only, and only right after a press; else there is a notice with **Show**. Twelve of a page at most are open, a further one is refused. A document's page is a frame like any other of its extension, with the same rights. | `documents.test.tsx`, `extension-app-methods.test.tsx` |
+| An address names what is open | `?doc=` is a hash of the project and the document. It brings a tab that is there to the front and opens none: a link cannot have an extension read what the link names. | `documents.test.tsx` |
+| Whose project it is about (**finding 18**) | A document's page stays with the project it was opened in, which has to be one of the app's. While the page is in use that project is the picked one, so all that stands beside it is about the same. A layout from a file or from an extension comes without the project of such a tab, which is then about the picked one, and an export leaves the folder out. | `documents.test.tsx`, `saved-layouts.test.ts` |
+| What an AI shows | The background page asks the pages of its own extension over their bus, which no other extension hears. One in sight brings it up inside its own panel. Where none does, the tool opens it as above, and the project the AI works in is picked only once the person presses **Show**. | `kit-show.test.js`, `extension-app-methods.test.tsx` |
+| Which page is in use | The kit tells the app of a press in its page, and its panel becomes the one in use: its address, the chat beside it, the app's keys for panels. That takes a frame in sight that has the keyboard, and is not what a copy, a link or a terminal needs: for those the browser is asked. | `ExtensionFrame.test.tsx`, `frame-input.test.ts` |
+| What lies over a page keeps the keyboard | For some seconds after a press in it a browser lets a page take the keys by itself, also beneath a question, a menu or the palette of the app: the rest of a name or a secret would be typed into it. The app gives them back to what had them, and that counts as no press. | `over-frames.test.ts`, `e2e/ci.mjs` |
+
+| # | Finding | Severity | Status | Tests |
+|---|---|---|---|---|
+| 18 | A layout file or an extension's workspace could hold the tab of a document in a project of its author's choice, and the page read there although another project was picked. An export told the folder of the person's project. | Low | **Fixed** before it was released (above) | `saved-layouts.test.ts` |
