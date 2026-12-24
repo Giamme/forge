@@ -85,7 +85,9 @@ export class Studio {
     this.filter = null
     this.marked = new Set() // the paths, or a take's ids, that are picked in the gallery
     this.lead = null // the one of them that keys go on from
-    this.chose = 0 // how often something was marked: an undo that is slow to end leaves alone what was since
+    this.chose = 0 // how often somebody marked something there
+    this.turns = 0 // how many things were begun that mark what comes of them (leading),
+    this.led = 0 // and which of them did so last
     this.doc = null // the drawing that is open
     this.picked = [] // the keys of its elements that are
     this.tool = 'select'
@@ -466,13 +468,29 @@ export class Studio {
     if (this.locked) throw new Error('The app runs read-only: nothing can be changed')
   }
 
-  // act does something to files, and takes in what came of it.
-  async act(work) {
+  // act does something to files, and takes in what came of it. to makes of its answer the paths that are marked then.
+  async act(work, to) {
     this.must()
+    const lead = to && this.leading()
     const done = await work({ steps: this.steps, library: this.library })
     await this.reload()
+    lead?.(to(done))
     this.draw()
     return done
+  }
+
+  // leading is asked as something begins that ends with what comes of it marked. That it marks unless a person has marked
+  // something else meanwhile, or has opened a drawing, and never what has gone again: of two that are done at once, such
+  // as a new name and its undo, what the one that was begun last says holds, whichever of them the page hears of last.
+  leading() {
+    const { library, chose } = this
+    const turn = ++this.turns
+    return (paths) => {
+      if (this.doc || library !== this.library || chose !== this.chose || turn < this.led) return
+      this.led = turn
+      this.mark(paths)
+      this.chose = chose
+    }
   }
 
   acts = acts
@@ -505,7 +523,8 @@ export class Studio {
   // drawing is gone has the steps of that.
   async back(undo = true) {
     this.held = null
-    const { doc, chose, tab } = this
+    const { doc, tab } = this
+    const lead = this.leading()
     if (undo && !doc && this.threw) {
       const back = await this.takes.back()
       return this.mark(back.map((take) => take.id))
@@ -520,10 +539,7 @@ export class Studio {
     this.stepping = null
     if (step && !doc && !tab) {
       const there = step.files.map((file) => (undo ? (file.from ?? file.path) : file.path)).filter((path) => this.library.entry(path))
-      if (there.length && chose === this.chose) {
-        this.mark(there)
-        this.chose = chose
-      }
+      if (there.length) lead(there)
     }
     this.draw()
     return step

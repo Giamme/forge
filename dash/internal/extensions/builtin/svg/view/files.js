@@ -83,8 +83,7 @@ export async function remove(studio, entries) {
   // What stood behind it is marked next, so that the keys go on.
   const all = studio.library.entries.map((entry) => entry.path)
   const next = entries.length === 1 ? all.slice(all.indexOf(entries[0].path) + 1).find((path) => !paths.has(path) && folderOf(path) === entries[0].folder) : null
-  await studio.act((at) => studio.acts.removeAll(at, [...paths], YOU))
-  if (!studio.tab) studio.mark(next ? [next] : [])
+  await studio.act((at) => studio.acts.removeAll(at, [...paths], YOU), !studio.tab && (() => (next ? [next] : [])))
 }
 
 // tidyAll writes the drawings again without what is in them for nothing, as long as they look the same.
