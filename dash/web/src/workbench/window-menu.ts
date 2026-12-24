@@ -1,6 +1,7 @@
 // The menu bar of a Mac, which the app's own window has (dash/window/menu.go). The window cannot see the page: it hears here
 // what can be done now, so that the other items are grey, what of the frame is shown, for Hide or Show, and how many things
-// wait for the person, which the icon in the Dock says. An item that is picked comes back here as the command of its key.
+// wait for the person, which the icon in the Dock says, and on Windows the one in the taskbar. An item that is picked comes back
+// here as the command of its key.
 import { useEffect } from 'react'
 import type { Gone } from '@/lib/app-gone'
 import { hearWindow, tellMenu, type MenuState } from '@/lib/desktop'
