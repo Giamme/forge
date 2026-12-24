@@ -620,6 +620,10 @@ page) puts in a newer commit when you ask. An update that asks for nothing new s
 asks for more is off until you accept the difference; one that has a problem is not put in, and the
 app says which. One from the index follows the commit the index pins, never a newer one upstream.
 
+One that is made for a newer forge than yours is not put in either: the index says **Needs a newer
+forge** where it would offer the install, and the one that you have goes on as it is until you update
+forge.
+
 The fetch runs `git` with no history, no hooks, no credential helper and only the https protocol.
 The app keeps where it came from in a `.forge-origin.json` beside the manifest; dot files are never
 served to its pages.
