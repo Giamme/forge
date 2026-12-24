@@ -3,7 +3,7 @@ import { toast } from '@/components/ui/toast'
 import tokens from '@/theme/tokens.json'
 import type { IParser } from '@xterm/xterm'
 import { DEFAULT_FONT_SIZE } from '@/lib/terminals'
-import { binaryBytes, copiedText, countOf, folderNames, holdAnswers, keyAction, letGo, loadShown, openLink, readTheme, searchDecorations, SHOWN_KEY, textSize, wordIn } from './terminal-parts'
+import { binaryBytes, copiedText, countOf, folderNames, holdAnswers, keyAction, letGo, loadShown, openLink, readTheme, searchDecorations, SHOWN_KEY, textSize, typedPaths, wordIn } from './terminal-parts'
 
 function key(code: string, mods: { alt?: boolean; shift?: boolean; ctrl?: boolean; meta?: boolean } = {}) {
   return new KeyboardEvent('keydown', { code, altKey: !!mods.alt, shiftKey: !!mods.shift, ctrlKey: !!mods.ctrl, metaKey: !!mods.meta })
@@ -260,5 +260,26 @@ describe('the names of folders', () => {
       { path: '/', name: '/' },
     ])
     expect(folderNames(['C:\\src\\forge', 'D:\\forge']).map((folder) => folder.name)).toEqual(['src\\forge', 'D:\\forge'])
+  })
+})
+
+describe('the paths of dropped files', () => {
+  it.each([
+    ['other', '/bin/bash', '/home/me/a b (1).txt', String.raw`/home/me/a\ b\ \(1\).txt`],
+    ['mac', '/bin/zsh', "/Users/me/It's $5 & `more`.png", String.raw`/Users/me/It\'s\ \$5\ \&\ \`more\`.png`],
+    ['mac', '/bin/zsh', '/Users/me/~/#1/Perché 三.md', String.raw`/Users/me/\~/\#1/Perché\ 三.md`],
+    ['other', '/usr/bin/pwsh', "/home/me/It's $5", "'/home/me/It''s $5'"],
+    ['other', '/usr/bin/nu', String.raw`/home/me/It's "5" \ $6`, String.raw`"/home/me/It's \"5\" \\ $6"`],
+    ['windows', 'powershell.exe', String.raw`C:\Users\me\plan-2.txt`, String.raw`C:\Users\me\plan-2.txt`],
+    ['windows', String.raw`C:\Program Files\PowerShell\7\pwsh.exe`, String.raw`C:\It’s $(calc).txt`, String.raw`'C:\It’’s $(calc).txt'`],
+    ['windows', 'cmd.exe', String.raw`C:\Users\me\Q&A.txt`, String.raw`"C:\Users\me\Q&A.txt"`],
+    ['windows', String.raw`C:\Program Files\Git\bin\bash.exe`, String.raw`C:\Users\me\It's.txt`, String.raw`'C:\Users\me\It'\''s.txt'`],
+  ] as const)('mean to the shell what they are: %s, %s, %s', (os, program, path, typed) => {
+    expect(typedPaths([path], program, os)).toEqual({ text: `${typed} `, left: 0 })
+  })
+
+  it('stand beside each other, and one that would press a key is left out', () => {
+    expect(typedPaths(['/a', '/b c', '/d\nrm -rf x', '/e\x1b[201~'], 'zsh', 'mac')).toEqual({ text: String.raw`/a /b\ c `, left: 2 })
+    expect(typedPaths([], 'zsh', 'mac')).toEqual({ text: '', left: 0 })
   })
 })

@@ -1,11 +1,6 @@
 package main
 
-import (
-	"context"
-
-	"github.com/ebitengine/purego"
-	"github.com/wailsapp/wails/v3/pkg/application"
-)
+import "github.com/ebitengine/purego"
 
 // frameClass marks the app's own window for its style: a dialog of GTK's keeps the look that it is made in.
 const frameClass = "forge-window"
@@ -43,18 +38,10 @@ window.` + frameClass + `.solid-csd {
   box-shadow: none;
 }`
 
-// onDesktop is what the window takes on from a Linux desktop once Wails has an application, and before that has a window: it
-// is started in between.
-type onDesktop struct{ d *desktop }
-
-func (d *desktop) takeOn() []application.Service {
-	return []application.Service{application.NewService(&onDesktop{d})}
-}
-
-func (o *onDesktop) ServiceStartup(context.Context, application.ServiceOptions) error {
-	o.d.drawFrame()
-	o.d.followDark()
-	return nil
+// takeOn is what the window takes on from a Linux desktop.
+func (d *desktop) takeOn() {
+	d.drawFrame()
+	d.followDark()
 }
 
 // drawFrame has GTK draw the edge of the window and the strip beside it that resizes it. It does that for a window that brings
@@ -81,7 +68,7 @@ func (d *desktop) drawFrame() {
 		hidden = 1    // GTK_OVERFLOW_HIDDEN: the page ends where the corner does
 		first  = -100 // G_PRIORITY_HIGH: before anything is drawn
 	)
-	centre := purego.NewCallback(func(uintptr) uintptr { d.centre(); return 0 })
+	move := purego.NewCallback(func(uintptr) uintptr { d.putInPlace(); return 0 })
 	added := purego.NewCallback(func(_, window, _ uintptr) uintptr {
 		bar := newBox(0, 0)
 		visible(bar, 0)
@@ -90,30 +77,11 @@ func (d *desktop) drawFrame() {
 		if hasClass(window, "csd") != 0 {
 			overflow(window, hidden)
 			d.framed.Store(true)
-			soon(first, centre, 0, 0)
 		}
+		soon(first, move, 0, 0)
 		return 0
 	})
 	if app := theApp(); app != 0 {
 		connect(app, "window-added", added, 0, 0, 0)
 	}
-}
-
-// centre puts the window in the middle of the screen, once Wails has shown it. Wails does so too, but with the shadow, which is
-// part of the window for the system. Only X11 lets a program say where its window stands. To be called from the main thread.
-func (d *desktop) centre() {
-	var place func(window uintptr, left, top *float64)
-	window := uintptr(d.win.NativeWindow())
-	if window == 0 || !fromGTK(map[any]string{&place: "gtk_native_get_surface_transform"}) || d.win.IsMaximised() {
-		return
-	}
-	screen, err := d.win.GetScreen()
-	if err != nil {
-		return
-	}
-	var left, top float64
-	place(window, &left, &top)
-	width, height := d.win.Size()
-	area := screen.WorkArea
-	d.win.SetPosition(area.X+(area.Width-width)/2-int(left), area.Y+(area.Height-height)/2-int(top))
 }

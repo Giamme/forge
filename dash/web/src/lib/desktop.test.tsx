@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { CLOSE_NOTICED_KEY, setAsked, useAsked } from './quit'
 import { WindowControls as Controls } from '@/workbench/WindowControls'
-import { desktop, edgeAt, hearWindow, inDesktop, tellWindow, titleBar, watchDesktop, windowCommand } from './desktop'
+import { desktop, droppedPaths, edgeAt, hearWindow, inDesktop, saysPaths, tellWindow, titleBar, watchDesktop, windowCommand } from './desktop'
 import { inAppWindow, watchOutsideLinks } from './outside'
 import tokens from '@/theme/tokens.json'
 import { FakeWebSocket, fakeSocket, Providers } from '@/test/fakes'
@@ -156,6 +156,46 @@ describe('the desktop window', () => {
     expect(window.__forgeCommand).toBeUndefined()
     tellWindow('quit') // a browser
     expect(sent).toHaveLength(1)
+  })
+
+  it('says where dropped files are, which the page asks with the key that no extension has', async () => {
+    expect(saysPaths()).toBe(false) // a browser
+    open('darwin')
+    expect(saysPaths()).toBe(false)
+    window.__forgeWindowState!({ key: 'KEY7' })
+    expect(saysPaths()).toBe(true)
+    const heard = vi.fn()
+    const quiet = hearWindow(heard)
+    sent = []
+    const paths = droppedPaths([])
+    const [, number] = /^forge:files:KEY7:(\d+)$/.exec(sent[0])!
+    window.__forgeCommand!({ kind: 'files', id: '1', paths: ['/not/asked'] })
+    window.__forgeCommand!({ kind: 'files', id: number, paths: ['/home/me/a b.txt'] })
+    expect(await paths).toEqual(['/home/me/a b.txt'])
+    expect(heard).not.toHaveBeenCalled()
+    quiet()
+  })
+
+  it('has them asked on Windows by giving the files away, and gives up on a window that says nothing', async () => {
+    const given: [message: string, files: File[]][] = []
+    vi.stubGlobal('chrome', { webview: { postMessageWithAdditionalObjects: (...what: (typeof given)[number]) => given.push(what) } })
+    vi.useFakeTimers()
+    try {
+      open('windows')
+      expect(saysPaths()).toBe(true)
+      const file = new File(['x'], 'a.txt')
+      const paths = droppedPaths([file])
+      const [[message, files]] = given
+      expect(files).toEqual([file])
+      window._wails!.handlePlatformFileDrop!([String.raw`C:\a.txt`], Number(/^file:drop:(\d+):0$/.exec(message)![1]))
+      expect(await paths).toEqual([String.raw`C:\a.txt`])
+      const none = expect(droppedPaths([file])).rejects.toThrow('did not answer')
+      vi.advanceTimersByTime(3000)
+      await none
+    } finally {
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+    }
   })
 
   // On Linux the window takes the press itself, and has words of its own for what becomes of it.

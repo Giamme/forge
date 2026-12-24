@@ -207,7 +207,7 @@ function Parts({ theme }: { theme: 'dark' | 'light' }) {
           </Field>
           <Field>
             <FieldLabel htmlFor={id('pin')}>Pin</FieldLabel>
-            <Input id={id('pin')} className="font-mono" defaultValue="astra:ultra!" aria-invalid="true" />
+            <Input id={id('pin')} code defaultValue="astra:ultra!" aria-invalid="true" />
             <FieldError>No effort called ultra!</FieldError>
           </Field>
         </FieldGroup>

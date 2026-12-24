@@ -240,9 +240,9 @@ function TextEdit({ edit, named, project, known, onSet }: { edit: Edit; named: b
           ))}
         </NativeSelect>
       ) : edit.multiline ? (
-        <Textarea {...field} rows={2} className="font-mono text-[12px]" />
+        <Textarea code {...field} rows={2} />
       ) : (
-        <Input size="sm" {...field} list={model ? 'config-models' : undefined} className="font-mono" />
+        <Input code size="sm" {...field} list={model ? 'config-models' : undefined} />
       )}
       {model && (
         <datalist id="config-models">

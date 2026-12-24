@@ -630,10 +630,11 @@ p[aria-busy='true']::before {
 }
 
 /* What is on has one look everywhere: a filled tile with a 1px ring. On a sheet the tile is a shade off it; on the
-   app's ground, and in the groove of a bank, it stands up. The line and the shadow go through Tailwind's own variables,
-   so that the ring of the keyboard (ring-2) still shows on a tile that is on. */
+   app's ground, and in the groove of a bank, it stands up. A dialog or a menu has the tile's own colour, so it names a
+   shade for the tiles in it (--tile-fill). The line and the shadow go through Tailwind's own variables, so that the ring
+   of the keyboard (ring-2) still shows on a tile that is on. */
 @utility tile-on {
-  background: var(--fd-module-2);
+  background: var(--tile-fill, var(--fd-module-2));
   color: var(--fd-ink-strong);
   --tw-inset-ring-shadow: inset 0 0 0 1px var(--fd-tile-line);
   box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
@@ -643,7 +644,7 @@ p[aria-busy='true']::before {
 /* The same for a part that has an edge of its own, a push button: that edge is the ring, or there would be two. */
 @utility tile-on-edge {
   border-color: var(--fd-tile-line);
-  background: var(--fd-module-2);
+  background: var(--tile-fill, var(--fd-module-2));
   color: var(--fd-ink-strong);
   @apply on-in-contrast;
 }
