@@ -1,5 +1,8 @@
-//go:build !darwin
+//go:build windows
 
 package main
 
-func systemNotes(func(id string)) notifier { return nil }
+import "github.com/wailsapp/wails/v3/pkg/application"
+
+func systemNotes(*desktop) notifier                 { return nil }
+func letForward(*application.WebviewWindow, string) {}

@@ -8,9 +8,9 @@
 // with the event wails:runtime-config-ready. The page sends it Wails' own messages (wails:drag,
 // wails:resize:<edge>, wails:drag:doubleclick), the window's events, bare names (forge:window:...), and
 // words: the colour under everything (forge:ground:#rrggbb), what the menu bar of a Mac shows
-// (forge:menu:{...}) and what becomes of the program (forge:quit...). The window tells the page its state through
-// window.__forgeWindowState, and asks something of it through window.__forgeCommand. The window's side is
-// dash/window/page.go.
+// (forge:menu:{...}), what becomes of the program (forge:quit...) and what the system is to notify
+// (forge:notes:<key>:{...}). The window tells the page its state through window.__forgeWindowState, and asks something of
+// it through window.__forgeCommand. The window's side is dash/window/page.go.
 import { useSyncExternalStore } from 'react'
 import { watchTheme } from './bridge-theme'
 import { returnFocus } from './frame-focus'
@@ -24,12 +24,21 @@ export interface WindowState {
   behind?: boolean // another window is in front: index.css
   canStart?: boolean // it can start an app that has stopped again (workbench/AppGone.tsx)
   notStarted?: string // why it did not, the last time
+  notes?: NotificationPermission // what the system lets it notify; not there where the window shows none itself
 }
 
-// What the window asks of the page: an item of the menu bar, in the words of the page's keys (workbench/window-menu.ts), or
-// Quit (workbench/Quit.tsx). On a Mac alone.
+// What the window asks of the page: an item of the menu bar, in the words of the page's keys (workbench/window-menu.ts),
+// Quit (workbench/Quit.tsx), or a notification of the system's that the person pressed (system-notes.ts), by its id.
 export interface WindowAsk {
   kind: string
+  id?: string
+}
+
+// What the page says of the system's notifications: ask the person whether Forge may, show one, take some back.
+export interface NotesWord {
+  ask?: true
+  show?: { id: string; title: string; body?: string }
+  gone?: string[]
 }
 
 // What the menu bar and the Dock of a Mac show of the page.
@@ -51,7 +60,7 @@ declare global {
     _wails?: { invoke?: Invoke; environment?: { OS?: string } }
     webkit?: { messageHandlers?: { external?: unknown } }
     chrome?: { webview?: unknown }
-    __forgeWindowState?: (state: Partial<WindowState>) => void
+    __forgeWindowState?: (state: Partial<WindowState> & { key?: string }) => void
     __forgeCommand?: (ask: WindowAsk) => void
   }
 }
@@ -100,6 +109,13 @@ export function windowCommand(command: WindowCommand) {
 
 export function tellWindow(word: WindowWord) {
   invoke?.(`forge:${word}`)
+}
+
+// tellNotes says something of the system's notifications. The window gives the page a key for it, which it gives to no
+// extension: what stands under Forge's name comes from Forge.
+let notesKey = ''
+export function tellNotes(word: NotesWord) {
+  if (notesKey) invoke?.(`forge:notes:${notesKey}:${JSON.stringify(word)}`)
 }
 
 const hearers = new Set<(ask: WindowAsk) => void>()
@@ -191,7 +207,8 @@ function attach(os: DesktopOS): () => void {
   root.dataset.desktop = os
   window.__forgeWindowState = (state) => {
     if (!current) return
-    current = { os: current.os, maximised: state.maximised === true, fullscreen: state.fullscreen === true, canStart: state.canStart === true, notStarted: state.notStarted }
+    current = { os: current.os, maximised: state.maximised === true, fullscreen: state.fullscreen === true, canStart: state.canStart === true, notStarted: state.notStarted, notes: state.notes }
+    notesKey = state.key ?? ''
     if (current.fullscreen) root.dataset.windowFullscreen = ''
     else delete root.dataset.windowFullscreen
     if (state.behind) root.dataset.windowBehind = ''
@@ -229,6 +246,7 @@ function attach(os: DesktopOS): () => void {
     delete root.dataset.windowBehind
     setEdge(null)
     current = null
+    notesKey = ''
     notify()
   }
 }

@@ -87,7 +87,7 @@ func show(o options, link *url.URL, s starter, stderr io.Writer) int {
 	d.look, d.onMain = d.lookAtWindow, application.InvokeSync
 	plainMenus()
 	goByName()
-	d.notes, d.key = systemNotes(d.notePressed), rand.Text()
+	d.notes, d.key = systemNotes(d), rand.Text()
 	d.app = application.New(application.Options{
 		Name:        title,
 		Description: "forge's dashboard app",

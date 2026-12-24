@@ -79,8 +79,10 @@ func (d *desktop) sayNotes(may string) {
 	d.track()
 }
 
-// notePressed brings the window forward, and the page to what the note is about.
-func (d *desktop) notePressed(id string) {
+// notePressed brings the window forward, and the page to what the note is about. The desktop of a Linux hands a word along that
+// lets it come (letForward).
+func (d *desktop) notePressed(id, token string) {
+	letForward(d.win, token)
 	d.forward(nil)
 	command, _ := json.Marshal(map[string]string{"kind": "note", "id": id})
 	d.command(command)
