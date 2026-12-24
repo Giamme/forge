@@ -229,6 +229,12 @@ func (d *desktop) command(c json.RawMessage) {
 	d.tell(commandScript(c))
 }
 
+// What the side buttons of a mouse do, as in a browser (watchSideButtons).
+const (
+	backCommand    = `{"kind":"back"}`
+	forwardCommand = `{"kind":"forward"}`
+)
+
 // openAddress opens an address in the browser of the person: the window has no way back from another site.
 func (d *desktop) openAddress(address string) {
 	if err := d.app.Browser.OpenURL(address); err != nil {

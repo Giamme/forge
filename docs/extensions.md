@@ -902,6 +902,12 @@ Option or Control. Tab goes through a panel's page where the panel shows: from i
 past its last one to the rest of the app. What stands in an `<fd-popover>` comes right after the key that opened it, and
 in a dialog Tab goes round. When a menu or a question of the app is closed, the focus is back where it was.
 
+In the app's own window, which is no browser, Ctrl F (Cmd F on a Mac) opens a search of the app's. It goes through your
+page too, and lights what it finds where that stands: you have nothing to do for it. It reads what shows, in shadow
+roots as well, and passes over what only a screen reader hears, a field's text, and an element with `data-unfound`. A
+page that has more than it draws, a canvas or an `fd-tree` say, does better with a search of its own: listen for
+Ctrl F, open yours and call `preventDefault()`, and the app's stays closed.
+
 What somebody types belongs where they are. So `focus()` does nothing while your panel is behind another tab, and a field
 that wants the focus back as soon as the page has lost it gets it when the page has the keyboard again. A page that
 takes the keys all the same while nobody sees it is ended by the app, which says so in the panel and among the problems.
@@ -1642,6 +1648,7 @@ Requests the app sends the background page over the same port. `forge.tools.hand
 
 | Request | What it asks |
 |---|---|
+| `page.find` | The user searches the page that has the keys, in the app’s own window, where no browser does. The kit answers it, and no page has to. {open: true} asks first whether the page has a search of its own: the kit gives it Ctrl F (Cmd F on a Mac) as a press, and a page that takes the key, with preventDefault, has opened its own, {own: true}. {words, to} looks for words and goes to a place that has them: here, next, before, first, last or none; answers {count, at, went, spot}. {over: true} ends it |
 | `tool.call` | An AI calls one of the live tools (handler page): {tool, input, by, changes}. Answers a text, an object, or {content: [{type: "text", text} or {type: "image", data, mime}]}. The calls the handler makes with the call it was given work in the project the AI works in |
 | `piece.state` | The app’s own panels show a mark of the extension, or a key, a menu entry or a section that has a state: {piece, rows: [the context of each row]}, 50 rows of one project at most. Answers {states: [{lamp, text, title, hidden, disabled} or null]}, one per row; null shows nothing there. The app keeps an answer for 30 seconds, or until pieces.changed. The calls the handler makes with the call it was given work in the rows’ project |
 

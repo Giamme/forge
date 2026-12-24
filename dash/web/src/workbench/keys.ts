@@ -45,6 +45,9 @@ export type Command =
   | { kind: 'zoom'; by: -1 | 0 | 1 }
   | { kind: 'settings' }
   | { kind: 'close-front' }
+  | { kind: 'find' }
+  | { kind: 'find-next' }
+  | { kind: 'find-previous' }
 
 const ARROWS: [string, Direction][] = [
   ['ArrowLeft', 'left'],
@@ -110,6 +113,17 @@ const SETTINGS: [Chord, Command] = [{ code: 'Comma', letter: ',', ctrl: true }, 
 // OPEN is on the key that opens something in every program, in the app's own window: a browser opens a file with it.
 const OPEN: [Chord, Command] = [{ code: 'KeyO', ctrl: true }, { kind: 'open-folder' }]
 
+// findKeys are those of the search within the page, in the app's own window: a browser's tab has the browser's, on the same
+// keys. They are where each system has them.
+export const findKeys = (desktop: boolean, mac: boolean): [Chord, Command][] =>
+  desktop
+    ? [
+        [{ code: 'KeyF', letter: 'f', ctrl: true }, { kind: 'find' }],
+        [mac ? { code: 'KeyG', letter: 'g', ctrl: true } : { code: 'F3' }, { kind: 'find-next' }],
+        [mac ? { code: 'KeyG', letter: 'g', ctrl: true, shift: true } : { code: 'F3', shift: true }, { kind: 'find-previous' }],
+      ]
+    : []
+
 // macKeys are more keys on a Mac, in the app's own window: a browser keeps Cmd T and the like for itself. They are where
 // every program of a Mac has them, and stand in the window's menu bar too (dash/window/menu.json). A terminal has those of
 // other terminals, and what waits is gone to from a field too, where Option writes.
@@ -124,11 +138,12 @@ export const macKeys = (desktop: boolean): [Chord, Command][] =>
         [{ code: 'KeyW', ctrl: true }, { kind: 'close-front' }],
         [{ code: 'KeyA', ctrl: true, shift: true }, { kind: 'waiting' }],
         SETTINGS,
+        ...findKeys(desktop, true),
       ]
     : []
 
 const MAC_KEYS = macKeys(inDesktop())
-const OTHER_KEYS = inDesktop() ? [OPEN, SETTINGS] : [SETTINGS]
+const OTHER_KEYS: [Chord, Command][] = inDesktop() ? [OPEN, SETTINGS, ...findKeys(true, false)] : [SETTINGS]
 
 // keysOf are the keys of one kind of computer that the table of all does not have.
 const keysOf = (mac: boolean) => (mac ? MAC_KEYS : OTHER_KEYS)
@@ -222,6 +237,12 @@ export function words(command: Command): string {
       return 'Open the settings'
     case 'close-front':
       return 'Close the terminal in front, then the drawer, or else the window'
+    case 'find':
+      return 'Find words on the page'
+    case 'find-next':
+      return 'Go to the next place that has them'
+    case 'find-previous':
+      return 'Go to the place before'
   }
 }
 
@@ -230,7 +251,7 @@ export const IN_TERMINAL = 'In a terminal'
 
 // KEY_GROUPS is the keyboard map in the order the keys sheet and Settings show it.
 export const KEY_GROUPS: { title: string; kinds: Command['kind'][] }[] = [
-  { title: 'The app', kinds: ['palette', 'new-run', 'terminal', 'open-folder', 'waiting', 'settings', 'close-front', 'undo', 'redo', 'keys', 'zoom'] },
+  { title: 'The app', kinds: ['palette', 'find', 'find-next', 'find-previous', 'new-run', 'terminal', 'open-folder', 'waiting', 'settings', 'close-front', 'undo', 'redo', 'keys', 'zoom'] },
   { title: 'Areas and views', kinds: ['area', 'view'] },
   { title: 'Regions', kinds: ['region'] },
   { title: 'The active panel', kinds: ['focus', 'move', 'maximize', 'float', 'popout', 'close', 'next-tab', 'previous-tab'] },
@@ -243,10 +264,13 @@ export function aboutPanel({ kind }: Command): boolean {
   return ['undo', 'redo', 'zoom', 'split'].includes(kind) || KEY_GROUPS.some((group) => group.title === 'The active panel' && group.kinds.includes(kind))
 }
 
+// finds says whether a command is one of the search within the page.
+const finds = ({ kind }: Command) => kind === 'find' || kind === 'find-next' || kind === 'find-previous'
+
 // toNoPanel says whether a command leaves the panels as they are: it opens something over the page that takes the keys, or
 // sizes the whole app. Then no panel shows the ring that says where the next key goes (App.tsx).
-export function toNoPanel({ kind }: Command): boolean {
-  return kind === 'palette' || kind === 'keys' || kind === 'zoom' || kind === 'open-folder'
+export function toNoPanel(command: Command): boolean {
+  return ['palette', 'keys', 'zoom', 'open-folder'].includes(command.kind) || finds(command)
 }
 
 // IN_PALETTE are the palette's own keys, for the keys sheet.
@@ -289,10 +313,10 @@ function isMac(): boolean {
 // isGlobal: the commands the app keeps while a terminal has the keys: those on the app's own modifier
 // (Alt Shift), and on a Mac those on Cmd, which no program in a terminal gets. Every other key goes to the
 // terminal, Ctrl K, Ctrl B, Ctrl J and Ctrl digits too: shells and programs use them. Cmd + and − there are the
-// terminal's own (panels/terminal-parts.ts).
+// terminal's own, and so is its search (panels/terminal-parts.ts).
 function isGlobal(command: Command, chord: Chord, event: KeyboardEvent, mac: boolean): boolean {
   if (chord.alt && chord.shift) return true
-  return mac && !!chord.ctrl && event.metaKey && !event.ctrlKey && command.kind !== 'zoom'
+  return mac && !!chord.ctrl && event.metaKey && !event.ctrlKey && command.kind !== 'zoom' && !finds(command)
 }
 
 const KEY_NAMES: Record<string, string> = {
@@ -397,7 +421,7 @@ export function match(event: KeyboardEvent, mac = isMac()): Command | undefined 
 // goesOn says whether a command goes on while its key is held down: one that goes a step at a time. The others open,
 // close or switch something, once for each press.
 export function goesOn({ kind }: Command): boolean {
-  return ['zoom', 'undo', 'redo', 'focus', 'move', 'next-tab', 'previous-tab'].includes(kind)
+  return ['zoom', 'undo', 'redo', 'focus', 'move', 'next-tab', 'previous-tab', 'find-next', 'find-previous'].includes(kind)
 }
 
 // frameChords are the chords the app has a use for while an extension's page has the keyboard. The page hands on these and

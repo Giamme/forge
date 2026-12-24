@@ -49,6 +49,7 @@ export interface TerminalHandle {
   focus(): boolean // whether it has the keys now: not while its tab is only coming to the front
   size(): { cols: number; rows: number }
   element(): HTMLElement | null
+  find(): void // opens the search in its text, as its key does
 }
 
 export interface TerminalViewProps {
@@ -331,19 +332,16 @@ export function TerminalView({
     return () => clearTimeout(timer)
   }, [notice])
 
-  useImperativeHandle(
-    ref,
-    () => ({
-      focus: () => {
-        const term = parts.current?.term
-        term?.focus()
-        return !!term?.textarea && term.textarea.ownerDocument.activeElement === term.textarea
-      },
-      size: () => ({ cols: parts.current?.term.cols ?? 80, rows: parts.current?.term.rows ?? 24 }),
-      element: () => host.current,
-    }),
-    [],
-  )
+  useImperativeHandle(ref, () => ({
+    focus: () => {
+      const term = parts.current?.term
+      term?.focus()
+      return !!term?.textarea && term.textarea.ownerDocument.activeElement === term.textarea
+    },
+    size: () => ({ cols: parts.current?.term.cols ?? 80, rows: parts.current?.term.rows ?? 24 }),
+    element: () => host.current,
+    find: openSearch,
+  }))
   const copied = (text: string | undefined) => {
     if (text) void copyText(text).catch(() => setNotice('The clipboard refused the text'))
   }

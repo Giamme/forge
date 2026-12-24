@@ -19,6 +19,7 @@ const (
 	eventPageOK   = "forge:window:smoke:page-ok"
 	eventPageBare = "forge:window:smoke:page-bare" // the system keeps from the page what an extension's needs
 	eventPageBad  = "forge:window:smoke:page-bad"
+	eventFound    = "forge:window:smoke:found" // the search within the page found a word
 )
 
 // These say what becomes of the program. The bridge is in the frame of an extension too, and an event does not say where it
@@ -99,6 +100,33 @@ func pageCheckScript(goos string) string {
   var found = !!(window.__forgeWindowState && document.querySelector("[data-window-drag]")` + controls + `);
   var whole = typeof HTMLElement.prototype.showPopover === "function";
   window._wails.invoke("wails:event:emit:" + (!found ? "` + eventPageBad + `" : whole ? "` + eventPageOK + `" : "` + eventPageBare + `"));
+})();`
+}
+
+// searchScript looks for a word in the page the way a person would, for the smoke run: by the key of the search, which only
+// the app's own window has, and in its bar. The page says so once the bar names the match that it is at.
+func searchScript(goos string) string {
+	held := "ctrlKey"
+	if goos == "darwin" {
+		held = "metaKey"
+	}
+	return `(function () {
+  var press = function (on, key, more) { on.dispatchEvent(new KeyboardEvent("keydown", Object.assign({ key: key, bubbles: true, cancelable: true }, more))); };
+  press(document.body, "f", { code: "KeyF", ` + held + `: true });
+  var tries = 0;
+  var timer = setInterval(function () {
+    var bar = document.querySelector('[data-slot="find-bar"]');
+    var field = bar && bar.querySelector("input");
+    if (field && !field.value) {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, "run");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    var found = bar && /^1 of /.test(bar.querySelector("[aria-live]").textContent);
+    if (!found && ++tries < 80) return;
+    clearInterval(timer);
+    if (found) window._wails.invoke("wails:event:emit:` + eventFound + `");
+    if (field) press(field, "Escape");
+  }, 100);
 })();`
 }
 

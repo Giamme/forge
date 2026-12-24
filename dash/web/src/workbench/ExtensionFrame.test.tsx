@@ -17,6 +17,7 @@ import { BackgroundFrames } from './BackgroundFrames'
 import { contextOf, openedWith } from './extension-frames'
 import { ExtensionPanel } from './ExtensionPanel'
 import { frameChords, type Chord } from './keys'
+import { askerOf } from './panel-find'
 import { PANELS } from './panels'
 import { PieceFrame } from './PieceFrame'
 import { registry } from './registry'
@@ -1093,6 +1094,45 @@ describe('an extension’s actions', () => {
     await screen.findByText(inFull('gh pr merge 3'))
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect((await merging).error?.data.kind).toBe('cancelled')
+  })
+})
+
+describe('the search within an extension’s page', () => {
+  const FIND = { words: 'run', to: 'here' }
+
+  it('is asked of its kit, which has the keys first when it is to open its own', async () => {
+    await renderFrame()
+    const { port, heard } = connect()
+    const into = vi.spyOn(frameFocus, 'intoFrame').mockImplementation(() => {})
+    const ask = askerOf('ext.github.prs')!
+    const answered = ask({ open: true })
+    expect(into).toHaveBeenCalledExactlyOnceWith(screen.getByTitle('Pull requests, GitHub'))
+    await vi.waitFor(() => expect(heard.at(-1)).toMatchObject({ method: 'page.find', params: { open: true } }))
+    port.postMessage({ jsonrpc: '2.0', id: heard.at(-1)!.id, result: { own: false } })
+    expect(await answered).toEqual({ own: false })
+    const found = ask(FIND)
+    await vi.waitFor(() => expect(heard.at(-1)).toMatchObject({ method: 'page.find', params: FIND }))
+    port.postMessage({ jsonrpc: '2.0', id: heard.at(-1)!.id, result: { count: 2 } })
+    expect(await found).toEqual({ count: 2 })
+    expect(into).toHaveBeenCalledOnce() // one is typing in the app's own field now
+    into.mockRestore()
+    port.close()
+  })
+
+  it('is over in a second where nothing answers, and has nobody to ask once the panel is gone', async () => {
+    await renderFrame()
+    const { port } = connect()
+    vi.useFakeTimers()
+    onTestFinished(() => void vi.useRealTimers())
+    const late = vi.fn()
+    askerOf('ext.github.prs')!(FIND).catch(late)
+    await vi.advanceTimersByTimeAsync(900)
+    expect(late).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(200)
+    expect(late).toHaveBeenCalledOnce()
+    cleanup()
+    expect(askerOf('ext.github.prs')).toBeNull()
+    port.close()
   })
 })
 

@@ -11,6 +11,7 @@ import { renderPanel } from '@/test/panel'
 import { mountWorkbench } from '@/test/workbench'
 import { ExtensionPanel } from './ExtensionPanel'
 import { HeaderKeys } from './HeaderKeys'
+import { askerOf } from './panel-find'
 import { registry } from './registry'
 
 afterEach(() => {
@@ -139,21 +140,24 @@ describe('a project whose folder is gone', () => {
     await waitFor(() => expect(said()).toBeNull())
   })
 
-  it('has none of the page’s keys in the header, where they could do nothing, until it is back', async () => {
+  it('has none of the page’s keys in the header, where they could do nothing, and is no page to search, until it is back', async () => {
     let there = true
     const { h } = await opened('wall', () => [row(SHOP, 'shop', { exists: there })])
     act(() => setFace('ext.studio.wall', { keys: [{ id: 'new', title: 'New wall' }], commands: [], extension: 'Studio', press: vi.fn(), run: vi.fn(), focus: vi.fn() }))
     onTestFinished(() => act(() => clearFace('ext.studio.wall')))
     const its = () => screen.queryByRole('button', { name: 'New wall' })
     expect(its()).toBeInTheDocument()
+    expect(askerOf('ext.studio.wall')).not.toBeNull()
     there = false
     h.event('projects', { at: 2 })
     await waitFor(() => expect(words()).toContain('The folder of shop is gone'))
     expect(its()).toBeNull()
+    expect(askerOf('ext.studio.wall')).toBeNull() // what the app says there is of the app's own page
     there = true
     await userEvent.click(key('Look again'))
     await waitFor(() => expect(said()).toBeNull())
     expect(its()).toBeInTheDocument()
+    expect(askerOf('ext.studio.wall')).not.toBeNull()
   })
 
   it('leaves the choice of another one', async () => {

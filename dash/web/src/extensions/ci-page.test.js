@@ -434,7 +434,7 @@ describe('a log', () => {
     await until(() => expect(words($('.log-count'))).toMatch(/^2 of \d+$/))
     expect($$('mark', log()).length).toBeGreaterThan(0)
     await search($('#find-in-log'), 'zebra')
-    await until(() => expect(words($('.log-count'))).toBe('nothing'))
+    await until(() => expect(words($('.log-count'))).toBe('No match'))
     await search($('#find-in-log'), '')
   })
 
@@ -458,6 +458,12 @@ describe('a log', () => {
     expect([window.page.log.words, document.activeElement === $('#find-in-log input')]).toEqual(['', true])
     await key(document.activeElement, 'Escape')
     expect(document.activeElement).toBe($('.log-scroll'))
+    // Ctrl F is this search too, and in what is no log the app's.
+    const find = () => new KeyboardEvent('keydown', { key: 'f', code: 'KeyF', ctrlKey: true, bubbles: true, cancelable: true })
+    expect([document.activeElement.dispatchEvent(find()), document.activeElement === $('#find-in-log input')]).toEqual([false, true])
+    window.page.tab('sum')
+    await drawn()
+    expect(document.body.dispatchEvent(find())).toBe(true)
   })
 
   it('takes lines by their numbers, to copy them or to ask about them', async () => {

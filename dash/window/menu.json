@@ -39,7 +39,11 @@
       { "title": "Copy", "keys": "Cmd+C", "role": "copy" },
       { "title": "Paste", "keys": "Cmd+V", "role": "paste" },
       { "title": "Delete", "role": "delete" },
-      { "title": "Select All", "keys": "Cmd+A", "role": "select-all" }
+      { "title": "Select All", "keys": "Cmd+A", "role": "select-all" },
+      {},
+      { "title": "Find…", "keys": "Cmd+F", "command": { "kind": "find" } },
+      { "title": "Find Next", "keys": "Cmd+G", "command": { "kind": "find-next" }, "needs": "found" },
+      { "title": "Find Previous", "keys": "Cmd+Shift+G", "command": { "kind": "find-previous" }, "needs": "found" }
     ]
   },
   {

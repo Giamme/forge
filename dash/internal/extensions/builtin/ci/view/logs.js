@@ -68,7 +68,7 @@ function tools(page, run, job, given) {
   return html`<div class="log-tools">
     <button type="button" class="fd-key job-pick" data-size="small" aria-haspopup="listbox" @click=${(event) => page.pickJob(event.currentTarget, run)}>${lamp(job.state)}<span>${job.name}</span>${icon('chevron-down', 13)}</button>
     <fd-search id="find-in-log" label="Find in the log" placeholder="Find in the log" .value=${live(words)} @input=${({ detail }) => page.seek(detail.value)} @keydown=${(event) => page.seeking(event)}></fd-search>
-    <span class="log-count" role="status">${words ? (n ? `${at.toLocaleString('en')} of ${n.toLocaleString('en')}` : 'nothing') : ''}</span>
+    <span class="log-count" role="status">${words ? (n ? `${at.toLocaleString('en')} of ${n.toLocaleString('en')}` : 'No match') : ''}</span>
     ${words ? html`${tool('chevron-up', 'The one before', () => page.nextHit(-1), { keys: 'Shift Enter', size: 14, disabled: !n })}${tool('chevron-down', 'The next one', () => page.nextHit(1), { keys: 'Enter', size: 14, disabled: !n })}` : nothing}
     <span class="fd-spacer"></span>
     ${total ? html`<span class="log-part" data-tip="The middle of it is not read yet. The log says where, with a key to read on.">${inBytes(total - (to - from))} of ${inBytes(total)}</span>` : nothing}
