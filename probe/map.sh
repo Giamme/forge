@@ -42,11 +42,14 @@ grey() { osa "tell application \"System Events\" to tell process \"Forge\" to ge
 goto() { key k 'command down' 1; type "$1"; sleep 1.4; code 36 "${2:-3}"; }
 
 say "a run's map"
-goto 'add auth' 4; "$out/press" press "$(at "$x + 126")" "$(at "$y + 145")"; sleep 2; shot map-2; sleep 4; shot map-6
+goto 'add auth' 4; "$out/press" press "$(at "$x + 126")" "$(at "$y + 145")"; sleep 3; shot map-3; sleep 6; shot map-9
 
 say "the cloud of all runs"
-goto 'All runs' 4; "$out/press" press "$(at "$x + 128")" "$(at "$y + 52")"; sleep 2; shot cloud-2; sleep 4; shot cloud-6
+goto 'All runs' 4; "$out/press" press "$(at "$x + 128")" "$(at "$y + 52")"; sleep 3; shot cloud-3; sleep 6; shot cloud-9
 key w 'command down' 2
+
+say "what the engine's graphics process said"
+log show --last 2m --style compact --predicate 'process CONTAINS "com.apple.WebKit" AND (category CONTAINS "WebGL" OR eventMessage CONTAINS[c] "webgl" OR eventMessage CONTAINS[c] "angle" OR eventMessage CONTAINS[c] "GraphicsContextGL" OR messageType >= 16)' 2>/dev/null | cut -c1-260 | tail -40
 
 say "the same in Safari"
 "$app" open --no-browser 2>/dev/null | grep -o 'http://127[^ ]*token=[^ ]*' | head -1 > "$out/link"

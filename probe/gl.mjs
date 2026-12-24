@@ -151,17 +151,15 @@ try {
   say('browser', [capabilities.browserName, capabilities.browserVersion])
   await call('POST', `${at}/window/rect`, { width: 1180, height: 820 }).catch(() => {})
   await call('POST', `${at}/url`, { url: `${link}#/home` })
-  await wait(4000)
-  say('faces at the start', await later(FACES))
-  say('plain', await script(PLAIN))
-  say('page', await script(WATCH))
-  for (const [name, address] of [['map', `#/runs/${key}/map`], ['cloud', '#/runs/all/cloud']]) {
-    await script('location.hash = arguments[0]', address)
-    for (const after of [5]) {
-      await wait(after * 1000)
-      say(`${name} after ${after} s`, await script(TELL))
-    }
-    say(`faces at the ${name}`, await later(FACES))
+  await wait(3000)
+  for (const old of ['1', '', '1']) {
+    await script("if (arguments[0]) localStorage.setItem('probe.old', arguments[0]); else localStorage.removeItem('probe.old'); location.hash = '#/home'; setTimeout(() => location.reload(), 50)", old)
+    await wait(4000)
+    say('start', await script("return performance.getEntriesByType('paint').map((e) => [e.name, Math.round(e.startTime)])"))
+    await script('location.hash = arguments[0]', `#/runs/${key}/map`)
+    await wait(6000)
+    say(old ? 'the map, waiting the old way' : 'the map, waiting the new way', await script("return window.__steps"))
+    say('page', await script("return document.querySelector('#probe').lastChild.textContent.replace(/.*\\|\\| drawn/, 'drawn')"))
   }
 } catch (error) {
   console.log('  it stopped:', String(error.message).slice(0, 700))

@@ -2,6 +2,7 @@
 // the stage gets a host of its own inside the panel once the panel is on screen, is told when the theme
 // changed while the panel was off screen, keeps its keys in the panel, and is released, WebGL context and
 // all, when the panel goes, also when it arrives after that.
+import { step } from '@/probe'
 import { createStage, pageTheme, releaseStage, type Stage, type StageCallbacks } from './load'
 
 export interface HostEvents {
@@ -29,6 +30,7 @@ export function hostStage(panel: HTMLElement, callbacks: StageCallbacks, on: Hos
     on.starting?.()
     createStage(mine, callbacks).then(
       (started) => {
+        step(gone ? 'started, gone' : 'started')
         if (gone) {
           releaseStage(started, mine)
           return
@@ -37,6 +39,7 @@ export function hostStage(panel: HTMLElement, callbacks: StageCallbacks, on: Hos
         on.started(started)
       },
       (error: unknown) => {
+        step('failed ' + String(error))
         if (!gone) on.failed(error instanceof Error ? error.message : String(error))
       },
     )
@@ -45,7 +48,9 @@ export function hostStage(panel: HTMLElement, callbacks: StageCallbacks, on: Hos
   // the theme changes; a panel that is not on screen (a tab behind another) has neither. So the stage
   // starts once its panel is on screen, and reads its colours again when the panel comes back after the
   // theme changed.
+  step('watch')
   const watch = new ResizeObserver(() => {
+    step(`size ${panel.isConnected} ${panel.clientWidth}x${panel.clientHeight}`)
     if (!panel.isConnected || !panel.clientWidth || !panel.clientHeight) return
     const now = pageTheme()
     if (!host) start()
@@ -54,6 +59,7 @@ export function hostStage(panel: HTMLElement, callbacks: StageCallbacks, on: Hos
   })
   watch.observe(panel)
   return () => {
+    step('released')
     gone = true
     watch.disconnect()
     stopKeys()
