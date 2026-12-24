@@ -74,6 +74,7 @@ export class Library {
     this.late = false // the project took too long to look through
     this.read = new Map() // path -> {stamp, text: Promise, drawing, facts}
     this.sets = new Map() // folder -> {stamp, set}
+    this.looked = 0 // how many drawings were looked over so far
     this.chosen = null // the folder that somebody chose for new drawings
     this.asked = 0 // how often the project was listed, and the listing that is held
     this.held = 0
@@ -152,7 +153,10 @@ export class Library {
   // facts are what the gallery sorts, finds and marks a drawing by: {traits, problems, spare}, as work.js says them.
   async facts(entry) {
     const one = this.one(entry)
-    one.facts ??= await this.aside.look(await this.text(entry), entry.name)
+    if (!one.facts) {
+      one.facts = await this.aside.look(await this.text(entry), entry.name)
+      this.looked++
+    }
     return one.facts
   }
 
@@ -186,6 +190,35 @@ export class Library {
     const set = family(all.map((facts) => facts.traits))
     this.sets.set(folder, { stamp, set })
     return set
+  }
+
+  // usual is how a drawing of a folder is, as traits say it: as most of them are, or in a small folder as the one that
+  // changed last. Nothing where none is known yet.
+  usual(folder) {
+    const { shared } = this.set(folder) ?? {}
+    if (shared?.size) return Object.fromEntries(Object.entries(shared).map(([name, { value }]) => [name, value]))
+    const drawn = (entry) => this.known(entry)?.traits && !this.known(entry).problems.some((one) => one.id === 'empty')
+    const last = this.entries.filter((entry) => entry.folder === folder && drawn(entry)).sort((a, b) => b.modified - a.modified)[0]
+    return last ? this.known(last).traits : {}
+  }
+
+  // palette are the colours that the drawings are painted in, for another beside them: those of its folder first, and of
+  // these the ones that most of them have. {key, value, own}, own for one of the folder. It is the same list until more is
+  // known.
+  palette(folder) {
+    const stamp = [this.held, this.looked, folder].join()
+    if (this.paints?.stamp === stamp) return this.paints.list
+    const all = new Map()
+    for (const entry of this.entries) {
+      const own = entry.folder === folder
+      for (const { key, value } of this.known(entry)?.colors ?? []) {
+        const one = all.get(key) ?? all.set(key, { key, value, own: false, n: 0 }).get(key)
+        one.own ||= own
+        one.n += own ? 1 : 0.001
+      }
+    }
+    this.paints = { stamp, list: [...all.values()].sort((a, b) => b.n - a.n) }
+    return this.paints.list
   }
 
   // stray says that something sets a drawing apart from the others of its folder.

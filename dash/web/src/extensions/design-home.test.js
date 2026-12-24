@@ -195,7 +195,7 @@ describe('CSS that is written for a component', () => {
 describe('settle', () => {
   it('takes what a component said in a page of its own to its copies', async () => {
     await begin({ 'shop/components/button.html': page(BUTTON, '\n    <style>\n      body { padding: 8px; }\n      .button { color: white; }\n      .button b { color: gold; }\n    </style>') })
-    expect(checkBoard(shop).filter((one) => one.mend).map((one) => one.title)).toEqual(['The copies of button look otherwise'])
+    expect(checkBoard(shop).filter((one) => one.mend).map((one) => one.title)).toEqual(['The copies of button look different'])
     checkBoard(shop).find((one) => one.mend).mend.work(draft)
     await written()
     expect([isApart(shop, 'components/button.html'), checkBoard(shop).some((one) => one.mend)]).toEqual([false, false])

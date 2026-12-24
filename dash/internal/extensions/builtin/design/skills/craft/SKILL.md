@@ -30,6 +30,8 @@ to see to do it. That goes first and gets the room. Everything else is quieter, 
 
 - Take every gap from the scale (4, 8, 12, 16, 24, 32, 48). Things that share an edge share it exactly.
 - Group with space first, then with a ground, then with a line. A box inside a box inside a box is one too many.
+- Nothing lies over words by chance. `check` names what does, on every frame of the page: on a phone the text runs longer,
+  and what was placed beside it is on top of it. What is to lie over a page says so by its role: `dialog`, `menu`, `tooltip`.
 - Corners: small things get small corners. What stands in a rounded box has a smaller corner than the box.
 - A tool is dense: rows of 36 to 44 px, much on one screen. A page that sells is airy. Decide which this is.
 

@@ -55,8 +55,8 @@ function fitting(n, width = CARD.width) {
   return n <= columns * rows(ROOM.height) ? n : columns * rows(ROOM.height - ROOM.key)
 }
 
-// shot is a drawing to press: its looks, one or two, and its name under them.
-const shot = ({ looks, ground, wide = false, name, note = '', label, press }) => html`<button type="button" class="shot" aria-label=${label} title=${name} @click=${press}>
+// shot is a drawing to press: its looks, one or two, and its name under them. Its path is what the pointer reads.
+const shot = ({ looks, ground, wide = false, name, note = '', path, label, press }) => html`<button type="button" class="shot" aria-label=${label} title=${path} @click=${press}>
   <span class="looks" ?data-wide=${wide}>${looks.map(({ what, gone }) => html`<span class="ground" data-ground=${ground} ?data-gone=${gone}>${what ? html`<svg-look .what=${{ ...what, scheme: ground }}></svg-look>` : nothing}</span>`)}</span>
   <span class="name"><b>${name}</b> ${note ? html`<small>${note}</small>` : nothing}</span>
 </button>`
@@ -111,6 +111,7 @@ const ofRun = {
       wide: how === 'changed' && width > height * WIDE,
       name: nameOf(path),
       note: how === 'changed' ? '' : HOW[how],
+      path,
       label: `${nameOf(path)}, ${HOW[how].toLowerCase()}: compare in SVG Studio`,
       press: () => this.press(one),
     })
@@ -134,7 +135,9 @@ const ofProject = {
   view() {
     const last = [...library.entries].sort((a, b) => b.modified - a.modified || (a.path < b.path ? -1 : 1))
     const most = fitting(last.length)
-    return html`<div class="shots">${repeat(last.slice(0, most), (entry) => entry.path, (entry) => shot({ looks: [{ what: { library, entry } }], ground: groundFor(known(entry)), name: entry.name, label: `Open ${entry.name} in SVG Studio`, press: () => show({ file: entry.path }) }))}</div>
+    // Where two have one name, who cannot see them hears the folder too.
+    const called = ({ name, folder, path }) => (folder && last.some((one) => one.name === name && one.path !== path) ? `${name} of ${folder}` : name)
+    return html`<div class="shots">${repeat(last.slice(0, most), (entry) => entry.path, (entry) => shot({ looks: [{ what: { library, entry } }], ground: groundFor(known(entry)), name: entry.name, path: entry.path, label: `Open ${called(entry)} in SVG Studio`, press: () => show({ file: entry.path }) }))}</div>
       ${last.length > most ? all(last.length, () => show({ folder: '' })) : nothing}`
   },
 }

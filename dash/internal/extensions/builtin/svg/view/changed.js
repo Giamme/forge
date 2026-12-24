@@ -326,7 +326,7 @@ export class Changed {
     const marks = this.marks(one)
     if (!marks) return nothing
     const share = marks.came + marks.went + marks.other
-    const words = share < SAME ? 'It looks the same: only its code is another.' : `${share < 0.01 ? 'Less than 1' : Math.round(share * 100)} % of what is drawn looks different.`
+    const words = share < SAME ? 'It looks the same: only its code is different.' : `${share < 0.01 ? 'Less than 1' : Math.round(share * 100)} % of what is drawn looks different.`
     return html`<p class="fd-caption">${words}</p>`
   }
 

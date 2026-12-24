@@ -8,12 +8,13 @@ import './preview.js'
 const widths = new Map() // a component's name -> its text, and how wide its picture is drawn
 
 // sized is how wide a component is drawn for its picture: as wide as where it stands on the board, and where it stands at
-// several sizes, the one that a tile (5 to 3) shows largest.
+// several sizes, the one that a tile (5 to 3) shows largest. A page may say more about it there than it says by itself, as
+// how a header fits on a phone, so the others are widths to try where it has no room.
 function sized(studio, { name, page, node }) {
   if (widths.get(name)?.text !== page.text) {
     const room = ({ width, height }) => Math.max(width / 5, height / 3)
-    const sizes = sizesOf(studio, name)
-    widths.set(name, { text: page.text, ...(sizes.length ? { width: sizes.reduce((a, b) => (room(b) < room(a) ? b : a)).width } : { width: Math.min(WIDER[0], aloneIn(studio.board, node)), wider: WIDER }) })
+    const [seen, ...more] = sizesOf(studio, name).sort((a, b) => room(a) - room(b)).map(({ width }) => width)
+    widths.set(name, { text: page.text, ...(seen ? { width: seen, wider: more } : { width: Math.min(WIDER[0], aloneIn(studio.board, node)), wider: WIDER }) })
   }
   const { width, wider } = widths.get(name)
   return { width, wider }

@@ -86,6 +86,31 @@ describe('a project’s drawings', () => {
     expect(library.set('')).toBeNull()
   })
 
+  it('say how the next one of a folder is, and which colours there are for it', async () => {
+    const flag = (...colors) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 20">${colors.map((color, i) => `<path fill="${color}" d="M${i * 10} 0h10v20H${i * 10}z"/>`).join('')}</svg>`
+    const { bridge, put } = fakeBridge({ ...files, 'flags/it.svg': flag('#009246', '#fff', '#ce2b37'), 'flags/fr.svg': flag('#0055a4', '#fff', '#ef4135'), 'art/sky.svg': flag('#1b2a4a') })
+    const library = new Library(bridge)
+    await library.load()
+    // Nothing is known of any yet.
+    expect([library.usual('web/icons'), library.palette('flags')]).toEqual([{}, []])
+    const read = () => Promise.all(library.entries.map((entry) => library.facts(entry)))
+    await read()
+    expect(library.usual('web/icons')).toMatchObject({ size: '24 × 24', lines: '2' })
+    expect(library.usual('nowhere')).toEqual({})
+    // Of a few drawings, as the one that changed last; one with nothing in it says nothing.
+    expect(library.usual('flags')).toMatchObject({ size: '30 × 20' })
+    put('flags/big.svg', flag('#111').replace('0 0 30 20', '0 0 60 40'))
+    put('flags/new.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"/>')
+    await library.load()
+    await read()
+    expect(library.usual('flags')).toMatchObject({ size: '60 × 40' })
+    const colors = library.palette('flags').map(({ value, own }) => `${value}${own ? '' : ' elsewhere'}`)
+    expect(colors[0]).toMatch(/^#fff/)
+    expect(colors.slice(0, 6).sort()).toEqual(['#0055a4', '#009246', '#111', '#ce2b37', '#ef4135', '#fff'])
+    expect(colors.slice(6)).toEqual(expect.arrayContaining(['#1b2a4a elsewhere']))
+    expect(colors.slice(6).every((one) => one.endsWith(' elsewhere'))).toBe(true)
+  })
+
   it('are not told twice of one thing, nor of what their set does too', async () => {
     const small = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 8h8v8"/></svg>'
     const dark = icon().replace('currentColor', '#111')

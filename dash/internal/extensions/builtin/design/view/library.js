@@ -4,6 +4,7 @@ import { html, nothing, repeat } from '../~kit/html.js'
 import { FONT, faceOf } from '../doc/fonts.js'
 import { libraryOf } from '../doc/library.js'
 import { takeFonts } from './fonts.js'
+import { seen } from './ground.js'
 import { placeTheirs } from './pictures.js'
 import { stop } from './tiles.js'
 
@@ -62,7 +63,7 @@ export class Library {
         { title: 'Copy where it is', icon: 'link', run: () => studio.attempt(() => studio.bridge.ui.copy({ text: path })) },
       ])
     }
-    return html`<button type="button" class="fd-card" data-tile tabindex=${stop(i)} aria-label=${nameOf(path)} data-tip=${path} @pointerdown=${(event) => take(event, thing)} @click=${(event) => event.detail === 0 && put(thing)} @contextmenu=${menu}><img src=${`${href}?v=${modified}`} loading="lazy" alt="" draggable="false" /></button>`
+    return html`<button type="button" class="fd-card" data-tile tabindex=${stop(i)} aria-label=${nameOf(path)} data-tip=${path} @pointerdown=${(event) => take(event, thing)} @click=${(event) => event.detail === 0 && put(thing)} @contextmenu=${menu}><img src=${`${href}?v=${modified}`} crossorigin="anonymous" loading="lazy" alt="" draggable="false" @load=${seen} /></button>`
   }
 
   // fonts are rows of the typefaces that a search finds and the board does not have, null for none.
