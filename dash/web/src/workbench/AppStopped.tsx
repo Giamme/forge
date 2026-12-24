@@ -58,7 +58,7 @@ function AppStopped({ message, details }: { message: string; details: string }) 
   const without = extensionsOff()
   return (
     <div data-slot="app-stopped" className="flex h-full flex-col bg-desk">
-      <header data-window-drag className="relative flex min-h-header flex-none items-center px-3.5 box-border">
+      <header data-window-drag className="flex min-h-header flex-none items-center pr-[max(14px,var(--window-keys))] pl-[max(14px,var(--corner))] box-border">
         <Brand />
         <PlainWindowControls />
       </header>

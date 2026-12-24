@@ -65,7 +65,12 @@ export function createCloud(E, host, cb = {}) {
     const st0 = lampStatuses(f), n = st0.length, per = Math.max(1, Math.ceil(Math.sqrt(n))), cell = (b.s - 26) / per, sz = Math.min(5, cell * .32);
     const quad = (cx, cy, hx, hy, z) => [[-hx, -hy], [-hx, hy], [hx, hy], [-hx, -hy], [hx, hy], [hx, -hy]].flatMap(([a, c]) => W(cx + a, cy + c, z).toArray());
     const pos = quad(0, 0, b.s / 2 - 3, b.s / 2 - 3, b.h + .08);
-    for (let i = 0; i < n; i++) pos.push(...quad(-b.s / 2 + 13 + cell * (i % per + .5), -b.s / 2 + 13 + cell * (Math.floor(i / per) + .5), sz, sz, b.h + .6));
+    // a lamp is a square of four sides around its middle, which a hollow one leaves out
+    const mid = sz * .5, side = (sz + mid) / 2, half = (sz - mid) / 2;
+    for (let i = 0; i < n; i++) {
+      const x = -b.s / 2 + 13 + cell * (i % per + .5), y = -b.s / 2 + 13 + cell * (Math.floor(i / per) + .5), z = b.h + .6;
+      pos.push(...quad(x, y - side, sz, half, z), ...quad(x, y + side, sz, half, z), ...quad(x - side, y, half, mid, z), ...quad(x + side, y, half, mid, z), ...quad(x, y, mid, mid, z));
+    }
     const lg = new THREE.BufferGeometry();
     lg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); lg.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 4).fill(.5), 4));
     const lampMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -12 });
@@ -78,7 +83,10 @@ export function createCloud(E, host, cb = {}) {
   }
   function setLamps(el) {
     const a = el.lampGeo.attributes.color, ss = lampStatuses(el.f);
-    for (let i = 0; i < el.lampN; i++) { const c = ss[i] ? E.statusColor(ss[i]) : E.DETAIL; for (let k = 0; k < 6; k++) a.setXYZW(6 + i * 6 + k, c.r, c.g, c.b, 1); }
+    for (let i = 0; i < el.lampN; i++) {
+      const c = ss[i] ? E.statusColor(ss[i]) : E.DETAIL, mid = ss[i] && E.isHollow(ss[i]) ? 0 : 1;
+      for (let k = 0; k < 30; k++) a.setXYZW(6 + i * 30 + k, c.r, c.g, c.b, k < 24 ? 1 : mid);
+    }
     a.needsUpdate = true; el.roofSig = '';
   }
   function setRoof(el, col, alpha) {
@@ -89,12 +97,11 @@ export function createCloud(E, host, cb = {}) {
   }
   function paintBlock(el, pulse) {
     const c = el.c, col = E.statusColor(el.f.status);
-    TMP.copy(col).lerp(E.accent, c.hot > .5 ? c.hot : 0);
-    const lit = el.f.status === 'PENDING' ? 0 : .3;
+    TMP.copy(col).lerp(E.picked, c.hot > .5 ? c.hot : 0);
+    const light = E.theme === 'light', plain = el.f.status === 'PENDING', hollow = E.isHollow(el.f.status), lit = plain ? 0 : hollow ? .9 : .3;
     E.paint(el.M, c.vis, Math.min(1, lit + c.hot * .9), c.hov, 1, 1, TMP, 0);
-    const light = E.theme === 'light', plain = el.f.status === 'PENDING';
-    el.M.body.color.lerp(col, (light ? plain ? .06 : .34 : .12) * c.vis);
-    setRoof(el, col, Math.round((light ? plain ? .12 : .55 : .2) * c.vis * 50) / 50);
+    el.M.body.color.lerp(col, (hollow ? 0 : light ? plain ? .06 : .34 : .12) * c.vis);
+    setRoof(el, col, Math.round((hollow ? 0 : light ? plain ? .12 : .55 : .2) * c.vis * 50) / 50);
     el.haloMat.uniforms.color.value.copy(col);
     const glow = (el.f.state === 'live' ? .14 + .12 * pulse : 0) * c.vis + (c.hot > .5 ? .12 : 0);
     el.haloMat.uniforms.opacity.value = glow; el.halo.visible = glow > .002;   // no draw for a halo that is off
@@ -108,12 +115,13 @@ export function createCloud(E, host, cb = {}) {
     const out = new THREE.InstancedMesh(sphere, E.outlineInstanced(), n); E.noRay(out);
     const ringGeo = new THREE.PlaneGeometry(2, 2);
     const seg = new THREE.InstancedBufferAttribute(new Float32Array(n * 2), 2); ringGeo.setAttribute('aSeg', seg);
+    const hot = new THREE.InstancedBufferAttribute(new Float32Array(n), 1); ringGeo.setAttribute('aHot', hot);   // the picked run has a ring around its tasks
     const data = new Uint8Array(SEG_W * n * 4), tex = new THREE.DataTexture(data, SEG_W, n, THREE.RGBAFormat);
     tex.colorSpace = THREE.SRGBColorSpace; tex.needsUpdate = true;
     const ringMat = new THREE.ShaderMaterial({
-      uniforms: { tSeg: { value: tex }, rows: { value: n }, opacity: { value: 1 } },
+      uniforms: { tSeg: { value: tex }, rows: { value: n }, opacity: { value: 1 }, picked: { value: E.picked } },
       transparent: true, depthWrite: false, toneMapped: false,
-      vertexShader: `attribute vec2 aSeg; varying vec2 vUv; varying vec2 vSeg;
+      vertexShader: `attribute vec2 aSeg; attribute float aHot; varying vec2 vUv; varying vec2 vSeg; varying float vHot;
         void main() {
           mat4 m = modelViewMatrix;
           #ifdef USE_INSTANCING
@@ -121,12 +129,13 @@ export function createCloud(E, host, cb = {}) {
           #endif
           vec4 c = m * vec4(0.0, 0.0, 0.0, 1.0);
           float s = length(m[0].xyz);
-          c.xy += position.xy * s * 1.38;
-          gl_Position = projectionMatrix * c; vUv = uv; vSeg = aSeg;
+          c.xy += position.xy * s * 1.6;
+          gl_Position = projectionMatrix * c; vUv = uv; vSeg = aSeg; vHot = aHot;
         }`,
-      fragmentShader: `uniform sampler2D tSeg; uniform float rows; uniform float opacity; varying vec2 vUv; varying vec2 vSeg;
+      fragmentShader: `uniform sampler2D tSeg; uniform float rows; uniform float opacity; uniform vec3 picked; varying vec2 vUv; varying vec2 vSeg; varying float vHot;
         void main() {
-          vec2 p = vUv * 2.0 - 1.0; float r = length(p);
+          vec2 p = (vUv * 2.0 - 1.0) * ${1.6 / 1.38}; float r = length(p);
+          if (r > 1.07 && r < 1.13 && vHot > 0.01) { gl_FragColor = vec4(picked, opacity * vHot); return; }
           if (r < 0.84 || r > 1.0) discard;
           float n = max(vSeg.y, 1.0), a = fract(atan(p.y, p.x) / 6.2831853 + 0.25);
           float idx = floor(a * n), fr = fract(a * n);
@@ -140,7 +149,7 @@ export function createCloud(E, host, cb = {}) {
     for (const m of [body, out, ring]) { m.frustumCulled = false; m.count = facts.length; runG.add(m); }
     body.userData.orbs = true; PICK.push(body);
     const glow = E.glowPoints(facts.map(() => new THREE.Vector3()), .9); runG.add(glow);
-    orbs = { body, out, ring, seg, tex, data, glow, keys: facts.map(f => f.key), index: new Map(facts.map((f, i) => [f.key, i])) };
+    orbs = { body, out, ring, seg, hot, tex, data, glow, keys: facts.map(f => f.key), index: new Map(facts.map((f, i) => [f.key, i])) };
     facts.forEach((f, i) => {
       body.setColorAt(i, E.bodyMat.color);
       seg.setXY(i, i, Math.min(SEG_W, lampStatuses(f).length));
@@ -173,9 +182,9 @@ export function createCloud(E, host, cb = {}) {
   }
   function paintOrb(el, pulse) {
     const c = el.c, col = E.statusColor(el.f.status);
-    TMP2.copy(E.bodyMat.color).lerp(col, E.theme === 'light' ? .45 : .55);
-    E.mixColor(TMP, TMP2, c.vis, c.hot * .8, c.hov);
-    orbs.body.setColorAt(el.orb, TMP);
+    TMP2.copy(E.bodyMat.color).lerp(col, E.isHollow(el.f.status) ? .12 : E.theme === 'light' ? .45 : .55);
+    E.mixColor(TMP, TMP2, c.vis, 0, c.hov);
+    orbs.body.setColorAt(el.orb, TMP); orbs.hot.setX(el.orb, c.hot > .5 ? c.hot * c.vis : 0);
     orbs.colorDirty = true;
     if (el.f.state === 'live') orbs.live = true;
   }
@@ -233,8 +242,8 @@ export function createCloud(E, host, cb = {}) {
       const name = E.heading(p.name, 600, .1), count = E.heading(st.visible.filter(f => f.project === c.pid).length, 500, .1);
       const w = Math.ceil(12 * (name.em + count.em)) + 34, t = E.sprite(w, 26, 3, (x, s, C) => {
         E.rr(x, s, 1, 1, w - 2, 24, 12); x.globalAlpha = .94; x.fillStyle = C.bg; x.fill(); x.globalAlpha = 1;
-        x.strokeStyle = st.focus === c.pid ? C.acc : C.line; x.lineWidth = Math.max(1, s); x.stroke();
-        name.draw(x, s, 12, 13, 17, st.focus === c.pid ? C.accHi : C.inkHi); count.draw(x, s, 12, 21 + 12 * name.em, 17, C.ink);
+        x.strokeStyle = st.focus === c.pid ? C.pick : C.line; x.lineWidth = Math.max(1, s); x.stroke();
+        name.draw(x, s, 12, 13, 17, st.focus === c.pid ? C.pickHi : C.inkHi); count.draw(x, s, 12, 21 + 12 * name.em, 17, C.ink);
       }, { screen: true, px: 26 });
       const far = Math.SQRT1_2 * c.radius;
       const top = c.shape === 'lane' ? [c.lane[0] - 40, c.lane[1] + c.lane[3] / 2, 30] : st.layout === 'galaxy' ? [c.center[0] - far, c.center[1] - far, 40] : [c.center[0], c.center[1], (c.z1 || 0) + 120];
@@ -385,7 +394,7 @@ export function createCloud(E, host, cb = {}) {
     }
     if (orbs) {
       if (orbs.dirty) { for (const m of [orbs.body, orbs.out, orbs.ring]) m.instanceMatrix.needsUpdate = true; orbs.body.computeBoundingSphere(); orbs.dirty = false; }
-      if (orbs.colorDirty && orbs.body.instanceColor) { orbs.body.instanceColor.needsUpdate = true; orbs.colorDirty = false; }
+      if (orbs.colorDirty && orbs.body.instanceColor) { orbs.body.instanceColor.needsUpdate = true; orbs.hot.needsUpdate = true; orbs.colorDirty = false; }
       orbs.out.material.uniforms.color.value.copy(E.outlineMat.uniforms.color.value);
       orbs.glow.material.uniforms.intensity.value = live ? .35 + .35 * pulse : 0;
       orbs.glow.material.uniforms.color.value.copy(E.statusColor('running'));

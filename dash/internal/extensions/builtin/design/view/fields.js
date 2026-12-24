@@ -1,8 +1,8 @@
 // fields.js: the controls of a style: each reads what the elements picked have, shows it live while it moves
 // and writes it once. A value may be one of the board's tokens; the file keeps the token, not what it comes to.
 import { html, live, nothing, render } from '../~kit/html.js'
-import { said } from '../doc/style.js'
-import { resolve } from '../doc/tokens.js'
+import { rulesOf, said, unsaid } from '../doc/style.js'
+import { paints, resolve } from '../doc/tokens.js'
 
 const ALIAS = /^var\(\s*(--[\w-]+)\s*\)$/
 export const aliasOf = (value) => ALIAS.exec(value ?? '')?.[1] ?? null
@@ -15,6 +15,9 @@ export const inUnit = (to, was) => (/^-?[\d.]+rem$/.test(was ?? '') ? `${round(t
 export const UNITS = '% rem em vw vh ch'
 export const OTHER = /^-?[\d.]+(%|rem|em|vw|vh|ch)$/
 
+// HANDED are the styles that an element has from the box it is in, unless it says otherwise.
+const HANDED = /^(color|font-(family|size|weight|style)|line-height|letter-spacing|text-(align|transform))$/
+
 export class Fields {
   constructor(studio) {
     this.studio = studio
@@ -25,26 +28,35 @@ export class Fields {
     this.items = items.map((item) => ({ ...item, rules: this.studio.hold(item).rules, shows: (name) => item.view.shows(item.key, name) }))
   }
 
+  // handed is what the nearest box around an element says of a style that it has from there. A browser gives some, as a
+  // heading its size, a value of their own.
+  handed({ view, key, shows }, name) {
+    for (let up = view.page.node(key)?.parent; up?.type === 'element'; up = up.parent) {
+      const found = said(rulesOf(view, up.key), name)
+      if (found && found.value !== 'inherit') return view.shows(up.key, name) === shows(name) ? found.value : null
+    }
+    return null
+  }
+
   // look is one style of what is picked: said is what the files say of it, null when they do not; shown is
-  // what comes of it; token, the token it is; mixed, that it is not the same everywhere.
+  // what comes of it; token, the token it is, here or in the box it has it from; mixed, that it is not the same everywhere.
   look(name) {
-    const all = this.items.map(({ rules, shows }) => {
-      const found = said(rules, name)
+    const all = this.items.map((item) => {
+      const { rules, shows } = item
+      const found = said(rules, name, (value) => paints(this.studio.tokens, value))
       const shown = shows(name)
       // A line is drawn in whole dots of the screen: what the file says of it is truer.
       const line = /^(border|outline).*-width$/.test(name) && parseFloat(shown) > 0 && /^[\d.]+px$/.test(found?.value) ? found.value : shown
-      return { said: found?.value ?? null, own: !!found?.entry.own, shown: line }
+      const from = HANDED.test(name) && (!found || found.value === 'inherit') ? this.handed(item, name) : found?.value
+      return { said: found?.value ?? null, shown: line, token: aliasOf(from) }
     })
     const [first] = all
-    return { ...first, token: aliasOf(first.said), mixed: all.some((one) => one.shown !== first.shown || aliasOf(one.said) !== aliasOf(first.said)) }
+    return { ...first, mixed: all.some((one) => one.shown !== first.shown || one.token !== first.token) }
   }
 
   // gone is what to write for a property to be as if nobody had said it: nothing, or its first value where a
-  // rule that others share says it.
-  gone(name, first) {
-    const now = this.look(name)
-    return now.said !== null && !now.own ? first : null
-  }
+  // rule that others share says another.
+  gone = (name, first) => unsaid(this.items[0], name, first)
 
   tokens = (kinds) => this.studio.tokens.list.filter((token) => kinds.includes(token.kind))
 
@@ -57,68 +69,83 @@ export class Fields {
 
   set = (title, values, live = false) => this.studio.style(title, values, { live })
 
-  // number is a length or a count. names are the properties it writes, the first the one it shows.
-  number(names, { label, icon, tip, kinds = [], unit = 'px', min, max, step, digits, words = [], clears, title = tip, to = null, from = parseFloat }) {
+  // number is a length or a count, or the token it is. names are the properties it writes, the first the one it shows.
+  number(names, options) {
+    const { label, icon, tip, kinds = [], title = tip } = options
     const now = this.look(names[0])
-    const mixed = now.mixed || names.slice(1).some((name) => this.look(name).shown !== now.shown)
+    const off = this.studio.readOnly
+    if (now.token && !this.isMixed(names)) {
+      return html`<button type="button" class="token" data-tip=${`${tip}: ${now.token}, ${now.shown}`} aria-label=${`${tip}: the token ${now.token}`} ?disabled=${off} @click=${(event) => this.choose(event.currentTarget, { kinds, title, names, bound: now.token, value: now.shown, typed: options })}>
+        ${icon ? html`<fd-icon name=${icon} size="14"></fd-icon>` : html`<b>${label}</b>`}<span>${now.token.slice(2)}</span>
+      </button>`
+    }
+    return html`<div class="bound">
+      ${this.typed(names, options)}
+      ${this.tokens(kinds).length && !off
+        ? html`<button type="button" class="bind" aria-label=${`Use a token for ${tip}`} data-tip="Use a token" @click=${(event) => this.choose(event.currentTarget, { kinds, title, names })}><fd-icon name="diamond" size="11"></fd-icon></button>`
+        : nothing}
+    </div>`
+  }
+
+  isMixed = (names) => {
+    const now = this.look(names[0])
+    return now.mixed || names.slice(1).some((name) => this.look(name).shown !== now.shown)
+  }
+
+  // typed is the field of a number, to type in or to pull. What it writes takes the place of a token. as says it in other
+  // words than each of names by itself.
+  typed(names, { label, icon, tip, unit = 'px', min, max, step, digits, words = [], clears, title = tip, to = null, from = parseFloat, as = null }) {
+    const now = this.look(names[0])
+    const mixed = this.isMixed(names)
     const read = from(now.shown, this.items[0].shows)
     // What is no length in pixels shows as it is said: 50%.
     const odd = unit === 'px' && OTHER.test(now.shown) ? now.shown : null
     const value = mixed ? null : (odd ?? (Number.isFinite(read) ? round(read) : (words.find((word) => now.shown === word) ?? null)))
     const write = (next) => {
       const said = next === null ? clears : typeof next === 'string' ? next : to ? to(next, now.said) : inUnit(next, now.said)
-      return Object.fromEntries(names.map((name) => [name, said === null ? this.gone(name, '0') : said]))
+      return as ? as(said) : Object.fromEntries(names.map((name) => [name, said === null ? this.gone(name, '0') : said]))
     }
-    const off = this.studio.readOnly
-    const bound = mixed ? null : now.token
-    const choices = this.tokens(kinds)
-    if (bound) {
-      return html`<button type="button" class="token" data-tip=${`${tip}: ${bound}, ${now.shown}`} aria-label=${`${tip}: the token ${bound}`} ?disabled=${off} @click=${(event) => this.choose(event.currentTarget, { kinds, title, names, bound, value: now.shown })}>
-        ${icon ? html`<fd-icon name=${icon} size="14"></fd-icon>` : html`<b>${label}</b>`}<span>${bound.slice(2)}</span>
-      </button>`
-    }
-    return html`<div class="bound">
-      <fd-number
-        label=${label ?? nothing}
-        icon=${icon ?? nothing}
-        tip=${tip}
-        unit=${unit}
-        min=${min ?? nothing}
-        max=${max ?? nothing}
-        step=${step ?? nothing}
-        digits=${digits ?? nothing}
-        words=${words.join(' ') || nothing}
-        units=${unit === 'px' ? UNITS : nothing}
-        placeholder=${mixed ? 'Mixed' : nothing}
-        ?clearable=${clears !== undefined}
-        ?disabled=${off}
-        .value=${live(value)}
-        @input=${({ detail }) => this.set(title, write(detail.value), true)}
-        @change=${({ detail }) => this.set(title, write(detail.value))}
-      ></fd-number>
-      ${choices.length && !off
-        ? html`<button type="button" class="bind" aria-label=${`Use a token for ${tip}`} data-tip="Use a token" @click=${(event) => this.choose(event.currentTarget, { kinds, title, names })}><fd-icon name="diamond" size="11"></fd-icon></button>`
-        : nothing}
-    </div>`
+    return html`<fd-number
+      label=${label ?? nothing}
+      icon=${icon ?? nothing}
+      tip=${tip}
+      unit=${unit}
+      min=${min ?? nothing}
+      max=${max ?? nothing}
+      step=${step ?? nothing}
+      digits=${digits ?? nothing}
+      words=${words.join(' ') || nothing}
+      units=${unit === 'px' ? UNITS : nothing}
+      placeholder=${mixed ? 'Mixed' : nothing}
+      ?clearable=${clears !== undefined}
+      ?disabled=${this.studio.readOnly}
+      .value=${live(value)}
+      @input=${({ detail }) => this.set(title, write(detail.value), true)}
+      @change=${({ detail }) => this.set(title, write(detail.value))}
+    ></fd-number>`
   }
 
-  // color is a colour, or nothing.
+  // swatches are the board's colours, to be chosen by their names.
+  swatches = () => this.tokens(['color']).map((token) => ({ value: `var(${token.name})`, title: token.name.slice(2), token: token.name, shows: this.shows(`var(${token.name})`) }))
+
+  // color is a colour, or nothing: of a property, or of several that have the same one.
   color(name, { label, title = label, none = 'transparent', more = {}, clears = true, wide = true }) {
-    const now = this.look(name)
-    const shows = now.said ?? now.shown
+    const names = [name].flat()
+    const now = this.look(names[0])
+    const mixed = this.isMixed(names)
+    const shows = now.token ? `var(${now.token})` : (now.said ?? now.shown)
     const empty = /^(transparent|none|rgba\(0, 0, 0, 0\))$/.test(now.shown)
-    const colors = this.tokens(['color'])
     const { studio } = this
-    const write = (to) => (to === null ? { [name]: this.gone(name, none) } : { [name]: to, ...more })
+    const write = (to) => ({ ...Object.fromEntries(names.map((one) => [one, to ?? this.gone(one, none)])), ...(to === null ? {} : more) })
     return html`<fd-color
       class=${wide ? 'fd-wide' : ''}
       label=${label}
-      placeholder=${now.mixed ? 'Mixed' : 'None'}
+      placeholder=${mixed ? 'Mixed' : 'None'}
       ?clearable=${clears}
       ?disabled=${studio.readOnly}
       .resolve=${(value) => this.shows(value)}
-      .swatches=${colors.map((token) => ({ value: `var(${token.name})`, title: token.name.slice(2), token: token.name, shows: this.shows(`var(${token.name})`) }))}
-      .value=${live(now.mixed || empty ? null : hexed(shows))}
+      .swatches=${this.swatches()}
+      .value=${live(mixed || empty ? null : hexed(shows))}
       @input=${({ detail }) => this.set(title, write(detail.value), true)}
       @change=${({ detail }) => this.set(title, write(detail.value))}
     ></fd-color>`
@@ -151,8 +178,9 @@ export class Fields {
     ></fd-segmented>`
   }
 
-  // choose opens the board's tokens of some kinds beside a control: the one picked is written.
-  choose(anchor, { kinds, title, names, bound = null, value = null }) {
+  // choose opens the board's tokens of some kinds beside a control, or at a place: the one picked is written. With typed,
+  // the options of a number, that stands over them. It answers the popover.
+  choose(anchor, { kinds, title, names, bound = null, value = null, typed = null }) {
     const list = this.tokens(kinds)
     const popover = document.getElementById('bind')
     const done = (to) => {
@@ -161,14 +189,17 @@ export class Fields {
     }
     render(
       html`<div class="fd-caption">${title}</div>
+        ${typed ? html`<div class="typed" @keydown=${(event) => event.key === 'Enter' && popover.close()}>${this.typed(names, { ...typed, title })}</div>` : nothing}
         <div class="choices">
           ${list.map((token) => html`<button type="button" class="choice" aria-current=${token.name === bound} @click=${() => done(`var(${token.name})`)}><span>${token.name.slice(2)}</span><small>${token.shows}</small></button>`)}
         </div>
-        ${bound ? html`<button type="button" class="fd-key" data-variant="ghost" data-size="small" @click=${() => done(value)}><fd-icon name="unlink" size="13"></fd-icon>Keep ${value} without the token</button>` : nothing}`,
+        ${bound && value ? html`<button type="button" class="fd-key" data-variant="ghost" data-size="small" @click=${() => done(value)}><fd-icon name="unlink" size="13"></fd-icon>Keep ${value} without the token</button>` : nothing}`,
       popover,
     )
-    popover.open(anchor, { side: 'left', gap: 8 })
-    popover.querySelector('[aria-current="true"], .choice')?.focus()
+    popover.open(anchor, { side: anchor instanceof Element ? 'left' : 'bottom', gap: 8 })
+    const first = typed ? 'fd-number' : '[aria-current="true"]'
+    ;(popover.querySelector(first) ?? popover.querySelector('.choice'))?.focus()
+    return popover
   }
 }
 

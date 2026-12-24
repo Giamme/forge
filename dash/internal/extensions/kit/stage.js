@@ -7,18 +7,21 @@
 //
 // The wheel pans, and zooms with Ctrl or Cmd (a pinch on a trackpad is that too); the middle button and
 // the space bar drag, and s.drag(event) from a pointerdown does, for a hand tool. Keys the page may bind:
-// s.zoomIn(), s.zoomOut(), s.zoomTo(1), s.fit(…). When the view changes its size, what was fitted into it stays
-// whole, and anything else stays where it is on the screen. A page that brings somebody back to where they were keeps
-// s.place and calls s.back(place): the window can have another size by then.
+// s.zoomIn(), s.zoomOut(), s.zoomTo(1), s.fit(…). They go by the middle of the view, or by what about: () => a
+// rectangle says one is at, such as what is picked, while that is in sight. When the view changes its size, what was
+// fitted into it stays whole, and anything else stays where it is on the screen. head is the room over what is fitted in,
+// in pixels of the window: for its name. A page that brings somebody back to where they were keeps s.place and calls
+// s.back(place): the window can have another size by then.
 
 const clamp = (value, least, most) => Math.min(most, Math.max(least, value))
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
-export function stage(view, world, { least = 0.05, most = 16, changed = () => {}, wheel = 'pan', padding = 48 } = {}) {
+export function stage(view, world, { least = 0.05, most = 16, changed = () => {}, wheel = 'pan', padding = 48, head = 0, about = () => null } = {}) {
   const at = { x: 0, y: 0, zoom: 1 }
   let moving = 0
   let space = false
-  let whole = null // what was fitted into the view, until somebody moves it
+  let whole = null // what was fitted into the view, and into which size, until somebody moves it
+  let later = null // where to go once the view has a size
   world.style.transformOrigin = '0 0'
 
   function draw() {
@@ -28,7 +31,7 @@ export function stage(view, world, { least = 0.05, most = 16, changed = () => {}
 
   function set(next, { smooth = false } = {}) {
     cancelAnimationFrame(moving)
-    whole = null
+    whole = later = null
     const to = { x: next.x ?? at.x, y: next.y ?? at.y, zoom: clamp(next.zoom ?? at.zoom, least, most) }
     if (!smooth || still() || document.hidden) {
       Object.assign(at, to)
@@ -37,14 +40,16 @@ export function stage(view, world, { least = 0.05, most = 16, changed = () => {}
     }
     const from = { ...at }
     const start = performance.now()
+    const zooms = Math.abs(to.zoom / from.zoom - 1) > 1e-6 // two zooms that are a hair apart say nothing of how far it has come
     const step = (now) => {
       const t = clamp((now - start) / 220, 0, 1)
       const ease = 1 - (1 - t) ** 3
       // The zoom moves evenly to the eye when it is multiplied, not added to.
       at.zoom = from.zoom * (to.zoom / from.zoom) ** ease
-      const part = to.zoom === from.zoom ? ease : (at.zoom - from.zoom) / (to.zoom - from.zoom)
+      const part = zooms ? (at.zoom - from.zoom) / (to.zoom - from.zoom) : ease
       at.x = from.x + (to.x - from.x) * part
       at.y = from.y + (to.y - from.y) * part
+      if (t === 1) Object.assign(at, to)
       draw()
       if (t < 1) moving = requestAnimationFrame(step)
     }
@@ -65,6 +70,15 @@ export function stage(view, world, { least = 0.05, most = 16, changed = () => {}
     set({ zoom: next, x: p.x - under.x * next, y: p.y - under.y * next }, options)
   }
   const middle = () => ({ x: view.clientWidth / 2, y: view.clientHeight / 2 })
+  // zoomBy is the zoom of a key. What one is at comes nearer to the middle as it gets larger.
+  function zoomBy(zoom, options) {
+    const box = about()
+    const from = box && { x: (box.x + box.width / 2) * at.zoom + at.x, y: (box.y + box.height / 2) * at.zoom + at.y }
+    if (!from || from.x < 0 || from.y < 0 || from.x > view.clientWidth || from.y > view.clientHeight) return zoomAt(zoom, middle(), options)
+    const next = clamp(zoom, least, most)
+    const { x, y } = next > at.zoom ? { x: (from.x + middle().x) / 2, y: (from.y + middle().y) / 2 } : from
+    return set({ zoom: next, x: x - (box.x + box.width / 2) * next, y: y - (box.y + box.height / 2) * next }, options)
+  }
   // centre puts a point of the surface into the middle of the view.
   function centre(point, zoom, options) {
     const { x, y } = middle()
@@ -104,8 +118,15 @@ export function stage(view, world, { least = 0.05, most = 16, changed = () => {}
     if (event.button === 1 || (event.button === 0 && space)) drag(event)
   }
   const typing = (target) => target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
+  // The space bar presses the key that has the focus only for who came there by the keyboard: after a press with the
+  // pointer it is the view's again.
+  let byHand = false
+  const pressed = () => (byHand = true)
   const keydown = (event) => {
-    if (event.code !== 'Space' || event.repeat || typing(event.target) || (event.target instanceof HTMLElement && event.target.closest('button, a, [role="tree"]'))) return
+    if (event.code !== 'Space' || event.repeat || typing(event.target) || (!byHand && event.target instanceof HTMLElement && event.target.closest('button, a, [role="tree"]'))) {
+      if (!/^(Control|Shift|Alt|Meta)$/.test(event.key)) byHand &&= event.code === 'Space'
+      return
+    }
     space = true
     view.toggleAttribute('data-pan', true)
     event.preventDefault()
@@ -117,6 +138,7 @@ export function stage(view, world, { least = 0.05, most = 16, changed = () => {}
   }
   view.addEventListener('wheel', onWheel, { passive: false })
   view.addEventListener('pointerdown', down, { capture: true })
+  window.addEventListener('pointerdown', pressed, { capture: true })
   window.addEventListener('keydown', keydown)
   window.addEventListener('keyup', keyup)
   window.addEventListener('blur', () => keyup({ code: 'Space' }))
@@ -150,24 +172,32 @@ export function stage(view, world, { least = 0.05, most = 16, changed = () => {}
   // fit shows a rectangle whole, in the middle; at its own size when it is small. foot is how much of the view's lower
   // end something else lies over.
   function fit(box, { smooth = true, most: top = 1, pad = padding, foot = 0 } = {}) {
-    if (!box || !(box.width > 0) || !(box.height > 0) || !view.clientWidth) return
+    if (!box || !(box.width > 0) || !(box.height > 0)) return
+    if (!view.clientWidth) return void (later = () => fit(box, { smooth: false, most: top, pad, foot }))
     const { clientWidth: width, clientHeight } = view
-    const height = clientHeight - foot
+    const height = clientHeight - head - foot
     const zoom = clamp(Math.min((width - pad * 2) / box.width, (height - pad * 2) / box.height), least, Math.min(top, most))
-    set({ zoom, x: width / 2 - (box.x + box.width / 2) * zoom, y: height / 2 - (box.y + box.height / 2) * zoom }, { smooth })
-    whole = { box, options: { smooth: false, most: top, pad, foot } }
+    set({ zoom, x: width / 2 - (box.x + box.width / 2) * zoom, y: head + height / 2 - (box.y + box.height / 2) * zoom }, { smooth })
+    whole = { box, width, height: clientHeight, options: { smooth: false, most: Math.min(top, most), pad, foot } }
+  }
+
+  // isLost says that next to nothing of a rectangle can be seen.
+  function isLost({ x, y, width, height }) {
+    const hides = (from, long, room) => Math.min(from + long, room) - Math.max(from, 0) < Math.min(40, long)
+    return hides(x * at.zoom + at.x, width * at.zoom, view.clientWidth) || hides(y * at.zoom + at.y, height * at.zoom, view.clientHeight)
   }
 
   // The view gets another size: a pane beside it goes away, or the window changes.
   let corner = null
   const watch = new ResizeObserver(() => {
-    const { left, top, width } = view.getBoundingClientRect()
+    const { left, top, width, height } = view.getBoundingClientRect()
     if (!width) return // it is not shown
     const from = corner
-    corner = { left, top }
-    if (!from) return
-    if (whole) fit(whole.box, whole.options)
-    else if (from.left !== left || from.top !== top) set({ x: at.x + from.left - left, y: at.y + from.top - top })
+    corner = { left, top, width, height }
+    if (later) return later()
+    if (whole) {
+      if (whole.width !== view.clientWidth || whole.height !== view.clientHeight) fit(whole.box, whole.options)
+    } else if (from && (from.left !== left || from.top !== top)) set({ x: at.x + from.left - left, y: at.y + from.top - top })
   })
   watch.observe(view)
 
@@ -183,15 +213,25 @@ export function stage(view, world, { least = 0.05, most = 16, changed = () => {}
       return !!whole
     },
     // place is where somebody is, in what a view of any size understands: what is in the middle and how near it is, or
-    // the rectangle that was fitted in and still is.
+    // the rectangle that was fitted in and still is. A view that is hidden keeps the place it had.
     get place() {
-      return whole ? { fitted: { ...whole.box } } : { middle: toWorld(middle()), zoom: at.zoom }
+      if (whole) return { fitted: { ...whole.box }, most: whole.options.most }
+      const { width, height } = view.clientWidth || !corner ? { width: view.clientWidth, height: view.clientHeight } : corner
+      return { middle: toWorld({ x: width / 2, y: height / 2 }), zoom: at.zoom }
     },
-    // back goes to a place that was kept, and says whether it was one. options are those of fit.
-    back(place, options) {
-      if (place?.fitted) fit(place.fitted, { smooth: false, ...options })
-      else if (place?.middle) centre(place.middle, clamp(place.zoom, least, most))
-      else return false
+    // back goes to a place that was kept, and says whether it was one. options are those of fit; all is what there is to
+    // see, for a place that shows none of it any more.
+    back(place, { all = null, ...options } = {}) {
+      const { fitted, most: near, middle: on, zoom } = place ?? {}
+      if (!fitted && ![on?.x, on?.y, zoom].every(Number.isFinite)) return false
+      const go = () => {
+        if (fitted) fit(fitted, { ...options, smooth: false, most: Number.isFinite(near) ? near : options.most })
+        else centre(on, clamp(zoom, least, most))
+        if (all && isLost(all)) fit(all, { smooth: false, ...options })
+      }
+      if (view.clientWidth) go()
+      // A page that has just opened is still laying itself out: it goes there again when it has its size.
+      if (!view.clientWidth || !corner) later = go
       return true
     },
     set,
@@ -201,9 +241,9 @@ export function stage(view, world, { least = 0.05, most = 16, changed = () => {}
     view: (x, y) => ({ x: x * at.zoom + at.x, y: y * at.zoom + at.y }),
     // seen is the part of the surface in view.
     seen: () => ({ ...toWorld({ x: 0, y: 0 }), width: view.clientWidth / at.zoom, height: view.clientHeight / at.zoom }),
-    zoomIn: () => zoomAt(at.zoom * 1.25, middle(), { smooth: true }),
-    zoomOut: () => zoomAt(at.zoom / 1.25, middle(), { smooth: true }),
-    zoomTo: (zoom, options = { smooth: true }) => zoomAt(zoom, middle(), options),
+    zoomIn: () => zoomBy(at.zoom * 1.25, { smooth: true }),
+    zoomOut: () => zoomBy(at.zoom / 1.25, { smooth: true }),
+    zoomTo: (zoom, options = { smooth: true }) => zoomBy(zoom, options),
     fit,
     // show moves a rectangle into view when it is out of it, at the same zoom: into the middle, or with near no
     // further than it must. One too large for the view is fitted in.
@@ -219,6 +259,7 @@ export function stage(view, world, { least = 0.05, most = 16, changed = () => {}
     },
     stop() {
       cancelAnimationFrame(moving)
+      window.removeEventListener('pointerdown', pressed, { capture: true })
       window.removeEventListener('keydown', keydown)
       window.removeEventListener('keyup', keyup)
       watch.disconnect()

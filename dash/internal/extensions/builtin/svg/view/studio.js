@@ -7,7 +7,7 @@ import { Aside } from '../doc/aside.js'
 import { Doc } from '../doc/doc.js'
 import { betterOn } from '../doc/inks.js'
 import { folderOf, HOME, Library, nameOf } from '../doc/library.js'
-import { viewOf } from '../doc/measure.js'
+import { isShape, kindOf, viewOf } from '../doc/measure.js'
 import { called, rename, selectorOf } from '../doc/names.js'
 import { Asks } from '../doc/asks.js'
 import { Takes } from '../doc/takes.js'
@@ -17,6 +17,7 @@ import { idle, soon } from './soon.js'
 export const YOU = 'You'
 
 const SAID = 60 // of what is picked that an AI is told by name
+const SMALL = 64 // units of an icon's longer side: its grid shows unless somebody put it away
 
 export const LOOKS = ['select', 'hand'] // the tools that change nothing
 export const GROUNDS = [
@@ -46,7 +47,7 @@ export class Studio {
     this.canvas = null // of the editor, once the page has one
     this.code = null // its field for the code
     this.pane = 'layers' // or code: what the left pane of the editor shows
-    this.grid = false
+    this.grid = null // as somebody chose, or null: it shows on what is as small as an icon
     this.keylines = false
     this.snaps = true
     this.moves = true // whether what is animated in a drawing runs
@@ -81,6 +82,7 @@ export class Studio {
     this.filter = null
     this.marked = new Set() // the paths, or a take's ids, that are picked in the gallery
     this.lead = null // the one of them that keys go on from
+    this.chose = 0 // how often something was marked: an undo that is slow to end leaves alone what was since
     this.doc = null // the drawing that is open
     this.picked = [] // the keys of its elements that are
     this.tool = 'select'
@@ -89,6 +91,8 @@ export class Studio {
     this.gesture = null // what a hand is doing on the canvas
     this.editing = null // the text whose words are being written: {key, end, lay}
     this.marks = [] // what somebody else has just changed: {id, keys, by}
+    this.brush = null // the key of the shape that was picked last: the next one is painted as it is
+    this.twin = null // the copies that were made last, and what they are of: {made, of}, keys
     this.looking = null // the library whose drawings are being looked over
   }
 
@@ -165,6 +169,12 @@ export class Studio {
     this.draw()
   }
 
+  get isGrid() {
+    if (this.grid !== null || !this.doc) return !!this.grid
+    const { width, height } = viewOf(this.doc.shown)
+    return Math.max(width, height) <= SMALL
+  }
+
   // entries are the marked drawings that are files, in the gallery's order.
   get entries() {
     return this.library?.entries.filter((entry) => this.marked.has(entry.path)) ?? []
@@ -190,6 +200,7 @@ export class Studio {
 
   mark(ids, lead = [...ids].at(-1) ?? null) {
     this.marked = new Set(ids)
+    this.chose++
     this.lead = lead
     this.draw()
     this.tellPicked()
@@ -252,7 +263,7 @@ export class Studio {
     if (!this.doc) return
     this.use('select')
     this.doc.show(null)
-    Object.assign(this, { doc: null, picked: [], over: null, gesture: null, marks: [] })
+    Object.assign(this, { doc: null, picked: [], over: null, gesture: null, marks: [], brush: null, twin: null })
   }
 
   // use takes up a tool; what the one before was at is ended first.
@@ -295,6 +306,11 @@ export class Studio {
     this.held = null
     if (next.join() !== this.picked.join()) this.stop = 0
     this.picked = next
+    // The next shape is painted as what was picked last (doc/brush.js).
+    this.brush = next.findLast((key) => {
+      const node = this.doc.drawing.get(key)
+      return isShape(node) || kindOf(node) === 'text'
+    }) ?? this.brush
     this.draw()
     this.tellPicked()
   }
@@ -435,7 +451,7 @@ export class Studio {
   // back takes the last step back, or does it again: that of the open drawing, or of any in the gallery.
   async back(undo = true) {
     this.held = null
-    const { doc } = this
+    const { doc, chose } = this
     if (undo && !doc && this.threw) {
       const back = await this.takes.back()
       return this.mark(back.map((take) => take.id))
@@ -450,7 +466,10 @@ export class Studio {
     this.stepping = null
     if (step && !doc) {
       const there = step.files.map((file) => (undo ? (file.from ?? file.path) : file.path)).filter((path) => this.library.entry(path))
-      if (there.length) this.mark(there)
+      if (there.length && chose === this.chose) {
+        this.mark(there)
+        this.chose = chose
+      }
     }
     this.draw()
     return step

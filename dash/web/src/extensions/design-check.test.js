@@ -1,7 +1,8 @@
 // The design check: what it says of a page as it is drawn, and of a board.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { checkBoard, checkFrame, checkOther, contrast } from '../../../internal/extensions/builtin/design/view/check.js'
-import { boardOf, drawnFrame } from './drawn-frame.js'
+import { Pane } from '../../../internal/extensions/builtin/design/view/pane.js'
+import { boardOf, drawnFrame, studioOf } from './drawn-frame.js'
 
 const check = async (body, { css = '', files = {}, ...said } = {}) => {
   const { board } = await boardOf({ home: [body, css], cart: ['<p>Bag</p>'] }, files)
@@ -59,6 +60,13 @@ describe('words', () => {
   it('are too small under 11 px, and cut off where they do not fit', async () => {
     expect(titles(await check('<p id="a">One</p>', { styles: { a: { fontSize: '10px' } } }))).toEqual(['Type of 10 px'])
   })
+  it('are told where a box cuts them off, but not a dot of them that is only read aloud', async () => {
+    const wide = vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(180)
+    const cut = { overflowX: 'hidden' }
+    const found = await check('<p id="a">One</p><p id="b">Two</p>', { boxes: { b: [0, 90, 1, 1] }, styles: { a: cut, b: cut } })
+    wide.mockRestore()
+    expect(found).toMatchObject([{ title: 'Words are cut off', name: 'One', text: '180 px of them do not show.' }])
+  })
   it('are judged in the other scheme for their colours alone', async () => {
     const { board } = await boardOf({ home: ['<section style="background-color: rgb(20, 20, 20)"><p id="a">One</p></section>', ''] })
     const { view } = drawnFrame(board, 'home', { styles: { a: { color: 'rgb(40, 40, 40)', fontSize: '9px' } } })
@@ -69,12 +77,21 @@ describe('words', () => {
 
 describe('things', () => {
   it('stick out of the page, once for what holds others, and not where a box cuts them', async () => {
-    const boxes = { a: [300, 0, 180, 40], b: [310, 0, 160, 20], c: [500, 0, 100, 20], d: [380, 0, 60, 20] }
+    const boxes = { a: [300, 0, 180, 40], b: [310, 0, 160, 20], c: [500, 0, 100, 20], d: [380, 60, 60, 20] }
     const found = await check('<div id="a"><p id="b">Out</p></div><p id="c">Beside</p><div id="e"><p id="d">Scrolls</p></div>', { boxes, styles: { e: { overflowX: 'auto' } } })
     expect(found).toMatchObject([{ title: 'Sticks out', text: 'It goes 80 px past the right edge of a page 400 px wide.', grave: true }])
   })
+  it('go past the lower edge of a slide, and not of a screen, which scrolls', async () => {
+    const { board } = await boardOf({ home: ['<div id="a"><p id="b">Fits</p><p id="c">Low</p><img id="d" src="a.png" alt="Tea" /><img id="e" src="b.png" alt="" /><p id="f" hidden>Gone</p></div>', ''] })
+    const boxes = { a: [0, 0, 1280, 900], b: [0, 0, 400, 720], c: [0, 700, 400, 60], d: [0, 760, 100, 100], e: [0, 760, 100, 140], f: [0, 800, 400, 100] }
+    const { view } = drawnFrame(board, 'home', { boxes, styles: { f: { display: 'none' } } })
+    const low = (height) => checkFrame(board, { ...board.frame('home'), width: 1280, height }, view, ['low'])
+    expect(low(800)).toEqual([])
+    expect(low(720)).toMatchObject([{ title: 'Does not fit', text: 'What is on it goes 140 px past its lower edge, 720 px down.', grave: true }])
+    expect(low(720)[0].keys).toHaveLength(2)
+  })
   it('are too small to press under 24 px, but not a link among words or a field with its label', async () => {
-    const boxes = { small: [0, 0, 20, 18], link: [0, 0, 40, 16], field: [0, 0, 13, 13], label: [0, 0, 120, 30] }
+    const boxes = { small: [0, 0, 20, 18], p: [0, 100, 300, 16], link: [40, 100, 40, 16], field: [0, 200, 13, 13], label: [0, 200, 120, 30] }
     const found = await check('<button id="small">x</button><p>Read <a id="link" href="cart.html">more</a> of it</p><label id="label"><input id="field" type="checkbox" /> Yes</label>', { boxes, styles: { link: { display: 'inline' } } })
     expect(found).toMatchObject([{ title: 'Small to press', text: 'It is 20 × 18 px; 24 px each way is the least.' }])
   })
@@ -107,6 +124,40 @@ describe('files', () => {
     const { board } = await boardOf({ home: ['<p>One</p>', ''] }, { 'shop/frames/home.html': '<html><body><p>One</p></body></html>' })
     expect(titles(checkFrame(board, board.frame('home'), drawnFrame(board, 'home').view))).toEqual(['No language'])
     expect(titles(checkFrame(board, board.frame('home'), { page: null }))).toEqual(['Its page is not there'])
+  })
+})
+
+describe('copies of a component', () => {
+  const link = '<link rel="stylesheet" href="../components.css" />'
+  const files = {
+    'shop/components.css': '.button { color: navy }\n.button[data-kind="quiet"] { color: gray }\n.button[data-kind="danger"] { color: red }\n.button[data-wide] { width: 100% }\n',
+    'shop/components/button.html': `${link}<a class="button">Go</a>`,
+  }
+  const copy = (said) => `<a class="button" data-component="button"${said}>Go on</a>`
+  const saysOf = async (body, css = '') => {
+    const { board } = await boardOf({ home: [`${link}${body}`, css], cart: ['<p>Bag</p>'] }, files)
+    return { board, found: checkFrame(board, board.frame('home'), drawnFrame(board, 'home').view, ['copies']) }
+  }
+
+  it('ask for variants that there are', async () => {
+    for (const said of ['', ' data-kind="quiet"', ' data-wide="yes"', ' data-name="Go" data-test="x"', ' data-locked']) expect((await saysOf(copy(said))).found, said).toEqual([])
+    // A frame may say one of its own.
+    expect((await saysOf(copy(' data-kind="ghost"'), '.button[data-kind="ghost"] { color: teal }')).found).toEqual([])
+    expect((await saysOf(copy(' data-size="large"'), 'a[data-size^="l"] { color: teal }')).found).toEqual([])
+  })
+  it('are told of where nothing answers, and become the one that was meant', async () => {
+    const { board, found } = await saysOf(`${copy(' data-kind="quite"')}${copy(' data-kind="quite"')}${copy(' data-size="small"')}`)
+    expect(found.map((one) => [one.title, one.text, one.keys.length, one.mend?.title])).toEqual([
+      ['No such variant', 'Nothing answers to data-kind="quite", so this copy of button looks as it does without. Kind may be quiet or danger.', 2, 'Make it quiet'],
+      ['No such variant', 'Nothing answers to data-size="small", so this copy of button looks as it does without.', 1, undefined],
+    ])
+    await board.change('Mend', 'You', (draft) => found[0].mend.work(draft, found[0].keys))
+    expect(board.text('frames/home.html').match(/data-kind="quiet"/g)).toHaveLength(2)
+    expect(board.text('frames/home.html')).not.toContain('quite')
+  })
+  it('are told of where the board has no such component', async () => {
+    const { found } = await saysOf('<a class="button" data-component="buton">Go</a>')
+    expect(found).toMatchObject([{ title: 'A copy of nothing', text: 'The board has no component buton, so this one follows none.', grave: false }])
   })
 })
 
@@ -143,4 +194,68 @@ it('a board is told of what a merge left to settle', async () => {
   expect(checkBoard(board).filter((one) => one.grave).map((one) => `${one.title}: ${one.text}`)).toEqual(['A merge conflict: Git left both versions of a place in tokens.css, between <<<<<<< and >>>>>>>. Keep one of them.'])
   await board.change('Merge', 'You', (draft) => draft.write('board.json', `{\n${torn('"name": "Shop"', '"name": "Store"')}}`))
   expect(board.problem).toBe('board.json has a merge conflict in it: once it is settled, the board shows again')
+})
+
+describe('words in a row', () => {
+  const flex = { styles: { go: { display: 'flex' } } }
+  // The pieces of a text stand side by side, so many px apart.
+  const apart = (gap) => {
+    let at = 0
+    Range.prototype.getClientRects = function () {
+      const left = at
+      at += 40 + gap
+      return [{ left, right: left + 40, top: 0, bottom: 20 }]
+    }
+  }
+  afterEach(() => delete Range.prototype.getClientRects)
+
+  it('run together where the space between them is in the page and does not show, and one press puts them together', async () => {
+    apart(0)
+    const { board } = await boardOf({ home: ['<button id="go"><svg viewBox="0 0 9 9"></svg> Add it <b>now</b></button>'] })
+    const { view } = drawnFrame(board, 'home', flex)
+    const [found] = checkFrame(board, board.frame('home'), view, ['joined'])
+    expect(found).toMatchObject({ title: 'Words run together', grave: true, mend: { title: 'Put them together' } })
+    expect(found.text).toMatch(/^No space shows between “it” and “now”\. What is in this <button> stands in a row/)
+    const draft = board.draft()
+    found.mend.work(draft, found.keys)
+    expect(draft.text('frames/home.html')).toContain('<button id="go"><svg viewBox="0 0 9 9"></svg> <span>Add it <b>now</b></span></button>')
+  })
+  it('are told apart by a gap, by no space in the page, and where nothing is a row', async () => {
+    const told = async (body, gap, said = flex) => (apart(gap), titles((await check(body, said)).filter(({ kind }) => kind === 'joined')))
+    expect(await told('<p id="go">Total <b>12</b></p>', 8)).toEqual([])
+    expect(await told('<p id="go">12<small>px</small></p>', 0)).toEqual([])
+    expect(await told('<p id="go">Total <b>12</b></p>', 0, {})).toEqual([])
+    expect(await told('<p id="go"><b>Total</b> <i>12</i></p>', 0)).toEqual(['Words run together'])
+    expect(await told('<p id="go"><span>Total <b>12</b></span></p>', 0)).toEqual([])
+  })
+})
+
+// A page that is busy with every frame never has a quiet moment, and each drawing of the pane used to ask for one anew.
+it('comes on a page that is never quiet, one frame at a time, however often the pane is drawn', async () => {
+  const asked = []
+  vi.stubGlobal('requestIdleCallback', (work, more) => asked.push([work, more]))
+  vi.stubGlobal('cancelIdleCallback', (n) => (asked[n - 1] = null))
+  const { studio, board } = await studioOf({ home: ['<p id="bag">Bag</p>'], cart: ['<p>Cart</p>'] })
+  const pane = new Pane(studio)
+  studio.draw = vi.fn(() => studio.board && pane.check())
+  for (let i = 0; i < 5; i++) expect(pane.check().left).toBe(2)
+  expect(asked).toEqual([[expect.any(Function), { timeout: expect.any(Number) }]])
+  asked[0][0]()
+  expect(pane.check().left).toBe(1)
+  asked[1][0]()
+  expect([pane.check().left, asked.length]).toEqual([0, 2])
+  // A page that changed is looked at again, but not while something is pulled over the board.
+  await studio.act('Write', (draft) => draft.write('frames/cart.html', draft.text('frames/cart.html').replace('Cart', 'Your bag')))
+  expect(asked.length).toBe(3)
+  const cart = pane.checked.get('cart')
+  board.show(board.draft())
+  asked[2][0]()
+  pane.check()
+  expect([asked.length, pane.checked.get('cart') === cart]).toEqual([3, true])
+  board.show(null)
+  pane.check()
+  asked[3][0]()
+  expect(pane.checked.get('cart')).not.toBe(cart)
+  studio.close()
+  vi.unstubAllGlobals()
 })

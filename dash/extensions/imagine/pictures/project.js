@@ -98,16 +98,18 @@ export class Project {
   read = async ({ href }) => (await fetch(href)).blob()
 
   // write puts pictures into the project, all of them as one step: each is {path, file}, and old when it stands in the place
-  // of another, whose file goes, whether it has the same name or not. Where one of them fails, none is there.
+  // of another, whose file goes, whether it has the same name or not. A new one gets a number behind its name where a file
+  // came there since, and its path says so. Where one of them fails, none is there.
   async write(pieces, { by, title }) {
     const { steps } = this
     const before = steps.undoes()?.id
     try {
       return await steps.run({ title, by }, async (work) => {
-        for (const { path, file, old } of pieces) {
+        for (const piece of pieces) {
+          const { path, file, old } = piece
           if (old && path !== old && this.has(path)) throw new Error(`${path} is there already.`)
           if (old) await work.remove(old)
-          await work.create(path, file)
+          piece.path = await work.create(old ? path : (taken) => free(path, (one) => taken(one) || (one !== path && this.has(one))), file)
         }
       })
     } catch (error) {

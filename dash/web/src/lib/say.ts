@@ -4,6 +4,7 @@ import { goingOn, tryText } from './acts'
 import type { Ask } from './ask'
 import type { CommandRequest } from './commands'
 import type { RunDetail, Task } from './forge'
+import { partsLeft } from './parts'
 import { isDone } from './status'
 import { waysOn } from './task-story'
 import { atWork, sessionSteps } from './transcript'
@@ -21,10 +22,11 @@ export interface SayLine {
   why?: string // where the words go, when they do not go to a dwarf at work
 }
 
-// sayLine is what a person can say to a task now; null for one that is done, or that forge takes no words for.
+// sayLine is what a person can say to a task now; null for one that is done, or that forge takes no words for. Nobody
+// reads what is said to one that is being split, or was, while its parts are worked on: each part takes words of its own.
 export function sayLine(run: Pick<RunDetail, 'kind'>, task: Task): SayLine | null {
   const { id, status } = task
-  if (run.kind !== 'plan' || isDone(status)) return null
+  if (run.kind !== 'plan' || isDone(status) || task.splitting || partsLeft(task).length) return null
   if (status === 'NEEDS_INPUT') return { kind: 'answer', hint: 'Your answer', action: 'Send' }
   if (status === 'NEEDS_DECISION') return { kind: 'see', hint: `${id} waits for your decision.`, action: 'Decide' }
   if (status === 'EXTERNAL') return { kind: 'see', hint: `${id} is a step outside forge, and yours to do.`, action: 'See it' }

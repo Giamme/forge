@@ -48,7 +48,7 @@ import { Sidebar } from '@/workbench/Sidebar'
 import { Tour } from '@/workbench/TourCard'
 import { WindowControls } from '@/workbench/WindowControls'
 import { Brand } from '@/components/forge/mark'
-import { aboutPanel, goesOn, heldByDialog, match } from '@/workbench/keys'
+import { aboutPanel, goesOn, heldByDialog, match, toNoPanel } from '@/workbench/keys'
 import { markHere } from '@/workbench/mark-here'
 import { markWithin } from '@/workbench/mark-within'
 import { KeysSheet } from '@/workbench/KeysSheet'
@@ -87,6 +87,8 @@ export function App({ socket, prefs }: { socket: Socket; prefs: PrefsStore }) {
                 )}
               </CommandDialogProvider>
             </Toaster>
+            <QuitDialog />
+            <WindowControls />
           </TooltipProvider>
         </PrefsProvider>
       </LiveProvider>
@@ -104,11 +106,10 @@ function Desk() {
   usePalettes({ apply: true }) // applies the chosen theme's palette
   useAppearance() // and the text size and motion
   const connection = useSocketState()
-  if (!loaded) return <div className="h-full bg-desk" aria-busy="true" />
+  if (!loaded) return <div className="h-full bg-desk" data-window-drag aria-busy="true" />
   return (
     <>
       <LoadedDesk layouts={layouts} />
-      <QuitDialog />
       <AppGone connection={connection} />
       <AppUpdated />
     </>
@@ -172,7 +173,7 @@ function LoadedDesk({ layouts }: { layouts: LayoutsStore }) {
       if ((command.kind === 'back' && !store.history.canBack()) || (command.kind === 'forward' && !store.history.canForward())) return
       event.preventDefault()
       if (event.repeat && !goesOn(command)) return
-      root.dataset.keyboard = 'on'
+      if (!toNoPanel(command)) root.dataset.keyboard = 'on'
       store.run(command)
       if (event.view && event.view !== window && !aboutPanel(command)) comeForward(event.view)
     }
@@ -229,12 +230,15 @@ function LoadedDesk({ layouts }: { layouts: LayoutsStore }) {
     <WorkbenchProvider store={store}>
       {blocker && status ? (
         <div className="flex h-full flex-col">
-          <header data-slot="header" data-window-drag className="flex min-h-11 items-center gap-2.5 bg-desk px-3.5 box-border">
+          <header
+            data-slot="header"
+            data-window-drag
+            className="flex min-h-11 items-center gap-2.5 bg-desk pr-[max(14px,var(--window-keys))] pl-[max(14px,var(--corner))] box-border"
+          >
             <Brand />
             <span className="flex-1" />
             <Bell />
             <AppMenu />
-            <WindowControls />
           </header>
           <main className="min-h-0 min-w-0 flex-1" aria-label="forge">
             <BlockedPage status={status} blocker={blocker} />

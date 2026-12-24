@@ -38,6 +38,15 @@
       "id": "open",
       "title": "Open SVG Studio",
       "open": "studio"
+    },
+    {
+      "id": "new-empty",
+      "title": "New SVG drawing",
+      "open": "studio",
+      "context": {
+        "make": "empty"
+      },
+      "needs": "project"
     }
   ],
   "pieces": [

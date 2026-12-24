@@ -233,6 +233,7 @@ ci-log .log-line[data-picked] > .log-no {
   width: 56px;
   color: var(--fd-glass-dim);
   font-size: 11px;
+  -webkit-user-select: none;
   user-select: none;
 }
 ci-log .log-line > code {

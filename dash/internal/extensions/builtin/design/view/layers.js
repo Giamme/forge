@@ -3,26 +3,39 @@
 // thing as a drag there does.
 import { html, live, nothing, render } from '../~kit/html.js'
 import { flowOf } from '../doc/box.js'
-import { locksOf, moveTo, nameOf, rename } from '../doc/edit.js'
+import { calledFrame } from '../doc/components.js'
+import { isRoot, kindOf, locksOf, nameOf } from '../doc/edit.js'
+import { moveIn } from '../doc/looks.js'
 import { classes, elements, inside, isText, takes, texts, value, walk } from '../doc/markup.js'
 import { replaceWords, wordsOn } from '../doc/replace.js'
+import { sheetOf } from '../doc/sizes.js'
+import { clip } from '../doc/text.js'
 import { hide, isHidden, lock } from './commands.js'
+import { call, callFrame } from './copies.js'
 import { carry } from './gestures.js'
 
 const ICONS = { a: 'link', button: 'square-mouse-pointer', img: 'image', picture: 'image', video: 'video', svg: 'pen-tool', input: 'text-cursor-input', textarea: 'text-cursor-input', select: 'chevrons-up-down', ul: 'list', ol: 'list-ordered', table: 'table', hr: 'minus', iframe: 'app-window' }
 
 // iconOf says what kind of thing an element is; a box, how it lays out what it holds.
 export function iconOf(view, page, node) {
-  if (value(node, 'data-component')) return 'component'
+  if (value(node, 'data-component') || isRoot(page, node)) return 'component'
   if (ICONS[node.tag]) return ICONS[node.tag]
   if (/^h[1-6]$/.test(node.tag)) return 'heading'
   if (isText(page.text, node)) return 'type'
+  if (kindOf(node) === 'Ellipse') return 'circle'
   const flow = flowOf(view, node.key)
   return flow.kind === 'grid' ? 'layout-grid' : flow.kind === 'flex' ? (flow.along === 'x' ? 'columns' : 'rows') : 'square'
 }
-export const frameIcon = (frame) => (frame.file.startsWith('components/') ? 'component' : frame.width < 600 ? 'smartphone' : frame.width < 1100 ? 'tablet' : 'monitor')
+export const frameIcon = (frame) => (frame.file.startsWith('components/') ? 'component' : sheetOf(frame)?.icon ?? (frame.width < 300 ? 'frame' : frame.width < 600 ? 'smartphone' : frame.width < 1100 ? 'tablet' : 'monitor'))
 
-const clip = (words) => (words.length > 24 ? `${words.slice(0, 23).trimEnd()}…` : words)
+// hintOf is what stands beside a name that only says the kind, such as those of three copies of one card: the first words in it.
+function hintOf(page, node) {
+  const copy = value(node, 'data-component')
+  if (isRoot(page, node) || nameOf(page, node) !== (copy ?? kindOf(node))) return ''
+  for (const one of walk(node)) if (one.type === 'element' && isText(page.text, one)) return clip(texts(page.text, one), 18)
+  return ''
+}
+
 const idOf = ({ frame, key }) => (key ? `${frame} ${key}` : frame)
 const itemOf = (id) => {
   const at = id.indexOf(' ')
@@ -57,7 +70,7 @@ export class Layers {
     const rows = this.find ? this.found() : this.rows()
     const { n } = studio.readOnly || this.find.trim().length < 2 ? { n: 0 } : wordsOn(studio.board, this.find)
     render(
-      html`<div class="find"><fd-search placeholder="Find a layer or words" .value=${this.find} @input=${({ detail }) => this.look(detail.value)}></fd-search></div>
+      html`<div class="find"><fd-search placeholder="Find a layer or words" .value=${this.find} @input=${({ detail }) => this.look(detail.value)} @change=${() => this.next()}></fd-search></div>
         ${n
           ? html`<form class="find instead" @submit=${(event) => (event.preventDefault(), this.replace())}>
               <input class="fd-input grows" aria-label="Say instead" placeholder="Say instead" maxlength="400" .value=${live(this.instead)} @input=${(event) => ((this.instead = event.target.value), studio.draw())} />
@@ -96,6 +109,14 @@ export class Layers {
     this.studio.draw()
   }
 
+  // next picks the first of what was found, and then one after the other.
+  next() {
+    const rows = this.find ? this.found() : []
+    const ids = (rows.some((row) => row.depth) ? rows.filter((row) => row.depth) : rows).map((row) => row.id)
+    const [last] = this.studio.picked.slice(-1)
+    if (ids.length) this.studio.pick([itemOf(ids[(ids.indexOf(last && idOf(last)) + 1) % ids.length])], { show: true })
+  }
+
   // replace has the whole board say other words instead of those looked for, and looks for the new ones.
   replace() {
     const { studio, find, instead } = this
@@ -103,7 +124,7 @@ export class Layers {
     if (!to || from === to) return undefined
     this.find = to
     this.instead = ''
-    return studio.attempt(() => studio.act(`Say “${clip(to)}” instead of “${clip(from)}”`, (draft) => void replaceWords(draft, from, to)))
+    return studio.attempt(() => studio.act(`Say “${clip(to, 24)}” instead of “${clip(from, 24)}”`, (draft) => void replaceWords(draft, from, to)))
   }
 
   // edit has the name of an item typed in its row.
@@ -132,7 +153,7 @@ export class Layers {
       const page = studio.board.page(frame.file)
       const open = this.opened.has(frame.id)
       const kids = page ? elements(page.body) : []
-      const row = { id: frame.id, depth: 0, title: frame.title || frame.id, icon: frameIcon(frame), note: page ? '' : 'no file', open: kids.length ? open : undefined, takes: true }
+      const row = { id: frame.id, depth: 0, title: calledFrame(frame), icon: frameIcon(frame), note: page ? '' : 'no file', open: kids.length ? open : undefined, takes: true }
       if (!open || !kids.length) return [row]
       const view = studio.canvas.viewOf(frame.id)
       const list = [row]
@@ -140,7 +161,9 @@ export class Layers {
         const id = idOf({ frame: frame.id, key: node.key })
         const inner = this.inner(page, node)
         const shown = this.opened.has(id)
-        list.push({ ...this.row(frame, view, page, node), id, depth, open: inner.length ? shown : undefined, takes: takes(page.text, node) })
+        // What stands in a row that is open says it below.
+        const note = shown && inner.length ? '' : hintOf(page, node)
+        list.push({ ...this.row(frame, view, page, node), id, depth, note, open: inner.length ? shown : undefined, takes: takes(page.text, node) })
         if (shown) for (const kid of inner) add(kid, depth + 1)
       }
       for (const kid of kids) add(kid, 1)
@@ -179,8 +202,8 @@ export class Layers {
       if (!hits.length && !says(frame.title || frame.id)) return []
       const view = studio.canvas.viewOf(frame.id)
       return [
-        { id: frame.id, depth: 0, title: frame.title || frame.id, icon: frameIcon(frame), locked: true },
-        ...hits.map((node) => ({ ...this.row(frame, view, page, node), id: idOf({ frame: frame.id, key: node.key }), depth: 1 })),
+        { id: frame.id, depth: 0, title: calledFrame(frame), icon: frameIcon(frame), locked: true },
+        ...hits.map((node) => ({ ...this.row(frame, view, page, node), id: idOf({ frame: frame.id, key: node.key }), depth: 1, note: hintOf(page, node) })),
       ]
     })
   }
@@ -233,8 +256,10 @@ export class Layers {
   rename({ id, title }) {
     const { frame, key } = itemOf(id)
     const { studio } = this
-    const { file } = studio.board.frame(frame)
-    studio.attempt(() => studio.act(`Rename to ${title}`, (draft) => (key ? rename(draft, file, key, title) : draft.set(frame, { title }))))
+    const one = studio.board.frame(frame)
+    if (!key) return studio.attempt(() => callFrame(studio, one, title))
+    const page = studio.board.page(one.file)
+    return studio.attempt(() => call(studio, { frame: one, file: one.file, key, page, node: page.node(key) }, title))
   }
 
   move({ ids, to, where }) {
@@ -258,8 +283,8 @@ export class Layers {
     const names = items.length === 1 ? studio.called(items[0]) : `${items.length} things`
     this.told = '' // what they went into opens, though the same things stay picked
     const picks = (keys) => keys.map((key) => ({ frame: place.frame.id, key }))
-    if (place.file !== items[0].file) return carry(studio.canvas, items, { frame: place.frame, parent: holder.key, index }, `Move ${names} to ${place.frame.title || place.frame.id}`)
-    return studio.act(`Move ${names}`, (draft) => moveTo(draft, place.file, items.map((item) => item.key), holder.key, index), { pick: () => picks(items.map((item) => item.key)) })
+    if (place.file !== items[0].file) return carry(studio.canvas, items, { frame: place.frame, parent: holder.key, index }, names)
+    return studio.act(`Move ${names}`, (draft) => moveIn(draft, items[0], items.map((item) => item.key), holder.key, index), { pick: () => picks(items.map((item) => item.key)) })
   }
 }
 

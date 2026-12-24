@@ -9,6 +9,7 @@ import { piecesOf } from '@/lib/extension-pieces'
 import { panelsOf, syncPanels, type Extension } from '@/lib/extensions'
 import { statusItems } from '@/lib/extension-status'
 import * as frameFocus from '@/lib/frame-focus'
+import { pressIn } from '@/test/frames'
 import { inFull } from '@/test/in-full'
 import { noDock, renderPanel, type PanelHarness } from '@/test/panel'
 import { mountWorkbench } from '@/test/workbench'
@@ -544,14 +545,19 @@ describe('an extension’s bridge', () => {
     expect(statusItems()).toEqual([])
   })
 
-  it('writes what it has begun after its panel is closed, out of sight, and goes when it is done', async () => {
+  // onDock is a dock with its panel. jsdom has no moveBefore, and moves a frame with a new page: the port is what the tests
+  // of a page that is left are about.
+  const onDock = () => {
     const { api: dock, unmount } = mountWorkbench()
     onTestFinished(unmount)
-    // jsdom has no moveBefore, and moves a frame with a new page: the port is what this is about.
     const proto = Element.prototype as unknown as Record<string, unknown>
     proto.moveBefore = Element.prototype.insertBefore
     onTestFinished(() => void delete proto.moveBefore)
-    const { api } = dock.addPanel({ id: 'ext.github.prs', component: 'extension', renderer: 'always' })
+    return { dock, api: dock.addPanel({ id: 'ext.github.prs', component: 'extension', renderer: 'always' }).api }
+  }
+
+  it('writes what it has begun after its panel is closed, out of sight, and goes when it is done', async () => {
+    const { dock, api } = onDock()
     let written: (answer: unknown) => void = () => {}
     const h = await renderFrame(api, { 'POST /app/extensions/call': () => new Promise((done) => (written = done)) }, dock)
     const { port, heard } = connect()
@@ -578,11 +584,27 @@ describe('an extension’s bridge', () => {
     port.close()
   })
 
+  it('ends with its panel when its extension is turned off, whatever it has to write', async () => {
+    const { dock, api } = onDock()
+    await renderFrame(api, {}, dock)
+    const { call, port, heard } = connect()
+    await call('panel.set', { dirty: true })
+    const frame = screen.getByTitle('Pull requests, GitHub')
+    act(() => {
+      syncPanels([extension({ state: 'off' })])
+      api.close()
+    })
+    expect(frame.isConnected).toBe(false)
+    expect(heard.some((m) => m.method === 'page.left')).toBe(false)
+    port.close()
+  })
+
   it('opens its own panels on the same page, the app’s where they belong, and no one else’s', async () => {
     const h = await renderFrame()
     const open = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
     const here = vi.spyOn(h.store, 'openHere').mockImplementation(() => {})
     const { call } = connect()
+    pressIn(screen.getByTitle('Pull requests, GitHub'))
     expect((await call('ui.open', { panel: 'issues' })).result).toEqual({ opened: 'ext.github.issues' })
     expect((await call('ui.open', { panel: 'needs-you' })).result).toEqual({ opened: 'needs-you' })
     expect((await call('ui.open', { panel: 'ext.other.main' })).error?.data.kind).toBe('invalid')
@@ -592,7 +614,7 @@ describe('an extension’s bridge', () => {
     }
     expect(here.mock.calls).toEqual([['ext.github.issues']])
     expect(open.mock.calls).toEqual([['needs-you']])
-    expect((await call('ui.start_run', { goal: 'Fix the login page' })).result).toEqual({})
+    expect((await call('ui.start_run', { goal: 'Fix the login page' })).result).toEqual({ opened: 'start-run' })
     expect(open).toHaveBeenLastCalledWith('start-run')
   })
 
@@ -600,6 +622,7 @@ describe('an extension’s bridge', () => {
     const h = await renderFrame()
     const open = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
     const { call } = connect()
+    pressIn(screen.getByTitle('Pull requests, GitHub'))
     expect((await call('ui.openers', { file: 'icons/logo.svg' })).result).toEqual({ openers: [] })
     expect((await call('ui.open', { file: 'icons/logo.svg' })).error?.data.kind).toBe('unavailable')
     const panels = [{ id: 'main', title: 'Drawings', page: 'index.html', role: 'main' as const }]
@@ -955,13 +978,13 @@ describe('an extension’s requests and secrets', () => {
     })
     const { call } = connect()
     // A frame's own "confirmed" stays inside its params: the page alone says the user confirmed.
-    const params = { url: 'https://api.example.com/x', method: 'POST', body: '{"a":1}', secret: 'token', confirmed: true }
+    const params = { url: 'https://api.example.com/x\u200b', method: 'POST', body: '{"a":1}\u202e', secret: 'token', confirmed: true }
     const sending = call('net.fetch', params)
     const dialog = await screen.findByRole('alertdialog')
     expect(dialog).toHaveTextContent('Send this request?')
     expect(dialog).toHaveTextContent('GitHub asks to send it, with your secret API token')
-    expect(dialog).toHaveTextContent('POST https://api.example.com/x')
-    expect(dialog).toHaveTextContent('{"a":1}')
+    expect(dialog).toHaveTextContent('POST https://api.example.com/xU+200B') // a letter that does not show has its number
+    expect(dialog).toHaveTextContent('{"a":1}<U+202E>')
     expect(calls(h)).toEqual([{ key: 'user:github', project: '', method: 'net.fetch', params }])
     fireEvent.click(screen.getByRole('button', { name: 'Send' }))
     expect((await sending).result).toEqual({ status: 201, url: 'https://api.example.com/x', headers: {}, body: '{}' })
@@ -996,5 +1019,22 @@ describe('an extension’s requests and secrets', () => {
     const kept = h.fetch.mock.calls.filter(([path]) => path === '/app/extensions/secret').map(([, init]) => JSON.parse(String(init?.body)))
     expect(kept).toEqual([{ key: 'user:github', project: '', name: 'token', value: 's3cr3t' }])
     expect(JSON.stringify(calls(h))).not.toContain('s3cr3t')
+  })
+
+  it('type no line in a terminal that has a letter which does not show there', async () => {
+    const h = await renderNetworked({
+      'POST /app/extensions/call': { page: true },
+      'POST /app/terminals': { id: 't1', title: 'gh', state: 'running' },
+    })
+    const { call } = connect()
+    Object.defineProperty(navigator, 'userActivation', { value: { isActive: true, hasBeenActive: true }, configurable: true })
+    onTestFinished(() => {
+      delete (navigator as { userActivation?: unknown }).userActivation
+    })
+    ;(screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement).focus()
+    const { error } = await call('terminal.open', { line: 'gh pr merge 12\u200b3' })
+    expect(error).toMatchObject({ data: { kind: 'invalid' }, message: expect.stringContaining('U+200B') })
+    expect(h.fetch.mock.calls.filter(([path]) => path === '/app/terminals')).toHaveLength(0)
+    expect((await call('terminal.open', { line: 'gh pr merge 123' })).result).toEqual({ id: 't1' })
   })
 })

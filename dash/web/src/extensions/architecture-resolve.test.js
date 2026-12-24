@@ -193,6 +193,23 @@ describe('other languages', () => {
     expect(linksIn(state)).toEqual(['web/src/routes/+page.ts -> web/src/x.ts'])
     expect(lostIn(state)).toEqual(['app/lib/a.dart:3 gone.dart', 'web/src/routes/+page.ts:3 ../gone'])
   })
+  it('finds what a program puts beside a page while it runs, and does not miss it where the project has none', () => {
+    const page = { 'ext/map/main.js': "import { html } from '../~kit/html.js'\nimport './own.js'" }
+    const state = readProject({ ...page, 'ext/map/view/pane.js': "import { html } from '../../~kit/html.js'", 'ext/map/own.js': '', 'app/kit/html.js': '', 'old/kit/html.js': '' })
+    expect(linksIn(state)).toEqual(['ext/map/main.js -> app/kit/html.js', 'ext/map/main.js -> ext/map/own.js', 'ext/map/view/pane.js -> app/kit/html.js'])
+    expect([linksIn(readProject(page)), lostIn(readProject(page))]).toEqual([[], ['ext/map/main.js:2 ./own.js']])
+  })
+  it('takes what Rails finds by its name for a use like any other, and the files of one folder for neighbours', () => {
+    const state = readProject({
+      'app/models/order.rb': 'class Order\n  def cart = Cart.new\nend',
+      'app/models/cart.rb': 'class Cart\nend',
+      'app/services/pay.rb': 'class Pay\n  def call = Order.create\nend',
+    })
+    expect(state.links).toEqual([
+      { from: 'app/models/order.rb', to: 'app/models/cart.rb', at: [[2, 'near', ['Cart']]] },
+      { from: 'app/services/pay.rb', to: 'app/models/order.rb', at: [[2, '', ['Order']]] },
+    ])
+  })
   it('keeps the line of an import and the names it takes, for the file that has them', () => {
     const state = readProject({ 'go.mod': 'module x.com/s', 'a.go': 'package a\nimport "x.com/s/db"\nvar _ = db.Open(db.Fast)', 'db/open.go': 'package db\nfunc Open() {}', 'db/fast.go': 'package db\nconst Fast = 1' })
     expect(state.links).toEqual([
@@ -299,6 +316,27 @@ describe('addresses that come from the names of files', () => {
   })
 })
 
+describe('what helps tests', () => {
+  const NAMES = ['cart', 'order', 'price', 'stock', 'mail', 'ship']
+  const tests = Object.fromEntries(NAMES.map((name) => [`web/src/pages/${name}.test.js`, "import { world } from './world.js'"]))
+  const world = { 'web/src/pages/world.js': "import { faked } from './faked.js'\nexport const world = () => bus.emit('order.paid')", 'web/src/pages/faked.js': "import '../shop.js'", 'web/src/shop.js': "bus.on('order.paid', send)", 'web/src/main.js': "import './shop.js'" }
+  const testsIn = (state) => [...state.files.values()].filter(({ path, test }) => test && !/\.test\./.test(path)).map(({ path }) => path)
+  it('is a test too where it stands among them, and what it sends is no message of the project', () => {
+    const state = readProject({ ...tests, ...world })
+    expect(testsIn(state)).toEqual(['web/src/pages/faked.js', 'web/src/pages/world.js'])
+    expect(state.wires.sent).toEqual([])
+  })
+  it('is none that something else uses, nor what stands beside its own test', () => {
+    const used = readProject({ ...tests, ...world, 'web/src/main.js': "import './shop.js'\nimport './pages/world.js'" })
+    expect(testsIn(used)).toEqual([])
+    expect(used.wires.sent).toHaveLength(1)
+    const beside = Object.fromEntries(NAMES.flatMap((name) => [[`src/${name}.js`, ''], [`src/${name}.test.js`, `import './${name}.js'`]]))
+    expect(testsIn(readProject(beside))).toEqual([])
+    // A file that nothing uses is not one for tests either: it may be started by itself.
+    expect(testsIn(readProject({ ...tests, 'web/src/pages/run.js': '' }))).toEqual([])
+  })
+})
+
 describe('tables and messages', () => {
   it('knows who makes a table, who reads it and who writes it, whatever each calls it', () => {
     const { tables } = readProject({
@@ -310,8 +348,8 @@ describe('tables and messages', () => {
       'web/list.test.ts': `db.delete(lines)`,
     }).wires
     expect([...tables]).toEqual([
-      ['orderline', { name: 'order_lines', at: [['db/schema.ts', 1]], by: [['web/list.ts', 2, 'READ']] }],
       ['order', { name: 'orders', at: [['db/migrate/1_orders.rb', 1]], by: [['app/pay.rb', 1, 'READ'], ['app/pay.rb', 2, 'WRITE']] }],
+      ['orderline', { name: 'order_lines', at: [['db/schema.ts', 1]], by: [['web/list.ts', 2, 'READ']] }],
       ['auditlog', { name: 'audit_log', at: [], by: [['web/list.ts', 3, 'READ']] }],
     ])
     expect(['order_lines', 'OrderLine', 'public.order_lines', 'orderLines'].map(tableKey)).toEqual(Array(4).fill('orderline'))
@@ -323,6 +361,14 @@ describe('tables and messages', () => {
       { from: 'api/pay.ts', to: 'mail/send.ts', line: 1, answered: 1, text: 'order.paid' },
       { from: 'api/pay.ts', to: 'stock/hold.py', line: 1, answered: 1, text: 'order.paid' },
     ])
+  })
+  it('takes the events of its own that a page sends for messages, and not those of a browser', () => {
+    const { sent } = readProject({
+      'web/cart.ts': "window.dispatchEvent(new CustomEvent<Cart>('cart:changed', { detail }))\ndocument.dispatchEvent(new Event('themeChanged'))\nnew CustomEvent('close')\nnew Event('DOMContentLoaded')",
+      'web/count.js': "window.addEventListener('cart:changed', count)\naddEventListener('close', shut)\ndocument.addEventListener('DOMContentLoaded', begin)",
+      'web/look.js': "document.addEventListener('themeChanged', paint)",
+    }).wires
+    expect(sent.map(({ from, to, line, answered, text }) => `${from}:${line} -> ${to}:${answered} ${text}`)).toEqual(['web/cart.ts:1 -> web/count.js:1 cart:changed', 'web/cart.ts:2 -> web/look.js:1 themeChanged'])
   })
 })
 

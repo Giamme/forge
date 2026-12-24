@@ -373,7 +373,9 @@ can be split again, the same way.
   You may write the subtasks file yourself when the user asked you to split the task:
   `forge-planner.py node-prompt --plan <plan> --task <id>` writes the rules and the format to
   `tasks/<id>/split.prompt`. On a live run, `forge control retry <plan> <id> --decide split
-  --subtasks FILE --reason "…" --approved` queues the same decision.
+  --subtasks FILE --reason "…" --approved` queues the same decision, and `forge run split <plan> <id>
+  --reason "…" --approved [--planner SPEC]` asks a planner beside the run, live or ended, and has it
+  go on with the subtasks (`forge run show <plan>` has how that went, `forge run split <plan> --stop` ends it).
 - **The run, when the user opted in.** `run --auto-split [--split-planner SPEC]`: a task that
   stops on `split` is split by the planner once, without waiting. Off unless asked for. Offer it
   with the table when the plan has `high` tasks; do not turn it on yourself.
@@ -398,11 +400,13 @@ again; its subtasks are kept and `run` continues them.
 
 **While it runs.** The task is `RUNNING` while its subtasks run. If one fails, stops or waits
 for a person, the task becomes `BLOCKED` with `tasks/<id>/sub.waiting` listing them, no attempt
-of the task is spent, and the summary prints `waiting for their subtasks:` with the sub-plan's
-path. Work on the subtask in its own plan (`retry <plan>/tasks/<id>/sub <subtask>`, and every
-`--answer`, `--decide`, `accept` and `forge control` form), then `run <plan>` again. `run
---retry-failed N` and `--infra-retries M` reach the subtasks. Resume and retry keep accepted
-decisions and never make a subtask twice.
+of the task is spent, the run says at once `needs you: <id>/<subtask> …`, and the summary prints
+`waiting for their subtasks:` with the sub-plan's path. Work on the subtask in its own plan
+(`retry <plan>/tasks/<id>/sub <subtask>`, and every `--answer`, `--decide`, `accept` and `forge
+control` form). A run that is still live enters the task again by itself; after one that ended,
+`run <plan>` again. `run --retry-failed N` and `--infra-retries M` reach the subtasks, and so does
+what `forge control set`, `models` and `agents` change for the whole run. Resume and retry keep
+accepted decisions and never make a subtask twice.
 
 **Records.** `decomposition.json` in each plan of the tree: per task `decision` (`atomic`,
 `split`, `bounded`), `reason`, `by` (`planner`, `user`, `auto`, `default`), `at` and the limits

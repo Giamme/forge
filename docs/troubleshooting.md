@@ -47,7 +47,7 @@ Symptoms, causes and fixes, from a skill a harness cannot see to a task that wil
 | dwarves build incompatible interfaces | the seam was never agreed — plan the approach, or use `--planner` |
 | `--fractal…` or `forge fractal` says it `was removed with Fractal` | forge 0.23 removed that backend; drop the flag. A task is split into subtasks by forge itself: [Splitting a task into subtasks](decomposed-runs.md#splitting-a-task-into-subtasks) |
 | `run`, `retry` or `forge handoff resume` says a plan `was made with Fractal` | an old plan stays readable (`forge runs`, forge-ui) but is never run again; start a new run for the work that is left. `forge du` shows what the old runtime left on disk |
-| a task is `BLOCKED` and the summary says `waiting for their subtasks` | a subtask failed or waits for you; no attempt of the task was spent. Retry it in its own plan (`retry <plan-dir>/tasks/<id>/sub <subtask>`), then `run <plan-dir>` again |
+| a task is `BLOCKED` and the summary says `waiting for their subtasks` | a subtask failed or waits for you; no attempt of the task was spent. Answer, retry or accept it in its own plan (`forge control retry <plan-dir>/tasks/<id>/sub <subtask>`, with `--answer` for a question): a run still going picks it up by itself, else `run <plan-dir>` again |
 | `not split`, and the node reads `bounded` | the split would pass a limit of the run (`--split-depth`, `--split-children`, `--split-nodes`); the task runs as one task. The limits are frozen by the first run |
 | a `plan` that changes `--split-…` is refused | the limits cannot change once the plan has run; make a new plan for other limits |
 

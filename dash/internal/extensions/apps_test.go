@@ -83,6 +83,7 @@ func TestTheCheckSaysWhatIsWrongInAnApp(t *testing.T) {
 		{change(`["designer", "inspect"]`, `["designer", "gone"]`), `/app/detail/1: there is no panel or chat "gone" in this extension`},
 		{change(`"drawer": ["notes"]`, `"drawer": ["inspect"]`), `/app/drawer/0: "inspect" is in the detail pane too`},
 		{change(`["wasm", "workers"]`, `["gpu"]`), `/capabilities/0`},
+		{change(`["wasm", "workers"]`, `["wasm", "threads"]`), `/capabilities: threads shares memory with workers, and the page may start none`},
 		{change(`"id": "designer", "title": "Designer", "agent": "designer"`, `"id": "notes", "title": "Designer", "agent": "gone"`), `/chats/0/agent: there is no agent "gone" in this extension`},
 		{change(`"id": "designer", "title": "Designer", "agent": "designer"`, `"id": "notes", "title": "Designer", "agent": "designer"`), `/chats/0/id: a panel has the id "notes" too`},
 		{change(`["add_frame", "read_page"]`, `["erase"]`), `/chats/0/tools/0: there is no tool "erase" in this extension`},

@@ -23,19 +23,21 @@ import { delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import axe from 'axe-core'
 import { chromium } from 'playwright-core'
+import { appLog } from './app-log.mjs'
 import { architecture, architectureAgain } from './architecture.mjs'
 import { pageOf, until } from './asks.mjs'
 import { ci } from './ci.mjs'
 import { design, designAgain } from './design.mjs'
 import { designHands } from './design-hands.mjs'
 import { github } from './github.mjs'
-import { astray, drawn as frameDrawn, oneStepBehind, onScreen, pressOn, runFacts, steadyHands, still } from './hands.mjs'
+import { astray, closing, drawn as frameDrawn, oneStepBehind, onScreen, pressOn, runFacts, soonOver, steadyHands, still } from './hands.mjs'
 import { imagine, imagineLocked } from './imagine.mjs'
 import { local } from './local.mjs'
 import { apart, lostOnTheWay } from './lost.mjs'
 import { model, modelAgain, modelLocked } from './model.mjs'
 import { speak, speakLocked } from './speak.mjs'
 import { svg, svgAgain, svgLocked } from './svg.mjs'
+import { waysOut } from './ways-out.mjs'
 
 const windows = process.platform === 'win32'
 const python = process.env.PYTHON || (windows ? 'python' : 'python3')
@@ -182,12 +184,10 @@ const browser = await chromium.launch({
   ...(process.env.FORGE_DASH_E2E_CHROME ? { executablePath: process.env.FORGE_DASH_E2E_CHROME } : { channel: 'chrome' }),
   proxy: { server: `http://127.0.0.1:${proxy.address().port}`, bypass: '127.0.0.1,localhost,*.localhost' },
 })
-// A browser that left a program behind is never told to be closed, since that one holds its output open. A minute is enough.
-const closeBrowser = () => Promise.race([browser.close(), new Promise((done) => setTimeout(done, 60_000).unref())])
 standsStill = async () => {
   fail('no step for three minutes: the pass stands still')
   await Promise.all(pictures)
-  await closeBrowser()
+  await closing(browser)
 }
 try {
   // Nothing is on before its card is accepted: its address answers nothing.
@@ -273,6 +273,8 @@ try {
   const copied = await frame.waitForFunction(() => window.copied, null, { timeout: 5_000 }).then((h) => h.jsonValue()).catch(() => 'no answer')
   if (copied !== 'open') fail(`a copy after a click: ${copied}`)
   else step('a copy after a click in the frame: open')
+
+  await waysOut({ page, frame, step, fail })
 
   // The app is unharmed: still at its address, still running, no window opened.
   if (page.url() !== appAddress) fail(`the app's page moved to ${page.url()}`)
@@ -1026,13 +1028,14 @@ try {
     await page.keyboard.press('Escape')
   }
 
-  // Frames by keyboard: each has a title; Tab from its panel's tab goes into it, Shift+Tab out again,
+  // Frames by keyboard: each has a title, but for those where neither a person nor the keyboard comes (inert), such as a
+  // page that was left and still writes (last-moment.ts); Tab from its panel's tab goes into it, Shift+Tab out again,
   // and the app's Alt+Shift+arrow goes out of it: to the sidebar, past the last panel on the left, and from
   // there back to its panel's tab.
   const untitled = await page.evaluate(() =>
     [...document.querySelectorAll('iframe')]
-      .filter((f) => !(f.getAttribute('title') ?? '').trim() || (f.getAttribute('aria-hidden') !== null && f.tabIndex !== -1))
-      .map((f) => f.outerHTML.slice(0, 120)),
+      .filter((f) => !f.closest('[inert]') && (!(f.getAttribute('title') ?? '').trim() || (f.getAttribute('aria-hidden') !== null && f.tabIndex !== -1)))
+      .map((f) => f.outerHTML.slice(0, 240)),
   )
   if (untitled.length) fail(`frames without a title, or hidden but reachable: ${untitled.join('; ')}`)
   else step('every frame has a title, and a hidden one is out of the Tab order')
@@ -1403,7 +1406,8 @@ try {
   fail([`the pass stopped: ${error.stack ?? error}`, ...told].join('\n    '))
 } finally {
   await Promise.all(pictures)
-  await closeBrowser()
+  await closing(browser)
+  if (failures.length) console.error(appLog(bin, env))
   spawnSync(bin, ['stop', '--force'], { env, cwd: root, timeout: 30_000 })
 }
 
@@ -1421,8 +1425,7 @@ try {
 } catch {
   // Windows can hold a file of a process that just ended
 }
-// Nor does what the browser left behind keep the pass from its end.
-setTimeout(() => process.exit(), 5_000).unref()
+soonOver()
 
 // appStarter runs forge dash ext new --template app as it is written: a page of its own whose notes are files
 // of the project, an AI's tool that writes one, each change taken back and done again from the header's keys,

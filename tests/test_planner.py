@@ -378,10 +378,10 @@ class OneTaskTests(PlannerCase):
         self.goal.write_text('\n\n# ' + 'x\ty' * 60 + '\nbody\n')
         r = self.run_planner('one-task', '--plan', self.plan, '--goal-file', self.goal, '--difficulty', 'high')
         self.assertEqual(r.returncode, 0, r.stderr)
-        row = (self.plan / 'tasks.tsv').read_text().splitlines()[1].split('\t')
+        row = (self.plan / 'tasks.tsv').read_text(encoding='utf-8').splitlines()[1].split('\t')
         self.assertEqual(len(row), 7)
         self.assertEqual(row[2], 'high')
-        self.assertEqual(len(row[6]), 80)
+        self.assertLessEqual(len(row[6]), 80)
         self.assertNotIn('#', row[6])
 
     def test_without_a_difficulty_the_size_of_the_request_picks_it(self):
@@ -435,6 +435,19 @@ class OneTaskTests(PlannerCase):
         (self.plan / 'tasks.tsv').unlink()
         r = self.run_planner('prompt', '--plan', self.plan, '--goal-file', self.goal, '--repo', repo)
         self.assertNotIn('The repository holds no program yet', (self.plan / 'planner.prompt').read_text())
+
+    def test_a_long_first_line_is_cut_at_a_word(self):
+        for request, title in (
+                ('Add a cart to the shop: add and take out items, keep prices in whole cents, take a coupon off the total.',
+                 'Add a cart to the shop: add and take out items, keep prices in whole cents…'),
+                ('w' * 80, 'w' * 80),
+                ('w' * 81, 'w' * 79 + '…')):
+            with self.subTest(request):
+                (self.plan / 'tasks.tsv').unlink(missing_ok=True)
+                self.goal.write_text(request + '\n')
+                r = self.run_planner('one-task', '--plan', self.plan, '--goal-file', self.goal)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual((self.plan / 'tasks.tsv').read_text(encoding='utf-8').splitlines()[1].split('\t')[6], title)
 
     def test_refuses_an_existing_plan(self):
         (self.plan / 'tasks.tsv').write_text('mine\n')

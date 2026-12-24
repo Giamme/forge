@@ -75,12 +75,16 @@ export async function ci({ page, app, step, fail, shots, bin, env, projectDir, r
   await card().waitFor()
   await frame.getByRole('tab', { name: 'Log', exact: true }).click()
   const back = await until(async () => (await down()) === left)
+  // Another job, opened by key: its log has the arrows once it was read.
+  await frame.getByRole('tab', { name: 'Summary' }).click()
+  await frame.getByRole('button', { name: /^lint: / }).press('Enter')
+  const keys = await until(() => frame.locator('.log-scroll').evaluate((el) => el === document.activeElement))
   const lines = () => frame.locator('.log-line').count()
   const open = await lines()
   await page.keyboard.press('f')
   const folded = await until(async () => !(await lines()))
-  if (!why || !named || !picked || !found || !next || left < 20 || !back || !open || !folded) fail(`a failed run: why ${why}; in the header ${named}; in its log ${picked}; found ${found}, then ${next}; left at ${left}, back there ${!!back}; ${open} lines, folded ${folded}: ${await frame.locator('#pane').innerText()}`)
-  else step('a failed run says why, and its log shows at the line, is searched, stays where it was left, and folds')
+  if (!why || !named || !picked || !found || !next || left < 20 || !back || !keys || !open || !folded) fail(`a failed run: why ${why}; in the header ${named}; in its log ${picked}; found ${found}, then ${next}; left at ${left}, back there ${!!back}; the keyboard in the log of another job ${!!keys}; ${open} lines, folded ${folded}: ${await frame.locator('#pane').innerText()}`)
+  else step('a failed run says why, and its log shows at the line, is searched, stays where it was left, has the arrows, and folds')
 
   // ---- An AI in any harness: it reads why and what the log says, shows the person a line, and what would change GitHub
   // waits for the same dialog as theirs.
@@ -154,13 +158,17 @@ export async function ci({ page, app, step, fail, shots, bin, env, projectDir, r
   }
   await rerun()
   await picture('rerun')
+  // For some seconds after a press in it, a page can take the keys by itself: the question over it has them again.
+  await frame.evaluate(() => (window.focus(), document.querySelector('#left input').focus()))
+  await page.waitForTimeout(300)
+  const held = await page.evaluate(() => !!document.activeElement?.closest('[role=alertdialog]'))
   await ask.cancel()
   const nothing = !ghCalls().includes('run rerun 9010')
   await rerun()
   await ask.run('the re-run')
   const second = await shown(frame.locator('#pane'), /attempt 2 of 2/)
-  if (!nothing || !(await called('run rerun 9010 --failed')) || !second) fail(`run again: nothing after Cancel ${nothing}; gh ${ghCalls()}; the page ${await frame.locator('#pane').innerText()}`)
-  else step('the failed jobs run again once confirmed, with the exact line first, and the page shows the next attempt')
+  if (!held || !nothing || !(await called('run rerun 9010 --failed')) || !second) fail(`run again: the question held the keys ${held}; nothing after Cancel ${nothing}; gh ${ghCalls()}; the page ${await frame.locator('#pane').innerText()}`)
+  else step('the failed jobs run again once confirmed, with the exact line first and a question that keeps the keys, and the page shows the next attempt')
 
   // ---- A run that somebody follows: it ends, and the bell tells it, once.
   await frame.evaluate(() => window.page.open({ kind: 'run', id: '9012' }))

@@ -20,7 +20,7 @@ import run_fixture as F
 FIXTURE = Path(__file__).parent / 'fixtures' / 'plan-full'
 SOLO = Path(__file__).parent / 'fixtures' / 'solo-full'
 LEGACY = Path(__file__).parent / 'fixtures' / 'solo-legacy'
-NEW_SETTINGS = dict(max_parallel=None, qa_threshold='P2', qa_threshold_source='default', escalate_after=None, verify_retries=None, final_qa=None, profile=None)
+NEW_SETTINGS = dict(max_parallel=None, qa_threshold='P2', qa_threshold_source='default', escalate_after=None, verify_retries=None, final_qa=None, profile=None, planner=None)
 SOLO_SETTINGS = dict(explore=None, shadow_rate=None, shadow_qa=None, timeout=None, **NEW_SETTINGS)
 # A reply with verdict lines and no finding blocks.
 NO_FINDINGS = dict(P0=0, P1=0, P2=0, P3=0, unlabelled=0, plausible=0, decision=0, confirmed=0, worst=None)

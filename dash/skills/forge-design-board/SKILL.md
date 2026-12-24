@@ -49,14 +49,18 @@ the app is open, the canvas follows within a second.
 2. Tokens first, on a new board: `design__set_tokens` for the look, the dark values too if the product has a
    dark. Its `fonts` makes typefaces of font files: those in the board's `assets/`, or the project's own, by their paths.
 3. Draw with `design__add_frame` and `design__write`. Change what is there with `design__change`, not by
-   writing it anew: the person's own changes would go with it. `design__copy` makes a state of a screen or the
-   same screen at another size, `design__make_component` a component (`alike` for a whole list of them). An icon is
+   writing it anew: the person's own changes would go with it. `design__copy` makes a state of a screen or, with
+   `same_page`, the same screen at another size: on a phone's frame what has no room gives way at once, and a style you
+   change there holds there alone, unless you say `sizes: "every"`. `design__make_component` makes a component (`alike` for a whole list of them). An icon is
    `<svg data-icon="truck"></svg>`, by its name in Lucide; `design__icons` finds names. The project's own logo and
    photos go by their paths, as `<img src="public/logo.svg">`: `design__read` lists them, and they are copied into
-   `assets/` for you. `design__replace_words` says a word another way on every frame.
+   `assets/` for you. `design__replace_words` says a word another way on every frame. What dresses a component goes to
+   `component:<name>`, and every copy follows. A quiet or a small one of it is a variant, not a component of its own: a
+   rule there such as `.button[data-kind="quiet"] { … }`, which `design__write` and `design__change` then take as
+   `variant`. `design__change` with `component` has a copy be one of another component, with its own words kept.
 4. `design__look` after each change, and mend what you see. From a shell it prints where it put the picture:
    open that file.
-5. `design__check` before you say you are done: contrast, what sticks out, small targets, dead links.
+5. `design__check` before you say you are done: contrast, what covers words, what sticks out, small targets, dead links.
 6. `design__notes`, then `design__answer_note` for each that you acted on.
 7. `design__show` gives the person a key that opens the board where you worked.
 
@@ -69,13 +73,17 @@ the app is open, the canvas follows within a second.
    `design/boards`.)
 3. **Draw a frame:** a whole page in `frames/<id>.html`, with `<!doctype html>`, `lang`, a `<title>` and
    `<link rel="stylesheet" href="../tokens.css">` in its head. Link `../components.css` too where it has a copy
-   of a component. A copy is the component's own HTML with `data-component="<name>"` on its outer element. When
-   you change a component on the files, change its copies as well.
+   of a component. A copy is the component's own HTML with `data-component="<name>"` on its outer element. What
+   dresses it goes in `components.css`: a `<style>` in the component's own page reaches no copy. A variant is a rule
+   there, `.button[data-kind="quiet"]`, and a copy that is one says `data-kind="quiet"`. When you change a component's
+   HTML on the files, change its copies as well.
 4. **Place it in `board.json`:** `{"id", "title", "file", "x", "y", "width", "height"}`, and a `note` that says
    what it is for if that helps. Width and height are the frame's window: 1280 × 800 for a laptop, 390 × 844
-   for a phone. Two frames may show one page at two sizes. Lay them out left to right in the order of the flow,
-   120 px apart, and begin a new row for another flow. Frames must not cover each other. `start` is the frame
-   the prototype begins with. A frame's `guides` are lines the person set things on: keep to them.
+   for a phone, 1280 × 720 for a slide, 794 × 1123 for A4. Two frames may show one page at two sizes: the first of them
+   is for every size, and `@media (max-width: 768px) { … }` in the page is for the phone. Lay them
+   out left to right in the order of the flow, 120 px apart, and begin a new row for another flow. Frames must
+   not cover each other. `start` is the frame the prototype begins with. A frame's `guides` are lines the person
+   set things on, and its `grid` (`{"columns": 12, "gap": 24, "margin": 40}`, in px) the columns: keep to both.
 5. **Check it:** `forge dash board check design/boards/<board>`. Mend every problem: each names its file, field
    or line, and a fix. Mend the warnings too, unless the person wants a link that leaves the board. Exit 5 means
    problems; `--json` gives them as JSON.

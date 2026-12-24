@@ -380,11 +380,13 @@ Five more commands steer a live scheduler (exit 3 when none is live):
   `drained — N task(s) waiting` once) and infrastructure waits keep counting down. `resume <plan>`
   ends the drain. This is the supported way to pause a run; nothing has to be signalled. A drain
   holds only tasks still to start: when none is left (or waiting on infrastructure), the run
-  ends as it would without the drain, verification included.
+  ends as it would without the drain, verification included. The subtasks of a split task are held
+  with it, at every level.
 - `stop <plan>` starts nothing new and ends the run once the running tasks are done: a waiting
   infrastructure pause ends too, unstarted tasks stay `PENDING`, verification is skipped and `run`
   exits 130. When every task has merged by then, nothing was cut short: the run ends as usual,
-  verifies and exits 0. `stop --now` interrupts the running tasks
+  verifies and exits 0. A split task lets its subtasks at work finish and is `BLOCKED` on the others, which
+  the next `run` starts. `stop --now` interrupts the running tasks
   as SIGTERM would. With no scheduler live it ends the command that holds the plan, its whole process tree: a
   `run` that gets ready or is at its checks, `verify`, `review`, `attribute`, a standalone `retry`, or an
   `integrate` that has not begun to merge into the user's branch (exit 3 from then on). Without `--now` it exits 3
@@ -435,7 +437,7 @@ seconds) and records `verification.status` `INTERRUPTED`; that verification is n
 sub-plan (`<plan>/tasks/<id>/sub`) where it stands: merged subtasks are skipped, and no subtask
 is made twice. A task `BLOCKED` with `sub.waiting` is waiting for subtasks that failed or need a
 person; deal with each in the sub-plan (`retry <plan>/tasks/<id>/sub <subtask> …`), then `run
-<plan>`. `forge handoff resume` recovers stale `RUNNING` subtasks in each sub-plan the same way
+<plan>` unless that run is still live: it goes on by itself. `forge handoff resume` recovers stale `RUNNING` subtasks in each sub-plan the same way
 it recovers tasks. A plan made with Fractal (removed in 0.23) is never resumed: `run`, `retry`
 and `forge handoff resume` refuse it, exit 3.
 

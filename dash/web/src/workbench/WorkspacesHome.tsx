@@ -61,7 +61,7 @@ function Card({ picture, name, more, children, className, ...props }: { picture:
   return (
     <li
       className={cn(
-        'relative flex min-w-0 flex-col gap-2 rounded-panel border border-rule bg-module p-2 hover:border-rule-2 hover:bg-module-2 has-[[data-opens]:focus-visible]:ring-2 has-[[data-opens]:focus-visible]:ring-route',
+        'relative card-key flex min-w-0 flex-col gap-2 p-2 has-[[data-opens]:focus-visible]:ring-2 has-[[data-opens]:focus-visible]:ring-route',
         className,
       )}
       {...props}

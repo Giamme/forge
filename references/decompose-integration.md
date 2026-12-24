@@ -256,7 +256,9 @@ the integration checkout. Forge records `verification.command`, `.log`, `.exit`,
 and `.status` in the plan directory. Failed checks or source changes fail the run. With no
 command, the result is explicitly UNVERIFIED. A `retry` that leaves tasks still to run
 (PENDING or BLOCKED) skips its verification and says so: the `run` that dispatches them verifies
-the integration branch at its end, and `integrate` verifies its candidate.
+the integration branch at its end, and `integrate` verifies its candidate. Neither verifies a
+branch that is still where it started, with tasks left and none merged: the result would be that of
+the code before the run.
 
 A failed command whose source fingerprint is unchanged is rerun (`--verify-retries N`, default
 `1`, `0` = strict single run). When the repository has `.forge/verify-subset` (a test command

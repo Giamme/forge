@@ -51,10 +51,12 @@ describe('what is put on another page', () => {
     expect(text('cart')).toMatch(/<div class="card" id="two" style="margin: 4px">Two<\/div>\s*<div class="card" id="one"/)
   })
 
-  it('stays as it is on its own page', async () => {
+  it('says no more on its own page than what it had from its place, and has no id that the first one has', async () => {
     await put(packed('one'), 'home', shop, 1)
-    expect(text('home')).toMatch(/<\/div>\s*<div class="card" id="one"><b class="title">One<\/b><\/div>\s*<\/main>/)
+    expect(text('home')).toMatch(/<\/div>\s*<div class="card" style="margin: 4px"><b class="title">One<\/b><\/div>\s*<\/main>/)
     expect(styles('home')).toBe(CSS.replace(/\s+/g, ' ').trim())
+    await put(packed('two'), 'home', shop, 0, 'div')
+    expect(text('home')).toMatch(/<div class="list">\s*<div class="card">Two<\/div>\s*<div class="card" id="one">/)
   })
 
   it('is written in the order of its page, whatever was picked first', async () => {

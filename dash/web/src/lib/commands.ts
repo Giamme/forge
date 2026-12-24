@@ -6,9 +6,9 @@ import { useCallback, useSyncExternalStore } from 'react'
 import { api } from './api'
 import { useSocket } from './live'
 
-// GoOn is on a change to a task of a run that nothing works on: go_on starts the run again after it, and take_over
-// does so though another session drives the run. stop_checks is for a run at its checks, which takes no change: they are
-// stopped first.
+// GoOn is on a change to a task of a run that nothing works on, or that may end before it takes the change: go_on starts
+// the run again after it, and take_over does so though another session drives the run. stop_checks is for a run at its
+// checks, which takes no change: they are stopped first.
 export interface GoOn {
   go_on?: boolean
   take_over?: boolean
@@ -80,6 +80,10 @@ export type CommandRequest =
   | { kind: 'run.verify'; plan: string }
   | { kind: 'run.review'; plan: string; qa?: string }
   | { kind: 'run.integrate'; plan: string; final_review?: string }
+  // A planner (a model spec, else the run's own) is asked to split a task, or a part of one by its path, and the run
+  // goes on with what it wrote; fresh sets the work done so far aside. One is asked at a time: run.split-stop ends it.
+  | { kind: 'run.split'; plan: string; task: string; reason: string; planner?: string; fresh?: boolean; take_over?: boolean }
+  | { kind: 'run.split-stop'; plan: string }
   // The library and housekeeping (internal/command/library.go). project is forge-ui's 8-hex project id:
   // the server finds its folders in forge's data.
   | LibraryRequest

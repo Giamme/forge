@@ -23,6 +23,7 @@ const HEADLINES = 240 // kept in the store
 const HEADLINE = 2 // the form of them: what an older version kept is told anew
 const STEPS = 200 // of a run's branch, in which one of its tasks is looked for
 const COMMITS = 500 // of which it is counted what changes together
+const FETCHED = 6000 // files git may have to fetch for a film
 const LONG_AGO = 1_350_000 // bytes kept of what files said at earlier commits (map/past.js)
 
 // The branch others start from, by the name most projects give it.
@@ -40,6 +41,7 @@ export class Desk {
     this.book = new Book(bridge)
     this.states = new Map()
     this.pairs = new Map()
+    this.steps = new Map()
     this.recent = new Map() // the mark of a file's contents to its text
     this.kept = null
     this.plan = null // which files of a very large project are read (scan.js: planOf), the same in all its states
@@ -100,7 +102,7 @@ export class Desk {
       const name = `${commit} ${aka}`
       let asked = this.states.get(name)
       if (!asked) {
-        asked = scan({ ...how, commit })
+        asked = scan({ ...how, commit, like: this.last?.commit })
         asked.catch(() => this.states.delete(name))
       }
       // The one asked for last is the last to go.
@@ -125,9 +127,9 @@ export class Desk {
   }
   // more reads files of some states that were there by their names only. It answers whether there were any.
   async more(states, paths, { work, signal } = {}) {
-    for (const path of paths) this.also.add(path)
     const news = []
     for (const state of states.filter(Boolean)) news.push(await more({ ...this.reading, state, paths, work, signal }))
+    for (const path of paths) this.also.add(path)
     return news.some(Boolean)
   }
   // even has two states read as far as each other, and all that lies between them: else what was not read in one of them
@@ -154,7 +156,8 @@ export class Desk {
     const two = await this.resolve(to)
     const start = await this.resolve(from)
     const one = direct || start.now ? start.commit : ((await this.git.base(start.commit, two.commit)) ?? start.commit)
-    const [before, after, changed] = [await this.state(one, { signal, work }), await this.state(two.commit, { now: two.now, work, signal }), await this.git.changed(one, two.now ? null : two.commit)]
+    // First what differs: where this clone left old files on its server, git fetches with that all that is needed.
+    const [changed, before, after] = [await this.git.changed(one, two.now ? null : two.commit), await this.state(one, { signal, work }), await this.state(two.commit, { now: two.now, work, signal })]
     await this.even(before, after, changed, { work, signal })
     const { moved, sizes } = movesOf(changed)
     if (two.now) for (const { path, from: old } of this.last.files) if (old) moved.set(old, path)
@@ -170,8 +173,12 @@ export class Desk {
       this.keepsPast.bridge = this.bridge
       const past = new Past({ ...this.reading, keep: this.keepsPast, commit })
       const life = (this.life = { commit, aka })
-      life.past = Promise.all([this.refs(), this.state(commit)]).then(async ([refs, { files, unread }]) => {
-        await past.plan({ refs, size: files.size - unread })
+      life.past = Promise.all([this.refs(), this.state(commit)]).then(async ([refs, state]) => {
+        // Of each stop git fetches what differs from a later one: so what this clone left of the last one on its server
+        // comes first, unless that is very much. Where it can't be had, the film goes by the names of files.
+        const away = [...state.facts.keys()].filter((path) => state.facts.get(path).unread && state.all.get(path)?.away)
+        if (away.length && away.length <= FETCHED) await this.more([state], away).catch(() => {})
+        await past.plan({ refs, size: state.files.size - state.unread })
         return past
       })
       life.past.catch(() => this.life === life && (this.life = null))
@@ -229,7 +236,13 @@ export class Desk {
   }
   // wantsNear tells whether a folder holds such files, and was not looked into.
   wantsNear(state, folder) {
-    return !!state && !state.nearRead?.has(folder) && (this.nearIn(state).get(folder)?.length ?? 0) > 1
+    if (!state || state.nearRead?.has(folder)) return false
+    const files = this.nearIn(state).get(folder) ?? []
+    return files.length > 1 && files.every(({ path }) => this.within(state, path))
+  }
+  // within tells whether a file is to be had: not where this clone left it on a server that did not answer.
+  within(state, path) {
+    return !this.git.alone || !state?.all.get(path)?.away
   }
 
   // texts reads some files of a state: Map(path -> text). Those read last are held for a while: who asks for one soon
@@ -249,10 +262,12 @@ export class Desk {
       const wanted = new Map(missing.map(([blob, [first]]) => [blob, first]))
       let room = Math.min(ALONG, MOST_BYTES - (missing.reduce((sum, [, [{ size }]]) => sum + size, 0) % MOST_BYTES))
       for (const file of next.map((path) => state.all.get(path))) {
-        if (!file?.blob || file.size > room || wanted.has(file.blob) || this.recent.has(file.blob)) continue
+        if (!file?.blob || file.away || file.size > room || wanted.has(file.blob) || this.recent.has(file.blob)) continue
         wanted.set(file.blob, file)
         room -= file.size
       }
+      const away = [...wanted.values()].filter((file) => file.away)
+      if (away.length) await this.git.bring(state.commit, away)
       await this.git.blobs([...wanted.values()], give)
       let size = 0
       for (const text of this.recent.values()) size += text.length
@@ -327,6 +342,11 @@ export class Desk {
     return out.before || out.after ? out : null
   }
 
+  // seek looks for who uses one thing of an opened file by its name, where very many use that file.
+  async seek(atlas, { thing, one, old, was }) {
+    const sides = [was !== 'gone' && [atlas.after, one, thing], was === 'gone' ? [atlas.before, one, thing] : old && [atlas.before, old.one, old.thing]].filter(Boolean)
+    await Promise.all(sides.map(([state, { path }, { id }]) => this.deep(state).usersOf(path, id)))
+  }
   // ties are what a thing of an opened file uses, and what uses it, by their own names (map/ties.js): of a comparison
   // with what came and went.
   ties(atlas, { thing, one, old, was }) {
@@ -429,20 +449,42 @@ export class Desk {
   // runPair is what a run changed: where it began, and where it stands. The branch it gathers its work on goes away
   // once that is merged; then the commit its review looked at says it. null when the repository knows none of them.
   async runPair(run) {
-    const { integration, final_review: review, run_id: id } = run
-    const to = await this.first([id && `forge/${id}-integration`, integration?.accepted, review?.integration, review?.tip])
+    const { integration, final_review: review } = run
+    const to = await this.tipOf(run)
     const from = to && (await this.first([integration?.base, review?.base, run.base]))
     return from ? { from, to } : null
   }
-  // taskPair is what one task of a run changed: the merge that brought it in, or what its own branch holds so far.
-  async taskPair(run, task) {
-    const pair = await this.runPair(run)
-    if (!pair) return null
-    if (this.steps?.of !== pair.to) this.steps = { of: pair.to, all: await this.git.history(pair.to, 0, STEPS) }
-    const merged = this.steps.all.find((one) => one.parent && taskOf(one.about) === task)
+  tipOf({ run_id: id, integration, final_review: review, held = [] }) {
+    return this.first([id && `forge/${id}-integration`, integration?.accepted, review?.integration, review?.tip, ...held])
+  }
+  // taskPair is what one task of a run changed: the merge that brought it in, or what its own branch holds so far. A part
+  // of a task that was split goes by its path, cart/cart-code: forge gathers the parts as a run of their own (sub), and
+  // brings them into the task's branch once all are there.
+  async taskPair(run, path) {
+    const [task, ...part] = path.split('/')
+    const branch = `forge/${run.run_id}/${task}`
+    const tip = await this.tipOf(run)
+    if (!tip) return null
+    const merged = (await this.stepsTo(tip)).find((one) => one.parent && taskOf(one.about) === task)
+    if (part.length) {
+      const { sub, tasks } = run.tasks?.find(({ id }) => id === task)?.decomposition ?? {}
+      return sub ? this.taskPair({ run_id: sub.run_id, tasks, held: [branch, merged && `${merged.commit}^2`] }, part.join('/')) : null
+    }
     if (merged) return { from: merged.parent, to: merged.commit, direct: true }
-    const branch = await this.first([`forge/${run.run_id}/${task}`])
-    return branch && branch !== pair.to ? { from: pair.to, to: branch } : null
+    const own = await this.first([branch])
+    return own && own !== tip ? { from: tip, to: own } : null
+  }
+  // stepsTo are the last commits that led to one, kept while the tasks of a run are asked for one after the other.
+  async stepsTo(commit) {
+    let known = this.steps.get(commit)
+    if (!known) {
+      known = this.git.history(commit, 0, STEPS)
+      known.catch(() => this.steps.delete(commit))
+    }
+    this.steps.delete(commit)
+    this.steps.set(commit, known)
+    if (this.steps.size > 6) this.steps.delete(this.steps.keys().next().value)
+    return known
   }
   // pullPair is what a branch brings to another one, as a pull request does: {branch, base, commit, pull, title}. The
   // commit says which state of it is meant. Where this clone has none of it, or only an older state, the answer has
@@ -480,8 +522,9 @@ export class Desk {
 // plain is a branch's own name, without that of the remote that has it.
 export const plain = ({ kind, name }) => (kind === 'remote' ? name.slice(name.indexOf('/') + 1) : name)
 
-// titlesOf are the titles of a run's tasks, by their ids.
-export const titlesOf = ({ tasks }) => new Map((Array.isArray(tasks) ? tasks : []).map(({ id, title }) => [id, title]))
+// titlesOf are the titles of a run's tasks, by their ids, and of the parts of those that were split, by their paths.
+export const titlesOf = ({ tasks }, over = '') =>
+  new Map((Array.isArray(tasks) ? tasks : []).flatMap(({ id, title, decomposition }) => [[over + id, over && title === id ? over + id : title], ...titlesOf(decomposition ?? {}, `${over}${id}/`)]))
 
 // taskOf is the task, or what else, a merge took in, by the words git or forge gave it; '' for a plain commit.
 export function taskOf(about) {

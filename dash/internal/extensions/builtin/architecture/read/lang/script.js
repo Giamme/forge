@@ -1,5 +1,6 @@
 // script.js: JavaScript and TypeScript, also inside Vue, Svelte and Astro files, and pages made of markup.
 import { address, answers, each, NAMED } from './each.js'
+import { tagged } from './views.js'
 
 const ANSWERS = /\.\s*(?:get|post|put|patch|delete|all)\s*[<(]/
 const JS = {
@@ -106,8 +107,7 @@ function unasked(text, lines, out, { asked, vue = false }) {
 export function page(text, lines, out) {
   each(text, lines, /<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi, ([, spec], line) => out.use(line, spec))
   each(text, lines, /<link\b[^>]*\bhref\s*=\s*["']([^"']+\.css)["']/gi, ([, spec], line) => out.use(line, spec))
-  // A template is filled into another by its name: of Django and Jinja, or of Thymeleaf.
-  each(text, lines, /\{%-?\s*(?:extends|include|import|from)\s+["']([\w./-]+)["']|~\{\s*([\w/-]+)\s*::/g, ([, whole, bare], line) => out.use(line, whole ?? `${bare}.html`, 'name'))
+  tagged(text, lines, out)
 }
 export const component = (text, lines, out, asked = []) => {
   script(text, lines, out, asked)

@@ -1,7 +1,7 @@
 // reach.js: the way back: what leads to a function. It goes from those that call it to those that call them, over an
 // address or a message where one is asked or sent, up to the places where something comes in: a page, an address, a
 // command. That is how far a change is felt. On the way it hears which tests call any of them.
-import { isComponent, isTest } from './languages.js'
+import { isComponent, isView } from './languages.js'
 import { linesFor } from './members.js'
 import { layoutsOver, loadsBeside } from './pages.js'
 import { answererOf, doorAt } from './walk.js'
@@ -14,14 +14,15 @@ const ANSWERS = new Set(['route', 'rpc', 'command', 'take'])
 
 export const keyOf = ({ path, id }) => `${path}#${id}`
 
-// reach answers { nodes, doors, tests, left }
+// reach answers { nodes, doors, tests, left, unread }
 //   nodes  Map('path#id' -> { path, id, far, to, line, how }), the nearest first, those it began with among them: far is
 //          how many calls lie between, to the next one on the way to where it began, line and how the call that leads
 //          there, line being in the file of this one; callers are the names of all that call it
 //   doors  Map(id -> { door, far, node, line }): the places where something comes in, node being the one that leads on
 //          from there and line where in the file of the door
 //   tests  Map(path -> { path, line, to }) of the test files that call one of the nodes, with the nearest of them
-//   left   how many functions were not followed, as there were too many
+//   left   how many functions were not followed, as there were too many; unread is how many files that use one on the
+//          way were not looked into
 // starts are [{ path, id, only }], id '' for what no function of a file holds, and only the names that changed of a value
 // that holds many (members.js): what asks for others does not feel it. doors are those of the project, each
 // { id, kind, text, path, line, by }. touched(door, lines) says of one that only some lines of a start answer whether
@@ -63,7 +64,7 @@ export async function reach(deep, starts, { doors = [], also = [], far = FAR, mo
   }
 
   const room = most + starts.length
-  const got = { nodes: new Map(), doors: new Map(), tests: new Map(), left: 0 }
+  const got = { nodes: new Map(), doors: new Map(), tests: new Map(), left: 0, unread: 0 }
   let next = [] // those of the step after this one
   let over = [] // files that lead to a node, by functions that are not known before they are read
   const put = (one) => {
@@ -106,7 +107,12 @@ export async function reach(deep, starts, { doors = [], also = [], far = FAR, mo
     }
     if (now[0].far < far) {
       const users = new Map()
-      await Promise.all(files.map(async (path) => users.set(path, (await deep.users(path)).by)))
+      await Promise.all(files.map(async (path) => {
+        // Of a file that very many use those count that say the name of one of these.
+        const { by, left } = await deep.users(path, deep.calledAs(ones.get(path), now.filter((node) => node.path === path).map(({ id }) => id)))
+        users.set(path, by)
+        got.unread += left
+      }))
       for (const node of now) {
         const one = ones.get(node.path)
         const thing = one?.things[one.places.get(node.id)]
@@ -115,7 +121,7 @@ export async function reach(deep, starts, { doors = [], also = [], far = FAR, mo
           if (QUIET.has(all.how) || (named && all.how === 'name') || passesOn(deep, all)) continue
           const use = node.only && thing ? narrowed(all, linesFor(deep.all.get(all.path), all.lines, thing, node.only)) : all
           if (!use.lines.length) continue
-          if (isTest(use.path)) {
+          if (deep.isTest(use.path)) {
             notice(use.path, use.line, node)
             continue
           }
@@ -132,11 +138,11 @@ export async function reach(deep, starts, { doors = [], also = [], far = FAR, mo
     for (const [spot, node] of given) come(spot, node, spot.door.line)
     const some = over
     over = []
-    await deep.worked(await deep.read(some.filter(({ path }) => !isTest(path)).map(({ path }) => path)))
+    await deep.worked(await deep.read(some.filter(({ path }) => !deep.isTest(path)).map(({ path }) => path)))
     for (const { path, line, how, fits, to } of some) {
       const one = deep.all.get(path)
-      if (isTest(path)) notice(path, line, to)
-      if (isTest(path) || !one || to.far >= far) continue
+      if (deep.isTest(path)) notice(path, line, to)
+      if (deep.isTest(path) || !one || to.far >= far) continue
       const uses = one.uses.flatMap((all, i) => all.filter((use) => fits(use)).slice(0, 1).map((use) => [one.things[i].id, use.line]))
       for (const [id, at] of uses.length ? uses : [[one.things[deep.thingAt(one, line)]?.id ?? '', line]]) put({ path, id, far: to.far + 1, to, line: at, how })
     }
@@ -146,8 +152,9 @@ export async function reach(deep, starts, { doors = [], also = [], far = FAR, mo
 }
 
 // namesOf are the names by which others ask for one: its own, and that of the whole component for what that shows, what
-// runs when it is made, and what it holds.
+// runs when it is made, and what it holds. A page that is drawn by a server is asked for as a whole.
 function namesOf(one, thing, id) {
+  if (thing && isView(one.path) && (thing.kind === 'text' || one.language !== 'razor')) return [id, '']
   if (!isComponent(one?.language) || !thing) return [id]
   const given = one.things.findIndex((other) => other.given && other.over < 0)
   const whole = thing.kind === 'markup' || thing.kind === 'start' || (given >= 0 && (thing.over === given || thing.given))

@@ -53,6 +53,12 @@ describe('elements', () => {
     const page = board.page(FILE)
     expect(['a', 'card', 'p', 'ul'].map((id) => edit.nameOf(page, node(id)))).toEqual(['A', 'card', 'Text', 'List'])
     expect(['b', 'card', 'h2', 'em', 'ul', 'body'].map((id) => edit.refOf(page, node(id)))).toEqual(['#b', '#card', 'h2', 'em', 'ul', 'body'])
+    const called = (style, within = '') => {
+      const drawn = page.edit([{ start: node('card').start, end: node('card').start, text: `<div style="${style}">${within}</div>` }])
+      return edit.nameOf(drawn, [...walk(drawn.root)].find((one) => one.type === 'element' && value(one, 'style')))
+    }
+    const round = 'width: 20px; border-radius: 50%; background: red'
+    expect([called(round), called(round, '<b></b><p>In it</p>'), called('border-radius: 4px')]).toEqual(['Ellipse', 'Box', 'Box'])
     const twice = board.page(FILE).edit([{ start: node('card').start, end: node('card').start, text: '<div class="card"><h2>One</h2></div>' }])
     const h2 = [...walk(twice.root)].filter((n) => n.tag === 'h2').map((n) => edit.refOf(twice, n))
     expect(h2).toEqual(['.card:nth-of-type(1) > h2', '#card > h2'])
@@ -85,25 +91,20 @@ describe('elements', () => {
     expect(list()).toBe('BDC')
   })
 
+  it('are grouped from several boxes, and one that only held them goes with it, not one that shows something', async () => {
+    const boxes = '<div style="display: flex; gap: 8px"><span id="x">X</span></div><div style="background: red"><i id="y">Y</i></div><div class="keep"><i id="z">Z</i></div><div><span><b id="w">W</b></span></div>'
+    await change((d) => edit.setHtml(d, FILE, keys('p')[0], `<section id="all">${boxes}</section>`))
+    await change((d) => edit.group(d, FILE, keys('go', 'x', 'y', 'z', 'w')))
+    expect(now().replace(/\s*\n\s*/g, '')).toContain('<section id="all"><div style="background: red"></div><div class="keep"></div></section>')
+  })
+
   it('come in clean', async () => {
     const [key] = await change((d) => edit.insertHtml(d, FILE, node('ul').key, 0, '<meta charset="utf-8"><li onclick="x()" class="new">New<script>alert(1)</script></li>'))
     expect(now()).toContain('<ul>\n      <li class="new">New</li>\n')
     expect(edit.nameOf(board.page(FILE), board.page(FILE).node(key))).toBe('New')
   })
 
-  it('lead to a frame', async () => {
-    await change((d) => edit.linkTo(d, FILE, keys('go')[0], 'cart.html'))
-    expect(now()).toContain('<a id="go" href="cart.html">Go</a>')
-    await change((d) => edit.linkTo(d, FILE, keys('go')[0], null))
-    expect(now()).toContain('<a id="go" href="#">Go</a>')
-    await change((d) => edit.linkTo(d, FILE, keys('card')[0], 'cart.html'))
-    expect(now()).toContain('<a href="cart.html" style="display: contents">\n      <div class="card"')
-    expect(edit.linksOf(board.page(FILE)).map((l) => l.address)).toEqual(['#', 'cart.html'])
-    await change((d) => edit.linkTo(d, FILE, keys('card')[0], null))
-    expect(now()).toContain('</a>\n    <div class="card" id="card">')
-  })
-
-  it('lead there from a form, by the button that sends it', async () => {
+  it('lead somewhere from a form, by the button that sends it', async () => {
     await change((d) => edit.setHtml(d, FILE, keys('card')[0], '<form action="thanks.html"><input><button type="button">Clear</button><button id="pay">Pay</button><button formaction="later.html">Later</button></form>'))
     const page = board.page(FILE)
     const list = edit.linksOf(page).filter(({ address }) => address.endsWith('.html'))

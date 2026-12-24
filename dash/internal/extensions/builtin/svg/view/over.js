@@ -1,15 +1,17 @@
 // over.js: what lies over the open drawing: what of it nobody will see, the grid and the keylines, the outlines of what is
 // under the pointer and of what is picked with the handles to take hold of it, the lines a drag lines up with, and where
 // an AI just worked. All of it is in the pixels of the screen, so that it stays as thin at any size.
+import { sizing, turning } from '../~kit/cursor.js'
 import { html, keyed, nothing, render, repeat, svg } from '../~kit/html.js'
 import { distances, union } from '../~kit/snap.js'
 import { topmost } from '../doc/edit.js'
+import { isLocked } from '../doc/lock.js'
 import { boxOf, drawnKids, insideOf, isGroup, isShape, kindOf, pathOf, viewOf } from '../doc/measure.js'
 import { attr } from '../doc/xml.js'
 import { apply, mul } from '../geo/matrix.js'
 import { number, plain } from '../geo/number.js'
 import { write } from '../geo/path.js'
-import { cursorOf, frameOf, SIDES, spotOf } from './frame.js'
+import { frameOf, leanOf, SIDES, spotOf } from './frame.js'
 import { size, turn } from './gestures.js'
 import { keylinesOf } from './snaps.js'
 
@@ -65,7 +67,7 @@ export class Over {
     render(
       html`<svg class="lines">
           ${this.outside(view)}
-          ${studio.grid ? this.grid(view) : nothing}
+          ${studio.isGrid ? this.grid(view) : nothing}
           ${studio.keylines ? this.keylines(view) : nothing}
           ${gesture || editing || !studio.over || studio.picked.includes(studio.over) ? nothing : this.outline(shown, [shown.get(studio.over)], 'hover')}
           ${repeat(studio.marks, (mark) => mark.id, (mark) => this.outline(shown, mark.keys.map((key) => shown.get(key)), 'theirs'))}
@@ -126,9 +128,11 @@ export class Over {
   }
 
   // outline goes along the shapes of some elements, and around a frame. What lies under it keeps it apart from a drawing of
-  // the same colour.
+  // the same colour. Around one shape the frame says enough: its own edge would cover a thin one, and the colour that
+  // somebody is just choosing for it.
   outline(drawing, nodes, kind, frame = null) {
-    const ways = nodes.filter(Boolean).flatMap((node) => this.ways(drawing, node))
+    const alone = frame && nodes.length === 1 && isShape(nodes[0])
+    const ways = alone ? [] : nodes.filter(Boolean).flatMap((node) => this.ways(drawing, node))
     if (frame) ways.push({ d: this.corners(frame) })
     const lines = (name) => ways.map(({ d, m }) => svg`<path class=${name} data-kind=${kind} transform=${m ? `matrix(${m.map((v) => number(v, 5)).join(' ')})` : nothing} d=${d}></path>`)
     return svg`${lines('under')}${lines('outline')}`
@@ -158,7 +162,7 @@ export class Over {
   // handles take hold of the frame around what is picked.
   handles(frame, nodes) {
     const { gesture, tool, readOnly } = this.studio
-    if (gesture || readOnly || (tool !== 'select' && tool !== 'scale')) return nothing
+    if (gesture || readOnly || (tool !== 'select' && tool !== 'scale') || nodes.some(isLocked)) return nothing
     const [one] = nodes
     if (nodes.length === 1 && kindOf(one) === 'line') return this.ends()
     const { zoom } = this.canvas.stage.at
@@ -169,9 +173,9 @@ export class Over {
     // A shape a few pixels high or wide has them around it, so that a press on the shape means the shape.
     if (small.y && !flat.y) apart(at, ['nw', 'n', 'ne'], ['sw', 's', 'se'])
     if (small.x && !flat.x) apart(at, ['nw', 'w', 'sw'], ['ne', 'e', 'se'])
-    const angle = (Math.atan2(frame.m[1], frame.m[0]) * 180) / Math.PI
+    const angle = leanOf(frame)
     const press = (side) => (event) => this.press(event, () => size(this.canvas, event, side))
-    const twist = (event) => this.press(event, () => turn(this.canvas, event))
+    const twist = (side) => (event) => this.press(event, () => turn(this.canvas, event, side))
     const [cx, cy] = [(at.nw[0] + at.se[0]) / 2, (at.nw[1] + at.se[1]) / 2]
     // Just outside a corner it is turned.
     const out = ([x, y]) => {
@@ -179,11 +183,11 @@ export class Over {
       return [x + ((x - cx) / far) * 13, y + ((y - cy) / far) * 13]
     }
     return svg`
-      ${flat.x || flat.y ? nothing : ['nw', 'ne', 'se', 'sw'].map((side) => svg`<circle class="twist" cx=${out(at[side])[0]} cy=${out(at[side])[1]} r="11" @pointerdown=${twist}></circle>`)}
+      ${flat.x || flat.y ? nothing : ['nw', 'ne', 'se', 'sw'].map((side) => svg`<circle class="twist" style=${`cursor: ${turning(side, angle)}`} cx=${out(at[side])[0]} cy=${out(at[side])[1]} r="11" @pointerdown=${twist(side)}></circle>`)}
       ${[['n', 'nw', 'ne'], ['e', 'ne', 'se'], ['s', 'se', 'sw'], ['w', 'sw', 'nw']]
         .filter(([side]) => !(/[ns]/.test(side) ? small.x || flat.y : small.y || flat.x))
-        .map(([side, a, b]) => svg`<line class="side" style=${`cursor: ${cursorOf(frame, side)}`} x1=${at[a][0]} y1=${at[a][1]} x2=${at[b][0]} y2=${at[b][1]} @pointerdown=${press(side)}></line>`)}
-      ${(flat.x ? ['n', 's'] : flat.y ? ['e', 'w'] : ['nw', 'ne', 'se', 'sw']).map((side) => svg`<rect class="corner" data-side=${side} style=${`cursor: ${cursorOf(frame, side)}`} x="-4" y="-4" width="8" height="8" rx="1.5" transform=${`translate(${at[side][0].toFixed(2)} ${at[side][1].toFixed(2)}) rotate(${angle.toFixed(2)})`} @pointerdown=${press(side)}></rect>`)}`
+        .map(([side, a, b]) => svg`<line class="side" style=${`cursor: ${sizing(side, angle)}`} x1=${at[a][0]} y1=${at[a][1]} x2=${at[b][0]} y2=${at[b][1]} @pointerdown=${press(side)}></line>`)}
+      ${(flat.x ? ['n', 's'] : flat.y ? ['e', 'w'] : ['nw', 'ne', 'se', 'sw']).map((side) => svg`<rect class="corner" data-side=${side} style=${`cursor: ${sizing(side, angle)}`} x="-4" y="-4" width="8" height="8" rx="1.5" transform=${`translate(${at[side][0].toFixed(2)} ${at[side][1].toFixed(2)}) rotate(${angle.toFixed(2)})`} @pointerdown=${press(side)}></rect>`)}`
   }
 
   // ends are the two of a line, which move one by one.

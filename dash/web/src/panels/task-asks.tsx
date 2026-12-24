@@ -16,8 +16,10 @@ import type { CommandRequest } from '@/lib/commands'
 import type { RunDetail, Task } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
 import { answerAsk, STEER_MAX } from '@/lib/say'
+import { maySplit } from '@/lib/splits'
 import { listed } from '@/lib/words'
 import { OneModel } from './one-model'
+import { SplitForm, SplitKey, SplitNote } from './task-split'
 
 interface AskProps {
   run: RunDetail
@@ -70,7 +72,7 @@ function AnswerForm({ run, task, onSent }: AskProps) {
   )
 }
 
-const WAYS: Record<Way, string> = { files: 'Give it the files', retry: 'More tries', threshold: 'Lower the bar', dwarf: 'Another model', accept: 'Take it as it is' }
+const WAYS: Record<Exclude<Way, 'split'>, string> = { files: 'Give it the files', retry: 'More tries', threshold: 'Lower the bar', dwarf: 'Another model', accept: 'Take it as it is' }
 // forge records why with the task. For a way on that says it by itself the words are there already, to be changed.
 const WHY: Partial<Record<Way, string>> = { files: 'Its review needs them', retry: 'Worth more tries', threshold: 'Smaller findings may stay', dwarf: 'Another model may get it' }
 
@@ -83,12 +85,21 @@ function DecisionForm({ run, task, onSent }: AskProps) {
   const [spec, setSpec] = useKept(`${key}:dwarf`, '')
   const [reason, setReason] = useKept<string | null>(`${key}:why`, null)
   const { ways, files } = decisionOf(task)
+  const parts = maySplit(run, task)
   const why = reason ?? (way && WHY[way]) ?? ''
   const ready = !!way && why.trim() !== '' && (way !== 'dwarf' || spec !== '')
+  const sent = () => {
+    setWay(null)
+    setMore('2')
+    setLevel('P1')
+    setSpec('')
+    setReason(null)
+    onSent()
+  }
 
   const decide = (event: FormEvent) => {
     event.preventDefault()
-    if (!way || !ready) return
+    if (!way || way === 'split' || !ready) return
     const base = { run: run.key, task: task.id, reason: why.trim() }
     const again = `${task.id} gets another try`
     const [request, title, then]: [CommandRequest, string, string] = {
@@ -121,28 +132,27 @@ function DecisionForm({ run, task, onSent }: AskProps) {
       action: 'Decide',
       closeOnDone: true,
       request: { ...request, ...go } as CommandRequest,
-      onDone: () => {
-        setWay(null)
-        setMore('2')
-        setLevel('P1')
-        setSpec('')
-        setReason(null)
-        onSent()
-      },
+      onDone: sent,
     })
   }
 
   const id = `${run.key}-${task.id}`
+  const toggle = (one: Way) => setWay(way === one ? null : one)
   return (
     <>
       <div className="flex flex-wrap gap-1.5" role="group" aria-label={`Decide ${task.id}`}>
-        {ways.map((one) => (
-          <Button key={one} variant="outline" size="sm" aria-pressed={way === one} onClick={() => setWay(way === one ? null : one)}>
-            {WAYS[one]}
-          </Button>
-        ))}
+        {ways.map((one) =>
+          one === 'split' ? (
+            parts && <SplitKey key={one} run={run} pressed={way === one} onClick={() => toggle(one)} />
+          ) : (
+            <Button key={one} variant="outline" size="sm" aria-pressed={way === one} onClick={() => toggle(one)}>
+              {WAYS[one]}
+            </Button>
+          ),
+        )}
       </div>
-      {way && (
+      {way === 'split' && parts && <SplitForm run={run} task={task} onSent={sent} />}
+      {way && way !== 'split' && (
         <form className="flex max-w-[84ch] flex-wrap items-center gap-1.5" onSubmit={decide}>
           {way === 'retry' && (
             <NativeSelect aria-label="How many more tries" value={more} onChange={(event) => setMore(event.target.value)}>
@@ -182,6 +192,7 @@ function DecisionForm({ run, task, onSent }: AskProps) {
           </Button>
         </form>
       )}
+      <SplitNote run={run} task={task} />
     </>
   )
 }

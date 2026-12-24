@@ -138,6 +138,7 @@ export interface DataGridOptions<T extends object> {
   data: T[]
   getRowId: (row: T) => string
   getSubRows?: (row: T) => T[] | undefined
+  opened?: (row: T) => boolean // a row with rows under it that is open until the user closes it
   sort?: SortingState // until the user sorts
   hidden?: string[] // columns hidden until the user shows them
 }
@@ -157,10 +158,10 @@ export function columnHint<T extends object>(column: Named<T>): string | undefin
 }
 
 // useDataGrid makes a grid's table, with its saved columns and sorting.
-export function useDataGrid<T extends object>({ id, columns, data, getRowId, getSubRows, sort, hidden }: DataGridOptions<T>): GridTable<T> {
+export function useDataGrid<T extends object>({ id, columns, data, getRowId, getSubRows, opened, sort, hidden }: DataGridOptions<T>): GridTable<T> {
   const [saved] = usePref<SavedColumns>(gridKey(id), {}, isSaved)
   const prefs = usePrefsStore()
-  const [expanded, setExpanded] = useState<ExpandedState>({})
+  const [folds, setFolds] = useState<Record<string, boolean>>({}) // the rows the user opened or closed
   const [filters, setFilters] = useState<ColumnFiltersState>([])
   const [meta] = useState<GridTableMeta>(() => ({ fit: new Fit() }))
 
@@ -178,6 +179,11 @@ export function useDataGrid<T extends object>({ id, columns, data, getRowId, get
       }),
     [columns, kept],
   )
+
+  const expanded = useMemo(() => {
+    const open = (rows: T[]): string[] => rows.flatMap((row) => [...(opened?.(row) ? [getRowId(row)] : []), ...open(getSubRows?.(row) ?? [])])
+    return { ...Object.fromEntries((opened ? open(data) : []).map((row) => [row, true])), ...folds }
+  }, [data, getRowId, getSubRows, opened, folds])
 
   const state = useMemo(() => {
     const visibility: ColumnVisibilityState = {}
@@ -204,6 +210,7 @@ export function useDataGrid<T extends object>({ id, columns, data, getRowId, get
     state,
     meta,
     enableSortingRemoval: true,
+    autoResetExpanded: false, // else every change of the data closes the rows that are open
     onColumnOrderChange: (updater: Updater<ColumnOrderState>) => keep({ order: functionalUpdate(updater, state.columnOrder) }),
     onColumnVisibilityChange: (updater: Updater<ColumnVisibilityState>) => {
       const next = functionalUpdate(updater, state.columnVisibility)
@@ -211,7 +218,12 @@ export function useDataGrid<T extends object>({ id, columns, data, getRowId, get
     },
     onColumnSizingChange: (updater: Updater<ColumnSizingState>) => keep({ sizes: functionalUpdate(updater, state.columnSizing) }),
     onSortingChange: (updater: Updater<SortingState>) => keep({ sort: functionalUpdate(updater, state.sorting) }),
-    onExpandedChange: (updater: Updater<ExpandedState>) => setExpanded((old) => functionalUpdate(updater, old)),
+    onExpandedChange: (updater: Updater<ExpandedState>) => {
+      const next = functionalUpdate(updater, expanded)
+      const isOpen = (row: string) => next === true || !!next[row]
+      const rows = Object.keys({ ...expanded, ...(next === true ? {} : next) }).filter((row) => isOpen(row) !== !!expanded[row])
+      setFolds((now) => ({ ...now, ...Object.fromEntries(rows.map((row) => [row, isOpen(row)])) }))
+    },
     onColumnFiltersChange: (updater: Updater<ColumnFiltersState>) => setFilters((old) => functionalUpdate(updater, old)),
   })
 }

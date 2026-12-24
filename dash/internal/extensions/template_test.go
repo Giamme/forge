@@ -3,6 +3,7 @@ package extensions
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -11,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 )
 
 func TestIDFor(t *testing.T) {
@@ -172,12 +174,12 @@ func TestSchemaTextIsTheCodesOwn(t *testing.T) {
 		t.Fatalf("icons: %q", got.Icons)
 	}
 	var defined []string
-	for _, name := range []string{"elements.js", "controls.js"} {
+	for _, name := range []string{"elements.js", "controls.js", "ramp.js"} {
 		source, err := os.ReadFile(filepath.Join("kit", name))
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, m := range regexp.MustCompile(`define\(\s*'(fd-[a-z-]+)'`).FindAllStringSubmatch(string(source), -1) {
+		for _, m := range regexp.MustCompile(`\bdefine\(\s*'(fd-[a-z-]+)'`).FindAllStringSubmatch(string(source), -1) {
 			defined = append(defined, m[1])
 		}
 	}
@@ -190,8 +192,8 @@ func TestSchemaTextIsTheCodesOwn(t *testing.T) {
 	}
 	slices.Sort(defined)
 	slices.Sort(listed)
-	if len(defined) != 28 || !reflect.DeepEqual(defined, listed) {
-		t.Fatalf("elements.js and controls.js define %v, components.json lists %v", defined, listed)
+	if len(defined) != 29 || !reflect.DeepEqual(defined, listed) {
+		t.Fatalf("elements.js, controls.js and ramp.js define %v, components.json lists %v", defined, listed)
 	}
 }
 
@@ -282,6 +284,43 @@ func TestWarningsReadThePagesCode(t *testing.T) {
 		`forge-extension.json /permissions/hosts: it asks for hosts, and no page or script seems to use it (remove it, so the consent card does not ask for it for nothing)`,
 		`main.js:3: it calls ui.notify, which needs the notify permission the manifest does not ask for (add "notify": true to permissions)`,
 		`main.js:4: it listens for runs.changed, which needs the runs permission the manifest does not ask for (add "runs": "read" to permissions)`,
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("warnings:\n%s", strings.Join(got, "\n"))
+	}
+}
+
+// A chat's agent only reads: what its skill asks for beyond that is refused or does not run, which the
+// author of the skill sees nowhere else.
+func TestWarningsNameWhatASkillDoesNotGetInAChat(t *testing.T) {
+	files := fstest.MapFS{
+		ManifestName: {Data: []byte(`{"forge_dash_extension": 1, "id": "probe", "name": "Probe",
+			"panels": [{"id": "main", "title": "Probe", "page": "index.html"}],
+			"agents": {
+				"writer": {"title": "Writer", "file": "writer.md", "skills": ["skills/writing", "skills/plain"]},
+				"reader": {"title": "Reader", "file": "writer.md", "skills": ["skills/writing"]}
+			},
+			"chats": [
+				{"id": "writer", "title": "Write", "agent": "writer"},
+				{"id": "reader", "title": "Read", "agent": "reader"}
+			]}`)},
+		"index.html": {Data: []byte("<!doctype html>")},
+		"writer.md":  {Data: []byte("Write.")},
+		"skills/writing/SKILL.md": {Data: []byte("---\r\nname: writing\r\nallowed-tools: Bash(git *)\r\nhooks:\r\n  Stop: []\r\n---\r\n" +
+			"What changed: !`git diff`\r\n```!\r\ngit log\r\n```\r\nWell!`done`\r\n")},
+		"skills/plain/SKILL.md": {Data: []byte("---\nname: plain\ndescription: On hooks\n---\nallowed-tools: none here\n\n    `!important` in CSS\n")},
+	}
+	m, problems := Check(files, "")
+	if len(problems) > 0 {
+		t.Fatalf("problems %v", problems)
+	}
+	var got []string
+	for _, w := range Warnings(files, m) {
+		got = append(got, fmt.Sprintf("%s:%d %s", w.File, w.Line, strings.Join(strings.Fields(w.Problem)[:4], " ")))
+	}
+	want := []string{
+		"skills/writing/SKILL.md:3 a skill with allowed-tools", "skills/writing/SKILL.md:4 a skill with hooks",
+		"skills/writing/SKILL.md:7 the command in this", "skills/writing/SKILL.md:8 the command in this",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("warnings:\n%s", strings.Join(got, "\n"))

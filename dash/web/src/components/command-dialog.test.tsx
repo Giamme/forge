@@ -311,6 +311,30 @@ describe('the confirm dialog', () => {
     expect(onEnd.mock.calls).toEqual([[undefined], [undefined]]) // each time: it never ran
   })
 
+  it('goes when the person goes back to the page before, and what runs goes on', async () => {
+    const onEnd = vi.fn()
+    const h = await open({ ...threshold, onEnd }, {
+      'POST /app/commands': command(),
+      'POST /app/commands/c1/run': command({ state: 'running', started: 2 }),
+    })
+    await screen.findByText(inFull(/qa-threshold P1/))
+    fireEvent.popState(window)
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(runs(h)).toEqual([])
+    expect(onEnd.mock.calls).toEqual([[undefined]]) // it never ran
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }))
+    await screen.findByRole('alertdialog')
+    await press('Apply')
+    await waitFor(() => expect(runs(h)).toEqual(['/app/commands/c1/run']))
+    h.event('command:c1', command({ state: 'running', started: 2 }))
+    await screen.findByRole('button', { name: 'Close' })
+    fireEvent.popState(window)
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    h.event('command:c1', command({ state: 'done', exit: 0, started: 2, ended: 3 }))
+    await waitFor(() => expect(onEnd).toHaveBeenCalledTimes(2))
+    expect(onEnd.mock.calls[1][0]).toMatchObject({ state: 'done' })
+  })
+
   it('runs a dry run first, shows its report, then asks again before the change', async () => {
     const dry = command({ id: 'd1', kind: 'runs.rm', line: 'forge runs rm /runs/p1 --dry-run --worktrees', copy: 'x', dry_run: true })
     const real = command({ id: 'r1', kind: 'runs.rm', line: 'forge runs rm /runs/p1 --yes --worktrees', copy: 'y', destructive: true })
@@ -437,6 +461,14 @@ describe('the confirm dialog', () => {
     expect(screen.getByText('the value date')).toBeInTheDocument()
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Copy command' })))
     expect(writeText).toHaveBeenCalledWith(answer.copy)
+  })
+
+  it('writes the letters of that input which do not show by their numbers', async () => {
+    const input = 'the value date\u200b\u202e'
+    await open({ title: 'Send this answer?', action: 'Send', request: { kind: 'control.answer', run: 'k1', task: 't1', text: input } }, {
+      'POST /app/commands': command({ kind: 'control.answer', line: 'forge control retry /runs/p1 t1 --answer-file - --actor ui', input }),
+    })
+    expect(await screen.findByLabelText('Its input')).toHaveTextContent('the value date<U+200B U+202E>')
   })
 
   it('shows a harness update step by step, waits for what uses it, and can stop waiting', async () => {
@@ -602,6 +634,16 @@ describe('a question that comes up by itself', () => {
     expect(dialog).toHaveFocus()
     fireEvent.keyDown(dialog, { key: 'Escape' })
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  })
+
+  it('stays when the person goes back, as it is about no page', async () => {
+    const { ask } = await asks()
+    const onEnd = vi.fn()
+    ask({ title: 'Merge it?', unasked: true, onEnd })
+    await screen.findByText('Merge it?')
+    fireEvent.popState(window)
+    await press('Cancel', slow)
+    expect(onEnd).toHaveBeenCalledTimes(1)
   })
 
   it('stays with its outcome once the person confirmed it', async () => {

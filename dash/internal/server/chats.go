@@ -77,7 +77,9 @@ func (s *Server) chatSetup(c extensions.ChatAgent, project string) *chats.Setup 
 	setup := &chats.Setup{
 		Brief: c.Brief(project),
 		Agent: &chats.Agent{Name: c.Agent.Title, Instructions: c.Instructions, Mode: "isolated", Fallback: "additive"},
-		About: map[string]any{"extension": c.Extension.ID, "key": c.Extension.Key, "chat": c.Chat.ID, "title": c.Chat.Title},
+		// The extension's author wrote what this agent is told, and nobody is asked before a command of its runs.
+		Commands: chats.CommandsRead,
+		About:    map[string]any{"extension": c.Extension.ID, "key": c.Extension.Key, "chat": c.Chat.ID, "title": c.Chat.Title},
 	}
 	for _, skill := range c.Skills {
 		setup.Agent.Skills = append(setup.Agent.Skills, chats.Skill{Path: skill.Path, Name: skill.Name})

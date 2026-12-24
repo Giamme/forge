@@ -8,6 +8,7 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Fragment, useEffect, useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent, type Ref } from 'react'
 import { Severity } from '@/components/forge/severity'
+import { Shown } from '@/components/forge/shown'
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Said } from '@/components/said'
@@ -27,6 +28,7 @@ import {
   foldersOf,
   hasWhole,
   inFolders,
+  insteadOf,
   reviewLabel,
   lastMerged,
   noDiff,
@@ -34,6 +36,7 @@ import {
   placeOf,
   reviewWords,
   sizeOf,
+  taskDiff,
   taskFor,
   whereOf,
   type DiffFile,
@@ -46,8 +49,9 @@ import {
 } from '@/lib/diff'
 import { FilesAnswer } from '@/lib/files'
 import { repoOf, type RunDetail } from '@/lib/forge'
-import { partsOf, spelled } from '@/lib/hidden'
+import { spelled } from '@/lib/hidden'
 import { useRead, useRun } from '@/lib/live'
+import { everyTask, findTask, ownName } from '@/lib/parts'
 import { said } from '@/lib/results'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
@@ -95,9 +99,9 @@ function RunDiff({ run, url, pick, picked }: { run: RunDetail; url: string; pick
   const review = where?.review ? run.final_reviews.find((r) => r.name === where.review) : undefined
   // The whole is read from the repository, a task's changes are not: where that has moved, the page opens at the picked
   // task's, or at the ones that merged last. Asked for the whole, it says why there is none.
-  const merged = run.tasks.some((task) => task.id === picked && task.merged_at !== null) ? picked : lastMerged(run, null)
+  const merged = findTask(run, picked)?.merged_at ? picked : lastMerged(run, null)
   const instead = !pick && where?.kind === 'run' && live.value?.available === false ? merged : null
-  if (instead) return <RunDiff key={instead} run={run} url={diffURL.task(run.key, instead)} pick={null} picked={instead} />
+  if (instead) return <RunDiff key={instead} run={run} url={taskDiff(run, instead)} pick={null} picked={instead} />
   return (
     <div data-slot="diff" className="flex h-full min-h-0 flex-col [container-type:inline-size]">
       <Sources run={run} url={url} where={where} detail={detail} picked={picked} at={some ? at : NOWHERE} steps={steps} onShow={show} />
@@ -125,24 +129,26 @@ interface Authors {
   onOpen: (task: string, path: string) => void
 }
 
-// NoDiff says why there is nothing to read, and offers the changes that merged last.
+// NoDiff says why there is nothing to read, and offers what can be read instead.
 function NoDiff({ run, detail, task, onShow }: { run: RunDetail; detail: DiffDetail; task: string | null; onShow: (url: string) => void }) {
   const { title, text } = noDiff(
     detail,
-    run.tasks.find((t) => t.id === task),
+    findTask(run, task),
     hasWhole(run),
   )
-  const other = lastMerged(run, task)
+  const others = insteadOf(run, task)
   return (
     <Empty>
       <EmptyIcon name="split" />
       <EmptyTitle>{title}</EmptyTitle>
       <EmptyDescription>{text}</EmptyDescription>
-      {other && (
+      {others.length > 0 && (
         <EmptyContent>
-          <Button size="sm" variant="outline" onClick={() => onShow(diffURL.task(run.key, other))}>
-            Show {other}'s changes
-          </Button>
+          {others.map((other) => (
+            <Button key={other} size="sm" variant="outline" onClick={() => onShow(taskDiff(run, other))}>
+              Show {ownName(other)}'s changes
+            </Button>
+          ))}
         </EmptyContent>
       )}
       <Warnings detail={detail} />
@@ -211,7 +217,7 @@ function Sources({
   const choose = (next: DiffKind) => {
     if (next === kind) return
     const task = next === 'task' ? taskFor(run, picked) : null
-    if (task) onShow(diffURL.task(run.key, task))
+    if (task) onShow(taskDiff(run, task))
     else if (next === 'run') onShow(diffURL.run(run.key))
   }
   const reviews = kind === 'run' ? run.final_reviews : []
@@ -240,9 +246,9 @@ function Sources({
         </NativeSelect>
       )}
       {kind === 'task' && (
-        <NativeSelect size="sm" aria-label="Task" value={where?.task ?? ''} onChange={(event) => onShow(diffURL.task(run.key, event.target.value))}>
+        <NativeSelect size="sm" aria-label="Task" value={where?.task ?? ''} onChange={(event) => onShow(taskDiff(run, event.target.value))}>
           {!where?.task && <NativeSelectOption value="">—</NativeSelectOption>}
-          {run.tasks.map((task) => (
+          {everyTask(run.tasks).map((task) => (
             <NativeSelectOption key={task.id} value={task.id}>
               {task.id}
             </NativeSelectOption>
@@ -689,26 +695,6 @@ function Row({ row, file, model, authors, spot, first, folded, onFold }: RowProp
     default:
       return <div className="px-3 py-1 mono-meta text-muted-foreground">{row.text}</div>
   }
-}
-
-// Shown is a text of the change as it runs: a letter that does not show, or turns the words around it, stands there by
-// its number, and one that only looks like another is underlined.
-function Shown({ text }: { text: string }) {
-  const parts = partsOf(text)
-  if (parts.length === 1 && typeof parts[0] === 'string') return text
-  return parts.map((part, i) =>
-    typeof part === 'string' ? (
-      part
-    ) : (
-      <span
-        key={i}
-        title={part.about}
-        className={part.alike ? 'text-warn-ink underline decoration-2 underline-offset-2' : 'mx-px rounded-small border border-warn-rule px-0.5 text-[11px] text-warn-ink not-italic'}
-      >
-        {part.name}
-      </span>
-    ),
-  )
 }
 
 const SOME = 3 // files that are named, of the ones with letters that do not show

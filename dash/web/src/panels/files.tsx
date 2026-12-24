@@ -5,7 +5,7 @@
 import { useState } from 'react'
 import { PathName } from '@/components/forge/path-name'
 import { Reading, Say } from '@/components/say'
-import { Input } from '@/components/ui/input'
+import { SearchField } from '@/components/search-field'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { diffURL, hasWhole, pathOf, type DiffDetail } from '@/lib/diff'
 import { FilesAnswer, heatOf, level, RunFindings, sortHeat, useFilesView, type FileHeat, type FileSort } from '@/lib/files'
@@ -77,15 +77,7 @@ function RunFiles({ run }: { run: RunDetail }) {
             </NativeSelectOption>
           ))}
         </NativeSelect>
-        <Input
-          size="sm"
-          type="search"
-          aria-label="Filter files by path"
-          placeholder="Filter"
-          value={filter}
-          onChange={(event) => setFilter(event.target.value)}
-          className="min-w-0 max-w-[280px] flex-1"
-        />
+        <SearchField label="Filter files by path" value={filter} onValue={setFilter} className="min-w-0" />
       </Bar>
       {!all.length ? (
         <Say>No task of this run has touched a file yet.</Say>

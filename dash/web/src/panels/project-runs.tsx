@@ -5,9 +5,9 @@ import { useCallback, useMemo } from 'react'
 import { GridColumnsMenu } from '@/components/data-grid/columns-menu'
 import { Icon } from '@/components/icons'
 import { Reading } from '@/components/say'
+import { SearchField } from '@/components/search-field'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
-import { Input } from '@/components/ui/input'
 import { aboutProject, aboutRun } from '@/lib/extension-pieces'
 import type { RunSummary } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
@@ -75,15 +75,7 @@ function ProjectRuns({ project }: { project: ProjectRow }) {
             <ProjectFacts project={project} runs={runs} now={now} className="border-t border-rule @[720px]/runs:border-t-0 @[720px]/runs:border-l" />
           </div>
           <div className="flex min-h-9 flex-none flex-wrap items-center gap-2 border-b border-rule px-2.5 py-1.5">
-            <Input
-              size="sm"
-              type="search"
-              aria-label="Find a run"
-              placeholder="Find by goal or branch"
-              value={text}
-              onChange={(event) => setText(event.target.value)}
-              className="min-w-[120px] flex-[0_1_240px]"
-            />
+            <SearchField label="Find a run" placeholder="Find by goal or branch" value={text} onValue={setText} />
             {day && (
               <Button size="sm" variant="outline" onClick={() => setDay(null)} aria-label={`Ended ${dayText(day)}: show every day`}>
                 Ended {dayText(day)}

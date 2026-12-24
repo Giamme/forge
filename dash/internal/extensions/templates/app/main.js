@@ -35,9 +35,10 @@ const keep = (change, by, join) =>
 async function change(title, texts, join) {
   const at = project
   const made = await doc.change(title, texts)
-  if (at !== project) return // another one was picked meanwhile, and has its own history
+  if (at !== project) return made // another one was picked meanwhile, and has its own history
   if (made.notes.length) await keep(made, 'You', join)
   await refresh()
+  return made
 }
 
 // refresh reads the folder again. What is being typed stays, also when it was typed while the file was read; a note that
@@ -73,11 +74,13 @@ function save() {
   clearTimeout(soon)
   saving = saving.catch(() => {}).then(async () => {
     while (open !== null && text !== saved) {
-      const [at, now] = [project, text]
-      await change(`Edit ${open}`, { [open]: now }, `edit ${open}`)
+      const [at, name, now, was] = [project, open, text, saved]
+      const { notes } = await change(`Edit ${name}`, { [name]: now }, `edit ${name}`)
       if (at !== project) return
       saved = now
       draw()
+      // An AI, or another program, wrote it since you began to type. Your words stay, and theirs are one step back.
+      if (notes[0] && notes[0].before !== was) forge.ui.toast({ title: `${name} was changed while you typed`, description: 'Your text is in it now. Undo brings the other one back' })
     }
   })
   return saving

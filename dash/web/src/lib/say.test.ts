@@ -1,6 +1,6 @@
 // What a person can say to a task, by how it stands, and what each asks for.
 import { describe, expect, it } from 'vitest'
-import { execution, runDetail, task } from '@/test/runs'
+import { beingSplit, execution, partTask, runDetail, splitTask, task } from '@/test/runs'
 import type { Execution, Task } from './forge'
 import { answerAsk, retryAsk, sayAsk, sayLine } from './say'
 
@@ -35,6 +35,18 @@ describe('the line under a session', () => {
     expect(line({ status: 'PASS' })).toBeNull()
     expect(line({}, 'solo')).toBeNull()
   })
+
+  it('is not there for one that was split while its parts are worked on: each of them has its own', () => {
+    const cart = (status: string) => splitTask([partTask('cart-code', { status })], { status: 'RUNNING' })
+    expect(sayLine({ kind: 'plan' }, cart('RUNNING'))).toBeNull()
+    expect(sayLine({ kind: 'plan' }, cart('MERGED'))).toMatchObject({ kind: 'next' })
+  })
+})
+
+describe('the line of a task that a planner reads', () => {
+  it('is not there: it goes on as parts, or comes back as it was', () => {
+    expect(sayLine({ kind: 'plan' }, beingSplit())).toBeNull()
+  })
 })
 
 describe('what it asks for', () => {
@@ -59,7 +71,23 @@ describe('what it asks for', () => {
     expect(both.title).toBe('Try tests again with opus:high?')
     expect(both.text).toContain('Its dwarf reads what you wrote first')
     expect(both.request).toEqual({ kind: 'control.retry', run: 'k1', task: 'tests', dwarf: 'opus:high', text: 'Round once.', go_on: true })
-    expect(retryAsk(live, { id: 'tests' }).request).toEqual({ kind: 'control.retry', run: 'k1', task: 'tests' })
+    // A run at work takes it itself; should it end first, it goes on again, unless it was told to stop.
+    const { text, request } = retryAsk(live, { id: 'tests' })
+    expect(text).toMatch(/ as soon as the run has room for it\. If the run ends before that, it goes on again\.$/)
+    expect(request).toEqual({ kind: 'control.retry', run: 'k1', task: 'tests', go_on: true })
+    const stopping = { ...live, scheduler: { live: true, drained: false, stopping: 'after', max_parallel: 3, pauses: [] } }
+    expect(retryAsk(stopping, { id: 'tests' })).toMatchObject({ text: expect.stringMatching(/room for it\.$/), request: { kind: 'control.retry', run: 'k1', task: 'tests' } })
+    expect(retryAsk(stopping, { id: 'tests' }).request).not.toHaveProperty('go_on')
+  })
+
+  it('is about a part by its path, and says what another try of it does', () => {
+    const stopped = runDetail({ scheduler: null, tasks: [splitTask([partTask('cart-code', { status: 'FAIL', attempts_total: 2 }), partTask('cart-tests', { status: 'CONFLICT' })])] })
+    expect(retryAsk(stopped, { id: 'cart/cart-code' })).toMatchObject({
+      title: 'Try cart/cart-code again?',
+      text: 'It goes on from its own work so far, with what its last review found, and the run goes on.',
+      request: { kind: 'control.retry', run: 'k1', task: 'cart/cart-code', go_on: true },
+    })
+    expect(retryAsk(stopped, { id: 'cart/cart-tests' }).text).toMatch(/^forge puts its work together with what merged since\./)
   })
 
   it('answers what was asked', () => {

@@ -1,7 +1,6 @@
 package main
 
 import (
-	_ "embed"
 	"errors"
 	"fmt"
 	"io"
@@ -18,14 +17,8 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
-//go:embed icon.png
-var icon []byte
-
 // title names the window in the system's window lists (the window shows no title of its own).
 const title = "Forge"
-
-// desk is the app's dark desk colour (--fd-desk), which the window shows before the page paints.
-var desk = application.NewRGB(0x0d, 0x11, 0x0f)
 
 // desktop is the window and what it remembers of itself.
 type desktop struct {
@@ -37,9 +30,10 @@ type desktop struct {
 	stderr io.Writer
 	start  time.Time
 
-	mu   sync.Mutex
-	size windowSize   // the size to open with next time
-	told *windowState // what the page was last told; nil when it knows nothing yet
+	mu     sync.Mutex
+	size   windowSize   // the size to open with next time, and the page's ground
+	ground string       // the ground as this page said it; empty until it has
+	told   *windowState // what the page was last told; nil when it knows nothing yet
 
 	unlisten func()         // removes liveFile; nil until the page is up
 	forward  func(*url.URL) // what a second open asks for: bringForward (tests stand in)
@@ -57,11 +51,12 @@ func show(o options, link *url.URL, stderr io.Writer) int {
 	}
 	d := &desktop{o: o, goos: runtime.GOOS, link: link, stderr: stderr, start: time.Now(),
 		size: loadSize(o.stateDir), pageCheck: make(chan bool, 1)}
+	d.size.Ground = d.size.Ground.opening(systemDark())
 	d.forward = d.bringForward
 	d.app = application.New(application.Options{
 		Name:        title,
 		Description: "forge's dashboard app",
-		Icon:        icon, // the Dock's icon on macOS, the window's on Linux
+		Icon:        icon,
 		// Wails serves a page of its own at wails://; this window shows the app's server instead.
 		Assets:   application.AssetOptions{Handler: http.NotFoundHandler()},
 		Logger:   slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelWarn})),
@@ -78,7 +73,8 @@ func show(o options, link *url.URL, stderr io.Writer) int {
 		Mac: application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 		// The name the window goes by on Linux (WM_CLASS, Wayland's app_id); WebKitGTK keeps the page's
 		// storage under it too: ~/.local/share/forge-dash.
-		Linux: application.LinuxOptions{ProgramName: "forge-dash"},
+		Linux:             application.LinuxOptions{ProgramName: "forge-dash"},
+		RawMessageHandler: func(_ application.Window, message string, _ *application.OriginInfo) { d.hear(message) },
 		// WebView2 would keep its data in %APPDATA%\forge-dash-window.exe; the app's state folder holds it.
 		Windows: application.WindowsOptions{WebviewUserDataPath: filepath.Join(o.stateDir, "webview")},
 		OnShutdown: func() {
@@ -109,13 +105,15 @@ func show(o options, link *url.URL, stderr io.Writer) int {
 		// its edges resize the window. macOS keeps its frame with a clear title bar over the page, so the
 		// system's buttons and edges stay: Wails hides the buttons of a frameless macOS window.
 		Frameless: frameless(runtime.GOOS),
+		// Wails could drag the window by its top 28 points itself (InvisibleTitleBarHeight). It does not ask what is there,
+		// so a press on a key of the header with a hand that is not quite still took the window along: the page drags it.
 		Mac: application.MacWindow{
-			TitleBar:                application.MacTitleBarHidden,
-			InvisibleTitleBarHeight: 28,
+			TitleBar: macTitleBar(),
 			// What an extension says aloud by itself (a run has ended) comes with no click before it.
 			WebviewPreferences: application.MacWebviewPreferences{EnableAutoplayWithoutUserAction: application.Enabled},
 		},
-		BackgroundColour: desk,
+		// What shows until the page has painted, and beside it while the window is made larger.
+		BackgroundColour: d.size.Ground.rgba(),
 		// The page sends the window its button presses as bare events (eventMinimise and the rest).
 		AllowSimpleEventEmit: true,
 		// The webview's own right-click menu (Back, Reload) has no place in an app: Windows drops it here;
@@ -130,6 +128,7 @@ func show(o options, link *url.URL, stderr io.Writer) int {
 		},
 	})
 	d.wire()
+	paintGround(d.size.Ground)
 	if err := d.app.Run(); err != nil {
 		fmt.Fprintf(stderr, "forge-dash-window: %v\n", err)
 		return exitWindow
@@ -234,6 +233,30 @@ func (d *desktop) track() {
 	}
 }
 
+// hear takes the one word of the page that has something in it, the colour of its ground: as it loads, and
+// each time its theme changes.
+func (d *desktop) hear(message string) {
+	g, ok := readGround(message)
+	if !ok {
+		return
+	}
+	d.mu.Lock()
+	changed := d.size.Ground.Colour != g.Colour
+	d.size.Ground, d.ground = g, g.Colour
+	d.mu.Unlock()
+	if changed {
+		d.win.SetBackgroundColour(g.rgba())
+		application.InvokeSync(func() { paintGround(g) })
+	}
+}
+
+// heard is the colour the page said its ground has, or empty when it has said none.
+func (d *desktop) heard() string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.ground
+}
+
 // current is the app's link the window shows now: another open may have given it a new one.
 func (d *desktop) current() *url.URL {
 	d.mu.Lock()
@@ -260,7 +283,16 @@ func (d *desktop) answer(found bool) {
 
 // frameless says whether the window drops the system's frame. Not on macOS: there Wails hides the
 // close, minimise and zoom buttons of a frameless window, so the window keeps its frame and clears its
-// title bar instead (MacTitleBarHidden), which leaves the buttons over the page's header.
+// title bar instead (macTitleBar), which leaves the buttons over the page.
 func frameless(goos string) bool {
 	return goos != "darwin"
+}
+
+// macTitleBar is a title bar with nothing in it but the three buttons. An empty compact toolbar puts them 19 points down, in
+// one line with the words of the page's top row; without one they stand 14 down. The page knows how far they reach
+// (--lights in dash/web/src/index.css), and the smoke run measures it (corner_darwin.go).
+func macTitleBar() application.MacTitleBar {
+	bar := application.MacTitleBarHiddenInset
+	bar.ToolbarStyle = application.MacToolbarStyleUnifiedCompact
+	return bar
 }

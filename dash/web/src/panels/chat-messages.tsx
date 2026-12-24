@@ -20,6 +20,7 @@ import { duration, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
 import { Failed, Stopped } from './chat-ended'
+import { ContextKey } from './context-key'
 import { takeGoal } from './take-goal'
 import { usePlanIt } from './use-next-run'
 
@@ -52,7 +53,7 @@ export function Messages({
       tabIndex={0}
       data-scroll-key={chat.key}
       {...log}
-      className="@container min-h-0 flex-1 overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset"
+      className="@container min-h-0 flex-1 overflow-auto outline-none [scrollbar-gutter:stable_both-edges] focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset"
     >
       <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-3.5 py-4 @lg:gap-5 @lg:px-5 @lg:py-5">
         {messages.length === 0 && !working && <p className="m-0 text-body text-muted-foreground">Nothing said yet: write below.</p>}
@@ -155,10 +156,13 @@ function Said({ text, context = [], pictures = [] }: { text: string; context?: C
       {(context.length > 0 || pictures.length > 0) && (
         <div className="flex max-w-[90%] flex-wrap items-end justify-end gap-1">
           {context.map((item, i) => (
-            <span key={i} title={item.text} className="inline-flex max-w-[200px] items-center gap-1 rounded-full border border-rule px-2 py-0.5 text-[12px] text-ink-2">
-              <Icon name={iconOf(item.icon) ?? 'target'} size={12} className="flex-none text-muted-foreground" />
-              <span className="truncate">{item.title}</span>
-            </span>
+            <ContextKey
+              key={i}
+              icon={iconOf(item.icon) ?? 'target'}
+              title={item.title}
+              text={item.text}
+              className="max-w-[200px] rounded-full border border-rule px-2 py-0.5 text-[12px] text-ink-2"
+            />
           ))}
           {pictures.map((address, i) => (
             <Picture key={address} address={address} name={`Picture ${i + 1}`} />

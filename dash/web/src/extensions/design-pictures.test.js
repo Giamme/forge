@@ -14,6 +14,7 @@ beforeEach(async () => {
   on.studio.canvas = {
     el: document.createElement('div'),
     viewOf: (id) => drawnFrame(on.board, id).view,
+    usesOf: () => null,
     show: vi.fn(),
     stage: { seen: () => ({ x: 0, y: 2000, width: 800, height: 600 }), world: ({ clientX, clientY }) => ({ x: clientX, y: clientY }) },
     at: () => ({}), // the pointer is over no page
@@ -59,6 +60,18 @@ it('do so too from the assets, and with several pages of which none is picked', 
   await pictureOf(on.studio, 'assets/cup.png').alone({ x: 0, y: 5000 })
   expect(frames().at(-1)).toEqual(['cup', -160, 4900, 320, 200])
   expect(on.board.assets.map((one) => one.path)).toEqual(['assets/cup.png'])
+})
+
+it('of the same name are all kept, pasted one right after the other, and beside one that another page just brought', async () => {
+  on.studio.pick([])
+  const clipped = (words) => new File([words], 'cup.png', { type: 'image/png' })
+  // Another page's, of which this one has not heard yet.
+  await on.project.bridge.files.put({ folder: 'design/boards', path: 'shop/assets/cup.png', data: await clipped('theirs').arrayBuffer() })
+  await Promise.all([placePictures(on.studio, [clipped('first')]), placePictures(on.studio, [clipped('second')])])
+  const says = (path) => on.project.text(`shop/${path}`)
+  expect(on.board.assets.map(({ path }) => [path, says(path)])).toEqual([['assets/cup-2.png', 'first'], ['assets/cup-3.png', 'second'], ['assets/cup.png', 'theirs']])
+  await on.board.undo()
+  expect(on.board.assets.map(({ path }) => path)).toEqual(['assets/cup-2.png', 'assets/cup.png'])
 })
 
 it('are none when a browser cannot show them', async () => {

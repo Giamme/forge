@@ -62,7 +62,6 @@ import type { WorkbenchStore } from './store'
 import { endTabDrag, startTabDrag, TAB_DRAG_TYPE } from './tab-drag'
 import { useTabCount } from './tab-count'
 import { usePlaced } from './use-pieces'
-import { WindowControls } from './WindowControls'
 
 export function PageHeader() {
   const store = useWorkbench()
@@ -92,9 +91,9 @@ export function PageHeader() {
       <div
         ref={row}
         data-window-drag
-        className="relative flex min-h-11 items-center gap-x-2.5 gap-y-1.5 px-2.5 py-1 box-border data-[short~=rows]:flex-wrap"
+        className="relative flex min-h-11 items-center gap-x-2.5 gap-y-1.5 py-1 pr-[max(10px,var(--window-keys))] pl-[max(10px,var(--corner))] box-border data-[short~=rows]:flex-wrap data-[short~=rows]:pt-2"
       >
-        <span ref={width} aria-hidden="true" className="absolute inset-x-0 top-0 h-0" />
+        <span ref={width} aria-hidden="true" className="absolute top-0 right-[max(10px,var(--window-keys))] left-[max(10px,var(--corner))] h-0" />
         <span className="flex flex-none">
           <Tip label="Back" shortcut={historyKeys().back}>
             <Button variant="ghost" size="icon-sm" aria-label="Back" disabled={!store.history.canBack()} onClick={() => store.back()}>
@@ -242,7 +241,7 @@ export function PageHeader() {
                 onClick={() =>
                   void copyText(here).then(
                     () => toast.add({ title: 'Address copied', description: here }),
-                    () => toast.add({ title: 'The address was not copied', description: here, data: { lamp: 'amber' } }),
+                    () => toast.add({ title: 'The address was not copied', description: here, data: { lamp: 'hollow-amber' } }),
                   )
                 }
               >
@@ -260,7 +259,6 @@ export function PageHeader() {
           </DropdownMenuContent>
         </DropdownMenu>
         {app && <AddPanelFrom store={store} open={adding} anchor={more} onClose={() => setAdding(false)} />}
-        <WindowControls />
       </div>
       {r?.page.id === 'runs/run' && r.params.run && <RunStrip runKey={r.params.run} />}
       {r?.page.id === 'projects/project' && r.params.project && <ProjectStrip store={store} id={r.params.project} />}
@@ -389,7 +387,7 @@ function PageTabs({ store }: { store: WorkbenchStore }) {
       <div ref={row} role="tablist" aria-label="Tabs of this page" data-slot="page-tabs" className={cn(scrolls, 'flex min-w-0 flex-1 items-center gap-0.5 p-0.5')}>
         <Glide on="[role=tab][aria-selected=true]" className="tab-shown" />
         {own.map((p) => tab(p.id))}
-        {own.length > 0 && guests.length > 0 && <span aria-hidden="true" className="mx-1.5 h-4 w-px flex-none bg-rule-2" />}
+        {own.length > 0 && guests.length > 0 && <span aria-hidden="true" className="mx-1.5 h-4 flex-none border-l border-rule-2" />}
         {guests.map((p) => tab(p.id))}
       </div>
       {more.length > 0 && (
@@ -421,7 +419,7 @@ function AddedTabs({ store }: { store: WorkbenchStore }) {
   const front = added.find((panel) => store.shows(panel.id))
   return (
     <div className="flex min-w-0 items-center">
-      <span aria-hidden="true" className="mr-1.5 h-4 w-px flex-none bg-rule-2" />
+      <span aria-hidden="true" className="mr-1.5 h-4 flex-none border-l border-rule-2" />
       <div role="tablist" aria-label="Panels you added" data-slot="page-tabs" className="relative flex min-w-0 items-center gap-0.5 overflow-hidden p-0.5">
         <Glide on="[role=tab][aria-selected=true]" className="tab-shown" />
         {added.map((panel) => (

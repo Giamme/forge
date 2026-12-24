@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { caller, openIn, pageOf, serious, shown, until } from './asks.mjs'
-import { drawn, pace, pressOn, runFacts, tabThrough } from './hands.mjs'
+import { drawn, pace, pasteOn, pressOn, runFacts, tabThrough } from './hands.mjs'
 
 const FAR = 'https://example.invalid'
 const PANEL = 'iframe[data-extension=svg][title="SVG Studio"]'
@@ -374,7 +374,7 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   // anew begins a drawing, from the key in the app's header.
   const anew = async (way) => {
     await page.getByRole('button', { name: 'New drawing', exact: true }).click()
-    await pressOn(page, page.getByRole('menuitem', { name: way, exact: true }))
+    await pressOn(page, page.getByRole('menuitem', { name: way, exact: true })) // exact is for a name, not for a pattern
   }
   await anew('From a picture')
   await pressOn(page, frame.locator('#make').getByRole('button', { name: BADGE, exact: true }))
@@ -390,6 +390,60 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   const shapes = (badgeAt ? read(badgeAt).match(/<(path|circle|ellipse|rect)\b/g) : null)?.length ?? 0
   if (!badgeAt || read(badgeAt).trim() !== traced.trim() || shapes !== 3 || !/viewBox="0 0 24 24"/.test(read(badgeAt))) fail(`a picture drawn as an SVG: ${badgeAt}, ${shapes} shapes: ${traced.slice(0, 600)}`)
   else step('a PNG becomes three shapes in an SVG, as large as the icons of the folder it goes to')
+
+  // ---- From nothing: a form asks how large it is and where it goes, and the next key is one of the canvas. A box pulled
+  // over a ground that is locked picks what lies on it, and a copy that was moved goes on in steps.
+  await anew('An empty one')
+  const form = frame.getByRole('dialog', { name: 'New drawing', exact: true })
+  await form.getByLabel('Its name', { exact: true }).fill('evening')
+  await form.getByText('Illustration', { exact: true }).click()
+  await form.getByLabel('Its folder', { exact: true }).selectOption({ label: 'Another folder' })
+  await form.getByLabel('From the project’s own folder', { exact: true }).fill('art')
+  await page.keyboard.press('Enter')
+  const evening = 'art/evening.svg'
+  const ready = await until(() => existsSync(at(evening)) && frame.evaluate(() => window.studio.doc?.path === 'art/evening.svg' && document.activeElement?.id === 'canvas'))
+  await drawn(frame)
+  await page.keyboard.press('KeyR')
+  await drag([0, 0], [480, 320])
+  await page.keyboard.press('Control+Shift+KeyL')
+  await page.keyboard.press('KeyO')
+  await drag([40, 40], [80, 80])
+  await page.keyboard.press('Control+KeyD')
+  await drag([60, 60], [160, 60])
+  await page.keyboard.press('Control+KeyD')
+  await page.keyboard.press('Escape')
+  await drag([10, 10], [470, 300])
+  const over = await until(() => frame.evaluate(() => window.studio.picked.length === 3))
+  await picture('svg-evening')
+  const moon = (x) => `  <circle cx="${x}" cy="60" r="20" fill="#ffffff"/>\n`
+  const scene = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 320">\n  <rect width="480" height="320" data-locked=""/>\n${[60, 160, 260].map(moon).join('')}</svg>\n`
+  const wrote = await until(() => existsSync(at(evening)) && read(evening) === scene)
+  if (!ready || !over || !wrote) fail(`a drawing from nothing: ready ${!!ready}, three picked ${!!over}: ${existsSync(at(evening)) ? read(evening) : 'no file'}`)
+  else step('a drawing from nothing: a form asks what it is, a box goes past the ground that is locked, and a copy goes on in steps')
+  await page.keyboard.press('Escape')
+  rmSync(at('art'), { recursive: true, force: true })
+  await frame.evaluate(() => window.studio.go('gallery'))
+
+  // ---- From the clipboard: its text comes with the app's own Paste, from the key in the header and from a menu of this
+  // page. That page may not read it itself, also once the browser lets the app do so, as after a Paste in a terminal.
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(page.url()).origin })
+  const flag = '<svg viewBox="0 0 24 24"><path id="flag" d="M5 3v18M5 4h13l-3 4 3 4H5"/></svg>'
+  const flags = () => ['pasted', 'pasted-2'].filter((name) => existsSync(at(`src/icons/${name}.svg`)) && read(`src/icons/${name}.svg`).includes('M5 3v18'))
+  await page.getByRole('button', { name: 'New drawing', exact: true }).focus() // who writes to the clipboard has the focus
+  await page.evaluate((text) => navigator.clipboard.writeText(text), flag)
+  await anew(/^Paste/)
+  const fromKey = await until(() => flags().length === 1)
+  const itself = await frame.evaluate(async () => [document.featurePolicy.allowsFeature('clipboard-read'), await navigator.clipboard.readText().catch(({ name }) => name)])
+  await frame.locator('#gallery .wall').click({ button: 'right', position: { x: 6, y: 6 } })
+  await pasteOn(page, page.getByRole('menuitem', { name: /^Paste/ }))
+  const fromMenu = await until(() => flags().length === 2)
+  await frame.locator('#gallery').getByRole('listbox').focus()
+  for (let left = 1; left >= 0; left--) {
+    await page.keyboard.press('ControlOrMeta+KeyZ')
+    await until(() => flags().length === left)
+  }
+  if (!fromKey || !fromMenu || flags().length || `${itself}` !== 'false,NotAllowedError') fail(`what was copied: ${JSON.stringify({ fromKey, fromMenu, left: flags(), itself })}`)
+  else step('what was copied becomes a drawing with Paste, from the header and from a menu of the studio, and goes again; the studio itself cannot read the clipboard')
 
   // ---- From words: the person asks in the studio, the app's chat has their AI (the stand-in claude, which calls the
   // tools as the real one does) draw two ideas, and one of them goes into the project.

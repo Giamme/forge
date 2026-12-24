@@ -152,7 +152,7 @@ export function keysStay(home: Home): () => void {
     to?.focus({ preventScroll: true })
     return !!to
   }
-  const leave = keysHome({ ...home, give: () => void (back() || home.give()) })
+  const leave = keysHome({ ...home, give: () => void (back() || home.give()), last: () => last?.at })
   const ends = new AbortController()
   const early = { capture: true, signal: ends.signal }
   document.addEventListener('keydown', onKey, early)

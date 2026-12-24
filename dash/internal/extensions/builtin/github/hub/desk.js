@@ -69,6 +69,15 @@ export class Desk {
     this.drafts.clear()
   }
 
+  // section is the list that shows: the one that was picked, unless the repository has none of these. Most forks have no
+  // issues.
+  get section() {
+    return this.picked === 'issue' && this.repo?.issues === false ? 'pr' : this.picked
+  }
+  set section(kind) {
+    this.picked = kind
+  }
+
   // on runs work for the project of this moment: when another one is picked meanwhile, what it brings is dropped.
   async on(work) {
     const { turn } = this
@@ -524,8 +533,13 @@ export class Desk {
   // ---- changing
 
   // act runs an action that changes something, which the app shows and asks about. say is what is told when it
-  // is done, read what is read again. The answer is what gh wrote, or null when it did not happen.
+  // is done, read what is read again. The answer is what gh wrote, or null when it did not happen. Where nothing can be
+  // written it says why, for a form that something else opened can be sent by its key.
   async act(action, fields, { say, read = this.shown } = {}) {
+    if (this.locked) {
+      this.tell('Nothing was changed', { description: this.locked, lamp: 'hollow-amber' })
+      return null
+    }
     this.acting = action
     let wrote = null
     try {

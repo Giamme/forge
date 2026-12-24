@@ -1,5 +1,7 @@
+import { vi } from 'vitest'
 import { Board } from '../../../internal/extensions/builtin/design/doc/board.js'
-import { value, walk } from '../../../internal/extensions/builtin/design/doc/markup.js'
+import { elements, value, walk } from '../../../internal/extensions/builtin/design/doc/markup.js'
+import { Canvas } from '../../../internal/extensions/builtin/design/view/canvas.js'
 import { FrameView } from '../../../internal/extensions/builtin/design/view/frame.js'
 import { Studio } from '../../../internal/extensions/builtin/design/view/studio.js'
 import { fakeBridge } from './fake-bridge.js'
@@ -48,6 +50,8 @@ export function drawnFrame(board, name, { styles = {}, boxes = {} } = {}) {
     const [x, y, wide, high] = of(boxes, key) ?? [0, order.indexOf(key) * 30, 100, 24]
     return { x, y, width: wide, height: high }
   }
+  view.laid = (key) => elements(view.page.node(key)).map((node) => view.box(node.key)).filter(Boolean)
+  view.lines = (key) => [view.box(key)].filter(Boolean) // the words fill the box of what holds them
   const key = (name) => [...walk(view.page.root)].find((n) => n.type === 'element' && (value(n, 'id') === name || n.tag === name)).key
   return { view, key }
 }
@@ -55,12 +59,38 @@ export function drawnFrame(board, name, { styles = {}, boxes = {} } = {}) {
 // studioOf is a board open in the studio, with a canvas that draws a frame as said has it: {frame: {styles, boxes}}.
 // key names an element by its id or its tag, pick picks some.
 export async function studioOf(pages, said = {}, files = {}) {
+  vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} }) // jsdom has none: a component's picture is not drawn
   const { project, board } = await boardOf(pages, files)
   const studio = new Studio({ ...project.bridge, ui: { ...project.bridge.ui, toast: async () => {}, copy: async () => {} } })
   studio.board = board
-  studio.canvas = { el: document.createElement('div'), viewOf: (id) => drawnFrame(board, id, said[id]).view, show() {} }
+  const viewOf = (id) => Object.assign(drawnFrame(board, id, said[id]).view, { reaches: () => studio.reachOf(id) })
+  studio.canvas = { el: document.createElement('div'), viewOf, usesOf: () => null, stage: { place: null }, show() {}, look() {}, back() {} }
   const key = (name, frame = 'home') => [...walk(board.page(board.frame(frame).file).root)].find((n) => n.type === 'element' && (value(n, 'id') === name || n.tag === name)).key
   const pick = (names, frame = 'home') => studio.pick(names.map((name) => ({ frame, key: name && key(name, frame) })))
   const text = async (frame = 'home') => (await board.busy, project.text(`shop/${board.frame(frame).file}`))
   return { studio, board, project, key, pick, text, said }
+}
+
+// handsOn puts the canvas itself under the studio of studioOf, at its real size, where nothing is drawn but what a test
+// asks for: pull(handle, x, y, keys) is a pull from a handle by so many pixels.
+export function handsOn(it) {
+  vi.stubGlobal('requestAnimationFrame', () => 1)
+  vi.stubGlobal('cancelAnimationFrame', () => {})
+  const { studio } = it
+  const el = Object.assign(document.createElement('div'), { setPointerCapture() {} })
+  Object.defineProperties(el, { clientWidth: { value: 800 }, clientHeight: { value: 600 } })
+  const { viewOf, usesOf } = studio.canvas
+  const canvas = Object.assign(Object.create(Canvas.prototype), {
+    el, studio, viewOf, usesOf, layer: document.createElement('div'), reach: () => false, within: true, asked: null,
+    stage: { at: { zoom: 1 }, view: (x, y) => ({ x, y }), world: ({ clientX: x, clientY: y }) => ({ x, y }) },
+  })
+  const event = (type, x, y, keys = {}) => Object.assign(new MouseEvent(type, { clientX: x, clientY: y, bubbles: true, cancelable: true, ...keys }), { pointerId: 1 })
+  async function pull(handle, x, y, keys = {}) {
+    handle.dispatchEvent(event('pointerdown', 100, 100))
+    el.dispatchEvent(event('pointermove', 100 + x, 100 + y, keys))
+    el.dispatchEvent(event('pointerup', 100 + x, 100 + y, keys))
+    await studio.board.busy
+  }
+  studio.canvas = canvas
+  return Object.assign(it, { canvas, event, pull })
 }

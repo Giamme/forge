@@ -23,7 +23,7 @@ export const pictureOf = (studio, path) => {
 
 // keepPictures writes pictures into the board's folder and answers their paths, none when the person left the board
 // meanwhile. What the browser cannot show is no picture.
-async function keepPictures(studio, files) {
+export async function keepPictures(studio, files) {
   const { board } = studio
   for (const file of files) {
     const address = URL.createObjectURL(file)

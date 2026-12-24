@@ -35,6 +35,15 @@
       "id": "open",
       "title": "Open Design",
       "open": "design"
+    },
+    {
+      "id": "new",
+      "title": "New design board",
+      "open": "design",
+      "context": {
+        "fresh": true
+      },
+      "needs": "project"
     }
   ],
   "pieces": [
@@ -327,12 +336,23 @@
             "maxLength": 200000
           },
           "size": {
-            "description": "390×844, 834×1194, 1280×800 (when left out) or 1440×1024",
+            "description": "A size by name. Screens: phone is 390×844, tablet 834×1194, laptop 1280×800 (when left out), desktop 1440×1024. A slide is 1280×720, a square-post 1080×1080, a tall-post 1080×1350, a story 1080×1920, a link-picture 1200×630, a4 794×1123 and letter 816×1056: these keep their height, so what is on them has to fit",
             "enum": [
+              "small-phone",
               "phone",
+              "large-phone",
               "tablet",
               "laptop",
-              "desktop"
+              "desktop",
+              "large-desktop",
+              "slide",
+              "square-post",
+              "tall-post",
+              "story",
+              "link-picture",
+              "a4",
+              "a5",
+              "letter"
             ]
           },
           "width": {
@@ -417,6 +437,22 @@
             "description": "The name of a component to put a copy of, instead of html",
             "maxLength": 80
           },
+          "variant": {
+            "type": [
+              "string",
+              "object"
+            ],
+            "description": "Which variant of the component the copy is, by the names that read gives: \"quiet, small\", or {\"kind\": \"quiet\", \"wide\": true}",
+            "maxLength": 200,
+            "maxProperties": 12,
+            "additionalProperties": {
+              "type": [
+                "string",
+                "boolean",
+                "null"
+              ]
+            }
+          },
           "css": {
             "type": "string",
             "description": "CSS for the page. A rule whose selector is there already takes what you say and keeps the rest; a new one is added",
@@ -436,7 +472,7 @@
     },
     "change": {
       "title": "Change elements",
-      "description": "Changes how elements look, what they say, their attributes, their name and where they lead. Several changes in one call are one step. The rule that dresses an element is changed where it stands, so give a style of its own to one of many by its own selector, such as .card:nth-of-type(2).",
+      "description": "Changes how elements look, what they say, their attributes, their name, where they lead, and which component a copy is of. Several changes in one call are one step. The rule that dresses an element is changed where it stands, so give a style of its own to one of many by its own selector, such as .card:nth-of-type(2). On a phone's frame of a page that a wider frame shows as well, a style holds on phones alone.",
       "handler": "page",
       "input": {
         "type": "object",
@@ -476,6 +512,13 @@
                     ]
                   }
                 },
+                "sizes": {
+                  "description": "Where a page stands in several frames, at which sizes the style holds. here: at widths like this frame's, as you get it on every one of them but the first; every: at all of them",
+                  "enum": [
+                    "here",
+                    "every"
+                  ]
+                },
                 "state": {
                   "description": "The style holds only in this state",
                   "enum": [
@@ -514,6 +557,28 @@
                   ],
                   "description": "The frame a press on it opens in the prototype; null for none",
                   "maxLength": 200
+                },
+                "component": {
+                  "type": "string",
+                  "description": "For a copy of a component: another one, which it becomes a copy of. What it says stays, and so do its place, its pictures and its links",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                "variant": {
+                  "type": [
+                    "string",
+                    "object"
+                  ],
+                  "description": "Which variant a copy of a component is: \"quiet, small\", or {\"kind\": \"quiet\", \"wide\": false}, which leaves the others; \"default\" for none",
+                  "maxLength": 200,
+                  "maxProperties": 12,
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "boolean",
+                      "null"
+                    ]
+                  }
                 }
               },
               "required": [
@@ -639,12 +704,23 @@
             "maxLength": 80
           },
           "size": {
-            "description": "The size of the new frame",
+            "description": "The size of the new frame, by name",
             "enum": [
+              "small-phone",
               "phone",
+              "large-phone",
               "tablet",
               "laptop",
-              "desktop"
+              "desktop",
+              "large-desktop",
+              "slide",
+              "square-post",
+              "tall-post",
+              "story",
+              "link-picture",
+              "a4",
+              "a5",
+              "letter"
             ]
           },
           "width": {
@@ -661,7 +737,7 @@
           },
           "same_page": {
             "type": "boolean",
-            "description": "The new frame shows the same page at its own size: a change of one is a change of both. For a page that answers to its width"
+            "description": "The new frame shows the same page at its own size, as a phone does: words show in both, and a style that change gives on the new one holds at its width alone. On a narrower one, what has no room gives way at once, and the answer says what did"
           }
         },
         "required": [
@@ -672,7 +748,7 @@
     },
     "remove": {
       "title": "Delete elements or a frame",
-      "description": "Takes elements out of a frame, or, without elements, the frame off the board, or a component (component:<name>), whose copies stay as they look.",
+      "description": "Takes elements out of a frame, or, without elements, the frame off the board, or a component (component:<name>), whose copies stay as they look, or one variant of it.",
       "handler": "page",
       "input": {
         "type": "object",
@@ -698,6 +774,22 @@
               "maxLength": 400
             },
             "maxItems": 40
+          },
+          "variant": {
+            "type": [
+              "string",
+              "object"
+            ],
+            "description": "Of component:<name>: only this variant, whose copies are as the component is from then on",
+            "maxLength": 200,
+            "maxProperties": 12,
+            "additionalProperties": {
+              "type": [
+                "string",
+                "boolean",
+                "null"
+              ]
+            }
           }
         },
         "required": [
@@ -708,7 +800,7 @@
     },
     "set_frame": {
       "title": "Set a frame",
-      "description": "Changes the title, note, size, place or guides of a frame, or has the prototype start there. Without a frame: the title and the note of the board. On component:<name>, a title renames the component.",
+      "description": "Changes the title, note, size, place, columns or guides of a frame, or has the prototype start there. Without a frame: the title and the note of the board. On component:<name>, a title renames the component, or a variant of it.",
       "handler": "page",
       "input": {
         "type": "object",
@@ -729,6 +821,22 @@
             "description": "What it is called",
             "minLength": 1,
             "maxLength": 80
+          },
+          "variant": {
+            "type": [
+              "string",
+              "object"
+            ],
+            "description": "Of component:<name>: the variant that title gives another name, in its copies too",
+            "maxLength": 200,
+            "maxProperties": 12,
+            "additionalProperties": {
+              "type": [
+                "string",
+                "boolean",
+                "null"
+              ]
+            }
           },
           "note": {
             "type": "string",
@@ -786,6 +894,36 @@
                   "maximum": 20000
                 },
                 "maxItems": 50
+              }
+            }
+          },
+          "grid": {
+            "type": "object",
+            "description": "The columns the frame is laid out on, for things to line up with: {\"columns\": 12, \"gap\": 24, \"margin\": 40}. What you leave out stays, or is what a frame of its width usually has. {\"columns\": 0} takes them away",
+            "properties": {
+              "columns": {
+                "type": "integer",
+                "description": "How many",
+                "minimum": 0,
+                "maximum": 24
+              },
+              "gap": {
+                "type": "integer",
+                "description": "Between them, in px",
+                "minimum": 0,
+                "maximum": 400
+              },
+              "margin": {
+                "type": "integer",
+                "description": "At the sides, in px",
+                "minimum": 0,
+                "maximum": 4000
+              },
+              "width": {
+                "type": "integer",
+                "description": "How wide they are together at most, in px, in the middle of the frame",
+                "minimum": 16,
+                "maximum": 20000
               }
             }
           },
@@ -1004,7 +1142,7 @@
     },
     "look": {
       "title": "Look at a frame",
-      "description": "A picture of a frame, or of an element with a little around it, just as the user sees it. Without a frame: the whole board. Look after you drew or changed something, and mend what you see.",
+      "description": "A picture of a frame, or of an element with a little around it, just as the user sees it. Without a frame: the whole board. Of a component that has variants: all of them, side by side. Look after you drew or changed something, and mend what you see.",
       "handler": "page",
       "input": {
         "type": "object",
@@ -1025,6 +1163,22 @@
             "description": "Only this element, by a CSS selector that finds only that one",
             "minLength": 1,
             "maxLength": 400
+          },
+          "variant": {
+            "type": [
+              "string",
+              "object"
+            ],
+            "description": "A component seen as this variant alone, such as \"quiet\"",
+            "maxLength": 200,
+            "maxProperties": 12,
+            "additionalProperties": {
+              "type": [
+                "string",
+                "boolean",
+                "null"
+              ]
+            }
           },
           "scheme": {
             "description": "As somebody sees it who likes the light (when left out) or the dark",
@@ -1052,7 +1206,7 @@
     },
     "check": {
       "title": "Check a design",
-      "description": "What a reviewer would say: words that are hard to read on their ground, what sticks out or is too small to press, fields without a label, pictures and links that lead nowhere, colours without a token. Run it before you say that you are done.",
+      "description": "What a reviewer would say: words that are hard to read on their ground or lie under something else, what sticks out or is too small to press, fields without a label, pictures and links that lead nowhere, colours without a token. Run it before you say that you are done.",
       "handler": "page",
       "input": {
         "type": "object",

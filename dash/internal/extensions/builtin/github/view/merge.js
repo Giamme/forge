@@ -24,7 +24,8 @@ function needs(base, checks) {
   return `${some(checks.map(({ name }) => name))}. ${base} ${needed.length ? `needs ${needed.length === checks.length ? it : some(needed.map(({ name }) => name))} to pass` : `does not need ${it}`}.`
 }
 
-// standing is where a pull request stands, a line for each thing that counts: [{lamp, title, about, does}].
+// standing is where a pull request stands, a line for each thing that counts: [{lamp, title, about, does}]. Amber is for
+// what is at work now; holds says of a line in any other colour but red that it is not merged like this.
 function standing(page, pull) {
   const { desk } = page
   const { base, lacks, rules } = pull
@@ -36,7 +37,7 @@ function standing(page, pull) {
   const open = openThreads(pull).length
   const talks = open ? `${plural(open, 'conversation')} on its lines ${open === 1 ? 'is' : 'are'} still open` : ''
   const checks = lacks.checks
-    ? { lamp: 'amber', title: 'Its checks could not be read', about: lacks.checks.detail }
+    ? { lamp: 'hollow-amber', holds: true, title: 'Its checks could not be read', about: lacks.checks.detail }
     : !pull.checks.length
     ? { lamp: 'off', title: 'No checks ran on it' }
     : failed.length
@@ -48,9 +49,9 @@ function standing(page, pull) {
           : { lamp: 'off', title: 'Its checks were left out' }
   const lines = [
     { ...review, about: lacks.threads ? 'The conversations on its lines could not be read' : rules.threads ? '' : talks },
-    rules.threads && open && { lamp: 'amber', title: talks, about: `${base} needs ${open === 1 ? 'it' : 'them'} to be resolved.`, does: ['Go to the first', () => page.toThread(first)] },
+    rules.threads && open && { lamp: 'hollow-amber', holds: true, title: talks, about: `${base} needs ${open === 1 ? 'it' : 'them'} to be resolved.`, does: ['Go to the first', () => page.toThread(first)] },
     (pull.checks.length || !quiet.length) && { ...checks, does: pull.checks.length ? ['See the checks', () => page.tab('checks')] : null },
-    quiet.length && { lamp: 'amber', title: quiet.length === 1 ? `${quiet[0]} has not reported yet` : `${quiet.length} checks have not reported yet`, about: quiet.length === 1 ? `${base} needs it to pass.` : `${some(quiet)}. ${base} needs them to pass.` },
+    quiet.length && { lamp: 'hollow-amber', holds: true, title: quiet.length === 1 ? `${quiet[0]} has not reported yet` : `${quiet.length} checks have not reported yet`, about: quiet.length === 1 ? `${base} needs it to pass.` : `${some(quiet)}. ${base} needs them to pass.` },
     pull.conflict || pull.merge.able === 'CONFLICTING'
       ? { lamp: 'red', title: `It conflicts with ${pull.base}`, about: 'The same lines were changed there. They have to be brought together on its branch first.', does: ['Check it out in a terminal', () => page.checkout(pull)] }
       : pull.moving
@@ -58,12 +59,12 @@ function standing(page, pull) {
         : pull.merge.able === 'UNKNOWN'
           ? { lamp: 'amber', title: 'GitHub is still looking for conflicts' }
           : pull.merge.state === 'BEHIND' || pull.can.update
-            ? { lamp: pull.merge.state === 'BEHIND' ? 'amber' : 'hollow-amber', title: `${base} has moved on since`, about: pull.merge.state === 'BEHIND' ? `${base} needs it to be up to date.` : '', does: pull.can.update && !desk.locked ? ['Bring it up to date', () => desk.update(pull)] : null }
+            ? { lamp: 'hollow-amber', holds: pull.merge.state === 'BEHIND', title: `${base} has moved on since`, about: pull.merge.state === 'BEHIND' ? `${base} needs it to be up to date.` : '', does: pull.can.update && !desk.locked ? ['Bring it up to date', () => desk.update(pull)] : null }
             : { lamp: 'green', title: `No conflicts with ${base}` },
   ].filter(Boolean)
   // GitHub knows more rules than are told here, such as signed commits. It says itself which one it is.
   const told = /^(review|changes)$/.test(pull.decision) || quiet.length || (rules.threads && open) || lacks.checks || lacks.threads || [...failed, ...running].some((check) => check.needed)
-  if (pull.state === 'open' && pull.merge.state === 'BLOCKED' && !told) lines.push({ lamp: 'amber', title: `A rule of ${base} holds it back`, about: 'GitHub shows which one.', does: ['See it on GitHub', () => page.visit(pull.url)] })
+  if (pull.state === 'open' && pull.merge.state === 'BLOCKED' && !told) lines.push({ lamp: 'hollow-amber', holds: true, title: `A rule of ${base} holds it back`, about: 'GitHub shows which one.', does: ['See it on GitHub', () => page.visit(pull.url)] })
   return lines
 }
 
@@ -93,7 +94,8 @@ export function mergeBox(page, pull) {
   if (pull.state === 'closed') return nothing
   if (!pull.threads || !pull.checks) return html`<div class="say"><span></span><div>${wait([40, 52, 36], 'Reading where it stands')}</div></div>`
   const lines = standing(page, pull)
-  const [red, amber] = ['red', 'amber'].map((lamp) => lines.some((line) => line.lamp === lamp))
+  const red = lines.some(({ lamp }) => lamp === 'red')
+  const waits = lines.some(({ lamp, holds }) => holds || lamp === 'amber')
   const stopped = held(pull)
   const { how, words, nameless } = asked(page, pull)
   const may = desk.repo.writes && !desk.readOnly
@@ -105,7 +107,7 @@ export function mergeBox(page, pull) {
         ${pull.queue ? html`<span class="fd-caption">The queue of ${pull.base} says how it is merged.</span>` : html`<button type="button" class="fd-key" data-size="small" data-variant="ghost" aria-haspopup="menu" @click=${(event) => methods(page, pull, how, event.currentTarget)}>${HOW[how][0]}${icon('chevron-down', 13)}</button>`}
         <span class="fd-spacer"></span>
         ${stopped && pull.can.later ? key('Merge when ready', () => merge(page, pull, { later: true }), { tip: 'GitHub merges it once nothing holds it back', variant: red ? undefined : 'primary', disabled: nameless }) : nothing}
-        ${key(pull.queue ? 'Put it in the queue' : 'Merge', () => merge(page, pull), { icon: 'git-merge', variant: red || amber || stopped ? undefined : 'primary', disabled: stopped || pull.conflict || nameless })}
+        ${key(pull.queue ? 'Put it in the queue' : 'Merge', () => merge(page, pull), { icon: 'git-merge', variant: red || waits || stopped ? undefined : 'primary', disabled: stopped || pull.conflict || nameless })}
       </footer>`}
   </section></div>`
 }
@@ -115,10 +117,10 @@ function methods(page, pull, how, at) {
   const { repo } = page.desk
   const ways = waysInto(pull, repo)
   const own = { title: pull.words?.title || `${pull.title} (#${pull.number})`, body: pull.words?.body ?? '' }
-  page.forge.menu(at, [
+  page.menu(at, [
     ...repo.methods.map((one) => (ways.includes(one) ? { title: `${HOW[one][0]}: ${HOW[one][1].toLowerCase()}`, checked: one === how, run: () => page.choose({ how: one }) } : { title: clip(`${HOW[one][0]}: not into ${pull.base}`, 80), disabled: true })),
     null,
-    { title: words ? 'Let GitHub write the commit' : 'Write the commit yourself', icon: 'pencil', disabled: how === 'rebase', run: () => page.reword(words ? null : { ...own, was: `${own.title}\n${own.body}` }) },
+    { title: words ? 'Let GitHub write the commit' : 'Write the commit yourself', icon: 'pencil', disabled: how === 'rebase', run: () => page.reword(words ? null : { ...own, was: `${own.title}\n${own.body}` }, pull) },
   ])
 }
 

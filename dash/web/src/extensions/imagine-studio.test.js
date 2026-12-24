@@ -330,6 +330,10 @@ describe('files for the project', () => {
     await studio.files.puts('site/pictures')
     expect(await keep(studio, one, { names: ['../kettle.png'] })).toEqual(['site/pictures/kettle.webp'])
     expect(await keep(studio, one, { names: ['kettle'] })).toEqual(['site/pictures/kettle-2.webp'])
+    // The second of two quick presses is before the next look at the project.
+    const twice = await Promise.all([keep(studio, one, { names: ['pot'] }), keep(studio, one, { names: ['pot'] })])
+    expect(twice).toEqual([['site/pictures/pot.webp'], ['site/pictures/pot-2.webp']])
+    expect(studio.files.steps.list.slice(-2).map(({ title }) => title)).toEqual(['Keep pot.webp', 'Keep pot-2.webp'])
     expect(tagOf({ path: 'site/kettle.webp', width: 256, height: 128, alt: 'A "red" kettle & cup' })).toBe('<img src="site/kettle.webp" width="256" height="128" alt="A &quot;red&quot; kettle &amp; cup">')
   })
 

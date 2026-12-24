@@ -1,13 +1,18 @@
 // alike.js: things on a page that are built as one of them is, as the rows of a list are: the same elements in the same
 // order, whatever they say. What has a class more or less than the other, as a row that is picked, is still like it.
+import { through } from './linking.js'
 import { classes, elements, inside, walk } from './markup.js'
 
-const related = (a, b) => (a.length && b.length ? a.some((name) => b.includes(name)) : a.length === b.length)
+const share = (a, b) => a.some((name) => b.includes(name))
+const related = (a, b) => (a.length && b.length ? share(a, b) : a.length === b.length)
+const isPress = ({ tag }) => tag === 'a' || tag === 'button'
 
+// A button that leads somewhere is a link, or stands in one: it is like the others all the same.
 function fits(a, b) {
-  if (a.tag !== b.tag || !related(classes(a), classes(b))) return false
+  if (a.tag !== b.tag && !(isPress(a) && isPress(b) && share(classes(a), classes(b)))) return false
+  if (!related(classes(a), classes(b))) return false
   if (a.tag === 'svg') return true
-  const [these, those] = [elements(a), elements(b)]
+  const [these, those] = [elements(a), elements(b)].map((list) => list.map(through))
   return these.length === those.length && these.every((kid, i) => fits(kid, those[i]))
 }
 

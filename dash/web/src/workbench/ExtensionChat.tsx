@@ -10,9 +10,9 @@ import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
-import { actIn, changeDesk, deskAt, sendFrom, useDesk, useDeskChat, wordsOf, type Desk } from '@/lib/chat-desk'
+import { actIn, changeDesk, sendFrom, useDesk, useDeskChat, wordsOf } from '@/lib/chat-desk'
 import { chatApi, chatTitle, specWithEffort, useChatModels, type Chat, type ChatSummary } from '@/lib/chats'
-import { carried, chatPlace, takeOff, useAbout, useExtensionChats } from '@/lib/extension-chats'
+import { carried, chatPlace, takeOff, useAbout, useExtensionChats, writeFor } from '@/lib/extension-chats'
 import { usePickedRoot } from '@/lib/extensions'
 import { useAppStatus } from '@/lib/live'
 import { ago, useNow } from '@/lib/time'
@@ -59,13 +59,12 @@ export function ExtensionChat({ def }: { def: ChatDef }) {
   useEffect(() => {
     if (out === null) return
     changeDesk(place, { send: null })
-    if (busy || !able) changeDesk(place, { text: out, focus: deskAt(place).focus + 1 })
+    if (busy || !able) writeFor(place, out)
     else send(out)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once for the words given
   }, [out])
 
-  const start = (part: Partial<Desk>) => changeDesk(place, { ...part, focus: desk.focus + 1 })
-  const open = (next: string | null) => start({ chat: next, model: null, problem: null })
+  const open = (next: string | null) => changeDesk(place, { chat: next, model: null, problem: null, focus: desk.focus + 1 })
   const shown = key !== null || desk.sending !== null
   const placeholder = !project
     ? 'Pick a project first.'
@@ -84,7 +83,7 @@ export function ExtensionChat({ def }: { def: ChatDef }) {
       {shown ? (
         <Messages chat={chat ?? { key: '', repo: project, messages: [], turn: null }} sending={desk.sending} doing={desk.doing} onRetry={able ? retry : undefined} />
       ) : (
-        <Hello def={def} project={project} onStart={(text) => start({ text })} />
+        <Hello def={def} project={project} onStart={(text) => writeFor(place, text)} />
       )}
       <div className="flex w-full flex-col gap-1.5 px-2.5 pt-1 pb-2.5">
         <Problem small className="px-1" text={desk.problem ?? (live.error && key ? `forge could not read the chat: ${live.error}` : null)} />

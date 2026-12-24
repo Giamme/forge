@@ -28,15 +28,24 @@ const ExitProblems = 5
 // devEvery is how often `ext dev` looks at the folder.
 var devEvery = 500 * time.Millisecond
 
+// extVerbs are the ext commands, as an unknown one is answered with them, and extAlso the words that other tools which
+// install things have for some.
+const extVerbs = "new, check, dev, add, update, index, list, rm, enable, disable, models, tools, call, dir or schema"
+
+var extAlso = map[string]string{"install": "add", "upgrade": "update", "ls": "list", "remove": "rm", "uninstall": "rm", "delete": "rm"}
+
 // ext is `forge dash ext <verb>`: write, check, try and install the app's extensions (Contract 4 of the
 // extensions plan). Every verb takes --json. Verbs that change the installed set go through the running
 // app when there is one, since it keeps the consent file; with no app they change the files themselves.
 // None of them allows an extension: that is the card in the app, which a person accepts.
 func ext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		return usageError(stderr, "ext needs new, check, dev, add, update, index, list, rm, enable, disable, tools, call, dir or schema")
+		return usageError(stderr, "ext needs %s", extVerbs)
 	}
 	verb := args[0]
+	if known := extAlso[verb]; known != "" {
+		verb = known
+	}
 	takes := map[string]bool{}
 	booleans := map[string]bool{"json": true}
 	switch verb {
@@ -52,6 +61,8 @@ func ext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		booleans["check"] = true
 	case "index":
 		booleans["refresh"] = true
+	case "schema":
+		booleans["types"] = true
 	case "check":
 		booleans["live"] = true
 	case "tools":
@@ -77,7 +88,11 @@ func ext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		if !want(0, "no argument") {
 			return launcher.ExitUsage
 		}
-		_, _ = stdout.Write(extensions.SchemaText())
+		text := extensions.SchemaText()
+		if flags["types"] == "true" {
+			text = extensions.KitTypes()
+		}
+		_, _ = stdout.Write(text)
 		return launcher.ExitOK
 	case "dir":
 		if !want(0, "no argument") {
@@ -148,6 +163,11 @@ func ext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			return launcher.ExitUsage
 		}
 		return c.dev(ctx, positional[0])
+	case "models":
+		if !want(0, "no argument") {
+			return launcher.ExitUsage
+		}
+		return c.models()
 	case "tools":
 		if !want(0, "no argument") {
 			return launcher.ExitUsage
@@ -159,7 +179,7 @@ func ext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		}
 		return c.call(ctx, positional[0], positional[1:], toolCall{fields: flags["fields"], project: flags["project"], by: flags["by"]}, os.Stdin)
 	}
-	return usageError(stderr, "unknown ext command: %s", verb)
+	return usageError(stderr, "unknown ext command: %s. There are %s", verb, strings.Replace(extVerbs, " or ", " and ", 1))
 }
 
 type extCmd struct {
@@ -206,6 +226,9 @@ func local() (*extensions.Manager, error) {
 		Drafts: extensions.DraftsDir(prefs)}
 	if state, err := paths.StateDir(); err == nil {
 		opts.Data = filepath.Join(state, "extensions")
+	}
+	if data, err := paths.DataDir(); err == nil {
+		opts.Models = filepath.Join(data, "models")
 	}
 	m, _ := extensions.Open(opts)
 	return m, nil
@@ -604,6 +627,87 @@ func indexFacts(e extensions.IndexEntry) []string {
 		out = append(out, fmt.Sprintf("%d tools for your AI", e.Tools))
 	}
 	return out
+}
+
+// unused is what the store of models keeps for no extension any more.
+type unused struct {
+	Files int64 `json:"files"`
+	Bytes int64 `json:"bytes"`
+}
+
+// models lists the models of the extensions that are on: what of each is here, and what it weighs. It gets none and
+// deletes none: a person does, in the app, where it says what comes and from where.
+func (c *extCmd) models() int {
+	var now struct {
+		Models []extensions.ModelState `json:"models"`
+		Unused unused                  `json:"unused"`
+	}
+	if app := running(); app != nil {
+		status, err := launcher.Request(app, http.MethodGet, "/app/extensions/models", nil, &now)
+		if err != nil {
+			return c.fail(launcher.ExitState, "the app did not answer: %v", err)
+		}
+		if status != http.StatusOK {
+			return c.fail(launcher.ExitState, "the app answered %d", status)
+		}
+	} else {
+		m, err := local()
+		if err != nil {
+			return c.fail(launcher.ExitState, "%v", err)
+		}
+		files, bytes := m.UnusedModels()
+		now.Models, now.Unused = m.Models(), unused{Files: int64(files), Bytes: bytes}
+	}
+	if c.json {
+		c.emit(now)
+		return launcher.ExitOK
+	}
+	if len(now.Models) == 0 {
+		fmt.Fprintln(c.stdout, "No extension that is on brings a model.")
+	}
+	for _, m := range now.Models {
+		fmt.Fprintf(c.stdout, "%-20s %s, of %s\n%-20s %s\n%-20s %s\n", m.ID, m.Title, m.Extension, "", modelStands(m), "", modelFacts(m))
+	}
+	if now.Unused.Files > 0 {
+		fmt.Fprintf(c.stdout, "%s belong to no extension any more: Settings, Storage in the app deletes them.\n", extensions.SizeText(now.Unused.Bytes))
+	}
+	return launcher.ExitOK
+}
+
+// modelStands says how much of a model is here.
+func modelStands(m extensions.ModelState) string {
+	some := fmt.Sprintf("%s of %s", extensions.SizeText(m.Have), extensions.SizeText(m.Size))
+	switch m.State {
+	case extensions.ModelReady:
+		if m.Size == 0 {
+			return "here, in the extension's folder"
+		}
+		return "here, " + extensions.SizeText(m.Size)
+	case extensions.ModelWaiting:
+		return "waits for another one to be here, " + some
+	case extensions.ModelGetting:
+		if m.Rate > 0 {
+			some += fmt.Sprintf(", %s a second", extensions.SizeText(m.Rate))
+		}
+		return "comes now, " + some
+	case extensions.ModelPaused:
+		return "paused, " + some
+	case extensions.ModelFailed:
+		return "did not come: " + m.Problem
+	}
+	return fmt.Sprintf("not here: %s from %s, once you press Get it in the app", extensions.SizeText(m.Size), strings.Join(m.Hosts, ", "))
+}
+
+// modelFacts are what one should know before it is here.
+func modelFacts(m extensions.ModelState) string {
+	line := m.License
+	if slices.Contains(m.Needs, "gpu") {
+		line += ", needs a graphics card"
+	}
+	if m.Memory > 0 {
+		line += fmt.Sprintf(", takes %s of memory", extensions.SizeText(int64(m.Memory)*1e6))
+	}
+	return line
 }
 
 // index lists the index of known extensions.

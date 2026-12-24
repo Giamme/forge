@@ -116,6 +116,8 @@ written), and the reader must never raise because of one.
 | `final-review-*/combined.diff` | the diff a final review read, absent when larger than 400 KB (then not inlined in `qa.input`) |
 | `fractal-selection.json` | written by forge before 0.23 only: `{"enabled": true, …}` marks a run made with Fractal, which is read and never run again (RunSummary `removed`) |
 | `decomposition.json` | `{version, nodes: {<task id>: {decision, reason, by, at, limits_used}}}`, and in a root plan also `limits: {depth, children, nodes}` and `frozen`: the split decisions of this plan's tasks (Decomposition below) |
+| `split.json`, `split-<epoch>.log`, `.done` | the last `forge run split` of the run, in its root plan: `{task, planner, at, asked, pid, id, waits, ended, outcome, parts, text, words, failure}` as scripts/forge_split.py describes it (RunSummary `split`); its output and its exit code |
+| `tasks/<id>/split.asked` | `{planner, at, pid, id}` while a planner is asked to split the task by the run itself or by a retry; it counts while that process runs |
 | `tasks/<id>/sub/` | the subtasks of a split task: a plan dir of its own (`tasks.tsv`, `run_id` `<run>--<id>`, `tasks/…`) with `parent.json` `{task, run_id, start, by, at, reason}`. Beside it: `sub.merged` (the commit of the subtasks' work once it is on the task's branch), `sub.waiting` (the subtasks the task waits for, one per line), `sub.kept` (the commit `split=fresh` set aside) |
 | `later.json`, `chain.json` | `{later: [{title, goal}]}`, the stages a planner proposed after this plan; `{stage, first, previous}`, where a plan made by `next` stands in its goal |
 | `tasks/<id>/route.jsonl` | one JSON object per line, one per routing decision: `at` (epoch), `task`, `tier`, `epsilon`, `candidates` (list of specs), `default` (spec), `chosen` (spec), `explored` (bool), `propensity` (probability the chosen spec had), `inputs` (object), `decision` (a short hash identifying the decision). Keep unknown fields |
@@ -155,6 +157,11 @@ run killed outright, which nothing could mark `INTERRUPTED` (#229). Its clock st
 project stop counting as live, its worktrees stop being in use, and `scheduler.stale` and the task's
 `waiting` name it and `forge handoff resume`. The reader writes nothing, and a run dir with neither file
 reads as before.
+
+A task that a planner is asked to split now (`split.json` of the whole run, or its own `split.asked`) reads as
+`SPLITTING`, whatever it stopped on before, and has `splitting` `{planner, at, waits}`; the key is absent otherwise.
+forge writes no such status: once the planner has answered, the task is what its `status` says. It is an active status,
+and `decision` is `null` meanwhile: nobody has to decide about it before the planner did.
 
 Only the ids listed in `tasks.tsv` are tasks: `tasks/` may also hold forge's own dirs (e.g.
 `tasks/_integration/`), and a task dir holds many other files (`attempts/` is a directory of
@@ -458,7 +465,15 @@ nothing when there is none. Every other response keeps
   started on its own at most 15 s ago and shows nothing yet (its `<command>-<epoch>.log` with no `.done`; `run`
   for a `resume`): a plan that was just approved reads as at work, not as stopped. `at` is when it began.
   Absent while nothing works on the run, and on a solo run. A run whose tasks all wait (for a pause to end, for
-  an answer) has it and no task `RUNNING`; a run that stopped has not.
+  an answer) has it and no task `RUNNING`; a run that stopped has not. `split` while nothing works on the run but a
+  planner that `forge run split` asked.
+- `split`: the last `forge run split` of the run, `{task, planner, at, state, waits, ended, parts, text, words, failure}`;
+  absent when there was none, and on a sub-plan and a solo run. `task` is a path in the run (`page/markup`), `state`
+  `working`, how it ended (`split`: the run has its subtasks; `whole`: the planner keeps the task in one piece;
+  `failed`: it gave none that forge can use; `refused`: the task went on meanwhile, or the run said no) or `stopped`
+  when it ended without an outcome. `waits` is the forge command that holds the plan while the subtasks wait for it.
+  `text` says why in a sentence, `words` are forge's own last ones, `failure` what is known of a failed one (the shape of
+  a plan's `failure`), `parts` how many subtasks there are; each `null` when it does not apply.
 - `landed`: `{branch, at}` once `forge integrate` took all of the run's work into `branch` (`integrated`), `at` its
   epoch or `null`. Absent before that, and again once the run accepted more work since. A run that another went on
   from (`followed_by`) lands with that one, which has its work: taking in the last of a chain brings all of it. A
@@ -501,7 +516,7 @@ Every RunSummary field, plus:
   "brief": {"level": "gated", "open": 2, "flagged": 1},
   "settings": {"explore": 0.5, "shadow_rate": 0.5, "shadow_qa": ["opus", "sol:xhigh"], "timeout": 3600,
                "max_parallel": 2, "qa_threshold": "P2", "escalate_after": 3, "verify_retries": 1,
-               "final_qa": "opus",
+               "final_qa": "opus", "planner": "sol:high",
                "profile": {"name": "balanced", "level": "user", "overridden": ["policy.timeout"]}},
   "attribution": {"culprit": "page", "base_fails": false, "inconclusive": null, "verification_runs": 4,
                   "gate_outcome": "confirmed"},
@@ -547,7 +562,8 @@ Every RunSummary field, plus:
 
 - `settings` values are `null` when the file is missing or unparsable; `shadow_qa` is a
   list (empty when missing). `max_parallel`, `escalate_after`, `verify_retries` are integers,
-  `final_qa` the first line of their file. `qa_threshold` is the effective level (`P0`..`P3`):
+  `final_qa` the first line of their file. `planner` is who is asked to split a task when nobody names another: the first
+  line of `split_planner`, else of `planner`, else the profile's `routing.planner`, else `null`. `qa_threshold` is the effective level (`P0`..`P3`):
   a missing file reads `P2` (forge's default) with `qa_threshold_source` `default`; a file reads
   with source `set`, and `none` in it reads `P3`. `profile` is `{name, level, overridden}` from
   `profile.json`, the profile the run froze, or `null` when that file is missing, unreadable or
@@ -654,7 +670,8 @@ Every RunSummary field, plus:
   most 12 lines without colour codes or a harness's JSON, when it ended with another code than 0, or has no `.done`
   while nothing works on the run (it was killed); else `null`. A solo run has no `launch`.
 - `scheduler`: `live` is whether the process in `scheduler.live` runs. Only then are the
-  rest read: `drained` (a `drain` file), `stopping` (`stop` holds `graceful` or `now`, else `null`),
+  rest read: `drained` (a `drain` file), `stopping` (`stop` holds `graceful` or `now`, else `null`; in a sub-plan
+  these two files of the live run above it count as well),
   `max_parallel` (the `max_parallel` file when it holds 1 to 64, else `null`) and `pauses` (the scopes of
   `infra.paused`, `[]` without it; each with `needs_you` (`true` only for a bool `true`), `hint` (a string or
   `null`) and `reset_at` (an epoch or `null`), which an older scope lacks, so they read as `false`, `null`, `null`);
@@ -1598,7 +1615,7 @@ RunSummary (and RunDetail):
   `{"limits": {"depth", "children", "nodes", "frozen"}, "split", "subtasks", "statuses"}`. `limits`
   are the tree's (the root plan's, each default where it set none: 2, 6, 24), `frozen` once the
   plan has run. `split` counts this plan's tasks that have subtasks, `subtasks` the tasks of every
-  sub-plan below it, and `statuses` is `[{"id": "d/a", "status"}]` for those, in tree order.
+  sub-plan below it, and `statuses` is `[{"id": "d/a", "status", "title"}]` for those, in tree order.
 
 RunDetail:
 
@@ -1612,11 +1629,12 @@ Task (in RunDetail `tasks` and in TaskDetail), only on a plan with `decompositio
 "decomposition": {
   "decision": "split", "reason": "two halves that can be reviewed apart", "by": "user", "at": 1760621000.0,
   "sub": {"key": "9d2c41aa07fe", "run_id": "20261016-153012-ab12--page", "path": "…/tasks/page/sub"},
-  "merged": false, "waiting": ["docs"], "start": "keep", "kept": null,
+  "merged": false, "waiting": ["docs FAIL"], "start": "keep", "kept": null,
   "nodes": [{"id": "page/markup", "parent": null, "run": "9d2c41aa07fe", "run_id": "20261016-153012-ab12--page",
              "task": "markup", "level": 1, "title": "Write the markup", "status": "MERGED", "difficulty": "low",
              "model": "sol:high", "qa": "opus", "decision": "atomic", "reason": null, "by": "default",
-             "attempts": 1, "tokens": {"input": 1200, "cached": 900, "output": 300}, "has_diff": true}]
+             "attempts": 1, "tokens": {"input": 1200, "cached": 900, "output": 300}, "has_diff": true}],
+  "tasks": [{"id": "markup", "status": "MERGED", "…": "…"}], "scheduler": {"live": false, "…": "…"}
 }
 ```
 
@@ -1624,8 +1642,13 @@ Task (in RunDetail `tasks` and in TaskDetail), only on a plan with `decompositio
   task runs as one). `by`: `planner`, `user`, `auto` (`run --auto-split`) or `default` (nobody
   decided). `reason` and `at` may be `null`.
 - `sub`: the sub-plan as a run, or `null` for a task that is not split. `merged`: its subtasks'
-  work is on the task's branch. `waiting`: the subtasks the task waits for. `start`: `keep` or
-  `fresh`; `kept`: the commit `fresh` set aside, else `null`.
+  work is on the task's branch. `waiting`: the subtasks the task waits for, each with the status it
+  had when the task began to wait. `start`: `keep` or `fresh`; `kept`: the commit `fresh` set aside,
+  else `null`.
+- `tasks` and `scheduler`: only on a split task. Its subtasks, each a whole Task as in RunDetail
+  `tasks` (`needs_input`, `stopped`, `trail`, `executions`…, and its own `decomposition` where it is
+  split again), and the `scheduler` of the sub-plan's run. They are what the sub-plan's own
+  RunDetail says, so one answer tells everything about a run and what its subtasks ask.
 - `nodes`: every subtask below the task, through every level, in tree order (at most 600; past it
   the detail's `truncated` names `decomposition`). `id` is the path from the task
   (`page/markup/one`), `parent` the node above (`null` for a direct subtask), `run` the key of the
@@ -1787,7 +1810,7 @@ for them only unknown keys and runs the catalog does not hold are `404`. Every w
 `run` (the plan-wide controls; `qa_threshold` is the effective level and `qa_threshold_source` is `set` or `default`), `tasks` (per task: `status`, `difficulty` (`low`, `medium`, `high` or `null`), `dwarf`, `qa`, `qa_threshold`,
 `retry_budget`, `retries_used`, `pin`, `escalation_stop`, `escalation_next`), `log`, `tiers` (per
 difficulty `low`/`medium`/`high`: `tasks`, `pending` (not started yet) and the `dwarf` and `qa` specs those
-pending tasks use, and `agents`: `{dwarf: [names], qa: [names]}`, `none` for a task without one), `models`
+pending tasks use, subtasks counted at every level, and `agents`: `{dwarf: [names], qa: [names]}`, `none` for a task without one), `models`
 ({spec: "gpt-6.2-sol on codex"} for every spec the tasks name), `agents` (the plan's agents, #239: `null` for a
 plan without `agents.json`, else `{roles: {dwarf: {any?, low?, medium?, high?}, qa: {...}}, agents: {name: {mode,
 fallback, roles, level, description, skills}}, tasks: {id: {dwarf: {agent, from, forced, blocked}, qa: {...},
@@ -1799,8 +1822,9 @@ is needed to read it. Of `run` the page also reads `max_parallel` (1–64 or `nu
 (`graceful`, `now` or `null`) while live, and `infra_paused` while live: one
 `{scope, class, harness, model, tasks, cycle, until, exhausted}` per paused scope (`scope` is
 `all`, `harness:<h>` or `model:<h>/<m>`; `until` an epoch, `exhausted` true once its retries are
-spent). `log` is the newest `control.log` lines first; a scheduler's answer to a queued request
-is a line with `actor: "scheduler"`, the request's `request` id, `outcome` (`applied` or
+spent). `log` is the newest `control.log` lines first, those of the sub-plans among them: there a subtask is
+named by its path (`"task": "cart/cart-code"`), and a line about a whole sub-plan has the path of the task that was
+split. A scheduler's answer to a queued request is a line with `actor: "scheduler"`, the request's `request` id, `outcome` (`applied` or
 `refused`) and `reason`.
 
 ### `POST /api/runs/<key>/controls`
@@ -2322,8 +2346,8 @@ Suggested meaning: merged and pass green, running blue, pending grey, fail, erro
 red, infra and timeout orange, blocked, interrupted, invalidated, unknown and nochanges muted
 purple. `NEEDS_DECISION` takes the same waiting colour as `NEEDS_INPUT` (`--lamp-wait`, the
 `st-needs_input` class in `style.css`): a task that waits for the user is neither done nor failed.
-`IMPLEMENTED` is the same kind of waiting status: the member's work is in and it is awaiting the
-group's review. `reader.status_class` returns `waiting` for it, and a task that depends on one
+`SPLITTING` is painted as work under way. `IMPLEMENTED` is the same kind of waiting status as `NEEDS_DECISION`: the
+member's work is in and it is awaiting the group's review. `reader.status_class` returns `waiting` for it, and a task that depends on one
 lists it in `waiting.on` and not in `waiting.stopped`. The page paints it with
 `st-implemented`, the same waiting colour; until that class exists the stage falls back to `#888`.
 

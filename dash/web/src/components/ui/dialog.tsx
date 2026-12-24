@@ -24,9 +24,14 @@ function DialogContent({ className, children, top, initialFocus, finalFocus, ...
       <KeysGoHome />
       <DialogPrimitive.Backdrop
         data-slot="dialog-overlay"
+        data-scrim
         className="fixed inset-0 isolate z-50 bg-scrim transition-opacity duration-(--fd-motion-base) data-ending-style:opacity-0 data-starting-style:opacity-0"
       />
-      <DialogPrimitive.Viewport className={cn('fixed inset-0 z-50 flex justify-center overflow-hidden px-6 pb-6', top ? 'items-start pt-14' : 'items-center pt-6')}>
+      <DialogPrimitive.Viewport
+        data-slot="dialog-viewport"
+        data-scrim
+        className={cn('fixed inset-0 z-50 flex justify-center overflow-hidden px-6', top ? 'items-start pt-[max(56px,var(--sheet-edge))] pb-6' : 'items-center py-(--sheet-edge)')}
+      >
         <DialogPrimitive.Popup
           data-slot="dialog-content"
           className={cn(

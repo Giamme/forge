@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { givenTo, inputFor, lastInputIn, pressedIn, watchInput } from './frame-input'
+import { givenTo, inputFor, isWith, lastInputIn, pressedIn, watchInput } from './frame-input'
 
 // The focus as the browser moves it, which jsdom does not do for frames, and the page's activation.
 let active: Element | null = null
@@ -91,6 +91,48 @@ describe('where the last input went', () => {
     inputFor(a)
     vi.advanceTimersByTime(5000)
     expect(lastInputIn(a)).toBe(false)
+  })
+})
+
+describe('the extension the person is at', () => {
+  it('is that of the page they pressed in last, for each of its pages, however long ago', async () => {
+    vi.useFakeTimers({ toFake: ['performance'] })
+    const [canvas, layers, other] = [frame('draw'), frame('draw'), frame('notes')]
+    expect(isWith(canvas)).toBe(false)
+    await clickInto(canvas)
+    vi.advanceTimersByTime(60_000)
+    expect([canvas, layers, other].map(isWith)).toEqual([true, true, false])
+    // A dialog of the app's has the focus for a moment.
+    active = null
+    expect(isWith(layers)).toBe(true)
+    await clickInto(other)
+    expect([canvas, layers, other].map(isWith)).toEqual([false, false, true])
+    window.dispatchEvent(new PointerEvent('pointerdown'))
+    active = null
+    expect([canvas, layers, other].map(isWith)).toEqual([false, false, false])
+  })
+
+  it('is the one whose entry they picked on the app’s page, until they press something elsewhere', async () => {
+    vi.useFakeTimers({ toFake: ['performance'] })
+    const [canvas, layers, other] = [frame('draw'), frame('draw'), frame('notes')]
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+    inputFor(canvas)
+    vi.advanceTimersByTime(60_000)
+    expect([canvas, layers, other].map(isWith)).toEqual([true, true, false])
+    await clickInto(other)
+    expect([canvas, layers, other].map(isWith)).toEqual([false, false, true])
+  })
+
+  it('is not one whose page the app only showed them', () => {
+    vi.useFakeTimers({ toFake: ['performance', 'setTimeout'] })
+    const canvas = frame('draw')
+    window.dispatchEvent(new PointerEvent('pointerdown'))
+    activated = true
+    givenTo(canvas)
+    active = canvas
+    window.dispatchEvent(new FocusEvent('blur'))
+    vi.advanceTimersByTime(1)
+    expect(isWith(canvas)).toBe(false)
   })
 })
 

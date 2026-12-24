@@ -415,7 +415,7 @@ describe('the page that makes them', () => {
     const other = new AppIcons(studio)
     await other.begin({ path: 'src/bell.svg' })
     expect([other.plan.ground, other.plan.room, other.done === other.key]).toEqual(['#1d4ed8', 0.18, true])
-    other.asAtFirst()
+    other.reset()
     expect(other.plan.ground).toBe('#16181d')
   })
 

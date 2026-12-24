@@ -235,6 +235,22 @@ describe('a run that failed', () => {
     expect(forge.terminal.open).toHaveBeenLastCalledWith({ line: 'git fetch origin; git switch feat/search', title: 'Switch to feat/search' })
   })
 
+  it('goes there by the keys A and M too, whatever of it shows', async () => {
+    await open()
+    for (const [tab, what] of [['sum', 'jobs "unit (ubuntu)" and "unit (macos)"'], ['log', 'job "unit (ubuntu)"'], ['file', 'jobs "unit (ubuntu)" and "unit (macos)"']]) {
+      await run(9010)
+      window.page.tab(tab)
+      await quiet()
+      await until(() => expect(window.desk.why(window.page.failedOf(window.desk.run('9010'))[0]).value).toBeTruthy())
+      await key(document.body, 'a')
+      expect([tab, forge.chat.open.mock.calls.at(-1)?.[0].text]).toEqual([tab, expect.stringContaining(`The ${what} of Tests #296 failed`)])
+      await key(document.body, 'm')
+      expect([tab, shop.bridge.ui.startRun.mock.calls.at(-1)?.[0].goal]).toEqual([tab, expect.stringContaining(`Mend the ${what} of the workflow Tests.`)])
+      forge.chat.open.mockClear()
+      shop.bridge.ui.startRun.mockClear()
+    }
+  })
+
   it('shows what an AI found out, and lets the person take it away', async () => {
     await open({ before: ({ bridge }) => addCause(bridge.store, '90101', { run: '9010', name: 'unit (ubuntu)', cause: 'The list is **empty** at first.', sure: 'likely', goal: 'Take an empty list.', flaky: false, by: 'Codex', at: NOW - 60_000 }) })
     await run(9010)
@@ -264,7 +280,7 @@ describe('a run that failed', () => {
     await quiet()
     expect(words($('.head-row'))).toContain('attempt 2 of 2')
     // The attempt before can still be read, with why it failed.
-    window.page.attempt(1)
+    window.page.attempt(window.desk.shown, 1)
     await quiet()
     await until(() => expect(words($('.notice'))).toMatch(/^This is attempt 1\. Attempt 2 is /))
     expect(words($('.whys h3'))).toContain('A test failed')
@@ -287,11 +303,11 @@ describe('a run that failed', () => {
       return ['Ask why it failed', 'Run this job again'].map((title) => !!item(title))
     }
     await again(2, '--failed')
-    window.page.attempt(1)
+    window.page.attempt(window.desk.shown, 1)
     window.page.tab('log')
     await until(() => expect(button('More for this log')).toBeTruthy())
     expect(ofLog()).toEqual([true, false])
-    window.page.attempt(2)
+    window.page.attempt(window.desk.shown, 2)
     later(30 * 60_000)
     await window.desk.refresh()
     await quiet()
@@ -306,7 +322,7 @@ describe('a run', () => {
   it('that still runs says how far it is, can be followed and cancelled', async () => {
     await open()
     await run(9012)
-    expect(words($('.top-line'))).toMatch(/^running .*longer than the usual 2 min/)
+    expect(words($('.top-line'))).toMatch(/^Running .*longer than the usual 2 min/)
     press('Tell me when it ends')
     await until(() => expect(shop.bridge.ui.toast).toHaveBeenCalledWith({ title: 'The bell says when it has ended', description: 'Tests #298' }))
     expect((await shop.bridge.store.get({ key: 'followed', scope: 'project' })).value).toHaveProperty('9012')
@@ -314,7 +330,7 @@ describe('a run', () => {
     await until(() => expect(last()).toBe('gh run cancel 9012'))
     later(20_000)
     window.desk.refresh()
-    await until(() => expect(words($('.pill'))).toBe('cancelled'))
+    await until(() => expect(words($('.pill'))).toBe('Cancelled'))
     vi.setSystemTime(NOW)
   })
 
@@ -773,6 +789,9 @@ describe('by keys only', () => {
       await quiet()
       expect([one, tab, ...nameless()]).toEqual([one, tab])
     }
+    window.page.help()
+    expect(nameless()).toEqual([])
+    $('dialog').close()
   })
 
   it('Enter goes from the list to what is read, and Escape back', async () => {
@@ -791,6 +810,25 @@ describe('by keys only', () => {
     }
   })
 
+  it('a log has the arrows once it was read, from the list and from its job', async () => {
+    await open()
+    await run(9010, { tab: 'log' })
+    await until(() => expect($('.log-scroll')).toBeTruthy())
+    $('#rows').focus()
+    await key($('#rows'), 'Enter')
+    expect(document.activeElement).toBe($('.log-scroll'))
+    window.page.tab('sum')
+    await drawn()
+    const go = slowly('log')
+    const job = $$('.gantt-name').find((el) => /^lint: /.test(el.getAttribute('aria-label'))) // nothing asked for its log yet
+    job.focus()
+    press(job)
+    await drawn()
+    expect($('.log-scroll')).toBeNull()
+    await go()
+    await until(() => expect(document.activeElement).toBe($('.log-scroll')))
+  })
+
   it('the row that Enter would take is told to who hears the page', async () => {
     await open()
     press('Start a workflow')
@@ -801,7 +839,7 @@ describe('by keys only', () => {
     await key(input, 'ArrowDown')
     expect(at()).toBe('Pricesprices.yml')
     await type(input, 'zebra')
-    expect(input.hasAttribute('aria-activedescendant')).toBe(false)
+    expect(['aria-activedescendant', 'aria-controls'].filter((name) => input.hasAttribute(name))).toEqual([])
   })
 
   it('the runs on the chart are one stop, and the arrows go along them', async () => {
@@ -817,6 +855,34 @@ describe('by keys only', () => {
     expect([document.activeElement, ...stops()]).toEqual([bars.at(-3), bars.at(-3)])
     await key(bars.at(-3), 'Home')
     expect(document.activeElement).toBe(bars[0])
+  })
+})
+
+describe('a menu that stood open for a while', () => {
+  it('is still about what it was opened for, though another run was opened meanwhile', async () => {
+    await open()
+    await run(9010)
+    shop.world.run('gh', ['run', 'rerun', '9010', '--failed'])
+    await window.desk.refresh()
+    await until(() => expect(button('attempt 2 of 2')).toBeTruthy())
+    press('attempt 2 of 2')
+    const first = item('Attempt 1')
+    await run(9009)
+    first.run()
+    expect(window.desk.shown).toEqual({ kind: 'run', id: '9010', attempt: 1 })
+  })
+
+  it('does nothing any more once another project shows, and no more does a command that can no longer be done', async () => {
+    await open()
+    await run(9010)
+    press('More', $('.head-row'))
+    const gone = item('Delete it')
+    await open()
+    await gone.run()
+    expect(shop.asked).toEqual([])
+    await emit('project.changed', { ...shop.project, missing: true })
+    await emit('command.run', { id: 'browser' })
+    expect(shop.bridge.ui.openUrl).not.toHaveBeenCalled()
   })
 })
 

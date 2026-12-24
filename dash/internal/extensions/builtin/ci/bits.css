@@ -248,6 +248,7 @@ button.sha:hover {
   color: var(--fd-glass-dim);
   font: 11px / 20px var(--fd-font-mono);
   text-align: right;
+  -webkit-user-select: none;
   user-select: none;
 }
 .log-line[data-kind="error"] > code {

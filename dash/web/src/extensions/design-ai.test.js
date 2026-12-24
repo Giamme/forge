@@ -1,12 +1,11 @@
 // The tools an AI has in Design: what they write into a board's files and what they tell. jsdom lays nothing
 // out, so what they measure and photograph is tried in a browser (e2e/extensions.mjs).
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { Desk } from '../../../internal/extensions/builtin/design/ai/desk.js'
 import { leftOut, partsOf, valuesOf } from '../../../internal/extensions/builtin/design/ai/change.js'
-import { toolsOf } from '../../../internal/extensions/builtin/design/ai/tools.js'
 import manifest from '../../../internal/extensions/builtin/design/forge-extension.json'
 import { Board } from '../../../internal/extensions/builtin/design/doc/board.js'
-import { fakeBridge, serveFiles } from './fake-bridge.js'
+import { deskOf, drawsInJsdom } from './design-desk.js'
+import { serveFiles } from './fake-bridge.js'
 
 const HOME = `<!doctype html>
 <html lang="en">
@@ -31,33 +30,25 @@ const HOME = `<!doctype html>
 `
 const CART = HOME.replace('Home', 'Cart').replace('cart.html', 'home.html').replace(/<main>[\s\S]*<\/main>/, '<main><p class="total">12 €</p></main>')
 
+const BOARD = { forge_design_board: 1, name: 'Shop', tokens: 'tokens.css', start: 'home', frames: [{ id: 'home', title: 'Home', file: 'frames/home.html', x: 0, y: 0, width: 1280, height: 800 }, { id: 'cart', title: 'Bag', file: 'frames/cart.html', x: 1400, y: 0, width: 1280, height: 800 }] }
+
 let project
 let sent
 let call
 let tools
-const text = (path) => project.text(`shop/${path}`)
-const steps = async () => (await project.bridge.store.get({ key: 'steps:shop', scope: 'project' })).value.list.map((step) => `${step.by}: ${step.title}`)
+let use
+let text
+let steps
 
-beforeAll(() => {
-  // What a frame is drawn with, and jsdom lacks.
-  vi.stubGlobal('CSSStyleSheet', class { replaceSync() {} })
-  vi.stubGlobal('CSS', { supports: (name, value) => value !== 'blurple' })
-  Object.defineProperty(ShadowRoot.prototype, 'adoptedStyleSheets', { get() { return this.adopted ?? [] }, set(list) { this.adopted = list }, configurable: true })
-  document.adoptedStyleSheets = []
-})
-
+beforeAll(drawsInJsdom)
 beforeEach(() => {
-  project = fakeBridge({
-    'shop/board.json': `${JSON.stringify({ forge_design_board: 1, name: 'Shop', tokens: 'tokens.css', start: 'home', frames: [{ id: 'home', title: 'Home', file: 'frames/home.html', x: 0, y: 0, width: 1280, height: 800 }, { id: 'cart', title: 'Bag', file: 'frames/cart.html', x: 1400, y: 0, width: 1280, height: 800 }] }, null, 2)}\n`,
+  ;({ project, sent, call, tools, use, text, steps } = deskOf({
+    'shop/board.json': `${JSON.stringify(BOARD, null, 2)}\n`,
     'shop/tokens.css': ':root {\n  --ink: #222;\n}\n',
     'shop/frames/home.html': HOME,
     'shop/frames/cart.html': CART,
-  })
-  sent = []
-  call = { ...project.bridge, by: 'Claude Code', project: { get: async () => ({ id: 'p1', name: 'shop', root: '/shop' }) }, bus: { send: async (message) => void sent.push(message) }, ui: { open: vi.fn(async () => {}) } }
-  tools = toolsOf(new Desk(document.body), { picture: async (blob) => ({ type: 'image', data: blob }) })
+  }))
 })
-const use = (name, input = {}) => tools[name](input, call)
 
 describe('the manifest', () => {
   it('has a tool for each handler, and a board to say in each that works on one', () => {
@@ -161,8 +152,22 @@ describe('changing', () => {
     expect(text('frames/home.html')).toMatch(/<button class="go" aria-label="Pay" data-name="Pay"><svg viewBox="0 0 1 1"><\/svg> Pay &lt;now&gt;<\/button>/)
     expect(text('frames/home.html').match(/All<br \/>of it/g)).toHaveLength(2)
     await change({ element: '.go', leads_to: 'Bag' })
-    expect(text('frames/home.html')).toContain('href="cart.html"')
+    // The browser draws a button that no rule dresses: as a link it would be another thing.
+    expect(text('frames/home.html')).toMatch(/<a href="cart\.html" style="display: contents; color: inherit; text-decoration: none">\s*<button class="go"/)
     expect(await steps()).toHaveLength(2)
+  })
+  it('changes words that stand beside an icon in several faces, and says when it cannot tell which', async () => {
+    const put = (html) => use('write', { frame: 'cart', where: 'replace', html })
+    const says = (said) => use('change', { frame: 'cart', changes: [{ element: '.go', text: said }] })
+    const icon = '<svg viewBox="0 0 1 1"></svg>'
+    await put(`<button class="go">${icon} Pay <b>now</b></button>`)
+    await says('Pay later')
+    expect(text('frames/cart.html')).toMatch(/<button class="go"><svg viewBox="0 0 1 1"><\/svg> Pay later<\/button>/)
+    await put(`<button class="go">${icon} <span>Pay <b>now</b></span></button>`)
+    await says('Pay later')
+    expect(text('frames/cart.html')).toMatch(/<\/svg> <span>Pay later<\/span><\/button>/)
+    await put(`<div class="go">Pay ${icon} now</div>`)
+    await expect(says('Later')).rejects.toThrow('div holds other elements: give the words to the one that says them')
   })
   it('tells every element that it changed, also one that stands in another', async () => {
     const told = await change({ element: 'main', style: { gap: '8px' } }, { element: '.title', style: { color: 'red' } })

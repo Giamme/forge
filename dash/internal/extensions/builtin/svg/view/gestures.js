@@ -1,17 +1,28 @@
 // gestures.js: what a drag on the canvas does: it moves, sizes, turns, draws and picks. While one goes on, the drawing
 // that shows is a draft made from where it started; letting go writes it, as one step.
+import { sizing, turning } from '../~kit/cursor.js'
 import { inside, touch } from '../~kit/snap.js'
 import { boxOfAll, duplicate, move as moveBy, reshape, resize as resizeTo, topmost, turn as turnBy } from '../doc/edit.js'
+import { folderOf } from '../doc/library.js'
+import { free } from '../doc/lock.js'
 import { boxOf, drawnKids, insideOf, isGroup, isShape, pathOf, viewOf } from '../doc/measure.js'
 import { draw as put } from '../doc/shape.js'
 import { smooth, thin } from '../geo/fit.js'
 import { apply, invert, parts } from '../geo/matrix.js'
 import { plain } from '../geo/number.js'
 import { flat, transform } from '../geo/path.js'
-import { cursorOf, frameOf, sized } from './frame.js'
+import { frameOf, leanOf, sized } from './frame.js'
 import { along, lined, placesOf, spotAt, stepOf } from './snaps.js'
 
 const DRAWS = { rect: 'a rectangle', ellipse: 'an ellipse', polygon: 'a polygon', star: 'a star', line: 'a line' }
+
+// brushOf is what the paint of a new shape goes by that begins under the pointer: what was painted or picked last, what
+// lies there, and how the lines of the drawings beside this one are.
+export const brushOf = (canvas, event) => {
+  const { studio } = canvas
+  const { x, y } = canvas.stage.world(event)
+  return { last: studio.brush, on: canvas.hits(event), at: [x, y], like: studio.library?.usual(folderOf(studio.doc.path)) }
+}
 
 const between = (a, b) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y) })
 
@@ -20,7 +31,7 @@ export function move(canvas, event, { click }) {
   const { studio } = canvas
   if (studio.readOnly) return canvas.drag(event, { click })
   const { doc } = studio
-  const nodes = topmost(studio.nodes)
+  const nodes = free(topmost(studio.nodes))
   const keys = nodes.map((node) => node.key)
   const start = boxOfAll(doc.drawing, nodes)
   if (!start) return canvas.drag(event, { click })
@@ -40,7 +51,10 @@ export function move(canvas, event, { click }) {
       doc.show(draft.drawing)
       studio.gesture = { kind: 'move', keys: made, lines: got.lines.filter((line) => line.axis !== still), gaps: got.gaps }
     },
-    drop: () => studio.commit(last.draft, `${last.alt ? 'Copy' : 'Move'} ${studio.called(keys)}`, { pick: last.made }),
+    drop: () => {
+      studio.commit(last.draft, `${last.alt ? 'Copy' : 'Move'} ${studio.called(keys)}`, { pick: last.made })
+      if (last.alt) studio.twin = { of: keys, made: last.made }
+    },
   })
 }
 
@@ -58,7 +72,7 @@ export function size(canvas, event, side) {
   const parts = { x: part('w', 'e'), y: part('n', 's') }
   let last = null
   canvas.drag(event, {
-    cursor: cursorOf(frame, side),
+    cursor: sizing(side, leanOf(frame)),
     move: ({ x, y, shift, alt, free }) => {
       const [dx, dy] = back ? apply(back, [x, y]) : [x, y]
       const how = { alt, even: whole ? !shift : shift, least: stepOf(canvas.stage.at.zoom) }
@@ -80,8 +94,8 @@ export function size(canvas, event, side) {
   })
 }
 
-// turn turns what is picked about its middle: by whole degrees, or with Shift to every fifteenth.
-export function turn(canvas, event) {
+// turn turns what is picked about its middle, by a corner: by whole degrees, or with Shift to every fifteenth.
+export function turn(canvas, event, corner) {
   const { studio } = canvas
   const { doc } = studio
   const keys = topmost(studio.nodes).map((node) => node.key)
@@ -90,15 +104,17 @@ export function turn(canvas, event) {
   const angle = ({ x, y }) => (Math.atan2(y - middle[1], x - middle[0]) * 180) / Math.PI
   const from = angle(canvas.stage.world(event))
   const had = frame.turned ? parts(frame.m).rotate : 0
+  const leans = leanOf(frame)
   let last = null
   canvas.drag(event, {
-    cursor: 'grabbing',
+    cursor: turning(corner, leans),
     pans: false,
     move: ({ to, shift, free }) => {
       const step = shift ? 15 : free ? 0.1 : 1
       const whole = Math.round((had + angle(to) - from) / step) * step
       last = doc.draft()
       turnBy(last, keys, whole - had, middle)
+      canvas.el.style.cursor = turning(corner, leans + whole - had)
       doc.show(last.drawing)
       studio.gesture = { kind: 'turn', keys, say: `${plain(((whole + 540) % 360) - 180, 1)}°` }
     },
@@ -114,10 +130,11 @@ export function draw(canvas, event, kind) {
   const { doc } = studio
   const places = placesOf(canvas)
   const first = spotAt(canvas, canvas.stage.world(event), places, { free: event.ctrlKey || event.metaKey })
+  const brush = brushOf(canvas, event)
   let last = null
   const make = (said) => {
     const draft = doc.draft()
-    const key = put(draft, kind, { ...studio.ring, ...said })
+    const key = put(draft, kind, { ...studio.ring, ...said }, brush)
     last = { draft, key }
     doc.show(draft.drawing)
   }
@@ -168,6 +185,7 @@ export function freehand(canvas, event) {
   const { zoom } = canvas.stage.at
   const first = canvas.stage.world(event)
   const points = [[first.x, first.y]]
+  const brush = brushOf(canvas, event)
   let last = null
   // Between two pictures the pen goes on: each of its places counts.
   const all = (e) => {
@@ -183,7 +201,7 @@ export function freehand(canvas, event) {
     if (line.length < 2) return
     const commands = [['M', ...line[0]], ...smooth(line, 2.4 / zoom).map((c) => ['C', ...c.flat()]), ...(closed ? [['Z']] : [])]
     const draft = doc.draft()
-    last = { draft, key: put(draft, 'path', { commands }) }
+    last = { draft, key: put(draft, 'path', { commands }, brush) }
     doc.show(draft.drawing)
   }
   canvas.drag(event, {
@@ -213,7 +231,7 @@ export function marquee(canvas, event, { had = [], click } = {}) {
   let within = beside
   if (!within || !drawing.get(within.key)) within = drawing.root
   for (let kids = drawnKids(within); kids.length === 1 && isGroup(kids[0]); kids = drawnKids(within)) within = kids[0]
-  const items = drawnKids(within)
+  const items = free(drawnKids(within))
   const met = (node, box) => {
     const own = boxOf(drawing, node)
     if (!own || !touch(grownBy(own, 1e-6), box)) return false

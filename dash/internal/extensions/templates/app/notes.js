@@ -38,10 +38,15 @@ export function notes({ files }) {
     }
   }
 
-  // put gives a note its text; null takes the note away, into the extension's trash.
+  // put gives a note its text, or takes it away with null, into the extension's trash. It answers the text that was there,
+  // also when somebody else wrote it a moment ago: update looks again then.
   async function put(name, text) {
-    if (text !== null) await files.write({ ...at(name), text })
-    else if ((await read(name)) !== null) await files.remove(at(name))
+    let before = null
+    if (text === null) {
+      before = await read(name)
+      if (before !== null) await files.remove(at(name))
+    } else await files.update(at(name), (there = null) => ((before = there), text))
+    return before
   }
 
   return {
@@ -61,10 +66,8 @@ export function notes({ files }) {
     async change(title, texts) {
       const done = []
       for (const [name, after] of Object.entries(texts)) {
-        const before = await read(name)
-        if (before === after) continue
-        await put(name, after)
-        done.push({ name: nameOf(name), before, after })
+        const before = await put(name, after)
+        if (before !== after) done.push({ name: nameOf(name), before, after })
       }
       return { title, notes: done }
     },

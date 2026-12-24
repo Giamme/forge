@@ -40,6 +40,10 @@ func TestTheNotesSpeakOfARunAsItsPageDoes(t *testing.T) {
 		Logs []struct {
 			Said, Word string
 		} `json:"logs"`
+		Splits []struct {
+			Split      split `json:"split"`
+			Title, Why string
+		} `json:"splits"`
 	}
 	if err := json.Unmarshal(raw, &said); err != nil {
 		t.Fatal(err)
@@ -84,7 +88,12 @@ func TestTheNotesSpeakOfARunAsItsPageDoes(t *testing.T) {
 			t.Errorf("%q: %q, not %q", c.Said, got, c.Word)
 		}
 	}
-	if len(said.Asks) == 0 || len(said.Waits) == 0 || len(said.Stops) == 0 || len(said.Groups) == 0 || len(said.States) == 0 || len(said.Logs) == 0 {
+	for _, c := range said.Splits {
+		if title, why := c.Split.said(); title != c.Title || why != c.Why {
+			t.Errorf("%s: %q, %q, not %q, %q", c.Split.State, title, why, c.Title, c.Why)
+		}
+	}
+	if len(said.Asks) == 0 || len(said.Waits) == 0 || len(said.Stops) == 0 || len(said.Groups) == 0 || len(said.States) == 0 || len(said.Logs) == 0 || len(said.Splits) == 0 {
 		t.Fatal("testdata/words.json has nothing to compare")
 	}
 }

@@ -2,7 +2,8 @@
 // sentence, when the run has summaries), its state in words (what its agent does now, what it waits for, how it ended),
 // its model, its tries, its findings and the time agents worked on it. A column with nothing to say is not there; the
 // reviewer and the wave are shown from Columns. Tasks their planner put in groups stand under its words for them. The
-// bank above keeps the tasks of one state. A split task opens into its subtasks, through every level. Picking a row shows it beside the table; Session opens what its dwarf says.
+// bank above keeps the tasks of one state. A task that was split has its parts under it, through every level, open until
+// all of them are in. Picking a row shows it beside the table; Session opens what its dwarf says.
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { ModelPlate } from '@/components/forge/plate'
@@ -15,17 +16,20 @@ import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { Toggle } from '@/components/ui/toggle'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { taskDiff } from '@/lib/diff'
 import { aboutTask } from '@/lib/extension-pieces'
-import { repoOf, triesOn, type DecompositionNode, type PlanGroup, type RunDetail, type Task } from '@/lib/forge'
+import { repoOf, type DecompositionNode, type PlanGroup, type RunDetail, type Task } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
 import { useRun } from '@/lib/live'
 import { groupReview, inGroups } from '@/lib/plan-groups'
+import { everyTask, findTask, ownName, partsLeft, partsOf, triesOn } from '@/lib/parts'
 import { usePref } from '@/lib/prefs'
 import { bySeverity, foundIn } from '@/lib/results'
 import { look, taskLook } from '@/lib/status'
 import { countGroups, nowRank, nowText, taskGroup, taskTime, type TaskGroup } from '@/lib/tasknow'
 import { duration, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
+import { saysMore } from '@/lib/words'
 import { useCommands, usePickToDraw } from '@/workbench/context'
 import { RowPieces } from '@/workbench/Pieces'
 import { taskEntries } from '@/workbench/row-entries'
@@ -34,26 +38,27 @@ import { useRowMenu } from '@/workbench/use-row-menu'
 import { EnvironmentBanner } from './environment-banner'
 import { SessionKey } from './session-key'
 
-// A row: a task of the run, or a subtask of a split task (its node in the decomposition tree).
+// A row: a task of the run or a part of one, which is a node of its decomposition and no more with an older forge.
 export interface TaskRow {
   id: string
   task?: Task
-  all?: readonly Task[] // the run's tasks: what this one waits for is among them
+  all?: readonly Task[] // the tasks beside it: what this one waits for is among them
   node?: DecompositionNode
-  group: string // of the plan's groups, '' for none; a subtask is in its task's
+  group: string // of the plan's groups, '' for none; a part is in its task's
   subRows?: TaskRow[]
 }
 
-function taskRows(tasks: Task[], all: readonly Task[]): TaskRow[] {
+function taskRows(tasks: readonly Task[], all: readonly Task[]): TaskRow[] {
   return tasks.map((task) => {
-    const nodes = task.decomposition?.nodes ?? []
     const group = task.group ?? ''
-    const below = (parent: string): TaskRow[] | undefined => {
-      const children = nodes.filter((node) => node.parent === parent)
-      return children.length ? children.map((node) => ({ id: node.id, node, group, subRows: below(node.id) })) : undefined
-    }
-    return { id: task.id, task, all, group, subRows: below(task.id) }
+    const parts = partsOf(task)
+    return { id: task.id, task, all, group, subRows: parts.length ? taskRows(parts, parts).map((row) => ({ ...row, group })) : nodeRows(task, task.id, group) }
   })
+}
+
+function nodeRows(task: Task, parent: string, group: string): TaskRow[] | undefined {
+  const nodes = task.decomposition?.nodes.filter((node) => node.parent === parent) ?? []
+  return nodes.length ? nodes.map((node) => ({ id: node.id, node, group, subRows: nodeRows(task, node.id, group) })) : undefined
 }
 
 function modelSpec(spec: string | null | undefined) {
@@ -73,18 +78,17 @@ const NAME = 150 // px of the cell for the lamp and enough of the task's name
 function TaskCell({ row, summaries, where }: { row: TaskRow; summaries: boolean; where: Where }) {
   const { task, node } = row
   const cell = useRef<HTMLSpanElement>(null)
-  // A subtask is a task of its parent's own plan: the extensions are told of the run's tasks.
   const placed = useRowSlot('task.row', task ? aboutTask(where.project, where.run, task) : null, cell)
   const state = task ? taskLook(task) : look(node?.status)
-  const id = task?.id ?? node?.task ?? row.id
-  const line = task ? (summaries && task.summary?.sentence ? task.summary.sentence : task.title) : node?.title
+  const id = ownName(row.id)
+  const line = saysMore(id, task ? (summaries && task.summary?.sentence ? task.summary.sentence : task.title) : node?.title)
   return (
     <span ref={cell} className="@container relative flex min-w-0 items-center gap-2">
-      <Lamp state={state.lamp} label={state.word} />
+      <Lamp of={`${where.run} ${row.id}`} state={state.lamp} label={state.word} />
       {/* The name comes first. With less than eight letters of room the title wraps out of sight, as the cell is one line high. */}
       <span className="flex h-5 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 overflow-hidden text-[13px] leading-5">
         <span className="max-w-full flex-none truncate font-mono text-ink-strong">{id}</span>
-        {line && line !== id && (
+        {line && (
           <span className="min-w-0 flex-[1_1_8ch] truncate text-muted-foreground" title={line}>
             {line}
           </span>
@@ -98,11 +102,11 @@ function TaskCell({ row, summaries, where }: { row: TaskRow; summaries: boolean;
 const TONE = { live: 'text-ink-strong', stop: 'text-warn-ink', wait: 'text-ink', done: 'text-ink-2' } as const
 
 function StateCell({ task, all }: { task: Task; all?: readonly Task[] }) {
-  // Only a running task counts up.
-  const now = useNow(task.now ? 1000 : 3_600_000) / 1000
+  // Only a task that something works on counts up.
+  const now = useNow(task.now || task.splitting ? 1000 : 3_600_000) / 1000
   const words = nowText(task, now, all)
   const { lamp } = taskLook(task)
-  const names = words.tasks?.map((t) => t.id).join(', ')
+  const names = words.tasks?.map((t) => ownName(t.id)).join(', ')
   const whole = [[words.text, names].filter(Boolean).join(' '), words.code, words.detail, words.quiet].filter(Boolean).join('. ')
   // The command a task runs comes last, in the room that is left. With less than twelve letters of room it
   // wraps out of sight, as the cell is one line high: a command cut to its first letters says nothing.
@@ -115,7 +119,7 @@ function StateCell({ task, all }: { task: Task; all?: readonly Task[] }) {
           {words.tasks.map((t, i) => (
             <span key={t.id} className={cn(t.stopped && 'text-alert-ink')}>
               {i > 0 && ', '}
-              {t.id}
+              {ownName(t.id)}
               {t.stopped && <span className="sr-only"> (stopped)</span>}
             </span>
           ))}
@@ -148,12 +152,16 @@ interface Says {
   findings: number // px that they take in the row with the most of them, 0 without any
 }
 
+// Measured at every interface size: a badge is 28.8 to 30.1 px wide, a digit beside it 7.8.
+const BADGE = 31
+const DIGIT = 8
+
 // roomOf is what a task's findings take side by side: a badge for each severity, and how many where there is more than one.
 function roomOf(task: Task): number {
   const f = foundIn(task)
   if (!f?.confirmed) return 0
   const found = bySeverity(f)
-  return found.reduce((px, [, n]) => px + 26 + (n > 1 ? 2 + 7.5 * String(n).length : 0), 4 * (found.length - 1))
+  return found.reduce((px, [, n]) => px + BADGE + (n > 1 ? 2 + DIGIT * String(n).length : 0), 4 * (found.length - 1))
 }
 
 const HIDDEN = ['qa', 'wave'] // shown from Columns: what one looks up, not what one follows a run by
@@ -165,7 +173,7 @@ function taskColumns(summaries: boolean, where: Where, says: Says): GridColumn<T
     {
       id: 'task',
       header: 'Task',
-      accessorFn: (row) => row.task?.id ?? row.node?.task ?? row.id,
+      accessorFn: (row) => row.id,
       cell: ({ row }) => <TaskCell row={row.original} summaries={summaries} where={where} />,
       size: 300,
       minSize: 180,
@@ -264,6 +272,7 @@ function taskColumns(summaries: boolean, where: Where, says: Says): GridColumn<T
 
 const getRowId = (row: TaskRow) => row.id
 const getSubRows = (row: TaskRow) => row.subRows
+const opened = ({ task }: TaskRow) => !!task && partsLeft(task).length > 0
 const NONE: string[] = []
 const isBool = (value: unknown): value is boolean => typeof value === 'boolean'
 
@@ -322,8 +331,9 @@ export default function TasksPanel() {
   const rows = useMemo(() => taskRows((tasks ?? []).filter((task) => which === 'all' || taskGroup(task) === which), tasks ?? []), [tasks, which])
   const key = run?.key ?? ''
   const project = (run && repoOf(run)) ?? ''
-  const tries = tasks?.some((task) => triesOn(task) > 1) ?? false
-  const findings = Math.max(0, ...(tasks ?? []).map(roomOf))
+  const every = useMemo(() => everyTask(tasks ?? []), [tasks])
+  const tries = every.some((task) => triesOn(task) > 1)
+  const findings = Math.max(0, ...every.map(roomOf))
   const columns = useMemo(() => taskColumns(summaries, { run: key, project }, { tries, findings }), [summaries, key, project, tries, findings])
   // The groups of its plan, for a run that has some. A folded one stays folded while the window lives.
   const parts = useMemo(() => inGroups(tasks ?? [], run?.groups), [tasks, run?.groups])
@@ -341,18 +351,18 @@ export default function TasksPanel() {
         onFold: (id: string, closed: boolean) => setFolded((now) => (closed ? [...now, id] : now.filter((one) => one !== id))),
       }
     : undefined
-  const table = useDataGrid({ id: 'tasks', columns, data: rows, getRowId, getSubRows, hidden: HIDDEN })
+  const table = useDataGrid({ id: 'tasks', columns, data: rows, getRowId, getSubRows, opened, hidden: HIDDEN })
   const onSelect = useCallback((id: string) => selection.pickTask(id), [selection])
   const onActivate = useCallback(() => commands.openPanel('task-controls'), [commands])
   const row = useRowMenu(
     'task.row',
     (id) => {
-      const task = tasks?.find((t) => t.id === id)
-      return task ? { context: aboutTask(project, key, task), own: taskEntries(commands, key, id) } : null
+      const task = run && findTask(run, id)
+      return task ? { context: aboutTask(project, key, task), own: taskEntries(commands, key, id, taskDiff(run, id)) } : null
     },
     picked.task,
   )
-  const hasSummaries = tasks?.some((task) => task.summary) ?? false
+  const hasSummaries = every.some((task) => task.summary)
 
   return (
     <div data-slot="tasks-panel" className="flex h-full min-h-0 flex-col">
@@ -364,7 +374,7 @@ export default function TasksPanel() {
             Summaries
           </Toggle>
         )}
-        <SessionKey task={tasks?.some((t) => t.id === picked.task) ? picked.task : null} />
+        <SessionKey task={(run && findTask(run, picked.task)?.id) ?? null} />
         {(filters || (tasks?.length ?? 0) > MANY) && (
           <Toggle size="sm" pressed={filters} onPressedChange={setFilters} aria-label="Filter row">
             Filter

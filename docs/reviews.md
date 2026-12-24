@@ -298,6 +298,7 @@ decomposed task then ends as **`INFRA`**, not `ERROR`/`FAIL`, and:
   `escalations.tsv` with source `fallback`); a pinned task, or a pool with no healthy member,
   waits as above;
 - verification is skipped for a paused run (it is unfinished); the next `run` verifies at its end.
+  It is also skipped while no task has merged: the code is as it was before the run.
 
 For a planned outage, `forge control drain <plan>` lets the running tasks finish and starts
 nothing new until `forge control resume <plan>`, inside the same run.

@@ -4,9 +4,16 @@ import { value } from '../../../internal/extensions/builtin/design/doc/markup.js
 import { target } from '../../../internal/extensions/builtin/design/view/adding.js'
 import { copy, paste } from '../../../internal/extensions/builtin/design/view/clipboard.js'
 import { align, atSize, COMMANDS, command, fitHeight, hide, hug, nudge, order, press, tidy, TOOLS } from '../../../internal/extensions/builtin/design/view/commands.js'
-import { Canvas, roomOver } from '../../../internal/extensions/builtin/design/view/canvas.js'
+import { Canvas, roomBeside, roomOver } from '../../../internal/extensions/builtin/design/view/canvas.js'
+import { showAll } from '../../../internal/extensions/builtin/design/view/framing.js'
 import { soon } from '../../../internal/extensions/builtin/design/view/soon.js'
 import { studioOf } from './drawn-frame.js'
+
+// How large a page is, and what has too little room on it, shows only where it is drawn: a test says what gave way.
+vi.mock('../../../internal/extensions/builtin/design/view/framing.js', async (load) => {
+  const framing = await load()
+  return { ...framing, showAll: vi.fn(framing.showAll) }
+})
 
 const HOME = [
   `<main id="main"><p id="a">A</p><p id="b">B</p><p id="c">C</p><i id="x" style="position: absolute; left: 10px; top: 10px">X</i><i id="y" style="position: absolute; left: 60px; top: 30px">Y</i><i id="z" style="position: absolute; left: 200px; top: 90px">Z</i></main>`,
@@ -45,6 +52,18 @@ describe('elements', () => {
     expect(picked()).toEqual(['b'])
     expect(await order3()).toBe('abc')
   })
+  it('that a person picks while an undo still ends stay picked', async () => {
+    on.pick(['b'])
+    run('delete')
+    run('delete')
+    const [one, other] = [run('undo'), run('undo')]
+    on.pick(['a'])
+    await Promise.all([one, other])
+    expect([await order3(), picked()]).toEqual(['abc', ['a']])
+    // And of two in a row, the last says what is picked.
+    await Promise.all([run('redo'), run('redo')])
+    expect([await order3(), picked()]).toEqual(['a', ['x']])
+  })
   it('are copied beside themselves, a free one a little aside', async () => {
     on.pick(['a'])
     run('duplicate')
@@ -64,6 +83,18 @@ describe('elements', () => {
     expect(await order3()).toBe('bca')
     order(on.studio, -1, { far: true })
     expect(await order3()).toBe('abc')
+  })
+  it('come to the front each in its own box', async () => {
+    on = await studioOf({ home: ['<main id="main"><p id="a">A</p><p id="b">B</p><div id="box"><p id="c">C</p><p id="d">D</p></div></main>', ''] }, { home: {} })
+    on.pick(['a', 'c'])
+    order(on.studio, 1, { far: true })
+    expect((await text()).match(/<main[\s\S]*<\/main>/)[0].replace(/\s+/g, ' ')).toBe('<main id="main"><p id="b">B</p><div id="box"><p id="d">D</p><p id="c">C</p></div><p id="a">A</p></main>')
+    expect(picked()).toEqual(['a', 'c'])
+  })
+  it('are asked about without harm while the canvas has not drawn them yet', () => {
+    on.pick(['main'])
+    on.studio.canvas.viewOf = () => null
+    for (const { id, when } of COMMANDS) expect(() => when?.(on.studio), id).not.toThrow()
   })
   it('that stand free go by pixels, and many small steps are one', async () => {
     on.pick(['x', 'y'])
@@ -193,6 +224,17 @@ describe('frames', () => {
     expect(on.board.frames).toHaveLength(2)
     expect(on.board.text('frames/home.html')).toBeTruthy()
   })
+  it('for a phone say which components gave way too, as that holds on every page that has one', () => {
+    const toast = vi.spyOn(on.studio.bridge.ui, 'toast')
+    const phone = () => atSize(on.studio, on.board.frame('home'), { title: 'Phone', width: 390, height: 844 })
+    phone()
+    expect(toast).not.toHaveBeenCalled()
+    vi.mocked(showAll).mockReturnValueOnce(['site-header']).mockReturnValueOnce(['site-header', 'card', 'tag'])
+    phone()
+    expect(toast).toHaveBeenLastCalledWith({ title: 'The component site-header gives way too', description: 'It holds for this width alone, on every page that has it.' })
+    phone()
+    expect(toast).toHaveBeenLastCalledWith({ title: 'The components site-header, card and tag give way too', description: 'It holds for this width alone, on every page that has them.' })
+  })
 })
 
 describe('what is picked', () => {
@@ -261,6 +303,11 @@ describe('the keys', () => {
     }
     expect([await shows('4'), await shows('4', '5'), await shows('0'), await shows('0', '0'), await shows('0', '5'), await shows('7', '0')]).toEqual(['0.4', '0.45', '1', '0', '0.05', '0.7'])
     expect(on.board.steps.list.at(-1).title).toBe('Change how much of B shows')
+    // The second digit is for the thing that is picked by then.
+    press(on.studio, event('5'))
+    on.pick(['c'])
+    press(on.studio, event('7'))
+    expect([...(await on.text()).matchAll(/opacity: ([\d.]+)/g)].map(([, to]) => to)).toEqual(['0.5', '0.7'])
     vi.useRealTimers()
     on.pick([null])
     expect(press(on.studio, event('4'))).toBe(false)
@@ -286,6 +333,30 @@ describe('the keys', () => {
     const steps = on.board.steps?.list.length
     expect(press(on.studio, event('T', { altKey: true, shiftKey: true, code: 'KeyT' }))).toBe(true)
     expect(on.board.steps?.list.length).toBe(steps)
+  })
+})
+
+describe('the history', () => {
+  beforeEach(async () => {
+    for (const id of ['a', 'b', 'c']) {
+      on.pick([id])
+      run('delete')
+    }
+    await saved()
+  })
+  it('goes back to a step, and on to one', async () => {
+    await on.studio.goTo(1)
+    expect([await order3(), on.board.steps.at]).toEqual(['bc', 1])
+    await on.studio.goTo(3)
+    expect([await order3(), on.board.steps.at]).toEqual(['', 3])
+  })
+  it('leaves what somebody does while it goes back', async () => {
+    const back = on.studio.goTo(0)
+    on.pick(['x'])
+    run('delete')
+    await back
+    expect(await tag('x')).toBeUndefined()
+    expect([await order3(), steps(), on.board.steps.at]).toEqual(['abc', ['Delete X'], 1])
   })
 })
 
@@ -347,6 +418,18 @@ describe('far out', () => {
     const at = (id, x, y) => ({ id, x, y, width: 100, height: 50 })
     const frames = [at('a', 0, 0), at('b', 90, 70), at('c', 300, 70), at('d', 0, 160), at('over', 10, 180)]
     expect(frames.map((frame) => roomOver(frames, frame))).toEqual([Infinity, 20, Infinity, 40, 0])
+  })
+  it('the name of a small frame may go on beside it, up to the next frame there', () => {
+    const at = (id, x, y) => ({ id, x, y, width: 30, height: 50 })
+    const frames = [at('a', 0, 0), at('b', 200, 90), at('c', 300, 400), at('d', -50, 20)]
+    expect(frames.map((frame) => roomBeside(frames, frame))).toEqual([200, Infinity, Infinity, 50])
+  })
+  it('what somebody goes to work on comes near, to its own size at most, and stays as it is where it is near', () => {
+    const went = []
+    const stage = { at: { zoom: 0.3 }, seen: () => ({ x: 0, y: 0, width: 1200 / stage.at.zoom, height: 900 / stage.at.zoom }), fit: ({ width }) => went.push(['fit', width]), show: ({ width }) => went.push(['show', width]) }
+    const canvas = Object.assign(Object.create(Canvas.prototype), { studio: on.studio, stage, viewOf: () => null })
+    for (const zoom of [0.3, 0.9, 1, 2]) canvas.look({ frame: 'home', key: null }, (stage.at.zoom = zoom))
+    expect(went).toEqual([['fit', 400], ['show', 400], ['show', 400], ['show', 400]])
   })
 })
 

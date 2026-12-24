@@ -50,6 +50,23 @@ describe('steps', () => {
     expect(other.undoes(touches('icons/b.svg')).title).toBe('Theirs')
   })
 
+  it('are all on the list when another page has it read again while one is being kept', async () => {
+    const { bridge, steps } = await start()
+    const { get, set } = bridge.store
+    let again
+    // What was asked for just before the step is kept is answered after that, and does not know of it.
+    bridge.store.set = async (what) => {
+      Object.assign(bridge.store, { set, get: async (place) => [await get(place), await kept][0] })
+      again = steps.load()
+      bridge.store.get = get
+      return set(what)
+    }
+    const kept = steps.run({ title: 'Mine', by: 'you' }, (work) => work.write('icons/a.svg', A.replace('4', '5')))
+    await kept
+    await again
+    expect(steps.undoes()?.title).toBe('Mine')
+  })
+
   it('are those that read, whatever else the store has among them', async () => {
     const { bridge, steps, text } = await start()
     await steps.run({ title: 'Mine', by: 'you' }, (work) => work.write('icons/a.svg', A.replace('4', '5')))

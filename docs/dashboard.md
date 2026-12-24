@@ -129,11 +129,12 @@ extensions** too, to see whether one of them slows the app down.
 puts beside the app. It is the system's own web view (WebKitGTK on Linux, WebKit on macOS, WebView2 on
 Windows) with no title bar of the system's: the app's header is the title bar. Drag the window by it,
 double-click it to maximise the window (on macOS, what your system's setting for a double click says),
-and resize the window from its edges. On Linux and Windows the header carries the minimise, maximise and
-close buttons; on macOS the window keeps its own three, at the header's left. It remembers its size,
-in the state folder. A link to another site, such as a harness's documentation, opens in your usual
-browser. Closing the window leaves the app running, and its terminals with it: the first close says so
-once, with Quit beside it.
+and resize the window from its edges, down to 640 by 480 pixels. On Linux and Windows the minimise,
+maximise and close buttons stand at the header's end; on macOS the window keeps its own three, at its top
+left. All of this works while a question or the palette is open, too. The window remembers its size and
+the colour of your theme, which it opens in, in the state folder. A link to another site, such as a
+harness's documentation, opens in your usual browser. Closing the window leaves the app running, and its
+terminals with it: the first close says so once, with Quit beside it.
 
 What a browser does that this window does not:
 
@@ -211,8 +212,9 @@ the menu key) renames it, changes its icon, moves it or takes it off the bar, wh
 
 Beside the bar, the **sidebar** lists the open area's items: the runs by
 state, the projects, the terminals, the library's pages, the extensions and their panels, your
-workspaces, the sections of Settings. It has a filter field, remembers its width per area, and hides
-with Ctrl B (Home has none).
+workspaces, the sections of Settings. A press on a group's name folds it. What is open stays in sight, in a
+folded group too, and the filter field above the list looks into every group. The sidebar remembers its
+width per area, and hides with Ctrl B (Home has none).
 
 Every page has an **address**, shown in the status bar (a click copies it) and in the browser's
 location: `#/runs/<run>/changes?task=<task>` is one run's Changes tab with a task picked. Back and
@@ -351,7 +353,8 @@ The rows stand under their repository, their state or their day, each heading wi
 the words of their goal, repository or branch, and keep one state with a press; **Filters**, beside the
 selected run, has the rest (repository, start, kind, model, final review), and each filter that is on stands
 over the table, to take off. **Columns** picks what the table shows, a heading sorts it, and an edge between
-two headings can be dragged. The same runs also show as blocks by repository, with a lamp for each task.
+two headings can be dragged. The same runs also show as blocks by repository, each with
+a mark for each task, how it ended and how long ago.
 **Cloud** is forge-ui's run cloud in its five layouts. Opening a run shows its page.
 
 ### What comes next
@@ -363,10 +366,11 @@ now** puts a run aside there until something changes in it.
 | The run | The app says | and offers |
 |---|---|---|
 | has a question | the task's question, with what waits for its answer | a field for the answer, or the choices the task gave |
-| has a failed task to decide on | what its review found | more tries, the files it lacks, a lower bar, another model, or its work as it is |
+| has a failed task to decide on | what its review found | more tries, the files it lacks, a lower bar, another model, parts instead of one task, or its work as it is |
 | waits for a step outside forge | what to do, and where | **It is done** |
 | has a plan to approve | that nothing runs before that | **Review plan** |
 | has tasks that broke | why, in words: a failed review, a conflict and in which files, an error, a time limit | **Try again**, which goes on from the task's own work |
+| has a task that a planner splits for you | which one, and for how long | **Stop it**, which leaves the task as it was |
 | was stopped, or its process went away | how much is left | **Go on** |
 | met a usage limit, or a harness that is not signed in | which one, when it lifts, and how to sign in | **Go on**, which waits for the limit |
 | has a review of several tasks that is not clear | what it found | which of the tasks puts it right |
@@ -385,15 +389,27 @@ the next stage are new runs that start from the work of this one, and each of th
 ### A run's page
 
 **Tasks** has a line for each task: its state in words (what its agent does now and for how long, why it
-waits, or how it ended), its models, tries and findings, and a split task's subtasks as a tree. The counts
-above keep the tasks of one state, and a plan that has groups shows each under its heading. **Task**, beside
-it, has the picked one: what happened, the ways on (**Try again**, **Another way** with a word to it or
-another model, **Take it as it is**), what its last review found, each try with its session and its review
-to read, what it was asked to do, and how forge runs it (the model of its next try, its retries, which
-findings send it back, its agents and skills). **Inspector** has the numbers: each try with its models,
-times, tokens and verdict, the checks its criteria name, the run's goal, totals and critical path, and the
-exact prompt of each step, to copy. **Change log** lists the run's changes as sentences, each with who made
-it: you, a terminal, or forge.
+waits, or how it ended), its models, tries and findings. The counts above keep the tasks of one state, and a
+plan that has groups shows each under its heading. **Task**, beside it, has the picked one: what happened,
+the ways on (**Try again**, **Another way** with a word to it or another model, **Split it into parts**, **Take
+it as it is**), what its last review found, each try with its session and its review to read, what it was asked
+to do, and how forge runs it (the model of its next try, its retries, which findings send it back, its agents
+and skills).
+**Inspector** has the numbers: each try with its models, times, tokens and verdict, the checks its criteria
+name, the run's goal, totals and critical path, and the exact prompt of each step, to copy. **Change log**
+lists the run's changes as sentences, each with who made it: you, a terminal, or forge.
+
+A large task can be [split into parts](decomposed-runs.md#splitting-a-task-into-subtasks): by the planner, when
+it writes the plan, or later by you. **Split it into parts**, on a task that stopped, asks the planner of the
+plan, or another that you pick. It reads the code and what went wrong so far while the rest of the run goes on,
+and the run goes on with the parts by itself. A planner may also keep the task in one piece: the app then says
+why, and the task has its other ways on as before.
+
+Each part is a task like the others here: its line stands under its task's until all of them are in, it has a
+page of its own that leads back to its task, and it asks, breaks and is tried again in the same places and with
+the same keys. The task says how many of its parts are done and which one holds it up. Once all are in, forge
+puts them together and has the whole of it reviewed. In sentences and in `forge` commands a part goes by its
+path: `cart/cart-code`.
 
 **Map** draws the run as forge-ui does, on its 3D plate (**3D**), or flat (**2D**). **Plan** shows the
 tasks in their waves; the flat one has a line from each task to what waits for it. **Execution** shows
@@ -414,7 +430,7 @@ log, to filter and to search, with a key that goes from error to error.
 starts), **Stop after the tasks at work**, or **Stop now**, which cuts them off and keeps what they did. Then
 the rules for what is still to come (which findings send a task back, the tasks at once, how often forge
 tries again by itself, when a stronger model takes over, the time limit) and the models of the tasks that
-have not started. Below, **The run itself**: forge's report on how the run went, notes for the next session,
+have not started. They hold for the parts of a split task too. Below, **The run itself**: forge's report on how the run went, notes for the next session,
 where the run lives, **Export** (one HTML file that opens in any browser) and **Delete**, which says first
 what goes, what stays and which work would be lost.
 
@@ -441,9 +457,11 @@ model is picked from those this machine has, with its effort.
 
 While forge plans, the page shows what the planner reads and says. Then it shows the plan, wave by wave,
 as a list or as a map with the lines between the tasks. Pick a task to read what its agent will be told,
-its files, what it waits for and who reviews it. Plan settings then has **The models of this plan**: change
-them by difficulty before anything runs (`forge control models`). **Approve and run** shows the exact
-`forge run start` and runs it, **Edit the goal** puts the goal back to change it, **Plan again** plans the same
+its files, what it waits for and who reviews it. A task that the planner split has its parts under it in the
+list. Each is read as a task is, and the task itself says why it was split and what the parts together are
+checked against. Plan settings then has **The models of this plan**: change
+them by difficulty before anything runs, those of the parts too (`forge control models`). **Approve and run**
+shows the exact `forge run start` and runs it, **Edit the goal** puts the goal back to change it, **Plan again** plans the same
 goal with the settings beside it, and **Discard** drops the plan. A plan waits as long as you like, and the
 sidebar lists it.
 
@@ -749,7 +767,7 @@ forge itself, and the harnesses your runs call, reach the network as they always
 
 | Where | What |
 |---|---|
-| `<state home>/forge/dash` (`~/.local/state` unless `XDG_STATE_HOME` says otherwise) | `server.json` (the running app's port, pid and token, readable by you only), `server.log`, `lock`, `open.html`, the desktop window's size (`window-size.json`) and log (`window.log`), the Chrome window's browser profile (`window/`), the notifications, the harnesses' state and history, New run's plans, and `commands.jsonl`, the log of every change the app made |
+| `<state home>/forge/dash` (`~/.local/state` unless `XDG_STATE_HOME` says otherwise) | `server.json` (the running app's port, pid and token, readable by you only), `server.log`, `lock`, `open.html`, the desktop window's size and colour (`window-size.json`) and log (`window.log`), the Chrome window's browser profile (`window/`), the notifications, the harnesses' state and history, New run's plans, and `commands.jsonl`, the log of every change the app made |
 | `<config home>/forge/dash` (`~/.config`) | `prefs.json` (the settings) and `layouts.json` (your workspaces) |
 | `<data home>/forge/dash` (`~/.local/share`) | the downloaded program and a note of its version |
 
@@ -783,9 +801,9 @@ in, except the parts the last column names.
 | Diffs with each finding under its line | Changes | ✓ |
 | Files heatmap | Changes: the files with their counts and the tasks that changed them; Files in a workspace: drift and conflicts | ✓ but the files-by-tasks grid: forge-ui only |
 | Conversations of a dwarf or a reviewer | Conversation | ✓ |
-| Subtasks of a split task, as a tree | Tasks | ✓ |
+| Subtasks of a split task, as a tree | Tasks, each part with a page of its own | ✓ |
 | Brief questions and their answers | Needs you | ✓ |
-| Decisions: retry, switch dwarf, split, accept | Needs you: more tries, the files it lacks, lower the bar, another model, take it as it is | ✓ (split stays a `forge` command, as in forge-ui) |
+| Decisions: retry, switch dwarf, split, accept | Needs you: more tries, the files it lacks, lower the bar, another model, split it into parts, take it as it is | ✓ |
 | Controls of a run and of one task | Controls, and Task: How forge runs it | ✓ |
 | Drain, stop, retry and steer | Controls (Pause, Stop), Task (Try again, Another way), and the line under Session | ✓ |
 | Open findings: file as issues, dismiss | Projects: Findings | ✓ |

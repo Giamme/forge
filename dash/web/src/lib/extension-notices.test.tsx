@@ -29,4 +29,14 @@ describe('the notices of extensions', () => {
     expect(screen.queryByText('Other')).toBeNull()
     expect(document.querySelectorAll('[data-slot=toast]')).toHaveLength(MOST_NOTICES)
   })
+
+  it('beat for nothing: the amber of what is at work is a remark in a notice', () => {
+    render(<Toaster />)
+    act(() => {
+      extensionNotice('remarks', { title: 'Nothing was changed', data: { lamp: 'amber' } })
+      extensionNotice('remarks', { title: 'It was not saved', data: { lamp: 'red' } })
+    })
+    const lampOf = (title: string) => screen.getByText(title).closest('[data-slot=toast]')!.querySelector('[data-slot=lamp]')?.getAttribute('data-state')
+    expect([lampOf('Nothing was changed'), lampOf('It was not saved')]).toEqual(['hollow-amber', 'red'])
+  })
 })

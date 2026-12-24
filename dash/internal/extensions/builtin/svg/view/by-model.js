@@ -10,7 +10,7 @@ const PEN = '#2f7de1' // the line that it is at
 // Why it ended before it was done.
 const ENDED = {
   stopped: 'You stopped it here: this is as far as it was.',
-  loops: 'It went round in circles and was stopped. Another freedom may help it.',
+  loops: 'It went round in circles and was stopped. Try it with more or less freedom.',
 }
 
 export class ByModel {
@@ -119,8 +119,8 @@ export class ByModel {
     if (now?.stage === 'looks') return say('Looking at the picture')
     if (now) return say(`${many(now.tokens)} tokens${now.speed ? `, ${many(now.speed)} a second` : ''}`)
     if (id) return html`<div class="strip" role="status"><fd-progress label="It waits"></fd-progress><span>Waits its turn</span></div>`
-    if (wrong) return html`<div class="strip" role="alert"><fd-lamp state="red"></fd-lamp><span>${wrong}</span></div>`
-    return ENDED[result?.why] ? html`<div class="strip" role="status"><fd-lamp state="amber"></fd-lamp><span>${ENDED[result.why]}</span></div>` : nothing
+    if (wrong) return html`<div class="strip" role="alert"><fd-lamp state="red" decorative></fd-lamp><span>${wrong}</span></div>`
+    return ENDED[result?.why] ? html`<div class="strip" role="status"><fd-lamp state="hollow-amber" decorative></fd-lamp><span>${ENDED[result.why]}</span></div>` : nothing
   }
 
   facts() {

@@ -72,9 +72,11 @@ export type Row = Record<string, string>
 export interface Mark { lamp?: Lamp; text?: string; title?: string; hidden?: boolean; disabled?: boolean }
 /** The bridge, for the project the rows are of: its calls work in that project. */
 export type PieceCall = Omit<Forge, 'hello' | 'tools' | 'pieces'> & { signal: AbortSignal }
-export interface MenuEntry { title: string; icon?: string; keys?: string; checked?: boolean; disabled?: boolean; danger?: boolean; items?: (MenuEntry | null)[]; run?(entry: MenuEntry): unknown }
+export interface MenuEntry { title: string; icon?: string; keys?: string; checked?: boolean; disabled?: boolean; danger?: boolean; items?: (MenuEntry | PasteEntry | null)[]; run?(entry: MenuEntry): unknown }
+/** The app’s own Paste, for the capability clipboard: run gets the text that the clipboard holds. */
+export interface PasteEntry { paste: true; disabled?: boolean; run?(text: string): unknown }
 export interface Model { id: string; title: string; about?: string; license: string; home?: string; hosts: string[]; files: string[]; state: 'missing' | 'waiting' | 'getting' | 'paused' | 'ready' | 'failed'; have: number; size: number; rate?: number; problem?: string; url?: string }
-export interface Device { gpu: boolean; wasm: boolean; reason?: string; name?: string; software?: boolean; half?: boolean; buffer?: number; binding?: number; memory?: number }
+export interface Device { gpu: boolean; wasm: boolean; threads: number; reason?: string; name?: string; software?: boolean; half?: boolean; buffer?: number; binding?: number; memory?: number }
 
 export interface Forge {
   /** The hello: who the page is, the theme, the permissions granted, the settings. */
@@ -83,8 +85,8 @@ export interface Forge {
   call(method: Method, params?: Params, options?: CallOptions): Promise<any>
   /** Listens to an event; answers the function that stops listening. */
   on(event: EventName, listener: (params: any) => void): () => void
-  /** The app's own menu, at an event, an element or a point; the picked entry's run runs. null is a line between entries. Answers the picked entry, or null. */
-  menu(at: Event | Element | { x: number; y: number }, entries: (MenuEntry | null | false | undefined)[]): Promise<MenuEntry | null>
+  /** The app's own menu, at an event, an element or a point; the picked entry's run runs. null is a line between entries, { paste: true, run } the app's own Paste. Answers the picked entry, or null. */
+  menu(at: Event | Element | { x: number; y: number }, entries: (MenuEntry | PasteEntry | null | false | undefined)[]): Promise<MenuEntry | PasteEntry | null>
   /** A canvas, a Blob or a data: address as a picture a tool may answer with. */
   picture(source: HTMLCanvasElement | OffscreenCanvas | Blob | string, options?: { type?: string; quality?: number }): Promise<Picture>
   /** The bridge for one project, as project.get answers it: files and stored values go there, also what is still on its way when another project is picked, for ten minutes. */
@@ -101,7 +103,7 @@ export interface Forge {
   runs: {
     /** Forge's runs, as the app's own panels read them. Needs the permission runs. */
     list(params?: Params, options?: CallOptions): Promise<any>
-    /** One run with its tasks: {run}. Needs the permission runs. */
+    /** One run with its tasks: {run}. The parts of a task that was split are in its decomposition.tasks. Wherever else a task is named, a part is by its path: cart/cart-code. Needs the permission runs. */
     get(params?: Params, options?: CallOptions): Promise<any>
     /** runs.changed for the list, or for one run with {run}; {on: false} stops it. Needs the permission runs. */
     follow(params?: Params, options?: CallOptions): Promise<any>
@@ -117,7 +119,7 @@ export interface Forge {
   selection: {
     /** The picked run and task. Needs the permission runs. */
     get(params?: Params, options?: CallOptions): Promise<any>
-    /** Picks a run, and a task in it: {run, task}. Needs the permission runs. */
+    /** Picks a run, and a task in it, for the user who just did in the extension: {run, task}. Needs the permission runs. */
     pick(params?: Params, options?: CallOptions): Promise<any>
   }
   scope: {
@@ -125,7 +127,7 @@ export interface Forge {
     get(params?: Params, options?: CallOptions): Promise<any>
   }
   ui: {
-    /** Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. With {extension, panel, context}, a page of another extension, or unavailable when that is not on. With {file}, the page of an extension that opens such a file (app.opens), or of the one named by with. The background page, and a handler that answers an AI, leave a notice with a key instead: the user opens it. */
+    /** Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. With {extension, panel, context}, a page of another extension, or unavailable when that is not on. With {file}, the page of an extension that opens such a file (app.opens), or of the one named by with. Answers {opened}; or {offered}, with a notice whose key opens it, when the user’s last click or key was not in the extension: from the background page, a page they left, or a handler that answers an AI. */
     open(params?: Params, options?: CallOptions): Promise<any>
     /** The other extensions that open a kind of file, for an entry such as Open in SVG Studio: {file}. With {extension, panel}, that extension when it is on and has the page. Answers {openers: [{id, title, icon}]}; ui.open takes an id as with. */
     openers(params?: Params, options?: CallOptions): Promise<any>
@@ -135,9 +137,9 @@ export interface Forge {
     status(params?: Params, options?: CallOptions): Promise<any>
     /** A notification in the bell, told once per key: {key, title, meta, panel, context}. A press on it opens panel, one of the extension's own, in the project the call was about, and that page hears opened with the context (4 KB at most); without panel, the extension's first page. Needs the permission notify. */
     notify(params?: Params, options?: CallOptions): Promise<any>
-    /** Opens Start a run with a goal written in, in the frame's project: {goal}; the user sends it. */
+    /** Opens Start a run with a goal written in, in the frame's project: {goal}; the user sends it, and has an Undo for what they were writing there. Offered where ui.open is. */
     start_run(params?: Params, options?: CallOptions): Promise<any>
-    /** Opens Start a run with a goal written in, in the frame's project: {goal}; the user sends it. */
+    /** Opens Start a run with a goal written in, in the frame's project: {goal}; the user sends it, and has an Undo for what they were writing there. Offered where ui.open is. */
     startRun(params?: Params, options?: CallOptions): Promise<any>
     /** Opens an http or https address in the browser: {url}. Only after a click or key in the frame. */
     open_url(params?: Params, options?: CallOptions): Promise<any>
@@ -145,9 +147,9 @@ export interface Forge {
     openUrl(params?: Params, options?: CallOptions): Promise<any>
     /** Copies text: {text}. Only after a click or key in the frame. */
     copy(params?: Params, options?: CallOptions): Promise<any>
-    /** The app’s own menu, at a point of the frame: {x, y, items: [{id, title, icon, keys, checked, disabled, danger, items} or {separator: true}]}. Answers {picked}: the id, or null when the user closed it. */
+    /** The app’s own menu, at a point of the frame the user just pressed in: {x, y, items: [{id, title, icon, keys, checked, disabled, danger, items} or {separator: true}]}. Answers {picked}: the id, or null when the user closed it. An entry {id, paste: true, disabled} is the app’s own Paste, for the capability clipboard: with its id comes text, what the clipboard holds. */
     menu(params?: Params, options?: CallOptions): Promise<any>
-    /** Asks the user in the app’s dialog: {title, text, confirm, cancel, danger}. Answers {confirmed}. */
+    /** Asks the user in the app’s dialog: {title, text, confirm, cancel, danger}. Answers {confirmed}. After three noes in a row the extension’s questions are busy for a minute, or until the user presses something in its page. */
     confirm(params?: Params, options?: CallOptions): Promise<any>
     /** Asks for a line of text in the app’s dialog: {title, text, label, value, placeholder, confirm}. Answers {value}, null when the user cancelled. */
     prompt(params?: Params, options?: CallOptions): Promise<any>
@@ -263,7 +265,7 @@ export interface Forge {
     stop(params?: Params, options?: CallOptions): Promise<any>
   }
   chat: {
-    /** Opens one of the extension's chats beside the page, with words in its composer for the user to send, if given: {chat, text}. */
+    /** Opens one of the extension's chats beside the page, with words in its composer for the user to send, if given: {chat, text}. They have an Undo for what they were writing there. Offered where ui.open is, but only a panel may ask. */
     open(params?: Params, options?: CallOptions): Promise<any>
     /** Sends the user's words, typed in the frame, to one of the extension's chats, and opens it: {chat, text}. The chat's context goes with them; while its agent still answers, they wait in its composer. Only after a click or key in the frame. */
     send(params?: Params, options?: CallOptions): Promise<any>

@@ -159,18 +159,19 @@ export class Doc {
     )
   }
 
-  // rename gives the file another name. Right after the script itself got one, both are one step.
+  // rename gives the file another name, or one of library.open. Right after the script itself got one, both are one step.
   async rename(to, by = 'You') {
     await this.flush()
     await this.saved
     const { path } = this
     const { last } = this.changes
     const named = last?.join === NAME && last.by === by ? this.steps.list.find(({ id }) => id === last.id) : null
+    let now
     await this.steps.run({ title: named?.title ?? `Rename ${path}`, by, id: () => named?.id ?? null }, async (work) => {
-      await work.move(path, to)
+      now = await work.move(path, to)
       if (named) work.notes.unshift(...named.files)
     })
-    this.path = to
+    this.path = now
     this.changes.last = null
   }
 

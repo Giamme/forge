@@ -10,9 +10,10 @@ import { useCopied } from '@/lib/use-copied'
 import { cn } from '@/lib/utils'
 import { harnessLamp } from './harness-logic'
 
+// HarnessLamp says how a harness is. Of one that is not installed the words beside its name say so already.
 export function HarnessLamp({ found }: { found: Found }) {
   const lamp = harnessLamp(found)
-  return <Lamp state={lamp.state} label={lamp.word} />
+  return <Lamp state={lamp.state} label={lamp.word} decorative={found.state === 'missing'} />
 }
 
 // WillRun shows the lines a key runs, one per step, on glass, as the confirm dialog will.

@@ -141,6 +141,13 @@ describe('the table of All runs', () => {
     expect(grid().querySelector('[data-group="payments-api"]')).toHaveTextContent('payments-api 31 at work1 needs you')
   })
 
+  it('tells a run that is in main from one that waits to be taken in', async () => {
+    const done = { counts: { MERGED: 2 }, final_review: 'PASS', verification_status: 'PASS' } as const
+    await renderBoth({}, [runSummary({ key: 'waits', goal: 'One', ...done }), runSummary({ key: 'taken', goal: 'Two', ...done, landed: { branch: 'main', at: 1 } })])
+    const states = lines().slice(1).map((key) => within(grid().querySelector<HTMLElement>(`[data-row="${key}"]`)!).getAllByRole('gridcell').map((cell) => cell.textContent))
+    expect(states.map((cells) => cells.filter((text) => text === 'Finished' || text === 'In main'))).toEqual(expect.arrayContaining([['Finished'], ['In main']]))
+  })
+
   it('groups by state or by day, or not at all, and folds a heading; both are kept', async () => {
     const m = await renderBoth()
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Group by' }), 'State')
@@ -218,6 +225,18 @@ describe('the blocks of All runs and the filters', () => {
     const districts = within(map()).getAllByRole('group')
     expect(districts.map((d) => d.getAttribute('aria-label'))).toEqual(['payments-api', 'site'])
     expect(options(districts[0])).toEqual(['work', 'ask', 'old'])
+  })
+
+  it('says of a run how it ended, how long ago, and once how many of its tasks are in', async () => {
+    const part = runSummary({ key: 'part', goal: 'Typo-tolerant queries', counts: { MERGED: 1, FAIL: 1 }, updated: now() - 2 * 86400 - 60 })
+    await renderBoth({ 'runs.view': 'blocks' }, [...RUNS(), part])
+    const said = (name: RegExp) => within(map()).getByRole('option', { name })
+    expect(said(/Dark mode/)).toHaveTextContent(/Review failed/)
+    expect(said(/Dark mode/)).toHaveTextContent(/2 h ago$/)
+    expect(said(/Rename the CLI flags/)).toHaveTextContent(/3 d ago$/)
+    expect(said(/Add auth/)).toHaveTextContent(/10m/) // at work: for how long
+    expect(said(/Typo-tolerant/)).toHaveTextContent('1/2')
+    expect(said(/Typo-tolerant/)).not.toHaveTextContent('1 of 2')
   })
 
   it('fades the runs a filter leaves out and keeps them where they were, with how many match', async () => {

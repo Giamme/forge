@@ -17,6 +17,7 @@ import { useAsk } from '@/lib/ask'
 import { beyondGoal, repoName, type RunDetail } from '@/lib/forge'
 import { useAppStatus, useRun, useRuns } from '@/lib/live'
 import { messageBox } from '@/lib/message-boxes'
+import { workedOn } from '@/lib/parts'
 import { afterOf, dwarvesOf, goalOf, PLAN_LOOKS, plannerOf, planTitle, useDraft, usePlan, usePlans, type Plan } from '@/lib/plans'
 import { usePrefsStore } from '@/lib/prefs'
 import { useScrollFocus } from '@/lib/scroll-focus'
@@ -201,12 +202,16 @@ function Waiting({ plan, run }: { plan: Plan; run?: RunDetail }) {
   const [draft, change] = useDraft()
   const readOnly = useAppStatus()?.read_only ?? false
   const tasks = plan.tasks ?? []
-  const dwarves = dwarvesOf(tasks, maxParallel(plan))
+  const dwarves = dwarvesOf(tasks, maxParallel(plan), run)
   const crew = many(dwarves, 'dwarf').replace('dwarfs', 'dwarves')
+  const alone = (run ? workedOn(run.tasks) : tasks).length === 1
+  const work = alone
+    ? 'one dwarf in a worktree of its own, and a reviewer reads what it did before it merges'
+    : `${dwarves === 1 ? 'one dwarf' : `up to ${crew}`} at first, each task in its own worktree and reviewed before it merges`
   const approve = () =>
     ask({
       title: `Approve and run ${many(tasks.length, 'task')}?`,
-      text: `forge starts the run in the background: up to ${crew} at first, each in its own worktree, every task reviewed before it merges. The run shows in Runs.`,
+      text: `forge starts the run in the background: ${work}. The run shows in Runs.`,
       action: 'Approve and run',
       closeOnDone: true,
       request: { kind: 'run.start', plan: plan.key },
@@ -215,7 +220,8 @@ function Waiting({ plan, run }: { plan: Plan; run?: RunDetail }) {
         if (plan.goal && draft.goal.trim().startsWith(plan.goal)) change({ goal: '', after: null })
         store.planOver(plan.key)
       },
-      goOn: () => store.openRun(plan.key),
+      // What starts is seen in its tasks, whatever was looked at last of another run.
+      goOn: () => store.openRun(plan.key, 'tasks'),
     })
   return (
     <>
@@ -241,7 +247,7 @@ function Started({ plan }: { plan: Plan }) {
       <EmptyTitle>{works ? 'The run is at work' : 'This plan was run'}</EmptyTitle>
       <EmptyDescription>{works ? 'Its page shows what each dwarf does. Closing the app does not stop it.' : 'Its page says how it went, and what comes next.'}</EmptyDescription>
       <EmptyContent>
-        <Button onClick={() => store.openRun(plan.key)}>
+        <Button onClick={() => store.openRun(plan.key, 'tasks')}>
           Open the run
           <Icon name="arrow" size={13} />
         </Button>

@@ -67,7 +67,7 @@ func TestSizeKeepsWhatTheWindowClosedWith(t *testing.T) {
 	if got := loadSize(dir); got != (windowSize{Width: defaultWidth, Height: defaultHeight}) {
 		t.Fatalf("first size: %+v", got)
 	}
-	want := windowSize{Width: 1280, Height: 800, Maximised: true}
+	want := windowSize{Width: 1280, Height: 800, Maximised: true, Ground: ground{Colour: "#ebeeeb", System: true}}
 	if err := want.save(dir); err != nil {
 		t.Fatal(err)
 	}
@@ -89,13 +89,16 @@ func TestSizeKeepsWhatTheWindowClosedWith(t *testing.T) {
 
 func TestSizeOutOfReachGivesWayToTheFirstSize(t *testing.T) {
 	dir := t.TempDir()
-	for _, data := range []string{`{"width": 10, "height": 20}`, `{"width": 99999, "height": 900}`, `not json`, `[]`} {
+	for _, data := range []string{`{"width": 10, "height": 20}`, `{"width": 99999, "height": 900}`, `{"ground": {"colour": "red"}}`, `not json`, `[]`} {
 		if err := os.WriteFile(filepath.Join(dir, sizeFile), []byte(data), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		got := loadSize(dir)
 		if got.Width < minWidth || got.Width > maxSide || got.Height < minHeight || got.Height > maxSide {
 			t.Errorf("%s: %+v", data, got)
+		}
+		if got.Ground != (ground{}) {
+			t.Errorf("%s: a ground that is no colour: %+v", data, got.Ground)
 		}
 	}
 }

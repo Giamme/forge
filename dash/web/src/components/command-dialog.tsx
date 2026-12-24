@@ -42,6 +42,7 @@ import {
 } from '@/lib/commands'
 import { AskContext, type Ask, type AskFunction } from '@/lib/ask'
 import { lookAgain } from '@/lib/fresh'
+import { spelled } from '@/lib/hidden'
 import { useAppStatus, useShown } from '@/lib/live'
 import { useOnceQuiet, watchTyping } from '@/lib/unasked'
 import { useCopied } from '@/lib/use-copied'
@@ -64,7 +65,7 @@ export function CommandDialogProvider({ children }: { children: ReactNode }) {
   const [asked, setAsked] = useState<Question[]>([]) // the oldest first
   const [watched, setWatched] = useState<Watched[]>([])
   const count = useRef(0)
-  const shown = useOnceQuiet(asked[0], !!asked[0]?.ask.unasked)
+  const shown = useOnceQuiet(asked[0], !!asked[0]?.ask.unasked && !asked[0].ask.pressed)
   // The question that is up, and how far it is: the user confirmed it, so it is not taken back any more; its change
   // ended, so the next one may take its place.
   const up = useRef({ key: 0, confirmed: false, over: false })
@@ -303,6 +304,19 @@ function CommandDialog({
     onClose()
   }
 
+  // Back and Forward lead away from what it asked about: it goes too, as with Escape. One that nobody asked for stays, as it
+  // is about no page.
+  const leave = useRef(onOpenChange)
+  useEffect(() => {
+    leave.current = onOpenChange
+  })
+  useEffect(() => {
+    if (ask.unasked) return
+    const left = () => leave.current(false)
+    window.addEventListener('popstate', left)
+    return () => window.removeEventListener('popstate', left)
+  }, [ask.unasked])
+
   // What has the focus as it opens: Cancel for what removes something, else the key that does what was asked, once its
   // command is there. Somebody who sent a message with Enter confirms it with Enter, and closes the dialog with it once
   // the change has run, nothing more can, or what comes next removes something. While a command runs no key has it, and
@@ -430,7 +444,7 @@ function Command({ state, label, copy = false }: { state: CommandState; label: s
         <>
           <div className="label-small mt-1 text-[11px] text-muted-foreground">With this on its input</div>
           <ScrollPre label="Its input" className="m-0 max-h-32 overflow-auto rounded-md border border-rule bg-field px-3 py-2 font-mono text-[12px] whitespace-pre-wrap text-ink-strong">
-            {state.input}
+            {spelled(state.input)}
           </ScrollPre>
         </>
       )}

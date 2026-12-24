@@ -91,6 +91,17 @@ describe('Home', () => {
     expect(open).toHaveBeenCalledWith('k1')
   })
 
+  it('tells a result that is in main from one that waits to be taken in', async () => {
+    const h = await renderPanel(<HomePanel />)
+    const done = { verification_status: 'PASS', final_review: 'PASS' } as const
+    h.send('runs', { runs: [finished({ key: 'k2', goal: 'One', ...done }), finished({ key: 'k3', goal: 'Two', ...done, landed: { branch: 'main', at: 1 } })] })
+    const recent = await screen.findByRole('region', { name: 'Recent results' })
+    expect(within(recent).getByRole('link', { name: /^Finished.*One/ })).toHaveTextContent(/Review passed.*Checks pass/)
+    const taken = within(recent).getByRole('link', { name: /^Finished.*Two/ })
+    expect(taken).toHaveTextContent(/Review passed.*In main/)
+    expect(taken).not.toHaveTextContent('Checks pass')
+  })
+
   it('says what each agent of a run at work does now, each a link to its task', async () => {
     const h = await renderPanel(<HomePanel />)
     h.send('runs', { runs: [runSummary()] })
@@ -112,7 +123,9 @@ describe('Home', () => {
     const agents = await screen.findByRole('list', { name: /At work in Add auth/ })
     const agent = within(agents).getByRole('link')
     expect(agent.getAttribute('href')).toBe('#/runs/k1/tasks?task=tests')
-    expect(agent).toHaveTextContent(/tests.*Runs the tests 1m2\ds.*pytest -q/)
+    // One line for each agent: the command behind it comes and goes, and is in the row's tip.
+    expect(agent).toHaveTextContent(/^testsRuns the tests 1m2\ds$/)
+    expect(agent).toHaveAttribute('title', 'Tests for the token model\npytest -q')
   })
 
   it('shows a plan being made as work, the very first one too, each a link to New run', async () => {

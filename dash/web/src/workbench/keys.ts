@@ -216,6 +216,12 @@ export function aboutPanel({ kind }: Command): boolean {
   return ['undo', 'redo', 'zoom', 'split'].includes(kind) || KEY_GROUPS.some((group) => group.title === 'The active panel' && group.kinds.includes(kind))
 }
 
+// toNoPanel says whether a command leaves the panels as they are: it opens something over the page that takes the keys, or
+// sizes the whole app. Then no panel shows the ring that says where the next key goes (App.tsx).
+export function toNoPanel({ kind }: Command): boolean {
+  return kind === 'palette' || kind === 'keys' || kind === 'zoom'
+}
+
 // IN_PALETTE are the palette's own keys, for the keys sheet.
 export const IN_PALETTE: [string, string][] = [
   ['↑ ↓', 'Move through the results'],
@@ -317,14 +323,19 @@ function freeInField(chord: Chord, event: KeyboardEvent, mac: boolean): boolean 
 const editsHere = ({ letter }: Chord, { kind }: Command, target: HTMLElement) =>
   !!letter && (kind === 'undo' || kind === 'redo') && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT', 'IFRAME'].includes(target.tagName))
 
+// So are bold, italics and underline where words can be that.
+const FORMATS = ['KeyB', 'KeyI', 'KeyU']
+const formatsHere = (chord: Chord, target: HTMLElement) =>
+  target.isContentEditable && target.contentEditable !== 'plaintext-only' && !!chord.ctrl && !chord.alt && FORMATS.includes(chord.code)
+
 // typed says whether a key press types a letter or a sign: by its place where the keyboard writes another alphabet.
 function typed(event: KeyboardEvent, chord: Chord): boolean {
   return /^[!-~]$/.test(event.key) ? event.key.toLowerCase() === chord.letter : event.code === chord.code
 }
 
 // match is the command a key press means, if any. In a field, what writes or edits is never a command; the
-// palette's keys always are, and in a text with a format of its own (contenteditable) nothing else. In a
-// terminal (an element inside [data-terminal]) the global commands are, and nothing else.
+// palette's keys always are. In a terminal (an element inside [data-terminal]) the global commands are, and
+// nothing else.
 export function match(event: KeyboardEvent, mac = isMac()): Command | undefined {
   const ctrl = event.ctrlKey || event.metaKey
   const cmd = mac && event.metaKey && !event.ctrlKey
@@ -342,8 +353,9 @@ export function match(event: KeyboardEvent, mac = isMac()): Command | undefined 
   const [chord, command] = found
   if (typeof target?.closest === 'function' && target.closest('[data-terminal]')) return isGlobal(command, chord, event, mac) ? command : undefined
   if (command.kind === 'palette' || !target) return command
-  if (target.isContentEditable || editsHere(chord, command, target)) return undefined
-  return !['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || freeInField(chord, event, mac) ? command : undefined
+  if (editsHere(chord, command, target) || formatsHere(chord, target)) return undefined
+  const field = target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
+  return !field || freeInField(chord, event, mac) ? command : undefined
 }
 
 // goesOn says whether a command goes on while its key is held down: one that goes a step at a time. The others open,

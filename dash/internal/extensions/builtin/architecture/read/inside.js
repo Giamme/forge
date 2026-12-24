@@ -4,6 +4,7 @@
 import { bare, bareScript } from './bare.js'
 import { bodyOf, closing, extents } from './lang/each.js'
 import { definesOf, WORDS } from './lang/defines.js'
+import { rubyIn } from './lang/views.js'
 import { factsOf, isComponent, languageOf, LANGUAGES } from './languages.js'
 import { codeIn } from './markup.js'
 import { baseOf } from './resolve.js'
@@ -107,7 +108,7 @@ export function insideOf(path, whole) {
     const last = raw.trimEnd().split('\n').length
     return raw.trim() ? [{ id: 'text', name: baseOf(path), kind: 'text', of: '', over: -1, more: [], top: 1, line: 1, end: last }] : []
   }
-  if (!how) return { things: plain(), through: null, text: raw }
+  if (!how) return { things: plain(), through: null, text: rubyIn(id, raw) ?? raw }
   const mixed = isComponent(id)
   // The scripts of a page are read by themselves: an apostrophe in its words begins no string.
   const text = SCRIPT.has(id) ? bareScript(mixed ? scripts(raw) : raw) : bare(raw, LANGUAGES[id].comments)
@@ -396,7 +397,12 @@ function afterOf(thing, from, { text, starts, id }) {
     const open = /^\s*\(/.exec(text.slice(from, from + 20))?.[0].length
     const to = open ? closing(text, from + open - 1) : -1
     after = to < 0 ? '' : text.slice(from + open, to).replace(/\[[^[\]]*\]/g, ' ').replace(/\w+\s*=\s*[\w.]+/g, ' ')
-  } else if (id === 'rb') after = /^\s*<\s*([\w:]+)/.exec(text.slice(from, from + 200))?.[1]
+  } else if (id === 'rb') {
+    // A class of Ruby has all of the modules that it says it includes.
+    const own = text.slice(from, starts[thing.end] ?? text.length)
+    const mixed = [...own.matchAll(/^[ \t]*(?:include|extend|prepend)[ \t(]+((?:::)?[A-Z][\w:]*(?:[ \t]*,\s*(?:::)?[A-Z][\w:]*)*)/gm)].flatMap(([, said]) => names(said))
+    return [...new Set([...names(/^\s*<\s*([\w:]+)/.exec(own)?.[1]), ...mixed])].slice(0, 60)
+  }
   else after = /(?:\bextends\b|\bimplements\b|(?<!:):(?!:))[\s\S]*/.exec(headOf(text, from))?.[0].split(/\b(?:where|permits)\b/)[0]
   // Go names another type on a line of its own to have all that it has.
   const held = id === 'go' ? [...text.slice(from, starts[thing.end] ?? text.length).matchAll(/^\t\*?((?:\w+\.)?[A-Za-z]\w+)[ \t]*$/gm)].map(([, name]) => name) : []

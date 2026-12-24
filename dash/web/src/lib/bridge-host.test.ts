@@ -274,6 +274,48 @@ describe('the bridge host', () => {
     expect(broker).toHaveBeenCalledTimes(1)
   })
 
+  it('changes no file of the project for a tool that only reads', async () => {
+    const broker = vi.fn(async (): Promise<BrokerAnswer> => ({ result: {} }))
+    const t = setup({ broker })
+    // calls are what the page calls to answer the tool, each with what came of it.
+    const calls: [string, object][] = [
+      ['files.write', { folder: '.', path: 'a.md', text: '' }],
+      ['files.remove', { folder: 'notes', path: 'a.md' }],
+      ['files.read', { folder: '.', path: 'a.md' }],
+      ['store.set', { key: 'seen', value: 1 }],
+      ['files.write', { folder: '~own', path: 'kept.json', text: '' }],
+    ]
+    const came = async (reads: boolean) => {
+      t.replies.length = 0
+      void t.host.ask('tool.call', {}, { scope: { project: '/p', reads } }).catch(() => {})
+      await vi.waitFor(() => expect(t.replies.some((r) => r.method === 'tool.call')).toBe(true))
+      const asked = t.replies.find((r) => r.method === 'tool.call')!.id
+      calls.forEach(([method, params], i) => t.send({ jsonrpc: '2.0', id: `${reads}-${i}`, method, params, for: asked }))
+      return Promise.all(calls.map(async (_, i) => (await t.answer(`${reads}-${i}`)).error?.data.kind))
+    }
+    expect(await came(true)).toEqual(['permission', 'permission', undefined, undefined, undefined])
+    expect(t.report.mock.calls.map(([method, kind]) => [method, kind] as unknown)).toEqual([['files.write', 'permission'], ['files.remove', 'permission']])
+    expect(broker).toHaveBeenCalledTimes(3)
+    expect(await came(false)).toEqual([undefined, undefined, undefined, undefined, undefined])
+  })
+
+  it('says whether the person is at the page, and never for what answers an AI', async () => {
+    let at = false
+    const seen: boolean[] = []
+    const t = setup({ here: () => at }, { 'ui.toast': async (_params, call) => ({ here: seen.push(await call.here()) }) })
+    t.call(1, 'ui.toast', { title: 'x' })
+    await t.answer(1)
+    // Their click in another process's page is known a moment after the page's message.
+    t.call(2, 'ui.toast', { title: 'x' })
+    setTimeout(() => (at = true), 60)
+    await t.answer(2)
+    void t.host.ask('tool.call', {}, { scope: { project: '/p' } }).catch(() => {})
+    await vi.waitFor(() => expect(t.replies.some((r) => r.method === 'tool.call')).toBe(true))
+    t.send({ jsonrpc: '2.0', id: 3, method: 'ui.toast', params: { title: 'x' }, for: t.replies.find((r) => r.method === 'tool.call')!.id })
+    await t.answer(3)
+    expect(seen).toEqual([false, true, false])
+  })
+
   it('has a call that names its project work there, or says why it cannot', async () => {
     const broker = vi.fn(async (): Promise<BrokerAnswer> => ({ result: {} }))
     const scopeOf = vi.fn((project: string) => {

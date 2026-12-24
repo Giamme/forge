@@ -56,6 +56,13 @@ describe('Tasks', () => {
     expect(within(row('token-model')!).getByRole('img', { name: 'merged' })).toBeInTheDocument()
   })
 
+  it('leaves out a title that only says the name of its task again', async () => {
+    const m = await renderPanel(<TasksPanel />, { values: PICKED })
+    m.send('run:k1', runDetail({ tasks: [task({ id: 'csv-reader', title: 'CSV reader' }), task({ id: 'docs', title: 'API docs' })] }))
+    expect(row('csv-reader')).not.toHaveTextContent('CSV reader')
+    expect(row('docs')).toHaveTextContent('API docs')
+  })
+
   it('keeps the tasks of one state, and says when none is in it any more', async () => {
     const m = await renderPanel(<TasksPanel />, { values: PICKED })
     m.send('run:k1', threeTasks())
@@ -130,11 +137,11 @@ describe('Tasks', () => {
     }
     m.send('run:k1', detail)
     expect(grid()).toHaveAttribute('role', 'treegrid')
-    await userEvent.click(within(row('tests')!).getByRole('button', { name: 'Show its subtasks' }))
+    await userEvent.click(within(row('tests')!).getByRole('button', { name: 'Show its parts' }))
     expect(rowIds()).toEqual(['token-model', 'tests', 'tests/unit', 'tests/e2e', 'docs'])
     expect(row('tests/unit')).toHaveAttribute('aria-level', '2')
     expect(row('tests/e2e')).toHaveTextContent('End-to-end tests')
-    await userEvent.click(within(row('tests/unit')!).getByRole('button', { name: 'Show its subtasks' }))
+    await userEvent.click(within(row('tests/unit')!).getByRole('button', { name: 'Show its parts' }))
     expect(row('tests/unit/hashing')).toHaveAttribute('aria-level', '3')
     expect(row('tests/unit/hashing')).toHaveTextContent('hashing')
   })
@@ -213,12 +220,16 @@ describe('Tasks', () => {
       return Number.parseFloat(grid().querySelectorAll('col')[at].style.width)
     }
     const m = await renderPanel(<TasksPanel />, { values: PICKED })
-    m.send('run:k1', runDetail({ tasks: [task({ trail: [], findings: found(5, 9, 0) }), task({ id: 'docs', trail: [], findings: null })] }))
+    m.send('run:k1', runDetail({ tasks: [task({ trail: [], findings: found(5, 0, 0) }), task({ id: 'docs', trail: [], findings: null })] }))
     expect(room()).toBe(96)
-    m.event('run:k1', { seq: 2, at: Date.now(), ops: [{ op: 'replace', path: '/tasks/1/findings', value: found(12, 4, 10) }] })
+    // Two badges of 30 px and their digits of 7.8, 2 px before each and 4 between the two, 10 at both edges of the cell: 104.
+    m.event('run:k1', { seq: 2, at: Date.now(), ops: [{ op: 'replace', path: '/tasks/1/findings', value: found(5, 9, 0) }] })
+    expect(room()).toBeGreaterThanOrEqual(104)
+    // With three and five digits it is 163.
+    m.event('run:k1', { seq: 3, at: Date.now(), ops: [{ op: 'replace', path: '/tasks/1/findings', value: found(12, 4, 10) }] })
     expect(row('docs')).toHaveTextContent('P112')
-    // Three badges, five digits, what is between them, and the edges of the cell.
-    expect(room()).toBe(150)
+    expect(room()).toBeGreaterThanOrEqual(163)
+    expect(room()).toBeLessThan(175)
   })
 
   it('says why it has no rows', async () => {

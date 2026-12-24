@@ -10,7 +10,7 @@ import { repoName, repoOf, type RunSummary } from '@/lib/forge'
 import { runTitle } from '@/lib/runview'
 import { SECTIONS, settingAddress, settingId, TAB_SETTINGS, type SettingName } from '@/lib/settings'
 import { shortPath } from '@/lib/short-path'
-import { RUN_STATES, runState, runWaitingWord, taskLook } from '@/lib/status'
+import { RUN_STATES, runState, runWaitingWord, standingsOf, taskLook } from '@/lib/status'
 import { clock } from '@/lib/time'
 import { format, parse } from './address'
 import { shortcut } from './keys'
@@ -65,6 +65,7 @@ const TASK_NOTES: Record<string, string> = {
   NEEDS_INPUT: 'Needs input',
   NEEDS_DECISION: 'Needs decision',
   EXTERNAL: 'Needs a person',
+  SPLITTING: 'Being split',
   IMPLEMENTED: 'Needs group review',
 }
 
@@ -270,7 +271,7 @@ export function destinations(data: PaletteData, nav: PaletteNav): PaletteItem[] 
 
   // Tasks: the picked run's first, then the newest runs'.
   for (const run of data.taskRuns) {
-    for (const task of run.task_statuses) {
+    for (const task of standingsOf(run)) {
       const note = TASK_NOTES[task.status]
       const address = format(pageAddress(PAGE_BY_ID['runs/run'], { run: run.key }, 'tasks', { task: task.id }))
       items.push({

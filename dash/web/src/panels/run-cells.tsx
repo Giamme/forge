@@ -5,7 +5,7 @@ import { ModelPlate } from '@/components/forge/plate'
 import { aboutRun } from '@/lib/extension-pieces'
 import { working, type RunSummary } from '@/lib/forge'
 import type { Verdict } from '@/lib/results'
-import { runTitle, tookOf } from '@/lib/runview'
+import { runTitle, takenIn, tookOf } from '@/lib/runview'
 import { RUN_STATES, runState, runWaitingWord, type RunState } from '@/lib/status'
 import { ago, span, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
@@ -20,7 +20,7 @@ export function RunCell({ run }: { run: RunSummary }) {
   const look = RUN_STATES[runState(run)]
   return (
     <span ref={cell} className="@container relative flex min-w-0 items-center gap-2">
-      <Lamp state={look.lamp} label={look.word} />
+      <Lamp of={run.key} state={look.lamp} label={look.word} />
       <span className="min-w-0 flex-1 truncate font-semibold text-ink-strong" title={runTitle(run)}>
         {runTitle(run)}
       </span>
@@ -40,10 +40,15 @@ export function VerdictCell({ verdict }: { verdict: Verdict | null }) {
 
 const ALERTS: readonly RunState[] = ['needs-you', 'planned', 'failed']
 
+// StateCell is where a run is. One that is done is in the user's branch, or waits to be taken there: that tells the two apart.
 export function StateCell({ run }: { run: RunSummary }) {
   const state = runState(run)
-  const waits = runWaitingWord(run)
-  return <span className={cn('block truncate text-[13px]', ALERTS.includes(state) ? 'text-alert-ink' : 'text-ink-2')}>{waits ?? RUN_STATES[state].word}</span>
+  const word = runWaitingWord(run) ?? takenIn(run) ?? RUN_STATES[state].word
+  return (
+    <span className={cn('block truncate text-[13px]', ALERTS.includes(state) ? 'text-alert-ink' : 'text-ink-2')} title={word}>
+      {word}
+    </span>
+  )
 }
 
 // TookCell is how long a run took, or has worked so far.

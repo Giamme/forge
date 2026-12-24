@@ -58,26 +58,26 @@ function narrow(page, at) {
     const put = (values) => {
       const none = values.includes(NONE)
       const query = withTerms({ ...list.query, terms: list.query.terms.filter((one) => one.key !== 'no' || one.value.toLowerCase() !== key) }, key, none ? [] : values)
-      page.type(textOf(none ? withTerm(query, { key: 'no', value: key }) : query))
+      page.type(textOf(none ? withTerm(query, { key: 'no', value: key }) : query), section)
     }
     pickTerms(page, at, key, { picked: now(key), me: desk.me, authors: facets(desk.openOf(section), 'author').map(({ value }) => value), done: (one) => put(one?.picked ?? (one ? [one] : [])) })
   }
-  page.forge.menu(at, [
-    ...WAYS[section].map(([title, term, name]) => ({ title, icon: name, checked: has(term), run: () => page.type(textOf(withTerm(list.query, term))) })),
+  page.menu(at, [
+    ...WAYS[section].map(([title, term, name]) => ({ title, icon: name, checked: has(term), run: () => page.type(textOf(withTerm(list.query, term)), section) })),
     null,
     ...TERMS.map(([key, title, name]) => ({ title: now(key).length ? `${title}: ${clip(listed(now(key)).replace(NONE, 'none').replace('@me', 'me'), 40)}` : title, icon: name, checked: now(key).length > 0, run: pick(key) })),
     null,
-    ...['open', 'closed'].map((state) => ({ title: state === 'open' ? 'Open ones' : section === 'pr' ? 'Closed and merged ones' : 'Closed ones', checked: list.state === state, run: () => page.state(state) })),
+    ...['open', 'closed'].map((state) => ({ title: state === 'open' ? 'Open ones' : section === 'pr' ? 'Closed and merged ones' : 'Closed ones', checked: list.state === state, run: () => page.state(state, section) })),
     list.text ? null : false,
-    list.text ? { title: 'Show all again', icon: 'x', run: () => page.type('') } : false,
+    list.text ? { title: 'Show all again', icon: 'x', run: () => page.type('', section) } : false,
   ])
 }
 
 function order(page, at) {
   const { section } = page.desk
   const list = page.desk.lists[section]
-  const set = (part) => () => page.order(part)
-  page.forge.menu(at, [
+  const set = (part) => () => page.order(part, section)
+  page.menu(at, [
     ...Object.entries(SORTS).map(([sort, title]) => ({ title, checked: list.sort === sort, run: set({ sort }) })),
     null,
     ...Object.entries(GROUPS[section]).map(([group, title]) => ({ title: group === 'none' ? title : `In groups: ${title.toLowerCase()}`, checked: list.group === group, run: set({ group }) })),
@@ -99,36 +99,34 @@ function narrowed(page, list) {
 
 function rows(page, list) {
   const { desk } = page
-  const { groups, count } = desk.rows()
+  const { groups, count } = page.rows()
   const { page: read, busy } = list
   const part = !!read?.next && !list.isFound // there are more than were read
   if (!read) {
     if (list.trouble) return unread(page, list.trouble, { title: 'The list could not be read', again: () => desk.need() })
     return html`<div class="fd-scroll">${[0, 1, 2, 3, 4, 5].map((i) => html`<div class="row" data-wait>${wait([84 - i * 7, 46 + ((i * 13) % 20)], 'Reading the list')}</div>`)}</div>`
   }
-  const current = desk.shown && !desk.shown.form ? desk.shown : null
-  const active = page.inOrder().some((item) => isAt(item, current)) ? `row-${current.kind}-${current.number}` : nothing
+  const all = page.inOrder({ groups })
+  const active = all[page.at(all)]?.id
   return html`<div class="fd-scroll">
-    ${count ? html`<div class="rows" id="rows" role="listbox" tabindex="0" aria-label=${TITLES[list.kind]} aria-activedescendant=${active} aria-busy=${busy ? 'true' : 'false'} @keydown=${(event) => page.move(event)}>${grouped(page, list, groups, current, part)}</div>` : none(page, list)}
+    ${count ? html`<div class="rows" id="rows" role="listbox" tabindex="0" aria-label=${TITLES[list.kind]} aria-activedescendant=${active ?? nothing} aria-busy=${busy ? 'true' : 'false'} @keydown=${(event) => page.move(event)}>${grouped(page, list, groups, active, part)}</div>` : none(page, list)}
     ${foot(page, list, count)}
   </div>`
 }
 
 // What waits for this person was looked for in all of the repository; of the other groups there may be more.
-const grouped = (page, list, groups, current, part) =>
+const grouped = (page, list, groups, active, part) =>
   repeat(groups, (group) => group.id, (group) => {
-    const shut = !!group.title && !!page.kept.folded[`${list.kind} ${group.id}`]
+    const { shut } = group
     return html`<div role="group" aria-label=${group.title || TITLES[list.kind]}>
       ${group.title ? html`<div class="group" role="presentation" ?data-shut=${shut} @click=${() => page.fold(`${list.kind} ${group.id}`)}>${icon(shut ? 'chevron-right' : 'chevron-down', 13)}${group.lamp ? html`<fd-lamp state=${group.lamp} decorative></fd-lamp>` : nothing}<b>${group.title}</b><span class="n">${group.items.length}${part && group.id !== 'you' ? '+' : ''}</span></div>` : nothing}
-      ${shut ? nothing : repeat(group.items, (item) => item.number, (item) => row(page, item, current))}
+      ${shut ? nothing : repeat(group.rows, ({ item }) => item.number, (one) => row(page, one, one.id === active))}
     </div>`
   })
 
-const isAt = (item, current) => !!current && current.kind === item.kind && current.number === item.number
-
-function row(page, item, current) {
-  const at = isAt(item, current)
-  return html`<div class="row" id=${`row-${item.kind}-${item.number}`} role="option" aria-selected=${at} @click=${() => page.open(item)} @contextmenu=${(event) => page.itemMenu(event, item)}>${item.kind === 'milestone' ? milestoneRow(item) : itemRow(page, item)}</div>`
+function row(page, one, at) {
+  const { id, item } = one
+  return html`<div class="row" id=${id} role="option" aria-selected=${at} @click=${() => page.take(one)} @contextmenu=${(event) => page.itemMenu(event, item)}>${item.kind === 'milestone' ? milestoneRow(item) : itemRow(page, item)}</div>`
 }
 
 const FEW = 3 // labels of a row, which has one line for them
