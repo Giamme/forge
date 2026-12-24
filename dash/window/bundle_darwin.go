@@ -80,7 +80,7 @@ func alert(what, why string) {
 // openFromDock opens the window for whoever pressed the icon of the bundle: it has the app started, as `forge dash open` does,
 // and shows it.
 func openFromDock(app string) int {
-	o := options{stateDir: filepath.Dir(app)}
+	o := options{stateDir: filepath.Dir(app), smokeFile: os.Getenv(smokeVariable)}
 	var stderr io.Writer = io.Discard
 	if log, err := os.OpenFile(filepath.Join(o.stateDir, logFile), os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600); err == nil {
 		defer log.Close()
