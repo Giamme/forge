@@ -1,0 +1,118 @@
+<!--
+title: Parallel runs
+description: Split one goal into tasks, route each to a model by difficulty, approve the plan, and run tasks in waves in their own worktrees.
+source: docs/decomposed-runs.md
+station: plan,approve,build
+-->
+<h1>Parallel runs</h1>
+<p class="lede">For a goal with several parts, forge splits it into tasks, gives each one a model that fits, runs them at the same time in separate worktrees, and reviews each one on its own diff.</p>
+
+<h2>Turning it on</h2>
+<p>Add <code>--decompose-level</code>. It sets how finely the goal is split:</p>
+<table>
+  <thead><tr><th>Level</th><th>Split</th></tr></thead>
+  <tbody>
+    <tr><td><code>low</code></td><td>only the obviously separate pieces: 2 to 3 tasks</td></tr>
+    <tr><td><code>medium</code></td><td>one task per module or feature slice: usually 4 to 6</td></tr>
+    <tr><td><code>high</code></td><td>as fine as each task can still be reviewed on its own: usually 7 to 12</td></tr>
+  </tbody>
+</table>
+<pre>/forge "add auth: tokens, middleware, login, rate limit, docs" \
+  --decompose-level medium --profile balanced</pre>
+<p>When an agent drives the run through <code>forge-parallel.sh auto</code>, a small goal skips the planner and runs as one task, and a plan that could only run one task after another is merged into a single task, since waves of one buy nothing. <code>--collapse-chains</code> asks for that merge on any plan.</p>
+
+<h2>Routing each task to a model</h2>
+<p>forge rates every task <code>low</code>, <code>medium</code> or <code>high</code> by the judgment it needs, not its size: a 500-line rename is <code>low</code>, a 10-line concurrency fix is <code>high</code>. Tasks don't exist yet when you type the command, so you map models to difficulties up front:</p>
+<pre><span class="c"># one dwarf for everything</span>
+--dwarf sol:xhigh
+
+<span class="c"># one per difficulty; plain --dwarf covers any level you don't name</span>
+--dwarf-high sol:xhigh --dwarf-low haiku:xhigh --dwarf sonnet:medium
+
+<span class="c"># share a level between models, taking turns: neither quota carries it alone</span>
+--dwarf-medium sonnet:medium,gemini:high:antigravity,grok:high</pre>
+<p>Reviewers work the same way with <code>--qa</code>, <code>--qa-high</code>, <code>--qa-medium</code> and <code>--qa-low</code>. Sizing the reviewer to the task costs less for the same verdicts. Or skip all of it with <code>--profile balanced</code>.</p>
+<p>Each role can also get a named agent, a set of skills it loads and nothing else: <code>--dwarf-agent ui</code>, per difficulty or per task. See <a href="skills-and-agents.html">Skills and agents</a>.</p>
+<p>Now and then forge tries the neighbouring level's model on a row you left to it, to learn which models do well on your code. Those rows are marked <code>*</code> in the table, before anything is spent. <code>--explore 0</code> turns it off.</p>
+
+<h2 id="approve">You approve the table</h2>
+<p>After planning, forge shows every task, its difficulty, the model that builds it and the one that reviews it, and its planned approach. Then it stops. Nothing has been dispatched.</p>
+<p>This is the free moment: say "task 2 is really medium" and it re-routes by your rules, or name another model for one row. A big <code>high</code> split can be 20 dispatches or more, and this is where you see it. If a task ends up with no model, forge refuses to run rather than invent one. With history, forge also prints a forecast: likely tokens, time and first-try pass rate per task.</p>
+<div class="callout"><span class="lamp is-amber"></span><div><p><strong>Commit first.</strong> Worktrees start from your last commit, so edits you haven't committed are invisible to every dwarf. forge warns loudly when it sees them. A parallel run also needs a git repository.</p></div></div>
+
+<h2>One plan for every seam</h2>
+<p>Two dwarves can each stay in their lane, pass their own review, and still invent interfaces that don't fit. So forge plans the approach for every task in one pass before dispatching. By default your agent does it; <code>--planner &lt;model&gt;</code> hands it to a model you name, once per run. The reviewer gets the plan as the intended shape, so it can say "this works, but it isn't what was agreed".</p>
+
+<h2 id="waves">How tasks run</h2>
+<h3>One dwarf per worktree</h3>
+<p>Every task gets its own git worktree and a fresh model session, so one confused task can't spill into another. Each dwarf also gets a short brief: the goal, its own task, the files it owns, and which tasks have already merged into its starting point.</p>
+<h3>Waves follow the files</h3>
+<p>Tasks run together only when what they depend on has merged and they own different files. Two dwarves editing one file would make a conflict no reviewer could untangle, so forge holds one back and says why. A scheduler starts each task the moment it can, up to <code>--max-parallel</code> (3 by default). If almost every task waits on another, the goal needs a different split, not more parallelism.</p>
+
+<h2>Plan, run, integrate</h2>
+<p>Through <code>/forge</code> your agent drives these steps. They're also plain commands:</p>
+<pre>PLAN=/tmp/forge-auth
+
+<span class="c"># 1. plan and read the routing</span>
+bash scripts/forge-parallel.sh plan "$PLAN" --repo ~/dev/api --profile balanced
+
+<span class="c"># 2. see exactly what would be dispatched</span>
+bash scripts/forge-parallel.sh run "$PLAN" --dry-run
+
+<span class="c"># 3. run it, four at a time, retrying rejected tasks up to twice</span>
+bash scripts/forge-parallel.sh run "$PLAN" --max-parallel 4 --retry-failed 2
+
+<span class="c"># 4. bring the passing work into your branch</span>
+bash scripts/forge-parallel.sh integrate "$PLAN" --approved</pre>
+<p><code>forge-parallel.sh auto</code> goes from a goal file to the approval table in one blocking command, so even a small model can orchestrate. Until step 4, all work lives on branches forge made for itself.</p>
+
+<h2>Tasks that are a command</h2>
+<p>A codemod or a generated file doesn't need a model to type it. Put <code>script</code> in a row's dwarf column and write the command as an executable <code>tasks/&lt;id&gt;/run</code>: forge runs it in the task's worktree, from the task's starting point on every attempt, under the plan's timeout. A command that fails isn't reviewed; one that succeeds is reviewed as a script's output, like any other task.</p>
+
+<h2 id="external">Steps forge can't run</h2>
+<p>Some steps belong to a person: a spike, a sign-off, a look check against the design, a deploy. Put <code>external</code> in a row's dwarf column, and give its <code>prompt.md</code> an <code>owner:</code> line and a <code>done when:</code> line. The step takes part in the dependencies but is never dispatched, reviewed or counted as an attempt. Once what it depends on has merged, it waits as <code>EXTERNAL</code>, and so do the tasks after it, until you mark it done:</p>
+<pre>forge control done "$PLAN" signoff --evidence "https://example.com/design-review"</pre>
+<p>The run output, the summary, <code>forge handoff</code> and forge-ui say what each step waits for, whose it is and since when. The order lives in the plan instead of in someone's notes, and <code>plan --after</code> won't chain onto a plan with a step still open.</p>
+
+<h2 id="screenshots">Screenshots of UI tasks</h2>
+<p>A reviewer judges a UI task from its diff and its tests; you judge it by eye. Add an executable <code>.forge/screenshots</code> hook to the repo that starts your app and saves PNGs, and a <code>## Screens</code> section to a task's <code>prompt.md</code> naming the routes, states and widths that show its change. Then:</p>
+<ul>
+  <li><strong>As each task merges,</strong> forge captures it on the merged code while the other tasks keep running, so you can ask for a change before the run ends. The run prints where the images are, and forge-ui shows them on the task.</li>
+  <li><strong>Before each review,</strong> forge captures the attempt and the task's starting point, and the reviewer gets the before and after next to any reference image the brief names (<code>- reference: design/board.png — the mockup</code>). A finding about the look says it was seen.</li>
+  <li><strong>A claude or openclaude implementer</strong> can ask to look once per attempt, and gets the images back in the same session.</li>
+</ul>
+<p>Captures run outside every sandbox, in forge's own process. A hook that fails is one warning; it never changes a task's status. The approval table suggests the section for tasks whose files look like UI. The hook's contract, with a Playwright example, is in <a href="https://github.com/Giamme/forge/blob/main/docs/decomposed-runs.md#screenshots-after-merge">decomposed-runs.md</a>.</p>
+
+<h2 id="subtasks">A task that is really several</h2>
+<p>Sometimes a task turns out to be more than one piece of work. forge can split it into subtasks without you rewriting the plan. The subtasks run like any tasks, each in its own worktree with its own review, inside the files the task owns. When all of them have merged, the task is reviewed once more on everything they produced, and only then joins the run. A subtask can be split again the same way.</p>
+<p>A split is always a decision someone made, and it's recorded with its reason:</p>
+<ul>
+  <li><strong>The planner</strong> can propose it when it plans. You see the subtasks under the approval table.</li>
+  <li><strong>You</strong> can choose it when a task stops and asks for a decision: <code>retry &lt;plan&gt; &lt;task&gt; --decide split</code>, with the subtasks in a file or a planner to write them.</li>
+  <li><strong>The run</strong> does it for you only if you asked: <code>run --auto-split</code> lets the planner split a task that stops on <code>split</code>, without waiting.</li>
+</ul>
+<p>Keeping a task whole is just as valid, and that's recorded too. A split keeps the work the task already has and builds on it; <code>--decide split=fresh</code> starts over and sets the old work aside.</p>
+<p>Three limits keep a split from running away: how many levels deep (2), how many subtasks one split may make (6), and how many in the whole run (24). They're shown with the approval table, and you can change them there with <code>--split-depth</code>, <code>--split-children</code> and <code>--split-nodes</code>. Once the run starts they're fixed. A split that would pass one isn't made: the task runs as one piece and the record says which limit it met.</p>
+<p><code>forge runs tree &lt;plan&gt;</code> prints the whole tree, and <a href="forge-ui.html">forge-ui</a> shows it on the task, with each subtask's decision, model, tokens and diff.</p>
+
+<h2 id="unattended">When nobody is there to decide</h2>
+<p>A task that stops for a decision waits for you. In a run nobody is watching, that can mean a run that ends with nothing merged. <code>run --on-decision</code> says what such a task does instead:</p>
+<table>
+  <thead><tr><th>Policy</th><th>A task that stops for a decision</th></tr></thead>
+  <tbody>
+    <tr><td><code>stop</code></td><td>waits for you, as before</td></tr>
+    <tr><td><code>split</code></td><td>is split into subtasks by the planner</td></tr>
+    <tr><td><code>accept</code></td><td>merges its last reviewed attempt, with the reviewer's findings kept as known issues</td></tr>
+    <tr><td><code>split,accept</code></td><td>tries the split first, then accepts. The default of <code>auto --approved</code></td></tr>
+  </tbody>
+</table>
+<p>An acceptance is recorded as forge's, not yours, listed apart in the run summary, and the run still exits <code>5</code>, as for a failed review. Before it accepts, when the repo has a <code>.forge/verify-subset</code> command, forge runs the tests the attempt touches; if one breaks, the task waits for you instead, with the failures in <code>accept.tests.md</code>. A profile can set the policy with <code>policy.on_decision</code>.</p>
+
+<h2>A goal bigger than one plan</h2>
+<p>When a goal is too large for one plan, the planner plans the first stage and lists the ones that follow. After that plan has merged, <code>forge-parallel.sh next &lt;plan&gt;</code> plans the next stage from the code as it now is, with the same models and settings, and stops at its own approval table. <code>integrate</code> on the last plan brings in the whole chain.</p>
+
+<h2>A plan that starts where another ended</h2>
+<p>A second milestone can build on the first before either reaches your branch. <code>plan &lt;dir&gt; --after &lt;earlier plan&gt;</code> starts from the earlier plan's integration branch, once all its tasks merged. If the earlier plan moves on, <code>run</code> stops and says so, and <code>integrate</code> names the whole chain it brings in.</p>
+
+<h2>Interrupted runs</h2>
+<p>Ctrl-C stops the running tasks, keeps their partial work, and prints how to retry each. Run the same <code>run</code> again and it picks up: merged tasks are skipped, saved passes merge, and tasks paused by a provider problem start again on their own. To pause on purpose, drain the run instead; see <a href="steering.html">Steering a live run</a>.</p>

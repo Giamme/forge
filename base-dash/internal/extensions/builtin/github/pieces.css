@@ -1,0 +1,218 @@
+/* GitHub in the app's own pages (view/pieces.js): a run's pull request, and the issues to put on a message. */
+body {
+  padding: 2px var(--fd-space-3) var(--fd-space-3);
+}
+
+/* On a run: its pull request. */
+.pull {
+  display: grid;
+  gap: 7px;
+}
+.pull > :is(header, p, footer) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  margin: 0;
+}
+.pull > header > button.words {
+  overflow: hidden;
+  color: var(--fd-ink-strong);
+  font-weight: 600;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pull > header > button.words:hover {
+  text-decoration: underline;
+}
+.pull > header > span:last-child,
+.pull > p {
+  color: var(--fd-ink-2);
+}
+.pull > p {
+  align-items: flex-start;
+}
+.pull > p > span:last-child {
+  padding-top: 2px;
+}
+.pull > ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pull li > * {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  height: 24px;
+  color: var(--fd-ink);
+}
+.pull li > button.words {
+  text-decoration: none;
+}
+.pull li span {
+  color: var(--fd-ink-2);
+}
+.pull > .people {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.pull > .people > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+body > #app > .trouble {
+  margin: 0;
+}
+
+/* On a message: the issues fill the panel that a text box opened. */
+.fd-app {
+  padding: 0;
+}
+.fd-app > #app {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.fd-app fd-empty {
+  flex: 1;
+}
+.fd-app .wait {
+  padding: 10px 2px;
+}
+.find {
+  display: grid;
+  gap: 8px;
+  padding: var(--fd-space-3) var(--fd-space-3) var(--fd-space-2);
+}
+.find > fd-segmented {
+  display: flex;
+}
+.fd-app .fd-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 0 var(--fd-space-3) var(--fd-space-3);
+}
+.fd-scroll > h2 {
+  margin: 10px 0 6px;
+  color: var(--fd-muted);
+  font: 500 12px / 1.4 var(--fd-font-sans);
+}
+.fd-scroll > ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pick {
+  position: relative;
+  border-radius: var(--fd-radius-key);
+}
+.pick[data-on] {
+  background: var(--fd-module-2);
+  box-shadow: inset 0 0 0 1px var(--fd-tile-line);
+}
+.pick > .face {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 8px;
+  width: 100%;
+  padding: 6px 42px 7px 8px;
+  border: 0;
+  border-radius: inherit;
+  outline-offset: -2px;
+  background: none;
+  color: var(--fd-muted);
+  font: inherit;
+  text-align: left;
+  cursor: var(--fd-hand, pointer);
+}
+.pick:not([data-on]) > .face:hover {
+  background: var(--fd-row-hover);
+}
+.pick > .face > b {
+  overflow: hidden;
+  color: var(--fd-ink-strong);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pick .facts {
+  display: flex;
+  grid-column: 2 / -1;
+  align-items: center;
+  overflow: hidden;
+  gap: 8px;
+  min-height: 20px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.pick .labels {
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+.check {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  display: grid;
+  width: 20px;
+  height: 20px;
+  margin-top: -10px;
+  padding: 0;
+  place-items: center;
+  border: 1px solid var(--fd-rule-2);
+  border-radius: var(--fd-radius-small);
+  background: var(--fd-field);
+  color: transparent;
+  cursor: var(--fd-hand, pointer);
+}
+.check[aria-checked="true"] {
+  border-color: var(--fd-route);
+  background: var(--fd-route);
+  color: var(--fd-route-ink);
+}
+.more {
+  display: flex;
+  justify-content: center;
+  padding: 6px;
+}
+/* Nothing could be read: why, and below it the key that asks again. */
+.lacks {
+  display: grid;
+  justify-items: start;
+}
+.lacks > fd-empty {
+  padding-bottom: var(--fd-space-3);
+}
+.lacks > button {
+  margin-left: var(--fd-space-4);
+}
+.fd-app > #app > footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 8px var(--fd-space-3);
+  border-top: 1px solid var(--fd-rule);
+  background: var(--fd-module);
+}
+
+/* ---- high contrast: the system takes away every fill, every shadow and every colour of ours. What a fill alone
+   tells has a line there, and what is a picture, a bar or a dot, keeps its own colours. */
+@media (forced-colors: active) {
+  .pick[data-on] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  /* A tick is hidden by its colour, and there it would show in every box. */
+  .check:not([aria-checked="true"]) > fd-icon {
+    visibility: hidden;
+  }
+}

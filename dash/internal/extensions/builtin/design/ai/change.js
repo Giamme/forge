@@ -1,0 +1,240 @@
+// change.js: what an AI says a frame should be, as changes of a draft (doc/board.js): HTML and CSS put into a
+// page, and the style, words and attributes of elements found by a selector.
+import * as css from '../doc/css.js'
+import { added, addressOf, classFor, clean, does, insertHtml, rename, replaceWith, setAttribute, setHtml } from '../doc/edit.js'
+import { find } from '../doc/dress.js'
+import { asks, isPlain } from '../doc/guise.js'
+import { componentOf, componentsOf, markIn } from '../doc/home.js'
+import { leadFrom, linkTo } from '../doc/linking.js'
+import { linkSheet } from '../doc/links.js'
+import { cut, elements, escapeText, insert, isText, parse, takes, value, walk } from '../doc/markup.js'
+import { classesIn, compounds, isGround, lasting } from '../doc/selector.js'
+import { addCss, addRule, onElement, ownRule, rulesOf, said, setStyle } from '../doc/style.js'
+import { swapCopy, swapIcon, wordsIn } from '../doc/swap.js'
+import { tokensOf } from '../doc/tokens.js'
+import { plainOf } from '../doc/variants.js'
+import { widened } from '../doc/within.js'
+import { become, wanted, wantedComponent } from './variants.js'
+
+const plain = (text) => text.replace(/\s+/g, ' ').trim()
+
+// partsOf takes apart what an AI wrote: the HTML for the page and the CSS that came with it in <style> tags.
+// whole says that it is a page of its own.
+export function partsOf(html = '', sheet = '') {
+  const whole = /^\s*(<!doctype|<html\b)/i.test(html)
+  if (whole) return { whole, html, css: sheet }
+  let text = html
+  const styles = []
+  for (;;) {
+    const style = [...walk(parse(text))].find((n) => n.type === 'element' && n.tag === 'style' && !n.svg)
+    if (!style) return { whole, html: clean(text), css: [...styles, sheet].filter((one) => one.trim()).join('\n') }
+    styles.push(text.slice(style.open, style.close))
+    for (const edit of cut(text, style)) text = text.slice(0, edit.start) + edit.text + text.slice(edit.end)
+  }
+}
+
+// place puts HTML at a place of a page and answers the keys of what it brought. where counts from an element:
+// 'inside' it at its end, 'first' in it, 'before' or 'after' it, or 'replace' it. key null is the page's body.
+export function place(draft, file, key, where, html) {
+  const page = draft.page(file)
+  const node = key ? page.node(key) : page.body
+  if (where === 'replace') {
+    if (node !== page.body) {
+      replaceWith(draft, file, key, html)
+      const next = draft.page(file)
+      return [next.node(key) ? key : null, ...added(page, next)].filter(Boolean)
+    }
+    // Without a body in the file, the page's own tags stay and the rest goes.
+    if (node === page.root) for (const kid of elements(node).reverse()) draft.edit(file, cut(draft.page(file).text, draft.page(file).node(kid.key)))
+    else draft.edit(file, [{ start: node.open, end: node.close, text: '\n' }])
+    return insertHtml(draft, file, draft.page(file).body.key, Infinity, html)
+  }
+  if (where === 'before' || where === 'after') {
+    if (node === page.body) throw new Error('Nothing goes beside the page itself: leave element out to put it in the page.')
+    return insertHtml(draft, file, node.parent.key, elements(node.parent).indexOf(node) + (where === 'after' ? 1 : 0), html)
+  }
+  if (node !== page.body && !takes(page.text, node) && !(isText(page.text, node) || !node.children.length)) throw new Error(`Nothing can be put in <${node.tag}>: use where "after" or "replace".`)
+  if (node.alone || node.svg) throw new Error(`Nothing can be put in <${node.tag}>: use where "after" or "replace".`)
+  if (isText(page.text, node)) return does(draft, file, insert(page.text, node, where === 'first' ? 0 : Infinity, html))
+  return insertHtml(draft, file, node.key, where === 'first' ? 0 : Infinity, html)
+}
+
+// linkTokens has a page that uses the board's tokens link them.
+export function linkTokens(draft, file) {
+  const path = draft.board.tokensPath ?? (draft.text('tokens.css') === null ? null : 'tokens.css')
+  if (path && /var\(\s*--/.test(draft.text(file) ?? '')) linkSheet(draft, file, path)
+}
+
+// ---- one element, or all that a selector finds
+
+const LEFT_ALONE = /^(on.*|style|srcdoc)$/i
+
+// change makes one of the changes an AI lists, of the elements with these keys, which selector found. icons is the
+// library, where one of them asks for another icon. What a copy said that has no place in the component it becomes is told
+// to lost.
+export function change(draft, view, frame, keys, one, board, icons, lost = () => {}) {
+  const { file } = view
+  const { element: selector, style, state = null, text, attributes, name, leads_to: to, variant, component } = one
+  if (component !== undefined) {
+    if (style) throw new Error('A copy of a component looks as that does. Give it a style of its own in another call, once it is one.')
+    const { name: other } = wantedComponent(draft, component)
+    for (const key of keys) {
+      const own = value(draft.page(file).node(key), 'data-component')
+      if (!own) throw new Error(`${selector} is no copy of a component. write with component "${other}" and where "replace" puts one in its place.`)
+      if (own !== other) lost(other, swapCopy(draft, file, key, other))
+    }
+  }
+  if (style) dress(draft, view, keys, selector, valuesOf(style), state)
+  for (const key of keys) {
+    if (variant !== undefined) {
+      const node = draft.page(file).node(key)
+      const own = value(node, 'data-component')
+      if (!own || !componentOf(draft, own)) throw new Error(`${selector} is no copy of a component, so it has no variants.`)
+      become(draft, file, key, wanted(draft, own, variant))
+    }
+    if (text !== undefined) say(draft, file, key, text)
+    for (const [attribute, said] of Object.entries(attributes ?? {})) {
+      if (/^data-locked$/i.test(attribute)) throw new Error('Only the user locks and unlocks an element.')
+      if (attribute === 'data-icon' && said) {
+        swapIcon(draft, file, key, String(said), icons)
+        continue
+      }
+      if (LEFT_ALONE.test(attribute)) throw new Error(attribute.toLowerCase() === 'style' ? 'Say style in style, not in attributes.' : `A board's page takes no ${attribute}: nothing runs on the canvas.`)
+      setAttribute(draft, file, key, attribute, said === null || said === false ? null : said === true ? '' : String(said))
+    }
+    if (name !== undefined) rename(draft, file, key, name ?? '')
+    if (to !== undefined) {
+      const address = to === null ? null : addressOf(file, board.frame(to).file)
+      // The page as it is drawn does not have the new copy yet.
+      if (component === undefined) linkTo(draft, view, key, address)
+      else leadFrom(draft, file, key, address)
+    }
+  }
+}
+
+// valuesOf reads a style as an AI writes one: names as CSS has them, a number of px where a length is meant, and a value
+// that is no CSS refused.
+export function valuesOf(style) {
+  const values = {}
+  const wrong = []
+  for (const [name, to] of Object.entries(style)) {
+    const own = name.startsWith('--') ? name : name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)
+    let value = to === null ? null : plain(String(to)).replace(/;$/, '').replace(/\s*!important$/, '')
+    if (typeof to === 'number' && !own.startsWith('--') && !CSS.supports(own, value) && CSS.supports(own, `${value}px`)) value += 'px'
+    if (value !== null && !own.startsWith('--') && !CSS.supports(own, value)) wrong.push(`${own}: ${value}`)
+    values[own] = value
+  }
+  if (wrong.length) throw new Error(`Not CSS: ${wrong.join('; ')}. Nothing was changed.`)
+  return values
+}
+
+// dress changes how elements look. A selector that a rule has by name means that rule; one element is changed
+// where its style is said; several get one rule for them all where that holds, and each its own word where not.
+function dress(draft, view, keys, selector, values, state) {
+  const { file, reach } = view
+  const isHere = reach && !reach.wide // the style holds only at widths like that of the frame
+  const rules = keys.map((key) => rulesOf(view, key))
+  // body is the page of this frame, and not what the board's tokens.css says of every page.
+  const isNamed = (entry) => !entry.inline && plain(entry.selector) === plain(selector) && !(entry.sheet.path && isGround(selector))
+  if (state) {
+    const written = Object.fromEntries(Object.entries(values).filter(([, to]) => to !== null))
+    const full = `${selector}:${state === 'focus' ? 'focus-visible' : state}`
+    if (rules[0].some(isNamed) || keys.length > 1) {
+      const text = css.ruleText(full, written)
+      if (isHere) draft.reach = reach
+      return addCss(draft, file, isHere ? `@media ${reach.query} {\n${text}\n}` : text, rules[0].findLast(isNamed)?.sheet.path ?? null)
+    }
+    const { page } = view
+    return void ownRule(draft, view, keys[0], written, { name: classFor(page, page.node(keys[0])), state })
+  }
+  const named = (list) => list.findLast((entry) => !entry.state && isNamed(entry))
+  if (named(rules[0])) return keys.forEach((key, i) => setStyle(draft, view, key, values, named(rules[i]) ?? named(rules[0]), rules[i]))
+  if (keys.length === 1) return setStyle(draft, view, keys[0], values, null, rules[0])
+  if (isHere) {
+    const all = /,/.test(selector) ? null : plain(selector)
+    const alike = Object.create(view, { reach: { value: { ...reach, all } } })
+    return keys.forEach((key, i) => setStyle(draft, alike, key, values, null, rules[i]))
+  }
+  if (reach) keys.forEach((_, i) => (rules[i] = widened(draft, view, Object.keys(values), null, rules[i]).rules))
+  const written = Object.entries(values).filter(([, to]) => to !== null)
+  const wins = rules.every((list) => written.every(([name]) => {
+    const now = said(list, name)
+    return !now || now.entry.inline || (!now.decl.important && css.weight(selector) >= now.entry.weight)
+  }))
+  if (!wins || written.length < Object.keys(values).length) return keys.forEach((key, i) => setStyle(draft, view, key, values, null, rules[i]))
+  addRule(draft, file, selector, Object.fromEntries(written))
+  // A word of an element's own would hide the rule.
+  for (const key of keys) onElement(draft, file, key, Object.fromEntries(written.map(([name]) => [name, null])))
+  return undefined
+}
+
+// say gives an element its words. One that holds other elements keeps them, when only one piece of it is words.
+function say(draft, file, key, text) {
+  const page = draft.page(file)
+  const node = page.node(key)
+  const html = escapeText(text).replace(/\n/g, '<br />')
+  if (/^(input|textarea|select|img)$/.test(node.tag)) throw new Error(`<${node.tag}> has no words of its own: use attributes (${node.tag === 'img' ? 'alt' : 'value, placeholder'}).`)
+  if (isText(page.text, node) || !node.children.some((child) => child.type === 'element')) return setHtml(draft, file, key, html)
+  const words = wordsIn(page, node)
+  if (words.length !== 1) throw new Error(`${node.tag} holds other elements: give the words to the one that says them, or replace it with write.`)
+  const [{ start, end }] = words
+  return draft.edit(file, [{ start, end, text: html }])
+}
+
+// ---- what an AI is told of what it wrote
+
+// mindRules refuses CSS that says something of nothing.
+export function mindRules(text) {
+  if (!text?.trim()) return
+  const { items } = css.parse(text)
+  const loose = items.find((item) => item.kind === 'decl')
+  if (loose) throw new Error(`${loose.name}: ${loose.value} is said of nothing. css takes rules, such as .total { ${loose.name}: ${loose.value} }.`)
+  if (!items.length && /[^\s]/.test(text.replace(/\/\*[\s\S]*?\*\//g, ''))) throw new Error('There is no rule in css: it takes rules, such as .total { font-weight: 600 }.')
+}
+
+// selectorsOf are those of the rules in some CSS, each once.
+function selectorsOf(text) {
+  const moving = (item) => !!item && (item.name === 'keyframes' || item.kind === 'rule' || moving(item.parent))
+  const rules = [...css.walk(css.parse(text).items)].filter((item) => item.kind === 'rule' && !moving(item.parent))
+  return [...new Set(rules.flatMap((rule) => css.split(rule.selector)).map(plain))]
+}
+
+// idleRules are the selectors of some CSS that nothing on a page fits, whatever its state. On the page of a component, one,
+// also as any of its variants.
+export function idleRules(view, text, one = null) {
+  const fits = (part) => find(view.root, lasting(part).text).length > 0
+  const guised = (part) => {
+    const guise = one && asks(part, one)
+    return !isPlain(guise) && fits(plainOf(part, guise))
+  }
+  return selectorsOf(text).filter((part) => !/^(:root|html|body|\*)/.test(part) && !fits(part) && !guised(part))
+}
+
+// strayRules are the selectors of some CSS for a frame that speak of a component by its name alone, .button or
+// .button[data-kind="quiet"]: they hold on that frame, and no copy elsewhere follows. It answers {part, name}.
+export function strayRules(from, text) {
+  const all = componentsOf(from).map((one) => ({ ...one, mark: markIn(from, one.name) }))
+  return selectorsOf(text).flatMap((part) => {
+    const [first] = compounds(part)
+    const one = all.find(({ mark }) => classesIn(first).includes(mark))
+    return one ? [{ part, name: one.name }] : []
+  })
+}
+
+// unknown are the tokens a text uses that no file of the board, nor the text, gives a value.
+export function unknownTokens(board, text) {
+  const has = new Set(tokensOf(board).list.map((token) => token.name))
+  const all = [text, ...[...board.texts].filter(([path]) => /\.(css|html)$/.test(path)).map(([, one]) => one)].join('\n')
+  const used = new Set([...text.matchAll(/var\(\s*(--[\w-]+)\s*([,)])/g)].filter((m) => m[2] === ')').map((m) => m[1]))
+  return [...used].filter((name) => !has.has(name) && !new RegExp(`(^|[^\\w-])${name}\\s*:`).test(all))
+}
+
+// leftOut says what of an AI's HTML the board did not take.
+export function leftOut(html) {
+  const found = [...walk(parse(html))].filter((n) => n.type === 'element')
+  const words = []
+  if (found.some((n) => n.tag === 'script')) words.push('scripts')
+  if (found.some((n) => n.attrs.some((a) => /^on/.test(a.name)))) words.push('event handlers')
+  if (found.some((n) => n.tag === 'link' || n.tag === 'base')) words.push('links to stylesheets')
+  return words
+}

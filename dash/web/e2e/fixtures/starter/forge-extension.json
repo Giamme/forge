@@ -1,0 +1,111 @@
+{
+  "forge_dash_extension": 1,
+  "id": "starter",
+  "name": "Starter",
+  "about": "A hand-written panel that lists forge's runs with the kit, the kit's gallery, a command with a key, a layout, a background page, two actions, a host with a secret, one run control, and a key, a mark and a section in the app's own panels.",
+  "version": "0.1.0",
+  "panels": [
+    {
+      "id": "runs",
+      "title": "Starter runs",
+      "summary": "Forge's runs, drawn with the kit.",
+      "page": "index.html",
+      "icon": "list",
+      "home": "right"
+    },
+    {
+      "id": "gallery",
+      "title": "Kit gallery",
+      "summary": "Every part of the kit.",
+      "page": "gallery.html",
+      "home": "center"
+    }
+  ],
+  "permissions": {
+    "runs": "control",
+    "controls": [
+      "control.answer"
+    ],
+    "programs": [
+      "git"
+    ],
+    "hosts": [
+      "forge-e2e.invalid"
+    ],
+    "notify": true
+  },
+  "commands": [
+    {
+      "id": "gallery",
+      "title": "Show the kit gallery",
+      "open": "gallery",
+      "keys": "Alt+Shift+G"
+    }
+  ],
+  "layouts": [
+    "layouts/side.json"
+  ],
+  "background": "watch.html",
+  "actions": {
+    "version": {
+      "title": "Read git's version",
+      "run": [
+        "git",
+        "--version"
+      ]
+    },
+    "init": {
+      "title": "Make an empty repository",
+      "run": [
+        "git",
+        "init",
+        "{name}"
+      ],
+      "fields": {
+        "name": {
+          "pattern": "^[a-z][a-z0-9-]{0,31}$",
+          "title": "Its folder"
+        }
+      },
+      "changes": true
+    }
+  },
+  "secrets": {
+    "token": {
+      "title": "E2E token",
+      "header": "Authorization",
+      "prefix": "Bearer ",
+      "hosts": [
+        "forge-e2e.invalid"
+      ]
+    }
+  },
+  "pieces": [
+    {
+      "id": "init",
+      "slot": "runs.row",
+      "kind": "key",
+      "title": "Make a repository for it",
+      "icon": "git-branch-plus",
+      "act": "init",
+      "fields": {
+        "name": "run-{context.status}"
+      }
+    },
+    {
+      "id": "seen",
+      "slot": "runs.row",
+      "kind": "mark",
+      "title": "Counted by the starter",
+      "open": "runs"
+    },
+    {
+      "id": "note",
+      "slot": "run.sections",
+      "kind": "section",
+      "title": "Starter’s note",
+      "icon": "notebook",
+      "page": "note.html"
+    }
+  ]
+}

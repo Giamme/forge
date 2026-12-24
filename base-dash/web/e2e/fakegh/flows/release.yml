@@ -1,0 +1,51 @@
+name: Release
+run-name: Release ${{ inputs.version }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The version to put online, such as 1.4.0"
+        required: true
+        type: string
+      channel:
+        description: Who gets it
+        type: choice
+        options:
+          - stable
+          - beta
+        default: beta
+      dry_run:
+        description: Build it, and put nothing online
+        type: boolean
+        default: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+
+  online:
+    needs: build
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+      - run: npm run release -- "$VERSION"
+        env:
+          VERSION: ${{ inputs.version }}
+          TOKEN: ${{ secrets.SHOP_TOKEN }}

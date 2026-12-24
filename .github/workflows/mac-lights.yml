@@ -1,32 +1,53 @@
-# A throwaway probe: how the system's own web view draws a box that scrolls without a bar.
-name: Mac scroll bars probe
+# A throwaway probe: what a hand meets in the app's own window on a Mac, before the change and after it.
+name: Older Mac trial, all pages
 on:
   push:
     branches: [ci/mac-lights]
 permissions:
   contents: read
 concurrency:
-  group: mac-lights
+  group: mac-older
   cancel-in-progress: true
 jobs:
   probe:
-    name: Bars on ${{ matrix.on }}
+    name: The app's window on ${{ matrix.on }}
     strategy:
       fail-fast: false
       matrix:
-        on: [macos-15, macos-26]
+        on: [macos-15]
     runs-on: ${{ matrix.on }}
-    timeout-minutes: 8
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
-      - name: Look
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: dash/web/package-lock.json
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: dash/window/go.mod
+          cache-dependency-path: dash/go.sum
+      - name: Build
         run: |
+          (cd dash/web && npm ci --no-audit --no-fund > /dev/null) || exit 1
+          ln -s "$PWD/dash/web/node_modules" base-dash/web/node_modules
+          build() {
+            (cd "$1/window" && GOARCH=$(uname -m | sed s/x86_64/amd64/) CGO_ENABLED=0 go build -trimpath -tags 'purego production' -ldflags '-s -w -macsdk=26.6.0' -o ../bin/forge-dash-window .) || return 1
+            (cd "$1/web" && npm run -s build > /dev/null) || return 1
+            (cd "$1" && go build -trimpath -o bin/forge-dash .)
+          }
+          build dash & new=$!; build base-dash & old=$!
+          wait $new && wait $old
+          ls -la dash/bin base-dash/bin
+      - name: Try
+        run: |
+          python3 -m venv "$RUNNER_TEMP/py" && "$RUNNER_TEMP/py/bin/pip" install -q pillow
+          clang -fobjc-arc -framework AppKit -framework ApplicationServices -Wno-everything -o "$RUNNER_TEMP/hand" probe/hand.m || exit 1
+          export HAND="$RUNNER_TEMP/hand" PRINT=1
           sw_vers | tail -2
-          clang -fobjc-arc -framework AppKit -framework WebKit -o "$RUNNER_TEMP/bars" probe/bars.m || exit 1
-          "$RUNNER_TEMP/bars" probe/bars.html & one=$!
-          sleep 9
-          screencapture -x "$RUNNER_TEMP/bars.png"
-          sips -Z 1024 "$RUNNER_TEMP/bars.png" > /dev/null
-          base64 -b 4000 -i "$RUNNER_TEMP/bars.png" | sed 's/^/P:bars:/'
-          echo "P:bars:end"
-          kill $one
+          for kind in new; do
+            "$RUNNER_TEMP/py/bin/python" probe/trial.py $kind "$PWD/$([ $kind = new ] && echo dash || echo base-dash)/bin/forge-dash" "$PWD" "$RUNNER_TEMP/out" 2>&1
+            pkill -x hand || true
+          done
+          exit 0

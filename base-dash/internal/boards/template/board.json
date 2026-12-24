@@ -1,0 +1,10 @@
+{
+  "forge_design_board": 1,
+  "name": "NAME",
+  "about": "What this board designs, in a paragraph.",
+  "tokens": "tokens.css",
+  "start": "home",
+  "frames": [
+    { "id": "home", "title": "Home", "file": "frames/home.html", "x": 0, "y": 0, "width": 1280, "height": 800, "note": "The first screen." }
+  ]
+}

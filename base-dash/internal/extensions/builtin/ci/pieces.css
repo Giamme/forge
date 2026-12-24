@@ -1,0 +1,264 @@
+/* CI in the app's own pages (view/pieces.js): how the checks of a run and of a project stand, and the failed ones to put
+   on a message. */
+body {
+  padding: 2px var(--fd-space-3) var(--fd-space-3);
+}
+
+/* On a run and on a project. */
+.checks {
+  display: grid;
+  gap: 7px;
+}
+.checks > :is(header, footer) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.checks > header > button.words {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 1 auto;
+  gap: 6px;
+  min-width: 0;
+  color: var(--fd-ink-strong);
+  text-decoration: none;
+}
+.checks > header > button.words > b {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.checks > header > button.words:hover > b {
+  text-decoration: underline;
+}
+.checks > header > span {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fd-ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.checks > ul {
+  display: grid;
+  max-height: 190px;
+  margin: 0 -6px;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.check-row {
+  display: grid;
+  grid-template-columns: auto minmax(64px, max-content) minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 28px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--fd-radius-small);
+  outline-offset: -2px;
+  background: none;
+  color: var(--fd-ink-2);
+  font: inherit;
+  text-align: left;
+  cursor: var(--fd-hand, pointer);
+}
+.check-row:hover {
+  background: var(--fd-key-hover);
+}
+.check-row > b {
+  color: var(--fd-ink-strong);
+  font-weight: 500;
+}
+.check-row > :is(b, .says) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Only a run that goes has a bar, and the times stand under one another all the same. */
+.check-row > .bar {
+  grid-column: 4;
+  width: 72px;
+}
+.check-row > .took {
+  grid-column: 5;
+  min-width: 68px;
+  text-align: right;
+}
+.check-row > time {
+  grid-column: 6;
+  min-width: 74px;
+  color: var(--fd-muted);
+  font-size: 12px;
+  text-align: right;
+}
+
+/* In a narrow pane why it failed has a line of its own. */
+@media (max-width: 520px) {
+  .check-row[data-why] {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    row-gap: 1px;
+    padding-block: 4px;
+  }
+  .check-row > :is(.took, time) {
+    min-width: 0;
+  }
+  .check-row[data-why] > :is(.took, time) {
+    grid-column: auto;
+  }
+  .check-row[data-why] > .says {
+    display: -webkit-box;
+    grid-row: 2;
+    grid-column: 2 / -1;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+}
+body > #app > .trouble {
+  margin: 0;
+}
+
+/* On a message: the failed checks fill the panel that a text box opened. */
+.fd-app {
+  padding: 0;
+}
+.fd-app > #app {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+/* Nothing could be read: why, and below it the key that asks again. */
+.lacks {
+  display: grid;
+  justify-items: start;
+}
+.lacks > fd-empty {
+  padding-bottom: var(--fd-space-3);
+}
+.lacks > button {
+  margin-left: var(--fd-space-4);
+}
+.fd-app fd-empty {
+  flex: 1;
+}
+.fd-app .wait {
+  padding: 10px 2px;
+}
+.find {
+  padding: var(--fd-space-3) var(--fd-space-3) var(--fd-space-2);
+}
+.find > fd-search {
+  display: flex;
+}
+.fd-app .fd-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 0 var(--fd-space-3) var(--fd-space-3);
+}
+.fd-scroll > h2 {
+  margin: 10px 0 6px;
+  color: var(--fd-muted);
+  font: 500 12px / 1.4 var(--fd-font-sans);
+}
+.fd-scroll > ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pick {
+  position: relative;
+  border-radius: var(--fd-radius-key);
+}
+.pick[data-on] {
+  background: var(--fd-module-2);
+  box-shadow: inset 0 0 0 1px var(--fd-tile-line);
+}
+.pick > .face {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 2px 8px;
+  width: 100%;
+  padding: 6px 42px 7px 8px;
+  border: 0;
+  border-radius: inherit;
+  outline-offset: -2px;
+  background: none;
+  color: var(--fd-muted);
+  font: inherit;
+  text-align: left;
+  cursor: var(--fd-hand, pointer);
+}
+.pick:not([data-on]) > .face:hover {
+  background: var(--fd-row-hover);
+}
+.pick > .face > b {
+  overflow: hidden;
+  color: var(--fd-ink-strong);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pick .facts {
+  display: flex;
+  grid-column: 2;
+  align-items: center;
+  overflow: hidden;
+  gap: 8px;
+  min-height: 20px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.pick .facts > .mono {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.check {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  display: grid;
+  width: 20px;
+  height: 20px;
+  margin-top: -10px;
+  padding: 0;
+  place-items: center;
+  border: 1px solid var(--fd-rule-2);
+  border-radius: var(--fd-radius-small);
+  background: var(--fd-field);
+  color: transparent;
+  cursor: var(--fd-hand, pointer);
+}
+.check[aria-checked="true"] {
+  border-color: var(--fd-route);
+  background: var(--fd-route);
+  color: var(--fd-route-ink);
+}
+.fd-app > #app > footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 8px var(--fd-space-3);
+  border-top: 1px solid var(--fd-rule);
+  background: var(--fd-module);
+}
+
+/* ---- high contrast: the system takes away every fill, every shadow and every colour of ours. What a fill alone
+   tells has a line there, and what is a picture, a bar or a dot, keeps its own colours. */
+@media (forced-colors: active) {
+  .pick[data-on] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  /* A tick is hidden by its colour, and there it would show in every box. */
+  .check:not([aria-checked="true"]) > fd-icon {
+    visibility: hidden;
+  }
+}

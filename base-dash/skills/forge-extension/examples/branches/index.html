@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Branches</title>
+    <link rel="stylesheet" href="./~kit/forge-kit.css" />
+    <script type="module" src="./main.js"></script>
+  </head>
+  <body>
+    <fd-toolbar aria-label="Branches">
+      <fd-plate>Branches</fd-plate>
+      <fd-badge id="count">…</fd-badge>
+      <span class="fd-spacer"></span>
+      <fd-button id="copy" size="small" disabled>Copy the name</fd-button>
+      <fd-button id="again" size="small">Read again</fd-button>
+    </fd-toolbar>
+    <fd-list id="branches" label="The project's branches" hidden></fd-list>
+    <fd-empty id="none" heading="No branches yet" description="This repository has no commit yet." hidden></fd-empty>
+  </body>
+</html>

@@ -1,0 +1,375 @@
+"""Cross-platform process/signal tests for forge_proc and forge-guard.py."""
+from __future__ import annotations
+
+import errno
+import gc
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS = ROOT / 'scripts'
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+
+import forge_proc  # noqa: E402
+
+# A program that starts another one and ends, as an installer does. It prints the other's number.
+LAUNCHER = ('import subprocess, sys; print(subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"], creationflags=0x208, '
+            'stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).pid, flush=True)')
+
+
+class ForgeProcTests(unittest.TestCase):
+    def test_bash_executable_resolves_real_bash(self) -> None:
+        bash = forge_proc.bash_executable()
+        done = subprocess.run([bash, '-c', 'echo ok'], capture_output=True, text=True, timeout=10)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout.strip(), 'ok')
+
+    def test_pid_alive_and_kill_tree(self) -> None:
+        self.assertTrue(forge_proc.pid_alive(os.getpid()))
+        self.assertFalse(forge_proc.pid_alive(0))
+        self.assertFalse(forge_proc.pid_alive(-1))
+        self.assertFalse(forge_proc.pid_alive(1, min_pid=2))
+        self.assertFalse(forge_proc.pid_alive('not-a-pid'))  # type: ignore[arg-type]
+
+        proc = subprocess.Popen(
+            [sys.executable, '-c', 'import time; time.sleep(30)'],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            **forge_proc.popen_group_kwargs(),
+        )
+        try:
+            self.assertTrue(forge_proc.pid_alive(proc.pid))
+            forge_proc.kill_tree(proc.pid, force=True)
+            proc.wait(timeout=5)
+            self.assertFalse(forge_proc.pid_alive(proc.pid))
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=5)
+
+    def test_a_process_is_told_from_a_later_one_with_its_number(self) -> None:
+        mine = forge_proc.process_identity(os.getpid())
+        self.assertTrue(mine)
+        self.assertEqual(forge_proc.process_identity(os.getpid()), mine)
+        self.assertTrue(forge_proc.still_running(os.getpid(), mine))
+        self.assertTrue(forge_proc.still_running(os.getpid()))   # a file an older forge wrote keeps the pid alone
+        self.assertFalse(forge_proc.still_running(os.getpid(), 'an-earlier-boot:1'))
+        self.assertIsNone(forge_proc.process_identity(-1))
+
+        child = subprocess.Popen([sys.executable, '-c', 'import sys; sys.stdin.read()'], stdin=subprocess.PIPE)
+        theirs = forge_proc.process_identity(child.pid)
+        self.assertTrue(forge_proc.still_running(child.pid, theirs))
+        child.communicate(timeout=10)
+        self.assertFalse(forge_proc.still_running(child.pid, theirs))
+
+    @unittest.skipIf(forge_proc.IS_WINDOWS, 'a process that ended leaves no entry on Windows')
+    def test_a_process_that_ended_and_waits_for_its_parent_does_not_run(self) -> None:
+        child = subprocess.Popen([sys.executable, '-c', 'import sys; sys.stdin.read()'], stdin=subprocess.PIPE)
+        self.addCleanup(child.wait)
+        theirs = forge_proc.process_identity(child.pid)
+        child.stdin.close()
+        until = time.time() + 10
+        while forge_proc.process_identity(child.pid) != '' and time.time() < until:
+            time.sleep(0.02)
+        self.assertTrue(forge_proc.pid_alive(child.pid))   # its number is still taken
+        self.assertFalse(forge_proc.still_running(child.pid, theirs))
+
+    def test_win_descendants_ignores_stale_ppid_before_parent_start(self) -> None:
+        table = {
+            100: (1, '2000', 'parent.exe'),
+            200: (100, '2500', 'real-child.exe'),
+            300: (100, '1000', 'reused-ppid-older.exe'),
+            400: (300, '1500', 'older-grandchild.exe'),
+        }
+        self.assertEqual(forge_proc.win_descendants(table, {100}), {200})
+
+    def test_what_names_an_ended_windows_process_is_nobodys_child(self) -> None:
+        # 40 started 41 and has ended; its number is given out again
+        table = {41: (40, '100', 'app.exe'), 42: (41, '120', 'helper.exe')}
+        nobody, held = ('', False), ('90', False)
+        for others, ended, children in (({}, nobody, set()), ({40: (1, '110', 'later.exe')}, nobody, set()),
+                                        ({40: (1, '', 'unknown.exe')}, nobody, set()),
+                                        ({40: (1, '90', 'launcher.exe')}, nobody, {41, 42}),
+                                        ({}, held, {41, 42}),       # it has ended, and keeps its number while somebody holds it
+                                        ({40: (1, '', 'launcher.exe')}, held, {41, 42})):       # a moment after its end
+            with self.subTest(others=others, ended=ended), patch.object(forge_proc, '_win_times', return_value=ended):
+                self.assertEqual(forge_proc.win_descendants({**table, **others}, {40}), children)
+
+    def test_a_tree_is_told_from_the_top_down(self) -> None:
+        table = {41: (48, '3', 'dispatch'), 47: (1, '1', 'chat'), 48: (47, '2', 'wrapper'), 50: (41, '4', 'model'), 9: (3, '1', 'other')}
+        self.assertEqual(forge_proc.top_down(table, 47, {41, 47, 48, 50}), [47, 48, 41, 50])
+        self.assertEqual(forge_proc.top_down({8: (9, '', ''), 9: (8, '', '')}, 7, {8, 9}), [8, 9])      # numbers in a ring: it ends
+
+    def test_a_group_that_a_file_names_is_ended_only_while_it_is_that_one(self) -> None:
+        program = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'], stdin=subprocess.DEVNULL,
+                                   **forge_proc.popen_group_kwargs())
+        self.addCleanup(program.wait)
+        self.addCleanup(program.kill)
+        its = forge_proc.process_identity(program.pid)
+        self.assertTrue(forge_proc.group_running(program.pid, its))
+        self.assertTrue(forge_proc.group_running(program.pid))       # a file an older forge wrote
+        self.assertFalse(forge_proc.group_running(program.pid, 'an-earlier-boot:1'))
+        forge_proc.end_group(program.pid, 'an-earlier-boot:1', wait=0.1)
+        self.assertIsNone(program.poll())
+        forge_proc.end_group(program.pid, its, wait=0.1)
+        program.wait(timeout=10)
+        self.assertFalse(forge_proc.group_running(program.pid, its))
+        self.assertFalse(forge_proc.group_running(None, its))
+
+    def test_a_folder_goes_while_an_ended_process_writes_its_last(self) -> None:
+        def after(first, call):     # ``first`` is done once, ahead of the first ``call``: the system itself then refuses that one
+            left = [first]
+            return lambda *args, **kwargs: (left and left.pop()(*args, **kwargs), call(*args, **kwargs))[1]
+
+        def one_more_file(*_args, **_kwargs):
+            (folder / 'late.txt').write_text('')
+
+        with tempfile.TemporaryDirectory() as tmp:
+            for case, name, first, sleep in (('a file more when all were gone', 'rmdir', one_more_file, time.sleep),
+                                             ('a file gone before its turn', 'unlink', os.unlink, time.sleep),
+                                             ('all gone meanwhile', 'rmdir', one_more_file, lambda _: shutil.rmtree(folder))):
+                folder = Path(tmp) / case
+                (folder / 'sub').mkdir(parents=True)
+                (folder / 'sub' / 'plan.log').write_text('log')
+                with self.subTest(case), patch.object(os, name, after(first, getattr(os, name))), patch.object(time, 'sleep', sleep):
+                    forge_proc.remove_tree(folder)
+                    self.assertFalse(folder.exists())
+            rmdir, folder = os.rmdir, Path(tmp) / 'one that is still written into'
+            folder.mkdir()
+            with patch.object(os, 'rmdir', lambda *args, **kwargs: (one_more_file(), rmdir(*args, **kwargs))), \
+                    self.assertRaises(OSError) as raised:
+                forge_proc.remove_tree(folder, wait=0.2)
+            self.assertEqual(raised.exception.errno, errno.ENOTEMPTY)
+
+    def test_mask_sigterm_and_install_signal(self) -> None:
+        with forge_proc.mask_sigterm():
+            called = True
+        self.assertTrue(called)
+        prev = signal.getsignal(forge_proc.SIGUSR1) if forge_proc.SIGUSR1 is not None else None
+        try:
+            forge_proc.install_signal(forge_proc.SIGUSR1, lambda *_: None)
+        finally:
+            if forge_proc.SIGUSR1 is not None and prev is not None:
+                signal.signal(forge_proc.SIGUSR1, prev)
+
+    def test_guard_ping_identity_session_and_stop_tree(self) -> None:
+        guard = SCRIPTS / 'forge-guard.py'
+        ping = subprocess.run([sys.executable, str(guard), 'ping'], capture_output=True, text=True, timeout=10)
+        self.assertEqual(ping.returncode, 0, ping.stderr)
+        self.assertEqual(ping.stdout.strip(), 'ok')
+
+        sess = subprocess.run(
+            [sys.executable, str(guard), 'session', '--', sys.executable, '-c', 'import sys; print("hi"); sys.exit(7)'],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        self.assertEqual(sess.returncode, 7)
+        self.assertEqual(sess.stdout.strip(), 'hi')
+
+        with tempfile.TemporaryDirectory() as tmp:
+            pidfile = Path(tmp) / 'child.pid'
+            parent = subprocess.Popen(
+                [
+                    sys.executable,
+                    '-c',
+                    (
+                        'import os, pathlib, subprocess, sys, time\n'
+                        'c = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])\n'
+                        'p = pathlib.Path(sys.argv[1])\n'
+                        'tmp = p.with_suffix(".tmp")\n'
+                        'tmp.write_text(str(c.pid))\n'
+                        'os.replace(tmp, p)\n'
+                        'time.sleep(30)\n'
+                    ),
+                    str(pidfile),
+                ],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                **forge_proc.popen_group_kwargs(),
+            )
+            try:
+                deadline = time.monotonic() + 5.0
+                child_text = ''
+                while time.monotonic() < deadline:
+                    if pidfile.exists():
+                        child_text = pidfile.read_text().strip()
+                        if child_text.isdigit():
+                            break
+                    time.sleep(0.05)
+                self.assertTrue(child_text.isdigit(), f'child.pid not written cleanly: {child_text!r}')
+                child_pid = int(child_text)
+                self.assertTrue(forge_proc.pid_alive(child_pid))
+
+                stop = subprocess.run(
+                    [sys.executable, str(guard), 'stop-tree', str(parent.pid), '--wait', '0.3'],
+                    capture_output=True,
+                    text=True,
+                    timeout=15,
+                )
+                self.assertEqual(stop.returncode, 0, stop.stderr)
+                self.assertGreaterEqual(int(stop.stdout.strip()), 2)
+                parent.wait(timeout=5)
+                deadline = time.monotonic() + 3.0
+                while forge_proc.pid_alive(child_pid) and time.monotonic() < deadline:
+                    time.sleep(0.05)
+                self.assertFalse(forge_proc.pid_alive(child_pid))
+            finally:
+                if parent.poll() is None:
+                    forge_proc.kill_tree(parent.pid, force=True)
+                    parent.wait(timeout=5)
+
+    @unittest.skipUnless(forge_proc.IS_WINDOWS, 'npm installs a harness as a batch file on Windows only')
+    def test_a_batch_file_starts_from_a_folder_with_a_space_in_its_name(self) -> None:
+        with tempfile.TemporaryDirectory(prefix='Ada Byr\u00f6n ') as folder:
+            (Path(folder) / 'said.py').write_text('import json, sys\nprint(json.dumps(sys.argv[1:]))\n')
+            harness = Path(folder) / 'harness.cmd'
+            harness.write_bytes(b'@"%s" "%%~dp0said.py" %%*\r\n' % os.fsencode(sys.executable))
+            for given in (['--version'], ['--allowedTools', 'Bash(git *)', 'Read'], ['--settings', '{"hooks": {"Stop": []}}'],
+                          ['exec', '-c', 'model_reasoning_effort="high"', '-']):
+                with self.subTest(given):
+                    done = subprocess.run(forge_proc.resolve_win_command([str(harness), *given])[1], capture_output=True, text=True,
+                                          errors='replace', timeout=30)
+                    self.assertEqual(done.stdout.strip(), json.dumps(given), done.stderr)
+
+    @unittest.skipUnless(forge_proc.IS_WINDOWS, 'Windows command & Job Object tests')
+    def test_win_job_object_kills_grandchild_and_maps_bin_bash(self) -> None:
+        _, mapped = forge_proc.resolve_win_command(['/bin/bash', '-c', 'echo hi'])
+        self.assertTrue(Path(mapped[0]).is_file(), mapped)
+        self.assertEqual(mapped[1:], ['-c', 'echo hi'])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            child_pid_file = Path(tmp) / 'grandchild.pid'
+            guard = SCRIPTS / 'forge-guard.py'
+            guardian = subprocess.Popen(
+                [
+                    sys.executable, str(guard), 'session', '--', sys.executable, '-c',
+                    (
+                        'import os, pathlib, subprocess, sys, time\n'
+                        'g = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"], '
+                        'creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)\n'
+                        'p = pathlib.Path(sys.argv[1])\n'
+                        'tmp_p = p.with_suffix(".tmp")\n'
+                        'tmp_p.write_text(str(g.pid))\n'
+                        'os.replace(tmp_p, p)\n'
+                        'time.sleep(30)\n'
+                    ),
+                    str(child_pid_file),
+                ],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            grandchild_pid = None
+            try:
+                deadline = time.monotonic() + 8.0
+                while time.monotonic() < deadline:
+                    if child_pid_file.exists() and child_pid_file.read_text().strip().isdigit():
+                        grandchild_pid = int(child_pid_file.read_text().strip())
+                        break
+                    time.sleep(0.05)
+                self.assertIsNotNone(grandchild_pid)
+                self.assertTrue(forge_proc.pid_alive(grandchild_pid))
+
+                # Abruptly kill only the guardian: its Job Object must terminate child + grandchild.
+                forge_proc.signal_pid(guardian.pid, force=True)
+                guardian.wait(timeout=5)
+                deadline = time.monotonic() + 5.0
+                while forge_proc.pid_alive(grandchild_pid) and time.monotonic() < deadline:
+                    time.sleep(0.05)
+                self.assertFalse(forge_proc.pid_alive(grandchild_pid))
+            finally:
+                if guardian.poll() is None:
+                    guardian.kill()
+                    guardian.wait(timeout=5)
+                if grandchild_pid is not None and forge_proc.pid_alive(grandchild_pid):
+                    forge_proc.signal_pid(grandchild_pid, force=True)
+
+
+@unittest.skipUnless(forge_proc.IS_WINDOWS, 'elsewhere what an ended process started has another parent, or a group')
+class EndedNumberTests(unittest.TestCase):
+    """A program whose launcher has ended, as most of a user's are, and forge asked about the number the launcher had."""
+
+    def setUp(self) -> None:
+        self.guard = SCRIPTS / 'forge-guard.py'
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.launcher = subprocess.Popen([sys.executable, '-c', LAUNCHER], stdout=subprocess.PIPE, text=True)
+        self.app = int(self.launcher.communicate(timeout=30)[0])
+        self.began = forge_proc.process_start_time(self.app)
+        self.assertTrue(self.began)
+        self.addCleanup(lambda: self.there() and forge_proc.signal_pid(self.app, force=True))
+
+    def there(self) -> bool:
+        return forge_proc.process_start_time(self.app) == self.began
+
+    def forget(self) -> int:
+        """The launcher's number, now that nobody holds it any more."""
+        number, self.launcher = self.launcher.pid, None
+        gc.collect()
+        return number
+
+    def ask(self, *words) -> str:
+        done = subprocess.run([sys.executable, str(self.guard), *map(str, words)], capture_output=True, text=True, timeout=30)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout.strip()
+
+    def test_it_is_the_launchers_only_while_the_number_is(self) -> None:
+        self.assertEqual(forge_proc.win_descendants(forge_proc.win_ps_table(), {self.launcher.pid}), {self.app})
+        number = self.forget()
+        self.assertEqual(forge_proc.win_descendants(forge_proc.win_ps_table(), {number}), set())
+        forge_proc.kill_tree(number, force=True)
+        self.assertTrue(self.there())
+
+    def test_the_guard_ends_nothing_by_an_ended_number(self) -> None:
+        number, tracked, record = self.forget(), self.root / 'dwarf.tracked', self.root / 'dwarf.harness'
+        record.write_text(f'{number}\t{int(self.began) - 10 ** 7}\n')
+        tracker = subprocess.Popen([sys.executable, str(self.guard), 'track', str(number), str(tracked), '--interval', '0.1'])
+        time.sleep(1.5)
+        tracker.kill()
+        tracker.wait()
+        self.assertFalse(tracked.exists(), 'the tracker takes it for what the harness started')
+        for words, said in ((('reap', number, self.root / 'dwarf.orphans', '--tracked', tracked), '0'),
+                            (('stop-tree', number, '--wait', '0.2'), '0'), (('kill-children', number, 'KILL'), ''),
+                            (('stop', record), '0')):
+            with self.subTest(words[0]):
+                self.assertEqual(self.ask(*words), said)
+                self.assertTrue(self.there(), 'forge ended a program that is not its own')
+        self.assertFalse((self.root / 'dwarf.orphans').exists())
+
+    def test_a_session_names_itself_and_ends_what_its_command_left(self) -> None:
+        record, orphans, left = self.root / 'dwarf.harness', self.root / 'dwarf.orphans', self.root / 'left'
+        with open(left, 'w') as out:
+            session = subprocess.Popen([sys.executable, str(self.guard), 'session', '--record', str(record), '--orphans', str(orphans),
+                                        '--', sys.executable, '-c', LAUNCHER + '; import time; time.sleep(2)'], stdout=out)
+        late = time.monotonic() + 20
+        while not record.exists() and time.monotonic() < late:
+            time.sleep(0.02)
+        pid, started = record.read_text().split()
+        self.assertEqual(self.ask('identity', pid), started)
+        self.assertEqual(session.wait(timeout=30), 0)
+        program = left.read_text().strip()
+        self.assertEqual([line.split('\t')[0] for line in orphans.read_text().splitlines()], [program])
+        late = time.monotonic() + 10
+        while forge_proc.pid_alive(int(program)) and time.monotonic() < late:
+            time.sleep(0.05)
+        self.assertFalse(forge_proc.pid_alive(int(program)))
+        self.assertEqual(self.ask('reap', '0', orphans, '--tracked', self.root / 'dwarf.tracked'), '1')      # counted, for the note
+        self.assertTrue(self.there())
+
+
+if __name__ == '__main__':
+    unittest.main()

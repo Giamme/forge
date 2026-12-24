@@ -1,0 +1,844 @@
+{
+  "forge_dash_extension": 1,
+  "id": "ci",
+  "name": "CI",
+  "about": "The picked project's GitHub Actions: which branches pass, why a run failed and since when, the logs of its jobs, and the workflows to start, through the gh you signed in to. The app holds no GitHub token.",
+  "version": "1.0.0",
+  "app": { "title": "CI", "icon": "workflow", "open": "ci", "detail": ["mechanic"] },
+  "panels": [
+    {
+      "id": "ci",
+      "title": "CI",
+      "summary": "Which branches pass, what runs now, why something failed, and the workflows.",
+      "page": "index.html",
+      "icon": "workflow",
+      "role": "main",
+      "needs": "project"
+    },
+    {
+      "id": "runs",
+      "title": "CI runs",
+      "summary": "The checks of the picked run's branch, with their jobs and logs.",
+      "page": "index.html",
+      "icon": "workflow",
+      "role": "main",
+      "needs": "project",
+      "scope": "run"
+    },
+    {
+      "id": "workflows",
+      "title": "Workflows",
+      "summary": "The project's workflows: how they have gone, and starting one.",
+      "page": "index.html",
+      "icon": "list-checks",
+      "role": "main",
+      "needs": "project",
+      "scope": "project"
+    },
+    {
+      "id": "pick",
+      "title": "Failed checks to work on",
+      "summary": "The checks that failed of late, to put one into a message.",
+      "page": "pieces.html",
+      "icon": "workflow",
+      "role": "detail",
+      "needs": "project"
+    }
+  ],
+  "commands": [
+    { "id": "open", "title": "Open CI", "open": "ci" },
+    { "id": "runs", "title": "Show the CI runs", "open": "runs" },
+    { "id": "workflows", "title": "Show the workflows", "open": "workflows" }
+  ],
+  "background": "background.html",
+  "settings": {
+    "tell": {
+      "title": "Tell me when a run ends",
+      "help": "In the bell, while the app is open. A run that waits for your approval is told too, unless it is only those you follow.",
+      "type": "choice",
+      "options": ["mine that fail", "all of mine", "only those I follow"],
+      "default": "mine that fail"
+    },
+    "every": {
+      "title": "Look for news",
+      "help": "While the page is open.",
+      "type": "choice",
+      "options": ["every minute", "every 5 minutes", "only when I refresh"],
+      "default": "every minute"
+    }
+  },
+  "permissions": { "runs": "read", "programs": ["gh", "git"], "notify": true, "terminal": true },
+  "agents": {
+    "mechanic": {
+      "title": "Mechanic",
+      "about": "Finds why a check failed, says what would mend it, and knows workflow files",
+      "file": "agents/mechanic.md",
+      "skills": ["skills/failed-check", "skills/workflow-file"]
+    }
+  },
+  "chats": [
+    {
+      "id": "mechanic",
+      "title": "Mechanic",
+      "icon": "bot",
+      "agent": "mechanic",
+      "hello": "Ask why something failed, or whether trying again would help. What it finds out it can leave on the failed job, with the goal of a run that mends it.",
+      "starters": ["What is broken right now, and what should I look at first?", "Why did this fail, and what would mend it?", "Does this come and go, or is it our code?", "What changed since it last passed?", "What makes this workflow slow?", "Read the workflow file with me and say what is wrong in it"]
+    }
+  ],
+  "pieces": [
+    { "id": "checks", "slot": "runs.row", "kind": "mark", "title": "Its checks", "icon": "workflow", "open": "ci" },
+    {
+      "id": "run",
+      "slot": "run.header",
+      "kind": "key",
+      "title": "Open its checks",
+      "icon": "workflow",
+      "open": "ci",
+      "state": true
+    },
+    {
+      "id": "run-section",
+      "slot": "run.sections",
+      "kind": "section",
+      "title": "Checks",
+      "icon": "workflow",
+      "page": "pieces.html",
+      "state": true
+    },
+    {
+      "id": "project-section",
+      "slot": "project.sections",
+      "kind": "section",
+      "title": "Checks of the main branch",
+      "icon": "workflow",
+      "page": "pieces.html",
+      "state": true
+    },
+    {
+      "id": "attach",
+      "slot": "composer",
+      "kind": "provider",
+      "title": "From a failed check",
+      "icon": "workflow",
+      "open": "pick"
+    }
+  ],
+  "actions": {
+    "repo": {
+      "title": "Read the project's repository",
+      "run": ["gh", "repo", "view", "--json", "nameWithOwner,url,defaultBranchRef,viewerPermission,isArchived"],
+      "cwd": "project"
+    },
+    "heads": {
+      "title": "List the branches on GitHub",
+      "run": ["gh", "api", "graphql", "--hostname", "{host}", "-f", "query=query($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { refs(refPrefix: \"refs/heads/\", first: 100) { totalCount nodes { ...branch } } } } fragment branch on Ref { name target { ... on Commit { oid messageHeadline committedDate author { name user { login } } } } associatedPullRequests(states: OPEN, first: 1) { nodes { number title } } }", "-f", "owner={owner}", "-f", "name={name}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "owner": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
+        "name": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" }
+      },
+      "cwd": "project"
+    },
+    "heads-named": {
+      "title": "Look up branches on GitHub",
+      "run": ["gh", "api", "graphql", "--hostname", "{host}", "-f", "query=query($owner: String!, $name: String!, $a: String!, $b: String!, $c: String!, $d: String!, $e: String!, $f: String!, $g: String!, $h: String!, $i: String!, $j: String!, $k: String!, $l: String!) { repository(owner: $owner, name: $name) { a: ref(qualifiedName: $a) { ...branch } b: ref(qualifiedName: $b) { ...branch } c: ref(qualifiedName: $c) { ...branch } d: ref(qualifiedName: $d) { ...branch } e: ref(qualifiedName: $e) { ...branch } f: ref(qualifiedName: $f) { ...branch } g: ref(qualifiedName: $g) { ...branch } h: ref(qualifiedName: $h) { ...branch } i: ref(qualifiedName: $i) { ...branch } j: ref(qualifiedName: $j) { ...branch } k: ref(qualifiedName: $k) { ...branch } l: ref(qualifiedName: $l) { ...branch } } } fragment branch on Ref { name target { ... on Commit { oid messageHeadline committedDate author { name user { login } } } } associatedPullRequests(states: OPEN, first: 1) { nodes { number title } } }", "-f", "owner={owner}", "-f", "name={name}", "-f", "a={a}", "-f", "b={b}", "-f", "c={c}", "-f", "d={d}", "-f", "e={e}", "-f", "f={f}", "-f", "g={g}", "-f", "h={h}", "-f", "i={i}", "-f", "j={j}", "-f", "k={k}", "-f", "l={l}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "owner": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
+        "name": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
+        "a": { "pattern": "^refs/heads/[^\\s~^:?*\\[\\\\]{1,244}$" },
+        "b": { "pattern": "^refs/heads/[^\\s~^:?*\\[\\\\]{1,244}$" },
+        "c": { "pattern": "^refs/heads/[^\\s~^:?*\\[\\\\]{1,244}$" },
+        "d": { "pattern": "^refs/heads/[^\\s~^:?*\\[\\\\]{1,244}$" },
+        "e": { "pattern": "^refs/heads/[^\\s~^:?*\\[\\\\]{1,244}$" },
+        "f": { "pattern": "^refs/heads/[^\\s~^:?*\\[\\\\]{1,244}$" },
+        "g": { "pattern": "^refs/heads/[^\\s~^:?*\\[\\\\]{1,244}$" },
+        "h": { "pattern": "^refs/heads/[^\\s~^:?*\\[\\\\]{1,244}$" },
+        "i": { "pattern": "^refs/heads/[^\\s~^:?*\\[\\\\]{1,244}$" },
+        "j": { "pattern": "^refs/heads/[^\\s~^:?*\\[\\\\]{1,244}$" },
+        "k": { "pattern": "^refs/heads/[^\\s~^:?*\\[\\\\]{1,244}$" },
+        "l": { "pattern": "^refs/heads/[^\\s~^:?*\\[\\\\]{1,244}$" }
+      },
+      "cwd": "project"
+    },
+    "heads-find": {
+      "title": "Find branches on GitHub",
+      "run": ["gh", "api", "graphql", "--hostname", "{host}", "-f", "query=query($owner: String!, $name: String!, $words: String!) { repository(owner: $owner, name: $name) { refs(refPrefix: \"refs/heads/\", first: 50, query: $words) { nodes { ...branch } } } } fragment branch on Ref { name target { ... on Commit { oid messageHeadline committedDate author { name user { login } } } } associatedPullRequests(states: OPEN, first: 1) { nodes { number title } } }", "-f", "owner={owner}", "-f", "name={name}", "-f", "words={words}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "owner": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
+        "name": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
+        "words": { "pattern": "^[^\\n\\r]{1,100}$" }
+      },
+      "cwd": "project"
+    },
+    "local-branches": {
+      "title": "List the project's own branches",
+      "run": ["git", "for-each-ref", "--sort=-committerdate", "--count=100", "--format=%(HEAD)%09%(refname:short)%09%(objectname)%09%(committerdate:iso-strict)%09%(upstream:short)%09%(contents:subject)", "refs/heads"],
+      "cwd": "project"
+    },
+    "runs": {
+      "title": "List the workflow runs",
+      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/runs?per_page=100&page={page}", "--jq", "{total: .total_count, runs: [.workflow_runs[] | {id, name, title: .display_title, n: .run_number, event, status, conclusion, flow: .workflow_id, path, branch: .head_branch, sha: .head_sha, made: .created_at, from: .run_started_at, to: .updated_at, attempt: .run_attempt, by: .actor.login, again: .triggering_actor.login, url: .html_url, suite: .check_suite_node_id, pulls: [.pull_requests[].number], fork: (.head_repository.full_name != .repository.full_name), said: (.head_commit.message // \"\" | split(\"\\n\")[0])}]}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "page": { "pattern": "^[0-9]{1,3}$" }
+      },
+      "cwd": "project"
+    },
+    "runs-branch": {
+      "title": "List a branch's workflow runs",
+      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/runs?per_page=100&page={page}&branch={branch}", "--jq", "{total: .total_count, runs: [.workflow_runs[] | {id, name, title: .display_title, n: .run_number, event, status, conclusion, flow: .workflow_id, path, branch: .head_branch, sha: .head_sha, made: .created_at, from: .run_started_at, to: .updated_at, attempt: .run_attempt, by: .actor.login, again: .triggering_actor.login, url: .html_url, suite: .check_suite_node_id, pulls: [.pull_requests[].number], fork: (.head_repository.full_name != .repository.full_name), said: (.head_commit.message // \"\" | split(\"\\n\")[0])}]}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "branch": { "pattern": "^(?:[A-Za-z0-9._/@+-]|%[0-9A-F]{2}){1,400}$" },
+        "page": { "pattern": "^[0-9]{1,3}$" }
+      },
+      "cwd": "project"
+    },
+    "runs-workflow": {
+      "title": "List a workflow's runs",
+      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/workflows/{workflow}/runs?per_page=100&page={page}", "--jq", "{total: .total_count, runs: [.workflow_runs[] | {id, name, title: .display_title, n: .run_number, event, status, conclusion, flow: .workflow_id, path, branch: .head_branch, sha: .head_sha, made: .created_at, from: .run_started_at, to: .updated_at, attempt: .run_attempt, by: .actor.login, again: .triggering_actor.login, url: .html_url, suite: .check_suite_node_id, pulls: [.pull_requests[].number], fork: (.head_repository.full_name != .repository.full_name), said: (.head_commit.message // \"\" | split(\"\\n\")[0])}]}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "workflow": { "pattern": "^[0-9]{1,20}$" },
+        "page": { "pattern": "^[0-9]{1,3}$" }
+      },
+      "cwd": "project"
+    },
+    "runs-before": {
+      "title": "List what a workflow ran on a branch before a time",
+      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/workflows/{workflow}/runs?per_page=100&page=1&branch={branch}&created=%3C{before}", "--jq", "{total: .total_count, runs: [.workflow_runs[] | {id, name, title: .display_title, n: .run_number, event, status, conclusion, flow: .workflow_id, path, branch: .head_branch, sha: .head_sha, made: .created_at, from: .run_started_at, to: .updated_at, attempt: .run_attempt, by: .actor.login, again: .triggering_actor.login, url: .html_url, suite: .check_suite_node_id, pulls: [.pull_requests[].number], fork: (.head_repository.full_name != .repository.full_name), said: (.head_commit.message // \"\" | split(\"\\n\")[0])}]}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "workflow": { "pattern": "^[0-9]{1,20}$" },
+        "branch": { "pattern": "^(?:[A-Za-z0-9._/@+-]|%[0-9A-F]{2}){1,400}$" },
+        "before": { "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" }
+      },
+      "cwd": "project"
+    },
+    "runs-narrow": {
+      "title": "List the workflow runs of a kind",
+      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/runs?per_page=100&page={page}&{kind}", "--jq", "{total: .total_count, runs: [.workflow_runs[] | {id, name, title: .display_title, n: .run_number, event, status, conclusion, flow: .workflow_id, path, branch: .head_branch, sha: .head_sha, made: .created_at, from: .run_started_at, to: .updated_at, attempt: .run_attempt, by: .actor.login, again: .triggering_actor.login, url: .html_url, suite: .check_suite_node_id, pulls: [.pull_requests[].number], fork: (.head_repository.full_name != .repository.full_name), said: (.head_commit.message // \"\" | split(\"\\n\")[0])}]}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "kind": { "pattern": "^(?:actor|status)=[A-Za-z0-9_%.-]{1,100}(?:&(?:actor|status)=[A-Za-z0-9_%.-]{1,100})?$" },
+        "page": { "pattern": "^[0-9]{1,3}$" }
+      },
+      "cwd": "project"
+    },
+    "run": {
+      "title": "Read a workflow run",
+      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/runs/{run}", "--jq", "{id, name, title: .display_title, n: .run_number, event, status, conclusion, flow: .workflow_id, path, branch: .head_branch, sha: .head_sha, made: .created_at, from: .run_started_at, to: .updated_at, attempt: .run_attempt, by: .actor.login, again: .triggering_actor.login, url: .html_url, suite: .check_suite_node_id, pulls: [.pull_requests[].number], fork: (.head_repository.full_name != .repository.full_name), said: (.head_commit.message // \"\" | split(\"\\n\")[0])}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "run": { "pattern": "^[0-9]{1,20}$" }
+      },
+      "cwd": "project"
+    },
+    "run-attempt": {
+      "title": "Read an earlier attempt of a run",
+      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/runs/{run}/attempts/{attempt}", "--jq", "{id, name, title: .display_title, n: .run_number, event, status, conclusion, flow: .workflow_id, path, branch: .head_branch, sha: .head_sha, made: .created_at, from: .run_started_at, to: .updated_at, attempt: .run_attempt, by: .actor.login, again: .triggering_actor.login, url: .html_url, suite: .check_suite_node_id, pulls: [.pull_requests[].number], fork: (.head_repository.full_name != .repository.full_name), said: (.head_commit.message // \"\" | split(\"\\n\")[0])}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "run": { "pattern": "^[0-9]{1,20}$" },
+        "attempt": { "pattern": "^[0-9]{1,3}$" }
+      },
+      "cwd": "project"
+    },
+    "jobs": {
+      "title": "Read the jobs of a run",
+      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/runs/{run}/attempts/{attempt}/jobs?per_page=100&page={page}", "--jq", "{total: .total_count, jobs: [.jobs[] | {id, name, status, conclusion, made: .created_at, from: .started_at, to: .completed_at, url: .html_url, machine: [.labels[]], runner: .runner_name, steps: [.steps[] | {name, number, status, conclusion, from: .started_at, to: .completed_at}], run: .run_id, attempt: .run_attempt}]}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "run": { "pattern": "^[0-9]{1,20}$" },
+        "attempt": { "pattern": "^[0-9]{1,3}$" },
+        "page": { "pattern": "^[0-9]{1,3}$" }
+      },
+      "cwd": "project"
+    },
+    "job": {
+      "title": "Read a job",
+      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/jobs/{job}", "--jq", "{id, name, status, conclusion, made: .created_at, from: .started_at, to: .completed_at, url: .html_url, machine: [.labels[]], runner: .runner_name, steps: [.steps[] | {name, number, status, conclusion, from: .started_at, to: .completed_at}], run: .run_id, attempt: .run_attempt}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "job": { "pattern": "^[0-9]{1,20}$" }
+      },
+      "cwd": "project"
+    },
+    "log": {
+      "title": "Read the log of a job",
+      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/jobs/{job}/logs"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "job": { "pattern": "^[0-9]{1,20}$" }
+      },
+      "cwd": "project",
+      "timeout": 60
+    },
+    "log-part": {
+      "title": "Read a part of the log of a job",
+      "run": ["gh", "api", "--hostname", "{host}", "--include", "-H", "Range: bytes={from}-{to}", "repos/{repo}/actions/jobs/{job}/logs"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "job": { "pattern": "^[0-9]{1,20}$" },
+        "from": { "pattern": "^[0-9]{1,12}$" },
+        "to": { "pattern": "^[0-9]{1,12}$" }
+      },
+      "cwd": "project",
+      "timeout": 60
+    },
+    "log-step": {
+      "title": "Read the log of one step",
+      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/jobs/{job}/steps/{step}/logs"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "job": { "pattern": "^[0-9]{1,20}$" },
+        "step": { "pattern": "^[0-9]{1,3}$" }
+      },
+      "cwd": "project",
+      "timeout": 60
+    },
+    "log-failed": {
+      "title": "Read what the failed steps of a job wrote",
+      "run": ["gh", "run", "view", "--job", "{job}", "--log-failed"],
+      "fields": { "job": { "pattern": "^[0-9]{1,20}$" } },
+      "cwd": "project",
+      "timeout": 60
+    },
+    "notes": {
+      "title": "Read what a job noted on lines",
+      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/check-runs/{job}/annotations?per_page=50"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "job": { "pattern": "^[0-9]{1,20}$" }
+      },
+      "cwd": "project"
+    },
+    "notes-all": {
+      "title": "Read what the jobs of a run noted",
+      "run": ["gh", "api", "graphql", "--hostname", "{host}", "-f", "query=query($suite: ID!, $after: String) { node(id: $suite) { ... on CheckSuite { checkRuns(first: 100, after: $after) { totalCount pageInfo { hasNextPage endCursor } nodes { name detailsUrl annotations(first: 20) { totalCount nodes { path title message annotationLevel location { start { line } } } } } } } } }", "-f", "suite={suite}", "-F", "after={after}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "suite": { "pattern": "^[A-Za-z0-9+/=_-]{1,250}$" },
+        "after": { "pattern": "^(null|[A-Za-z0-9+/=_-]{1,250})$" }
+      },
+      "cwd": "project"
+    },
+    "artifacts": {
+      "title": "List what a run left behind",
+      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/runs/{run}/artifacts?per_page=100&page={page}", "--jq", "{total: .total_count, artifacts: [.artifacts[] | {id, name, size: .size_in_bytes, gone: .expired, until: .expires_at}]}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "run": { "pattern": "^[0-9]{1,20}$" },
+        "page": { "pattern": "^[0-9]{1,3}$" }
+      },
+      "cwd": "project"
+    },
+    "waits": {
+      "title": "Read what a run waits for",
+      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/runs/{run}/pending_deployments"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "run": { "pattern": "^[0-9]{1,20}$" }
+      },
+      "cwd": "project"
+    },
+    "environments": {
+      "title": "List the environments",
+      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/environments?per_page=100", "--jq", "[.environments[].name]"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" }
+      },
+      "cwd": "project"
+    },
+    "reviews": {
+      "title": "Read who let a run in, or refused to",
+      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/runs/{run}/approvals", "--jq", "[.[] | {state, comment, by: .user.login, into: [.environments[].name]}]"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "run": { "pattern": "^[0-9]{1,20}$" }
+      },
+      "cwd": "project"
+    },
+    "workflows": {
+      "title": "List the workflows",
+      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/workflows?per_page=100&page={page}", "--jq", "{total: .total_count, workflows: [.workflows[] | {id, name, path, state, url: .html_url}]}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "page": { "pattern": "^[0-9]{1,3}$" }
+      },
+      "cwd": "project"
+    },
+    "file": {
+      "title": "Read a file as it is at a commit",
+      "run": ["gh", "api", "--hostname", "{host}", "-H", "Accept: application/vnd.github.raw+json", "repos/{repo}/contents/{path}?ref={ref}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "path": { "pattern": "^(?:[A-Za-z0-9._/@+-]|%[0-9A-F]{2}|[!'()*~])+$" },
+        "ref": { "pattern": "^(?:[A-Za-z0-9._/@+-]|%[0-9A-F]{2}){1,400}$" }
+      },
+      "cwd": "project"
+    },
+    "compare": {
+      "title": "List the commits between two",
+      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/compare/{base}...{head}", "--jq", "{ahead: .ahead_by, commits: [.commits[] | {sha, title: (.commit.message | split(\"\\n\")[0]), by: (.author.login // .commit.author.name), at: .commit.committer.date}], files: [.files[].filename]}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "base": { "pattern": "^[0-9a-f]{40}$" },
+        "head": { "pattern": "^[0-9a-f]{40}$" }
+      },
+      "cwd": "project"
+    },
+    "caches": {
+      "title": "List the caches",
+      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/caches?per_page=100&page={page}&sort=size_in_bytes", "--jq", "{total: .total_count, caches: [.actions_caches[] | {id, key, ref, size: .size_in_bytes, used: .last_accessed_at}]}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "page": { "pattern": "^[0-9]{1,3}$" }
+      },
+      "cwd": "project"
+    },
+    "caches-size": {
+      "title": "Read how much room the caches take",
+      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/cache/usage", "--jq", "{size: .active_caches_size_in_bytes, n: .active_caches_count}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" }
+      },
+      "cwd": "project"
+    },
+    "rerun-failed": {
+      "title": "Run the failed jobs again",
+      "run": ["gh", "run", "rerun", "{run}", "--failed"],
+      "fields": { "run": { "pattern": "^[0-9]{1,20}$", "title": "Run" } },
+      "changes": true,
+      "cwd": "project"
+    },
+    "rerun": {
+      "title": "Run all of its jobs again",
+      "run": ["gh", "run", "rerun", "{run}"],
+      "fields": { "run": { "pattern": "^[0-9]{1,20}$", "title": "Run" } },
+      "changes": true,
+      "cwd": "project"
+    },
+    "rerun-job": {
+      "title": "Run the job again",
+      "run": ["gh", "run", "rerun", "--job", "{job}"],
+      "fields": { "job": { "pattern": "^[0-9]{1,20}$", "title": "Job" } },
+      "changes": true,
+      "cwd": "project"
+    },
+    "rerun-failed-debug": {
+      "title": "Run the failed jobs again, with a longer log",
+      "run": ["gh", "run", "rerun", "{run}", "--failed", "--debug"],
+      "fields": { "run": { "pattern": "^[0-9]{1,20}$", "title": "Run" } },
+      "changes": true,
+      "cwd": "project"
+    },
+    "cancel": {
+      "title": "Cancel the run",
+      "run": ["gh", "run", "cancel", "{run}"],
+      "fields": { "run": { "pattern": "^[0-9]{1,20}$", "title": "Run" } },
+      "changes": true,
+      "cwd": "project",
+      "destructive": true
+    },
+    "cancel-force": {
+      "title": "Cancel the run without waiting for its steps",
+      "run": ["gh", "api", "--hostname", "{host}", "--method", "POST", "repos/{repo}/actions/runs/{run}/force-cancel"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "run": { "pattern": "^[0-9]{1,20}$", "title": "Run" }
+      },
+      "changes": true,
+      "cwd": "project",
+      "destructive": true
+    },
+    "delete": {
+      "title": "Delete the run and its logs",
+      "run": ["gh", "api", "--hostname", "{host}", "--method", "DELETE", "repos/{repo}/actions/runs/{run}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "run": { "pattern": "^[0-9]{1,20}$", "title": "Run" }
+      },
+      "changes": true,
+      "cwd": "project",
+      "destructive": true
+    },
+    "start": {
+      "title": "Start the workflow",
+      "run": ["gh", "workflow", "run", "{workflow}", "--ref", "{ref}"],
+      "fields": {
+        "workflow": { "pattern": "^[0-9]{1,20}$", "title": "Workflow" },
+        "ref": { "pattern": "^[^\\s~^:?*\\[\\\\-][^\\s~^:?*\\[\\\\]{0,249}$", "title": "Branch or tag" }
+      },
+      "changes": true,
+      "cwd": "project"
+    },
+    "start-with": {
+      "title": "Start the workflow",
+      "run": ["gh", "workflow", "run", "{workflow}", "--ref", "{ref}", "--json"],
+      "fields": {
+        "workflow": { "pattern": "^[0-9]{1,20}$", "title": "Workflow" },
+        "ref": { "pattern": "^[^\\s~^:?*\\[\\\\-][^\\s~^:?*\\[\\\\]{0,249}$", "title": "Branch or tag" },
+        "inputs": { "pattern": "^\\{[\\s\\S]*\\}$", "title": "Inputs, as JSON" }
+      },
+      "changes": true,
+      "cwd": "project",
+      "stdin": "inputs"
+    },
+    "enable": {
+      "title": "Turn the workflow on",
+      "run": ["gh", "workflow", "enable", "{workflow}"],
+      "fields": { "workflow": { "pattern": "^[0-9]{1,20}$", "title": "Workflow" } },
+      "changes": true,
+      "cwd": "project"
+    },
+    "disable": {
+      "title": "Turn the workflow off",
+      "run": ["gh", "workflow", "disable", "{workflow}"],
+      "fields": { "workflow": { "pattern": "^[0-9]{1,20}$", "title": "Workflow" } },
+      "changes": true,
+      "cwd": "project"
+    },
+    "review-wait": {
+      "title": "Answer for the environment",
+      "run": ["gh", "api", "--hostname", "{host}", "--method", "POST", "repos/{repo}/actions/runs/{run}/pending_deployments", "--input", "-", "--jq", ".[].environment"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "run": { "pattern": "^[0-9]{1,20}$", "title": "Run" },
+        "answer": { "pattern": "^\\{[\\s\\S]*\\}$", "title": "The answer, as JSON" }
+      },
+      "changes": true,
+      "cwd": "project",
+      "stdin": "answer"
+    },
+    "let-in": {
+      "title": "Let the run of a new contributor begin",
+      "run": ["gh", "api", "--hostname", "{host}", "--method", "POST", "repos/{repo}/actions/runs/{run}/approve"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "run": { "pattern": "^[0-9]{1,20}$", "title": "Run" }
+      },
+      "changes": true,
+      "cwd": "project"
+    },
+    "cache-delete": {
+      "title": "Delete the cache",
+      "run": ["gh", "api", "--hostname", "{host}", "--method", "DELETE", "repos/{repo}/actions/caches/{cache}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "cache": { "pattern": "^[0-9]{1,20}$", "title": "Cache" }
+      },
+      "changes": true,
+      "cwd": "project",
+      "destructive": true
+    }
+  },
+  "tools": {
+    "overview": {
+      "title": "Look over CI",
+      "description": "How the project's workflows on GitHub Actions stand: the main branch, what runs now, what waits for somebody, the branches whose last run failed and why, and how each workflow has gone of late. Begin here when nothing was named.",
+      "handler": "page"
+    },
+    "runs": {
+      "title": "List runs",
+      "description": "The newest workflow runs, one on each line: number, state, workflow, branch, title, who, when and how long it took. Narrow them with branch, workflow, state or words.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "branch": { "type": "string", "description": "Only of this branch", "minLength": 1, "maxLength": 250 },
+          "workflow": {
+            "type": "string",
+            "description": "Only of this workflow, by its name or number",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "state": {
+            "type": "string",
+            "enum": ["failed", "running", "waiting", "passed", "cancelled"],
+            "description": "Only those that are so"
+          },
+          "mine": { "type": "boolean", "description": "Only those the person started" },
+          "find": {
+            "type": "string",
+            "description": "Words in the title, the branch or the commit",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "most": { "type": "integer", "description": "How many, 30 when left out", "minimum": 1, "maximum": 100 }
+        },
+        "additionalProperties": false
+      }
+    },
+    "run": {
+      "title": "Read a run",
+      "description": "A run with its jobs and their steps, how long each took, what it noted on lines, what it waits for and what it left behind. With branch, the newest one of a branch.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "run": {
+            "type": "integer",
+            "description": "The number of a run, such as 9010, as runs gives it",
+            "minimum": 1
+          },
+          "branch": {
+            "type": "string",
+            "description": "A branch, in place of run: its newest run that failed, or its newest run",
+            "minLength": 1,
+            "maxLength": 250
+          },
+          "attempt": {
+            "type": "integer",
+            "description": "An earlier attempt of the run, from 1",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "why": {
+      "title": "Find why a run failed",
+      "description": "For each failed job of a run: the step that failed, the lines of its log that say why, the places in the code they name, whether trying again may help, when it last passed and what was committed since. Read this before the log.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "run": {
+            "type": "integer",
+            "description": "The number of a run, such as 9010, as runs gives it",
+            "minimum": 1
+          },
+          "branch": {
+            "type": "string",
+            "description": "A branch, in place of run: its newest run that failed, or its newest run",
+            "minLength": 1,
+            "maxLength": 250
+          },
+          "attempt": {
+            "type": "integer",
+            "description": "An earlier attempt of the run, from 1",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "log": {
+      "title": "Read a job's log",
+      "description": "The log of a job, with its lines numbered. Without more it is the end of the step that failed, or of the last one. Narrow it with step, or with find for the lines that have some words and those around them, or read on with from.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "job": { "type": "integer", "description": "The number of a job, as run gives it", "minimum": 1 },
+          "step": {
+            "type": "string",
+            "description": "One step, by its name or number",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "find": {
+            "type": "string",
+            "description": "Only lines with these words, small or capital, with a few around each",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "from": { "type": "integer", "description": "The first line to read", "minimum": 1 },
+          "lines": { "type": "integer", "description": "How many, 120 when left out", "minimum": 1, "maximum": 600 }
+        },
+        "required": ["job"],
+        "additionalProperties": false
+      }
+    },
+    "wait": {
+      "title": "Wait for a run to end",
+      "description": "Waits until a run has ended, nine minutes at most, and says how it went. Better than asking again and again. When it still runs after that, call it again.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "run": {
+            "type": "integer",
+            "description": "The number of a run, such as 9010, as runs gives it",
+            "minimum": 1
+          },
+          "branch": {
+            "type": "string",
+            "description": "A branch, in place of run: all runs of its newest commit",
+            "minLength": 1,
+            "maxLength": 250
+          }
+        },
+        "additionalProperties": false
+      },
+      "timeout": 600
+    },
+    "workflows": {
+      "title": "List the workflows",
+      "description": "The repository's workflows with their numbers and files: when each runs, whether it can be started by hand, how often it passed of late, how long it takes and whether it is on.",
+      "handler": "page"
+    },
+    "workflow": {
+      "title": "Read a workflow",
+      "description": "One workflow: its file as it is on a branch, when it runs, what it asks for when it is started by hand, and its last runs with the jobs that failed and then passed on the same commit.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "workflow": {
+            "type": "string",
+            "description": "The workflow, by its name, its file or its number",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "ref": {
+            "type": "string",
+            "description": "The branch or commit to read the file from, the main branch when left out",
+            "minLength": 1,
+            "maxLength": 250
+          }
+        },
+        "required": ["workflow"],
+        "additionalProperties": false
+      }
+    },
+    "selection": {
+      "title": "Read what the person has before them",
+      "description": "What is open in the CI page now: the run, the job, the lines of a log they picked or the words they marked. Read it when they say \"this\", \"here\" or \"these lines\".",
+      "handler": "page"
+    },
+    "show": {
+      "title": "Show the person something in the page",
+      "description": "Opens a run, a job at a line of its log, a branch or a workflow in the CI page the person has before them. Use it when they ask to see something, or to point at the line you talk about.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "run": {
+            "type": "integer",
+            "description": "The number of a run, such as 9010, as runs gives it",
+            "minimum": 1
+          },
+          "job": { "type": "integer", "description": "The number of a job, as run gives it", "minimum": 1 },
+          "line": { "type": "integer", "description": "A line of the job's log", "minimum": 1 },
+          "branch": { "type": "string", "description": "A branch", "minLength": 1, "maxLength": 250 },
+          "workflow": {
+            "type": "string",
+            "description": "A workflow, by its name or number",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "additionalProperties": false
+      },
+      "changes": "document"
+    },
+    "write_cause": {
+      "title": "Write down why a job failed",
+      "description": "Leaves your finding on the failed job in the CI page, under your name: the cause in a few plain sentences, and the goal of a run of forge that would mend it. It stays there for whoever looks next, and the person starts the run from it. Read why and the log first, and say how sure you are.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "job": { "type": "integer", "description": "The number of a job, as run gives it", "minimum": 1 },
+          "cause": {
+            "type": "string",
+            "description": "The cause, in plain sentences, as Markdown",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "sure": { "type": "string", "enum": ["sure", "likely", "a guess"], "description": "How sure you are" },
+          "goal": {
+            "type": "string",
+            "description": "What a run of forge should do to mend it: what is wrong, where, and how to see that it works. Leave it out when no code has to change",
+            "minLength": 1,
+            "maxLength": 6000
+          },
+          "flaky": { "type": "boolean", "description": "Whether it comes and goes on the same code" }
+        },
+        "required": ["job", "cause", "sure"],
+        "additionalProperties": false
+      },
+      "changes": "document"
+    },
+    "rerun_failed": {
+      "action": "rerun-failed",
+      "title": "Run the failed jobs again",
+      "description": "Runs the failed jobs of a run again. Say first why it may pass this time: the same code fails the same way unless something outside it was at fault.",
+      "fields": { "run": "The number of the run" }
+    },
+    "rerun_job": {
+      "action": "rerun-job",
+      "title": "Run one job again",
+      "description": "Runs one job again, with those that need it.",
+      "fields": { "job": "The number of the job" }
+    },
+    "rerun_all": {
+      "action": "rerun",
+      "title": "Run all jobs again",
+      "description": "Runs every job of a run again, those that passed too.",
+      "fields": { "run": "The number of the run" }
+    },
+    "cancel": {
+      "action": "cancel",
+      "title": "Cancel a run",
+      "description": "Stops a run that is going.",
+      "fields": { "run": "The number of the run" }
+    },
+    "start_workflow": {
+      "action": "start-with",
+      "title": "Start a workflow",
+      "description": "Starts a workflow that can be started by hand. The tool workflow says what it asks for.",
+      "fields": {
+        "workflow": "The number of the workflow",
+        "ref": "The branch or tag it runs on, most often the main branch",
+        "inputs": "What it asks for, as a JSON object of strings, such as {\"version\":\"1.4.0\"}; {} for nothing"
+      }
+    },
+    "turn_on": {
+      "action": "enable",
+      "title": "Turn a workflow on",
+      "description": "Has a workflow that was turned off run again.",
+      "fields": { "workflow": "The number of the workflow" }
+    },
+    "turn_off": {
+      "action": "disable",
+      "title": "Turn a workflow off",
+      "description": "Keeps a workflow from running until it is turned on again.",
+      "fields": { "workflow": "The number of the workflow" }
+    }
+  }
+}

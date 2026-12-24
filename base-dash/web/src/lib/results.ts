@@ -1,0 +1,145 @@
+// How runs ended, for the panels that look back: what the final review and the verification said of one,
+// and how many ended on each day.
+import type { LampState } from '@/components/forge/states'
+import { finalVerdict, type FindingsSummary, type RunDetail, type RunLanding, type RunSummary, type Task } from './forge'
+import { allDone, countTasks, runState, type RunState } from './status'
+import { counted } from './words'
+
+export type Ending = Extract<RunState, 'finished' | 'stopped' | 'failed'>
+
+// ENDINGS in the order a chart stacks them: what went well at the bottom.
+export const ENDINGS: readonly Ending[] = ['finished', 'stopped', 'failed']
+
+export const ENDING_LAMP: Record<Ending, LampState> = { finished: 'green', stopped: 'hollow-amber', failed: 'red' }
+
+export function endingOf(run: RunSummary): Ending | null {
+  const state = runState(run)
+  return state === 'finished' || state === 'stopped' || state === 'failed' ? state : null
+}
+
+export interface Verdict {
+  text: string
+  word: string // under a heading that says what of: a table's column
+  lamp: LampState
+  alert: boolean
+}
+
+// reviewOf is what the final review said of a run, in words. A run of one task has one review, which its state tells.
+export function reviewOf(run: Pick<RunSummary, 'kind' | 'counts' | 'final_review_outdated'> & { final_review?: RunSummary['final_review'] | RunDetail['final_review'] }): Verdict | null {
+  const verdict = run.kind === 'solo' ? ['PASS', 'FAIL'].find((word) => run.counts[word]) : finalVerdict(run)
+  if (!verdict) return null
+  if (run.final_review_outdated) return { text: 'Review outdated', word: 'Outdated', lamp: 'off', alert: false }
+  if (verdict.toUpperCase() === 'PASS') return { text: 'Review passed', word: 'Passed', lamp: 'green', alert: false }
+  return { text: 'Review asks for changes', word: 'Failed', lamp: 'red', alert: true }
+}
+
+// verificationOf is what the checks after the last merge said. While tasks are left it is about a part of the run, and
+// says so: a run with two of five tasks in is not verified. With none in they ran on the code as it was before the run:
+// that they pass says nothing of it.
+export function verificationOf(run: Pick<RunSummary, 'verification_status' | 'counts' | 'task_count'>): Verdict | null {
+  const whole = allDone(run)
+  switch (run.verification_status) {
+    case 'PASS':
+      if (!countTasks(run).done) return null
+      return whole ? { text: 'Checks pass', word: 'Passed', lamp: 'green', alert: false } : { text: 'Checks pass so far', word: 'So far', lamp: 'hollow-green', alert: false }
+    case 'FAIL':
+      return { text: 'Checks fail', word: 'Failed', lamp: 'red', alert: true }
+    case 'RUNNING':
+      return { text: 'Checks run', word: 'Running', lamp: 'amber', alert: false }
+    case 'INTERRUPTED':
+      return { text: 'Checks stopped', word: 'Stopped', lamp: 'hollow-amber', alert: false }
+    default:
+      return null
+  }
+}
+
+// foundIn is what the last review of a task found, null for nothing. The task's own count is of its latest try, which
+// has none when that try changed nothing or broke before its review.
+export function foundIn(task: Pick<Task, 'trail' | 'findings'>): FindingsSummary | null {
+  const last = task.trail.findLast((entry) => entry.findings || entry.verdict === 'PASS')
+  return last ? last.findings : task.findings
+}
+
+// sizeOf is how much a run changed: "12 files, 340 lines added and 25 removed."
+export function sizeOf({ files, added, removed }: NonNullable<RunLanding['change']>): string {
+  const n = removed.toLocaleString('en')
+  const lines = added ? `, ${counted(added, 'line')} added${removed ? ` and ${n} removed` : ''}` : removed ? `, ${counted(removed, 'line')} removed` : ''
+  return `${counted(files, 'file')}${lines}.`
+}
+
+// bySeverity is how many findings a review confirmed of each severity, the worst first. null stands for those that its
+// reviewer gave none: forge holds a task back for them as well.
+export function bySeverity(found: Pick<FindingsSummary, 'P0' | 'P1' | 'P2' | 'P3' | 'confirmed'>): [severity: 0 | 1 | 2 | 3 | null, n: number][] {
+  const { P0, P1, P2, P3, confirmed } = found
+  const all: [0 | 1 | 2 | 3 | null, number][] = [[0, P0], [1, P1], [2, P2], [3, P3], [null, confirmed - P0 - P1 - P2 - P3]]
+  return all.filter(([, n]) => n > 0)
+}
+
+// foundWords tells how much a review found, after its subject: "confirmed 2 findings, the worst P1, and suspects 1
+// more". Only what it confirmed can hold a run back, but the lists of findings show what it suspects as well.
+export function foundWords(found: Pick<FindingsSummary, 'confirmed' | 'plausible' | 'worst'> | null | undefined): string | undefined {
+  if (!found) return undefined
+  const { confirmed, plausible, worst } = found
+  if (!confirmed) return plausible ? `is not sure of ${plausible === 1 ? 'its one finding' : `any of its ${plausible} findings`}` : undefined
+  const sure = confirmed === 1 ? `confirmed 1 finding${worst ? `, a ${worst}` : ''}` : `confirmed ${confirmed} findings${worst ? `, the worst ${worst}` : ''}`
+  return plausible ? `${sure}, and suspects ${plausible} more` : sure
+}
+
+// said is what a finding says after its "- [P1][CONFIRMED] path:line —" head (forge-ui's diffview.js).
+export function said(finding: { summary: string; text: string }): string {
+  const line = (finding.summary || finding.text || '').split('\n')[0].replace(/^\s*-\s*\[P\d\]\s*(\[[A-Z]+\]\s*)?/, '')
+  const at = line.indexOf(' — ')
+  return at >= 0 && at < 200 ? line.slice(at + 3) : line
+}
+
+export interface Day {
+  at: number // its first moment, ms
+  key: string // 2026-12-14
+  counts: Record<Ending, number>
+  total: number
+}
+
+const two = (n: number) => String(n).padStart(2, '0')
+
+// dayKey names the local day of a moment (ms).
+export function dayKey(at: number): string {
+  const d = new Date(at)
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
+}
+
+// endedOn says whether a run ended on a day.
+export function endedOn(run: RunSummary, day: string): boolean {
+  return endingOf(run) !== null && !!run.updated && dayKey(run.updated * 1000) === day
+}
+
+// endedByDay counts the runs that ended on each of the last days, today last. A run's end is when it last
+// changed.
+export function endedByDay(runs: readonly RunSummary[], days: number, now: number): Day[] {
+  const today = new Date(now)
+  // By the calendar, not by 24 hours: a day the clocks change has 23 or 25.
+  const list: Day[] = Array.from({ length: days }, (_, i) => {
+    const at = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (days - 1 - i)).getTime()
+    return { at, key: dayKey(at), counts: { finished: 0, stopped: 0, failed: 0 }, total: 0 }
+  })
+  const byKey = new Map(list.map((day) => [day.key, day]))
+  for (const run of runs) {
+    const ending = endingOf(run)
+    const day = ending && run.updated ? byKey.get(dayKey(run.updated * 1000)) : undefined
+    if (!ending || !day) continue
+    day.counts[ending]++
+    day.total++
+  }
+  return list
+}
+
+// sumOf adds up days.
+export function sumOf(days: readonly Day[]): Record<Ending, number> {
+  const sum = { finished: 0, stopped: 0, failed: 0 }
+  for (const day of days) for (const ending of ENDINGS) sum[ending] += day.counts[ending]
+  return sum
+}
+
+// countWords: "5 finished, 1 failed", or "none".
+export function countWords(counts: Record<Ending, number>): string {
+  return ENDINGS.filter((e) => counts[e] > 0).map((e) => `${counts[e]} ${e}`).join(', ') || 'none'
+}

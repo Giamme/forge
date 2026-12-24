@@ -1,0 +1,1021 @@
+# ts	run_id	task	role	model	verdict	category	key	text	duration_s	injectable
+2026-10-19T15:45:02Z	ui-integration-plan	registry	dwarf	grok:high	-	-	-	-	783
+2026-10-19T15:49:27Z	ui-integration-plan	registry	qa	sol	PASS	-	-	-	263
+2026-10-19T15:51:59Z	ui-integration-plan	solo-status	dwarf	grok:high	-	-	-	-	1200
+2026-10-19T15:56:58Z	ui-integration-plan	solo-status	qa	sol	FAIL	-	-	-	296
+2026-10-19T16:15:34Z	ui-integration-plan	ui-server	dwarf	grok:high	-	-	-	-	1565
+2026-10-19T16:17:56Z	ui-integration-plan	ui-server	qa	sol	FAIL	-	-	-	140
+2026-10-19T16:22:32Z	ui-integration-plan	solo-status	dwarf	grok:high	-	trap	macos bash 3 2 nt compares mtimes in whole seconds so same second writes compare equal	macOS Bash 3.2 -nt compares mtimes in whole seconds, so same-second writes compare equal [scripts/forge-solo.sh]	1531	1
+2026-10-19T16:27:36Z	ui-integration-plan	solo-status	qa	sol	FAIL	-	-	-	299
+2026-10-19T17:23:50Z	ui-integration-plan	ui-reader	dwarf	grok:high	-	-	-	-	6711
+2026-10-19T17:25:07Z	ui-integration-plan	ui-reader	qa	sol	PASS	-	-	-	74
+2026-10-19T18:07:48Z	ui-integration-plan	ui-server	dwarf	sonnet:high	-	-	-	-	90
+2026-10-19T18:08:01Z	ui-integration-plan	ui-page	dwarf	sonnet:high	-	-	-	-	103
+2026-10-19T18:09:53Z	ui-integration-plan	ui-page	qa	sol	PASS	-	-	-	109
+2026-10-19T18:11:06Z	ui-integration-plan	solo-status	dwarf	sonnet:high	-	-	-	-	287
+2026-10-19T18:12:12Z	ui-integration-plan	ui-server	qa	sol	FAIL	-	-	-	261
+2026-10-19T18:13:26Z	ui-integration-plan	ui-server	dwarf	sonnet:high	-	-	-	-	71
+2026-10-19T18:15:19Z	ui-integration-plan	solo-status	qa	sol	PASS	-	-	-	251
+2026-10-19T18:16:40Z	ui-integration-plan	ui-server	qa	sol	FAIL	-	-	-	191
+2026-10-19T18:18:53Z	ui-integration-plan	ui-server	dwarf	sonnet:high	-	-	-	-	124
+2026-10-19T18:20:22Z	ui-integration-plan	ui-server	qa	sol	PASS	-	-	-	87
+2026-10-19T18:44:37Z	ui-integration-plan	launcher	dwarf	sonnet:high	-	verify	the full python3 m unittest discover s tests takes over 10 minutes run only the modules you touched	the full `python3 -m unittest discover -s tests` takes over 10 minutes; run only the modules you touched [tests/check.sh]	1452	1
+2026-10-19T18:44:37Z	ui-integration-plan	launcher	dwarf	sonnet:high	-	trap	test dataset s clef predictions end to end test already fails on a clean checkout	test_dataset's clef-predictions end-to-end test already fails on a clean checkout [tests/test_dataset.py]	1452	0
+2026-10-19T18:47:29Z	ui-integration-plan	launcher	qa	sol	FAIL	-	-	-	167
+2026-10-19T18:50:21Z	ui-integration-plan	launcher	dwarf	sonnet:high	-	-	-	-	168
+2026-10-19T18:53:06Z	ui-integration-plan	launcher	qa	sol	FAIL	-	-	-	161
+2026-10-19T18:54:46Z	ui-integration-plan	launcher	dwarf	sonnet:high	-	-	-	-	97
+2026-10-19T18:57:18Z	ui-integration-plan	launcher	qa	sol	FAIL	-	-	-	150
+2026-10-19T19:51:35Z	ui-integration-plan	launcher	dwarf	sonnet:high	-	-	-	-	92
+2026-10-19T19:53:51Z	ui-integration-plan	launcher	qa	sol	FAIL	-	-	-	134
+2026-10-19T20:35:42Z	ui-integration-plan	launcher	dwarf	opus:high	-	verify	tests import dataset isolation by bare name so run a single module from inside tests cd tests python3 m unittest test ui	tests import `dataset_isolation` by bare name, so run a single module from inside tests/: `cd tests && python3 -m unittest test_ui` [tests/dataset_isolation.py]	300	1
+2026-10-19T20:37:47Z	ui-integration-plan	launcher	qa	sol	FAIL	-	-	-	121
+2026-10-19T21:30:54Z	ui-integration-plan	runner-wiring	dwarf	sonnet:high	-	-	-	-	656
+2026-10-19T21:32:46Z	ui-integration-plan	runner-wiring	qa	sol	PASS	-	-	-	109
+2026-10-19T21:34:46Z	ui-integration-plan	docs	dwarf	sonnet:high	-	-	-	-	118
+2026-10-19T21:36:59Z	ui-integration-plan	docs	qa	sol	FAIL	-	-	-	130
+2026-10-19T21:37:42Z	ui-integration-plan	docs	dwarf	sonnet:high	-	-	-	-	40
+2026-10-19T21:38:50Z	ui-integration-plan	docs	qa	sol	PASS	-	-	-	65
+2026-10-22T08:54:09Z	ui-controls	qa-gate-once	dwarf	sonnet:high	-	-	-	-	394
+2026-10-22T08:57:29Z	ui-controls	qa-gate-once	qa	opus:high	PASS	-	-	-	196
+2026-10-22T08:58:31Z	ui-controls	control-cli	dwarf	sonnet:xhigh	-	trap	forge dispatch sh doctor spec alias effort harness passes offline even for an unknown model when the harness is named only a bare unknown alias	`forge-dispatch.sh doctor --spec alias:effort:harness` passes offline even for an unknown model when the harness is named; only a bare unknown alias… [scripts/forge-dispatch.sh]	656	1
+2026-10-22T08:59:13Z	ui-controls	issues-list	dwarf	sonnet:medium	-	-	-	-	697
+2026-10-22T09:00:32Z	ui-controls	issues-list	qa	opus:high	FAIL	finding	whole run review dirs can contain known issues md threshold gate so code that tells review dirs from task dirs by whether known issues md exists	whole-run review dirs can contain known_issues.md (threshold gate), so code that tells review dirs from task dirs by whether known_issues.md exists… [scripts/forge-lib-review.sh]	77	1
+2026-10-22T09:01:24Z	ui-controls	export-paths	dwarf	sonnet:high	-	trap	ui forge ui reader py always reports realpath for run dirs so symlinked roots reach the export only via home or repo	ui/forge_ui/reader.py always reports realpath for run dirs, so symlinked roots reach the export only via $HOME or repo [ui/forge_ui/reader.py]	829	1
+2026-10-22T09:01:24Z	ui-controls	issues-list	dwarf	sonnet:medium	-	-	-	-	48
+2026-10-22T09:02:09Z	ui-controls	control-cli	qa	opus:high	PASS	-	-	-	214
+2026-10-22T09:02:53Z	ui-controls	export-paths	qa	opus:high	PASS	-	-	-	85
+2026-10-22T09:03:19Z	ui-controls	issues-list	qa	opus:high	FAIL	finding	integrate final review publishes plan final review as a link into integrate final review so code that takes the plan to be the resolved	`integrate --final-review` publishes `<plan>/final-review` as a link into `integrate-*/final-review`, so code that takes the plan to be the resolved… [scripts/forge-lib-review.sh]	111	1
+2026-10-22T09:04:02Z	ui-controls	issues-list	dwarf	sonnet:medium	-	trap	integrate final review publishes plan final review as a link into integrate final review so code that takes the plan to be the resolved	`integrate --final-review` publishes `<plan>/final-review` as a link into `integrate-*/final-review`, so code that takes the plan to be the resolved… [scripts/forge-lib-review.sh]	39	1
+2026-10-22T09:05:36Z	ui-controls	issues-list	qa	opus:high	FAIL	trap	plan final review can point at a review dir with qa input but no qa last infra stop or dispatch start failure so code choosing the latest	`<plan>/final-review` can point at a review dir with `qa.input` but no `qa.last` (infra stop or dispatch start failure), so code choosing the latest… [scripts/forge-lib-review.sh]	90	1
+2026-10-22T09:05:58Z	ui-controls	config-cli	dwarf	sonnet:medium	-	-	-	-	226
+2026-10-22T09:07:55Z	ui-controls	config-cli	qa	opus:high	FAIL	-	-	-	113
+2026-10-22T09:12:55Z	ui-controls	config-cli	dwarf	sonnet:medium	-	-	-	-	287
+2026-10-22T09:14:29Z	ui-controls	config-cli	qa	opus:high	PASS	-	-	-	89
+2026-10-22T09:16:13Z	ui-controls	escalation-pin	dwarf	sonnet:xhigh	-	-	-	-	1122
+2026-10-22T09:18:50Z	ui-controls	escalation-pin	qa	opus:high	FAIL	-	-	-	154
+2026-10-22T09:19:26Z	ui-controls	live-retries	dwarf	sonnet:xhigh	-	-	-	-	1911
+2026-10-22T09:22:27Z	ui-controls	live-retries	qa	opus:high	PASS	-	-	-	178
+2026-10-22T09:31:27Z	ui-controls	escalation-pin	dwarf	sonnet:xhigh	-	-	-	-	744
+2026-10-22T09:39:54Z	ui-controls	escalation-pin	qa	opus:high	PASS	-	-	-	502
+2026-10-22T09:48:39Z	ui-controls	dataset-preserve	dwarf	sonnet:high	-	trap	tests test dataset py runs 4 minutes alone and runs real forge scripts as subprocesses so don t edit scripts while it runs	`tests/test_dataset.py` runs ~4 minutes alone and runs real forge scripts as subprocesses, so don't edit `scripts/` while it runs [tests/test_dataset.py]	522	1
+2026-10-22T09:54:07Z	ui-controls	dataset-preserve	qa	opus:high	FAIL	trap	os walk without onerror silently skips unreadable subdirectories so walk based archivers drop content without listing it	os.walk without onerror silently skips unreadable subdirectories, so walk-based archivers drop content without listing it [scripts/forge_dataset/importer.py]	315	1
+2026-10-22T09:54:07Z	ui-controls	dataset-preserve	qa	opus:high	FAIL	trap	tests test dataset py keeps a fixed list of scripts allowed to call the dataset a new script that calls forge dataset py fails it until the script is added	tests/test_dataset.py keeps a fixed list of scripts allowed to call the dataset; a new script that calls forge-dataset.py fails it until the script is added [tests/test_dataset.py]	315	1
+2026-10-22T09:58:35Z	ui-controls	dataset-preserve	dwarf	sonnet:high	-	trap	os walk without onerror silently skips unreadable subdirectories so walk based archivers drop content without listing it	os.walk without onerror silently skips unreadable subdirectories, so walk-based archivers drop content without listing it [scripts/forge_dataset/importer.py]	209	1
+2026-10-22T09:58:35Z	ui-controls	dataset-preserve	dwarf	sonnet:high	-	trap	tests test dataset py keeps a fixed list of scripts allowed to call the dataset a new script that calls forge dataset py fails it until the script is added	tests/test_dataset.py keeps a fixed list of scripts allowed to call the dataset; a new script that calls forge-dataset.py fails it until the script is added [tests/test_dataset.py]	209	1
+2026-10-22T09:59:47Z	ui-controls	ui-auth	dwarf	sonnet:high	-	-	-	-	1191
+2026-10-22T10:04:12Z	ui-controls	dataset-preserve	qa	opus:high	FAIL	trap	harvest text returns none on any oserror so an unreadable run file reads as absent unless the caller checks	harvest.text() returns None on any OSError, so an unreadable run file reads as absent unless the caller checks [scripts/forge_dataset/harvest.py]	311	1
+2026-10-22T10:04:50Z	ui-controls	ui-auth	qa	opus:high	PASS	trap	ui tests import run fixture by bare name so run a single ui module from inside ui tests cd ui tests pythonpath python3 m unittest	ui tests import `run_fixture` by bare name, so run a single ui module from inside ui/tests: `cd ui/tests && PYTHONPATH=.. python3 -m unittest… [ui/tests/test_executions.py]	299	1
+2026-10-22T10:19:06Z	ui-controls	dataset-preserve	dwarf	sonnet:high	-	trap	harvest text returns none on any oserror so an unreadable run file reads as absent unless the caller checks	harvest.text() returns None on any OSError, so an unreadable run file reads as absent unless the caller checks [scripts/forge_dataset/harvest.py]	844	1
+2026-10-22T10:19:06Z	ui-controls	dataset-preserve	dwarf	sonnet:high	-	trap	os walk without onerror silently skips unreadable subdirectories so walk based archivers drop content without listing it	os.walk without onerror silently skips unreadable subdirectories, so walk-based archivers drop content without listing it [scripts/forge_dataset/importer.py]	844	1
+2026-10-22T10:20:28Z	ui-controls	dataset-preserve	qa	opus:high	FAIL	trap	harvest read json returns none on any oserror so an unreadable metrics json makes a finished attempt count as skipped unfinished	harvest.read_json() returns None on any OSError, so an unreadable metrics.json makes a finished attempt count as skipped_unfinished [scripts/forge_dataset/importer.py]	45	1
+2026-10-22T10:41:47Z	ui-controls	ui-controls	dwarf	sonnet:xhigh	-	trap	ui tests test static js py rejects the word style followed by a colon anywhere in a static js file comments included	ui/tests/test_static_js.py rejects the word "style" followed by a colon anywhere in a static JS file, comments included [ui/tests/test_static_js.py]	2191	1
+2026-10-22T10:45:51Z	ui-controls	ui-controls	qa	opus:high	FAIL	trap	ui forge ui export py inlines a fixed scripts tuple so a new static script is absent from exported pages unless that tuple is changed	ui/forge_ui/export.py inlines a fixed SCRIPTS tuple, so a new static script is absent from exported pages unless that tuple is changed [ui/forge_ui/export.py]	220	1
+2026-10-22T10:49:39Z	ui-controls	ui-controls	dwarf	sonnet:xhigh	-	-	-	-	179
+2026-10-22T10:51:50Z	ui-controls	ui-controls	qa	opus:high	FAIL	-	-	-	117
+2026-10-22T11:05:55Z	ui-controls	ui-controls	dwarf	sonnet:xhigh	-	-	-	-	807
+2026-10-22T11:10:26Z	ui-controls	ui-controls	qa	opus:high	FAIL	finding	a test class in ui tests test browser py that calls serve self must set temp first or its skip paths raise attributeerror instead of skiptest	a test class in ui/tests/test_browser.py that calls `_serve(self, …)` must set `.temp` first, or its skip paths raise AttributeError instead of SkipTest [ui/tests/test_browser.py]	256	1
+2026-10-22T11:56:14Z	ui-controls	issues-list	dwarf	sonnet:medium	-	trap	plan final review can point at a review dir with qa input but no qa last infra stop or dispatch start failure so code choosing the latest	`<plan>/final-review` can point at a review dir with `qa.input` but no `qa.last` (infra stop or dispatch start failure), so code choosing the latest… [scripts/forge-lib-review.sh]	44	1
+2026-10-22T11:56:21Z	ui-controls	dataset-preserve	dwarf	sonnet:high	-	trap	strict import must pre check every file opens harvest readers read json text first line turn an unreadable file into absent	strict import must pre-check every file opens; harvest readers (read_json, text, first_line) turn an unreadable file into absent [scripts/forge_dataset/importer.py]	52	1
+2026-10-22T11:57:25Z	ui-controls	issues-list	qa	opus:high	FAIL	-	-	-	66
+2026-10-22T11:58:23Z	ui-controls	issues-list	dwarf	sonnet:medium	-	-	-	-	55
+2026-10-22T12:00:01Z	ui-controls	issues-list	qa	opus:high	FAIL	finding	forge issues input forms plan dir review dir qa last known issues md each take their own code path so a fix to one form s plan task attribution has	forge-issues input forms (plan dir, review dir, qa.last, known_issues.md) each take their own code path, so a fix to one form's plan/task attribution has… [scripts/forge-issues.py]	95	1
+2026-10-22T12:00:48Z	ui-controls	issues-list	dwarf	sonnet:medium	-	trap	forge issues input forms plan dir review dir qa last known issues md each take their own code path so a fix to one form s plan task attribution has	forge-issues input forms (plan dir, review dir, qa.last, known_issues.md) each take their own code path, so a fix to one form's plan/task attribution has… [scripts/forge-issues.py]	42	1
+2026-10-22T12:01:02Z	ui-controls	dataset-preserve	qa	opus:high	FAIL	-	-	-	276
+2026-10-22T12:02:23Z	ui-controls	issues-list	qa	opus:high	PASS	-	-	-	91
+2026-10-22T12:14:54Z	ui-controls	dataset-preserve	dwarf	sonnet:high	-	trap	put file returns none on any oserror including a failed blob write so an event can be stored with its content silently dropped	put_file() returns None on any OSError, including a failed blob write, so an event can be stored with its content silently dropped [scripts/forge_dataset/__init__.py]	209	1
+2026-10-22T12:20:19Z	ui-controls	dataset-preserve	qa	opus:high	FAIL	finding	tarfile add stores a second hard linked path as lnktype and the dataset importer s extract drops link members so archivers built on it must	tarfile.add stores a second hard-linked path as LNKTYPE, and the dataset importer's _extract drops link members, so archivers built on it must… [scripts/forge_dataset/importer.py]	321	1
+2026-10-22T12:22:15Z	ui-controls	issues-state	dwarf	sonnet:xhigh	-	trap	on macos concurrent os open name o creat dir fd from two processes fails with enoent about 13 of the time open lock files by full path	on macOS, concurrent `os.open(name, O_CREAT, dir_fd=...)` from two processes fails with ENOENT about 13% of the time; open lock files by full path [scripts/forge-issues.py]	650	1
+2026-10-22T12:24:08Z	ui-controls	issues-state	qa	opus:high	PASS	-	-	-	109
+2026-10-22T12:24:11Z	ui-controls	dataset-preserve	dwarf	sonnet:high	-	finding	tarfile add stores a second hard linked path as lnktype and the dataset importer s extract drops link members so archivers built on it must	tarfile.add stores a second hard-linked path as LNKTYPE, and the dataset importer's _extract drops link members, so archivers built on it must… [scripts/forge_dataset/importer.py]	227	1
+2026-10-22T12:24:31Z	ui-controls	ui-controls	dwarf	sonnet:xhigh	-	trap	a test class in ui tests test browser py that calls serve self must set temp first or its skip paths raise attributeerror instead of skiptest	a test class in ui/tests/test_browser.py that calls `_serve(self, …)` must set `.temp` first, or its skip paths raise AttributeError instead of SkipTest [ui/tests/test_browser.py]	787	1
+2026-10-22T12:31:21Z	ui-controls	ui-controls	qa	opus:high	PASS	-	-	-	405
+2026-10-22T12:31:40Z	ui-controls	dataset-preserve	qa	opus:high	FAIL	finding	changing a dataset event s rid scheme leaves rows captured under the old rid in existing stores so an importer replaying the same fact under	changing a dataset event's rid scheme leaves rows captured under the old rid in existing stores, so an importer replaying the same fact under… [scripts/forge_dataset/importer.py]	445	1
+2026-10-22T12:33:06Z	ui-controls	dataset-preserve	dwarf	sonnet:high	-	finding	a dataset event s rid scheme change leaves rows under the old rid in existing stores so an importer replaying the same fact under the new rid	a dataset event's rid scheme change leaves rows under the old rid in existing stores, so an importer replaying the same fact under the new rid… [scripts/forge_dataset/importer.py]	80	1
+2026-10-22T12:34:13Z	ui-controls	dataset-preserve	qa	opus:high	FAIL	finding	an importer helper that reads the dataset store through connect creates the store so it bypasses import dry run store dry and	an importer helper that reads the dataset store through connect() creates the store, so it bypasses import --dry-run (store.DRY) and… [scripts/forge_dataset/importer.py]	63	1
+2026-10-22T13:38:42Z	ui-controls	dataset-preserve	dwarf	opus:high	-	verify	tests test dataset py must be run from tests cd tests python3 m unittest test dataset preserve python3 m unittest	tests/test_dataset.py must be run from tests/ (`cd tests && python3 -m unittest test_dataset_preserve`); `python3 -m unittest… [tests/test_dataset_preserve.py]	450	1
+2026-10-22T13:45:19Z	ui-controls	dataset-preserve	qa	opus:high	PASS	-	-	-	393
+2026-10-22T15:33:13Z	ui-controls	runs-rm	dwarf	sonnet:xhigh	-	-	-	-	2947
+2026-10-22T15:37:02Z	ui-controls	runs-rm	qa	opus:high	PASS	-	-	-	225
+2026-10-22T17:36:20Z	ui-controls	ui-endpoints	dwarf	sonnet:medium	-	-	-	-	1467
+2026-10-22T17:39:04Z	ui-controls	ui-endpoints	qa	opus:high	FAIL	-	-	-	150
+2026-10-22T17:40:23Z	ui-controls	ui-endpoints	dwarf	sonnet:medium	-	-	-	-	40
+2026-10-22T17:43:34Z	ui-controls	ui-endpoints	qa	opus:high	FAIL	-	-	-	177
+2026-10-22T18:05:57Z	ui-controls	ui-endpoints	dwarf	sonnet:medium	-	-	-	-	1305
+2026-10-22T18:09:17Z	ui-controls	ui-endpoints	qa	opus:high	FAIL	-	-	-	186
+2026-10-22T18:31:14Z	ui-controls	ui-endpoints	dwarf	sonnet:medium	-	-	-	-	1279
+2026-10-22T18:33:39Z	ui-controls	ui-endpoints	qa	opus:high	FAIL	-	-	-	130
+2026-10-22T18:34:41Z	ui-controls	ui-endpoints	dwarf	sonnet:medium	-	-	-	-	23
+2026-10-22T18:37:31Z	ui-controls	ui-endpoints	qa	opus:high	FAIL	-	-	-	157
+2026-10-22T18:48:37Z	ui-controls	ui-endpoints	dwarf	sonnet:medium	-	-	-	-	627
+2026-10-22T18:51:14Z	ui-controls	ui-endpoints	qa	opus:high	FAIL	-	-	-	142
+2026-10-22T19:04:35Z	ui-controls	ui-endpoints	dwarf	sonnet:medium	-	-	-	-	763
+2026-10-22T19:08:04Z	ui-controls	ui-endpoints	qa	opus:high	FAIL	-	-	-	194
+2026-10-22T20:12:40Z	ui-controls	ui-findings	dwarf	sonnet:medium	-	verify	bash tests check sh takes over 10 minutes run it detached with a long timeout since a 120s foreground call moves it to the background where it can be killed	`bash tests/check.sh` takes over 10 minutes; run it detached with a long timeout, since a 120s foreground call moves it to the background where it can be killed [tests/check.sh]	935	1
+2026-10-22T20:15:43Z	ui-controls	ui-findings	qa	opus:high	FAIL	-	-	-	179
+2026-10-22T20:16:23Z	ui-controls	ui-findings	dwarf	sonnet:medium	-	-	-	-	34
+2026-10-22T20:19:26Z	ui-controls	ui-findings	qa	opus:high	PASS	-	-	-	177
+2026-10-22T20:23:30Z	ui-controls	ui-delete	dwarf	sonnet:high	-	-	-	-	241
+2026-10-22T20:26:09Z	ui-controls	ui-delete	qa	opus:high	FAIL	finding	forge runs rm json prints nothing to stderr so control py s error detail is always the forge cli exited n the real reason is only in	`forge runs rm --json` prints nothing to stderr, so control.py's error `detail` is always "the forge CLI exited N"; the real reason is only in… [scripts/forge-runs-rm.py]	155	1
+2026-10-22T20:27:21Z	ui-controls	ui-delete	dwarf	sonnet:high	-	trap	forge runs rm json prints nothing to stderr so control py s error detail is always the forge cli exited n the real reason is only in	`forge runs rm --json` prints nothing to stderr, so control.py's error `detail` is always "the forge CLI exited N"; the real reason is only in… [scripts/forge-runs-rm.py]	65	1
+2026-10-22T23:20:49Z	ui-controls	ui-delete	qa	opus:high	FAIL	finding	forge ui s write lock ctx locked answers 409 busy at once instead of waiting so a page that fires a new request before the previous one to the same	forge-ui's write lock (`ctx.locked`) answers 409 busy at once instead of waiting, so a page that fires a new request before the previous one to the same… [ui/forge_ui/control.py]	3000	1
+2026-10-22T23:21:33Z	ui-controls	ui-delete	dwarf	sonnet:high	-	trap	forge ui s write lock ctx locked answers 409 busy at once instead of waiting so a page that fires a new request before the previous one to the same	forge-ui's write lock (`ctx.locked`) answers 409 busy at once instead of waiting, so a page that fires a new request before the previous one to the same… [ui/forge_ui/control.py]	39	1
+2026-10-22T23:23:09Z	ui-controls	ui-delete	qa	opus:high	PASS	-	-	-	90
+2026-10-22T23:28:17Z	ui-controls	ui-settings	dwarf	sonnet:high	-	-	-	-	305
+2026-10-22T23:32:33Z	ui-controls	ui-settings	qa	opus:high	FAIL	finding	app js loadlist calls rendermap whenever state key is null and the page is not the cloud so any new keyless route models settings gets	app.js loadList() calls renderMap whenever state.key is null and the page is not the cloud, so any new keyless route (#/models, #/settings) gets… [ui/forge_ui/static/app.js]	252	1
+2026-10-22T23:33:45Z	ui-controls	ui-settings	dwarf	sonnet:high	-	-	-	-	67
+2026-10-22T23:35:28Z	ui-controls	ui-settings	qa	opus:high	FAIL	finding	forgeui confirminline never resolves a strip whose host is detached so any code that holds a redraw until a confirm answers leaks the hold if	ForgeUI.confirmInline never resolves a strip whose host is detached, so any code that holds a redraw until a confirm answers leaks the hold if… [ui/forge_ui/static/uikit.js]	100	1
+2026-10-22T23:37:24Z	ui-controls	ui-settings	dwarf	sonnet:high	-	trap	forgeui confirminline never resolves a strip whose host is detached so code that holds a redraw until a confirm answers must not redraw that host	ForgeUI.confirmInline never resolves a strip whose host is detached, so code that holds a redraw until a confirm answers must not redraw that host [ui/forge_ui/static/uikit.js]	87	1
+2026-10-22T23:39:37Z	ui-controls	ui-settings	qa	opus:high	PASS	-	-	-	128
+2026-10-23T00:12:11Z	ui-controls	docs	dwarf	sonnet:medium	-	-	-	-	1951
+2026-10-23T00:14:01Z	ui-controls	docs	qa	opus:high	PASS	-	-	-	105
+2026-10-23T07:17:40Z	ui-controls	fu-config-import	dwarf	opus:high	-	verify	bash tests check sh fits a 10 minute foreground call when split bash n checks ui discover node check then cd tests ls test py sed	`bash tests/check.sh` fits a 10-minute foreground call when split: `bash -n` checks, `ui` discover, `node --check`, then `cd tests && ls test_*.py | sed… [tests/check.sh]	528	0
+2026-10-23T07:18:29Z	ui-controls	fu-config-import	qa	opus:high	PASS	-	-	-	44
+2026-10-23T07:39:17Z	ui-controls	fu-archive-identity	dwarf	opus:high	-	trap	harvest legacy uid for s review skip tests the attempts dir s parent name attempts so attempts under review snapshots still count	harvest.legacy_uid_for's `review-` skip tests the attempts dir's parent name ('attempts'), so attempts under review-* snapshots still count… [scripts/forge_dataset/harvest.py]	1824	1
+2026-10-23T07:40:16Z	ui-controls	fu-locks	dwarf	opus:high	-	-	-	-	1884
+2026-10-23T07:41:14Z	ui-controls	fu-archive-identity	qa	opus:high	PASS	-	-	-	112
+2026-10-23T07:41:56Z	ui-controls	fu-locks	qa	opus:high	PASS	-	-	-	96
+2026-10-23T07:43:26Z	ui-controls	fu-ui-refresh	dwarf	opus:high	-	-	-	-	2074
+2026-10-23T07:43:54Z	ui-controls	fu-ui-env	dwarf	opus:high	-	-	-	-	2101
+2026-10-23T07:45:51Z	ui-controls	fu-ui-refresh	qa	opus:high	PASS	-	-	-	141
+2026-10-23T07:45:52Z	ui-controls	fu-ui-env	qa	opus:high	PASS	-	-	-	114
+2026-10-23T08:57:55Z	ui-controls	fu2-issues-repo	dwarf	opus:high	-	-	-	-	1672
+2026-10-23T08:58:49Z	ui-controls	fu2-archive-name	dwarf	opus:high	-	-	-	-	1726
+2026-10-23T08:59:18Z	ui-controls	fu2-issues-repo	qa	opus:high	PASS	-	-	-	79
+2026-10-23T09:00:18Z	ui-controls	fu2-archive-name	qa	opus:high	PASS	-	-	-	86
+2026-10-23T10:09:45Z	ui-controls	fu2-pin-paths	dwarf	opus:high	-	trap	end to end tests put only a fixed list of tools on path no ln so a library call to a tool outside that list fails silently in tests	end-to-end tests put only a fixed list of tools on PATH (no `ln`), so a library call to a tool outside that list fails silently in tests [tests/test_forge.py]	1793	1
+2026-10-23T10:14:18Z	ui-controls	fu2-pin-paths	qa	opus:high	PASS	-	-	-	269
+2026-10-23T21:51:27Z	issues-plan	qa-continuity	dwarf	sonnet:high	-	-	-	-	548
+2026-10-23T21:57:14Z	issues-plan	qa-continuity	qa	sol:high	FAIL	-	-	-	331
+2026-10-23T22:00:26Z	issues-plan	final-continuity	dwarf	sonnet:high	-	-	-	-	1087
+2026-10-23T22:03:40Z	issues-plan	qa-continuity	dwarf	sonnet:high	-	-	-	-	347
+2026-10-23T22:06:16Z	issues-plan	final-continuity	qa	sol:high	PASS	-	-	-	335
+2026-10-23T22:08:26Z	issues-plan	ui-data	dwarf	grok:xhigh	-	trap	ui tests test reader py test read only and summary does not read details summarize open guard allows only filenames run id repo goal txt	ui/tests/test_reader.py test_read_only_and_summary_does_not_read_details summarize() open-guard allows only filenames run_id, repo, goal.txt,… [ui/tests/test_reader.py]	1567	1
+2026-10-23T22:08:26Z	issues-plan	ui-data	dwarf	grok:xhigh	-	trap	plan full tasks reader accepted by is free text user accepted the tradeoff not key value warning on it fails	plan-full tasks/reader/accepted.by is free text ("User: accepted the tradeoff."), not key=value; warning on it fails… [ui/tests/fixtures/plan-full/tasks/reader/accepted.by]	1567	1
+2026-10-23T22:08:55Z	issues-plan	qa-continuity	qa	sol:high	PASS	-	-	-	300
+2026-10-23T22:11:07Z	issues-plan	ui-data	qa	sol:high	FAIL	-	-	-	123
+2026-10-23T22:24:05Z	issues-plan	archive-import	dwarf	grok:xhigh	-	-	-	-	895
+2026-10-23T22:24:45Z	issues-plan	ui-data	dwarf	grok:xhigh	-	-	-	-	779
+2026-10-23T22:26:27Z	issues-plan	ui-data	qa	sol:high	PASS	-	-	-	88
+2026-10-23T22:27:27Z	issues-plan	archive-import	qa	sol:high	PASS	-	-	-	188
+2026-10-23T22:32:04Z	issues-plan	session-record	dwarf	grok:xhigh	-	-	-	-	1533
+2026-10-23T22:37:37Z	issues-plan	session-record	qa	sol:high	PASS	-	-	-	320
+2026-10-23T22:56:15Z	issues-plan	session-dispatch	dwarf	sonnet:high	-	-	-	-	1104
+2026-10-23T22:57:53Z	issues-plan	session-dispatch	qa	sol:high	FAIL	-	-	-	85
+2026-10-23T23:07:17Z	issues-plan	session-dispatch	dwarf	sonnet:high	-	-	-	-	525
+2026-10-23T23:14:57Z	issues-plan	ui-outdated	dwarf	grok:xhigh	-	trap	node test ui tests js on node v24 21 0 loads the directory as a module and fails with module not found ui tests test static js py runs node	`node --test ui/tests/js/` on Node v24.21.0 loads the directory as a module and fails with MODULE_NOT_FOUND; ui/tests/test_static_js.py runs `node… [ui/tests/test_static_js.py]	2837	1
+2026-10-23T23:14:57Z	issues-plan	ui-outdated	dwarf	grok:xhigh	-	verify	python3 m unittest discover s tests from the repo root is the forge suite and takes over 10 minutes the forge ui suite is that same command from	`python3 -m unittest discover -s tests` from the repo root is the forge suite and takes over 10 minutes; the forge-ui suite is that same command from… [ui/tests/test_static_js.py]	2837	1
+2026-10-23T23:16:32Z	issues-plan	session-dispatch	qa	sol:high	PASS	-	-	-	541
+2026-10-23T23:17:44Z	issues-plan	ui-outdated	qa	sol:high	FAIL	-	-	-	131
+2026-10-23T23:55:40Z	issues-plan	session-dataset	dwarf	grok:xhigh	-	-	-	-	2334
+2026-10-23T23:59:09Z	issues-plan	session-dataset	qa	sol:high	PASS	-	-	-	195
+2026-10-23T23:59:25Z	issues-plan	session-rounds	dwarf	sonnet:high	-	trap	the fake cli s scenario call counters live in files beside scenario json and survive a later self scenario so keys like a qa 2 are the task s	the fake CLI's SCENARIO call counters live in files beside scenario.json and survive a later `self.scenario(...)`, so keys like `a.qa.2` are the task's… [tests/test_forge.py]	1950	1
+2026-10-24T00:03:28Z	issues-plan	session-rounds	qa	sol:high	PASS	-	-	-	218
+2026-10-24T08:41:23Z	issues-plan	ui-outdated	dwarf	grok:xhigh	-	-	-	-	1060
+2026-10-24T08:43:07Z	issues-plan	ui-outdated	qa	sol:high	PASS	-	-	-	97
+2026-10-24T09:37:57Z	issues-plan	pin-fixes	dwarf	grok:xhigh	-	-	-	-	943
+2026-10-24T09:40:30Z	issues-plan	pin-fixes	qa	sol:high	FAIL	-	-	-	150
+2026-10-24T10:50:09Z	issues-plan	pin-fixes	dwarf	grok:xhigh	-	trap	probe returns false when a parent directory is missing the same as when the file is absent only a symlink or a non regular file raises invalid	probe() returns False when a parent directory is missing, the same as when the file is absent; only a symlink or a non-regular file raises Invalid [scripts/forge-control.py]	1851	1
+2026-10-24T10:53:01Z	issues-plan	pin-fixes	qa	sol:high	PASS	-	-	-	141
+2026-10-25T12:59:10Z	issues-plan	ui-accepted	dwarf	grok:xhigh	-	-	-	-	2317
+2026-10-25T13:02:37Z	issues-plan	ui-accepted	qa	sol:high	PASS	-	-	-	203
+2026-10-25T13:57:50Z	issues-plan	issues-outdated	dwarf	grok:xhigh	-	-	-	-	1372
+2026-10-25T14:00:19Z	issues-plan	issues-outdated	qa	sol:high	FAIL	-	-	-	145
+2026-10-25T14:42:15Z	issues-plan	ui-cloud	dwarf	gemini-3.8-flash:high:antigravity	-	-	-	-	785
+2026-10-25T14:42:55Z	issues-plan	ui-cloud	qa	sol:medium	PASS	-	-	-	35
+2026-10-25T16:07:21Z	issues-plan	issues-outdated	dwarf	grok:xhigh	-	-	-	-	5890
+2026-10-25T16:10:37Z	issues-plan	issues-outdated	qa	sol:high	PASS	-	-	-	191
+2026-10-25T16:52:42Z	issues-plan	changelog	dwarf	gemini-3.8-flash:high:antigravity	-	-	-	-	27
+2026-10-25T16:56:38Z	issues-plan	docs-ui	dwarf	gemini-3.8-flash:high:antigravity	-	-	-	-	263
+2026-10-25T16:57:12Z	issues-plan	docs-ui	qa	sol:medium	PASS	-	-	-	29
+2026-10-25T17:05:44Z	issues-plan	docs-review	dwarf	grok:xhigh	-	-	-	-	808
+2026-10-25T17:07:11Z	issues-plan	docs-review	qa	sol:high	PASS	-	-	-	80
+2026-10-25T17:40:50Z	issues-plan	changelog	dwarf	sonnet:high	-	-	-	-	34
+2026-10-25T17:41:35Z	issues-plan	changelog	qa	sol:medium	PASS	-	-	-	31
+2026-10-25T18:52:52Z	issues-plan	review-fixes	dwarf	grok:xhigh	-	-	-	-	1247
+2026-10-25T18:56:54Z	issues-plan	review-fixes	qa	sol:high	PASS	-	-	-	228
+2026-10-25T20:36:05Z	issues-plan	dispatch-order	dwarf	grok:xhigh	-	-	-	-	651
+2026-10-25T20:39:25Z	issues-plan	dispatch-order	qa	sol:high	PASS	-	-	-	196
+2026-10-26T11:40:35Z	p3-plan	ui-env	dwarf	sonnet:high	-	trap	python3 m unittest discover s ui tests p test control api py fails with modulenotfounderror from the repo root run cd ui python3 m	`python3 -m unittest discover -s ui/tests -p 'test_control_api.py'` fails with ModuleNotFoundError from the repo root; run `cd ui && python3 -m… [ui/tests/test_control_api.py]	148	1
+2026-10-26T11:43:08Z	p3-plan	ui-env	qa	sol:high	PASS	-	-	-	148
+2026-10-26T11:46:29Z	p3-plan	settings-view	dwarf	opus:medium	-	-	-	-	503
+2026-10-26T11:47:41Z	p3-plan	ui-labels	dwarf	grok:xhigh	-	-	-	-	270
+2026-10-26T11:49:08Z	p3-plan	settings-view	qa	sol:high	PASS	-	-	-	154
+2026-10-26T11:49:10Z	p3-plan	ui-labels	qa	sol:high	PASS	-	-	-	84
+2026-10-26T11:52:29Z	p3-plan	issues-warning	dwarf	grok:xhigh	-	-	-	-	197
+2026-10-26T11:53:32Z	p3-plan	issues-warning	qa	sol:high	PASS	-	-	-	60
+2026-10-26T12:02:57Z	p3-plan	findings-view	dwarf	sonnet:high	-	trap	in ui tests browser tests fnd table input type checkbox also matches forgetable s column chooser boxes select rows by	in ui/tests browser tests, `.fnd-table input[type=checkbox]` also matches ForgeTable's column-chooser boxes; select rows by… [ui/forge_ui/static/findingsview.js]	1491	1
+2026-10-26T12:02:57Z	p3-plan	findings-view	dwarf	sonnet:high	-	verify	cd ui tests pythonpath uv run quiet with playwright python3 m unittest test browser findings	cd ui/tests && PYTHONPATH=.. uv run --quiet --with playwright python3 -m unittest test_browser_findings [ui/tests/test_browser_findings.py]	1491	1
+2026-10-26T12:04:39Z	p3-plan	findings-view	qa	sol:high	PASS	-	-	-	98
+2026-10-26T12:38:04Z	p3-plan	docs-fixes	dwarf	grok:xhigh	-	trap	test update runnernoticetests fails when ci is set notice stays silent in ci and the test copies os environ	test_update.RunnerNoticeTests fails when CI is set: notice() stays silent in CI, and the test copies os.environ [tests/test_update.py]	2930	1
+2026-10-26T12:38:35Z	p3-plan	docs-fixes	qa	sol:high	PASS	-	-	-	26
+2026-10-26T14:05:28Z	p3-plan	review-fixes	dwarf	grok:xhigh	-	trap	test update runnernoticetests fails when ci is set notice stays silent in ci and the test copies os environ	bash tests/check.sh fails test_update.RunnerNoticeTests.test_runs_end_with_the_notice when CI=true, because forge-version.py stays quiet in CI and that test… [tests/test_update.py]	2986	1
+2026-10-26T14:09:21Z	p3-plan	review-fixes	qa	sol:high	PASS	-	-	-	228
+2026-10-26T19:21:04Z	ab-plan	interrupt-reap	dwarf	grok:xhigh	-	-	-	-	860
+2026-10-26T19:22:08Z	ab-plan	interrupt-reap	qa	sonnet:high	FAIL	verify	a single scheduler module can be run from tests with python3 m unittest test schedule in about 5s so use that rather than the full suite	a single scheduler module can be run from tests/ with `python3 -m unittest test_schedule` in about 5s, so use that rather than the full suite [tests/test_schedule.py]	58	1
+2026-10-26T20:05:09Z	ab-plan	lanes-runner	dwarf	sonnet:high	-	-	-	-	428
+2026-10-26T20:10:32Z	ab-plan	lanes-runner	qa	sonnet:xhigh	FAIL	verify	python3 m unittest tests test verify lanes from the repo root about 30 s	python3 -m unittest tests.test_verify_lanes (from the repo root, about 30 s) [tests/test_verify_lanes.py]	313	0
+2026-10-26T20:15:04Z	ab-plan	lanes-runner	dwarf	sonnet:high	-	verify	python3 m unittest tests test verify lanes from the repo root about 36 s	python3 -m unittest tests.test_verify_lanes (from the repo root, about 36 s) [tests/test_verify_lanes.py]	260	0
+2026-10-26T20:23:04Z	ab-plan	lanes-runner	qa	sonnet:xhigh	FAIL	trap	forge verify py pump drains a lane s log until eof with no per tick cap so a lane printing faster than 25 mb s starves the loop and sigterm is not	forge-verify.py `_pump` drains a lane's log until EOF with no per-tick cap, so a lane printing faster than ~25 MB/s starves the loop and SIGTERM is not… [scripts/forge-verify.py]	465	1
+2026-10-26T20:25:45Z	ab-plan	lanes-runner	dwarf	sonnet:high	-	trap	forge verify py reads each lane s log in capped steps pump max an uncapped read until eof lets a flooding lane starve sigterm handling	forge-verify.py reads each lane's log in capped steps (PUMP_MAX); an uncapped read-until-EOF lets a flooding lane starve SIGTERM handling [scripts/forge-verify.py]	152	1
+2026-10-26T20:29:23Z	ab-plan	lanes-runner	qa	sonnet:xhigh	FAIL	trap	forge verify py finish drains an exited lane s log before terming its leftover process group so a background writer that outpaces the reader hangs	forge-verify.py `_finish` drains an exited lane's log before TERMing its leftover process group, so a background writer that outpaces the reader hangs… [scripts/forge-verify.py]	211	1
+2026-10-26T21:57:57Z	ab-plan	interrupt-reap	dwarf	grok:xhigh	-	-	-	-	344
+2026-10-26T21:58:38Z	ab-plan	interrupt-reap	qa	sonnet:high	PASS	verify	a single scheduler module can be run from tests with python3 m unittest test schedule in about 5s so use that rather than the full suite	a single scheduler module can be run from tests/ with `python3 -m unittest test_schedule` in about 5s, so use that rather than the full suite [tests/test_schedule.py]	26	1
+2026-10-26T22:39:20Z	ab-plan	lanes-runner	dwarf	sonnet:high	-	trap	forge verify py must term an exited lane s leftover process group before draining its log or a background writer that outpaces the reader hangs the run	forge-verify.py must TERM an exited lane's leftover process group before draining its log, or a background writer that outpaces the reader hangs the run [scripts/forge-verify.py]	158	1
+2026-10-26T22:43:46Z	ab-plan	lanes-runner	qa	sonnet:xhigh	FAIL	trap	in lane tests is the background child s pid not the lane s process group id write to a marker file if a cleanup needs os killpg	in lane tests `$!` is the background child's pid, not the lane's process group id; write `$$` to a marker file if a cleanup needs `os.killpg` [tests/test_verify_lanes.py]	240	1
+2026-10-26T23:36:51Z	ab-plan	interrupt-run	dwarf	sonnet:high	-	trap	a trapped signal in a bash subshell is deferred until its foreground command ends so a cancellable sleep timer in a subshell can be orphaned	a trapped signal in a bash `( ) &` subshell is deferred until its foreground command ends, so a cancellable `sleep` timer in a subshell can be orphaned… [scripts/forge-parallel.sh]	1025	1
+2026-10-26T23:44:13Z	ab-plan	interrupt-run	qa	sonnet:xhigh	FAIL	trap	forge guard py session calls setsid only after the python startup so kill right after launching it signals nothing esrch and the stop is	`forge-guard.py session` calls setsid only after the python startup, so `kill -- -$!` right after launching it signals nothing (ESRCH) and the stop is… [scripts/forge-guard.py]	416	1
+2026-10-27T00:44:45Z	ab-plan	effort-step	dwarf	grok:xhigh	-	-	-	-	875
+2026-10-27T00:46:20Z	ab-plan	effort-step	qa	sonnet:high	FAIL	-	-	-	91
+2026-10-27T20:24:07Z	c1-plan	rm-clef-ui	dwarf	sonnet:high	-	-	-	-	1330
+2026-10-27T20:26:48Z	c1-plan	rm-clef-ui	qa	sol:high	PASS	-	-	-	133
+2026-10-27T20:29:19Z	c1-plan	decide-config	dwarf	opus:medium	-	trap	bash tests check sh slows down and its end to end classes fail when another worktree s suite runs at the same time re run a failing class alone with	`bash tests/check.sh` slows down and its end-to-end classes fail when another worktree's suite runs at the same time; re-run a failing class alone with… [tests/run_tests.py]	1643	1
+2026-10-27T20:29:50Z	c1-plan	rm-backtest	dwarf	grok:xhigh	-	-	-	-	1674
+2026-10-27T20:32:45Z	c1-plan	decide-config	qa	sol:high	FAIL	-	-	-	181
+2026-10-27T20:51:01Z	c1-plan	decide-config	dwarf	opus:medium	-	-	-	-	1056
+2026-10-27T20:52:26Z	c1-plan	rm-triage-coupling	dwarf	sonnet:high	-	-	-	-	1324
+2026-10-27T20:52:53Z	c1-plan	decide-config	qa	sol:high	PASS	-	-	-	91
+2026-10-27T20:53:28Z	c1-plan	rm-triage-coupling	qa	sol:high	PASS	-	-	-	47
+2026-10-27T21:15:05Z	c1-plan	decide-budget	dwarf	sonnet:high	-	trap	bash tests check sh does not finish inside the 600s tool limit and gets killed when moved to background other worktrees check sh runs share the machine and	`bash tests/check.sh` does not finish inside the 600s tool limit and gets killed when moved to background; other worktrees' check.sh runs share the machine and… [tests/check.sh]	1317	0
+2026-10-27T21:16:17Z	c1-plan	decide-migrate	dwarf	sonnet:high	-	-	-	-	1388
+2026-10-27T21:17:00Z	c1-plan	decide-budget	qa	sol:high	FAIL	-	-	-	79
+2026-10-27T21:18:14Z	c1-plan	decide-migrate	qa	sol:high	FAIL	-	-	-	101
+2026-10-27T21:29:50Z	c1-plan	rm-clef-preds	dwarf	sonnet:high	-	trap	tests check sh pipes into tail so a run cut off by the background limit leaves an empty output file run python3 tests run tests py pattern file per	`tests/check.sh` pipes into `tail`, so a run cut off by the background limit leaves an empty output file; run `python3 tests/run_tests.py <pattern> > file` per… [tests/check.sh]	2167	1
+2026-10-27T21:31:37Z	c1-plan	rm-clef-preds	qa	sol:high	PASS	-	-	-	62
+2026-10-27T21:39:12Z	c1-plan	decide-budget	dwarf	sonnet:high	-	-	-	-	1293
+2026-10-27T21:39:42Z	c1-plan	decide-migrate	dwarf	sonnet:high	-	trap	bash tests check sh exceeds the 10 minute foreground limit gets killed exit 144 and leaves run tests py child processes running kill them with pkill f	`bash tests/check.sh` exceeds the 10-minute foreground limit, gets killed (exit 144) and leaves `run_tests.py --child` processes running; kill them with `pkill -f… [tests/check.sh]	1247	1
+2026-10-27T21:40:57Z	c1-plan	decide-budget	qa	sol:high	FAIL	-	-	-	90
+2026-10-27T21:41:57Z	c1-plan	decide-migrate	qa	sol:high	FAIL	-	-	-	109
+2026-10-27T21:42:09Z	c1-plan	decide-budget	dwarf	sonnet:high	-	-	-	-	32
+2026-10-27T21:43:57Z	c1-plan	decide-budget	qa	sol:high	FAIL	-	-	-	92
+2026-10-27T21:53:38Z	c1-plan	decide-migrate	dwarf	sonnet:high	-	-	-	-	661
+2026-10-27T21:57:25Z	c1-plan	decide-migrate	qa	sol:high	FAIL	-	-	-	194
+2026-10-27T22:11:14Z	c1-plan	decide-budget	dwarf	opus:medium	-	-	-	-	1593
+2026-10-27T22:11:10Z	c1-plan	decide-migrate	dwarf	opus:medium	-	trap	bash tests check sh exceeds the 10 minute foreground limit gets killed exit 144 and leaves run tests py child processes running kill them with pkill f	`bash tests/check.sh` exceeds the 10-minute foreground limit, gets killed (exit 144) and leaves `run_tests.py --child` processes running; kill them with `pkill -f… [tests/check.sh]	776	1
+2026-10-27T22:13:04Z	c1-plan	decide-budget	qa	sol:high	FAIL	-	-	-	95
+2026-10-27T22:14:00Z	c1-plan	decide-migrate	qa	sol:high	FAIL	-	-	-	144
+2026-10-27T22:43:17Z	c1-plan	rm-verify-triage	dwarf	sonnet:high	-	verify	bash tests check sh exceeds the 10 minute foreground limit and gets moved to the background run the touched modules with python3 tests run tests py pattern	`bash tests/check.sh` exceeds the 10-minute foreground limit and gets moved to the background; run the touched modules with `python3 tests/run_tests.py <pattern>`… [tests/check.sh]	1788	1
+2026-10-27T22:48:27Z	c1-plan	rm-verify-triage	qa	sol:high	PASS	-	-	-	304
+2026-10-27T22:52:52Z	c1-plan	rm-test-subset	dwarf	sonnet:high	-	-	-	-	259
+2026-10-27T22:53:28Z	c1-plan	rm-test-subset	qa	sol:high	FAIL	-	-	-	30
+2026-10-27T22:57:07Z	c1-plan	rm-test-subset	dwarf	sonnet:high	-	-	-	-	212
+2026-10-27T22:59:00Z	c1-plan	move-dataset-states	dwarf	grok:xhigh	-	trap	bash tests check sh fails test update runnernoticetests test runs end with the notice when ci true because forge version py stays quiet in ci and that test	CI=true makes forge-version notice() print nothing, so test_update.RunnerNoticeTests fails until CI is unset [tests/test_update.py]	5217	1
+2026-10-27T22:59:00Z	c1-plan	move-dataset-states	dwarf	grok:xhigh	-	trap	tests durations json splits any class that last took over 90s into one process per test so the next check sh runs those classes as hundreds of units	tests/.durations.json splits any class that last took over 90s into one process per test, so the next check.sh runs those classes as hundreds of units [tests/run_tests.py]	5217	1
+2026-10-27T23:00:39Z	c1-plan	move-dataset-states	qa	sol:high	PASS	-	-	-	93
+2026-10-27T23:00:47Z	c1-plan	rm-test-subset	qa	sol:high	PASS	-	-	-	215
+2026-10-27T23:21:13Z	c1-plan	score-plan-gates	dwarf	opus:medium	-	trap	forge parallel sh plan resets forge jev from its own flags so a test enabling jev must write enabled true into	`forge-parallel.sh plan` resets FORGE_JEV from its own flags, so a test enabling Jev must write `enabled: true` into… [scripts/forge-jev-options.sh]	1222	1
+2026-10-27T23:22:23Z	c1-plan	score-plan-gates	qa	sol:high	PASS	-	-	-	65
+2026-10-27T23:48:42Z	c1-plan	rm-backtest	dwarf	grok:xhigh	-	trap	tests test update py runnernoticetests fails when ci true because forge version py notice stays silent and that class does not pop ci versiontests does	tests/test_update.py RunnerNoticeTests fails when CI=true because forge-version.py notice stays silent and that class does not pop CI (VersionTests does) [tests/test_update.py]	911	1
+2026-10-27T23:49:14Z	c1-plan	rm-backtest	qa	sol:high	PASS	-	-	-	27
+2026-10-28T00:30:09Z	c1-plan	decide-transports	dwarf	opus:medium	-	trap	test jev cloudflare transporttests test retry after is honoured measures time left before a deadline so slow work inside client ask after	`test_jev_cloudflare.TransportTests.test_retry_after_is_honoured` measures time left before a deadline, so slow work inside `client.ask` after… [tests/test_jev_cloudflare.py]	1555	1
+2026-10-28T00:31:58Z	c1-plan	decide-transports	qa	sol:high	FAIL	-	-	-	99
+2026-10-28T00:36:19Z	c1-plan	retire-cleanup	dwarf	grok:xhigh	-	trap	ci true makes forge update notice silent and runnernoticetests inherits that env so tests check sh fails that class until ci is unset	CI=true makes forge_update_notice silent, and RunnerNoticeTests inherits that env, so tests/check.sh fails that class until CI is unset [tests/test_update.py]	1925	1
+2026-10-28T00:38:09Z	c1-plan	retire-cleanup	qa	sol:high	PASS	-	-	-	100
+2026-10-28T00:41:24Z	c1-plan	decide-transports	dwarf	opus:medium	-	-	-	-	556
+2026-10-28T00:42:04Z	c1-plan	decision-models-doc	dwarf	sonnet:high	-	-	-	-	227
+2026-10-28T00:44:24Z	c1-plan	decide-transports	qa	sol:high	FAIL	-	-	-	176
+2026-10-28T00:44:25Z	c1-plan	decision-models-doc	qa	sol:high	FAIL	-	-	-	137
+2026-10-28T00:45:32Z	c1-plan	decision-models-doc	dwarf	sonnet:high	-	-	-	-	60
+2026-10-28T00:46:39Z	c1-plan	decision-models-doc	qa	sol:high	FAIL	-	-	-	61
+2026-10-28T00:47:35Z	c1-plan	decision-models-doc	dwarf	sonnet:high	-	-	-	-	47
+2026-10-28T00:49:06Z	c1-plan	decision-models-doc	qa	sol:high	FAIL	-	-	-	84
+2026-10-28T00:56:46Z	c1-plan	decide-transports	dwarf	opus:medium	-	-	-	-	735
+2026-10-28T01:00:29Z	c1-plan	decide-transports	qa	sol:high	FAIL	-	-	-	216
+2026-10-28T01:01:39Z	c1-plan	decision-models-doc	dwarf	opus:medium	-	-	-	-	745
+2026-10-28T01:03:07Z	c1-plan	decision-models-doc	qa	sol:high	PASS	-	-	-	83
+2026-10-28T07:50:03Z	c1-plan	decide-cli	dwarf	opus:medium	-	-	-	-	876
+2026-10-28T08:26:11Z	c1-plan	decide-cli	qa	opus:high	PASS	-	-	-	137
+2026-10-28T08:49:10Z	c1-plan	decide-wire-py	dwarf	opus:medium	-	verify	bash tests check sh takes about 12 minutes so a 600s foreground call is moved to the background redirect its output to a file and it still finishes there	`bash tests/check.sh` takes about 12 minutes, so a 600s foreground call is moved to the background. Redirect its output to a file, and it still finishes there [tests/check.sh]	1375	1
+2026-10-28T08:53:26Z	c1-plan	decide-wire-py	qa	opus:high	PASS	-	-	-	250
+2026-10-28T09:31:19Z	c1-plan	decide-ui	dwarf	grok:xhigh	-	-	-	-	3904
+2026-10-28T09:33:22Z	c1-plan	decide-ui	qa	opus:high	PASS	-	-	-	115
+2026-10-28T09:41:52Z	c1-plan	decide-wire-sh	dwarf	opus:medium	-	trap	bash tests check sh exceeds the 10 minute foreground limit and the background copy is killed at its limit too run python3 tests run tests py in chunks	`bash tests/check.sh` exceeds the 10-minute foreground limit, and the background copy is killed at its limit too; run `python3 tests/run_tests.py` in chunks… [tests/run_tests.py]	2901	1
+2026-10-28T09:44:26Z	c1-plan	decide-wire-sh	qa	opus:high	PASS	-	-	-	147
+2026-10-28T10:14:52Z	c1-plan	decide-docs	dwarf	grok:xhigh	-	trap	runnernoticetests fails when ci is set the update notice is silent in ci so the last stderr line is not the version line	RunnerNoticeTests fails when CI is set: the update notice is silent in CI, so the last stderr line is not the version line [tests/test_update.py]	1822	1
+2026-10-28T10:16:51Z	c1-plan	decide-docs	qa	opus:high	FAIL	finding	a gate set without provider falls back to the legacy jev json typesafe api key transport and ignores providers added with forge decide	a gate set without `--provider` falls back to the legacy jev.json/TYPESAFE_API_KEY transport and ignores providers added with `forge decide… [scripts/forge_decide/providers.py]	113	1
+2026-10-28T10:23:30Z	c1-plan	decide-docs	dwarf	grok:xhigh	-	-	-	-	391
+2026-10-28T10:24:56Z	c1-plan	decide-docs	qa	opus:high	PASS	-	-	-	81
+2026-10-28T10:36:58Z	c1-plan	sweep-2	dwarf	haiku:max	-	trap	spec for site routes only gate sites to decide providers setup probe and other non gate sites fall back to the legacy jev json route	spec_for_site routes only gate sites to decide providers; setup-probe and other non-gate sites fall back to the legacy jev.json route [scripts/forge_decide/providers.py]	407	1
+2026-10-28T10:37:47Z	c1-plan	sweep-2	qa	opus:high	PASS	-	-	-	44
+2026-10-28T10:41:21Z	c1-plan	sweep-1	dwarf	haiku:max	-	trap	providers legacy raises keyerror from url format on a stray brace in providers cloudflare url callers of spec for site must catch it	providers._legacy raises KeyError from url.format() on a stray brace in providers.cloudflare.url; callers of spec_for_site must catch it [scripts/forge_decide/providers.py]	670	1
+2026-10-28T10:42:30Z	c1-plan	sweep-1	qa	opus:high	PASS	-	-	-	63
+2026-10-28T10:43:11Z	c1-plan	sweep-3	dwarf	haiku:max	-	-	-	-	780
+2026-10-28T10:43:49Z	c1-plan	sweep-3	qa	opus:high	PASS	-	-	-	33
+2026-10-28T10:44:43Z	c1-plan	sweep-4	dwarf	haiku:max	-	trap	a gate naming a provider missing from user providers falls back to the legacy hosted typesafe so every jev cli caller must check site ready	a gate naming a provider missing from user providers falls back to the legacy hosted TypeSafe, so every Jev CLI caller must check site_ready… [scripts/forge_decide/providers.py]	410	1
+2026-10-28T10:45:34Z	c1-plan	sweep-4	qa	opus:high	PASS	-	-	-	46
+2026-10-28T10:52:02Z	c1-plan	sweep-5	dwarf	haiku:max	-	trap	settings sets self fail which hides testcase fail failed assertions there report typeerror nonetype object is not callable	Settings sets self.fail, which hides TestCase.fail: failed assertions there report TypeError: 'NoneType' object is not callable [ui/tests/test_browser_settings.py]	567	1
+2026-10-28T10:53:10Z	c1-plan	sweep-5	qa	opus:high	PASS	-	-	-	62
+2026-10-28T11:36:51Z	c1-plan	final-fixes	dwarf	opus:medium	-	-	-	-	1396
+2026-10-28T11:39:20Z	c1-plan	final-fixes	qa	opus:high	PASS	trap	python3 m unittest tests module from the repo root fails every test with import errors run python3 m unittest module from inside tests	`python3 -m unittest tests.<module>` from the repo root fails every test with import errors; run `python3 -m unittest <module>` from inside `tests/` [tests/run_tests.py]	140	1
+2026-10-28T15:08:13Z	c2-plan	decide-sites	dwarf	sonnet:high	-	-	-	-	250
+2026-10-28T15:09:07Z	c2-plan	decide-sites	qa	sol:medium	FAIL	-	-	-	49
+2026-10-28T15:11:01Z	c2-plan	decide-sites	dwarf	sonnet:high	-	-	-	-	107
+2026-10-28T15:11:02Z	c2-plan	decide-cache	dwarf	sonnet:high	-	trap	a forge run exports forge decide run dir into the shell so test decide budget fails there unless you run it with env u forge decide run dir	a forge run exports FORGE_DECIDE_RUN_DIR into the shell, so `test_decide_budget` fails there unless you run it with `env -u FORGE_DECIDE_RUN_DIR` [tests/test_decide_budget.py]	420	1
+2026-10-28T15:11:02Z	c2-plan	decide-cache	dwarf	sonnet:high	-	trap	tests that send the same jev request twice from one run dir now need forge decide cache off which tests dataset isolation py sets test decide cache	tests that send the same Jev request twice from one run dir now need FORGE_DECIDE_CACHE=off, which tests/dataset_isolation.py sets; test_decide_cache… [tests/dataset_isolation.py]	420	1
+2026-10-28T15:12:29Z	c2-plan	decide-sites	qa	sol:medium	FAIL	-	-	-	83
+2026-10-28T15:12:59Z	c2-plan	decide-cache	qa	sol:medium	PASS	-	-	-	110
+2026-10-28T15:13:23Z	c2-plan	decide-sites	dwarf	sonnet:high	-	-	-	-	50
+2026-10-28T15:15:12Z	c2-plan	decide-sites	qa	sol:medium	FAIL	-	-	-	104
+2026-10-28T15:26:48Z	c2-plan	decide-sites	dwarf	opus:medium	-	-	-	-	692
+2026-10-28T15:27:30Z	c2-plan	decide-sites	qa	sol:medium	FAIL	-	-	-	38
+2026-10-28T16:40:50Z	c2-plan	decide-sites	dwarf	sonnet:high	-	trap	a forge run exports forge decide run dir into the shell so test decide budget fails there unless you run it with env u forge decide run dir	the harness exports FORGE_DECIDE_RUN_DIR, which makes tests/test_decide_budget.py fail; run `env -u FORGE_DECIDE_RUN_DIR -u FORGE_DATASET_PARENT -u… [tests/test_decide_budget.py]	122	1
+2026-10-28T16:41:43Z	c2-plan	decide-sites	qa	sol:medium	FAIL	-	-	-	48
+2026-10-28T18:22:09Z	c2-plan	decide-sites	dwarf	sonnet:high	-	-	-	-	32
+2026-10-28T19:01:41Z	c2-plan	decide-labels	dwarf	opus:medium	-	trap	tests test dataset py independencetests fails any module outside forge dataset that imports forge dataset unless it is allowlisted there	tests/test_dataset.py IndependenceTests fails any module outside forge_dataset that imports forge_dataset unless it is allowlisted there [tests/test_dataset.py]	1083	1
+2026-10-28T19:31:39Z	c2-plan	decide-labels	qa	sol:high	FAIL	-	-	-	1773
+2026-10-28T19:43:15Z	c2-plan	decide-labels	dwarf	opus:medium	-	-	-	-	691
+2026-10-28T19:47:35Z	c2-plan	decide-labels	qa	sol:high	PASS	-	-	-	254
+2026-10-28T20:00:36Z	c2-plan	decide-report	dwarf	opus:medium	-	-	-	-	777
+2026-10-28T20:03:48Z	c2-plan	decide-report	qa	sol:high	FAIL	-	-	-	181
+2026-10-28T20:15:11Z	c2-plan	decide-report	dwarf	opus:medium	-	-	-	-	679
+2026-10-28T20:17:03Z	c2-plan	decide-report	qa	sol:high	PASS	-	-	-	107
+2026-10-28T20:34:41Z	c2-plan	decide-replay	dwarf	opus:medium	-	trap	test decide wire fails memory slice no key when run in one unittest process with test jev test decide transports and others at baseline too run it	test_decide_wire fails (memory-slice no-key) when run in one unittest process with test_jev/test_decide_transports and others, at baseline too; run it… [tests/test_decide_wire.py]	1053	1
+2026-10-28T20:39:15Z	c2-plan	decide-replay	qa	sol:high	FAIL	-	-	-	268
+2026-10-28T20:49:01Z	c2-plan	decide-replay	dwarf	opus:medium	-	-	-	-	580
+2026-10-28T20:51:49Z	c2-plan	decide-replay	qa	sol:high	PASS	-	-	-	164
+2026-10-28T23:33:08Z	c2-plan	decide-promotion	dwarf	opus:medium	-	trap	the harness exports forge decide run dir which makes tests test decide budget py fail run env u forge decide run dir u forge dataset parent u	inside a forge task the inherited FORGE_DECIDE_RUN_DIR points at the live run, so test_decide_budget fails on its real spend; unset the FORGE_*… [tests/test_decide_budget.py]	9672	1
+2026-10-28T23:50:07Z	c2-plan	decide-promotion	qa	sol:high	FAIL	-	-	-	1013
+2026-10-29T00:10:54Z	c2-plan	decide-promotion	dwarf	opus:medium	-	trap	inside a forge task the inherited forge decide run dir points at the live run so test decide budget fails on its real spend unset the forge	inside a forge run the harness exports FORGE_DECIDE_RUN_DIR, which makes tests/test_decide_budget.py read the live run's spend and fail; run check.sh… [tests/test_decide_budget.py]	1243	1
+2026-10-29T00:13:41Z	c2-plan	decide-promotion	qa	sol:high	FAIL	-	-	-	160
+2026-10-29T00:24:43Z	c2-plan	decide-promotion	dwarf	opus:medium	-	trap	inside a forge run the harness exports forge decide run dir which makes tests test decide budget py read the live run s spend and fail run check sh	forge runs export FORGE_DECIDE_RUN_DIR into the implementer's shell, so tests/test_decide_budget fails and charges the live run's… [scripts/forge_decide/budget.py]	658	1
+2026-10-29T00:47:16Z	c2-plan	decide-promotion	qa	sol:high	FAIL	-	-	-	1342
+2026-10-29T07:16:04Z	c2-plan	decide-ui-forced	dwarf	sonnet:high	-	-	-	-	103
+2026-10-29T07:16:42Z	c2-plan	decide-ui-forced	qa	sol:medium	PASS	-	-	-	32
+2026-10-29T07:20:46Z	c2-plan	decide-forced-surfaces	dwarf	sonnet:high	-	trap	a test that moves a gate to another provider with forge config set decide gate g provider model while the gate is on now needs a passing replay	a test that moves a gate to another provider with `forge config set decide.gate.G.provider|.model` while the gate is `on` now needs a passing replay… [scripts/forge-config.py]	385	1
+2026-10-29T07:21:26Z	c2-plan	decide-forced-surfaces	qa	sol:medium	PASS	-	-	-	35
+2026-10-29T07:41:17Z	c2-plan	decide-measure-docs	dwarf	haiku:xhigh	-	-	-	-	1186
+2026-10-29T07:42:17Z	c2-plan	decide-measure-docs	qa	sol:medium	PASS	-	-	-	55
+2026-10-29T07:43:19Z	c2-plan	sweep-1	dwarf	haiku:xhigh	-	-	-	-	56
+2026-10-29T07:43:38Z	c2-plan	sweep-1	qa	sol:medium	PASS	-	-	-	14
+2026-10-29T07:44:23Z	c2-plan	sweep-2	dwarf	haiku:xhigh	-	-	-	-	120
+2026-10-29T07:45:34Z	c2-plan	sweep-2	qa	sol:high	PASS	-	-	-	65
+2026-10-29T09:35:52Z	e0-plan	gate-contract	dwarf	opus:high	-	-	-	-	222
+2026-10-29T09:37:00Z	e0-plan	gate-contract	qa	sol:high	PASS	-	-	-	62
+2026-10-29T09:44:22Z	e0-plan	gate-issues	dwarf	sonnet:medium	-	-	-	-	435
+2026-10-29T09:45:47Z	e0-plan	gate-issues	qa	sol:medium	FAIL	-	-	-	75
+2026-10-29T09:47:44Z	e0-plan	gate-issues	dwarf	sonnet:medium	-	-	-	-	111
+2026-10-29T09:48:02Z	e0-plan	submodules-populate	dwarf	opus:high	-	-	-	-	952
+2026-10-29T09:48:51Z	e0-plan	gate-issues	qa	sol:medium	PASS	-	-	-	63
+2026-10-29T09:51:23Z	e0-plan	submodules-populate	qa	sol:high	PASS	-	-	-	197
+2026-10-29T10:02:00Z	e0-plan	gate-plan	dwarf	opus:high	-	-	-	-	1493
+2026-10-29T10:07:55Z	e0-plan	gate-plan	qa	sol:high	PASS	-	-	-	349
+2026-10-29T10:14:18Z	e0-plan	gate-retry-accept	dwarf	sonnet:medium	-	trap	python3 run tests py module from tests also runs the matching ui modules so a forge side contract change can fail a ui test you don t own	`python3 run_tests.py <module>` from `tests/` also runs the matching `ui:` modules, so a forge-side contract change can fail a ui test you don't own [tests/run_tests.py]	378	1
+2026-10-29T10:15:22Z	e0-plan	gate-retry-accept	qa	sol:medium	FAIL	-	-	-	57
+2026-10-29T10:15:52Z	e0-plan	gate-review	dwarf	sonnet:medium	-	-	-	-	471
+2026-10-29T10:16:32Z	e0-plan	gate-review	qa	sol:medium	PASS	-	-	-	29
+2026-10-29T10:17:43Z	e0-plan	gate-solo	dwarf	sonnet:medium	-	-	-	-	583
+2026-10-29T10:18:17Z	e0-plan	gate-retry-accept	dwarf	sonnet:medium	-	-	-	-	171
+2026-10-29T10:18:19Z	e0-plan	gate-solo	qa	sol:medium	FAIL	-	-	-	29
+2026-10-29T10:19:04Z	e0-plan	gate-retry-accept	qa	sol:medium	PASS	-	-	-	42
+2026-10-29T10:20:44Z	e0-plan	gate-solo	dwarf	sonnet:medium	-	-	-	-	140
+2026-10-29T10:21:25Z	e0-plan	gate-solo	qa	sol:medium	FAIL	-	-	-	36
+2026-10-29T10:29:21Z	e0-plan	gate-solo	dwarf	sonnet:medium	-	-	-	-	473
+2026-10-29T10:30:31Z	e0-plan	submodules-wire	dwarf	sonnet:medium	-	trap	runner notes from a task worker land in tasks id task out not the run s stdout only integration and do run notes reach stdout	runner notes from a task worker land in tasks/<id>/task.out, not the run's stdout; only `_integration` and do_run notes reach stdout [scripts/forge-parallel.sh]	681	1
+2026-10-29T10:31:15Z	e0-plan	submodules-wire	qa	sol:medium	PASS	-	-	-	39
+2026-10-29T10:35:13Z	e0-plan	gate-solo	qa	sol:medium	PASS	-	-	-	348
+2026-10-29T10:38:20Z	e0-plan	gate-ui-flip	dwarf	sonnet:medium	-	-	-	-	182
+2026-10-29T10:39:01Z	e0-plan	gate-ui-flip	qa	sol:medium	PASS	-	-	-	36
+2026-10-29T10:41:44Z	e0-plan	gate-docs	dwarf	haiku:xhigh	-	trap	tests test skill py checks file links only in skill md and references md never docs links or anchors	tests/test_skill.py checks file links only in SKILL.md and references/*.md, never docs/ links or #anchors [tests/test_skill.py]	386	1
+2026-10-29T10:42:22Z	e0-plan	gate-docs	qa	sol:medium	PASS	-	-	-	32
+2026-10-29T10:43:28Z	e0-plan	gate-dataset	dwarf	sonnet:medium	-	-	-	-	490
+2026-10-29T10:44:32Z	e0-plan	gate-dataset	qa	sol:medium	PASS	-	-	-	59
+2026-10-29T10:46:00Z	e0-plan	gate-ui-threshold	dwarf	sonnet:medium	-	-	-	-	414
+2026-10-29T10:46:56Z	e0-plan	gate-ui-threshold	qa	sol:medium	PASS	-	-	-	51
+2026-10-29T10:47:44Z	e0-plan	sweep-2	dwarf	haiku:xhigh	-	-	-	-	40
+2026-10-29T10:47:59Z	e0-plan	sweep-2	qa	sol:medium	PASS	-	-	-	11
+2026-10-29T10:48:54Z	e0-plan	sweep-1	dwarf	haiku:xhigh	-	-	-	-	110
+2026-10-29T10:49:33Z	e0-plan	sweep-1	qa	sol:medium	PASS	-	-	-	33
+2026-10-29T10:50:59Z	e0-plan	sweep-3	dwarf	haiku:xhigh	-	-	-	-	235
+2026-10-29T10:51:24Z	e0-plan	sweep-3	qa	sol:medium	PASS	-	-	-	21
+2026-10-29T10:53:37Z	e0-plan	sweep-5	dwarf	haiku:xhigh	-	trap	scandir order decides which entry copy tree reaches first so an end to end permission failure test cannot force a read only directory to be copied	scandir order decides which entry copy_tree reaches first, so an end-to-end permission-failure test cannot force a read-only directory to be copied… [scripts/forge-submodules.py]	240	1
+2026-10-29T10:55:10Z	e0-plan	sweep-5	qa	sol:high	PASS	-	-	-	86
+2026-10-29T10:58:24Z	e0-plan	sweep-4	dwarf	haiku:xhigh	-	trap	a sub second clock needs python3 macos date has no n and bin bash is 3 2 no epochrealtime	a sub-second clock needs python3: macOS date has no %N and /bin/bash is 3.2 (no EPOCHREALTIME) [scripts/forge-lib-task.sh]	619	1
+2026-10-29T10:59:20Z	e0-plan	sweep-4	qa	sol:high	PASS	-	-	-	51
+2026-10-29T16:23:59Z	c345-plan	gate-rubrics	dwarf	haiku:xhigh	-	-	-	-	330
+2026-10-29T16:24:34Z	c345-plan	drift-rank	dwarf	haiku:xhigh	-	trap	git log name only quotes non ascii paths unless run with c core quotepath false	`git log --name-only` quotes non-ASCII paths unless run with `-c core.quotePath=false` [scripts/forge_jev/gates.py]	364	1
+2026-10-29T16:24:51Z	c345-plan	gate-rubrics	qa	sol:medium	PASS	-	-	-	47
+2026-10-29T16:24:52Z	c345-plan	plan-gates-core	dwarf	sonnet:high	-	-	-	-	383
+2026-10-29T16:25:38Z	c345-plan	drift-rank	qa	sol:medium	FAIL	-	-	-	55
+2026-10-29T16:28:03Z	c345-plan	plan-gates-core	qa	sol:high	FAIL	-	-	-	186
+2026-10-29T16:28:04Z	c345-plan	drift-rank	dwarf	haiku:xhigh	-	-	-	-	141
+2026-10-29T16:28:19Z	c345-plan	verify-freeze	dwarf	sonnet:high	-	-	-	-	590
+2026-10-29T16:28:29Z	c345-plan	drift-rank	qa	sol:medium	PASS	-	-	-	20
+2026-10-29T16:30:28Z	c345-plan	gate-registry	dwarf	haiku:xhigh	-	trap	ui test modules import forge ui so python3 m unittest from ui tests needs pythonpath repo ui tests run tests py sets it	ui test modules import forge_ui, so `python3 -m unittest` from ui/tests needs PYTHONPATH=<repo>/ui (tests/run_tests.py sets it) [ui/tests/test_control_endpoints.py]	718	1
+2026-10-29T16:32:05Z	c345-plan	gate-registry	qa	sol:medium	FAIL	-	-	-	91
+2026-10-29T16:32:30Z	c345-plan	plan-gates-core	dwarf	sonnet:high	-	-	-	-	262
+2026-10-29T16:32:56Z	c345-plan	verify-freeze	qa	sol:high	FAIL	-	-	-	272
+2026-10-29T16:33:42Z	c345-plan	plan-gates-core	qa	sol:high	PASS	-	-	-	66
+2026-10-29T16:34:58Z	c345-plan	verify-freeze	dwarf	sonnet:high	-	-	-	-	118
+2026-10-29T16:37:14Z	c345-plan	gate-registry	dwarf	haiku:xhigh	-	trap	test decide wire fails memory slice no key when run in one unittest process with test jev test decide transports and others at baseline too run it	several test modules in one `python3 -m unittest` process make test_decide_wire fail (order leak, also on d3f6028); tests/run_tests.py runs each class… [tests/test_decide_wire.py]	305	1
+2026-10-29T16:38:07Z	c345-plan	gate-registry	qa	sol:medium	PASS	-	-	-	47
+2026-10-29T16:39:08Z	c345-plan	verify-freeze	qa	sol:high	PASS	-	-	-	245
+2026-10-29T16:44:17Z	c345-plan	gate-sites	dwarf	haiku:xhigh	-	-	-	-	364
+2026-10-29T16:45:24Z	c345-plan	gate-sites	qa	sol:medium	PASS	-	-	-	59
+2026-10-29T17:29:51Z	c345-plan	drift-on	dwarf	sonnet:high	-	-	-	-	225
+2026-10-29T17:30:07Z	c345-plan	coverage-gate	dwarf	sonnet:high	-	-	-	-	241
+2026-10-29T17:31:07Z	c345-plan	memory-labels	dwarf	sonnet:high	-	-	-	-	301
+2026-10-29T17:31:51Z	c345-plan	drift-on	qa	sol:high	FAIL	-	-	-	107
+2026-10-29T17:32:36Z	c345-plan	coverage-gate	qa	sol:high	FAIL	-	-	-	140
+2026-10-29T17:32:49Z	c345-plan	memory-labels	qa	sol:high	FAIL	-	-	-	97
+2026-10-29T17:33:53Z	c345-plan	coverage-gate	dwarf	sonnet:high	-	-	-	-	73
+2026-10-29T17:33:56Z	c345-plan	drift-on	dwarf	sonnet:high	-	-	-	-	121
+2026-10-29T17:34:18Z	c345-plan	retry-sources	dwarf	sonnet:high	-	-	-	-	492
+2026-10-29T17:35:20Z	c345-plan	drift-on	qa	sol:high	PASS	-	-	-	79
+2026-10-29T17:35:34Z	c345-plan	coverage-gate	qa	sol:high	FAIL	-	-	-	95
+2026-10-29T17:35:34Z	c345-plan	memory-labels	dwarf	sonnet:high	-	-	-	-	161
+2026-10-29T17:36:18Z	c345-plan	coverage-gate	dwarf	sonnet:high	-	-	-	-	41
+2026-10-29T17:36:33Z	c345-plan	memory-labels	qa	sol:high	PASS	-	-	-	53
+2026-10-29T17:37:27Z	c345-plan	forward-on	dwarf	sonnet:high	-	-	-	-	121
+2026-10-29T17:37:40Z	c345-plan	coverage-gate	qa	sol:high	FAIL	-	-	-	77
+2026-10-29T17:39:09Z	c345-plan	retry-sources	qa	sol:high	PASS	-	-	-	285
+2026-10-29T17:39:35Z	c345-plan	forward-on	qa	sol:high	FAIL	-	-	-	122
+2026-10-29T17:40:28Z	c345-plan	forward-on	dwarf	sonnet:high	-	-	-	-	50
+2026-10-29T17:41:28Z	c345-plan	forward-on	qa	sol:high	PASS	-	-	-	56
+2026-10-29T17:45:25Z	c345-plan	prompt-gate	dwarf	sonnet:high	-	-	-	-	232
+2026-10-29T17:47:28Z	c345-plan	prompt-gate	qa	sol:high	FAIL	-	-	-	117
+2026-10-29T17:48:55Z	c345-plan	prompt-gate	dwarf	sonnet:high	-	-	-	-	83
+2026-10-29T17:50:12Z	c345-plan	prompt-gate	qa	sol:high	FAIL	-	-	-	70
+2026-10-29T17:51:25Z	c345-plan	prompt-gate	dwarf	sonnet:high	-	-	-	-	69
+2026-10-29T17:52:26Z	c345-plan	prompt-gate	qa	sol:high	FAIL	-	-	-	56
+2026-10-29T17:52:40Z	c345-plan	addressed-gate	dwarf	sonnet:high	-	trap	tests that write stub gate files into a copied skill dir write through the scripts symlinks and overwrite the real gate unlink first	tests that write stub gate files into a copied skill dir write through the scripts/ symlinks and overwrite the real gate; unlink first [tests/test_retry_sources.py]	805	1
+2026-10-29T17:52:40Z	c345-plan	addressed-gate	dwarf	sonnet:high	-	trap	test forge py s sandboxed path has no cut so shell code run under those tests must use bash builtins sed or awk	test_forge.py's sandboxed PATH has no `cut`, so shell code run under those tests must use bash builtins, sed or awk [tests/test_forge.py]	805	1
+2026-10-29T17:54:56Z	c345-plan	addressed-gate	qa	sol:high	FAIL	-	-	-	129
+2026-10-29T17:56:50Z	c345-plan	addressed-gate	dwarf	sonnet:high	-	-	-	-	110
+2026-10-29T17:59:02Z	c345-plan	addressed-gate	qa	sol:high	PASS	-	-	-	126
+2026-10-29T19:00:46Z	c345-plan	plan-wiring	dwarf	sonnet:high	-	trap	a gate on with a low score now makes plan exit 4 on the first call so any test that scores a task low must plan twice	a gate `on` with a low score now makes `plan` exit 4 on the first call, so any test that scores a task low must plan twice [tests/test_jev_invariants.py]	663	0
+2026-10-29T19:08:01Z	c345-plan	plan-wiring	qa	sol:high	FAIL	-	-	-	428
+2026-10-29T19:11:40Z	c345-plan	plan-wiring	dwarf	sonnet:high	-	-	-	-	215
+2026-10-29T19:13:00Z	c345-plan	plan-wiring	qa	sol:high	PASS	-	-	-	74
+2026-10-29T19:29:41Z	c345-plan	needs-input	dwarf	sonnet:high	-	trap	bash nt compares whole seconds on macos so a mtime order check needs python3 st mtime ns	bash `-nt` compares whole seconds on macOS, so a mtime-order check needs python3 `st_mtime_ns` [scripts/forge-lib-task.sh]	985	1
+2026-10-29T19:35:26Z	c345-plan	needs-input	qa	sol:high	FAIL	-	-	-	319
+2026-10-29T19:43:41Z	c345-plan	needs-input	dwarf	sonnet:high	-	-	-	-	480
+2026-10-29T19:48:27Z	c345-plan	needs-input	qa	sol:high	FAIL	-	-	-	281
+2026-10-29T19:58:13Z	c345-plan	needs-input	dwarf	sonnet:high	-	-	-	-	581
+2026-10-29T20:41:20Z	c345-plan	needs-input	qa	sol:high	FAIL	-	-	-	298
+2026-10-29T21:18:56Z	c345-plan	findings-gate	dwarf	sonnet:high	-	-	-	-	543
+2026-10-29T21:22:29Z	c345-plan	findings-gate	qa	sol:high	FAIL	-	-	-	207
+2026-10-29T21:23:56Z	c345-plan	message-gate	dwarf	sonnet:high	-	-	-	-	843
+2026-10-29T21:26:34Z	c345-plan	findings-gate	dwarf	sonnet:high	-	-	-	-	238
+2026-10-29T21:26:43Z	c345-plan	message-gate	qa	sol:high	FAIL	-	-	-	162
+2026-10-29T21:26:52Z	c345-plan	attribute	dwarf	sonnet:high	-	-	-	-	1019
+2026-10-29T21:29:24Z	c345-plan	findings-gate	qa	sol:high	FAIL	-	-	-	164
+2026-10-29T21:31:49Z	c345-plan	message-gate	dwarf	sonnet:high	-	-	-	-	301
+2026-10-29T21:32:27Z	c345-plan	attribute	qa	sol:high	FAIL	-	-	-	328
+2026-10-29T21:32:34Z	c345-plan	findings-gate	dwarf	sonnet:high	-	-	-	-	184
+2026-10-29T21:34:02Z	c345-plan	message-gate	qa	sol:high	PASS	-	-	-	127
+2026-10-29T21:35:34Z	c345-plan	findings-gate	qa	sol:high	PASS	-	-	-	175
+2026-10-29T21:35:53Z	c345-plan	attribute	dwarf	sonnet:high	-	-	-	-	202
+2026-10-29T21:43:21Z	c345-plan	attribute	qa	sol:high	FAIL	-	-	-	442
+2026-10-29T21:45:25Z	c345-plan	attribute	dwarf	sonnet:high	-	-	-	-	119
+2026-10-29T21:47:00Z	c345-plan	attribute	qa	sol:high	PASS	-	-	-	91
+2026-10-29T21:52:12Z	c345-plan	ui-reader	dwarf	haiku:xhigh	-	trap	export py nulls only the keys listed in text keys so a new free text field in a rundetail or task leaks into an export unless its key is added there	export.py nulls only the keys listed in _TEXT_KEYS, so a new free-text field in a RunDetail or Task leaks into an export unless its key is added there [ui/forge_ui/export.py]	306	1
+2026-10-29T21:52:55Z	c345-plan	ui-reader	qa	sol:medium	FAIL	-	-	-	36
+2026-10-29T21:55:48Z	c345-plan	ui-reader	dwarf	haiku:xhigh	-	-	-	-	168
+2026-10-29T21:56:15Z	c345-plan	ui-reader	qa	sol:medium	PASS	-	-	-	23
+2026-10-29T21:57:24Z	c345-plan	verify-coverage	dwarf	haiku:xhigh	-	-	-	-	618
+2026-10-29T21:59:57Z	c345-plan	attribution-gate	dwarf	sonnet:high	-	-	-	-	771
+2026-10-29T22:02:22Z	c345-plan	verify-coverage	qa	sol:medium	FAIL	-	-	-	292
+2026-10-29T22:05:44Z	c345-plan	ui-views	dwarf	haiku:xhigh	-	verify	node test ui tests js test js	node --test ui/tests/js/*.test.js [ui/tests/js/runmodel.test.js]	562	1
+2026-10-29T22:05:44Z	c345-plan	ui-views	dwarf	haiku:xhigh	-	trap	the browser tests skip silently without playwright system python3 skips 57 of 329 forge ui tests uv run with playwright runs them	the browser tests skip silently without Playwright: system python3 skips 57 of 329 forge-ui tests, uv run --with playwright runs them [ui/tests/test_browser.py]	562	1
+2026-10-29T22:06:11Z	c345-plan	attribution-gate	qa	sol:high	FAIL	-	-	-	368
+2026-10-29T22:06:36Z	c345-plan	ui-views	qa	sol:medium	PASS	-	-	-	41
+2026-10-29T22:10:20Z	c345-plan	verify-coverage	dwarf	haiku:xhigh	-	trap	a rendered memory md fact ends in a source tag which a remembered command must not read as an argument	a rendered memory.md fact ends in a [source] tag, which a remembered command must not read as an argument [scripts/forge_jev/verify.py]	473	1
+2026-10-29T22:10:50Z	c345-plan	attribution-gate	dwarf	sonnet:high	-	-	-	-	274
+2026-10-29T22:11:53Z	c345-plan	verify-coverage	qa	sol:medium	FAIL	-	-	-	86
+2026-10-29T22:14:35Z	c345-plan	attribution-gate	qa	sol:high	FAIL	-	-	-	219
+2026-10-29T22:16:04Z	c345-plan	verify-coverage	dwarf	haiku:xhigh	-	-	-	-	246
+2026-10-29T22:17:22Z	c345-plan	verify-coverage	qa	sol:medium	FAIL	-	-	-	70
+2026-10-29T22:17:58Z	c345-plan	attribution-gate	dwarf	sonnet:high	-	-	-	-	195
+2026-10-29T22:22:31Z	c345-plan	attribution-gate	qa	sol:high	PASS	-	-	-	267
+2026-10-29T22:22:52Z	c345-plan	verify-coverage	dwarf	sonnet:high	-	-	-	-	323
+2026-10-29T22:24:01Z	c345-plan	verify-coverage	qa	sol:medium	FAIL	-	-	-	64
+2026-10-30T09:11:33Z	c345-plan	verify-coverage	dwarf	sonnet:high	-	-	-	-	120
+2026-10-30T09:12:26Z	c345-plan	verify-coverage	qa	sol:medium	PASS	-	-	-	48
+2026-10-30T09:27:17Z	c345-plan	gates-docs	dwarf	haiku:xhigh	-	trap	after migration a forge jev cap on in the environment turns off every gate with no legacy capability even one set on with	after migration, a FORGE_JEV_<CAP>=on in the environment turns off every gate with no legacy capability, even one set on with… [scripts/forge_decide/resolve.py]	886	1
+2026-10-30T09:27:59Z	c345-plan	gates-docs	qa	gpt-6.1-terra:high:codex	FAIL	-	-	-	37
+2026-10-30T09:34:43Z	c345-plan	gates-docs	dwarf	haiku:xhigh	-	-	-	-	398
+2026-10-30T09:35:25Z	c345-plan	gates-docs	qa	gpt-6.1-terra:high:codex	PASS	-	-	-	38
+2026-10-30T14:22:06Z	patch-plan	repo-resolver	dwarf	sonnet:high	-	-	-	-	205
+2026-10-30T14:24:18Z	patch-plan	repo-resolver	qa	sol:high	FAIL	-	-	-	125
+2026-10-30T14:26:48Z	patch-plan	repo-resolver	dwarf	sonnet:high	-	trap	git worktree list porcelain without z cannot represent a path containing a newline use z git 2 36 exit 129 on older git	`git worktree list --porcelain` without `-z` cannot represent a path containing a newline; use `-z` (git 2.36+, exit 129 on older git) [ui/forge_ui/repos.py]	145	1
+2026-10-30T14:28:23Z	patch-plan	repo-resolver	qa	sol:high	FAIL	-	-	-	88
+2026-10-30T14:31:47Z	patch-plan	repo-resolver	dwarf	sonnet:high	-	-	-	-	197
+2026-10-30T14:32:39Z	patch-plan	budget-exact	dwarf	grok:high	-	-	-	-	837
+2026-10-30T14:33:27Z	patch-plan	repo-resolver	qa	sol:high	FAIL	-	-	-	87
+2026-10-30T14:33:34Z	patch-plan	budget-exact	qa	gpt-6.1-terra:high:codex	FAIL	-	-	-	40
+2026-10-30T14:39:29Z	patch-plan	budget-exact	dwarf	grok:high	-	-	-	-	347
+2026-10-30T14:40:07Z	patch-plan	repo-resolver	dwarf	opus:high	-	-	-	-	297
+2026-10-30T14:40:19Z	patch-plan	budget-exact	qa	gpt-6.1-terra:high:codex	FAIL	-	-	-	35
+2026-10-30T14:44:14Z	patch-plan	export-gate	dwarf	grok:high	-	-	-	-	1533
+2026-10-30T14:45:43Z	patch-plan	budget-exact	dwarf	grok:high	-	-	-	-	316
+2026-10-30T14:46:07Z	patch-plan	budget-exact	qa	gpt-6.1-terra:high:codex	PASS	-	-	-	19
+2026-10-30T14:46:17Z	patch-plan	export-gate	qa	gpt-6.1-terra:high:codex	FAIL	-	-	-	113
+2026-10-30T14:46:38Z	patch-plan	repo-identity	dwarf	haiku:xhigh	-	-	-	-	1677
+2026-10-30T14:51:56Z	patch-plan	repo-identity	qa	sol:medium	FAIL	-	-	-	312
+2026-10-30T14:53:45Z	patch-plan	repo-resolver	qa	sol:high	FAIL	-	-	-	64
+2026-10-30T14:55:23Z	patch-plan	export-gate	dwarf	grok:high	-	-	-	-	542
+2026-10-30T14:56:08Z	patch-plan	export-gate	qa	gpt-6.1-terra:high:codex	FAIL	-	-	-	40
+2026-10-30T14:57:05Z	patch-plan	repo-resolver	dwarf	opus:high	-	-	-	-	196
+2026-10-30T14:59:00Z	patch-plan	repo-resolver	qa	sol:high	PASS	-	-	-	109
+2026-10-30T15:16:35Z	patch-plan	repo-identity	dwarf	haiku:xhigh	-	-	-	-	1434
+2026-10-30T15:16:43Z	patch-plan	export-gate	dwarf	grok:high	-	-	-	-	1231
+2026-10-30T15:17:29Z	patch-plan	export-gate	qa	gpt-6.1-terra:high:codex	FAIL	-	-	-	40
+2026-10-30T15:19:33Z	patch-plan	repo-identity	qa	sol:medium	PASS	-	-	-	171
+2026-10-30T15:28:52Z	patch-plan	export-gate	dwarf	sonnet:medium	-	-	-	-	459
+2026-10-30T15:29:33Z	patch-plan	export-gate	qa	gpt-6.1-terra:high:codex	PASS	-	-	-	37
+2026-10-30T15:30:03Z	patch-plan	repo-root-api	dwarf	haiku:xhigh	-	trap	reader detail and reader summarize carry no repo root only catalog get and catalog runs add repo root repo worktree repo branch	reader.detail() and reader.summarize() carry no repo_root; only Catalog.get() and Catalog.runs() add repo_root, repo_worktree, repo_branch [ui/forge_ui/reader.py]	624	1
+2026-10-30T15:31:21Z	patch-plan	repo-root-api	qa	sol:medium	PASS	-	-	-	72
+2026-10-30T15:38:32Z	patch-plan	repo-root-ui	dwarf	haiku:xhigh	-	trap	the browser tests skip silently without playwright system python3 skips 57 of 329 forge ui tests uv run with playwright runs them	forge-ui browser tests skip without Python Playwright, so a green ui suite does not exercise the DOM [ui/tests/test_browser.py]	426	1
+2026-10-30T15:39:25Z	patch-plan	repo-root-ui	qa	sol:medium	FAIL	-	-	-	48
+2026-10-30T15:42:40Z	patch-plan	repo-root-ui	dwarf	haiku:xhigh	-	trap	forge ui browser tests skip without python playwright so a green ui suite does not exercise the dom	forge-ui browser tests skip unless Python Playwright is installed, so an OK unittest run does not exercise the UI [ui/tests/test_browser.py]	190	1
+2026-10-30T15:43:03Z	patch-plan	repo-root-ui	qa	sol:medium	PASS	-	-	-	17
+2026-10-30T15:58:51Z	patch-plan	worktree-label	dwarf	grok:high	-	-	-	-	942
+2026-10-30T15:59:27Z	patch-plan	worktree-label	qa	gpt-6.1-terra:high:codex	FAIL	-	-	-	32
+2026-10-30T16:07:05Z	patch-plan	worktree-label	dwarf	haiku:high	-	trap	test browser settings test a privacy floor says nothing is sent and the gates stay editable errors with typeerror nonetype object is	`test_browser_settings` `test_a_privacy_floor_says_nothing_is_sent_and_the_gates_stay_editable` errors with `TypeError: 'NoneType' object is… [ui/tests/test_browser_settings.py]	453	0
+2026-10-30T16:07:29Z	patch-plan	worktree-label	qa	gpt-6.1-terra:high:codex	FAIL	-	-	-	18
+2026-10-30T16:21:15Z	patch-plan	worktree-label	dwarf	haiku:high	-	trap	self fail none in the settings browser fixture shadows unittest s fail so a failed assertion there surfaces as a typeerror	`self.fail = None` in the settings browser fixture shadows unittest's fail, so a failed assertion there surfaces as a TypeError [ui/tests/test_browser_settings.py]	823	1
+2026-10-30T16:21:15Z	patch-plan	worktree-label	dwarf	haiku:high	-	trap	at 320px the immersive run header is wider than the viewport even for a plain run so viewport width assertions on the header fail	At 320px the immersive run header is wider than the viewport even for a plain run, so viewport-width assertions on the header fail [ui/forge_ui/static/style.css]	823	0
+2026-10-30T16:21:40Z	patch-plan	worktree-label	qa	gpt-6.1-terra:high:codex	FAIL	-	-	-	19
+2026-10-30T16:27:19Z	patch-plan	worktree-label	dwarf	haiku:high	-	verify	cd ui tests pythonpath uv run quiet with playwright python3 m unittest test browser	cd ui/tests && PYTHONPATH=.. uv run --quiet --with playwright python3 -m unittest test_browser [ui/tests/test_browser.py]	334	1
+2026-10-30T16:27:41Z	patch-plan	worktree-label	qa	gpt-6.1-terra:high:codex	PASS	-	-	-	16
+2026-10-30T16:28:14Z	patch-plan	sweep-1	dwarf	haiku:high	-	trap	the settings run picker is a native select id set run so each option is plain text and cannot carry a secondary element	the settings run picker is a native `<select id="set-run">`, so each option is plain text and cannot carry a secondary element [ui/forge_ui/static/settings.js]	29	1
+2026-10-31T10:49:37Z	run1-plan	ui-reader	dwarf	haiku:xhigh	-	-	-	-	1029
+2026-10-31T10:51:33Z	run1-plan	ui-reader	qa	sol:medium	FAIL	-	-	-	83
+2026-10-31T10:57:28Z	run1-plan	ui-reader	dwarf	haiku:xhigh	-	-	-	-	326
+2026-10-31T10:58:40Z	run1-plan	ui-reader	qa	sol:medium	PASS	-	-	-	45
+2026-10-31T11:45:04Z	run1-plan	infra-causes	dwarf	haiku:xhigh	-	trap	the claude ai usage limit reached fixtures decide the infra class asserted by real runs so renaming a class breaks tests in test forge py test infra py	the "Claude AI usage limit reached" fixtures decide the infra class asserted by real runs, so renaming a class breaks tests in test_forge.py, test_infra.py,… [tests/test_forge.py]	4355	1
+2026-10-31T11:52:11Z	run1-plan	infra-causes	qa	sol:medium	FAIL	-	-	-	358
+2026-10-31T12:23:55Z	run1-plan	ui-infra-views	dwarf	haiku:xhigh	-	verify	cd ui python3 m unittest discover s tests	cd ui && python3 -m unittest discover -s tests	5082	0
+2026-10-31T12:23:55Z	run1-plan	ui-infra-views	dwarf	haiku:xhigh	-	trap	on head the cloud finding mark status change orbit and 3d stage browser tests error in this sandbox so a red test browser run is not caused by ui changes	on HEAD the Cloud, finding-mark, status-change, orbit and 3D-stage browser tests error in this sandbox, so a red test_browser run is not caused by ui changes	5082	0
+2026-10-31T12:28:07Z	run1-plan	ui-infra-views	qa	sol:medium	PASS	-	-	-	159
+2026-10-31T12:41:14Z	run1-plan	findings-ledger	dwarf	haiku:xhigh	-	trap	a qa dir records no attempt number and changes diff is rewritten per attempt so an old review s diff is not recoverable from its task dir	a qa dir records no attempt number, and changes.diff is rewritten per attempt, so an old review's diff is not recoverable from its task dir [scripts/forge-runtime.py]	7727	1
+2026-10-31T12:43:24Z	run1-plan	findings-ledger	qa	sol:medium	FAIL	-	-	-	94
+2026-10-31T12:44:08Z	run1-plan	ui-decision-status	dwarf	grok:high	-	-	-	-	914
+2026-10-31T12:59:48Z	run1-plan	infra-causes	dwarf	haiku:xhigh	-	-	-	-	4030
+2026-10-31T12:59:57Z	run1-plan	ui-decision-status	qa	gpt-6.1-terra:high:codex	PASS	-	-	-	929
+2026-10-31T14:20:55Z	run1-plan	findings-ledger	dwarf	haiku:xhigh	-	trap	forge contract py s location has no space in its path class so a location in a directory with a space only matches the last part of the path	forge-contract.py's `_LOCATION` has no space in its path class, so a location in a directory with a space only matches the last part of the path [scripts/forge-contract.py]	1134	1
+2026-10-31T14:21:51Z	run1-plan	findings-ledger	qa	sol:medium	FAIL	-	-	-	49
+2026-10-31T14:23:29Z	run1-plan	ui-decision-panel	dwarf	haiku:xhigh	-	trap	test static js py imports forge ui at test time so run it with pythonpath ui without it it fails with modulenotfounderror forge ui	test_static_js.py imports forge_ui at test time, so run it with PYTHONPATH=ui; without it, it fails with ModuleNotFoundError: forge_ui [ui/tests/test_static_js.py]	1287	1
+2026-10-31T14:23:29Z	run1-plan	ui-decision-panel	dwarf	haiku:xhigh	-	trap	test orbiting asks for one frame at a time waits 30 s for a steady camera and times out intermittently regardless of panel changes	test_orbiting_asks_for_one_frame_at_a_time waits 30 s for a steady camera and times out intermittently, regardless of panel changes [ui/tests/test_browser.py]	1287	1
+2026-10-31T14:24:23Z	run1-plan	ui-decision-panel	qa	sol:medium	FAIL	-	-	-	48
+2026-10-31T14:36:53Z	run1-plan	ui-decision-panel	dwarf	haiku:xhigh	-	-	-	-	745
+2026-10-31T14:37:46Z	run1-plan	ui-decision-panel	qa	sol:medium	PASS	-	-	-	43
+2026-10-31T14:41:03Z	run1-plan	findings-ledger	dwarf	haiku:xhigh	-	-	-	-	1146
+2026-10-31T14:41:52Z	run1-plan	findings-ledger	qa	sol:medium	PASS	-	-	-	44
+2026-10-31T15:30:15Z	run1-plan	infra-causes	qa	sol:medium	PASS	-	-	-	64
+2026-10-31T15:51:04Z	run1-plan	review-wording	dwarf	grok:high	-	-	-	-	158
+2026-10-31T15:51:39Z	run1-plan	review-wording	qa	gpt-6.1-terra:high:codex	PASS	-	-	-	19
+2026-10-31T16:17:26Z	run1-plan	infra-recovery	dwarf	sonnet:high	-	-	-	-	1751
+2026-10-31T16:20:46Z	run1-plan	infra-recovery	qa	sol:high	FAIL	-	-	-	193
+2026-10-31T16:32:06Z	run1-plan	infra-recovery	dwarf	sonnet:high	-	trap	in scheduler fake worker tests a task whose qa spec is on the paused harness stays held by that pause give such tasks a qa on another harness	in scheduler fake-worker tests, a task whose QA spec is on the paused harness stays held by that pause; give such tasks a QA on another harness [tests/test_infra_recovery.py]	676	1
+2026-10-31T16:36:58Z	run1-plan	infra-recovery	qa	sol:high	FAIL	-	-	-	286
+2026-10-31T16:40:41Z	run1-plan	infra-recovery	dwarf	sonnet:high	-	-	-	-	219
+2026-10-31T16:43:37Z	run1-plan	infra-recovery	qa	sol:high	FAIL	-	-	-	171
+2026-11-01T18:17:36Z	run1-plan	infra-recovery	dwarf	opus:high	-	-	-	-	1721
+2026-11-01T18:21:16Z	run1-plan	infra-recovery	qa	sol:high	FAIL	-	-	-	207
+2026-11-01T19:01:32Z	run1-plan	infra-recovery	dwarf	opus:high	-	trap	tests test escalation pin py s stub forge route py counts every subcommand except record as a policy call so a new route call from	tests/test_escalation_pin.py's stub forge-route.py counts every subcommand except `record` as a policy call, so a new route call from… [tests/test_escalation_pin.py]	1298	0
+2026-11-01T19:04:53Z	run1-plan	infra-recovery	qa	sol:high	FAIL	-	-	-	193
+2026-11-01T20:00:48Z	run1-plan	lateral-records	dwarf	haiku:xhigh	-	trap	test infra recovery lateraltests races under full suite load live returns on the first non empty infra paused snapshot before fall back	`test_infra_recovery.LateralTests` races under full-suite load: `live()` returns on the first non-empty `infra.paused` snapshot, before `fall_back`… [tests/test_infra_recovery.py]	2216	1
+2026-11-01T20:05:46Z	run1-plan	lateral-records	qa	sol:medium	FAIL	-	-	-	291
+2026-11-01T22:44:44Z	run1-plan	lateral-records	dwarf	haiku:xhigh	-	-	-	-	753
+2026-11-01T22:47:45Z	run1-plan	lateral-records	qa	sol:medium	FAIL	-	-	-	176
+2026-11-01T23:29:31Z	run1-plan	lateral-records	dwarf	haiku:xhigh	-	-	-	-	1357
+2026-11-01T23:31:57Z	run1-plan	lateral-records	qa	sol:medium	PASS	-	-	-	141
+2026-11-02T08:58:04Z	run1-plan	qa-lateral	dwarf	sonnet:high	-	-	-	-	1324
+2026-11-02T09:03:13Z	run1-plan	qa-lateral	qa	sol:high	FAIL	-	-	-	303
+2026-11-02T09:08:54Z	run1-plan	qa-lateral	dwarf	sonnet:high	-	-	-	-	337
+2026-11-02T09:13:40Z	run1-plan	qa-lateral	qa	sol:high	FAIL	-	-	-	281
+2026-11-02T09:16:22Z	run1-plan	qa-lateral	dwarf	sonnet:high	-	trap	the bundled gemini alias in registry tsv lists different models per harness flash on antigravity pro on opencode so never compare models by alias	the bundled `gemini` alias in registry.tsv lists different models per harness (Flash on antigravity, Pro on opencode), so never compare models by alias [registry.tsv]	158	1
+2026-11-02T09:20:55Z	run1-plan	qa-lateral	qa	sol:high	PASS	-	-	-	266
+2026-11-02T10:08:25Z	run1-plan	infra-visible	dwarf	haiku:xhigh	-	trap	infra paused is removed when a scheduler exits live stop so a summary printed after the run finds no scope pauses	infra.paused is removed when a scheduler exits (live_stop), so a summary printed after the run finds no scope pauses [scripts/forge-schedule.py]	2845	1
+2026-11-02T10:11:12Z	run1-plan	infra-visible	qa	sol:medium	PASS	-	-	-	161
+2026-11-02T10:42:49Z	run1-plan	needs-decision	dwarf	sonnet:high	-	-	-	-	1891
+2026-11-02T10:47:42Z	run1-plan	needs-decision	qa	sol:high	FAIL	-	-	-	287
+2026-11-02T10:57:57Z	run1-plan	needs-decision	dwarf	sonnet:high	-	-	-	-	610
+2026-11-02T11:02:09Z	run1-plan	needs-decision	qa	sol:high	FAIL	-	-	-	247
+2026-11-02T11:10:34Z	run1-plan	needs-decision	dwarf	sonnet:high	-	trap	in a bash worker script pattern trims each positional argument separately copy into a variable first	in a bash worker script, `${*#pattern}` trims each positional argument separately; copy `"$*"` into a variable first [tests/test_control_requests.py]	499	0
+2026-11-02T11:15:09Z	run1-plan	needs-decision	qa	sol:high	PASS	-	-	-	269
+2026-11-02T12:11:46Z	run1-plan	attempt-cap	dwarf	haiku:xhigh	-	trap	tests test control py asserts the exact show json run and task dicts so new keys there fail it add text only output instead	tests/test_control.py asserts the exact `show --json` run and task dicts, so new keys there fail it; add text-only output instead [tests/test_control.py]	3391	1
+2026-11-02T12:16:35Z	run1-plan	attempt-cap	qa	sol:medium	FAIL	-	-	-	284
+2026-11-02T12:55:04Z	run1-plan	attempt-cap	dwarf	haiku:xhigh	-	-	-	-	2304
+2026-11-02T12:59:25Z	run1-plan	attempt-cap	qa	sol:medium	FAIL	-	-	-	255
+2026-11-02T13:29:06Z	run1-plan	attempt-cap	dwarf	haiku:xhigh	-	trap	forge parallel sh retry accepts decide retry 002 up to three digits but the decision regexes in forge control py and forge schedule py	`forge-parallel.sh retry` accepts `--decide retry=002` (up to three digits), but the `DECISION` regexes in `forge-control.py` and `forge-schedule.py`… [scripts/forge-control.py]	1777	1
+2026-11-02T13:33:12Z	run1-plan	attempt-cap	qa	sol:medium	FAIL	-	-	-	240
+2026-11-02T13:59:19Z	run1-plan	attempt-cap	dwarf	sonnet:high	-	-	-	-	342
+2026-11-02T14:03:39Z	run1-plan	attempt-cap	qa	sol:medium	PASS	-	-	-	254
+2026-11-02T14:58:42Z	run1-plan	run1-docs	dwarf	grok:high	-	-	-	-	1243
+2026-11-02T14:59:28Z	run1-plan	run1-docs	qa	gpt-6.1-terra:high:codex	FAIL	-	-	-	41
+2026-11-02T15:08:25Z	run1-plan	run1-docs	dwarf	grok:high	-	trap	forge control add queues a row already in tasks tsv 7 columns non empty prompt md and needs a live scheduler it does not drop or replace a	`forge control add` queues a row already in `tasks.tsv` (7 columns, non-empty `prompt.md`) and needs a live scheduler; it does not drop or replace a… [scripts/forge-control.py]	532	1
+2026-11-02T15:08:58Z	run1-plan	run1-docs	qa	gpt-6.1-terra:high:codex	PASS	-	-	-	26
+2026-11-02T15:14:02Z	run1-plan	run1-docs	qa	gpt-6.1-terra:high:codex	PASS	-	-	-	19
+2026-11-03T14:10:00Z	run2-plan	profile-store	dwarf	sonnet:high	-	-	-	-	180
+2026-11-03T14:10:11Z	run2-plan	planner-contract	dwarf	sonnet:high	-	-	-	-	191
+2026-11-03T14:10:30Z	run2-plan	models-doc	dwarf	grok:high	-	-	-	-	210
+2026-11-03T14:10:57Z	run2-plan	models-doc	qa	gpt-6.1-terra:high:codex	PASS	-	-	-	22
+2026-11-03T14:12:55Z	run2-plan	profile-store	qa	sol:high	FAIL	-	-	-	169
+2026-11-03T14:13:27Z	run2-plan	planner-contract	qa	sol:high	FAIL	-	-	-	189
+2026-11-03T14:13:53Z	run2-plan	profile-store	dwarf	sonnet:high	-	-	-	-	54
+2026-11-03T14:15:14Z	run2-plan	planner-contract	dwarf	sonnet:high	-	-	-	-	102
+2026-11-03T14:15:37Z	run2-plan	profile-store	qa	sol:high	PASS	-	-	-	98
+2026-11-03T14:16:56Z	run2-plan	planner-contract	qa	sol:high	FAIL	-	-	-	97
+2026-11-03T14:17:47Z	run2-plan	planner-contract	dwarf	sonnet:high	-	-	-	-	48
+2026-11-03T14:18:28Z	run2-plan	planner-contract	qa	sol:high	PASS	-	-	-	36
+2026-11-03T14:27:46Z	run2-plan	ui-models-recommend	dwarf	grok:high	-	trap	test static js py imports forge ui at test time so run it with pythonpath ui without it it fails with modulenotfounderror forge ui	python3 -m unittest test_models from ui/tests fails with ModuleNotFoundError: forge_ui; run the forge-ui suite from ui/ so that directory is on sys.path [ui/tests/test_models.py]	724	1
+2026-11-03T14:28:46Z	run2-plan	ui-models-recommend	qa	gpt-6.1-terra:high:codex	PASS	-	-	-	53
+2026-11-03T14:29:43Z	run2-plan	fast-dispatch	dwarf	grok:xhigh	-	trap	python3 tests run tests py forge matches every class because the suite id is forge module class and a pattern is a substring of that id	python3 tests/run_tests.py forge matches every class, because the suite id is forge:module.Class and a pattern is a substring of that id [tests/run_tests.py]	1363	1
+2026-11-03T14:31:08Z	run2-plan	plan-shape	dwarf	grok:xhigh	-	-	-	-	1448
+2026-11-03T14:32:58Z	run2-plan	plan-shape	qa	sol:medium	FAIL	-	-	-	104
+2026-11-03T14:34:56Z	run2-plan	fast-dispatch	qa	sol:medium	PASS	-	-	-	307
+2026-11-03T14:44:23Z	run2-plan	profile-cli	dwarf	grok:xhigh	-	-	-	-	1721
+2026-11-03T14:46:12Z	run2-plan	profile-cli	qa	sol:medium	FAIL	-	-	-	103
+2026-11-03T14:49:16Z	run2-plan	plan-shape	dwarf	grok:xhigh	-	-	-	-	972
+2026-11-03T14:50:26Z	run2-plan	plan-shape	qa	sol:medium	FAIL	-	-	-	64
+2026-11-03T14:53:41Z	run2-plan	profile-cli	dwarf	grok:xhigh	-	-	-	-	445
+2026-11-03T14:54:37Z	run2-plan	fast-records	dwarf	grok:high	-	-	-	-	1176
+2026-11-03T14:55:22Z	run2-plan	profile-cli	qa	sol:medium	FAIL	-	-	-	95
+2026-11-03T14:56:21Z	run2-plan	plan-shape	dwarf	grok:xhigh	-	-	-	-	351
+2026-11-03T14:56:55Z	run2-plan	fast-records	qa	gpt-6.1-terra:high:codex	PASS	-	-	-	131
+2026-11-03T14:56:58Z	run2-plan	plan-shape	qa	sol:medium	PASS	-	-	-	32
+2026-11-03T14:59:52Z	run2-plan	profile-cli	dwarf	grok:xhigh	-	-	-	-	266
+2026-11-03T15:01:21Z	run2-plan	profile-cli	qa	sol:medium	PASS	-	-	-	84
+2026-11-03T15:14:43Z	run2-plan	profile-ui-api	dwarf	grok:xhigh	-	-	-	-	797
+2026-11-03T15:17:17Z	run2-plan	fast-roles	dwarf	grok:xhigh	-	-	-	-	2536
+2026-11-03T15:21:36Z	run2-plan	fast-roles	qa	sol:medium	FAIL	-	-	-	253
+2026-11-03T15:34:39Z	run2-plan	fast-roles	dwarf	grok:xhigh	-	-	-	-	778
+2026-11-03T15:35:35Z	run2-plan	fast-roles	qa	sol:medium	FAIL	-	-	-	50
+2026-11-03T15:50:01Z	run2-plan	fast-roles	dwarf	grok:xhigh	-	-	-	-	861
+2026-11-03T15:55:16Z	run2-plan	fast-roles	qa	sol:medium	PASS	-	-	-	309
+2026-11-03T16:00:16Z	run2-plan	profile-ui-api	dwarf	grok:xhigh	-	-	-	-	1989
+2026-11-03T16:02:07Z	run2-plan	profile-ui-api	qa	sol:medium	FAIL	-	-	-	106
+2026-11-03T16:03:30Z	run2-plan	profile-ui-api	dwarf	sonnet:medium	-	-	-	-	79
+2026-11-03T16:04:49Z	run2-plan	profile-ui-api	qa	sol:medium	PASS	-	-	-	73
+2026-11-03T16:20:06Z	run2-plan	slow-effort	dwarf	grok:xhigh	-	-	-	-	1485
+2026-11-03T16:22:30Z	run2-plan	slow-effort	qa	sol:medium	FAIL	-	-	-	136
+2026-11-03T16:25:49Z	run2-plan	profile-runs	dwarf	sonnet:high	-	-	-	-	1828
+2026-11-03T16:30:33Z	run2-plan	profile-ui-page	dwarf	grok:xhigh	-	-	-	-	1539
+2026-11-03T16:31:45Z	run2-plan	profile-runs	qa	sol:high	FAIL	-	-	-	350
+2026-11-03T16:31:54Z	run2-plan	slow-effort	dwarf	grok:xhigh	-	trap	registry models opens forge registry relative to the process cwd and returns an empty map when that file is missing so a caller that has	registry_models() opens FORGE_REGISTRY relative to the process cwd and returns an empty map when that file is missing, so a caller that has… [scripts/forge_dataset/forecast.py]	560	1
+2026-11-03T16:32:15Z	run2-plan	profile-ui-page	qa	sol:medium	FAIL	-	-	-	87
+2026-11-03T16:33:01Z	run2-plan	slow-effort	qa	sol:medium	FAIL	-	-	-	61
+2026-11-03T16:43:59Z	run2-plan	slow-effort	dwarf	grok:xhigh	-	trap	data home leaves a relative forge data home unresolved so a cd before opening the dataset reads a different directory	data_home() leaves a relative FORGE_DATA_HOME unresolved, so a cd before opening the dataset reads a different directory [scripts/forge_dataset/__init__.py]	652	1
+2026-11-03T16:43:59Z	run2-plan	slow-effort	dwarf	grok:xhigh	-	trap	test dispatch clocktests test a run dir removed while the harness runs does not hang the dispatch races shutil rmtree against the harness rename of	test_dispatch.ClockTests.test_a_run_dir_removed_while_the_harness_runs_does_not_hang_the_dispatch races shutil.rmtree against the harness rename of… [tests/test_dispatch.py]	652	1
+2026-11-03T16:45:41Z	run2-plan	slow-effort	qa	sol:medium	PASS	-	-	-	88
+2026-11-03T16:47:57Z	run2-plan	profile-ui-page	dwarf	grok:xhigh	-	-	-	-	934
+2026-11-03T16:49:18Z	run2-plan	profile-ui-page	qa	sol:medium	PASS	-	-	-	68
+2026-11-03T17:11:07Z	run2-plan	profile-runs	dwarf	sonnet:high	-	trap	the test path has no cut in forge parallel sh use bash parameter expansion not external text tools	the test PATH has no `cut`; in forge-parallel.sh use bash parameter expansion, not external text tools [scripts/forge-parallel.sh]	2358	1
+2026-11-03T17:16:50Z	run2-plan	profile-runs	qa	sol:high	FAIL	-	-	-	336
+2026-11-03T17:26:37Z	run2-plan	profile-runs	dwarf	sonnet:high	-	-	-	-	583
+2026-11-03T17:30:56Z	run2-plan	profile-runs	qa	sol:high	FAIL	-	-	-	253
+2026-11-03T21:20:01Z	run2-plan	shape-wiring	dwarf	grok:xhigh	-	-	-	-	1624
+2026-11-03T21:24:46Z	run2-plan	shape-wiring	qa	sol:medium	FAIL	-	-	-	279
+2026-11-03T21:31:04Z	run2-plan	shape-wiring	dwarf	grok:xhigh	-	-	-	-	374
+2026-11-03T21:35:37Z	run2-plan	shape-wiring	qa	sol:medium	PASS	-	-	-	268
+2026-11-03T21:50:31Z	run2-plan	auto-command	dwarf	sonnet:high	-	-	-	-	888
+2026-11-03T21:54:56Z	run2-plan	auto-command	qa	sol:high	FAIL	-	-	-	259
+2026-11-03T22:00:28Z	run2-plan	auto-command	dwarf	sonnet:high	-	-	-	-	328
+2026-11-03T22:02:46Z	run2-plan	auto-command	qa	sol:high	FAIL	-	-	-	132
+2026-11-03T22:04:38Z	run2-plan	auto-command	dwarf	sonnet:high	-	-	-	-	109
+2026-11-03T22:06:14Z	run2-plan	auto-command	qa	sol:high	FAIL	-	-	-	91
+2026-11-04T00:02:55Z	run2-plan	run2-docs	dwarf	grok:high	-	-	-	-	1281
+2026-11-04T00:08:47Z	run2-plan	run2-docs	qa	gpt-6.1-terra:high:codex	FAIL	-	-	-	345
+2026-11-04T00:13:29Z	run2-plan	run2-docs	dwarf	grok:high	-	-	-	-	277
+2026-11-04T00:13:53Z	run2-plan	run2-docs	qa	gpt-6.1-terra:high:codex	PASS	-	-	-	17
+2026-11-04T00:15:48Z	run2-plan	sweep-1	dwarf	grok:high	-	-	-	-	107
+2026-11-04T00:21:10Z	run2-plan	sweep-1	qa	sol:medium	PASS	-	-	-	316
+2026-11-11T16:16:57Z	i-plan	retro-ui	dwarf	haiku:xhigh	-	trap	the run detail s request section is drawn by panel js runrecord app js only mounts forgepanel render	The run detail's Request section is drawn by panel.js runRecord; app.js only mounts ForgePanel.render [ui/forge_ui/static/panel.js]	289	0
+2026-11-11T16:18:44Z	i-plan	retro-ui	qa	gpt-6.1-terra:high:codex	FAIL	-	-	-	28
+2026-11-11T16:25:41Z	i-plan	retro-ui	dwarf	haiku:xhigh	-	trap	the inspector is hidden at runs key until its run details button opens it so a browser check of its contents must click that button first	the inspector is hidden at #/runs/<key> until its Run details button opens it, so a browser check of its contents must click that button first [ui/tests/test_browser.py]	412	1
+2026-11-11T16:27:05Z	i-plan	retro-ui	qa	gpt-6.1-terra:high:codex	PASS	-	-	-	28
+2026-11-11T16:30:44Z	i-plan	retry-trail	dwarf	haiku:xhigh	-	trap	a retried dwarf in a fake cli test must write different content an identical attempt is stopped as no new changes and never reaches qa	a retried dwarf in a fake-CLI test must write different content; an identical attempt is stopped as "no new changes" and never reaches QA [tests/test_forge.py]	1115	0
+2026-11-11T16:31:53Z	i-plan	brief-prompts	dwarf	grok:xhigh	-	-	-	-	1185
+2026-11-11T16:34:51Z	i-plan	retry-trail	qa	gpt-6.1-terra:high:codex	FAIL	-	-	-	226
+2026-11-11T16:35:21Z	i-plan	brief-prompts	qa	sol:medium	PASS	-	-	-	194
+2026-11-11T16:38:06Z	i-plan	retry-trail	dwarf	haiku:xhigh	-	trap	awk exits 0 when given a directory so a read check f r is needed before replacing a file that must not be lost	awk exits 0 when given a directory, so a read check (`-f`/`-r`) is needed before replacing a file that must not be lost [scripts/forge-parallel.sh]	187	1
+2026-11-11T16:41:56Z	i-plan	retry-trail	qa	gpt-6.1-terra:high:codex	PASS	-	-	-	205
+2026-11-11T16:42:36Z	i-plan	side-dispatch	dwarf	grok:xhigh	-	-	-	-	1828
+2026-11-11T16:45:48Z	i-plan	retro-core	dwarf	grok:xhigh	-	-	-	-	2020
+2026-11-11T16:48:21Z	i-plan	side-dispatch	qa	sol:medium	PASS	-	-	-	336
+2026-11-11T16:51:42Z	i-plan	retro-core	qa	sol:medium	FAIL	-	-	-	305
+2026-11-11T16:55:26Z	i-plan	retro-core	dwarf	grok:xhigh	-	-	-	-	219
+2026-11-11T16:57:43Z	i-plan	retro-core	qa	sol:medium	PASS	-	-	-	45
+2026-11-11T17:05:36Z	i-plan	inspector-reader	dwarf	grok:xhigh	-	-	-	-	2305
+2026-11-11T17:10:47Z	i-plan	inspector-reader	qa	sol:medium	FAIL	-	-	-	97
+2026-11-11T17:21:10Z	i-plan	side-exclude	dwarf	grok:xhigh	-	-	-	-	1961
+2026-11-11T17:23:59Z	i-plan	side-core	dwarf	grok:xhigh	-	trap	subclassing tests test forge py forgetests re runs that class s tests borrow setup scenario and calls the way tests test dispatch py dispatchbase does and	subclassing tests/test_forge.py ForgeTests re-runs that class's tests; borrow setUp, scenario and calls the way tests/test_dispatch.py DispatchBase does, and… [tests/test_forge.py]	2130	1
+2026-11-11T17:25:51Z	i-plan	side-exclude	qa	sol:medium	PASS	-	-	-	275
+2026-11-11T17:28:03Z	i-plan	side-core	qa	sol:medium	FAIL	-	-	-	236
+2026-11-11T17:29:08Z	i-plan	inspector-reader	dwarf	grok:xhigh	-	-	-	-	1096
+2026-11-11T17:29:24Z	i-plan	retro-report	dwarf	grok:xhigh	-	-	-	-	1896
+2026-11-11T17:30:14Z	i-plan	inspector-reader	qa	sol:medium	FAIL	-	-	-	58
+2026-11-11T17:31:11Z	i-plan	retro-report	qa	sol:medium	FAIL	-	-	-	101
+2026-11-11T18:05:56Z	i-plan	retro-report	dwarf	grok:xhigh	-	-	-	-	2080
+2026-11-11T18:08:55Z	i-plan	retro-report	qa	sol:medium	FAIL	-	-	-	84
+2026-11-11T18:09:38Z	i-plan	side-core	dwarf	grok:xhigh	-	-	-	-	2490
+2026-11-11T18:12:17Z	i-plan	side-core	qa	sol:medium	FAIL	-	-	-	133
+2026-11-11T18:21:07Z	i-plan	inspector-reader	dwarf	grok:xhigh	-	-	-	-	3048
+2026-11-11T18:21:57Z	i-plan	inspector-reader	qa	sol:medium	FAIL	-	-	-	42
+2026-11-11T18:22:36Z	i-plan	side-core	dwarf	grok:xhigh	-	-	-	-	614
+2026-11-11T18:22:36Z	i-plan	inspector-reader	dwarf	sonnet:high	-	trap	python3 m unittest test models from ui tests fails with modulenotfounderror forge ui run the forge ui suite from ui so that directory is on sys path	`cd ui/tests && python3 -m unittest test_links test_reader` fails with ModuleNotFoundError: forge_ui; run `python3 -m unittest discover -s tests -p… [ui/tests/test_reader.py]	34	1
+2026-11-11T18:23:22Z	i-plan	inspector-reader	qa	sol:medium	PASS	-	-	-	35
+2026-11-11T18:24:21Z	i-plan	retro-report	dwarf	grok:xhigh	-	-	-	-	921
+2026-11-11T18:24:36Z	i-plan	side-core	qa	sol:medium	PASS	-	-	-	111
+2026-11-11T18:25:21Z	i-plan	retro-report	qa	sol:medium	FAIL	-	-	-	51
+2026-11-11T18:26:11Z	i-plan	retro-report	dwarf	sonnet:high	-	-	-	-	45
+2026-11-11T18:28:25Z	i-plan	retro-report	qa	sol:medium	FAIL	-	-	-	43
+2026-11-11T18:36:05Z	i-plan	retro-report	dwarf	sonnet:high	-	-	-	-	69
+2026-11-11T18:37:14Z	i-plan	retro-report	qa	sol:medium	FAIL	-	-	-	56
+2026-11-11T18:39:52Z	i-plan	plan-options	dwarf	sonnet:high	-	-	-	-	909
+2026-11-11T18:42:50Z	i-plan	plan-options	qa	sol:high	FAIL	-	-	-	169
+2026-11-11T18:46:21Z	i-plan	inspector-ui	dwarf	grok:xhigh	-	-	-	-	1371
+2026-11-11T18:49:36Z	i-plan	inspector-ui	qa	sol:medium	PASS	-	-	-	47
+2026-11-11T18:53:28Z	i-plan	summary-core	dwarf	grok:xhigh	-	-	-	-	1725
+2026-11-11T18:59:11Z	i-plan	summary-core	qa	sol:medium	FAIL	-	-	-	335
+2026-11-11T19:04:58Z	i-plan	plan-options	dwarf	sonnet:high	-	trap	plan retro is the retro notes directory so a plan option file can t be called retro the on off switch is plan retro mode	`<plan>/retro/` is the retro notes directory, so a plan option file can't be called `retro`; the on/off switch is `<plan>/retro_mode` [scripts/forge_side/__init__.py]	1324	1
+2026-11-11T19:12:45Z	i-plan	plan-options	qa	sol:high	FAIL	-	-	-	204
+2026-11-11T19:15:54Z	i-plan	plan-options	dwarf	sonnet:high	-	trap	forge parallel sh do plan shared flags forge pp flag write into the plan dir as they parse so any refusal must be decided in a pre scan before	forge-parallel.sh `do_plan` shared flags (`forge_pp_flag`) write into the plan dir as they parse, so any refusal must be decided in a pre-scan before… [scripts/forge-parallel.sh]	185	1
+2026-11-11T19:19:00Z	i-plan	plan-options	qa	sol:high	FAIL	-	-	-	177
+2026-11-11T19:26:12Z	i-plan	summary-core	dwarf	grok:xhigh	-	-	-	-	1616
+2026-11-11T19:28:18Z	i-plan	summary-core	qa	sol:medium	FAIL	-	-	-	117
+2026-11-11T19:41:14Z	i-plan	plan-options	dwarf	sonnet:high	-	-	-	-	157
+2026-11-11T19:43:30Z	i-plan	plan-options	qa	sol:high	FAIL	-	-	-	127
+2026-11-11T19:46:10Z	i-plan	summary-core	dwarf	grok:xhigh	-	trap	python3 tests run tests py forge matches every forge class because the class id is prefixed forge pass the module name instead	python3 tests/run_tests.py forge matches every forge class, because the class id is prefixed forge:; pass the module name instead [tests/run_tests.py]	1067	1
+2026-11-11T19:48:44Z	i-plan	summary-core	qa	sol:medium	FAIL	-	-	-	67
+2026-11-11T20:00:15Z	i-plan	summary-core	dwarf	sonnet:high	-	trap	python3 tests run tests py forge matches every forge class because the class id is prefixed forge pass the module name instead	`python3 tests/run_tests.py summaries forge` matches every forge class and overruns 10 minutes; run `test_summaries` and `SummarizeRouteTests` separately [tests/run_tests.py]	686	1
+2026-11-11T20:01:46Z	i-plan	summary-core	qa	sol:medium	FAIL	-	-	-	82
+2026-11-11T20:05:50Z	i-plan	brief-core	dwarf	sonnet:high	-	-	-	-	237
+2026-11-11T20:10:01Z	i-plan	brief-core	qa	sol:high	FAIL	-	-	-	244
+2026-11-11T20:15:13Z	i-plan	retro-report	dwarf	sonnet:high	-	-	-	-	51
+2026-11-11T20:15:30Z	i-plan	brief-core	dwarf	sonnet:high	-	-	-	-	324
+2026-11-11T20:16:08Z	i-plan	retro-report	qa	sol:medium	PASS	-	-	-	46
+2026-11-11T20:18:13Z	i-plan	brief-core	qa	sol:high	FAIL	-	-	-	154
+2026-11-11T21:03:12Z	i-plan	plan-options	dwarf	opus:high	-	-	-	-	2757
+2026-11-11T21:06:09Z	i-plan	brief-core	dwarf	sonnet:high	-	-	-	-	2872
+2026-11-11T21:08:20Z	i-plan	brief-core	qa	sol:high	FAIL	-	-	-	122
+2026-11-11T21:10:49Z	i-plan	summary-core	dwarf	sonnet:high	-	trap	attempts tsv stores date s and production qa archives carry no attempt number so reviews in a second shared by several attempts cannot be	attempts.tsv stores date +%s and production qa archives carry no attempt number, so reviews in a second shared by several attempts cannot be… [scripts/forge-summarize.py]	144	1
+2026-11-11T21:12:03Z	i-plan	summary-core	qa	sol:medium	PASS	-	-	-	65
+2026-11-11T21:18:15Z	i-plan	plan-options	qa	sol:high	PASS	-	-	-	893
+2026-11-11T21:25:21Z	i-plan	summary-control	dwarf	sonnet:high	-	-	-	-	419
+2026-11-11T21:29:01Z	i-plan	summary-control	qa	sol:high	FAIL	-	-	-	211
+2026-11-11T21:30:41Z	i-plan	retro-issues	dwarf	grok:xhigh	-	-	-	-	4465
+2026-11-11T21:33:17Z	i-plan	retro-issues	qa	sol:medium	FAIL	-	-	-	143
+2026-11-11T21:36:01Z	i-plan	summary-control	dwarf	sonnet:high	-	-	-	-	408
+2026-11-11T21:36:17Z	i-plan	brief-core	dwarf	sonnet:high	-	-	-	-	834
+2026-11-11T21:38:04Z	i-plan	brief-core	qa	sol:high	PASS	-	-	-	97
+2026-11-11T21:38:51Z	i-plan	summary-control	qa	sol:high	FAIL	-	-	-	161
+2026-11-11T21:40:26Z	i-plan	summary-control	dwarf	sonnet:high	-	-	-	-	88
+2026-11-11T21:42:13Z	i-plan	summary-control	qa	opus:medium	PASS	-	-	-	97
+2026-11-11T21:53:42Z	i-plan	summary-api	dwarf	haiku:xhigh	-	trap	export py blanks a text field only when its key is in text keys so a new text key leaks unless it is added there	export.py blanks a text field only when its key is in _TEXT_KEYS, so a new text key leaks unless it is added there [ui/forge_ui/export.py]	678	1
+2026-11-11T21:55:19Z	i-plan	summary-api	qa	opus:medium	PASS	verify	cd ui tests python3 m unittest test links test reader fails with modulenotfounderror forge ui run python3 m unittest discover s tests p	from ui/, `python3 -m unittest discover -s tests -p 'test_reader.py'` runs one forge-ui module (cd ui/tests fails on the forge_ui import) [ui/tests/test_reader.py]	89	1
+2026-11-11T21:57:35Z	i-plan	retro-wiring	dwarf	grok:xhigh	-	trap	the scheduler captures a task s stdout and stderr into tasks id task out and prints that file only when forge output full	the scheduler captures a task's stdout and stderr into tasks/<id>/task.out and prints that file only when FORGE_OUTPUT=full [scripts/forge-schedule.py]	2354	1
+2026-11-11T21:59:57Z	i-plan	retro-wiring	qa	sol:medium	FAIL	-	-	-	133
+2026-11-11T22:03:10Z	i-plan	retro-issues	dwarf	grok:xhigh	-	-	-	-	1779
+2026-11-11T22:05:15Z	i-plan	retro-issues	qa	sol:medium	FAIL	-	-	-	115
+2026-11-11T22:17:35Z	i-plan	brief-answer	dwarf	grok:xhigh	-	trap	a task is merged when tasks id merged exists even if tasks id status still says pass task status checks the merged file first	a task is MERGED when `tasks/<id>/merged` exists even if `tasks/<id>/status` still says PASS; `task_status` checks the merged file first [scripts/forge-parallel.sh]	1683	1
+2026-11-11T22:18:41Z	i-plan	brief-answer	qa	opus:medium	FAIL	finding	the tasks tsv files column declares directories as prefixes src routes covers src routes api py compare changed paths the way check drift does not	the tasks.tsv files column declares directories as prefixes (src/routes covers src/routes/api.py); compare changed paths the way check_drift does, not… [scripts/forge-parallel.sh]	54	1
+2026-11-11T22:25:12Z	i-plan	retro-wiring	dwarf	grok:xhigh	-	-	-	-	1508
+2026-11-11T22:28:03Z	i-plan	retro-wiring	qa	opus:medium	PASS	-	-	-	162
+2026-11-11T22:28:14Z	i-plan	brief-answer	dwarf	grok:xhigh	-	-	-	-	566
+2026-11-11T22:28:54Z	i-plan	brief-answer	qa	opus:medium	PASS	-	-	-	24
+2026-11-11T22:31:53Z	i-plan	retro-issues	dwarf	grok:xhigh	-	-	-	-	1592
+2026-11-11T22:33:17Z	i-plan	retro-issues	qa	opus:medium	FAIL	-	-	-	67
+2026-11-11T22:34:42Z	i-plan	retro-issues	dwarf	sonnet:high	-	-	-	-	78
+2026-11-11T22:35:37Z	i-plan	retro-issues	qa	opus:medium	PASS	-	-	-	46
+2026-11-11T22:37:32Z	i-plan	brief-schedule	dwarf	sonnet:high	-	-	-	-	511
+2026-11-11T22:40:23Z	i-plan	brief-schedule	qa	opus:medium	PASS	-	-	-	162
+2026-11-11T22:44:44Z	i-plan	summary-page	dwarf	haiku:xhigh	-	-	-	-	2959
+2026-11-11T22:50:18Z	i-plan	docs-cli	dwarf	haiku:xhigh	-	trap	test reference links resolve checks link paths only never anchors	test_reference_links_resolve checks link paths only, never #anchors [tests/test_skill.py]	588	1
+2026-11-11T22:52:44Z	i-plan	summary-page	qa	opus:medium	PASS	trap	test browser page test a failing task is notified once across tabs is flaky playwright response has been disposed rerun it alone before blaming a	test_browser.Page.test_a_failing_task_is_notified_once_across_tabs is flaky (Playwright "Response has been disposed"); rerun it alone before blaming a… [ui/tests/test_browser.py]	472	0
+2026-11-11T22:54:31Z	i-plan	docs-cli	qa	opus:medium	PASS	-	-	-	242
+2026-11-11T23:00:58Z	i-plan	brief-api	dwarf	grok:xhigh	-	-	-	-	1228
+2026-11-11T23:02:25Z	i-plan	brief-api	qa	opus:medium	FAIL	finding	export py blanks a text field only when its key is in text keys so a new text key leaks unless it is added there	a reader field holding new user-written text leaks into the default export unless its key is added to `_TEXT_KEYS` or `_TEXT_KEYS_UNDER` in export.py, a… [ui/forge_ui/export.py]	78	1
+2026-11-11T23:08:23Z	i-plan	brief-api	dwarf	grok:xhigh	-	-	-	-	351
+2026-11-11T23:09:27Z	i-plan	brief-api	qa	opus:medium	PASS	-	-	-	50
+2026-11-11T23:45:09Z	i-plan	brief-page	dwarf	grok:xhigh	-	trap	ui forge ui export py scripts is a hardcoded subset of index html and already omits uikit js controls js and findingsview js so a new static script is	ui/forge_ui/export.py SCRIPTS is a hardcoded subset of index.html and already omits uikit.js, controls.js and findingsview.js, so a new static script is… [ui/forge_ui/export.py]	2136	1
+2026-11-11T23:46:53Z	i-plan	brief-page	qa	opus:medium	PASS	-	-	-	96
+2026-11-11T23:55:52Z	i-plan	docs-ui	dwarf	haiku:xhigh	-	trap	ui forge ui export py scripts omits briefview js so exported runs do not render brief questions	ui/forge_ui/export.py SCRIPTS omits briefview.js, so exported runs do not render brief questions [ui/forge_ui/export.py]	532	1
+2026-11-11T23:56:57Z	i-plan	docs-ui	qa	opus:medium	PASS	-	-	-	57
+2026-11-11T23:58:17Z	i-plan	sweep-3	dwarf	haiku:xhigh	-	-	-	-	64
+2026-11-11T23:58:51Z	i-plan	sweep-3	qa	opus:medium	PASS	-	-	-	24
+2026-11-11T23:58:53Z	i-plan	sweep-5	dwarf	haiku:xhigh	-	-	-	-	100
+2026-11-11T23:59:34Z	i-plan	sweep-1	dwarf	haiku:xhigh	-	-	-	-	141
+2026-11-11T23:59:51Z	i-plan	sweep-5	qa	opus:medium	PASS	-	-	-	47
+2026-11-12T00:00:46Z	i-plan	sweep-2	dwarf	haiku:xhigh	-	-	-	-	213
+2026-11-12T00:00:59Z	i-plan	sweep-1	qa	opus:medium	FAIL	-	-	-	75
+2026-11-12T00:01:47Z	i-plan	sweep-2	qa	opus:medium	PASS	-	-	-	35
+2026-11-12T00:02:18Z	i-plan	sweep-4	dwarf	haiku:xhigh	-	-	-	-	305
+2026-11-12T00:04:10Z	i-plan	sweep-1	dwarf	haiku:xhigh	-	-	-	-	185
+2026-11-12T00:04:31Z	i-plan	sweep-4	qa	opus:medium	PASS	-	-	-	125
+2026-11-12T00:04:55Z	i-plan	sweep-1	qa	opus:medium	PASS	-	-	-	37
+2026-11-13T14:36:59Z	j-plan	groups-core	dwarf	sonnet:high	-	-	-	-	125
+2026-11-13T14:38:08Z	j-plan	groups-core	qa	opus:medium	PASS	-	-	-	48
+2026-11-13T14:51:11Z	j-plan	groups-plan	dwarf	sonnet:high	-	-	-	-	777
+2026-11-13T14:55:03Z	j-plan	groups-planner	dwarf	grok:xhigh	-	-	-	-	1009
+2026-11-13T14:55:50Z	j-plan	groups-planner	qa	sonnet:high	PASS	-	-	-	41
+2026-11-13T14:55:53Z	j-plan	groups-plan	qa	opus:medium	PASS	-	-	-	275
+2026-11-13T15:04:19Z	j-plan	group-contract	dwarf	grok:xhigh	-	-	-	-	1564
+2026-11-13T15:05:17Z	j-plan	group-contract	qa	sonnet:high	FAIL	-	-	-	51
+2026-11-13T15:09:10Z	j-plan	group-member	dwarf	sonnet:high	-	-	-	-	791
+2026-11-13T15:12:11Z	j-plan	group-member	qa	opus:medium	PASS	-	-	-	168
+2026-11-13T15:14:16Z	j-plan	group-contract	dwarf	grok:xhigh	-	-	-	-	535
+2026-11-13T15:14:51Z	j-plan	group-contract	qa	sonnet:high	FAIL	-	-	-	28
+2026-11-13T15:17:19Z	j-plan	brief-groups	dwarf	grok:xhigh	-	-	-	-	1281
+2026-11-13T15:19:21Z	j-plan	brief-groups	qa	sonnet:high	PASS	-	-	-	114
+2026-11-13T15:19:40Z	j-plan	group-contract	dwarf	grok:xhigh	-	-	-	-	285
+2026-11-13T15:20:11Z	j-plan	group-contract	qa	sonnet:high	PASS	-	-	-	23
+2026-11-13T15:32:32Z	j-plan	brief-proposals	dwarf	sonnet:high	-	-	-	-	785
+2026-11-13T15:34:01Z	j-plan	group-review	dwarf	sonnet:high	-	-	-	-	825
+2026-11-13T15:34:49Z	j-plan	brief-proposals	qa	opus:medium	PASS	-	-	-	130
+2026-11-13T15:39:31Z	j-plan	group-review	qa	opus:medium	PASS	-	-	-	323
+2026-11-13T15:44:55Z	j-plan	brief-plan-diff	dwarf	sonnet:high	-	trap	forge control add refuses dwarf qa and takes control lock itself so any caller must release its own control lock first and copy explicit specs	`forge control add` refuses `-` dwarf/qa and takes `control.lock` itself, so any caller must release its own control lock first and copy explicit specs… [scripts/forge-control.py]	599	1
+2026-11-13T15:48:41Z	j-plan	brief-plan-diff	qa	opus:medium	FAIL	trap	groups frozen fingerprints only groups tsv and the rows of group members so run s frozen check misses plan edits to ungrouped tasks	`groups.frozen` fingerprints only `groups.tsv` and the rows of group members, so `run`'s frozen check misses plan edits to ungrouped tasks [scripts/forge_groups/__init__.py]	179	1
+2026-11-13T15:53:59Z	j-plan	brief-plan-diff	dwarf	sonnet:high	-	trap	groups frozen fingerprints only groups tsv and the rows of group members so run s frozen check misses plan edits to ungrouped tasks a	`groups.frozen` fingerprints only `groups.tsv` and the rows of group members, so `run`'s frozen check misses plan edits to ungrouped tasks; a… [scripts/forge_groups/__init__.py]	311	1
+2026-11-13T15:55:39Z	j-plan	brief-plan-diff	qa	opus:medium	PASS	trap	a groups frozen with no groups tsv makes forge parallel sh plan run the groups validate resolve freeze path and resolve writes a groups tsv	a `groups.frozen` with no `groups.tsv` makes `forge-parallel.sh plan` run the groups validate/resolve/freeze path, and resolve writes a `groups.tsv`… [scripts/forge-parallel.sh]	93	1
+2026-11-13T16:08:08Z	j-plan	group-settle	dwarf	sonnet:high	-	trap	a dataset event s task is a column of the events table not a key of its data json so tests that read merge events per task must query task	a dataset event's `task` is a column of the events table, not a key of its `data` JSON, so tests that read merge events per task must query `task`… [tests/test_group_settle.py]	1711	1
+2026-11-13T16:15:02Z	j-plan	group-settle	qa	opus:medium	PASS	-	-	-	286
+2026-11-13T16:32:02Z	j-plan	brief-affected	dwarf	grok:high	-	-	-	-	2177
+2026-11-13T16:37:42Z	j-plan	brief-affected	qa	sonnet:high	PASS	-	-	-	333
+2026-11-13T16:46:46Z	j-plan	group-schedule	dwarf	sonnet:high	-	-	-	-	1898
+2026-11-13T16:48:19Z	j-plan	group-ui-data	dwarf	grok:xhigh	-	trap	ui forge ui export py skips scripts entries whose file is absent if static name is file so a script can be listed before the file exists	ui/forge_ui/export.py skips SCRIPTS entries whose file is absent (`if (STATIC / name).is_file())`), so a script can be listed before the file exists [ui/forge_ui/export.py]	1991	1
+2026-11-13T16:52:24Z	j-plan	group-schedule	qa	opus:medium	PASS	trap	macos has no timeout command so wrapping a test run in timeout n fails with exit 127 before any test starts	macOS has no `timeout` command, so wrapping a test run in `timeout N` fails with exit 127 before any test starts [tests/run_tests.py]	332	1
+2026-11-13T16:52:32Z	j-plan	group-ui-data	qa	sonnet:high	FAIL	-	-	-	244
+2026-11-13T16:52:47Z	j-plan	group-dataset	dwarf	grok:xhigh	-	-	-	-	2259
+2026-11-13T17:06:16Z	j-plan	group-dataset	qa	sonnet:high	PASS	-	-	-	803
+2026-11-13T17:07:02Z	j-plan	group-ui-data	dwarf	grok:xhigh	-	trap	ui forge ui export py blanks a key in text keys under only when clean is given that parent a route whose json is the object itself is not nested so	ui/forge_ui/export.py blanks a key in _TEXT_KEYS_UNDER only when clean() is given that parent; a route whose JSON is the object itself is not nested, so… [ui/forge_ui/export.py]	865	1
+2026-11-13T17:07:48Z	j-plan	group-ui-data	qa	sonnet:high	PASS	-	-	-	38
+2026-11-13T17:13:29Z	j-plan	group-cli	dwarf	grok:xhigh	-	-	-	-	1258
+2026-11-13T17:14:45Z	j-plan	group-cli	qa	sonnet:high	PASS	-	-	-	70
+2026-11-13T20:09:38Z	j-plan	group-ui-page	dwarf	grok:high	-	trap	module display flex beats the hidden attribute so a module that should disappear needs an author display none rule	.module { display: flex } beats the hidden attribute, so a module that should disappear needs an author display:none rule [ui/forge_ui/static/style.css]	10904	0
+2026-11-13T20:11:36Z	j-plan	group-ui-page	qa	sonnet:high	FAIL	-	-	-	112
+2026-11-13T20:39:13Z	j-plan	group-ui-page	dwarf	grok:high	-	-	-	-	1652
+2026-11-13T20:39:46Z	j-plan	group-ui-page	qa	sonnet:high	PASS	-	-	-	26
+2026-11-13T21:43:21Z	j-plan	group-docs	dwarf	grok:xhigh	-	-	-	-	3810
+2026-11-13T21:46:04Z	j-plan	group-docs	qa	sonnet:high	PASS	-	-	-	153
+2026-11-13T22:12:45Z	j-plan	brief-ui	dwarf	grok:xhigh	-	-	-	-	5574
+2026-11-13T22:15:30Z	j-plan	brief-ui	qa	sonnet:high	FAIL	-	-	-	157
+2026-11-13T22:31:08Z	j-plan	brief-ui	dwarf	grok:xhigh	-	-	-	-	934
+2026-11-13T22:32:39Z	j-plan	brief-ui	qa	sonnet:high	PASS	-	-	-	85
+2026-11-13T22:45:26Z	j-plan	brief-docs	dwarf	grok:high	-	trap	forge brief write task skips a task that already has brief json only force regenerates it despite the apply no regenerate note in	`forge brief write --task` skips a task that already has `brief.json`; only `--force` regenerates it, despite the `apply --no-regenerate` note in… [scripts/forge_brief/__init__.py]	762	1
+2026-11-13T22:47:17Z	j-plan	brief-docs	qa	sonnet:medium	PASS	-	-	-	34
+2026-11-13T22:50:29Z	j-plan	sweep-3	dwarf	grok:high	-	-	-	-	180
+2026-11-13T22:50:56Z	j-plan	sweep-3	qa	opus:medium	PASS	-	-	-	20
+2026-11-13T22:55:44Z	j-plan	sweep-4	dwarf	grok:high	-	-	-	-	494
+2026-11-13T22:59:13Z	j-plan	sweep-5	dwarf	grok:high	-	-	-	-	704
+2026-11-13T23:00:59Z	j-plan	sweep-4	qa	opus:medium	PASS	-	-	-	308
+2026-11-13T23:02:05Z	j-plan	sweep-5	qa	opus:medium	PASS	-	-	-	166
+2026-11-13T23:05:32Z	j-plan	sweep-2	dwarf	grok:high	-	-	-	-	1083
+2026-11-13T23:09:44Z	j-plan	sweep-2	qa	sonnet:high	PASS	-	-	-	244
+2026-11-13T23:09:58Z	j-plan	sweep-1	dwarf	grok:high	-	-	-	-	1349
+2026-11-13T23:10:39Z	j-plan	sweep-1	qa	opus:medium	FAIL	-	-	-	35
+2026-11-13T23:59:04Z	j-plan	sweep-1	dwarf	grok:high	-	-	-	-	2901
+2026-11-14T00:03:28Z	j-plan	sweep-1	qa	opus:medium	FAIL	-	-	-	259
+2026-11-14T00:11:08Z	j-plan	sweep-1	dwarf	grok:high	-	-	-	-	454
+2026-11-14T00:19:27Z	j-plan	sweep-1	qa	opus:medium	PASS	-	-	-	492
+2026-11-14T22:05:28Z	k-plan	owner-helper	dwarf	grok:xhigh	-	-	-	-	787
+2026-11-14T22:14:55Z	k-plan	outside-contract	dwarf	grok:xhigh	-	-	-	-	1355
+2026-11-14T22:30:05Z	k-plan	outside-stop	dwarf	sonnet:high	-	-	-	-	705
+2026-11-14T23:20:15Z	k-plan	outside-stop	qa	opus:medium	PASS	-	-	-	481
+2026-11-14T23:37:25Z	k-plan	drift-detect	dwarf	sonnet:high	-	-	-	-	1023
+2026-11-14T23:55:08Z	k-plan	drift-detect	qa	opus:medium	PASS	-	-	-	1057
+2026-11-15T00:04:26Z	k-plan	permodel-route	dwarf	sonnet:high	-	-	-	-	542
+2026-11-15T00:08:17Z	k-plan	drift-dataset	dwarf	grok:xhigh	-	-	-	-	773
+2026-11-15T00:13:15Z	k-plan	permodel-route	qa	opus:medium	PASS	-	-	-	501
+2026-11-15T00:14:59Z	k-plan	drift-dataset	qa	sonnet:high	PASS	finding	dataset statistics must filter attempt events through export attempts risk py reads runs attempts raw and bypasses any new skip flag	dataset statistics must filter attempt events through export._attempts; risk.py reads runs.attempts raw and bypasses any new skip flag [scripts/forge_dataset/risk.py]	384	1
+2026-11-15T00:19:54Z	k-plan	drift-schedule	dwarf	sonnet:high	-	-	-	-	1470
+2026-11-15T00:25:13Z	k-plan	drift-schedule	qa	opus:medium	FAIL	trap	forge parallel sh fails a retry whose diff is byte identical to the previous attempt unless retry findings source is bounce any new unreviewed retry	forge-parallel.sh fails a retry whose diff is byte-identical to the previous attempt unless retry_findings.source is `bounce`; any new unreviewed-retry… [scripts/forge-parallel.sh]	292	1
+2026-11-15T00:31:59Z	k-plan	drift-schedule	dwarf	sonnet:high	-	trap	forge parallel sh fails a retry whose diff is byte identical to the previous attempt unless retry findings source is bounce any new unreviewed retry	forge-parallel.sh fails a retry whose diff is byte-identical to the previous attempt unless retry_findings.source is `bounce`; any new unreviewed-retry… [scripts/forge-parallel.sh]	380	1
+2026-11-15T00:36:14Z	k-plan	drift-schedule	qa	opus:medium	PASS	trap	forge parallel sh fails a retry whose diff is byte identical to the previous attempt unless retry findings source is bounce any new unreviewed retry	forge-parallel.sh fails a retry whose diff is byte-identical to the previous attempt unless retry_findings.source is `bounce`; any new unreviewed-retry… [scripts/forge-parallel.sh]	206	1
+2026-11-15T01:11:44Z	k-plan	permodel-plan	dwarf	grok:xhigh	-	-	-	-	2114
+2026-11-15T01:15:03Z	k-plan	permodel-plan	qa	sonnet:high	PASS	-	-	-	172
+2026-11-15T01:34:04Z	k-plan	docs-retry	dwarf	grok:high	-	-	-	-	1124
+2026-11-15T01:37:05Z	k-plan	docs-retry	qa	sonnet:medium	PASS	-	-	-	27
+2026-11-15T01:40:03Z	k-plan	script-plan	dwarf	grok:xhigh	-	trap	run dry run returns before preflight plan so a dry run never calls doctor	`run --dry-run` returns before `preflight_plan`, so a dry run never calls doctor [scripts/forge-parallel.sh]	1483	1
+2026-11-15T01:44:43Z	k-plan	script-plan	qa	sonnet:high	PASS	-	-	-	271
+2026-11-15T02:00:09Z	k-plan	script-run	dwarf	sonnet:high	-	-	-	-	918
+2026-11-15T02:02:20Z	k-plan	script-run	qa	opus:medium	PASS	-	-	-	125
+2026-11-15T02:31:38Z	k-plan	chain-plan	dwarf	sonnet:high	-	-	-	-	1751
+2026-11-15T02:35:54Z	k-plan	chain-plan	qa	opus:medium	PASS	-	-	-	250
+2026-11-15T02:38:59Z	k-plan	script-consumers	dwarf	grok:high	-	-	-	-	2192
+2026-11-15T02:46:59Z	k-plan	script-consumers	qa	sonnet:high	PASS	-	-	-	474
+2026-11-15T02:52:54Z	k-plan	control-answer	dwarf	sonnet:high	-	-	-	-	349
+2026-11-15T02:55:22Z	k-plan	control-answer	qa	opus:medium	PASS	trap	macos has no timeout command so wrapping a test run in timeout n fails with exit 127	macOS has no `timeout` command, so wrapping a test run in `timeout N` fails with exit 127 [tests/run_tests.py]	141	1
+2026-11-15T02:58:42Z	k-plan	handoff-flags	dwarf	grok:xhigh	-	-	-	-	1362
+2026-11-15T03:00:57Z	k-plan	handoff-flags	qa	sonnet:high	PASS	-	-	-	128
+2026-11-15T03:04:02Z	k-plan	handoff-show	dwarf	sonnet:high	-	-	-	-	180
+2026-11-15T03:04:21Z	k-plan	chain-show	dwarf	grok:xhigh	-	trap	test read only and summary does not read details allowlists path open names during summarize a missing file read via reader line only stats and is not	test_read_only_and_summary_does_not_read_details allowlists Path.open names during summarize(); a missing file read via reader.line only stats and is not… [ui/tests/test_reader.py]	1036	0
+2026-11-15T03:05:26Z	k-plan	chain-show	qa	sonnet:high	PASS	-	-	-	57
+2026-11-15T03:05:33Z	k-plan	handoff-show	qa	opus:medium	FAIL	-	-	-	81
+2026-11-15T03:06:02Z	k-plan	handoff-show	dwarf	sonnet:high	-	-	-	-	24
+2026-11-15T03:06:34Z	k-plan	handoff-show	qa	opus:medium	PASS	-	-	-	26
+2026-11-15T03:14:45Z	k-plan	wt-cli	dwarf	sonnet:high	-	-	-	-	485
+2026-11-15T03:16:09Z	k-plan	wt-cli	qa	opus:medium	PASS	-	-	-	77
+2026-11-15T03:18:11Z	k-plan	docs-script-chain	dwarf	grok:high	-	-	-	-	759
+2026-11-15T03:18:34Z	k-plan	docs-script-chain	qa	sonnet:medium	PASS	-	-	-	16
+2026-11-15T03:23:47Z	k-plan	mem-forget	dwarf	grok:xhigh	-	-	-	-	453
+2026-11-15T03:26:10Z	k-plan	handoff-driver	dwarf	grok:xhigh	-	-	-	-	1170
+2026-11-15T03:26:50Z	k-plan	handoff-driver	qa	sonnet:high	FAIL	-	-	-	33
+2026-11-15T03:33:02Z	k-plan	handoff-driver	dwarf	grok:xhigh	-	-	-	-	368
+2026-11-15T03:33:29Z	k-plan	handoff-driver	qa	sonnet:high	PASS	-	-	-	19
+2026-11-15T03:36:35Z	k-plan	handoff-resume	dwarf	sonnet:high	-	-	-	-	180
+2026-11-15T03:38:36Z	k-plan	handoff-resume	qa	opus:medium	FAIL	finding	a new path that sets a task to interrupted outside forge schedule py skips stop harnesses which only stops harnesses of tasks still running	a new path that sets a task to INTERRUPTED outside forge-schedule.py skips stop_harnesses, which only stops harnesses of tasks still RUNNING [scripts/forge-schedule.py]	115	1
+2026-11-15T03:39:50Z	k-plan	handoff-resume	dwarf	sonnet:high	-	trap	a path that sets a task interrupted outside forge schedule py must run forge guard py stop on tasks id dwarf qa harness first because the	a path that sets a task INTERRUPTED outside forge-schedule.py must run forge-guard.py stop on tasks/<id>/{dwarf,qa}.harness first, because the… [scripts/forge-schedule.py]	69	1
+2026-11-15T03:40:41Z	k-plan	handoff-resume	qa	opus:medium	PASS	-	-	-	42
+2026-11-15T03:49:15Z	k-plan	docs-handoff	dwarf	grok:xhigh	-	-	-	-	508
+2026-11-15T03:50:11Z	k-plan	docs-handoff	qa	sonnet:high	PASS	-	-	-	49
+2026-11-15T11:16:14Z	k-plan	mem-forget	dwarf	grok:xhigh	-	-	-	-	1363
+2026-11-15T11:17:32Z	k-plan	mem-forget	qa	sonnet:high	FAIL	-	-	-	71
+2026-11-15T11:33:26Z	k-plan	mem-forget	dwarf	grok:xhigh	-	-	-	-	949
+2026-11-15T11:34:06Z	k-plan	mem-forget	qa	sonnet:high	PASS	-	-	-	33
+2026-11-15T11:37:46Z	k-plan	ui-server	dwarf	sonnet:high	-	-	-	-	212
+2026-11-15T11:39:06Z	k-plan	ui-server	qa	opus:medium	PASS	-	-	-	73
+2026-11-15T12:08:46Z	k-plan	ui-worktrees	dwarf	grok:xhigh	-	-	-	-	1773
+2026-11-15T12:10:14Z	k-plan	ui-worktrees	qa	sonnet:high	FAIL	trap	forgetable datatable js rebuilds its whole table on sort column move and hide without notifying the caller so anything mounted into a header	ForgeTable (datatable.js) rebuilds its whole table on sort, column move and hide without notifying the caller, so anything mounted into a header… [ui/forge_ui/static/datatable.js]	62	1
+2026-11-15T12:19:17Z	k-plan	ui-memdisk	dwarf	grok:xhigh	-	-	-	-	2404
+2026-11-15T12:20:22Z	k-plan	ui-worktrees	dwarf	grok:xhigh	-	-	-	-	581
+2026-11-15T12:20:47Z	k-plan	ui-memdisk	qa	sonnet:high	FAIL	-	-	-	63
+2026-11-15T12:21:18Z	k-plan	ui-worktrees	qa	sonnet:high	PASS	-	-	-	30
+2026-11-15T12:41:11Z	k-plan	ui-memdisk	dwarf	grok:xhigh	-	-	-	-	1208
+2026-11-15T12:42:22Z	k-plan	ui-memdisk	qa	sonnet:high	PASS	-	-	-	55
+2026-11-15T12:53:48Z	k-plan	docs-ui	dwarf	grok:high	-	-	-	-	669
+2026-11-15T12:54:37Z	k-plan	docs-ui	qa	sonnet:medium	PASS	-	-	-	21
+2026-11-15T12:58:26Z	k-plan	sweep-5	dwarf	grok:high	-	-	-	-	198
+2026-11-15T13:04:27Z	k-plan	sweep-3	dwarf	grok:high	-	-	-	-	559
+2026-11-15T13:05:37Z	k-plan	sweep-3	qa	opus:medium	PASS	-	-	-	63
+2026-11-15T13:09:41Z	k-plan	sweep-2	dwarf	grok:high	-	-	-	-	873
+2026-11-15T13:12:02Z	k-plan	sweep-4	dwarf	grok:high	-	-	-	-	1014
+2026-11-15T13:13:33Z	k-plan	sweep-2	qa	opus:medium	FAIL	-	-	-	226
+2026-11-15T13:13:34Z	k-plan	sweep-4	qa	opus:medium	FAIL	-	-	-	85
+2026-11-15T13:17:13Z	k-plan	sweep-1	dwarf	grok:high	-	-	-	-	1325
+2026-11-15T13:17:59Z	k-plan	sweep-4	dwarf	grok:high	-	-	-	-	260
+2026-11-15T13:19:00Z	k-plan	sweep-1	qa	opus:medium	FAIL	-	-	-	100
+2026-11-15T13:20:37Z	k-plan	sweep-4	qa	opus:medium	PASS	-	-	-	150
+2026-11-15T13:21:24Z	k-plan	sweep-1	dwarf	grok:high	-	-	-	-	138
+2026-11-15T13:21:39Z	k-plan	sweep-2	dwarf	grok:high	-	-	-	-	480
+2026-11-15T13:24:10Z	k-plan	sweep-2	qa	opus:medium	FAIL	-	-	-	145
+2026-11-15T13:39:31Z	k-plan	sweep-2	dwarf	grok:high	-	-	-	-	916
+2026-11-15T13:47:20Z	k-plan	sweep-2	qa	opus:medium	PASS	-	-	-	212
+2026-11-16T15:43:54Z	l-plan	side-triage	dwarf	grok:high	-	-	-	-	1187
+2026-11-16T15:45:31Z	l-plan	identity	dwarf	grok:xhigh	-	-	-	-	1285
+2026-11-16T15:46:41Z	l-plan	side-triage	qa	sonnet:high	PASS	-	-	-	162
+2026-11-16T15:46:55Z	l-plan	identity	qa	sonnet:high	PASS	-	-	-	78
+2026-11-16T15:50:51Z	l-plan	record-store	dwarf	sonnet:high	-	-	-	-	231
+2026-11-16T15:52:21Z	l-plan	record-store	qa	opus:medium	FAIL	-	-	-	83
+2026-11-16T15:52:58Z	l-plan	record-store	dwarf	sonnet:high	-	-	-	-	33
+2026-11-16T15:53:49Z	l-plan	record-store	qa	opus:medium	PASS	-	-	-	31
+2026-11-16T16:00:14Z	l-plan	sweep-rounds	dwarf	sonnet:high	-	-	-	-	380
+2026-11-16T16:03:19Z	l-plan	sweep-rounds	qa	opus:medium	PASS	-	-	-	178
+2026-11-16T16:03:35Z	l-plan	memory-add-edit	dwarf	grok:xhigh	-	trap	rebuild s cap role file must not be the same path as the section role file cat tmproles roles appends to the file it is reading and grows	rebuild's cap role file must not be the same path as the section role file: `{ cat "$tmproles"; } > "$roles"` appends to the file it is reading and grows… [scripts/forge-memory.sh]	2369	1
+2026-11-16T16:03:46Z	l-plan	issues-identity	dwarf	sonnet:high	-	trap	tests test issues py asserts repo key json dismissal stores and the exact finding entry key set so it breaks whenever dismissals move to the record or	tests/test_issues.py asserts `<repo_key>.json` dismissal stores and the exact finding-entry key set, so it breaks whenever dismissals move to the record or… [tests/test_issues.py]	591	1
+2026-11-16T16:05:30Z	l-plan	memory-add-edit	qa	sonnet:high	FAIL	-	-	-	109
+2026-11-16T16:06:58Z	l-plan	issues-identity	qa	opus:medium	FAIL	finding	forge identity identity dir treats any existing dir with no repo file as a checkout of its own so a task or review dir passed to it gets a bogus	`forge_identity.identity(dir)` treats any existing dir with no `repo` file as a checkout of its own, so a task or review dir passed to it gets a bogus… [scripts/forge_identity.py]	186	1
+2026-11-16T16:09:58Z	l-plan	issues-identity	dwarf	sonnet:high	-	trap	forge identity identity dir treats any existing dir without a repo file as a checkout of its own so a task or review dir gets a bogus key	`forge_identity.identity(dir)` treats any existing dir without a `repo` file as a checkout of its own, so a task or review dir gets a bogus key;… [scripts/forge_identity.py]	175	1
+2026-11-16T16:11:38Z	l-plan	issues-identity	qa	opus:medium	FAIL	-	-	-	92
+2026-11-16T16:14:46Z	l-plan	memory-add-edit	dwarf	grok:xhigh	-	-	-	-	551
+2026-11-16T16:15:22Z	l-plan	memory-add-edit	qa	sonnet:high	PASS	-	-	-	28
+2026-11-16T17:25:58Z	l-plan	issues-identity	dwarf	sonnet:high	-	-	-	-	332
+2026-11-16T17:29:05Z	l-plan	issues-identity	qa	opus:medium	PASS	-	-	-	127
+2026-11-16T17:33:42Z	l-plan	ui-findings-state	dwarf	sonnet:high	-	trap	from ui python3 m unittest discover s tests p test reader py runs one forge ui module cd ui tests fails on the forge ui import	`ui/tests` modules import `forge_ui` and each other by bare name, so run them from `ui/` with `python3 -m unittest discover -s tests -p '<module>.py'`,… [ui/tests/test_projects.py]	251	1
+2026-11-16T19:48:05Z	l-plan	ui-findings-state	dwarf	sonnet:high	-	-	-	-	240
+2026-11-16T20:14:05Z	l-plan	findings-cli	dwarf	grok:xhigh	-	trap	tests test memory forget py asserts the launcher s unknown command text contains show learnings prune spend inject or forget so that phrase	tests/test_memory_forget.py asserts the launcher's unknown-command text contains 'show, learnings, prune, spend, inject or forget', so that phrase… [tests/test_memory_forget.py]	1801	1
+2026-11-16T20:16:26Z	l-plan	findings-cli	qa	sonnet:high	PASS	-	-	-	96
+2026-11-16T20:24:04Z	l-plan	triage-run	dwarf	sonnet:high	-	-	-	-	433
+2026-11-16T20:25:39Z	l-plan	triage-run	qa	opus:medium	FAIL	trap	tests test findings cli py asserts the exact commands list and the help choice string so it breaks whenever forge findings py gains a subcommand	tests/test_findings_cli.py asserts the exact `COMMANDS` list and the help choice string, so it breaks whenever forge-findings.py gains a subcommand [tests/test_findings_cli.py]	68	1
+2026-11-16T21:05:19Z	l-plan	triage-run	dwarf	sonnet:high	-	-	-	-	41
+2026-11-16T21:06:22Z	l-plan	triage-run	qa	opus:medium	PASS	-	-	-	46
+2026-11-16T21:06:45Z	l-plan	ui-findings-state	dwarf	sonnet:high	-	-	-	-	118
+2026-11-16T21:09:31Z	l-plan	ui-findings-state	qa	opus:medium	PASS	-	-	-	138
+2026-11-16T21:10:00Z	l-plan	triage-apply	dwarf	sonnet:high	-	-	-	-	201
+2026-11-16T21:10:53Z	l-plan	sweep-fixed-merged	dwarf	grok:high	-	-	-	-	365
+2026-11-16T21:11:52Z	l-plan	triage-apply	qa	opus:medium	PASS	-	-	-	86
+2026-11-16T21:12:37Z	l-plan	sweep-fixed-merged	qa	sonnet:medium	FAIL	-	-	-	76
+2026-11-16T21:24:44Z	l-plan	docs-cli	dwarf	grok:high	-	-	-	-	755
+2026-11-16T21:25:54Z	l-plan	docs-cli	qa	sonnet:medium	PASS	-	-	-	43
+2026-11-16T21:36:49Z	l-plan	ui-findings-routes	dwarf	grok:xhigh	-	-	-	-	1621
+2026-11-16T21:39:26Z	l-plan	ui-findings-routes	qa	sonnet:high	PASS	-	-	-	130
+2026-11-16T21:47:45Z	l-plan	ui-findings-page	dwarf	sonnet:high	-	trap	python3 m unittest test export from ui fails with an import error use python3 m unittest discover s tests p test export py	`python3 -m unittest test_export` from ui/ fails with an import error; use `python3 -m unittest discover -s tests -p 'test_export.py'` [ui/tests/test_export.py]	483	1
+2026-11-16T21:51:40Z	l-plan	ui-findings-page	qa	opus:medium	FAIL	trap	forge findings tag needs between fingerprints and tags when the tags come before add remove without it every token is read as a	`forge findings tag` needs `--` between fingerprints and tags when the tags come before `--add`/`--remove`; without it every token is read as a… [scripts/forge-findings.py]	126	1
+2026-11-16T21:53:00Z	l-plan	ui-findings-page	dwarf	sonnet:high	-	-	-	-	54
+2026-11-16T21:53:42Z	l-plan	ui-findings-page	qa	opus:medium	PASS	-	-	-	24
+2026-11-16T22:24:45Z	l-plan	ui-memories-edit	dwarf	grok:xhigh	-	-	-	-	1847
+2026-11-16T22:27:37Z	l-plan	ui-memories-edit	qa	sonnet:high	PASS	-	-	-	137
+2026-11-16T22:51:07Z	l-plan	ui-triage-routes	dwarf	grok:xhigh	-	-	-	-	1393
+2026-11-16T22:54:05Z	l-plan	ui-triage-routes	qa	sonnet:high	PASS	-	-	-	139
+2026-11-16T22:59:56Z	l-plan	ui-triage-page	dwarf	sonnet:high	-	-	-	-	334
+2026-11-16T23:02:32Z	l-plan	ui-triage-page	qa	opus:medium	FAIL	finding	panels rendered into a host that is not yet on the page see isconnected false so a stop when the host leaves the page guard run during	panels rendered into a host that is not yet on the page see isConnected false, so a "stop when the host leaves the page" guard run during… [ui/forge_ui/static/projectsview.js]	127	1
+2026-11-16T23:03:33Z	l-plan	ui-triage-page	dwarf	sonnet:high	-	trap	a panel rendered into a host that is not yet attached sees isconnected false so judge the host left the page only when a timer fires never	a panel rendered into a host that is not yet attached sees isConnected false, so judge "the host left the page" only when a timer fires, never… [ui/forge_ui/static/triageview.js]	44	1
+2026-11-16T23:05:10Z	l-plan	ui-triage-page	qa	opus:medium	PASS	-	-	-	49
+2026-11-16T23:18:34Z	l-plan	docs-ui	dwarf	grok:high	-	-	-	-	787
+2026-11-16T23:19:35Z	l-plan	docs-ui	qa	sonnet:medium	PASS	-	-	-	30
+2026-11-17T09:26:05Z	l-plan	sweep-fixed-merged	dwarf	grok:high	-	-	-	-	169
+2026-11-17T09:27:17Z	l-plan	sweep-fixed-merged	qa	sonnet:medium	PASS	-	-	-	65
+2026-11-17T09:33:05Z	l-plan	sweep-5	dwarf	grok:high	-	-	-	-	334
+2026-11-17T09:33:38Z	l-plan	sweep-5	qa	sonnet:high	PASS	-	-	-	25
+2026-11-17T09:34:49Z	l-plan	sweep-4	dwarf	grok:high	-	-	-	-	437
+2026-11-17T09:35:34Z	l-plan	sweep-4	qa	opus:medium	PASS	-	-	-	37
+2026-11-17T09:36:16Z	l-plan	sweep-2	dwarf	grok:high	-	-	-	-	525
+2026-11-17T09:36:54Z	l-plan	sweep-2	qa	opus:medium	FAIL	-	-	-	22
+2026-11-17T09:39:26Z	l-plan	sweep-1	dwarf	grok:high	-	-	-	-	715
+2026-11-17T09:39:59Z	l-plan	sweep-1	qa	sonnet:high	PASS	-	-	-	25
+2026-11-17T09:47:15Z	l-plan	sweep-3	dwarf	grok:high	-	-	-	-	1184
+2026-11-17T09:48:02Z	l-plan	sweep-2	dwarf	grok:high	-	-	-	-	663
+2026-11-17T09:48:36Z	l-plan	sweep-3	qa	opus:medium	FAIL	-	-	-	74
+2026-11-17T09:49:21Z	l-plan	sweep-2	qa	opus:medium	PASS	-	-	-	72
