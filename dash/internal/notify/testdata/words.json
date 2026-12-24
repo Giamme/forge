@@ -74,5 +74,15 @@
     {"said": "one\n\n  the last line  \n", "word": "The last line"},
     {"said": "forge: working tree is dirty, commit or stash first (forge's own files do not count):\nM src/cart.py\n", "word": "Working tree is dirty, commit or stash first"},
     {"said": "", "word": ""}
+  ],
+  "splits": [
+    {"split": {"task": "cart", "state": "whole", "text": "Its pieces all change the same function."}, "title": "The planner keeps cart in one piece", "why": "Its pieces all change the same function."},
+    {"split": {"task": "cart/cart-code", "state": "failed", "text": "Claude stopped with an error."}, "title": "cart/cart-code was not split into parts", "why": "Claude stopped with an error."},
+    {"split": {"task": "cart", "state": "failed", "text": "forge could not split it.", "words": "No space left on device"}, "title": "cart was not split into parts", "why": "No space left on device"},
+    {"split": {"task": "cart", "state": "refused", "text": "cart went on in the meantime."}, "title": "cart was not split into parts", "why": "cart went on in the meantime."},
+    {"split": {"task": "cart", "state": "split", "parts": 3, "text": "The run did not go on by itself.", "words": "Codex drives this run"}, "title": "cart is in 3 parts, but its run did not go on", "why": "Codex drives this run"},
+    {"split": {"task": "cart", "state": "split", "parts": 3}, "title": "", "why": ""},
+    {"split": {"task": "cart", "state": "stopped"}, "title": "", "why": ""},
+    {"split": {"task": "cart", "state": "working"}, "title": "", "why": ""}
   ]
 }

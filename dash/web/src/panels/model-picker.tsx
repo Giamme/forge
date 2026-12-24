@@ -2,7 +2,8 @@
 // typed. ModelsHere are the models of one place in a profile (New profile, and changing one): each stands as a chip, its
 // model, its effort and a key that takes it out. Pressing the model gives another in its place, pressing the effort
 // another effort. PickModel is a key on its own, for wherever else a model is asked for.
-import { useState, type ComponentProps, type ReactNode } from 'react'
+import { useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { Icon } from '@/components/icons'
 import { Problem } from '@/components/problem'
 import { Reading } from '@/components/say'
@@ -10,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
+import { keysIn } from '@/lib/dialog-keys'
 import { useModels } from '@/lib/model-scan'
 import { useOptionKeys } from '@/lib/option-keys'
 import { choicesOf, effortsOf, specOf, startEffort, usableHere, whyNot, withEffort, type Choice, type ModelScan } from '@/lib/profile-draft'
@@ -17,6 +19,8 @@ import { cn } from '@/lib/utils'
 
 // A part of a chip is a key as high as the chip, so that a finger or an unsteady hand gets it too.
 const part = '-my-px inline-flex cursor-pointer items-center self-stretch rounded-small px-1.5 outline-none hover:bg-key-hover hover:text-ink-strong focus-visible:ring-2 focus-visible:ring-route'
+
+type FinalFocus = ComponentProps<typeof PopoverContent>['finalFocus']
 
 // ModelsHere is one place's models. one holds a single model: picking gives another in its place.
 export function ModelsHere({
@@ -34,16 +38,23 @@ export function ModelsHere({
   one?: boolean
   onChange: (next: string[]) => void
 }) {
+  const home = useRef<HTMLDivElement>(null)
   const instead = (old: string, spec: string) => onChange([...new Set(specs.map((s) => (s === old ? spec : s)))])
+  // The last chip goes with its key: somebody without a mouse goes on from the one that adds a model.
+  const takeOut = (at: number) => {
+    flushSync(() => onChange(specs.filter((_, n) => n !== at)))
+    if (at === specs.length - 1) [...(home.current?.querySelectorAll('button') ?? [])].at(-1)?.focus()
+  }
   return (
-    <div role="group" aria-label={label} className="flex flex-wrap items-center gap-1">
-      {specs.map((spec) => {
+    <div ref={home} role="group" aria-label={label} className="flex flex-wrap items-center gap-1">
+      {/* A chip stays the same one as its model or its effort changes: the key that was pressed keeps the keys. */}
+      {specs.map((spec, at) => {
         const [alias, effort, harness] = spec.split(':')
         const here = usableHere(spec, scan)
         const efforts = effortsOf(spec, choices)
         return (
           <span
-            key={spec}
+            key={at}
             data-spec={spec}
             className={cn('inline-flex h-7 max-w-full items-center rounded-small border font-mono text-[12px]', here ? 'border-rule-2 text-ink' : 'border-warn-ink/50 text-warn-ink')}
             title={whyNot(spec, scan)}
@@ -61,7 +72,7 @@ export function ModelsHere({
                 <DropdownMenuContent align="start">
                   <DropdownMenuRadioGroup value={effort ?? ''} onValueChange={(next) => instead(spec, withEffort(spec, String(next)))}>
                     {efforts.map((e) => (
-                      <DropdownMenuRadioItem key={e} value={e} className="font-mono text-[12px]">
+                      <DropdownMenuRadioItem key={e} value={e} closeOnClick className="font-mono text-[12px]">
                         {e}
                       </DropdownMenuRadioItem>
                     ))}
@@ -72,7 +83,7 @@ export function ModelsHere({
               effort && <span className="flex-none px-1.5 text-ink-2">{effort}</span>
             )}
             {harness && <span className="flex-none pr-1 text-muted-foreground">on {harness}</span>}
-            <button type="button" aria-label={`Remove ${alias} from ${label}`} onClick={() => onChange(specs.filter((s) => s !== spec))} className={cn(part, 'w-7 flex-none justify-center px-0 text-muted-foreground')}>
+            <button type="button" aria-label={`Remove ${alias} from ${label}`} onClick={() => takeOut(at)} className={cn(part, 'w-7 flex-none justify-center px-0 text-muted-foreground')}>
               <Icon name="close" size={11} />
             </button>
           </span>
@@ -83,6 +94,7 @@ export function ModelsHere({
           title={label}
           choices={choices}
           onPick={(spec) => onChange(one ? [spec] : [...new Set([...specs, spec])])}
+          finalFocus={one ? () => keysIn(home.current) : undefined}
           name={`${specs.length ? 'Add a model to' : 'Pick a model for'} ${label}`}
           className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-small px-1.5 text-[12px] text-ink-2 outline-none hover:bg-key-hover hover:text-ink-strong focus-visible:ring-2 focus-visible:ring-route disabled:cursor-default disabled:opacity-50"
         >
@@ -96,13 +108,13 @@ export function ModelsHere({
 
 // PickModel is a key that asks for one model: label says what for, over the list, and children what the key says. onPick
 // gets it as forge names it, at a middle effort: sol:medium, or sol:medium:opencode when only opencode has it here. The
-// models are read when it opens.
-export function PickModel({ label, onPick, ...key }: { label: string; onPick: (spec: string) => void } & Omit<ComponentProps<typeof Button>, 'onClick'>) {
+// models are read when it opens. finalFocus says what has the keys afterwards where this one goes with the pick.
+export function PickModel({ label, onPick, finalFocus, ...key }: { label: string; onPick: (spec: string) => void; finalFocus?: FinalFocus } & Omit<ComponentProps<typeof Button>, 'onClick'>) {
   const [open, setOpen] = useState(false)
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger render={<Button size="sm" variant="outline" {...key} />} />
-      <PopoverContent align="start" className="w-96 gap-2 p-2">
+      <PopoverContent align="start" className="w-96 gap-2 p-2" finalFocus={finalFocus}>
         <PopoverTitle className="px-1">{label}</PopoverTitle>
         <ModelsOfMachine
           onPick={(choice) => {
@@ -134,14 +146,30 @@ function ModelsOfMachine({ onPick }: { onPick: (choice: Choice) => void }) {
   )
 }
 
-function ModelPicker({ title, name, choices, onPick, className, children }: { title: string; name: string; choices: Choice[]; onPick: (spec: string) => void; className: string; children: ReactNode }) {
+function ModelPicker({
+  title,
+  name,
+  choices,
+  onPick,
+  finalFocus,
+  className,
+  children,
+}: {
+  title: string
+  name: string
+  choices: Choice[]
+  onPick: (spec: string) => void
+  finalFocus?: FinalFocus
+  className: string
+  children: ReactNode
+}) {
   const [open, setOpen] = useState(false)
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger disabled={choices.length === 0} aria-label={name} className={className}>
         {children}
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-96 gap-2 p-2">
+      <PopoverContent align="start" className="w-96 gap-2 p-2" finalFocus={finalFocus}>
         <PopoverTitle className="px-1">{title}</PopoverTitle>
         <ModelList
           choices={choices}

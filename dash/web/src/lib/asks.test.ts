@@ -36,9 +36,9 @@ describe('a question', () => {
 })
 
 describe('a decision', () => {
-  it('has only more tries and taking it as it is, once all tries are used', () => {
+  it('has only more tries, parts and taking it as it is, once all tries are used', () => {
     const cap = decide(['cap', 'converging'], { attempts_total: 8, attempt_cap: 8 })
-    expect(cap).toMatchObject({ title: 'cart used all of its 8 tries', ways: ['retry', 'accept'] })
+    expect(cap).toMatchObject({ title: 'cart used all of its 8 tries', ways: ['retry', 'split', 'accept'] })
     expect(cap.body).toBe('Its last reviews kept finding new problems.')
   })
 
@@ -58,7 +58,9 @@ describe('a decision', () => {
 
   it('leads with what is likeliest to help', () => {
     expect(decide(['converging']).ways[0]).toBe('threshold')
-    expect(decide(['split']).ways[0]).toBe('dwarf')
+    expect(decide(['split']).ways[0]).toBe('split')
+    // What it lacks lies outside its own files: no part of it could change that either.
+    expect(decide(['plan']).ways).not.toContain('split')
   })
 
   it("shows forge's words only for a reason this app does not know", () => {

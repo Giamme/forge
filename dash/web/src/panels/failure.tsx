@@ -1,5 +1,5 @@
-// Why a model's call gave nothing, as the chat and New run show it (lib/failure.ts): a sentence, what helps, the words of
-// the log, what can be done, and the end of the log for whoever wants it.
+// Why a model's call gave nothing, as the chat, New run and a task that was not split show it (lib/failure.ts): a sentence,
+// what helps, the words of the log, what can be done, and the end of the log for whoever wants it.
 import type { ReactNode } from 'react'
 import { Fold } from '@/components/fold'
 import { Lamp } from '@/components/forge/lamp'

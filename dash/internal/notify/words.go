@@ -157,6 +157,40 @@ func whyStopped(task taskDetail) string {
 	return ""
 }
 
+// ---- a task that a planner was asked to split
+
+// splitNote is what came of it; nil when there is nothing to tell: the run went on with the parts, or a person stopped it.
+func splitNote(run summary, at int64) *Note {
+	title, why := run.Split.said()
+	if title == "" {
+		return nil
+	}
+	if run.Split.Ended > 0 {
+		at = int64(run.Split.Ended * 1000)
+	}
+	n := &Note{Kind: NeedsYou, Title: title, Meta: join(repoName(run), strings.TrimSuffix(why, ".")), Lamp: "hollow-red", At: at, Run: run.Key, Task: run.Split.Task}
+	for _, task := range slices.Concat(run.Tasks, run.parts()) {
+		n.Waiting = n.Waiting || task.ID == n.Task && waitingStatus[task.Status]
+	}
+	return n
+}
+
+// said is what came of a split and why, as the page says it (web/src/lib/splits.ts); "" when the run went on with the
+// parts, and when it was stopped.
+func (s split) said() (title, why string) {
+	switch s.State {
+	case "whole":
+		return "The planner keeps " + s.Task + " in one piece", s.Text
+	case "failed", "refused":
+		return s.Task + " was not split into parts", firstNonEmpty(s.Words, s.Text)
+	case "split":
+		if s.Text != "" {
+			return s.Task + " is in " + plural(s.Parts, "part") + ", but its run did not go on", s.Words
+		}
+	}
+	return "", ""
+}
+
 // ---- a plan
 
 func planNote(run summary, now time.Time) Note {

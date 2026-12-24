@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { partsIn, partTask, runSummary, splitTask } from '@/test/runs'
+import { beingSplit, partsIn, partTask, runSummary, splitTask } from '@/test/runs'
 import type { RunSummary } from './forge'
 import { countAtWork, hasBroken, inTheWay, look, reviewLook, runState, runWaitingWord, standingsOf, STATUS, statusesOf, stripOf, taskLook } from './status'
 
@@ -113,6 +113,15 @@ describe('a task that was split', () => {
     expect(taskLook(splitTask([splitTask([partTask('add', { status: 'ERROR' })], { id: 'cart-code' })]))).toEqual(STATUS.ERROR)
   })
 
+  it('is at work while a planner reads one of its parts, unless another needs you', () => {
+    expect(of(['SPLITTING', 'MERGED'])).toEqual(STATUS.RUNNING)
+    expect(of(['INTERRUPTED', 'SPLITTING'], 'INTERRUPTED')).toEqual(STATUS.RUNNING)
+    expect(of(['SPLITTING', 'NEEDS_INPUT'])).toEqual(STATUS.NEEDS_INPUT)
+    expect(of(['FAIL', 'SPLITTING'])).toEqual(STATUS.FAIL)
+    // The task itself while it is read: at work too, in words of its own.
+    expect(taskLook(beingSplit())).toEqual({ lamp: 'amber', word: 'being split' })
+  })
+
   const one = (id: string, status: string) => ({ id, status, difficulty: null, title: `The ${id}`, accepted: false })
   const run = (cart: string, parts: Record<string, string>, over: Partial<RunSummary> = {}) =>
     runSummary({ task_statuses: [one('cart', cart), one('orders', 'MERGED')], counts: { [cart]: 1, MERGED: cart === 'MERGED' ? 2 : 1 }, task_count: 2, decomposition: partsIn(parts), ...over })
@@ -142,6 +151,9 @@ describe('a task that was split', () => {
     expect([runState(stops), hasBroken(stops)]).toEqual(['stopped', false])
     expect(runState(run('MERGED', { 'cart/cart-code': 'FAIL' }))).toBe('finished')
     expect(runState(run('RUNNING', { 'cart/cart-code': 'NEEDS_INPUT' }))).toBe('running')
+    // A planner reads a part, and nothing else works on the run.
+    const reads = run('BLOCKED', { 'cart/cart-code': 'SPLITTING', 'cart/cart-tests': 'MERGED' }, { at_work: { command: 'split', at: 1 } })
+    expect([runState(reads), runWaitingWord(reads), hasBroken(reads), stripOf(reads)]).toEqual(['running', null, false, ['amber', 'green']])
   })
 
   it('is counted at work by its parts, and as one again once they are all in', () => {

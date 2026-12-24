@@ -18,11 +18,11 @@ import { Toggle } from '@/components/ui/toggle'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { taskDiff } from '@/lib/diff'
 import { aboutTask } from '@/lib/extension-pieces'
-import { repoOf, triesOn, type DecompositionNode, type PlanGroup, type RunDetail, type Task } from '@/lib/forge'
+import { repoOf, type DecompositionNode, type PlanGroup, type RunDetail, type Task } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
 import { useRun } from '@/lib/live'
 import { groupReview, inGroups } from '@/lib/plan-groups'
-import { everyTask, findTask, ownName, partsLeft, partsOf } from '@/lib/parts'
+import { everyTask, findTask, ownName, partsLeft, partsOf, triesOn } from '@/lib/parts'
 import { usePref } from '@/lib/prefs'
 import { bySeverity, foundIn } from '@/lib/results'
 import { look, taskLook } from '@/lib/status'
@@ -102,8 +102,8 @@ function TaskCell({ row, summaries, where }: { row: TaskRow; summaries: boolean;
 const TONE = { live: 'text-ink-strong', stop: 'text-warn-ink', wait: 'text-ink', done: 'text-ink-2' } as const
 
 function StateCell({ task, all }: { task: Task; all?: readonly Task[] }) {
-  // Only a running task counts up.
-  const now = useNow(task.now ? 1000 : 3_600_000) / 1000
+  // Only a task that something works on counts up.
+  const now = useNow(task.now || task.splitting ? 1000 : 3_600_000) / 1000
   const words = nowText(task, now, all)
   const { lamp } = taskLook(task)
   const names = words.tasks?.map((t) => ownName(t.id)).join(', ')

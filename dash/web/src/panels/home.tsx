@@ -14,7 +14,7 @@ import { inAll, type Need } from '@/lib/needs'
 import { useUnlistedPlans } from '@/lib/plans'
 import { useProjects } from '@/lib/projects'
 import { endingOf, reviewOf, verificationOf, type Verdict } from '@/lib/results'
-import { runAge, runTitle } from '@/lib/runview'
+import { runAge, runTitle, takenIn } from '@/lib/runview'
 import { useSettled } from '@/lib/settled'
 import { RUN_STATES, runState, stripOf } from '@/lib/status'
 import { useNow } from '@/lib/time'
@@ -141,6 +141,8 @@ function Results({ runs, now }: { runs: RunSummary[] | undefined; now: number })
 function ResultLink({ run, now }: { run: RunSummary; now: number }) {
   const store = useCommands()
   const look = RUN_STATES[runState(run)]
+  // Where its work is says more than what the checks said before it went there.
+  const taken = takenIn(run)
   return (
     <AddressLink
       href={runHref(run.key)}
@@ -158,7 +160,13 @@ function ResultLink({ run, now }: { run: RunSummary; now: number }) {
         <span className="min-w-0 truncate mono-meta text-muted-foreground">{repoName(repoOf(run))}</span>
         <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 @[760px]/section:contents">
           <VerdictWords verdict={reviewOf(run)} />
-          <VerdictWords verdict={verificationOf(run)} />
+          {taken ? (
+            <span className="max-w-[24ch] truncate text-[12px] text-ink-2" title={taken}>
+              {taken}
+            </span>
+          ) : (
+            <VerdictWords verdict={verificationOf(run)} />
+          )}
         </span>
         <span className="ml-auto text-right mono-meta whitespace-nowrap text-muted-foreground group-hover/result:invisible">{runAge(run, false, now)}</span>
       </span>

@@ -103,5 +103,47 @@ class PlanningTests(FailureCase):
         self.assertEqual((odd['text'], odd['words']), ('forge could not start the planning.', '--decompose-level must be low, medium or high'))
 
 
+class SplitTests(FailureCase):
+    """A planner that was asked to split one task of a run (`forge run split`)."""
+
+    def setUp(self):
+        super().setUp()
+        (self.dir / 'split').mkdir()
+
+    def of(self, code, log=''):
+        return forge_failure.of_split(self.dir / 'split', code, log, 'sonnet:high')
+
+    def told(self, answer, refused):
+        self.write('split/planner.resolved', RESOLVED)
+        self.write('split/planner.last', answer)
+        self.write('split.refused', f'{refused}\nreply: /x\n')
+        got = self.of(4)
+        return {key: got.get(key) for key in ('text', 'cause', 'said', 'words') if key in got}
+
+    def test_an_answer_forge_cannot_use(self):
+        self.assertEqual(self.told('I would leave it.\n', 'the reply is not valid JSON: line 1 column 1 (char 0)'),
+                         dict(text='Claude answered without parts.', cause='no_plan', said='I would leave it.'))
+        wrong = "task cart: subtask b: file 'x.py' is outside its parent's files (cart.py)"
+        for answer in ('Here.\n\n```forge-plan\n{"tasks": []}\n```\n', '{"tasks": []}'):
+            self.assertEqual(self.told(answer, wrong), dict(text='forge could not use the parts Claude wrote.', cause='refused', words='T' + wrong[1:]))
+
+    def test_a_planner_that_did_not_answer(self):
+        self.write('split/planner.resolved', RESOLVED)
+        self.write('split/planner.log', 'Error: the pipe broke\n')
+        failed = 'forge: split: the planner failed (exit %d); see /x\n'
+        got = self.of(4, failed % 4)
+        self.assertEqual((got['text'], got['words'], got['code']), ('Claude stopped with an error.', 'The pipe broke', 4))
+        self.assertEqual(self.of(4, failed % 7)['cause'], 'timeout')
+        self.write('split/planner.infra', 'class=auth\nharness=claude\n')
+        self.assertEqual({key: self.of(8)[key] for key in ('text', 'cause', 'code')}, dict(text='Claude is not signed in.', cause='auth', code=8))
+
+    def test_a_planner_that_was_never_asked(self):
+        self.write('split/planner.out', "forge: harness 'grok' is not installed\n")
+        got = self.of(4, 'forge: split: the planner failed (exit 3); see /x\n')
+        self.assertEqual((got['text'], got['cause']), ('Grok is not installed.', 'not_installed'))
+        got = self.of(4, 'forge: the planner (sol) is asked about cart already\n')
+        self.assertEqual((got['text'], got['words']), ('forge could not ask the planner.', 'The planner (sol) is asked about cart already'))
+
+
 if __name__ == '__main__':
     unittest.main()

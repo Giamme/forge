@@ -3,6 +3,7 @@
 // (lib/shape.ts). Only the fields a panel reads are named: forge's answers carry many more, and the
 // contract test (forge.contract.test.ts) runs these shapes against forge-ui's demo runs, so a field
 // forge renames or retypes fails a test before it blanks a panel.
+import { CallFailure } from './failure'
 import { arr, bool, int, type Infer, lazy, literal, nullable, num, obj, type ObjectOf, optional, rec, type Shape, str, unknown } from './shape'
 
 const severity = literal('P0', 'P1', 'P2', 'P3')
@@ -48,6 +49,23 @@ const Decomposition = obj('decomposition', {
   statuses: arr(obj('subtask status', { id: str, status: str, title: optional(str) })),
 })
 
+// The last time a planner was asked to split a task of the run (forge run split; lib/splits.ts puts it in words).
+const RunSplit = obj('split', {
+  task: str, // its path in the run
+  planner: nullable(str),
+  at: num,
+  // working, or what came of it: the parts; the task stays one; the planner gave none that forge can use; the task went
+  // on meanwhile, or the run said no. Else it was cut off.
+  state: literal('working', 'split', 'whole', 'failed', 'refused', 'stopped'),
+  waits: nullable(str), // the forge command that its parts wait for
+  ended: nullable(num),
+  parts: nullable(int),
+  text: nullable(str), // why, in a sentence
+  words: nullable(str), // the last words of forge itself
+  failure: nullable(CallFailure),
+})
+export type RunSplit = Infer<typeof RunSplit>
+
 // The fields every run answer has, the list's and the run's own.
 const runFields = {
   key: str,
@@ -73,6 +91,7 @@ const runFields = {
   approval: optional(literal('waiting', 'failed')), // a plan nothing ran yet: at its approval table, or its planning failed
   // The forge command that works on the run now (run, review, verify, integrate…), also while every task of it waits.
   at_work: optional(obj('at work', { command: str, at: nullable(num) })),
+  split: optional(RunSplit),
   worked: optional(nullable(num)), // seconds, of the commands on it that have ended
   landed: optional(obj('landed', { branch: nullable(str), at: nullable(num) })), // forge took all of its work into this branch
   // The run whose work it goes on from, and those that go on from its own (`forge run plan --after`).
@@ -295,6 +314,8 @@ const taskFields = {
   // (empty) or nothing new (same) and what its model said of it, the last words of one that broke.
   stopped: optional(obj('why it stopped', { why: literal('conflict', 'empty', 'same', 'error'), files: optional(arr(str)), tried: optional(bool), said: optional(nullable(str)) })),
   unchanged: optional(bool), // accepted, with nothing to change
+  // A planner is asked now to split it (status SPLITTING), by you or by a run that splits its tasks by itself.
+  splitting: optional(obj('the planner that splits it', { planner: nullable(str), at: nullable(num), waits: nullable(str) })),
   steer_waiting: optional(arr(SteerMessage)),
   steer_sending: optional(arr(SteerMessage)),
   steer_live: optional(nullable(int)), // the attempt whose implementer takes messages now (claude, openclaude)
@@ -480,6 +501,7 @@ export const RunDetail = obj('RunDetail', {
     escalate_after: optional(nullable(int)),
     verify_retries: optional(nullable(int)),
     final_qa: nullable(str),
+    planner: optional(nullable(str)), // who splits a task when nobody names another; absent from an older forge
     profile: nullable(obj('profile', { name: str, level: str, overridden: arr(str) })),
   }),
   verification: nullable(Verification),
@@ -724,11 +746,6 @@ export function working(run: Pick<RunSummary, 'counts' | 'verification_status' |
 // interrupted ends with 130, one that is terminated with 143.
 export function cutOff(step: Pick<Execution, 'state' | 'exit_code' | 'timed_out' | 'infra_class'>): boolean {
   return step.state === 'orphaned' || (!step.timed_out && !step.infra_class && (step.exit_code === 130 || step.exit_code === 143))
-}
-
-// triesOn is how many tries a task has had, the one at work too.
-export function triesOn(task: Pick<Task, 'attempts_total' | 'attempt'>): number {
-  return Math.max(task.attempts_total, task.attempt ?? 0)
 }
 
 // finalVerdict is what the published final review said of a run: the list's answer has its verdict, a run's own the review.

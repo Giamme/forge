@@ -1,6 +1,6 @@
 // What a task asks of a person, as a line to read first and what is behind it: its question, the decision it stopped
 // for, or the step outside forge that it is. panels/task-asks.tsx has the forms that answer.
-import type { Task } from './forge'
+import type { RunDetail, Task } from './forge'
 import { listed } from './words'
 
 export interface Asked {
@@ -53,11 +53,12 @@ export function questionOf(task: Pick<Task, 'id' | 'needs_input'>): Asked {
 }
 
 // What stopped a task for a decision (scripts/forge-lib-task.sh decision_reason_text), and what that says of the ways on.
-export type Way = 'files' | 'retry' | 'threshold' | 'dwarf' | 'accept'
+export type Way = 'files' | 'retry' | 'threshold' | 'dwarf' | 'split' | 'accept'
 
 // decisionOf says why a task waits for a decision, and which ways on are open, the likeliest first. At its attempt cap
-// only more tries start it again; a review that wants other files changed is answered with those files, when no task
-// has them.
+// only more tries start it again, or parts of it; a review that wants other files changed is answered with those files,
+// when no task has them, and no part of the task could change them either. Whether forge splits it, the run says too
+// (lib/splits.ts maySplit).
 export function decisionOf(task: Pick<Task, 'id' | 'decision' | 'attempts_total' | 'attempt_cap'>): Asked & { ways: Way[]; files: string[] } {
   const reasons = task.decision?.reasons ?? []
   const outside = task.decision?.outside ?? []
@@ -69,7 +70,7 @@ export function decisionOf(task: Pick<Task, 'id' | 'decision' | 'attempts_total'
     return {
       title: `${task.id} used all of its ${cap} tries`,
       body: reasons.includes('converging') ? 'Its last reviews kept finding new problems.' : 'Give it more tries, or take its work as it is.',
-      ways: ['retry', 'accept'],
+      ways: ['retry', 'split', 'accept'],
       files,
     }
   }
@@ -90,7 +91,7 @@ export function decisionOf(task: Pick<Task, 'id' | 'decision' | 'attempts_total'
     return {
       title: `The reviews of ${task.id} keep finding new problems`,
       body: 'More tries tend to find more of them, instead of closing the old ones.',
-      ways: ['threshold', 'dwarf', 'accept', 'retry'],
+      ways: ['threshold', 'dwarf', 'split', 'accept', 'retry'],
       files,
     }
   }
@@ -98,17 +99,23 @@ export function decisionOf(task: Pick<Task, 'id' | 'decision' | 'attempts_total'
     return {
       title: `${task.id} keeps failing, and no stronger model is left to try`,
       body: 'Another try with the same model rarely passes. The task may be too big for one.',
-      ways: ['dwarf', 'threshold', 'accept', 'retry'],
+      ways: ['split', 'dwarf', 'threshold', 'accept', 'retry'],
       files,
     }
   }
-  return { title: `${task.id} waits for your decision`, body: (task.decision?.text ?? '').trim(), ways: ['retry', 'threshold', 'dwarf', 'accept'], files }
+  return { title: `${task.id} waits for your decision`, body: (task.decision?.text ?? '').trim(), ways: ['retry', 'threshold', 'dwarf', 'split', 'accept'], files }
 }
 
 // stepOf is a step a person does outside forge: what it is, and what the plan says of it.
 export function stepOf(task: Pick<Task, 'title' | 'header'>): Asked {
   const goal = task.header.goal?.trim() ?? ''
   return { title: task.title, body: goal === task.title ? '' : goal }
+}
+
+// askKey names one thing that a task asks. A page that sent an answer waits for forge to act on it, and the next thing the
+// same task asks is new: after another try, or once a planner that read the task gave it back whole.
+export function askKey({ split }: Pick<RunDetail, 'split'>, { id, status, attempts_total }: Pick<Task, 'id' | 'status' | 'attempts_total'>): string {
+  return [id, status, attempts_total, split?.task === id ? split.at : ''].join(':')
 }
 
 // askOf is what a waiting task asks, whichever kind it is.

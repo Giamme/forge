@@ -108,8 +108,8 @@ describe('Needs you', () => {
     expect(within(d).getByText('Decision')).toBeInTheDocument()
     expect(within(d).getByText('retry-backoff used all of its 8 tries')).toBeInTheDocument()
     expect(d).not.toHaveTextContent('forge-parallel.sh') // forge's own words are for a terminal
-    // At the cap only more tries start it again.
-    expect(within(within(d).getByRole('group')).getAllByRole('button').map((key) => key.textContent)).toEqual(['More tries', 'Take it as it is'])
+    // At the cap only more tries start it again, or its parts.
+    expect(within(within(d).getByRole('group')).getAllByRole('button').map((key) => key.textContent)).toEqual(['More tries', 'Split it into parts', 'Take it as it is'])
     const x = item('deploy')
     expect(within(x).getByText('Step outside forge')).toBeInTheDocument()
     expect(within(x).getByRole('button', { name: 'Mark done' })).toBeDisabled()
@@ -134,7 +134,7 @@ describe('Needs you', () => {
     expect(item('retry-backoff')).not.toBeNull()
   })
 
-  it('leaves a run at work to take the answer itself, and one that another session drives to that session', async () => {
+  it('leaves a run at work to take the answer itself, goes on with it should it end first, and leaves one that another session drives to that session', async () => {
     const { h, bodies } = await panel()
     h.send('runs', { runs: [waitingRun] })
     h.send('run:k1', { ...waitingDetail(), at_work: { command: 'run', at: 1 } })
@@ -144,11 +144,20 @@ describe('Needs you', () => {
       return screen.findByRole('alertdialog')
     }
     let dialog = await send()
-    expect(within(dialog).getByText('payout-day starts again with your answer as soon as the run has room for it.')).toBeInTheDocument()
-    expect(bodies.at(-1)).toEqual({ kind: 'control.answer', run: 'k1', task: 'payout-day', text: 'The value date' })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    const words = 'payout-day starts again with your answer as soon as the run has room for it.'
+    expect(within(dialog).getByText(`${words} If the run ends before that, it goes on again.`)).toBeInTheDocument()
+    expect(bodies.at(-1)).toEqual({ kind: 'control.answer', run: 'k1', task: 'payout-day', text: 'The value date', go_on: true })
+    const cancel = async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    }
+    await cancel()
     const driver = { harness: 'claude', run_id: 'k1', session: 's1', last_seen: Date.now() / 1000 - 120, stale: false }
+    h.send('run:k1', { ...waitingDetail(), at_work: { command: 'run', at: 1 }, handoff: { driver, takeovers: 0 } } as never)
+    dialog = await send()
+    expect(within(dialog).getByText(words)).toBeInTheDocument()
+    expect(bodies.at(-1)).not.toHaveProperty('go_on')
+    await cancel()
     h.send('run:k1', { ...waitingDetail(), handoff: { driver, takeovers: 0 } } as never)
     dialog = await send()
     const here = within(dialog).getByRole('checkbox', { name: /Go on with the run from here/ })
@@ -193,7 +202,7 @@ describe('Needs you', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     await userEvent.click(within(d).getByRole('button', { name: 'Another model' }))
     expect(within(d).getByRole('button', { name: 'Decide' })).toBeDisabled()
-    await pickModel(within(d).getByRole('button', { name: 'The model for retry-backoff' }), 'opus')
+    await pickModel(within(d).getByRole('button', { description: 'The model for retry-backoff' }), 'opus')
     await userEvent.click(within(d).getByRole('button', { name: 'Decide' }))
     expect(await screen.findByText('Try retry-backoff again with opus:medium?')).toBeInTheDocument()
     expect(bodies.at(-1)).toMatchObject({ kind: 'control.decide', dwarf: 'opus:medium', reason: 'Another model may get it' })

@@ -323,8 +323,18 @@ except Exception:
 # --- the split of a task -----------------------------------------------------------------------
 
 # One planner dispatch about one task: split it, or keep it whole. 0 when its reply was parsed into
-# tasks/<id>/split.proposal.json, 8 on an infrastructure stop, 4 when it failed or was refused.
+# tasks/<id>/split.proposal.json, 8 on an infrastructure stop, 4 when it failed or was refused. Meanwhile
+# tasks/<id>/split.asked names this process: nobody else asks then, and the task does not wait for a person.
 forge_split_ask_planner() { # forge_split_ask_planner <plan> <id> <keep|fresh> <spec>
+  local rc=0 out
+  out="$(forge_decompose_py ask "$1" "$2" --planner "$4" --pid "$(forge_winpid "$$")" 2>&1)" \
+    || { note "${out#refused: }"; return 4; }
+  forge_split_dispatch "$@" || rc=$?
+  rm -f "$1/tasks/$2/split.asked"
+  return "$rc"
+}
+
+forge_split_dispatch() { # forge_split_dispatch <plan> <id> <keep|fresh> <spec>
   local PLAN="$1" id="$2" start="$3" spec="$4" tdir="$1/tasks/$2" where rc=0 tier out
   where="$(cat "$PLAN/wt_root" 2>/dev/null)/$id"
   # The planner reads the task's work so far when the subtasks will build on it.
@@ -342,6 +352,16 @@ forge_split_ask_planner() { # forge_split_ask_planner <plan> <id> <keep|fresh> <
   [ "$rc" = 0 ] || { note "$id: the planner failed (exit $rc; see $tdir/split/planner.out); the task is as it was"; return 4; }
   out="$(python3 "$SKILL_DIR/scripts/forge-planner.py" node-parse --plan "$PLAN" --task "$id" --reply "$tdir/split/planner.last" 2>&1)" \
     || { note "$id: the planner's ${out:-reply was refused}; the task is as it was"; return 4; }
+}
+
+# The same for `forge run split` (forge_split.py), which asks while the run goes on and holds no plan lock: the parsed
+# answer goes to tasks/<id>/split/, where no run looks for one to apply.
+forge_split_ask() { # forge_split_ask <plan> <id> <keep|fresh> <spec>
+  local tdir="$1/tasks/$2"
+  [ "$JEV_OPTS" = 1 ] && forge_decide_env "$(cat "$1/repo")" "$1"
+  rm -f "$tdir/split/split.proposal.json" "$tdir/split.refused"
+  forge_split_ask_planner "$@" || return $?
+  mv -f "$tdir/split.proposal.json" "$tdir/split/split.proposal.json"
 }
 
 # The split of a task, decided by a person (`retry --decide split`, by `user`) or by a run with

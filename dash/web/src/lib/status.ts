@@ -15,6 +15,7 @@ export const STATUS: Record<string, Look> = {
   ACCEPTED: { lamp: 'hollow-green', word: 'accepted' }, // merged with findings a person accepted
   NOCHANGES: { lamp: 'hollow-green', word: 'no changes needed' },
   RUNNING: { lamp: 'amber', word: 'running' },
+  SPLITTING: { lamp: 'amber', word: 'being split' }, // a planner reads it, to make parts of it
   INTERRUPTED: { lamp: 'hollow-amber', word: 'interrupted' },
   INFRA: { lamp: 'hollow-amber', word: 'stopped by the provider' },
   FAIL: { lamp: 'red', word: 'failed' },
@@ -92,10 +93,12 @@ const below = (task: Splits): string[] => (isDone(task.status) ? [] : (task.deco
 const WAITS = ['PENDING', 'BLOCKED', 'RUNNING']
 
 // standing is how a task stands that waits for its parts, which forge calls blocked: as the one that asks something, else
-// as one that broke, else as one that was stopped.
+// as one that broke, else at work while one of them is split again, else as one that was stopped.
 function standing(status: string, parts: readonly string[]): string {
   if (!parts.length || !['PENDING', 'BLOCKED', 'INTERRUPTED'].includes(status)) return status
-  return parts.find((one) => ASKS.includes(one)) ?? parts.find(isBroken) ?? parts.find((one) => !isDone(one) && !WAITS.includes(one)) ?? status
+  const holds = parts.find((one) => ASKS.includes(one)) ?? parts.find(isBroken)
+  if (holds) return holds
+  return parts.includes('SPLITTING') ? 'RUNNING' : (parts.find((one) => !isDone(one) && !WAITS.includes(one)) ?? status)
 }
 
 type TaskStatus = RunSummary['task_statuses'][number]

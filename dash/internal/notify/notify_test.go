@@ -38,6 +38,7 @@ type run struct {
 	updated          time.Time
 	tasks            []task
 	parts            []task // of those that were split, by their paths
+	split            map[string]any
 }
 
 func list(runs ...run) []byte {
@@ -73,6 +74,9 @@ func list(runs ...run) []byte {
 				parts = append(parts, map[string]any{"id": t.id, "status": t.status, "title": t.title})
 			}
 			item["decomposition"] = map[string]any{"split": 1, "subtasks": len(parts), "statuses": parts}
+		}
+		if r.split != nil {
+			item["split"] = r.split
 		}
 		if !r.updated.IsZero() {
 			item["updated"] = float64(r.updated.UnixMilli()) / 1000

@@ -373,7 +373,9 @@ can be split again, the same way.
   You may write the subtasks file yourself when the user asked you to split the task:
   `forge-planner.py node-prompt --plan <plan> --task <id>` writes the rules and the format to
   `tasks/<id>/split.prompt`. On a live run, `forge control retry <plan> <id> --decide split
-  --subtasks FILE --reason "…" --approved` queues the same decision.
+  --subtasks FILE --reason "…" --approved` queues the same decision, and `forge run split <plan> <id>
+  --reason "…" --approved [--planner SPEC]` asks a planner beside the run, live or ended, and has it
+  go on with the subtasks (`forge run show <plan>` has how that went, `forge run split <plan> --stop` ends it).
 - **The run, when the user opted in.** `run --auto-split [--split-planner SPEC]`: a task that
   stops on `split` is split by the planner once, without waiting. Off unless asked for. Offer it
   with the table when the plan has `high` tasks; do not turn it on yourself.

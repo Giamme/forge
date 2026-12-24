@@ -1,12 +1,13 @@
 // A dialog takes the keys as it opens and gives them back as it closes, there and then: here no frame is ever drawn, as
 // on a computer that is busy, so nothing that waits for one happens.
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AlertDialog, AlertDialogContent, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Popover, PopoverContent } from '@/components/ui/popover'
 import { keysHome } from './keys-home'
+import { keysStay } from './keys-stay'
 
 let leave: (() => void) | undefined
 let page = 'one'
@@ -139,6 +140,69 @@ describe('a dialog', () => {
     await escape()
     expect(focus).toHaveBeenCalled()
     expect(elementFocus).not.toHaveBeenCalled()
+  })
+})
+
+// Needs is a panel with a question in each row, beside a bell: each asks in a dialog, and an answer takes the row away.
+function Needs() {
+  const [asks, setAsks] = useState<string | null>(null)
+  const [left, setLeft] = useState(['One', 'Two', 'Three'])
+  return (
+    <>
+      <button onClick={() => setAsks('Bell')}>Bell</button>
+      <div className="dv-content-container">
+        <ul>
+          {left.map((name) => (
+            <li key={name}>
+              <button onClick={() => setAsks(name)}>Answer {name}</button>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <AlertDialog open={!!asks} onOpenChange={(open) => !open && setAsks(null)}>
+        <AlertDialogContent>
+          <AlertDialogTitle>Question</AlertDialogTitle>
+          <button
+            onClick={() => {
+              setLeft(left.filter((name) => name !== asks))
+              setAsks(null)
+            }}
+          >
+            Send
+          </button>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  )
+}
+
+describe('a dialog that takes away what opened it', () => {
+  const key = (name: string) => screen.getByRole('button', { name })
+  const press = async (name: string) => {
+    const at = key(name)
+    at.focus()
+    fireEvent.keyDown(at, { key: 'Enter' })
+    fireEvent.click(at)
+    await screen.findByRole('button', { name: 'Send' })
+  }
+
+  it('gives the keys to what stands beside it, not to what opened a dialog some time before', async () => {
+    vi.unstubAllGlobals() // here the frames are drawn
+    leave?.()
+    leave = keysStay({ give: () => {}, page: () => page, holds: () => true })
+    render(<Needs />)
+    await press('Bell')
+    await escape()
+    await waitFor(() => expect(key('Bell')).toHaveFocus())
+    for (const [answered, next] of [['Two', 'Three'], ['Three', 'One']]) {
+      await press(`Answer ${answered}`)
+      fireEvent.click(key('Send'))
+      await waitFor(() => expect(key(`Answer ${next}`)).toHaveFocus())
+    }
+    // One that is still there has them back.
+    await press('Answer One')
+    await escape()
+    await waitFor(() => expect(key('Answer One')).toHaveFocus())
   })
 })
 
