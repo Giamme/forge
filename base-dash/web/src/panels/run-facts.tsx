@@ -53,7 +53,7 @@ export function RunModels({ run }: { run: Pick<RunDetail, 'models'> }) {
 }
 
 export function RunVerdicts({ run }: { run: RunDetail }) {
-  const review = reviewOf({ final_review: run.final_review?.published ? (run.final_review.verdict ?? null) : null, final_review_outdated: run.final_review_outdated })
+  const review = reviewOf(run)
   const checks = verificationOf(run)
   return (
     <>

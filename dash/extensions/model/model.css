@@ -1008,12 +1008,12 @@ i.ball.mixed {
   justify-items: center;
 }
 .look:hover {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
   color: var(--fd-ink-strong);
 }
 .look[aria-pressed="true"] {
-  border-color: var(--fd-rule-2);
-  background: var(--fd-key);
+  border-color: var(--fd-tile-line);
+  background: var(--fd-module-2);
   color: var(--fd-ink-strong);
 }
 .look > span {

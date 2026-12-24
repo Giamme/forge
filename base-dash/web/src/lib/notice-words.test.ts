@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { runDetail, runSummary, splitOver, task } from '@/test/runs'
+import { runDetail, runSummary, soloRun, splitOver, task } from '@/test/runs'
 import { askOf } from './asks'
 import type { PlanGroup, RunSplit, RunSummary, Task } from './forge'
 import { nextOf } from './next'
@@ -21,6 +21,8 @@ interface Said {
   states: { name: string; run: Partial<RunSummary>; state: string }[]
   logs: { said: string; word: string }[]
   splits: { split: Partial<RunSplit>; title: string; why: string }[] // no title: nothing is told of it
+  // steps: the exit code of its dwarf and of its reviewer, null of one that was cut off
+  solo: { name: string; status: string; steps: (number | null)[]; infra?: { cause: string; harness: string | null; model: string | null; needs_you: boolean }; says: string }[]
 }
 
 const said = JSON.parse(readFileSync(fileURLToPath(new URL('../../../internal/notify/testdata/words.json', import.meta.url)), 'utf8')) as Said
@@ -58,6 +60,16 @@ describe('the page and the notices say the same', () => {
 
   it('of what came of a split', () => {
     for (const { split, title, why } of said.splits) expect(splitSaid(splitOver(split)) ?? { title: '', why: '' }).toEqual({ title, why })
+  })
+
+  it('of how a run of one task ended', () => {
+    for (const { name, status, steps, infra, says } of said.solo) {
+      const run = soloRun(status, {
+        steps: steps.map((exit_code) => (exit_code === null ? { state: 'orphaned', exit_code } : { exit_code })),
+        task: { infra: infra && { ...infra, reset_at: null, detail: null, hint: null } },
+      })
+      expect(nextOf(run, Date.now() / 1000, null)?.text.slice(0, says.length), name).toBe(says)
+    }
   })
 
   it('of the last words of a log', () => {

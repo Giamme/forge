@@ -274,8 +274,14 @@ func TestTheCheckReadsBrokenFiles(t *testing.T) {
 	if strings.Join(fields, " ") != "/panels/1/id /permissions" {
 		t.Errorf("what stands twice: %v", problems)
 	}
-	writeExtension(t, dir, `{"forge_dash_extension": 2, "id": "xy", "name": "y"}`)
-	if _, problems := CheckDir(dir); len(problems) != 1 || !strings.Contains(problems[0].Problem, "takes version 1") {
+	writeExtension(t, dir, `{"forge_dash_extension": 0, "id": "xy", "name": "y"}`)
+	if _, problems := CheckDir(dir); len(problems) != 1 || problems[0].Newer || !strings.Contains(problems[0].Problem, "takes version 1") {
+		t.Fatalf("got %v", problems)
+	}
+	// Of one for a newer app only that is said: what else it holds is nothing this app could judge.
+	writeExtension(t, dir, `{"forge_dash_extension": 2, "id": "xy", "name": "y", "holograms": []}`)
+	if _, problems := CheckDir(dir); len(problems) != 1 || !problems[0].Newer || !strings.Contains(problems[0].String(), "made for a newer forge") ||
+		!strings.Contains(problems[0].Fix, "write the manifest for version 1") {
 		t.Fatalf("got %v", problems)
 	}
 	empty := t.TempDir()

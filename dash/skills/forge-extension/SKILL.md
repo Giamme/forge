@@ -114,8 +114,9 @@ Either may also have these. Read the page before you use one:
    - Draw with the kit's elements, which wear the app's theme in every mode, and take every colour and
      size from its tokens (`var(--fd-ink)`, `var(--fd-module)`, `var(--fd-space-3)`): a colour of your own
      is wrong in half of the themes. A path, a command or an id wears the class `mono-code`, a quiet
-     detail such as an age `mono-meta`, and what moves takes `var(--fd-motion-fast)` or
-     `--fd-motion-base`. Set text as text: set `textContent`, or an element's property,
+     detail such as an age `mono-meta`, what moves takes `var(--fd-motion-fast)` or
+     `--fd-motion-base`, and what can be pressed `cursor: var(--fd-hand, pointer)`, which is an arrow in
+     the app's own window. Set text as text: set `textContent`, or an element's property,
      never `innerHTML` with data. A page that redraws itself uses `html.js` (lit-html), whose values are
      always text. On an `fd-button`, pass the words as its children in the HTML, and use `disabled` and
      `label`. Never set the button's `textContent` from script.
@@ -145,7 +146,8 @@ Either may also have these. Read the page before you use one:
 - It opens on something useful. With nothing to show, it says why, and offers the one next step.
 - It tells the person what happened in their words: "Tagged 1a2b3c4 as v1.2.0", not "Success".
 - One primary key at most. An icon alone has a tooltip and a name (`data-tip`, `aria-label`).
-- What is picked is a filled tile with a thin ring around it. Never mark it with a coloured left edge.
+- What is picked is a filled tile with a thin ring around it (`--fd-module-2` and `--fd-tile-line`), and a row under
+  the pointer is `--fd-row-hover`. Never mark what is picked with a coloured left edge.
 - Everything works from the keyboard, with the focus in sight. The page never takes the keyboard from where the user is:
   no field that gives itself the focus back when it loses it, no dialog that opens in a panel nobody sees.
 - It stays usable at 320 pixels wide, unless it is an app's main page.

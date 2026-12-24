@@ -89,15 +89,21 @@ class Sheet {
     if (this.board) {
       this.board.bridge = call
       await Promise.all([this.board.follow(), this.board.loadSteps()])
-      return
+      return this.goOn()
     }
     try {
       this.board = await Board.open(call, name)
+      await this.goOn()
     } catch (error) {
       if (error.kind !== 'unavailable') throw error
       const names = (await boardsOf(call).catch(() => [])).map((one) => one.name)
       throw new Error(`There is no board ${name}. ${names.length ? `The boards are ${names.join(', ')}.` : 'This project has none yet: new_board makes one.'}`, { cause: error })
     }
+  }
+
+  // goOn does the rest of what a page had begun that is gone (doc/steps.js). Where it cannot, the AI has the board as it is.
+  async goOn() {
+    if (this.board.steps.going.length) await this.board.goOn().catch(() => {})
   }
 
   clear() {

@@ -1,7 +1,7 @@
 // How runs ended: the words of a review and a verification, and the count of each day.
 import { describe, expect, it } from 'vitest'
-import { runSummary, task } from '@/test/runs'
-import { bySeverity, countWords, endedByDay, endingOf, foundIn, foundWords, reviewOf, said, sumOf, verificationOf } from './results'
+import { runSummary, soloRun, task } from '@/test/runs'
+import { bySeverity, countWords, endedByDay, endingOf, foundIn, foundWords, reviewOf, said, sizeOf, sumOf, verificationOf } from './results'
 
 const NOW = new Date(2026, 11, 22, 15, 0).getTime()
 const at = (day: number, hour = 12) => new Date(2026, 11, day, hour).getTime() / 1000
@@ -22,6 +22,19 @@ describe('how a run ended', () => {
     expect(verificationOf(runSummary({ ...before, verification_status: 'PASS' }))).toBeNull()
     expect(verificationOf(runSummary({ ...before, verification_status: 'FAIL' }))).toMatchObject({ text: 'Checks fail' })
     expect(verificationOf(runSummary({ verification_status: null }))).toBeNull()
+  })
+
+  it('has the one review of a run of one task in its state', () => {
+    expect(reviewOf(soloRun('PASS'))).toMatchObject({ text: 'Review passed', alert: false })
+    expect(reviewOf(soloRun('FAIL'))).toMatchObject({ text: 'Review asks for changes', alert: true })
+    for (const status of ['RUNNING', 'NOCHANGES', 'UNKNOWN', 'INTERRUPTED']) expect(reviewOf(soloRun(status))).toBeNull()
+  })
+
+  it('says how much a run changed, and nothing of what it did not do', () => {
+    expect(sizeOf({ files: 12, added: 1340, removed: 25 })).toBe('12 files, 1,340 lines added and 25 removed.')
+    expect(sizeOf({ files: 1, added: 1, removed: 0 })).toBe('1 file, 1 line added.')
+    expect(sizeOf({ files: 1, added: 0, removed: 2 })).toBe('1 file, 2 lines removed.')
+    expect(sizeOf({ files: 1, added: 0, removed: 0 })).toBe('1 file.')
   })
 
   it('counts what a review confirmed by severity, also what its reviewer gave none', () => {

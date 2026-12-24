@@ -482,7 +482,7 @@ func (s *Server) updateExtension(w http.ResponseWriter, r *http.Request) {
 			status = http.StatusNotFound
 		case errors.Is(err, extensions.ErrNoOrigin):
 			status = http.StatusConflict
-		case errors.Is(err, extensions.ErrHasProblems):
+		case errors.Is(err, extensions.ErrHasProblems), errors.Is(err, extensions.ErrNewer):
 			status = http.StatusUnprocessableEntity
 		}
 		writeJSON(w, status, map[string]any{"error": "the extension was not updated", "detail": extensions.Why(err, problems), "problems": problems})
@@ -531,7 +531,7 @@ func (s *Server) installExtension(w http.ResponseWriter, r *http.Request) {
 			status = http.StatusNotFound
 		case errors.Is(err, extensions.ErrInstalled):
 			status = http.StatusConflict
-		case errors.Is(err, extensions.ErrHasProblems):
+		case errors.Is(err, extensions.ErrHasProblems), errors.Is(err, extensions.ErrNewer):
 			status = http.StatusUnprocessableEntity
 		case errors.As(err, &elsewhere):
 			status, answer["found"] = http.StatusUnprocessableEntity, elsewhere.Found

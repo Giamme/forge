@@ -6,7 +6,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { caller, openIn, pageOf, projectAt, serious, shown, until, worksIn } from './asks.mjs'
+import { attachFrom, caller, openIn, pageOf, projectAt, serious, shown, until, worksIn } from './asks.mjs'
 import { drawn, pace, pasteOn, pressOn, runFacts, still, tabThrough } from './hands.mjs'
 import { pageTabs } from './page-tabs.mjs'
 
@@ -600,8 +600,7 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   const goes = newRun.getByRole('list', { name: 'Goes with the message' })
   await newRun.getByRole('button', { name: /^Repository |^Pick a repository$/ }).click()
   await page.getByRole('dialog', { name: 'In the repository' }).getByRole('button', { name: 'kettle', exact: true }).click()
-  await newRun.locator('[data-piece="svg/attach"]').click()
-  const picks = page.frameLocator('iframe[data-piece="svg/attach"]')
+  const picks = await attachFrom(newRun, 'svg/attach')
   await picks.getByRole('searchbox').fill('icons kettle')
   await pressOn(page, picks.getByRole('option', { name: 'kettle', exact: true })) // which closes the list
   const attached = await until(async () => (await goes.count()) && (await goes.textContent()).includes('kettle'))

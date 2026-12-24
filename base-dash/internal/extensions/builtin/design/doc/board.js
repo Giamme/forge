@@ -6,8 +6,9 @@ import * as css from './css.js'
 import * as json from './json.js'
 import { Page } from './markup.js'
 import { apply } from '../~kit/css.js'
-import { Changes, diff, merge, patch } from '../~kit/patch.js'
+import { Changes, merge, patch } from '../~kit/patch.js'
 import { noted } from '../~kit/steps.js'
+import { difference, ended, fresh, isLeft, noteOf, restOf, stepsIn, stepsKey, without, withNew, withoutStep, withStep } from './steps.js'
 
 export const FOLDER = 'design/boards'
 
@@ -16,7 +17,7 @@ const TEXT = /^(board\.json|comments\.json|.*\.(css|html))$/i
 const FRAME = /^(frames|components)\/[A-Za-z0-9_-][^?#]*\.html$/
 const JOIN = 1200 // ms: changes of the same thing within it are one step
 const KEPT = 600_000 // characters of steps kept
-const AT_ONCE = 12 // files read at once
+const AT_ONCE = 12 // files read or written at once
 const PAST = 60 // pages kept as they were
 const PAUSE = 50 // ms between two looks at whether a hand has let go
 
@@ -196,7 +197,7 @@ export class Board {
     this.over = null // the draft being shown, such as during a drag
     this.hand = false // whether something of it is held on the canvas
     this.turns = 0 // how often a file of it came to say something else
-    this.steps = { list: [], at: 0 }
+    this.steps = { list: [], at: 0, going: [] } // steps.js
     this.changes = new Map() // path -> those that its file does not have yet
     this.last = null // the last step made here, with its changes, for the next to join
     this.busy = Promise.resolve() // what reads or writes the folder waits its turn
@@ -363,8 +364,7 @@ export class Board {
     const known = entries.find((entry) => entry.href)
     const files = entries.filter((entry) => !entry.dir).map((entry) => ({ ...entry, path: entry.path.slice(this.name.length + 1) }))
     const reads = files.filter((file) => TEXT.test(file.path) && wanted(file.path) && this.seen.get(file.path) !== stamp(file))
-    const news = []
-    for (let i = 0; i < reads.length; i += AT_ONCE) news.push(...(await Promise.all(reads.slice(i, i + AT_ONCE).map(async (file) => ({ file, text: (await this.fetch(file.path)).text })))))
+    const news = await atOnce(reads, async (file) => ({ file, text: (await this.fetch(file.path)).text }))
     // Where they load from is what stands before the parts of a path: an address says each part in its own way.
     const base = known?.href.split('/').slice(0, -known.path.split('/').length).map((part) => `${part}/`).join('')
     return { files, base, news }
@@ -423,31 +423,49 @@ export class Board {
       return lost.filter((path) => !this.assets.some((asset) => asset.path === path))
     })
 
-  // write puts the files of changes, a Map(path -> change), as the board has them, and answers what each of them did, for a
-  // step. Where somebody else writes a file at the same moment, theirs is taken in first.
+  // write puts changes, a Map(path -> change), in their files, and answers what each of them did, for a step. Where somebody
+  // else writes a file at the same moment, theirs is taken in first. What was changed on the board after them is not written
+  // along with them: it has its own turn, and a page that goes in between leaves no half of it.
   async write(changes, done = []) {
+    for (const { failed } of changes.values()) if (failed) throw failed
+    const all = [...changes]
+    // board.json has its turn by itself: a page is there before a frame has it, and goes after that.
+    const i = all.findIndex(([path]) => path === 'board.json')
     const lost = []
-    for (const [path, change] of changes) {
-      for (let written = false; !written; ) {
-        let there = await this.fetch(path)
-        if (there.text !== (this.disk.get(path) ?? null)) there = await this.still(() => this.fetch(path))
-        this.meet(path, there.text)
-        const now = this.texts.get(path) ?? null
-        if (now === there.text) break
-        this.seen.delete(path)
-        if (now === null) {
-          await this.bridge.files.remove(at(this.name, path))
-          this.disk.delete(path)
-          break
-        }
-        written = await this.put(path, now, there.version)
-      }
-      this.changesOf(path).written(change)
-      if (change.failed) throw change.failed
-      if (change.lost) lost.push(path)
-      else done.push(difference(path, change.before, change.now))
+    for (const some of i < 0 ? [all] : [all.slice(0, i), [all[i]], all.slice(i + 1)]) {
+      await atOnce(some, async ([path, change]) => {
+        await this.writeOne(path, change)
+        this.changesOf(path).written(change)
+        if (change.lost) lost.push(path)
+        else done.push(difference(path, change.before, change.now))
+      })
     }
     if (lost.length) throw new Error(`Somebody else changed the same place of ${lost.join(' and ')} meanwhile: what they wrote stays`)
+  }
+
+  async writeOne(path, change) {
+    const waits = this.changesOf(path)
+    for (let written = false; !written; ) {
+      let there = await this.fetch(path)
+      if (there.text !== (this.disk.get(path) ?? null)) there = await this.still(() => this.fetch(path))
+      this.meet(path, there.text)
+      if (!waits.list.includes(change)) return // it went there with one that was made on top of it
+      let now = merge(waits.list[0].from, change.now, there.text)
+      if (now === undefined) now = this.texts.get(path) ?? null
+      if (now === there.text) return
+      this.seen.delete(path)
+      if (now === null) {
+        try {
+          await this.bridge.files.remove(at(this.name, path))
+        } catch (error) {
+          // Where somebody else was faster, it is gone as it should be.
+          if (error.kind !== 'unavailable' || (await this.fetch(path)).text !== null) throw error
+        }
+        this.disk.delete(path)
+        return
+      }
+      written = await this.put(path, now, there.version)
+    }
   }
 
   // takeBack has the board say again what its files say, where they did not get what was changed. What was made on top of that
@@ -516,8 +534,9 @@ export class Board {
     const saved = this.queue(async () => {
       await this.here()
       const done = []
-      let wrong = null
+      let [note, wrong] = [null, null]
       try {
+        note = await this.begin(step, null, changes)
         await this.write(changes, done)
         for (const file of assets) if (file.gone) await this.toTrash(file)
       } catch (error) {
@@ -529,7 +548,7 @@ export class Board {
         this.assets = [...this.assets, ...goes.filter(({ path }) => stay.some((file) => file.path === path))]
       }
       step.files = [...done.filter(Boolean), ...assets]
-      await noted(() => this.keep(step), wrong)
+      await noted(() => this.keep(step, note), wrong)
     })
     return { step, saved }
   }
@@ -566,27 +585,64 @@ export class Board {
     this.steps = stepsIn((await this.bridge.store.get(this.stepsKey)).value)
   }
 
-  // changeSteps has work answer the steps that follow those there are by now: the extension's other pages add to them
-  // too, in this window and in others. When one of them was faster, work is asked again about what that one left.
+  // changeSteps has work answer the steps that follow those there are by now, or what of them is another: the extension's
+  // other pages add to them too, in this window and in others. When one of them was faster, work is asked again about what
+  // that one left.
   changeSteps(work) {
     return this.bridge.store.update(this.stepsKey, (value) => {
-      const { list, at } = work(stepsIn(value))
+      const steps = stepsIn(value)
+      const { list, at, going } = { ...steps, ...work(steps) }
       let from = list.length
       for (let size = 0; from > 0 && size < KEPT; from--) size += JSON.stringify(list[from - 1]).length
-      return (this.steps = from > 0 ? { list: list.slice(from), at: Math.max(0, at - from) } : { list, at })
+      const kept = from > 0 ? { list: list.slice(from), at: Math.max(0, at - from) } : { list, at }
+      this.steps = { ...kept, going }
+      return going.length ? this.steps : kept
     })
   }
 
-  // keep adds a step after the last one done; what was undone is gone with it. One that goes on with a step before it
-  // stands where that one did.
-  keep = (step) =>
-    this.changeSteps(({ list, at }) => {
-      const done = list.slice(0, at)
-      const i = done.findIndex((one) => one.id === step.id)
-      const now = step.files.length ? [step] : []
-      const next = i < 0 ? [...done, ...now] : done.toSpliced(i, 1, ...now)
-      return { list: next, at: next.length }
+  // begin has the steps know of one before its files are written, where they are more than one, and answers the note. Where
+  // that cannot be, as on a full disk, the files have it all the same.
+  async begin(step, back, changes) {
+    const note = noteOf(step, back, [...changes].map(([path, { before, now }]) => ({ path, was: this.disk.get(path) ?? null, before, now })))
+    if (!note) return null
+    return this.changeSteps(({ going }) => ({ going: [...going, note] })).then(() => note, () => null)
+  }
+
+  // goOn does the rest of the steps that a page left which is gone, and answers those. isLater says that somebody may still
+  // be at another one: that is to be looked at again a little later.
+  goOn = () =>
+    this.queue(async () => {
+      await this.still(() => this.readSteps())
+      const all = { done: [], isLater: false }
+      if (!this.steps.going.length) return all
+      await this.load()
+      const modified = (path) => Number(this.seen.get(path)?.split(' ')[1] ?? 0)
+      for (const note of this.steps.going) {
+        if (!isLeft(note, modified)) {
+          all.isLater = true
+          continue
+        }
+        await this.still(async () => {})
+        const rest = restOf(note, (path) => this.texts.get(path) ?? null)
+        if (rest) {
+          await this.writeAll(rest)
+          for (const file of note.step.files) if (file.asset === HERE && !file.gone === !!note.back) await this.toTrash(file)
+          all.done.push(note)
+        }
+        await this.changeSteps((steps) => (rest ? ended(steps, note) : without(steps, note.step.id)))
+      }
+      return all
     })
+
+  // keep has a step that is done in the list, and its note is gone. Where another page has done the rest of it meanwhile, as
+  // when the computer slept in between, it is there.
+  keep(step, note) {
+    const isIt = ({ id }) => id === step.id
+    return this.changeSteps((steps) => {
+      if (note && steps.list.some(isIt) && !steps.going.some((one) => isIt(one.step))) return steps
+      return { ...withNew(steps, step), ...without(steps, step.id) }
+    })
+  }
 
   get undoes() {
     return this.steps.list[this.steps.at - 1] ?? null
@@ -646,62 +702,71 @@ export class Board {
         await this.stuck(step, back, error.message)
       }
     }
+    if (goes.length) this.assets = this.assets.filter(({ path }) => !goes.some((file) => file.path === path))
+    // What the step changed is noted anew, with what stands around it by now.
+    const next = { ...step }
+    const noteAnew = (changes) => {
+      const files = [...changes].map(([path, one]) => (back ? difference(path, one.now, one.before) : difference(path, one.before, one.now)))
+      next.files = [...files.filter(Boolean), ...others]
+    }
+    try {
+      noteAnew(
+        await this.writeAll(texts, (changes) => {
+          noteAnew(changes)
+          return this.begin(next, back, changes)
+        }),
+      )
+    } catch (error) {
+      await this.changeSteps((steps) => without(steps, step.id)).catch(() => {})
+      throw error
+    }
+    try {
+      for (const file of goes) await this.toTrash(file)
+    } finally {
+      await this.changeSteps((steps) => ({ ...(back ? withoutStep(steps, next) : withStep(steps, next)), ...without(steps, step.id) }))
+    }
+    return next
+  }
+
+  // writeAll has the board and its files say other texts, a Map(path -> text), and answers the changes by which they do. first
+  // is asked for with them before the files are written.
+  async writeAll(texts, first = null) {
     const changes = new Map()
     for (const [path, now] of texts) {
       changes.set(path, this.changesOf(path).add({ from: this.texts.get(path) ?? null, now }))
       this.say(path, now)
     }
-    if (goes.length) this.assets = this.assets.filter(({ path }) => !goes.some((file) => file.path === path))
     this.last = null
     try {
+      await first?.(changes)
       await this.write(changes)
     } catch (error) {
       this.takeBack(changes, error)
       throw error
     }
-    // What the step changed is noted anew, with what stands around it by now.
-    const files = [...changes].map(([path, one]) => (back ? difference(path, one.now, one.before) : difference(path, one.before, one.now)))
-    const next = { ...step, files: [...files.filter(Boolean), ...others] }
-    try {
-      for (const file of goes) await this.toTrash(file)
-    } finally {
-      await this.changeSteps((steps) => (back ? withoutStep(steps, next) : withStep(steps, next)))
-    }
-    return next
+    return changes
   }
 }
 
-// stepsKey is where the store keeps the steps of a board.
-export const stepsKey = (name) => ({ key: `steps:${name}`, scope: 'project' })
-
-const fresh = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
-
-// The steps of a board are {list, at}: those before at are done, the others were taken back and can be done again.
-function stepsIn(value) {
-  const list = Array.isArray(value?.list) ? value.list : []
-  return { list, at: Math.min(value?.at ?? list.length, list.length) }
-}
-
-// withoutStep has a step taken back. Where another page did something on top of it meanwhile, it cannot be done again.
-function withoutStep({ list, at }, step) {
-  const i = list.findIndex((one) => one.id === step.id)
-  if (i < 0 || i >= at) return { list, at }
-  return i === at - 1 ? { list: list.with(i, step), at: i } : { list: list.toSpliced(i, 1), at: at - 1 }
-}
-
-// withStep has it done again: it is the last one done, whatever another page did meanwhile.
-function withStep({ list, at }, step) {
-  const i = list.findIndex((one) => one.id === step.id)
-  if (i >= 0 && i < at) return { list, at }
-  return i === at ? { list: list.with(i, step), at: at + 1 } : { list: [...list.slice(0, at), step], at: at + 1 }
-}
-
-// difference is what a step keeps of one file.
-function difference(path, old, now) {
-  if (old === now) return null
-  if (old === null) return { path, now }
-  if (now === null) return { path, old }
-  return { path, hunks: diff(old, now) }
+// atOnce has some work done for each of a list, a few at a time, and answers what came of them, in their order. Once one has
+// failed no other is begun, and it fails when those under way are through.
+async function atOnce(list, work) {
+  const got = []
+  const failed = []
+  let next = 0
+  const one = async () => {
+    while (next < list.length && !failed.length) {
+      const i = next++
+      try {
+        got[i] = await work(list[i])
+      } catch (error) {
+        failed.push(error)
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: AT_ONCE }, one))
+  if (failed.length) throw failed[0]
+  return got
 }
 
 // isTorn says that git left both versions of a place in a file, for somebody to settle.

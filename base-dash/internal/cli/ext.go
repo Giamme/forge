@@ -734,6 +734,10 @@ func (c *extCmd) index(ctx context.Context, refresh bool) int {
 			mark = " (installed)"
 		case e.Elsewhere:
 			mark = " (installed from elsewhere)"
+		case e.Newer && e.Installed != "":
+			mark = " (installed; its update needs a newer forge)"
+		case e.Newer:
+			mark = " (needs a newer forge)"
 		case e.Installed != "":
 			mark = " (installed, with an update: forge dash ext update " + e.ID + ")"
 		}

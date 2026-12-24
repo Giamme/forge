@@ -15,6 +15,8 @@
   color: var(--fd-ink-2);
   font: var(--fd-text-body-size) / calc(var(--fd-text-body-line) - var(--fd-line-less)) var(--fd-font-sans);
   -webkit-font-smoothing: antialiased;
+  /* A row under the pointer, on any ground. The one that is picked is --fd-module-2 with an edge in --fd-tile-line. */
+  --fd-row-hover: color-mix(in srgb, var(--fd-ink) 3%, transparent);
 }
 html,
 body {
@@ -545,7 +547,7 @@ fd-tabs > [role="tablist"] > button {
   transition-duration: var(--fd-motion-fast);
 }
 fd-tabs > [role="tablist"] > button:hover {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
   color: var(--fd-ink-strong);
 }
 fd-tabs > [role="tablist"] > button[aria-selected="true"] {
@@ -651,7 +653,7 @@ fd-list li > button {
   transition: background-color var(--fd-motion-fast);
 }
 fd-list li > button:hover {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
 }
 fd-list li > button[aria-current="true"] {
   background: var(--fd-module-2);
@@ -714,6 +716,7 @@ fd-diff {
   overflow-wrap: anywhere;
 }
 fd-log {
+  color-scheme: dark; /* so that a bar shows on glass too where a browser takes no colour for it */
   scrollbar-color: var(--fd-glass-off) transparent;
 }
 fd-log:hover {

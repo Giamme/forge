@@ -145,7 +145,8 @@ Either may also have these. Read the page before you use one:
 - It opens on something useful. With nothing to show, it says why, and offers the one next step.
 - It tells the person what happened in their words: "Tagged 1a2b3c4 as v1.2.0", not "Success".
 - One primary key at most. An icon alone has a tooltip and a name (`data-tip`, `aria-label`).
-- What is picked is a filled tile with a thin ring around it. Never mark it with a coloured left edge.
+- What is picked is a filled tile with a thin ring around it (`--fd-module-2` and `--fd-tile-line`), and a row under
+  the pointer is `--fd-row-hover`. Never mark what is picked with a coloured left edge.
 - Everything works from the keyboard, with the focus in sight. The page never takes the keyboard from where the user is:
   no field that gives itself the focus back when it loses it, no dialog that opens in a panel nobody sees.
 - It stays usable at 320 pixels wide, unless it is an app's main page.

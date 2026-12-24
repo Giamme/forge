@@ -238,11 +238,11 @@
   font-variant-numeric: tabular-nums;
 }
 .entry:hover {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
 }
 .entry[aria-current="true"] {
-  border-color: var(--fd-rule-2);
-  background: var(--fd-key);
+  border-color: var(--fd-tile-line);
+  background: var(--fd-module-2);
   color: var(--fd-ink-strong);
 }
 .entry[data-into] {
@@ -397,7 +397,8 @@ input.title:focus {
   color: var(--fd-ink);
   font: inherit;
   text-align: left;
-  text-decoration: underline var(--fd-rule-2);
+  text-decoration: underline;
+  text-decoration-color: var(--fd-rule-2);
   text-overflow: ellipsis;
   text-underline-offset: 3px;
   white-space: nowrap;
@@ -994,7 +995,7 @@ kbd {
   cursor: var(--fd-hand, pointer);
 }
 .crumbs > button:hover {
-  background: var(--fd-key);
+  background: var(--fd-key-hover);
 }
 label.text {
   display: flex;

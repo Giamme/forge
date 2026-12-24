@@ -65,6 +65,7 @@
     --bar-over: color-mix(in oklab, var(--fd-ink-2) 45%, transparent);
   }
   [data-glass] {
+    color-scheme: dark; /* for a WebKit that takes no colour for its bars: they show on glass in a light theme too */
     --bar: var(--fd-glass-off);
     --bar-over: color-mix(in oklab, var(--fd-glass-dim) 70%, transparent);
   }

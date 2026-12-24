@@ -379,13 +379,14 @@ func TestTheIndexIsListedWithWhatEachBringsAlong(t *testing.T) {
 			           {"id": "small", "title": "Small", "license": "MIT", "size": 0, "hosts": []}],
 			"local": [{"id": "comfyui", "title": "ComfyUI", "port": 8188, "optional": true}]`),
 		entry("plain", ""),
+		entry("later", `, "contract": 2`),
 	}, ",") + `]}`
 	if err := os.WriteFile(file, []byte(index), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv(extensions.IndexVariable, file)
 	code, out, _ := runCLI("ext", "index")
-	if code != 0 || !strings.Contains(out, "PLAIN") {
+	if code != 0 || !strings.Contains(out, "PLAIN\n") || !strings.Contains(out, "LATER (needs a newer forge)\n") {
 		t.Fatalf("index: %d %q", code, out)
 	}
 	for _, line := range []string{
@@ -400,7 +401,7 @@ func TestTheIndexIsListedWithWhatEachBringsAlong(t *testing.T) {
 	}
 	var listed struct{ Extensions []extensions.IndexEntry }
 	code, out, _ = runCLI("ext", "index", "--json")
-	if code != 0 || json.Unmarshal([]byte(out), &listed) != nil || len(listed.Extensions) != 2 || listed.Extensions[0].Models[0].Size != 3867865900 {
+	if code != 0 || json.Unmarshal([]byte(out), &listed) != nil || len(listed.Extensions) != 3 || !listed.Extensions[2].Newer || listed.Extensions[0].Models[0].Size != 3867865900 {
 		t.Fatalf("index --json: %d %q", code, out)
 	}
 }

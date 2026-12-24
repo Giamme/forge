@@ -222,6 +222,14 @@ describe('a few parts alone', () => {
     expect(glanceOf(atlas)).toEqual(['core/src', 'store/db', 'store/routes', 'web/src/pages', 'web/src/parts', 'system:postgres'])
     expect(glanceOf(atlas, 4)).toEqual(['core/src', 'store', 'web', 'system:postgres'])
   })
+  it('show a small project by its files, those that have most to do with each other when they are many', () => {
+    const files = { 'src/app.js': "import { log } from './log.js'\nimport { all } from './store.js'", 'src/log.js': 'export const log = 1', 'src/store.js': "import { log } from './log.js'\nexport const all = 2" }
+    expect(glanceOf(atlasOf(files))).toEqual(['src/app.js', 'src/log.js', 'src/store.js'])
+    expect(glanceOf(atlasOf({ ...files, 'index.js': "import './src/app.js'" }))).toEqual(['src/app.js', 'index.js', 'src/log.js', 'src/store.js'])
+    const alone = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`src/a${i}.js`, 'export const a = 1']))
+    expect(glanceOf(atlasOf({ ...alone, ...files }), 3)).toEqual(['src/app.js', 'src/log.js', 'src/store.js'])
+    expect(glanceOf(atlasOf({ 'src/log.js': 'export const log = 1' }))).toHaveLength(1)
+  })
 })
 
 describe('two states', () => {

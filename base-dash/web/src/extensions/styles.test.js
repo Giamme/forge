@@ -16,6 +16,8 @@ const extensions = FOLDERS.flatMap((folder) => readdirSync(folder, { withFileTyp
   .filter((one) => one.isDirectory())
   .map(({ name, parentPath }) => ({ name, rules: rulesIn(join(parentPath, name)) }))
 
+const kit = { name: 'kit', rules: rulesIn('../internal/extensions/kit') }
+
 // parts cuts a selector into its elements, and names says what one is called by, but for what its :has() asks about.
 const parts = (selector) => ['>', '+', '~', ' '].reduce((all, at) => all.flatMap((one) => split(one, at)), [selector]).filter((one) => one.trim())
 const names = (part) => part.replace(/:has\(.*/s, '').match(/[.#][\w-]+/g) ?? [/[\w-]+/.exec(part)?.[0] ?? '*']
@@ -46,8 +48,30 @@ it('asks nothing about what is in, or after, an element that is only drawn where
 // WebKit, which draws the app's own window on a Mac and on Linux, knows this rule under its own name alone. Without it a
 // drag over a canvas or a wall of cards marks the words around it there.
 it('says in the words of WebKit too what a drag may mark', () => {
-  const all = [{ name: 'kit', rules: rulesIn('../internal/extensions/kit') }, ...extensions]
   const says = (rule, name) => declOf(rule, name)?.value
   const one = ({ name, rules }) => rules.filter((rule) => says(rule, 'user-select') !== says(rule, '-webkit-user-select')).map(({ selector }) => `${name}: ${selector}`)
-  expect(all.flatMap(one)).toEqual([])
+  expect([kit, ...extensions].flatMap(one)).toEqual([])
+})
+
+// In a light theme a key is as white as a sheet, and the row that is picked in a list would be white on white. It has
+// --fd-module-2 and an edge in --fd-tile-line. The white of a key is for what is on where the ground is darker: in a
+// groove, in a popover or over a canvas. Those are named here.
+const ON_DARKER = {
+  kit: ['.fd-tool', 'fd-segmented > button', '.fd-swatches[data-named] > button'],
+  architecture: ['.reel .bars > i'],
+  design: ['.leading .row', '.choice', '.swap .icons > button'],
+  github: ['.names > div'],
+  imagine: ['.look', '.shape', '.choice'],
+  speak: ['.person', '.choice'],
+}
+it('fills the row that is picked, so that it shows on a white sheet', () => {
+  const on = /(:is\()?\[(aria-(selected|current|pressed|checked)|data-on)\b.*/s
+  const white = (rule) => ['background', 'background-color'].some((name) => ['var(--fd-key)', 'var(--fd-module)'].includes(declOf(rule, name)?.value))
+  const picked = ({ name, rules }) =>
+    rules
+      .filter(white)
+      .flatMap(({ selector }) => split(selector).map((one) => one.trim()))
+      .filter((one) => on.test(one) && !ON_DARKER[name]?.includes(one.replace(on, '')))
+      .map((one) => `${name}: ${one}`)
+  expect([kit, ...extensions].flatMap(picked)).toEqual([])
 })

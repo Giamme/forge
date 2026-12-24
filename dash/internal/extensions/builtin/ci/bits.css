@@ -203,6 +203,7 @@ button.sha:hover {
   overflow: auto;
   border-radius: var(--fd-radius-key);
   background: var(--fd-glass);
+  color-scheme: dark;
   scrollbar-color: var(--fd-glass-off) transparent;
 }
 .glass .log-line {

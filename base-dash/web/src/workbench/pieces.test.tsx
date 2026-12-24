@@ -273,7 +273,7 @@ describe('the rows of a list', () => {
     await draw(<List />, PIECES, says)
     fireEvent.pointerEnter(row('k1'))
     fireEvent.click(within(document.querySelector<HTMLElement>('[data-slot="row-keys"]')!).getByRole('button', { name: 'More from extensions', hidden: true }))
-    await screen.findByRole('menuitem', { name: 'Its log' })
+    await screen.findByRole('menuitem', { name: /^Its log/ })
     fireEvent.pointerLeave(row('k1'))
     expect(document.querySelector('[data-slot="row-keys"]')).not.toBeNull()
     await userEvent.keyboard('{Escape}')
@@ -513,9 +513,22 @@ describe('what a composer attaches from an extension', () => {
   it('is behind one key of a narrow composer, where there are several', async () => {
     await draw(<Compose />, [ATTACH, { ...ATTACH, id: 'look', title: 'From a look' }])
     // Both forms are in the page: the composer's width says which one shows.
+    expect(screen.getByRole('button', { name: 'From a look' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Attach from an extension' }))
     await userEvent.click(await screen.findByRole('menuitem', { name: 'From a look' }))
     expect(await screen.findByRole('dialog', { name: 'From a look' })).toBeInTheDocument()
+  })
+
+  it('is one key with a menu where there are more than three, each beside its extension’s name', async () => {
+    const of = (name: string) => harbor([{ ...ATTACH, title: `From the ${name.toLowerCase()}` }], { key: `user:${name}`, id: name.toLowerCase(), name })
+    await draw(<Compose />, [ATTACH], {}, [of('Maps'), of('Boards'), of('Tests')])
+    const all = await screen.findByRole('button', { name: 'Attach from an extension' })
+    expect(screen.queryByRole('button', { name: 'From the maps' })).toBeNull()
+    await userEvent.click(all)
+    const menu = await screen.findByRole('menu')
+    expect(within(menu).getAllByRole('menuitem').map((one) => one.textContent)).toEqual(['From a deployHarbor', 'From the mapsMaps', 'From the boardsBoards', 'From the testsTests', 'What extensions add…'])
+    await userEvent.click(within(menu).getByRole('menuitem', { name: /^From the boards/ }))
+    expect(await screen.findByRole('dialog', { name: 'From the boards' })).toBeInTheDocument()
   })
 
   it('has a key like any other: hidden from its own menu, and off while the composer is', async () => {

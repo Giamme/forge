@@ -215,6 +215,9 @@ var broke = map[string]fate{
 // endNote says how a run ended. One whose checks fail, or whose final review asks for changes, says that, and goes by the
 // switch of that kind when the user has it on. own is the command that ran it, when the app started that.
 func (c *Center) endNote(run summary, state string, own *launch, read func() *detail, at int64) *Note {
+	if run.Kind == "solo" {
+		return c.soloNote(run, read(), at)
+	}
 	goal, repo, total, done := goalOf(run), repoName(run), run.total(), run.done()
 	n := &Note{Kind: RunEnded, Lamp: "red", At: at, Run: run.Key}
 	or := func(kind string) string {
@@ -356,18 +359,23 @@ func (d *detail) failing() string {
 
 // findings is how much the final review found.
 func (d *detail) findings() string {
-	if d == nil || d.FinalReview == nil || d.FinalReview.Findings == nil || d.FinalReview.Findings.Confirmed == 0 {
+	if d == nil || d.FinalReview == nil || d.FinalReview.Findings == nil {
 		return ""
 	}
-	found := plural(d.FinalReview.Findings.Confirmed, "finding")
-	if worst := d.FinalReview.Findings.Worst; worst != "" {
-		if d.FinalReview.Findings.Confirmed == 1 {
-			found += ", a " + worst
-		} else {
-			found += ", the worst " + worst
-		}
+	return foundWords(d.FinalReview.Findings.Confirmed, d.FinalReview.Findings.Worst)
+}
+
+func foundWords(confirmed int, worst string) string {
+	found := plural(confirmed, "finding")
+	switch {
+	case confirmed == 0:
+		return ""
+	case worst == "":
+		return found
+	case confirmed == 1:
+		return found + ", a " + worst
 	}
-	return found
+	return found + ", the worst " + worst
 }
 
 // ---- what stopped a run

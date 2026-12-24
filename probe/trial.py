@@ -138,7 +138,13 @@ env = {**os.environ, **{f'XDG_{n}_HOME': p for n, p in places.items()}, 'FORGE_D
 state, config = (pathlib.Path(places[n]) / 'forge' / 'dash' for n in ('STATE', 'CONFIG'))
 for folder in (state, config): folder.mkdir(parents=True, exist_ok=True)
 (config / 'prefs.json').write_text('{"setup.done":true}')
-wide, high = (900, 640) if mac else (960, 660)
+# Runs that were made up, so that there is something to look at. Nothing runs.
+made = subprocess.run([sys.executable, '-I', str(root / 'ui' / 'tools' / 'demo_runs.py'), str(out / kind / 'runs'), '--runs', '4'], capture_output=True, text=True)
+runs = pathlib.Path(places['CONFIG']) / 'forge' / 'runs'
+runs.mkdir(parents=True, exist_ok=True)
+(runs / 'lab.txt').write_text(made.stdout)
+env['FORGE_RUN_REGISTRY'] = 'on'
+wide, high = 1000, 680
 (state / 'window-size.json').write_text(json.dumps({'width': wide, 'height': high}))
 
 
@@ -185,7 +191,7 @@ for one in api('GET', '/app/extensions')['extensions']:
 hand.move(window[0] + window[2] - 200, window[1] + 14)
 time.sleep(0.3)
 first = ask()
-say('the page:', {k: first[k] for k in ('hash', 'webview', 'webkit', 'desktop', 'ground', 'wide', 'high', 'focus')})
+say('the page:', {k: first[k] for k in ('hash', 'webview', 'webkit', 'desktop', 'own', 'wide', 'high', 'focus')})
 
 
 main = None # how a place in the app's own page lies on the screen
@@ -222,7 +228,9 @@ class Doc:
         # no pointer until the next one.
         x, y, w, h = window
         hand.move(x + w // 2, y + h - 10); hand.down(); time.sleep(0.05); hand.up(); time.sleep(0.2)
+        scale = 'as before'
         for _ in range(20):
+            if not frame and main: self.on = main; break # the window stands where it stood; over an extension the page hears no pointer
             try: self.on, scale = lay(frame); break
             except (LookupError, ZeroDivisionError, TypeError):
                 if _ == 19: raise
@@ -251,6 +259,24 @@ class Doc:
         place = self.places().get(name)
         if not place: say(f'{self.name}: no {name} here'); return None
         return place, self.on(place['x'], place['y'])
+
+    def press(self, name):
+        found = self.of(name)
+        if not found: return
+        hand.move(*found[1]); time.sleep(0.25); hand.down(); time.sleep(0.06); hand.up(); time.sleep(0.9)
+        return found[1]
+
+    def opens(self, name, box, shot):
+        """a press on a key, and how far from it what it opens stands"""
+        at = self.press(name)
+        if not at: return
+        place = self.places().get(box)
+        picture(f'{self.name}-{shot}', window)
+        if place:
+            x, y = self.on(place['x'] - min(place['w'] / 2, 30), place['y'] - place['h'] / 2)
+            say(f'{self.name}: {name} pressed at {at}, what it opens begins at {(x, y)}: {x - at[0]} across, {y - at[1]} down')
+        else: say(f'{self.name}: {name} pressed at {at}: {box} is not to be seen')
+        hand.escape(); time.sleep(0.4)
 
     def marked(self, answer): return (answer['frame'] or {}).get('marked', '') if self.frame else answer['marked']
 

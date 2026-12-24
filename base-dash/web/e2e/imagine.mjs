@@ -7,7 +7,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statS
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { caller, changedBy, openIn, pageOf, projectAt, sectionOf, serious, shown, until } from './asks.mjs'
+import { attachFrom, caller, changedBy, openIn, pageOf, projectAt, sectionOf, serious, shown, until } from './asks.mjs'
 import { comfy, png } from './comfy.mjs'
 import { drawn, pressOn, runFacts, tabThrough } from './hands.mjs'
 
@@ -292,8 +292,7 @@ async function inTheApp({ page, app, step, fail, picture, env, projectDir, runDi
   const goes = newRun.getByRole('list', { name: 'Goes with the message' })
   await newRun.getByRole('button', { name: /^Repository |^Pick a repository$/ }).click()
   await page.getByRole('dialog', { name: 'In the repository' }).getByRole('button', { name: 'gallery', exact: true }).click()
-  await newRun.locator('[data-piece="imagine/attach"]').click()
-  const picks = page.frameLocator('iframe[data-piece="imagine/attach"]')
+  const picks = await attachFrom(newRun, 'imagine/attach')
   await pressOn(page, picks.getByRole('button', { name: /^kiln\.png/ }))
   await pressOn(page, picks.getByRole('button', { name: /^A red kettle on a wooden table/ }).first())
   await picture('imagine-attach')

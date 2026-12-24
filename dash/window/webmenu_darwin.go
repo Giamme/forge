@@ -20,11 +20,11 @@ var ofBrowsers = map[string]bool{
 // trimMenu has the webview look over its menu before it opens. AppKit asks a view for that, and WebKit's says nothing to it.
 func (d *desktop) trimMenu() {
 	application.InvokeSync(func() {
-		d.trims = objc.GetClass("WKWebView").AddMethod(objc.RegisterName("willOpenMenu:withEvent:"), objc.NewIMP(func(_ objc.ID, _ objc.SEL, menu, _ objc.ID) {
+		d.trims.Store(objc.GetClass("WKWebView").AddMethod(objc.RegisterName("willOpenMenu:withEvent:"), objc.NewIMP(func(_ objc.ID, _ objc.SEL, menu, _ objc.ID) {
 			trim(menu)
-		}), "v@:@@")
+		}), "v@:@@"))
 	})
-	if !d.trims {
+	if !d.trims.Load() {
 		fmt.Fprintf(d.stderr, "forge-dash-window: marked words have the whole menu of a browser\n")
 	}
 }

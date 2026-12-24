@@ -114,6 +114,21 @@
     pointer = { x: e.clientX, y: e.clientY }
     if (inFrame) parent.postMessage({ probe: { pointer } }, '*')
   }, true)
+  // An older WebKit says where a thing is in the thing's own pixels. Before the app mends that, the trial has to know it.
+  const inOwn = () => {
+    const probe = document.createElement('div')
+    probe.style.cssText = 'position: absolute; width: 100px; height: 1px; visibility: hidden; zoom: 0.5'
+    document.body.append(probe)
+    const { width } = probe.getBoundingClientRect()
+    probe.remove()
+    return width > 75
+  }
+  const real = (el, r) => {
+    if (!inOwn()) return r
+    let zoom = 1
+    for (let at = el; at; at = at.parentElement) zoom *= Number(getComputedStyle(at).zoom) || 1
+    return new DOMRect(r.left * zoom, r.top * zoom, r.width * zoom, r.height * zoom)
+  }
   // where NAME: SELECTOR: the first of these that is to be seen, by the first line of its words
   const where = (asked) => Object.fromEntries(Object.entries(asked).map(([name, selector]) => {
     const [these, said] = selector.split('@') // SELECTOR@WORDS: the one that has these words
@@ -121,7 +136,7 @@
       if (said && !(el.innerText || el.value || el.placeholder || '').includes(said)) continue
       const words = document.createRange()
       words.selectNodeContents(el)
-      const rect = el.matches('input, textarea, button') ? el.getBoundingClientRect() : [...words.getClientRects()].find((r) => r.width > 8) || el.getBoundingClientRect()
+      const rect = real(el, el.matches('input, textarea, button, [role=menu], [role=dialog]') ? el.getBoundingClientRect() : [...words.getClientRects()].find((r) => r.width > 8) || el.getBoundingClientRect())
       const x = rect.left + Math.min(rect.width / 2, 30), y = rect.top + rect.height / 2
       if (rect.width < 4 || rect.height < 4 || x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue
       const hit = document.elementFromPoint(x, y)
@@ -134,9 +149,12 @@
   const about = () => ({
     marked: marked(), pointer, wide: innerWidth, high: innerHeight,
     webview: !!(window.chrome && window.chrome.webview), webkit: !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.external),
-    desktop: document.documentElement.dataset.desktop ?? null, ground: getComputedStyle(document.documentElement).cursor,
+    desktop: document.documentElement.dataset.desktop ?? null, own: inOwn(), ground: getComputedStyle(document.documentElement).cursor,
   })
-  const frame = () => [...document.querySelectorAll('iframe')].find((f) => f.getBoundingClientRect().width > 100 && document.elementFromPoint(f.getBoundingClientRect().left + 40, f.getBoundingClientRect().top + f.getBoundingClientRect().height / 2) === f)
+  const frame = () => [...document.querySelectorAll('iframe')].find((f) => {
+    const { left, top, width, height } = real(f, f.getBoundingClientRect())
+    return width > 100 && document.elementFromPoint(left + 40, top + height / 2) === f
+  })
   if (inFrame) {
     addEventListener('message', (e) => {
       const ask = e.data && e.data.probeAsk
@@ -162,12 +180,20 @@
       last = ask.id
       if (first) return
       if (ask.hash) window.location.hash = ask.hash
+      if (ask.write) {
+        const [selector, words] = ask.write
+        const field = document.querySelector(selector)
+        if (field) {
+          field.focus()
+          document.execCommand('insertText', false, words)
+        }
+      }
       if (ask.unmark) getSelection().removeAllRanges()
       await new Promise((done) => setTimeout(done, ask.wait || 60))
       const f = frame()
       if (ask.frame) f && f.contentWindow.postMessage({ probeAsk: ask }, '*')
       for (let n = 0; n < (ask.frame ? 60 : 2) && !(ask.frame && frameSaid && frameSaid.id === ask.id); n++) await new Promise((done) => setTimeout(done, 50))
-      const box = f && f.getBoundingClientRect()
+      const box = f && real(f, f.getBoundingClientRect())
       const answer = { id: ask.id, hash: window.location.hash, lines, where: where(ask.frame ? {} : ask.where || {}), ...about(), title: document.title, frame: ask.frame ? frameSaid : null, box: box ? [box.left, box.top, box.width, box.height] : null, focus: document.hasFocus() }
       lines = []
       await fetch('/app/prefs/probe.said', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(answer) })

@@ -116,10 +116,14 @@ function ofProject() {
   if (!root.parts.length) return html`<p class="quiet">There is no code to map yet.</p>`
   const { layers, rules } = atlas.book
   const height = wide() < 620 ? 180 : 240
-  return html`<div class="beside">
-    ${shot({ label: `Open the map of ${project.name}`, press: () => open('map', {}), draw: (canvas, how) => still(canvas, atlas, { ...how, only: glanceOf(atlas) }), sign, height })}
+  const parts = glanceOf(atlas)
+  const pictured = parts.length > 1 // one box alone shows nothing
+  const own = root.parts.filter((id) => !atlas.get(id).outside)
+  const inParts = own.some((id) => atlas.get(id).kind !== 'file') ? ` in ${many(own.length, 'part')}` : ''
+  return html`<div class=${pictured ? 'beside' : nothing}>
+    ${pictured ? shot({ label: `Open the map of ${project.name}`, press: () => open('map', {}), draw: (canvas, how) => still(canvas, atlas, { ...how, only: parts }), sign, height }) : nothing}
     <div>
-      <p class="lead">${many(root.files, 'file')} in ${many(root.parts.filter((id) => !atlas.get(id).outside).length, 'part')}</p>
+      <p class="lead">${many(root.files, 'file')}${inParts}</p>
       <p class="quiet">${[layers.length && many(layers.length, 'layer'), rules.length && many(rules.length, 'rule'), found.length ? `${many(found.length, 'thing')} worth mending` : layers.length || rules.length ? 'nothing that needs mending' : 'Nothing that needs mending'].filter(Boolean).join(' · ')}</p>
       <ul class="rows">${found.slice(0, most).map((one) => html`<li><button type="button" class="row" data-was=${one.level === 'high' ? 'bad' : ''} @click=${() => open('map', { found: one.id })}><fd-icon name=${one.kind === 'cycle' ? 'refresh-cw' : one.kind === 'rule' ? 'shield-alert' : 'activity'} size="14"></fd-icon><span>${words(atlas, one.say)}</span></button></li>`)}</ul>
     </div>

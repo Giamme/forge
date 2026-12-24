@@ -244,11 +244,11 @@ button.repo > fd-icon {
   grid-column: 2;
 }
 .row:hover {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
 }
 .row[aria-selected="true"] {
-  border-color: var(--fd-rule-2);
-  background: var(--fd-key);
+  border-color: var(--fd-tile-line);
+  background: var(--fd-module-2);
 }
 .rows:focus-visible .row[aria-selected="true"] {
   border-color: var(--fd-route);
@@ -473,12 +473,12 @@ button.branch:hover {
   cursor: var(--fd-hand, pointer);
 }
 .tabs > button:hover {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
   color: var(--fd-ink-strong);
 }
 .tabs > button[aria-selected="true"] {
-  border-color: var(--fd-rule-2);
-  background: var(--fd-key);
+  border-color: var(--fd-tab-active-line);
+  background: var(--fd-tab-sheet-fill);
   color: var(--fd-ink-strong);
 }
 .top:not(:has(+ .tabs)),
@@ -579,7 +579,7 @@ button.fact {
   border-radius: var(--fd-radius-small);
 }
 button.fact:hover {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
 }
 .fact > span {
   flex: 1;
@@ -812,11 +812,11 @@ button.find-row {
   border-radius: var(--fd-radius-key);
 }
 button.find-row:hover {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
 }
 button.find-row[aria-pressed="true"] {
-  border-color: var(--fd-rule-2);
-  background: var(--fd-key);
+  border-color: var(--fd-tile-line);
+  background: var(--fd-module-2);
 }
 .find-row > * {
   overflow: hidden;
@@ -1085,7 +1085,7 @@ button.gantt-name {
   cursor: var(--fd-hand, pointer);
 }
 button.gantt-name:hover {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
   color: var(--fd-ink-strong);
 }
 .gantt-name > span {
@@ -1457,7 +1457,7 @@ button.stand-title {
   border-radius: var(--fd-radius-key);
 }
 button.stand-title:hover {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
 }
 .stand-title > fd-lamp,
 .stand > header > fd-lamp {
@@ -1504,7 +1504,7 @@ button.cell {
   color: var(--fd-muted);
 }
 button.cell:hover {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
 }
 .cell > b {
   overflow: hidden;
@@ -1535,7 +1535,7 @@ button.todo {
   width: calc(100% + 16px);
 }
 button.todo:hover {
-  background-color: var(--fd-module-2);
+  background-color: var(--fd-row-hover);
 }
 .todo > .words {
   flex: 1;

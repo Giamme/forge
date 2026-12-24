@@ -1,8 +1,9 @@
 // How runs ended, for the panels that look back: what the final review and the verification said of one,
 // and how many ended on each day.
 import type { LampState } from '@/components/forge/states'
-import { finalVerdict, type FindingsSummary, type RunDetail, type RunSummary, type Task } from './forge'
+import { finalVerdict, type FindingsSummary, type RunDetail, type RunLanding, type RunSummary, type Task } from './forge'
 import { allDone, countTasks, runState, type RunState } from './status'
+import { counted } from './words'
 
 export type Ending = Extract<RunState, 'finished' | 'stopped' | 'failed'>
 
@@ -23,9 +24,9 @@ export interface Verdict {
   alert: boolean
 }
 
-// reviewOf is what the final review said of a run, in words.
-export function reviewOf(run: Pick<RunSummary, 'final_review_outdated'> & { final_review?: RunSummary['final_review'] | RunDetail['final_review'] }): Verdict | null {
-  const verdict = finalVerdict(run)
+// reviewOf is what the final review said of a run, in words. A run of one task has one review, which its state tells.
+export function reviewOf(run: Pick<RunSummary, 'kind' | 'counts' | 'final_review_outdated'> & { final_review?: RunSummary['final_review'] | RunDetail['final_review'] }): Verdict | null {
+  const verdict = run.kind === 'solo' ? ['PASS', 'FAIL'].find((word) => run.counts[word]) : finalVerdict(run)
   if (!verdict) return null
   if (run.final_review_outdated) return { text: 'Review outdated', word: 'Outdated', lamp: 'off', alert: false }
   if (verdict.toUpperCase() === 'PASS') return { text: 'Review passed', word: 'Passed', lamp: 'green', alert: false }
@@ -57,6 +58,13 @@ export function verificationOf(run: Pick<RunSummary, 'verification_status' | 'co
 export function foundIn(task: Pick<Task, 'trail' | 'findings'>): FindingsSummary | null {
   const last = task.trail.findLast((entry) => entry.findings || entry.verdict === 'PASS')
   return last ? last.findings : task.findings
+}
+
+// sizeOf is how much a run changed: "12 files, 340 lines added and 25 removed."
+export function sizeOf({ files, added, removed }: NonNullable<RunLanding['change']>): string {
+  const n = removed.toLocaleString('en')
+  const lines = added ? `, ${counted(added, 'line')} added${removed ? ` and ${n} removed` : ''}` : removed ? `, ${counted(removed, 'line')} removed` : ''
+  return `${counted(files, 'file')}${lines}.`
 }
 
 // bySeverity is how many findings a review confirmed of each severity, the worst first. null stands for those that its

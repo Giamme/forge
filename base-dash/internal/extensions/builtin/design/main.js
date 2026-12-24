@@ -211,7 +211,7 @@ function actions() {
 
 const tell = soon(() => {
   const { board, alone } = studio
-  once('title', { title: board?.title ?? null, home: !!board, ...(alone && { document: alone.name }) }, forge.panel.set)
+  once('title', { title: board?.title ?? null, home: !!board, dirty: studio.unsaved.size > 0, ...(alone && { document: alone.name }) }, forge.panel.set)
   once('actions', { actions: actions() }, forge.panel.actions)
   const can = board ? COMMANDS.filter((c) => c.icon && c.when(studio)).slice(0, 64) : studio.boards && !studio.readOnly ? [{ id: 'new', title: 'New board' }] : []
   once('commands', { commands: can.map(({ id, title }) => ({ id, title })) }, forge.commands.set)
@@ -265,7 +265,9 @@ shows(forge, hello, {
   show: (what) => studio.attempt(() => theirs.show(what)),
 })
 forge.on('store.changed', ({ key }) => {
-  if (studio.board && key === studio.board.stepsKey.key) studio.board.loadSteps().then(() => studio.draw(), () => {})
+  if (!studio.board || key !== studio.board.stepsKey.key) return
+  studio.goOnSoon()
+  studio.board.loadSteps().then(() => studio.draw(), () => {})
 })
 
 // ---- keys, the clipboard and files from outside

@@ -32,15 +32,25 @@ export function partsOf(atlas, changes, most = 7) {
   return out
 }
 
+// busiest are those of many parts that have the most to do with others, in the order they had.
+function busiest(atlas, ids, most) {
+  if (ids.length <= most) return ids
+  const weigh = (id) => ['to', 'from'].flatMap((dir) => atlas.neighbours(id, dir)).reduce((sum, one) => sum + one.weight, 0)
+  const weight = new Map(ids.map((id) => [id, weigh(id)]))
+  const first = new Set([...ids].sort((a, b) => weight.get(b) - weight.get(a)).slice(0, most))
+  return ids.filter((id) => first.has(id))
+}
+
 // glanceOf are the parts that show a project at a glance: those at the top, and in place of a large folder what is in
-// it, as long as they stay few enough to read.
+// it, as long as they stay few enough to read. A project of one folder, or of none, is shown by its files.
 export function glanceOf(atlas, most = 14) {
   let out = atlas.root.parts.filter((id) => atlas.get(id).kind !== 'file')
   const shut = new Set()
   for (;;) {
     const inner = (id) => atlas.get(id).parts.filter((child) => atlas.get(child).kind === 'folder')
     const [next] = out.filter((id) => !shut.has(id) && atlas.get(id).kind === 'folder' && !atlas.get(id).outside && inner(id).length > 1).sort((a, b) => atlas.get(b).lines - atlas.get(a).lines)
-    if (next === undefined) return out.length ? out : atlas.root.parts.slice(0, most)
+    if (next === undefined && out.length > 1) return out
+    if (next === undefined) return busiest(atlas, atlas.root.parts.flatMap((id) => (out.includes(id) && atlas.get(id).parts.length ? atlas.get(id).parts : [id])), most)
     if (out.length - 1 + inner(next).length > most) shut.add(next)
     else out = out.flatMap((id) => (id === next ? inner(id) : [id]))
   }

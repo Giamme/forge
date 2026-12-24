@@ -1,8 +1,9 @@
 // begin.js: a new board, a copy of one, and one that goes. A page of the extension and the AI's tools do it
 // through here.
 import { inCss, leads } from './addresses.js'
-import { at, Draft, FOLDER, slug, stepsKey, unique } from './board.js'
+import { at, Draft, FOLDER, slug, unique } from './board.js'
 import { addFrame, within } from './edit.js'
+import { stepsKey } from './steps.js'
 
 // starter is a sheet that a board starts with, also one that `forge dash board new` makes.
 const here = import.meta.url

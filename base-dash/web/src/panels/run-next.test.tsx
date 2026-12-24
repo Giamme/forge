@@ -8,7 +8,7 @@ import type { RunDetail, Task } from '@/lib/forge'
 import { draftNow } from '@/lib/plans'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
-import { finding, runDetail, runSummary, task } from '@/test/runs'
+import { finding, runDetail, runSummary, soloRun, task } from '@/test/runs'
 import { RunNext } from './run-next'
 
 afterEach(() => {
@@ -293,6 +293,53 @@ describe('going on from a finished run', () => {
     act(() => h.store.openRun('k1', 'verification'))
     await waitFor(() => expect(screen.queryByRole('button', { name: 'See what failed' })).toBeNull())
     expect(await key('Plan a fix')).toBeInTheDocument()
+  })
+})
+
+describe('what comes next on a run of one task', () => {
+  const CHANGE = { ...LANDING, dirty: { paths: ['shop/prices.py'], total: 1 }, others: 0, alone: true, change: { files: 1, added: 30, removed: 0 } }
+
+  it('opens a terminal with the line typed that commits what it left in your files', async () => {
+    const asked: unknown[] = []
+    const { bodies } = await next(soloRun('PASS'), CHANGE, {
+      'POST /app/terminals': (body: unknown) => {
+        asked.push(body)
+        return { id: 't1', title: 'Commit', command: ['sh'], dir: '/r', opener: 'you', cols: 80, rows: 24, pid: 1, started: '', running: true, attached: 0 }
+      },
+    })
+    expect(await screen.findByText('The change passed its review. It is in your files, not committed yet.')).toBeInTheDocument()
+    expect(place()).toHaveTextContent('1 file, 30 lines added. A terminal opens with the line typed for you.')
+    await userEvent.click(await key('Commit it'))
+    await waitFor(() => expect(asked).toEqual([{ dir: runDetail().repo, typed: 'git add -A; git commit -m "A module that adds up prices"', title: 'Commit' }]))
+    expect(bodies).toEqual([]) // forge itself commits nothing
+  })
+
+  it('shows its change, which only its task has', async () => {
+    const { h } = await next(soloRun('PASS'), CHANGE)
+    const pick = vi.spyOn(h.store.selection, 'pickDiff')
+    await userEvent.click(await key('See the changes'))
+    expect(pick).toHaveBeenCalledWith({ run: 'k1', url: '/api/runs/k1/tasks/solo/diff', finding: null })
+    await waitFor(() => expect(window.location.hash).toBe('#/runs/k1/changes'))
+  })
+
+  it('leads to all that its dwarf said, and has no key to it there', async () => {
+    const { h } = await next(soloRun('NOCHANGES', { steps: [{}], task: { stopped: { why: 'empty', said: 'Which prices?' } } }), { ...CHANGE, dirty: { paths: [], total: 0 }, change: { files: 0, added: 0, removed: 0 } })
+    const pick = vi.spyOn(h.store.selection, 'pickConvo')
+    await userEvent.click(await key('Read all it said'))
+    expect(pick).toHaveBeenCalledWith({ run: 'k1', task: 'solo', execution: 'dwarf-1', event: null })
+    await waitFor(() => expect(window.location.hash).toContain('#/runs/k1/conversation'))
+    expect(place()).toHaveTextContent('It said: “Which prices?”')
+    expect(screen.queryByRole('button', { name: 'Read all it said' })).toBeNull()
+  })
+
+  it('is stopped while it works, and says what stays', async () => {
+    const steps = [{ state: 'running', exit_code: null, ended: null } as const]
+    const { bodies } = await next(soloRun('RUNNING', { steps, at_work: { command: 'solo', at: 1 } }), {})
+    expect(await screen.findByText('Its dwarf works in your own files.')).toBeInTheDocument()
+    await userEvent.click(await key('Stop it'))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Stop this run?' })
+    expect(dialog).toHaveTextContent('It is cut off. What it changed so far stays in your files.')
+    expect(bodies).toEqual([{ kind: 'control.stop', run: 'k1', now: true }])
   })
 })
 

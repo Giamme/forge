@@ -151,9 +151,11 @@ own page, `#/extensions/<id>/<panel>`; `#/extensions/<id>` leads to its first), 
 detail pane, `stream` in the drawer and `tool` in the detail pane beside the page. A main panel with a
 `scope` of `project` or `run` is also a tab on every project page or run page, after the app's own tabs;
 `forge.scope.get()` gives it the project or run that page shows, and `scope.changed` tells it when the
-page shows another. Role and scope are on the consent card. The older `home` still works and is read as a
-role; `ext check` warns about it. Under Extensions, Manage, an extension's page lists each of its panels,
-commands and workspaces with where it shows, and a switch hides any one of them.
+page shows another. Opened from elsewhere, such a tab comes up on the page of the project that is picked,
+or of the run that its `context` names: `forge.ui.open({ panel: 'checks', context: { run } })`. Role and
+scope are on the consent card. The older `home` still works and is read as a role; `ext check` warns
+about it. Under Extensions, Manage, an extension's page lists each of its panels, commands and workspaces
+with where it shows, and a switch hides any one of them.
 
 A panel that is about a project says so with `"needs": "project"`. While there is none to work in, the app says that in
 its place, with **Open a folder**; when the project's folder was moved away, it says so too, with **Look again** and a
@@ -381,7 +383,7 @@ as an issue" on a finding, a Checks section on a run's page.
 | `menu` | an entry of the row's right-click menu, doing the same |
 | `mark` | a lamp, up to 24 characters, or both |
 | `section` | a small page of the extension, up to 320 pixels high, with a heading that folds it |
-| `provider` | a key of a text box (New run, a chat): it opens a panel to pick something in, which goes with the message |
+| `provider` | a key of a text box (New run, a chat), or an entry of its one key for them where there are more than three: it opens a panel to pick something in, which goes with the message |
 
 [The slots](#the-slots) lists the twelve places, the kinds each takes, and what each tells the extension.
 `when` shows a piece only where those values hold. An action that changes something asks first, as
@@ -619,6 +621,10 @@ pinned to the commit its ref named at the install; `ext update` (or **Look for a
 page) puts in a newer commit when you ask. An update that asks for nothing new stays on; one that
 asks for more is off until you accept the difference; one that has a problem is not put in, and the
 app says which. One from the index follows the commit the index pins, never a newer one upstream.
+
+One that is made for a newer forge than yours is not put in either: the index says **Needs a newer
+forge** where it would offer the install, and the one that you have goes on as it is until you update
+forge.
 
 The fetch runs `git` with no history, no hooks, no credential helper and only the https protocol.
 The app keeps where it came from in a `.forge-origin.json` beside the manifest; dot files are never
@@ -936,7 +942,13 @@ side pane give way there, and lie over the middle when a person asks for it.
 A few classes give a text the app's looks: `mono-code` for a path, a command or an id, `mono-value` for one that stands
 alone, and `mono-meta` for the quiet detail beside a name, such as an age or a count. What moves takes as long as things
 in the app do: `var(--fd-motion-fast)` for an answer to the pointer, `--fd-motion-base` for what opens and
-`--fd-motion-slow` for a pane that comes in.
+`--fd-motion-slow` for a pane that comes in. In a list of your own, a row under the pointer has `var(--fd-row-hover)`,
+and the one that is picked `var(--fd-module-2)` with an edge in `var(--fd-tile-line)`, as in the kit's and the app's.
+
+The app's own window is a program and no web page, and the app sees to it on your page too: a right click brings the web
+view's menu only in a field and on marked words, and a marking begins only on words. What can be pressed has an arrow
+there, and a hand in a browser, where a page has one: write `cursor: var(--fd-hand, pointer)`, as the kit's elements do.
+A menu of your own still opens with `contextmenu` and `preventDefault()`.
 
 A page is often drawn anew while somebody types in it: an AI's tool has just changed the same document. The
 kit's number and colour fields keep what is being typed. A field of your own does with `typing`, which takes

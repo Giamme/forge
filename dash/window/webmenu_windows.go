@@ -70,7 +70,7 @@ func (d *desktop) trimMenu() {
 		var token int64
 		return asks.call(onMenu, uintptr(unsafe.Pointer(&trimmer)), uintptr(unsafe.Pointer(&token)))
 	})
-	if d.trims = err == nil; !d.trims {
+	if d.trims.Store(err == nil); err != nil {
 		fmt.Fprintf(d.stderr, "forge-dash-window: a field has the whole menu of a browser: %v\n", err)
 	}
 }

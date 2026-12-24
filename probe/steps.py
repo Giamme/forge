@@ -1,48 +1,39 @@
-# What the trial does. (Read by trial.py: `Doc`, `tried`, `say`, `hand`, `window` and `picture` are its own.)
+# What the trial of the older WebKit does. (Read by trial.py: `Doc`, `tried`, `say`, `hand`, `window` and `picture` are its own.)
 import contextlib
 
 
 @contextlib.contextmanager
 def on(*what):
-    """a page to try; what goes wrong on it is said, and the next one follows"""
     doc = tried(Doc, *what)
-    if doc: yield doc
-    else: yield None
+    yield doc or NO
 
 
 NO = type('No', (), {'__getattr__': lambda self, name: lambda *a, **k: None})()
+runs = api('GET', '/api/runs')
+runs = runs.get('runs', runs) if isinstance(runs, dict) else runs
+run = next((r['key'] for r in runs if r['goal'].startswith('add auth')), runs[0]['key'] if runs else '')
+say(len(runs), 'runs; the one at work is', run)
+MORE = 'button[aria-label="More for this page"]'
 
-with on('home', '#/home', False, {'title': 'h2@No runs yet', 'link': 'a[href^="#/library"]', 'words': '*@claude is installed', 'key': 'button@Plan it', 'field': 'textarea'}) as page:
-    page = page or NO
-    page.right('title')
-    page.right('key')
-    page.right('link', show=True)
-    page.right('field', show=True)
-    page.beside('title')
-    page.row('link')
+with on('home', '#/home', False, {'model': 'button@balanced', 'box': '[role=dialog], [role=menu], [role=listbox]', 'more': MORE, 'title': 'h2@Needs you'}, 3000) as page:
+    picture('home', window)
+    page.opens('model', 'box', 'model')
+    page.opens('more', 'box', 'more')
 
-with on('market', '#/library/skills/marketplace', False, {'words': 'p@Pick a skill', 'field': 'input', 'count': '.mono-meta@skills in the index', 'name': '*@changelogger'}, 4000) as page:
-    page = page or NO
-    page.right('words', show=True)
-    page.mark('words', show=True)
-    page.right('count')
-    page.right('field', show=True)
+with on('run', f'#/runs/{run}/tasks', False, {'tab': '.dv-tab@Inspector', 'to': '.dv-tab@Terminals', 'more': MORE, 'box': '[role=menu]', 'answer': 'textarea[placeholder^="Tell"]', 'title': 'h1'}, 4000) as page:
+    picture('run', window)
+    page.ask(write=['textarea[placeholder^="Tell"]', 'First line of an answer\nand a second one\nand a third'])
+    time.sleep(0.8)
+    picture('answer', window)
+    tab, to = page.of('tab') if page is not NO else None, page.of('to') if page is not NO else None
+    if tab and to:
+        page.pull(tab[1], (to[1][0] + 40, to[1][1] + 90), shot='drag')
+        time.sleep(1)
+        picture('dropped', window)
 
-with on('svg', '#/extensions/svg/studio', True, {'title': 'h2@Drawings', 'key': 'button@Results', 'field': 'input[type=search], input@', 'words': 'p@Nothing wrong', 'label': 'label@Bring in files', 'name': '*@cup'}, 5000) as page:
-    page = page or NO
+with on('svg', '#/extensions/svg/studio', True, {'title': 'h2@Drawings', 'words': 'p@Nothing wrong'}, 5000) as page:
     page.right('title', show=True)
-    page.right('key')
-    page.right('words', show=True)
-    page.mark('words', show=True)
-    page.right('label')
-    page.right('field', show=True)
-    page.beside('title')
 
-with on('design', '#/extensions/design/design', True, {'title': 'h1', 'words': 'p@A board holds', 'key': 'button@New board'}, 4000) as page:
-    page = page or NO
-    page.right('words')
-    page.mark('words')
-    page.right('title')
-    if page is not NO:
-        place = page.of('title')
-        if place: page.right('ground', (window[0] + int(window[2] * 0.45), window[1] + 90), True, 'the empty ground of the page')
+with on('design', '#/extensions/design/design', False, {'more': MORE, 'box': '[role=menu]', 'said': 'textarea'}, 6000) as page:
+    picture('design', window)
+    page.opens('more', 'box', 'more')
