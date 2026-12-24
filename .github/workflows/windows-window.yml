@@ -19,6 +19,7 @@ jobs:
           sparse-checkout: |
             probe
             dash/window
+            dash/web/src/theme
       - uses: actions/setup-go@v6
         with:
           go-version-file: dash/window/go.mod
