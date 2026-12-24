@@ -1,7 +1,8 @@
 // What stands side by side on a wide page and has no room for that on a phone: the check says so, and one press puts it one
 // under another there, while the wide page stays as it is. A phone's frame that is made anew has all of that done.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { makeRoom, narrowed, roomFor } from '../../../internal/extensions/builtin/design/doc/fitting.js'
+import { narrowed, roomFor } from '../../../internal/extensions/builtin/design/doc/fitting.js'
+import { makeRoom } from '../../../internal/extensions/builtin/design/doc/room.js'
 import { checkFrame } from '../../../internal/extensions/builtin/design/view/check.js'
 import { giveWay } from '../../../internal/extensions/builtin/design/view/framing.js'
 import { saysSizes, studioOf, TWO as FRAMES, wideAndPhone as both } from './drawn-frame.js'

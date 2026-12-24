@@ -32,15 +32,19 @@ export async function boardOf(pages, files = {}) {
   return { project, board: await Board.open(project.bridge, 'shop') }
 }
 
-// The words of a thing fill its box, in lines half as high again as they are: jsdom has none. A test that needs others says so.
+// The words of a thing fill its box, in lines half as high again as they are: jsdom has none. A test that needs others says so. Some
+// letters take their share of a line.
 const views = new WeakMap() // the root of what is drawn -> its view
 function linesInBox() {
-  const view = views.get(this.startContainer.getRootNode())
-  const key = view?.keyOf(this.startContainer)
+  const { startContainer: at, startOffset, endOffset } = this
+  const el = at.nodeType === Node.TEXT_NODE ? at.parentElement : at
+  const view = views.get(el.getRootNode())
+  const key = view?.keyOf(el)
   const box = key && view.box(key)
   if (!box) return []
   const n = Math.max(1, Math.round(box.height / (parseFloat(view.style(key).fontSize) * 1.5)))
   const height = box.height / n
+  if (el !== at) return [{ width: box.width * Math.min(1, ((endOffset - startOffset) * n) / at.data.trim().length) }]
   return Array.from({ length: n }, (_, i) => ({ left: box.x, right: box.x + box.width, top: box.y + i * height, bottom: box.y + (i + 1) * height, width: box.width, height }))
 }
 
@@ -103,13 +107,16 @@ export async function wideAndPhone(body, wide, narrow, css = '', width = 390) {
 }
 
 // saysSizes has the things of a page say of their width and their height what lengths gives by their id, [px, px]: a browser gives
-// what a rule says, however much of it there is. What wears the class far or amid is pushed there by its margins.
+// what a rule says, however much of it there is. A third number is the least width, a fourth what it takes in a row. What wears the
+// class far or amid is pushed there by its margins.
 export function saysSizes(lengths) {
   HTMLElement.prototype.computedStyleMap = function () {
-    const [width, height] = (lengths()[this.id] ?? []).map((n) => n && { value: n, unit: 'px' })
+    const [width, height, least, basis] = (lengths()[this.id] ?? []).map((n) => n && { value: n, unit: 'px' })
     return new Map([
       ['width', width ?? { value: 'auto' }],
       ['height', height ?? { value: 'auto' }],
+      ['min-width', least ?? { value: 'auto' }],
+      ['flex-basis', basis ?? { value: 'auto' }],
       ['margin-left', { value: /far|amid/.test(this.className) ? 'auto' : 0 }],
       ['margin-right', { value: this.className === 'amid' ? 'auto' : 0 }],
     ])

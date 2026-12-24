@@ -31,7 +31,8 @@ How a thing looks under the pointer or with the focus is a `state` in `change`, 
 
 - The same page on a phone: `copy` with `size: "phone"` and `same_page: true`. What has no room there gives way at once, at
   that width alone: rows go one under another, closer together or on in the next line, a grid has fewer columns, tabs and
-  tables scroll, what says a width takes the room there is, edges and a large headline get smaller. What stands in a copy
+  tables scroll, what says a width takes the room there is, edges and a large headline get smaller. What is only placed
+  (`position: absolute`) makes no room: lay it out with flex or grid on the first frame before. What stands in a copy
   does so in its component, for all of its copies. The answer says what did. `look` at it, and `change` there what should
   be otherwise.
 - A style you `change` on that frame holds up to its width alone, and the answer says so; `sizes: "every"` has it hold on

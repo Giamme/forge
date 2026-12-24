@@ -848,6 +848,23 @@ export async function designHands({ page, app, step, fail, shots, bin, env, proj
   if (ofKinds.status !== 0 || !fits || !read('frames/kinds.html').startsWith(wideKinds.split('</style>')[0].trimEnd())) fail(`a page of many kinds on a phone: ${await kinds()}, ${ofKinds.stdout} ${ofKinds.stderr}, ${changed(read('frames/kinds.html'), wideKinds)}`)
   else step('a page of many kinds fits a phone as somebody would have drawn it: a calendar of seven columns, tabs and a table that scroll, rows that stay rows')
 
+  // ---- A page on which everything was only placed is laid out in the same step: nothing on it moves, and a phone shows all of it.
+  const standsAt = (x, y, more = '') => `class="free" style="margin: 0; position: absolute; left: ${x}px; top: ${y}px;${more}"`
+  const onlyPlaced = asAI('add_frame', {
+    title: 'Placed',
+    html: `<h1 ${standsAt(80, 80, ' width: 480px; font: 600 48px/1.2 sans-serif')}>Boats leave before the light</h1><p ${standsAt(80, 220, ' width: 440px')}>They come back at noon, with what the tide has left for them.</p><div ${standsAt(720, 80, ' width: 480px; height: 360px; background: #dfe7e2')}></div><p ${standsAt(80, 520)}>Harbour street 4</p>`,
+  })
+  await until(() => frame.evaluate(() => !!window.studio.canvas.viewOf('placed')?.page))
+  await go('placed')
+  const [byHand, stoodAt] = [read('frames/placed.html'), await spots('placed')]
+  await pressOn(page, right.getByRole('button', { name: 'Phone', exact: true }))
+  const inRows = await written('frames/placed.html', byHand)
+  const isSaid = await until(() => page.locator('[data-slot=toast]').filter({ hasText: 'Placed is laid out in rows and columns now' }).count())
+  const allIn = await until(async () => (await edgeOf('placed-phone')) <= 390)
+  await picture('design-phone-placed')
+  if (onlyPlaced.status !== 0 || !inRows || inRows.includes('absolute') || !isSaid || !allIn || !same(await spots('placed'), stoodAt)) fail(`a page where all was only placed, on a phone: goes to ${await edgeOf('placed-phone')} px, told ${!!isSaid}, on the wide page ${JSON.stringify(await spots('placed'))} and not ${JSON.stringify(stoodAt)}: ${inRows && changed(inRows, byHand)}`)
+  else step('a page where everything was only placed is laid out before a phone shows it: nothing on it moves, and all of it fits')
+
   // ---- What lies over words is named, to the AI that put it there and to the person, until it stands elsewhere: of a drawing
   // only what is filled hides something.
   const sun = '<svg id="sun" viewBox="0 0 160 160" width="160" height="160" style="position: absolute; left: 60px; top: 10px"><circle cx="80" cy="80" r="70" fill="#1f7a5c"/></svg>'

@@ -162,7 +162,8 @@ function ownSelector(draft, view, key, rules, against, { query = null, made = nu
 }
 
 // ofAll is a selector that finds some elements of a page and nothing else on it: a class that they alone have, what a rule says
-// for them, as ".items label", or their place in things of which there is one, as ".row > :nth-child(3)". null for none.
+// for them, as ".items label", or their place in things of which there is one, as ".row > :nth-child(3)", or in the rows of a
+// table, as "tbody > tr > :nth-child(3)". null for none.
 export function ofAll(view, keys) {
   const [first, ...more] = keys.map((key) => classes(view.page.node(key)))
   const name = first.find((one) => /^[a-zA-Z_][\w-]*$/.test(one) && more.every((list) => list.includes(one)) && view.root.querySelectorAll(`.${one}`).length === keys.length)
@@ -173,11 +174,15 @@ export function ofAll(view, keys) {
 }
 function byPlace(view, keys) {
   const nodes = keys.map((key) => view.page.node(key))
-  const holders = new Set(nodes.map(({ parent }) => parent))
+  const [{ tag }] = nodes
+  const finds = (selector) => !!selector && view.root.querySelectorAll(selector).length === keys.length && keys.every((key) => matches(view.el(key), selector))
+  if (/^t(able|head|body|foot|r)$/.test(tag) && finds(tag)) return tag
+  const holders = [...new Set(nodes.map(({ parent }) => parent))]
   const [place, ...others] = new Set(nodes.map((node) => elements(node.parent).indexOf(node) + 1))
-  const theirs = holders.size === keys.length && !others.length && ofAll(view, [...holders].map(({ key }) => key))
-  const selector = theirs && `${theirs} > :nth-child(${place})`
-  return selector && view.root.querySelectorAll(selector).length === keys.length ? selector : null
+  const areRows = tag === 'tr' && holders.length === 1
+  const theirs = (areRows || (holders.length === keys.length && !others.length)) && ofAll(view, holders.map(({ key }) => key))
+  const selector = theirs && `${theirs} > ${areRows ? 'tr' : `:nth-child(${place})`}`
+  return finds(selector) ? selector : null
 }
 
 // freshClass is a class that the element got in this draft, or gets now, named for it.

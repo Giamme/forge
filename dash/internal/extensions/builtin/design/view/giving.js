@@ -3,10 +3,11 @@
 // then every page that has one fits at that width.
 import { alike } from '../doc/alike.js'
 import { refreshAll } from '../doc/components.js'
-import { makeRoom } from '../doc/fitting.js'
+import { isNumber } from '../doc/fitting.js'
 import { copyIn, fileOf, isSpot, rootOf } from '../doc/home.js'
 import { isAround, through } from '../doc/linking.js'
-import { elements, inside, value } from '../doc/markup.js'
+import { elements, inside, texts, value } from '../doc/markup.js'
+import { makeRoom } from '../doc/room.js'
 import { setStyle } from '../doc/style.js'
 import { ofAll } from '../doc/within.js'
 import { spareView } from './spare.js'
@@ -59,7 +60,8 @@ export function give(draft, board, view, list, wide = null, keeps = () => false)
     const same = groups.find(({ nodes }) => nodes.includes(node))
     const sizeOf = ({ key }) => view.style(key).fontSize
     // Two texts side by side may be built alike and be of two sizes, as a price and what is said beside it.
-    const isLike = (one) => view.box(one.key) && nameOf(copyIn(one)) === nameOf(copyIn(node)) && !keeps(one) && (way.how !== 'type' || sizeOf(one) === sizeOf(node))
+    const isSame = (one) => (/^(type|larger)$/.test(way.how) ? sizeOf(one) === sizeOf(node) : way.how !== 'whole' || isNumber(texts(view.page.text, one)))
+    const isLike = (one) => view.box(one.key) && nameOf(copyIn(one)) === nameOf(copyIn(node)) && !keeps(one) && isSame(one)
     if (same) same.ways.push(way)
     else groups.push({ ways: [way], nodes: [node, ...alike(view.page, node).filter(isLike)] })
   }
