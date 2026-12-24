@@ -175,9 +175,6 @@ func (d *desktop) make() {
 		BackgroundColour: d.size.Ground.rgba(),
 		// The page sends the window its button presses as bare events (eventMinimise and the rest).
 		AllowSimpleEventEmit: true,
-		// The webview's own right-click menu (Back, Reload) has no place in an app: Windows drops it here;
-		// on Linux and macOS the page keeps it to text it can cut, copy or paste.
-		DefaultContextMenuDisabled: true,
 		// The app asks for system notifications (when its setting is on), and for nothing else.
 		Permissions: map[application.PermissionType]application.Permission{
 			application.PermissionNotifications: application.PermissionAllow,

@@ -25,6 +25,26 @@
       "role": "main"
     }
   ],
+  "pieces": [
+    {
+      "id": "changed",
+      "slot": "run.sections",
+      "kind": "section",
+      "title": "Sounds",
+      "icon": "audio-lines",
+      "page": "pieces.html",
+      "state": true
+    },
+    {
+      "id": "sounds",
+      "slot": "project.sections",
+      "kind": "section",
+      "title": "Sounds",
+      "icon": "audio-lines",
+      "page": "pieces.html",
+      "state": true
+    }
+  ],
   "background": "background.html",
   "commands": [
     {
@@ -682,8 +702,91 @@
       ]
     }
   ],
+  "actions": {
+    "commit": {
+      "title": "Find the commit of a run’s branch",
+      "run": [
+        "git",
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        "--end-of-options",
+        "{ref}^0"
+      ],
+      "fields": {
+        "ref": {
+          "title": "Branch or commit",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._/@+=,-]{0,250}$"
+        }
+      },
+      "cwd": "project"
+    },
+    "changed": {
+      "title": "List the sounds that are others between two commits",
+      "run": [
+        "git",
+        "diff",
+        "--name-status",
+        "-z",
+        "-M",
+        "{from}",
+        "{to}",
+        "--",
+        ":(icase)*.ogg",
+        ":(icase)*.wav",
+        ":(icase)*.mp3",
+        ":(icase)*.m4a"
+      ],
+      "fields": {
+        "from": {
+          "title": "Commit",
+          "pattern": "^[0-9a-f]{7,64}$"
+        },
+        "to": {
+          "title": "Commit",
+          "pattern": "^[0-9a-f]{7,64}$"
+        }
+      },
+      "cwd": "project"
+    },
+    "weights": {
+      "title": "Weigh sounds as commits hold them",
+      "run": [
+        "git",
+        "cat-file",
+        "--batch-check=%(objectsize)"
+      ],
+      "stdin": "names",
+      "fields": {
+        "names": {
+          "title": "Commits and files, one on a line",
+          "pattern": "^[0-9a-f]{7,64}:[^\\x00-\\x09\\x0b-\\x1f]+$"
+        }
+      },
+      "cwd": "project"
+    },
+    "sound": {
+      "title": "Read a sound as a commit holds it",
+      "run": [
+        "git",
+        "cat-file",
+        "blob",
+        "{at}"
+      ],
+      "fields": {
+        "at": {
+          "title": "Commit and file",
+          "pattern": "^[0-9a-f]{7,64}:[^\\x00-\\x1f]{1,1000}$"
+        }
+      },
+      "cwd": "project"
+    }
+  },
   "permissions": {
     "runs": "read",
+    "programs": [
+      "git"
+    ],
     "folders": [
       "voice"
     ],

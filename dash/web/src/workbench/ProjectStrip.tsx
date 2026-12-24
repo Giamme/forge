@@ -21,13 +21,21 @@ export function ProjectStrip({ store, id }: { store: WorkbenchStore; id: string 
   const row = list.value?.projects.find((p) => p.id === id)
   // A project the list does not hold is newer than the list, which is read again then, or gone: its own
   // answer says which.
-  const [detail] = useProject(list.value ? id : null)
+  const [detail, ask] = useProject(list.value ? id : null)
   const gone = !!list.value && !row && detail.error === 'not found'
   const newer = !!list.value && !row && !gone && !!detail.value
   useEffect(() => {
-    if (newer) again()
-    else if (gone) store.projectGone(id)
-  }, [newer, gone, again, store, id])
+    if (newer) void again()
+    if (!gone) return
+    // The page may have that answer from before, and the project be back since: nobody is sent away until it is asked anew.
+    let here = true
+    void ask().then(({ error }) => {
+      if (here && error === 'not found') store.projectGone(id)
+    })
+    return () => {
+      here = false
+    }
+  }, [newer, gone, again, ask, store, id])
   const [, change] = useDraft()
   const nowOf = useProjectNow()
   if (!row) return list.loading || detail.loading || newer || gone ? <StripToCome slot="project-strip" reading words="Reading the project." /> : null
@@ -69,7 +77,7 @@ export function ProjectStrip({ store, id }: { store: WorkbenchStore; id: string 
           </Tip>
         </>
       ) : (
-        <p className="m-0 text-body text-alert-ink">This folder is gone. What ran in it can still be read.</p>
+        <p className="m-0 text-body text-alert-ink">This folder is gone.{row.runs > 0 && ' What ran in it can still be read.'}</p>
       )}
     </section>
   )

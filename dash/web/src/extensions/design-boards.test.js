@@ -4,7 +4,9 @@ import { newBoard } from '../../../internal/extensions/builtin/design/doc/begin.
 import { Studio } from '../../../internal/extensions/builtin/design/view/studio.js'
 import { fakeBridge, serveFiles } from './fake-bridge.js'
 
-vi.stubGlobal('IntersectionObserver', class { observe() {} }) // jsdom has none, and the list makes its own at once
+// jsdom has none: the list makes its own as it is loaded, and its pictures one once they are in the page.
+const observer = () => vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} })
+observer()
 const { Boards } = await import('../../../internal/extensions/builtin/design/view/boards.js')
 
 let project
@@ -12,6 +14,7 @@ let studio
 let slow // what the disk waits for before it answers
 
 beforeEach(async () => {
+  observer()
   serveFiles()
   slow = null
   project = fakeBridge({})
@@ -79,6 +82,31 @@ it('shows no list for a moment before one opens', async () => {
   studio.opening = false
   boards.draw()
   expect(boards.el.textContent).toContain('Coffee')
+})
+
+it('has the keyboard for who comes back from it to all boards, and takes it from no other page', async () => {
+  const boards = new Boards(studio, document.body.appendChild(document.createElement('div')), { open: () => {} })
+  const has = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+  const at = () => document.activeElement.getAttribute('aria-label')
+  await studio.list()
+  boards.draw()
+  expect(at()).toBe(null)
+  const visits = async (name) => {
+    await studio.open(name)
+    boards.draw()
+    studio.close()
+    boards.draw()
+    const back = at()
+    document.activeElement.blur()
+    return back
+  }
+  expect(await visits('tea')).toBe('Open Tea')
+  boards.draw() // and only once
+  expect(at()).toBe(null)
+  has.mockReturnValue(false) // the person writes in the app's chat, and an AI goes to all boards
+  expect(await visits('coffee')).toBe(null)
+  has.mockRestore()
+  boards.el.remove()
 })
 
 it('leaves the list to the project that is picked', async () => {

@@ -2,13 +2,13 @@
 import { getPanelData } from 'dockview-react'
 import type { DragEvent as ReactDragEvent } from 'react'
 
-// A file or a link let go of where nothing takes it stays where it was: the browser would open it in the page's place, and
+// What is let go of where nothing takes it stays where it was: the browser would open a file or a link in the page's place, and
 // what was being written there would be gone. What takes files says so first (useFileDrop), or is a field for files; a link
-// goes where words go.
+// goes where words go, into a field.
 const guarded = new WeakSet<Window>()
 
 // taken are the drags over what takes their files. That one was answered says nothing: dockview answers for every drag over a
-// panel, and the pointer would promise to copy files that go nowhere.
+// panel, and the pointer would promise a place to what goes nowhere.
 const taken = new WeakSet<Event>()
 
 // bringsFiles says whether a drag brings files, by the types that a page is told of it. WebKit on Linux gives no page a dropped
@@ -30,22 +30,21 @@ export function takeFiles(event: ReactDragEvent) {
 const overField = ({ target }: DragEvent, files: boolean) =>
   !!target && 'closest' in target && !!(target as Element).closest(files ? 'input[type=file]' : ':read-write')
 
+// ofTheApp says whether the app itself has something in a drag: a panel's tab, a terminal, a tile of the bar.
+const ofTheApp = (types: readonly string[]) => types.some((type) => type.startsWith('application/x-forge')) || !!getPanelData()
+
 function guard(event: DragEvent) {
   const types = event.dataTransfer?.types ?? []
-  const files = bringsFiles(types)
-  if (files ? taken.has(event) : event.defaultPrevented || !types.includes('text/uri-list')) return
-  if (overField(event, files)) return
+  if (!types.length || taken.has(event) || ofTheApp(types) || overField(event, bringsFiles(types))) return
   event.preventDefault()
   event.dataTransfer!.dropEffect = 'none'
 }
 
 // letIn keeps dockview's answers from a drag over a field in a panel, and from its drop. A browser leaves an answered one to the
-// page, so that words and links that were let go of in a field there went nowhere. A panel's tab, and what the app has one
-// drag, go in no field.
+// page, so that words and links that were let go of in a field there went nowhere.
 function letIn(event: DragEvent) {
   const types = event.dataTransfer?.types ?? []
-  if (types.some((type) => type.startsWith('application/x-forge')) || getPanelData()) return
-  if (overField(event, bringsFiles(types))) event.preventDefault = () => undefined
+  if (!ofTheApp(types) && overField(event, bringsFiles(types))) event.preventDefault = () => undefined
 }
 
 // guardDroppedFiles guards a window, once: the app's, or one a panel has to itself.

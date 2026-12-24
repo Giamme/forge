@@ -1,0 +1,153 @@
+# Design
+
+A built-in extension of the dashboard app: a tool to draw screens in, by hand and with an AI. Its guide is in
+[docs/extensions.md](../../../../../docs/extensions.md#design-and-its-boards); this page is for who changes it.
+
+A board is a folder of the project, `design/boards/<board>/`: `board.json`, a whole HTML page for each frame
+(`frames/`) and component (`components/`), `tokens.css`, `components.css`, `assets/` and `comments.json`. The
+format's schemas and its check are in `dash/internal/boards` (`forge dash board schema|check`), and `starter/`
+holds the sheets that a new board begins with, the same as `forge dash board new` writes.
+
+## How it is built
+
+Plain ES modules with no build step, on the kit (`~kit/`). Three layers, each of which knows only those under
+it:
+
+| Folder | What it is |
+|---|---|
+| `doc/` | The document: files read into pages with stable keys (`markup.js`, `css.js`, `json.js`), and changes as small edits of their text. A `Draft` is a change being made; `Board.commit` writes it as one step, which `steps` takes back and does again. No layout, no page: it is tested in plain JavaScript |
+| `view/` | What is seen: `frame.js` draws a page in a shadow root, `canvas.js` and `gestures.js` are the canvas, `studio.js` holds what is open and picked and is how everything acts on the board, and the panes stand beside it |
+| `ai/` | The AI's tools (`tools.js`), which draw on a board out of sight (`desk.js`), say what is on it in words (`words.js`) and as pictures (`look.js`) |
+
+`index.html` is the app's page. `background.html` answers the tools and says where a piece shows. `pieces.html` is
+the page of the pieces in the app's own panels: a run's frames, a project's boards, the frames to attach.
+`agents/` and `skills/` are the Designer's.
+
+Four rules hold it together:
+
+- **The files are the truth.** Nothing about a board is kept elsewhere but the steps to take back. A page is
+  never written anew: an edit is a range of its text and what comes in its place, so a hand edit is a small diff
+  and what somebody else writes at the same time stays.
+- **What is only of use while drawing stays out of the picture.** A locked element carries the bare attribute
+  `data-locked`: the pointer goes past it (`view/canvas.js`, `picks`), and the AI's tools refuse to touch it
+  (`ai/desk.js`, `mind`). The guides and the columns of a frame stand in `board.json`, not in its page.
+- **A board can have a tab of its own** (`view/tab.js`, on the kit's `tabs.js`). Such a page has its one board, and all of
+  them, the form of a new one and every other board are at the page without one: `toBoard` of `main.js` opens another in
+  a tab. The page that opens it hands on how it is set up (`studio.setUp`). A board that is gone stays at hand, to be put
+  back (`studio.lost`). Of several pages the one that the person came to last says what is open and picked (`cameLast`).
+- **A page is looked at, not run.** `frame.js` makes the elements itself, one by one, with neither scripts nor
+  handlers nor addresses that lead out of the board's folder. Only **Play** (`view/play.js`) shows a page as a
+  browser does, in a frame of its own from `~project-light/` or `~project-dark/`, whose rules let it load only the
+  project's files and connect nowhere. The app has such a page say where it is and which link would leave the
+  board (`dash/internal/server/live.js`), so Play follows it and no link breaks it.
+
+The board's fonts are files in `assets/` with an `@font-face` in the sheet of the tokens (`doc/fonts.js`). A
+shadow root does not load a font that a sheet inside it names, so `useFonts` in `view/frame.js` says those rules
+once more in the page's own sheet, with the addresses of the files.
+
+The project's own pictures and typefaces (`doc/library.js`: every file of those kinds outside of `design/boards`) are
+offered among the assets (`view/library.js`), and an AI names one by its path in the HTML, the CSS or the attribute that
+it writes. Because a page shows only what is in its board's folder, `takeIn` in `view/files.js` copies the file there
+first, once; it goes again with the step that brought it. A tool that fails after it copied one takes it away
+(`ai/desk.js`, `come`). Another extension has one put on the open board with
+`ui.open({ extension: 'design', panel: 'design', context: { put: ['brand/logo.svg'] } })`.
+
+An icon is said by its name, `<svg data-icon="truck">`: the tools draw its lines when an AI writes one
+(`doc/icons.js`) and leave them out when it reads the page again. What is built alike on a page, such as the rows of a
+list (`doc/alike.js`), is picked together with Ctrl Alt A, and becomes copies of one component together.
+
+A component is a page with one element. When it changes, `refresh` in `doc/components.js` brings its markup to the copies,
+which keep what is their own. What it looks like stands in `components.css`, which every page with a copy links:
+`doc/home.js` knows a component's rules by its *mark*, a class of its outer element that nothing else wears, and
+`doc/style.js` puts what its page is given there, held to that mark where a selector would find more. A variant is
+nothing but rules for it that ask for something more, `.button[data-kind="quiet"]`, and a copy that wears the same
+attribute: `doc/guise.js` reads and writes that, `doc/variants.js` makes, renames and deletes one. So the CSS is the only
+place that says which variants there are, and what somebody wrote by hand is one too. `view/component.js` is the part of
+the right pane, `ai/variants.js` how an AI names them.
+
+One page may stand in several frames, each a window of another width. `doc/reach.js` says how far a change on one of them
+goes: the first frame is for every size, another one for its width alone, as a rule in `@media (max-width: 768px)`. A frame's
+view knows its reach, and `doc/within.js` writes such a rule when `setStyle` is given that view, under a selector that wins
+there; so nothing else that changes a style needs to know of widths. `studio.throughout` is for what is one for all sizes, such
+as words, structure and new things. `ai/widths.js` tells an AI where what it did holds.
+
+What stands free is laid out by Shift A (`view/boxes.js`): `doc/laying.js` reads from the places of things how they go,
+`lying` finds what lies on a box and so belongs in it, `partsOf` the rows and columns within them, and `laying` says a box's
+gap, its room and what stands in the middle or at the end, so that nothing moves. What lies over each other stays free, in a
+box that holds it (`loose` in `doc/box.js`).
+
+A narrow frame of a page is the way back, in three parts. `doc/measure.js` has how wide things are, and say that they are.
+`doc/fitting.js` finds what has no room and how it can give way: `roomFor` for what sticks out (closer together, on in the
+next line, in fewer columns, with less for what needs less, one under another, as wide as there is room, or by scrolling),
+`narrowed` for what else the wide page shows to be too much for it (edges, a box that is too low, halves in percent, text in
+columns, a word that is too long, type that goes by the window). `doc/room.js` writes that for this width alone (`makeRoom`).
+A page that says how wide it is takes the window first, and large type gets smaller last: there may be room by then. Only what
+needs the room itself (`inIt`) gives way, and not what is as wide because of something else in its column. What was only
+placed somewhere makes no room at all: a page drawn so is laid out before it is shown on a narrower frame (`laidFor` in
+`view/boxes.js`).
+
+`give` in `view/giving.js` stands before `makeRoom`: things that are alike (`doc/alike.js`) give way alike, in one rule for
+all of them (`ofAll` in `doc/within.js`), and what stands in a copy does so in its component, whose rules go to
+`components.css`, but for where the copy itself stands, which its page says. The check offers one of them; a frame made for a
+phone has all of them done, one after another, on a page drawn aside (`giveWay` in `view/framing.js`, for an AI in
+`ai/desk.js`).
+
+What a frame's own size follows is in `doc/framing.js`: a page that showed all of itself goes on doing so, and the frame of a
+component is as large as the component, whose size its edges set (`view/framing.js`). It starts so, too: as wide as its first
+copy, or as `aloneIn` says where it takes any width. That frame is only a look at the component: Delete puts it away, its name
+is the component's.
+
+The check (`view/check.js`) goes over a page as it is drawn, one frame at a time while nobody does anything, and measures each
+element once (`still` in `view/shows.js`). On a long page that takes seconds, so the pane has it done in bits of a few ms
+(`bitByBit` in `view/soon.js`): a check gives `null` wherever it may be interrupted. What is in the way of words is in
+`view/cover.js`: it asks which things are over the letters of a text, whether the browser paints them later (`turnsOf` has the
+order of CSS: layers, `z-index`, rows), and whether a point of the letters is really on them, with round corners, turns and what
+cuts them off. `isMeant` leaves alone what lies over a page for a reason.
+
+What holds a free thing where it is, its left, its right, both or the middle, is read from `left`, `right`, its size and its
+margins (`pinOf` in `doc/box.js`), as a person or an AI wrote them; `setPin` says another one so that the thing does not move,
+and `shift`, `resize` and `setSizing` keep it. `view/pins.js` has the two lists and the dashed lines.
+
+A browser tells only the box around something that is turned. `doc/lean.js` finds the thing's own box in there, from how it and
+all that it stands in are turned and scaled, and `hold` gives that one: a width, a pull of a side and a move are in the
+thing's own pixels and those of what it stands in. `view.box` stays what is seen, for lining things up and for the box around
+several. `turnOf` and `turnTo` read and write the angle in the words that are there, `rotate` or a `transform`
+(`view/turning.js`).
+
+`doc/colors.js` reads the colours of what is picked with all that is in it: what each element's winning rule says, a part of a
+gradient or a shadow too. `recolor` writes another one into a rule that finds nothing outside of what is picked, and else on
+the elements themselves, so that nothing beside them changes. `view/recolor.js` has the rows.
+
+Words are written where they stand (`view/words.js`), and the bar over some of them (`view/chosen.js`) gives those alone a
+face. Which words is said by their letters, from one to another and without the spaces, for a file breaks its lines as its
+writer likes: `view/letters.js` asks the browser, `doc/faces.js` writes. Bold and the like are the browser's work and go
+into the page with what was typed. A colour and a link are steps of the board: the writing ends for one and goes on with
+the same words chosen, so Ctrl Z takes it back from within the words. Where an element puts what is in it in a row, such as
+a button with an icon, its words go into one `<span>` as soon as some of them have a face, else each piece would be a thing
+of that row; `follow` in `doc/components.js` and `say` in `ai/change.js` know such a `<span>` for the words it holds.
+
+`doc/swap.js` puts another icon in the place of one, or a copy of another component in the place of a copy: `saysOf` lists
+what a copy says, `pair` finds each thing its place in the other one, and what has none is answered, for an AI to be told.
+`view/swap.js` is the panel. What it shows of a thing that is pointed at is a draft (`studio.preview`), so nothing is
+written before a press.
+
+What is pasted over something (`over` in `view/adding.js`) stands as that did: `doc/place.js` reads the words of a place, from
+the rules too, and gives them to another element. A copy on the same page goes without the ids of the first one, but where a
+rule or something in it needs one: there it gets its own, and the rule names it as well (`doc/ids.js`).
+
+A board's folder can go while it is open, as when another branch is checked out. `Board.follow` then fails and leaves the
+board as it was held; `Studio.miss` looks once more, closes it, keeps it to be put back, and opens it again when the
+folder returns. Nothing is written where there is no `board.json`.
+
+One known limit of Play: when a page there has a link to another host pressed, or its script goes to one, the
+browser may look that host up and open a connection to it before the app stops it. The host's name leaves the
+machine; no request is sent, and nothing comes back. Chrome and browsers like it do not, from version 152 on: the app
+names the one address that such a page may reach (`Connection-Allowlist`). `forge dash board check` warns of every
+link that leaves a board.
+
+## Trying it
+
+- `npx vitest run src/extensions` in `dash/web`: the document, the tools and the words they answer with.
+- `node e2e/extensions.mjs` in `dash/web`: Design in a real browser, on a board of 31 frames.
+- `forge dash ext dev dash/internal/extensions/builtin/design` loads this folder in the running app and reloads it
+  on every save.

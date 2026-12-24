@@ -18,9 +18,9 @@ function carries(name: 'dragEnter' | 'dragOver' | 'drop', element: Element, type
   return { kept: event.defaultPrevented, effect: dataTransfer.dropEffect }
 }
 
-describe('a file or a link let go of beside what takes it', () => {
-  // The second is a file in WebKit on Linux, the others are links from another program.
-  it.each([[['Files']], [['text/uri-list', 'text/html']], [['text/plain', 'text/html', 'text/uri-list']], [['text/uri-list']]])('opens nothing in place of the page, and the pointer says so: %s', (types) => {
+describe('what is let go of beside what takes it', () => {
+  // The second is a file in WebKit on Linux, the next two are links from another program, and the last are words.
+  it.each([[['Files']], [['text/uri-list', 'text/html']], [['text/plain', 'text/html', 'text/uri-list']], [['text/uri-list']], [['text/plain', 'text/html']]])('opens nothing in place of the page, and the pointer says so: %s', (types) => {
     render(<p>Runs</p>)
     for (const name of ['dragEnter', 'dragOver', 'drop'] as const) expect(carries(name, screen.getByText('Runs'), types), name).toEqual({ kept: true, effect: 'none' })
   })
@@ -39,9 +39,9 @@ describe('a file or a link let go of beside what takes it', () => {
     for (const other of ['Pictures', 'Prompt']) expect(carries('drop', screen.getByLabelText(other), link), other).toEqual({ kept: true, effect: 'none' })
   })
 
-  it('leaves what is dragged within the page alone', () => {
+  it('leaves alone what is the app’s own', () => {
     render(<p>Runs</p>)
-    expect(carries('drop', screen.getByText('Runs'), ['text/plain'])).toEqual({ kept: false, effect: 'copy' })
+    expect(carries('drop', screen.getByText('Runs'), ['application/x-forge-bar-app'])).toEqual({ kept: false, effect: 'copy' })
   })
 
   it('goes to what takes it, and nowhere else in the same panel', () => {
@@ -65,13 +65,13 @@ describe('a file or a link let go of beside what takes it', () => {
     carries('drop', screen.getByText('Let go'), ['Files'])
     expect(took).toHaveBeenCalledOnce()
     expect(screen.getByText('Box')).toBeTruthy()
-    expect(carries('dragOver', screen.getByText('Box'), ['text/plain', 'text/uri-list'])).toEqual({ kept: true, effect: 'copy' }) // dockview's answer
+    expect(carries('dragOver', screen.getByText('Box'), ['text/plain', 'text/uri-list'])).toEqual({ kept: true, effect: 'none' })
     expect(carries('drop', screen.getByLabelText('Pictures'), ['Files'])).toEqual({ kept: false, effect: 'copy' })
     // Words and links go into a field as everywhere: the browser puts them there when nobody answers.
     for (const words of [['text/plain'], ['text/plain', 'text/uri-list']]) {
       for (const name of ['dragOver', 'drop'] as const) {
         expect(carries(name, screen.getByLabelText('Goal'), words), name).toEqual({ kept: false, effect: 'copy' })
-        expect(carries(name, screen.getByText('Runs'), words), name).toEqual({ kept: true, effect: 'copy' })
+        expect(carries(name, screen.getByText('Runs'), words), name).toEqual({ kept: true, effect: 'none' })
       }
     }
     expect(carries('dragOver', screen.getByLabelText('Goal'), ['Files'])).toEqual({ kept: true, effect: 'none' })

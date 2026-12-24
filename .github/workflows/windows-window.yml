@@ -1,0 +1,56 @@
+# A throwaway probe: what a hand meets in the app's own window on Windows, before the change and after it.
+name: Windows pointer trial
+on:
+  push:
+    branches: [ci/windows-window]
+permissions:
+  contents: read
+concurrency:
+  group: windows-window
+  cancel-in-progress: true
+jobs:
+  probe:
+    name: The window on Windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: dash/web/package-lock.json
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: dash/window/go.mod
+          cache-dependency-path: dash/go.sum
+      - uses: actions/cache@v4
+        id: built
+        with:
+          path: |
+            dash/bin
+            base-dash/bin
+          key: trial-windows-${{ hashFiles('dash/**', 'base-dash/**') }}
+      - name: Build
+        if: steps.built.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          (cd dash/web && npm ci --no-audit --no-fund > /dev/null) || exit 1
+          (cd base-dash/web && npm ci --no-audit --no-fund > /dev/null) || exit 1
+          build() {
+            (cd "$1/window" && CGO_ENABLED=0 go build -trimpath -tags production -ldflags '-s -w -H windowsgui' -o ../bin/forge-dash-window.exe .) || return 1
+            (cd "$1/web" && npm run -s build > /dev/null) || return 1
+            (cd "$1" && go build -trimpath -o bin/forge-dash.exe .)
+          }
+          build dash & new=$!; build base-dash & old=$!
+          wait $new && wait $old
+          ls -la dash/bin base-dash/bin
+      - name: Try
+        shell: powershell
+        run: |
+          python -m pip install -q pillow 2>&1 | Out-Null
+          $env:PRINT = '1'; $env:PYTHONIOENCODING = 'utf-8'; $env:PYTHONUTF8 = '1'
+          "system: $((Get-CimInstance Win32_OperatingSystem).Caption)"
+          python probe/trial.py new "$env:GITHUB_WORKSPACE\dash\bin\forge-dash.exe" "$env:GITHUB_WORKSPACE" "$env:RUNNER_TEMP\out"
+          python probe/trial.py old "$env:GITHUB_WORKSPACE\base-dash\bin\forge-dash.exe" "$env:GITHUB_WORKSPACE" "$env:RUNNER_TEMP\out"
+          exit 0

@@ -18,6 +18,60 @@
   } catch {
     // It has no name, or one of its own.
   }
+  // In the app's own window the page is a part of a program, and does as the app's own pages do: web/src/lib/own-mouse.ts
+  // says why. What can be pressed has no hand over it (the kit's sheet). A right click brings the web view's menu (Back,
+  // Reload) only where it has words to cut, copy or paste. A marking begins on words, not on the ground, and never on a key.
+  if (window.webkit?.messageHandlers?.external || window.chrome?.webview) {
+    document.documentElement.dataset.desktop = ''
+    let marked = null
+    let marks = true
+    const lies = (words, x, y, beside = 0) =>
+      [...words.getClientRects()].some((line) => x >= line.left - beside && x <= line.right + beside && y >= line.top - beside && y <= line.bottom + beside)
+    const markedNow = () => {
+      const selection = getSelection()
+      return selection?.rangeCount && !selection.isCollapsed ? selection.getRangeAt(0).cloneRange() : null
+    }
+    const mayMark = (target, { shiftKey, clientX, clientY }) => {
+      if (shiftKey || !(target instanceof Element) || target.matches('input, textarea, :read-write')) return true
+      if (target.closest('a, button, label, summary, [role="option"], [role="treeitem"], .fd-row')) return false
+      if (target.closest('fd-markdown') || /pre|break/.test(getComputedStyle(target).whiteSpace)) return true
+      const words = document.caretRangeFromPoint(clientX, clientY)
+      if (!(words?.startContainer instanceof Text)) return false
+      words.selectNodeContents(words.startContainer)
+      return lies(words, clientX, clientY, 6)
+    }
+    const hasWords = (target, { clientX, clientY }) => {
+      if (!(target instanceof Element)) return false
+      if (target.matches(':read-write')) return true
+      if (target instanceof HTMLTextAreaElement) return target.selectionStart !== target.selectionEnd
+      const words = /auto|text/.test(getComputedStyle(target).cursor) ? markedNow() : marked
+      return !!words && lies(words, clientX, clientY)
+    }
+    const unmark = () => {
+      const now = markedNow()
+      if (!now || (marked && !now.compareBoundaryPoints(Range.START_TO_START, marked) && !now.compareBoundaryPoints(Range.END_TO_END, marked))) return
+      getSelection().removeAllRanges()
+      if (marked) getSelection().addRange(marked)
+    }
+    const press = (event) => {
+      marked = markedNow()
+      marks = mayMark(event.composedPath()[0], event)
+    }
+    addEventListener('mousedown', press, true)
+    addEventListener('mousemove', ({ buttons }) => (marks ||= !(buttons & 1)), true)
+    addEventListener('mouseup', () => (marks = true), true)
+    addEventListener('selectstart', (event) => {
+      if (marks) return
+      event.preventDefault()
+      if (markedNow()) getSelection().removeAllRanges()
+    })
+    addEventListener('contextmenu', (event) => {
+      if (!event.defaultPrevented && !hasWords(event.composedPath()[0], event)) event.preventDefault()
+      if (event.defaultPrevented) unmark()
+    })
+    // Where no menu came, WebKit takes the right click on a label for a press on what it names.
+    addEventListener('auxclick', (event) => event.button === 2 && event.preventDefault())
+  }
   const tell = (forge, more) => parent.postMessage({ forge, ...more }, '*')
   // A script is lost with any script it imports. The browser may say which one the app does not have.
   const refused = () => performance.getEntriesByType('resource').find((one) => one.responseStatus >= 400 && /\.m?js$/.test(one.name))?.name
@@ -34,4 +88,91 @@
     tell('there')
   })
   tell('here')
+})()
+
+// ---- a throwaway probe: does what the trial asks, and tells what the page heard (in the app's page and in an extension's)
+;(() => {
+  const inFrame = window !== window.top
+  let lines = []
+  let pointer = null
+  let frameSaid = null
+  const tell = (line) => (inFrame ? parent.postMessage({ probe: { line } }, '*') : lines.push(line))
+  const short = (el) => {
+    if (!el || el.nodeType !== 1) return String(el && el.nodeName)
+    const role = el.getAttribute('data-slot') || el.getAttribute('role') || el.getAttribute('type') || ''
+    return `<${el.tagName.toLowerCase()}${role ? ' ' + role : ''}>`
+  }
+  const marked = () => String(getSelection() || '').replace(/\s+/g, ' ').trim()
+  const cut = (text) => (text.length > 44 ? text.slice(0, 44) + '...' : text)
+  for (const type of ['mousedown', 'selectstart', 'contextmenu', 'mouseup', 'click', 'auxclick', 'dragstart']) {
+    addEventListener(type, (e) => {
+      const at = short(e.composedPath()[0])
+      setTimeout(() => tell(`${inFrame ? 'frame: ' : ''}${type}${e.button ? ' ' + e.button : ''} on ${at}${e.defaultPrevented ? ', refused' : ''}${marked() ? `, marked "${cut(marked())}"` : ''}`))
+    }, true)
+  }
+  addEventListener('mousemove', (e) => {
+    pointer = { x: e.clientX, y: e.clientY }
+    if (inFrame) parent.postMessage({ probe: { pointer } }, '*')
+  }, true)
+  // where NAME: SELECTOR: the first of these that is to be seen, by the first line of its words
+  const where = (asked) => Object.fromEntries(Object.entries(asked).map(([name, selector]) => {
+    const [these, said] = selector.split('@') // SELECTOR@WORDS: the one that has these words
+    for (const el of document.querySelectorAll(these)) {
+      if (said && !(el.innerText || el.value || el.placeholder || '').includes(said)) continue
+      const words = document.createRange()
+      words.selectNodeContents(el)
+      const rect = el.matches('input, textarea, button') ? el.getBoundingClientRect() : [...words.getClientRects()].find((r) => r.width > 8) || el.getBoundingClientRect()
+      const x = rect.left + Math.min(rect.width / 2, 30), y = rect.top + rect.height / 2
+      if (rect.width < 4 || rect.height < 4 || x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue
+      const hit = document.elementFromPoint(x, y)
+      if (!hit || !(el.contains(hit) || hit.contains(el))) continue
+      const line = getComputedStyle(hit)
+      return [name, { x, y, w: rect.width, h: rect.height, text: cut((el.innerText || el.value || el.placeholder || '').replace(/\s+/g, ' ')), cursor: line.cursor, what: short(el) }]
+    }
+    return [name, null]
+  }))
+  const about = () => ({
+    marked: marked(), pointer, wide: innerWidth, high: innerHeight,
+    webview: !!(window.chrome && window.chrome.webview), webkit: !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.external),
+    desktop: document.documentElement.dataset.desktop ?? null, ground: getComputedStyle(document.documentElement).cursor,
+  })
+  const frame = () => [...document.querySelectorAll('iframe')].find((f) => f.getBoundingClientRect().width > 100 && document.elementFromPoint(f.getBoundingClientRect().left + 40, f.getBoundingClientRect().top + f.getBoundingClientRect().height / 2) === f)
+  if (inFrame) {
+    addEventListener('message', (e) => {
+      const ask = e.data && e.data.probeAsk
+      if (!ask) return
+      if (ask.unmark) getSelection().removeAllRanges()
+      parent.postMessage({ probe: { said: { id: ask.id, where: where(ask.where || {}), ...about() } } }, '*')
+    })
+    return
+  }
+  addEventListener('message', (e) => {
+    const said = e.data && e.data.probe
+    if (!said) return
+    if (said.line) lines.push(said.line)
+    if (said.pointer && frameSaid) frameSaid.pointer = said.pointer
+    if (said.said) frameSaid = said.said
+  })
+  let last = null
+  const loop = async () => {
+    const prefs = await (await fetch('/app/prefs')).json()
+    const ask = prefs['probe.ask']
+    if (ask && ask.id !== last) {
+      const first = last === null && ask.stale
+      last = ask.id
+      if (first) return
+      if (ask.hash) window.location.hash = ask.hash
+      if (ask.unmark) getSelection().removeAllRanges()
+      await new Promise((done) => setTimeout(done, ask.wait || 60))
+      const f = frame()
+      if (ask.frame) f && f.contentWindow.postMessage({ probeAsk: ask }, '*')
+      await new Promise((done) => setTimeout(done, 90))
+      const box = f && f.getBoundingClientRect()
+      const answer = { id: ask.id, hash: window.location.hash, lines, where: where(ask.frame ? {} : ask.where || {}), ...about(), title: document.title, frame: ask.frame ? frameSaid : null, box: box ? [box.left, box.top, box.width, box.height] : null, focus: document.hasFocus() }
+      lines = []
+      await fetch('/app/prefs/probe.said', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(answer) })
+    }
+  }
+  const go = () => loop().catch((error) => lines.push('probe: ' + error)).finally(() => setTimeout(go, 120))
+  addEventListener('DOMContentLoaded', go)
 })()

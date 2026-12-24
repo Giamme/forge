@@ -436,7 +436,8 @@ describe('the app’s menus and dialogs, for a frame', () => {
     pressIn(canvas())
     const focused = vi.spyOn(canvas().contentWindow!, 'focus').mockImplementation(() => {})
     const answer = p.send('ui.menu', { x: 1, y: 1, items: [{ id: 'a', title: 'A' }] })
-    await screen.findByRole('menuitem', { name: 'A' })
+    // The menu takes the keyboard a moment after it shows, and jsdom's press on the page takes it from no frame.
+    await waitFor(() => expect(screen.getByRole('menu')).toContainElement(document.activeElement as HTMLElement))
     expect(focused).not.toHaveBeenCalled()
     await userEvent.setup({ pointerEventsCheck: 0 }).click(document.body)
     expect((await answer()).result).toEqual({ picked: null })

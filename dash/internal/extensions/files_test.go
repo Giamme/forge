@@ -180,6 +180,47 @@ func TestAFolderThatIsRenamedWhileItIsListedHasOneName(t *testing.T) {
 	}
 }
 
+// A look at many files, which follows each folder once, finds of each file what an ask for that one alone does.
+func TestALookFindsOfEachFileWhatAnAskForItDoes(t *testing.T) {
+	root, outside := t.TempDir(), t.TempDir()
+	put(t, filepath.Join(outside, "plan.svg"), "theirs")
+	names := []string{"a.svg", "icons/b.svg", "icons/deep/c.svg", "icons/~d.svg", ".env", ".claude/settings.json"}
+	for _, name := range names {
+		put(t, filepath.Join(root, filepath.FromSlash(name)), name)
+	}
+	for name, to := range map[string]string{
+		"in.svg": filepath.Join(root, "a.svg"), "out.svg": filepath.Join(outside, "plan.svg"), "nowhere.svg": filepath.Join(root, "gone.svg"),
+		"gallery": filepath.Join(root, "icons"), "theirs": outside,
+	} {
+		if err := os.Symlink(to, filepath.Join(root, name)); err != nil {
+			t.Logf("no links here: %v", err)
+		}
+		names = append(names, name)
+	}
+	names = append(names, "icons", "icons/none.svg", "none/b.svg", "../plan.svg", "gallery/b.svg", "gallery/deep/c.svg", "theirs/plan.svg",
+		otherName(t, filepath.Join(root, ".env")), otherName(t, filepath.Join(root, ".claude"))+"/settings.json")
+	at := looker{root: root}
+	for range 2 { // the second time it knows the folders
+		for _, name := range names {
+			name = filepath.FromSlash(name)
+			var want fs.FileInfo
+			real, err := shown(root, name)
+			if err == nil {
+				want, err = os.Stat(real)
+			}
+			got, failed := at.stat(name)
+			for _, kind := range []error{fs.ErrNotExist, errHidden, ErrOutside} {
+				if errors.Is(err, kind) != errors.Is(failed, kind) {
+					t.Errorf("%s: %v, and in a look %v", name, err, failed)
+				}
+			}
+			if (err == nil) != (failed == nil) || err == nil && (!os.SameFile(want, got) || want.IsDir() != got.IsDir() || want.Size() != got.Size()) {
+				t.Errorf("%s: %v (%v), and in a look %v (%v)", name, want, err, got, failed)
+			}
+		}
+	}
+}
+
 // A dot file has other names too: a link that leads to it and, on Windows, the short one the disk gives it (GIT~1 is
 // .git). By none of them is it listed, read, served, changed, moved or removed.
 func TestADotFileIsReachedByNoOtherName(t *testing.T) {
@@ -660,6 +701,31 @@ func TestAFileThatCannotBeWrittenIsNamedWithTheReason(t *testing.T) {
 	_, cerr := l.call(e.Key, "files.write", `{"folder": "design", "path": "a.md/b.md", "text": "x"}`)
 	if cerr == nil || !strings.HasPrefix(cerr.Message, "the folder of a.md/b.md could not be made: ") || strings.Contains(cerr.Message, l.project) {
 		t.Fatalf("%v", cerr)
+	}
+}
+
+// A new board of Design that found no room on the disk left its empty folder, and the next one of that name was "shop-2".
+func TestAFileThatDoesNotComeLeavesNoFolderBehind(t *testing.T) {
+	l := newLab(t, nil)
+	e := l.on("filing", filing, "index.html")
+	design := filepath.Join(l.project, "design")
+	if err := os.MkdirAll(filepath.Join(design, "mine"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"shop/frames/home.html", "mine/deep/home.html"} {
+		if _, err := l.m.PutFile(e.Key, l.project, "design", name, stuck{}, false, false); err == nil {
+			t.Fatalf("%s was written", name)
+		}
+	}
+	left, _ := os.ReadDir(design)
+	if len(left) != 1 || left[0].Name() != "mine" {
+		t.Fatalf("in the folder are %v", left)
+	}
+	if inside, err := os.ReadDir(filepath.Join(design, "mine")); err != nil || len(inside) > 0 {
+		t.Fatalf("in the folder that was there are %v, %v", inside, err)
+	}
+	if _, err := l.call(e.Key, "files.write", `{"folder": "design", "path": "shop/frames/home.html", "text": "x"}`); err != nil {
+		t.Fatal(err)
 	}
 }
 

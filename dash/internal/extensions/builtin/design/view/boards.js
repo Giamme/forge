@@ -26,11 +26,16 @@ export class Boards {
     this.find = ''
     this.shelf = new Shelf((name) => Board.peek(studio.own, name), () => studio.draw())
     this.gone = null // the board taken away last: {title, back}
+    this.left = null // the board that stood in the page's place when it was drawn last
   }
 
   draw() {
-    const { studio } = this
-    render(studio.board || studio.opening ? nothing : this.page(), this.el)
+    const { studio, left } = this
+    const shows = !studio.board && !studio.opening
+    this.left = studio.board?.name ?? null
+    render(shows ? this.page() : nothing, this.el)
+    // Who comes back from a board goes on at its card.
+    if (shows && left && document.hasFocus()) [...this.el.querySelectorAll('.open')].find(({ dataset: { board } }) => board === left)?.focus()
   }
 
   page() {
@@ -72,6 +77,7 @@ export class Boards {
       <button
         type="button"
         class="open"
+        data-board=${one.name}
         aria-label=${`Open ${one.title}`}
         ?disabled=${!!one.broken}
         @click=${(event) => (event.ctrlKey || event.metaKey ? this.tab : this.go)(one.name)}

@@ -1,0 +1,110 @@
+// This harness (G4, G5): an installed harness with its update (the lines, what uses it, Update, Skip),
+// one updated by hand, and a missing one with its channels and Install.
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { forgetCatalogue } from '@/lib/harnesses'
+import { FakeWebSocket } from '@/test/fakes'
+import { catalogue, report, harnessUse } from '@/test/harnesses'
+import { renderPanel, type PanelHarness } from '@/test/panel'
+import type { PanelDef } from '@/workbench/panels'
+import HarnessPanel from './harness'
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  FakeWebSocket.all = []
+  forgetCatalogue()
+})
+
+const DEF = { id: 'harness' } as PanelDef
+const PREPARED = { id: 'c1', state: 'prepared', line: 'x', copy: 'x', output: [], prepared: 1, timeout: 1 }
+
+async function render(picked: string, uses = [harnessUse()]): Promise<PanelHarness> {
+  const m = await renderPanel(<HarnessPanel def={DEF} />, {
+    values: { 'harness.picked': picked },
+    routes: { '/app/harnesses/usage': { uses }, '/app/harnesses/catalogue': catalogue(), 'POST /app/commands': PREPARED },
+  })
+  m.event('harnesses', report())
+  return m
+}
+
+function posted(m: PanelHarness): unknown[] {
+  return m.fetch.mock.calls.filter(([p, init]) => p === '/app/commands' && init?.method === 'POST').map(([, init]) => JSON.parse(String(init?.body)))
+}
+
+const willRun = () => [...document.querySelectorAll('[data-slot="will-run"] code')].map((code) => code.textContent)
+
+describe('This harness', () => {
+  it('shows an update ready: what it runs, what uses the harness, and keys to update or skip it', async () => {
+    const m = await render('codex')
+    expect(screen.getByText('Update ready')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'codex 0.180.0' })).toBeInTheDocument()
+    expect(screen.getByText('Installed 0.178.0 · npm under nvm')).toBeInTheDocument()
+    expect(willRun()).toEqual(['npm install -g @openai/codex@latest', 'codex --version', 'forge doctor'])
+    expect(screen.getByText('Through npm under nvm, the way it was installed, into ~/.nvm/…/v24.18.0')).toBeInTheDocument()
+    expect(await screen.findByText('In use by 1 session.')).toBeInTheDocument()
+    expect(screen.getByText('The update waits for it.')).toBeInTheDocument()
+    expect(screen.getByText('~/.local/bin/codex')).toBeInTheDocument()
+    expect(screen.getByText('2: sol, luna')).toBeInTheDocument()
+    // Where forge's skill is, not the same word twice.
+    expect(screen.getByTitle('~/.codex/skills/forge')).toHaveTextContent('Linked: ~/.codex/skills/forge')
+    fireEvent.click(screen.getByRole('button', { name: 'Update when idle' }))
+    await waitFor(() => expect(posted(m)).toEqual([{ kind: 'harness.update', harness: 'codex' }]))
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Skip 0.180.0' }))
+    expect(m.saved.get('harness.skip.codex')).toBe('0.180.0')
+    expect(screen.getByText('Up to date')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Update/ })).toBeNull()
+  })
+
+  it('updates at once when nothing uses the harness', async () => {
+    await render('codex', [])
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Update' })).toBeInTheDocument())
+    expect(screen.queryByText(/In use by/)).toBeNull()
+  })
+
+  it('says how to update a harness the app does not update itself', async () => {
+    await render('grok')
+    expect(screen.getByText('Update by hand')).toBeInTheDocument()
+    expect(screen.getByText('grok updates itself when it starts.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Update/ })).toBeNull()
+  })
+
+  it('links forge into a harness that does not have it', async () => {
+    const m = await render('openclaude', [])
+    expect(screen.getByText(/Not linked/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Link forge' }))
+    await waitFor(() => expect(posted(m)).toEqual([{ kind: 'harness.link' }]))
+  })
+
+  it('installs a missing harness through the channel picked, with its exact line', async () => {
+    const m = await render('antigravity', [])
+    expect(screen.getByText('Not installed')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'antigravity' })).toBeInTheDocument()
+    expect(await screen.findByText('What antigravity is best at.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: "antigravity's documentation" })).toHaveAttribute('href', 'https://example.test/antigravity/docs')
+    expect(willRun()).toEqual(['curl -fsSL https://antigravity.google/install.sh | sh'])
+    fireEvent.click(screen.getByRole('button', { name: 'Homebrew' }))
+    expect(willRun()).toEqual(['brew install --cask antigravity'])
+    fireEvent.click(screen.getByRole('button', { name: 'Install' }))
+    await waitFor(() => expect(posted(m)).toEqual([{ kind: 'harness.install', harness: 'antigravity', channel: 'brew' }]))
+  })
+
+  it('shows a command to copy, and runs none, in read-only mode', async () => {
+    const m = await render('antigravity', [])
+    m.event('status', { read_only: true, data_server: { state: 'up' } })
+    m.event('harnesses', report({ read_only: true }))
+    fireEvent.click(screen.getByRole('button', { name: 'Install' }))
+    const dialog = within(await screen.findByRole('alertdialog'))
+    expect(dialog.getByText('Read-only: copy the command')).toBeInTheDocument()
+    expect(await dialog.findByRole('button', { name: /^Copy command/ })).toBeInTheDocument()
+    expect(dialog.queryByRole('button', { name: 'Install' })).toBeNull()
+  })
+
+  it('opens no session in read-only mode', async () => {
+    const m = await render('codex', [])
+    m.event('harnesses', report({ read_only: true }))
+    expect(screen.getByRole('button', { name: 'Open a session' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Update' })).toBeEnabled()
+  })
+})

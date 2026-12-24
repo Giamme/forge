@@ -341,8 +341,7 @@ export class Details {
     if (!name || name === entry.name) return studio.draw()
     return studio.attempt(async () => {
       try {
-        const to = await studio.act((at) => studio.acts.rename(at, entry.path, name, YOU))
-        studio.mark([to])
+        await studio.act((at) => studio.acts.rename(at, entry.path, name, YOU), (to) => [to])
       } finally {
         studio.draw()
       }

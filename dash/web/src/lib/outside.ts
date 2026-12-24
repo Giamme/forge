@@ -42,15 +42,21 @@ export function followOutside(event: { currentTarget: HTMLAnchorElement; button:
 
 // watchOutsideLinks sends every other link to another site the app's window is asked to follow to the
 // user's browser too (a link in a report, say): the window has no address bar or back button to come
-// back by, and the desktop window opens no second window. A link's own handler (followOutside) has
-// had the click first.
+// back by. A link's own handler (followOutside) has had the click first. One of the app's own that is pressed as for
+// a new tab (with the middle button, or a key held) goes there in the desktop window, which has no second one:
+// on Windows the webview would open a bare window for it.
 export function watchOutsideLinks(): () => void {
   const follow = (event: MouseEvent) => {
     if (event.defaultPrevented || event.button > 1 || !inAppWindow()) return
     const link = event.target instanceof Element ? event.target.closest('a[href]') : null
-    if (!(link instanceof HTMLAnchorElement) || link.hasAttribute('download') || !outsideAddress(link.href)) return
-    event.preventDefault()
-    openOutside(link.href)
+    if (!(link instanceof HTMLAnchorElement) || link.hasAttribute('download')) return
+    if (outsideAddress(link.href)) {
+      event.preventDefault()
+      openOutside(link.href)
+    } else if (inDesktop() && link.hash && (event.button || event.ctrlKey || event.metaKey || event.shiftKey)) {
+      event.preventDefault()
+      window.location.hash = link.hash
+    }
   }
   window.addEventListener('click', follow)
   window.addEventListener('auxclick', follow)

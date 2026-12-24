@@ -139,6 +139,23 @@ describe('a project that no run was in yet', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Take it off the list' })).toBeNull())
   })
 
+  it('offers no run in a folder that is gone', async () => {
+    const Both = () => (
+      <>
+        <ProjectStrip store={useWorkbench()} id={PAY} />
+        <ProjectRunsPanel />
+      </>
+    )
+    const h = await renderPanel(<Both />, { values: { 'projects.picked': PAY }, routes: { '/api/projects': { projects: [{ ...NOTES, exists: false, git: null }] } } })
+    h.send('runs', { runs: [] })
+    expect(await screen.findByText('The folder of notes is gone')).toBeInTheDocument()
+    expect(screen.getByText('It was moved, renamed or deleted. Once it is back, a run can start here.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Take it off the list' })).toBeEnabled()
+    const strip = screen.getByRole('region', { name: 'This project' })
+    expect(within(strip).getByText('This folder is gone.')).toBeInTheDocument()
+    expect(within(strip).queryByRole('button')).toBeNull()
+  })
+
   it('has no run started in a folder without a repository, and says why', async () => {
     const Strip = () => <ProjectStrip store={useWorkbench()} id={PAY} />
     await renderPanel(<Strip />, { routes: { '/api/projects': { projects: [{ ...NOTES, git: false }] } } })

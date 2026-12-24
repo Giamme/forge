@@ -483,13 +483,13 @@ const camel = (name) => name.replace(/_([a-z])/g, (_m, c) => c.toUpperCase())
 
 // bridge is the groups of methods over one way of calling: <group>.<method>(params) for each method of
 // the table (ui.toast, store.set ...), with camelCase names beside snake_case ones (ui.startRun), and
-// act(name, fields).
+// act(name, fields, { base64 }).
 function bridge(send) {
   const out = {}
   for (const { name } of METHODS) {
     const [group, member] = name.split('.')
     if (!member) {
-      if (name === 'act') out.act = (action, fields = {}, options) => send('act', { name: action, fields }, options)
+      if (name === 'act') out.act = (action, fields = {}, { base64, ...options } = {}) => send('act', { name: action, fields, ...(base64 && { base64 }) }, options)
       else if (name !== 'hello') out[name] = (params, options) => send(name, params, options)
       continue
     }

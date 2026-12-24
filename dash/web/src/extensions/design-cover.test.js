@@ -1,6 +1,6 @@
 // What the check says of a thing that lies over the words of another: only when it is really painted over them, and hides them.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { checkFrame } from '../../../internal/extensions/builtin/design/view/check.js'
+import { checkFrame, checking } from '../../../internal/extensions/builtin/design/view/check.js'
 import { boardOf, drawnFrame } from './drawn-frame.js'
 
 const WHITE = 'rgb(255, 255, 255)'
@@ -72,6 +72,55 @@ describe('a thing over words', () => {
     const found = await check('<p id="words">Gift boxes</p><div id="cover"><b id="part">New</b></div>', { boxes: { cover: [100, 0, 100, 60], part: [110, 10, 60, 30] }, styles: { cover: { position: 'absolute' }, part: { backgroundColor: WHITE } } })
     expect(found).toMatchObject([{ name: 'cover', title: 'Covers words' }])
     expect(found[0].text).toBe('It hides 60 × 12 px of “Gift boxes”.')
+  })
+})
+
+// Of a larger drawing the browser is asked what is filled, which jsdom does not know: here every shape is a circle. left is where
+// the canvas stands on the screen.
+describe('a larger drawing over words', () => {
+  let left
+  beforeEach(() => {
+    left = 0
+    const said = (el, name) => Number(el.getAttribute(name))
+    SVGElement.prototype.isPointInFill = function ({ x, y }) { return Math.hypot(x - said(this, 'cx'), y - said(this, 'cy')) <= said(this, 'r') }
+    SVGElement.prototype.getScreenCTM = function () {
+      const size = this.hasAttribute('transform') ? 0 : 1 // as for scale(0): a browser finds no way back from there
+      return Object.assign(new DOMMatrix([size, 0, 0, size, left, 0]), !size && { inverse() { throw new Error('The matrix is not invertible.') } })
+    }
+  })
+  afterEach(() => {
+    for (const name of ['isPointInFill', 'getScreenCTM']) delete SVGElement.prototype[name]
+  })
+
+  // drawn is a page with three texts at its left and a drawing of its size over them, on a canvas that has been moved.
+  const drawn = async (shapes) => {
+    const { board } = await boardOf({ home: [`<p id="words">Gift boxes</p><p id="other">For every day</p><p id="part">From 18 euros</p><svg id="cover">${shapes}</svg>`, ''] })
+    const boxes = { words: [20, 20, 200, 20], other: [20, 60, 200, 20], part: [20, 100, 200, 20], cover: [0, 0, 390, 844] }
+    const { view } = drawnFrame(board, 'home', { boxes, styles: { cover: { position: 'absolute' } } })
+    view.onScreen = ({ x, y }) => [left + x, y]
+    return { board, view }
+  }
+  const circle = (cx, cy, more = '') => `<circle cx="${cx}" cy="${cy}" r="30" style="fill: rgb(200, 40, 40); fill-opacity: 1" ${more}></circle>`
+  const told = async (shapes) => {
+    const { board, view } = await drawn(shapes)
+    return checkFrame(board, board.frame('home'), view, ['covers']).map(({ text }) => text)
+  }
+
+  it('hides them only where it is filled', async () => {
+    expect(await told(circle(330, 500))).toEqual([])
+    expect(await told(circle(120, 70) + circle(330, 500))).toEqual(['It hides 60 × 12 px of “For every day”.'])
+  })
+  it('hides nothing with what is scaled to nothing, as before an animation', async () => {
+    expect(await told(circle(120, 70, 'transform="scale(0)"'))).toEqual([])
+    expect(await told(circle(120, 70, 'transform="scale(0)"') + circle(120, 30))).toEqual(['It hides 60 × 12 px of “Gift boxes”.'])
+  })
+  // The pane has the check done in bits, and somebody may move the canvas between two of them.
+  it('is where it is on its page, wherever the canvas goes while it is looked at', async () => {
+    const { board, view } = await drawn(circle(330, 70))
+    const steps = checking(board, board.frame('home'), view, ['covers'])
+    let step = steps.next()
+    for (; !step.done; step = steps.next()) left += 210
+    expect(step.value).toEqual([])
   })
 })
 

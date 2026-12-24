@@ -12,6 +12,13 @@ export const many = (n, one, more = `${one}s`) => `${n.toLocaleString('en')} ${n
 export const percent = (share) => `${Math.floor(share * 100)} %`
 export const pixels = ({ width, height }) => (width ? `${width} × ${height}` : 'size not known')
 
+// lighter says what became of a weight: 72 % lighter, 15 % heavier, 3 times as heavy.
+export function lighter(before, after) {
+  if (after >= before * 2) return `${Number((after / before).toFixed(1))} times as heavy`
+  const share = Math.round(Math.abs(after - before) / before * 100)
+  return share ? `${share} % ${after < before ? 'lighter' : 'heavier'}` : 'As heavy as before'
+}
+
 // lasts is a length of time that was measured, or that is about to pass: 12 s, 3 min.
 export function lasts(seconds) {
   if (seconds < 1) return 'less than a second'

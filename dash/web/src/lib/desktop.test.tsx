@@ -409,6 +409,19 @@ describe('in the desktop window', () => {
     unwatch()
   })
 
+  it('a link of the app’s own that is pressed as for a new tab goes there in the one window', () => {
+    open('windows')
+    const unwatch = watchOutsideLinks()
+    document.body.insertAdjacentHTML('beforeend', '<a id="own" href="#/runs">Runs</a>')
+    for (const [type, init] of [['auxclick', { button: 1 }], ['click', { ctrlKey: true }], ['click', { shiftKey: true }]] as const) {
+      window.location.hash = '#/home'
+      expect(mouse(type, at('own'), init).defaultPrevented).toBe(true)
+      expect(window.location.hash).toBe('#/runs')
+    }
+    window.location.hash = ''
+    unwatch()
+  })
+
   it('files are saved by the app, in Downloads', () => {
     open('linux')
     saveText('layout.json', '{}')

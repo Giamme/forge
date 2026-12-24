@@ -1,0 +1,20 @@
+{
+  "name": "@openai/codex",
+  "version": "0.178.0",
+  "description": "Codex CLI is a coding agent from OpenAI that runs locally on your computer.",
+  "license": "Apache-2.0",
+  "bin": {
+    "codex": "bin/codex.js"
+  },
+  "engines": {
+    "node": ">=16"
+  },
+  "type": "module",
+  "dist": {
+    "tarball": "https://registry.npmjs.org/@openai/codex/-/codex-0.178.0.tgz",
+    "integrity": "sha512-DuGFizIjJCu0g9bAfstSBgZDlmAj1IxelDnzWQD0yzRp9AZP/ZSYnf8TcoAUA3znmi+kusmAvqZF+gugeB04AQ==",
+    "shasum": "5c5f35c06e09cf49e961ce308c7f2061a5a887a0",
+    "fileCount": 3,
+    "unpackedSize": 13706
+  }
+}
