@@ -194,7 +194,7 @@ def read_state(plan: Path) -> dict | None:
 def write_state(plan: Path, state: dict) -> None:
     tmp = plan / (STATE + '.tmp')
     tmp.write_text(json.dumps(state, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
-    os.replace(tmp, plan / STATE)
+    forge_posix.replace(tmp, plan / STATE)
 
 
 def tail(path, lines):

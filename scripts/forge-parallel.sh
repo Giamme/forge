@@ -375,6 +375,7 @@ forge_profile_plan() {
   repo="$REPO"; [ -n "$repo" ] || repo="$(cat "$PLAN/repo" 2>/dev/null)"
   out="$(forge_profile_py freeze "$PLAN" ${repo:+--repo "$repo"} ${args[@]+"${args[@]}"})" || exit $?
   while IFS="$(printf '\t')" read -r key val; do
+    val="${val%$'\r'}"   # Python on Windows ends each line but the last with \r\n
     case "$key" in
       routing.dwarf.any) D_ANY="$val" ;;
       routing.dwarf.low) D_LO="$val" ;;
@@ -401,6 +402,7 @@ forge_profile_run_values() { # forge_profile_run_values <plan-dir>
   local key val
   [ -f "$1/profile.json" ] || return 0
   while IFS="$(printf '\t')" read -r key val; do
+    val="${val%$'\r'}"
     case "$key" in
       policy.retry_failed) [ "$PP_RETRY_FAILED_SET" = 1 ] || PP_RETRY_FAILED="$val" ;;
       policy.infra_retries) [ "$PP_INFRA_RETRIES_SET" = 1 ] || PP_INFRA_RETRIES="$val" ;;
@@ -460,6 +462,7 @@ forge_features_resolve() { # forge_features_resolve <plan>
   local plan="$1" key val
   local u_retro=off u_brief=off u_scope=task u_bmodel="" u_summ=off u_smodel=""
   while IFS== read -r key val; do
+    val="${val%$'\r'}"
     case "$key" in
       retro) case "$val" in on|deep) u_retro="$val" ;; esac ;;
       brief) [ -n "$val" ] && u_brief="$val" ;;
@@ -1115,6 +1118,7 @@ PY
       # The columns score-plan prints: id, warnings, drift. Read in lockstep with
       # cmd_score_plan.
       while IFS="$(printf '\t')" read -r jid jwarn jdrift; do
+        jdrift="${jdrift%$'\r'}"
         [ -n "$jid" ] || continue
         if [ "${FORGE_JEV_SHADOW:-}" != on ]; then
           case "$jwarn" in
@@ -1317,6 +1321,7 @@ EOF
     if [ "$jev_coupling_rc" -eq 0 ] && [ -n "$jev_coupling" ]; then
       local ca cb cp ckind dep_added=0 advisory=0
       while IFS="$(printf '\t')" read -r ca cb cp ckind; do
+        ckind="${ckind%$'\r'}"
         [ -n "$ca" ] || continue
         # An earlier task written against work that has not been built yet, which its own
         # review cannot catch. The last column says what `on` did about it.
@@ -2720,6 +2725,7 @@ do_task_body() (
       > "$tdir/qa-screens.txt" || : > "$tdir/qa-screens.txt"
   if [ -s "$tdir/qa-screens.txt" ] && [ -s "$tdir/qa-screens/images.list" ]; then
     while IFS= read -r qa_image; do
+      qa_image="${qa_image%$'\r'}"
       [ ! -f "$qa_image" ] || qa_images+=(--image "$qa_image")
     done < "$tdir/qa-screens/images.list"
   fi
@@ -4748,6 +4754,7 @@ do_auto() {
     forge_profile_precheck "$PLAN" "${PLAN_ARGS[@]}"
     profile_lines="$(forge_auto_profile "$PLAN" "$REPO" "$PF_NAME" "$PF_NONE")" || exit $?
     while IFS="$(printf '\t')" read -r key val; do
+      val="${val%$'\r'}"
       case "$key" in
         routing.planner) profile_planner="$val" ;;
         policy.fast) profile_fast="$val" ;;

@@ -374,7 +374,7 @@ def save_footprints(home: Path, updates: dict) -> None:
             data[str(repo)] = dict(entry, at=now)
         tmp = path.with_name('.footprint.%d.tmp' % os.getpid())
         tmp.write_text(json.dumps(data, indent=1, sort_keys=True) + '\n', encoding='utf-8')
-        os.replace(tmp, path)
+        forge_posix.replace(tmp, path)
     except OSError:
         pass
 

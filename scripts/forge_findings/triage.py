@@ -28,6 +28,7 @@ if str(SCRIPTS) not in sys.path:
 
 import forge_flock as fcntl  # noqa: E402
 import forge_identity  # noqa: E402
+import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
 import forge_side  # noqa: E402
 from forge_findings import fingerprint  # noqa: E402
@@ -145,7 +146,7 @@ def write_atomic(path, text: str) -> None:
     path = Path(path)
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, path)
+    forge_posix.replace(tmp, path)
 
 
 def write_json(path, data) -> None:

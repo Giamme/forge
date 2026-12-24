@@ -51,6 +51,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import forge_legacy  # noqa: E402
+import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
 
 FILE = 'decomposition.json'
@@ -112,7 +113,7 @@ def _write_atomic(path: Path, text: str) -> None:
     tmp = path.with_name('%s.tmp-%d' % (path.name, os.getpid()))
     try:
         tmp.write_text(text, encoding='utf-8')
-        os.replace(tmp, path)
+        forge_posix.replace(tmp, path)
     finally:
         try:
             tmp.unlink()
@@ -607,7 +608,7 @@ def create_sub(plan, task: str, children: list, reason: str, by: str = 'user', s
             reason=' '.join(str(reason).split())[:2000]), indent=1) + '\n', encoding='utf-8')
         if not (work / 'repo').is_file():
             raise Invalid('%s has no repo file: plan it first (forge-parallel.sh plan)' % plan)
-        os.replace(work, final)
+        forge_posix.replace(work, final)
     except BaseException:
         shutil.rmtree(work, ignore_errors=True)
         raise

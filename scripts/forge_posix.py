@@ -11,6 +11,7 @@ import errno
 import os
 import re
 import stat
+import time
 
 IS_WINDOWS = os.name == 'nt'
 _MSYS_PATH_RE = re.compile(r'^/([a-zA-Z])(?:/(.*))?$')
@@ -98,11 +99,24 @@ def open_at(handle: int | str, leaf: str, flags: int, mode: int = 0o644) -> int:
     return open_nofollow(os.path.join(handle, leaf), flags, mode)
 
 
+def replace(src: os.PathLike | str, dst: os.PathLike | str, wait: float = 2) -> None:
+    """os.replace. Windows replaces no file that somebody has open, if only to read it (the dashboard reads a run's files
+    all the time): there it is tried again for ``wait`` seconds."""
+    deadline = time.monotonic() + wait
+    while True:
+        try:
+            return os.replace(src, dst)
+        except PermissionError:
+            if not IS_WINDOWS or time.monotonic() >= deadline:
+                raise
+        time.sleep(0.02)
+
+
 def replace_at(handle: int | str, src: str, dst: str) -> None:
     if isinstance(handle, int):
         os.replace(src, dst, src_dir_fd=handle, dst_dir_fd=handle)
     else:
-        os.replace(os.path.join(handle, src), os.path.join(handle, dst))
+        replace(os.path.join(handle, src), os.path.join(handle, dst))
 
 
 def unlink_at(handle: int | str, leaf: str) -> None:

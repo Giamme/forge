@@ -39,6 +39,7 @@ if str(_SCRIPTS) not in sys.path:
 import forge_decompose  # noqa: E402
 import forge_failure  # noqa: E402
 import forge_flock  # noqa: E402
+import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
 
 FILE, LOCK = 'split.json', 'split.lock'
@@ -80,7 +81,7 @@ def write(run, told: dict) -> None:
     path = Path(run) / FILE
     kept = path.with_name(f'{FILE}.tmp-{os.getpid()}')
     kept.write_text(json.dumps({key: value for key, value in told.items() if value is not None}, indent=1) + '\n', encoding='utf-8')
-    os.replace(kept, path)
+    forge_posix.replace(kept, path)
 
 
 @contextlib.contextmanager

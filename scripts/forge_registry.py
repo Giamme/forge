@@ -196,7 +196,8 @@ def _rewrite_without(path: Path, wanted: set) -> bool:
 
     The caller holds the registry lock, but a register that gave up waiting for it appends
     anyway, possibly to this file after it was read. So the old file stays open across the
-    replace, and whatever it gained since the read is appended to the new one.
+    replace, and whatever it gained since the read is appended to the new one. Windows
+    replaces no open file: there it is read for the last time just before.
     """
     try:
         fd = forge_posix.open_nofollow(path, os.O_RDONLY | forge_posix.O_NONBLOCK | forge_posix.O_NOFOLLOW)
@@ -222,7 +223,11 @@ def _rewrite_without(path: Path, wanted: set) -> bool:
                 handle.flush()
                 os.fsync(handle.fileno())
             os.chmod(temporary, stat.S_IMODE(info.st_mode))
-            os.replace(temporary, path)
+            late = b''
+            if forge_posix.IS_WINDOWS:
+                late = old.read()
+                old.close()
+            forge_posix.replace(temporary, path)
             temporary = None
         finally:
             if temporary is not None:
@@ -232,7 +237,8 @@ def _rewrite_without(path: Path, wanted: set) -> bool:
                     pass
         # An append that comes later still is register's to notice: the path no longer
         # names the file it wrote.
-        late = old.read()
+        if not old.closed:
+            late = old.read()
     if late:
         extra = [line for line in late.splitlines(keepends=True) if os.fsdecode(line).strip() not in wanted]
         if extra:

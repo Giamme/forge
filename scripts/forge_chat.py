@@ -98,6 +98,7 @@ if str(_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS))
 import forge_failure  # noqa: E402
 import forge_flock  # noqa: E402
+import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
 
 ROOT = _SCRIPTS.parent
@@ -188,7 +189,7 @@ def write_chat(folder: Path, chat: dict) -> None:
     chat['updated'] = int(time.time())
     tmp = folder / (CHAT + '.tmp')
     tmp.write_text(json.dumps(chat, indent=1, ensure_ascii=False) + '\n', encoding='utf-8')
-    os.replace(tmp, folder / CHAT)
+    forge_posix.replace(tmp, folder / CHAT)
 
 
 @contextlib.contextmanager

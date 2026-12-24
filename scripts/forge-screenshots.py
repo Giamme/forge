@@ -58,6 +58,7 @@ import time
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 import forge_flock  # noqa: E402
+import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
 
 HOOK = Path('.forge') / 'screenshots'
@@ -232,7 +233,7 @@ def collect(out: Path, dest: Path, commit: str) -> list:
 def write_index(dest: Path, data: dict) -> None:
     tmp = dest / '.index.json.tmp'
     tmp.write_text(json.dumps(data, indent=2) + '\n', encoding='utf-8')
-    os.replace(tmp, dest / 'index.json')
+    forge_posix.replace(tmp, dest / 'index.json')
 
 
 def clear(dest: Path) -> None:

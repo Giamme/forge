@@ -288,7 +288,7 @@ def _replace(tmp: str, path: Path) -> None:
     deadline = time.monotonic() + 2
     while True:
         try:
-            os.replace(tmp, path)
+            forge_posix.replace(tmp, path)
             return
         except PermissionError:
             if os.name != 'nt' or time.monotonic() >= deadline:

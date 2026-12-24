@@ -14,18 +14,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - what: flow stop graceful
+          - what: flow stop
             run: python3 probe/flow/flow.py stop graceful
-          - what: flow whole split
-            run: python3 probe/flow/flow.py whole split
+          - what: flow stop again
+            run: python3 probe/flow/flow.py stop stop
+          - what: flow whole profile
+            run: python3 probe/flow/flow.py whole profile
+          - what: flow server chat solo
+            run: python3 probe/flow/flow.py server chat solo
           - what: tests of deleting
-            run: bash probe/crlf.sh.extra; cd tests && python3 -m unittest -v test_runs_rm test_storage
-          - what: tests of running 1
-            run: cd tests && python3 -m unittest -v test_run_front_door test_run_chat
-          - what: tests of running 2
-            run: cd tests && python3 -m unittest -v test_run_split test_interrupt test_interrupt_harness
-          - what: tests of running 3
-            run: cd tests && python3 -m unittest -v test_needs_input test_needs_decision test_retry test_schedule_live test_snapshot_cleanup test_side
+            run: cd tests && python3 -m unittest -v test_runs_rm
     defaults:
       run:
         shell: bash

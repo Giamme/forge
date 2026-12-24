@@ -131,7 +131,7 @@ def write_state(state, data, name='server.json'):
         with os.fdopen(handle, 'w') as out:
             json.dump(data, out, indent=1, sort_keys=True)
             out.write('\n')
-        os.replace(temp, state / name)
+        forge_posix.replace(temp, state / name)
     except BaseException:
         try:
             os.unlink(temp)

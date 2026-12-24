@@ -187,6 +187,7 @@ pf_args=()
 PF_LINE=""
 pf_out="$(forge_profile_py solo "$RUN" --repo "$REPO" ${pf_args[@]+"${pf_args[@]}"})" || exit $?
 while IFS="$(printf '\t')" read -r pf_key pf_val; do
+  pf_val="${pf_val%$'\r'}"   # Python on Windows ends each line but the last with \r\n
   case "$pf_key" in
     dwarf) DWARF="$pf_val" ;;
     qa) QA="$pf_val" ;;

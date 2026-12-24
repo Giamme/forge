@@ -1,7 +1,7 @@
 """A person's whole way through a run, with a stand-in for the model: flow.py FLOW...
 
 Says what each step gave and goes on after a step that failed, so that one round shows as much as it can."""
-import json, os, re, shutil, subprocess, sys, tempfile, time, traceback
+import json, os, re, shutil, subprocess, sys, tempfile, threading, time, traceback
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = Path(os.environ.get('FLOW_FORGE') or HERE.parents[1])
@@ -48,24 +48,41 @@ def table():
 
 
 def forge(*args, stdin=None, ok=(0,), quiet=False, cwd=None, timeout=120):
-    """A forge command as the app gives it: through Git Bash. Its output. (Into files: what a command leaves running holds a pipe.)"""
+    """A forge command as the app gives it: through Git Bash, its output through pipes. Whoever reads a pipe waits until all that
+    hold its other end are gone: what a command leaves running must not."""
     began = time.time()
-    into = Path(tempfile.mkdtemp(dir=L))
-    with open(into / 'in', 'w+', encoding='utf-8') as given, open(into / 'out', 'wb') as out, open(into / 'err', 'wb') as err:
-        given.write(stdin or ''); given.flush(); given.seek(0)
-        process = subprocess.Popen([BASH, str(ROOT / 'forge'), *map(str, args)], cwd=cwd or str(L), env=ENV, stdin=given, stdout=out, stderr=err)
-        try:
-            process.wait(timeout)
-        except subprocess.TimeoutExpired:
-            there = table()
-            process.kill()
-            fail('forge ' + ' '.join(map(str, args))[:150] + f' did not end in {timeout} s', tail(into / 'out') + '\n' + tail(into / 'err') + '\n' + there)
-            return ''
-    said, errors = tail(into / 'out', 100000), tail(into / 'err', 100000)
+    process = subprocess.Popen([BASH, str(ROOT / 'forge'), *map(str, args)], cwd=cwd or str(L), env=ENV, stdin=subprocess.PIPE,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    got = {name: bytearray() for name in ('stdout', 'stderr')}
+
+    def read(name):
+        while True:
+            piece = os.read(getattr(process, name).fileno(), 65536)
+            if not piece: return
+            got[name].extend(piece)
+    readers = [threading.Thread(target=read, args=(name,), daemon=True) for name in got]
+    for one in readers: one.start()
+    try:
+        process.stdin.write((stdin or '').encode()); process.stdin.close()
+    except OSError:
+        pass
+    what = 'forge ' + ' '.join(map(str, args))[:150]
+    try:
+        process.wait(timeout)
+    except subprocess.TimeoutExpired:
+        there = table()
+        process.kill()
+        fail(f'{what} did not end in {timeout} s', got['stdout'].decode(errors='replace')[-2000:] + '\n' + got['stderr'].decode(errors='replace')[-2000:] + '\n' + there)
+        return ''
+    ended = time.time()
+    for one in readers: one.join(max(0, ended + 4 - time.time()))
+    if any(one.is_alive() for one in readers):
+        fail(f'{what}: its output stays open {time.time() - ended:.0f} s after it ended', table())
+    said, errors = (got[name].decode('utf-8', 'replace').replace('\r\n', '\n') for name in ('stdout', 'stderr'))
     if not quiet:
-        say(f'  $ forge {" ".join(map(str, args))[:170]}   -> {process.returncode} ({time.time() - began:.1f} s)')
+        say(f'  $ forge {" ".join(map(str, args))[:170]}   -> {process.returncode} ({ended - began:.1f} s)')
     if process.returncode not in ok:
-        fail(f'forge {" ".join(map(str, args))[:150]} gave {process.returncode}, not {ok}', said[-1500:] + '\n' + errors[-2500:])
+        fail(f'{what} gave {process.returncode}, not {ok}', said[-1500:] + '\n' + errors[-2500:])
     return said
 
 
@@ -114,8 +131,9 @@ def shop(name='shop', lanes=False):
 
 def plan_of(repo, goal, *flags, run=()):
     (L / 'goal.md').write_text(goal + '\n', encoding='utf-8')
-    made = data('run', 'plan', '--repo', repo, '--goal-file', L / 'goal.md', '--detach', '--plan', 'always', '--planner', 'sonnet:low:claude',
-                '--dwarf', 'sonnet:low:claude', '--qa', 'opus:low:claude', *flags, *(['--', *run] if run else []))
+    models = [] if '--profile' in flags else ['--planner', 'sonnet:low:claude', '--dwarf', 'sonnet:low:claude', '--qa', 'opus:low:claude']
+    made = data('run', 'plan', '--repo', repo, '--goal-file', L / 'goal.md', '--detach', '--plan', 'always', *models, *flags,
+                *(['--', *run] if run else []))
     if not made.get('plan_dir'):
         return None
     plan = Path(made['plan_dir'])
@@ -329,6 +347,27 @@ def solo():
     if said.returncode: fail('the solo run', said.stdout[-2500:] + said.stderr[-2500:])
 
 
+def profile():
+    """A saved profile for the models and the limits, and every extra switched on, as `forge setup` leaves them."""
+    where = L / 'config' / 'forge'; where.mkdir(parents=True, exist_ok=True)
+    (where / 'decide.json').write_text(json.dumps(dict(version=1, features=dict(retro='on', brief='task', summaries='on'), profiles=dict(mine=dict(
+        routing=dict(dwarf=dict(low=['sonnet:low:claude'], medium=['sonnet:medium:claude'], high=['opus:low:claude']),
+                     qa=dict(low=['opus:low:claude'], medium=['opus:medium:claude'], high=['opus:high:claude']),
+                     planner='sonnet:low:claude', final_reviewer='opus:medium:claude', escalate_after=2, escalate_effort=True),
+        policy=dict(qa_threshold='P1', timeout=300, verify_retries=1, explore=0, retry_failed=1, infra_retries=2))))))
+    repo = shop()
+    plan = plan_of(repo, 'Orders from a cart, with a coupon. [[n 3]] [[fail cart 1]]', '--profile', 'mine')
+    if plan:
+        say('  the plan:', (plan / 'tasks.tsv').read_text().replace('\t', ' | '))
+        data('run', 'start', plan)
+        merged(plan, over(plan))
+        say('  budgets:', {name: tail(plan / name, 1) for name in ('retry_budget', 'infra_budget', 'qa_threshold', 'timeout', 'final_qa', 'retro_mode', 'brief', 'summaries')})
+        data('run', 'review', plan)
+        say('  review:', over(plan, 120, 'review'))
+        for odd in sorted(one for one in plan.rglob('*') if '\r' in one.name or '\uf00d' in one.name): fail('a file with a stray character in its name', odd)
+    (where / 'decide.json').unlink()
+
+
 def server():
     """What the app shows of a run that ended: forge's data server reads it."""
     repo = shop()
@@ -362,7 +401,7 @@ def late(name):
     say(f'!!! {name} is still not over: what runs\n' + '\n'.join('    | ' + line for line in table().splitlines()))
 
 
-import faulthandler, threading
+import faulthandler
 for name in sys.argv[1:]:
     say(f'\n================ {name}')
     began = time.time()

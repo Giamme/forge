@@ -290,7 +290,7 @@ def _write_atomic(plan: object, text: str, *parts: str) -> bool:
         with os.fdopen(fd, 'w', encoding='utf-8') as handle:
             os.fchmod(handle.fileno(), 0o644)
             handle.write(text)
-        os.replace(tmp, path)
+        forge_posix.replace(tmp, path)
         return True
     except OSError as error:
         _warn('could not write ' + '/'.join(parts) + ': ' + str(error))
@@ -1511,7 +1511,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                 return 'refused', 'a split needs its subtasks: forge control retry ' + str(plan) + ' ' + name \
                     + ' --decide split --subtasks FILE'
             try:
-                os.replace(plan / 'tasks' / name / stored, plan / 'tasks' / name / forge_decompose.PROPOSAL)
+                forge_posix.replace(plan / 'tasks' / name / stored, plan / 'tasks' / name / forge_decompose.PROPOSAL)
             except OSError:
                 return 'refused', 'the subtasks of this split are no longer stored; ask again'
             decision = ['--decide', decide, '--reason', reason, '--approved']
@@ -1670,7 +1670,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                     fd, tmp = tempfile.mkstemp(dir=str(plan / 'sweep'), prefix='.nothing.json.')
                     with os.fdopen(fd, 'w') as handle:
                         handle.write(json.dumps(note) + '\n')
-                    os.replace(tmp, plan / 'sweep' / 'nothing.json')
+                    forge_posix.replace(tmp, plan / 'sweep' / 'nothing.json')
                 except (ValueError, KeyError, TypeError, OSError) as error:
                     _warn('could not record that the sweep found nothing new: ' + str(error))
         return sweep_checked['answer']
