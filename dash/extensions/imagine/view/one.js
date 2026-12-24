@@ -2,8 +2,11 @@
 // or what another came to, and to say which part of it is wanted.
 import { html, nothing, render } from '../~kit/html.js'
 import { stage } from '../~kit/stage.js'
+import { ALONE } from './changed.js'
 
 const STEP = 0.02 // of a picture's side, that an arrow moves the part of it that is wanted
+const BETWEEN = 24 // pixels between two pictures side by side, as the page's styles have it
+const NONE = { width: 480, height: 300 } // the place of a picture that there is nothing to see of
 
 export class One {
   // on: {menu(event, items)}
@@ -12,6 +15,7 @@ export class One {
     this.key = null
     this.split = 0.5 // where the line stands between two pictures, from 0 to 1
     this.against = null // the key of the picture that this one is held against
+    this.box = null // what there is to see, in dots
     el.innerHTML = '<header class="bar"></header><div class="view" tabindex="-1"><div class="world"></div></div><div class="strip"></div><p class="hold"></p>'
     ;[this.head, this.view, this.strip, this.hold] = el.children
     this.world = this.view.firstElementChild
@@ -36,6 +40,7 @@ export class One {
       Object.assign(this, { key: item.key, split: 0.5, against: null })
       this.sized = null
     }
+    if (item.change) return this.ofChange(item)
     const { making } = studio
     const made = making?.items[0].key === item.key ? making.done.get(item.key) : null
     // A lighter file is held against the picture itself, a brother of it when one is asked for.
@@ -46,20 +51,49 @@ export class One {
     render(
       html`<div class=${item.file ? 'paper fd-checker' : 'paper'} style=${box ? `width: ${box.width}px; height: ${box.height}px` : ''}>
         <img src=${item.src} alt=${item.title} draggable="false" @load=${this.loaded}>
-        ${after ? html`<img class="after" src=${after.src} alt="" draggable="false" style=${`clip-path: inset(0 0 0 ${this.split * 100}%)`}>
-          <button type="button" class="line" role="slider" aria-label="Where the two pictures meet" aria-valuemin="0" aria-valuemax="100" aria-valuenow=${Math.round(this.split * 100)} style=${`left: ${this.split * 100}%`} @pointerdown=${this.slide} @keydown=${this.slides}><i></i></button>` : nothing}
+        ${after ? this.over(after.src) : nothing}
         ${crop ? html`<button type="button" class="crop" aria-label="The part that is kept. The arrows move it." style=${place(crop, item)} @pointerdown=${this.carry} @keydown=${this.carries}></button>` : nothing}
       </div>`,
       this.world,
     )
     this.hold.hidden = !after
     if (after) render(html`<span>${other ? `Picture ${item.picture.n}` : 'Before'}</span><span>${after.title}</span>`, this.hold)
-    if (box && this.sized !== `${item.key} ${box.width}`) {
-      this.sized = `${item.key} ${box.width}`
-      requestAnimationFrame(() => this.whole(false))
-    }
+    this.fits(item.key, box)
     this.bar()
     this.brothers(item)
+  }
+
+  // over is another picture over the one that is there, from the line between them on.
+  over = (src) => html`<img class="after" src=${src} alt="" draggable="false" style=${`clip-path: inset(0 0 0 ${this.split * 100}%)`}>
+    <button type="button" class="line" role="slider" aria-label="Where the two pictures meet" aria-valuemin="0" aria-valuemax="100" aria-valuenow=${Math.round(this.split * 100)} style=${`left: ${this.split * 100}%`} @pointerdown=${this.slide} @keydown=${this.slides}><i></i></button>`
+
+  // ofChange draws what a run changed: one over the other where both have the same shape, else side by side, as high as each
+  // other.
+  ofChange(item) {
+    const { studio } = this
+    const { change, was, is, beside, key, width, height } = item
+    if (!change.read) studio.attempt(() => studio.changed.look([change]))
+    const known = change.before !== undefined
+    const sides = (was ? [was, is] : [is]).map((side) => ({ ...NONE, ...side }))
+    const over = was?.src && is.src && !beside
+    const high = over ? height : Math.max(...sides.map((side) => side.height))
+    const wide = over ? [width] : sides.map((side) => Math.round((high * side.width) / side.height))
+    const paper = ({ src, wrong }, i, on = nothing) =>
+      html`<div class=${wrong ? 'paper none' : 'paper fd-checker'} style=${`width: ${wide[i]}px; height: ${high}px`}>${wrong ? html`<p>${wrong}</p>` : html`<img src=${src} alt=${item.title} draggable="false">`}${on}</div>`
+    render(!known ? nothing : over ? paper(was, 0, this.over(is.src)) : html`<div class="both">${sides.map((side, i) => paper(side, i))}</div>`, this.world)
+    this.hold.hidden = !known
+    render((was ? ['Before', 'After'] : [ALONE[change.how]]).map((words) => html`<span>${words}</span>`), this.hold)
+    this.fits(key, known ? { x: 0, y: 0, width: wide.reduce((sum, one) => sum + one, BETWEEN * (wide.length - 1)), height: high } : null)
+    this.bar()
+    this.brothers(item)
+  }
+
+  // fits shows all of a picture once it is known how large it is.
+  fits(key, box) {
+    this.box = box
+    if (!box || this.sized === `${key} ${box.width}`) return
+    this.sized = `${key} ${box.width}`
+    requestAnimationFrame(() => this.whole(false))
   }
 
   // loaded learns the size of a picture that nobody has measured yet.
@@ -72,8 +106,8 @@ export class One {
 
   // whole shows all of it, never larger than it is.
   whole(smooth = true) {
-    const { item } = this
-    if (item?.width) this.stage.fit({ x: 0, y: 0, width: item.width, height: item.height }, { smooth, most: Math.max(1, Math.min(4, 480 / item.width)) })
+    const { box } = this
+    if (box) this.stage.fit(box, { smooth, most: Math.max(1, Math.min(4, 480 / box.width)) })
   }
 
   bar() {

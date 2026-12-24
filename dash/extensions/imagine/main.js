@@ -10,6 +10,7 @@ import { fileOf, canvasOf, smallOf } from './pictures/canvas.js'
 import { marked } from './pictures/mark.js'
 import { Ask } from './view/ask.js'
 import { By } from './view/by.js'
+import { became, CHANGE } from './view/changed.js'
 import { Facts } from './view/facts.js'
 import { Left } from './view/left.js'
 import { pictureMenu, placedMenu } from './view/menu.js'
@@ -149,21 +150,30 @@ function actions() {
 }
 
 // about is what goes to the Art director with the person's next message: the pictures they have before them.
+function textOf({ key, drawing, file, change }) {
+  const seen = studio.one ? 'open' : 'picked'
+  if (drawing) return `The picture ${key} is ${seen} in Imagine, drawn from: ${drawing.sent.slice(0, 900)}`
+  if (file) return `The project’s picture ${file.path} is ${seen} in Imagine.`
+  const { path, how, from, to } = change
+  return `The picture ${path} is ${seen} in Imagine, as a run changed it (${how}). Before: git show ${from}:${change.was ?? path}. After: git show ${to}:${path}. ${became(studio.changed, change)}`
+}
 async function about() {
   const some = studio.one || studio.picked.size ? studio.chosen.slice(0, 4) : []
   return Promise.all(
-    some.map(async ({ key, title, drawing, file, small }) => ({
+    some.map(async ({ key, title, drawing, file, change, small }) => ({
       id: key,
       title,
       icon: 'image',
-      text: drawing ? `The picture ${key} is ${studio.one ? 'open' : 'picked'} in Imagine, drawn from: ${drawing.sent.slice(0, 900)}` : `The project’s picture ${file.path} is ${studio.one ? 'open' : 'picked'} in Imagine.`,
+      text: textOf({ key, drawing, file, change }),
       image: await fetch(small).then((one) => one.blob()).then(async (blob) => smallOf(await canvasOf({ blob }), { width: 768, height: 768 })).catch(() => undefined), // a kind that the browser cannot draw
     })),
   )
 }
 
-// before is what the AI's tools take for "this": what the person has open, or what they picked.
-const before = () => ({ open: studio.one, picked: [...studio.picked].slice(0, 50) })
+// before is what the AI's tools take for "this": what the person has open, or what they picked. They know no picture that is
+// in no file yet: of one that a run changed, they are told the project's own.
+const known = (key) => (key?.startsWith(CHANGE) ? key.slice(CHANGE.length) : key)
+const before = () => ({ open: known(studio.one), picked: [...studio.picked].slice(0, 50).map(known) })
 
 const COMMANDS = {
   new: { title: 'New picture', when: () => !studio.locked, run: fresh },
@@ -259,7 +269,8 @@ for (const side of ['left', 'right']) {
 async function begin(project, context = null) {
   // Another project, or this one once its folder is there, if it was not when the page began.
   if (project?.id !== studio.project?.id || studio.project === undefined || (studio.project?.missing && !project.missing)) await studio.start(project ?? null)
-  if (context?.file) studio.open(context.file)
+  if (context?.run && project) await studio.came(context)
+  else if (context?.file) studio.open(context.file)
   else if (context?.picture) {
     await studio.reload(true)
     studio.open(context.picture)
@@ -271,7 +282,11 @@ async function begin(project, context = null) {
 }
 forge.on('project.changed', (project) => studio.attempt(() => begin(project)))
 forge.on('opened', ({ context }) => studio.attempt(async () => begin(await forge.project.get(), context)))
-forge.on('files.changed', ({ folder }) => studio.attempt(() => studio.reload(folder === OWN)))
+forge.on('files.changed', ({ folder }) => {
+  if (folder !== OWN) forge.pieces.changed({ piece: 'pictures' }).catch(() => {}) // it shows nowhere
+  studio.attempt(() => studio.reload(folder === OWN))
+})
+forge.on('runs.changed', soon(() => studio.attempt(() => studio.follows()), 800))
 forge.on('models.changed', ({ models }) => studio.model.took(models))
 forge.on('local.changed', () => studio.attempt(() => studio.ask()))
 forge.on('store.changed', ({ key }) => {
