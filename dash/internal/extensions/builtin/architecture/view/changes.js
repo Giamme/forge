@@ -334,8 +334,16 @@ async function runsOf({ forge, project }) {
     return [] // the page does without them
   }
 }
-export function lampOf({ counts = {} }) {
-  if (counts.FAILED || counts.BLOCKED) return 'red'
-  if (counts.RUNNING || counts.PENDING || counts.READY) return 'amber'
-  return counts.MERGED ? 'green' : 'off'
+
+const ASKS = ['NEEDS_INPUT', 'NEEDS_DECISION', 'EXTERNAL']
+const BROKE = ['FAIL', 'ERROR', 'CONFLICT', 'TIMEOUT']
+const IN = ['MERGED', 'PASS', 'NOCHANGES']
+
+// lampOf is how a run stands, as the app's own lists have it: amber is for one at work now.
+export function lampOf({ counts = {}, task_count: all = 0, at_work: works, approval }) {
+  const some = (states) => states.reduce((n, state) => n + (counts[state] ?? 0), 0)
+  if (works || counts.RUNNING) return 'amber'
+  if (some(ASKS) || approval === 'waiting') return 'hollow-red'
+  if (some(BROKE)) return 'red'
+  return all && some(IN) >= all ? 'green' : 'hollow-amber'
 }

@@ -104,10 +104,15 @@ export function NoProject({ busy }: { busy?: boolean }) {
   if (busy) return <Reading what="the projects" />
   return (
     <div data-slot="no-project" className="flex flex-col items-start gap-2 px-3 py-3">
-      <p className="m-0 text-body text-ink-2">No project yet: the repository of a run becomes one.</p>
-      <Button variant="outline" size="sm" onClick={() => commands.openPlan(null)}>
-        New run
-      </Button>
+      <p className="m-0 text-body text-ink-2">No project yet. Open a folder, or start a run in a repository.</p>
+      <div className="flex flex-wrap gap-1.5">
+        <Button variant="outline" size="sm" onClick={() => commands.setOpeningFolder(true)}>
+          Open a folder
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => commands.openPlan(null)}>
+          New run
+        </Button>
+      </div>
     </div>
   )
 }

@@ -5,9 +5,11 @@ import { inCss, leads } from './addresses.js'
 import * as css from './css.js'
 import { written } from './dress.js'
 import { classFor } from './edit.js'
-import { classes, value, walk } from './markup.js'
+import { homeOf, linkOurs, ours } from './home.js'
+import { classes, elements, value, walk } from './markup.js'
 import { limitOf } from './reach.js'
-import { addRule, envOf, inRule, isMine, matches, nameOwn, onElement, plain, ruleIn, said, saidOf, selectorOf, sets, spotIn, styleOf, wrapOf } from './style.js'
+import { isGround } from './selector.js'
+import { addRule, envOf, inRule, isMine, matches, nameOwn, onElement, plain, ruleIn, rulesOf, said, saidOf, selectorOf, sets, spotIn, styleOf, wrapOf } from './style.js'
 
 const conditionsOf = (rule) => {
   const list = []
@@ -49,7 +51,8 @@ export function setWithin(draft, view, key, values, to, rules) {
   draft.reach = reach
   const names = Object.keys(fresh)
   if (!names.length) return
-  const base = lasting(draft, view, key, spoken(draft, view, key, names), rules)
+  const words = spoken(draft, view, key, names)
+  const base = lasting(draft, view, key, words, rules, all && sayAlike(view, all, words) ? all : null)
   const against = rules.filter((entry) => !entry.inline && names.some((name) => sets(entry.rule, name)))
   sayIn(draft, view, ownSelector(draft, view, key, rules, against, { query: reach.query, made: base, all }), fresh, reach.query)
 }
@@ -106,14 +109,22 @@ function spoken(draft, view, key, names) {
   return Object.fromEntries(decls.map((decl) => [decl.name, written(decl)]))
 }
 
-// lasting has a rule of the element's own say something for every size, and answers its selector, null for nothing to say.
-function lasting(draft, view, key, values, rules) {
+// sayAlike says that all that a selector finds say the same words on their tags.
+function sayAlike(view, selector, words) {
+  const isSaid = ({ items }) => Object.entries(words).every(([name, to]) => items.some((item) => item.kind === 'decl' && item.name === name && written(item) === to))
+  const those = [...walk(view.page.body)].filter(({ type, key }) => type === 'element' && view.el(key) && matches(view.el(key), selector))
+  return those.every((node) => isSaid(css.inline(value(node, 'style') ?? '')))
+}
+
+// lasting has a rule of the element's own, or one for all that say the same (shared), say something for every size, and answers its
+// selector, null for nothing to say.
+function lasting(draft, view, key, values, rules, shared = null) {
   const names = Object.keys(values)
   if (!names.length) return null
   // What says the same at the widths that are left alone stays behind it, as it was behind the tag.
   const all = [...new Set(rules.flatMap((entry) => [entry, ...entry.above]))]
   const against = all.filter((entry) => !entry.inline && !isHere(entry) && names.some((name) => sets(entry.rule, name)))
-  const selector = ownSelector(draft, view, key, rules, against)
+  const selector = ownSelector(draft, view, key, rules, against, { all: shared })
   sayIn(draft, view, selector, values, null)
   return selector
 }
@@ -125,36 +136,53 @@ function lasting(draft, view, key, values, rules) {
 // its rule is to stand in. all is one for those that are changed alike with it: that goes first, unless what this one says by
 // itself (made) would win.
 function ownSelector(draft, view, key, rules, against, { query = null, made = null, all = null } = {}) {
-  const node = styleOf(draft, view.file)
-  const { text } = draft.sheet(view.file, node)
+  const { path, node } = takes(draft, view.file, key === view.page.body.key)
+  const { text } = draft.sheet(path ?? view.file, node)
   const spot = spotIn(css.parse(text).items, query)
   const at = spot.into?.close ?? spot.before?.start ?? Infinity
-  const order = view.sheets.findIndex((sheet) => sheet.node?.key === node.key)
+  const order = view.sheets.findIndex((sheet) => (path ? sheet.path === path : sheet.node?.key === node.key))
   const isBefore = (entry) => (entry.order === order ? (ruleIn(text, entry)?.start ?? 0) < at : order < 0 || entry.order < order)
   const wins = (selector) => {
     const weight = css.weight(selector)
     return against.every((entry) => weight > entry.weight || (weight === entry.weight && isBefore(entry)))
   }
-  const isAlone = ({ rule, sheet }) => !sheet.path && /^\.[\w-]+$/.test(selectorOf(rule)) && view.root.querySelectorAll(rule.selector).length === 1
+  const isAlone = ({ rule, sheet }) => (sheet.path ?? null) === path && /^\.[\w-]+$/.test(selectorOf(rule)) && view.root.querySelectorAll(rule.selector).length === 1
   const own = [
     ...rules.filter((entry) => entry.own && !entry.inline && !entry.state && !/[,&]/.test(entry.selector) && entry.rule.parent?.kind !== 'rule').reverse(),
     ...elsewhere(view, key).filter(isAlone).map(({ rule }) => rule),
   ].map(({ selector }) => plain(selector))
-  const shared = all && (!made || css.weight(all) >= css.weight(made)) ? all : null
+  const shared = all && (!made || css.weight(all) >= css.weight(made)) ? (path ? held(draft, view.file, all) : all) : null
   const found = [shared, made, ...own, key === view.page.body.key && 'body'].find((selector) => selector && wins(selector))
   if (found) return found
   const name = own.map((selector) => /^\.([\w-]+)$/.exec(selector)?.[1]).find(Boolean) ?? freshClass(draft, view, key)
-  if (wins(`.${name}`)) return `.${name}`
+  if (wins(`.${name}`)) return path ? held(draft, view.file, `.${name}`) : `.${name}`
   const most = against.reduce((a, b) => (b.weight > a.weight ? b : a))
   const parts = css.split(selectorOf(most.rule)).filter((part) => matches(view.el(key), part))
   return `${parts.reduce((a, b) => (css.weight(b) > css.weight(a) ? b : a))}.${name}`
 }
 
-// ofAll is a selector that finds some elements of a page and nothing else on it: a class that they alone have. null for none.
+// ofAll is a selector that finds some elements of a page and nothing else on it: a class that they alone have, what a rule says
+// for them, as ".items label", or their place in things of which there is one, as ".row > :nth-child(3)", or in the rows of a
+// table, as "tbody > tr > :nth-child(3)". null for none.
 export function ofAll(view, keys) {
   const [first, ...more] = keys.map((key) => classes(view.page.node(key)))
   const name = first.find((one) => /^[a-zA-Z_][\w-]*$/.test(one) && more.every((list) => list.includes(one)) && view.root.querySelectorAll(`.${one}`).length === keys.length)
-  return name ? `.${name}` : null
+  if (name) return `.${name}`
+  const isTheirs = ({ inline, state, selector, count, rule }) => !inline && !state && count === keys.length && !/[,&]/.test(selector) && rule.parent?.kind !== 'rule' && keys.every((key) => matches(view.el(key), selector))
+  const theirs = rulesOf(view, keys[0]).findLast(isTheirs)
+  return theirs ? plain(theirs.selector) : byPlace(view, keys)
+}
+function byPlace(view, keys) {
+  const nodes = keys.map((key) => view.page.node(key))
+  const [{ tag }] = nodes
+  const finds = (selector) => !!selector && view.root.querySelectorAll(selector).length === keys.length && keys.every((key) => matches(view.el(key), selector))
+  if (/^t(able|head|body|foot|r)$/.test(tag) && finds(tag)) return tag
+  const holders = [...new Set(nodes.map(({ parent }) => parent))]
+  const [place, ...others] = new Set(nodes.map((node) => elements(node.parent).indexOf(node) + 1))
+  const areRows = tag === 'tr' && holders.length === 1
+  const theirs = (areRows || (holders.length === keys.length && !others.length)) && ofAll(view, holders.map(({ key }) => key))
+  const selector = theirs && `${theirs} > ${areRows ? 'tr' : `:nth-child(${place})`}`
+  return finds(selector) ? selector : null
 }
 
 // freshClass is a class that the element got in this draft, or gets now, named for it.
@@ -165,11 +193,23 @@ function freshClass(draft, view, key) {
   return classes(now).find((name) => !had.includes(name)) ?? nameOwn(draft, view.file, key, classFor(was ? view.page : draft.page(view.file), was ?? now))
 }
 
-// sayIn has the rule with a selector say something, in a condition or for every size: in the page's own <style>, or in a sheet of
-// the board (path); wraps are more at-rules that it stands in. It makes the rule where there is none.
-function sayIn(draft, view, selector, values, query, { path = null, wraps = [] } = {}) {
+// takes is the stylesheet that new rules of a page go to, {path, node}: its own <style>, or components.css for the page of a
+// component, but for those that are about the page itself.
+function takes(draft, file, isPage) {
+  const path = isPage ? null : homeOf(file)
+  if (!path) return { path, node: styleOf(draft, file) }
+  linkOurs(draft, file)
+  if (draft.text(path) === null) draft.write(path, '')
+  return { path, node: null }
+}
+// held is a selector of a component's page that finds nothing outside of its copies.
+const held = (draft, file, selector) => css.parse(ours(draft, file, `${selector} {}`)).items[0].selector
+
+// sayIn has the rule with a selector say something, in a condition or for every size: where new rules of the page go, or in a
+// sheet of the board (to); wraps are more at-rules that it stands in. It makes the rule where there is none.
+function sayIn(draft, view, selector, values, query, { path: to = null, wraps = [] } = {}) {
   const { file } = view
-  const node = path ? null : styleOf(draft, file)
+  const { path, node } = to ? { path: to, node: null } : takes(draft, file, css.split(selector).every(isGround))
   const says = path ? Object.fromEntries(Object.entries(values).map(([name, to]) => [name, inCss(to, leads(file, path))])) : values
   const find = () => {
     const sheet = draft.sheet(path ?? file, node)

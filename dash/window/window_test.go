@@ -127,6 +127,27 @@ func TestStateScriptTellsThePage(t *testing.T) {
 	}
 }
 
+// A window that another one covers says so to the page once, and again when it is back.
+func TestThePageHearsThatAnotherWindowIsInFront(t *testing.T) {
+	w := tryDesktop("linux")
+	w.track()
+	w.done()
+	for _, behind := range []bool{true, false} {
+		w.setBehind(behind)
+		want := ""
+		if behind {
+			want = `,"behind":true`
+		}
+		if got := w.done(); got != `window.__forgeWindowState && window.__forgeWindowState({"maximised":false,"fullscreen":false`+want+`});` {
+			t.Errorf("behind %v: told %q", behind, got)
+		}
+		w.setBehind(behind)
+		if got := w.done(); got != "" {
+			t.Errorf("behind %v: told twice: %q", behind, got)
+		}
+	}
+}
+
 func TestSmokeScriptsUseThePagesButtons(t *testing.T) {
 	if !strings.Contains(pageCheckScript("windows"), `[data-window-control="close"]`) {
 		t.Error("the page check on Windows does not look for the page's buttons")
@@ -138,6 +159,9 @@ func TestSmokeScriptsUseThePagesButtons(t *testing.T) {
 		!strings.Contains(maximiseScript("darwin"), "dblclick") {
 		t.Error("the smoke run does not maximise the way a person would")
 	}
+	if !strings.Contains(searchScript("linux"), "ctrlKey: true") || !strings.Contains(searchScript("darwin"), "metaKey: true") {
+		t.Error("the smoke run does not search by the key that the system has for it")
+	}
 }
 
 func TestUsage(t *testing.T) {
@@ -147,6 +171,7 @@ func TestUsage(t *testing.T) {
 	}
 	stderr.Reset()
 	dir := t.TempDir()
+	t.Setenv(bundledVariable, "1") // on a Mac this program would go on from a bundle, and it is the tests
 	if code := run([]string{"--state", dir}, strings.NewReader("http://example.com/\n"), &stderr); code != exitUsage {
 		t.Errorf("another site's link: exit %d", code)
 	}

@@ -60,6 +60,20 @@ export function lined(canvas, box, places, { free = false, parts = null, from = 
   const grid = loose ? null : gridOf(zoom)
   const step = loose || grid ? stepOf(zoom) : Math.max(1, stepOf(zoom))
   const got = loose ? { x: 0, y: 0, lines: [] } : snap(box, places, reach, parts ?? undefined)
+  // The third of a row stands as far from the second as that from the first, also where the edge of something else is
+  // near: the way that is shorter counts.
+  const nearer = (axis) => {
+    const cross = axis === 'x' ? 'y' : 'x'
+    const at = spread({ ...box, [cross]: box[cross] + got[cross] }, places, reach)
+    return at.gaps.some((gap) => gap.axis === axis) && Math.abs(at[axis]) < Math.abs(got[axis]) - reach / 60
+  }
+  if (!loose && !parts) {
+    for (const axis of ['x', 'y']) {
+      if (!got.lines.some((line) => line.axis === axis) || !nearer(axis)) continue
+      got[axis] = 0
+      got.lines = got.lines.filter((line) => line.axis !== axis)
+    }
+  }
   const even = loose || parts ? { gaps: [] } : spread({ ...box, x: box.x + got.x, y: box.y + got.y }, places, reach)
   const out = { x: 0, y: 0, lines: got.lines, gaps: [] }
   for (const axis of ['x', 'y']) {

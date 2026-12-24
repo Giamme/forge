@@ -22,7 +22,7 @@ import { BridgeHost } from '@/lib/bridge-host'
 import { frameTheme, watchTheme } from '@/lib/bridge-theme'
 import { brokerCall } from '@/lib/extension-broker'
 import type { Extension } from '@/lib/extensions'
-import { activated, isPressed, isWith, lastInputIn, pressedIn, watchInput } from '@/lib/frame-input'
+import { activated, inSight, isPressed, isWith, lastInputIn, pressedIn, watchInput } from '@/lib/frame-input'
 import { pressedAgain } from '@/lib/keeps-asking'
 import { useAppStatus, useForgeData, useSocket, useSocketState } from '@/lib/live'
 import { clearFace } from '@/lib/panel-face'
@@ -31,6 +31,7 @@ import { sameFolder, usePickedProject, useProjects } from '@/lib/projects'
 import { hearPresses, pressedInFrame } from '@/lib/sounds'
 import { typedIn } from '@/lib/unasked'
 import { useCommands } from './context'
+import { frameName } from './documents'
 import { didNotStart, joined, tellFrames } from './extension-frames'
 import { appKeys, frameMethods, helloParams, openersNow, stateOf, type FrameEnv, type FramePiece, type FrameProject } from './extension-methods'
 import { PAGE_HERE } from './frame-tab'
@@ -74,9 +75,9 @@ const nameOf = (src: string) => src.replace(/^.*?\/ext\/[^/]+\/[^/]+\//, '').rep
 const homeOf = (src: string) => new URL(src, window.location.href).origin
 
 // useFrameProject is the project a page is about: the one with the root folder at, else the picked one, as
-// the Projects panels pick it; whether its folder is there, how to find another by its root, and how to have
-// forge look again whether their folders are there.
-function useFrameProject(at?: string): [FrameProject | null, boolean, (root: string) => FrameProject | null, () => void] {
+// the Projects panels pick it; whether its folder is there, how to find another by its root, how to have
+// forge look again whether their folders are there, and whether the projects are read at all yet.
+function useFrameProject(at?: string): [FrameProject | null, boolean, (root: string) => FrameProject | null, () => Promise<void>, boolean] {
   const [projects, readAgain] = useProjects()
   const list = projects.value?.projects
   const [picked] = usePickedProject(list)
@@ -97,7 +98,7 @@ function useFrameProject(at?: string): [FrameProject | null, boolean, (root: str
     return found ? seen(found) : null
   }, [])
   const lookAgain = useCallback(() => reads.current(), [])
-  return [project, there, projectAt, lookAgain]
+  return [project, there, projectAt, lookAgain, !!list]
 }
 
 const seen = ({ id, name, root, exists }: { id: string; name: string; root: string; exists: boolean }): FrameProject =>
@@ -139,6 +140,12 @@ function storeChanged(key: string, from: BridgeHost, params: unknown) {
 // that for one that says nothing, or after it loaded for one that has no kit. One that lost its page never is.
 const QUIET = 300 // ms
 const dress = (element: HTMLIFrameElement) => element.setAttribute('data-dressed', '')
+
+// inUse makes a page's panel the one in use once somebody presses something in it. The dock sees no press inside a frame,
+// and left the panel that was in use before for the app's keys, the chat beside it and what lies over what.
+function inUse(element: HTMLIFrameElement, panel: DockviewPanelApi | undefined) {
+  if (panel && !panel.isActive && inSight(element) && element.ownerDocument.activeElement === element) panel.setActive()
+}
 export const UNDRESSED = 'not-data-dressed:opacity-0'
 
 // useHello answers the kit's request for the hello in the window the frame is in: the app's, or a
@@ -149,6 +156,7 @@ function useHello(
   frameNow: () => HTMLIFrameElement | null,
   connectionRef: RefObject<Connection | null>,
   key: string,
+  name: string,
   env: FrameEnv,
   latest: RefObject<Latest>,
   where: string,
@@ -196,6 +204,7 @@ function useHello(
         if (isPressed(event)) {
           pressedAgain(key)
           if (isKey(event.data)) typedIn(element)
+          inUse(element, env.api)
         }
         return pressedInFrame()
       }
@@ -217,6 +226,8 @@ function useHello(
           const now = latest.current
           const root = scope ? scope.project : now.there && now.project ? now.project.root : ''
           const answer = await brokerCall(key, root, method, params, { signal, tool: !!scope })
+          // The list has its folder still. The page hears of it once the app says so in its place.
+          if (answer.error?.gone) await env.lookAgain?.()
           if ((method === 'store.set' || method === 'store.remove') && !answer.error) storeChanged(key, host, params)
           if (method === 'files.watch' && !answer.error) return { result: folders.add(root, answer.result) }
           return answer
@@ -230,7 +241,7 @@ function useHello(
       })
       element.dispatchEvent(new Event(PAGE_HERE))
       target.postMessage(helloFor(helloParams(env, nonce), nonce), '*', [channel.port2])
-      const left = joined({ key, panel: env.panel, host })
+      const left = joined({ key, panel: name, host })
       const leave = () => {
         left()
         folders.leave()
@@ -240,7 +251,7 @@ function useHello(
     }
     view.addEventListener('message', receive)
     listening.current.set(view, receive)
-  }, [frameNow, connectionRef, disconnect, key, env, latest, src, whole, pulse, broke])
+  }, [frameNow, connectionRef, disconnect, key, name, env, latest, src, whole, pulse, broke])
 
   useEffect(() => {
     const views = listening.current
@@ -484,12 +495,12 @@ function useFileEvents(connection: RefObject<Connection | null>, latest: RefObje
   useEffect(
     () =>
       socket.subscribe(FILES_TOPIC, (message) => {
-        const change = (message ?? {}) as { key?: unknown; project?: unknown; folder?: unknown; paths?: unknown }
+        const change = (message ?? {}) as { key?: unknown; project?: string; folder?: unknown; paths?: unknown }
         const { entry, project } = latest.current
         if (typeof change.key !== 'string' || change.key !== entry?.key || typeof change.folder !== 'string') return
         if (change.folder !== '~own') {
           const { folders, files } = entry.manifest?.permissions ?? {}
-          if (!(change.folder === '.' ? files : folders?.includes(change.folder)) || change.project !== (project?.root ?? '')) return
+          if (!(change.folder === '.' ? files : folders?.includes(change.folder)) || !sameFolder(change.project, project?.root)) return
         }
         connection.current?.host.emit('files.changed', { folder: change.folder, paths: Array.isArray(change.paths) ? change.paths : [] })
       }),
@@ -529,6 +540,7 @@ export interface FrameSpec {
   params?: () => Record<string, unknown> | undefined // what the layout keeps with that panel
   piece?: FramePiece // a piece's
   face?: string // what the page's face is kept under, when that is not the panel's own id
+  document?: () => string | undefined // what it is about, when it is open for one document (documents.ts)
   // ask opens the confirm dialog, for a page the user looks at. Without it the page is one nobody sees: it is
   // never clicked, and what needs the user is refused there.
   ask?: AskFunction
@@ -539,14 +551,15 @@ export interface FrameSpec {
 // useFrameBridge serves the page of a frame: put frame on the iframe, and listen on its load. stopped is why its page
 // did not start, when it did not, and again loads it once more. stop ends its page, for what it does. leave is for just
 // before the place of the frame goes: its page finishes what it has begun.
-export function useFrameBridge({ extension, key, id, panel, src, api, params, piece, face, ask, project: at, where = '' }: FrameSpec) {
+export function useFrameBridge({ extension, key, id, panel, src, api, params, piece, face, document, ask, project: at, where = '' }: FrameSpec) {
+  const name = (api && frameName(api.id)) ?? panel // among the extension's frames
   const { frame, frameNow, reload } = useFrameElement(src)
   const connection = useRef<Connection | null>(null)
   const data = useForgeData()
   const socket = useSocket()
   const store = useCommands()
   const prefs = usePrefsStore()
-  const [project, there, projectAt, lookAgain] = useFrameProject(at)
+  const [project, there, projectAt, lookAgain, known] = useFrameProject(at)
   const { latest, onProject } = useLatest(extension, project, there)
   const [stopped, setStopped] = useState<Stopped | null>(null)
   const why = useRef<Stopped | null>(null) // the same, as it is told
@@ -555,17 +568,18 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
     (now: Stopped | null) => {
       why.current = now
       setStopped(now)
-      didNotStart(key, panel, now?.why ?? null)
+      didNotStart(key, name, now?.why ?? null)
     },
-    [key, panel],
+    [key, name],
   )
-  useEffect(() => () => didNotStart(key, panel, null), [key, panel])
+  useEffect(() => () => didNotStart(key, name, null), [key, name])
   const env = useMemo<FrameEnv>(
     () => ({
       key,
       id,
       panel,
       face,
+      document,
       extension: () => latest.current.entry,
       data,
       store,
@@ -584,7 +598,7 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
       readOnly: () => latest.current.readOnly,
       onProject,
     }),
-    [key, id, panel, face, data, socket, store, prefs, api, params, piece, latest, projectAt, lookAgain, onProject, frameNow, ask],
+    [key, id, panel, face, document, data, socket, store, prefs, api, params, piece, latest, projectAt, lookAgain, onProject, frameNow, ask],
   )
   const whole = useWholePage(src, reload, frameNow, connection, key, stoppedNow, broke)
   const pulse = usePulse(frameNow, env, latest, src, stoppedNow, broke)
@@ -593,7 +607,7 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
     pulse.doubt()
     whole.again()
   }, [pulse, whole])
-  const hello = useHello(frameNow, connection, key, env, latest, where, src, whole, pulse, broke)
+  const hello = useHello(frameNow, connection, key, name, env, latest, where, src, whole, pulse, broke)
   const listen = useCallback(() => void (stoppedNow()?.ended || hello()), [hello, stoppedNow])
   const stop = useCallback(
     (why: string) => {
@@ -614,16 +628,16 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
       toast.add({
         title: `${latest.current.entry?.name ?? id} has work that is not saved`,
         description: 'Its page stays open in the background for ten minutes, and may still save it. It ends with this window.',
-        data: { lamp: 'amber' },
+        data: { lamp: 'hollow-amber' },
       })
     const page = store.key
-    const place = extensionPanelId(id, panel)
+    const place = api?.id ?? extensionPanelId(id, panel)
     if (!registry.get(place)) return // turned off or taken away, it ends with its panel: the app takes nothing from it any more
     const keep = (params: Record<string, unknown>) => (store.keepState(page, place, stateOf(params)), {})
     if (!lastMoment(element, was.host, late, { 'state.set': keep })) return
     connection.current = null
     was.leave()
-  }, [frameNow, stoppedNow, latest, store, id, panel])
+  }, [frameNow, stoppedNow, latest, store, api, id, panel])
   useStrayPresses(
     frame,
     useCallback((press: PassedPress) => connection.current?.host.emit('press.passed', press), [connection]),
@@ -632,5 +646,5 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
   useRunEvents(connection, latest)
   useFileEvents(connection, latest)
   useActEvents(connection, latest)
-  return { frame, connection, listen, stopped, stop, again, leave }
+  return { frame, connection, listen, stopped, stop, again, leave, within: known ? project : undefined }
 }

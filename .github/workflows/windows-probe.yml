@@ -9,9 +9,9 @@ concurrency:
   cancel-in-progress: true
 jobs:
   probe:
-    name: Paste in a menu over an extension's page
+    name: All extensions, whole pass
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
@@ -40,7 +40,17 @@ jobs:
       - name: Build the binary
         working-directory: dash
         run: go build -trimpath -o bin/forge-dash.exe .
-      - name: The probe
+      - name: The extensions' pass
+        timeout-minutes: 18
         working-directory: dash/web
-        run: |
-          PICTURES=1 node e2e/paste-probe.mjs 2>&1 | grep -v ": blocked\|: open$" || true
+        env:
+          FORGE_DASH_E2E_FAILURES: ${{ runner.temp }}/ext-failures
+        run: npm run e2e:extensions
+      - name: Keep its pictures of failures
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ext-failures
+          path: ${{ runner.temp }}/ext-failures
+          retention-days: 2
+          if-no-files-found: ignore

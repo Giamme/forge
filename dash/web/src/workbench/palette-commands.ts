@@ -8,6 +8,7 @@ import { folderOf, namesOf } from '@/lib/terminal-names'
 import { busyWith, terminalLamp, waitsForYou, type TerminalInfo } from '@/lib/terminals'
 import { format } from './address'
 import { MAX_BAR_VIEWS } from './bar-views'
+import { shortcut } from './keys'
 import { failed } from './new-workspace'
 import type { PaletteData } from './palette-destinations'
 import type { PaletteItem } from './palette-search'
@@ -53,6 +54,7 @@ export function pageCommands(store: WorkbenchStore, ask: (about: PaletteAsk) => 
       commands.push({ id: 'command:copy-workspace', title: `Duplicate ${name}…`, icon: 'copy', words: 'workspace copy', act: () => ask({ kind: 'workspace', naming: { kind: 'copy', id: shown } }) })
     }
   }
+  commands.push({ id: 'command:open-folder', title: 'Open a folder as a project…', icon: 'folder', words: 'add new repository', keys: shortcut({ kind: 'open-folder' }), act: () => store.setOpeningFolder(true) })
   if (store.canAddPanel()) {
     commands.push({ id: 'command:add-panel', title: 'Add a panel to this page…', icon: 'plus', words: 'open show view', act: () => store.setAdding(true) })
   }
@@ -64,7 +66,7 @@ export function pageCommands(store: WorkbenchStore, ask: (about: PaletteAsk) => 
     words: 'view own add',
     note: full ? { text: 'the bar is full' } : undefined,
     act: () => {
-      if (full) toast.add({ title: `The bar holds ${MAX_BAR_VIEWS} views at most`, description: 'Take one off first, in its menu.', data: { lamp: 'amber' } })
+      if (full) toast.add({ title: `The bar holds ${MAX_BAR_VIEWS} views at most`, description: 'Take one off first, in its menu.', data: { lamp: 'hollow-amber' } })
       else store.setBarDialog({ mode: 'add', fromPage: true })
     },
   })
@@ -76,7 +78,7 @@ export function pageCommands(store: WorkbenchStore, ask: (about: PaletteAsk) => 
     act: () =>
       void copyText(here).then(
         () => toast.add({ title: 'Address copied', description: here }),
-        () => toast.add({ title: 'The address was not copied', description: here, data: { lamp: 'amber' } }),
+        () => toast.add({ title: 'The address was not copied', description: here, data: { lamp: 'hollow-amber' } }),
       ),
   })
   return doing(commands)

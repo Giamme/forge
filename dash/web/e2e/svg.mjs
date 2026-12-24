@@ -6,8 +6,9 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { caller, openIn, pageOf, serious, shown, until } from './asks.mjs'
-import { drawn, pace, pasteOn, pressOn, runFacts, tabThrough } from './hands.mjs'
+import { caller, openIn, pageOf, projectAt, serious, shown, until, worksIn } from './asks.mjs'
+import { drawn, pace, pasteOn, pressOn, runFacts, still, tabThrough } from './hands.mjs'
+import { pageTabs } from './page-tabs.mjs'
 
 const FAR = 'https://example.invalid'
 const PANEL = 'iframe[data-extension=svg][title="SVG Studio"]'
@@ -149,10 +150,9 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   git('branch', `forge/${id}/${task}`)
   writeFileSync(join(runDir, 'tasks', task, 'changes.diff'), `${git('diff', '--no-renames', 'main', 'HEAD', '--', 'src/icons/heart.svg', 'src/icons/truck.svg')}\n`)
   git('checkout', '-q', 'main')
-  writeFileSync(join(runDir, 'repo'), `${dir}\n`)
-  writeFileSync(join(runDir, 'repo.identity'), json({ root: dir, branch: 'main' }))
+  worksIn(runDir, dir, 'main')
   writeFileSync(join(runDir, 'integration.base'), `${base}\n`)
-  const project = await until(async () => ((await app('GET', '/api/projects')).body?.projects ?? []).find((one) => one.root === dir))
+  const project = await until(() => projectAt(app, dir))
   if (!project) return fail(`the project of the drawings is not listed: ${JSON.stringify((await app('GET', '/api/projects')).body?.projects?.map((one) => one.root))}`)
   // The project is newer than the app's list of them: its own page has the app read the list again.
   const goTo = (address) => page.evaluate((hash) => (location.hash = hash), address)
@@ -391,6 +391,39 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   if (!badgeAt || read(badgeAt).trim() !== traced.trim() || shapes !== 3 || !/viewBox="0 0 24 24"/.test(read(badgeAt))) fail(`a picture drawn as an SVG: ${badgeAt}, ${shapes} shapes: ${traced.slice(0, 600)}`)
   else step('a PNG becomes three shapes in an SVG, as large as the icons of the folder it goes to')
 
+  // ---- From nothing: a form asks how large it is and where it goes, and the next key is one of the canvas. A box pulled
+  // over a ground that is locked picks what lies on it, and a copy that was moved goes on in steps.
+  await anew('An empty one')
+  const form = frame.getByRole('dialog', { name: 'New drawing', exact: true })
+  await form.getByLabel('Its name', { exact: true }).fill('evening')
+  await form.getByText('Illustration', { exact: true }).click()
+  await form.getByLabel('Its folder', { exact: true }).selectOption({ label: 'Another folder' })
+  await form.getByLabel('From the project’s own folder', { exact: true }).fill('art')
+  await page.keyboard.press('Enter')
+  const evening = 'art/evening.svg'
+  const ready = await until(() => existsSync(at(evening)) && frame.evaluate(() => window.studio.doc?.path === 'art/evening.svg' && document.activeElement?.id === 'canvas'))
+  await drawn(frame)
+  await page.keyboard.press('KeyR')
+  await drag([0, 0], [480, 320])
+  await page.keyboard.press('Control+Shift+KeyL')
+  await page.keyboard.press('KeyO')
+  await drag([40, 40], [80, 80])
+  await page.keyboard.press('Control+KeyD')
+  await drag([60, 60], [160, 60])
+  await page.keyboard.press('Control+KeyD')
+  await page.keyboard.press('Escape')
+  await drag([10, 10], [470, 300])
+  const over = await until(() => frame.evaluate(() => window.studio.picked.length === 3))
+  await picture('svg-evening')
+  const moon = (x) => `  <circle cx="${x}" cy="60" r="20" fill="#ffffff"/>\n`
+  const scene = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 320">\n  <rect width="480" height="320" data-locked=""/>\n${[60, 160, 260].map(moon).join('')}</svg>\n`
+  const wrote = await until(() => existsSync(at(evening)) && read(evening) === scene)
+  if (!ready || !over || !wrote) fail(`a drawing from nothing: ready ${!!ready}, three picked ${!!over}: ${existsSync(at(evening)) ? read(evening) : 'no file'}`)
+  else step('a drawing from nothing: a form asks what it is, a box goes past the ground that is locked, and a copy goes on in steps')
+  await page.keyboard.press('Escape')
+  rmSync(at('art'), { recursive: true, force: true })
+  await frame.evaluate(() => window.studio.go('gallery'))
+
   // ---- From the clipboard: its text comes with the app's own Paste, from the key in the header and from a menu of this
   // page. That page may not read it itself, also once the browser lets the app do so, as after a Paste in a terminal.
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(page.url()).origin })
@@ -561,6 +594,13 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   else step('a drawing of the project, picked over a message, goes with it')
   await goes.getByRole('button', { name: 'Leave out kettle' }).click()
 
+  // The studio opens where it was left: on the drawing that was pressed on the project's page.
+  await goTo('#/extensions/svg/studio')
+  const lastSeen = await pageOf(page, 'svg', 'SVG Studio', () => window.studio?.loaded)
+  if (!(await until(() => lastSeen.evaluate((name) => window.studio.doc?.path.endsWith(`/${name}.svg`), first)))) fail('the studio does not open where it was left')
+
+  await inTabs({ page, step, fail, picture, at, goTo, ask })
+
   // ---- With Design, while that is on: a drawing goes from the wall onto the project's board. A page that is open hears
   // that Design was turned on.
   await goTo('#/extensions/svg/studio')
@@ -569,8 +609,6 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   await app('POST', '/app/extensions/allow', { key: design.key, digest: design.digest })
   const board = spawnSync(bin, ['board', 'new', 'Label'], { env, cwd: dir, encoding: 'utf8', timeout: 60_000 })
   await wallAgain.waitForFunction(() => window.studio.design, null, { timeout: 10_000, polling: 100 })
-  // It opens where it was left: on the drawing that was pressed on the project's page.
-  const stands = await until(() => wallAgain.evaluate((name) => window.studio.doc?.path.endsWith(`/${name}.svg`), first))
   await wallAgain.evaluate(() => window.studio.go('gallery'))
   const logo = wallAgain.locator('#gallery').getByRole('option', { name: /^logo(,|$)/ })
   await wallAgain.locator('#gallery').getByRole('searchbox', { name: 'Find a drawing' }).fill('logo')
@@ -583,7 +621,7 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   const lies = await until(() => existsSync(join(boardDir, 'assets', 'logo.svg')) && readFileSync(join(boardDir, 'frames', 'home.html'), 'utf8').includes('assets/logo.svg'))
   await drawn(onBoard)
   await picture('svg-on-board')
-  if (!stands || board.status !== 0 || !lies) fail(`the studio opens where it was left ${!!stands}; a drawing put on a board: ${board.status} ${board.stderr}, there ${!!lies}`)
+  if (board.status !== 0 || !lies) fail(`a drawing put on a board: ${board.status} ${board.stderr}, there ${!!lies}`)
   else step('the studio opens on the drawing it was left on; from the wall one goes onto the board in Design, in its folder and on its page')
   await app('POST', '/app/extensions/disable', { key: design.key })
   rmSync(at('design'), { recursive: true, force: true })
@@ -592,8 +630,95 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   page.off('request', listen)
   if (out.length) fail(`SVG Studio reached the network: ${out.join(', ')}`)
   await app('POST', '/app/extensions/disable', { key: entry.key })
-  const before = ((await app('GET', '/api/projects')).body?.projects ?? []).find((one) => one.root === projectDir)
+  const before = await projectAt(app, projectDir)
   await app('PUT', '/app/prefs/projects.picked', before.id)
+}
+
+// inTabs opens drawings in tabs of their own from the wall. Each has its one drawing, and the wall is the studio's page.
+async function inTabs({ page, step, fail, picture, at, goTo, ask }) {
+  const { tab, shows, check, inHand, close, gone, wrong } = pageTabs(page)
+  const its = (title) => pageOf(page, 'svg', `${title}, SVG Studio`, () => !!window.studio?.doc)
+  await goTo('#/extensions/svg/studio')
+  const itsPage = () => pageOf(page, 'svg', 'SVG Studio', () => window.studio?.loaded)
+  const wall = await itsPage()
+  const look = (frame, name) => frame.locator('#gallery').getByRole('searchbox', { name: 'Find a drawing' }).fill(name)
+  await wall.evaluate(() => window.studio.go('gallery'))
+  const tile = async (name) => {
+    await look(wall, name)
+    const found = wall.locator('#gallery').getByRole('option', { name: new RegExp(`^${name}(,|$)`) })
+    await found.waitFor()
+    await drawn(wall)
+    return found
+  }
+  await pressOn(page, await tile('logo'), 1, null, 'middle')
+  const logo = await its('logo')
+  await shows('the middle button', 'SVG Studio,logo*')
+  // On Linux the browser pastes what was selected last with it, which is no drawing.
+  check('what the middle button brought', (await page.locator('[data-slot=toast]').allInnerTexts()).filter((text) => text.includes('copied')).join(), '')
+  await tab('SVG Studio').click()
+  await pressOn(page, await tile('leaf'))
+  await page.keyboard.press('Control+Enter')
+  let leaf = await its('leaf')
+  await shows('Ctrl Enter', 'SVG Studio,logo,leaf*')
+
+  // Side by side. An AI that is asked about what is open hears of the one that the person pressed something in last, and the
+  // chat is about that one.
+  await tab('logo').click({ modifiers: ['ControlOrMeta'] })
+  await shows('beside', 'SVG Studio,leaf*')
+  await Promise.all([still(logo), still(leaf)])
+  await picture('svg-tabs-beside')
+  const about = page.locator('[data-slot=extension-chat]').getByRole('list', { name: 'Goes with the message' })
+  for (const [frame, name, path] of [[logo, 'logo', 'brand/logo.svg'], [leaf, 'leaf', 'src/icons/leaf.svg'], [logo, 'logo', 'brand/logo.svg'], [leaf, 'leaf', 'src/icons/leaf.svg']]) {
+    await pressOn(page, frame.locator('#canvas'))
+    const heard = await until(async () => (await ask('read', {})).includes(path), 10)
+    check(`what is open after a press in ${path}`, !!heard, true)
+    check(`what the chat is about after it`, !!(await until(async () => (await about.innerText()).startsWith(name), 10)), true)
+  }
+
+  // What an AI shows is before the person at once where it is open. For a folder, which only the page itself has, they get a
+  // key.
+  const answer = async (fields) => (await ask('show', fields)).trim()
+  check('the answer to an AI that shows one of them', await answer({ drawing: 'brand/logo.svg' }), 'The user has logo before them now.')
+  check('the answer to one that shows a folder', await answer({ folder: 'brand' }), 'The user has a key in the app that brings it before them.')
+  await pressOn(page, page.locator('[data-slot=toast]', { hasText: 'SVG Studio has something to show' }).getByRole('button', { name: 'Show', exact: true }))
+  await shows('the folder', 'SVG Studio*,leaf')
+  const shelf = () => wall.evaluate(() => Object.values(window.studio.shelf).join())
+  check('what the page shows of it', await until(async () => (await shelf()).includes('brand') && (await shelf()), 10), 'folder,brand')
+  await wall.evaluate(() => window.studio.lookIn(''))
+  await tab('leaf').click()
+  await inHand('after a press on its tab', leaf)
+
+  // Its name in the studio is the tab's, and one that goes another way goes along: also in an undo. The pane with the name
+  // has no room beside another page, and comes for it.
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('F2')
+  const name = leaf.locator('#right input.title')
+  await name.waitFor()
+  await picture('svg-tabs-name')
+  check('what is written over', await name.evaluate((input) => document.activeElement === input && getSelection().toString()), 'leaf')
+  await page.keyboard.type('sprig')
+  await page.keyboard.press('Enter')
+  await shows('another name', 'SVG Studio,sprig*')
+  check('its file', existsSync(at('src/icons/sprig.svg')), true)
+  leaf = await its('sprig')
+  await pressOn(page, leaf.locator('#canvas'))
+  await page.keyboard.press('Control+KeyZ')
+  await shows('taken back', 'SVG Studio,leaf*')
+  check('its old file', existsSync(at('src/icons/leaf.svg')), true)
+
+  // All drawings are at the page.
+  leaf = await its('leaf')
+  await pressOn(page, leaf.locator('#canvas'))
+  await page.keyboard.press('Control+Backspace')
+  await shows('to the wall', 'SVG Studio*,leaf')
+  await close('leaf')
+  await page.getByRole('button', { name: 'Reset', exact: true }).click()
+  await shows('Reset', 'SVG Studio*,logo')
+  await close('logo')
+  await gone()
+  await look(await itsPage(), '') // which came anew with Reset
+  if (wrong.length) fail(`drawings in tabs of their own: ${wrong.join('; ')}`)
+  else step('two drawings are open side by side, each in a tab with its name, and an AI hears of the one that was pressed last')
 }
 
 // STUDIO is the studio in the project of the drawings, for openIn.
@@ -607,9 +732,10 @@ export async function svgAgain({ page, step, fail, bin, env, projectDir }) {
   const text = readFileSync(added, 'utf8')
   const frame = await openIn({ page, bin, env, dir, ...STUDIO })
   const results = await frame.evaluate(() => window.studio.takes.list.map((take) => take.title).sort().join())
-  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  const keys = page.getByRole('group', { name: 'Keys of SVG Studio' }) // a notice may have an Undo of its own
+  await keys.getByRole('button', { name: 'Undo', exact: true }).click()
   const back = await until(() => !existsSync(added))
-  await page.getByRole('button', { name: 'Redo', exact: true }).click()
+  await keys.getByRole('button', { name: 'Redo', exact: true }).click()
   const again = await until(() => existsSync(added) && readFileSync(added, 'utf8') === text)
   if (results !== 'heart,teapot,teapot-hot' || !back || !again) fail(`after the app started anew: results ${results}, undo took the drawing away ${!!back}, redo brought it back ${!!again}`)
   else step('the app starts anew: the results wait where they were, and a drawing that was added before can still be taken back')

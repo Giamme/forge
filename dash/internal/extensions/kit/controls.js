@@ -798,11 +798,16 @@ function nameOf({ key, code, altKey }) {
   return digit ?? place ?? key.toUpperCase()
 }
 
-// caps are the keys of a chord as this computer's keyboard has them: 'Ctrl Shift G' is ⌘ ⇧ G on a Mac, where chord takes
-// Cmd for Ctrl. The app writes its own keys in the same way.
+// caps are the keys of a chord as this computer's keyboard has them: 'Ctrl Shift G' is ⇧ ⌘ G on a Mac, where chord takes
+// Cmd for Ctrl, and what is held is named in the order of a Mac's menus. The app writes its own keys in the same way.
 export const onMac = isMac()
-const MAC_CAPS = { Ctrl: '⌘', Alt: '⌥', Shift: '⇧', Delete: '⌫', Del: '⌫', Backspace: '⌫' }
-export const caps = (keys, mac = onMac) => keys.split(' ').filter(Boolean).map((key) => (mac && MAC_CAPS[key]) || key)
+const MAC_CAPS = { Alt: '⌥', Shift: '⇧', Ctrl: '⌘', Delete: '⌫', Del: '⌫', Backspace: '⌫' }
+const HELD = ['Alt', 'Shift', 'Ctrl']
+export const caps = (keys, mac = onMac) => {
+  const inOrder = (held) => `${HELD.filter((key) => held.includes(key)).join(' ')} `
+  const shown = mac ? keys.replace(/\b(?:(?:Ctrl|Alt|Shift) )+/g, inOrder) : keys
+  return shown.split(' ').filter(Boolean).map((key) => (mac && MAC_CAPS[key]) || key)
+}
 
 // On a Mac, Ctrl and the left button are the right one: the browser asks for the menu as they are pressed. Who reads
 // event.button hears so as well, and does not take it for a press with Ctrl on top of the menu.
@@ -822,6 +827,17 @@ export const isWriting = () => !!field?.isConnected
 // undoes says that a key press takes a step back or puts it back, and is the page's though a field has the focus: nobody
 // is in the middle of a word there.
 export const undoes = (event) => /^Ctrl (Z|Y|Shift Z)$/.test(chord(event)) && !isWriting()
+
+// pressOnce is a press that makes something new, such as a script: the second one of a double click makes no second one.
+export const pressOnce = (work) => {
+  let last = -Infinity
+  return (...given) => {
+    const now = performance.now()
+    const again = now - last < 500
+    last = now
+    return again ? undefined : work(...given)
+  }
+}
 
 // keysBack gives the keys back to the view of a page, such as a canvas, once a control in one of its panes has done what
 // it is for: after a press on a key or a choice from a list, when Enter took what a field says, when Escape leaves one to
@@ -959,7 +975,8 @@ define(
       const value = this.value
       return value ? (this.resolve?.(value) ?? value) : null
     }
-    // swatches are the document's own colours, offered first: {value, title, token}.
+    // swatches are the document's own colours, offered first: {value, title, token}. group is what some of them stand
+    // under, such as those of another document: they come one behind the other.
     set swatches(swatches) {
       this._swatches = swatches
     }
@@ -1114,7 +1131,13 @@ define(
         })
         return [row, title.toLowerCase()]
       })
-      list.append(...rows.map(([row]) => row))
+      let group
+      for (const [at, [row]] of rows.entries()) {
+        const { group: own } = swatches[at]
+        if (own && own !== group) list.append(Object.assign(make('small'), { textContent: own }))
+        group = own
+        list.append(row)
+      }
       if (named && rows.length > 8) {
         const find = make('fd-search', '', { placeholder: 'Find a colour' })
         find.addEventListener('input', ({ detail }) => {

@@ -1,17 +1,25 @@
 // What a task's page tells first: which task to show while none is picked, what happened to it in a sentence, each of
 // its tries, and the ways on that forge takes for one that stopped.
 import type { LampState } from '@/components/forge/states'
-import { cutOff, triesOn, type Execution, type Review, type RunDetail, type Task, type TaskDetail } from './forge'
-import { whatBroke } from './next'
+import { cutOff, type Execution, type Review, type RunDetail, type Task, type TaskDetail } from './forge'
+import { whatBroke, whatHolds } from './next'
+import { findTask, ownName, partsLeft, partsOf, triesOn, workedOn } from './parts'
+import { splittingText } from './splits'
 import { isBroken, isDone, taskThatStopped } from './status'
-import { nowText, taskTime } from './tasknow'
-import { atWork, sessionSteps, startsAgain } from './transcript'
+import { hintText, liftsAt, providerOf, stopText } from './stops'
+import { nowText, partsNow, taskTime } from './tasknow'
+import { atWork, ofTheWhole, sessionSteps, startsAgain, stepEnd, tryName } from './transcript'
 import { listed, quoted } from './words'
 
-// taskToShow is the task a run's page is about while the user has picked none: one that asks something, one that broke,
-// else the first at work or about to start again. A run that simply waits or is done is about itself.
-export function taskToShow(run: Pick<RunDetail, 'tasks'>): Task | null {
-  return taskThatStopped(run.tasks) ?? run.tasks.find(atWork) ?? run.tasks.find(startsAgain) ?? null
+// taskToShow is the task, or the part of one, that a run's page is about while the user has picked none: one that asks
+// something, one that broke, one that a planner splits, else the first at work or about to start again, or the one you had
+// split, until its parts start. A run that simply waits or is done is about itself.
+export function taskToShow(run: Pick<RunDetail, 'tasks' | 'split'>): Task | null {
+  const all = workedOn(run.tasks)
+  const found = taskThatStopped(all) ?? all.find((task) => task.splitting) ?? all.find(atWork) ?? all.find(startsAgain)
+  if (found) return found
+  const cut = findTask(run, run.split?.task ?? null)
+  return cut && partsLeft(cut).length ? cut : null
 }
 
 export interface Story {
@@ -21,10 +29,12 @@ export interface Story {
 
 function howItWasDone(task: Task): string {
   const tries = triesOn(task)
+  const parts = partsOf(task).length
   if (task.unchanged) return 'It had nothing to change, and was taken as done.'
   if (task.accepted) return 'It is merged as it was, over what its review found.'
   if (task.status === 'NOCHANGES') return 'It found nothing to change.'
   if (task.status === 'PASS') return 'It passed its review, and forge merges it next.'
+  if (parts) return `It was split into ${parts} parts. ${parts === 2 ? 'Both' : 'All'} are in, and the whole passed its review${tries > 1 ? ` on try ${tries}` : ''}.`
   return tries > 1 ? `It passed its review on try ${tries}, and is merged.` : 'It passed its review and is merged.'
 }
 
@@ -35,6 +45,15 @@ function neverRead({ steer_waiting: kept = [] }: Task): string {
   return `It never read what was kept for its next try${kept[0].text ? `: ${quoted(kept[0].text.trim().replace(/\s+/g, ' '))}` : ''}.`
 }
 
+// whatOff says of a task that was stopped by no fault of its own what stopped it, and when it goes on.
+function whatOff({ status, infra }: Task, now: number): string {
+  if (status === 'INTERRUPTED') return 'It was cut off, and is taken up again when the run goes on.'
+  if (!infra) return 'It was stopped by the provider.'
+  const { cause, reset_at: lifts, needs_you, hint, harness } = infra
+  const over = !!lifts && lifts <= now
+  return ['It was stopped by the provider.', stopText(cause, providerOf(infra), over), needs_you ? hintText(hint, harness) : !!lifts && !over && liftsAt(lifts, now)].filter(Boolean).join(' ')
+}
+
 // storyOf says where a task is, in sentences: what it does, what it waits for, or how it ended.
 export function storyOf(task: Task, now: number, all: readonly Task[] = []): Story {
   if (isBroken(task.status) || task.status === 'UNKNOWN' || task.status === 'INVALIDATED') {
@@ -42,10 +61,20 @@ export function storyOf(task: Task, now: number, all: readonly Task[] = []): Sto
     return { text: [`It ${what}.`, why].filter(Boolean).join(' '), words }
   }
   if (isDone(task.status)) return { text: [howItWasDone(task), neverRead(task)].filter(Boolean).join(' ') }
+  if (task.splitting) return { text: splittingText(task.splitting, now) }
+  const parts = partsNow(task)
+  if (parts) {
+    const { many, done, stuck, busy, cut } = parts
+    const split = `It was split into ${many} parts${done ? `, and ${done === 1 ? 'one' : done} of them ${done === 1 ? 'is' : 'are'} done` : ''}.`
+    if (stuck.length) return { text: [split, ...stuck.slice(0, 3).map((part) => `${ownName(part.id)} ${whatHolds(part)}.`)].join(' ') }
+    const are = (some: readonly Task[], what: string) => some.length > 0 && `${listed(some.map((part) => ownName(part.id)))} ${some.length === 1 ? 'is' : 'are'} ${what}.`
+    return { text: [split, are(busy, 'at work'), are(cut, 'being split in turn')].filter(Boolean).join(' ') }
+  }
+  if (task.status === 'INTERRUPTED' || (task.status === 'INFRA' && !task.waiting)) return { text: whatOff(task, now) }
   const { text, code, detail, quiet, tasks, tone } = nowText(task, now, all)
   if (tasks?.length) {
-    const broken = tasks.filter((t) => t.stopped).map((t) => t.id)
-    const names = listed(tasks.map((t) => t.id))
+    const broken = tasks.filter((t) => t.stopped).map((t) => ownName(t.id))
+    const names = listed(tasks.map((t) => ownName(t.id)))
     return { text: `It waits for ${names}${detail ? ', for they change the same files' : ''}.${broken.length ? ` ${listed(broken)} stopped.` : ''}` }
   }
   const line = tone === 'live' ? `${text}${detail ? ` (${detail})` : ''}` : [text, detail].filter(Boolean).join(': ')
@@ -55,6 +84,7 @@ export function storyOf(task: Task, now: number, all: readonly Task[] = []): Sto
 export interface Try {
   key: string
   n: number | null // null: no try of the task, but its merge
+  name: string // inside a sentence: "try 2", "the merge", "the whole" for the parts of a task together
   spec: string | null
   lamp: LampState
   words: string
@@ -77,15 +107,21 @@ const ENDED: Record<string, { lamp: LampState; words: string }> = {
   NOCHANGES: { lamp: 'green', words: 'found nothing to change' },
 }
 
+const WENT_IN = ['PASS', 'ACCEPTED', 'MERGED']
+
 // howItEnded is what a try came to that has no verdict: what forge wrote down, else the step of it that broke, else
 // nothing it left to review.
 function howItEnded(task: Task, n: number, last: boolean, steps: Execution[]): { lamp: LampState; words: string } {
   if (last && task.status === 'NEEDS_INPUT') return { ...ENDED.NEEDS_INPUT, lamp: 'hollow-red' }
-  const status = task.attempts?.findLast((one) => one.attempt === n)?.status ?? ''
+  // Its last word can be that a person took the work as it was: that does not say how the try ended.
+  const status = task.attempts?.findLast((one) => one.attempt === n && !WENT_IN.includes(one.status))?.status ?? ''
   // It failed and no reviewer read it: there was nothing new to read.
   const empty = task.stopped?.why === 'empty' || task.unchanged
   if (last && task.stopped?.why === 'same') return { lamp: 'red', words: 'changed nothing new' }
-  if (status === 'FAIL' || (last && empty)) return { lamp: last && !task.unchanged ? 'red' : 'off', words: 'changed nothing' }
+  if (status === 'FAIL' || (last && empty)) {
+    const more = task.trail.some((one) => one.attempt < n && one.verdict)
+    return { lamp: last && !task.unchanged ? 'red' : 'off', words: more ? 'changed nothing new' : 'changed nothing' }
+  }
   const ended = ENDED[status]
   if (ended) return ended
   if (steps.some(cutOff)) return ENDED.INTERRUPTED
@@ -93,17 +129,22 @@ function howItEnded(task: Task, n: number, last: boolean, steps: Execution[]): {
   if (broke?.timed_out) return ENDED.TIMEOUT
   if (broke?.infra_class) return ENDED.INFRA
   if (broke) return ENDED.ERROR
-  return { lamp: 'off', words: last ? 'has no review yet' : 'changed nothing' }
+  return { lamp: 'off', words: !last ? 'changed nothing' : isDone(task.status) ? 'had no review' : 'has no review yet' }
 }
 
-// triesOf are the tries of a task, the newest first, and among them what put its work together with the rest.
+// triesOf are the tries of a task, the newest first, and among them what put its work together with the rest. While the
+// parts of one that was split are worked on it has no try of its own: that comes with the review of them all together.
 export function triesOf(task: Task, now: number): Try[] {
   const steps = sessionSteps(task).filter((step) => !step.shadow)
   const merges = steps.filter((step) => step.purpose === 'merge')
-  const numbers = [...new Set([...task.trail.map((t) => t.attempt), ...task.executions.flatMap((e) => (e.attempt && !e.purpose ? [e.attempt] : []))])].sort((a, b) => b - a)
+  const split = partsOf(task).length > 0
+  const ran = split ? steps : task.executions
+  const trails = split ? task.trail.filter((t) => t.verdict || ran.some((step) => step.attempt === t.attempt)) : task.trail
+  const numbers = [...new Set([...trails.map((t) => t.attempt), ...ran.flatMap((e) => (e.attempt && !e.purpose ? [e.attempt] : []))])].sort((a, b) => b - a)
   const tries = numbers.map((n): Try => {
-    const trail = task.trail.find((t) => t.attempt === n)
-    const mine = task.executions.filter((step) => step.attempt === n && !step.purpose && !step.shadow)
+    const trail = trails.find((t) => t.attempt === n)
+    const mine = ran.filter((step) => step.attempt === n && !step.purpose && !step.shadow)
+    const whole = ofTheWhole({ attempt: n }, task)
     const latest = (role: string) => mine.filter((step) => step.role === role).sort((a, b) => (b.started ?? 0) - (a.started ?? 0))[0]
     const running = mine.some((step) => step.state === 'running')
     const end: { lamp: LampState; words: string } = running
@@ -116,7 +157,8 @@ export function triesOf(task: Task, now: number): Try[] {
     return {
       key: String(n),
       n,
-      spec: trail?.dwarf ?? latest('dwarf')?.model?.spec ?? null,
+      name: whole ? 'the whole' : tryName(n),
+      spec: whole ? null : (trail?.dwarf ?? latest('dwarf')?.model?.spec ?? null),
       ...end,
       findings: trail?.findings?.confirmed ?? 0,
       time: taskTime({ executions: mine, status: task.status }, now),
@@ -131,6 +173,7 @@ export function triesOf(task: Task, now: number): Try[] {
     {
       key: 'merge',
       n: null,
+      name: tryName(null),
       spec: fix?.model?.spec ?? null,
       ...(running
         ? { lamp: 'amber' as const, words: 'settles a conflict' }
@@ -144,6 +187,16 @@ export function triesOf(task: Task, now: number): Try[] {
     },
     ...tries,
   ]
+}
+
+// stepLook is how a step of a task went. A dwarf that ended well is no success where its try failed.
+export function stepLook(step: Execution, task: Task | null): { state: LampState; label: string } {
+  const its = task && step.role === 'dwarf' && step.state !== 'running' ? triesOf(task, 0).find((one) => one.dwarf === step.id) : undefined
+  if (its) return { state: its.lamp, label: its.words }
+  const label = stepEnd(step) || 'done'
+  if (step.state === 'running') return { state: 'amber', label }
+  if (cutOff(step)) return { state: 'hollow-amber', label }
+  return { state: step.timed_out || step.exit_code || (step.verdict && step.verdict !== 'PASS') ? 'red' : 'green', label }
 }
 
 // The ways on for one task that stopped: another try, with its model or with another, or its work as it stands, which is

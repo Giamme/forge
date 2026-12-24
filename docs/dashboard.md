@@ -54,7 +54,7 @@ From a git checkout you can build it instead:
 forge dash build      # the page, dash/bin/forge-dash and its window, dash/bin/forge-dash-window
 ```
 
-The build needs Go 1.21 or later (it fetches the Go that `dash/go.mod` names by itself) and Node 22 or
+The build needs Go 1.21 or later (when the app needs a newer one it fetches that by itself) and Node 22 or
 later with npm. `forge dash build` looks for them, says what is missing, and offers to download it:
 the newest Go from go.dev and the newest long-term-support Node from nodejs.org, each checked against
 the SHA-256 its publisher gives, into `<data home>/forge/toolchains`. Nothing on your `PATH` changes;
@@ -111,11 +111,12 @@ app's state folder or its start failed (the message names `server.log`), 6 the r
 terminals open, or does not answer, and was left running (answered no, or nothing to ask on: `--force`
 ends it).
 
-**Quit the app** (in the Settings menu, and in the command palette) does what `stop` does, from the
-app: it names the terminals that end with it, and forge's runs go on, as they run outside the app.
-If the app stops or starts again while a page is open, the page says so over what it shows (which no
-longer changes) and gives the command that opens it again; the notice goes by itself when the app
-answers again.
+**Quit the app** (in the Settings menu, in the command palette, and Cmd Q on a Mac) does what `stop`
+does, from the app. It lists what would end with it: the terminals with something at work in them, the
+commands that still run, and what is not saved yet. forge's runs go on, as they run outside the app.
+If the app stops or starts again while a page is open, the page says so over what it shows, which no
+longer changes. In the desktop window **Start it again** brings the app back where you were; in a browser
+the page gives the command that opens it again. The notice goes by itself when the app answers again.
 
 If a window itself stops, through a fault of the app or of an extension, it says so and what went wrong. Your runs
 and terminals go on. **Load it again** brings the window back. When it stops each time, **Start without extensions**
@@ -134,7 +135,20 @@ maximise and close buttons stand at the header's end; on macOS the window keeps 
 left. All of this works while a question or the palette is open, too. The window remembers its size and
 the colour of your theme, which it opens in, in the state folder. A link to another site, such as a
 harness's documentation, opens in your usual browser. Closing the window leaves the app running, and its
-terminals with it: the first close says so once, with Quit beside it.
+terminals with it: on Linux and Windows the first close says so once, with Quit beside it.
+
+On a Mac the window is a program like any other, **Forge**, with its icon in the Dock and a menu bar that has
+the app's commands with their keys. Closing the window leaves Forge in the Dock, with the number of what waits
+for you on its icon, and a press on the icon brings the window back. Cmd Q ends the whole app, and asks first
+only when something would end with it. To open the app without a terminal, keep the icon in the Dock (in its
+menu, under Options): a press on it then starts the app with the options of your last `forge dash open`, through
+your own shell, so that `claude` and `codex` are found as in a terminal. The program is `Forge.app` in the app's
+state folder; each `open` brings it up to date.
+
+Ctrl F (Cmd F) looks for words on the page. It goes through the panel in use first, then through the others from
+the left, and in a long table or diff through the rows out of sight too. Enter goes to the next place, Shift Enter
+to the one before, Esc ends the search and leaves the words marked. It goes through the page of an extension as
+well; Design, Architecture, a log in CI and a terminal have a search of their own, which opens in its place.
 
 What a browser does that this window does not:
 
@@ -304,6 +318,8 @@ Option that of Alt, and a terminal leaves the Cmd ones to the app.
 |---|---|
 | Ctrl K (Cmd K) | the command palette: every place, panel, run and action, by name; a sentence starts a run |
 | ? | every key, outside a text field |
+| Ctrl F (Cmd F) | look for words on the page, in the app's own window: a browser has a search of its own on this key. F3 and Shift F3 (Cmd G and Cmd Shift G) go to the next place and to the one before |
+| Ctrl , (Cmd ,) | the settings (on a Mac in the app's own window: in a browser the key is the browser's) |
 | Ctrl + / Ctrl − / Ctrl 0 (Cmd) | the interface size: one step bigger, one smaller, back to 90% |
 | Ctrl 1..7, or Alt Shift 1..7 | go to an area of the bar |
 | Ctrl 8, Ctrl 9 | open your first two views on the bar |
@@ -311,14 +327,15 @@ Option that of Alt, and a terminal leaves the Cmd ones to the app.
 | Ctrl J or Alt Shift J | show or hide the drawer |
 | Alt Shift R | show or hide the detail pane |
 | Alt Shift ← → ↑ ↓ | go to the next panel that way, the detail pane and the drawer too, and past the last one on the left to the sidebar; the cursor comes back to the field it left. With Ctrl, move the active panel that way |
-| Alt Shift M / F / O / W | maximise, float, open in a window of its own, or close the active panel |
+| Alt Shift M / F / O / W | maximise, float, open in a window of its own, or close the active panel (in the app's own window on a Mac, Cmd W ends the terminal in front, then hides the drawer, or closes the window when there is neither, and Cmd Shift W always the window) |
 | Alt Shift Page Up / Page Down | the tab before, the tab after |
 | Ctrl Z / Ctrl Shift Z, or Alt Shift Z / Y | undo the last change of the page's arrangement, or do it again |
 | Ctrl A | mark the words of the panel you are in, to copy them |
-| Alt Shift N | start a run |
+| Alt Shift N | start a run (on a Mac also Cmd N, in the app's own window) |
 | Alt Shift A | go to what waits for you, one after the other (on a Mac also Cmd Shift A, in the app's own window) |
 | Alt Shift T | open a terminal (on a Mac also Cmd T, in the app's own window) |
 | Alt Shift D / E | split the terminal in use to the right, or down (on a Mac also Cmd D / Cmd Shift D there) |
+| Ctrl O (Cmd O on a Mac) | open a folder as a project, in the app's own window: a browser opens a file with it |
 
 The **command palette** (Ctrl K, or **Search or go to** in the page header) opens with a short list: where
 you were last, the commands that fit where you are, and your terminals. Type, and it finds the rest by any
@@ -366,10 +383,11 @@ now** puts a run aside there until something changes in it.
 | The run | The app says | and offers |
 |---|---|---|
 | has a question | the task's question, with what waits for its answer | a field for the answer, or the choices the task gave |
-| has a failed task to decide on | what its review found | more tries, the files it lacks, a lower bar, another model, or its work as it is |
+| has a failed task to decide on | what its review found | more tries, the files it lacks, a lower bar, another model, parts instead of one task, or its work as it is |
 | waits for a step outside forge | what to do, and where | **It is done** |
 | has a plan to approve | that nothing runs before that | **Review plan** |
 | has tasks that broke | why, in words: a failed review, a conflict and in which files, an error, a time limit | **Try again**, which goes on from the task's own work |
+| has a task that a planner splits for you | which one, and for how long | **Stop it**, which leaves the task as it was |
 | was stopped, or its process went away | how much is left | **Go on** |
 | met a usage limit, or a harness that is not signed in | which one, when it lifts, and how to sign in | **Go on**, which waits for the limit |
 | has a review of several tasks that is not clear | what it found | which of the tasks puts it right |
@@ -388,15 +406,27 @@ the next stage are new runs that start from the work of this one, and each of th
 ### A run's page
 
 **Tasks** has a line for each task: its state in words (what its agent does now and for how long, why it
-waits, or how it ended), its models, tries and findings, and a split task's subtasks as a tree. The counts
-above keep the tasks of one state, and a plan that has groups shows each under its heading. **Task**, beside
-it, has the picked one: what happened, the ways on (**Try again**, **Another way** with a word to it or
-another model, **Take it as it is**), what its last review found, each try with its session and its review
-to read, what it was asked to do, and how forge runs it (the model of its next try, its retries, which
-findings send it back, its agents and skills). **Inspector** has the numbers: each try with its models,
-times, tokens and verdict, the checks its criteria name, the run's goal, totals and critical path, and the
-exact prompt of each step, to copy. **Change log** lists the run's changes as sentences, each with who made
-it: you, a terminal, or forge.
+waits, or how it ended), its models, tries and findings. The counts above keep the tasks of one state, and a
+plan that has groups shows each under its heading. **Task**, beside it, has the picked one: what happened,
+the ways on (**Try again**, **Another way** with a word to it or another model, **Split it into parts**, **Take
+it as it is**), what its last review found, each try with its session and its review to read, what it was asked
+to do, and how forge runs it (the model of its next try, its retries, which findings send it back, its agents
+and skills).
+**Inspector** has the numbers: each try with its models, times, tokens and verdict, the checks its criteria
+name, the run's goal, totals and critical path, and the exact prompt of each step, to copy. **Change log**
+lists the run's changes as sentences, each with who made it: you, a terminal, or forge.
+
+A large task can be [split into parts](decomposed-runs.md#splitting-a-task-into-subtasks): by the planner, when
+it writes the plan, or later by you. **Split it into parts**, on a task that stopped, asks the planner of the
+plan, or another that you pick. It reads the code and what went wrong so far while the rest of the run goes on,
+and the run goes on with the parts by itself. A planner may also keep the task in one piece: the app then says
+why, and the task has its other ways on as before.
+
+Each part is a task like the others here: its line stands under its task's until all of them are in, it has a
+page of its own that leads back to its task, and it asks, breaks and is tried again in the same places and with
+the same keys. The task says how many of its parts are done and which one holds it up. Once all are in, forge
+puts them together and has the whole of it reviewed. In sentences and in `forge` commands a part goes by its
+path: `cart/cart-code`.
 
 **Map** draws the run as forge-ui does, on its 3D plate (**3D**), or flat (**2D**). **Plan** shows the
 tasks in their waves; the flat one has a line from each task to what waits for it. **Execution** shows
@@ -417,7 +447,7 @@ log, to filter and to search, with a key that goes from error to error.
 starts), **Stop after the tasks at work**, or **Stop now**, which cuts them off and keeps what they did. Then
 the rules for what is still to come (which findings send a task back, the tasks at once, how often forge
 tries again by itself, when a stronger model takes over, the time limit) and the models of the tasks that
-have not started. Below, **The run itself**: forge's report on how the run went, notes for the next session,
+have not started. They hold for the parts of a split task too. Below, **The run itself**: forge's report on how the run went, notes for the next session,
 where the run lives, **Export** (one HTML file that opens in any browser) and **Delete**, which says first
 what goes, what stays and which work would be lost.
 
@@ -444,9 +474,11 @@ model is picked from those this machine has, with its effort.
 
 While forge plans, the page shows what the planner reads and says. Then it shows the plan, wave by wave,
 as a list or as a map with the lines between the tasks. Pick a task to read what its agent will be told,
-its files, what it waits for and who reviews it. Plan settings then has **The models of this plan**: change
-them by difficulty before anything runs (`forge control models`). **Approve and run** shows the exact
-`forge run start` and runs it, **Edit the goal** puts the goal back to change it, **Plan again** plans the same
+its files, what it waits for and who reviews it. A task that the planner split has its parts under it in the
+list. Each is read as a task is, and the task itself says why it was split and what the parts together are
+checked against. Plan settings then has **The models of this plan**: change
+them by difficulty before anything runs, those of the parts too (`forge control models`). **Approve and run**
+shows the exact `forge run start` and runs it, **Edit the goal** puts the goal back to change it, **Plan again** plans the same
 goal with the settings beside it, and **Discard** drops the plan. A plan waits as long as you like, and the
 sidebar lists it.
 
@@ -530,7 +562,8 @@ ended today; drag a session onto the view to tile it there.
 
 On other pages the drawer keeps a small Terminals panel: one terminal with a tab for each, and **Open
 in Terminals** to move it to a view. The drawer's key gives it the keys as it opens, and gives them back to
-where you were as it closes.
+where you were as it closes. The × at the right of the drawer hides it too: what is in it goes on, and is there
+when you open it again.
 
 ## Harnesses
 
@@ -546,6 +579,12 @@ forge's dwarves and reviewers running on each (an update waits for them), and **
 changed.
 
 ## Projects, the Library and Settings
+
+A project is a repository that a run worked in, or any folder that you opened as one: **Open a folder** is on the Projects
+page, in its sidebar, in Ctrl K, and in the menu behind the project's name in the header of an extension. A folder inside
+a repository opens the repository. One that is no repository is a project for extensions and terminals, and a run can
+start there once you ran `git init`. The home folder and those above it are refused: they hold everything of yours. While
+no run was in a project, **Take it off the list** in its menu takes it away again, and nothing in the folder changes.
 
 | Page | What it has |
 |---|---|
@@ -753,7 +792,7 @@ forge itself, and the harnesses your runs call, reach the network as they always
 | Where | What |
 |---|---|
 | `<state home>/forge/dash` (`~/.local/state` unless `XDG_STATE_HOME` says otherwise) | `server.json` (the running app's port, pid and token, readable by you only), `server.log`, `lock`, `open.html`, the desktop window's size and colour (`window-size.json`) and log (`window.log`), the Chrome window's browser profile (`window/`), the notifications, the harnesses' state and history, New run's plans, and `commands.jsonl`, the log of every change the app made |
-| `<config home>/forge/dash` (`~/.config`) | `prefs.json` (the settings) and `layouts.json` (your workspaces) |
+| `<config home>/forge/dash` (`~/.config`) | `prefs.json` (the settings), `layouts.json` (your workspaces) and `projects.json` (the folders you opened as projects) |
 | `<data home>/forge/dash` (`~/.local/share`) | the downloaded program and a note of its version |
 
 These are the same on every system, Windows included (under your user folder). The app reads forge's
@@ -786,9 +825,9 @@ in, except the parts the last column names.
 | Diffs with each finding under its line | Changes | ✓ |
 | Files heatmap | Changes: the files with their counts and the tasks that changed them; Files in a workspace: drift and conflicts | ✓ but the files-by-tasks grid: forge-ui only |
 | Conversations of a dwarf or a reviewer | Conversation | ✓ |
-| Subtasks of a split task, as a tree | Tasks | ✓ |
+| Subtasks of a split task, as a tree | Tasks, each part with a page of its own | ✓ |
 | Brief questions and their answers | Needs you | ✓ |
-| Decisions: retry, switch dwarf, split, accept | Needs you: more tries, the files it lacks, lower the bar, another model, take it as it is | ✓ (split stays a `forge` command, as in forge-ui) |
+| Decisions: retry, switch dwarf, split, accept | Needs you: more tries, the files it lacks, lower the bar, another model, split it into parts, take it as it is | ✓ |
 | Controls of a run and of one task | Controls, and Task: How forge runs it | ✓ |
 | Drain, stop, retry and steer | Controls (Pause, Stop), Task (Try again, Another way), and the line under Session | ✓ |
 | Open findings: file as issues, dismiss | Projects: Findings | ✓ |

@@ -1,4 +1,5 @@
-// looks.js: a drawing as it will be seen: on light and on dark, and in the sizes that icons have.
+// looks.js: a drawing as it will be seen: on light and on dark, and in the sizes that icons have; and how grave a problem
+// of one is.
 import { html } from '../~kit/html.js'
 import { viewOf } from '../doc/measure.js'
 import './look.js'
@@ -13,6 +14,14 @@ export function inSizes(drawing, ground) {
   return html`<div class="reals ground" data-ground=${ground}>
     ${sizes.map((to) => html`<figure><svg-look style=${`width: ${to}px; height: ${to}px`} .what=${{ text: drawing.text, scheme: ground }}></svg-look><figcaption>${to}</figcaption></figure>`)}
   </div>`
+}
+
+const GRAVE = { fail: ['red', 'broken'], warn: ['hollow-amber', 'wrong elsewhere'], info: ['off', 'could be better'] }
+
+// grave is the lamp of a problem of a drawing (doc/check.js).
+export function grave({ lamp }) {
+  const [state, label] = GRAVE[lamp]
+  return html`<fd-lamp state=${state} label=${label}></fd-lamp>`
 }
 
 // some are the first of many, together.

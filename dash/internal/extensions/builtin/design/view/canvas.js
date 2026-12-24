@@ -32,6 +32,8 @@ const SIDES = ['n', 'e', 's', 'w', 'ne', 'se', 'sw', 'nw']
 const CORNERS = SIDES.slice(4)
 const NAME = 22 // px that a frame's name is high over it
 const LEAST = 12 // px in which a name can still be read
+const SHORT = 120 // px that the name of a small frame may take, where nothing is beside it
+const APART = 100 // px of the board: names no further up or down than this may stand beside each other
 const SMALL = 160 // px that a frame is long at least for a press to find what is in it
 
 const make = (name) => Object.assign(document.createElement('div'), { className: name })
@@ -51,6 +53,17 @@ export function roomOver(frames, { id }) {
   return rooms.get(frames).get(id)
 }
 
+const lengths = new WeakMap() // as rooms: how far a name may go on beside a frame
+// roomBeside is how far it is from the left of a frame to that of the next one beside it, or beside its name: the room that the
+// name of a small frame has.
+export function roomBeside(frames, { id }) {
+  if (!lengths.has(frames)) {
+    const next = (one) => frames.filter((other) => other.x > one.x && other.y < one.y + APART && other.y + other.height > one.y - APART).map((other) => other.x - one.x)
+    lengths.set(frames, new Map(frames.map((one) => [one.id, Math.min(...next(one))])))
+  }
+  return lengths.get(frames).get(id)
+}
+
 // named is the place of a frame with the name over it, and with what stands beside that: about as long as the
 // words are, however far out the board is seen from.
 export function named(frame, zoom, beside = '') {
@@ -68,7 +81,7 @@ export class Canvas {
     el.replaceChildren(this.world, this.surface, this.layer)
     this.shown = new Map() // frame id -> {frame, host, view}
     // The frames' names stand over them.
-    this.stage = stage(el, this.world, { least: 0.02, most: 32, padding: 64, head: NAME, about: () => this.around(), changed: () => this.moved() })
+    this.stage = stage(el, this.world, { least: 0.02, most: 32, padding: 64, head: NAME, about: () => this.around(), changed: (_, glides) => this.moved(glides) })
     this.surface.addEventListener('pointerdown', (event) => this.down(event))
     this.surface.addEventListener('pointermove', (event) => this.hover(event))
     this.surface.addEventListener('pointerleave', () => this.over(null))
@@ -83,12 +96,13 @@ export class Canvas {
   }
 
   // moved is told that the surface panned or zoomed. While it does, the frames move as pictures; at rest they
-  // are drawn sharp.
-  moved() {
+  // are drawn sharp. Where it goes somewhere by itself (glides) their names and outlines go along, picture by picture.
+  moved(glides) {
     this.world.style.willChange = 'transform'
     clearTimeout(this.resting)
     this.resting = setTimeout(() => (this.world.style.willChange = ''), 160)
-    this.studio.draw('canvas')
+    if (glides) this.studio.now()
+    else this.studio.draw('canvas')
     this.onmoved?.(this.stage.at)
   }
 
@@ -141,7 +155,7 @@ export class Canvas {
   viewOf(id, guise = undefined) {
     const at = this.shown.get(id)
     const { board, scheme } = this.studio
-    const frame = board.frame(id)
+    const frame = board?.frame(id) // one that waits to be drawn (rest) may find the board closed
     if (!at || !frame) return null
     at.view.draw(board, frame.file, { width: frame.width, height: frame.height, scheme, guise: guise === undefined ? this.studio.guiseOf(frame.file) : guise })
     return at.view
@@ -225,6 +239,15 @@ export class Canvas {
     this.stage.show(box, fresh ? { near: true } : options)
   }
 
+  // look goes to something to work on it: at its own size, or whole where it is larger than the view, unless it is seen as near.
+  look(item) {
+    const box = this.boxOf(item)
+    if (!box) return
+    const { width, height } = this.stage.seen()
+    if (this.stage.at.zoom < 1 && width > box.width * 2 && height > box.height * 2) this.fit([box])
+    else this.show(item)
+  }
+
   fit(boxes = this.studio.board?.frames ?? [], options) {
     this.stage.fit(union(boxes), options)
   }
@@ -283,22 +306,20 @@ export class Canvas {
 
     const spot = this.at(event)
     const item = this.item(spot)
-    // With Shift a click adds to what is picked, and a drag adds what it goes over. With Ctrl alone both pick that and
-    // nothing else, from wherever the drag begins.
-    if (event.shiftKey) return marquee(this, event, item, { had: studio.picked, click: () => item && studio.toggle(item) })
-    if (event.ctrlKey || event.metaKey) return marquee(this, event, item, { click: () => studio.pick(item ? [item] : []) })
-    if (!item) return marquee(this, event, null, { click: () => studio.pick([]) })
-    const held = studio.picked.some((p) => this.contains(p, item))
+    const held = !!item && studio.picked.some((p) => this.contains(p, item))
+    // With Shift a click adds to what is picked or takes from it. A drag on what is picked keeps to one side then, and
+    // any other adds what it goes over. With Ctrl a drag picks what it goes over from wherever it begins.
+    const click = event.shiftKey ? () => item && studio.toggle(item) : () => studio.pick(item ? [item] : [])
+    if (event.ctrlKey || event.metaKey || !item || (event.shiftKey && !held)) return marquee(this, event, item, { ...(event.shiftKey && { had: studio.picked }), click })
     if (!item.key) {
       const small = this.isSmall(spot.frame)
       if (small && !held) studio.pick([item])
-      if (held || small) return moveFrames(this, event, { click: () => studio.pick([item]) })
-      return marquee(this, event, item, { click: () => studio.pick([item]) })
+      return held || small ? moveFrames(this, event, { click }) : marquee(this, event, item, { click })
     }
     if (!held) studio.pick([item])
     // The frame is picked and the press is on something in it: that is what moves.
-    else if (studio.picked.some((p) => p.frame === item.frame && !p.key)) return moveFrames(this, event, { click: () => studio.pick([item]) })
-    return move(this, event, { click: () => studio.pick([item]) })
+    else if (studio.picked.some((p) => p.frame === item.frame && !p.key)) return moveFrames(this, event, { click })
+    return move(this, event, { click })
   }
 
   // contains says that one item is, or holds, another.
@@ -514,7 +535,7 @@ export class Canvas {
     const high = on || over || room > NAME + 2 ? NAME : Math.min(NAME, Math.floor(room))
     // The size of what is picked stands at its foot (picks): of one whose foot is out of sight, here.
     const sized = on && studio.picked.length === 1 && y + height + NAME > this.el.clientHeight
-    return html`<div class="label" ?data-on=${on} ?data-over=${over} ?data-tight=${high < 16} style="transform: translate(${x}px, ${y - high - (room > NAME + 2 ? 2 : 0)}px); height: ${high}px; max-width: ${on || over || guise ? 'none' : `${Math.max(width, 28)}px`}">
+    return html`<div class="label" ?data-on=${on} ?data-over=${over} ?data-tight=${high < 16} style="transform: translate(${x}px, ${y - high - (room > NAME + 2 ? 2 : 0)}px); height: ${high}px; max-width: ${on || over || guise ? 'none' : `${Math.max(width, 28, Math.min(SHORT, roomBeside(studio.board.frames, frame) * this.stage.at.zoom - 8))}px`}">
       <button
         type="button"
         aria-pressed=${on}

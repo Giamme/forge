@@ -72,8 +72,8 @@ func (m Machine) FindWindow(self string) (string, error) {
 // its page is up, or with why it did not open: the window's own last words, or its silence for
 // DesktopWait (it is stopped then). The link carries the launch's token, so it goes to the window on
 // its standard input, never on its command line. The window keeps its size in stateDir and writes to
-// <stateDir>/window.log.
-func (m Machine) Desktop(program, stateDir, link string) error {
+// <stateDir>/window.log. env is added to its environment.
+func (m Machine) Desktop(program, stateDir, link string, env ...string) error {
 	if err := os.MkdirAll(stateDir, 0o700); err != nil {
 		return err
 	}
@@ -95,6 +95,7 @@ func (m Machine) Desktop(program, stateDir, link string) error {
 
 	cmd := exec.Command(program, "--state", stateDir, "--ready-file", ready)
 	cmd.Dir = stateDir
+	cmd.Env = append(os.Environ(), env...)
 	cmd.Stdout = logFile
 	cmd.Stderr = logFile
 	stdin, err := cmd.StdinPipe()

@@ -23,17 +23,20 @@ import { delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import axe from 'axe-core'
 import { chromium } from 'playwright-core'
+import { appLog } from './app-log.mjs'
 import { architecture, architectureAgain } from './architecture.mjs'
-import { pageOf, until } from './asks.mjs'
+import { pageOf, projectAt, until, worksIn } from './asks.mjs'
 import { ci } from './ci.mjs'
 import { design, designAgain } from './design.mjs'
 import { designHands } from './design-hands.mjs'
+import { designTabs } from './design-tabs.mjs'
 import { github } from './github.mjs'
 import { astray, closing, drawn as frameDrawn, oneStepBehind, onScreen, pressOn, runFacts, soonOver, steadyHands, still } from './hands.mjs'
 import { imagine, imagineLocked } from './imagine.mjs'
 import { local } from './local.mjs'
 import { apart, lostOnTheWay } from './lost.mjs'
 import { model, modelAgain, modelLocked } from './model.mjs'
+import { openFolder } from './open-folder.mjs'
 import { speak, speakLocked } from './speak.mjs'
 import { svg, svgAgain, svgLocked } from './svg.mjs'
 import { waysOut } from './ways-out.mjs'
@@ -115,11 +118,9 @@ writeFileSync(join(dash, 'prefs.json'), JSON.stringify({ 'harnesses.checks': 'of
 // first on PATH, which answers from an invented repository.
 const projectDir = join(box, 'shop')
 mkdirSync(projectDir, { recursive: true })
-writeFileSync(join(runDirs[0], 'repo'), `${projectDir}\n`)
 // Two of its runs with their branches (#371), each with a pull request.
-writeFileSync(join(runDirs[0], 'repo.identity'), JSON.stringify({ root: projectDir, branch: 'fix/login' }))
-writeFileSync(join(runDirs[1], 'repo'), `${projectDir}\n`)
-writeFileSync(join(runDirs[1], 'repo.identity'), JSON.stringify({ root: projectDir, branch: 'feat/checkout' }))
+worksIn(runDirs[0], projectDir, 'fix/login')
+worksIn(runDirs[1], projectDir, 'feat/checkout')
 const ghDir = join(box, 'bin')
 const ghPath = join(ghDir, windows ? 'gh.exe' : 'gh')
 const builtGh = spawnSync('go', ['build', '-o', ghPath, './web/e2e/fakegh'], { cwd: join(root, 'dash'), encoding: 'utf8', timeout: 300_000 })
@@ -465,9 +466,10 @@ try {
   else step(`the starter lists the ${runDirs.length} runs`)
 
   // ---- What it adds besides panels (#366): a hidden background page, a command with a key, a layout.
-  const background = await page
+  const inBackground = () => page
     .waitForSelector('iframe[title="Starter, background"]', { state: 'attached', timeout: 15_000 })
     .then((element) => element.contentFrame(), () => null)
+  let background = await inBackground()
   const watched = await background?.waitForFunction(() => window.backgroundReady, null, { timeout: 30_000 }).then((h) => h.jsonValue(), () => null)
   if (!watched || watched.panel !== 'background' || watched.runs !== runDirs.length) fail(`the background page: ${JSON.stringify(watched)}`)
   else if (!(await page.locator('iframe[title="Starter, background"]').evaluate((f) => !!f.closest('[inert]') && f.tabIndex === -1 && getComputedStyle(f.parentElement).opacity === '0'))) fail('the background page shows')
@@ -563,7 +565,7 @@ try {
   else step('a POST asks first in the app’s dialog, and is not sent when cancelled')
 
   // ---- GitHub, the built-in extension: an app of its own over the stand-in gh (github.mjs).
-  const shop = ((await app('GET', '/api/projects')).body?.projects ?? []).find((p) => p.root === projectDir)
+  const shop = await projectAt(app, projectDir)
   if (!shop) fail(`the shop project is not listed: ${JSON.stringify((await app('GET', '/api/projects')).body)}`)
   else await app('PUT', '/app/prefs/projects.picked', shop.id)
   // Playwright places a click in a frame by the frame's own CSS pixels, which the interface size (a CSS
@@ -719,6 +721,7 @@ try {
   await design({ page, app, step, fail, shots, bin, env, projectDir, runDir: runDirs[0], openFromPalette, axe, proxied, own })
   // ---- Design by hand (design-hands.mjs): what a designer does all day, on a small board of its own.
   await designHands({ page, app, step, fail, shots, bin, env, projectDir, openFromPalette })
+  await designTabs({ page, app, step, fail, shots, bin, env, projectDir })
   // ---- Architecture (architecture.mjs): the map of a project of 250 files, read by hand, with the keys alone and
   // by an AI, and what a run does to it.
   await architecture({ page, app, step, fail, shots, bin, env, projectDir, runDir: runDirs.at(-1), openFromPalette, axe })
@@ -731,6 +734,8 @@ try {
   // ---- Imagine (imagine.mjs), from the index too: pictures drawn, kept in the project and made lighter, by hand, from a
   // second window and by an AI, with a stand-in for ComfyUI.
   await imagine({ page, app, step, fail, shots, bin, env, projectDir, runDir: runDirs[2], install: installWhole, openFromPalette, manageExtension, axeIn, axe })
+  // ---- A folder that no run was in (open-folder.mjs), opened as a project from an extension's header.
+  await openFolder({ page, app, step, fail, shots, bin, env, home: dirs.home, shop: shop?.id })
   await app('PUT', '/app/prefs/app.ui-scale', 90)
 
   // ---- New extension (#374) and Send to the AI (#375): described in the app, started in a new folder
@@ -857,6 +862,7 @@ try {
   }
   if (fromRow?.state !== 'done') fail(`the key on a run's row: ${JSON.stringify(fromRow)}`)
   else step(`a key on a run's row runs its action once confirmed, filled from the row: ${fromRow.line}`)
+  background = await inBackground() // the app's page was loaded anew since (design-tabs.mjs), and this one with it
   const said = Date.now()
   await background.evaluate(() => window.sayMark('again'))
   if (!(await markIs('again'))) fail(`the marks did not follow: ${await marksOf()}`)
@@ -1241,11 +1247,8 @@ try {
   const moreDirs = more.stdout.split(/\r?\n/).filter(Boolean)
   // The second of them runs in the shop project too, for the triggers below. It and the one that is there began on
   // branches that are on GitHub without a pull request.
-  writeFileSync(join(runDirs[1], 'repo.identity'), JSON.stringify({ root: projectDir, branch: 'docs/online' }))
-  if (moreDirs[1]) {
-    writeFileSync(join(moreDirs[1], 'repo'), `${projectDir}\n`)
-    writeFileSync(join(moreDirs[1], 'repo.identity'), JSON.stringify({ root: projectDir, branch: 'fix/empty-search' }))
-  }
+  worksIn(runDirs[1], projectDir, 'docs/online')
+  if (moreDirs[1]) worksIn(moreDirs[1], projectDir, 'fix/empty-search')
   writeFileSync(join(dirs.config, 'forge', 'runs', 'e2e.txt'), `# the extensions pass's demo runs\n${[...runDirs, ...moreDirs].join('\n')}\n`)
   const counted = () => app('GET', '/app/notifications').then((r) => (r.body?.notes ?? []).filter((n) => n.kind === 'extension' && n.extension === 'starter'))
   let told = []
@@ -1354,7 +1357,7 @@ try {
   // Its page never ends its work: that is its own trouble, and it is over once it is turned off.
   await page.evaluate((to) => (window.location.hash = to), '#/extensions/hostile/probe')
   const looping = await (await page.waitForSelector('iframe[data-slot=extension-frame][data-extension=hostile]')).contentFrame()
-  await looping.waitForFunction(() => window.probe?.hello, null, { timeout: 30_000 })
+  for (const [name, outcome] of Object.entries(await probed(() => looping, 'probe ran again'))) if (wrong([name, outcome])) fail(`opened again, ${name}: ${outcome}`)
   await apart(page, looping, { step, fail })
 
   // Turned off in the Extensions panel, its address answers nothing; removed there, it is gone.
@@ -1406,6 +1409,7 @@ try {
 } finally {
   await Promise.all(pictures)
   await closing(browser)
+  if (failures.length) console.error(appLog(bin, env))
   spawnSync(bin, ['stop', '--force'], { env, cwd: root, timeout: 30_000 })
 }
 

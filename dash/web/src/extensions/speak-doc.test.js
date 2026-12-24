@@ -251,6 +251,18 @@ describe('what a project has to say', () => {
     expect(paths()).not.toContain('voice/words.json')
   })
 
+  it('gives a script the next name where one has it that the library has not seen yet', async () => {
+    const { bridge, steps, paths } = await start({ 'voice/news.md': TEXT })
+    const library = new Library(bridge)
+    const make = () => library.make(steps, { ...empty('News'), items: [line('Hello.', 'Amy')] }, 'You')
+    expect(await Promise.all([make(), make()])).toEqual(['news-2.md', 'news-3.md'])
+    const doc = await Doc.open(steps, 'news-3.md')
+    await doc.rename(library.open('news.md'))
+    expect(doc.path).toBe('news-4.md')
+    await steps.undo()
+    expect(paths()).toEqual(['voice/news-2.md', 'voice/news-3.md', 'voice/news.md'])
+  })
+
   it('keeps both words where two are given at the same moment', async () => {
     const { bridge, steps, put, text } = await start({ 'voice/words.json': '{\n  "nginx": "engine x"\n}\n' })
     const library = new Library(bridge)

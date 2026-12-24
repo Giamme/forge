@@ -24,6 +24,7 @@ import { saveBytes } from '@/lib/save'
 import { playSound } from '@/lib/sounds'
 import { MOST_SAID } from '@/lib/socket'
 import { tellApp, tellFrames, tellHere } from './extension-frames'
+import { MAX_DOCUMENT } from './documents'
 import type { FrameEnv } from './extension-methods'
 import { written } from './keys'
 import { extensionPanelId, registry } from './registry'
@@ -74,12 +75,16 @@ export async function goTo(env: FrameEnv, call: CallContext, panel: string, titl
 }
 
 // askedOf puts a question of the extension's to the person, who may have pressed something in its page just before, and
-// answers what they said: nothing, false or null is a no. One that asks again and again has to wait.
+// answers what they said: nothing, false or null is a no. One that asks again and again has to wait. A yes that goes back
+// to a press of theirs is one in the page too, as an entry of its menu is: it may copy or save what they said yes to.
 export async function askedOf<T>(env: FrameEnv, call: CallContext, ask: (pressed: boolean) => Promise<T>): Promise<T> {
   const pressed = await call.here()
   if (!mayAsk(env.key)) throw new BridgeError('busy', 'the user said no several times in a row: ask again when they press something in the page')
   const said = await ask(pressed)
-  if (!call.signal.aborted) answered({ key: env.key, id: env.id, name: env.extension()?.name ?? env.id }, said !== undefined && said !== false && said !== null)
+  if (call.signal.aborted) return said
+  const yes = said !== undefined && said !== false && said !== null
+  answered({ key: env.key, id: env.id, name: env.extension()?.name ?? env.id }, yes)
+  if (yes && pressed) inputFor(env.frame())
   return said
 }
 
@@ -130,7 +135,7 @@ export function appMethods(env: FrameEnv): PageMethods {
   // and it was no pick.
   const toPaste = (pasted: Promise<string>): Promise<string | null> =>
     pasted.catch(() => {
-      extensionNotice(env.id, { title: 'Nothing was pasted', description: `This window may not read the clipboard: press ${written('Ctrl V')} in ${name()}`, data: { lamp: 'amber' } })
+      extensionNotice(env.id, { title: 'Nothing was pasted', description: `This window may not read the clipboard: press ${written('Ctrl V')} in ${name()}`, data: { lamp: 'hollow-amber' } })
       return null
     })
 
@@ -142,8 +147,10 @@ export function appMethods(env: FrameEnv): PageMethods {
       ...faceOf(panelId),
       ...part,
       extension: name(),
+      // A press on a key in the header is one in the page: its panel is the one in use from there on, beside another too.
       press: (id, item, pasted) => {
         inputFor(env.frame())
+        if (env.api && !env.api.isActive) env.api.setActive()
         if (!pasted) return call.emit('panel.action', item === undefined ? { id } : { id, item })
         void toPaste(pasted).then((text) => text !== null && call.emit('panel.action', { id, item, text }))
       },
@@ -321,6 +328,14 @@ export function appMethods(env: FrameEnv): PageMethods {
       if ('title' in params) part.title = given(params, 'title') ? shownText(params, 'title', 120) : undefined
       if ('badge' in params) part.badge = given(params, 'badge') ? String(params.badge).slice(0, 8) : undefined
       if ('dirty' in params) part.dirty = params.dirty === true
+      if ('home' in params) part.home = params.home === true
+      // The tab of a document has the document's name, and the layout keeps both.
+      const of = env.document?.() !== undefined && env.api
+      if (of && part.title) of.setTitle(part.title)
+      if (given(params, 'document')) {
+        if (!of) throw new BridgeError('unavailable', 'the page is not open for a document: ui.open opens one in a tab')
+        of.updateParameters({ ...env.params?.(), document: text(params, 'document', MAX_DOCUMENT) })
+      }
       change(part, call)
       return {}
     },
@@ -488,7 +503,7 @@ export function appMethods(env: FrameEnv): PageMethods {
 
     'chat.context': (params, call) => {
       const chat = chatIn(params)
-      setAbout(env.id, chat, itemsOf(params))
+      setAbout(env.id, chat, itemsOf(params), panelId)
       return { running: isAnswering(env.id, chat, rootOf(env, call)) }
     },
 

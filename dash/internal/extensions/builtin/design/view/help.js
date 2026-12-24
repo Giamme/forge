@@ -1,5 +1,5 @@
 // help.js: every key of the canvas, in a dialog.
-import { caps } from '../~kit/controls.js'
+import { caps, onMac } from '../~kit/controls.js'
 import { html, render } from '../~kit/html.js'
 import { COMMANDS, TOOLS } from './commands.js'
 
@@ -8,6 +8,7 @@ const MOUSE = [
   ['Shift click', 'Pick one more, or one less'],
   ['Drag', 'Move it: a line shows where in the flow it goes'],
   ['Drag', 'Onto a box: what stands free goes into it'],
+  ['Shift drag', 'What is picked: along one side only. Beside it: pick what the box goes over, as well'],
   ['Ctrl', 'While you drag: take it out of the flow, leave it on the page over a box, or do without snapping'],
   ['Ctrl drag', 'Pick what the box goes over, from wherever it begins; with Shift, as well as what is picked'],
   ['Alt drag', 'Leave a copy, on another frame, too'],
@@ -38,11 +39,14 @@ const FIELDS = [
   ['Escape', 'Leave it as it was'],
 ]
 
+// written has the keys that a sentence names as this computer's keyboard has them: "with ⌘ by tenths of one" on a Mac.
+export const written = (title, mac = onMac) => title.replace(/\b(Ctrl|Alt|Shift)\b( (Shift|[A-Z])\b)*/g, (keys) => caps(keys, mac).join(mac ? '' : ' '))
+
 export function openHelp() {
   const dialog = document.createElement('dialog')
   dialog.className = 'help'
   dialog.setAttribute('aria-label', 'The keys')
-  const row = (keys, title) => html`<div><dt>${caps(keys).map((key) => html`<kbd>${key}</kbd>`)}</dt><dd>${title}</dd></div>`
+  const row = (keys, title) => html`<div><dt>${caps(keys).map((key) => html`<kbd>${key}</kbd>`)}</dt><dd>${written(title)}</dd></div>`
   render(
     html`<header><h2>The keys</h2><button type="button" class="fd-tool" aria-label="Close" @click=${() => dialog.close()}><fd-icon name="x" size="16"></fd-icon></button></header>
       <div class="fd-scroll">

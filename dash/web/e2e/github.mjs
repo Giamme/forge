@@ -5,7 +5,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { asker, caller, pageOf, serious, shown, toldInContrast, until } from './asks.mjs'
+import { asker, caller, pageOf, serious, shown, toldInContrast, until, worksIn } from './asks.mjs'
 import { comesTo, pressOn, runFacts, tabThrough } from './hands.mjs'
 
 const KEY = 'built-in:github'
@@ -27,8 +27,7 @@ export async function github({ page, app, step, fail, shots, bin, env, projectDi
   const lone = runDirs.at(-1)
   const own = ['repo', 'repo.identity'].map((name) => [join(lone, name), existsSync(join(lone, name)) ? readFileSync(join(lone, name), 'utf8') : null])
   const work = `forge/${readFileSync(join(lone, 'run_id'), 'utf8').trim()}-integration`
-  writeFileSync(join(lone, 'repo'), `${projectDir}\n`)
-  writeFileSync(join(lone, 'repo.identity'), JSON.stringify({ root: projectDir, branch: 'main' }))
+  worksIn(lone, projectDir, 'main')
   mkdirSync(join(projectDir, 'src'), { recursive: true })
   writeFileSync(join(projectDir, 'src', 'boost.ts'), 'export const boost = (days: number) => 1\n')
   git('init', '-q', '-b', 'main')
@@ -64,14 +63,17 @@ export async function github({ page, app, step, fail, shots, bin, env, projectDi
   else step('picked in the list, a pull request shows with its tables, boxes and lists, and its name is in the header')
   await picture('conversation')
 
-  // ---- An answer, sent with the keyboard: the dialog has the exact line and the text that goes on its input.
-  await frame.getByRole('textbox', { name: 'A comment on #31' }).fill('Thanks, I look at it **today**.')
-  await page.keyboard.press('Control+Enter')
+  // ---- An answer, sent with the keyboard: the dialog has the exact line and the text that goes on its input. Its key is
+  // of no use then, so the field has the keyboard for the next one.
+  const answer = frame.getByRole('textbox', { name: 'A comment on #31' })
+  await answer.fill('Thanks, I look at it **today**.')
+  await frame.getByRole('button', { name: 'Comment', exact: true }).press('Enter')
   const first = await ask.shown('gh pr comment 31 --body-file -')
   await picture('comment')
   await ask.run('the comment')
   const said = await shown(frame.locator('.say').filter({ hasText: 'Thanks, I look at it today.' }), /mira .*Thanks, I look at it today\./)
-  if (!first.includes('Thanks, I look at it **today**.') || !(await called('pr comment 31 --body-file - <<< Thanks, I look at it **today**.')) || !said) fail(`the comment: the dialog ${first}; gh ${ghCalls()}; the page ${said}`)
+  const nextOne = await until(() => answer.evaluate((el) => el === document.activeElement && !el.value))
+  if (!first.includes('Thanks, I look at it **today**.') || !(await called('pr comment 31 --body-file - <<< Thanks, I look at it **today**.')) || !said || !nextOne) fail(`the comment: the dialog ${first}; gh ${ghCalls()}; the page ${said}; the keyboard in the field ${!!nextOne}`)
   else step('a comment asks first with its line and its text, and stands in the conversation once it ran')
 
   // ---- A review: a comment on a line, pressed at its number, waits until the review goes. Cancelled, nothing is lost.
@@ -279,21 +281,24 @@ export async function github({ page, app, step, fail, shots, bin, env, projectDi
   await pressOn(page, frame.getByRole('button', { name: 'Sign in in a terminal' })) // which leaves this page
   const terminal = await until(async () => ((await app('GET', '/app/terminals')).body?.sessions ?? []).find((one) => one.title.startsWith('Sign in to GitHub')))
   if (terminal) await app('DELETE', `/app/terminals/${terminal.id}`)
-  // Another project, whose folder is gone; then the shop as one that is not on GitHub.
+  // Another project, whose folder is gone: the app says it, and a menu there leads to the shop, which is not on GitHub now.
   const lost = ((await app('GET', '/api/projects')).body?.projects ?? []).find((one) => !one.exists)
   await app('PUT', '/app/prefs/projects.picked', lost.id)
   await page.locator('[data-slot=bar-tile][data-app=github]').click()
-  frame = await pageOf(page, 'github', 'GitHub', () => true)
-  const gone = await shown(frame.locator('.void'), /The project’s folder is gone/)
+  const instead = page.locator('[data-slot=without-project]:visible')
+  const gone = await shown(instead, /The folder of .+ is gone.*Look again/)
+  await picture('no-folder')
   writeFileSync(mode, 'no-repo')
-  await app('PUT', '/app/prefs/projects.picked', shop.id)
+  await pressOn(page, instead.getByRole('button', { name: 'Another project' }))
+  await pressOn(page, page.getByRole('menuitemradio', { name: /^shop/ }))
+  frame = await pageOf(page, 'github', 'GitHub', () => true)
   const strip = frame.locator('#strip')
   const lacks = await shown(strip, /This project is not on GitHub.*Put it on GitHub/)
   await picture('no-repo')
   rmSync(mode)
   await strip.getByRole('button', { name: 'Try again' }).click()
   const again = await until(async () => !(await strip.innerText()).trim() && (await frame.locator('#rows').innerText()).includes('Keep the cart when a payment fails'))
-  if (!out || !terminal || !gone || !lacks || !again) fail(`what gh cannot do: signed out ${out}, a terminal ${JSON.stringify(terminal?.title)}, a folder that is gone ${gone}, no repository ${lacks}, then well again ${!!again}: ${await strip.innerText()} ${await frame.locator('#left').innerText()}`)
+  if (!out || !terminal || !gone || !lacks || !again) fail(`what gh cannot do: signed out ${out}, a terminal ${JSON.stringify(terminal?.title)}, a folder that is gone ${!!gone}, no repository ${lacks}, then well again ${!!again}: ${await strip.innerText()} ${await frame.locator('#left').innerText()}`)
   else step('signed out, with a folder that is gone or a project that is not on GitHub, it says so, offers what helps, and goes on once it can')
 
   // The project is a plain folder again, and its third run is where it was.

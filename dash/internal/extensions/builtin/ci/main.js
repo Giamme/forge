@@ -1,5 +1,6 @@
 // The page of the CI extension: which branches pass, what runs now, why something failed, and the workflows. hub/ knows
 // what gh says and what a log means, view/ draws it, ai/ and background.js answer the harnesses.
+import { chord } from './~kit/controls.js'
 import { forge } from './~kit/forge-kit.js'
 import { html, render } from './~kit/html.js'
 import { Desk } from './hub/desk.js'
@@ -15,7 +16,7 @@ import { cachesPane } from './view/caches.js'
 import { flowPane, TABS as FLOW_TABS } from './view/flow.js'
 import { openHelp } from './view/help.js'
 import { homePane } from './view/home.js'
-import { isTyping, Place } from './view/keys.js'
+import { firstIn, isTyping, Place } from './view/keys.js'
 import { listPane, TITLES } from './view/list.js'
 import { CHAT, Page, readingOf } from './view/page.js'
 import { Picker } from './view/picker.js'
@@ -39,8 +40,12 @@ page.help = openHelp
 // ---- drawing
 
 const place = new Place()
-// paneOf is where the keyboard goes when nothing is left of what had it: the list, or what is read.
-const paneOf = () => ($('left').contains(place.within) ? $('rows') : readingOf())
+// paneOf is where the keyboard goes when nothing is left of what had it: the list, or the field over it while nothing is in
+// it; or what is read, or the first key beside it where it could not be read. It is null while that is on its way.
+const paneOf = () => {
+  if ($('left').contains(place.within)) return $('rows') ?? $('find')?.querySelector('input')
+  return readingOf() ?? ($('pane').querySelector('.wait') ? null : firstIn($('pane')))
+}
 addEventListener('focus', () => place.mend(paneOf()))
 
 let drawing = false
@@ -161,7 +166,7 @@ const tell = soon(() => {
   const { shown } = desk
   const bad = desk.branch(onRun ? itsBranch : desk.repo?.base)?.bad.length ?? 0
   const title = !shown || (onRun && isIts(shown)) ? null : shown.kind === 'branch' ? calledOf(shown.name) : shown.kind === 'caches' ? 'Caches' : run() ? nameOf(run()) : (flow()?.name ?? null)
-  once('title', { title: title && clip(title, 40), badge: bad && !title ? String(bad) : null }, forge.panel.set)
+  once('title', { title: title && clip(title, 40), home: !!title, badge: bad && !title ? String(bad) : null }, forge.panel.set)
   const key = (id, more) => ({ id, title: COMMANDS[id].title, icon: COMMANDS[id].icon, disabled: !COMMANDS[id].when(), ...more })
   once('actions', { actions: desk.repo ? [key('home', { on: !shown, disabled: false }), key('chat', { label: 'Ask' }), ...(desk.may ? [key('start', { label: 'Start' })] : [])] : [] }, forge.panel.actions)
   once('commands', { commands: Object.entries(COMMANDS).filter(([, one]) => one.when()).map(([id, one]) => ({ id, title: one.title })) }, forge.commands.set)
@@ -169,8 +174,10 @@ const tell = soon(() => {
   keepSoon()
 }, 120)
 
-forge.on('panel.action', ({ id, item }) => COMMANDS[item ?? id]?.does())
-forge.on('command.run', ({ id }) => COMMANDS[id]?.does())
+// The app shows a key or an entry of the palette a moment longer than the page can do it.
+const runs = (id) => COMMANDS[id]?.when() && COMMANDS[id].does()
+forge.on('panel.action', ({ id, item }) => runs(item ?? id))
+forge.on('command.run', ({ id }) => runs(id))
 
 // ---- keys
 
@@ -211,6 +218,11 @@ document.addEventListener('keydown', (event) => {
   if (event.altKey && event.key === 'ArrowLeft') {
     event.preventDefault()
     return page.back()
+  }
+  // A log is drawn where it is in sight: only its own search finds the rest.
+  if (chord(event) === 'Ctrl F' && inLog()) {
+    event.preventDefault()
+    return KEYS['/']()
   }
   if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) return undefined
   // Enter goes from the list to what is read, and Escape back.
@@ -273,7 +285,7 @@ async function toJob(id, attempt, job, where) {
   if (!desk.run(id)) await desk.one(String(id)).work
   const newest = desk.run(id)
   if (!newest || !desk.isShown(there)) return true // the page says why it could not be read
-  if (attempt && attempt !== newest.attempt) page.attempt(attempt)
+  if (attempt && attempt !== newest.attempt) page.attempt(newest, attempt)
   const entry = desk.attempt(newest, attempt)
   await entry.work
   const jobs = entry.value && desk.jobs(entry.value)
@@ -315,7 +327,7 @@ async function ofItsRun() {
 let start = null // the reading of the project that is taken up
 async function begin(project, context = null) {
   const isKnown = () => !!desk.repo && !(context?.workflow && !desk.flows)
-  const arrive = () => (!desk.repo ? null : context ? goTo(context) : onRun ? ofItsRun() : null)
+  const arrive = () => (!desk.repo ? null : context ? page.goTo(context) : onRun ? ofItsRun() : null)
   if (project?.id !== desk.project?.id || !!project?.missing !== !!desk.project?.missing) {
     keepPlace()
     page.clear()

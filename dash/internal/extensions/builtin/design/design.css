@@ -534,10 +534,9 @@
   font: 12px / 1 var(--fd-font-mono);
 }
 #float .split {
-  width: 1px;
   height: 18px;
   margin: 0 4px;
-  background: var(--fd-rule);
+  border-left: 1px solid var(--fd-rule);
 }
 .tag {
   padding: 4px 7px;
@@ -591,10 +590,9 @@ kbd {
   pointer-events: auto;
 }
 .wording > .split {
-  width: 1px;
   height: 18px;
   margin: 0 4px;
-  background: var(--fd-rule);
+  border-left: 1px solid var(--fd-rule);
 }
 /* Of the colour only its key: the words show it. */
 .wording > fd-color {
@@ -1368,10 +1366,15 @@ design-view {
   width: 100%;
   height: 52px;
   padding: 5px;
-  /* A grey on which dark ink shows as well as light ink does, in both themes. */
-  background: color-mix(in oklab, Canvas 74%, CanvasText);
   color-scheme: light;
   object-fit: contain;
+}
+/* What would be lost on the ground of the theme lies on the other one, in both themes (view/ground.js). */
+.gallery.small > .fd-card > img[data-lost="light"] {
+  background: #1b1f1d;
+}
+.gallery.small > .fd-card > img[data-lost="dark"] {
+  background: #f1f3f0;
 }
 .fd-card > .fd-caption {
   display: flex;
@@ -1976,7 +1979,10 @@ input.plain:focus {
   display: none;
 }
 #nothing > fd-empty {
-  margin-top: 18vh;
+  align-items: center;
+  max-width: 460px;
+  margin: 18vh auto 0;
+  text-align: center;
 }
 .home {
   max-width: 1240px;
@@ -2022,19 +2028,23 @@ input.plain:focus {
   border-color: var(--fd-rule-2);
   box-shadow: 0 0 0 1px var(--fd-rule-2);
 }
+/* A page fills its cover from the top; a short one, such as a slide, stands in the middle of it. */
 .board > .open {
-  display: block;
+  display: grid;
+  align-content: safe center;
   width: 100%;
   height: 168px;
-  padding: 14px 14px 0;
+  padding: 14px;
+  overflow: hidden;
   border: 0;
   outline: 0;
   background: var(--fd-desk);
   cursor: pointer;
 }
 .board > .open > design-view {
-  height: 154px;
-  border-radius: 4px 4px 0 0;
+  width: 100%;
+  max-height: 160px;
+  border-radius: 4px;
   box-shadow: 0 0 0 1px var(--fd-stage-edge);
 }
 .board .none {
@@ -2250,6 +2260,7 @@ dialog h2 {
   display: flex;
   flex-direction: column;
   background: var(--fd-desk);
+  container: play / inline-size;
 }
 #play > .window {
   position: relative;
@@ -2274,6 +2285,27 @@ dialog h2 {
 }
 #play .fd-middle > fd-select {
   width: 190px;
+}
+/* Beside another page there is no middle to keep free: the frame and its size follow the way back, which is its arrow. */
+@container play (max-width: 780px) {
+  #play > .fd-bar > .fd-middle {
+    position: static;
+    flex: 0 1 auto;
+    min-width: 0;
+    transform: none;
+  }
+  #play .fd-middle > fd-select {
+    flex: 0 1 190px;
+    min-width: 0;
+  }
+  #play [data-close] > span {
+    display: none;
+  }
+}
+@container play (max-width: 460px) {
+  #play .fd-middle > fd-select:last-child {
+    display: none;
+  }
 }
 #play .strip {
   position: fixed;

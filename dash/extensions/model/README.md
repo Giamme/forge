@@ -49,6 +49,10 @@ with.
 materials and its movements, and writes nothing. "Make a model of it" makes one of its parts, for you to go on with.
 Save a file or a picture again in another program, and Model shows it as it is now. What of it is missing, it says.
 
+**Have two open.** The middle button on a picture of the first page, `Ctrl Enter` or "Open in a new tab" in its menu gives
+a model or a file a tab of its own. Drag the tab to a side and two stand beside one another. The chat, and an AI that
+asks what is open, go by the one where you pressed something last.
+
 **Take it out.** As `.glb` into the project or your downloads, with its names, materials, lights and clips; as `.stl` in
 millimetres for a printer; as a picture of the view, also without a background. When a model has changed since its
 `.glb` was written, the page says so.
@@ -200,6 +204,9 @@ What holds it together:
 - **What was read is let go of again.** Files that others made can be large, and a project can have hundreds: those that
   nobody asked for the longest go once they take more than some 200 MB (`Shelf` in `files.js`), and are read again when
   somebody does. What the open model is made of stays.
+- **A model can have a tab of its own** (`view/tab.js`, on the kit's `tabs.js`). Such a page has its one model, and the first
+  page and every other model are other pages. One that gets another name stays open, whoever gave it that. Of several
+  pages the one that the person came to last says what is open (`cameLast`).
 - **What comes late never moves a person.** After every wait the page asks whether they are still where they were
   (`studio.went`).
 

@@ -1,7 +1,7 @@
 // The palette by destination (Z27): every place and item has an address, one name never leads to two
 // addresses, the addresses visited last head Go to, and an address is named as the breadcrumb names it.
 import { describe, expect, it, vi } from 'vitest'
-import { runSummary } from '@/test/runs'
+import { partsIn, runSummary } from '@/test/runs'
 import { destinations, nameOf, runAddress, type PaletteData, type PaletteNav } from './palette-destinations'
 import { clashes, search } from './palette-search'
 import { RecentAddresses } from './recent'
@@ -83,6 +83,14 @@ describe('the palette by destination', () => {
     expect(byId['workspace:w1'].title).toBe('Skills · workspace') // the Library's Skills keeps its name
   })
 
+  it('finds an extension that is off by its name, on the page that turns it on', () => {
+    const design = { id: 'design', name: 'Design', off: 'off', manage: '#/extensions/manage/design', panels: [] }
+    const items = destinations(data({ extensions: [...data().extensions, design] }), nav())
+    const byId = Object.fromEntries(items.map((i) => [i.id, i]))
+    expect(byId['extension:design']).toMatchObject({ title: 'Design', meta: 'extension · off', address: '#/extensions/manage/design' })
+    expect(byId['extension:ci'].meta).toBe('extension')
+  })
+
   it('shows a terminal where it is, or beside on Ctrl Enter, and says which one asks something', () => {
     const n = nav()
     const [claude, zsh] = destinations(data(), n).filter((i) => i.group === 'Terminals')
@@ -102,6 +110,18 @@ describe('the palette by destination', () => {
     expect(byId['area:projects'].beside).toBe('open beside')
     expect(byId['run:k1'].beside).toBe('pick it and stay here')
     expect(byId['settings:terminals'].beside).toBeUndefined()
+  })
+
+  it('finds a part of a task by its name, and says of both what waits for you', () => {
+    const cart = { id: 'cart', status: 'BLOCKED', difficulty: null, title: 'A cart', accepted: false }
+    const run = runSummary({ task_statuses: [cart], decomposition: partsIn({ 'cart/cart-code': 'NEEDS_INPUT', 'cart/cart-tests': 'MERGED' }) })
+    const n = nav()
+    const items = destinations(data({ runs: [run], taskRuns: [run] }), n)
+    const [part] = search(items, 'cart-code').sections[0].items
+    expect(part).toMatchObject({ group: 'Tasks', title: 'cart/cart-code', meta: 'The cart/cart-code', lamp: 'hollow-red', address: '#/runs/k1/tasks?task=cart%2Fcart-code' })
+    expect(items.find((item) => item.group === 'Tasks' && item.title === 'cart')).toMatchObject({ lamp: 'hollow-red', note: part.note })
+    part.act(true)
+    expect(n.pickTask).toHaveBeenCalledWith('cart/cart-code', 'k1')
   })
 
   it('finds a setting by its name or by another word for it, and goes to it on its page', () => {

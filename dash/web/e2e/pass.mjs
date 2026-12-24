@@ -19,6 +19,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import axe from 'axe-core'
 import { chromium } from 'playwright-core'
+import { appLog } from './app-log.mjs'
 import { desk as deskPart } from './desk.mjs'
 import { closing, oneStepBehind, soonOver, still, until } from './hands.mjs'
 
@@ -113,6 +114,8 @@ writeFileSync(join(dirs.config, 'forge', 'runs', 'e2e.txt'), `# the end-to-end p
 // shell whose output the pass knows.
 const shell = windows ? process.env.ComSpec || 'C:\\Windows\\System32\\cmd.exe' : '/bin/sh'
 const typed = windows ? { line: 'echo e2e-%OS%', output: 'e2e-Windows_NT' } : { line: 'echo e2e-$((40+2))', output: 'e2e-42' }
+// A command that goes on. On Windows the app cannot tell what a shell runs, and counts every one as at work.
+const busy = windows ? null : 'sleep 300'
 mkdirSync(join(dirs.config, 'forge', 'dash'), { recursive: true })
 writeFileSync(
   join(dirs.config, 'forge', 'dash', 'prefs.json'),
@@ -607,7 +610,12 @@ try {
   }
   await brokenPanels('the Terminals area')
 
-  // --- The question before the app quits: with a terminal that would end, the keys are on Cancel. ---
+  // --- The question before the app quits: with something at work that would end, the keys are on Cancel. ---
+  if (busy) {
+    await page.keyboard.type(busy)
+    await page.keyboard.press('Enter')
+    await page.getByRole('complementary', { name: 'Terminals sidebar' }).getByText(busy).first().waitFor()
+  }
   await page.getByRole('button', { name: /^Search or go to/ }).click()
   await page.getByRole('dialog', { name: 'Search or run a command' }).waitFor()
   await page.keyboard.type('quit the app')
@@ -615,11 +623,16 @@ try {
   await page.keyboard.press('Enter')
   const quitting = page.getByRole('alertdialog', { name: 'Quit the app?' })
   await quitting.waitFor()
+  await quitting.getByRole('listitem').getByText(busy ?? /./).first().waitFor()
   await axeCheck('the question before the app quits')
   const first = await page.evaluate(() => document.activeElement?.textContent?.trim())
   if (first !== 'Cancel') fail(`as the app asks whether to quit, the keys are on “${first}”, not on Cancel`)
   await page.keyboard.press('Escape')
   await quitting.waitFor({ state: 'hidden' })
+  if (busy) {
+    await screen.click()
+    await page.keyboard.press('Control+c')
+  }
 
   // --- Twelve tiles in one view (Z20): each typed into, then retiled; no keystroke lost, none blank. ---
   step('twelve terminal tiles')
@@ -1084,6 +1097,7 @@ try {
   }
 } finally {
   await closing(browser)
+  if (failures.length) console.error(appLog(bin, env))
   spawnSync(bin, ['stop', '--force'], { env, cwd: root, timeout: 30_000 })
 }
 

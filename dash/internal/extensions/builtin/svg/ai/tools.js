@@ -11,8 +11,9 @@ import { CODES, sprite, svgIn } from '../doc/export.js'
 import { differs, joined, said as familySaid, traits } from '../doc/family.js'
 import { linesFor, styleOf, writtenAs } from '../doc/icon.js'
 import { folderOf, nameOf, spelling } from '../doc/library.js'
+import { isLocked, lockIn } from '../doc/lock.js'
 import { boxOf, grown, isShape, viewOf } from '../doc/measure.js'
-import { called } from '../doc/names.js'
+import { called, selectorOf } from '../doc/names.js'
 import { filesFor, foldersIn, keyOf, notesOf, remember, remembered, TARGETS, wordsFor } from '../doc/pack.js'
 import { placesOf } from '../doc/places.js'
 import { find as findIn } from '../doc/style.js'
@@ -44,6 +45,13 @@ const cut = (text, how) => (text.length > MOST ? `${text.slice(0, MOST)}\n… cu
 const ended = (text) => (text.endsWith('\n') ? text : `${text}\n`)
 const pathsOf = (entries) => entries.map((entry) => entry.path)
 // titleOf is what the drawing of a picture is called: as somebody said, or as the picture.
+// kept refuses a drawing in the place of another whose locked elements are not in it as they were.
+async function kept(library, entry, text) {
+  const had = await library.drawing(entry)
+  const lock = had.root && lockIn(had.root)
+  if (lock && !text.includes(had.source(lock))) throw new Error(`In ${entry.path} ${selectorOf(had, lock)} is locked: the user wants it left as it is. Nothing was drawn. Keep it in the new drawing as it stands there, change the others with change and arrange, or ask them to unlock it.`)
+}
+
 const titleOf = (from, said) => (said ?? from.name.replace(/\.\w+$/, '')).split('/').at(-1).replace(/\.svg$/i, '')
 const what = (drawings) => listed(drawings.map(({ name }) => name), 1)
 // keptAs is the file that a result was made into, while there is one.
@@ -65,8 +73,9 @@ function near(all, name) {
 }
 
 // toolsOf gives the handlers, by the tools' names. desk is where the projects' drawings lie (desk.js), tracing the tracer
-// (view/tracing.js), room the small model (model/room.js), and picture makes a canvas a part of an answer (forge.picture).
-export function toolsOf(desk, { picture, tracing, room }) {
+// (view/tracing.js), room the small model (model/room.js), picture makes a canvas a part of an answer (forge.picture),
+// and shown has an open page bring something before the person (~kit/show.js).
+export function toolsOf(desk, { picture, tracing, room, shown }) {
   // ---- what is told
 
   // problemsOf are a drawing's, among those of its folder.
@@ -309,6 +318,7 @@ export function toolsOf(desk, { picture, tracing, room }) {
             text = asOthers(text, await setFor(bench, own))
           }
           const there = library.entry(`${own ? `${own}/` : ''}${plain}.svg`) ?? library.entries.find((entry) => entry.folder === own && entry.name === spelling(library.namesIn(own)).write(plain))
+          if (replace && there) await kept(library, there, text)
           files.push({ name: plain, text, folder: own, over: replace && there ? there.path : null })
         }
         return put(bench, folder, files, { as: request === undefined ? as : 'results', title: files.every((file) => file.over) ? `Draw ${what(files)} anew` : null, look, more: asked ? { about: asked.words, request } : {} })
@@ -401,7 +411,7 @@ export function toolsOf(desk, { picture, tracing, room }) {
         const WORDS = { join: 'Join', cut: 'Cut', overlap: 'Keep the overlap of', exclude: 'Exclude', split: 'Take apart', path: 'Make paths of' }
         const done = await bench.change(entry, title ?? `${WORDS[how]} ${elements.length === 1 ? 'a shape' : `${elements.length} shapes`}`, (draft) => shape(bench, draft, { elements, how }))
         if (!done) return 'Nothing changed: it was so already.'
-        return tell(bench, done, { look, head: done.keys.length ? '' : 'Nothing of them was left: the shapes have no part in common.' })
+        return tell(bench, done, { look, head: done.keys.length ? '' : 'Nothing was left of them: the shapes have no part in common.' })
       })
     },
 
@@ -415,12 +425,14 @@ export function toolsOf(desk, { picture, tracing, room }) {
           paintIn(to)
         }
         const met = new Set()
+        // What the user locked keeps its colours.
+        const loose = (color) => ({ ...color, uses: color.uses.filter(({ node }) => !isLocked(node)) })
         const own = (color) => {
           const one = colors.find(({ from }) => from === 'all' || colorKey(from) === color.key)
           if (one) met.add(one)
           return one
         }
-        const { changed } = await bench.act(did('Colour', entries), (at, by) => acts.change(at, pathsOf(entries), { title: did('Colour', entries), by }, (draft) => draft.do((step, drawing) => colorsOf(drawing).forEach((color) => own(color) && recolor(step, color, own(color).to)))))
+        const { changed } = await bench.act(did('Colour', entries), (at, by) => acts.change(at, pathsOf(entries), { title: did('Colour', entries), by }, (draft) => draft.do((step, drawing) => colorsOf(drawing).map(loose).forEach((color) => color.uses.length && own(color) && recolor(step, color, own(color).to)))))
         if (!changed.length) {
           const there = [...new Set((await Promise.all(entries.slice(0, 40).map((entry) => bench.library.drawing(entry)))).flatMap((drawing) => colorsOf(drawing).map((color) => color.value)))]
           return `Nothing changed: no such colour is in ${entries.length === 1 ? 'it' : 'them'}. ${there.length ? `There ${there.length === 1 ? 'is' : 'are'} ${listed(there, 20)}.` : ''}`
@@ -606,9 +618,12 @@ export function toolsOf(desk, { picture, tracing, room }) {
     show({ drawing: which, folder }, call) {
       return desk.on(call, async (bench) => {
         const context = folder === undefined ? { file: bench.entry(which).path } : { folder: bench.folder(folder) }
+        const { file } = context
         if (context.folder && !bench.library.entries.some((entry) => `${entry.folder}/`.startsWith(`${context.folder}/`))) throw new Error(`There is no drawing in ${folder}. The tool drawings lists the folders.`)
-        await call.ui.open({ panel: 'studio', context })
-        return 'The user has a key in the app that opens it there.'
+        const what = file ? nameOf(file) : context.folder || 'all drawings'
+        if (await shown(call, { project: bench.project.id, by: bench.by, title: `shows ${what}`, ...context })) return `The user has ${what} before them now.`
+        await call.ui.open({ panel: 'studio', ...(file && { document: file, tab: false }), context })
+        return 'The user has a key in the app that brings it before them.'
       })
     },
   }

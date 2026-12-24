@@ -175,6 +175,16 @@ func TestExtCommandsWithoutTheApp(t *testing.T) {
 	if code, _, errOut := runCLI("ext", "dev", made.Dir); code != launcher.ExitNotRunning || !strings.Contains(errOut, "forge dash open") {
 		t.Fatalf("dev with no app: %d %q", code, errOut)
 	}
+	// Words that other tools have for a command do the same, and an unknown one is answered with those there are.
+	if code, out, _ := runCLI("ext", "install", made.Dir); code != 0 || !strings.Contains(out, "Added GitHub viewer") {
+		t.Fatalf("install: %d %q", code, out)
+	}
+	if code, out, _ := runCLI("ext", "uninstall", "github-viewer"); code != 0 || !strings.Contains(out, "Removed GitHub viewer") {
+		t.Fatalf("uninstall: %d %q", code, out)
+	}
+	if _, _, errOut := runCLI("ext", "nope"); !strings.Contains(errOut, "unknown ext command: nope. There are new, check, dev, add,") {
+		t.Errorf("an unknown command says %q", errOut)
+	}
 	for _, args := range [][]string{{"ext"}, {"ext", "nope"}, {"ext", "new"}, {"ext", "check"}, {"ext", "rm", "a", "b"}, {"ext", "list", "--bogus"}} {
 		if code, _, _ := runCLI(args...); code != launcher.ExitUsage {
 			t.Errorf("%v: exit %d", args, code)

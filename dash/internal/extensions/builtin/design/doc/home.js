@@ -27,8 +27,9 @@ const isElement = (node) => node.type === 'element'
 // shownOn are the outer elements of a page, without what one that has no head says there. A component is the first of them.
 export const shownOn = (page) => elements(page.body).filter(({ tag }) => !/^(link|style|meta|title|base|script)$/.test(tag))
 export const rootOf = (page) => shownOn(page)[0] ?? null
-// isInCopy says that an element is a copy of a component, or stands in one.
-export const isInCopy = (node) => node?.type === 'element' && (value(node, 'data-component') !== null || isInCopy(node.parent))
+// copyIn is the copy of a component that an element is, or stands in: the nearest, null for none.
+export const copyIn = (node) => (node?.type !== 'element' ? null : value(node, 'data-component') !== null ? node : copyIn(node.parent))
+export const isInCopy = (node) => copyIn(node) !== null
 
 // componentsOf lists a board's components: {name, file, page, node}.
 export const componentsOf = (from) =>

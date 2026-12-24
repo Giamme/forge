@@ -107,6 +107,59 @@ describe('the list', () => {
     expect($('#rows').hasAttribute('aria-activedescendant')).toBe(false)
   })
 
+  it('is gone through to its end, though an issue with two labels stands in two of its groups', async () => {
+    await open()
+    window.page.show('issue')
+    window.page.order({ group: 'label' })
+    await quiet()
+    const all = $$('#rows .row').map(({ id }) => id)
+    expect(all.length).toBeGreaterThan(window.desk.rows().count)
+    expect(new Set(all).size).toBe(all.length)
+    const at = []
+    for (let i = 0; i < all.length; i++) {
+      await key($('#rows'), 'ArrowDown')
+      at.push($('#rows').getAttribute('aria-activedescendant'))
+    }
+    expect(at).toEqual(all)
+    // Of its two rows the one that was pressed is the one the person is at, and Left folds the group of that one.
+    const again = $$('#rows .row').find(({ id }) => /-\d+-\d+$/.test(id))
+    const group = words($('.group b', again.parentElement))
+    press(again)
+    await drawn()
+    expect($$('#rows [aria-selected=true]')).toEqual([again])
+    await key($('#rows'), 'ArrowLeft')
+    expect($$('.group[data-shut] b').map(words)).toEqual([group])
+  })
+
+  it('takes what was picked in a menu about it, though the page shows another one by then', async () => {
+    await open()
+    press('Order and groups')
+    const groups = ['In groups: what it waits for', 'In groups: author'].map(item)
+    press('Narrow the list')
+    const mine = item('Mine')
+    window.page.show('issue')
+    for (const one of [...groups, mine]) one.run()
+    await drawn()
+    const { issue, pr } = window.desk.lists
+    expect([issue.group, issue.text, pr.group, pr.text]).toEqual(['none', '', 'author', 'author:@me'])
+    window.page.type('', 'pr')
+  })
+
+  it('has the pull requests in a repository without issues, as most forks are, wherever the person was before', async () => {
+    const take = async (issues) => {
+      app.shop = shop = shopBridge('github', { project: { id: `fork${++n}`, name: 'shop', root: '/work/shop' } })
+      shop.world.data.repo.issues = issues
+      await emit('project.changed', shop.project)
+      await quiet()
+    }
+    await open()
+    window.page.show('issue')
+    await take(false)
+    expect($$('#rows .row').map(({ id }) => id)).toContain('row-pr-31')
+    await take(true)
+    expect($$('#rows .row').map(({ id }) => id)).toContain('row-issue-16')
+  })
+
   it('is reached from the field over it, which Escape empties first and then leaves', async () => {
     await open()
     const field = $('#find input')
@@ -330,6 +383,21 @@ describe('a pull request', () => {
     await quiet()
     await until(() => expect(words($('.pill'))).toBe('Merged'))
     expect(words($('.stand'))).toContain('Its branch fix/login is still on GitHub.')
+  })
+
+  it('takes nothing from the menus of another one, which stood open while it was opened', async () => {
+    await open()
+    await pull(31)
+    press('More', $$('article.say')[1])
+    const edit = item('Edit')
+    press($('#merge footer [aria-haspopup=menu]'))
+    const write = item('Write the commit yourself')
+    await pull(30)
+    edit.run()
+    write.run()
+    await drawn()
+    expect($$('#pane input, #pane textarea').map(({ id }) => id)).toEqual(['comment'])
+    expect([window.page.words, window.page.editing, window.desk.draftOf({ kind: 'pr', number: 30 })]).toEqual([null, {}, {}])
   })
 
   it('takes a comment on its lines after it was merged too, but no verdict', async () => {
@@ -665,6 +733,19 @@ describe('a new issue', () => {
     await until(() => expect(window.desk.shown).toEqual({ kind: 'issue', number: 32 }))
   })
 
+  it('is not thrown away where the app cannot ask about it', async () => {
+    await open()
+    window.page.open({ form: 'issue' })
+    await drawn()
+    await type($('#title'), 'Something')
+    shop.bridge.ui.confirm.mockRejectedValueOnce(Object.assign(new Error('another dialog is open'), { kind: 'limited' }))
+    press('Discard')
+    await drawn()
+    expect($('#title').value).toBe('Something')
+    press('Discard')
+    await until(() => expect($('#title')).toBeNull())
+  })
+
   it('asks before it writes over what the person began', async () => {
     await open()
     window.desk.drafts.set('issue', { title: 'Mine' })
@@ -708,6 +789,20 @@ describe('a new pull request', () => {
     press('Open the pull request')
     await until(() => expect(last()).toMatch(/^gh pr create --head fix\/size-picker --base main --title Reach the size picker by keyboard --body-file - --draft=false/))
     await until(() => expect(window.desk.shown).toEqual({ kind: 'pr', number: 32 }))
+  })
+
+  it('keeps what is written while its branches stand open', async () => {
+    await open()
+    window.page.open({ form: 'pull' })
+    await quiet()
+    press($('#pick-head'))
+    const one = () => $$('#picker [role=option]').find((el) => words(el).startsWith('fix/size-picker'))
+    await until(() => expect(one()).toBeTruthy())
+    await type($('#title'), 'Reach the size picker by keyboard')
+    await type($('#body'), 'It cannot be now.')
+    press(one())
+    await quiet()
+    expect(window.desk.drafts.get('pull')).toMatchObject({ branch: 'fix/size-picker', title: 'Reach the size picker by keyboard', body: 'It cannot be now.' })
   })
 
   it('is begun for the branch that another extension names, unless it has one', async () => {
@@ -761,6 +856,13 @@ describe('opened from somewhere else', () => {
       await quiet()
       expect([context, window.desk.shown, $('#review-panel').opened]).toEqual([context, { kind: 'issue', number: 16 }, false])
     }
+  })
+
+  it('says so where GitHub has to be asked for it and cannot be reached', async () => {
+    await open()
+    shop.world.data.mode = 'offline'
+    await emit('opened', { context: { run: 'a', branch: 'gone/branch', base: 'gone/too', goal: 'Something' }, from: null })
+    expect(shop.bridge.ui.toast).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'GitHub cannot be reached' }))
   })
 })
 
@@ -876,16 +978,19 @@ describe('with nothing to show it says why, and what helps', () => {
     await open(options)
     return [$('#app').hidden, words($('#nothing h1')), $$('#nothing .keys button').map(words)]
   }
-  it('no project, its folder gone, gh signed out, no repository, no network', async () => {
-    expect(await says({ project: null })).toEqual([true, 'No project is picked', []])
-    expect(await says({ project: { id: 'gone', name: 'x', root: '/gone', missing: true } })).toEqual([true, 'The project’s folder is gone', ['Try again']])
+  it('gh signed out, no repository, no network', async () => {
     expect(await says({ mode: 'signed-out' })).toEqual([true, expect.stringContaining('signed in'), ['Sign in in a terminal', 'Try again']])
     expect(await says({ mode: 'no-repo' })).toEqual([true, expect.any(String), ['Put it on GitHub', 'Try again']])
     expect(await says({ mode: 'no-git' })).toEqual([true, expect.any(String), ['Run git init', 'Try again']])
     expect(await says({ mode: 'offline' })).toEqual([true, expect.any(String), ['Try again']])
   })
 
-  it('and says of a folder that is gone that it is, until it is back', async () => {
+  it('but leaves it to the app that there is no project, or that its folder is gone', async () => {
+    expect(await says({ project: null })).toEqual([true, undefined, []])
+    expect(await says({ project: { id: 'gone', name: 'x', root: '/gone', missing: true } })).toEqual([true, undefined, []])
+  })
+
+  it('and asks nothing of gh while the folder is gone, until it is back', async () => {
     const project = { id: 'gone', name: 'shop', root: '/work/shop' }
     await open({ project: { ...project, missing: true } })
     const asked = vi.spyOn(app.shop.bridge.project, 'get')
@@ -893,9 +998,8 @@ describe('with nothing to show it says why, and what helps', () => {
     await emit('settings.changed', { settings: { every: 'every minute' } })
     await emit('visible.changed', { visible: true })
     await window.desk.look()
-    press('Try again')
+    await window.desk.refresh()
     await quiet()
-    expect(words($('#nothing h1'))).toBe('The project’s folder is gone')
     expect(shop.ran).toEqual([])
     expect(asked).toHaveBeenCalled() // the app looks for it again, and tells when it is there
     shop.project = project
@@ -986,6 +1090,9 @@ describe('by keys only', () => {
       await quiet()
       expect([one, ...nameless()]).toEqual([one])
     }
+    window.page.help()
+    expect(nameless()).toEqual([])
+    $('dialog').close()
   })
 
   it('the row that Enter would take is told to who hears the page', async () => {
@@ -999,7 +1106,7 @@ describe('by keys only', () => {
     await key(input, 'ArrowDown')
     expect(at()).toBe('checkout')
     await type(input, 'zebra')
-    expect(input.hasAttribute('aria-activedescendant')).toBe(false)
+    expect(['aria-activedescendant', 'aria-controls'].filter((name) => input.hasAttribute(name))).toEqual([])
     $('#picker').close()
   })
 
@@ -1036,6 +1143,35 @@ describe('by keys only', () => {
     await until(() => expect(document.activeElement.id).toBe('title'))
     await key(document.body, 'ArrowLeft', { altKey: true })
     await until(() => expect(document.activeElement.id).toBe('reading'))
+  })
+
+  it('what has to be read first has the keyboard once it stands, and with nothing in the list the field over it has', async () => {
+    await open()
+    await window.page.open({ kind: 'milestone', number: 4 })
+    await quiet()
+    const one = $$('.todo').find((el) => words(el).startsWith('Say in the order mail'))
+    const go = slowly('issue')
+    one.focus()
+    press(one)
+    await drawn()
+    expect($('#reading')).toBeNull()
+    await go()
+    await until(() => expect(document.activeElement.id).toBe('reading'))
+    await type($('#find input'), 'zebra')
+    button('Look in the texts too').focus()
+    press('Look in the texts too')
+    await until(() => expect(document.activeElement).toBe($('#find input')))
+  })
+
+  it('the field has it again once its key has sent what was written there', async () => {
+    await open()
+    await pull(31)
+    await type($('#comment'), 'Looks good.')
+    button('Comment').focus()
+    press('Comment')
+    await until(() => expect(last()).toMatch(/^gh pr comment 31 /))
+    await until(() => expect(document.activeElement).toBe($('#comment')))
+    expect($('#comment').value).toBe('')
   })
 
   it('a box to tick leaves the keys of one letter alone', async () => {
@@ -1191,6 +1327,19 @@ describe('who may only look', () => {
     expect(shop.asked).toEqual([])
   })
 
+  it('sends nothing from a form that something else opened, by key either, and says why', async () => {
+    await open({ before: ({ world }) => (world.data.repo.archived = true) }, { branch: 'fix/size-picker', base: 'main', goal: 'Reach the size picker by keyboard' })
+    await until(() => expect(words($('.form .notice'))).toBe('fix/size-picker is only on this computer.'))
+    expect(button('Push')).toBeUndefined()
+    window.page.open({ form: 'issue' })
+    await quiet()
+    await type($('#title'), 'Something')
+    await key($('#body'), 'Enter', { ctrlKey: true })
+    expect(shop.asked).toEqual([])
+    expect(shop.bridge.ui.toast).toHaveBeenLastCalledWith({ title: 'Nothing was changed', description: 'The repository is archived: nothing can be written in it any more.', lamp: 'hollow-amber' })
+    expect($('#title').value).toBe('Something')
+  })
+
   it('who may only read can write what is their own, and not in a locked conversation', async () => {
     await open({ before: ({ world }) => (world.data.repo.role = 'READ') })
     press('New', $('#left'))
@@ -1239,6 +1388,29 @@ describe('another project', () => {
     expect($('#review-panel').opened).toBe(true)
     await open()
     expect($('#review-panel').opened).toBe(false)
+  })
+
+  it('takes nothing from a menu, or as a command, that was about the one before', async () => {
+    await open()
+    $('#row-pr-31').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+    const close = item('Close')
+    await open()
+    await close.run()
+    expect(shop.asked).toEqual([])
+    await emit('project.changed', { ...shop.project, missing: true })
+    await emit('command.run', { id: 'browser' })
+    expect(shop.bridge.ui.openUrl).not.toHaveBeenCalled()
+  })
+
+  it('comes back to what was open once the project’s folder is, which was away for a while', async () => {
+    await open()
+    const { project } = shop
+    await pull(31)
+    await emit('project.changed', { ...project, missing: true })
+    expect(window.desk.shown).toBeNull()
+    await emit('project.changed', project)
+    await quiet()
+    expect(window.desk.shown).toMatchObject({ kind: 'pr', number: 31 })
   })
 
   it('begins at the overview when the place it was left at is one that this page does not know', async () => {

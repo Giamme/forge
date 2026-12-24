@@ -100,8 +100,9 @@ export class Picker {
     )
     // The keyboard stays in the field: who hears the page is told which row Enter would take.
     const field = this.el.querySelector('input')
-    field.setAttribute('aria-controls', list)
-    if (shown.length) field.setAttribute('aria-activedescendant', `${list}-${this.at}`)
-    else field.removeAttribute('aria-activedescendant')
+    for (const [name, id] of [['aria-controls', list], ['aria-activedescendant', `${list}-${this.at}`]]) {
+      if (shown.length) field.setAttribute(name, id)
+      else field.removeAttribute(name)
+    }
   }
 }

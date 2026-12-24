@@ -45,7 +45,7 @@ export class Engines {
 
   card({ id, title, icon, state, lamp }, { does, good, more, facts, keys }) {
     return html`<section class="engine" data-engine=${id} tabindex="-1" aria-label=${title}>
-      <header><fd-icon name=${icon} size="18"></fd-icon><h2>${title}</h2><span class="stands"><fd-lamp state=${lamp}></fd-lamp>${state}</span></header>
+      <header><fd-icon name=${icon} size="18"></fd-icon><h2>${title}</h2><span class="stands"><fd-lamp state=${lamp} decorative></fd-lamp>${state}</span></header>
       <p>${does}</p>
       <ul>${good.map((one) => html`<li><fd-icon name="check" size="13"></fd-icon>${one}</li>`)}</ul>
       ${more ?? nothing}
@@ -79,7 +79,7 @@ export class Engines {
 
   tracer() {
     return {
-      does: 'It follows the edges in a picture and makes shapes of them, as exactly as they go.',
+      does: 'It follows the edges in a picture and makes shapes of them, as exactly as it can.',
       good: ['Logos, icons, sketches, line drawings, pixel art', 'At once, and anew with every setting', 'Any computer, with no network'],
       facts: [['Runs', 'in this window'], ['Drew', this.drew('tracer')]],
       keys: [{ title: 'Draw from a picture', icon: 'image', run: () => this.start('tracer'), primary: true }],

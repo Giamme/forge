@@ -52,8 +52,8 @@ func Reference() string {
 	walkSchema(&b, "", &root, true)
 	b.WriteString("\n### The slots\n\n")
 	b.WriteString("Where a piece may show, the kinds each place takes, and the context it gives: what `when` tests, what `{context.<name>}` fills in an action's field, and what the extension's pages are given. Every value is a text, empty when the place has none. \n\n")
-	b.WriteString("- `project`: the project's root folder. `run`: a run's key, and `task`: a task's id, as `runs.list` and `runs.get` give them.\n")
-	b.WriteString("- `status`: of a run, `running`, `needs-you`, `planned`, `failed`, `finished` or `stopped`; of a task, forge's word for it, such as `RUNNING` or `MERGED`; of an item in Needs you, `NEEDS_INPUT`, `NEEDS_DECISION`, `EXTERNAL` or `APPROVAL` (a plan, which has no task); of a finding, `open`, `to-file`, `filed`, `fixed`, `dismissed` and the like.\n")
+	b.WriteString("- `project`: the project's root folder. `run`: a run's key, and `task`: a task's id, as `runs.list` and `runs.get` give them, or the path of a part of one that was split: `cart/cart-code`.\n")
+	b.WriteString("- `status`: of a run, `running`, `needs-you`, `planned`, `failed`, `finished` or `stopped`; of a task, forge's word for it, such as `RUNNING` or `MERGED`, and `SPLITTING` while a planner reads it to split it; of an item in Needs you, `NEEDS_INPUT`, `NEEDS_DECISION`, `EXTERNAL` or `APPROVAL` (a plan, which has no task); of a finding, `open`, `to-file`, `filed`, `fixed`, `dismissed` and the like.\n")
 	b.WriteString("- `branch`: the branch a run's work lands on (`forge/<run id>-integration`). `base`: the branch the repository was on when the run started.\n")
 	b.WriteString("- `finding`: a finding's fingerprint. `file`: where a finding is, as `path:line`, or the file a diff shows.\n\n")
 	b.WriteString("| Slot | Where it is | Takes | Gives |\n|---|---|---|---|\n")
@@ -78,7 +78,7 @@ func Reference() string {
 		panic(err)
 	}
 	b.WriteString("\n### The bridge's methods\n\n")
-	b.WriteString("`forge.call(method, params)` in the kit, or the kit's helpers. \"After a click\" means the user's own click or key in the frame just before: a page that was just opened has the keyboard, but nobody has clicked in it yet.\n\n")
+	b.WriteString("`forge.call(method, params)` in the kit, or the kit's helpers. \"After a click\" means the user's own click or key in the frame just before: a page that was just opened has the keyboard, but nobody has clicked in it yet. What they pick of yours in the app counts too: an entry of your menu, your key in the header, your command, and their yes to a question that you asked after a click.\n\n")
 	b.WriteString("| Method | Permission | Answered by | What it does |\n|---|---|---|---|\n")
 	for _, m := range api.Methods {
 		perm := m.Permission

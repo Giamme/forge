@@ -44,9 +44,9 @@ const MANY = 23 // variants of a component in one picture
 
 const cut = (text, how) => (text.length > MOST ? `${text.slice(0, MOST)}\n… cut here, ${text.length - MOST} characters more. ${how}` : text)
 
-// toolsOf gives the handlers, by the tools' names. desk is where the boards lie (desk.js), and picture makes a
-// file a part of an answer (forge.picture).
-export function toolsOf(desk, { picture }) {
+// toolsOf gives the handlers, by the tools' names. desk is where the boards lie (desk.js), picture makes a file a part
+// of an answer (forge.picture), and shown has an open page bring something before the person (~kit/show.js).
+export function toolsOf(desk, { picture, shown }) {
   // tell answers a change: what is there now, and what the check says of it. done is what commit answered, and each
   // has what stands in another one told as well.
   async function tell(sheet, frame, keys, done, { more = [], each = false } = {}) {
@@ -54,9 +54,10 @@ export function toolsOf(desk, { picture }) {
     const nodes = each ? keys.map((key) => view.page.node(key)).filter(Boolean).sort((a, b) => a.start - b.start) : inOrder(view.page, keys)
     const lines = nodes.slice(0, 12).map((node) => lineOf(view, node, { board: sheet.board }))
     if (nodes.length > 12) lines.push(`… and ${nodes.length - 12} more`)
+    const isMine = (key) => nodes.some((node) => view.page.node(key) && inside(view.page.node(key), node))
     const mine = checkFrame(sheet.board, frame, view).flatMap((one) => {
-      const own = one.keys.filter((key) => nodes.some((node) => view.page.node(key) && inside(view.page.node(key), node)))
-      return own.length ? [{ ...one, keys: own }] : []
+      const own = one.keys.filter(isMine)
+      return own.length || one.under?.some(isMine) ? [{ ...one, keys: own.length ? own : one.keys }] : []
     })
     if (mine.length) lines.push('The check says:', problemsSay(mine, new Map([[frame.id, view]]), { most: 12 }))
     return [...lines, sizeSay(sheet, view, frame, done), ...more].filter(Boolean).join('\n')
@@ -693,10 +694,16 @@ export function toolsOf(desk, { picture }) {
       return desk.on(call, board, async (sheet) => {
         if (element && !frame) throw new Error('Say which frame the element is in.')
         const one = frame ? sheet.frame(frame, { placed: true }) : null
-        const context = { board: sheet.board.name, ...(one && { frame: one.id }), ...(element && { element }) }
-        if (element) sheet.keys(await sheet.draw(one), one, element)
-        await call.ui.open({ panel: 'design', context })
-        return 'The user has a key in the app that opens it there.'
+        let what = one ? one.title || one.id : sheet.board.title
+        if (element) {
+          const view = await sheet.draw(one)
+          what = `${called(view.page, sheet.keys(view, one, element))} in ${what}`
+        }
+        const { name } = sheet.board
+        const context = { board: name, ...(one && { frame: one.id }), ...(element && { element }) }
+        if (await shown(call, { project: sheet.project.id, by: sheet.by, title: `shows ${what}`, ...context })) return `The user has ${what} before them now.`
+        await call.ui.open({ panel: 'design', document: name, tab: false, context })
+        return 'The user has a key in the app that brings it before them.'
       })
     },
   }

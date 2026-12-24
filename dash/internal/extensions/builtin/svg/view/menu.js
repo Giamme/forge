@@ -2,10 +2,13 @@
 // canvas for what is picked; and the ways to have a drawing as something else.
 import { CODES } from '../doc/export.js'
 import { folderOf, other } from '../doc/library.js'
+import { isLocked } from '../doc/lock.js'
+import { iconOf, nameOf } from '../doc/names.js'
 import { entry } from './bar.js'
-import { command, paste } from './commands.js'
+import { allLocked, command, paste } from './commands.js'
 import { copyFiles, copyFor, copyText, drop, keep, mend, moveElsewhere, moveTo, openTake, remove, savePicture, tidyAll } from './files.js'
 import { WAYS } from './gallery.js'
+import { openAlone } from './tab.js'
 import { sizeAt, sizeWords, upper } from './words.js'
 
 const run = (studio, work) => () => studio.attempt(() => work())
@@ -25,18 +28,25 @@ export const findDesign = (studio) =>
     () => (studio.design = null),
   )
 
-export function drawingsMenu(studio, entries, { rename, ask }) {
-  const { readOnly } = studio
+// drawingsMenu is for drawings in the gallery; with open for the one that is on the canvas, where the gallery's keys do
+// something else.
+export function drawingsMenu(studio, entries, { rename, ask, open = false }) {
+  const { readOnly, tab } = studio
   const one = entries.length === 1 ? entries[0] : null
   const paths = entries.map((entry) => entry.path)
   const better = one && studio.library.known(one)?.better
   const lost = better && other(better)
+  const wall = (keys) => (open ? undefined : keys)
+  const ways = [
+    ...(one && !open ? [{ title: readOnly ? 'Open' : 'Edit', icon: 'square-pen', keys: 'Enter', run: run(studio, () => studio.open(one.path)) }] : []),
+    ...(one && !tab?.is(one.path) ? [{ title: 'Open in a new tab', icon: 'panel-top', keys: wall('Ctrl Enter'), run: run(studio, () => openAlone(studio, one.path)) }] : []),
+  ]
   return [
-    ...(one ? [{ title: readOnly ? 'Open' : 'Edit', icon: 'square-pen', keys: 'Enter', run: run(studio, () => studio.open(one.path)) }, null] : []),
-    { title: one ? 'Copy the SVG' : 'Copy them as SVG', icon: 'copy', keys: 'Ctrl C', run: run(studio, () => copyText(studio, entries)) },
+    ...(ways.length ? [...ways, null] : []),
+    { title: one ? 'Copy the SVG' : 'Copy them as SVG', icon: 'copy', keys: wall('Ctrl C'), run: run(studio, () => copyText(studio, entries)) },
     { title: one ? 'Copy where it is' : 'Copy where they are', icon: 'link', run: run(studio, () => studio.bridge.ui.copy({ text: paths.join('\n') })) },
     null,
-    { title: one ? 'Make a copy' : 'Make copies', icon: 'copy-plus', keys: 'Ctrl D', disabled: readOnly, run: run(studio, () => copyFiles(studio, entries)) },
+    { title: one ? 'Make a copy' : 'Make copies', icon: 'copy-plus', keys: wall('Ctrl D'), disabled: readOnly, run: run(studio, () => copyFiles(studio, entries)) },
     ...(lost ? [{ title: `Make one for a ${lost} ground`, icon: lost === 'dark' ? 'moon' : 'sun', disabled: readOnly, run: run(studio, () => copyFor(studio, one, lost)) }] : []),
     ...(one ? [{ title: 'Rename', icon: 'pencil', keys: 'F2', disabled: readOnly, run: rename }] : []),
     { title: 'Move to', icon: 'folder-input', disabled: readOnly, items: foldersFor(studio, paths) },
@@ -47,7 +57,7 @@ export function drawingsMenu(studio, entries, { rename, ask }) {
     ...toBoard(studio, paths),
     { title: `Ask your AI to change ${one ? 'it' : 'them'}`, icon: 'sparkles', disabled: readOnly, run: ask },
     null,
-    { title: 'Delete', icon: 'trash', keys: 'Del', danger: true, disabled: readOnly, run: run(studio, () => remove(studio, entries)) },
+    { title: 'Delete', icon: 'trash', keys: wall('Del'), danger: true, disabled: readOnly, run: run(studio, () => remove(studio, entries)) },
   ]
 }
 
@@ -108,19 +118,30 @@ export const pictureMenu = (studio, entry, { trace }) => [
   { title: 'Copy where it is', icon: 'link', run: run(studio, () => studio.bridge.ui.copy({ text: entry.path })) },
 ]
 
-// canvasMenu is for what is picked in the open drawing, or for the drawing itself.
-export function canvasMenu(studio, { ask, rename }) {
+// lies lists what is under the pointer, the one in front first, each to pick: also what is locked, or lies under others.
+function lies(studio, at) {
+  if (!(at instanceof Event)) return []
+  const { drawing } = studio.doc
+  const nodes = studio.canvas.hits(at).slice(0, 12).map((key) => drawing.get(key))
+  if (nodes.length < 2 && !nodes.some(isLocked)) return []
+  return [{ title: 'What lies here', icon: 'layers', items: nodes.map((node) => ({ title: nameOf(node), icon: isLocked(node) ? 'lock' : iconOf(node), checked: studio.picked.includes(node.key), run: () => studio.pick([node.key]) })) }]
+}
+
+// canvasMenu is for what is picked in the open drawing, or for the drawing itself. at is where it opens.
+export function canvasMenu(studio, { ask, rename, at = null }) {
   const some = studio.nodes.length > 0
+  const here = lies(studio, at)
   const there = (ids) => ids.filter((id) => command(id).when(studio)).map((id) => entry(studio, id))
   const sub = (title, icon, ids) => {
     const items = there(ids)
     return items.length ? [{ title, icon, items }] : []
   }
   const paper = { paste: true, disabled: studio.readOnly, run: (text) => studio.attempt(() => paste(studio, text)) }
-  if (!some) return [paper, entry(studio, 'copy'), entry(studio, 'all'), null, ...['zoom-fit', 'grid', 'keylines', 'snaps', 'checker', 'ground'].map((id) => entry(studio, id)), null, entry(studio, 'code'), { title: 'Ask your AI to change it', icon: 'sparkles', disabled: studio.readOnly, run: ask }, entry(studio, 'follow'), entry(studio, 'help')]
+  if (!some) return [paper, entry(studio, 'copy'), entry(studio, 'all'), ...here, null, ...['zoom-fit', 'grid', 'keylines', 'snaps', 'checker', 'ground'].map((id) => entry(studio, id)), null, entry(studio, 'code'), { title: 'Ask your AI to change it', icon: 'sparkles', disabled: studio.readOnly, run: ask }, entry(studio, 'follow'), entry(studio, 'help')]
   return [
     entry(studio, 'copy'), entry(studio, 'cut'), paper, entry(studio, 'duplicate'),
     null,
+    ...here,
     ...there(['points', 'words', 'group', 'ungroup', 'original', 'copies', 'detach']),
     ...sub('Join', 'squares-unite', ['union', 'subtract', 'intersect', 'exclude']),
     ...sub('Its path', 'spline', ['path', 'simplify', 'apart']),
@@ -128,8 +149,10 @@ export function canvasMenu(studio, { ask, rename }) {
     ...sub('Order', 'bring-to-front', ['front', 'forward', 'back', 'bottom']),
     ...sub('Align', 'align-start-vertical', ['left', 'center', 'right', 'top', 'middle', 'low', 'spread-x', 'spread-y']),
     ...sub('Turn and flip', 'rotate-cw', ['turn-right', 'flip-x', 'flip-y']),
+    ...sub('Its style', 'paintbrush', ['wear', 'dress']),
     null,
     ...(studio.nodes.length === 1 ? [{ title: 'Rename', icon: 'pencil', keys: 'F2', disabled: studio.readOnly, run: rename }] : []),
+    { ...entry(studio, 'lock'), ...(allLocked(studio.nodes) ? { title: 'Unlock', icon: 'lock-open' } : { title: 'Lock' }) },
     entry(studio, 'hide'),
     entry(studio, 'code'),
     { title: `Ask your AI to change ${studio.nodes.length === 1 ? 'it' : 'them'}`, icon: 'sparkles', disabled: studio.readOnly, run: ask },

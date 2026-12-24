@@ -51,7 +51,7 @@ export function runText(run, { newest, jobs, waits, notes, artifacts, own, pull 
     run.held && `${run.by} is new to this repository: somebody has to let it begin. The person can, in the CI page.`,
     waits.length && `## What it waits for\n\n${waits.map(waitText).join('\n')}`,
     `## Its jobs\n\n${jobsText(jobs)}`,
-    notes.length && `## What it noted\n\n${notes.map(({ jobs: own, path, line, title, text, lamp }) => `- ${path ? `${path}:${line}: ` : ''}${{ red: 'error', amber: 'warning' }[lamp] ?? 'note'} in ${fewOf(own.map(({ name }) => name))}: ${[title, clip(text, 600)].filter(Boolean).join(': ')}`).join('\n')}`,
+    notes.length && `## What it noted\n\n${notes.map(({ jobs: own, path, line, title, text, lamp }) => `- ${path ? `${path}:${line}: ` : ''}${{ red: 'error', 'hollow-amber': 'warning' }[lamp] ?? 'note'} in ${fewOf(own.map(({ name }) => name))}: ${[title, clip(text, 600)].filter(Boolean).join(': ')}`).join('\n')}`,
     artifacts.length && `## What it left behind\n\n${artifacts.map(({ name, size, gone, until }) => `- ${name}, ${inBytes(size)}${gone ? ', gone by now' : until ? `, until ${on(until)}` : ''}`).join('\n')}`,
     jobs.some(({ state }) => state.bad) && 'The tool why says why it failed.',
   ].filter(Boolean).join('\n\n'), 'Read the log of one job with log.')

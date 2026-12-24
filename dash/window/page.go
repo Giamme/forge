@@ -7,17 +7,28 @@ import (
 
 // The page and the window talk through the bridge Wails puts in every page it loads,
 // window._wails.invoke(message): the page sends Wails' own messages (wails:drag, wails:resize:<edge>,
-// wails:drag:doubleclick) and the events below, bare names with nothing attached
-// (AllowSimpleEventEmit), and one word with something in it, the colour of its ground (ground.go); the
-// window answers through window.__forgeWindowState. The page's side is dash/web/src/lib/desktop.ts.
+// wails:drag:doubleclick), the events below, bare names with nothing attached (AllowSimpleEventEmit), and words of its own
+// (hear): the colour of its ground (ground.go), what the menu bar of a Mac shows of it (menu.go), and the four below. The
+// window answers through window.__forgeWindowState and window.__forgeCommand. The page's side is dash/web/src/lib/desktop.ts.
 const (
 	eventReady    = "forge:window:ready" // the page found the window: its header drags it
 	eventMinimise = "forge:window:minimise"
 	eventMaximise = "forge:window:maximise" // maximise, or restore a maximised window
-	eventClose    = "forge:window:close"
-	eventHome     = "forge:window:home" // a page that is not the app's asks for the app back
+	eventClose    = "forge:window:close"    // what a press on the window's own close button does (mayClose)
+	eventHome     = "forge:window:home"     // a page that is not the app's asks for the app back
 	eventPageOK   = "forge:window:smoke:page-ok"
+	eventPageBare = "forge:window:smoke:page-bare" // the system keeps from the page what an extension's needs
 	eventPageBad  = "forge:window:smoke:page-bad"
+	eventFound    = "forge:window:smoke:found" // the search within the page found a word
+)
+
+// These say what becomes of the program. The bridge is in the frame of an extension too, and an event does not say where it
+// comes from, so they are words: hear takes them from the page alone where the system can tell.
+const (
+	wordTook  = "forge:took"  // the page takes care of Quit (askQuit)
+	wordFront = "forge:front" // it asks the person something: a closed window comes back for that
+	wordQuit  = "forge:quit"  // the app has ended, and its window goes with it
+	wordStart = "forge:start" // the app has stopped, and the person wants it back in this window (startAgain)
 )
 
 // loadScript runs in every page the window finishes loading. A page of another site (a link that got
@@ -58,8 +69,11 @@ func loadScript(appOrigin, goos string) string {
 // windowState is what the page is told of the window: a maximised window has no edges to resize it by,
 // and its maximise button restores it.
 type windowState struct {
-	Maximised  bool `json:"maximised"`
-	Fullscreen bool `json:"fullscreen"`
+	Maximised  bool   `json:"maximised"`
+	Fullscreen bool   `json:"fullscreen"`
+	Behind     bool   `json:"behind,omitempty"`     // another window is in front
+	CanStart   bool   `json:"canStart,omitempty"`   // the window can start the app again (startAgain)
+	NotStarted string `json:"notStarted,omitempty"` // why it did not, the last time
 }
 
 // stateScript tells the page the window's state.
@@ -68,8 +82,15 @@ func stateScript(state windowState) string {
 	return "window.__forgeWindowState && window.__forgeWindowState(" + string(data) + ");"
 }
 
+// commandScript has the page run a command as one of its keys does. command is JSON of the window's own (menu.json).
+func commandScript(command []byte) string {
+	return "window.__forgeCommand && window.__forgeCommand(" + string(command) + ");"
+}
+
 // pageCheckScript asks the page, for the smoke run, whether it found the window: its header is the
-// window's title bar and, where the system draws none, carries the window's buttons.
+// window's title bar and, where the system draws none, carries the window's buttons. And whether a popover can open, as an
+// extension's pickers and tips are: a Mac keeps them from a program that says it was made for an old system (MAC_SDK in
+// dash/Makefile).
 func pageCheckScript(goos string) string {
 	controls := ` && document.querySelector('[data-window-control="close"]')`
 	if goos == "darwin" {
@@ -77,7 +98,35 @@ func pageCheckScript(goos string) string {
 	}
 	return `(function () {
   var found = !!(window.__forgeWindowState && document.querySelector("[data-window-drag]")` + controls + `);
-  window._wails.invoke("wails:event:emit:" + (found ? "` + eventPageOK + `" : "` + eventPageBad + `"));
+  var whole = typeof HTMLElement.prototype.showPopover === "function";
+  window._wails.invoke("wails:event:emit:" + (!found ? "` + eventPageBad + `" : whole ? "` + eventPageOK + `" : "` + eventPageBare + `"));
+})();`
+}
+
+// searchScript looks for a word in the page the way a person would, for the smoke run: by the key of the search, which only
+// the app's own window has, and in its bar. The page says so once the bar names the match that it is at.
+func searchScript(goos string) string {
+	held := "ctrlKey"
+	if goos == "darwin" {
+		held = "metaKey"
+	}
+	return `(function () {
+  var press = function (on, key, more) { on.dispatchEvent(new KeyboardEvent("keydown", Object.assign({ key: key, bubbles: true, cancelable: true }, more))); };
+  press(document.body, "f", { code: "KeyF", ` + held + `: true });
+  var tries = 0;
+  var timer = setInterval(function () {
+    var bar = document.querySelector('[data-slot="find-bar"]');
+    var field = bar && bar.querySelector("input");
+    if (field && !field.value) {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, "run");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    var found = bar && /^1 of /.test(bar.querySelector("[aria-live]").textContent);
+    if (!found && ++tries < 80) return;
+    clearInterval(timer);
+    if (found) window._wails.invoke("wails:event:emit:` + eventFound + `");
+    if (field) press(field, "Escape");
+  }, 100);
 })();`
 }
 

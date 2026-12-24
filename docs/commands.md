@@ -66,6 +66,8 @@ forge run start PLAN_DIR [run flags…]
 forge run verify PLAN_DIR [verify flags…]
 forge run review PLAN_DIR [--qa SPEC] [review flags…]
 forge run integrate PLAN_DIR --approved [--final-review SPEC] [integrate flags…]
+forge run split PLAN_DIR TASK --reason TEXT --approved [--planner SPEC] [--fresh] [--harness H] [--take-over]
+forge run split PLAN_DIR --stop
 forge run discard PLAN_DIR
 ```
 
@@ -103,6 +105,17 @@ forge run discard PLAN_DIR
   says why on stderr and exits with its code; else it exits 0 as soon as the work began, also when its answer turns
   out to be no (the checks fail, the branches changed the same lines): `show` has how it ended. A run that stopped
   goes on with `forge handoff resume PLAN_DIR`.
+- **`split`** has a planner split one task that has not passed into
+  [subtasks](decomposed-runs.md#splitting-a-task-into-subtasks), as `forge-parallel.sh retry --decide split --planner`
+  does, and the run goes on with them. It works detached and does not hold the plan: a run at work goes on with its
+  other tasks meanwhile and takes the subtasks up, and one that stands still is started again once they are there, as
+  `forge handoff resume --harness H` does (`forge-run` unless you name one; `--take-over` goes to it), unless it was told
+  to stop in the meantime. The planner is the plan's own (its `--split-planner`, else its `--planner`) unless `--planner`
+  names one, and it may keep the task in one piece. `--fresh` sets the work done on the task so far aside. TASK is a
+  task, or a subtask by its path (`cart/cart-code`). One task of a run is split at a time. A task that cannot be split
+  says why (exit 3), and nobody is asked; else it exits 0, also when the planner is done at once and gave no subtasks:
+  `split`, below, has how it ended. `--stop` ends the planner that is asked, and nothing else of the run; `forge control
+  stop PLAN_DIR --now` ends it with the run.
 - **`discard`** removes a plan dir that `plan` made and that never ran, after stopping its planning when that
   still goes on; a plan that `auto` registered leaves the registry through `forge runs rm --no-archive`. A plan
   that ran is kept: `forge runs rm` removes it, with an archive.
@@ -118,7 +131,12 @@ number of the stage it is of a larger goal; else `null`), and by state:
 | `failed` | `auto` ended without a plan | `plan: {exit, log}`, `failure`, `request` and `log` |
 | `stopped` | `auto` was stopped before it ended | `plan: {log}`, `failure`, `request` and `log` |
 | `waiting` | planned, and nothing has run | `run_id`, `planner` (its spec; `null` when forge took the goal for one task and asked no planner), `tasks: [{id, title, difficulty, deps, files, dwarf, qa, wave}]`, `groups: [{id, title, goal, members, review}]` (`[]` for a plan without), `later: [{title, goal}]` (the stages of its goal that are planned after it), `waves`, `start: {argv, line}` (the `forge run start` command) and `run_command: {argv, line}` (what it runs) |
-| `started` | the run was started | `run: {pid, log, done, exit, alive, at}`, or `null` for a plan run another way, and `after: {verify, review, integrate}`, the last of each that `forge run` started, with the same keys |
+| `started` | the run was started | `run: {pid, log, done, exit, alive, at}`, or `null` for a plan run another way, `after: {verify, review, integrate}`, the last of each that `forge run` started, with the same keys, and `split`, the last one it started, or `null` |
+
+`split` is `{task, planner, at, state, waits, ended, parts, text, words, failure}`. Its `state` is `working`, `split` (into
+so many `parts`), `whole` (the planner keeps the task in one piece, and `text` is why), `failed` (it gave no subtasks:
+`failure`, as below), `refused` (the task went on in the meantime, or the run said no) or `stopped`. `waits` is the forge
+command that the subtasks wait for once they are written: `verify`, say.
 
 `failure` says why there is no plan: `text`, a sentence; `code`, `auto`'s exit code (`null`: it wrote none); and
 what is known of `cause`, `harness`, `model`, `reset_at` (epoch seconds: when a limit lifts), `hint` (what forge says
@@ -136,7 +154,8 @@ state that has tasks with `approval: "failed"`.
 
 Exit codes: 0 ok (`plan`: the plan waits for approval) | 2 usage, or a path that is not a plan dir | 3 refused:
 the plan is not in the state the command needs (`start`: it does not wait for approval, or was started
-already; `verify`, `review`, `integrate`: it has no run yet; `discard` and `plan --replace`: it ran) | `plan` without
+already; `verify`, `review`, `integrate`, `split`: it has no run yet; `split`: the task has passed, runs, is split
+already, has a question or is at a limit; `discard` and `plan --replace`: it ran) | `plan` without
 `--detach` otherwise exits with `auto`'s code (4 the planner failed or its reply was refused, 8 the planner stopped on
 an infrastructure failure).
 

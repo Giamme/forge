@@ -8,6 +8,8 @@ const IDEAS = ['A desk lamp that nods', 'A small robot that waves', 'A coffee cu
 
 export const NO_WEBGL = 'This browser has no WebGL. Turn its hardware acceleration on, or open forge in another one.'
 
+const hasCtrl = (event) => event.ctrlKey || event.metaKey
+
 // ago says how long since a time, in short words. A file's time is in milliseconds, as files.list gives it.
 export function ago(time, now = Date.now()) {
   const gone = Math.max(0, now - time) / 1000
@@ -16,8 +18,8 @@ export function ago(time, now = Date.now()) {
 }
 
 export class Wall {
-  // on: { fresh(id), ask(words), open(model), file(entry), menu(at, item), starters: [{ id, title, src }], starter(id) },
-  // the last being the scene of one of them.
+  // on: { fresh(id), ask(words), open(model), file(entry), apart(path), menu(at, item), starters: [{ id, title, src }],
+  // starter(id) }: apart opens one in a tab of its own, and the last is the scene of a starter.
   constructor(studio, el, thumbs, on) {
     this.studio = studio
     this.el = el
@@ -64,9 +66,8 @@ export class Wall {
   page() {
     const { studio } = this
     const { project, loaded, readOnly } = studio
-    if (project === undefined) return nothing
-    if (!project) return html`<fd-empty heading="Pick a project" description="Its models show here."></fd-empty>`
-    if (project.missing) return html`<fd-empty heading="Its folder is not there" description=${`${project.root} cannot be found. Mend its folder in Projects.`}></fd-empty>`
+    if (!project || project.missing) return nothing
+    if (studio.tab) return studio.tab.page(!!studio.coming)
     if (!loaded) return html`<div class="wall"><div class="cards waiting" aria-label="Reading the project's models">${[1, 2, 3, 4].map(() => html`<i></i>`)}</div></div>`
     const { library } = studio
     const wanted = studio.find.toLowerCase().trim()
@@ -75,7 +76,7 @@ export class Wall {
     const files = library.others.filter(fits)
     const many = library.models.length + library.others.length
     const stop = [this.stop, ...studio.marked].find((path) => models.some((one) => one.path === path)) ?? models[0]?.path
-    return html`<div class="wall" @pointerdown=${(event) => event.button === 0 && !event.target.closest('.card, button, input, textarea, fd-search') && studio.marked.size && studio.mark([])} @contextmenu=${(event) => this.menu(event)}>
+    return html`<div class="wall" @mousedown=${(event) => event.button === 1 && event.preventDefault()} @auxclick=${(event) => event.button === 1 && this.apart(event)} @keydown=${(event) => event.key === 'Enter' && hasCtrl(event) && this.apart(event)} @pointerdown=${(event) => event.button === 0 && !event.target.closest('.card, button, input, textarea, fd-search') && studio.marked.size && studio.mark([])} @contextmenu=${(event) => this.menu(event)}>
       ${readOnly ? nothing : this.begin(!library.models.length)}
       ${many
         ? html`<header class="wall-head"><h2>Models</h2><small>${library.models.length || ''}</small><span class="fd-spacer"></span>${many > 6 || studio.find ? html`<fd-search placeholder="Find a model" .value=${live(studio.find)} @input=${({ detail }) => ((studio.find = detail.value), studio.draw())}></fd-search>` : nothing}</header>
@@ -154,7 +155,7 @@ export class Wall {
     // A name that says nothing, as many downloads have, stands with that of its folder, and so does one that others have.
     const isClear = titleOf(one.path) === wordsOf(stemOf(one.path)) && !this.studio.library.others.some((other) => other !== one && other.name === one.name)
     const called = isClear || !one.path.includes('/') ? one.name : `${baseOf(folderOf(one.path))}/${one.name}`
-    return html`<button type="button" class="card" data-path=${one.path} title=${one.path} aria-busy=${comes ? 'true' : nothing} @click=${() => this.on.file(one)}>${this.look(one)}<b>${called}</b> <small>${comes ? 'Opens in a moment' : wrong ? 'does not read' : sized(one.size)}</small></button>`
+    return html`<button type="button" class="card" data-path=${one.path} title=${one.path} aria-busy=${comes ? 'true' : nothing} @click=${(event) => (hasCtrl(event) ? this.apart(event) : this.on.file(one))}>${this.look(one)}<b>${called}</b> <small>${comes ? 'Opens in a moment' : wrong ? 'does not read' : sized(one.size)}</small></button>`
   }
 
   // ---- a person's hand
@@ -173,7 +174,7 @@ export class Wall {
 
   press(event, one) {
     const { marked } = this.studio
-    if (event.ctrlKey || event.metaKey || event.shiftKey) this.mark(marked.has(one.path) ? [...marked].filter((path) => path !== one.path) : [...marked, one.path])
+    if (hasCtrl(event) || event.shiftKey) this.mark(marked.has(one.path) ? [...marked].filter((path) => path !== one.path) : [...marked, one.path])
     // A second press on the one that is marked opens it, as a double click does: nobody has to know which.
     else if (marked.size === 1 && marked.has(one.path) && event.detail === 1) this.on.open(one)
     else this.mark([one.path])
@@ -184,7 +185,7 @@ export class Wall {
     const at = cards.indexOf(event.currentTarget)
     const per = cards.filter((card) => card.offsetTop === cards[0].offsetTop).length
     const to = { ArrowLeft: at - 1, ArrowRight: at + 1, ArrowUp: at - per, ArrowDown: at + per, Home: 0, End: cards.length - 1 }[event.key]
-    if (event.key === 'Enter') this.on.open(one)
+    if (event.key === 'Enter' && !hasCtrl(event)) this.on.open(one)
     else if (event.key === ' ') this.mark(event.ctrlKey ? [...this.studio.marked, one.path] : [one.path])
     else if (to !== undefined && cards[to]) {
       cards[to].focus()
@@ -192,6 +193,14 @@ export class Wall {
     } else return
     event.preventDefault()
     event.stopPropagation()
+  }
+
+  // apart gives what a press was on a tab of its own: the middle button and Ctrl Enter do, as on a link.
+  apart(event) {
+    const path = event.target.closest('[data-path]')?.dataset.path
+    if (!path) return
+    event.preventDefault()
+    this.on.apart(path)
   }
 
   menu(event) {

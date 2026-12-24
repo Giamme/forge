@@ -21,10 +21,10 @@ import {
 } from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'
 import { Icon, type IconName } from '@/components/icons'
+import { SearchField } from '@/components/search-field'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useChats, chatTitle } from '@/lib/chats'
 import { extensionIcon } from '@/lib/extension-icons'
@@ -34,9 +34,10 @@ import { PICKED_KEY as HARNESS_PICKED, useHarnessUpdates } from '@/lib/harnesses
 import { useKeysHome } from '@/lib/keys-home'
 import { arrowsGo, oneStop, plain } from '@/lib/one-stop'
 import { useRun, useRuns, useTopic } from '@/lib/live'
+import { findTask } from '@/lib/parts'
 import { PLAN_LOOKS, planHref, planTitle, usePlans, useUnlistedPlans, type Plan } from '@/lib/plans'
 import { usePref } from '@/lib/prefs'
-import { useProjectNow, useProjects } from '@/lib/projects'
+import { useProjectNow, useProjects, workFirst } from '@/lib/projects'
 import { runTag, runTitle } from '@/lib/runview'
 import { useSettled } from '@/lib/settled'
 import { SECTIONS, settingAddress, settingId, settingsNamed, TAB_SETTINGS, useSectionRead, type SettingName } from '@/lib/settings'
@@ -190,25 +191,17 @@ export function Sidebar() {
         </Tip>
       </div>
       <div className="flex-none px-2">
-        <Input
+        <SearchField
           ref={field}
-          size="sm"
-          type="search"
-          aria-label={`Filter ${title.toLowerCase()}`}
-          placeholder="Filter"
-          className="w-full"
+          label={`Filter ${title.toLowerCase()}`}
           value={filter}
-          onChange={(event) => setFilter(event.target.value)}
+          onValue={setFilter}
           onKeyDown={(event) => {
-            if (event.key === 'ArrowDown') {
-              event.preventDefault()
-              list.current?.querySelector<HTMLElement>('[data-slot="side-row"]')?.focus()
-            }
-            if (event.key === 'Escape' && filter) {
-              event.stopPropagation()
-              setFilter('')
-            }
+            if (event.key !== 'ArrowDown') return
+            event.preventDefault()
+            list.current?.querySelector<HTMLElement>('[data-slot="side-row"]')?.focus()
           }}
+          className="max-w-none"
         />
       </div>
       <div
@@ -543,7 +536,7 @@ function ProjectsList({ store, filter }: { store: WorkbenchStore; filter: string
   const page = PAGE_BY_ID['projects/project']
   if (!projects) return <Say busy={list.loading}>{list.loading ? 'Reading the projects.' : 'No projects to list.'}</Say>
   if (!projects.length) return <AreaEmpty area="projects" compact />
-  const sorted = [...projects].sort((a, b) => b.live - a.live || (b.last ?? 0) - (a.last ?? 0)).filter((p) => matches(filter, p.name, p.root))
+  const sorted = [...projects].sort(workFirst).filter((p) => matches(filter, p.name, p.root))
   return (
     <>
       <SideRow href="#/projects/all" label="All projects" icon="list" current={r?.page.id === 'projects/all'} meta={String(projects.length)} />
@@ -573,7 +566,8 @@ function endedToday(t: TerminalInfo, now = new Date()): boolean {
 
 // TaskRow is the tile of a task of the run the view follows, with its lamp and what it does now.
 function TaskRow({ run, task, ...row }: { run: string; task: string } & RowProps) {
-  const found = useRun(run).value?.tasks.find((t) => t.id === task)
+  const { value } = useRun(run)
+  const found = value && findTask(value, task)
   const look = found && taskLook(found)
   const now = useNow(60_000)
   return <SideRow {...row} about={found?.now ? nowText(found, now / 1000).text : undefined} lamp={look?.lamp ?? 'off'} lampLabel={look?.word} />

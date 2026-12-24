@@ -21,7 +21,8 @@
       "summary": "The project's SVG drawings on a wall, an editor for each of them, and the ways to make new ones.",
       "page": "index.html",
       "icon": "shapes",
-      "role": "main"
+      "role": "main",
+      "needs": "project"
     },
     {
       "id": "drawings",
@@ -29,7 +30,8 @@
       "summary": "The project’s SVG drawings, to open one or to attach it to a message.",
       "page": "pieces.html",
       "icon": "shapes",
-      "role": "detail"
+      "role": "detail",
+      "needs": "project"
     }
   ],
   "background": "background.html",
@@ -1546,8 +1548,8 @@
       "changes": "document"
     },
     "show": {
-      "title": "Offer to open a drawing",
-      "description": "Gives the user a key in the app that opens a drawing in the studio, or a folder in its gallery.",
+      "title": "Show a drawing to the user",
+      "description": "Brings a drawing before the user in the studio, or a folder in its gallery. While they have no page of the studio in sight, or draw or write in it, they get a key in the app that opens it.",
       "handler": "page",
       "input": {
         "type": "object",

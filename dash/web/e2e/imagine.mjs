@@ -6,7 +6,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statS
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { caller, openIn, pageOf, serious, shown, until } from './asks.mjs'
+import { caller, openIn, pageOf, projectAt, serious, shown, until } from './asks.mjs'
 import { comfy, png } from './comfy.mjs'
 import { drawn, pressOn, tabThrough } from './hands.mjs'
 
@@ -30,7 +30,7 @@ export async function imagine({ page, app, step, fail, shots, bin, env, projectD
   write('site/images/leaf.png', png(120, 120, 4))
   write('site/index.html', '<!doctype html>\n<img src="images/teapots.png" alt="Three teapots">\n')
   writeFileSync(join(runDir, 'repo'), `${dir}\n`)
-  const project = await until(async () => ((await app('GET', '/api/projects')).body?.projects ?? []).find((one) => one.root === dir))
+  const project = await until(() => projectAt(app, dir))
   if (!project) throw new Error('the project to draw for is not listed')
   await page.evaluate((hash) => (location.hash = hash), `#/projects/${encodeURIComponent(project.id)}`)
   await page.locator('[data-slot=project-strip]').getByRole('heading', { name: 'kettle' }).waitFor({ timeout: 15_000 })
@@ -223,7 +223,7 @@ export async function imagine({ page, app, step, fail, shots, bin, env, projectD
   else step(`every place of Imagine passes axe, light and dark, and Tab goes through and out of it (to "${passed.after}")`)
   await program.close()
   // It stays on: an app that may only look turns nothing on (imagineLocked). The next part works in the project it had.
-  const usual = ((await app('GET', '/api/projects')).body?.projects ?? []).find((one) => one.root === projectDir)
+  const usual = await projectAt(app, projectDir)
   await app('PUT', '/app/prefs/projects.picked', usual.id)
 }
 

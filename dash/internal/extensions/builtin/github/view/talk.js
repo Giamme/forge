@@ -67,17 +67,17 @@ function said(page, item, entry) {
 }
 
 function sayMenu(page, item, entry, at) {
-  const { desk, forge } = page
+  const { desk } = page
   const mine = (entry.opening ? entry.mine : entry.mine || desk.repo.helps) && !desk.locked
   const words = !!entry.body.trim()
-  forge.menu(at, [
+  page.menu(at, [
     words && !shut(page, item) && { title: 'Quote it in an answer', icon: 'message-square-text', run: () => page.quote(item, quoted(entry.body)) },
     words && { title: 'Copy its words', icon: 'copy', run: () => page.copy(entry.body) },
     { title: 'Copy the link', icon: 'link', run: () => page.copy(entry.url || item.url) },
     { title: 'Open on GitHub', icon: 'external-link', run: () => page.visit(entry.url || item.url) },
     { title: 'Ask the maintainer about it', icon: 'bot', run: () => page.ask(`About what ${entry.who} wrote on #${item.number}:\n\n${quoted(cutTo(asShown(entry.body).trim(), 4000))}`) },
     mine && null,
-    mine && { title: entry.opening ? 'Edit the description' : 'Edit', icon: 'pencil', run: () => page.edit(entry.id, { text: entry.body, was: entry.body }) },
+    mine && { title: entry.opening ? 'Edit the description' : 'Edit', icon: 'pencil', run: () => page.edit(entry.id, { text: entry.body, was: entry.body }, item) },
     mine && !entry.opening && { title: 'Delete', icon: 'trash', danger: true, run: () => page.act('comment-delete', { host: desk.repo.host, repo: desk.repo.slug, where: entry.thread ? 'pulls' : 'issues', comment: String(entry.number) }, 'The comment is gone') },
   ])
 }
@@ -208,7 +208,7 @@ function answer(page, item) {
   const close = async (reason = 'completed') => sent(await page.act(noun === 'pr' ? 'pr-close' : 'issue-close', noun === 'pr' ? { number, comment: words } : { number, reason, comment: words }, 'It is closed'))
   const reopen = () => page.act('reopen', { noun, number }, 'It is open again')
   const keys = html`
-    ${!may || item.state === 'merged' ? nothing : ended ? key('Reopen', reopen, { variant: 'ghost' }) : noun === 'pr' ? key(words ? 'Close with this comment' : 'Close', () => close(), { variant: 'ghost' }) : key(words ? 'Close with this comment' : 'Close', (event) => page.forge.menu(event, [{ title: 'As done', icon: 'circle-check', run: () => close('completed') }, { title: 'As not planned', icon: 'circle-slash', run: () => close('not planned') }]), { variant: 'ghost', menu: true })}
+    ${!may || item.state === 'merged' ? nothing : ended ? key('Reopen', reopen, { variant: 'ghost' }) : noun === 'pr' ? key(words ? 'Close with this comment' : 'Close', () => close(), { variant: 'ghost' }) : key(words ? 'Close with this comment' : 'Close', (event) => page.menu(event, [{ title: 'As done', icon: 'circle-check', run: () => close('completed') }, { title: 'As not planned', icon: 'circle-slash', run: () => close('not planned') }]), { variant: 'ghost', menu: true })}
     ${key('Comment', send, { variant: 'primary', disabled: !words, keys: 'Ctrl Enter' })}`
   return html`<div class="say" id="answer">${desk.me ? who(desk.me) : html`<span></span>`}${writer(page, {
     id: 'comment',

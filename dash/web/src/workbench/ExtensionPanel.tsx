@@ -2,7 +2,8 @@
 // on, or a chat with its agent, which the app draws (ExtensionChat). While the extension is not installed or
 // does not run it says why, once the extensions are read, with a key to where that is changed. A layout keeps
 // the panel either way, so the panel comes back when the extension does.
-import type { IDockviewPanelProps } from 'dockview-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import type { DockviewPanelApi, IDockviewPanelProps } from 'dockview-react'
 import { buttonVariants } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { extensionBySlug, manageAddress, useInstalledExtensions, type Extension } from '@/lib/extensions'
@@ -54,6 +55,17 @@ function Missing({ id }: { id: string }) {
   )
 }
 
+// OnceSeen has a document that waits behind other tabs load its page only once it is in front.
+function OnceSeen({ api, children }: { api: DockviewPanelApi; children: ReactNode }) {
+  const [seen, setSeen] = useState(api.isVisible)
+  useEffect(() => {
+    if (seen) return
+    const shown = api.onDidVisibilityChange(({ isVisible }) => isVisible && setSeen(true))
+    return () => shown.dispose()
+  }, [api, seen])
+  return seen && children
+}
+
 export function ExtensionPanel({ api, containerApi }: IDockviewPanelProps) {
   const def = usePanel(api.id)
   const complete = useComplete()
@@ -70,11 +82,11 @@ export function ExtensionPanel({ api, containerApi }: IDockviewPanelProps) {
     )
   }
   const page = isExtensionPanel(def) ? def.src : undefined
-  return (
+  const panel = (
     <PanelBoundary def={def}>
       <div data-slot="extension-panel" data-extension={named?.extension} className="relative h-full overflow-hidden">
         {isExtensionPanel(def) && page ? (
-          <Renewed>
+          <Renewed key={page}>
             <ExtensionFrame def={def} page={page} api={api} dock={containerApi} />
           </Renewed>
         ) : (
@@ -87,4 +99,5 @@ export function ExtensionPanel({ api, containerApi }: IDockviewPanelProps) {
       </div>
     </PanelBoundary>
   )
+  return def.instances ? <OnceSeen api={api}>{panel}</OnceSeen> : panel
 }

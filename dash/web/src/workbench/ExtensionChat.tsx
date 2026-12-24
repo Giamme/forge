@@ -13,8 +13,8 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/compone
 import { actIn, changeDesk, sendFrom, useDesk, useDeskChat, wordsOf } from '@/lib/chat-desk'
 import { chatApi, chatTitle, specWithEffort, useChatModels, type Chat, type ChatSummary } from '@/lib/chats'
 import { carried, chatPlace, takeOff, useAbout, useExtensionChats, writeFor } from '@/lib/extension-chats'
-import { usePickedRoot } from '@/lib/extensions'
 import { useAppStatus } from '@/lib/live'
+import { usePickedRow } from '@/lib/projects'
 import { ago, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { Messages } from '@/panels/chat-messages'
@@ -26,7 +26,8 @@ type ChatDef = ExtensionPanelDef & { chat: PanelChat }
 
 export function ExtensionChat({ def }: { def: ChatDef }) {
   const { agent } = def.chat
-  const project = usePickedRoot()
+  const picked = usePickedRow()
+  const project = picked?.exists ? picked.root : ''
   const readOnly = useAppStatus()?.read_only ?? false
   const place = chatPlace(def.extension, def.panel, project)
   const desk = useDesk(place)
@@ -67,7 +68,9 @@ export function ExtensionChat({ def }: { def: ChatDef }) {
   const open = (next: string | null) => changeDesk(place, { chat: next, model: null, problem: null, focus: desk.focus + 1 })
   const shown = key !== null || desk.sending !== null
   const placeholder = !project
-    ? 'Pick a project first.'
+    ? picked
+      ? `The folder of ${picked.name} is gone.`
+      : 'Open a folder first.'
     : readOnly
       ? 'The app is read-only: turn it off in Settings to chat.'
       : busy
@@ -121,7 +124,8 @@ export function ExtensionChat({ def }: { def: ChatDef }) {
 
 // Hello is a chat with nothing said yet: who answers, and ways to start.
 function Hello({ def, project, onStart }: { def: ChatDef; project: string; onStart: (text: string) => void }) {
-  const { agent, hello, starters, tools } = def.chat
+  const { agent, hello, tools } = def.chat
+  const starters = project ? def.chat.starters : []
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-auto">
       <div className="m-auto flex w-full max-w-[420px] flex-col gap-3 px-4 py-6">
@@ -148,15 +152,11 @@ function Hello({ def, project, onStart }: { def: ChatDef; project: string; onSta
             ))}
           </ul>
         )}
-        {project ? (
+        {project && (
           <p className="m-0 text-[12px] text-pretty text-muted-foreground">
             {tools
               ? `It reads the project, and changes things only with the tools of ${def.extensionName ?? def.extension}. You see each change at once.`
               : 'It reads the project and changes nothing.'}
-          </p>
-        ) : (
-          <p className="m-0 text-[12px] text-muted-foreground">
-            It works in a project: <a href="#/projects">pick one</a> first.
           </p>
         )}
       </div>

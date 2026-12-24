@@ -51,6 +51,20 @@ describe('Lamp', () => {
     expect(lamps[1]).not.toHaveClass('lamp-live')
     expect(lamps[2]).not.toHaveClass('lamp-live')
   })
+
+  it('opens a ring once when the thing it stands for ends or asks while one looks on', () => {
+    const ring = () => document.querySelector('[data-slot=lamp-news]')
+    const { rerender } = render(<Lamp of="cart" state="off" />)
+    rerender(<Lamp of="cart" state="amber" />)
+    expect(ring()).toBeNull() // what begins has its halo
+    rerender(<Lamp of="cart" state="green" />)
+    expect(ring()).toBeInTheDocument()
+    // The place on the page comes to show another task: how that one ended is no news.
+    rerender(<Lamp of="tests" state="red" />)
+    expect(ring()).toBeNull()
+    rerender(<Lamp of="tests" state="hollow-red" />)
+    expect(ring()).toBeInTheDocument()
+  })
 })
 
 describe('Strip', () => {

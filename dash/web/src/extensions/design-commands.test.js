@@ -4,9 +4,17 @@ import { value } from '../../../internal/extensions/builtin/design/doc/markup.js
 import { target } from '../../../internal/extensions/builtin/design/view/adding.js'
 import { copy, paste } from '../../../internal/extensions/builtin/design/view/clipboard.js'
 import { align, atSize, COMMANDS, command, fitHeight, hide, hug, nudge, order, press, tidy, TOOLS } from '../../../internal/extensions/builtin/design/view/commands.js'
-import { Canvas, roomOver } from '../../../internal/extensions/builtin/design/view/canvas.js'
+import { written } from '../../../internal/extensions/builtin/design/view/help.js'
+import { Canvas, roomBeside, roomOver } from '../../../internal/extensions/builtin/design/view/canvas.js'
+import { showAll } from '../../../internal/extensions/builtin/design/view/framing.js'
 import { soon } from '../../../internal/extensions/builtin/design/view/soon.js'
 import { studioOf } from './drawn-frame.js'
+
+// How large a page is, and what has too little room on it, shows only where it is drawn: a test says what gave way.
+vi.mock('../../../internal/extensions/builtin/design/view/framing.js', async (load) => {
+  const framing = await load()
+  return { ...framing, showAll: vi.fn(framing.showAll) }
+})
 
 const HOME = [
   `<main id="main"><p id="a">A</p><p id="b">B</p><p id="c">C</p><i id="x" style="position: absolute; left: 10px; top: 10px">X</i><i id="y" style="position: absolute; left: 60px; top: 30px">Y</i><i id="z" style="position: absolute; left: 200px; top: 90px">Z</i></main>`,
@@ -217,6 +225,25 @@ describe('frames', () => {
     expect(on.board.frames).toHaveLength(2)
     expect(on.board.text('frames/home.html')).toBeTruthy()
   })
+  it('for a phone say which components gave way too, as that holds on every page that has one', () => {
+    const toast = vi.spyOn(on.studio.bridge.ui, 'toast')
+    const phone = () => atSize(on.studio, on.board.frame('home'), { title: 'Phone', width: 390, height: 844 })
+    phone()
+    expect(toast).not.toHaveBeenCalled()
+    vi.mocked(showAll).mockReturnValueOnce(['site-header']).mockReturnValueOnce(['site-header', 'card', 'tag'])
+    phone()
+    expect(toast).toHaveBeenLastCalledWith({ title: 'The component site-header gives way too', description: 'It holds for this width alone, on every page that has it.' })
+    phone()
+    expect(toast).toHaveBeenLastCalledWith({ title: 'The components site-header, card and tag give way too', description: 'It holds for this width alone, on every page that has them.' })
+  })
+})
+
+describe('the keys that a sentence of the help names', () => {
+  it('are those of this computer', () => {
+    const words = 'With Shift by 15 degrees, with Ctrl by tenths of one; Ctrl U underlined, Ctrl Shift X struck out'
+    expect(written(words, false)).toBe(words)
+    expect(written(words, true)).toMatch(/^With ⇧ by 15 degrees, with ⌘ by tenths of one; ⌘U underlined, (⌘⇧|⇧⌘)X struck out$/)
+  })
 })
 
 describe('what is picked', () => {
@@ -400,6 +427,18 @@ describe('far out', () => {
     const at = (id, x, y) => ({ id, x, y, width: 100, height: 50 })
     const frames = [at('a', 0, 0), at('b', 90, 70), at('c', 300, 70), at('d', 0, 160), at('over', 10, 180)]
     expect(frames.map((frame) => roomOver(frames, frame))).toEqual([Infinity, 20, Infinity, 40, 0])
+  })
+  it('the name of a small frame may go on beside it, up to the next frame there', () => {
+    const at = (id, x, y) => ({ id, x, y, width: 30, height: 50 })
+    const frames = [at('a', 0, 0), at('b', 200, 90), at('c', 300, 400), at('d', -50, 20)]
+    expect(frames.map((frame) => roomBeside(frames, frame))).toEqual([200, Infinity, Infinity, 50])
+  })
+  it('what somebody goes to work on comes near, to its own size at most, and stays as it is where it is near', () => {
+    const went = []
+    const stage = { at: { zoom: 0.3 }, seen: () => ({ x: 0, y: 0, width: 1200 / stage.at.zoom, height: 900 / stage.at.zoom }), fit: ({ width }) => went.push(['fit', width]), show: ({ width }) => went.push(['show', width]) }
+    const canvas = Object.assign(Object.create(Canvas.prototype), { studio: on.studio, stage, viewOf: () => null })
+    for (const zoom of [0.3, 0.9, 1, 2]) canvas.look({ frame: 'home', key: null }, (stage.at.zoom = zoom))
+    expect(went).toEqual([['fit', 400], ['show', 400], ['show', 400], ['show', 400]])
   })
 })
 

@@ -566,6 +566,42 @@ describe("the kit's client", () => {
     })
   })
 
+  it('searches the page for the app, unless the page takes the key for a search of its own', async () => {
+    const box = make('<p>a run</p><p>the run</p>')
+    Range.prototype.getBoundingClientRect = () => new DOMRect(0, 0, 10, 10) // jsdom measures nothing
+    const answers = new Map<number, unknown>()
+    const was = app.onmessage
+    app.onmessage = (event) => {
+      const { id, result } = event.data as { id: number; result?: unknown }
+      if (result) answers.set(id, result)
+      else was?.call(app, event)
+    }
+    let id = 950
+    const find = async (params: object) => {
+      const mine = ++id
+      app.postMessage({ jsonrpc: '2.0', id: mine, method: 'page.find', params })
+      await vi.waitFor(() => expect(answers.has(mine)).toBe(true))
+      return answers.get(mine)
+    }
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true) // the app gives the page the keys first
+    calls.length = 0
+    expect(await find({ open: true })).toEqual({ own: false })
+    expect(await find({ words: 'run', to: 'here' })).toMatchObject({ count: 2, at: 0, went: true })
+    expect(await find({ words: 'run', to: 'next' })).toMatchObject({ count: 2, at: 1, went: true })
+    expect(await find({ over: true })).toEqual({})
+    const opens = vi.fn((event: KeyboardEvent) => event.ctrlKey && event.key === 'f' && event.preventDefault())
+    document.addEventListener('keydown', opens)
+    expect(await find({ open: true })).toEqual({ own: true })
+    expect(opens).toHaveBeenCalledOnce()
+    document.removeEventListener('keydown', opens)
+    await heard()
+    expect(calls).toEqual([]) // a press that the app asked for does not come back to it
+    app.onmessage = was
+    Reflect.deleteProperty(Range.prototype, 'getBoundingClientRect')
+    vi.mocked(document.hasFocus).mockRestore()
+    box.remove()
+  })
+
   it('sends a chord the page did not use to the app, and leaves typing alone', async () => {
     calls.length = 0
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', ctrlKey: true, bubbles: true, cancelable: true }))
@@ -774,6 +810,16 @@ describe("the kit's client", () => {
     })
   })
 
+  it('leaves a paste with the middle button, as Linux has it, to the fields', () => {
+    const box = make('<p>Here</p><input><div contenteditable="true"><b>there</b></div>')
+    const pressed = (selector: string, type: string, button = 1) =>
+      box.querySelector(selector)!.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button }))
+    for (const type of ['pointerup', 'auxclick']) {
+      expect([pressed('p', type), pressed('p', type, 2), pressed('input', type), pressed('b', type)], type).toEqual([false, true, true, true])
+    }
+    box.remove()
+  })
+
   it('keeps the browser from opening a file that is let go of where nothing takes it', () => {
     const box = make('<p>Here</p><input type="file"><div>Not here</div>')
     const drop = (selector: string, types = ['Files']) => {
@@ -841,6 +887,27 @@ describe('the keyboard in a page', () => {
     loses()
     has.mockReturnValue(true)
     expect(goes('other')).toBe('other')
+    // Somebody comes back with a press as soon as they left.
+    has.mockReturnValue(false)
+    loses()
+    expect(goes('other')).toBe('nothing')
+    el('other').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    expect(goes('other')).toBe('other')
+    // Each press of theirs brings it, also one that the page keeps the browser from following up.
+    const comes = vi.spyOn(window, 'focus').mockImplementation(() => {})
+    const told = vi.spyOn(window, 'postMessage').mockImplementation(() => {}) // the app hears of the press, too
+    const presses = () => {
+      for (const { name, listener } of listened) if (name === 'pointerdown') listener({ isTrusted: true, button: 1, clientX: 0, clientY: 0, target: el('other') })
+    }
+    presses()
+    expect(comes).toHaveBeenCalledOnce()
+    has.mockReturnValue(true)
+    presses()
+    expect(comes).toHaveBeenCalledOnce()
+    expect(told).toHaveBeenCalledTimes(2)
+    comes.mockRestore()
+    told.mockRestore()
+    has.mockReturnValue(false)
 
     await shown(false)
     expect(goes('own')).toBe('other')

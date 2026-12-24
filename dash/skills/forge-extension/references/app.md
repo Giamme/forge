@@ -19,7 +19,7 @@ Do not draw a title, a menu bar, a dialog or a notice in the page. Ask the app, 
 
 | You want | Call |
 |---|---|
-| the open document's name, "not saved" | `forge.panel.set({ title, dirty, badge })` |
+| the open document's name, "not saved" | `forge.panel.set({ title, dirty, badge })`; with `home: true` the extension's name before it is the way back to all of them, and `panel.action` says `home` |
 | keys in the header (8 at most): make, undo, redo, a mode | `forge.panel.actions({ actions: [{ id, title, icon, on, disabled, primary, menu }] })`, and `forge.on('panel.action', ({ id, item }) => …)` |
 | a menu, on a right click or under a key | `forge.menu(event, [{ title, icon, keys, danger, run }, null, …])`; `null` is a line. `{ paste: true, run: (text) => … }` is the app's own Paste, with the capability `clipboard`: no page can read the clipboard itself |
 | a question, a line of text | `forge.ui.confirm({ title, text, danger })`, `forge.ui.prompt({ title, label, value })` |
@@ -68,10 +68,19 @@ background page, `new Background(forge, { told })` and `await background.ask('dr
 again until somebody is there. `bus.send` with `here: true` never leaves the window, so never use it for that.
 A picture goes along as a file: put it in `~own` (capability `own-files`) and name it in the question.
 
+## Several documents
+
+When people will want two of them side by side, give each a tab of its own: `forge.ui.open({ panel, document, title })`,
+from its menu, the middle button and Ctrl Enter. `~kit/tabs.js` has what the page of such a tab needs. A tool that shows
+the person something uses `~kit/show.js`: the page they look at goes there, and only without one they get a notice.
+`forge dash ext schema` says how both are called, under `kit`.
+
 ## Before you call it done
 
-- No project is picked; the project's folder is gone (`missing: true`); the app is read-only
-  (`hello.read_only`): each has its own words, and nothing that cannot work is offered.
+- A panel about a project says `"needs": "project"` in the manifest. The app then says in its place that no project is
+  open, or that its folder is gone. `project.get` answers null, or `missing: true`: draw nothing, and begin when
+  `project.changed` brings one: the same project, without `missing`, when its folder is back.
+- The app is read-only (`hello.read_only`): it says so in its own words, and nothing that cannot work is offered.
 - A first run with an empty folder says what to do, with the key that does it.
 - A file written by someone else shows within a second. A broken one is named, and the rest still works.
 - Another project is picked while it is open: what was open and its history go.

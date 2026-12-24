@@ -445,6 +445,28 @@ func (r *Runner) Get(id string) (State, bool) {
 	return c.snapshot(r.readOnly()), true
 }
 
+// AtWork are the lines of the commands that are confirmed and not over, the oldest first: what ends with the app (Close).
+// Of a command of several steps it is the line of the one that runs.
+func (r *Runner) AtWork() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var working []*command
+	for _, c := range r.commands {
+		if c.state == Running || c.state == Waiting {
+			working = append(working, c)
+		}
+	}
+	slices.SortFunc(working, func(a, b *command) int { return a.prepared.Compare(b.prepared) })
+	lines := make([]string, len(working))
+	for i, c := range working {
+		lines[i] = c.line
+		if c.step < len(c.steps) {
+			lines[i] = c.steps[c.step].line
+		}
+	}
+	return lines
+}
+
 // Start runs a prepared command, once. It returns as soon as the process started; its topic follows it.
 // An update whose harness is in use is refused (InUse): StartWhenIdle waits instead.
 func (r *Runner) Start(id string) (State, error) { return r.start(id, false) }

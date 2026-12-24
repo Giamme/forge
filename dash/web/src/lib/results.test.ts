@@ -17,6 +17,10 @@ describe('how a run ended', () => {
     // With tasks to come, they are about what is merged so far.
     expect(verificationOf(runSummary({ verification_status: 'PASS' }))).toMatchObject({ text: 'Checks pass so far', word: 'So far' })
     expect(verificationOf(runSummary({ verification_status: 'FAIL' }))).toMatchObject({ alert: true })
+    // With none in, they ran on the code as it was before the run: only that they fail there is worth a word.
+    const before = { counts: { NEEDS_INPUT: 1, PENDING: 1 }, task_count: 2 }
+    expect(verificationOf(runSummary({ ...before, verification_status: 'PASS' }))).toBeNull()
+    expect(verificationOf(runSummary({ ...before, verification_status: 'FAIL' }))).toMatchObject({ text: 'Checks fail' })
     expect(verificationOf(runSummary({ verification_status: null }))).toBeNull()
   })
 

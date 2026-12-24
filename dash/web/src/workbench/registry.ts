@@ -12,7 +12,7 @@ import { isPanelId, PANEL_BY_ID, PANELS, type PanelDef } from './panels'
 // EXTENSION_COMPONENT is the dock component of every extension panel.
 export const EXTENSION_COMPONENT = 'extension'
 
-const EXT_ID = /^ext\.([a-z][a-z0-9-]{1,31})\.([a-z][a-z0-9-]{0,31})$/
+const EXT_ID = /^ext\.([a-z][a-z0-9-]{1,31})\.([a-z][a-z0-9-]{0,31})(?::([A-Za-z0-9._-]{1,128}))?$/
 
 // ExtensionPanelDef is a panel an extension adds: a PanelDef whose body the extension's frame draws.
 export interface ExtensionPanelDef extends PanelDef {
@@ -22,6 +22,7 @@ export interface ExtensionPanelDef extends PanelDef {
   host?: string // the name that page may come from (lib/frame-names.ts)
   extensionName?: string // the extension's name, for the frame's title
   extensionKey?: string // the extension's key (where it was found): whose frame a bridge serves
+  needs?: 'project' // what its page cannot be without: the app says so in its place (WithoutProject.tsx)
   rail?: boolean // the manifest's panels[].rail: listed under its extension in the Extensions sidebar
   capabilities?: readonly string[] // what its frame may use beyond drawing (lib/bridge.ts)
   frame?: string // where the extension's files are served (/ext/<id>/<key>/), while it is on
@@ -77,20 +78,23 @@ export function extensionPanelId(extension: string, panel: string): string {
   return `ext.${extension}.${panel}`
 }
 
-// isExtensionPanelId says whether id names an extension's panel, installed or not.
+// isExtensionPanelId says whether id names an extension's panel, installed or not, or a document in it.
 export function isExtensionPanelId(id: string): boolean {
   return EXT_ID.test(id)
 }
 
-// extensionOf is the extension and panel an extension panel's id names, or null.
-export function extensionOf(id: string): { extension: string; panel: string } | null {
+// extensionOf is the extension and panel an extension panel's id names, or null; with key it is a document's
+// (documents.ts).
+export function extensionOf(id: string): { extension: string; panel: string; key?: string } | null {
   const match = EXT_ID.exec(id)
-  return match ? { extension: match[1], panel: match[2] } : null
+  if (!match) return null
+  const [, extension, panel, key] = match
+  return key === undefined ? { extension, panel } : { extension, panel, key }
 }
 
-// A panel instance's id is <kind>:<key> (Z19): terminal:<id> for a terminal tile, and milestone W's
-// extension instances ext.<extension>.<panel>:<key>. The key is plain: letters, digits, . _ -.
-const INSTANCE_ID = /^(.+):([A-Za-z0-9._-]{1,128})$/
+// A panel instance's id is <kind>:<key> (Z19): terminal:<id> for a terminal tile, and ext.<extension>.<panel>:<key>
+// for a document of an extension's. The key is plain: letters, digits, . _ -, and / in the path of a task's part.
+const INSTANCE_ID = /^(.+):([A-Za-z0-9._/-]{1,512})$/
 
 // instanceOf is the kind and key an instance's id names, or null for a panel that is no instance.
 export function instanceOf(id: string): { kind: string; key: string } | null {
@@ -110,6 +114,18 @@ export interface PanelName {
 }
 
 const NONE: readonly Piece[] = []
+
+// documentDefs are the panels of the documents open in an extension's page: that page under the document's own id. Each is
+// the same object for as long as the page's panel is.
+const documentDefs = new WeakMap<ExtensionPanelDef, Map<string, ExtensionPanelDef>>()
+
+function documentDef(page: ExtensionPanelDef, id: string): ExtensionPanelDef {
+  const mine = documentDefs.get(page) ?? new Map<string, ExtensionPanelDef>()
+  documentDefs.set(page, mine)
+  const def = mine.get(id) ?? { ...page, id, instances: true, closable: true }
+  mine.set(id, def)
+  return def
+}
 
 // inWords names an extension's panel after its id, when nothing here knows its title: kit-gallery is Kit gallery.
 const inWords = (id: string) => extensionOf(id)?.panel.replace(/-+/g, ' ').trim().replace(/^./, (first) => first.toUpperCase()) ?? id
@@ -175,7 +191,7 @@ class PanelRegistry {
   setExtension(extension: string, panels: Omit<ExtensionPanelDef, 'extension' | 'id'>[], app?: ExtensionApp | null) {
     const defs = panels
       .map((p) => ({ ...p, extension, id: extensionPanelId(extension, p.panel) }))
-      .filter((p) => isExtensionPanelId(p.id))
+      .filter((p) => extensionOf(p.id)?.panel === p.panel)
     const others = this.extensionApps.filter((a) => a.extension !== extension)
     const apps = app && defs.some((p) => p.id === app.open) ? [...others, app].sort((a, b) => a.title.localeCompare(b.title)) : others
     if (defs.length) this.extensions.set(extension, defs)
@@ -192,10 +208,11 @@ class PanelRegistry {
   }
 
   // nameOf is what a panel is called, whether it is here or not: a page keeps the place of one that is away. What nothing
-  // here knows has the name it was kept with, and no icon while the extensions are still being read.
-  nameOf(id: string, kept = inWords(id)): PanelName {
-    const { title, icon } = this.get(id) ?? this.away.get(id) ?? { title: kept, icon: this.complete ? ('blocks' as const) : undefined }
-    return { title, icon }
+  // here knows has the name it was kept with, and no icon while the extensions are still being read. A document has its own
+  // name, and its page's icon.
+  nameOf(id: string, kept?: string): PanelName {
+    const { title, icon } = this.get(id) ?? this.away.get(instanceOf(id)?.kind ?? id) ?? { title: kept ?? inWords(id), icon: this.complete ? ('blocks' as const) : undefined }
+    return { title: (extensionOf(id)?.key && kept) || title, icon }
   }
 
   // parts is what each extension has here, for the next start of the app (kept-extensions.ts).
@@ -224,7 +241,10 @@ class PanelRegistry {
   get(id: string): PanelDef | undefined {
     if (isPanelId(id)) return PANEL_BY_ID[id].instances ? undefined : PANEL_BY_ID[id]
     const ext = extensionOf(id)
-    if (ext) return this.extensions.get(ext.extension)?.find((p) => p.id === id)
+    if (ext) {
+      const page = this.extensions.get(ext.extension)?.find((p) => p.panel === ext.panel)
+      return page && ext.key ? documentDef(page, id) : page
+    }
     const instance = instanceOf(id)
     const kind = instance && isPanelId(instance.kind) ? PANEL_BY_ID[instance.kind] : undefined
     return kind?.instances ? { ...kind, id } : undefined

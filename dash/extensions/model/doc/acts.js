@@ -5,7 +5,7 @@ import { write } from './format.js'
 import { FILE } from './doc.js'
 import { at } from './steps.js'
 import { worded } from './edit.js'
-import { slugOf } from './library.js'
+import { folderOf, slugOf } from './library.js'
 
 const taken = (library, path) => library.model(path) !== null
 const nameOf = (path) => path.slice(path.lastIndexOf('/') + 1)
@@ -17,10 +17,18 @@ export function titled(scene, path) {
   return scene.title && [name, name.replace(/-\d+$/, '')].includes(slugOf(scene.title)) ? worded(scene, { title: null }) : scene
 }
 
+// begin has a step make the file of a new model, and answers its folder. text(path) is what the file says in that folder.
+async function begin(work, library, name, text) {
+  const file = await work.create((taken) => `${library.freshPath(name, (path) => taken(`${path}/${FILE}`))}/${FILE}`, (file) => text(folderOf(file)))
+  return folderOf(file)
+}
+
 // create puts a new model into the project and answers its folder. scene is one of doc/scene.js.
 export async function create({ steps, library }, name, scene, by, title = `New model: ${name}`) {
-  const path = library.freshPath(name)
-  await steps.run({ title, by }, (work) => work.create(`${path}/${FILE}`, write(titled(scene, path))))
+  let path
+  await steps.run({ title, by }, async (work) => {
+    path = await begin(work, library, name, (path) => write(titled(scene, path)))
+  })
   await library.load()
   return path
 }
@@ -42,20 +50,20 @@ export async function duplicate({ steps, library }, path, by) {
   const text = (await steps.bridge.files.read(at(`${path}/${FILE}`))).text
   const { scene } = readScene(text)
   const from = library.model(path)?.name ?? path
-  const to = library.freshPath(`${from} copy`)
   const { title } = titled(scene, path)
-  const copy = moved(write(worded(scene, { title: title ? `${title}, a copy` : null })), path, to)
+  const copy = write(worded(scene, { title: title ? `${title}, a copy` : null }))
   const files = []
   for (const one of ownFiles(text, path)) {
     try {
-      files.push([to + one.slice(path.length), await library.bytes(one)])
+      files.push([one.slice(path.length), await library.bytes(one)])
     } catch {
       // It is not there for the first one either.
     }
   }
+  let to
   await steps.run({ title: `Copy ${from}`, by }, async (work) => {
-    await work.create(`${to}/${FILE}`, copy)
-    for (const [name, bytes] of files) await work.create(name, bytes)
+    to = await begin(work, library, `${from} copy`, (to) => moved(copy, path, to))
+    for (const [name, bytes] of files) await work.create(to + name, bytes)
   })
   await library.load()
   return to
@@ -67,7 +75,7 @@ export async function rename({ steps, library }, path, name, by) {
   if (!slug) throw new Error('A name needs letters or numbers')
   const old = nameOf(path)
   if (slug === old) return path
-  const to = `${path.slice(0, path.lastIndexOf('/'))}/${slug}`
+  const to = `${folderOf(path)}/${slug}`
   if (taken(library, to)) throw new Error(`there is a model called ${slug} already`)
   const exported = library.file(`${path}/${old}.glb`)
   await steps.run({ title: `Rename ${old} to ${slug}`, by }, async (work) => {

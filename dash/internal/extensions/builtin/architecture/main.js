@@ -370,10 +370,8 @@ function missing() {
   const { project, problem, work, atlas } = studio
   const say = (icon, title, text, more = nothing) => html`<div class="say"><fd-icon name=${icon} size="24"></fd-icon><fd-empty heading=${title} description=${text}></fd-empty>${more}</div>`
   const again = (title) => html`<button type="button" class="fd-key" @click=${() => studio.attempt(() => studio.refresh())}>${title}</button>`
-  if (project === undefined) return nothing // which one it is comes in a moment
+  if (!project || project.missing) return nothing
   if (atlas) return atlas.root.parts.length ? nothing : say('waypoints', 'No code to map yet', 'The map reads JavaScript, TypeScript, Go, Python, Rust, Java, C#, Ruby, PHP and twenty more. It shows here with the first files.', again('Scan again'))
-  if (!project) return say('folder', 'Pick a project', 'The map is of one project: pick it in the bar at the top, or start a run in it.')
-  if (project.missing) return say('folder', 'The project’s folder is not there', `${project.root} was moved or deleted.`, again('Look again'))
   if (problem) return say(problem.icon, problem.title, problem.text, again('Try again'))
   if (studio.fresh) return nothing
   return say('waypoints', `Reading ${project.name}`, 'The first time every file is read once. After that only what changed.', html`<fd-progress .value=${work?.share ?? null} label="Reading the project"></fd-progress>`)
@@ -448,7 +446,8 @@ function actions() {
 
 const tell = soon(() => {
   const { compare, atlas } = studio
-  if (!scoped) once('title', { title: studio.film.on ? 'How it grew' : compare ? compare.title.slice(0, 80) : null }, forge.panel.set)
+  const title = studio.film.on ? 'How it grew' : compare ? compare.title.slice(0, 80) : null
+  if (!scoped) once('title', { title, home: !!title }, forge.panel.set)
   once('actions', { actions: actions() }, forge.panel.actions)
   const can = atlas ? COMMANDS.filter((one) => one.icon && one.when(studio)).slice(0, 40) : []
   once('commands', { commands: can.map(({ id, title }) => ({ id, title })) }, forge.commands.set)
@@ -466,6 +465,7 @@ const pickedSoon = soon(() => {
 
 const run = (id) => {
   if (id === 'run') return studio.startRun()
+  if (id === 'home') return studio.leaveCompare()
   const found = command(id)
   return found?.when(studio) && studio.attempt(() => found.run(studio))
 }

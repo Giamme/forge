@@ -9,8 +9,9 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import validator from 'gltf-validator'
 import { rolldown } from 'rolldown'
-import { caller, openIn, pageOf, serious, shown, until } from './asks.mjs'
-import { drawn, pressOn, runFacts, tabThrough } from './hands.mjs'
+import { caller, openIn, pageOf, projectAt, serious, shown, until, worksIn } from './asks.mjs'
+import { drawn, pressOn, runFacts, still, tabThrough } from './hands.mjs'
+import { pageTabs } from './page-tabs.mjs'
 
 const PANEL = 'iframe[data-extension=model][title="Model"]'
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`
@@ -198,7 +199,7 @@ export async function model(given, only = Object.keys(PARTS)) {
   if (!stand) return
   for (const name of only) await PARTS[name](stand)
   await app('POST', '/app/extensions/disable', { key: stand.key })
-  const before = ((await app('GET', '/api/projects')).body?.projects ?? []).find((one) => one.root === projectDir)
+  const before = await projectAt(app, projectDir)
   if (before) await app('PUT', '/app/prefs/projects.picked', before.id)
   await app('PUT', '/app/prefs/app.ui-scale', 90)
 }
@@ -236,10 +237,9 @@ async function begin(given) {
   git('add', '-A')
   git('commit', '-q', '-m', 'forge: merge models')
   git('checkout', '-q', 'main')
-  writeFileSync(join(runDir, 'repo'), `${dir}\n`)
-  writeFileSync(join(runDir, 'repo.identity'), json({ root: dir, branch: 'main' }))
+  worksIn(runDir, dir, 'main')
   writeFileSync(join(runDir, 'integration.base'), `${base}\n`)
-  const project = await until(async () => ((await app('GET', '/api/projects')).body?.projects ?? []).find((one) => one.root === dir), 20)
+  const project = await until(() => projectAt(app, dir), 20)
   if (!project) return fail(`the project of the models is not listed: ${JSON.stringify((await app('GET', '/api/projects')).body?.projects?.map((one) => one.root))}`)
   // The project is newer than the app's list of them: its own page has the app read the list again.
   const goTo = (address) => page.evaluate((hash) => (location.hash = hash), address)
@@ -560,6 +560,10 @@ async function thatMoves({ page, step, fail, picture, bin, env, dir, at, write, 
   const right = ({ longs, reds, forever }) => longs.join() === Array(10).fill(40).join() && reds.every((at, i) => !i || at > reds[i - 1]) && reds[9] - reds[0] > 25 && forever
   if (!right(hand) || !right(ai) || hand.corner !== 255 || ai.corner || ai.size !== '160 x 120' || !told.text.includes('![Ferry](models/ferry/small.png)')) fail(`a picture that moves, as the browser plays it: ${JSON.stringify({ hand, ai })}; the AI is told ${told.text}`)
   else step(`a ferry's crossing goes into the project as a .gif of ${hand.size} pixels, which the browser plays; an AI has it with nothing behind it, for the README`)
+
+  // The page hears of the AI's picture a moment after the AI has its answer, and goes along to the ferry. On the wall it
+  // would open it again: wait until it has told of it.
+  if (!(await shown(frame.locator('#told'), /Export small\.png/))) fail('the person hears nothing of the picture that an AI made')
 
   // On the wall it crosses while the pointer is on it. It would for the keyboard too, which comes back to its card.
   await studio(() => window.model.studio.go('wall'))
@@ -961,7 +965,85 @@ async function inTheApp({ page, step, fail, app, picture, read, goTo, runDir, pr
   else step('Ctrl K begins a new model from another page of the app, and the next key adds something to it')
 }
 
-const PARTS = { byKeys, byHand, fromWords, fromTerminal, thatMoves, fromOutside, aFile, thatDoesNotRead, besideThePage, inPieces, looks, inTheApp }
+// inTabs has several of the project's models open at once, each in a tab of the page with its name: from the wall with the
+// middle button, with Ctrl Enter and from the menu. Each stays with its model, over a reload of the app too, and one that
+// was closed comes back with Undo.
+async function inTabs({ page, step, fail, picture, at, goTo, keys, bin, env, dir }) {
+  const { tab, shows, check, inHand, close, gone, wrong } = pageTabs(page)
+  const its = (title) => pageOf(page, 'model', `${title}, Model`, () => !!window.model?.studio.doc)
+
+  await goTo('#/extensions/model/studio')
+  let studio = await pageOf(page, 'model', 'Model', () => window.model?.studio.loaded)
+  if (await studio.evaluate(() => !!window.model.studio.doc)) await studio.getByRole('button', { name: 'All models', exact: true }).click()
+  const card = (path) => studio.locator(`#wall [data-path="${path}"]`)
+  await pressOn(page, card('models/crane'), 1, null, 'middle')
+  let crane = await its('Crane')
+  await shows('the middle button', 'Model,Crane*')
+  await tab('Model').click()
+  await card('models/buoy').focus()
+  await keys('Control+Enter')
+  await its('Buoy')
+  await shows('Ctrl Enter', 'Model,Crane,Buoy*')
+  await tab('Model').click()
+  await pressOn(page, card('assets/crate.obj'), 1, null, 'right')
+  await pressOn(page, page.getByRole('menuitem', { name: /^Open in a new tab/ }))
+  await drawn(await its('crate.obj'))
+  await shows('the menu', 'Model,Crane,Buoy,crate.obj*')
+  await picture('model-tabs')
+
+  // Two beside each other, and in one row again.
+  await tab('Crane').click({ modifiers: ['ControlOrMeta'] })
+  await shows('beside', 'Model,Buoy,crate.obj*')
+  await drawn(crane)
+  await picture('model-tabs-beside')
+  // What an AI shows is before the person at once where it is open, though they were at the other one.
+  const told = await caller({ bin, env, projectDir: dir, extension: 'model' })('show', { model: 'crane', objects: ['Hook'] })
+  check('the answer to an AI that shows a part of one', told.text.trim(), 'The user has Hook before them now.')
+  check('what is picked for it', await until(() => crane.evaluate(() => window.model.studio.picked.join())), 'Hook')
+  await page.getByRole('button', { name: 'Reset', exact: true }).click()
+  await shows('Reset', 'Model,Buoy,crate.obj*,Crane')
+
+  // The tab goes by the model's name.
+  await tab('Crane').click()
+  crane = await its('Crane')
+  await crane.locator('#right input.title').fill('Harbour crane')
+  await keys('Enter')
+  await shows('another name', 'Model,Buoy,crate.obj,Harbour crane*')
+  check('its folder', existsSync(at('models/harbour-crane/scene.json')), true)
+
+  // They are there when the app's page loads anew. What waits behind another loads once it shows.
+  await page.reload()
+  await its('Harbour crane')
+  await shows('after a reload', 'Model,Buoy,crate.obj,Harbour crane*')
+  check('pages that loaded', await page.locator('iframe[data-slot=extension-frame][data-extension=model]').evaluateAll((all) => all.map((one) => one.title).sort().join('; ')), 'Harbour crane, Model; Model')
+  await tab('Buoy').click()
+  check('the one that waited', await (await its('Buoy')).evaluate(() => window.model.studio.doc.folder), 'models/buoy')
+
+  // Closed, and had again.
+  await close('Buoy')
+  await shows('closed', 'Model,crate.obj,Harbour crane*')
+  await page.locator('[data-slot=toast]', { hasText: 'Closed Buoy' }).getByRole('button', { name: 'Undo', exact: true }).click()
+  await inHand('once it is back', await its('Buoy'))
+  await shows('and back', 'Model,Buoy*,crate.obj,Harbour crane')
+  await keys('Control+Backspace')
+  await shows('to the wall', 'Model*,Buoy,crate.obj,Harbour crane')
+  studio = await pageOf(page, 'model', 'Model', () => window.model?.studio.loaded)
+  await still(studio)
+  await picture('model-tabs-wall')
+
+  for (const name of ['Buoy', 'crate.obj']) await close(name)
+  await tab('Harbour crane').click()
+  crane = await its('Harbour crane')
+  await crane.locator('#right input.title').fill('Crane')
+  await keys('Enter')
+  await shows('its old name', 'Model,Crane*')
+  await close('Crane')
+  await gone()
+  if (wrong.length) fail(`models in tabs of their own: ${wrong.join('; ')}`)
+  else step('several models are open at once, each in a tab with its name: beside each other, after a reload, and closed and had again')
+}
+
+const PARTS = { byKeys, byHand, fromWords, fromTerminal, thatMoves, fromOutside, aFile, thatDoesNotRead, besideThePage, inPieces, looks, inTheApp, inTabs }
 
 // ---- at the end of the pass, when the app was started anew
 
@@ -977,9 +1059,10 @@ export async function modelAgain({ page, step, fail, bin, env, projectDir }) {
   const frame = await openIn({ page, bin, env, dir, ...STUDIO })
   const pictured = await until(() => frame.evaluate(() => [...document.querySelectorAll('#wall .card img')].filter((one) => one.naturalWidth).length >= 4))
   await frame.evaluate(() => window.model.studio.open('models/untitled'))
-  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  const keys = page.getByRole('group', { name: 'Keys of Model' }) // a notice may have an Undo of its own
+  await keys.getByRole('button', { name: 'Undo', exact: true }).click()
   const back = await until(() => readFileSync(file, 'utf8') !== text)
-  await page.getByRole('button', { name: 'Redo', exact: true }).click()
+  await keys.getByRole('button', { name: 'Redo', exact: true }).click()
   const again = await until(() => readFileSync(file, 'utf8') === text)
   if (!pictured || !back || !again) fail(`Model after the app started anew: pictures ${!!pictured}, undo changed the model ${!!back}, redo brought it back ${!!again}`)
   else step('the app starts anew: the models’ pictures are there, and what was done to a model before can still be taken back')

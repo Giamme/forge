@@ -1,6 +1,7 @@
 // files.js: what a person does with the project's drawings as files: makes, copies, moves and saves them, has them tidied,
 // and puts results among them. What comes from outside the project is bring.js.
 import { folderOf, nameOf } from '../doc/library.js'
+import { loose } from '../doc/lock.js'
 import { drawn } from './picture.js'
 import { YOU } from './studio.js'
 import { tidied } from './tidied.js'
@@ -13,6 +14,8 @@ const ended = (text) => (text.endsWith('\n') ? text : `${text}\n`)
 // on where they are, or has gone somewhere else before the files were there. Then it says so. With some, those that the
 // app does not take stay out, and it says which.
 export async function add(studio, files, { folder = studio.folder, title = null, open = false, stay = false, some = false } = {}) {
+  // To open a new one is to go there: what was made before it, and is there only now, takes nobody away again.
+  if (open) studio.went++
   const { went } = studio
   const { paths, left: out } = await studio.act((at) => studio.acts.create(at, folder, files.map((file) => ({ ...file, text: ended(file.text) })), YOU, title, { some }))
   const left = went !== studio.went
@@ -23,18 +26,6 @@ export async function add(studio, files, { folder = studio.folder, title = null,
   } else studio.show(paths)
   if (out.length) studio.say(out.length === 1 ? `${out[0].name} was left out` : `${out.length} files were left out`, `${out.slice(0, 3).map(({ error }) => error.message).join('. ')}.`, 'amber')
   return paths
-}
-
-// empty asks for a name and opens a drawing with nothing on it, of the size and the lines that its folder has.
-export async function empty(studio) {
-  const { folder, library, bridge } = studio
-  const shared = library.set(folder)?.shared ?? {}
-  const [width, height] = (shared.size?.value ?? '24 × 24').split(' × ')
-  const { value } = await bridge.ui.prompt({ title: 'An empty drawing', text: `${width} × ${height}, in ${folder || 'the project’s own folder'}.`, label: 'Its name', placeholder: 'arrow-left', confirm: 'Draw it' })
-  if (!value?.trim()) return
-  const lines = shared.lines && shared.lines.value !== 'none' ? shared.lines.value : shared.size ? null : 2
-  const look = lines ? ` fill="none" stroke="currentColor" stroke-width="${lines}" stroke-linecap="${shared.ends?.value ?? 'round'}" stroke-linejoin="${shared.corners?.value ?? 'round'}"` : ''
-  await add(studio, [{ name: value, text: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"${look}>\n</svg>` }], { folder, open: true })
 }
 
 // keep puts results into the project, each into the folder that it was drawn for.
@@ -58,7 +49,7 @@ export async function copyText(studio, entries) {
   // The open drawing says already what its file, or the library, may not yet.
   const { doc, library } = studio
   const texts = await Promise.all(entries.map((entry) => (doc?.path === entry.path ? doc.text : library.text(entry))))
-  await studio.bridge.ui.copy({ text: texts.map((text) => text.trim()).join('\n') })
+  await studio.bridge.ui.copy({ text: texts.map((text) => loose(text.trim())).join('\n') })
   studio.say(entries.length === 1 ? 'Copied' : `${upper(drawings(entries.length))} copied`)
 }
 
@@ -71,7 +62,14 @@ export async function copyFor(studio, entry, ground) {
   if (editing) await studio.open(paths[0])
   else studio.show(paths)
 }
-export const moveTo = async (studio, paths, folder) => studio.show(await studio.act((at) => studio.acts.moveTo(at, paths, folder, YOU)))
+
+export async function moveTo(studio, paths, folder) {
+  const there = await studio.act((at) => studio.acts.moveTo(at, paths, folder, YOU))
+  // A page for one drawing goes along with that.
+  if (studio.tab) studio.say(`Moved to ${folder || 'the project’s own folder'}`)
+  else studio.show(there)
+}
+
 export const mend = (studio, entries) => studio.act((at) => studio.acts.mend(at, pathsOf(entries), null, YOU))
 
 export async function moveElsewhere(studio, paths) {
@@ -86,7 +84,7 @@ export async function remove(studio, entries) {
   const all = studio.library.entries.map((entry) => entry.path)
   const next = entries.length === 1 ? all.slice(all.indexOf(entries[0].path) + 1).find((path) => !paths.has(path) && folderOf(path) === entries[0].folder) : null
   await studio.act((at) => studio.acts.removeAll(at, [...paths], YOU))
-  studio.mark(next ? [next] : [])
+  if (!studio.tab) studio.mark(next ? [next] : [])
 }
 
 // tidyAll writes the drawings again without what is in them for nothing, as long as they look the same.

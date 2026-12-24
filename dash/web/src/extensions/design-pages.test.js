@@ -120,7 +120,7 @@ describe('a page laid out as it stands', () => {
     const { it: tried, body, said } = await page(heap)
     expect(body).toContain('position: absolute; left: 200px; top: 120px')
     expect(tried.board.steps.list).toEqual([])
-    expect(said).toEqual(['What stands in Home lies over each other, so there is no line to lay it out in'])
+    expect(said).toEqual(['The things in Home lie over each other, so there is no line to lay them out in'])
   })
 })
 

@@ -6,7 +6,7 @@ import { troubleIn } from '../hub/gh.js'
 import { due, inOne } from '../hub/words.js'
 import { icon, key, label, mark, tool, who } from './bits.js'
 
-const VERDICT = { approved: ['green', 'approved'], changes: ['red', 'asked for changes'], comment: ['off', 'commented'], dismissed: ['off', 'was set aside'], pending: ['amber', 'is writing'] }
+const VERDICT = { approved: ['green', 'approved'], changes: ['red', 'asked for changes'], comment: ['off', 'commented'], dismissed: ['off', 'was set aside'], pending: ['hollow-amber', 'is writing'] }
 
 // PENS are what can be changed of it, each with its key and the picker for it.
 const PENS = {

@@ -87,6 +87,17 @@ describe('what is done to the project’s drawings', () => {
     expect(await text('art/bell.svg')).toBe(page(''))
   })
 
+  it('gives the second of two quick presses the next name, before the library has looked at the project again', async () => {
+    const { at, put } = await desk({ 'icons/bell.svg': page('<path d="M0 0h4"/>') })
+    const twice = (press) => Promise.all([press(), press()])
+    const pasted = await twice(() => acts.create(at, 'icons', [{ name: 'pasted', text: page('') }], 'You'))
+    expect(pasted.map(({ paths }) => paths)).toEqual([['icons/pasted.svg'], ['icons/pasted-2.svg']])
+    expect(await twice(() => acts.copyAll(at, ['icons/bell.svg'], 'You'))).toEqual([['icons/bell-copy.svg'], ['icons/bell-copy-2.svg']])
+    put('art/bell.svg', page('')) // by somebody else
+    expect(await acts.moveTo(at, ['icons/bell.svg'], 'art', 'You')).toEqual(['art/bell-2.svg'])
+    expect(at.steps.list.map(({ title }) => title)).toEqual(['Add pasted', 'Add pasted-2', 'Copy bell', 'Copy bell', 'Move bell'])
+  })
+
   it('copies what a drawing says now, also when the library read it before the last change', async () => {
     const { at, text } = await desk({ 'art/bell.svg': page('<path fill="#f00" d="M0 0h4v4z"/>') })
     await at.library.text(at.library.entry('art/bell.svg'))

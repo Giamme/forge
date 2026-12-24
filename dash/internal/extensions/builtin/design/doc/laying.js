@@ -3,7 +3,7 @@
 // pixels where a length is as good as one of the board's. A drawn frame (view/frame.js) says how that is now.
 import { hold, isFree, loose, sizing } from './box.js'
 import { isLocked } from './edit.js'
-import { ownOf } from './lean.js'
+import { around as roomAround, ownOf } from './lean.js'
 import { elements, isText, takes, walk } from './markup.js'
 import { isWindow } from './sizes.js'
 import { said, unsaid } from './style.js'
@@ -184,7 +184,17 @@ export function laying(view, key, way, { window, spaces = [], all, wide = false 
   else if (wide) says.push(['max-width', '100%'], ['height', null])
   if (page && tall && !(parseFloat(view.style(key).minHeight) >= window.height - 1)) says.push(['min-height', '100vh'])
   if (spare !== null) says.push(['min-height', px(Math.round(view.style(key).boxSizing === 'border-box' ? ownOf(view, key).height : room.height - spare * 2))])
+  says.push(...wholly(held, Object.fromEntries(says)))
   return { style: Object.fromEntries(says), kids: new Map(kids), fills: new Set(laid.filter(({ fills }) => fills).map((one) => one.key)) }
+}
+
+// wholly has a box that says how wide or high it is, without the room that it now has around what is in it, count that in: it would
+// be larger by as much.
+function wholly({ view, key, rules, style }, says) {
+  const isSaid = (size) => !(size in says) && !/^(auto|initial|unset|(fit|min|max)-content|)$/.test(said(rules, size)?.value ?? '')
+  const sizes = ['width', 'height'].filter(isSaid)
+  if (!sizes.length || style.boxSizing === 'border-box') return []
+  return [['box-sizing', 'border-box'], ...sizes.filter((size) => roomAround(style, size) > 0).map((size) => [size, px(ownOf(view, key)[size])])]
 }
 
 // lined is the same for things that stood in several boxes and go into one of their own: in a line along an axis, and where

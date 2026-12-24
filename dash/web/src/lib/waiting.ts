@@ -6,6 +6,7 @@ import { repoName, repoOf, waitsForApproval, type RunSummary } from './forge'
 import { waitsOnYou as taskWaits } from './needs'
 import { waitsOnYou, type Note } from './notifications'
 import { runTitle } from './runview'
+import { statusesOf } from './status'
 import { namesOf } from './terminal-names'
 import { terminalLamp, waitsForYou, type TerminalInfo } from './terminals'
 
@@ -32,7 +33,7 @@ export function waitingNow({ notes, runs, terminals, now }: Waiting): Note[] {
 
 function ofRun(run: RunSummary, notes: readonly Note[], now: number): { note: Note; at: number }[] {
   const changed = (run.updated ?? run.created ?? 0) * 1000
-  const waits = run.task_statuses
+  const waits = statusesOf(run)
     .filter((task) => taskWaits(task.status))
     .map((task) => {
       const note = notes.find((n) => waitsOnYou(n) && n.run === run.key && n.task === task.id) ?? taskNote(run, task)

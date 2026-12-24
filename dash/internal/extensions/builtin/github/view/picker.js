@@ -11,6 +11,7 @@ export class Picker {
   constructor(el) {
     Object.assign(this, { el, ask: null, words: '', at: 0, picked: new Set(), found: new Set(), asking: null, unasked: false })
     el.addEventListener('close', () => {
+      clearTimeout(this.timer)
       // A panel that was opened from the app's menu has nowhere to give the keys back to. Its field, hidden by now,
       // still has them for a moment.
       const { activeElement: here, body } = document
@@ -137,8 +138,9 @@ export class Picker {
     )
     // The keyboard stays in the field: who hears the page is told which row Enter would take.
     const field = this.el.querySelector('input')
-    field.setAttribute('aria-controls', list)
-    if (shown.length) field.setAttribute('aria-activedescendant', `${list}-${this.at}`)
-    else field.removeAttribute('aria-activedescendant')
+    for (const [name, id] of [['aria-controls', list], ['aria-activedescendant', `${list}-${this.at}`]]) {
+      if (shown.length) field.setAttribute(name, id)
+      else field.removeAttribute(name)
+    }
   }
 }

@@ -10,16 +10,18 @@ import { Reading } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { askKey } from '@/lib/asks'
 import type { SlotContext } from '@/lib/extension-pieces'
 import { repoName, repoOf, type RunSummary, type Task } from '@/lib/forge'
 import { useRun } from '@/lib/live'
 import { itemsOf, NEEDS, useAside, waitsOnYou, type Need } from '@/lib/needs'
 import { nextOf } from '@/lib/next'
 import { noPlan } from '@/lib/no-plan'
+import { withParts } from '@/lib/parts'
 import { planHref, planTitle, usePlans, type Plan } from '@/lib/plans'
 import { runTitle } from '@/lib/runview'
 import { useSettled } from '@/lib/settled'
-import { RUN_STATES, runState } from '@/lib/status'
+import { RUN_STATES, runState, statusesOf } from '@/lib/status'
 import { span, useNow } from '@/lib/time'
 import { useCommands } from '@/workbench/context'
 import { PieceKeys } from '@/workbench/Pieces'
@@ -211,11 +213,11 @@ function StoppedItem({ run: summary, onAside }: { run: RunSummary; onAside: () =
 function RunItems({ summary, only }: { summary: RunSummary; only: Need | null }) {
   const store = useCommands()
   const live = useRun(summary.key)
-  // Tasks answered here, kept out of the list until forge's data moves on (the key holds the attempt).
+  // Tasks answered here, kept out of the list until forge's data moves on.
   const [sent, setSent] = useState<ReadonlySet<string>>(() => new Set())
   const run = live.value
   if (!run) {
-    return summary.task_statuses
+    return statusesOf(summary)
       .filter((t) => waitsOnYou(t.status, only))
       .map((t) => (
         <li key={t.id} className={ITEM} aria-busy="true">
@@ -231,13 +233,13 @@ function RunItems({ summary, only }: { summary: RunSummary; only: Need | null })
         </li>
       ))
   }
-  const tasks = run.tasks.filter((t) => waitsOnYou(t.status, only) && !sent.has(sentKey(t)))
+  const tasks = withParts(run.tasks).filter((t) => waitsOnYou(t.status, only) && !sent.has(askKey(run, t)))
   return tasks.map((task) => (
     <li key={task.id} className={ITEM} data-task={task.id} data-needs={`${run.key}:${task.id}`}>
       <TaskAsk
         run={run}
         task={task}
-        onSent={() => setSent((before) => new Set(before).add(sentKey(task)))}
+        onSent={() => setSent((before) => new Set(before).add(askKey(run, task)))}
         small={
           <From kind={KINDS[task.status] ?? task.status} since={waitedSince(task, summary)} about={aboutItem(summary, task.id, task.status)}>
             <AddressLink href={runHref(summary.key, task.id)} onOpen={() => store.openTask(summary.key, task.id)} title="Show this task on its run's page">
@@ -248,10 +250,6 @@ function RunItems({ summary, only }: { summary: RunSummary; only: Need | null })
       />
     </li>
   ))
-}
-
-function sentKey(task: Task): string {
-  return `${task.id}:${task.status}:${task.attempts_total}`
 }
 
 const KINDS: Record<string, string> = { NEEDS_INPUT: 'Question', NEEDS_DECISION: 'Decision', EXTERNAL: 'Step outside forge' }

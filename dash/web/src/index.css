@@ -31,6 +31,13 @@
     height: 100%;
   }
 
+  /* The page is the size of its window. A Mac would pull all of it along, like a sheet on springs, under two fingers that
+     scroll past an end, and Chrome would go back to the page before at the end of a wide table. */
+  html,
+  body {
+    overscroll-behavior: none;
+  }
+
   /* The page is one stacking context, so menus, tooltips and toasts (portalled next to it) sit above
      everything in it, floating panels included (Base UI's advice). */
   #root {
@@ -216,10 +223,10 @@
    not text to select, it leaves room for the window's buttons, and on an edge of the window the cursor says that the window
    resizes from there, whatever is under it.
    --window-keys is the room at the top right for the buttons that the app draws on Linux and Windows (WindowControls).
-   --corner is the room at the top left for the three that a Mac draws itself, over whatever the page has there: from 13 to
-   65 points across and 13 to 25 down (--lights and --lights-foot, with some air). In full screen it takes them away. They
-   lie over the top of the bar, which begins under them (--corner-height), and over the start of the row beside it: that of
-   the sidebar, or of the page where no sidebar stands beside it.
+   --corner is the room at the top left for the three that a Mac draws itself, over whatever the page has there: up to 72
+   points across and 27 down on macOS 26, and to 66 across on the systems before it (--lights and --lights-foot, with some
+   air). In full screen it takes them away. They lie over the top of the bar, which begins under them (--corner-height), and
+   over the start of the row beside it: that of the sidebar, or of the page where no sidebar stands beside it.
    Both kinds stand above whatever lies over the page, so a dialog stays clear of them: --window-top is how far down they
    reach, and --sheet-edge how far a dialog stays from the top and the foot of the window. */
 :root {
@@ -233,6 +240,12 @@
 :root[data-desktop] [data-window-drag] {
   user-select: none;
   -webkit-user-select: none;
+}
+
+/* While another window is in front, the title bar is quieter, as that of any window of the system. */
+:root[data-window-behind] [data-slot='page-header'] h1,
+:root[data-window-behind] [data-window-control]:not(:hover) {
+  color: var(--fd-muted);
 }
 
 :root[data-desktop='linux'],
@@ -431,7 +444,8 @@ p[aria-busy='true']::before {
 /* Light stands where work goes on. The lamp of what is running has a halo. It beats, growing and fading, in what a page
    is about: its head and its own panels. In the sidebar, a dock, a tab or a key, which mostly say the same thing again, it
    stands still, so that a page has one beat and not ten; and everywhere where less motion is asked for. A light passes
-   along the bar of the stage at work, and rests. Nothing else on a page that is there moves by itself.
+   along the bar of the stage at work, and rests. Nothing else on a page that is there moves by itself, but for what
+   just changed, which says so once (lib/changes.ts).
    A run goes on for hours, and at each step of these the screen is put together anew: so they change only transform and
    opacity, in as few steps as look smooth, and not at all between two beats. */
 @keyframes fd-halo {
@@ -478,6 +492,32 @@ p[aria-busy='true']::before {
   }
 }
 
+/* The lamp of what ended, failed or asks for somebody while one looks on opens a ring, once. Where a halo stands still, for
+   the page says the same thing elsewhere, there is none. */
+@keyframes fd-news {
+  from {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(3.2);
+  }
+}
+
+@utility lamp-news {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 1.5px solid currentColor;
+  opacity: 0;
+  pointer-events: none;
+  animation: fd-news 0.7s var(--fd-ease-out);
+  :is([data-slot='sidebar'], .dv-edge-group, .dv-tab, button, [role='tab']) & {
+    animation: none;
+  }
+}
+
 @keyframes fd-pass {
   from {
     transform: translateX(-100%);
@@ -508,6 +548,18 @@ p[aria-busy='true']::before {
     background: linear-gradient(90deg, transparent, var(--fd-glass-ink), transparent);
     opacity: 0.7;
     animation: fd-pass-and-rest 4.4s var(--fd-ease-in-out) infinite;
+  }
+}
+
+/* The end of a run's way: one light passes along its stages, from the first bar to the last. */
+@utility bar-arrives {
+  &::after {
+    content: '';
+    display: block;
+    width: 45%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, var(--fd-glass-ink), transparent);
+    animation: fd-pass 0.55s calc(var(--nth, 0) * 0.11s) var(--fd-ease-in-out) both;
   }
 }
 

@@ -1,8 +1,8 @@
 // What the Session panel prints of a transcript, and which step it shows.
 import { describe, expect, it } from 'vitest'
-import { execution, task } from '@/test/runs'
+import { execution, partTask, splitTask, task } from '@/test/runs'
 import type { Transcript, TranscriptEvent } from './forge'
-import { currentStep, eventLines, reviewsToRead, sessionSteps, SHOWN_EVENTS, stepOption, taskToRead, transcriptLines } from './transcript'
+import { atWorkIn, currentStep, eventLines, ofTheWhole, readFor, reviewsToRead, sessionSteps, SHOWN_EVENTS, stepOption, stepWords, taskToRead, transcriptLines } from './transcript'
 
 const lines = (event: TranscriptEvent, role = 'dwarf') => eventLines(event, 0, role).map(({ label, text, tone, labelTone }) => ({ label, text, tone, labelTone }))
 
@@ -75,7 +75,7 @@ describe('the steps of a task', () => {
   it('lists its dwarfs and reviewers, newest first', () => {
     const steps = sessionSteps(task({ id: 'tests', executions: [dwarf1, qa1, shadow1, dwarf2, verify] }))
     expect(steps.map((s) => s.id)).toEqual(['tests-dwarf-2', 'tests-qa-1-shadow', 'tests-qa-1', 'tests-dwarf-1'])
-    expect(steps.map(stepOption)).toEqual(['Try 2, at work', 'Second review of try 1, passed', 'Review of try 1, asks for changes', 'Try 1'])
+    expect(steps.map((step) => stepOption(step))).toEqual(['Try 2, at work', 'Second review of try 1, passed', 'Review of try 1, asks for changes', 'Try 1'])
     expect(stepOption(execution({ state: 'orphaned' }))).toBe('Try 1, cut off')
     expect(stepOption(execution({ exit_code: 2 }))).toBe('Try 1, stopped with an error')
     expect(stepOption(execution({ timed_out: true, exit_code: 124 }))).toBe('Try 1, out of time')
@@ -123,6 +123,54 @@ describe('the task whose agent is read while none is picked', () => {
   it('is none before any agent ran', () => {
     expect(taskToRead({ tasks: [task({ id: 'one', status: 'PENDING', executions: [] })] })).toBeNull()
   })
+
+  describe('of one that was split', () => {
+    const works = (status: string, over: object) => partTask('cart-code', { status, executions: [execution({ id: 'code-1', ...over })] })
+    const code = works('RUNNING', { state: 'running', ended: null, duration_s: null })
+    const tests = partTask('cart-tests', { status: 'MERGED', executions: [execution({ id: 'tests-1', started: 100, ended: 300 })] })
+    const run = (...parts: Parameters<typeof splitTask>[0]) => ({ tasks: [done('prices', 900), splitTask(parts, { status: 'RUNNING' })] })
+
+    it('is its part at work, also where the task itself is picked', () => {
+      expect(taskToRead(run(tests, code))?.id).toBe('cart/cart-code')
+      expect(readFor(run(tests, code), 'cart')?.id).toBe('cart/cart-code')
+      expect(atWorkIn(run(tests, code).tasks).map(({ id }) => id)).toEqual(['cart/cart-code'])
+    })
+
+    it('is its part that ended last while none is, and the one that is picked in any case', () => {
+      expect(readFor(run(tests, partTask('cart-code')), 'cart')?.id).toBe('cart/cart-tests')
+      expect(readFor(run(tests, code), 'cart/cart-tests')?.id).toBe('cart/cart-tests')
+      expect(readFor(run(tests, code), 'prices')?.id).toBe('prices')
+      expect(readFor(run(tests, code), 'cart/nope')).toBeUndefined()
+      // Before any of them began it is the task, which says so.
+      expect(readFor(run(partTask('cart-code')), 'cart')?.id).toBe('cart')
+    })
+
+    it('is the task again once all its parts are in', () => {
+      const read = execution({ id: 'cart-qa-1', role: 'qa', state: 'running', ended: null })
+      const whole = { tasks: [splitTask([tests], { status: 'RUNNING', executions: [read] })] }
+      expect(readFor(whole, 'cart')?.id).toBe('cart')
+      expect(atWorkIn(whole.tasks).map(({ id }) => id)).toEqual(['cart'])
+    })
+  })
+})
+
+describe('the review of the parts of a task together', () => {
+  const read = execution({ id: 'cart-qa-1', role: 'qa', attempt: 1, verdict: 'PASS' })
+  const cart = splitTask([partTask('cart-code', { status: 'MERGED' })], { status: 'MERGED', executions: [read] })
+
+  it('is named for what it is, and not for a try nobody made', () => {
+    expect([stepWords(read, cart), stepOption(read, cart)]).toEqual(['Review of the whole', 'Review of the whole, passed'])
+    expect(stepWords({ ...read, shadow: true }, cart)).toBe('Second review of the whole')
+    expect(stepWords(read)).toBe('Review of try 1')
+    expect(stepWords(read, task({ executions: [read] }))).toBe('Review of try 1')
+  })
+
+  it('is a try like any once a dwarf had it', () => {
+    const again = { ...cart, executions: [read, execution({ id: 'cart-dwarf-2', attempt: 2 }), execution({ id: 'cart-qa-2', role: 'qa', attempt: 2 })] }
+    expect(again.executions.map((step) => ofTheWhole(step, again))).toEqual([true, false, false])
+    expect(stepWords(again.executions[2], again)).toBe('Review of try 2')
+    expect(stepWords(execution({ role: 'qa', purpose: 'merge' }), cart)).toBe('Review of the merge')
+  })
 })
 
 describe('the final reviews that are read while no task is picked', () => {
@@ -160,5 +208,8 @@ describe('the final reviews that are read while no task is picked', () => {
     expect(reviewsToRead({ tasks: [task({ ...merged, executions: [execution({ started: 100, ended: 900 })] })], final_reviews: [review()] })).toEqual([])
     expect(reviewsToRead({ tasks: [merged, task({ id: 'two', status: 'RUNNING' })], final_reviews: [review()] })).toEqual([])
     expect(reviewsToRead({ tasks: [merged], final_reviews: [review({ execution: null })] })).toEqual([])
+    // A part of a task works like a task does.
+    const since = partTask('cart-code', { status: 'NEEDS_INPUT', executions: [execution({ started: 600, ended: 900 })] })
+    expect(reviewsToRead({ tasks: [merged, splitTask([since])], final_reviews: [review()] })).toEqual([])
   })
 })

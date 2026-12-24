@@ -58,11 +58,15 @@ type TerminalList struct {
 	Sessions []term.Info `json:"sessions"`
 	Max      int         `json:"max"`
 	ReadOnly bool        `json:"read_only"`
+	Blind    bool        `json:"blind,omitempty"` // no session says what its shell runs (term.Manager.Blind)
 }
 
 // Terminals describes the manager's sessions.
-func Terminals(manager *term.Manager) TerminalList {
-	return TerminalList{Sessions: manager.List(), Max: manager.Max(), ReadOnly: manager.ReadOnly()}
+func Terminals(manager *term.Manager) TerminalList { return TerminalsOf(manager, manager.List()) }
+
+// TerminalsOf describes sessions, a list that the manager handed out.
+func TerminalsOf(manager *term.Manager, sessions []term.Info) TerminalList {
+	return TerminalList{Sessions: sessions, Max: manager.Max(), ReadOnly: manager.ReadOnly(), Blind: manager.Blind()}
 }
 
 func (s *Server) listTerminals(w http.ResponseWriter, r *http.Request) {

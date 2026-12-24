@@ -35,6 +35,7 @@ export class Gallery {
       size: () => studio.size,
       look: (item) => this.look(item),
       open: (item) => this.open(item),
+      tab: (item) => (item.kind === 'drawing' ? this.on.tab(item.entry.path) : this.open(item)),
       menu: on.menu,
       groupOf: ({ entry }) => (studio.sort === 'folder' && studio.shelf.kind === 'all' ? entry.folder : null),
       head: (folder, n) => this.head(folder, n),
@@ -74,10 +75,8 @@ export class Gallery {
   page() {
     const { studio } = this
     const { project, library, shelf, loaded } = studio
-    if (project === undefined) return nothing
-    if (!project) return html`<fd-empty heading="Pick a project" description="Its drawings show here: every SVG in its files, whichever folder it is in."></fd-empty>`
-    if (project.missing) return html`<fd-empty heading="Its folder is not there" description=${`${project.root} cannot be found. Mend its folder in Projects.`}></fd-empty>`
-    if (!loaded) return nothing
+    if (!project || project.missing || !loaded) return nothing
+    if (studio.tab) return studio.tab.page()
     const n = shelf.kind === 'takes' ? studio.takes.list.length || studio.several?.all : shelf.kind === 'pictures' ? library.pictures.length : shelf.kind === 'folder' ? library.entries.filter((one) => one.folder === shelf.path).length : library.entries.length
     const foot = library.missing && (shelf.kind === 'all' || (library.late && shelf.kind !== 'takes')) ? html`<p class="foot">${library.missing}</p>` : nothing
     if (!n) return html`${this.none()}${foot}`
@@ -164,7 +163,7 @@ export class Gallery {
       on,
       theirs,
       ground: html`${item.kind === 'picture' ? html`<img src=${`${item.entry.href}?v=${item.entry.modified}`} alt="" loading="lazy" draggable="false" />` : html`<svg-look .what=${item.kind === 'take' ? { text: item.take.text, scheme } : { library, entry: item.entry, scheme }}></svg-look>`}
-        ${wrong.length ? html`<fd-lamp state=${wrong.some((one) => one.lamp === 'fail') ? 'red' : 'amber'} data-tip=${wrong[0].say}></fd-lamp>` : nothing}
+        ${wrong.length ? html`<fd-lamp state=${wrong.some((one) => one.lamp === 'fail') ? 'red' : 'hollow-amber'} decorative data-tip=${wrong[0].say}></fd-lamp>` : nothing}
         ${item.kind === 'take' || theirs ? html`<fd-icon class="by" name=${BY[item.take?.engine]?.icon ?? 'sparkles'} size="12"></fd-icon>` : nothing}`,
       name: html`${item.kind === 'take' && this.studio.fileOf(item.take) ? html`<fd-icon name="check" size="11"></fd-icon>` : nothing}${item.name}`,
       label: `${item.name}${wrong.length ? `, ${wrong.length === 1 ? 'one problem' : `${wrong.length} problems`}` : ''}${theirs ? `, just changed by ${this.studio.theirs.told.by}` : ''}`,

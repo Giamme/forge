@@ -285,6 +285,7 @@ function handlerOf(kind, name) {
 }
 
 async function answerApp({ id, method, params }) {
+  if (method === 'page.find') return answerFind(id, params ?? {})
   const controller = new AbortController()
   asked.set(id, controller)
   const tool = method === 'tool.call'
@@ -312,6 +313,25 @@ async function answerApp({ id, method, params }) {
   } finally {
     asked.delete(id)
   }
+}
+
+// The search within the page, in the app's own window (find.js). A page with a search of its own, over more than it shows
+// at a time perhaps, takes the key for it, and has it when the search comes from the app's menu bar too.
+let offered = false
+
+async function answerFind(id, params) {
+  if (params.open) await new Promise(inHand) // a field of its own takes the keys only once the page has them
+  const result = params.open ? { own: takesFind() } : (await import('./find.js')).answerFind(params)
+  port?.postMessage({ jsonrpc: '2.0', id, result })
+}
+
+function takesFind() {
+  const onMac = /^(Mac|iP)/.test(navigator.platform)
+  const press = new KeyboardEvent('keydown', { key: 'f', code: 'KeyF', ctrlKey: !onMac, metaKey: onMac, bubbles: true, cancelable: true })
+  offered = true
+  const left = (focused() ?? document.body).dispatchEvent(press)
+  offered = false
+  return !left
 }
 
 // contentOf is a tool's answer as the app takes it: texts and pictures.
@@ -782,7 +802,7 @@ function isAppKey(event) {
 }
 
 window.addEventListener('keydown', (event) => {
-  if (event.defaultPrevented || !(event.ctrlKey || event.altKey || event.metaKey)) return
+  if (event.defaultPrevented || offered || !(event.ctrlKey || event.altKey || event.metaKey)) return
   if (!isAppKey(event)) {
     // With Ctrl S the browser would keep the page as a file, and that is not what one wants to save here.
     if (!event.altKey && !event.shiftKey && writes(event, 's', 'KeyS')) event.preventDefault()
@@ -800,6 +820,14 @@ window.addEventListener('keydown', (event) => {
 // (sound.play).
 for (const name of ['pointerdown', 'click', 'keydown']) {
   window.addEventListener(name, (event) => event.isTrusted && window.parent.postMessage({ forge: 'pressed', key: name === 'keydown' }, { targetOrigin: '*', includeUserActivation: true }), true)
+}
+
+// On Linux the middle button pastes what was selected last, in whatever program. That is for a field: whoever moves a
+// canvas about with it, or opens a drawing in a tab, would have those words in the drawing. Chrome and WebKit do it after
+// the way up, whatever comes of the press, and Firefox after the press.
+const FIELD = 'input, textarea, [contenteditable]:not([contenteditable="false"])'
+for (const name of ['pointerup', 'auxclick']) {
+  window.addEventListener(name, (event) => event.button === 1 && !event.composedPath()[0]?.closest?.(FIELD) && event.preventDefault(), true)
 }
 
 // ---- files
@@ -965,11 +993,20 @@ window.addEventListener('focus', () => {
 // The page does not take the keyboard back by itself. A browser lets it do so for some seconds after a press in it, and
 // what the person types elsewhere by then would go into it. So a field that wants the focus back as soon as it loses it
 // has it when the page has the keyboard again, and a page that nobody sees gives the focus to nothing. What a frame in
-// the page itself has, it may take back.
+// the page itself has, it may take back, and a press brings the keyboard here at once.
 const AT_ONCE = 300 // ms
 let lostAt = -Infinity // when the page lost the keyboard
 let behind = false // its panel is behind another one, or it was left
 window.addEventListener('blur', () => (lostAt = performance.now()))
+window.addEventListener(
+  'pointerdown',
+  (event) => {
+    lostAt = -Infinity
+    // The browser brings it only where the page lets it follow the press up, which a canvas does not.
+    if (event.isTrusted && !document.hasFocus()) window.focus()
+  },
+  { capture: true },
+)
 for (const { prototype } of [HTMLElement, SVGElement]) {
   const { focus } = prototype
   prototype.focus = function (...how) {

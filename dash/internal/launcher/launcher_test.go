@@ -602,3 +602,39 @@ func TestAbsoluteForgeEnv(t *testing.T) {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }
+
+// What ends with the app is named, and nobody is asked for nothing.
+func TestTheAppSaysWhatEndsWithIt(t *testing.T) {
+	for _, c := range []struct {
+		terminals, commands []string
+		asks, refuses       string
+	}{
+		{nil, nil, "", ""},
+		{[]string{"zsh"}, nil, "has 1 terminal (zsh) open: stopping it ends it and whatever runs in it. Go on?",
+			"has 1 terminal (zsh) open, and stopping it ends it. Close it in the app, or run again with --force to end it."},
+		{[]string{"a", "b", "c", "d", "e"}, nil, "has 5 terminals (a, b, c, d, 1 more) open: stopping it ends them and whatever runs in them. Go on?",
+			"has 5 terminals (a, b, c, d, 1 more) open, and stopping it ends them. Close them in the app, or run again with --force to end them."},
+		{nil, []string{"npm install -g @openai/codex"}, "runs 1 command (npm install -g @openai/codex): stopping it ends it. Go on?",
+			"runs 1 command (npm install -g @openai/codex), and stopping it ends it. Wait for it to end, or run again with --force to end it."},
+		{[]string{"claude"}, []string{"forge update"}, "has 1 terminal (claude) open and runs 1 command (forge update): stopping it ends them and whatever runs in them. Go on?",
+			"has 1 terminal (claude) open and runs 1 command (forge update), and stopping it ends them. Close what is open in the app and wait for the rest, or run again with --force to end them."},
+	} {
+		health := &Health{Terminals: c.terminals, Commands: c.commands}
+		var asked string
+		o := &Options{Ask: func(question string) bool { asked = question; return false }}
+		if ends := o.mayEnd(health, "stopping it"); ends != (c.asks == "") {
+			t.Errorf("%q: %v", c.asks, ends)
+		}
+		if want := "forge dash: the running app " + c.asks; c.asks != "" && asked != want {
+			t.Errorf("asked %q\nwant  %q", asked, want)
+		}
+		var said strings.Builder
+		o = &Options{Stderr: &said}
+		if ends := o.mayEnd(health, "stopping it"); ends != (c.refuses == "") {
+			t.Errorf("%q: %v", c.refuses, ends)
+		}
+		if want := "forge dash: error: the running app " + c.refuses + "\n"; c.refuses != "" && said.String() != want {
+			t.Errorf("said %q\nwant %q", said.String(), want)
+		}
+	}
+}

@@ -24,6 +24,7 @@ try:
     import forge_external  # noqa: E402
     import forge_posix  # noqa: E402
     import forge_proc  # noqa: E402
+    import forge_split  # noqa: E402
 finally:
     if _inserted and _SCRIPTS in sys.path:
         sys.path.remove(_SCRIPTS)
@@ -533,6 +534,7 @@ def _tasks(reader):
                           qa=_nullable(qa), status=status,
                           merged_at=float(merged.st_mtime) if merged is not None else None, accepted=accepted))
     _mark_stale(reader, tasks)
+    _mark_splitting(reader, tasks)
     return tasks
 
 
@@ -575,15 +577,21 @@ def _in_hand(reader, began):
     return False
 
 
-def _at_work(reader, launches):
+def _at_work(reader, launches, split):
     """RunSummary.at_work: the forge command that works on this plan now, {command, at}, whether or not a task of it
     runs: the one holding the plan lock (`run` until it ends, `review`, `verify`, `integrate`...), else its
-    scheduler, else the one that was just started. None when nothing does."""
+    scheduler, else the one that was just started, else `split` (RunSummary.split), which holds nothing. None when
+    nothing does."""
     holder = _process(reader, 'schedule.holder')
     if holder is not None and isinstance(holder.get('command'), str):
         return dict(command=holder['command'], at=_finite(holder.get('at')))
     live = _process(reader, 'scheduler.live')
-    return _starting(reader, launches) if live is None else dict(command='run', at=_finite(live.get('started')))
+    if live is not None:
+        return dict(command='run', at=_finite(live.get('started')))
+    starts = _starting(reader, launches)
+    if starts is None and split is not None and split['state'] == 'working':
+        return dict(command='split', at=split['at'])
+    return starts
 
 
 # How long a command started on its own may take until it holds the plan lock, in seconds: bash and Python begin slowly on
@@ -626,6 +634,47 @@ def _mark_stale(reader, tasks):
         return
     for task in running:
         task.update(status='INTERRUPTED', stale=True)
+
+
+def _split(reader):
+    """RunSummary.split, the last `forge run split` of the run (scripts/forge_split.py): {task, planner, at, state, waits,
+    ended, parts, text, words, failure}, or None when there was none. `state` is `working`, how it ended (`split`,
+    `whole`, `failed`, `refused`) or `stopped`."""
+    told = reader.object('split.json') if reader.exists('split.json') else None
+    state = forge_split.state_of(told)
+    if state is None:
+        return None
+    if state == 'working':
+        _unsettled()
+    texts = {key: _str(told.get(key)) for key in ('planner', 'waits', 'text', 'words')}
+    return dict(texts, task=told['task'], at=_finite(told['at']), state=state, ended=_finite(told.get('ended')),
+                parts=told['parts'] if type(told.get('parts')) is int else None,
+                failure=told['failure'] if isinstance(told.get('failure'), dict) else None)
+
+
+# The tasks nobody asks a planner to split: their work is in, or an agent is at it.
+_NEVER_SPLIT = frozenset(('MERGED', 'PASS', 'RUNNING', 'IMPLEMENTED'))
+
+
+def _mark_splitting(reader, tasks):
+    """A task that a planner is asked to split now reads as SPLITTING, whatever it stopped on before, and has
+    `splitting` {planner, at, waits}: nobody has to decide about it before the planner has answered. It is asked by
+    `forge run split`, by a retry, or by a run that splits its tasks itself (tasks/<id>/split.asked)."""
+    tasks = [task for task in tasks if task['status'] not in _NEVER_SPLIT]
+    if not tasks:
+        return
+    above, plan = '', reader.path
+    while (parent := _parent_plan(plan)) is not None and above.count('/') < _MAX_TREE_DEPTH:
+        plan, above = parent[0], f'{parent[1]}/{above}'
+    asked = _split(reader if plan == reader.path else _Read(plan))
+    for task in tasks:
+        if asked is not None and asked['state'] == 'working' and asked['task'] == above + task['id']:
+            told = asked
+        else:
+            told = _process(reader, f"tasks/{task['id']}/split.asked")
+        if told is not None:
+            task.update(status='SPLITTING', splitting=dict(planner=_str(told.get('planner')), at=_finite(told.get('at')),
+                                                           waits=_str(told.get('waits'))))
 
 
 _TITLE_CAP = 160
@@ -874,6 +923,15 @@ def _parent_plan(path):
     return path.parents[2], path.parent.name
 
 
+def _plans_above(path):
+    """The plans a sub-plan is a part of, the nearest first; none for a run's own plan."""
+    found, parent = [], _parent_plan(path)
+    while parent is not None and len(found) < _MAX_TREE_DEPTH:
+        found.append(parent[0])
+        parent = _parent_plan(parent[0])
+    return found
+
+
 def _parent(reader):
     """RunSummary `parent`: `{key, task, run_id, path}` of the split task a sub-plan holds the subtasks of, else None."""
     found = _parent_plan(reader.path)
@@ -928,7 +986,7 @@ def _run_limits(reader):
 
 
 def _sub_statuses(reader, plan_path, ids, prefix='', depth=0):
-    """[{id, status}] for the tasks of the sub-plans of these tasks of a plan dir, through every level, in
+    """[{id, status, title}] for the tasks of the sub-plans of these tasks of a plan dir, through every level, in
     tree order. An id is the path from the plan's own task (`d/a`, `d/a/one`). The sub-plans' status files
     move `updated`, so a run whose subtasks are working reads as active."""
     out = []
@@ -940,7 +998,7 @@ def _sub_statuses(reader, plan_path, ids, prefix='', depth=0):
             continue
         sub = _Read(sub_path)
         for child in _tasks(sub):
-            out.append(dict(id=f"{prefix}{ident}/{child['id']}", status=child['status']))
+            out.append(dict(id=f"{prefix}{ident}/{child['id']}", status=child['status'], title=_brief(child['title'])))
             out += _sub_statuses(reader, sub.path, [child['id']], f'{prefix}{ident}/', depth + 1)
         if sub.updated is not None and (reader.updated is None or sub.updated > reader.updated):
             reader.updated = sub.updated
@@ -954,7 +1012,7 @@ def _decomposition_summary(reader, tasks):
     recorded in.
 
     `split` counts this plan's tasks that have a sub-plan, `subtasks` the tasks of every sub-plan below it,
-    and `statuses` is `[{id, status}]` for those, in tree order."""
+    and `statuses` is `[{id, status, title}]` for those, in tree order."""
     if not reader.exists('decomposition.json'):
         return None
     split = sum(1 for task in tasks if sub_plan(reader.path, task['id']) is not None)
@@ -1004,13 +1062,27 @@ def _tree_nodes(reader, sub_path, parent_id, level, budget):
     return out
 
 
-def _attach_decomposition(reader, tasks):
+def _subtasks(reader, sub_path, name, depth):
+    """The tasks of a sub-plan as a run's detail has its own, and what its scheduler does while one runs it."""
+    sub = _Read(sub_path)
+    tasks = _tasks(sub)
+    _pool, scheduler = _plan_tasks(sub, tasks, sub.line('run_id'), sub.text('request.md'), _waves(sub)[1])
+    _attach_brief(sub, tasks)
+    _attach_decomposition(sub, tasks, depth + 1)
+    if sub.updated is not None and (reader.updated is None or sub.updated > reader.updated):
+        reader.updated = sub.updated
+    reader.truncated += [f'{name}/sub: {what}' for what in sub.truncated]
+    return tasks, scheduler
+
+
+def _attach_decomposition(reader, tasks, depth=0):
     """Set `decomposition` on every task of a plan (#153): the decision about it and, for a split task,
     its subtasks through every level. A plan that has no decomposition.json gains nothing: no key.
 
     {decision, reason, by, at, sub: {key, run_id, path} | None, merged, waiting, start, kept, nodes}:
     `merged` says the subtasks' work is on the task's branch, `waiting` lists the subtasks it waits for,
-    `start` is keep or fresh, and `kept` the commit a fresh split set the earlier work aside at."""
+    `start` is keep or fresh, and `kept` the commit a fresh split set the earlier work aside at. A split task
+    also has `tasks`, its own subtasks each as a task of a run's detail, and `scheduler`, as a run's detail has it."""
     records = _nodes_file(reader)[0]
     present = reader.exists('decomposition.json')
     budget = [_MAX_TREE_NODES]
@@ -1032,6 +1104,8 @@ def _attach_decomposition(reader, tasks):
                          start=link.get('start') if link.get('start') in ('keep', 'fresh') else 'keep',
                          kept=reader.line(prefix + '/sub.kept'),
                          nodes=_tree_nodes(reader, sub, ident, 1, budget))
+            if depth < _MAX_TREE_DEPTH:
+                entry['tasks'], entry['scheduler'] = _subtasks(reader, sub, ident, depth)
         task['decomposition'] = entry
 
 
@@ -1067,10 +1141,12 @@ def _summary(reader, source):
     if waiting_on:
         result['waiting_on'] = waiting_on
     # What forge does with the plan now. Absent on a plan nothing works on, whatever its tasks say.
-    launches = _launches(reader.path)
-    at_work = _at_work(reader, launches)
+    launches, split = _launches(reader.path), _split(reader)
+    at_work = _at_work(reader, launches, split)
     if at_work is not None:
         result['at_work'] = at_work
+    if split is not None:
+        result['split'] = split
     # The branch `forge integrate` took all of its work into. Absent before, and once the run did more since.
     landed = _landed(reader)
     if landed is not None:
@@ -1401,14 +1477,17 @@ def _now(reader, owner_dir, execs):
 
 def _scheduler(reader):
     """RunDetail.scheduler: whether a scheduler runs this plan now, and, while one does, what holds it: a drain, a
-    stop, infrastructure pauses (scheduler-written infra.paused) and the capacity it dispatches up to."""
+    stop, infrastructure pauses (scheduler-written infra.paused) and the capacity it dispatches up to. A drain or a
+    stop of the run whose task these subtasks are holds them too (forge-schedule.py reads both plans)."""
     live = _process(reader, 'scheduler.live') is not None
     result = dict(live=live, drained=False, stopping=None, pauses=[], max_parallel=None)
     if not live:
         return result
-    stop = reader.line('stop')
+    above = [other for other in map(_Read, _plans_above(reader.path)) if _process(other, 'scheduler.live') is not None]
+    stops = [plan.line('stop') for plan in (reader, *above)]
     capacity = reader.number('max_parallel', int)
-    result.update(drained=reader.exists('drain'), stopping=stop if stop in ('graceful', 'now') else None,
+    result.update(drained=any(plan.exists('drain') for plan in (reader, *above)),
+                  stopping=next((mode for mode in ('now', 'graceful') if mode in stops), None),
                   max_parallel=capacity if capacity is not None and 1 <= capacity <= 64 else None)
     paused = reader.object('infra.paused') if reader.exists('infra.paused') else None
     for scope in (paused or {}).get('scopes') or []:
@@ -1436,7 +1515,7 @@ _STOPPED = ('FAIL', 'BLOCKED', 'INFRA', 'INTERRUPTED', 'TIMEOUT', 'ERROR', 'CONF
 # IMPLEMENTED is waiting, with NEEDS_INPUT and NEEDS_DECISION: awaiting the group's review.
 # It is not done, not active and not failed.
 _DONE_STATUS = frozenset(('MERGED',))
-_ACTIVE_STATUS = frozenset(('RUNNING',))
+_ACTIVE_STATUS = frozenset(('RUNNING', 'SPLITTING'))
 _WAITING_STATUS = frozenset(('NEEDS_INPUT', 'NEEDS_DECISION', 'IMPLEMENTED', forge_external.STATUS))
 
 
@@ -3085,7 +3164,7 @@ def _threshold(reader):
 
 
 _SOLO_SETTINGS = ('explore', 'shadow_rate', 'shadow_qa', 'timeout', 'max_parallel', 'qa_threshold',
-                  'escalate_after', 'verify_retries', 'final_qa')
+                  'escalate_after', 'verify_retries', 'final_qa', 'planner')
 
 
 def _frozen_profile(reader):
@@ -3104,6 +3183,18 @@ def _frozen_profile(reader):
         reader.warn(name, 'not a profile')
         return None
     return dict(name=profile_name, level=level, overridden=overridden)
+
+
+def _planner(reader):
+    """settings.planner: the planner that splits the plan's tasks when nobody names another, by the rule of
+    forge_split_planner (scripts/forge-lib-decompose.sh): the one kept for that, the one that wrote the plan, the
+    profile's. None when nothing names one, and forge has to be told."""
+    kept = reader.line('split_planner') or reader.line('planner')
+    if kept:
+        return kept
+    routing = (reader.object('profile.json') or {}).get('body')
+    routing = routing.get('routing') if isinstance(routing, dict) else None
+    return _str(routing.get('planner')) or None if isinstance(routing, dict) else None
 
 
 def _solo_detail(reader, source):
@@ -3287,6 +3378,24 @@ def _handoff(reader):
     return dict(driver=driver, notes=notes[::-1][:_HANDOFF_NOTES_MAX], notes_total=len(notes))
 
 
+def _plan_tasks(reader, tasks, run_id, request, wave_map):
+    """Fill in the tasks of a plan as a run's detail has them. Returns every execution read, and what its scheduler
+    does."""
+    branches = {row[0]: _nullable(row[2]) for _, row in reader.rows('results.tsv', 3)}
+    max_attempts = _max_attempts(reader)
+    origin, queues = _github_origin(reader), _queued_retries(reader)
+    pool = []
+    for task in tasks:
+        pool += _task_detail(reader, task, run_id, wave_map, branches, max_attempts,
+                             origin, request, queues.get(task['id'], ()))
+    for name in _RUN_CONTROLS:
+        reader.stat(name)
+    scheduler = _scheduler(reader)
+    scheduler['stale'] = [task['id'] for task in tasks if task.get('stale')]
+    _waiting(reader, tasks, scheduler)
+    return pool, scheduler
+
+
 def detail(path, source='plan') -> dict:
     reader = _Read(path)
     if _kind(reader.path) == 'solo':
@@ -3303,22 +3412,11 @@ def detail(path, source='plan') -> dict:
                               qa_threshold=threshold[0], qa_threshold_source=threshold[1],
                               escalate_after=reader.number('escalate_after', int),
                               verify_retries=reader.number('verify_retries', int), final_qa=reader.line('final_qa'),
-                              profile=_frozen_profile(reader))
+                              profile=_frozen_profile(reader), planner=_planner(reader))
     result['summaries'] = _run_summaries(reader)
     waves, wave_map = _waves(reader)
     result['waves'] = [waves.get(n, []) for n in range(1, max(waves, default=0) + 1)]
-    branches = {row[0]: _nullable(row[2]) for _, row in reader.rows('results.tsv', 3)}
-    max_attempts = _max_attempts(reader)
-    origin, queues = _github_origin(reader), _queued_retries(reader)
-    pool = []
-    for task in tasks:
-        pool += _task_detail(reader, task, result['run_id'], wave_map, branches, max_attempts,
-                             origin, request, queues.get(task['id'], ()))
-    for name in _RUN_CONTROLS:
-        reader.stat(name)
-    result['scheduler'] = _scheduler(reader)
-    result['scheduler']['stale'] = [task['id'] for task in tasks if task.get('stale')]
-    _waiting(reader, tasks, result['scheduler'])
+    pool, result['scheduler'] = _plan_tasks(reader, tasks, result['run_id'], request, wave_map)
     result['launch'] = _launch(reader, result.get('at_work'))
     result['sweep'] = _sweep(reader, tasks)
     run_execs = _run_execs(reader)

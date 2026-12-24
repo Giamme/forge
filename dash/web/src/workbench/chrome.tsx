@@ -1,15 +1,16 @@
 // The panel chrome dockview draws with: the tab (the shown one in strong ink and underlined, its grip
 // on hover), the head's keys (the panel menu, maximise, close) and what an empty centre says.
-import { useEffect, useReducer } from 'react'
+import { useEffect, useReducer, useRef } from 'react'
 import type { IDockviewHeaderActionsProps, IDockviewPanel, IDockviewPanelHeaderProps, IWatermarkPanelProps } from 'dockview-react'
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
-import { usePanelFace } from '@/lib/panel-face'
+import { usePanelFace, type PanelFace } from '@/lib/panel-face'
 import { useWorkbench } from './context'
-import { HeaderKeys, PanelMarks } from './HeaderKeys'
+import { documentOf } from './documents'
+import { HeaderKeys, KeysWithoutRoom, PanelMarks } from './HeaderKeys'
 import { InItsWindow } from './InItsWindow'
 import { shortcut } from './keys'
 import { PanelEntries } from './PanelEntries'
@@ -76,16 +77,18 @@ export function HeaderActions({ api, containerApi, activePanel }: IDockviewHeade
 }
 
 // PanelActions are a panel's own keys: what its extension puts there, its menu, maximise, and close (for those that
-// close). A group's head shows them for its active panel; the page header for the panel of the page's tab in front
-// (whose extension's keys an extension's page has in its first row).
+// close; in the drawer the last key puts the drawer away). A group's head shows them for its active panel; the page
+// header for the panel of the page's tab in front (whose extension's keys an extension's page has in its first row).
 export function PanelActions({ panel, tabsHere = true, keys = true }: { panel: IDockviewPanel; tabsHere?: boolean; keys?: boolean }) {
-  const name = useWorkbench().nameOf(panel.id)
+  const store = useWorkbench()
+  const name = store.nameOf(panel.id)
+  const inDrawer = store.inDrawer(panel.id)
   return (
     <div data-slot="panel-actions" className="flex h-full min-w-0 items-center gap-1 pr-1.5 pl-1">
       {keys && <HeaderKeys panel={panel.id} quiet />}
       <MoreKey panel={panel} name={name} tabsHere={tabsHere} />
       {panel.api.location.type === 'grid' && <MaximiseKey panel={panel} name={name} />}
-      {registry.get(panel.id)?.closable && <CloseKey panel={panel} label={`Close ${name}`} />}
+      {inDrawer ? <HideDrawerKey /> : registry.get(panel.id)?.closable && <CloseKey panel={panel} label={`Close ${name}`} />}
     </div>
   )
 }
@@ -110,6 +113,13 @@ function TileActions({ panel }: { panel: IDockviewPanel }) {
 }
 
 function MoreKey({ panel, name, tabsHere = true }: { panel: IDockviewPanel; name: string; tabsHere?: boolean }) {
+  const page = useRef<PanelFace | null>(null) // of the extension whose key was picked in the menu
+  const left = () => {
+    const face = page.current
+    page.current = null
+    face?.focus()
+    return !face
+  }
   return (
     <DropdownMenu>
       <Tip label={`More actions for ${name}`}>
@@ -117,7 +127,8 @@ function MoreKey({ panel, name, tabsHere = true }: { panel: IDockviewPanel; name
           <Icon name="more" size={14} />
         </DropdownMenuTrigger>
       </Tip>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent align="end" finalFocus={left}>
+        <KeysWithoutRoom panel={panel} picked={(face) => (page.current = face)} />
         <PanelEntries panel={panel} tabs={tabsHere ? panel.group.panels : []} />
       </DropdownMenuContent>
     </DropdownMenu>
@@ -137,9 +148,23 @@ function MaximiseKey({ panel, name }: { panel: IDockviewPanel; name: string }) {
   )
 }
 
+// HideDrawerKey puts the drawer away with what is in it, whatever that is: the next time it opens as it was, and the page
+// counts as unchanged. One panel is taken off it in the panel's menu.
+function HideDrawerKey() {
+  const store = useWorkbench()
+  const words = 'Hide the drawer'
+  return (
+    <Tip label={words} shortcut={shortcut({ kind: 'region', region: 'drawer' })}>
+      <Button variant="ghost" size="icon-sm" aria-label={words} onClick={() => store.toggleRegion('drawer')}>
+        <Icon name="close" size={14} />
+      </Button>
+    </Tip>
+  )
+}
+
 function CloseKey({ panel, label, tip = label }: { panel: IDockviewPanel; label: string; tip?: string }) {
   const store = useWorkbench()
-  const locked = store.locked()
+  const locked = store.locked() && !documentOf(panel) // what is open is no part of the layout
   return (
     <Tip label={locked ? 'This page is locked: unlock it in the page menu to close a panel' : tip} shortcut={locked ? undefined : shortcut({ kind: 'close' })}>
       <Button variant="ghost" size="icon-sm" aria-label={label} disabled={locked} onClick={() => panel.api.close()}>

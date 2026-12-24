@@ -23,6 +23,7 @@ export interface FrameCommand {
 
 export interface PanelFace {
   title?: string
+  home?: boolean // there is something to go back to from what the title names: the extension's name is a key for it
   dirty?: boolean
   badge?: string
   keys: readonly HeaderKey[]
@@ -33,12 +34,27 @@ export interface PanelFace {
   focus(): void // gives its page the keyboard
 }
 
-let faces: ReadonlyMap<string, PanelFace> = new Map()
+let faces: ReadonlyMap<string, PanelFace> = new Map() // as the pages say them
+let shown = faces // as the app draws them
+const stoodIn = new Set<string>() // the panels in whose place the app itself stands
 const listeners = new Set<() => void>()
 
 function set(next: ReadonlyMap<string, PanelFace>) {
   faces = next
+  const drawn = ([panel, face]: [string, PanelFace]): [string, PanelFace] => [panel, stoodIn.has(panel) ? { ...face, keys: [], commands: [] } : face]
+  shown = stoodIn.size ? new Map([...next].map(drawn)) : next
   for (const listener of [...listeners]) listener()
+}
+
+// standIn says that the app stands in the place of a panel's page, until what it answers is called: what the page offers
+// can do nothing then, and is not there.
+export function standIn(panel: string): () => void {
+  stoodIn.add(panel)
+  set(faces)
+  return () => {
+    stoodIn.delete(panel)
+    set(faces)
+  }
 }
 
 // setFace changes a panel's face, by the panel's id in the workbench.
@@ -67,9 +83,9 @@ function subscribe(listener: () => void) {
 }
 
 export function usePanelFace(panel: string | undefined): PanelFace | undefined {
-  return useSyncExternalStore(subscribe, () => (panel ? faces.get(panel) : undefined))
+  return useSyncExternalStore(subscribe, () => (panel ? shown.get(panel) : undefined))
 }
 
 export function usePanelFaces(): ReadonlyMap<string, PanelFace> {
-  return useSyncExternalStore(subscribe, () => faces)
+  return useSyncExternalStore(subscribe, () => shown)
 }

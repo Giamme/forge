@@ -16,7 +16,7 @@ import { Kbd } from '@/components/ui/kbd'
 import { agentKey, useAgents, useAgentsVersion } from '@/lib/agents'
 import { useAsk } from '@/lib/ask'
 import { aboutProject, aboutRun, aboutTask } from '@/lib/extension-pieces'
-import { manageAddress, useExtensions } from '@/lib/extensions'
+import { manageAddress, useExtensions, type Extension } from '@/lib/extensions'
 import { extensionsOff, start } from '@/lib/extensions-off'
 import { repoOf } from '@/lib/forge'
 import { useHarnesses } from '@/lib/harnesses'
@@ -28,12 +28,13 @@ import { usePanelFaces } from '@/lib/panel-face'
 import { usePrefsStore } from '@/lib/prefs'
 import { useProjectNow, useProjects } from '@/lib/projects'
 import { runTitle } from '@/lib/runview'
-import { runState } from '@/lib/status'
+import { runState, statusesOf } from '@/lib/status'
 import { useCatalogue } from '@/lib/skills'
 import { showTerminal, type TerminalList } from '@/lib/terminals'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { waitingNow } from '@/lib/waiting'
+import { STATES } from '@/panels/extension-words'
 import { harnessLamp } from '@/panels/harness-logic'
 import { takeGoal } from '@/panels/take-goal'
 import { usePalettes } from '@/theme/palettes'
@@ -262,7 +263,7 @@ function usePaletteItems(store: WorkbenchStore, onAsk: (about: PaletteAsk) => vo
   // What the extensions offer for what is picked: the keys and entries of the run's header, of the task and of the
   // project's row.
   const about = list?.find((r) => r.key === picked.run)
-  const task = about?.task_statuses.find((t) => t.id === picked.task)
+  const task = about && statusesOf(about).find((t) => t.id === picked.task)
   const ofRun = usePlaced('run.header', about ? aboutRun(about) : null)
   const ofTask = usePlaced('task.actions', about && task ? aboutTask(repoOf(about) ?? '', about.key, task) : null)
   const ofProject = usePlaced('project.row', root ? aboutProject(root) : null)
@@ -302,18 +303,17 @@ function usePaletteItems(store: WorkbenchStore, onAsk: (about: PaletteAsk) => vo
     projects: (projects ?? []).map((p) => ({ id: p.id, name: p.name, root: p.root, lamp: nowOf(p).lamp })),
     workspaces: store.workspaces(),
     terminalViews: store.terminalViews(),
-    extensions: (extensions?.extensions ?? [])
-      .filter((e) => e.state === 'on' && e.id)
-      .map((e) => {
-        const app = apps.find((a) => a.extension === e.id)
-        return {
-          id: e.id,
-          name: e.name,
-          manage: manageAddress(e, extensions?.extensions ?? []),
-          panels: extensionPanels.get(e.id) ?? [],
-          app: app && { title: app.title, icon: app.icon, address: appAddress(app), open: app.open },
-        }
-      }),
+    extensions: eachOnce(extensions?.extensions ?? []).map((e) => {
+      const app = apps.find((a) => a.extension === e.id)
+      return {
+        id: e.id,
+        name: e.name,
+        off: e.state === 'on' ? undefined : STATES[e.state].word,
+        manage: manageAddress(e, extensions?.extensions ?? []),
+        panels: extensionPanels.get(e.id) ?? [],
+        app: app && { title: app.title, icon: app.icon, address: appAddress(app), open: app.open },
+      }
+    }),
     ownViews: store.barViews(),
     recent: recentAddresses.all(),
     current: format(store.address()),
@@ -512,6 +512,14 @@ function usePaletteItems(store: WorkbenchStore, onAsk: (about: PaletteAsk) => vo
     })
   }
   return [items, data]
+}
+
+// eachOnce are the extensions to find by name, on or not: one that is on before another with its id, and none that stands back
+// for the copy of it that is being written.
+function eachOnce(list: readonly Extension[]): Extension[] {
+  const byId = new Map<string, Extension>()
+  for (const e of list) if (e.id && e.state !== 'replaced' && (e.state === 'on' || !byId.has(e.id))) byId.set(e.id, e)
+  return [...byId.values()]
 }
 
 // asItStands is what a command of the keyboard map says about the page as it is now: what Undo would undo, how much

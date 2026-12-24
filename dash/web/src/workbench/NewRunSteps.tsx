@@ -34,7 +34,7 @@ export function NewRunSteps({ store, added }: { store: WorkbenchStore; added?: R
           const reachable = state === 'done' || (state === 'now' && aside) || (i > 0 && !!planKey && step > i)
           return (
             <Fragment key={s.id}>
-              {i > 0 && <li aria-hidden="true" className="h-px w-7 bg-rule-2" />}
+              {i > 0 && <li aria-hidden="true" className="w-7 border-t border-rule-2" />}
               <li aria-current={now ? 'step' : undefined}>
                 <button
                   type="button"

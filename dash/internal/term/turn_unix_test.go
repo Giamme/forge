@@ -155,6 +155,18 @@ func (n *newsOf) kinds() string {
 	return strings.Join(kinds, " ")
 }
 
+// until waits for what was told: a session is marked first, and tells it a moment later (tellNow).
+func (n *newsOf) until(t *testing.T, kinds string) {
+	t.Helper()
+	deadline := time.Now().Add(wait)
+	for n.kinds() != kinds {
+		if time.Now().After(deadline) {
+			t.Fatalf("told %q, not %q", n.kinds(), kinds)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
 func TestATerminalNobodyLooksAtSaysWhenItWaits(t *testing.T) {
 	var told newsOf
 	m := newTestManager(t, told.options())
@@ -175,10 +187,11 @@ title '✳ Fix the login'; read go; title ''; read go`}
 		t.Fatalf("at work it says %q", info.Said)
 	}
 	typeIn(t, s, "\n")
-	info = infoUntil(t, s, "told", func(i Info) bool { return i.Unseen })
-	if info.Turn != TurnYou || told.kinds() != "you" {
-		t.Fatalf("it waits, and told %q: %+v", told.kinds(), info)
+	info = infoUntil(t, s, "marked", func(i Info) bool { return i.Unseen })
+	if info.Turn != TurnYou {
+		t.Fatalf("it waits: %+v", info)
 	}
+	told.until(t, "you")
 	// The person sees it: what was told is old. It waits for them until they are in it.
 	p.a.See(Sight{Looked: true})
 	if info = s.Info(); !info.Unseen || info.Turn != TurnYou {
@@ -243,13 +256,7 @@ func TestAProgramThatEndsOrCallsIsToldWhenNobodyLooks(t *testing.T) {
 	m := newTestManager(t, told.options())
 	s := open(t, m, OpenRequest{Command: []string{"/bin/sh", "-c", `printf '\033]9;Come and see\007\007'; sleep 0.3; exit 3`}})
 	infoUntil(t, s, "ended", func(i Info) bool { return !i.Running && i.Unseen })
-	deadline := time.Now().Add(wait)
-	for told.kinds() != "says ended" {
-		if time.Now().After(deadline) {
-			t.Fatalf("told %q", told.kinds())
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	told.until(t, "says ended")
 	told.mu.Lock()
 	defer told.mu.Unlock()
 	if told.news[0].Text != "Come and see" || told.news[1].Session.ExitCode == nil || *told.news[1].Session.ExitCode != 3 {

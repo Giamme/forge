@@ -3,10 +3,13 @@
 // stopped. forge-ui says the same in its own words (checksview.js), closer to the scheduler's.
 import type { LampState } from '@/components/forge/states'
 import { decisionOf, questionOf } from './asks'
-import { triesOn, type Task, type TaskNow } from './forge'
-import { whatBroke } from './next'
-import { INFRA_CAUSES, isBroken, isDone, taskLook } from './status'
+import type { Task, TaskNow } from './forge'
+import { whatBroke, whatHolds } from './next'
+import { ownName, partsLeft, partsOf, triesOn, withParts } from './parts'
+import { splittingNow } from './splits'
+import { INFRA_CAUSES, inTheWay, isBroken, isDone, taskLook, taskThatStopped } from './status'
 import { duration, span } from './time'
+import { listed } from './words'
 
 const QUIET = 300 // seconds of silence before a log is flagged
 
@@ -36,15 +39,26 @@ const PHASES: Record<string, string> = {
   complete: 'Finishes',
 }
 
+const phaseOf = (n: TaskNow) => PHASES[n.phase ?? ''] ?? PHASES.model
+
+// doingSince is when what an agent does now began, in epoch seconds. Between two calls it thinks, or writes, since the last
+// thing that came of it: since it began to work would be minutes of an agent that answered a second ago.
+export function doingSince(n: TaskNow): number | null {
+  if (n.call) return n.call.started ?? null
+  return Math.max(n.phase_started ?? 0, phaseOf(n) === PHASES.model ? (n.last_output_at ?? 0) : 0) || null
+}
+
 // doing is what an agent does now, for how long, and the command behind it.
 function doing(n: TaskNow, now: number): { text: string; code?: string; detail?: string } {
   const call = n.call
+  const since = doingSince(n)
+  const detail = since ? duration(now - since) : undefined
   if (call) {
     const what = firstLine(call.command)
     const text = call.check ? (CHECKS[call.check] ?? 'Runs a check') : what ? 'Runs a command' : READS.test(call.tool ?? '') ? 'Reads the code' : EDITS.test(call.tool ?? '') ? 'Edits a file' : call.tool ? `Uses ${call.tool}` : 'Works'
-    return { text, code: what || undefined, detail: call.started ? duration(now - call.started) : undefined }
+    return { text, code: what || undefined, detail }
   }
-  return { text: PHASES[n.phase ?? ''] ?? 'Thinks', detail: n.phase_started ? duration(now - n.phase_started) : undefined }
+  return { text: phaseOf(n), detail }
 }
 
 function scopeText(scope: string | undefined, model: string | null | undefined, harness: string | null | undefined): string {
@@ -63,15 +77,60 @@ export function waitsOn(task: Pick<Task, 'deps'>, all: readonly Pick<Task, 'id' 
   })
 }
 
+// Parts is how far the parts of a task are that was split, until its own work begins: that on all of them together.
+export interface Parts {
+  many: number
+  done: number
+  stuck: Task[] // those that do not go on by themselves, the one to look at first
+  busy: Task[] // those at work
+  cut: Task[] // those that a planner reads, to split them again
+}
+
+export function partsNow(task: Task): Parts | null {
+  if (!['RUNNING', 'PENDING', 'BLOCKED', 'INTERRUPTED'].includes(task.status)) return null
+  const left = partsLeft(task)
+  const many = partsOf(task).length
+  // One that was split again was only cut off with its own parts.
+  const stuck = inTheWay(withParts(left).filter((part) => !partsLeft(part).length))
+  const busy = left.filter((part) => part.status === 'RUNNING')
+  const cut = left.filter((part) => part.splitting)
+  // Before the first of them begins, it waits as any task does, unless it was tried as one before, and once all are in, it
+  // is worked on as any is.
+  const on = left.length ? stuck.length || busy.length || cut.length || left.length < many || task.status === 'RUNNING' || triesOn(task) : many && task.status !== 'RUNNING'
+  return on ? { many, done: many - left.length, stuck, busy, cut } : null
+}
+
+// ofParts says where such a task is: at work with its parts, or held up by one of them.
+function ofParts(task: Task, { many, done, stuck, busy, cut }: Parts, now: number): NowText {
+  const held = taskThatStopped(stuck)
+  if (held && task.status !== 'RUNNING') {
+    const name = ownName(held.id)
+    if (isBroken(held.status)) return { text: 'Stopped', detail: `${name} ${whatHolds(held)}`, tone: 'done' }
+    const { text, detail, tone } = nowText(held, now)
+    return { text, detail: detail ? `${name}${/^\p{Ll}/u.test(detail) ? '' : ':'} ${detail}` : name, tone }
+  }
+  const [first] = held ? [held] : busy.length || cut.length ? [] : stuck
+  const paused = first?.waiting?.kind === 'infra' ? nowText(first, now).detail : undefined
+  const named = (parts: readonly Task[], what: string) => parts.length > 0 && `${listed(parts.map((part) => ownName(part.id)))} ${what}`
+  const at = first ? `${ownName(first.id)} ${paused ? `is paused: ${paused}` : whatHolds(first)}` : [named(busy, 'at work'), named(cut, 'being split')].filter(Boolean).join(', ')
+  return { text: `${done} of ${many} parts done`, detail: at || undefined, tone: task.status === 'RUNNING' || cut.length ? 'live' : 'wait' }
+}
+
 // nowText says where task is at now (epoch seconds); all are the tasks of its run, when they are at hand.
 export function nowText(task: Task, now: number, all: readonly Task[] = []): NowText {
+  const parts = partsNow(task)
+  if (parts) return ofParts(task, parts, now)
+  if (task.splitting) return { text: 'Being split', detail: splittingNow(task.splitting, now), tone: 'live' }
   const n = task.now
   if (n) {
     const silent = n.last_output_at ? now - n.last_output_at : null
     const quiet = silent !== null && silent > QUIET ? `quiet for ${silent < 3600 ? `${Math.floor(silent / 60)} min` : span(silent)}` : undefined
-    const what = doing(n, now)
+    const does = doing(n, now)
+    // An agent that thinks is as long at it as its log is quiet, and once is enough.
+    const what = quiet && !n.call ? { ...does, detail: undefined } : does
     // What a reviewer runs is behind the word that matters: the work is done, and somebody reads it.
     if (n.role === 'qa') return { text: 'In review', code: what.code, detail: [small(what.text), what.detail].filter(Boolean).join(' · '), quiet, tone: 'live' }
+    if (n.role === 'task' && partsOf(task).length && n.phase === 'dispatch') return { text: 'Puts its parts together', tone: 'live' }
     if (n.purpose === 'merge') return { text: 'Settles a conflict', code: what.code, detail: what.detail, quiet, tone: 'live' }
     return { ...what, quiet, tone: 'live' }
   }
@@ -143,8 +202,8 @@ export function nowText(task: Task, now: number, all: readonly Task[] = []): Now
 // stopped; a task that neither runs nor waits comes last.
 const RANK: Record<string, number> = { next: 1, slot: 2, overlap: 2, brief: 2, deps: 3, infra: 4, drained: 5, stopping: 5, escalation: 6, stale: 6 }
 
-export function nowRank(task: Pick<Task, 'now' | 'waiting'>): number {
-  if (task.now) return 0
+export function nowRank(task: Pick<Task, 'now' | 'waiting' | 'splitting'>): number {
+  if (task.now || task.splitting) return 0
   return task.waiting ? (RANK[task.waiting.kind] ?? 7) : 8
 }
 
@@ -160,7 +219,7 @@ const TASK_GROUPS: { id: TaskGroup; word: string; lamp: LampState }[] = [
   { id: 'done', word: 'Done', lamp: 'green' },
 ]
 
-export type Grouped = Pick<Task, 'status' | 'accepted' | 'now' | 'waiting'>
+export type Grouped = Pick<Task, 'status' | 'accepted' | 'now' | 'waiting' | 'decomposition'>
 
 // countGroups is how many of these tasks are in each state, those with any, and keep, one that is picked. What a person
 // or a provider stopped is not red: nothing of it broke.
@@ -175,7 +234,7 @@ export function countGroups(tasks: readonly Grouped[], keep?: string): { id: Tas
 const HELD = new Set(['infra', 'escalation', 'stale'])
 
 export function taskGroup(task: Grouped): TaskGroup {
-  if (task.now || task.status === 'RUNNING') return 'work'
+  if (task.now || taskLook(task).lamp === 'amber') return 'work'
   const { lamp } = taskLook(task)
   if (lamp === 'green' || lamp === 'hollow-green') return 'done'
   if (lamp === 'hollow-red') return 'you'

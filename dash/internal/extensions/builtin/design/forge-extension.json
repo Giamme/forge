@@ -19,7 +19,8 @@
       "summary": "The project's design boards on a canvas: layers, styles, tokens, a prototype and notes.",
       "page": "index.html",
       "icon": "pen-tool",
-      "role": "main"
+      "role": "main",
+      "needs": "project"
     },
     {
       "id": "frames",
@@ -27,7 +28,8 @@
       "summary": "The frames of the project's design boards, to open one or to attach it to a message.",
       "page": "pieces.html",
       "icon": "frame",
-      "role": "detail"
+      "role": "detail",
+      "needs": "project"
     }
   ],
   "commands": [
@@ -1206,7 +1208,7 @@
     },
     "check": {
       "title": "Check a design",
-      "description": "What a reviewer would say: words that are hard to read on their ground, what sticks out or is too small to press, fields without a label, pictures and links that lead nowhere, colours without a token. Run it before you say that you are done.",
+      "description": "What a reviewer would say: words that are hard to read on their ground or lie under something else, what sticks out or is too small to press, fields without a label, pictures and links that lead nowhere, colours without a token. Run it before you say that you are done.",
       "handler": "page",
       "input": {
         "type": "object",
@@ -1342,7 +1344,7 @@
     },
     "show": {
       "title": "Show it to the user",
-      "description": "Offers the user a key in the app that opens the board in Design, at a frame or an element.",
+      "description": "Brings a board before the user, or a frame or an element of it. While they have no page of Design in sight, or draw or write in it, they get a key in the app that opens it.",
       "handler": "page",
       "input": {
         "type": "object",

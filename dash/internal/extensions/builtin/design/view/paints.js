@@ -10,6 +10,7 @@ import { PICTURE } from '../doc/library.js'
 import * as paint from '../doc/paint.js'
 import { aliasOf, UNITS } from './fields.js'
 import { askFiles, takeIn } from './files.js'
+import { seen } from './ground.js'
 import { Library } from './library.js'
 import { keepPictures } from './pictures.js'
 
@@ -396,7 +397,7 @@ export class Paints {
     const { board } = studio
     const mine = board.assets.filter(({ path }) => PICTURE.test(path) && !path.startsWith('.'))
     const theirs = this.library.now().pictures.slice(0, 60)
-    const card = (title, href, get) => html`<button type="button" class="fd-card" aria-label=${nameOf(title)} data-tip=${title} @click=${() => this.bring(get)}><img src=${href} alt="" loading="lazy" /></button>`
+    const card = (title, href, get) => html`<button type="button" class="fd-card" aria-label=${nameOf(title)} data-tip=${title} @click=${() => this.bring(get)}><img src=${href} crossorigin="anonymous" alt="" loading="lazy" @load=${seen} /></button>`
     return html`<header><b>A picture</b></header>
       <div class="paint-gallery">
         ${mine.length ? html`<p class="fd-caption">On the board</p><div class="gallery small">${repeat(mine, ({ path }) => path, ({ path }) => card(path, board.address(path), () => ({ path })))}</div>` : nothing}

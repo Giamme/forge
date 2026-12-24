@@ -77,7 +77,7 @@
 /* A lamp per forge state, the one that the lists have (lib/status.ts; stage.test.ts lays them side by side). A hollow one
    waits for a person or was cut short, and its part on the stage is hollow too (--stage-hollow, read by iso.js). */
 .forge-stage .st-merged, .forge-stage .st-pass, .forge-stage .st-accepted, .forge-stage .st-nochanges, .forge-stage .st-known { --st: var(--lamp-green); --st-lit: var(--lit-green); }
-.forge-stage .st-running, .forge-stage .st-interrupted, .forge-stage .st-infra, .forge-stage .st-implemented, .forge-stage .st-flaky { --st: var(--lamp-amber); --st-lit: var(--lit-amber); }
+.forge-stage .st-running, .forge-stage .st-splitting, .forge-stage .st-interrupted, .forge-stage .st-infra, .forge-stage .st-implemented, .forge-stage .st-flaky { --st: var(--lamp-amber); --st-lit: var(--lit-amber); }
 .forge-stage .st-fail, .forge-stage .st-error, .forge-stage .st-conflict, .forge-stage .st-timeout, .forge-stage .st-bounced, .forge-stage .st-incomplete, .forge-stage .st-cutoff { --st: var(--lamp-red); --st-lit: var(--lit-red); }
 .forge-stage .st-needs_input, .forge-stage .st-needs_decision, .forge-stage .st-external, .forge-stage .st-waiting { --st: var(--lamp-wait); --st-lit: var(--lit-wait); }
 .forge-stage .st-pending, .forge-stage .st-none, .forge-stage .st-unknown, .forge-stage .st-blocked, .forge-stage .st-invalidated, .forge-stage .st-outdated, .forge-stage .st-stale { --st: var(--lamp-off); --st-lit: var(--lamp-off); }
@@ -92,9 +92,9 @@
 
 /* lamps, chips and plates, as forge-ui draws them */
 .forge-stage .lamp { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--st-fill, var(--lamp-off)); box-shadow: inset 0 0 0 1.5px var(--st-ring, var(--lamp-edge)); }
-.forge-stage .lamp.st-running { animation: forge-stage-blink 1s steps(1, end) infinite; }
+.forge-stage .lamp.st-running, .forge-stage .lamp.st-splitting { animation: forge-stage-blink 1s steps(1, end) infinite; }
 @keyframes forge-stage-blink { 50% { opacity: 0.35; } }
-@media (prefers-reduced-motion: reduce) { .forge-stage .lamp.st-running { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .forge-stage .lamp.st-running, .forge-stage .lamp.st-splitting { animation: none; } }
 .forge-stage .lamp-route { --st-fill: var(--route); --st-ring: var(--lamp-edge); }
 .forge-stage .chip { display: inline-flex; align-items: center; gap: 5px; padding: 1px 7px 0 6px; border: 1px solid var(--rule); border-radius: var(--r-small); background: var(--key); color: var(--ink); white-space: nowrap; font-family: var(--font-plate); font-weight: 700; font-size: 12px; letter-spacing: 0.05em; text-transform: uppercase; line-height: 1.5; font-variant-numeric: tabular-nums; }
 .forge-stage .chip::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--st-fill, var(--lamp-off)); box-shadow: inset 0 0 0 1.5px var(--st-ring, transparent); flex: none; }
@@ -132,7 +132,7 @@
 .forge-stage .stage-ctl { position: absolute; z-index: 4; right: var(--gap); top: 50%; translate: 0 -50%; display: grid; gap: 2px; padding: 3px; border: 1px solid var(--rule); border-radius: calc(var(--r-key) + 3px); background: var(--module); box-shadow: var(--ply-1); }
 .forge-stage .stage-ctl[hidden] { display: none; }
 .forge-stage .stage-ctl .icon-btn[aria-pressed='true'] { background: var(--key); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule-2); }
-.forge-stage .stage-ctl-rule { height: 1px; margin: 2px 4px; background: var(--rule); }
+.forge-stage .stage-ctl-rule { margin: 2px 4px; border-top: 1px solid var(--rule); }
 .forge-stage .stage-ctl-group { display: grid; gap: 2px; }
 /* the sheet of keys lists forge-ui's page, not the app's: its key is not shown (StageView keeps ? from opening it) */
 .forge-stage .stage-ctl [data-ctl='keys'] { display: none; }

@@ -43,6 +43,11 @@ export function usePlaced(slot: SlotName, context: SlotContext | null, seen = tr
   return { slot, context: about, marks: shown.filter(({ piece, state }) => piece.kind === 'mark' && (state.lamp || state.text)), ...share(shown) }
 }
 
+// useSections is the sections that the extensions may add to a panel for the thing context is about.
+export function useSections(slot: SlotName, context: SlotContext): Piece[] {
+  return usePieces(slot).filter((piece) => piece.kind === 'section' && fits(piece, context))
+}
+
 // usePress is what a press on a piece does (press-piece.ts), about the thing context names.
 export function usePress(context: SlotContext): (piece: Piece) => void {
   const store = useCommands()

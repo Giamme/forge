@@ -1,9 +1,11 @@
 // Model's page: the project's 3D models on a wall, and one of them open: the view with its handles, the objects and
 // materials beside it, what is picked on the other side, and how it moves below. A model itself is doc/, its forms
 // geo/, its movement anim/; what shows and changes them here is view/; the AI's tools are in background.js.
-import { chord, isTyping } from './~kit/controls.js'
+import { chord, isTyping, pressOnce } from './~kit/controls.js'
 import { forge } from './~kit/forge-kit.js'
 import { html, live, nothing, render } from './~kit/html.js'
+import { shows } from './~kit/show.js'
+import { cameLast } from './~kit/tabs.js'
 import { rename as renameModel } from './doc/acts.js'
 import { wordsOf } from './doc/library.js'
 import { STARTERS, starterOf } from './starter/list.js'
@@ -26,6 +28,7 @@ import { Stage } from './view/stage.js'
 import { Plays } from './view/plays.js'
 import { Starters } from './view/starters.js'
 import { Studio, YOU } from './view/studio.js'
+import { openAlone, tabOf } from './view/tab.js'
 import { Theirs } from './view/theirs.js'
 import { Thumbs } from './view/thumbs.js'
 import { Timeline } from './view/timeline.js'
@@ -35,23 +38,30 @@ import { NO_WEBGL, Wall } from './view/wall.js'
 
 const $ = (id) => document.getElementById(id)
 const hello = await forge.hello
-const kept = { ...(await forge.state.get()).state } // how the page was left
+// How the page was left; and one that another page of Model opens, as that one is.
+const kept = { ...hello.context?.look, ...(await forge.state.get()).state }
 
 // ---- the parts of the page
 
 const studio = new Studio(forge, { readOnly: hello.read_only, draw })
+if (hello.document) studio.tab = tabOf(studio, hello.document)
 const stage = new Stage(studio, $('view'))
 stage.scale = hello.theme?.scale || 1
 studio.stage = stage
-const theirs = new Theirs(studio, { seen: (ask) => visible && forge.bus.send({ topic: 'seen', data: { ask } }) })
-let visible = true
+const theirs = new Theirs(studio) // what an AI does while the page is open
 studio.theirs = theirs
 const sides = [...document.querySelectorAll('fd-pane-key')]
 
 const CHAT = 'modeller'
 const send = (text) => forge.chat.send({ chat: CHAT, text })
 const ask = (text) => studio.attempt(() => forge.chat.open({ chat: CHAT, ...(typeof text === 'string' ? { text } : {}) }))
-const rename = () => (studio.pane === 'objects' && studio.picked.length === 1 ? outliner.edit(studio.picked[0]) : $('right').querySelector('input.title')?.select())
+// rename puts the keys on the name of what is picked, or of the model. A pane that is away comes for it.
+const rename = () => {
+  const tree = studio.pane === 'objects' && studio.picked.length === 1
+  sides.find((one) => one.getAttribute('for') === (tree ? 'left' : 'right')).open = true
+  studio.now()
+  return tree ? outliner.edit(studio.picked[0]) : $('right').querySelector('input.title')?.select()
+}
 const paste = (text) => files.paste(studio, text)
 const at = (anchor) => anchor ?? { x: innerWidth / 2, y: innerHeight / 2 }
 const menuHere = (anchor) => forge.menu(at(anchor), objectMenu(studio, { ask, rename, paste }))
@@ -72,7 +82,7 @@ const middleOfView = () => {
 const bar = new Bar(studio, $('bar'), { add: (anchor) => adding.open(anchor), opened: () => adding.opened })
 const outliner = new Outliner(studio, $('objects'), { menu: menuHere })
 const inspector = new Inspector(studio, $('right'), balls, {
-  more: (anchor) => (studio.picked.length || studio.doc.fixed ? menuHere(anchor) : forge.menu(anchor, modelMenu(studio, [studio.library.model(studio.doc.folder)].filter(Boolean), { rename: () => $('right').querySelector('input.title').select(), ask }).filter((one) => one?.title !== 'Open'))),
+  more: (anchor) => (studio.picked.length || studio.doc.fixed ? menuHere(anchor) : forge.menu(anchor, modelMenu(studio, [studio.library.model(studio.doc.folder)].filter(Boolean), { rename, ask, open: true }))),
   rename: (name) => called(studio.doc.folder, name),
 })
 const materials = new Materials(studio, $('materials'), (look, size) => inspector.looks.ball(look, size))
@@ -106,6 +116,7 @@ const wall = new Wall(studio, $('wall'), thumbs, {
   ask: (words) => studio.attempt(() => send(words)),
   open: (model) => studio.attempt(() => studio.open(model.path)),
   file: (entry) => studio.attempt(() => viewFile(studio, entry.path)),
+  apart: (path) => studio.attempt(() => openAlone(studio, path)),
   menu: (point, item) => {
     if (!studio.loaded) return undefined
     if (!item) return forge.menu(point, wallMenu(studio, { fresh: (id) => studio.attempt(() => fresh(id)), markAll }))
@@ -116,13 +127,13 @@ const wall = new Wall(studio, $('wall'), thumbs, {
 const plays = new Plays($('wall'), { find: (el) => wall.moving(el), tools: () => (stage.problem || stage.lost ? null : thumbs.tools), ratio: () => stage.ratio })
 
 // fresh makes a new model: an empty one, a starter, or one of a file.
-async function fresh(id) {
+const fresh = pressOnce(async (id) => {
   const { went } = studio
   if (id === 'file' || id === 'folder') return choose(alone, id === 'folder')
   if (id === 'empty') return files.fresh(studio, 'Untitled')
   const { title } = STARTERS.find((one) => one.id === id)
   return files.fresh(studio, title, await starterOf(id), went)
-}
+})
 
 // What a person hands over comes into the open model, or each file becomes a model of its own.
 const into = (list, spot) => files.bring(studio, list, spot)
@@ -246,8 +257,8 @@ function about() {
 
 const tellChat = () => once('chat', { chat: CHAT, items: about() }, async (of) => answers((await forge.chat.context(of)).running))
 const tell = soon(() => {
-  const { doc } = studio
-  once('title', { title: doc ? (doc.title ?? wordsOf(doc.name)) : null }, forge.panel.set)
+  const { doc, tab } = studio
+  once('title', { title: doc ? (doc.title ?? wordsOf(doc.name)) : null, home: !!doc, ...(tab && { document: tab.name }) }, forge.panel.set)
   once('actions', { actions: actions() }, forge.panel.actions)
   const can = doc ? COMMANDS.filter((one) => one.icon && one.when(studio)).slice(0, 40) : studio.loaded && !studio.readOnly ? [{ id: 'new-empty', title: 'New model: empty' }, ...STARTERS.map(({ id, title }) => ({ id: `new-${id}`, title: `New model: ${title.toLowerCase()}` })), { id: 'new-file', title: 'New model from a file' }] : []
   once('commands', { commands: can.map(({ id, title }) => ({ id, title })) }, forge.commands.set)
@@ -269,7 +280,7 @@ const did = (id, item) => {
     return dialog.close()
   }
   if (id === 'undo' || id === 'redo') return studio.attempt(() => studio.back(id === 'undo'))
-  if (id === 'wall') return studio.go('wall')
+  if (id === 'wall' || id === 'home') return studio.go('wall')
   if (id === 'new') return studio.attempt(() => fresh(item ?? 'empty'))
   if (id.startsWith('new-')) return studio.attempt(() => fresh(id.slice(4)))
   if (id === 'export') return studio.doc && exportMenu(studio)[Number(item ?? 0)]?.run()
@@ -298,6 +309,8 @@ const ON_WALL = {
   'Shift F10': () => openMenuOf(document.activeElement, $('wall').firstElementChild),
   '/': () => $('wall').querySelector('fd-search input')?.focus(),
 }
+// The tab of a model that is gone has no wall: nothing is marked or deleted there unseen.
+const WITH_NONE = studio.tab ? EVERYWHERE : ON_WALL
 const IN_MODEL = {
   ...EVERYWHERE,
   'Ctrl Backspace': () => studio.go('wall'),
@@ -314,7 +327,7 @@ document.addEventListener('keydown', (event) => {
   if (event.defaultPrevented || busy() || isTyping(event.target)) return undefined
   const keys = chord(event)
   const run = (work) => (event.preventDefault(), studio.attempt(work))
-  if (studio.place !== 'edit') return ON_WALL[keys] ? run(ON_WALL[keys]) : undefined
+  if (studio.place !== 'edit') return WITH_NONE[keys] ? run(WITH_NONE[keys]) : undefined
   if (studio.doc.problem) return EVERYWHERE[keys] || keys === 'Ctrl Backspace' ? run(IN_MODEL[keys]) : undefined
   // While something follows the pointer all keys are for that.
   if (studio.gesture) return press(studio, event) && event.preventDefault()
@@ -369,7 +382,8 @@ document.addEventListener('drop', (event) => {
 // ---- what the page keeps: how it was left
 
 const KEPT = ['tool', 'mode', 'grid', 'snaps', 'own', 'pane', 'follows']
-const keepSoon = soon(() => once('state', { state: { ...kept, ...Object.fromEntries(KEPT.map((name) => [name, studio[name]])) } }, forge.state.set), 500)
+studio.setUp = () => ({ ...kept, ...Object.fromEntries(KEPT.map((name) => [name, studio[name]])) })
+const keepSoon = soon(() => once('state', { state: studio.setUp() }, forge.state.set), 500)
 for (const side of ['left', 'right']) {
   const handle = document.querySelector(`fd-handle[for="${side}"]`)
   handle.value = kept[side]
@@ -390,27 +404,39 @@ forge.on('theme.changed', (theme) => {
   stage.scale = theme?.scale || 1
   if (stage.painter) stage.dress()
   studio.draw()
-  starters.begin()
+  if (!studio.tab) starters.begin()
 })
 
 // ---- which project
 
+const watched = () => Promise.all(['models', '.'].map((folder) => forge.files.watch({ folder })))
+
+async function onWall() {
+  await thumbs.begin()
+  await watched()
+  studio.draw()
+  // The card makes its programs while one still looks at the wall: then the first model opens at once.
+  starters.begin().then(() => stage.warm())
+}
+
+async function inTab() {
+  await watched()
+  await studio.tab.show()
+}
+
 // context is what the page is opened with, by the app, by a piece of our own, or as somebody else wishes: from is then
 // <extension>/<page>, and nothing is made because of it.
 async function begin(project, context = null, from = '') {
-  if (project?.id !== studio.project?.id || studio.project === undefined) {
+  // Another project, or this one once its folder is there, if it was not when the page began.
+  if (project?.id !== studio.project?.id || studio.project === undefined || (studio.project?.missing && !project.missing)) {
     await studio.start(project ?? null)
-    if (studio.loaded) {
-      await thumbs.begin()
-      await Promise.all(['models', '.'].map((folder) => forge.files.watch({ folder })))
-      studio.draw()
-      // The card makes its programs while one still looks at the wall: then the first model opens at once.
-      starters.begin().then(() => stage.warm())
-    }
+    if (studio.loaded) await (studio.tab ? inTab() : onWall())
   }
   if (!studio.loaded || !context) return
-  const { file, run, model, make } = context
-  if (file || run || model) {
+  if (studio.tab) return void studio.show(context)
+  const { file, run, model, make, home } = context
+  if (home) studio.go('wall')
+  else if (file || run || model) {
     const doc = await (file ? openFile(context) : run ? openRun(studio, run, model) : studio.open(model))
     if (doc) studio.show(context)
   } else if (make && !from.includes('/')) await fresh(make)
@@ -428,8 +454,14 @@ forge.on('project.changed', (project) => studio.attempt(() => begin(project)))
 forge.on('opened', ({ context, from }) => studio.attempt(async () => begin(await forge.project.get(), context, from)))
 forge.on('files.changed', ({ folder, paths = [] }) => studio.attempt(() => studio.reload(folder === '.' ? paths : paths.map((path) => `${folder}/${path}`))))
 forge.on('bus.message', ({ topic, data }) => topic === 'done' && studio.attempt(() => theirs.take(data)))
+const mayShow = ({ project }) => project === studio.project?.id && studio.loaded && !theirs.busy
+shows(forge, hello, {
+  has: (what) => mayShow(what) && studio.doc?.folder === what.path,
+  takes: (what) => mayShow(what) && !studio.tab,
+  show: (what) => studio.attempt(() => theirs.show(what)),
+})
 forge.on('chat.changed', ({ chat, running, project }) => chat === CHAT && project === studio.project?.root && answers(running))
-forge.on('visible.changed', (now) => void ({ visible } = now))
+cameLast(forge, hello, (last) => studio.here(last))
 forge.on('store.changed', ({ key }) => key === 'steps' && studio.loaded && studio.steps.load().then(() => studio.draw(), () => {}))
 studio.draw()
 await studio.attempt(async () => begin(await forge.project.get(), hello.context, hello.from))

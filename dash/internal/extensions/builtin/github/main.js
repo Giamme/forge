@@ -17,7 +17,7 @@ import { findingLine, issueFrom } from './hub/ties.js'
 import { clip, firstLine } from './hub/words.js'
 import { openHelp } from './view/help.js'
 import { readingPane } from './view/item.js'
-import { isTyping, Place } from './view/keys.js'
+import { firstIn, isTyping, Place } from './view/keys.js'
 import { listPane } from './view/list.js'
 import { reviewBox } from './view/merge.js'
 import { CHAT, Page, readingOf } from './view/page.js'
@@ -43,8 +43,12 @@ let visible = true
 // ---- drawing
 
 const place = new Place()
-// paneOf is where the keyboard goes when nothing is left of what had it: the list, or what is read.
-const paneOf = () => ($('left').contains(place.within) ? $('rows') : readingOf())
+// paneOf is where the keyboard goes when nothing is left of what had it: the list, or the field over it while nothing is in
+// it; or what is read, or the first key beside it where it could not be read. It is null while that is on its way.
+const paneOf = () => {
+  if ($('left').contains(place.within)) return $('rows') ?? $('find')?.querySelector('input')
+  return readingOf() ?? ($('pane').querySelector('.wait') ? null : firstIn($('pane')))
+}
 addEventListener('focus', () => place.mend(paneOf()))
 
 let drawing = false
@@ -134,8 +138,8 @@ const soon = (work, ms) => {
 
 // keepPlace notes where the person is: the list that shows, the order of each, and what is open in which project.
 function keepPlace() {
-  const { section, shown, tab, lists, project } = desk
-  if (!project) return
+  const { picked: section, shown, tab, lists, project } = desk
+  if (!project || project.missing) return
   const orders = Object.fromEntries(Object.entries(lists).map(([kind, { sort, group }]) => [kind, { sort, group }]))
   Object.assign(kept, { section, orders, at: { project: project.id, shown: shown?.form ? null : shown, tab } })
 }
@@ -163,7 +167,7 @@ const COMMANDS = {
 const FORMS = { issue: 'New issue', pull: 'New pull request', milestone: 'New milestone' }
 const tell = soon(() => {
   const item = desk.item()
-  once('title', { title: item ? clip(item.kind === 'milestone' ? item.title : `#${item.number} ${item.title}`, 120) : (FORMS[desk.shown?.form] ?? null) }, forge.panel.set)
+  once('title', { title: item ? clip(item.kind === 'milestone' ? item.title : `#${item.number} ${item.title}`, 120) : (FORMS[desk.shown?.form] ?? null), home: !!desk.shown }, forge.panel.set)
   const key = (id, more) => ({ id, title: COMMANDS[id].title, icon: COMMANDS[id].icon, disabled: !COMMANDS[id].when(), ...more })
   const anew = ['issue', 'pull', 'milestone'].filter((id) => COMMANDS[id].when()).map((id) => key(id))
   once('actions', { actions: desk.repo ? [key('home', { on: !desk.shown, disabled: false }), key('chat', { label: 'Ask' }), ...(anew.length ? [{ id: 'new', title: 'New', icon: 'plus', label: 'New', primary: true, menu: anew }] : [])] : [] }, forge.panel.actions)
@@ -197,8 +201,10 @@ function whereNow() {
   return [parts.join(' ') || 'The GitHub page is open, but shows no repository.', desk.repo && !desk.shown && 'They are at its overview.', picked && `They picked these words:\n${picked.slice(0, 2000)}`].filter(Boolean).join('\n')
 }
 
-forge.on('panel.action', ({ id, item }) => COMMANDS[item ?? id]?.run())
-forge.on('command.run', ({ id }) => COMMANDS[id]?.run())
+// The app shows a key or an entry of the palette a moment longer than the page can do it.
+const runs = (id) => COMMANDS[id]?.when() && COMMANDS[id].run()
+forge.on('panel.action', ({ id, item }) => runs(item ?? id))
+forge.on('command.run', ({ id }) => runs(id))
 
 // ---- keys
 
@@ -282,7 +288,8 @@ document.addEventListener('keydown', (event) => {
 // goTo opens what the page was opened for: {pr, tab, file, line, side}, {issue}, {milestone}, {number}, the pull request
 // of a branch ({branch, base, goal}), a form with something in it ({newIssue: {…}}, {newPull: {…}}, {form}), or a row of
 // the app's own: a run, a finding. A person who goes elsewhere while something is read for it stays there.
-async function goTo(context) {
+const goTo = (context) => lead(context).catch((error) => desk.fail(error, 'It did not open'))
+async function lead(context) {
   if (!context || typeof context !== 'object') return undefined
   const number = (key) => (Number.isInteger(Number(context[key])) && Number(context[key]) > 0 ? Number(context[key]) : null)
   const [pr, issue, milestone, any, line] = ['pr', 'issue', 'milestone', 'number', 'line'].map(number)

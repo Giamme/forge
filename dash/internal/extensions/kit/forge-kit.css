@@ -384,7 +384,7 @@ fd-button[variant] > button:disabled {
   color: var(--fd-muted);
   box-shadow: none;
   filter: none;
-  cursor: not-allowed;
+  cursor: default;
 }
 
 /* ---- fd-field: a label over its input, select or textarea, and a line of help or error */
@@ -420,6 +420,12 @@ textarea.fd-input {
   font: inherit;
   transition: border-color, box-shadow;
   transition-duration: var(--fd-motion-fast);
+}
+/* A long name in a select ends in "…": WebKit cuts it in the middle of a letter without all three. */
+:where(fd-field select, select.fd-input) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 /* A number is typed, or stepped with the arrow keys: the small arrows of a browser lie over the end of the field. */
 :where(fd-field input, input.fd-input):where([type="number"]) {
@@ -877,10 +883,9 @@ fd-markdown [data-align="right"] {
   text-align: right;
 }
 fd-markdown hr {
-  height: 1px;
   margin: var(--fd-space-4) 0;
   border: 0;
-  background: var(--fd-rule);
+  border-top: 1px solid var(--fd-rule);
 }
 fd-markdown img {
   max-width: 100%;

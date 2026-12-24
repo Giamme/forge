@@ -5,22 +5,26 @@ import { useCallback, useMemo } from 'react'
 import { GridColumnsMenu } from '@/components/data-grid/columns-menu'
 import { Icon } from '@/components/icons'
 import { Reading } from '@/components/say'
+import { SearchField } from '@/components/search-field'
 import { Button } from '@/components/ui/button'
-import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
-import { Input } from '@/components/ui/input'
+import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { aboutProject, aboutRun } from '@/lib/extension-pieces'
 import type { RunSummary } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
-import { useRuns } from '@/lib/live'
+import { useForgeData, useRuns } from '@/lib/live'
+import { onlyOpened } from '@/lib/opened-folders'
 import type { ProjectRow } from '@/lib/projects'
 import { endedOn } from '@/lib/results'
 import { dayText } from '@/lib/runfilter'
 import { hasWords } from '@/lib/runview'
 import { useNow } from '@/lib/time'
+import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
+import { takeOff } from '@/workbench/open-folder'
 import { NoProject } from '@/workbench/PickInPlace'
 import { PieceSections } from '@/workbench/PieceSections'
 import { runEntries } from '@/workbench/row-entries'
+import { useSections } from '@/workbench/use-pieces'
 import { useRowMenu } from '@/workbench/use-row-menu'
 import { ProjectFacts } from './project-facts'
 import { RunActivity } from './run-activity'
@@ -41,11 +45,14 @@ export default function ProjectRunsPanel() {
 function ProjectRuns({ project }: { project: ProjectRow }) {
   const { runs, shown: picked, pick } = useRunsHere(project)
   const commands = useCommands()
+  const data = useForgeData()
   const now = useNow(60_000)
   const [day, setDay] = useKept<string | null>(`project:${project.id}:day`, null)
   const [text, setText] = useKept(`project:${project.id}:words`, '')
   const shown = useMemo(() => runs.filter((run) => hasWords(run, text) && (!day || endedOn(run, day))), [runs, text, day])
   const table = useRunTable(shown, 'repo', GRID)
+  const about = aboutProject(project.root)
+  const sections = useSections('project.sections', about).length > 0
   const open = useCallback((key: string) => commands.openRun(key), [commands])
   const row = useRowMenu(
     'runs.row',
@@ -63,10 +70,20 @@ function ProjectRuns({ project }: { project: ProjectRow }) {
   return (
     <div data-slot="project-runs" className="@container/runs flex h-full min-h-0 flex-col">
       {runs.length === 0 ? (
-        <Empty className="min-h-0 flex-1">
+        // Its key stays where it is while the sections come in below it, one by one.
+        <Empty className={sections ? 'h-[min(58%,20rem)] flex-none' : 'min-h-0 flex-1'}>
           <EmptyIcon name="pulse" />
           <EmptyTitle>No run in {project.name} yet</EmptyTitle>
-          <EmptyDescription>New run here starts one in this project.</EmptyDescription>
+          <EmptyDescription>
+            {project.git === false ? 'A run needs a git repository. Run git init in this folder, and one can start here.' : 'New run here starts one in this project.'}
+          </EmptyDescription>
+          {onlyOpened(project) && (
+            <EmptyContent>
+              <Button size="sm" variant="ghost" onClick={() => void takeOff(commands, data, project)}>
+                Take it off the list
+              </Button>
+            </EmptyContent>
+          )}
         </Empty>
       ) : (
         <>
@@ -75,15 +92,7 @@ function ProjectRuns({ project }: { project: ProjectRow }) {
             <ProjectFacts project={project} runs={runs} now={now} className="border-t border-rule @[720px]/runs:border-t-0 @[720px]/runs:border-l" />
           </div>
           <div className="flex min-h-9 flex-none flex-wrap items-center gap-2 border-b border-rule px-2.5 py-1.5">
-            <Input
-              size="sm"
-              type="search"
-              aria-label="Find a run"
-              placeholder="Find by goal or branch"
-              value={text}
-              onChange={(event) => setText(event.target.value)}
-              className="min-w-[120px] flex-[0_1_240px]"
-            />
+            <SearchField label="Find a run" placeholder="Find by goal or branch" value={text} onValue={setText} />
             {day && (
               <Button size="sm" variant="outline" onClick={() => setDay(null)} aria-label={`Ended ${dayText(day)}: show every day`}>
                 Ended {dayText(day)}
@@ -112,7 +121,7 @@ function ProjectRuns({ project }: { project: ProjectRow }) {
         </>
       )}
       {row.menu}
-      <PieceSections slot="project.sections" context={aboutProject(project.root)} className="max-h-[42%] flex-none overflow-auto" />
+      <PieceSections slot="project.sections" context={about} className={cn('overflow-auto', runs.length ? 'max-h-[42%] flex-none' : 'min-h-0 flex-1')} />
     </div>
   )
 }

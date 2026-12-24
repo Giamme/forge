@@ -1,7 +1,7 @@
 // The shadcn parts in the Forge look (D2): their variants, and what each says to a screen reader.
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AlertDialog, AlertDialogBody, AlertDialogCancel, AlertDialogContent, AlertDialogFooter, AlertDialogTitle } from './alert-dialog'
 import { Badge } from './badge'
 import { Button } from './button'
@@ -19,11 +19,39 @@ import { Field, FieldDescription, FieldError, FieldLabel } from './field'
 import { Input } from './input'
 import { Item, ItemGroup, ItemTitle } from './item'
 import { NativeSelect, NativeSelectOption } from './native-select'
+import { Slider } from './slider'
 import { Stepper, StepperItem } from './stepper'
 import { Switch } from './switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './table'
 import { Toaster, toast } from './toast'
 import { ToggleGroup, ToggleGroupItem } from './toggle-group'
+
+describe('Slider', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('shows its thumb as soon as it has room, also when the page that it began in had none', () => {
+    let width = 0
+    const heard = new Map<Element, () => void>()
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(readonly tell: () => void) {}
+        observe = (el: Element) => heard.set(el, this.tell)
+        disconnect() {}
+      },
+    )
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, width, 12))
+    render(<Slider value={50} aria-label="Speed" />)
+    const input = screen.getByLabelText('Speed')
+    expect(input).not.toBeVisible()
+    width = 200
+    act(() => heard.get(input.closest('[data-base-ui-slider-control]')!)?.())
+    expect(input).toBeVisible()
+  })
+})
 
 describe('Button', () => {
   it('has the primary key by default and says its variant and size', () => {
@@ -324,7 +352,9 @@ describe('Toast', () => {
     })
     expect(await screen.findByText('Run started')).toBeInTheDocument()
     expect(screen.getByText('payments-api')).toBeInTheDocument()
-    expect(screen.getByRole('img', { name: 'running' })).toBeInTheDocument()
+    // The words say it: a lamp read aloud before them would say "running Run started".
+    expect(document.querySelector('[data-slot=toast] [data-slot=lamp]')).toHaveAttribute('data-state', 'amber')
+    expect(within(document.querySelector<HTMLElement>('[data-slot=toast]')!).queryByRole('img')).toBeNull()
     // Base UI keeps the close key out of the reading order until the toast has the focus.
     const close = document.querySelector<HTMLButtonElement>('[data-slot=toast-close]')!
     expect(close).toHaveAttribute('aria-label', 'Dismiss')

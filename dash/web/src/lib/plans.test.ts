@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { stubFetch } from '@/test/fakes'
-import { runSummary } from '@/test/runs'
-import { afterOf, DEFAULT_DRAFT, draftNow, earlierGoals, goalOf, GOALS_KEY, keepGoal, planRequest, planWords, readDraft, specWords, stageRequest, writeGoal } from './plans'
+import { partTask, runSummary, splitTask } from '@/test/runs'
+import { afterOf, DEFAULT_DRAFT, draftNow, dwarvesOf, earlierGoals, goalOf, GOALS_KEY, keepGoal, planRequest, planWords, readDraft, specWords, stageRequest, writeGoal } from './plans'
 import { PrefsStore } from './prefs'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -24,6 +24,16 @@ it('tells a planner’s plan in a line, and leaves its other words', () => {
   expect(planWords(block('{"tasks": [{"id"'))).toContain('Wrote a plan.')
   expect(planWords('```forge-plan\n{"tasks": [{"id": "a"}]}')).toBe('Wrote a plan of 1 task: a.') // never closed
   expect(planWords('No plan, only `code`.')).toBe('No plan, only `code`.')
+})
+
+it('says how many dwarves start at once: those of the parts of a task that is split, no more than the run may have', () => {
+  const planned = (id: string, wave: number) => ({ id, title: id, difficulty: null, deps: [], files: [], dwarf: null, qa: null, wave })
+  const tasks = [planned('cart', 1), planned('prices', 1), planned('docs', 2)]
+  const inner = splitTask([partTask('lines'), partTask('rules')], { id: 'cart-code' })
+  const run = { tasks: [splitTask([inner, partTask('cart-rules'), partTask('cart-tests', { deps: ['cart-code'] })])] }
+  expect(dwarvesOf(tasks, 3)).toBe(2)
+  expect([8, 3].map((most) => dwarvesOf(tasks, most, run))).toEqual([4, 3])
+  expect(dwarvesOf([], 3, run)).toBe(0)
 })
 
 describe('the goals kept with their plans', () => {
@@ -105,5 +115,10 @@ describe('earlier goals', () => {
   it('are of the picked repository when it has any', () => {
     expect(keys('/src/blog')).toEqual(['blog'])
     expect(keys('/src/other')).toEqual(['new', 'blog'])
+  })
+
+  it('are of the picked repository on Windows, whichever way a run writes its folder', () => {
+    const there = [run('one', 'Sort the list', 'C:/code/shop', 10), run('two', 'Add a cart', 'C:\\code\\shop', 20), run('blog', 'Dark mode', 'C:/code/blog', 30)]
+    expect(earlierGoals(there, 'C:/code/shop', 8).map((r) => r.key)).toEqual(['two', 'one'])
   })
 })

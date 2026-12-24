@@ -26,7 +26,7 @@ export class BridgeError extends Error {
 export interface BrokerAnswer {
   page?: boolean
   result?: unknown
-  error?: { kind: ErrorKind; message: string; off?: boolean } // off: the extension is not on any more
+  error?: { kind: ErrorKind; message: string; off?: boolean; gone?: boolean } // off: the extension is not on any more; gone: the project's folder is not there
 }
 
 // CallScope is the request of the app's a call is made to answer: its project, which need not be the
@@ -135,6 +135,13 @@ interface Asked {
   scope?: CallScope
 }
 
+const hosts = new Set<BridgeHost>() // of the pages there are now
+
+// lastWords has every page that is there write what the person did last in it, as the app is about to end.
+export async function lastWords(): Promise<void> {
+  await Promise.all([...hosts].map((host) => host.finished()))
+}
+
 export class BridgeHost {
   private readonly port: MessagePort
   private readonly options: HostOptions
@@ -150,6 +157,7 @@ export class BridgeHost {
     this.port = port
     this.options = options
     port.onmessage = (event) => void this.receive(event.data)
+    hosts.add(this)
   }
 
   // emit sends an event; nothing once closed. What the app says to the frame, in an event or an answer, is not counted:
@@ -198,6 +206,24 @@ export class BridgeHost {
     this.emit('page.left', {})
   }
 
+  // finished leaves the page, where nobody has yet, and resolves once it has written what there was to write. One that says
+  // nothing after first ms is stuck, and none is waited for longer than most ms.
+  finished(first = 300, most = 5_000): Promise<void> {
+    return new Promise((done) => {
+      if (this.closed) return done()
+      const was = this.left
+      let limit = setTimeout(done, was ? most : first)
+      const told = (how: Left) => {
+        was?.told(how)
+        clearTimeout(limit)
+        if (how.more) limit = setTimeout(done, most)
+        else done()
+      }
+      if (was) this.left = { ...was, told }
+      else this.leave(told)
+    })
+  }
+
   private ended(method: string): boolean {
     return !!this.left && !LAST.test(method) && !Object.hasOwn(this.left.methods, method)
   }
@@ -211,6 +237,7 @@ export class BridgeHost {
   close() {
     if (this.closed) return
     this.closed = true
+    hosts.delete(this)
     for (const waiting of [...this.asked.values()]) waiting.reject(new BridgeError('unavailable', 'the page went away'))
     for (const { controller } of this.calls.values()) controller.abort()
     this.calls.clear()

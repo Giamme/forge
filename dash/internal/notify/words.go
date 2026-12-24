@@ -157,6 +157,40 @@ func whyStopped(task taskDetail) string {
 	return ""
 }
 
+// ---- a task that a planner was asked to split
+
+// splitNote is what came of it; nil when there is nothing to tell: the run went on with the parts, or a person stopped it.
+func splitNote(run summary, at int64) *Note {
+	title, why := run.Split.said()
+	if title == "" {
+		return nil
+	}
+	if run.Split.Ended > 0 {
+		at = int64(run.Split.Ended * 1000)
+	}
+	n := &Note{Kind: NeedsYou, Title: title, Meta: join(repoName(run), strings.TrimSuffix(why, ".")), Lamp: "hollow-red", At: at, Run: run.Key, Task: run.Split.Task}
+	for _, task := range slices.Concat(run.Tasks, run.parts()) {
+		n.Waiting = n.Waiting || task.ID == n.Task && waitingStatus[task.Status]
+	}
+	return n
+}
+
+// said is what came of a split and why, as the page says it (web/src/lib/splits.ts); "" when the run went on with the
+// parts, and when it was stopped.
+func (s split) said() (title, why string) {
+	switch s.State {
+	case "whole":
+		return "The planner keeps " + s.Task + " in one piece", s.Text
+	case "failed", "refused":
+		return s.Task + " was not split into parts", firstNonEmpty(s.Words, s.Text)
+	case "split":
+		if s.Text != "" {
+			return s.Task + " is in " + plural(s.Parts, "part") + ", but its run did not go on", s.Words
+		}
+	}
+	return "", ""
+}
+
 // ---- a plan
 
 func planNote(run summary, now time.Time) Note {
@@ -257,11 +291,15 @@ func someOf(n, total int) string {
 	return fmt.Sprintf("%d of %s", n, plural(total, "task"))
 }
 
+// brokenIn says which of a run's tasks broke, and how. A part of one that was split has a name here. Where they are too
+// many for names, the task it is a part of counts, and once.
 func brokenIn(run summary, read func() *detail) string {
 	var broken []taskState
-	for _, task := range run.Tasks {
+	tasks := map[string]bool{}
+	for _, task := range slices.Concat(run.Tasks, run.parts()) {
 		if brokenStatus[task.Status] {
-			broken = append(broken, task)
+			whole, _, _ := strings.Cut(task.ID, "/")
+			broken, tasks[whole] = append(broken, task), true
 		}
 	}
 	d, how := read(), broke["FAIL"]
@@ -274,10 +312,10 @@ func brokenIn(run summary, read func() *detail) string {
 		return broken[0].ID + " " + how.one
 	case len(broken) == 2 && alike:
 		return broken[0].ID + " and " + broken[1].ID + " " + how.many
-	case len(broken) == run.total():
-		return allOf(len(broken)) + " " + how.many
+	case len(tasks) == run.total():
+		return allOf(len(tasks)) + " " + how.many
 	}
-	return someOf(len(broken), run.total()) + " " + how.many
+	return someOf(len(tasks), run.total()) + " " + how.many
 }
 
 // howItBroke says more of a task that broke than its status does, where the run's detail has it.
@@ -337,11 +375,9 @@ func (d *detail) findings() string {
 // stopped is what stopped a run at a provider: first what waits for the user.
 func (d *detail) stopped() string {
 	var found *stop
-	if d != nil {
-		for _, task := range d.Tasks {
-			if task.Infra != nil && (found == nil || task.Infra.NeedsYou && !found.NeedsYou) {
-				found = task.Infra
-			}
+	for _, task := range d.all() {
+		if task.Infra != nil && (found == nil || task.Infra.NeedsYou && !found.NeedsYou) {
+			found = task.Infra
 		}
 	}
 	if found == nil {

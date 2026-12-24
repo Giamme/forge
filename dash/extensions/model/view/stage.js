@@ -42,7 +42,11 @@ export class Stage {
     this.after = 0
     this.done = 0 // pictures in the mean that shows
     this.rests = false // whether the painter has other work, and the view stands still
-    this.kept = new Map() // how each model was looked at last
+    this.kept = new Map() // how each model was looked at last: { state, holds }
+    // What the view was fitted to, { names }, or all of the model without names: in a page of another shape it is fitted
+    // again. It is null once somebody came nearer or went along.
+    this.holds = null
+    this.reshaped = false // the page has another shape since the last picture
     this.width = this.height = 0
     this.scale = 1 // how much smaller than its own px the app draws the page, where the browser does not say so
     try {
@@ -113,7 +117,8 @@ export class Stage {
     this.heavy = false // whether the model is too much to draw it ever finer
     this.first = true // whether the card has not been given all of it yet
     const kept = this.kept.get(doc.folder)
-    this.eye.state = kept ?? START
+    this.eye.state = kept?.state ?? START
+    this.holds = kept ? kept.holds : { names: null }
     // One that is opened for the first time fills the view, also while more of it comes: { names, from }, what of it, and
     // the view from where. It is null once all is there, or a hand is on the view.
     this.fresh = kept ? null : { names: null, from: START }
@@ -122,7 +127,7 @@ export class Stage {
 
   end() {
     const { doc } = this.studio
-    if (doc) this.kept.set(doc.folder, this.eye.state)
+    if (doc) this.kept.set(doc.folder, { state: this.eye.state, holds: this.holds })
   }
 
   // changed is told what is another: 'pose', 'eye', or 'picked' for what is picked and pointed at.
@@ -159,6 +164,7 @@ export class Stage {
     if (clientWidth === this.width && clientHeight === this.height) return
     this.width = clientWidth
     this.height = clientHeight
+    this.reshaped = true
     this.wake()
   }
 
@@ -275,7 +281,8 @@ export class Stage {
         this.fresh = null
         this.tell()
       }
-    }
+    } else if (this.reshaped && this.holds) this.again()
+    this.reshaped = false
     this.look()
     // The first picture of a model takes longer than the next one will, and so does one that needs programs which are not
     // made yet.
@@ -324,27 +331,38 @@ export class Stage {
 
   // stay has the view stay as the person has it, also when more comes that would fill it in another way.
   stay() {
-    if (this.fresh) this.eye.state = this.goal
+    if (!this.fresh) return
+    this.eye.state = this.goal
     this.fresh = null
+    if (!this.world.count().objects) this.holds = null // the first thing in an empty model is not all there will be
   }
 
   fitted(names, state = this.eye.state, margin = names ? 0.3 : 0.16) {
     const points = this.world.pointsOf(names)
     if (!points.length && names) {
       const places = names.map((name) => this.world.middleOf(name)).filter(Boolean)
-      if (places.length) return { ...state, target: places[0], far: Math.max(state.far, 0.5) }
+      return places.length ? { ...state, target: places[0], far: Math.max(state.far, 0.5) } : state
     }
     return fitting(state, points, this.shape, margin)
   }
 
-  // go flies to another view: { turn, lift } of a named one, or a whole state.
-  go(to, { fast = false } = {}) {
+  // again fits the view once more to what it holds, from where it is or will be in a moment.
+  again() {
+    const { names } = this.holds
+    if (this.flight) this.flight.to = this.fitted(names, this.flight.to)
+    else this.eye.state = this.fitted(names)
+    this.tell()
+  }
+
+  // go flies to another view: { turn, lift } of a named one, or a whole state. holds is what that one was fitted to.
+  go(to, { fast = false, holds = 'far' in to ? null : this.holds } = {}) {
     this.through = null
     if (this.fresh && !('far' in to)) {
       this.fresh.from = { ...this.fresh.from, ...to }
       return this.changed('eye')
     }
     this.fresh = null
+    this.holds = holds
     const next = { ...this.eye.state, ...to }
     if (fast || still() || !this.shows) {
       this.eye.state = next
@@ -376,8 +394,9 @@ export class Stage {
   fit(names = null, side = null) {
     this.bring()
     const from = { ...(this.fresh?.from ?? this.flight?.to ?? this.eye.state), ...side }
-    if (!this.fresh && (!this.studio.builder.waiting.size || this.world.pointsOf(names).length)) return this.go(this.fitted(names, from))
-    Object.assign(this, { through: null, flight: null, fresh: { names, from } })
+    const holds = { names }
+    if (!this.fresh && (!this.studio.builder.waiting.size || this.world.pointsOf(names).length)) return this.go(this.fitted(names, from), { holds })
+    Object.assign(this, { through: null, flight: null, fresh: { names, from }, holds })
     this.changed('eye')
   }
 
@@ -388,6 +407,7 @@ export class Stage {
   // lookThrough has the view be what a camera sees; null goes back to the eye's own.
   lookThrough(name) {
     this.flight = null
+    this.holds = null
     if (!name) {
       const { state } = this.eye
       this.through = null
@@ -397,7 +417,7 @@ export class Stage {
     this.studio.draw()
   }
 
-  // turn, pan and zoom are what a hand does to the eye.
+  // turn, pan and zoom are what a hand does to the eye. Who only turns it still looks at the same.
   taken() {
     if (this.through) this.lookThrough(null)
     this.flight = null
@@ -413,6 +433,7 @@ export class Stage {
 
   pan(dx, dy) {
     this.taken()
+    this.holds = null
     const { state } = this.eye
     const k = (2 * Math.tan((state.fov * RAD) / 2) * state.far) / this.height
     const [right, up] = this.axes()
@@ -424,6 +445,7 @@ export class Stage {
   // zoom comes nearer to what is at a place of the view, by a factor.
   zoom(by, x = this.width / 2, y = this.height / 2) {
     this.taken()
+    this.holds = null
     const { state } = this.eye
     const far = clamp(state.far * by, 0.004, 5000)
     const k = (2 * Math.tan((state.fov * RAD) / 2)) / this.height
@@ -514,7 +536,8 @@ export class Stage {
     if (isNothing(box) || !this.shows) return
     const state = this.goal
     const whole = this.fitted(names, state, 0.3)
-    if (whole.far < state.far * 0.06) return this.go(whole)
+    if (whole.far < state.far * 0.06) return this.go(whole, { holds: { names } })
+    const { holds } = this
     const corners = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => box.min.map((n, k) => ((i >> k) & 1 ? box.max[k] : n)))
     for (const wider of [1, 1.12, 1.25, 1.4, 1.6, 1.8, 2.1]) {
       const next = { ...state, far: state.far * wider }
@@ -523,9 +546,9 @@ export class Stage {
         const spot = this.spot(corner, camera)
         return spot && spot[0] > EDGE && spot[1] > EDGE && spot[0] < this.width - EDGE && spot[1] < this.height - EDGE
       })
-      if (seen) return wider > 1 ? this.go(next) : undefined
+      if (seen) return wider > 1 ? this.go(next, { holds }) : undefined
     }
-    this.go({ ...whole, far: Math.max(whole.far, state.far) })
+    this.go({ ...whole, far: Math.max(whole.far, state.far) }, { holds })
   }
 
   // step is what things are moved by when they snap: a tenth of the grid's finest square.

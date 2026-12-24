@@ -3,7 +3,8 @@
 // there can be pressed while it is up. More of them stack above it, clear of a box for messages: what a person is typing
 // stays in sight. The newest three show; one before them is dead to the pointer, so it waits out of sight until there is
 // room.
-// `toast.add({ title, data: { lamp: 'green' } })` from anywhere.
+// `toast.add({ title, data: { lamp: 'green' } })` from anywhere. The lamp is for the eye: the words say what happened, so
+// it is silent. Hollow amber is a remark, red says that something failed, and amber is for what is at work now.
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { Toast as ToastPrimitive } from '@base-ui/react/toast'
 import { Lamp, type LampState } from '@/components/forge/lamp'
@@ -71,7 +72,7 @@ function ToastList({ viewport }: { viewport: RefObject<HTMLDivElement | null> })
       data-slot="toast"
       className="pointer-events-auto flex max-w-full items-center gap-2 rounded-key border border-rule-2 bg-module-2 py-px pr-1 pl-3 text-ink-strong shadow-toast outline-none data-limited:hidden transition-[opacity,translate] duration-200 data-ending-style:translate-y-2 data-ending-style:opacity-0 data-starting-style:translate-y-2 data-starting-style:opacity-0"
     >
-      {item.data?.lamp && <Lamp state={item.data.lamp} />}
+      {item.data?.lamp && <Lamp state={item.data.lamp} decorative />}
       <ToastPrimitive.Content className="line-clamp-4 min-w-0 py-0.5 text-[13px] leading-[18px]">
         <ToastPrimitive.Title data-slot="toast-title" className="m-0 mr-2 inline text-[13px] font-medium text-ink-strong" />
         <ToastPrimitive.Description data-slot="toast-description" className="m-0 inline text-[13px] text-ink-2" />

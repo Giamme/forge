@@ -61,11 +61,10 @@ body.fd-app {
 }
 .fd-bar > hr,
 .fd-tools > hr {
-  width: 1px;
   height: 18px;
   margin: 0 5px;
   border: 0;
-  background: var(--fd-rule-2);
+  border-left: 1px solid var(--fd-rule-2);
 }
 .fd-status {
   display: flex;
@@ -329,7 +328,7 @@ body.fd-app {
   background: transparent;
   color: var(--fd-muted);
   box-shadow: none;
-  cursor: not-allowed;
+  cursor: default;
 }
 fd-icon {
   display: inline-flex;
@@ -472,7 +471,9 @@ fd-select > select {
   background: transparent;
   color: inherit;
   font: 12px / normal var(--fd-font-sans);
+  overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 fd-select > select option,
 fd-select > select optgroup {
@@ -847,7 +848,7 @@ fd-ramp[disabled] > div > button {
 .fd-swatches {
   display: flex;
   flex-wrap: wrap;
-  max-height: 120px;
+  max-height: 178px;
   margin-top: 10px;
   padding-top: 10px;
   overflow: auto;
@@ -856,6 +857,12 @@ fd-ramp[disabled] > div > button {
 .fd-swatches > button[aria-current="true"]::before {
   outline: 2.5px solid var(--fd-route);
   outline-offset: 0;
+}
+.fd-swatches > small {
+  flex-basis: 100%;
+  padding: 6px 0 2px 3px;
+  color: var(--fd-muted);
+  font: 11px / 1.3 var(--fd-font-sans);
 }
 .fd-swatches[data-named] {
   display: grid;

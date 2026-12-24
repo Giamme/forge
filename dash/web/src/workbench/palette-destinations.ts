@@ -10,7 +10,7 @@ import { repoName, repoOf, type RunSummary } from '@/lib/forge'
 import { runTitle } from '@/lib/runview'
 import { SECTIONS, settingAddress, settingId, TAB_SETTINGS, type SettingName } from '@/lib/settings'
 import { shortPath } from '@/lib/short-path'
-import { RUN_STATES, runState, runWaitingWord, taskLook } from '@/lib/status'
+import { RUN_STATES, runState, runWaitingWord, standingsOf, taskLook } from '@/lib/status'
 import { clock } from '@/lib/time'
 import { format, parse } from './address'
 import { shortcut } from './keys'
@@ -46,6 +46,7 @@ export interface PaletteData {
   extensions: readonly {
     id: string
     name: string
+    off?: string // the word for one that is not on: its page has the key that turns it on
     manage: string
     panels: readonly { id: string; panel: string; title: string; icon: IconName }[]
     app?: { title: string; icon: IconName; address: string; open: string } // one that is an app of its own
@@ -65,6 +66,7 @@ const TASK_NOTES: Record<string, string> = {
   NEEDS_INPUT: 'Needs input',
   NEEDS_DECISION: 'Needs decision',
   EXTERNAL: 'Needs a person',
+  SPLITTING: 'Being split',
   IMPLEMENTED: 'Needs group review',
 }
 
@@ -105,7 +107,7 @@ export function destinations(data: PaletteData, nav: PaletteNav): PaletteItem[] 
         title: def.title,
         icon: def.icon,
         address: def.root,
-        keys: index >= 0 ? shortcut({ kind: 'area', index }) : undefined,
+        keys: index >= 0 ? shortcut({ kind: 'area', index }) : def.id === 'settings' ? shortcut({ kind: 'settings' }) : undefined,
         words: 'go to area',
         offer: index >= 0 ? index : undefined,
         panel: data.areaPanels.get(def.id),
@@ -188,7 +190,8 @@ export function destinations(data: PaletteData, nav: PaletteNav): PaletteItem[] 
     place({ id: 'extensions:new', title: 'New extension', icon: 'plus', address: '#/extensions/manage?get=new', words: 'make build' }),
   )
   for (const e of data.extensions) {
-    items.push(place({ id: `extension:${e.id}`, title: e.name, icon: 'blocks', address: e.manage, qualifier: 'extension', meta: 'extension', words: 'extension settings permissions' }))
+    const meta = e.off ? `extension · ${e.off}` : 'extension'
+    items.push(place({ id: `extension:${e.id}`, title: e.name, icon: 'blocks', address: e.manage, qualifier: 'extension', meta, words: `extension settings permissions${e.off ? ' turn on' : ''}` }))
     for (const p of e.panels) {
       if (p.id === e.app?.open) continue // the app itself, above
       items.push(
@@ -270,7 +273,7 @@ export function destinations(data: PaletteData, nav: PaletteNav): PaletteItem[] 
 
   // Tasks: the picked run's first, then the newest runs'.
   for (const run of data.taskRuns) {
-    for (const task of run.task_statuses) {
+    for (const task of standingsOf(run)) {
       const note = TASK_NOTES[task.status]
       const address = format(pageAddress(PAGE_BY_ID['runs/run'], { run: run.key }, 'tasks', { task: task.id }))
       items.push({

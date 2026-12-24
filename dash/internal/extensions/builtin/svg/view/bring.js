@@ -101,7 +101,7 @@ export class Several {
     const mine = pictures.slice(0, MANY)
     const [made, wrong] = [[], []]
     Object.assign(this, { all: mine.length, done: 0, stopped: false })
-    studio.showTakes([])
+    if (!studio.tab) studio.showTakes([])
     try {
       // From the last one on: each goes before those that are there, and so they stand in their order in the end.
       for (const from of mine.toReversed()) {

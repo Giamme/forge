@@ -1,6 +1,8 @@
 // What the steps of the extensions share: waiting without a locator that waits by itself, an extension's page in a
 // project, the app's dialog before a command, an AI's call of a tool, and what axe finds in a frame.
 import { spawn, spawnSync } from 'node:child_process'
+import { writeFileSync } from 'node:fs'
+import { join, sep } from 'node:path'
 import { onScreen, pressOn, still, until as tries } from './hands.mjs'
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
@@ -13,6 +15,18 @@ export const shown = (locator, fits, seconds) => until(async () => {
   const text = (await locator.allInnerTexts()).join('\n').replace(/\s+/g, ' ')
   return fits.test(text) && text
 }, seconds)
+
+// asGit is a folder's path as git writes it, and so forge: with / on Windows too.
+export const asGit = (dir) => dir.replaceAll(sep, '/')
+
+// worksIn has what forge keeps of a run say that it works in the folder at dir, on a branch.
+export function worksIn(runDir, dir, branch) {
+  writeFileSync(join(runDir, 'repo'), `${dir}\n`)
+  writeFileSync(join(runDir, 'repo.identity'), JSON.stringify({ root: asGit(dir), branch }))
+}
+
+// projectAt is the project of the folder at dir, as the app lists it.
+export const projectAt = async (app, dir) => ((await app('GET', '/api/projects')).body?.projects ?? []).find((one) => one.root === asGit(dir))
 
 // pageOf is the page of an extension's panel in the app, once it is there and ready says so. The panel can be laid
 // out anew, with a new frame: ask again after each way there.
@@ -31,7 +45,7 @@ export async function openIn({ page, bin, env, dir, key, panel, title, ready }, 
   const link = new URL(spawnSync(bin, ['open', '--no-browser', ...how], { env, cwd: dir, encoding: 'utf8', timeout: 60_000 }).stdout.match(/http:\/\/127\.0\.0\.1:\d+\/\?token=\S+/)[0])
   const ask = (method, path, body) => fetch(link.origin + path, { method, headers: { 'X-Forge-Dash-Token': link.searchParams.get('token'), 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) }).then((answer) => answer.json())
   // Forge's data can come a while after the app itself.
-  const id = await until(async () => (await ask('GET', '/api/projects')).projects?.find((one) => one.root === dir)?.id, 30)
+  const id = await until(async () => (await ask('GET', '/api/projects')).projects?.find((one) => one.root === asGit(dir))?.id, 30)
   await ask('PUT', '/app/prefs/projects.picked', id)
   await ask('POST', '/app/extensions/enable', { key })
   const extension = key.split(':')[1]

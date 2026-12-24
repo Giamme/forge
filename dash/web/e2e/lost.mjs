@@ -14,7 +14,8 @@ export async function apart(page, frame, { step, fail }) {
       await new Promise((over) => setTimeout(over, 100))
     }
     window.removeEventListener('message', hear)
-    return frames.map((one) => ({ of: one.dataset.extension, host: new URL(one.src).hostname, answers: there.has(one.contentWindow) }))
+    // A page that was taken away meanwhile, as that of an extension just turned off is, was not held up.
+    return frames.filter((one) => one.isConnected).map((one) => ({ of: one.dataset.extension, host: new URL(one.src).hostname, answers: there.has(one.contentWindow) }))
   })
   const stuck = new URL(frame.url()).hostname
   const others = pages.filter(({ host }) => host !== stuck)

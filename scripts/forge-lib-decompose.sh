@@ -229,7 +229,7 @@ forge_tree_slot() { # forge_tree_slot <task dir>
 # attempt is not spent, and the next `run` enters here again), or INTERRUPTED.
 run_split_task() { # run_split_task <plan> <id> <tdir> <wt> <base> <attempt>
   local PLAN="$1" id="$2" tdir="$3" wt="$4" base="$5" attempt="$6"
-  local sub="$3/sub" REPO run_id sub_run sub_br start tip rc=0 left args=() grace
+  local sub="$3/sub" REPO run_id sub_run sub_br start tip rc=0 left args=() grace retry infra
   REPO="$(cat "$PLAN/repo")"; run_id="$(cat "$PLAN/run_id")"
   sub_run="$(cat "$sub/run_id")"; sub_br="forge/$sub_run-integration"
   rm -f "$tdir/sub.waiting" "$tdir/sub.infra"
@@ -266,17 +266,22 @@ except Exception:
   fi
   [ -s "$sub/waves.tsv" ] || forge_sub_prepare "$sub" \
     || { echo ERROR > "$tdir/status"; note "$id: its sub-plan has no valid task order (see $sub/tasks.tsv)"; return 1; }
-  # The run's own budgets and bound apply to the subtasks too. A nested run gets a shorter grace on
-  # an interrupt than the run above it, so it has ended before that one stops waiting for it.
+  # The run's own budgets, as they are now (`forge control set` changes them in a run at work), and its bound apply
+  # to the subtasks too. A nested run gets a shorter grace on an interrupt than the run above it, so it has ended
+  # before that one stops waiting for it.
   args=(--no-forecast --max-parallel "${FORGE_TREE_CAP:-$(cat "$PLAN/max_parallel" 2>/dev/null || echo 3)}")
-  [ "${FORGE_RUN_RETRY_FAILED:-0}" -gt 0 ] 2>/dev/null && args+=(--retry-failed "$FORGE_RUN_RETRY_FAILED")
-  [ "${FORGE_RUN_INFRA_RETRIES:-0}" -gt 0 ] 2>/dev/null && args+=(--infra-retries "$FORGE_RUN_INFRA_RETRIES")
+  retry="$(cat "$PLAN/retry_budget" 2>/dev/null || echo "${FORGE_RUN_RETRY_FAILED:-0}")"
+  infra="$(cat "$PLAN/infra_budget" 2>/dev/null || echo "${FORGE_RUN_INFRA_RETRIES:-0}")"
+  [ "$retry" -gt 0 ] 2>/dev/null && args+=(--retry-failed "$retry")
+  [ "$infra" -gt 0 ] 2>/dev/null && args+=(--infra-retries "$infra")
   grace="$(awk -v g="${FORGE_INTERRUPT_GRACE:-10}" 'BEGIN { g += 0; if (g <= 0) g = 10; printf "%.1f", g * 0.6 }')"
   note "$id: running its $(all_ids "$sub/tasks.tsv" | grep -c .) subtasks (their plan: $sub)"
   FORGE_INTERRUPT_GRACE="$grace" FORGE_PLAN_LOCK="" FORGE_DATASET_TRIGGER="" \
     /bin/bash "$SELF" run "$sub" "${args[@]}" > "$tdir/sub.out" 2>&1 </dev/null || rc=$?
   left="$(forge_decompose_py waiting "$PLAN" "$id" 2>/dev/null)"
-  if [ "$rc" = 130 ] || [ "$rc" -gt 128 ]; then
+  # Cut off with a subtask at work. A run told to finish what it had begun (`forge control stop`) ends with the same
+  # 130 and cut none off: what of the subtasks had not started is waited for below, like any that is left.
+  if [ "$rc" -gt 128 ] && { [ "$rc" != 130 ] || [ -z "$left" ] || printf '%s\n' "$left" | grep -Eq ' (INTERRUPTED|RUNNING)$'; }; then
     echo INTERRUPTED > "$tdir/status"
     [ "$attempt" -gt 0 ] && echo $((attempt - 1)) > "$tdir/attempt"
     note "$id: interrupted while its subtasks ran"; return 1
@@ -318,8 +323,18 @@ except Exception:
 # --- the split of a task -----------------------------------------------------------------------
 
 # One planner dispatch about one task: split it, or keep it whole. 0 when its reply was parsed into
-# tasks/<id>/split.proposal.json, 8 on an infrastructure stop, 4 when it failed or was refused.
+# tasks/<id>/split.proposal.json, 8 on an infrastructure stop, 4 when it failed or was refused. Meanwhile
+# tasks/<id>/split.asked names this process: nobody else asks then, and the task does not wait for a person.
 forge_split_ask_planner() { # forge_split_ask_planner <plan> <id> <keep|fresh> <spec>
+  local rc=0 out
+  out="$(forge_decompose_py ask "$1" "$2" --planner "$4" --pid "$(forge_winpid "$$")" 2>&1)" \
+    || { note "${out#refused: }"; return 4; }
+  forge_split_dispatch "$@" || rc=$?
+  rm -f "$1/tasks/$2/split.asked"
+  return "$rc"
+}
+
+forge_split_dispatch() { # forge_split_dispatch <plan> <id> <keep|fresh> <spec>
   local PLAN="$1" id="$2" start="$3" spec="$4" tdir="$1/tasks/$2" where rc=0 tier out
   where="$(cat "$PLAN/wt_root" 2>/dev/null)/$id"
   # The planner reads the task's work so far when the subtasks will build on it.
@@ -337,6 +352,16 @@ forge_split_ask_planner() { # forge_split_ask_planner <plan> <id> <keep|fresh> <
   [ "$rc" = 0 ] || { note "$id: the planner failed (exit $rc; see $tdir/split/planner.out); the task is as it was"; return 4; }
   out="$(python3 "$SKILL_DIR/scripts/forge-planner.py" node-parse --plan "$PLAN" --task "$id" --reply "$tdir/split/planner.last" 2>&1)" \
     || { note "$id: the planner's ${out:-reply was refused}; the task is as it was"; return 4; }
+}
+
+# The same for `forge run split` (forge_split.py), which asks while the run goes on and holds no plan lock: the parsed
+# answer goes to tasks/<id>/split/, where no run looks for one to apply.
+forge_split_ask() { # forge_split_ask <plan> <id> <keep|fresh> <spec>
+  local tdir="$1/tasks/$2"
+  [ "$JEV_OPTS" = 1 ] && forge_decide_env "$(cat "$1/repo")" "$1"
+  rm -f "$tdir/split/split.proposal.json" "$tdir/split.refused"
+  forge_split_ask_planner "$@" || return $?
+  mv -f "$tdir/split.proposal.json" "$tdir/split/split.proposal.json"
 }
 
 # The split of a task, decided by a person (`retry --decide split`, by `user`) or by a run with

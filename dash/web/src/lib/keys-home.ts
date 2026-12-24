@@ -8,6 +8,7 @@ export interface Home {
   give(): void // gives them to the panel in front
   page(): string // names the page that shows
   holds(at: Element): boolean // whether an element is in that page, not in the frame around it
+  last?(): Element | undefined // what had them last in a panel: not a menu or a dialog over it
 }
 
 let home: Home | undefined
@@ -30,6 +31,10 @@ export function pageNow(): string | undefined {
 export function inPopup(at: Element): boolean {
   return !!at.closest('[data-base-ui-portal] [data-open]')
 }
+
+// openerGone says whether what had the keys in the page before a dialog came over it is not there any more: a question
+// that was answered in it, a row that it took away.
+export const openerGone = (): boolean => home?.last?.()?.isConnected === false
 
 // soon looks once what closed has given the keys back to what opened it: whether that is still there, and whether the
 // person has gone to another page since (from is the one it opened on), which has them then.

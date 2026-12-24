@@ -3,6 +3,7 @@
 import { inside } from '../~kit/snap.js'
 import { stage } from '../~kit/stage.js'
 import { boxOfAll } from '../doc/edit.js'
+import { free, isLocked } from '../doc/lock.js'
 import { boxOf, drawnKids, insideOf, isGroup, isShape, kindOf, viewOf } from '../doc/measure.js'
 import { apply, invert } from '../geo/matrix.js'
 import { draw, freehand, marquee, move } from './gestures.js'
@@ -36,7 +37,7 @@ export class Canvas {
     el.replaceChildren(this.paper, this.world, this.surface, this.layer)
     this.scene = new Scene(this.host)
     const about = () => studio.doc && boxOfAll(studio.doc.shown, studio.nodes)
-    this.stage = stage(el, this.world, { least: 0.02, most: 640, padding: 72, about, changed: () => studio.draw('canvas') })
+    this.stage = stage(el, this.world, { least: 0.02, most: 640, padding: 72, about, changed: (_, glides) => (glides ? studio.now() : studio.draw('canvas')) })
     this.points = new Points(this)
     this.pen = new Pen(this)
     this.ramp = new Ramp(this)
@@ -66,9 +67,11 @@ export class Canvas {
     const { shown, path } = doc
     if (this.path !== path) {
       this.path = path
+      this.page = null
       this.fit({ smooth: false })
     }
     const view = viewOf(shown)
+    this.keepWhole()
     // The ground is laid in the pixels of the screen: a box of 24 px that is enlarged is no longer exact.
     const { zoom } = this.stage.at
     const { x, y } = this.stage.view(view.x, view.y)
@@ -78,6 +81,16 @@ export class Canvas {
     this.scene.show(shown, { scheme: studio.under.now, path, moves: studio.moves, hidden: studio.editing ? [studio.editing.key] : [] })
     studio.editing?.lay()
     this.over.draw()
+  }
+
+  // keepWhole has a page that was whole in the view stay so once it has another size.
+  keepWhole() {
+    const { x, y, width, height } = viewOf(this.studio.doc.drawing)
+    const page = [x, y, width, height].join()
+    const { fitted } = this.stage.place
+    const was = this.page
+    this.page = page
+    if (was && was !== page && fitted && [fitted.x, fitted.y, fitted.width, fitted.height].join() === was) this.fit()
   }
 
   // fit shows the drawing whole, or what is picked.
@@ -117,17 +130,18 @@ export class Canvas {
   // ---- what is under the pointer
 
   // hits are the keys of what is under a point of the window, the one in front first: also a few pixels beside a line, and
-  // inside a shape with no fill when nothing else is there.
-  hits({ clientX: x, clientY: y }) {
+  // inside a shape with no fill when nothing else is there. loose leaves out what is locked.
+  hits({ clientX: x, clientY: y }, { loose = false } = {}) {
     const { drawing } = this.studio.doc
     const root = drawing.root.key
-    const under = (px, py) => this.scene.under(px, py).filter((key) => key !== root && drawing.get(key))
+    const counts = (key) => key !== root && drawing.get(key) && !(loose && isLocked(drawing.get(key)))
+    const under = (px, py) => this.scene.under(px, py).filter(counts)
     let keys = under(x, y)
     for (const [cos, sin] of RING) {
       if (keys.length) break
       keys = under(x + cos * NEAR, y + sin * NEAR)
     }
-    return keys.length ? keys : this.around(this.stage.world({ clientX: x, clientY: y }))
+    return keys.length ? keys : this.around(this.stage.world({ clientX: x, clientY: y })).filter(counts)
   }
 
   // around are the shapes that go around a place, the smallest first.
@@ -148,11 +162,11 @@ export class Canvas {
   }
 
   // item is what a press picks: the whole group that holds what is under the pointer, or in a group where something is
-  // picked already, that part of it; deep, the element itself.
+  // picked already, that part of it; deep, the element itself. What is locked it goes past.
   item(event, { deep = false } = {}) {
     const { studio } = this
     const { drawing } = studio.doc
-    const node = drawing.get(this.hits(event)[0])
+    const node = drawing.get(this.hits(event, { loose: true })[0])
     if (!node) return null
     const chain = []
     for (let up = node; up && up !== drawing.root; up = up.parent) chain.unshift(up)
@@ -207,11 +221,16 @@ export class Canvas {
     if (!PICKS.includes(tool)) return draw(this, event, tool)
 
     const key = this.item(event, { deep: event.ctrlKey || event.metaKey })
-    if (event.shiftKey) return marquee(this, event, { had: studio.picked, click: () => key && studio.pick(studio.picked.includes(key) ? studio.picked.filter((one) => one !== key) : [...studio.picked, key]) })
     const held = key && studio.picked.some((one) => this.within(key, one))
+    if (event.shiftKey) {
+      // A press adds to what is picked or takes from it. A drag on what is picked keeps to one side, and any other adds
+      // what it goes over.
+      const click = () => key && studio.pick(studio.picked.includes(key) ? studio.picked.filter((one) => one !== key) : [...studio.picked, key])
+      return held ? move(this, event, { click }) : marquee(this, event, { had: studio.picked, click })
+    }
     if (key && !held) studio.pick([key])
     // Between the lines of what is picked it is held too.
-    const box = !key && boxOfAll(studio.doc.drawing, studio.nodes)
+    const box = !key && boxOfAll(studio.doc.drawing, free(studio.nodes))
     if (!key && !(box && inside(box, this.stage.world(event)))) return marquee(this, event, { click: () => studio.pick([]) })
     return move(this, event, { click: () => studio.pick(key ? [key] : []) })
   }

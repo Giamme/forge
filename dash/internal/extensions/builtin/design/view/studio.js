@@ -41,6 +41,8 @@ export class Studio {
     this.opening = false // whether one of the boards is about to open: the list of them waits
     this.lost = null // the board whose folder went while it was open: {board, went}
     this.onback = () => {} // set by the page: opens it again when it comes back
+    this.alone = null // the board that the page is open for alone (tab.js); null in the page that has them all
+    this.last = true // whether this is the page of Design that the person came to last
     this.clear()
   }
 
@@ -62,6 +64,7 @@ export class Studio {
     this.state = null // 'hover' and the like, when a person styles an element in it
     this.target = null // the rule a style goes to: {selector, path}, or null for the element's own
     this.guise = null // the variant that a component's own page is seen as, and changed for: {name, attributes, words}
+    this.came = null // where somebody was who went from a copy to its component: {board, name, item, place} (copies.js)
     this.wide = null // the frame for one width whose changes hold at every size: {frame, made}, made for what came there just now
     this.reached = null // how far changes go on the frames: {turns, over, frames: Map}, until the board says something else
     this.held = null // what is picked as the board had it before a control began to move (ready), and at which turn of it
@@ -156,6 +159,7 @@ export class Studio {
       if (board === this.board) {
         this.close()
         this.lost = { board, went: this.went }
+        this.alone?.lost()
         await this.list()
       }
       return null
@@ -267,10 +271,11 @@ export class Studio {
   }
 
   // sayPicked writes down which board is open and what is picked on it, for the AI's tools to work on. Another board is
-  // said at once, or an AI that asks in the same moment hears of the one before; picks wait a little.
+  // said at once, or an AI that asks in the same moment hears of the one before; picks wait a little. Of several pages the one
+  // that they came to last says it, and none that is about to open a board says that there is none.
   sayPicked() {
     const { board, own, project } = this
-    if (!project) return
+    if (!project || !this.last || (!board && this.opening)) return
     const value = board && { board: board.name, items: this.words() }
     const said = `${project.id} ${JSON.stringify(value)}`
     if (said === this.told) return
@@ -278,6 +283,15 @@ export class Studio {
     const at = { key: 'picked', scope: 'project' }
     const saved = value ? own.store.set({ ...at, value }) : own.store.remove(at)
     saved.catch(() => {}) // the panel is closing
+  }
+
+  // here is told that the person came to this page, or that they went to another one of Design's, which says from then on what
+  // is before them.
+  here(last) {
+    this.last = last
+    if (!last) return
+    this.told = null
+    this.sayPicked()
   }
 
   // words are what is picked as an AI reads it: the frame, a selector and a name of each, and the variant that a component's
@@ -295,17 +309,18 @@ export class Studio {
 
   // ---- changes
 
-  // act makes a change of the board as one step: work gets a draft, and what it answers can be picked.
-  act(title, work, { join = null, pick = null } = {}) {
+  // act makes a change of the board as one step: work gets a draft, and what it answers can be picked. The step says for which
+  // sizes of a page it holds, unless its title does: isSized.
+  act(title, work, { join = null, pick = null, isSized = false } = {}) {
     if (this.readOnly) throw new Error('The app runs read-only: nothing can be changed')
     const { board } = this
     const draft = board.draft()
     const got = work(draft)
-    return this.commit(draft, title, { join, picks: pick?.(got) })
+    return this.commit(draft, title, { join, picks: pick?.(got), isSized })
   }
 
   // commit writes a draft that was made along the way, such as by a drag.
-  commit(draft, title, { join = null, picks = null } = {}) {
+  commit(draft, title, { join = null, picks = null, isSized = false } = {}) {
     const { board, looks } = this
     const before = this.picked
     const made = picks?.find(({ frame }) => !board.frame(frame))
@@ -314,7 +329,7 @@ export class Studio {
     sweep(draft)
     keepUp(this, draft)
     keepWhole(this, draft)
-    const done = board.commit(draft, { title: draft.reach ? `${title}, ${saysReach(draft.reach).toLowerCase()}` : title, by: 'You', join })
+    const done = board.commit(draft, { title: draft.reach && !isSized ? `${title}, ${saysReach(draft.reach).toLowerCase()}` : title, by: 'You', join })
     if (picks) this.pick(picks)
     this.keep()
     if (done) looks.set(done.step.id, { before: looks.get(done.step.id)?.before ?? before, after: this.picked })

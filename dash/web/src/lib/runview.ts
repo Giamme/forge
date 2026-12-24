@@ -25,6 +25,13 @@ export function runAge(run: Parameters<typeof tookOf>[0], working: boolean, now:
   return run.updated ? ago(now - run.updated * 1000) : ''
 }
 
+// takenIn says of a finished run whose work is in a branch of the user's which one that is, null of every other: one that
+// went on after it was taken in has work that is not there.
+export function takenIn(run: RunSummary): string | null {
+  if (!run.landed || runState(run) !== 'finished') return null
+  return run.landed.branch ? `In ${run.landed.branch}` : 'Taken in'
+}
+
 // The tag a run's row carries: what it waits for, or how it ended. A row that has the strip with its count beside the tag
 // is counted: "3 of 4" would say again what stands there.
 export function runTag(run: RunSummary, { counted = false }: { counted?: boolean } = {}): { text: string; alert: boolean } | null {
@@ -34,7 +41,8 @@ export function runTag(run: RunSummary, { counted = false }: { counted?: boolean
   if (run.approval) return run.approval === 'waiting' ? { text: 'Plan waiting', alert: true } : { text: 'No plan', alert: true }
   if (state === 'running') return null
   if (!allDone(run)) return counted ? null : { text: `${countTasks(run).done} of ${countTasks(run).total}`, alert: false }
-  if (run.landed) return { text: run.landed.branch ? `In ${run.landed.branch}` : 'Taken in', alert: false }
+  const taken = takenIn(run)
+  if (taken) return { text: taken, alert: false }
   if (goesOn(run)) return { text: 'Goes on', alert: false }
   if (run.verification_status === 'FAIL') return { text: 'Checks fail', alert: true }
   if (asksForChanges(run)) return { text: 'Review failed', alert: true }

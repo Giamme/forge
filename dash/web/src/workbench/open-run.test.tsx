@@ -82,6 +82,25 @@ describe('a run picked on a run’s page', () => {
   })
 })
 
+describe('the plan of a task that was split', () => {
+  it('shows on the page of its run, at the tab shown and with the same part picked, in its own place in the history', async () => {
+    const m = mount('#/home')
+    m.store.go('#/runs/parts/changes?task=cart-code')
+    m.store.openWhole('k1', 'cart')
+    expect(hash()).toBe('#/runs/k1/changes?task=cart%2Fcart-code')
+    expect(m.store.selection.get()).toEqual({ run: 'k1', task: 'cart/cart-code' })
+    await back(m, '#/home')
+    // With none picked it is the task.
+    m.store.go('#/runs/parts')
+    m.store.openWhole('k1', 'cart')
+    expect(m.store.selection.get()).toEqual({ run: 'k1', task: 'cart' })
+    // The user went elsewhere in the meantime.
+    m.store.go('#/home')
+    m.store.openWhole('k1', 'cart')
+    expect(hash()).toBe('#/home')
+  })
+})
+
 describe('what is picked on a page', () => {
   const front = (m: Mounted) => m.api.activePanel?.id
 

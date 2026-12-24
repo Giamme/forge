@@ -4,6 +4,8 @@
 import { chord, isTyping, keysBack, steady, undoes } from './~kit/controls.js'
 import { forge } from './~kit/forge-kit.js'
 import { html, live, render } from './~kit/html.js'
+import { shows } from './~kit/show.js'
+import { cameLast } from './~kit/tabs.js'
 import { nameOf } from './doc/library.js'
 import { selectorOf } from './doc/names.js'
 import { Bar, owed } from './view/bar.js'
@@ -13,7 +15,8 @@ import { COMMANDS, command, copy, paste, press, removePicked } from './view/comm
 import { Details } from './view/details.js'
 import { Engines } from './view/engines.js'
 import { bring, isDrawing, isPicture, pasted, Several, textOf } from './view/bring.js'
-import { copyFiles, copyText, drop, empty, openTake, remove } from './view/files.js'
+import { copyFiles, copyText, drop, openTake, remove } from './view/files.js'
+import { askFresh } from './view/fresh.js'
 import { Gallery, WAYS } from './view/gallery.js'
 import { openHelp } from './view/help.js'
 import { Inspector } from './view/inspector.js'
@@ -25,16 +28,19 @@ import { Model } from './view/model.js'
 import { Shelves } from './view/shelves.js'
 import { soon } from './view/soon.js'
 import { Studio } from './view/studio.js'
+import { openAlone, tabOf } from './view/tab.js'
 import { Theirs } from './view/theirs.js'
 import { goBack, remembered } from './view/left.js'
 
 const $ = (id) => document.getElementById(id)
 const hello = await forge.hello
-const kept = { ...(await forge.state.get()).state } // how the page was left
+// How the page was left; and one that another page of the studio opens, as that one is.
+const kept = { ...hello.context?.look, ...(await forge.state.get()).state }
 
 // ---- the parts of the page
 
 const studio = new Studio(forge, { readOnly: hello.read_only, draw })
+if (hello.document) studio.tab = tabOf(studio, hello.document)
 studio.model = new Model(studio)
 studio.several = new Several(studio)
 studio.engines = new Engines(studio, $('engines'), {
@@ -45,11 +51,18 @@ const theirs = new Theirs(studio) // what an AI does while the page is open
 studio.theirs = theirs
 const sides = [...document.querySelectorAll('fd-pane-key')] // the left pane's and the right one's
 
-const rename = () => {
-  if (studio.nodes.length === 1 && studio.pane === 'layers') return layers.edit(studio.picked[0])
+// rename puts the keys on the name of what is picked, or of the drawing. A pane that is away comes for it.
+const retitle = () => {
+  pane('right', true)
+  studio.now()
   const input = $('right').querySelector('input.title')
   input?.focus()
-  return input?.select()
+  input?.select()
+}
+const rename = () => {
+  if (studio.nodes.length !== 1 || studio.pane !== 'layers') return retitle()
+  pane('left', true)
+  return layers.edit(studio.picked[0])
 }
 const ask = () => studio.attempt(() => forge.chat.open({ chat: 'illustrator' }))
 const markAll = () => gallery.wall.all()
@@ -77,7 +90,14 @@ const menuOf = (item) => {
   if (item.kind === 'picture') return pictureMenu(studio, item.entry, { trace })
   return drawingsMenu(studio, studio.entries, { rename, ask })
 }
-const gallery = new Gallery(studio, $('gallery'), { make, trace, work, taken: (files) => taken(files), menu: (at, item) => forge.menu(at, menuOf(item)) })
+const gallery = new Gallery(studio, $('gallery'), {
+  make,
+  trace,
+  work,
+  tab: (path) => studio.attempt(() => openAlone(studio, path)),
+  taken: (files) => taken(files),
+  menu: (at, item) => forge.menu(at, menuOf(item)),
+})
 const shelves = new Shelves(studio, $('shelves'), {
   files: (files, folder) => studio.attempt(() => bring(studio, files, folder)),
   engine: (id) => studio.engines.open(id),
@@ -106,13 +126,13 @@ const making = new Make(studio, { left: $('ways'), middle: $('make'), right: $('
 
 const canvas = new Canvas(studio, $('canvas'))
 studio.canvas = canvas
-canvas.onmenu = (at) => forge.menu(at, canvasMenu(studio, { ask, rename }))
+canvas.onmenu = (at) => forge.menu(at, canvasMenu(studio, { ask, rename, at }))
 const layers = new Layers(studio, $('layers'))
 const code = new Code(studio, $('code'))
 const bar = new Bar(studio, $('float'), $('strip'))
 const inspector = new Inspector(studio, $('right'), {
   rename: (name) => studio.renameFile(name),
-  more: (at) => forge.menu(at, drawingsMenu(studio, [studio.library.entry(studio.doc.path)].filter(Boolean), { rename: () => $('right').querySelector('input.title')?.select(), ask })),
+  more: (at) => forge.menu(at, drawingsMenu(studio, [studio.library.entry(studio.doc.path)].filter(Boolean), { rename: retitle, ask, open: true })),
 })
 // A text whose parts are dressed each in their own way is written over in the pane.
 studio.onpart = (at) => {
@@ -152,7 +172,7 @@ function draw(part) {
   const { place, project } = studio
   const at = project && !project.missing ? place : 'gallery'
   $('app').dataset.place = at
-  $('app').toggleAttribute('data-alone', !studio.loaded)
+  $('app').toggleAttribute('data-alone', !studio.loaded || (!!studio.tab && at !== 'edit'))
   $('app').toggleAttribute('data-bare', at === 'engines' || (at === 'make' && !making.now.right()))
   if (part === 'canvas' && at === 'edit') {
     canvas.draw()
@@ -180,13 +200,14 @@ function draw(part) {
 }
 
 // make begins a new drawing, one of the WAYS, or an app's icons: pack. with is what somebody said already: the words, the
-// drawing, or what they pasted.
+// drawing, or what they pasted. The page of one drawing has nowhere to make others: that is at work on the studio's own.
 async function make(way, with_) {
-  if (way === 'empty') return studio.attempt(() => empty(studio))
+  if (way === 'empty') return studio.attempt(() => askFresh(studio))
   if (way === 'paste') {
     if (with_ !== undefined) return studio.attempt(() => pasted(studio, with_))
     return forge.menu({ x: innerWidth / 2, y: innerHeight / 2 }, [{ paste: true, run: (text) => make('paste', text) }])
   }
+  if (studio.tab) return studio.attempt(() => studio.tab.home({ make: way, with: with_?.path ? { path: with_.path } : with_ }))
   return studio.attempt(() => making.open(way, with_))
 }
 studio.make = make
@@ -209,7 +230,7 @@ function actions() {
   if (!loaded) return []
   const { undo, redo } = studio.canBack
   return [
-    ...(studio.place === 'gallery' ? [] : [{ id: 'gallery', title: 'All drawings', icon: 'layout-grid' }]),
+    ...(studio.place === 'gallery' && !studio.tab ? [] : [{ id: 'gallery', title: 'All drawings', icon: 'layout-grid' }]),
     { id: 'undo', title: 'Undo', icon: 'undo', disabled: !undo || studio.locked },
     { id: 'redo', title: 'Redo', icon: 'redo', disabled: !redo || studio.locked },
     ...(doc ? [{ id: 'copy-as', title: 'Copy the drawing as', icon: 'copy', label: 'Copy as', disabled: !!doc.drawing.problem, menu: exportsOf().map((one, i) => (one ? { id: `${i}`, title: one.title, icon: one.icon } : { separator: true })) }] : []),
@@ -234,8 +255,9 @@ function about() {
 
 const tellChat = () => once('chat', { chat: 'illustrator', items: about() }, async (of) => answers((await forge.chat.context(of)).running))
 const tell = soon(() => {
-  const { doc } = studio
-  once('title', { title: doc ? nameOf(doc.path) : ((studio.place === 'make' && making.now.tab) || null), dirty: !!studio.unwritten }, forge.panel.set)
+  const { doc, tab } = studio
+  const title = doc ? nameOf(doc.path) : ((studio.place === 'make' && making.now.tab) || null)
+  once('title', { title, home: !!title, dirty: !!studio.unwritten, ...(tab && { document: tab.name }) }, forge.panel.set)
   once('actions', { actions: actions() }, forge.panel.actions)
   const fresh = () => [...Object.entries(WAYS).map(([id, { title }]) => ({ id: `new-${id}`, title: `New drawing: ${title.toLowerCase()}` })), { id: 'new-pack', title: 'Make an app’s icons' }]
   const can = doc ? COMMANDS.filter((one) => one.icon && one.when(studio)).slice(0, 64) : studio.loaded && !studio.readOnly ? fresh() : []
@@ -255,7 +277,7 @@ function answers(running) {
 const did = (id, item, text) => {
   studio.editing?.end(true)
   if (id === 'undo' || id === 'redo') return studio.attempt(() => studio.back(id === 'undo'))
-  if (id === 'gallery') return studio.go('gallery')
+  if (id === 'gallery' || id === 'home') return studio.go('gallery')
   if (id === 'new') return make(item ?? 'words', text)
   if (id.startsWith('new-')) return make(id.slice(4))
   if (id === 'copy-as') return studio.doc && exportsOf()[Number(item ?? 0)]?.run()
@@ -309,7 +331,7 @@ document.addEventListener('keydown', (event) => {
   const run = (work) => (event.preventDefault(), studio.attempt(work))
   // A step back that is held goes on until it is let go, and no further.
   if (KEYS[keys] && !(studio.place === 'edit' && canvas.pen.works)) return run(() => steady(event, KEYS[keys]))
-  if (studio.place === 'gallery') return IN_GALLERY[keys] ? run(IN_GALLERY[keys]) : undefined
+  if (studio.place === 'gallery') return IN_GALLERY[keys] && !studio.tab ? run(IN_GALLERY[keys]) : undefined
   if (studio.place === 'make') {
     if (IN_MAKING[keys]) return run(IN_MAKING[keys])
     if (uses(event, keys)) return undefined
@@ -362,7 +384,7 @@ document.addEventListener('paste', clipped(
 async function taken(files) {
   const mine = files.filter(isDrawing)
   const pictures = files.filter(isPicture)
-  if (!mine.length && pictures.length) return pictures.length > 1 ? studio.several.draw(pictures) : trace(pictures[0])
+  if (!mine.length && pictures.length) return pictures.length > 1 || studio.tab ? studio.several.draw(pictures) : trace(pictures[0])
   if (!studio.doc || !mine.length) return bring(studio, files)
   // Over an open drawing they go into that.
   for (const one of mine) await paste(studio, await textOf(one))
@@ -391,9 +413,10 @@ document.addEventListener('drop', (event) => {
 const KEPT = ['size', 'iconSize', 'many', 'by', 'sort', 'pane', 'grid', 'keylines', 'snaps', 'checker', 'follows']
 const themes = () => (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light') // the ground that goes with the app
 let beginning = 0 // how many times begin is under way: until it is done, nobody is anywhere yet
+studio.setUp = () => ({ ...kept, ...Object.fromEntries(KEPT.map((name) => [name, studio[name]])), ground: studio.ground === themes() ? null : studio.ground, at: undefined })
 const keep = () => {
   if (studio.loaded && !beginning) kept.at = remembered(kept.at, studio)
-  once('state', { state: { ...kept, ...Object.fromEntries(KEPT.map((name) => [name, studio[name]])), ground: studio.ground === themes() ? null : studio.ground } }, forge.state.set)
+  once('state', { state: { ...studio.setUp(), at: kept.at } }, forge.state.set)
 }
 const keepSoon = soon(keep, 500)
 // Who presses something of the app next leaves the page with the pointer, and the page may go with that press.
@@ -434,22 +457,32 @@ for (const name of KEPT) if (kept[name] !== undefined) studio[name] = kept[name]
 
 // ---- which project
 
+// fromTab brings into view what the page of one drawing leaves to this one: files or results that it has just made, or all.
+async function fromTab({ files, takes }) {
+  studio.go('gallery')
+  if (!studio.loaded || !(files || takes)) return
+  await Promise.all([studio.reload(), studio.takes.load()])
+  if (takes) studio.showTakes(takes)
+  else studio.show(files.filter((path) => studio.library.entry(path)))
+}
+
 async function begin(project, context = null) {
   beginning++
   try {
-    const fresh = project?.id !== studio.project?.id || studio.project === undefined
+    // Another project, or this one once its folder is there, if it was not when the page began.
+    const fresh = project?.id !== studio.project?.id || studio.project === undefined || (studio.project?.missing && !project.missing)
     if (fresh) {
       await studio.start(project ?? null)
       if (project && !project.missing) await forge.files.watch({ folder: '.' })
     }
-    if (context?.run && studio.loaded) await making.open('run', context)
+    if (studio.tab) {
+      if (fresh && studio.loaded) await goBack(studio, kept.at?.[project.id])
+    } else if (context?.run && studio.loaded) await making.open('run', context)
     else if (context?.file) await studio.open(context.file)
-    else if (context?.make && studio.loaded) await make(context.make)
-    else if (context?.folder !== undefined && studio.loaded) {
-      studio.go('gallery')
-      studio.shelf = context.folder ? { kind: 'folder', path: context.folder } : { kind: 'all' }
-      studio.draw()
-    } else if (fresh && studio.loaded) await goBack(studio, kept.at?.[project.id])
+    else if (context?.make && studio.loaded) await make(context.make, context.with)
+    else if (context?.home || context?.files || context?.takes) await fromTab(context)
+    else if (context?.folder !== undefined && studio.loaded) studio.lookIn(context.folder)
+    else if (fresh && studio.loaded) await goBack(studio, kept.at?.[project.id])
   } finally {
     beginning--
   }
@@ -459,10 +492,23 @@ async function begin(project, context = null) {
 }
 forge.on('project.changed', (project) => studio.attempt(() => begin(project)))
 forge.on('opened', ({ context }) => studio.attempt(async () => begin(await forge.project.get(), context)))
-forge.on('files.changed', () => studio.attempt(() => studio.reload()))
-forge.on('visible.changed', ({ visible }) => visible && studio.attempt(() => studio.reload()))
+// A page for one drawing that waits behind another tab looks at the files again once it is in front.
+let { visible = true } = hello
+const waits = () => !!studio.tab && !visible
+forge.on('files.changed', () => waits() || studio.attempt(() => studio.reload()))
+forge.on('visible.changed', (now) => {
+  ;({ visible } = now)
+  if (visible) studio.attempt(() => studio.reload())
+})
+cameLast(forge, hello, (last) => studio.here(last))
 forge.on('openers.changed', () => findDesign(studio)) // the user turned an extension on or off
-forge.on('bus.message', ({ topic, data }) => topic === 'done' && studio.attempt(() => theirs.take(data)))
+forge.on('bus.message', ({ topic, data }) => topic === 'done' && !waits() && studio.attempt(() => theirs.take(data)))
+const mayShow = ({ project }) => project === studio.project?.id && studio.loaded && !theirs.busy
+shows(forge, hello, {
+  has: (what) => mayShow(what) && studio.place === 'edit' && studio.doc?.path === what.file,
+  takes: (what) => mayShow(what) && !studio.tab,
+  show: (what) => studio.attempt(() => theirs.show(what)),
+})
 forge.on('models.changed', ({ models }) => studio.model.took(models))
 forge.on('chat.changed', ({ chat, running, project }) => chat === 'illustrator' && project === studio.project?.root && answers(running))
 forge.on('runs.changed', () => making.ways.run.follow())

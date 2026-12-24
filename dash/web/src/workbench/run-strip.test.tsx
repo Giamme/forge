@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RunSummary } from '@/lib/forge'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
-import { runDetail, runSummary, task } from '@/test/runs'
+import { partTask, runDetail, runSummary, splitTask, task } from '@/test/runs'
 import { RunStrip } from './RunStrip'
 
 afterEach(() => {
@@ -57,6 +57,25 @@ describe('RunStrip', () => {
     const items = await stages({ ...passed, landed: { branch: 'main', at: 1_765_900_600 } })
     expect(items[5]).toHaveTextContent('Shipped, done')
     expect(items[5]).toHaveAttribute('aria-current', 'step')
+  })
+
+  it('has an amber bar only while something works, and sends a light along them all once the work is in', async () => {
+    const bar = (item: HTMLElement) => item.querySelector('[aria-hidden=true] > span')!
+    const run = { task_count: 2, counts: { MERGED: 2 }, final_review: 'PASS', final_review_outdated: false } as const
+    const h = await renderPanel(<RunStrip runKey="k1" />)
+    const says = (over: Partial<RunSummary>) => h.send('runs', { runs: [runSummary({ key: 'k1', ...run, verification_status: 'PASS', ...over })] })
+    const items = () => within(screen.getByRole('list', { name: 'Stages of this run' })).getAllByRole('listitem')
+    says({ counts: { RUNNING: 1, MERGED: 1 }, at_work: { command: 'run', at: Date.now() / 1000 } })
+    await screen.findByRole('list', { name: 'Stages of this run' })
+    expect(bar(items()[3])).toHaveClass('bg-lamp-amber', 'bar-live')
+    expect(bar(items()[4])).toHaveClass('scale-x-0')
+    says({ at_work: undefined }) // done and reviewed: it waits to be taken in
+    expect(items()[5]).toHaveTextContent('to take in')
+    expect(bar(items()[5])).toHaveClass('bg-ink-2')
+    expect(document.querySelector('.bg-lamp-amber')).toBeNull()
+    expect(document.querySelector('.bar-arrives')).toBeNull()
+    says({ at_work: undefined, landed: { branch: 'main', at: 1_765_900_600 } })
+    expect(items().map((item) => bar(item).classList.contains('bar-arrives'))).toEqual(Array(6).fill(true))
   })
 
   it('is as high as the window last showed it, until the run is read', async () => {
@@ -122,6 +141,28 @@ describe('RunStrip', () => {
     expect(screen.getByRole('heading', { name: goals.k1 })).toBeInTheDocument()
     h.send('run:k2', runDetail({ key: 'k2', goal: goals.k2 }))
     expect(screen.getByRole('heading', { name: goals.k2 })).toBeInTheDocument()
+  })
+
+  it('leads from the plan of a task that was split to the page of its run, once that has its parts', async () => {
+    const h = await renderPanel(<RunStrip runKey="cart-parts" />)
+    const open = vi.spyOn(h.store, 'openWhole')
+    h.send('runs', { runs: [] })
+    h.send('run:cart-parts', runDetail({ key: 'cart-parts', parent: { key: 'k1', task: 'cart', run_id: null, path: '/p' } }))
+    // An older forge does not send them: the plan keeps its page.
+    const cart = splitTask([partTask('cart-code')])
+    h.send('run:k1', runDetail({ tasks: [{ ...cart, decomposition: { ...cart.decomposition!, tasks: undefined } }] }))
+    expect(open).not.toHaveBeenCalled()
+    h.send('run:k1', runDetail({ tasks: [cart] }))
+    expect(open.mock.calls).toEqual([['k1', 'cart']])
+  })
+
+  it('says that the run changed nothing once git was asked', async () => {
+    const run = { key: 'k1', task_count: 1, counts: { NOCHANGES: 1 } }
+    const landing = { run: 'k1', gone: false, branch: 'main', has: false, dirty: null, change: { files: 0, added: 0, removed: 0 } }
+    const h = await renderPanel(<RunStrip runKey="k1" />, { routes: { '/api/runs/k1/landing': landing } })
+    h.send('runs', { runs: [runSummary(run)] })
+    h.send('run:k1', runDetail({ ...run, tasks: [task({ status: 'NOCHANGES' })] }))
+    await waitFor(() => expect(within(screen.getByRole('list', { name: 'Stages of this run' })).getAllByRole('listitem')[4]).toHaveTextContent('Reviewchanged nothing'))
   })
 
   it('finds the work a person took in by hand, which only git knows', async () => {

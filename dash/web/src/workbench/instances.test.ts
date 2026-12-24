@@ -23,7 +23,12 @@ describe('the registry', () => {
     expect(registry.panels().some((p) => p.id === 'terminal')).toBe(false)
     expect(registry.known('runs:x')).toBe(false)
     expect(registry.get('runs:x')).toBeUndefined()
-    expect(registry.known('terminal:a/b')).toBe(false)
+    expect(registry.known('terminal:a b')).toBe(false)
+  })
+
+  it('takes the path of a part as the key of its session', () => {
+    expect(instanceOf('task-session:k1.cart/cart-code')).toEqual({ kind: 'task-session', key: 'k1.cart/cart-code' })
+    expect(registry.known('task-session:k1.cart/cart-code')).toBe(true)
   })
 })
 

@@ -10,12 +10,13 @@ export type Gone = 'stopped' | 'restarted'
 export const GRACE_MS = 4000
 export const ASK_EVERY_MS = 3000
 
-// whyGone asks the app's health route: no answer is a stopped app, a refused sign-in a restarted one.
+// whyGone asks the app's health route: no answer is a stopped app, a refused sign-in a restarted one. The app answers with
+// JSON, whatever is wrong with it. Anything else comes from another program, which got the port after the app had stopped.
 export async function whyGone(fetcher: typeof fetch = fetch): Promise<Gone | null> {
   try {
     const answer = await fetcher('/app/health', { headers: { Accept: 'application/json' }, cache: 'no-store' })
     if (answer.status === 401 || answer.status === 403) return 'restarted'
-    return null
+    return answer.headers.get('Content-Type')?.includes('json') ? null : 'stopped'
   } catch {
     return 'stopped'
   }

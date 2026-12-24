@@ -2,7 +2,8 @@
 // there already, and what moves is drawn smaller once a machine shows that it is slow. The painter, which needs WebGL, is a
 // stand-in that writes down what it is told to draw, and the frames of the browser come when a test says so.
 import { afterEach, expect, it, vi } from 'vitest'
-import { change } from '../../../extensions/model/doc/edit.js'
+import { change, remove } from '../../../extensions/model/doc/edit.js'
+import { addShape } from '../../../extensions/model/view/add.js'
 import { newSize } from '../../../extensions/model/view/spot.js'
 import { Stage } from '../../../extensions/model/view/stage.js'
 import { Studio } from '../../../extensions/model/view/studio.js'
@@ -22,7 +23,8 @@ const LAMP = {
 afterEach(() => vi.unstubAllGlobals())
 
 // opened is a model in the view of a machine: frame(ms) has the browser come round after so long, still(ms) lets it come
-// round until the view asks for no more, and drew() is what was drawn since it was asked last.
+// round until the view asks for no more, drew() is what was drawn since it was asked last, and size() gives the page
+// another size.
 async function opened({ soft = false, webgl = true, files = {} } = {}) {
   let [now, asked, log] = [0, [], []]
   vi.stubGlobal('requestAnimationFrame', (run) => asked.push(run))
@@ -32,7 +34,10 @@ async function opened({ soft = false, webgl = true, files = {} } = {}) {
   Object.assign(lab.bridge, { worker })
   const studio = new Studio(lab.bridge)
   const el = document.createElement('div')
-  for (const [side, length] of [['clientWidth', 800], ['clientHeight', 600]]) Object.defineProperty(el, side, { value: length })
+  const sized = (clientWidth, clientHeight) => {
+    for (const [side, value] of Object.entries({ clientWidth, clientHeight })) Object.defineProperty(el, side, { value, configurable: true })
+  }
+  sized(800, 600)
   const stage = new Stage(studio, el)
   let taken = 0
   const painter = {
@@ -76,7 +81,12 @@ async function opened({ soft = false, webgl = true, files = {} } = {}) {
     log = []
     return was
   }
-  return { studio, stage, painter, lab, frame, still, drew }
+  const size = (...sides) => {
+    sized(...sides)
+    stage.fitTo()
+    still()
+  }
+  return { studio, stage, painter, lab, frame, still, drew, size }
 }
 const finer = (list) => list.filter((one) => one === 'finer').length
 
@@ -110,6 +120,74 @@ it('has something new fit where the view will be in a moment: in a model that op
   still()
   expect([then, stage.flight]).toEqual([how(), null])
   expect(then.slice(0, 2)).toEqual([0.2, [3, 0, 0]])
+})
+
+// room is how much of the view is free beside the objects, on the side where that is least: below 0 they are cut.
+function room(stage, names = null) {
+  const points = stage.world.pointsOf(names)
+  const camera = stage.camera()
+  let least = Infinity
+  for (let i = 0; i < points.length; i += 3) {
+    const [x, y] = stage.spot(points.slice(i, i + 3), camera)
+    least = Math.min(least, x / stage.width, 1 - x / stage.width, y / stage.height, 1 - y / stage.height)
+  }
+  return least
+}
+
+it('shows all of a model in a page of another shape too, until somebody comes nearer', async () => {
+  const { stage, still, size } = await opened()
+  still()
+  const { far } = stage.eye.state
+  expect(room(stage)).toBeGreaterThan(0.05)
+  size(260, 600)
+  expect([room(stage) > 0.05, stage.eye.state.far > far * 1.5]).toEqual([true, true])
+  stage.turn(200, 30) // who turns it still looks at all of it
+  const { turn, lift } = stage.eye.state
+  size(500, 200)
+  expect(room(stage)).toBeGreaterThan(0.05)
+  expect(stage.eye.state).toMatchObject({ turn, lift })
+  stage.view('front')
+  size(200, 500) // while the eye is on its way there
+  expect([room(stage) > 0.05, stage.eye.state.turn]).toEqual([true, 0])
+  for (const by of [() => stage.zoom(0.5), () => (stage.fit(), still(), stage.pan(40, 0))]) {
+    by()
+    const as = stage.eye.state
+    size(600, 500)
+    expect(stage.eye.state).toEqual(as)
+    size(200, 500)
+  }
+})
+
+it('goes on showing what the view was fitted to, in the model that one comes back to as well', async () => {
+  const { studio, stage, still, size } = await opened()
+  still()
+  stage.fit(['Shade'])
+  still()
+  size(300, 600)
+  const near = room(stage, ['Shade'])
+  expect([near > 0.1, near < 0.2, room(stage) < 0]).toEqual([true, true, true])
+  studio.turnTo('wall')
+  await studio.open('models/lamp')
+  await studio.builder.ready(studio.scene)
+  size(600, 300)
+  expect(room(stage, ['Shade'])).toBeGreaterThan(0.1)
+  expect(room(stage)).toBeLessThan(0)
+  studio.commit(remove(studio.doc.scene, ['Shade']), 'Delete Shade') // what is no longer there moves nothing
+  still()
+  const as = stage.eye.state
+  size(300, 600)
+  expect(stage.eye.state).toEqual(as)
+})
+
+it('leaves the view of an empty model where it was once the first thing is in it', async () => {
+  const { studio, stage, still, size } = await opened({ files: { 'models/lamp/scene.json': JSON.stringify({ forge_model: 1, objects: [] }) } })
+  still()
+  addShape(studio, 'box')
+  await studio.builder.ready(studio.scene)
+  still()
+  const as = stage.eye.state
+  size(300, 600)
+  expect(stage.eye.state).toEqual(as)
 })
 
 it('draws what is pointed at and picked over the picture that is there, which stays as fine as it was', async () => {

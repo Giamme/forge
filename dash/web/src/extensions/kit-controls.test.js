@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { caps, chord, isTyping, steady } from '../../../internal/extensions/kit/controls.js'
+import { caps, chord, isTyping, pressOnce, steady } from '../../../internal/extensions/kit/controls.js'
 
 let field
 let input
@@ -159,6 +159,9 @@ describe('a colour field', () => {
     // Colours without a name are chips.
     color.swatches = [{ value: '#ff0000' }]
     expect(color.listed(document.createElement('div')).textContent).toBe('')
+    // Those of another document stand under a word that says so, once.
+    color.swatches = [{ value: '#ff0000' }, { value: '#00ff00', group: 'In its folder' }, { value: '#0000ff', group: 'In its folder' }, { value: '#ffffff', group: 'In the project' }]
+    expect([...color.listed(document.createElement('div')).children].map((one) => one.textContent || one.tagName)).toEqual(['BUTTON', 'In its folder', 'BUTTON', 'BUTTON', 'In the project', 'BUTTON'])
   })
 })
 
@@ -340,7 +343,8 @@ describe('a key press', () => {
   })
   it('stands in a tip and in a list of keys as this computer’s keyboard has it', () => {
     expect(caps('Ctrl Shift G', false)).toEqual(['Ctrl', 'Shift', 'G'])
-    expect(caps('Ctrl Alt Shift G', true)).toEqual(['⌘', '⌥', '⇧', 'G'])
+    expect(caps('Ctrl Alt Shift G', true)).toEqual(['⌥', '⇧', '⌘', 'G']) // the order of a Mac's menus
+    expect(caps('Ctrl Z or Ctrl Shift Z', true)).toEqual(['⌘', 'Z', 'or', '⇧', '⌘', 'Z'])
     expect(caps('Ctrl click', true)).toEqual(['⌘', 'click'])
     expect(caps('F2', true)).toEqual(['F2'])
     expect(caps('Ctrl Backspace', true)).toEqual(['⌘', '⌫'])
@@ -370,6 +374,17 @@ describe('a key press', () => {
     const area = Object.assign(document.createElement('textarea'), {})
     expect([isTyping(area), isTyping(document.createElement('button')), isTyping(document)]).toEqual([true, false, false])
   })
+})
+
+it('a press that makes something new is one, though it was a double click', () => {
+  vi.useFakeTimers()
+  const work = vi.fn((name) => name)
+  const make = pressOnce(work)
+  expect([make('one'), make('two'), make('three')]).toEqual(['one', undefined, undefined])
+  vi.advanceTimersByTime(600)
+  expect(make('four')).toBe('four')
+  expect(work).toHaveBeenCalledTimes(2)
+  vi.useRealTimers()
 })
 
 describe('a tree', () => {
