@@ -845,8 +845,9 @@ describe("the kit's client", () => {
     expect(drop('p', ['text/plain'])).toEqual([false, 'copy'])
     expect(drop('input')).toEqual([false, 'copy'])
     expect(drop('p', ['text/uri-list', 'text/html'])).toEqual([true, 'none']) // a file in WebKit on Linux
-    const link = ['text/plain', 'text/uri-list']
-    expect([drop('p', link), drop('input', link), drop('textarea', link)]).toEqual([[true, 'none'], [true, 'none'], [false, 'copy']])
+    for (const link of [['text/plain', 'text/uri-list'], ['text/uri-list']]) {
+      expect([drop('p', link), drop('input', link), drop('textarea', link)]).toEqual([[true, 'none'], [true, 'none'], [false, 'copy']])
+    }
     box.querySelector('div')!.addEventListener('drop', (event) => event.preventDefault())
     expect(drop('div')).toEqual([true, 'copy'])
     box.remove()

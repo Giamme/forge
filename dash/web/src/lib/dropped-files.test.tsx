@@ -19,8 +19,8 @@ function carries(name: 'dragEnter' | 'dragOver' | 'drop', element: Element, type
 }
 
 describe('a file or a link let go of beside what takes it', () => {
-  // The second is a file in WebKit on Linux, the third a link from another program.
-  it.each([[['Files']], [['text/uri-list', 'text/html']], [['text/plain', 'text/html', 'text/uri-list']]])('opens nothing in place of the page, and the pointer says so: %s', (types) => {
+  // The second is a file in WebKit on Linux, the others are links from another program.
+  it.each([[['Files']], [['text/uri-list', 'text/html']], [['text/plain', 'text/html', 'text/uri-list']], [['text/uri-list']]])('opens nothing in place of the page, and the pointer says so: %s', (types) => {
     render(<p>Runs</p>)
     for (const name of ['dragEnter', 'dragOver', 'drop'] as const) expect(carries(name, screen.getByText('Runs'), types), name).toEqual({ kept: true, effect: 'none' })
   })
@@ -34,7 +34,7 @@ describe('a file or a link let go of beside what takes it', () => {
       </>,
     )
     const link = ['text/plain', 'text/uri-list']
-    expect(carries('drop', screen.getByLabelText('Goal'), link)).toEqual({ kept: false, effect: 'copy' })
+    for (const types of [link, ['text/uri-list']]) expect(carries('drop', screen.getByLabelText('Goal'), types)).toEqual({ kept: false, effect: 'copy' })
     expect(carries('drop', screen.getByLabelText('Goal'), ['Files'])).toEqual({ kept: true, effect: 'none' })
     for (const other of ['Pictures', 'Prompt']) expect(carries('drop', screen.getByLabelText(other), link), other).toEqual({ kept: true, effect: 'none' })
   })

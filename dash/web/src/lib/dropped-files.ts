@@ -12,9 +12,9 @@ const guarded = new WeakSet<Window>()
 const taken = new WeakSet<Event>()
 
 // bringsFiles says whether a drag brings files, by the types that a page is told of it. WebKit on Linux gives no page a dropped
-// file and does not call it one: it tells of addresses then, without the words that go with a link.
+// file and does not call it one: it tells of its address then, as an address and as a link, and never as words.
 export function bringsFiles(types: readonly string[]): boolean {
-  return types.includes('Files') || (types.includes('text/uri-list') && !types.includes('text/plain'))
+  return types.includes('Files') || (types.includes('text/uri-list') && types.includes('text/html') && !types.includes('text/plain'))
 }
 
 // takeFiles is what a place that takes files does with every event of a drag of them (useFileDrop): the pointer says that they
