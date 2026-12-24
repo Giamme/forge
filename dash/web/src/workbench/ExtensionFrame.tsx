@@ -172,7 +172,7 @@ export function ExtensionFrame({ def, page, api, dock }: { def: ExtensionPanelDe
         className={cn('block border-0 bg-transparent', frameThatFills(), UNDRESSED, (stopped || without) && 'invisible')}
       />
       {stopped && <NotStarted extension={key} name={def.title} stopped={stopped} again={again} />}
-      {without && <WithoutProject def={def} project={within} of={project ?? (def.scope && within?.root)} onGone={goesOn} />}
+      {without && <WithoutProject def={def} project={within} of={project ?? (def.scope && within?.root)} panel={own.face ?? def.id} onGone={goesOn} />}
     </div>
   )
 }

@@ -6,9 +6,11 @@ import { toast } from '@/components/ui/toast'
 import { panelsOf, syncPanels, type Extension } from '@/lib/extensions'
 import { lookAgain } from '@/lib/fresh'
 import * as frameFocus from '@/lib/frame-focus'
+import { clearFace, setFace } from '@/lib/panel-face'
 import { renderPanel } from '@/test/panel'
 import { mountWorkbench } from '@/test/workbench'
 import { ExtensionPanel } from './ExtensionPanel'
+import { HeaderKeys } from './HeaderKeys'
 import { registry } from './registry'
 
 afterEach(() => {
@@ -61,7 +63,13 @@ async function opened(panel: string, list: () => Row[] | Promise<Row[]>, { value
   onTestFinished(unmount)
   syncPanels([STUDIO])
   const { api } = dock.addPanel({ id: `ext.studio.${panel}`, component: 'extension', renderer: 'always', params })
-  const h = await renderPanel(<ExtensionPanel api={api} containerApi={dock} params={{}} />, {
+  const shown = (
+    <>
+      <HeaderKeys panel={api.id} />
+      <ExtensionPanel api={api} containerApi={dock} params={{}} />
+    </>
+  )
+  const h = await renderPanel(shown, {
     values,
     routes: { 'GET /api/projects': async () => ({ projects: await list() }), 'POST /app/extensions/call': { result: {} }, ...routes },
   })
@@ -129,6 +137,23 @@ describe('a project whose folder is gone', () => {
     there = true
     act(() => lookAgain())
     await waitFor(() => expect(said()).toBeNull())
+  })
+
+  it('has none of the page’s keys in the header, where they could do nothing, until it is back', async () => {
+    let there = true
+    const { h } = await opened('wall', () => [row(SHOP, 'shop', { exists: there })])
+    act(() => setFace('ext.studio.wall', { keys: [{ id: 'new', title: 'New wall' }], commands: [], extension: 'Studio', press: vi.fn(), run: vi.fn(), focus: vi.fn() }))
+    onTestFinished(() => act(() => clearFace('ext.studio.wall')))
+    const its = () => screen.queryByRole('button', { name: 'New wall' })
+    expect(its()).toBeInTheDocument()
+    there = false
+    h.event('projects', { at: 2 })
+    await waitFor(() => expect(words()).toContain('The folder of shop is gone'))
+    expect(its()).toBeNull()
+    there = true
+    await userEvent.click(key('Look again'))
+    await waitFor(() => expect(said()).toBeNull())
+    expect(its()).toBeInTheDocument()
   })
 
   it('leaves the choice of another one', async () => {

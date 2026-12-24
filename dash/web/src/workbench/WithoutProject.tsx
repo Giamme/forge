@@ -1,6 +1,6 @@
 // What stands in the place of an extension's page that is about a project (panels[].needs in its manifest), while there is
 // none to work in: what is missing, and the keys that help. The page stays loaded behind it, hears of a project as ever
-// and goes on once there is one. The keyboard is given to it then, if it was here.
+// and goes on once there is one. The keyboard is given to it then, if it was here, and its keys in the header are back.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Icon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
@@ -9,6 +9,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/
 import { repoName } from '@/lib/forge'
 import { onComeBack } from '@/lib/fresh'
 import { useForgeData } from '@/lib/live'
+import { standIn } from '@/lib/panel-face'
 import { PROJECTS, ProjectList } from '@/lib/projects'
 import { shortPath } from '@/lib/short-path'
 import { useWorkbench } from './context'
@@ -18,14 +19,15 @@ import { ProjectItems } from './ProjectKey'
 import type { ExtensionPanelDef } from './registry'
 
 // project is the one whose folder is gone, or null. of is the folder of the project that the page stays with, whichever is
-// picked: that of a document, or of the project or the run whose page it is a tab of.
-export function WithoutProject({ def, project, of, onGone }: { def: ExtensionPanelDef; project: FrameProject | null; of?: string; onGone: (hadKeys: boolean) => void }) {
+// picked: that of a document, or of the project or the run whose page it is a tab of. panel is what its face is kept under.
+export function WithoutProject({ def, project, of, panel, onGone }: { def: ExtensionPanelDef; project: FrameProject | null; of?: string; panel: string; onGone: (hadKeys: boolean) => void }) {
   const keys = useRef(false) // the keyboard is in here, or in the menu that opened from here
   const gone = useRef(onGone)
   useEffect(() => {
     gone.current = onGone
   }, [onGone])
   useLayoutEffect(() => () => gone.current(keys.current), [])
+  useLayoutEffect(() => standIn(panel), [panel])
   return (
     <div data-slot="without-project" role="status" className="absolute inset-0 overflow-auto" onFocus={() => (keys.current = true)} onBlur={() => (keys.current = false)}>
       {def.role === 'main' ? (
@@ -62,7 +64,8 @@ function NoneOpen({ name }: { name: string }) {
 function FolderGone({ project, stays }: { project: FrameProject; stays: boolean }) {
   const data = useForgeData()
   const [looked, setLooked] = useState(false)
-  useEffect(() => onComeBack((since) => data.refresh(PROJECTS, since)), [data])
+  // However new the list is: a folder is put back in a second.
+  useEffect(() => onComeBack(() => data.refresh(PROJECTS, Date.now())), [data])
   return (
     <>
       <EmptyTitle>The folder of {project.name} is gone</EmptyTitle>
