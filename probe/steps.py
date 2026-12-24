@@ -12,7 +12,7 @@ def on(*what):
 
 NO = type('No', (), {'__getattr__': lambda self, name: lambda *a, **k: None})()
 
-with on('home', '#/home', False, {'title': 'h2@No runs yet', 'link': 'a[href^="#"]@See them', 'words': '*@claude is installed', 'key': 'button@Plan it', 'field': 'textarea'}) as page:
+with on('home', '#/home', False, {'title': 'h2@No runs yet', 'link': 'a[href^="#/library"]', 'words': '*@claude is installed', 'key': 'button@Plan it', 'field': 'textarea'}) as page:
     page = page or NO
     page.right('title')
     page.right('key')

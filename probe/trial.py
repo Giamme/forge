@@ -1,6 +1,6 @@
 """trial.py KIND PROGRAM ROOT OUT: what a hand meets in Forge's own window, on a Mac, on Windows and on Linux.
 Real presses of a real pointer; the page (page.js) tells where things are and what it heard; the system tells which windows there are."""
-import json, os, pathlib, shutil, subprocess, sys, time, urllib.request
+import contextlib, json, os, pathlib, shutil, subprocess, sys, time, urllib.request
 
 kind, program, root, out = sys.argv[1], sys.argv[2], pathlib.Path(sys.argv[3]), pathlib.Path(sys.argv[4])
 here = pathlib.Path(__file__).parent
@@ -324,4 +324,7 @@ def tried(what, *args, **named):
 
 exec(pathlib.Path(os.environ.get('STEPS') or here / 'steps.py').read_text())
 picture('last', window)
+with contextlib.suppress(OSError):
+    for line in (state / 'window.log').read_text(errors='replace').splitlines()[-80:]:
+        if 'token=' not in line: say('log:', line[:200])
 subprocess.run([program, 'stop'], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
