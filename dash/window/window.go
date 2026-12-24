@@ -68,6 +68,9 @@ type desktop struct {
 	pageCheck chan string // the smoke run's questions to the page, each answered by one of its events
 }
 
+// windowClass is the window's name under X11 (WM_CLASS).
+const windowClass = "forge-dash"
+
 // view is how the window stands on the screen. Its size is nothing while it has one that is not its own.
 type view struct {
 	maximised, fullscreen, minimised bool
@@ -87,7 +90,7 @@ func show(o options, link *url.URL, s starter, stderr io.Writer) int {
 	d.tell = func(script string) { d.win.ExecJS(script) }
 	d.look, d.onMain = d.lookAtWindow, application.InvokeSync
 	plainMenus()
-	goByName()
+	d.goByName()
 	d.notes, d.key = systemNotes(d), rand.Text()
 	d.app = application.New(application.Options{
 		Name:        title,
@@ -109,9 +112,9 @@ func show(o options, link *url.URL, s starter, stderr io.Writer) int {
 		// A Mac's program goes on when its window closes (mayClose), and says itself when it is over (finish).
 		Mac:        application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: false},
 		ShouldQuit: d.mayQuit,
-		// The name the window goes by on Linux (WM_CLASS, Wayland's app_id); WebKitGTK keeps the page's
-		// storage under it too: ~/.local/share/forge-dash.
-		Linux:             application.LinuxOptions{ProgramName: "forge-dash"},
+		// What a Linux desktop knows the window by (entry_linux.go): Wayland's app_id, and X11's WM_CLASS. WebKitGTK keeps
+		// the page's storage under the second: ~/.local/share/forge-dash.
+		Linux:             application.LinuxOptions{ApplicationID: bundleID, ProgramName: windowClass},
 		RawMessageHandler: func(_ application.Window, message string, from *application.OriginInfo) { d.hear(message, from) },
 		// WebView2 would keep its data in %APPDATA%\forge-dash-window.exe; the app's state folder holds it.
 		Windows: application.WindowsOptions{WebviewUserDataPath: filepath.Join(o.stateDir, "webview")},

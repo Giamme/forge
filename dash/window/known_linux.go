@@ -2,15 +2,25 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"image/png"
 	"unsafe"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-// introduce gives the window its title and its icon for the system's lists of windows (a task bar, the overview). Wails leaves
-// one with no frame untitled on Linux. And GTK 4 knows an icon by the entry of a program among those installed, which this one
-// has not: but the surface under the window takes pictures.
+// goByName has the desktop know the window from the moment that it is there (entry_linux.go).
+func (d *desktop) goByName() {
+	if d.starter.Program == "" {
+		return // nobody said how the app is started
+	}
+	if err := d.writeEntry(); err != nil {
+		fmt.Fprintf(d.stderr, "forge-dash-window: the desktop has the window without its name: %v\n", err)
+	}
+}
+
+// introduce gives the window its title and its icon for lists of windows that know nothing of entries. Wails leaves one with no
+// frame untitled on Linux. And GTK 4 sets no icon on a window, but the surface under it takes pictures.
 func (d *desktop) introduce() {
 	var (
 		setTitle func(window uintptr, title string)
@@ -66,7 +76,5 @@ func iconsForLists() (all [][]byte) {
 }
 
 func (d *desktop) inTaskbar() *taskbarReport { return nil }
-func goByName()                              {}
 func (d *desktop) takeLeave()                {}
 func badge(*application.WebviewWindow, int)  {}
-func openFromTaskbar(string) int             { return exitUsage } // it is for Windows
