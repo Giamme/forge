@@ -5,6 +5,9 @@
 //   const s = stage(view, world, { least: 0.05, most: 16, changed: ({ x, y, zoom }) => … })
 //   s.fit({ x, y, width, height }), s.zoomTo(1), s.world(event) -> { x, y }, s.view(x, y) -> { x, y }
 //
+// changed is told a second thing: true where it goes somewhere by itself, a picture at a time. What a page has over the
+// world, as names and outlines, is to be drawn at once then: after that picture it would trail behind.
+//
 // The wheel pans, and zooms with Ctrl or Cmd (a pinch on a trackpad is that too); the middle button and
 // the space bar drag, and s.drag(event) from a pointerdown does, for a hand tool. Keys the page may bind:
 // s.zoomIn(), s.zoomOut(), s.zoomTo(1), s.fit(…). They go by the middle of the view, or by what about: () => a
@@ -24,9 +27,9 @@ export function stage(view, world, { least = 0.05, most = 16, changed = () => {}
   let later = null // where to go once the view has a size
   world.style.transformOrigin = '0 0'
 
-  function draw() {
+  function draw(glides = false) {
     world.style.transform = `translate(${at.x}px, ${at.y}px) scale(${at.zoom})`
-    changed({ ...at })
+    changed({ ...at }, glides)
   }
 
   function set(next, { smooth = false } = {}) {
@@ -50,8 +53,8 @@ export function stage(view, world, { least = 0.05, most = 16, changed = () => {}
       at.x = from.x + (to.x - from.x) * part
       at.y = from.y + (to.y - from.y) * part
       if (t === 1) Object.assign(at, to)
-      draw()
-      if (t < 1) moving = requestAnimationFrame(step)
+      else moving = requestAnimationFrame(step) // before the page is told: it may send it elsewhere
+      draw(true)
     }
     moving = requestAnimationFrame(step)
   }
