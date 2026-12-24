@@ -59,7 +59,7 @@ func run(args []string, stdin io.Reader, stderr io.Writer) int {
 	flags.StringVar(&o.stateDir, "state", "", "the app's state folder: the window keeps its size there (required)")
 	flags.StringVar(&o.readyFile, "ready-file", "", "write this file once the app's page is up in the window")
 	flags.StringVar(&o.smokeFile, "smoke", os.Getenv(smokeVariable), "check the window and its buttons, write the result to this file, and close")
-	flags.BoolVar(&o.start, "start", false, "open the app with no link, as its pinned button in the Windows taskbar does")
+	flags.BoolVar(&o.start, "start", false, "open the app with no link, as its button in a taskbar does")
 	flags.Usage = func() {
 		fmt.Fprintln(stderr, "usage: forge-dash-window --state DIR [--ready-file FILE] [--smoke FILE] < link")
 		fmt.Fprintln(stderr, "Shows the forge dashboard app in a window of its own; `forge dash open` starts it.")
@@ -81,7 +81,7 @@ func run(args []string, stdin io.Reader, stderr io.Writer) int {
 		return exitUsage
 	}
 	if o.start {
-		return openFromTaskbar(o.stateDir) // known_windows.go
+		return openByIcon(o.stateDir)
 	}
 	s := starterOf(os.Getenv)
 	goOnAsApp(o.stateDir, s, stderr) // before the link is read: what goes on reads it

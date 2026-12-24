@@ -1,15 +1,12 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"html"
-	"image/png"
 	"slices"
 	"sync"
 	"time"
 
-	"github.com/ebitengine/purego"
 	"github.com/godbus/dbus/v5"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -24,7 +21,8 @@ const (
 )
 
 type busNotes struct {
-	desktop *desktop
+	desktop *desktop // whose page hears of a press; nil for a program without a window (alert)
+	icon    string   // a file, or the name of one that every desktop has
 
 	mu     sync.Mutex
 	at     dbus.BusObject    // nil until somebody shows them
@@ -34,7 +32,7 @@ type busNotes struct {
 }
 
 func systemNotes(d *desktop) notifier {
-	return &busNotes{desktop: d, shown: map[string]uint32{}, token: map[uint32]string{}}
+	return &busNotes{desktop: d, icon: d.iconPath(), shown: map[string]uint32{}, token: map[uint32]string{}}
 }
 
 // may looks for who shows them, the first time.
@@ -90,12 +88,15 @@ func (b *busNotes) show(n note) error {
 	if b.markup {
 		body = html.EscapeString(body)
 	}
+	actions, hints := []string{}, map[string]dbus.Variant{}
+	if b.desktop != nil {
+		actions = []string{"default", "Show"} // a press on the note itself; some show it as a key with this word
+		hints["desktop-entry"] = dbus.MakeVariant(bundleID)
+	}
 	ctx, done := context.WithTimeout(context.Background(), busWait)
 	defer done()
 	var id uint32
-	err := b.at.CallWithContext(ctx, busName+".Notify", 0, title, b.shown[n.ID], "", n.Title, body,
-		[]string{"default", "Show"}, // a press on the note itself; some show it as a key with this word
-		map[string]dbus.Variant{"image-data": dbus.MakeVariant(noteIcon())},
+	err := b.at.CallWithContext(ctx, busName+".Notify", 0, title, b.shown[n.ID], b.icon, n.Title, body, actions, hints,
 		int32(-1), // it stays as long as the desktop keeps one
 	).Store(&id)
 	if err == nil {
@@ -146,34 +147,21 @@ func (b *busNotes) hear(signal *dbus.Signal) {
 
 const noteExpired = 1
 
-// picture is one as the bus takes it: its size, the bytes of a row, whether it has a channel for what is seen through it, the bits
-// of a channel, the channels, and the pixels.
-type picture struct {
-	Width, Height, Row int32
-	Alpha              bool
-	Bits, Channels     int32
-	Pixels             []byte
-}
-
-// noteIcon is Forge's icon. A desktop knows a program's icon by its entry among those installed, which this one has not.
-var noteIcon = sync.OnceValue(func() picture {
-	large, err := png.Decode(bytes.NewReader(icon))
-	if err != nil {
-		panic("icon.png: " + err.Error()) // a test reads it too
+// alert says something without a window, in a notification: a Linux has no box of its own for that.
+func alert(what, why string) {
+	b := &busNotes{icon: "dialog-error", shown: map[string]uint32{}}
+	if b.may() == notesGranted {
+		_ = b.show(note{Title: what, Body: why})
 	}
-	small := shrink(large, large.Bounds(), 96)
-	return picture{96, 96, int32(small.Stride), true, 8, 4, small.Pix}
-})
+}
 
 // letForward hands on the desktop's word that the person wants this window. Without it a desktop that lets no window push itself
 // forward, as GNOME does, only says that Forge is ready.
 func letForward(win *application.WebviewWindow, token string) {
 	var startedBy func(window uintptr, id string)
-	gtk, err := purego.Dlopen("libgtk-4.so.1", purego.RTLD_NOW|purego.RTLD_GLOBAL)
-	if err != nil || token == "" {
+	if token == "" || !fromGTK(map[any]string{&startedBy: "gtk_window_set_startup_id"}) {
 		return
 	}
-	purego.RegisterLibFunc(&startedBy, gtk, "gtk_window_set_startup_id")
 	application.InvokeSync(func() {
 		if window := uintptr(win.NativeWindow()); window != 0 {
 			startedBy(window, token)
