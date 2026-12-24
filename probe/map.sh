@@ -1,10 +1,10 @@
 #!/bin/bash
-# cut.sh: the search within the page where words are cut off, and the slider that replays a run, in the app's own window on
-# a Mac, with a picture of each step.
+# map.sh: a run's 3D map and the cloud of all runs in the app's own window on a Mac, and in Safari, which has the same engine
+# and can be asked what its graphics say.
 set -u
 root=$PWD here=$PWD/probe out=$RUNNER_TEMP/probe lab=$HOME/lab
 mkdir -p "$out/bin" "$lab"
-sw_vers | tail -2; go version
+sw_vers | tail -2; go version; system_profiler SPDisplaysDataType | sed "s/^/  /" | head -20
 clang -framework ApplicationServices -Wno-everything -o "$out/press" "$here/press.c"
 swiftc -suppress-warnings -o "$out/windows" "$here/windows.swift"
 (cd dash && go build -o "$out/bin/gh" ./web/e2e/fakegh && go build -o "$out/bin/claude" ./web/e2e/fakeharness && cp "$out/bin/claude" "$out/bin/codex")
@@ -41,19 +41,23 @@ menu() { osa "tell application \"System Events\" to tell process \"Forge\" to cl
 grey() { osa "tell application \"System Events\" to tell process \"Forge\" to get enabled of menu items of menu \"$1\" of menu bar 1"; }
 goto() { key k 'command down' 1; type "$1"; sleep 1.4; code 36 "${2:-3}"; }
 
-say "words on a line that a card does not show"
-goto Marketplace 6; key f 'command down' 1; type release; sleep 1; shot clamp; key g 'command down' 0.8; shot clamp-next; key g 'command down' 0.8; shot clamp-third; code 53 1; shot clamp-back
+say "a run's map"
+goto 'add auth' 4; "$out/press" press "$(at "$x + 126")" "$(at "$y + 145")"; sleep 5; shot map-5; sleep 13; shot map-20; sleep 23; shot map-45
+"$out/press" press "$(at "$x + 218")" "$(at "$y + 181")"; sleep 3; shot map-flat
 
-say "words behind the end of a title"
-goto 'All runs' 4; key f 'command down' 1; type 'and docs'; sleep 1; shot title; code 53 1; shot title-back
+say "the cloud of all runs"
+goto 'All runs' 4; "$out/press" press "$(at "$x + 128")" "$(at "$y + 52")"; sleep 5; shot cloud-5; sleep 15; shot cloud-20
+key w 'command down' 2
 
-say "the slider that replays a run"
-goto 'add auth' 4; "$out/press" press "$(at "$x + 126")" "$(at "$y + 145")"; sleep 5; shot map
-"$out/press" press "$(at "$x + 350")" "$(at "$y + 217")"; sleep 2; shot map-half
-
-say "the log of CI"
-goto CI 9; shot ci; key f 'command down' 1; type failed; sleep 1; shot ci-find; code 53 0.6
-key q 'command down' 3; wait_for 40 '[ -z "$(window)" ]'; "$app" stop > /dev/null 2>&1
+say "the same in Safari"
+"$app" open --no-browser 2>/dev/null | grep -o 'http://127[^ ]*token=[^ ]*' | head -1 > "$out/link"
+sudo safaridriver --enable
+limit 240 node "$here/gl.mjs" "$out/link" "$out" "$(ask run 'add auth')"
+for one in "$out"/safari-*.png; do
+  name=$(basename "$one" .png); sips -Z 1180 -s format jpeg -s formatOptions 80 "$one" --out "$out/$name.jpg" > /dev/null 2>&1
+  base64 -i "$out/$name.jpg" | tr -d '\n' | fold -w 6000 | sed "s/^/P:$name:/"; echo
+done
+"$app" stop > /dev/null 2>&1
 
 say "what the window said"
 sed 's/token=[A-Za-z0-9_-]*/token=…/' "$state/window.log" | sort | uniq -c | sort -rn | head -30

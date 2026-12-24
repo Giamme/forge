@@ -26,3 +26,5 @@ elif what == 'allow':
     for one in ask('GET', '/app/extensions')['extensions']:
         if one['key'] == sys.argv[3]:
             print('  ', one['key'], 'was', one['state'], '- now', ask('POST', '/app/extensions/allow', {'key': one['key'], 'digest': one['digest']}).get('state'))
+elif what == 'run':
+    print(next(one['key'] for one in ask('GET', '/api/runs')['runs'] if (one.get('goal') or '').startswith(sys.argv[3])))
