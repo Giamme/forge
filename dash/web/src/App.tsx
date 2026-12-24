@@ -52,6 +52,7 @@ import { aboutPanel, goesOn, heldByDialog, match, toNoPanel } from '@/workbench/
 import { markHere } from '@/workbench/mark-here'
 import { markWithin } from '@/workbench/mark-within'
 import { KeysSheet } from '@/workbench/KeysSheet'
+import { OpenFolder } from '@/workbench/OpenFolder'
 import { WhatMoved } from '@/workbench/WhatMoved'
 import { TerminalAsks } from '@/panels/terminal-asks'
 import { Palette } from '@/workbench/Palette'
@@ -270,6 +271,7 @@ function LoadedDesk({ layouts }: { layouts: LayoutsStore }) {
         </div>
       )}
       <Palette />
+      <OpenFolder />
       <KeysSheet />
       <WhatMoved />
       {blocker ? null : <Tour />}

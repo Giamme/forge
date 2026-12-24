@@ -11,7 +11,7 @@ import { piecesOf } from './extension-pieces'
 import { extensionsOff } from './extensions-off'
 import { useTopic } from './live'
 import { usePref } from './prefs'
-import { usePickedProject, useProjects } from './projects'
+import { usePickedRow, useProjects } from './projects'
 import { keepExtensions } from '@/workbench/kept-extensions'
 import { extensionPanelId, registry, type ExtensionApp, type ExtensionPanelDef, type ExtensionParts, type PanelName } from '@/workbench/registry'
 import { ROLE_OF_HOME, type Home, type Role, type Scope } from '@/workbench/panels'
@@ -375,6 +375,13 @@ export async function setTriggerAuto(key: string, project: string, index: number
   refreshExtensions()
 }
 
+// worksInProject says whether an extension is about the picked project: it hears which one that is, or has files or
+// commands there.
+export function worksInProject({ manifest }: Extension): boolean {
+  const { runs, folders, files } = manifest?.permissions ?? {}
+  return !!runs || !!folders?.length || !!files || Object.values(manifest?.actions ?? {}).some((action) => action.cwd === 'project')
+}
+
 // extensionBySlug is the extension an address names (#/extensions/manage/<slug>): the first with that id,
 // else the one with that key.
 export function extensionBySlug(list: readonly Extension[], slug: string): Extension | undefined {
@@ -562,11 +569,8 @@ function inThisWindow(list: ExtensionList | undefined): ExtensionList | undefine
 
 // usePickedRoot is the picked project's root folder, while it is there.
 export function usePickedRoot(): string {
-  const [projects] = useProjects()
-  const rows = projects.value?.projects
-  const [picked] = usePickedProject(rows)
-  const row = rows?.find((p) => p.id === picked)
-  return row?.exists && row.root ? row.root : ''
+  const picked = usePickedRow()
+  return picked?.exists ? picked.root : ''
 }
 
 // refreshExtensions reads the list again now, after a change the page made.

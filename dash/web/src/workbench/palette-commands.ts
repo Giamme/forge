@@ -53,6 +53,7 @@ export function pageCommands(store: WorkbenchStore, ask: (about: PaletteAsk) => 
       commands.push({ id: 'command:copy-workspace', title: `Duplicate ${name}…`, icon: 'copy', words: 'workspace copy', act: () => ask({ kind: 'workspace', naming: { kind: 'copy', id: shown } }) })
     }
   }
+  commands.push({ id: 'command:open-folder', title: 'Open a folder as a project…', icon: 'folder', words: 'add new repository', act: () => store.setOpeningFolder(true) })
   if (store.canAddPanel()) {
     commands.push({ id: 'command:add-panel', title: 'Add a panel to this page…', icon: 'plus', words: 'open show view', act: () => store.setAdding(true) })
   }

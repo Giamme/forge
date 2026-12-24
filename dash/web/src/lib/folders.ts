@@ -106,6 +106,9 @@ export function crumbs(path: string): { name: string; path: string }[] {
   return out
 }
 
+// holds says whether one folder is another, or one that the other is in.
+export const holds = (folder: string, inside: string): boolean => crumbs(inside).some((step) => step.path === folder)
+
 // startAt is where the picker opens: beside the repository picked now (its folder's parent, with it
 // picked in the list), else home.
 export function startAt(current: string): { path: string; selected: string | null } {

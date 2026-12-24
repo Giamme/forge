@@ -7,17 +7,19 @@ import { Icon } from '@/components/icons'
 import { Reading } from '@/components/say'
 import { SearchField } from '@/components/search-field'
 import { Button } from '@/components/ui/button'
-import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
+import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { aboutProject, aboutRun } from '@/lib/extension-pieces'
 import type { RunSummary } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
-import { useRuns } from '@/lib/live'
+import { useForgeData, useRuns } from '@/lib/live'
+import { onlyOpened } from '@/lib/opened-folders'
 import type { ProjectRow } from '@/lib/projects'
 import { endedOn } from '@/lib/results'
 import { dayText } from '@/lib/runfilter'
 import { hasWords } from '@/lib/runview'
 import { useNow } from '@/lib/time'
 import { useCommands } from '@/workbench/context'
+import { takeOff } from '@/workbench/open-folder'
 import { NoProject } from '@/workbench/PickInPlace'
 import { PieceSections } from '@/workbench/PieceSections'
 import { runEntries } from '@/workbench/row-entries'
@@ -41,6 +43,7 @@ export default function ProjectRunsPanel() {
 function ProjectRuns({ project }: { project: ProjectRow }) {
   const { runs, shown: picked, pick } = useRunsHere(project)
   const commands = useCommands()
+  const data = useForgeData()
   const now = useNow(60_000)
   const [day, setDay] = useKept<string | null>(`project:${project.id}:day`, null)
   const [text, setText] = useKept(`project:${project.id}:words`, '')
@@ -66,7 +69,16 @@ function ProjectRuns({ project }: { project: ProjectRow }) {
         <Empty className="min-h-0 flex-1">
           <EmptyIcon name="pulse" />
           <EmptyTitle>No run in {project.name} yet</EmptyTitle>
-          <EmptyDescription>New run here starts one in this project.</EmptyDescription>
+          <EmptyDescription>
+            {project.git === false ? 'A run needs a git repository. Run git init in this folder, and one can start here.' : 'New run here starts one in this project.'}
+          </EmptyDescription>
+          {onlyOpened(project) && (
+            <EmptyContent>
+              <Button size="sm" variant="ghost" onClick={() => void takeOff(commands, data, project)}>
+                Take it off the list
+              </Button>
+            </EmptyContent>
+          )}
         </Empty>
       ) : (
         <>

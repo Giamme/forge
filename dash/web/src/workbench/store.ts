@@ -320,6 +320,7 @@ export class WorkbenchStore {
   adding = false // the list of Add panel is open
   movedOpen = false // the "What moved" sheet, asked for again
   barDialog: { mode: 'add'; fromPage?: boolean } | { mode: 'edit'; id: string } | null = null // "Add a view to the bar"
+  openingFolder = false // "Open a folder" (OpenFolder.tsx)
 
   constructor(prefs: PrefsStore, saved: LayoutsStore = new LayoutsStore(), history: History = new History()) {
     this.prefs = prefs
@@ -3228,6 +3229,12 @@ export class WorkbenchStore {
   setBarDialog(dialog: WorkbenchStore['barDialog']) {
     this.barDialog = dialog
     if (dialog) this.paletteOpen = this.keysOpen = false
+    this.changed()
+  }
+
+  setOpeningFolder(open: boolean) {
+    this.openingFolder = open
+    if (open) this.paletteOpen = this.keysOpen = false
     this.changed()
   }
 

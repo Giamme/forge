@@ -37,7 +37,7 @@ import { useRun, useRuns, useTopic } from '@/lib/live'
 import { findTask } from '@/lib/parts'
 import { PLAN_LOOKS, planHref, planTitle, usePlans, useUnlistedPlans, type Plan } from '@/lib/plans'
 import { usePref } from '@/lib/prefs'
-import { useProjectNow, useProjects } from '@/lib/projects'
+import { useProjectNow, useProjects, workFirst } from '@/lib/projects'
 import { runTag, runTitle } from '@/lib/runview'
 import { useSettled } from '@/lib/settled'
 import { SECTIONS, settingAddress, settingId, settingsNamed, TAB_SETTINGS, useSectionRead, type SettingName } from '@/lib/settings'
@@ -536,7 +536,7 @@ function ProjectsList({ store, filter }: { store: WorkbenchStore; filter: string
   const page = PAGE_BY_ID['projects/project']
   if (!projects) return <Say busy={list.loading}>{list.loading ? 'Reading the projects.' : 'No projects to list.'}</Say>
   if (!projects.length) return <AreaEmpty area="projects" compact />
-  const sorted = [...projects].sort((a, b) => b.live - a.live || (b.last ?? 0) - (a.last ?? 0)).filter((p) => matches(filter, p.name, p.root))
+  const sorted = [...projects].sort(workFirst).filter((p) => matches(filter, p.name, p.root))
   return (
     <>
       <SideRow href="#/projects/all" label="All projects" icon="list" current={r?.page.id === 'projects/all'} meta={String(projects.length)} />

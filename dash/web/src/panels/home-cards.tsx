@@ -3,7 +3,7 @@
 import { useRef } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { newestOf, useHarnesses, useHarnessUsage, useSkipped, type Found, type Use } from '@/lib/harnesses'
-import { useProjectNow, useProjects, type ProjectNow, type ProjectRow } from '@/lib/projects'
+import { useProjectNow, useProjects, workFirst, type ProjectNow, type ProjectRow } from '@/lib/projects'
 import { ago, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { begun } from '@/lib/words'
@@ -20,7 +20,7 @@ export function ProjectsCard() {
   const nowOf = useProjectNow()
   const projects = list.value?.projects ?? []
   if (!projects.length) return null
-  const newest = [...projects].sort((a, b) => b.live - a.live || (b.last ?? 0) - (a.last ?? 0)).slice(0, PROJECTS)
+  const newest = [...projects].sort(workFirst).slice(0, PROJECTS)
   return (
     <Section title="Projects" count={projects.length} action={<More href="#/projects/all">All projects</More>}>
       <ul className="m-0 flex list-none flex-col p-1.5">

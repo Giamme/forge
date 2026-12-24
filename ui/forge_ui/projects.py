@@ -600,7 +600,8 @@ class Screen:
             # Rows the finding record and the review rules call open (or to-file): not shadow, unlabelled,
             # superseded, nor closed in the record. The listing of issues needs GitHub, so filed and swept
             # findings are not known here: the Findings tab's own count can be lower still.
-            out.append(dict(id=p['id'], name=p['name'], root=p['root'], exists=p['exists'], runs=len(p['runs']),
+            out.append(dict(id=p['id'], name=p['name'], root=p['root'], exists=p['exists'],
+                            git=repos._git_dir_of(p['root']) is not None if p['exists'] else None, runs=len(p['runs']),
                             live=p['live'], last=p['last'], path_only=p['path_only'], opened=p['opened'],
                             checkouts=len(checkouts(p)), memory_lines=_memory_lines(p['root']) if p['exists'] else None,
                             open_findings=self._open_findings(p, collapse(found)) if known else None))

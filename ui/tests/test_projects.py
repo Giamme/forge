@@ -142,13 +142,15 @@ class OpenedFolderTests(unittest.TestCase):
         catalog = reader.Catalog(plans=[], registry=False)
         screen = P.Screen()
         found = screen.listing(catalog)['projects']
-        self.assertEqual([(p['root'], p['name'], p['exists'], p['runs'], p['last'], p['checkouts'], p['opened'], p['open_findings']) for p in found],
-                         [(str(root), 'app', True, 0, None, 1, 1700000000, 0)])
+        self.assertEqual([(p['root'], p['name'], p['exists'], p['git'], p['runs'], p['last'], p['checkouts'], p['opened'], p['open_findings']) for p in found],
+                         [(str(root), 'app', True, True, 0, None, 1, 1700000000, 0)])
         detail = screen.detail(catalog, found[0]['id'])
         self.assertEqual((detail['runs'], detail['live']), ([], 0))
         self.assertEqual(detail['checkouts'], [dict(path=str(root), exists=True, branch='main', runs=0, root=True)])
+        shutil.rmtree(root / '.git')
+        self.assertEqual([(p['exists'], p['git']) for p in P.Screen().listing(catalog)['projects']], [(True, False)])
         shutil.rmtree(root)
-        self.assertEqual([(p['root'], p['exists']) for p in P.Screen().listing(catalog)['projects']], [(str(root), False)])
+        self.assertEqual([(p['root'], p['exists'], p['git']) for p in P.Screen().listing(catalog)['projects']], [(str(root), False, None)])
 
     def test_with_its_first_run_it_is_the_same_project(self):
         root, other = self.repository('app'), self.repository('other')

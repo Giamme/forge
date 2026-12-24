@@ -8,7 +8,7 @@ import { repoOf, type RunSummary } from './forge'
 import type { Live } from './forgedata'
 import { useFresh } from './fresh'
 import { useKept } from './kept'
-import { useFollow, useForgeData, useRead, useRuns } from './live'
+import { useFollow, useForgeData, useRead, useRuns, useTopic } from './live'
 import { inAll, needsOf, useAside, type Aside } from './needs'
 import { usePref } from './prefs'
 import { arr, bool, literal, nullable, num, obj, optional, rec, str, unknown, type Infer, type Shape } from './shape'
@@ -19,9 +19,11 @@ export const ProjectRow = obj('project', {
   name: str,
   root: str,
   exists: bool,
+  git: optional(nullable(bool)), // whether it is a git repository, which a run needs
   runs: num,
   live: num,
   last: optional(nullable(num)),
+  opened: optional(nullable(num)), // when its folder was opened as a project; null where only its runs make it one
   checkouts: optional(num),
   memory_lines: optional(nullable(num)),
   open_findings: optional(nullable(num)), // null while forge still counts them
@@ -202,16 +204,20 @@ export function progressOf(runs: readonly RunSummary[]): string {
   return word
 }
 
-const LIST = '/api/projects'
+export const PROJECTS = '/api/projects'
 
-// useProjects is the list of them, read again as the runs go on, and after the app changed what it counts.
+// useProjects is the list of them, read again as the runs go on, when a window opened a folder as one or took it off, and
+// after the app changed what it counts.
 export function useProjects() {
   const runs = useRuns().value?.runs
-  return useRead(LIST, ProjectList, runs && progressOf(runs))
+  const changed = useTopic<{ at: number }>('projects')?.at ?? ''
+  return useRead(PROJECTS, ProjectList, runs && `${changed} ${progressOf(runs)}`)
 }
 
+// useProject is a project's own answer, asked for again once the list has the project, or has it no more.
 export function useProject(id: string | null) {
-  return useFresh(id ? `/api/projects/${encodeURIComponent(id)}` : null, ProjectDetail)
+  const listed = useProjects()[0].value?.projects.some((project) => project.id === id)
+  return useFresh(id ? `/api/projects/${encodeURIComponent(id)}` : null, ProjectDetail, listed)
 }
 
 // useOfProject is an answer about a project that its runs add to, and that other programs change. changed() reads it again
@@ -225,7 +231,7 @@ function useOfProject<T>(id: string | null, what: 'findings' | 'memories', shape
   const [live] = useFresh(id ? `/api/projects/${encodeURIComponent(id)}/${what}` : null, shape, `${version}: ${far}`)
   const changed = useCallback(() => {
     setVersion((n) => n + 1)
-    data.refresh(LIST, Date.now())
+    data.refresh(PROJECTS, Date.now())
   }, [data, setVersion])
   return [live, changed]
 }
@@ -271,16 +277,36 @@ export function useProjectNow(): (project: ProjectRow) => ProjectNow {
 const PICKED = 'projects.picked'
 const isId = (value: unknown): value is string | null => value === null || (typeof value === 'string' && /^[0-9a-f]{8}$/.test(value))
 
-// newestFirst are the projects, the one a run last worked in first.
+// newestFirst are the projects, the one that a run last worked in, or that was opened last, first.
 export function newestFirst(list: readonly ProjectRow[]): ProjectRow[] {
-  return [...list].sort((a, b) => (b.last ?? 0) - (a.last ?? 0))
+  return [...list].sort((a, b) => lastAt(b) - lastAt(a))
 }
+
+const lastAt = ({ last, opened }: ProjectRow): number => Math.max(last ?? 0, opened ?? 0)
+
+// workFirst orders them with the ones at work first, and then the newest.
+export const workFirst = (a: ProjectRow, b: ProjectRow): number => b.live - a.live || lastAt(b) - lastAt(a)
 
 // usePickedProject is the project the Projects panels show: the one picked, else the newest.
 export function usePickedProject(list: ProjectRow[] | undefined): [string | null, (id: string) => void] {
   const [picked, setPicked] = usePref<string | null>(PICKED, null, isId)
   if (picked && (!list || list.some((p) => p.id === picked))) return [picked, setPicked]
   return [newestFirst(list ?? [])[0]?.id ?? null, setPicked]
+}
+
+// usePickedRow is the picked project as the list has it; null while there is none.
+export function usePickedRow(): ProjectRow | null {
+  const projects = useProjects()[0].value?.projects
+  const [picked] = usePickedProject(projects)
+  return projects?.find((project) => project.id === picked) ?? null
+}
+
+// projectsToPick is what a menu lists to pick from: the newest whose folder is there, and the picked one in any case.
+export function projectsToPick(list: readonly ProjectRow[], picked: string | null, most = 10): ProjectRow[] {
+  const there = newestFirst(list).filter((project) => project.exists || project.id === picked)
+  const near = there.slice(0, most)
+  const own = there.find((project) => project.id === picked)
+  return !own || near.includes(own) ? near : [...near.slice(0, most - 1), own]
 }
 
 // ---- findings

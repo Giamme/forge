@@ -8,7 +8,7 @@
 // The page of an extension that is an app of its own has the app's name and icon first, then what its panel
 // says it shows (panel.set), the AI at work in it, and the panel's own keys (panel.actions); Add panel is in
 // the page's menu there. One tab alone is no row of tabs.
-import { useEffect, useRef, useState, type DragEvent, type MouseEvent } from 'react'
+import { Fragment, useEffect, useRef, useState, type DragEvent, type MouseEvent, type ReactNode } from 'react'
 import { Icon } from '@/components/icons'
 import { NameForm } from '@/components/name-form'
 import { useTabRow } from '@/components/tab-row'
@@ -33,7 +33,7 @@ import { Toggle } from '@/components/ui/toggle'
 import { copyText } from '@/lib/clipboard'
 import { useChats, chatTitle } from '@/lib/chats'
 import { aboutProject } from '@/lib/extension-pieces'
-import { extensionBySlug, useExtensions, usePickedRoot } from '@/lib/extensions'
+import { extensionBySlug, useExtensions, usePickedRoot, worksInProject } from '@/lib/extensions'
 import { useRuns } from '@/lib/live'
 import { usePanelFace } from '@/lib/panel-face'
 import { planTitle, usePlanNamed } from '@/lib/plans'
@@ -50,9 +50,11 @@ import { NewRunSteps } from './NewRunSteps'
 import { PieceKeys } from './Pieces'
 import { TerminalViewTabs } from './TerminalViews'
 import { NameDialog, WorkspaceItems, WorkspaceShows, type Naming } from './WorkspaceHeader'
+import { ProjectKey } from './ProjectKey'
 import { ProjectStrip } from './ProjectStrip'
 import { RunStrip } from './RunStrip'
 import { useWorkbench } from './context'
+import { CrumbMark } from './CrumbMark'
 import { carry } from './drag-picture'
 import { available, historyKeys, shortcut } from './keys'
 import { crumbs, panelsOf, type PageTab } from './pages'
@@ -82,14 +84,16 @@ export function PageHeader() {
   const front = r?.page.id === 'extensions/panel' && r.params.panel ? (store.frontPanel()?.id ?? extensionPanelId(r.params.extension, r.params.panel)) : undefined
   const face = usePanelFace(front)
   const own = front ? extensionOf(front) : null
+  const whose = extensionBySlug(useExtensions()?.extensions ?? [], own?.extension ?? '')
+  const about = !!whose && worksInProject(whose)
   const page = own && format(address(['extensions', own.extension, own.panel]))
   const placed = usePlaced('app.header', aboutProject(usePickedRoot()))
   const trail = r ? crumbs(r, name) : []
   const strip = r?.page.id === 'runs/run' || r?.page.id === 'projects/project'
   const { row, width } = useHeadRoom(strip ? 140 : 260) // a strip says the name once more, whole
   if (face?.title) trail.push({ label: face.title, href: null })
-  const named = trail.map((crumb) => crumb.label).join('\n')
-  useEffect(() => titlePage(named ? named.split('\n') : []), [named])
+  const names = trail.map((crumb) => crumb.label).join('\n')
+  useEffect(() => titlePage(names ? names.split('\n') : []), [names])
   return (
     <header data-slot="page-header" className="flex-none bg-desk">
       <div
@@ -111,60 +115,24 @@ export function PageHeader() {
           </Tip>
         </span>
         <nav aria-label="Where you are" className="flex min-w-24 flex-[1_1_120px] items-center gap-1.5">
-          {/* Without the room, the names between the area and what is shown give way. The last one is the page's heading,
-              unless a run's or a project's own name stands below. */}
           {trail.map((crumb, index) => {
-            const last = index === trail.length - 1
-            const icon = app && index === 0 ? <Icon name={app.icon} size={16} className="text-ink-strong" /> : null
             // An extension's name goes back to where its page begins, if that has said so. On the page itself it leads
             // nowhere else, and from a document's tab to the page.
             const here = crumb.href === page
             const back = here && face?.home ? () => face.press('home') : null
-            const leads = !!crumb.href && (!here || !!back || !!own?.key)
             return (
-              <span
-                key={index}
-                className={cn('flex items-center gap-1.5', last ? (index > 1 ? 'max-w-[60%] flex-none' : 'min-w-0') : index > 0 ? 'min-w-0' : 'flex-none')}
-              >
-                {index > 0 && (
-                  <span aria-hidden="true" className="flex text-muted-foreground">
-                    <Icon name="chev-r" size={12} />
-                  </span>
-                )}
-                {last && !strip ? (
-                  <>
-                    {icon}
-                    <h1 aria-current="page" className="m-0 truncate text-[14px] font-semibold whitespace-nowrap text-ink-strong">
-                      {crumb.label}
-                    </h1>
-                  </>
-                ) : last || !leads ? (
-                  <>
-                    {icon}
-                    <span
-                      aria-current={last ? 'page' : undefined}
-                      className={cn('truncate whitespace-nowrap', last ? 'text-ink' : 'text-muted-foreground', !last && icon && 'in-[[data-short~=main]]:sr-only')}
-                    >
-                      {crumb.label}
-                    </span>
-                  </>
-                ) : (
-                  <a
-                    href={crumb.href!}
-                    title={index > 0 ? crumb.label : undefined}
-                    className="relative flex min-w-0 items-center gap-1.5 whitespace-nowrap text-muted-foreground no-underline hover:text-ink-strong"
-                    onClick={(event) => {
-                      if (event.button !== 0 || event.metaKey || event.ctrlKey) return
-                      event.preventDefault()
-                      if (back) back()
-                      else store.go(crumb.href!)
-                    }}
-                  >
-                    {icon}
-                    <span className={cn('truncate', icon && 'in-[[data-short~=main]]:sr-only')}>{crumb.label}</span>
-                  </a>
-                )}
-              </span>
+              <Fragment key={index}>
+                <CrumbLink
+                  label={crumb.label}
+                  href={crumb.href && (!here || back || own?.key) ? crumb.href : null}
+                  icon={app && index === 0 ? <Icon name={app.icon} size={16} className="text-ink-strong" /> : null}
+                  index={index}
+                  last={index === trail.length - 1}
+                  heading={!strip}
+                  go={back ?? (() => store.go(crumb.href!))}
+                />
+                {index === (app ? 0 : 1) && about && <ProjectKey />}
+              </Fragment>
             )
           })}
           {front && <PanelMarks panel={front} />}
@@ -285,6 +253,62 @@ export function PageHeader() {
       <SaveDialog open={saving} store={store} onClose={() => setSaving(false)} />
       <NameDialog store={store} naming={naming} onDone={() => setNaming(null)} />
     </header>
+  )
+}
+
+// CrumbLink is one name of where one is. The last is the page's heading, unless a strip below says it; the others lead
+// where they say. Without the room, the names between the area and what is shown give way.
+function CrumbLink({
+  label,
+  href,
+  icon,
+  index,
+  last,
+  heading,
+  go,
+}: {
+  label: string
+  href: string | null
+  icon: ReactNode
+  index: number
+  last: boolean
+  heading: boolean
+  go: () => void
+}) {
+  const words = cn('truncate', !last && icon && 'in-[[data-short~=main]]:sr-only')
+  return (
+    <span className={cn('flex items-center gap-1.5', last ? (index > 1 ? 'max-w-[60%] flex-none' : 'min-w-0') : index > 0 ? 'min-w-0' : 'flex-none')}>
+      {index > 0 && <CrumbMark />}
+      {last && heading ? (
+        <>
+          {icon}
+          <h1 aria-current="page" className="m-0 truncate text-[14px] font-semibold whitespace-nowrap text-ink-strong">
+            {label}
+          </h1>
+        </>
+      ) : last || !href ? (
+        <>
+          {icon}
+          <span aria-current={last ? 'page' : undefined} className={cn(words, 'whitespace-nowrap', last ? 'text-ink' : 'text-muted-foreground')}>
+            {label}
+          </span>
+        </>
+      ) : (
+        <a
+          href={href}
+          title={index > 0 ? label : undefined}
+          className="relative flex min-w-0 items-center gap-1.5 whitespace-nowrap text-muted-foreground no-underline hover:text-ink-strong"
+          onClick={(event) => {
+            if (event.button !== 0 || event.metaKey || event.ctrlKey) return
+            event.preventDefault()
+            go()
+          }}
+        >
+          {icon}
+          <span className={words}>{label}</span>
+        </a>
+      )}
+    </span>
   )
 }
 

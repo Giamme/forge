@@ -2,15 +2,21 @@
 // one folder at a time (GET /app/folders); a folder with .git in it is marked as a repository. Arrow keys
 // move, Enter or a double click opens a folder, Backspace goes up; "Use" picks the folder picked in the
 // list, or the one open when none is. Where any folder will do (a session's), "any" says what for, and a
-// folder that is no repository is as good as one that is.
+// folder that is no repository is as good as one that is; its "one" says why the home folder is not, nor one above it.
 import { useEffect, useId, useState, type KeyboardEvent } from 'react'
 import { Icon } from '@/components/icons'
 import { Problem } from '@/components/problem'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { crumbs, startAt, useFolders, type FolderEntry } from '@/lib/folders'
+import { crumbs, holds, startAt, useFolders, type FolderEntry } from '@/lib/folders'
 import { cn } from '@/lib/utils'
+
+interface AnyFolder {
+  title: string
+  about: string
+  one?: string
+}
 
 export function FolderPicker({
   open,
@@ -22,7 +28,7 @@ export function FolderPicker({
   open: boolean
   onOpenChange: (open: boolean) => void
   current: string
-  any?: { title: string; about: string }
+  any?: AnyFolder
   onPick: (path: string) => void
 }) {
   return (
@@ -49,7 +55,7 @@ function Browser({
   onCancel,
 }: {
   start: { path: string; selected: string | null }
-  any?: { title: string; about: string }
+  any?: AnyFolder
   onPick: (path: string) => void
   onCancel: () => void
 }) {
@@ -67,6 +73,7 @@ function Browser({
   const picked: FolderEntry | null = index >= 0 ? folders[index] : null
   const chosen = picked?.path ?? listing?.path ?? ''
   const chosenRepo = picked ? picked.repo : !!listing?.repo
+  const no = any?.one && listing && chosen && holds(chosen, listing.home) ? any.one : null
   const optionId = (n: number) => `${base}-folder-${n}`
 
   useEffect(() => {
@@ -205,14 +212,14 @@ function Browser({
       </div>
       <Problem small text={error} className="border-t border-rule px-4 py-2" />
       <DialogFooter>
-        <Button size="sm" disabled={!chosen} onClick={() => onPick(chosen)}>
+        <Button size="sm" disabled={!chosen || !!no} onClick={() => onPick(chosen)}>
           Use this folder
         </Button>
         <Button size="sm" variant="outline" onClick={onCancel}>
           Cancel
         </Button>
-        <span className={cn('min-w-0 flex-1 truncate px-1.5 text-[12px]', chosenRepo || any ? 'text-ink-2' : 'text-muted-foreground')} title={chosen}>
-          {chosen ? (chosenRepo || any ? chosen : `${chosen}: no .git here`) : ''}
+        <span className={cn('min-w-0 flex-1 truncate px-1.5 text-[12px]', chosenRepo || any ? 'text-ink-2' : 'text-muted-foreground')} title={no ?? chosen}>
+          {no ?? (chosen ? (chosenRepo || any ? chosen : `${chosen}: no .git here`) : '')}
         </span>
         <label className="flex items-center gap-1.5 text-[12px] text-ink-2">
           <input type="checkbox" checked={hidden} onChange={(event) => setHidden(event.target.checked)} />
