@@ -27,6 +27,7 @@ _SCRIPTS = str(Path(__file__).resolve().parents[1])
 if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
 import forge_flock as fcntl  # noqa: E402
+import forge_posix  # noqa: E402
 
 from . import state_dir
 
@@ -126,7 +127,7 @@ def _add(path: Path, tokens: int, usd: float) -> None:
                 tmp = path.with_name(f'{path.name}.{os.getpid()}.tmp')
                 try:
                     tmp.write_text(json.dumps(total))
-                    os.replace(tmp, path)
+                    forge_posix.replace(tmp, path)
                 finally:
                     tmp.unlink(missing_ok=True)
             finally:

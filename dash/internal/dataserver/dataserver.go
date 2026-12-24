@@ -277,7 +277,7 @@ const bootstrap = "import sys; sys.path.insert(0, sys.argv.pop(1)); from forge_u
 // through forge commands, never through the data server's write routes, so none answers, whoever asks.
 func (c Config) Command() []string {
 	argv := append([]string{}, c.Python...)
-	return append(argv, "-I", "-c", bootstrap, filepath.Join(c.Root, "ui"),
+	return append(argv, "-X", "utf8", "-I", "-c", bootstrap, filepath.Join(c.Root, "ui"),
 		"--port", "0", "--quiet", "--registry-dir", c.Registry, "--idle-exit", strconv.Itoa(c.IdleExit),
 		"--read-only")
 }

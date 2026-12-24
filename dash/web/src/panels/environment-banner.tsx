@@ -2,6 +2,7 @@
 // pools, a sandbox's EPERM, a port in use…) that more than one task's agents met, once, with the tasks
 // that met it and what each failed command said. forge-ui's rule for which problems make the banner
 // (checksview.js bannerProblems), loaded as it is. Shown above the tasks and the verification.
+import { WordKey } from '@/components/word-key'
 import type { RunDetail } from '@/lib/forge'
 import { useRead } from '@/lib/live'
 import { RunEnvironment, useChecksView } from '@/lib/verification'
@@ -31,13 +32,9 @@ export function EnvironmentBanner({ run }: { run: Pick<RunDetail, 'key' | 'updat
             {problem.tasks.map((id, i) => (
               <span key={id}>
                 {i > 0 && ', '}
-                <button
-                  type="button"
-                  onClick={() => selection.pickTask(id)}
-                  className="cursor-pointer border-0 bg-transparent p-0 font-mono text-[12.5px] text-ink underline underline-offset-2 hover:text-ink-strong"
-                >
+                <WordKey onClick={() => selection.pickTask(id)} className="mono-code">
                   {id}
-                </button>
+                </WordKey>
               </span>
             ))}
           </div>
@@ -55,13 +52,9 @@ export function EnvironmentBanner({ run }: { run: Pick<RunDetail, 'key' | 'updat
                     </span>
                     {hit.line && <span className="font-mono text-[12px] [overflow-wrap:anywhere] text-ink-2">{hit.line}</span>}
                     {hit.execution && typeof hit.index === 'number' && (
-                      <button
-                        type="button"
-                        onClick={() => hit.execution && openConversation(hit.task, hit.execution, hit.index ?? null)}
-                        className="w-fit cursor-pointer border-0 bg-transparent p-0 label-small text-ink-2 underline underline-offset-2 hover:text-ink-strong"
-                      >
+                      <WordKey onClick={() => hit.execution && openConversation(hit.task, hit.execution, hit.index ?? null)} className="w-fit mono-meta">
                         Open it in the conversation
-                      </button>
+                      </WordKey>
                     )}
                   </li>
                 ))}

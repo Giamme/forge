@@ -495,7 +495,9 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   const vector = existsSync(at('public/favicon.svg')) && read('public/favicon.svg').includes('<svg')
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
   const allBack = await until(() => [...Object.keys(wide), 'public/favicon.ico', 'public/favicon.svg'].every((path) => !existsSync(at(path))))
-  if (!put || icons.length || !inTab || !vector || !allBack) fail(`an app's icons: made ${put}, wrong: ${icons.join(', ') || 'none'}, favicon.ico ${inTab}, favicon.svg ${vector}, taken back ${!!allBack}`)
+  // The studio hears a moment later that they are gone, and what comes next takes the first picture that it has.
+  const heardIt = await until(() => frame.evaluate((gone) => window.studio.library.pictures.every((one) => !gone.includes(one.path)), Object.keys(wide)))
+  if (!put || icons.length || !inTab || !vector || !allBack || !heardIt) fail(`an app's icons: made ${put}, wrong: ${icons.join(', ') || 'none'}, favicon.ico ${inTab}, favicon.svg ${vector}, taken back ${!!allBack}, and off the wall ${!!heardIt}`)
   else step("a mark becomes an app's icons for the browser, iPhone and Android, each file of its size in its place, and one step takes them back")
 
   // ---- Every page as axe reads it, dark and light. By now the AI is done, and the studio says so.

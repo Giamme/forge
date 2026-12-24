@@ -2,7 +2,7 @@
 // again when that setting changes.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as frames from '@/workbench/frame-size'
-import { frameTheme, FRAME_TOKENS, watchTheme } from './bridge-theme'
+import { frameTheme, FRAME_TOKENS, onThemeWords, themeWords, watchTheme } from './bridge-theme'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -42,5 +42,26 @@ describe('the theme an extension gets', () => {
     delete document.documentElement.dataset.motion
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(changed).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the theme as the name of a frame', () => {
+  it('is read once for each theme, however many frames there are, and told to each at the next picture', async () => {
+    const root = document.documentElement
+    root.style.setProperty('--fd-module', 'white')
+    const heard: string[] = []
+    const stops = ['one', 'two'].map((frame) => onThemeWords(() => heard.push(`${frame} ${(JSON.parse(themeWords()) as { tokens: { module: string } }).tokens.module}`)))
+    const reads = vi.spyOn(window, 'getComputedStyle')
+    root.style.setProperty('--fd-module', 'black')
+    root.dataset.motion = 'less'
+    expect(themeWords()).toContain('"module":"white"') // not in the middle of a change
+    await vi.waitFor(() => expect(heard).toEqual(['one black', 'two black']))
+    expect(reads).toHaveBeenCalledTimes(1)
+    stops.forEach((stop) => stop())
+    root.style.setProperty('--fd-module', 'red')
+    root.dataset.motion = 'full'
+    expect(themeWords()).toContain('"module":"red"') // with no frame to tell, it is read when asked for
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(heard).toHaveLength(2)
   })
 })

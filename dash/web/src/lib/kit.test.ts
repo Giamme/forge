@@ -297,6 +297,18 @@ describe("the kit's client", () => {
     off()
   })
 
+  it('leaves the newest theme as the page’s name for when it is loaded again, but not in the place of a word of the page’s own', async () => {
+    const root = document.documentElement
+    app.postMessage({ jsonrpc: '2.0', method: 'theme.changed', params: { mode: 'light', palette: 'ember', tokens: { module: 'white' } } })
+    await vi.waitFor(() => expect(root.dataset.palette).toBe('ember'))
+    onTestFinished(() => void (window.name = ''))
+    expect(window.name).toBe('')
+    const leaves = () => (window.dispatchEvent(new Event('beforeunload')), window.name)
+    expect(JSON.parse(leaves())).toEqual({ mode: 'light', palette: 'ember', tokens: { module: 'white' } })
+    window.name = 'page 3'
+    expect(leaves()).toBe('page 3')
+  })
+
   it('begins what is asked from outside once the page has the keyboard, and Tab lands on its last control', async () => {
     document.body.innerHTML = '<button id="one">One</button><button id="two">Two</button>'
     for (const el of document.querySelectorAll('button')) el.getClientRects = () => [{}] as unknown as DOMRectList // jsdom lays nothing out

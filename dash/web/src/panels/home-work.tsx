@@ -59,7 +59,7 @@ function PlanLink({ plan }: { plan: Plan }) {
       </span>
       <span className="flex min-w-0 items-center gap-2.5 pl-[17px]">
         <span className="min-w-0 flex-1 truncate mono-meta text-muted-foreground">{plan.repo ? repoName(plan.repo) : ''}</span>
-        <span className="label-small whitespace-nowrap text-ink-2">Being planned</span>
+        <span className="mono-meta whitespace-nowrap text-ink-2">Being planned</span>
         {plan.made ? <Clock>{duration(Math.max(0, now - plan.made))}</Clock> : null}
       </span>
     </AddressLink>
@@ -85,7 +85,7 @@ function WorkingRun({ run, now, detailed }: { run: RunSummary; now: number; deta
           <Strip tasks={stripOf(run)} wrap />
           {/* The blocks of a run with many tasks go on to a second row before the name is cut to a letter. */}
           <span className="min-w-[9ch] flex-1 truncate mono-meta text-muted-foreground">{repoName(repoOf(run))}</span>
-          {tag && <span className={cn('label-small whitespace-nowrap', tag.alert ? 'text-alert-ink' : 'text-ink-2')}>{tag.text}</span>}
+          {tag && <span className={cn('mono-meta whitespace-nowrap', tag.alert ? 'text-alert-ink' : 'text-ink-2')}>{tag.text}</span>}
           {state === 'running' ? <WorkClock run={run} /> : <span className="mono-meta whitespace-nowrap text-muted-foreground">{runAge(run, false, now)}</span>}
         </span>
       </AddressLink>
@@ -125,7 +125,7 @@ function Agent({ run, task }: { run: string; task: Task }) {
           {words.text}
           {words.detail && <span className="text-muted-foreground"> {words.detail}</span>}
         </span>
-        {words.quiet && <span className="flex-none label-small text-warn-ink">{upper(words.quiet)}</span>}
+        {words.quiet && <span className="flex-none mono-meta text-warn-ink">{upper(words.quiet)}</span>}
       </span>
     </AddressLink>
   )

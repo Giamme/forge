@@ -111,7 +111,7 @@ function implementerColumns(facts: ModelFacts | null, tiers: Leaderboard['byDiff
           const first = at(tier, row)?.first
           return first?.n ? (first.lo ?? 0) : -1
         },
-        size: 104,
+        size: 118,
         meta: { align: 'end', drop: 3, title: `First tries that passed review on tasks declared ${tier}: how hard the plan said they are` },
         cell: ({ row }) => {
           const here = at(tier, row.original)
@@ -131,7 +131,7 @@ function implementerColumns(facts: ModelFacts | null, tiers: Leaderboard['byDiff
       id: 'moved',
       header: 'Moved up',
       accessorFn: (row) => row.escalationsAway,
-      size: 84,
+      size: 88,
       meta: { align: 'end', drop: 6, title: 'Times forge moved a task from this model to a stronger one' },
       cell: ({ row }) => <Num>{row.original.escalationsAway}</Num>,
     },
@@ -170,7 +170,7 @@ function implementerColumns(facts: ModelFacts | null, tiers: Leaderboard['byDiff
       id: 'time',
       header: 'Median time',
       accessorFn: (row) => row.medianModelS ?? -1,
-      size: 100,
+      size: 106,
       meta: { align: 'end', drop: 5, title: 'The median time a try spent in the model' },
       cell: ({ row }) => <Num title={`median wall time of a try ${duration(row.original.medianDurationS)}`}>{duration(row.original.medianModelS)}</Num>,
     },

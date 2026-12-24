@@ -71,7 +71,7 @@ export const RunRow = memo(function RunRow({ run, id, selected, now, onPick, onO
           <Strip tasks={stripOf(run)} room={STRIP_ROOM} />
           <span className="min-w-0 flex-1 truncate mono-meta text-muted-foreground">{repoName(repoOf(run))}</span>
           <PieceMarks placed={placed} plain beside={REST} />
-          {tag && <span className={cn('label-small whitespace-nowrap', tag.alert ? 'text-alert-ink' : 'text-ink-2')}>{tag.text}</span>}
+          {tag && <span className={cn('mono-meta whitespace-nowrap', tag.alert ? 'text-alert-ink' : 'text-ink-2')}>{tag.text}</span>}
           {state !== 'running' && <span className="mono-meta whitespace-nowrap text-muted-foreground">{runAge(run, false, now)}</span>}
         </span>
       </div>

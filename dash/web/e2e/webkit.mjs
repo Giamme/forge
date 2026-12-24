@@ -229,7 +229,9 @@ try {
     await app('POST', '/app/extensions/allow', { key, digest })
     await press(`[data-slot=bar-tile][data-app="${id}"]`)
     await settled()
-    const largest = `return [...document.querySelectorAll('[data-slot=extension-frame][data-extension="${id}"]')].sort((a, b) => b.getBoundingClientRect().width - a.getBoundingClientRect().width)[0]`
+    // Only one that can be seen: a panel that was just opened stands under the window, unseen, until it has its place, and by
+    // then its page may have its words already.
+    const largest = `return [...document.querySelectorAll('[data-slot=extension-frame][data-extension="${id}"]')].filter((e) => e.checkVisibility({ visibilityProperty: true })).sort((a, b) => b.getBoundingClientRect().width - a.getBoundingClientRect().width)[0]`
     const frame = await until(() => webkit.script(largest), 15)
     if (!frame) {
       fail(`${id}: its page did not come`)

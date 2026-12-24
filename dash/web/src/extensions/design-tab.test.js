@@ -32,8 +32,10 @@ beforeEach(async () => {
 afterEach(() => vi.unstubAllGlobals())
 
 // page loads Design's page as the app does, with a document in the tab of that board, and answers {studio, app}: app is what
-// it told the app. Pages that were loaded before go on out of sight, as in other tabs.
+// it told the app. Pages that were loaded before go on out of sight, as in other tabs. All of them share one document here,
+// which is the last one's, so the others draw nothing: one that reads its files again a moment later would draw over it.
 async function page(hello = {}, state = null) {
+  if (window.studio) window.studio.paint = () => {}
   vi.resetModules()
   stage('design')
   const { bridge } = lab

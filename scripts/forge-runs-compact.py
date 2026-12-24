@@ -289,7 +289,7 @@ def start_check(args) -> int:
         if policy['compact'] == 'auto' or policy['warn_gb'] is not None:
             log = forge_storage.footprint_path(home).with_name('auto.log')
             log.parent.mkdir(parents=True, exist_ok=True)
-            argv = [sys.executable, '-I', str(Path(__file__).resolve()), '--auto', '--repo', repo]
+            argv = [sys.executable, '-X', 'utf8', '-I', str(Path(__file__).resolve()), '--auto', '--repo', repo]
             if args.exclude:
                 argv += ['--exclude', args.exclude]
             with open(log, 'ab') as sink:

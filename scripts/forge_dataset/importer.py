@@ -98,7 +98,7 @@ class Mapper:
     def __call__(self, path: Path | str) -> Path:
         text = str(Path(path).resolve())
         for extracted, original in self.pairs:
-            if text == extracted or text.startswith(extracted + '/'):
+            if text == extracted or text.startswith(extracted + os.sep):
                 return Path(original + text[len(extracted):])
         return Path(text)
 

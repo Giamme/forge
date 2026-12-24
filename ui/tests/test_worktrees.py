@@ -112,6 +112,13 @@ class StatusTests(Fixture):
         self.assertEqual(rows['locked']['status'], 'locked')
         self.assertEqual(rows['locked']['commands'], [])        # prune would do nothing for it
 
+    def test_what_the_review_of_a_group_read_is_forges_and_can_go_also_when_its_run_is_gone(self):
+        git(self.repo, 'worktree', 'add', '-q', '--detach', str(self.root / '_group-w1'))
+        for run in ('r1', 'another'):
+            (self.plan / 'run_id').write_text(run + '\n')
+            row = self.rows()[0]['_group-w1']
+            self.assertEqual((row['kind'], row['status'], len(row['commands'])), ('candidate', 'finished', 1))
+
     def test_an_active_run_holds_every_worktree_it_owns(self):
         (self.plan / 'scheduler.live').write_text(json.dumps({'pid': os.getpid()}))
         rows, _ = self.rows()
