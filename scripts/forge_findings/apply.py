@@ -342,7 +342,7 @@ def _put_bytes(path, data):
         os.fsync(fd)
         os.close(fd)
         fd = -1
-        os.replace(tmp, path)
+        forge_posix.replace(tmp, path)
     except BaseException:
         if fd >= 0:
             os.close(fd)

@@ -21,6 +21,8 @@ import tempfile
 from collections import namedtuple
 from pathlib import Path
 
+import forge_posix
+
 Group = namedtuple('Group', 'id review qa members title goal')
 
 HEADER = '# id\treview\tqa\tmembers\ttitle\tgoal'
@@ -224,7 +226,7 @@ def _atomic(path: Path, text: str) -> None:
         os.fchmod(fd, 0o666 & ~mask)
         with os.fdopen(fd, 'w') as handle:
             handle.write(text)
-        os.replace(temp, path)
+        forge_posix.replace(temp, path)
     except BaseException:
         try:
             os.unlink(temp)
