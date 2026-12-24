@@ -970,7 +970,7 @@ async function inTheApp({ page, step, fail, app, picture, read, goTo, runDir, pr
 // middle button, with Ctrl Enter and from the menu. Each stays with its model, over a reload of the app too, and one that
 // was closed comes back with Undo.
 async function inTabs({ page, step, fail, picture, at, goTo, keys, bin, env, dir }) {
-  const { tab, shows, check, close, gone, wrong } = pageTabs(page)
+  const { tab, shows, check, inHand, close, gone, wrong } = pageTabs(page)
   const its = (title) => pageOf(page, 'model', `${title}, Model`, () => !!window.model?.studio.doc)
 
   await goTo('#/extensions/model/studio')
@@ -1024,7 +1024,7 @@ async function inTabs({ page, step, fail, picture, at, goTo, keys, bin, env, dir
   await close('Buoy')
   await shows('closed', 'Model,crate.obj,Harbour crane*')
   await page.locator('[data-slot=toast]', { hasText: 'Closed Buoy' }).getByRole('button', { name: 'Undo', exact: true }).click()
-  await its('Buoy')
+  await inHand('once it is back', await its('Buoy'))
   await shows('and back', 'Model,Buoy*,crate.obj,Harbour crane')
   await keys('Control+Backspace')
   await shows('to the wall', 'Model*,Buoy,crate.obj,Harbour crane')

@@ -15,6 +15,10 @@ export function pageTabs(page) {
     tab,
     wrong,
     check,
+    // inHand: a page has the keyboard. The pages of one extension share a process, and for as long as that is at work Chrome
+    // gives a key to the one that had the keyboard before: pressed right after a tab, two keys went to the page behind it,
+    // which was drawing its 300 drawings anew (CI on Linux and macOS). A person looks first, and types then.
+    inHand: async (what, frame) => check(`who has the keyboard ${what}`, !!(await until(() => frame.evaluate(() => document.hasFocus()))), true),
     shows: async (what, wanted) => (await until(async () => (await names()) === wanted, 15)) || check(what, await names(), wanted),
     close: (name) => pressOn(page, tab(name), 1, null, 'middle'),
     // gone says that there is no row any more: the page stands alone again.

@@ -9,7 +9,7 @@ import { pressOn, still, until } from './hands.mjs'
 import { pageTabs } from './page-tabs.mjs'
 
 export async function designTabs({ page, app, step, fail, shots, bin, env, projectDir }) {
-  const { tab, shows, check, close, gone, wrong } = pageTabs(page)
+  const { tab, shows, check, inHand, close, gone, wrong } = pageTabs(page)
   const picture = async (name) => shots && (await page.screenshot({ path: join(shots, `${name}.png`) }))
   const call = caller({ bin, env, projectDir, extension: 'design' })
   const COFFEE = { name: 'coffee-bar', title: 'Coffee bar' }
@@ -66,7 +66,7 @@ export async function designTabs({ page, app, step, fail, shots, bin, env, proje
   await play.click()
   const plays = () => coffee.evaluate(() => document.querySelector('#play').hasAttribute('data-open'))
   check('a key in the menu', !!(await until(plays)), true)
-  check('who has the keyboard after it', !!(await until(() => page.evaluate(() => document.activeElement?.title === 'Coffee bar, Design'))), true)
+  await inHand('after it', coffee)
   await page.keyboard.press('Escape')
   check('Escape after it', !!(await until(async () => !(await plays()))), true)
   await page.setViewportSize(whole)

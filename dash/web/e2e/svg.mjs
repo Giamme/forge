@@ -637,7 +637,7 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
 
 // inTabs opens drawings in tabs of their own from the wall. Each has its one drawing, and the wall is the studio's page.
 async function inTabs({ page, step, fail, picture, at, goTo, ask }) {
-  const { tab, shows, check, close, gone, wrong } = pageTabs(page)
+  const { tab, shows, check, inHand, close, gone, wrong } = pageTabs(page)
   const its = (title) => pageOf(page, 'svg', `${title}, SVG Studio`, () => !!window.studio?.doc)
   await goTo('#/extensions/svg/studio')
   const itsPage = () => pageOf(page, 'svg', 'SVG Studio', () => window.studio?.loaded)
@@ -685,6 +685,7 @@ async function inTabs({ page, step, fail, picture, at, goTo, ask }) {
   check('what the page shows of it', await until(async () => (await shelf()).includes('brand') && (await shelf()), 10), 'folder,brand')
   await wall.evaluate(() => window.studio.lookIn(''))
   await tab('leaf').click()
+  await inHand('after a press on its tab', leaf)
 
   // Its name in the studio is the tab's, and one that goes another way goes along: also in an undo. The pane with the name
   // has no room beside another page, and comes for it.
