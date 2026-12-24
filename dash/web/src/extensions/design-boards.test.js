@@ -4,7 +4,9 @@ import { newBoard } from '../../../internal/extensions/builtin/design/doc/begin.
 import { Studio } from '../../../internal/extensions/builtin/design/view/studio.js'
 import { fakeBridge, serveFiles } from './fake-bridge.js'
 
-vi.stubGlobal('IntersectionObserver', class { observe() {} }) // jsdom has none, and the list makes its own at once
+// jsdom has none: the list makes its own as it is loaded, and its pictures one once they are in the page.
+const observer = () => vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} })
+observer()
 const { Boards } = await import('../../../internal/extensions/builtin/design/view/boards.js')
 
 let project
@@ -12,6 +14,7 @@ let studio
 let slow // what the disk waits for before it answers
 
 beforeEach(async () => {
+  observer()
   serveFiles()
   slow = null
   project = fakeBridge({})
