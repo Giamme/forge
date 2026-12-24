@@ -127,6 +127,7 @@ export class Canvas {
         this.world.append(host)
         at = { host, view: new FrameView(host) }
         at.view.reaches = () => this.studio.reachOf(frame.id)
+        at.view.moves = () => this.studio.draw()
         this.shown.set(frame.id, at)
       }
       at.frame = frame

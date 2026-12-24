@@ -19,8 +19,8 @@ const when = (at) => (Date.now() - at < 20 * 3600_000 ? hour : day).format(at)
 export class Pane {
   constructor(studio) {
     this.studio = studio
-    this.checked = new Map() // frame id -> {said, found}
-    this.looked = null // the view of the frame that is looked at, and what it was drawn from
+    this.checked = new Map() // frame id -> {said, view, came, found}
+    this.looked = null // the view of the frame that is looked at, what it was drawn from and what had come of it
     this.shown = false // every problem, not only the first
   }
 
@@ -38,7 +38,8 @@ export class Pane {
     const said = this.says(frame)
     const view = this.studio.canvas.viewOf(frame.id)
     if (!view) return
-    this.looked = { view, drawn: view.drawn }
+    const { drawn, came } = view
+    this.looked = { view, drawn, came }
     let found = []
     try {
       found = yield* checking(board, frame, view)
@@ -46,7 +47,13 @@ export class Pane {
     } catch (error) {
       reportError(error) // no more is said of this one until it changes, and the others have their turn
     }
-    this.checked.set(frame.id, { said, found })
+    this.checked.set(frame.id, { said, view, came, found })
+  }
+
+  // isDone says that a frame was looked at as it is, with all its pictures and typefaces that have come.
+  isDone(frame) {
+    const at = this.checked.get(frame.id)
+    return !!at && at.said === this.says(frame) && at.came === at.view.came
   }
 
   // says is all that a frame shows itself by.
@@ -67,11 +74,12 @@ export class Pane {
       this.rest()
     }
     for (const id of checked.keys()) if (!board.frame(id)) checked.delete(id)
-    const next = () => board.frames.find((frame) => checked.get(frame.id)?.said !== this.says(frame))
+    const next = () => board.frames.find((frame) => !this.isDone(frame))
     const isQuiet = () => studio.board === board && !studio.gesture && !board.over
     // It is asked for once, not anew with each drawing of the pane: while something moves it would never come. What changes
     // the frame while it is looked at has it looked at from the start.
-    const isWanted = () => isQuiet() && (this.looked ? this.looked.view.drawn === this.looked.drawn : !!next())
+    const isSame = ({ view, drawn, came }) => view.drawn === drawn && view.came === came
+    const isWanted = () => isQuiet() && (this.looked ? isSame(this.looked) : !!next())
     if (!this.callOff && isQuiet() && next()) {
       this.callOff = bitByBit(this.look(board, next), () => {
         this.rest()
