@@ -17,6 +17,7 @@ _COMMIT = frozenset('0123456789abcdef')
 # forge keeps these two in the repository and `forge integrate` does not count them as your changes
 # (scripts/forge-parallel.sh user_tree_changes).
 _OURS = (':(exclude).forge/memory.md', ':(exclude).forge/ledger.tsv')
+_MEMORY = ('/.forge/memory.md', '/.forge/ledger.tsv')
 _MAX_DIRTY = 10
 _MAX_OWN = 200      # of a solo run's own files: what a commit of them has to name
 
@@ -139,7 +140,7 @@ def _moved(repo, base, head, files):
 
 
 def in_files(repo, files, before, reviewed):
-    """RunLanding's {branch, has, dirty, others} of a solo run (docs/api.md), or None when the repository is not there.
+    """RunLanding's {branch, has, dirty, others, alone} of a solo run (docs/api.md), or None when the repository is not there.
 
     `files` are the (old, new) paths its change touches, None when nobody wrote them down; `before` the commit it
     began on and `reviewed` the tree its review read. A file is committed when the branch has it as it was reviewed,
@@ -151,7 +152,7 @@ def in_files(repo, files, before, reviewed):
     if code != 0 or len(lines) < 2 or commit(lines[0]) is None:
         return None
     head, branch = lines[0], lines[1]
-    found = dict(branch=None if branch == 'HEAD' else branch, has=None, dirty=None, others=None)
+    found = dict(branch=None if branch == 'HEAD' else branch, has=None, dirty=None, others=None, alone=None)
     changed = _uncommitted(repo) if files else None
     if changed is None:
         return found
@@ -162,8 +163,8 @@ def in_files(repo, files, before, reviewed):
     done = (frozenset() if away is None else names - away) | (since or frozenset())
     own = [path for path in changed if path in names and path not in done]
     has = None if away is None and since is None else bool(done) and not own
-    return dict(found, has=has, dirty=dict(paths=own[:_MAX_OWN], total=len(own)),
-                others=sum(path not in names for path in changed))
+    return dict(found, has=has, dirty=dict(paths=own[:_MAX_OWN], total=len(own)), alone=len(own) == len(changed),
+                others=sum(path not in names and not f'/{path}'.endswith(_MEMORY) for path in changed))
 
 
 def _commit_hooks(repo):

@@ -1241,7 +1241,9 @@ def _solo_summary(reader, source):
     # Before `updated` is copied out: a present `after` file is part of what the summary read.
     after = _predecessor(reader)
     removed = _removed(reader)
-    return dict(key=run_key(reader.path), path=str(reader.path), source=source, kind='solo', removed=removed,
+    holder = _process(reader, 'pipeline.holder') if status == 'RUNNING' else None
+    at_work = {} if holder is None else dict(at_work=dict(command='solo', at=_number_or_none(holder.get('at'))))
+    return dict(at_work, key=run_key(reader.path), path=str(reader.path), source=source, kind='solo', removed=removed,
                 run_id=reader.path.name, repo=reader.folder('repo'), goal=goal,
                 decompose_level=None, verification_status=None, updated=reader.updated,
                 created=_created(reader.path, _SOLO_START_FILES),
@@ -4336,7 +4338,7 @@ def _solo_landing(reader):
                              reader.line('dwarf.head.before'), reader.line('reviewed.tree'))
     change = None if files is None else dict(files=len(files), added=sum(item['additions'] for item in files),
                                              removed=sum(item['deletions'] for item in files))
-    return dict(found or dict(branch=None, has=None, dirty=None, others=None), change=change, hooks=[],
+    return dict(found or dict(branch=None, has=None, dirty=None, others=None, alone=None), change=change, hooks=[],
                 run=run_key(reader.path), gone=found is None)
 
 

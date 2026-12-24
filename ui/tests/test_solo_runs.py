@@ -81,8 +81,10 @@ class KilledTests(Solo):
         self.write('pipeline.lock', '')
         self.write('pipeline.holder', json.dumps(me))
         self.assertEqual(self.status(), 'RUNNING')             # nobody has to try its lock, which could refuse a new start
+        self.assertEqual(self.get()['at_work'], {'command': 'solo', 'at': F.T0})
         self.write('pipeline.holder', json.dumps(dict(me, pid=GONE)))
         self.assertEqual(self.status(), 'INTERRUPTED')
+        self.assertNotIn('at_work', self.get())
         self.write('pipeline.holder', json.dumps(dict(me, id='another process with its number')))
         self.assertEqual(self.status(), 'INTERRUPTED')
 
@@ -90,6 +92,7 @@ class KilledTests(Solo):
         self.write('pipeline.holder', json.dumps(dict(pid=GONE, command='solo', at=F.T0, id='gone')))
         lock = self.held()                                     # its model has it from the run
         self.assertEqual(self.status(), 'RUNNING')
+        self.assertNotIn('at_work', self.get())            # nothing is left that a stop could end
         lock.close()
         self.assertEqual(self.status(), 'INTERRUPTED')
 
@@ -171,22 +174,32 @@ class ChangeTests(Solo):
         self.assertEqual(found['change'], {'files': 3, 'added': 2, 'removed': 1})
         return found['has'], sorted(found['dirty']['paths']), found['others']
 
+    def alone(self):
+        return self.get('/landing')['alone']
+
     def test_not_committed_yet(self):
         self.assertEqual(self.landing(), (False, self.whole, 0))
         self.assertEqual(self.get('/landing')['branch'], 'main')
+        self.assertTrue(self.alone())
+        self.save({'.forge/memory.md': 'forge wrote this\n', '.forge/ledger.tsv': 'and this\n'})
+        self.assertEqual(self.landing(), (False, self.whole, 0))
+        self.assertFalse(self.alone())
         self.save({'mine.txt': 'more\n', 'other.txt': 'mine too\n'})
         self.git('add', 'a.txt', 'other.txt')
         self.assertEqual(self.landing(), (False, self.whole, 2))
+        self.assertFalse(self.alone())
 
     def test_committed_whole_in_parts_and_changed_first(self):
         self.git('add', 'a.txt')
         self.git('commit', '-qm', 'A part of it')
         self.assertEqual(self.landing(), (False, self.whole[1:], 0))
-        self.save({'new/caf\u00e9 one.txt': 'new, and better\n'})
+        self.assertTrue(self.alone())
+        self.save({'a.txt': 'written into it later\n', 'new/caf\u00e9 one.txt': 'new, and better\n'})
+        self.assertEqual((self.landing(), self.alone()), ((False, self.whole[1:], 0), False))
         self.git('add', '-A')
         self.git('commit', '-qm', 'The rest')
         self.assertEqual(self.landing(), (True, [], 0))
-        self.save({'a.txt': 'written into it later\n'})
+        self.save({'a.txt': 'and once more\n'})
         self.assertEqual(self.landing(), (True, [], 0))
 
     def test_thrown_away_or_on_another_branch(self):
@@ -218,7 +231,7 @@ class ChangeTests(Solo):
         self.assertEqual((found['change'], found['dirty'], found['has'], found['branch']), (None, None, None, 'main'))
         self.write('repo', f'{self.repo}-gone\n')
         self.assertEqual(self.get('/landing'), {'run': self.key, 'gone': True, 'branch': None, 'has': None, 'dirty': None, 'others': None,
-                                               'change': None, 'hooks': []})
+                                               'alone': None, 'change': None, 'hooks': []})
         self.assertIsNone(self.get('/diff'))                   # of its one task it is /tasks/solo/diff
 
 

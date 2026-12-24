@@ -471,9 +471,10 @@ nothing when there is none. Every other response keeps
   `verify`, `integrate`, `retry`...), else the scheduler in `scheduler.live` (`run`), else a command that was
   started on its own at most 15 s ago and shows nothing yet (its `<command>-<epoch>.log` with no `.done`; `run`
   for a `resume`): a plan that was just approved reads as at work, not as stopped. `at` is when it began.
-  Absent while nothing works on the run, and on a solo run. A run whose tasks all wait (for a pause to end, for
-  an answer) has it and no task `RUNNING`; a run that stopped has not. `split` while nothing works on the run but a
-  planner that `forge run split` asked.
+  Absent while nothing works on the run. A run whose tasks all wait (for a pause to end, for an answer) has it and
+  no task `RUNNING`; a run that stopped has not. `split` while nothing works on the run but a planner that
+  `forge run split` asked. On a solo run it is `{command: "solo", at}` while the process that `pipeline.holder` names
+  is there: `forge control stop --now` can end it. A run of an older forge names none.
 - `split`: the last `forge run split` of the run, `{task, planner, at, state, waits, ended, parts, text, words, failure}`;
   absent when there was none, and on a sub-plan and a solo run. `task` is a path in the run (`page/markup`), `state`
   `working`, how it ended (`split`: the run has its subtasks; `whole`: the planner keeps the task in one piece;
@@ -1551,7 +1552,7 @@ A solo run works in the user's own checkout, and nobody merges it: its change is
 
 ```json
 {"run": "8c1d5a7e90b2", "gone": false, "branch": "main", "has": false,
- "dirty": {"total": 2, "paths": ["src/cart.ts", "src/cart.test.ts"]}, "others": 1,
+ "dirty": {"total": 2, "paths": ["src/cart.ts", "src/cart.test.ts"]}, "others": 1, "alone": false,
  "change": {"files": 2, "added": 70, "removed": 0}, "hooks": []}
 ```
 
@@ -1559,7 +1560,9 @@ A solo run works in the user's own checkout, and nobody merges it: its change is
 - `dirty`: which of the run's own files are changed and not committed yet, the first 200 of them. A file counts as
   committed when the branch has it as it was reviewed, or a commit changed it since the run began, whatever was
   written into it later. `null` when `change` says of no file.
-- `others`: how many other paths of the repository are changed and not committed.
+- `others`: how many other paths of the repository are changed and not committed, forge's own memory aside.
+- `alone`: `true` when `dirty` is all that is changed in the repository, so that `git add -A` takes it and no more: not
+  with forge's memory beside it, or with something written later into a file that is committed.
 - `has`: `true` once its change is committed, `false` while some of it is not, or when it is in neither the files nor
   the branch (`dirty.total` is 0: thrown away, stashed or on another branch); `null` when git did not say.
 

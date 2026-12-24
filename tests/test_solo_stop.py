@@ -115,6 +115,29 @@ class StoppedSoloTests(unittest.TestCase):
                 self.assertIn('+half of it', self.text('changes.diff'))
                 self.assertIn('stopped; what the dwarf changed so far stays in %s, not reviewed' % self.repo, self.output())
 
+    def test_forge_control_stops_it_from_anywhere(self):
+        def ask(*args):
+            return subprocess.Popen([sys.executable, str(SCRIPTS / 'forge-control.py'), 'stop', str(self.run_dir), *args], env=self.env,
+                                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+        def answer(asked):
+            out, err = asked.communicate(timeout=60)
+            return asked.returncode, out + err
+
+        self.scenario(HALF)
+        run = self.start('asked')
+        pids = self.at_work('dwarf')
+        code, said = answer(ask())
+        self.assertEqual(code, 3)
+        self.assertIn('--now ends it at once', said)
+        asked = ask('--now')
+        self.assert_ended(run, 143, pids)
+        self.assertEqual(answer(asked), (0, 'stopped forge-solo.sh (pid %d)\n' % run.pid))
+        self.assertIn('+half of it', self.text('changes.diff'))
+        code, said = answer(ask('--now'))
+        self.assertEqual(code, 3)
+        self.assertIn('nothing is at work on this solo run', said)
+
     def test_a_stop_during_the_review_ends_the_reviewer_and_takes_its_copy_away(self):
         self.scenario({'change.qa.1': {'sleep': 60}})
         run = self.start('review')
