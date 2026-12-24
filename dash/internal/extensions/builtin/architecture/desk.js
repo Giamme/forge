@@ -522,6 +522,10 @@ export class Desk {
 // plain is a branch's own name, without that of the remote that has it.
 export const plain = ({ kind, name }) => (kind === 'remote' ? name.slice(name.indexOf('/') + 1) : name)
 
+// runsHere are forge's runs of the project at a folder. The folder that a run was started in may be another one: a folder
+// inside, a worktree, or on Windows the same one in the system's own spelling.
+export const runsHere = (runs, root) => runs.filter((run) => (run.repo_root ?? run.repo) === root && !run.removed)
+
 // titlesOf are the titles of a run's tasks, by their ids, and of the parts of those that were split, by their paths.
 export const titlesOf = ({ tasks }, over = '') =>
   new Map((Array.isArray(tasks) ? tasks : []).flatMap(({ id, title, decomposition }) => [[over + id, over && title === id ? over + id : title], ...titlesOf(decomposition ?? {}, `${over}${id}/`)]))

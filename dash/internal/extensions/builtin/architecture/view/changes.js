@@ -1,7 +1,7 @@
 // changes.js: what changed in the architecture. First the list of what can be compared: what is not committed yet, the
 // branch, forge's runs, the latest commits, each with what it does in a few words. Then one of them, said from the top.
 import { html, nothing, ref, render } from '../~kit/html.js'
-import { plain, taskOf, titlesOf } from '../desk.js'
+import { plain, runsHere, taskOf, titlesOf } from '../desk.js'
 import { unmappedWords, wordsOf } from '../map/compare.js'
 import { feltIn } from '../map/felt.js'
 import { grouped, markdownOf, noteKey } from '../map/told.js'
@@ -329,7 +329,7 @@ const titleOfCommit = (about) => taskOf(about) || about
 async function runsOf({ forge, project }) {
   try {
     const { runs = [] } = await forge.runs.list()
-    return runs.filter((run) => run.repo === project.root && !run.removed).sort((a, b) => (b.updated ?? b.created) - (a.updated ?? a.created))
+    return runsHere(runs, project.root).sort((a, b) => (b.updated ?? b.created) - (a.updated ?? a.created))
   } catch {
     return [] // the page does without them
   }
