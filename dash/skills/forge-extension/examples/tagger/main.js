@@ -19,10 +19,16 @@ function ready() {
   tag.disabled = !picked || !VERSION.test(name.value.trim())
 }
 
+// Each reading has a number: only the newest one shows anything. What comes late may be of the project before, and a tag
+// must never go to one of its commits here.
+let reading = 0
+
 async function read() {
+  const mine = ++reading
   again.disabled = true
   try {
-    const log = await forge.act('commits')
+    const [log, list] = await Promise.all([forge.act('commits'), forge.act('tags')])
+    if (mine !== reading) return
     const items = log.stdout
       .split('\n')
       .filter(Boolean)
@@ -34,16 +40,18 @@ async function read() {
     commits.hidden = items.length === 0
     none.hidden = items.length > 0
     if (items.length === 0) none.setAttribute('heading', log.code === 0 ? 'No commits yet' : 'The commits could not be read')
-    const list = await forge.act('tags')
+    if (!items.some(({ id }) => id === picked)) picked = ''
+    ready()
     tags.clear()
     tags.append(list.stdout.trimEnd() || 'No tags yet.')
   } catch (error) {
+    if (mine !== reading) return
     none.setAttribute('heading', 'The commits could not be read')
     none.setAttribute('description', error.message)
     none.hidden = false
     commits.hidden = true
   } finally {
-    again.disabled = false
+    if (mine === reading) again.disabled = false
   }
 }
 
@@ -61,12 +69,13 @@ form.addEventListener('submit', async (event) => {
   event.preventDefault()
   if (tag.disabled) return
   tag.disabled = true
+  const [version, commit] = [name.value.trim(), picked] // as they are at the press: both may be others by the time git ended
   try {
     // The app asks the person first; this answers once the command ended.
-    const { code, stderr } = await forge.act('tag', { name: name.value.trim(), commit: picked })
+    const { code, stderr } = await forge.act('tag', { name: version, commit })
     if (code === 0) {
-      await forge.ui.toast({ title: `Tagged ${picked} as ${name.value.trim()}`, lamp: 'green' })
-      name.value = ''
+      await forge.ui.toast({ title: `Tagged ${commit} as ${version}`, lamp: 'green' })
+      if (name.value.trim() === version) name.value = ''
       await read()
     } else {
       field.setAttribute('error', stderr.trim().split('\n')[0] || `git ended with ${code}.`)
@@ -82,9 +91,13 @@ tag.addEventListener('click', () => form.requestSubmit())
 again.addEventListener('click', read)
 
 // Without a project, or while its folder is gone, the app says so in the page's place (needs in the manifest).
+// Nothing of the project before stays while the next one is read.
 function begin(project) {
+  reading++
   picked = ''
   ready()
+  commits.hidden = none.hidden = true
+  tags.clear()
   if (project && !project.missing) read()
 }
 forge.on('project.changed', begin)

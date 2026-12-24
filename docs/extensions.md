@@ -728,6 +728,26 @@ await shop.files.update({ folder: 'notes', path: 'todo.md' }, add)
 
 What it asks still goes there for ten minutes after another project was picked, and is refused as `cancelled` later.
 
+**Answers take their time, and come in any order.** On a busy computer each may take half a second, and git takes longer
+in a large repository than in a small one. Your page is used meanwhile, and what comes late must not undo what somebody
+did since. Give each reading a number, and drop the answer once there is a newer one:
+
+```js
+let reading = 0
+
+async function open(path) {
+  const mine = ++reading
+  const { text } = await forge.files.read({ folder: 'notes', path })
+  if (mine !== reading) return // another one was opened, or another project picked
+  show(path, text)
+}
+
+forge.on('project.changed', () => reading++)
+```
+
+Take words out of their field when they are sent, before the first `await`, and put them back if that fails. Then what is
+typed next is not lost, and Enter pressed twice sends them once.
+
 **Your page may be left at any moment**, such as right after the last letter was typed. Nobody sees it any more, but it
 lives on until it has written: the field in use loses the focus, what you begin to write within a second after the last
 key still arrives, and a change that has begun comes to its end. That may take five seconds, or ten minutes while the

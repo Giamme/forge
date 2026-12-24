@@ -47,6 +47,15 @@ const open = async (name) => {
   document.querySelector('fd-tree').dispatchEvent(new CustomEvent('select', { detail: { id: name } }))
   await quiet()
 }
+const rename = async (name, title) => {
+  document.querySelector('fd-tree').dispatchEvent(new CustomEvent('rename', { detail: { id: name, title } }))
+  await quiet()
+}
+const fromMenu = async (name, title) => {
+  document.querySelector('fd-tree').dispatchEvent(new CustomEvent('menu', { detail: { id: name, x: 1, y: 1 } }))
+  world.menu.find((one) => one?.title === title).run()
+  await quiet()
+}
 const press = async (id) => {
   world.heard['panel.action']({ id })
   await quiet()
@@ -176,6 +185,34 @@ describe('what is typed in a note', () => {
   })
 })
 
+describe('a note that somebody presses', () => {
+  it('is the one that opens, also when the disk takes longer over the one pressed before', async () => {
+    const late = []
+    world.slow = { get read() { return new Promise((done) => late.push(done)) } }
+    await open('Plan')
+    await open('Ship')
+    world.slow = null
+    late[1]()
+    await quiet()
+    expect(field().value).toBe('# Ship\n')
+    type('# Ship\n\nOn Monday.\n')
+    late[0]()
+    await quiet()
+    expect([world.app.title, field().value]).toEqual(['Ship', '# Ship\n\nOn Monday.\n'])
+  })
+
+  it('and deletes right after typing in it stays deleted, and Undo has what was typed', async () => {
+    await open('Plan')
+    type('# Plan\n\nOn Friday.\n')
+    await fromMenu('Plan', 'Delete')
+    vi.advanceTimersByTime(700)
+    await quiet()
+    expect([names(), field()]).toEqual([['Ship'], null])
+    await press('undo')
+    expect(text('Plan')).toBe('# Plan\n\nOn Friday.\n')
+  })
+})
+
 describe('when another project is picked', () => {
   const NOTES = { 'Plan.md': '# Another plan\n' }
   const pickAnother = async () => {
@@ -205,6 +242,28 @@ describe('when another project is picked', () => {
     })
     expect([before.text('Plan.md'), text('Plan')]).toEqual(['# Plan\n\nOn Friday.\n', NOTES['Plan.md']])
     expect(world.app.dirty).toBe(false)
+    expect(world.app.actions.find(({ id }) => id === 'undo').disabled).toBe(true)
+  })
+
+  it('a note of the one before does not open in it, however late it is read', async () => {
+    await slowly('read', async () => {
+      await open('Ship')
+      await pickAnother()
+    })
+    expect([names(), field(), world.app.title]).toEqual([['Plan'], null, null])
+  })
+
+  it.each([
+    ['renamed', () => rename('Plan', 'Our plan'), ['Our plan.md', 'Ship.md']],
+    ['copied', () => fromMenu('Plan', 'Make a copy'), ['Plan copy.md', 'Plan.md', 'Ship.md']],
+  ])('a note that is being %s is so in the one before, and nothing here is touched', async (_, work, there) => {
+    let before
+    await slowly('read', async () => {
+      await work()
+      before = await pickAnother()
+    })
+    expect(before.paths()).toEqual(there)
+    expect([names(), text('Plan'), field()]).toEqual([['Plan'], NOTES['Plan.md'], null])
     expect(world.app.actions.find(({ id }) => id === 'undo').disabled).toBe(true)
   })
 })
