@@ -86,7 +86,7 @@ export function ExtensionPanel({ api, containerApi }: IDockviewPanelProps) {
     <PanelBoundary def={def}>
       <div data-slot="extension-panel" data-extension={named?.extension} className="relative h-full overflow-hidden">
         {isExtensionPanel(def) && page ? (
-          <Renewed>
+          <Renewed key={page}>
             <ExtensionFrame def={def} page={page} api={api} dock={containerApi} />
           </Renewed>
         ) : (

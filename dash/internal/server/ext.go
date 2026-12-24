@@ -28,8 +28,8 @@ import (
 //	GET /ext/<id>/<key>/~models/<model>/<path>
 //	                                  a file of one of its models, once it is here, with ranges (Y26)
 //
-// The key is the extension's frame key (extensions.Manager.Frame): 32 random bytes, new at each start,
-// one per extension. It opens that extension's files and the kit, by GET, and nothing else; it is not
+// The key is the extension's frame key (extensions.Manager.Frame): 32 random bytes, new each time the
+// extension comes on, one per extension. It opens that extension's files and the kit, by GET, and nothing else; it is not
 // the token and opens no /app/ or /api/ route. These routes skip the token, since a sandboxed frame
 // sends no cookie, and keep the Host check. Anything wrong (another extension's key, a path out of the
 // folder, a link out of it, a file type not served, an extension turned off) answers 404 alike.

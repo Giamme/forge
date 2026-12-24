@@ -87,7 +87,7 @@ export function BackgroundFrames() {
   return (
     <div inert aria-hidden data-slot="extension-backgrounds" className={UNSEEN}>
       {pages.map((e) => (
-        <Renewed key={`${e.key} ${checked[e.key] ?? ''}`}>
+        <Renewed key={`${e.frame} ${checked[e.key] ?? ''}`}>
           <BackgroundFrame entry={e} />
         </Renewed>
       ))}

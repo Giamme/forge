@@ -441,6 +441,33 @@ func TestConsentFollowsWhatTheExtensionAsks(t *testing.T) {
 	}
 }
 
+// What a page follows ends as its extension is turned off, so one that was off for a blink has other pages after it.
+func TestAnExtensionThatIsBackOnHasAnotherAddress(t *testing.T) {
+	l := newLab(t, nil)
+	writeExtension(t, filepath.Join(l.m.Folder(), "github"), good, goodFiles...)
+	e := l.one("user:github", "")
+	was, err := l.m.Allow(e.Key, "", e.Digest)
+	if err != nil || was.Frame == "" {
+		t.Fatalf("allowed: %v %q", err, was.Frame)
+	}
+	if e = l.one(e.Key, l.project); e.Frame != was.Frame {
+		t.Fatalf("on, it had %s, and then %s", was.Frame, e.Frame)
+	}
+	if e, err = l.m.SetOn(e.Key, "", false); err != nil || e.Frame != "" {
+		t.Fatalf("off: %v %q", err, e.Frame)
+	}
+	if e, err = l.m.SetOn(e.Key, "", true); err != nil || e.Frame == "" {
+		t.Fatalf("on again: %v %q", err, e.Frame)
+	}
+	served := func(frame string) bool {
+		_, ok := l.m.Frame(e.ID, strings.Split(frame, "/")[3])
+		return ok
+	}
+	if served(was.Frame) || !served(e.Frame) {
+		t.Fatalf("the address of before is served %v, the one of now %v", served(was.Frame), served(e.Frame))
+	}
+}
+
 func TestAProjectsConsentIsForThatClone(t *testing.T) {
 	l := newLab(t, nil)
 	other := t.TempDir()
