@@ -27,6 +27,14 @@
       "page": "index.html",
       "icon": "image",
       "role": "main"
+    },
+    {
+      "id": "pictures",
+      "title": "Pictures",
+      "summary": "What you drew and the project’s pictures, to open one or to attach it to a message.",
+      "page": "pieces.html",
+      "icon": "image",
+      "role": "detail"
     }
   ],
   "background": "background.html",
@@ -41,6 +49,34 @@
       "title": "New picture",
       "open": "imagine",
       "context": { "new": true }
+    }
+  ],
+  "pieces": [
+    {
+      "id": "changed",
+      "slot": "run.sections",
+      "kind": "section",
+      "title": "Pictures",
+      "icon": "image",
+      "page": "pieces.html",
+      "state": true
+    },
+    {
+      "id": "pictures",
+      "slot": "project.sections",
+      "kind": "section",
+      "title": "Pictures",
+      "icon": "image",
+      "page": "pieces.html",
+      "state": true
+    },
+    {
+      "id": "attach",
+      "slot": "composer",
+      "kind": "provider",
+      "title": "Attach a picture",
+      "icon": "image",
+      "open": "pictures"
     }
   ],
   "chats": [
@@ -227,6 +263,9 @@
   ],
   "permissions": {
     "runs": "read",
+    "programs": [
+      "git"
+    ],
     "files": {
       "read": [
         "png",
@@ -242,6 +281,88 @@
         "jpeg",
         "webp"
       ]
+    }
+  },
+  "actions": {
+    "commit": {
+      "title": "Find the commit of a run’s branch",
+      "run": [
+        "git",
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        "--end-of-options",
+        "{ref}^0"
+      ],
+      "fields": {
+        "ref": {
+          "title": "Branch or commit",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._/@+=,-]{0,250}$"
+        }
+      },
+      "cwd": "project"
+    },
+    "changed": {
+      "title": "List the pictures that are others between two commits",
+      "run": [
+        "git",
+        "diff",
+        "--name-status",
+        "-z",
+        "-M",
+        "{from}",
+        "{to}",
+        "--",
+        ":(icase)*.png",
+        ":(icase)*.jpg",
+        ":(icase)*.jpeg",
+        ":(icase)*.webp",
+        ":(icase)*.gif",
+        ":(icase)*.avif"
+      ],
+      "fields": {
+        "from": {
+          "title": "Commit",
+          "pattern": "^[0-9a-f]{7,64}$"
+        },
+        "to": {
+          "title": "Commit",
+          "pattern": "^[0-9a-f]{7,64}$"
+        }
+      },
+      "cwd": "project"
+    },
+    "weights": {
+      "title": "Weigh pictures as commits hold them",
+      "run": [
+        "git",
+        "cat-file",
+        "--batch-check=%(objectsize)"
+      ],
+      "stdin": "names",
+      "fields": {
+        "names": {
+          "title": "Commits and files, one on a line",
+          "pattern": "^[0-9a-f]{7,64}:[^\\x00-\\x09\\x0b-\\x1f]+$"
+        }
+      },
+      "cwd": "project"
+    },
+    "picture": {
+      "title": "Read a picture as a commit holds it",
+      "run": [
+        "git",
+        "cat-file",
+        "blob",
+        "{at}"
+      ],
+      "fields": {
+        "at": {
+          "title": "Commit and file",
+          "pattern": "^[0-9a-f]{7,64}:[^\\x00-\\x1f]{1,1000}$"
+        }
+      },
+      "cwd": "project"
     }
   },
   "capabilities": [

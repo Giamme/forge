@@ -91,6 +91,13 @@ describe("the kit's client", () => {
     expect(await done).toEqual({ ok: true })
   })
 
+  it('asks for the bytes that a read prints by an option of act, which stays one of the call', async () => {
+    const done = kit.forge.act('picture', { at: 'abc:a.png' }, { base64: true, signal: new AbortController().signal })
+    await vi.waitFor(() => expect(calls.at(-1)!.params).toEqual({ name: 'picture', fields: { at: 'abc:a.png' }, base64: true }))
+    answer(calls.at(-1)!.id, { data: '//4AAQ==' })
+    expect(await done).toEqual({ data: '//4AAQ==' })
+  })
+
   it('sends 8 calls at once and queues the rest', async () => {
     calls.length = 0
     const all = Array.from({ length: 10 }, (_, i) => kit.forge.store.get({ key: `k${i}` }))
@@ -1042,6 +1049,37 @@ describe("the kit's elements", () => {
     tabs[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
     expect(panels.map((p) => p.hidden)).toEqual([true, false])
     expect(changed).toHaveBeenCalledWith('Closed')
+    box.remove()
+  })
+
+  it('open the links of a text in the browser: with the middle button, Ctrl or ⌘ also what the page would show itself', async () => {
+    const box = make('<fd-markdown></fd-markdown>')
+    const text = box.querySelector('fd-markdown') as HTMLElement & { text: string; reference: unknown }
+    text.reference = ({ number }: { number: number }) => ({ href: `https://example.com/issues/${number}` })
+    text.text = 'See #12 and [the guide](https://example.com/guide)'
+    const itself = vi.fn((event: Event) => event.preventDefault())
+    text.addEventListener('reference', itself)
+    const [issue, guide] = box.querySelectorAll('a')
+    const aside = (link: Element, button = 1) => link.dispatchEvent(new MouseEvent('auxclick', { bubbles: true, cancelable: true, button }))
+    const held = (init: MouseEventInit) => issue!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...init }))
+    const from = calls.length
+    const opened = () => calls.slice(from).map(({ params }) => (params as { url: string }).url)
+    guide!.click()
+    issue!.click()
+    await vi.waitFor(() => expect(opened()).toEqual(['https://example.com/guide']))
+    expect(itself).toHaveBeenCalledOnce()
+    aside(issue!)
+    held({ ctrlKey: true })
+    held({ metaKey: true })
+    const twelve = 'https://example.com/issues/12'
+    await vi.waitFor(() => expect(opened()).toEqual(['https://example.com/guide', twelve, twelve, twelve]))
+    aside(guide!, 2) // the right button's menu is no press on it
+    aside(text)
+    aside(guide!)
+    await vi.waitFor(() => expect(opened()).toHaveLength(5))
+    await heard()
+    expect(opened().slice(4)).toEqual(['https://example.com/guide'])
+    expect(itself).toHaveBeenCalledOnce()
     box.remove()
   })
 

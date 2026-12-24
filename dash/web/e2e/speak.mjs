@@ -1,13 +1,14 @@
 // Speak's part of the extensions' end-to-end pass (extensions.mjs runs it): the extension as the index has it, added to the
 // running app. Its voices are a model of 111 MB, so a thread that hums takes their place, a tone for each word, and says as
 // they do when each word is heard. A person says something, writes a script line after line and makes sounds of it; an AI
-// writes, records and asks what is picked; a document is read aloud; and Forge says by itself that a run waits.
+// writes, records and asks what is picked; a document is read aloud; Forge says by itself that a run waits; and the app's own
+// pages have a project's sounds and those that a run changed.
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { caller, openIn, pageOf, projectAt, serious, shown, until } from './asks.mjs'
-import { drawn, pace, pressOn, tabThrough } from './hands.mjs'
+import { caller, changedBy, openIn, pageOf, projectAt, sectionOf, serious, shown, until } from './asks.mjs'
+import { drawn, pace, pressOn, runFacts, tabThrough } from './hands.mjs'
 
 const SOURCE = resolve(dirname(fileURLToPath(import.meta.url)), '../../extensions/speak')
 const PANEL = 'iframe[data-extension=speak][title="Speak"]'
@@ -52,9 +53,10 @@ helper.onmessage = () => postMessage(new Int32Array(memory.buffer)[0])
 helper.postMessage(memory)
 `
 
-// bell is a sound of two seconds that the project has already: a new one goes beside it.
-function bell() {
-  const samples = Int16Array.from({ length: 16_000 }, (_, i) => 9000 * Math.sin(i / 3) * (1 - i / 16_000))
+// bell is a sound of so many seconds, as a project has it already.
+function bell(seconds = 2) {
+  const length = 8000 * seconds
+  const samples = Int16Array.from({ length }, (_, i) => 9000 * Math.sin(i / 3) * (1 - i / length))
   const head = Buffer.alloc(44)
   head.write('RIFF')
   head.writeUInt32LE(36 + samples.byteLength, 4)
@@ -449,9 +451,57 @@ export async function speak({ page, app, step, fail, shots, bin, env, projectDir
   const went = await until(() => page.evaluate(() => !document.querySelector('#extension-pages-left iframe')))
   if (!last || !went) fail(`what is typed just before another page comes: in the file ${last}, its page gone ${went}`)
   else step('what is typed just before another page comes is in the file: the page that was left writes it')
+  await inTheApp({ page, app, step, fail, picture, env, projectDir, runDir, axe })
   // It stays on: an app that may only look turns nothing on (speakLocked).
   const before = await projectAt(app, projectDir)
   await app('PUT', '/app/prefs/projects.picked', before.id)
+}
+
+// inTheApp looks at Speak in the app's own pages, in a project of its own: its sounds, and those that a run changed.
+async function inTheApp({ page, app, step, fail, picture, env, projectDir, runDir, axe }) {
+  const { project, run, back } = await changedBy(runDir, {
+    app,
+    env,
+    dir: join(dirname(projectDir), 'jukebox'),
+    begins: { 'sounds/door.wav': bell(2.5), 'sounds/old.wav': bell(1.5), 'music/tea.wav': bell(3) },
+    makes: { 'sounds/door.wav': bell(2), 'sounds/lamp.wav': bell(1), 'sounds/old.wav': null },
+  })
+  const goTo = (address) => page.evaluate((hash) => (location.hash = hash), address)
+  const rows = (inner) => inner.locator('.sounds > li').evaluateAll((all) => all.map((one) => one.textContent.replace(/\s+/g, ' ').trim()))
+  // hears presses a key of a section, and answers whose row says then that it is heard, once some of it was.
+  const hears = async (inner, name) => {
+    await pressOn(page, inner.getByRole('button', { name }))
+    return until(() => inner.evaluate(() => Number(document.getElementById('app').style.getPropertyValue('--heard')) > 0 && document.querySelector('[data-on] b').textContent))
+  }
+
+  await goTo(`#/projects/${encodeURIComponent(project.id)}/runs`)
+  await page.locator('[data-slot=project-strip]').getByRole('heading', { name: 'jukebox' }).waitFor({ timeout: 15_000 })
+  await app('PUT', '/app/prefs/projects.picked', project.id)
+  const its = await sectionOf(page, 'speak/sounds', () => document.querySelectorAll('.sounds > li').length === 3 && [...document.querySelectorAll('.sounds small')].every((one) => one.textContent))
+  const all = (await rows(its)).toSorted()
+  const first = await hears(its, /^Play door\.wav/)
+  const axed = await serious(its, axe)
+  await picture('speak-project')
+  await pressOn(page, its.getByRole('button', { name: 'Show tea.wav in Speak' }))
+  const frame = await pageOf(page, 'speak', 'Speak', () => window.studio?.loaded && window.studio.project.name === 'jukebox')
+  const there = await until(() => frame.evaluate(() => document.querySelector('.sounds > li[data-on] b')?.textContent))
+  if (all.join('|') !== 'door.wav 0:03|old.wav 0:02|tea.wav 0:03' || first !== 'door.wav' || there !== 'tea.wav' || axed.length) fail(`a project's sounds: ${all.join(' | ')}, heard ${first}, shown in Speak ${there}, axe ${axed.join('; ')}`)
+  else step('a project shows its sounds on its page, with how long each is: one is heard there, and another one shown in Speak')
+
+  await goTo(`#/runs/${encodeURIComponent(run)}`)
+  await runFacts(page)
+  const ofRun = await sectionOf(page, 'speak/changed', () => document.querySelectorAll('.sounds > li').length === 3)
+  const became = await rows(ofRun)
+  const now = await hears(ofRun, /^Play door\.wav/)
+  await picture('speak-run')
+  const was = await hears(ofRun, 'Before: door.wav as it was')
+  const pressed = await ofRun.getByRole('button', { name: 'Before: door.wav as it was' }).getAttribute('aria-pressed')
+  const gone = await hears(ofRun, /^Play old\.wav/)
+  axed.push(...(await serious(ofRun, axe)))
+  if (became.join('|') !== 'door.wav 40 KB → 32 KB Before|lamp.wav New, 16 KB|old.wav Gone, 24 KB' || now !== 'door.wav' || was !== 'door.wav' || pressed !== 'true' || gone !== 'old.wav' || axed.length) {
+    fail(`the sounds that a run changed: ${became.join(' | ')}, heard ${now}, as it was ${was} (${pressed}), one that is gone ${gone}, axe ${axed.join('; ')}`)
+  } else step(`a run shows the sounds it changed, and lets each be heard as it is and as it was: ${became.join(', ')}`)
+  back()
 }
 
 // speakLocked is for an app that was started to look only: every script can be heard, and neither a hand nor an AI changes

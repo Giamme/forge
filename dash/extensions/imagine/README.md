@@ -37,6 +37,11 @@ pictures already. From there you copy the path, the HTML or the Markdown, or hav
 **Heavy** has those of 300 KB and more. Pick some, or all, and see what they come to before anything is written: a slider
 shows before and after. When a file gets another ending, Imagine offers to have the pages changed that name it.
 
+**See what a run changed.** The page of a run shows the pictures that it changed, half as they were and half as they are.
+A press opens them in Imagine, large: one over the other with a line to drag, or side by side where their shapes differ.
+Once the run's work is in your project, one press puts the old picture back. A project's page has its pictures, too, and
+**Attach a picture** over any message takes some along.
+
 | | |
 |---|---|
 | N | a new picture |

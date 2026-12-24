@@ -362,6 +362,23 @@ h3 {
   height: 100%;
   object-fit: cover;
 }
+/* As it was and as it is, each as wide as its own shape asks for. */
+.picture[data-pair] {
+  display: flex;
+  gap: 2px;
+  background: none;
+}
+.picture[data-pair] > * {
+  flex: 1 1 0;
+  width: 0;
+}
+.picture > .none {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  background: var(--fd-module-2);
+  color: var(--fd-muted);
+}
 .cell[data-at] > .picture::after,
 .cell[aria-selected="true"] > .picture::after {
   position: absolute;
@@ -529,6 +546,18 @@ h3 {
   border-bottom: 1px solid var(--fd-rule);
   background: var(--fd-module);
 }
+/* The way back is called after what it leads to, such as the goal of a run: that gives way before a tool does. */
+#one > .bar > .fd-key {
+  flex: 0 1 auto;
+  min-width: 80px;
+}
+#one > .bar > .fd-key > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#one > .bar > .fd-tools {
+  flex: none;
+}
 #one .zoom {
   min-width: 52px;
   font-variant-numeric: tabular-nums;
@@ -560,6 +589,26 @@ h3 {
   display: block;
   width: 100%;
   height: 100%;
+}
+.paper.none {
+  display: grid;
+  place-items: center;
+}
+/* What it says is as large on the screen at every size of the picture. */
+.paper > p {
+  max-width: 28ch;
+  margin: 0;
+  color: var(--fd-muted);
+  font: 13px / 1.5 var(--fd-font-sans);
+  text-align: center;
+  scale: calc(1 / var(--zoom, 1));
+}
+.both {
+  display: flex;
+  gap: 24px;
+}
+.both > .paper {
+  flex: none;
 }
 .view[data-dots] img {
   image-rendering: pixelated;
@@ -693,6 +742,9 @@ h3 {
 .hold > :last-child {
   border-radius: 0 var(--fd-radius-small) var(--fd-radius-small) 0;
 }
+.hold > :only-child {
+  border-radius: var(--fd-radius-small);
+}
 
 /* ---- what is known of it */
 #right .fd-section {
@@ -747,6 +799,26 @@ dd {
 dd.path {
   font-family: var(--fd-font-mono);
   overflow-wrap: anywhere;
+}
+/* How it was, against how it is. */
+.was {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--fd-ink);
+  font: 12px / 1.5 var(--fd-font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.was :is(th, td) {
+  padding: 0 12px 6px 0;
+  font-weight: 400;
+  text-align: left;
+}
+.was tr > :first-child {
+  width: 88px;
+}
+.was th,
+.was [data-same] > td:last-child {
+  color: var(--fd-muted);
 }
 .keep {
   display: flex;

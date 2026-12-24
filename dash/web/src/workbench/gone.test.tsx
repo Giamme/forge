@@ -128,6 +128,26 @@ describe('a project the list does not hold', () => {
     expect(fetch.mock.calls.filter(([path]) => path === '/api/projects')).toHaveLength(2)
     expect(notices()).toEqual([])
   })
+
+  it('opens when it is back, though the page heard before that it was gone', async () => {
+    let there = false
+    const { m, notices } = await renderHeader({
+      routes: {
+        'GET /api/projects': () => ({ projects: there ? [SHOP, project('back', 1797600000)] : [SHOP] }),
+        'GET /api/projects/back': () => (there ? detail('back') : new Response('{"error":"not found"}', { status: 404 })),
+      },
+      at: '#/home',
+    })
+    act(() => m.store.setProjects(['shop']))
+    act(() => m.store.go('#/projects/back'))
+    await waitFor(() => expect(hash()).toBe('#/projects/shop'))
+    expect(notices()).toEqual(['That project is gone'])
+    there = true
+    act(() => m.store.go('#/projects/back'))
+    expect(await screen.findByRole('heading', { name: 'back' })).toBeInTheDocument()
+    expect(hash()).toBe('#/projects/back')
+    expect(notices()).toHaveLength(1)
+  })
 })
 
 describe('Projects with none picked', () => {

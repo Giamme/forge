@@ -18,6 +18,9 @@ export const folderOf = (path) => path.split('/').slice(0, -1).join('/')
 export const bare = (path) => path.replace(/\.[^./]+$/, '')
 export const kindOf = (path) => (/\.([a-z0-9]+)$/i.exec(path)?.[1] ?? '').toLowerCase().replace('jpeg', 'jpg')
 
+// ofProduct says whether a picture is one of the product, and not of its tests or an icon of the app.
+export const ofProduct = (path) => !ASIDE.test(path) && !ICON.test(path)
+
 export class Project {
   constructor(bridge) {
     this.bridge = bridge
@@ -61,7 +64,7 @@ export class Project {
   get goes() {
     if (this.place !== null) return this.place
     const counts = new Map()
-    for (const { path, folder } of this.files) if (!ASIDE.test(path) && !ICON.test(path)) counts.set(folder, (counts.get(folder) ?? 0) + 1)
+    for (const { path, folder } of this.files) if (ofProduct(path)) counts.set(folder, (counts.get(folder) ?? 0) + 1)
     const [first] = [...counts].sort(([a, some], [b, more]) => more - some || a.localeCompare(b))
     return first?.[0] ?? FIRST_PLACE
   }

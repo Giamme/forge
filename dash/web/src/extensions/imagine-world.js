@@ -19,6 +19,7 @@ import { fakeBridge } from './fake-bridge.js'
 const GRID = 24 // cells that a canvas keeps, both ways: enough to tell two pictures apart
 const WEIGHTS = { 'image/png': () => 0.4, 'image/webp': (quality) => 0.08 * quality, 'image/jpeg': (quality) => 0.12 * quality } // bytes for a pixel
 const drawings = new Map() // the mark in a file that a canvas wrote -> its cells
+const lent = new Map() // the addresses that a page made for files of its own
 
 // writes are the kinds that the browser writes; one that is not in it comes out as a PNG, as browsers do it.
 export const browser = { writes: Object.keys(WEIGHTS) }
@@ -143,8 +144,7 @@ export function drawing() {
   vi.stubGlobal('OffscreenCanvas', Canvas)
   vi.stubGlobal('ImageData', Image)
   vi.stubGlobal('createImageBitmap', opened)
-  let n = 0
-  Object.assign(URL, { createObjectURL: () => `blob:${++n}`, revokeObjectURL: () => {} })
+  Object.assign(URL, { createObjectURL: (file) => (lent.set(`blob:${lent.size + 1}`, file), `blob:${lent.size}`), revokeObjectURL: () => {} })
 }
 
 // ---- the app
@@ -233,7 +233,7 @@ export function imagineWorld(files = {}, { state = 'ready', gpu = true, memory =
   // Pictures are read from their address: ~own/… or a path of the project.
   world.fetch = vi.fn(async (address, { headers = {} } = {}) => {
     const path = String(address)
-    const bytes = path.startsWith(`${OWN}/`) ? own.has(path.slice(5)) && (await own.bridge.files.read({ folder: 'own', path: path.slice(5) })).data : shop.has(path) && (await bridge.files.read({ folder: '.', path })).data
+    const bytes = lent.has(path) ? await bytesOf(lent.get(path)) : path.startsWith(`${OWN}/`) ? own.has(path.slice(5)) && (await own.bridge.files.read({ folder: 'own', path: path.slice(5) })).data : shop.has(path) && (await bridge.files.read({ folder: '.', path })).data
     if (!bytes) return new Response(null, { status: 404 })
     const end = /bytes=0-(\d+)/.exec(headers.Range ?? '')?.[1]
     const part = bytes.slice(0, end === undefined ? undefined : Number(end) + 1)
