@@ -1,6 +1,7 @@
-// The ways on for one task that stopped (lib/task-story.ts): another try, one with another model or a word to it, or its
-// work as it stands. Each asks first, with the exact forge command; while nothing works on the run, it also starts the
-// run again.
+// The ways on for one task that stopped (lib/task-story.ts): another try, one with another model or a word to it, parts
+// that a planner makes of it (task-split.tsx), or its work as it stands. Each asks first, with the exact forge command;
+// while nothing works on the run, it also starts the run again. While a planner reads the task for you, the one way is to
+// stop it.
 import type { FormEvent } from 'react'
 import { MessageLine } from '@/components/message-line'
 import { Button } from '@/components/ui/button'
@@ -11,10 +12,14 @@ import type { RunDetail, Task } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
 import type { Act } from '@/lib/next'
 import { retryAsk, STEER_MAX } from '@/lib/say'
+import { atWorkOn, maySplit } from '@/lib/splits'
 import { waysOn } from '@/lib/task-story'
 import { OneModel } from './one-model'
+import { SplitForm, SplitKey, SplitNote } from './task-split'
 
-type Form = 'another' | 'accept'
+type Form = 'another' | 'split' | 'accept'
+
+const STOP: Act = { do: 'stop-split' }
 
 export function TaskWays({ run, task, onDone }: { run: RunDetail; task: Task; onDone?: () => void }) {
   const ask = useAsk()
@@ -24,18 +29,24 @@ export function TaskWays({ run, task, onDone }: { run: RunDetail; task: Task; on
   const [words, setWords] = useKept(`say:${run.key}:${task.id}`, '') // the line under its session has the same
   const [reason, setReason] = useKept(`${key}:why`, '')
   const ways = waysOn(task)
+  if (task.splitting) {
+    const stop = atWorkOn(run) === task.id && askOfAct(STOP, run)
+    if (!stop) return null // the run asked by itself, and ends with its planner
+    return (
+      <Button size="sm" variant="outline" className="self-start" onClick={() => ask(stop)}>
+        {actLabel(STOP, run)}
+      </Button>
+    )
+  }
   if (!ways.length || run.kind !== 'plan') return null
-  const send = (made: Ask) =>
-    ask({
-      ...made,
-      onDone: () => {
-        setForm(null)
-        setSpec('')
-        setWords('')
-        setReason('')
-        onDone?.()
-      },
-    })
+  const sent = () => {
+    setForm(null)
+    setSpec('')
+    setWords('')
+    setReason('')
+    onDone?.()
+  }
+  const send = (made: Ask) => ask({ ...made, onDone: sent })
   const accept = (why: string) => {
     const { go, ...text } = goingOn(run, 'forge merges it with the findings its review has, and keeps your reason with it')
     send({ title: `Take ${task.id} as it is?`, ...text, action: 'Take it', closeOnDone: true, request: { kind: 'control.accept', run: run.key, task: task.id, reason: why, ...go } })
@@ -48,6 +59,7 @@ export function TaskWays({ run, task, onDone }: { run: RunDetail; task: Task; on
     event.preventDefault()
     if (ready) send(retryAsk(run, task, { dwarf: spec || undefined, text: said || undefined }))
   }
+  const parts = maySplit(run, task)
   const toggle = (next: Form) => setForm(form === next ? null : next)
   return (
     <div data-slot="task-ways" className="flex flex-col gap-1.5">
@@ -60,6 +72,7 @@ export function TaskWays({ run, task, onDone }: { run: RunDetail; task: Task; on
             Another way
           </Button>
         )}
+        {parts && <SplitKey run={run} pressed={form === 'split'} onClick={() => toggle('split')} />}
         {ways.includes('accept') && (
           <Button size="sm" variant="outline" aria-pressed={form === 'accept'} onClick={() => toggle('accept')}>
             Take it as it is
@@ -92,7 +105,9 @@ export function TaskWays({ run, task, onDone }: { run: RunDetail; task: Task; on
           </div>
         </form>
       )}
+      {form === 'split' && parts && <SplitForm run={run} task={task} onSent={sent} />}
       {form === 'accept' && <MessageLine size="sm" label="Why its findings may stay" hint="Why its findings may stay" action="Take it" value={reason} onChange={setReason} onSend={accept} max={2000} />}
+      <SplitNote run={run} task={task} />
     </div>
   )
 }

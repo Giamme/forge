@@ -68,6 +68,7 @@ class Case(unittest.TestCase):
                     for tid in 'ab']
         forge_decompose.split(split, 'd', {'reason': 'two halves', 'tasks': children}, by='planner')
         forge_decompose.settle(split, by='planner')
+        put(split / 'split.json', json.dumps(dict(task='c', planner='sol', at=1760620000, ended=1760620060, outcome='whole', text='One change.')))
         for status in self.runs.rglob('status'):        # a run at work is not kept (see test_a_run_at_work...)
             if status.read_text().split()[:1] == ['RUNNING']:
                 status.write_text('FAIL\n')
@@ -216,6 +217,21 @@ class KeptTests(Case):
             self.assertEqual(catalog.runs()[0]['at_work'], {'command': 'verify', 'at': 1760620000.0})
             with patch.object(reader.forge_proc, 'pid_alive', lambda pid: False):
                 self.assertNotIn('at_work', catalog.runs()[0])
+
+    def test_a_planner_that_splits_a_task_is_seen_to_end(self):
+        run = self.runs / 'asked'
+        put(run / 'tasks.tsv', 'a\t-\tlow\ta.txt\tsol\topus\tA\nb\t-\tlow\tb.txt\tsol\topus\tB\n')
+        for task in 'ab':
+            put(run / f'tasks/{task}/status', 'FAIL\n')
+        put(run / 'split.json', json.dumps(dict(task='a', planner='sol', at=1760620000, pid=os.getpid())))
+        put(run / 'tasks/b/split.asked', json.dumps(dict(planner='sol', at=1760620000, pid=os.getpid())))
+        catalog = Catalog(roots=[self.runs], registry=False)
+        with self.settle:
+            [asked] = catalog.runs()
+            self.assertEqual((asked['at_work'], asked['counts']), ({'command': 'split', 'at': 1760620000.0}, {'SPLITTING': 2}))
+            with patch.object(reader.forge_proc, 'pid_alive', lambda pid: False):
+                [asked] = catalog.runs()
+                self.assertEqual((asked['split']['state'], asked['counts']), ('stopped', {'FAIL': 2}))
 
     def test_what_a_reader_of_the_list_adds_stays_out_of_it(self):
         catalog = self.catalog()

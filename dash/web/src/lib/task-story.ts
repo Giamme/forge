@@ -1,9 +1,10 @@
 // What a task's page tells first: which task to show while none is picked, what happened to it in a sentence, each of
 // its tries, and the ways on that forge takes for one that stopped.
 import type { LampState } from '@/components/forge/states'
-import { cutOff, triesOn, type Execution, type Review, type RunDetail, type Task, type TaskDetail } from './forge'
+import { cutOff, type Execution, type Review, type RunDetail, type Task, type TaskDetail } from './forge'
 import { whatBroke, whatHolds } from './next'
-import { ownName, partsOf, workedOn } from './parts'
+import { findTask, ownName, partsLeft, partsOf, triesOn, workedOn } from './parts'
+import { splittingText } from './splits'
 import { isBroken, isDone, taskThatStopped } from './status'
 import { hintText, liftsAt, providerOf, stopText } from './stops'
 import { nowText, partsNow, taskTime } from './tasknow'
@@ -11,11 +12,14 @@ import { atWork, ofTheWhole, sessionSteps, startsAgain, stepEnd, tryName } from 
 import { listed, quoted } from './words'
 
 // taskToShow is the task, or the part of one, that a run's page is about while the user has picked none: one that asks
-// something, one that broke, else the first at work or about to start again. A run that simply waits or is done is about
-// itself.
-export function taskToShow(run: Pick<RunDetail, 'tasks'>): Task | null {
+// something, one that broke, one that a planner splits, else the first at work or about to start again, or the one you had
+// split, until its parts start. A run that simply waits or is done is about itself.
+export function taskToShow(run: Pick<RunDetail, 'tasks' | 'split'>): Task | null {
   const all = workedOn(run.tasks)
-  return taskThatStopped(all) ?? all.find(atWork) ?? all.find(startsAgain) ?? null
+  const found = taskThatStopped(all) ?? all.find((task) => task.splitting) ?? all.find(atWork) ?? all.find(startsAgain)
+  if (found) return found
+  const cut = findTask(run, run.split?.task ?? null)
+  return cut && partsLeft(cut).length ? cut : null
 }
 
 export interface Story {
@@ -57,12 +61,14 @@ export function storyOf(task: Task, now: number, all: readonly Task[] = []): Sto
     return { text: [`It ${what}.`, why].filter(Boolean).join(' '), words }
   }
   if (isDone(task.status)) return { text: [howItWasDone(task), neverRead(task)].filter(Boolean).join(' ') }
+  if (task.splitting) return { text: splittingText(task.splitting, now) }
   const parts = partsNow(task)
   if (parts) {
-    const { many, done, stuck, busy } = parts
+    const { many, done, stuck, busy, cut } = parts
     const split = `It was split into ${many} parts${done ? `, and ${done === 1 ? 'one' : done} of them ${done === 1 ? 'is' : 'are'} done` : ''}.`
     if (stuck.length) return { text: [split, ...stuck.slice(0, 3).map((part) => `${ownName(part.id)} ${whatHolds(part)}.`)].join(' ') }
-    return { text: busy.length ? `${split} ${listed(busy.map((part) => ownName(part.id)))} ${busy.length === 1 ? 'is' : 'are'} at work.` : split }
+    const are = (some: readonly Task[], what: string) => some.length > 0 && `${listed(some.map((part) => ownName(part.id)))} ${some.length === 1 ? 'is' : 'are'} ${what}.`
+    return { text: [split, are(busy, 'at work'), are(cut, 'being split in turn')].filter(Boolean).join(' ') }
   }
   if (task.status === 'INTERRUPTED' || (task.status === 'INFRA' && !task.waiting)) return { text: whatOff(task, now) }
   const { text, code, detail, quiet, tasks, tone } = nowText(task, now, all)

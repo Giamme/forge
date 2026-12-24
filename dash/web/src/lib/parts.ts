@@ -43,6 +43,10 @@ export function partsOf(task: Task): Task[] {
 // partsLeft are those that are not in yet. Once all are, the work on them together goes on: its checks and its review.
 export const partsLeft = (task: Task): Task[] => (isDone(task.status) ? [] : partsOf(task).filter((part) => !isDone(part.status)))
 
+// triesOn is how many tries a task has had, the one at work too. While parts of it are left the next is yet to come: the
+// work on all of them together.
+export const triesOn = (task: Task): number => Math.max(task.attempts_total, partsLeft(task).length ? 0 : (task.attempt ?? 0))
+
 // everyTask are tasks, each followed by its parts, through every level.
 export const everyTask = (tasks: readonly Task[]): Task[] => tasks.flatMap((task) => [task, ...everyTask(partsOf(task))])
 

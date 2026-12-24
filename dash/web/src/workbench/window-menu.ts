@@ -19,7 +19,8 @@ export function useWindowMenu(store: WorkbenchStore, { desk, waiting, gone }: Sh
   useEffect(() => {
     const tell = () => tellMenu(() => menuState(store, { desk, waiting, gone }))
     tell()
-    return store.subscribe(tell)
+    const stops = [store.subscribe(tell), store.search.subscribe(tell)]
+    return () => stops.forEach((stop) => stop())
   }, [store, desk, waiting, gone])
   useEffect(() => () => tellMenu(() => NOTHING), [])
   useEffect(() => {
@@ -45,6 +46,7 @@ export function menuState(store: WorkbenchStore, { desk, waiting, gone }: Shown)
     back: store.history.canBack(),
     forward: store.history.canForward(),
     waiting: waiting > 0,
+    found: !!store.search.found.words.trim(),
   }
   return {
     can: Object.entries(can).flatMap(([what, now]) => (now ? [what] : [])),

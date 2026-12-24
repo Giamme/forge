@@ -34,12 +34,16 @@ import (
 //	run.verify     plan                             forge run verify PLAN_DIR
 //	run.review     plan, qa?                        forge run review PLAN_DIR [--qa SPEC]
 //	run.integrate  plan, final_review?              forge run integrate PLAN_DIR --approved [--final-review SPEC]
+//	run.split      plan, task, reason, planner?,    forge run split PLAN_DIR TASK --reason=TEXT --approved [--planner SPEC]
+//	               fresh?, take_over?                 [--fresh] [--take-over] --harness forge-dash --actor ui
+//	run.split-stop plan                             forge run split PLAN_DIR --stop
 //
 // plan is a plan's key: one the app started, or a run forge lists (Plans.Dir). So are replaces, the plan that failed or
 // was not approved and that the new one takes the place of, and after, the run whose work it goes on from. run.next
 // plans the next stage of the goal of plan, with the settings of plan where the request has none. The user's yes in the
 // dialog that shows `run integrate` is the approval it asks for: it puts the run's work on the branch the run started
-// from.
+// from. The yes to `run split` is the decision about its task, one of the plan's or a part of one that was split, by its
+// path in the run (cart/cart-code): a planner is asked to split it, and the run goes on with the parts.
 
 // Plans finds the plans the run.* commands act on, and is told how each ended (internal/plans).
 type Plans interface {
@@ -58,14 +62,16 @@ const (
 )
 
 var runKinds = map[string][]string{
-	"run.plan":      {"repo", "goal", "planner", "profile", "decompose_level", "gate", "max_parallel", "timeout", "replaces", "after"},
-	"run.next":      {"plan", "planner", "decompose_level", "max_parallel", "timeout", "replaces"},
-	"run.start":     {"plan", "max_parallel", "timeout"},
-	"run.discard":   {"plan"},
-	"run.resume":    {"plan", "retry", "take_over", "stop_checks"},
-	"run.verify":    {"plan"},
-	"run.review":    {"plan", "qa"},
-	"run.integrate": {"plan", "final_review"},
+	"run.plan":       {"repo", "goal", "planner", "profile", "decompose_level", "gate", "max_parallel", "timeout", "replaces", "after"},
+	"run.next":       {"plan", "planner", "decompose_level", "max_parallel", "timeout", "replaces"},
+	"run.start":      {"plan", "max_parallel", "timeout"},
+	"run.discard":    {"plan"},
+	"run.resume":     {"plan", "retry", "take_over", "stop_checks"},
+	"run.verify":     {"plan"},
+	"run.review":     {"plan", "qa"},
+	"run.integrate":  {"plan", "final_review"},
+	"run.split":      {"plan", "task", "reason", "planner", "fresh", "take_over"},
+	"run.split-stop": {"plan"},
 }
 
 var (
@@ -91,6 +97,9 @@ type runRequest struct {
 	StopChecks     bool     `json:"stop_checks"`
 	QA             *string  `json:"qa"`
 	FinalReview    *string  `json:"final_review"`
+	Task           string   `json:"task"`
+	Reason         string   `json:"reason"`
+	Fresh          bool     `json:"fresh"`
 }
 
 // runKind is the kind of a New run request, if the body is one.
@@ -211,6 +220,28 @@ func (r *Runner) prepareRun(ctx context.Context, kind string, body []byte) (Stat
 		if args, err = withSpec(args, "--final-review", "final_review", q.FinalReview); err != nil {
 			return State{}, err
 		}
+	case "run.split":
+		if _, _, ok := taskIn(dir, q.Task); !ok {
+			return State{}, invalid("task must be the id of a task of the run, or the path of a part of one")
+		}
+		reason, err := reasonOf(q.Reason)
+		if err != nil {
+			return State{}, err
+		}
+		args = []string{"run", "split", dir, q.Task, "--reason=" + reason, "--approved"}
+		if args, err = withSpec(args, "--planner", "planner", q.Planner); err != nil {
+			return State{}, err
+		}
+		if q.Fresh {
+			args = append(args, "--fresh")
+		}
+		if q.TakeOver {
+			args = append(args, "--take-over")
+		}
+		args = append(append(args, "--harness", driver), actorUI...)
+		c.task = q.Task
+	case "run.split-stop":
+		args = []string{"run", "split", dir, "--stop"}
 	}
 	if r.opts.Timeouts > 0 {
 		c.timeout = r.opts.Timeouts

@@ -70,6 +70,7 @@ sys.path.insert(0, str(SKILL / 'scripts'))
 
 import forge_locations  # noqa: E402
 import forge_registry  # noqa: E402
+import forge_split  # noqa: E402
 import forge_worktrees  # noqa: E402
 from forge_dataset import DatasetError, data_home, dataset_dir, enabled, harvest, importer, record, record_strict  # noqa: E402
 
@@ -373,6 +374,13 @@ def scheduler_pid(run):
         return live['pid'] if forge_proc.still_running(live['pid'], live.get('id')) else None
     except (ValueError, KeyError, TypeError, AttributeError, Refused):
         return None
+
+
+def split_at_work(run):
+    """The task that a planner is at work on for `forge run split`, else None. It writes into the run dir, and holds no
+    lock of it."""
+    split = forge_split.read(run.path) if run.kind == 'plan' else None
+    return split['task'] if split and split['state'] == 'working' else None
 
 
 def take_lock(run):
@@ -841,6 +849,10 @@ def run_command(args, report):
         if pid:
             raise Busy('scheduler.live names a live process (pid %d): the run is active; if that is not a forge '
                        'scheduler, delete %s/scheduler.live' % (pid, run.path))
+        task = split_at_work(run)
+        if task:
+            raise Busy('a planner is at work on task %s: wait until it is done, or end it with forge run split %s --stop'
+                       % (task, shlex.quote(run.path)))
         scan(run)
         inspect_git(run)
         report.worktrees, report.branches = run.worktrees, run.branches

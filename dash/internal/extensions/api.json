@@ -628,6 +628,10 @@
   ],
   "requests": [
     {
+      "name": "page.find",
+      "about": "The user searches the page that has the keys, in the app’s own window, where no browser does. The kit answers it, and no page has to. {open: true} asks first whether the page has a search of its own: the kit gives it Ctrl F (Cmd F on a Mac) as a press, and a page that takes the key, with preventDefault, has opened its own, {own: true}. {words, to} looks for words and goes to a place that has them: here, next, before, first, last or none; answers {count, at, went, spot}. {over: true} ends it"
+    },
+    {
       "name": "tool.call",
       "about": "An AI calls one of the live tools (handler page): {tool, input, by, changes}. Answers a text, an object, or {content: [{type: \"text\", text} or {type: \"image\", data, mime}]}. The calls the handler makes with the call it was given work in the project the AI works in"
     },

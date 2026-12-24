@@ -684,6 +684,17 @@ class ExclusionTests(RmCase):
         done, _ = self.rmj(self.plan, '--yes')
         self.assertEqual(done.returncode, 0, done.stderr)
 
+    def test_a_planner_that_splits_a_task_is_at_work_too(self):
+        told = {'task': 'a', 'planner': 'sol', 'at': time.time(), 'pid': os.getpid()}
+        (self.plan / 'split.json').write_text(json.dumps(told))
+        done, result = self.rmj(self.plan, '--yes')
+        self.assertEqual(done.returncode, 3, done.stderr)
+        self.assertIn('a planner is at work on task a', result['steps'][-1]['detail'])
+        self.assertTrue(self.plan.is_dir())
+        (self.plan / 'split.json').write_text(json.dumps(dict(told, outcome='whole', ended=time.time())))
+        done, _ = self.rmj(self.plan, '--yes')
+        self.assertEqual(done.returncode, 0, done.stderr)
+
     def paused(self, run, lock_command):
         marker = self.root / 'paused'
         env = dict(self.env, FORGE_RUNS_RM_PAUSE_AFTER_LOCK=str(marker))

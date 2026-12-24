@@ -1,8 +1,8 @@
 // @vitest-environment node
 // What a task's page tells first: which task, what happened to it, its tries and the ways on.
 import { describe, expect, it } from 'vitest'
-import { execution, partTask, runDetail, splitTask, task } from '@/test/runs'
-import type { Task, TaskDetail, TrailEntry } from './forge'
+import { beingSplit, execution, partTask, runDetail, splitOver, splitTask, task } from '@/test/runs'
+import type { RunSplit, Task, TaskDetail, TrailEntry } from './forge'
 import { lastReview, stepLook, storyOf, taskToShow, triesOf, waysOn } from './task-story'
 
 const NOW = 1_765_901_000
@@ -27,6 +27,20 @@ describe('the task a run is about', () => {
     expect(of(task({ id: 'done' }), cart('MERGED', 'RUNNING'))).toBe('cart/part-1')
     expect(of(cart('RUNNING', 'NEEDS_INPUT'))).toBe('cart/part-1')
     expect(of(cart('MERGED', 'MERGED'))).toBe('cart')
+  })
+
+  it('stays the one that you had split, from the planner to its first part at work', () => {
+    const shown = (cart: Task, split: Partial<RunSplit>, ...more: Task[]) => taskToShow(runDetail({ tasks: [task({ id: 'done' }), ...more, cart], split: splitOver(split) }))?.id ?? null
+    expect(shown(beingSplit(), {})).toBe('cart')
+    // A question comes first; work that goes on beside it does not.
+    expect(shown(beingSplit(), {}, task({ id: 'works', status: 'RUNNING' }))).toBe('cart')
+    expect(shown(beingSplit(), {}, task({ id: 'asks', status: 'NEEDS_INPUT' }))).toBe('asks')
+    const parts = (status: string) => splitTask([partTask('cart-code', { status }), partTask('cart-tests')], { status: status === 'PENDING' ? 'BLOCKED' : 'RUNNING' })
+    expect(shown(parts('PENDING'), {})).toBe('cart')
+    expect(shown(parts('PENDING'), { state: 'split', parts: 2 })).toBe('cart')
+    expect(shown(parts('RUNNING'), { state: 'split', parts: 2 })).toBe('cart/cart-code')
+    // Without parts it is a task like the others.
+    expect(shown(task({ id: 'cart', status: 'PENDING', attempt: null, attempts_total: 0 }), { state: 'whole' })).toBeNull()
   })
 })
 
@@ -72,6 +86,15 @@ describe('what happened to a task that nothing of its own stopped', () => {
   })
 })
 
+describe('what happens to a task that is being split', () => {
+  it('is that a planner reads it, or that its parts wait', () => {
+    const at = (over: object) => storyOf(beingSplit('cart', { splitting: { planner: null, at: NOW - 75, waits: null, ...over } }), NOW)
+    expect(at({})).toEqual({ text: 'The planner reads it, to split it into parts (1m15s).' })
+    expect(at({ waits: 'review' })).toEqual({ text: 'Its parts are ready, and wait for the final review.' })
+    expect(waysOn(beingSplit())).toEqual([])
+  })
+})
+
 describe('what happened to a task that was split', () => {
   const of = (parts: Task[], over: Partial<Task> = {}) => storyOf(splitTask(parts, over), NOW).text
   const part = (id: string, status: string, over: Partial<Task> = {}) => partTask(id, { status, ...over })
@@ -82,6 +105,12 @@ describe('what happened to a task that was split', () => {
     expect(of([part('a', 'MERGED'), part('b', 'RUNNING'), part('c', 'RUNNING')], { status: 'RUNNING', now: works })).toBe('It was split into 3 parts, and one of them is done. b and c are at work.')
     expect(of([part('a', 'MERGED'), part('b', 'MERGED'), part('c', 'NEEDS_INPUT')])).toBe('It was split into 3 parts, and 2 of them are done. c has a question.')
     expect(of([part('a', 'TIMEOUT'), part('b', 'INTERRUPTED'), part('c', 'NEEDS_INPUT'), part('d', 'INFRA')])).toBe('It was split into 4 parts. c has a question. a ran out of time. b was cut off.')
+  })
+
+  it('names the part that is split in turn, with those at work', () => {
+    const cut = beingSplit('a')
+    expect(of([cut, part('b', 'PENDING')])).toBe('It was split into 2 parts. a is being split in turn.')
+    expect(of([cut, part('b', 'RUNNING')], { status: 'RUNNING', now: works })).toBe('It was split into 2 parts. b is at work. a is being split in turn.')
   })
 
   it('is that all of them are in, and what the review of the whole said', () => {

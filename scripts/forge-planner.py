@@ -700,11 +700,16 @@ def cmd_gate(args) -> int:
 # --- one-task ------------------------------------------------------------------------------
 
 def request_title(request: str) -> str:
+    """What a plan of one task is called: the first line of its request. A longer one ends at a word."""
     for line in request.splitlines():
         line = line.strip()
         if line:
             title = LINE_BREAKS_RE.sub(' ', re.sub(r'^#+\s*', '', line)).strip()
-            return title[:80] or 'task'
+            if len(title) > 80:
+                words = title[:80].rpartition(' ')[0]
+                # One long word, or a language that writes without spaces, is cut where the room ends.
+                title = (words if len(words) > 40 else title[:79]).rstrip(' ,;:.-') + '…'
+            return title or 'task'
     return ''
 
 

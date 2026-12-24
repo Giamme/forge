@@ -503,7 +503,7 @@ func (m *Manager) Ended(kind, key string, state command.State) string {
 		}
 	case "run.discard":
 		m.Forget(key)
-	case "run.start", "run.resume", "run.verify", "run.review", "run.integrate":
+	case "run.start", "run.resume", "run.verify", "run.review", "run.integrate", "run.split", "run.split-stop":
 		m.changed() // its state changed: the pages read it again
 	}
 	return key
