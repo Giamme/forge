@@ -1,6 +1,7 @@
 // The bar of the search within the page: it takes the keys and gives them back, says how many places there are and which one
 // is seen, and leaves that one free.
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { useRef, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useOverscan } from '@/lib/finding'
@@ -118,6 +119,24 @@ describe('the bar of the search', () => {
     const field = await open(show())
     expect(fireEvent.mouseDown(screen.getByRole('button', { name: 'Close the search' }))).toBe(false)
     expect(fireEvent.mouseDown(field)).toBe(true)
+  })
+
+  it('leaves Enter to its keys, and closes at once at Escape from any of them', async () => {
+    const m = show(<p>run, run, run</p>)
+    const user = userEvent.setup()
+    await type(await open(m), 'run')
+    await user.tab()
+    expect(screen.getByRole('button', { name: 'The one before' })).toHaveFocus()
+    await user.keyboard('{Enter}')
+    await settled()
+    expect(says()).toBe('3 of 3')
+    act(() => m.store.search.close())
+
+    await open(m)
+    await user.tab()
+    expect(await screen.findByText('The one before', undefined, { timeout: 2000 })).toBeVisible() // the tip, which closes at Escape too
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('search')).toBeNull()
   })
 
   it('says when there is none', async () => {

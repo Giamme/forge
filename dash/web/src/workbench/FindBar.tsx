@@ -45,7 +45,7 @@ function Bar({ found }: { found: Found }) {
   const none = !!words.trim() && !count
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.nativeEvent.isComposing) return
-    if (event.key === 'Enter') void search.step(event.shiftKey ? -1 : 1)
+    if (event.key === 'Enter' && event.target === field.current) void search.step(event.shiftKey ? -1 : 1)
     else if (event.key === 'Escape') search.close()
     else return
     event.preventDefault()
@@ -59,7 +59,8 @@ function Bar({ found }: { found: Found }) {
       data-unfound
       style={{ translate: `${-aside}px` }}
       className="absolute top-[38px] right-3 z-20 flex w-80 max-w-[calc(100%-24px)] items-center gap-0.5 rounded-panel border border-rule-2 bg-module-2 py-1 pr-1 pl-3 shadow-pop transition-[translate] duration-(--fd-motion-base) ease-(--fd-ease-out)"
-      onKeyDown={onKeyDown}
+      // Before its keys: the tip of the one that has the focus would take the Escape for itself.
+      onKeyDownCapture={onKeyDown}
       // A press on its keys leaves the caret in the field: WebKit would take the focus from it and give it to nothing.
       onMouseDown={(event) => event.target !== field.current && event.preventDefault()}
     >
