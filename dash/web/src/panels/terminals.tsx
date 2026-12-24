@@ -147,7 +147,7 @@ export default function TerminalsPanel({ api }: PanelProps) {
     const last = sessions.length === 1
     const gone = () => {
       ended(current)
-      if (last && store.inDrawer('terminals')) store.toggleRegion('drawer')
+      if (last && store.inDrawer('terminals') && store.regionShown('drawer')) store.toggleRegion('drawer')
     }
     askEnd(current, gone, handles.current.get(current.id)?.element())
     return true

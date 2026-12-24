@@ -76,8 +76,8 @@ export function HeaderActions({ api, containerApi, activePanel }: IDockviewHeade
 }
 
 // PanelActions are a panel's own keys: what its extension puts there, its menu, maximise, and close (for those that
-// close; in the drawer the last key puts the drawer away). A group's head shows them for its active panel; the page header for the panel of the page's tab in front
-// (whose extension's keys an extension's page has in its first row).
+// close; in the drawer the last key puts the drawer away). A group's head shows them for its active panel; the page
+// header for the panel of the page's tab in front (whose extension's keys an extension's page has in its first row).
 export function PanelActions({ panel, tabsHere = true, keys = true }: { panel: IDockviewPanel; tabsHere?: boolean; keys?: boolean }) {
   const store = useWorkbench()
   const name = store.nameOf(panel.id)

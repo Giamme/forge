@@ -1003,10 +1003,10 @@ export class WorkbenchStore {
     return (this.api?.getEdgeGroup(REGION_SIDE[region]) && this.api.groups.some((g) => g.api.location.type === 'edge' && g.api.location.position === REGION_SIDE[region] && g.panels.length > 0)) ?? false
   }
 
-  // inDrawer: the panel is in the drawer, and the drawer shows.
+  // inDrawer: the panel's place is in the drawer, whether that shows or not.
   inDrawer(id: string): boolean {
     const at = this.api?.getPanel(id)?.api.location
-    return at?.type === 'edge' && at.position === REGION_SIDE.drawer && this.regionShown('drawer')
+    return at?.type === 'edge' && at.position === REGION_SIDE.drawer
   }
 
   hasSidebar(): boolean {
