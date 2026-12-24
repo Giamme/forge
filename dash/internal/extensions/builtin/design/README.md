@@ -15,7 +15,7 @@ it:
 
 | Folder | What it is |
 |---|---|
-| `doc/` | The document: files read into pages with stable keys (`markup.js`, `css.js`, `json.js`), and changes as small edits of their text. A `Draft` is a change being made; `Board.commit` writes it as one step, which `steps` takes back and does again. No layout, no page: it is tested in plain JavaScript |
+| `doc/` | The document: files read into pages with stable keys (`markup.js`, `css.js`, `json.js`), and changes as small edits of their text. A `Draft` is a change being made; `Board.commit` writes it as one step, which `steps.js` keeps, to be taken back and done again. No layout, no page: it is tested in plain JavaScript |
 | `view/` | What is seen: `frame.js` draws a page in a shadow root, `canvas.js` and `gestures.js` are the canvas, `studio.js` holds what is open and picked and is how everything acts on the board, and the panes stand beside it |
 | `ai/` | The AI's tools (`tools.js`), which draw on a board out of sight (`desk.js`), say what is on it in words (`words.js`) and as pictures (`look.js`) |
 
@@ -138,6 +138,11 @@ rule or something in it needs one: there it gets its own, and the rule names it 
 A board's folder can go while it is open, as when another branch is checked out. `Board.follow` then fails and leaves the
 board as it was held; `Studio.miss` looks once more, closes it, keeps it to be put back, and opens it again when the
 folder returns. Nothing is written where there is no `board.json`.
+
+A page can go while a step is written that several files share, such as a component's change in all of its copies. So the
+store has a note of such a step before the first of its files is written (`doc/steps.js`), until all of them are and the
+step is kept. Whoever opens the board next, a page or an AI's tool, and finds a note that nobody has been at for two seconds
+does the rest of it (`Board.goOn`); the page says so. A step never takes along what was changed after it.
 
 One known limit of Play: when a page there has a link to another host pressed, or its script goes to one, the
 browser may look that host up and open a connection to it before the app stops it. The host's name leaves the
