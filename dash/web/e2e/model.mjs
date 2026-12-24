@@ -969,7 +969,7 @@ async function inTheApp({ page, step, fail, app, picture, read, goTo, runDir, pr
 // inTabs has several of the project's models open at once, each in a tab of the page with its name: from the wall with the
 // middle button, with Ctrl Enter and from the menu. Each stays with its model, over a reload of the app too, and one that
 // was closed comes back with Undo.
-async function inTabs({ page, step, fail, picture, at, goTo, keys }) {
+async function inTabs({ page, step, fail, picture, at, goTo, keys, bin, env, dir }) {
   const { tab, shows, check, close, gone, wrong } = pageTabs(page)
   const its = (title) => pageOf(page, 'model', `${title}, Model`, () => !!window.model?.studio.doc)
 
@@ -997,6 +997,10 @@ async function inTabs({ page, step, fail, picture, at, goTo, keys }) {
   await shows('beside', 'Model,Buoy,crate.obj*')
   await drawn(crane)
   await picture('model-tabs-beside')
+  // What an AI shows is before the person at once where it is open, though they were at the other one.
+  const told = await caller({ bin, env, projectDir: dir, extension: 'model' })('show', { model: 'crane', objects: ['Hook'] })
+  check('the answer to an AI that shows a part of one', told.text.trim(), 'The user has Hook before them now.')
+  check('what is picked for it', await until(() => crane.evaluate(() => window.model.studio.picked.join())), 'Hook')
   await page.getByRole('button', { name: 'Reset', exact: true }).click()
   await shows('Reset', 'Model,Buoy,crate.obj*,Crane')
 

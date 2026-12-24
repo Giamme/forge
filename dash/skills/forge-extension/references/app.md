@@ -72,8 +72,8 @@ A picture goes along as a file: put it in `~own` (capability `own-files`) and na
 
 When people will want two of them side by side, give each a tab of its own: `forge.ui.open({ panel, document, title })`,
 from its menu, the middle button and Ctrl Enter. `~kit/tabs.js` has what the page of such a tab needs. A tool that shows
-the person something uses `~kit/show.js`: the page they look at goes there, and only without one they get a notice. The
-guide has both, under "Several documents at once" (docs/extensions.md).
+the person something uses `~kit/show.js`: the page they look at goes there, and only without one they get a notice.
+`forge dash ext schema` says how both are called, under `kit`.
 
 ## Before you call it done
 

@@ -671,6 +671,18 @@ async function inTabs({ page, step, fail, picture, at, goTo, ask }) {
     check(`what the chat is about after it`, !!(await until(async () => (await about.innerText()).startsWith(name), 10)), true)
   }
 
+  // What an AI shows is before the person at once where it is open. For a folder, which only the page itself has, they get a
+  // key.
+  const answer = async (fields) => (await ask('show', fields)).trim()
+  check('the answer to an AI that shows one of them', await answer({ drawing: 'brand/logo.svg' }), 'The user has logo before them now.')
+  check('the answer to one that shows a folder', await answer({ folder: 'brand' }), 'The user has a key in the app that brings it before them.')
+  await pressOn(page, page.locator('[data-slot=toast]', { hasText: 'SVG Studio has something to show' }).getByRole('button', { name: 'Show', exact: true }))
+  await shows('the folder', 'SVG Studio*,leaf')
+  const shelf = () => wall.evaluate(() => Object.values(window.studio.shelf).join())
+  check('what the page shows of it', await until(async () => (await shelf()).includes('brand') && (await shelf()), 10), 'folder,brand')
+  await wall.evaluate(() => window.studio.lookIn(''))
+  await tab('leaf').click()
+
   // Its name in the studio is the tab's, and one that goes another way goes along: also in an undo. The pane with the name
   // has no room beside another page, and comes for it.
   await page.keyboard.press('Escape')

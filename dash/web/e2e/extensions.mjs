@@ -29,6 +29,7 @@ import { pageOf, until } from './asks.mjs'
 import { ci } from './ci.mjs'
 import { design, designAgain } from './design.mjs'
 import { designHands } from './design-hands.mjs'
+import { designTabs } from './design-tabs.mjs'
 import { github } from './github.mjs'
 import { astray, closing, drawn as frameDrawn, oneStepBehind, onScreen, pressOn, runFacts, soonOver, steadyHands, still } from './hands.mjs'
 import { imagine, imagineLocked } from './imagine.mjs'
@@ -720,6 +721,7 @@ try {
   await design({ page, app, step, fail, shots, bin, env, projectDir, runDir: runDirs[0], openFromPalette, axe, proxied, own })
   // ---- Design by hand (design-hands.mjs): what a designer does all day, on a small board of its own.
   await designHands({ page, app, step, fail, shots, bin, env, projectDir, openFromPalette })
+  await designTabs({ page, app, step, fail, shots, bin, env, projectDir })
   // ---- Architecture (architecture.mjs): the map of a project of 250 files, read by hand, with the keys alone and
   // by an AI, and what a run does to it.
   await architecture({ page, app, step, fail, shots, bin, env, projectDir, runDir: runDirs.at(-1), openFromPalette, axe })

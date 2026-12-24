@@ -1,5 +1,5 @@
 // page-tabs.mjs: the row of tabs over a page of the app, which a page of an extension gets once one of its documents has a
-// tab of its own. For the parts of the pass that open several (model.mjs, svg.mjs).
+// tab of its own. For the parts of the pass that open several (design-tabs.mjs, model.mjs, svg.mjs).
 import { until } from './asks.mjs'
 import { pressOn } from './hands.mjs'
 
