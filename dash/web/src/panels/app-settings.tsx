@@ -35,6 +35,7 @@ import { upper } from '@/lib/words'
 import { DEFAULT_UI_SCALE, isMotion, isUIScale, MOTION_KEY, UI_SCALE_KEY, UI_SCALES, useTheme, type Motion, type UIScale } from '@/theme/theme'
 import { FOUND_BY } from '@/workbench/blockers'
 import { useCommands, useWorkbench } from '@/workbench/context'
+import { written } from '@/workbench/keys'
 import { KeyboardMap } from '@/workbench/KeysSheet'
 import { tour } from '@/workbench/tour'
 import { SettingRow, SettingsColumn, SettingsGroup, SwitchRow } from './setting-parts'
@@ -147,7 +148,7 @@ function Appearance() {
       <SettingRow
         id="set-ui-scale"
         label="Interface size"
-        about="Ctrl + and Ctrl − step through it, Ctrl 0 resets it. Terminals keep their own text size."
+        about={written('Ctrl + and Ctrl − step through it, Ctrl 0 resets it. Terminals keep their own text size.')}
         setting={UI_SCALE_KEY}
         state={scale}
         was={`${DEFAULT_UI_SCALE}%`}

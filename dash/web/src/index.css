@@ -31,6 +31,13 @@
     height: 100%;
   }
 
+  /* The page is the size of its window. A Mac would pull all of it along, like a sheet on springs, under two fingers that
+     scroll past an end, and Chrome would go back to the page before at the end of a wide table. */
+  html,
+  body {
+    overscroll-behavior: none;
+  }
+
   /* The page is one stacking context, so menus, tooltips and toasts (portalled next to it) sit above
      everything in it, floating panels included (Base UI's advice). */
   #root {
@@ -216,10 +223,10 @@
    not text to select, it leaves room for the window's buttons, and on an edge of the window the cursor says that the window
    resizes from there, whatever is under it.
    --window-keys is the room at the top right for the buttons that the app draws on Linux and Windows (WindowControls).
-   --corner is the room at the top left for the three that a Mac draws itself, over whatever the page has there: from 13 to
-   65 points across and 13 to 25 down (--lights and --lights-foot, with some air). In full screen it takes them away. They
-   lie over the top of the bar, which begins under them (--corner-height), and over the start of the row beside it: that of
-   the sidebar, or of the page where no sidebar stands beside it.
+   --corner is the room at the top left for the three that a Mac draws itself, over whatever the page has there: up to 72
+   points across and 27 down on macOS 26, and to 66 across on the systems before it (--lights and --lights-foot, with some
+   air). In full screen it takes them away. They lie over the top of the bar, which begins under them (--corner-height), and
+   over the start of the row beside it: that of the sidebar, or of the page where no sidebar stands beside it.
    Both kinds stand above whatever lies over the page, so a dialog stays clear of them: --window-top is how far down they
    reach, and --sheet-edge how far a dialog stays from the top and the foot of the window. */
 :root {
@@ -233,6 +240,12 @@
 :root[data-desktop] [data-window-drag] {
   user-select: none;
   -webkit-user-select: none;
+}
+
+/* While another window is in front, the title bar is quieter, as that of any window of the system. */
+:root[data-window-behind] [data-slot='page-header'] h1,
+:root[data-window-behind] [data-window-control]:not(:hover) {
+  color: var(--fd-muted);
 }
 
 :root[data-desktop='linux'],

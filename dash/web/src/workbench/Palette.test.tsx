@@ -238,6 +238,20 @@ describe('the command palette', () => {
     expect(shown).toEqual(['Traffic Webhook retries with backoff'])
   })
 
+  it('offers an extension that is off, once: its page has the key that turns it on', async () => {
+    const { event } = await renderApp()
+    const draft = harbor([], { key: 'dev:harbor', source: 'dev', state: 'consent' })
+    event('extensions', { dir: '/x', extensions: [harbor([], { state: 'replaced' }), draft] })
+    const { dialog, input } = await openPalette()
+    type(input, 'harbor')
+    const found = () => names(within(dialog).queryAllByRole('option')).filter((n) => n.startsWith('Harbor'))
+    await waitFor(() => expect(found()).toEqual(['Harbor extension · waits for your OK']))
+    event('extensions', { dir: '/x', extensions: [harbor([], { state: 'off' })] })
+    await waitFor(() => expect(found()).toEqual(['Harbor extension · off']))
+    fireEvent.click(within(dialog).getByRole('option', { name: /^Harbor/ }))
+    await waitFor(() => expect(window.location.hash).toBe('#/extensions/manage/harbor'))
+  })
+
   it('offers what comes next on the run it stands on, finds the rest by forge’s words too, and asks first', async () => {
     const asked: unknown[] = []
     const { event } = await renderApp({}, {

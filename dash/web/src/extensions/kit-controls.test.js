@@ -343,7 +343,8 @@ describe('a key press', () => {
   })
   it('stands in a tip and in a list of keys as this computer’s keyboard has it', () => {
     expect(caps('Ctrl Shift G', false)).toEqual(['Ctrl', 'Shift', 'G'])
-    expect(caps('Ctrl Alt Shift G', true)).toEqual(['⌘', '⌥', '⇧', 'G'])
+    expect(caps('Ctrl Alt Shift G', true)).toEqual(['⌥', '⇧', '⌘', 'G']) // the order of a Mac's menus
+    expect(caps('Ctrl Z or Ctrl Shift Z', true)).toEqual(['⌘', 'Z', 'or', '⇧', '⌘', 'Z'])
     expect(caps('Ctrl click', true)).toEqual(['⌘', 'click'])
     expect(caps('F2', true)).toEqual(['F2'])
     expect(caps('Ctrl Backspace', true)).toEqual(['⌘', '⌫'])

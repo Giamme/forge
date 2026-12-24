@@ -1,7 +1,7 @@
 // The app's end of the bridge (#362): JSON-RPC over the frame's port, the limits, the broker asked for
 // whatever needs a permission, and the page's refusals reported.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BridgeError, BridgeHost, type BrokerAnswer, type HostOptions, type PageMethods } from './bridge-host'
+import { BridgeError, BridgeHost, type BrokerAnswer, type HostOptions, lastWords, type PageMethods } from './bridge-host'
 
 interface Reply {
   id?: number | string
@@ -375,6 +375,29 @@ describe('the bridge host', () => {
     for (const params of [{ more: true, unsaved: true }, { more: 'yes' }]) t.send({ jsonrpc: '2.0', method: 'left', params })
     await vi.waitFor(() => expect(told).toHaveBeenCalledTimes(2))
     expect(told.mock.calls).toEqual([[{ more: true, unsaved: true }], [{ more: false, unsaved: false }]])
+  })
+
+  it('waits for what the pages write as the app ends, but for none that is stuck', async () => {
+    const [writes, done, stuck, leftBefore, gone] = [setup(), setup(), setup(), setup(), setup()]
+    const says = (t: typeof done, more: boolean) => t.send({ jsonrpc: '2.0', method: 'left', params: { more, unsaved: false } })
+    const before = vi.fn()
+    leftBefore.host.leave(before)
+    says(leftBefore, true)
+    await vi.waitFor(() => expect(before).toHaveBeenCalledTimes(1))
+    gone.host.close()
+
+    let over = false
+    const all = lastWords().then(() => (over = true))
+    for (const t of [writes, done, stuck, leftBefore]) await vi.waitFor(() => expect(t.replies.filter((r) => r.method === 'page.left')).toHaveLength(1))
+    expect(gone.replies).toEqual([])
+    says(writes, true)
+    says(done, false)
+    says(leftBefore, false)
+    await vi.waitFor(() => expect(before).toHaveBeenCalledTimes(2)) // whoever waited for it still hears it
+    await new Promise((resolve) => setTimeout(resolve, 400)) // stuck is given up
+    expect(over).toBe(false)
+    says(writes, false)
+    await all
   })
 
   it('sends events, and undoes what a method kept when it closes', async () => {

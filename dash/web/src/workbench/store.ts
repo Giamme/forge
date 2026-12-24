@@ -12,6 +12,7 @@ import type { DockviewApi, DockviewGroupPanel, IDockviewPanel, LayoutChangeEvent
 import { sizeIn } from '@/panels/terminal-box'
 import { DEFAULT_UI_SCALE, isUIScale, stepScale, UI_SCALE_KEY, zoomNow } from '@/theme/theme'
 import { toast } from '@/components/ui/toast'
+import { windowCommand } from '@/lib/desktop'
 import { guardDroppedFiles } from '@/lib/dropped-files'
 import { own } from '@/lib/own'
 import type { PrefsStore } from '@/lib/prefs'
@@ -88,6 +89,7 @@ import { describeChange, rearranged, UNDO_DEPTH, type ChangeKind } from './undo-
 import { BAR_LABELS_KEY, BAR_VIEWS_KEY, barViewsOf, MAX_BAR_VIEWS, newViewId, type BarView } from './bar-views'
 import { BLANK, TEMPLATE_BY_ID, templateMark, templateOf } from './templates'
 import { draggedTab, endTabDrag, isTabDrag } from './tab-drag'
+import { closeInside } from './panel-close'
 import { focusEmptyGroup, focusEmptyView, focusGroup, focusPanel, focusSidebar, inSidebar, keepFocus, keysFree, leaveGroup, takesFocus } from './panel-focus'
 import { didNotStart, terminalFor } from './terminal-for'
 import {
@@ -1130,6 +1132,12 @@ export class WorkbenchStore {
   // regionUsed: the region holds a panel, shown or hidden.
   regionUsed(region: Region): boolean {
     return (this.api?.getEdgeGroup(REGION_SIDE[region]) && this.api.groups.some((g) => g.api.location.type === 'edge' && g.api.location.position === REGION_SIDE[region] && g.panels.length > 0)) ?? false
+  }
+
+  // inDrawer: the panel's place is in the drawer, whether that shows or not.
+  inDrawer(id: string): boolean {
+    const at = this.api?.getPanel(id)?.api.location
+    return at?.type === 'edge' && at.position === REGION_SIDE.drawer
   }
 
   hasSidebar(): boolean {
@@ -3266,6 +3274,18 @@ export class WorkbenchStore {
     this.changed()
   }
 
+  // closeFront is Cmd W. What it closes is what the person opened: the terminal in front, then the drawer that has the keys.
+  // The pages of the app are not closed: their window is.
+  private closeFront() {
+    const id = this.api?.activePanel?.id
+    if (id && this.shows(id)) {
+      if (closeInside(id)) return
+      if (this.inDrawer(id)) return this.toggleRegion('drawer')
+      if (registry.get(id)?.closable) return this.run({ kind: 'close' })
+    }
+    windowCommand('close')
+  }
+
   // lockRefuses: the command would open, move or close something in a page that is locked.
   private lockRefuses(command: Command): boolean {
     if (!this.locked()) return false
@@ -3305,7 +3325,7 @@ export class WorkbenchStore {
     })
   }
 
-  run(command: Command) {
+  run(command: Command): void {
     if (command.kind === 'palette') return this.setPalette(!this.paletteOpen)
     if (command.kind === 'keys') return this.setKeys(true)
     if (this.lockRefuses(command)) return this.sayLocked()
@@ -3341,6 +3361,10 @@ export class WorkbenchStore {
         return this.undo()
       case 'redo':
         return this.redo()
+      case 'settings':
+        return byKey(() => this.goArea('settings'))
+      case 'close-front':
+        return this.closeFront()
     }
     const api = this.api
     if (!api) return

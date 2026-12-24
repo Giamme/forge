@@ -429,7 +429,7 @@
   ],
   "attributes": {
     "data-tip": "on any element: its tooltip, left out where the element says the same in full",
-    "data-keys": "beside data-tip: the keys that do the same, separated by spaces: Ctrl Shift G, which a Mac shows as ⌘ ⇧ G",
+    "data-keys": "beside data-tip: the keys that do the same, separated by spaces: Ctrl Shift G, which a Mac shows as ⇧ ⌘ G",
     "data-tip-side": "top, bottom, left or right"
   }
 }

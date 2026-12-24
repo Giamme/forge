@@ -6,8 +6,8 @@ dash/bin/forge-dash-window, its desktop window. Building them needs Go and Node,
 runs forge may not have. This command looks for what the build needs and what the window needs to
 run, says what is missing, and offers to get it, then builds:
 
-  Go       `go` on PATH, 1.21 or later (it fetches the Go that dash/go.mod names by itself, from the
-           Go module proxy), else the one forge keeps; else it offers the newest Go from go.dev
+  Go       `go` on PATH, 1.21 or later (when the app needs a newer one it fetches that by itself, from
+           the Go module proxy), else the one forge keeps; else it offers the newest Go from go.dev
   Node     `node` 22 or later with npm on PATH, else the one forge keeps; else it offers the newest
            long-term-support Node from nodejs.org
   Linux    GTK 4 and WebKitGTK 6.0, which the desktop window shows the app with (not needed to build;
@@ -57,6 +57,7 @@ CHUNK = 1024 * 1024
 MAX_ARCHIVE = 512 * 1024 * 1024
 MAX_INDEX = 16 * 1024 * 1024
 GO_AT_LEAST = (1, 21)  # the first Go that fetches the toolchain go.mod names
+MAC_SDK = '26.6.0'     # the system the window says it was made for on a Mac (dash/Makefile says why)
 NODE_AT_LEAST = 22     # dash/web/package.json's engines
 
 _spec = importlib.util.spec_from_file_location('forge_dash_install', ROOT / 'scripts' / 'forge-dash-install.py')
@@ -503,7 +504,7 @@ def build_steps(go: str, node_bin: str, system: str) -> list[tuple[str, list[str
     if not stamp.exists() or stamp.stat().st_mtime < (web / 'package-lock.json').stat().st_mtime:
         steps.append(('Getting the page\'s packages (npm ci)', [npm, 'ci'], web))
     window_tags = 'production' if system == 'windows' else 'purego production'
-    window_ldflags = '-s -w -H windowsgui' if system == 'windows' else '-s -w'
+    window_ldflags = '-s -w' + {'windows': ' -H windowsgui', 'darwin': ' -macsdk=' + MAC_SDK}.get(system, '')
     return steps + [
         ('Building the page (npm run build)', [npm, 'run', 'build'], web),
         ('Building forge-dash (go build)', [go, 'build', '-trimpath', '-ldflags',
@@ -517,7 +518,7 @@ def build_steps(go: str, node_bin: str, system: str) -> list[tuple[str, list[str
 def build_env(go: str, node_bin: str) -> dict:
     env = dict(os.environ)
     env['PATH'] = os.pathsep.join([os.path.dirname(go), node_bin, env.get('PATH', '')])
-    env.pop('GOTOOLCHAIN', None)  # an older Go fetches the one go.mod names
+    env.pop('GOTOOLCHAIN', None)  # an older Go fetches the ones that dash/go.mod and dash/window/go.mod name
     env['CGO_ENABLED'] = '0'
     return env
 

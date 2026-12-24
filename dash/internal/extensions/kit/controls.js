@@ -798,11 +798,16 @@ function nameOf({ key, code, altKey }) {
   return digit ?? place ?? key.toUpperCase()
 }
 
-// caps are the keys of a chord as this computer's keyboard has them: 'Ctrl Shift G' is ⌘ ⇧ G on a Mac, where chord takes
-// Cmd for Ctrl. The app writes its own keys in the same way.
+// caps are the keys of a chord as this computer's keyboard has them: 'Ctrl Shift G' is ⇧ ⌘ G on a Mac, where chord takes
+// Cmd for Ctrl, and what is held is named in the order of a Mac's menus. The app writes its own keys in the same way.
 export const onMac = isMac()
-const MAC_CAPS = { Ctrl: '⌘', Alt: '⌥', Shift: '⇧', Delete: '⌫', Del: '⌫', Backspace: '⌫' }
-export const caps = (keys, mac = onMac) => keys.split(' ').filter(Boolean).map((key) => (mac && MAC_CAPS[key]) || key)
+const MAC_CAPS = { Alt: '⌥', Shift: '⇧', Ctrl: '⌘', Delete: '⌫', Del: '⌫', Backspace: '⌫' }
+const HELD = ['Alt', 'Shift', 'Ctrl']
+export const caps = (keys, mac = onMac) => {
+  const inOrder = (held) => `${HELD.filter((key) => held.includes(key)).join(' ')} `
+  const shown = mac ? keys.replace(/\b(?:(?:Ctrl|Alt|Shift) )+/g, inOrder) : keys
+  return shown.split(' ').filter(Boolean).map((key) => (mac && MAC_CAPS[key]) || key)
+}
 
 // On a Mac, Ctrl and the left button are the right one: the browser asks for the menu as they are pressed. Who reads
 // event.button hears so as well, and does not take it for a press with Ctrl on top of the menu.
