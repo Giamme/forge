@@ -6,7 +6,7 @@
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { pace, pressOn, runFacts, tabThrough, until } from './hands.mjs'
+import { pace, pressOn, runFacts, still, tabThrough, until } from './hands.mjs'
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`
@@ -653,6 +653,7 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
     await section.scrollIntoViewIfNeeded({ timeout: 15_000 })
     const inner = await (await section.locator('iframe').elementHandle()).contentFrame()
     await inner.waitForFunction(() => document.querySelector('.row, .quiet') && !document.querySelector('[aria-busy=true]'), null, { timeout: 15_000, polling: 50 })
+    await still(inner) // a page fades in once it has its rows
     await inner.evaluate(axe.source)
     return { inner, words: await inner.evaluate(() => document.getElementById('app').innerText), serious: await seriousIn(inner) }
   }

@@ -15,6 +15,7 @@ const (
 	eventMinimise = "forge:window:minimise"
 	eventMaximise = "forge:window:maximise" // maximise, or restore a maximised window
 	eventClose    = "forge:window:close"    // what a press on the window's own close button does (mayClose)
+	eventMenu     = "forge:window:menu"     // the right button on the title bar asks for the window's own menu (titleMenu)
 	eventHome     = "forge:window:home"     // a page that is not the app's asks for the app back
 	eventPageOK   = "forge:window:smoke:page-ok"
 	eventPageBare = "forge:window:smoke:page-bare" // the system keeps from the page what an extension's needs

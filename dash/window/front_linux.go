@@ -10,18 +10,12 @@ import (
 // watchFront calls behind each time another window comes to the front, and when this one is back. GTK says of a window whether
 // it is active; the events that Wails has for its focus do not come with GTK 4.
 func watchFront(win *application.WebviewWindow, behind func(bool)) {
-	gtk, err := purego.Dlopen("libgtk-4.so.1", purego.RTLD_NOW|purego.RTLD_GLOBAL)
-	if err != nil {
-		return
-	}
 	var (
 		active  func(window uintptr) int32
 		connect func(object uintptr, signal string, call, data, free uintptr, flags int32) uint64
 	)
-	purego.RegisterLibFunc(&active, gtk, "gtk_window_is_active")
-	purego.RegisterLibFunc(&connect, gtk, "g_signal_connect_data")
 	window := uintptr(win.NativeWindow())
-	if window == 0 {
+	if window == 0 || !fromGTK(map[any]string{&active: "gtk_window_is_active", &connect: "g_signal_connect_data"}) {
 		return
 	}
 	// Who asks last says last.
