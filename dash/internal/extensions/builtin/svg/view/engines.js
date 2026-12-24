@@ -79,7 +79,7 @@ export class Engines {
 
   tracer() {
     return {
-      does: 'It follows the edges in a picture and makes shapes of them, as exactly as they go.',
+      does: 'It follows the edges in a picture and makes shapes of them, as exactly as it can.',
       good: ['Logos, icons, sketches, line drawings, pixel art', 'At once, and anew with every setting', 'Any computer, with no network'],
       facts: [['Runs', 'in this window'], ['Drew', this.drew('tracer')]],
       keys: [{ title: 'Draw from a picture', icon: 'image', run: () => this.start('tracer'), primary: true }],

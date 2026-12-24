@@ -389,6 +389,23 @@ describe('steps', () => {
     expect(board.redoes).toBeNull()
   })
 
+  it('are all there when another page has them read again while one is being kept', async () => {
+    const { store } = project.bridge
+    const { get, set } = store
+    let again
+    // What was asked for just before the step is kept is answered after that, and does not know of it.
+    store.set = async (what) => {
+      Object.assign(store, { set, get: async (place) => [await get(place), await kept][0] })
+      again = board.loadSteps()
+      store.get = get
+      return set(what)
+    }
+    const kept = board.change('One', 'person', say('One'))
+    await kept
+    await again
+    expect(board.undoes?.title).toBe('One')
+  })
+
   it('keep their order when another page does something while one is taken back or done again', async () => {
     const other = await Board.open(project.bridge, 'shop')
     const moved = (page, title, id, x) => page.change(title, 'you', (draft) => draft.set(id, { x }))

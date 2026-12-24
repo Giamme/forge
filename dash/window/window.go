@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -336,6 +337,13 @@ func (d *desktop) lookAtWindow() view {
 // that has the menu bar and asks before it ends. Elsewhere the most a frame can do with them is close the window, as with
 // eventClose.
 func (d *desktop) hear(message string, from *application.OriginInfo) {
+	if strings.HasPrefix(message, "probe:") {
+		if f, err := os.OpenFile(filepath.Join(d.o.stateDir, "probe.txt"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
+			fmt.Fprintln(f, message)
+			f.Close()
+		}
+		return
+	}
 	if g, ok := readGround(message); ok {
 		d.setGround(g)
 		return

@@ -88,11 +88,12 @@ describe('another colour in the place of one', () => {
 
 describe('the rows in the right pane', () => {
   let el
+  let inspector
   const rows = () => [...el.querySelectorAll('.recolor fd-color')].map((one) => [one.getAttribute('label'), one.value])
   const say = (i, type, value) => el.querySelectorAll('.recolor fd-color')[i].dispatchEvent(new CustomEvent(type, { detail: { value } }))
   beforeEach(() => {
     el = document.body.appendChild(document.createElement('div'))
-    const inspector = new Inspector(on.studio, el, { components: () => nothing, board: () => '' })
+    inspector = new Inspector(on.studio, el, { components: () => nothing, board: () => '' })
     inspector.open.add('colors')
     on.studio.paint = () => inspector.draw()
   })
@@ -106,6 +107,17 @@ describe('the rows in the right pane', () => {
     expect(rows()).toEqual([['#ffffff, in 1 place', '#ffffff'], ['#dddddd, in 1 place', '#dddddd'], ['accent, in 1 place', 'var(--accent)'], ['ink, in 1 place', 'var(--ink)']])
     pick('t1', 't2')
     expect(rows()).toEqual([['accent, in 2 places', 'var(--accent)']])
+  })
+  it('come with a press on their heading, also where the page draws before the browser tells of it', () => {
+    inspector.open.delete('colors')
+    pick('t1', 't2')
+    const summary = () => [...el.querySelectorAll('summary')].find((one) => one.textContent.startsWith('Colours in it'))
+    for (const open of [true, false, true]) {
+      summary().click()
+      on.studio.draw()
+      on.studio.now()
+      expect([summary().parentElement.open, rows().length]).toEqual([open, open ? 1 : 0])
+    }
   })
   it('show what is pulled, and write it once as one step', async () => {
     pick('t1', 't2')

@@ -45,6 +45,15 @@ describe('steps over folders', () => {
     expect(steps.list).toHaveLength(1)
   })
 
+  it('are read again by what waits its turn, and by what does not, also while a step is being kept', async () => {
+    const { bridge, steps } = await start()
+    const other = await Steps.open(bridge, { at })
+    const kept = steps.run({ title: 'Paint', by: 'you' }, (work) => work.write('boats/tug/sail.txt', 'red\n'))
+    await Promise.all([kept, steps.load(), steps.queue(() => steps.load())])
+    await Promise.all([other.queue(() => other.load()), other.load()])
+    expect([steps, other].map((page) => page.undoes()?.title)).toEqual(['Paint', 'Paint'])
+  })
+
   it('make and name files under the next name that is free, where a path is a function that gives one', async () => {
     const { steps, bridge, text, paths } = await start()
     const next = (name, ending) => (taken) => [name, `${name}-2`, `${name}-3`].map((one) => `${one}.${ending}`).find((one) => !taken(one))

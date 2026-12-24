@@ -804,9 +804,9 @@ export const onMac = isMac()
 const MAC_CAPS = { Alt: '⌥', Shift: '⇧', Ctrl: '⌘', Delete: '⌫', Del: '⌫', Backspace: '⌫' }
 const HELD = ['Alt', 'Shift', 'Ctrl']
 export const caps = (keys, mac = onMac) => {
-  const all = keys.split(' ').filter(Boolean)
-  if (!mac) return all
-  return [...HELD.filter((key) => all.includes(key)), ...all.filter((key) => !HELD.includes(key))].map((key) => MAC_CAPS[key] ?? key)
+  const inOrder = (held) => `${HELD.filter((key) => held.includes(key)).join(' ')} `
+  const shown = mac ? keys.replace(/\b(?:(?:Ctrl|Alt|Shift) )+/g, inOrder) : keys
+  return shown.split(' ').filter(Boolean).map((key) => (mac && MAC_CAPS[key]) || key)
 }
 
 // On a Mac, Ctrl and the left button are the right one: the browser asks for the menu as they are pressed. Who reads
@@ -975,7 +975,8 @@ define(
       const value = this.value
       return value ? (this.resolve?.(value) ?? value) : null
     }
-    // swatches are the document's own colours, offered first: {value, title, token}.
+    // swatches are the document's own colours, offered first: {value, title, token}. group is what some of them stand
+    // under, such as those of another document: they come one behind the other.
     set swatches(swatches) {
       this._swatches = swatches
     }
@@ -1130,7 +1131,13 @@ define(
         })
         return [row, title.toLowerCase()]
       })
-      list.append(...rows.map(([row]) => row))
+      let group
+      for (const [at, [row]] of rows.entries()) {
+        const { group: own } = swatches[at]
+        if (own && own !== group) list.append(Object.assign(make('small'), { textContent: own }))
+        group = own
+        list.append(row)
+      }
       if (named && rows.length > 8) {
         const find = make('fd-search', '', { placeholder: 'Find a colour' })
         find.addEventListener('input', ({ detail }) => {

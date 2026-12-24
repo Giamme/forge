@@ -224,6 +224,7 @@ describe('Terminals', () => {
     const requests = app(m)
     const drawer = vi.spyOn(m.store, 'toggleRegion').mockImplementation(() => undefined)
     vi.spyOn(m.store, 'inDrawer').mockReturnValue(true)
+    vi.spyOn(m.store, 'regionShown').mockReturnValue(true)
     m.event('terminals', list([info('t1', { runs: 'npm run dev' }), info('t2')]))
     act(() => expect(closeInside('terminals')).toBe(true))
     expect(deleted(requests)).toEqual(['/app/terminals/t2'])

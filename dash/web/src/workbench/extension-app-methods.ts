@@ -130,7 +130,7 @@ export function appMethods(env: FrameEnv): PageMethods {
   // and it was no pick.
   const toPaste = (pasted: Promise<string>): Promise<string | null> =>
     pasted.catch(() => {
-      extensionNotice(env.id, { title: 'Nothing was pasted', description: `This window may not read the clipboard: press ${written('Ctrl V')} in ${name()}`, data: { lamp: 'amber' } })
+      extensionNotice(env.id, { title: 'Nothing was pasted', description: `This window may not read the clipboard: press ${written('Ctrl V')} in ${name()}`, data: { lamp: 'hollow-amber' } })
       return null
     })
 

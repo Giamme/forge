@@ -5,6 +5,7 @@ import { stylesOf } from '../doc/style.js'
 import { attr, escaped, isElement, quoted } from '../doc/xml.js'
 import { mul } from '../geo/matrix.js'
 import { length, number } from '../geo/number.js'
+import { brushOf } from './gestures.js'
 import { placesOf, spotAt } from './snaps.js'
 
 // linesOf reads a text as its lines, each a run of words with the element that holds it; null for one whose parts are
@@ -55,10 +56,11 @@ export function placeWords(canvas, event) {
   const { studio } = canvas
   event.preventDefault()
   const spot = spotAt(canvas, canvas.stage.world(event), placesOf(canvas), { free: event.ctrlKey || event.metaKey })
+  const brush = brushOf(canvas, event)
   studio.tool = 'select'
   studio.attempt(() => {
     const draft = studio.doc.draft()
-    editWords(canvas, words(draft, 'x', spot), { draft })
+    editWords(canvas, words(draft, 'x', spot, brush), { draft })
   })
 }
 

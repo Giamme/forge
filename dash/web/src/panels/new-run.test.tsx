@@ -317,7 +317,9 @@ describe('Plan settings', () => {
       routes: { [PLAN_PATH]: plan() },
     })
     const again = await screen.findByRole('button', { name: 'Plan again' }, { timeout: 2000 })
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Profile' }), 'cheap')
+    const profiles = screen.getByRole('combobox', { name: 'Profile' })
+    await within(profiles).findByRole('option', { name: 'cheap' }) // the profiles come after the plan on a slow machine
+    await userEvent.selectOptions(profiles, 'cheap')
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Split' }), 'high')
     await userEvent.click(screen.getByRole('button', { name: "Planner: sol, the profile's" }))
     await userEvent.type(await screen.findByRole('textbox', { name: 'Another model' }), 'opus:xhigh{Enter}')

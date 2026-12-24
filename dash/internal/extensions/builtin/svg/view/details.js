@@ -133,8 +133,8 @@ export class Details {
       )
     }
     const done = smaller.get(drawing)
-    if (!done) return html`<section class="fd-section"><h3>Tidy up</h3><p class="fd-caption">Looking what is in the file for nothing</p></section>`
-    if (done.saved <= 0) return html`<section class="fd-section"><h3>Tidy up</h3><p class="fine"><fd-lamp state="green" decorative></fd-lamp>There is nothing in it for nothing</p></section>`
+    if (!done) return html`<section class="fd-section"><h3>Tidy up</h3><p class="fd-caption">Looking for what the file can do without</p></section>`
+    if (done.saved <= 0) return html`<section class="fd-section"><h3>Tidy up</h3><p class="fine"><fd-lamp state="green" decorative></fd-lamp>Nothing to tidy up</p></section>`
     const share = Math.round((done.saved / drawing.text.length) * 100)
     return html`<section class="fd-section">
       <h3>Tidy up<span class="fd-spacer"></span><small class="n">${share} % smaller</small></h3>

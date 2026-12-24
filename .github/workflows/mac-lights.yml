@@ -13,7 +13,7 @@ jobs:
   probe:
     name: The app on a Mac
     runs-on: macos-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -32,9 +32,6 @@ jobs:
           (cd dash/web && npm ci && npm run build)
           (cd dash && go build -ldflags "-s -w -X github.com/Giamme/forge/dash/internal/buildinfo.ForgeVersion=$(cat ../VERSION)" -o bin/forge-dash .)
           (cd dash/window && CGO_ENABLED=0 go build -trimpath -tags 'purego production' -ldflags '-s -w' -o ../bin/forge-dash-window .)
-      - name: The window's own check
+      - name: Ask it
         if: always()
-        run: dash/window/smoke.sh "$RUNNER_TEMP/window"
-      - name: Use it
-        if: always()
-        run: bash probe/probe.sh
+        run: bash probe/ask.sh

@@ -59,6 +59,8 @@ until the person takes one, or you `svg__keep` the one they name.
 
 - What the person drew is theirs. Change what was asked, and do not delete, rename or draw over one of their drawings
   unless they say so. `svg__undo` takes back your own steps only.
+- What `svg__read` calls locked, `data-locked` in the file, stays as it is: draw beside it, and ask the person to unlock
+  it if the work needs it changed.
 - A logo that belongs to somebody else is used as its owner draws it: size it and tidy its file, no more.
 - No scripts in a drawing, nothing loaded from elsewhere, no `<text>` in a logo.
 - Code that names a file is not changed when you `svg__move` it: do that yourself.

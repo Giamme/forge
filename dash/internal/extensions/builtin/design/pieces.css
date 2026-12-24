@@ -11,10 +11,13 @@ body {
   margin-top: 6px;
 }
 .face {
-  display: block;
+  display: grid;
+  align-content: safe center;
+  justify-items: center;
   width: 100%;
   height: 84px;
-  padding: 8px 8px 0;
+  padding: 8px;
+  overflow: hidden;
   border: 0;
   outline-offset: -2px;
   background: var(--fd-desk);
@@ -24,10 +27,9 @@ body {
 design-view {
   position: relative;
   display: block;
-  height: 76px;
-  margin: 0 auto;
+  max-height: 80px;
   overflow: hidden;
-  border-radius: 3px 3px 0 0;
+  border-radius: 3px;
   box-shadow: 0 0 0 1px var(--fd-stage-edge);
   pointer-events: none;
 }

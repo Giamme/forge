@@ -1,6 +1,7 @@
 // A page in several frames, as an AI works on it: a style given on the phone's frame holds on phones alone, and each answer says
 // where what it did holds.
 import { beforeEach, describe, expect, it } from 'vitest'
+import { waysSay } from '../../../internal/extensions/builtin/design/ai/widths.js'
 import { deskOf, drawsInJsdom } from './design-desk.js'
 
 const page = (css, body) => `<!doctype html>\n<html>\n  <head>\n    <link rel="stylesheet" href="../components.css" />\n    <style>\n${css}    </style>\n  </head>\n  <body>\n    ${body}\n  </body>\n</html>\n`
@@ -93,6 +94,20 @@ describe('what an AI reads', () => {
   it('hears of a frame at another size what holds there', async () => {
     const on = deskOf(filesOf('', CARDS, [['home', 1280]]))
     expect(await on.use('copy', { frame: 'home', size: 'phone', same_page: true })).toContain('the same page as home: a style that change gives here holds up to 768 px. Words, and what you put in, show in both.')
+  })
+
+  it('hears what gave way there, last what a component says for all of its copies', () => {
+    expect(waysSay([])).toBe('')
+    const ways = [
+      { how: 'stack', n: 1, name: 'site-header', ref: '.site-header' },
+      { how: 'columns', n: 3, ref: '.teas' },
+      { how: 'edges', ref: 'main' },
+      { how: 'fill', name: 'site-header', ref: '.site-header nav' },
+      { how: 'columns', n: 2, ref: '.teas' },
+    ]
+    expect(waysSay(ways)).toBe(
+      'What had too little room there gave way, at its width alone: .teas in 2 columns; main with narrower edges; in the component site-header, for all of its copies at that width, .site-header one under another; .site-header nav as wide as the room there is. Look at it, and change there what should be different.',
+    )
   })
 })
 

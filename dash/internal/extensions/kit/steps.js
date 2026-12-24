@@ -215,6 +215,7 @@ export class Steps {
     this.bridge = bridge
     this.at = at
     this.list = []
+    this.known = 0 // how often the list was learned anew
     this.owing = [] // the open documents whose files did not get all of what they say
     this.busy = Promise.resolve() // what changes files waits its turn
   }
@@ -231,21 +232,36 @@ export class Steps {
     return run
   }
 
+  // load reads the list again. An answer that was on its way while this page learned of a newer list, or wrote one, does
+  // not know of that: it is asked for anew then. It never waits for the queue, for what is in the queue may call it.
   async load() {
-    this.list = stepsIn((await this.bridge.store.get(PLACE)).value)
+    for (;;) {
+      const { known } = this
+      const { value } = await this.bridge.store.get(PLACE)
+      if (known === this.known) return this.learn(stepsIn(value))
+    }
+  }
+
+  learn(list) {
+    this.list = list
+    this.known++
   }
 
   // change has work change the list as it is by now: the extension's other pages add to it too, in this window and in
   // others. When one of them was faster, work is done again on what that one left.
   async change(work) {
+    let list
     await this.bridge.store.update(PLACE, (value) => {
       this.list = stepsIn(value)
       work()
       let from = this.list.length
       for (let size = 0; from > 0 && size < KEPT; from--) size += JSON.stringify(this.list[from - 1]).length
       if (from > 0) this.list = this.list.slice(from)
-      return { list: this.list }
+      list = this.list
+      return { list }
     })
+    // While it was written, load may have read what was there before.
+    this.learn(list)
   }
 
   // run makes a step: work gets a Work, and may also give notes of its own. It answers the step, or null when nothing
