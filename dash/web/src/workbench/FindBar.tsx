@@ -26,7 +26,7 @@ export function FindBar({ page }: { page: RefObject<HTMLElement | null> }) {
 
 function Bar({ found }: { found: Found }) {
   const { search } = useCommands()
-  const { words, count, spot, silent, asked } = found
+  const { words, count, spot, part, silent, asked } = found
   const bar = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLInputElement>(null)
   // The keys go back to what had them.
@@ -74,7 +74,7 @@ function Bar({ found }: { found: Found }) {
         onChange={(event) => void search.look(event.target.value)}
       />
       <span className={cn('flex-none px-1.5 mono-meta', none ? 'text-warn-ink' : 'text-muted-foreground')} aria-live="polite">
-        {none ? (silent ? 'Cannot be searched' : 'No match') : words.trim() && numbers(found)}
+        {none ? (silent ? 'Cannot be searched' : part ? 'No match nearby' : 'No match') : words.trim() && numbers(found)}
       </span>
       <Step label="The one before" by={-1} off={!count} />
       <Step label="The next one" by={1} off={!count} />
@@ -111,7 +111,7 @@ function leftOf(bar: HTMLElement, spot: Spot): number {
   return left - by > room.left ? by / zoom : 0
 }
 
-function numbers({ count, at }: Found): string {
-  const all = count < MOST_FOUND ? String(count) : `${MOST_FOUND}+`
+function numbers({ count, at, part }: Found): string {
+  const all = `${count}${part || count >= MOST_FOUND ? '+' : ''}`
   return at < 0 ? all : `${at + 1} of ${all}`
 }

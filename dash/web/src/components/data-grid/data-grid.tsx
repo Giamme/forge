@@ -33,7 +33,7 @@ import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
-import { useDrawnFor } from '@/lib/finding'
+import { useOverscan } from '@/lib/finding'
 import { arrowsGo, oneStop, plain } from '@/lib/one-stop'
 import { cn } from '@/lib/utils'
 import { zoomNow } from '@/theme/theme'
@@ -187,7 +187,7 @@ export function DataGrid<T extends object>({
     count: virtual ? count : 0,
     getScrollElement: () => scroller.current,
     estimateSize: () => rowHeight,
-    overscan: useDrawnFor(12),
+    overscan: useOverscan(count, 12),
     // It counts from where the rows begin, which is below the heads, and in heights that are rounded.
     scrollPaddingEnd: under + 4,
   })

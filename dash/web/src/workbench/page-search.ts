@@ -5,7 +5,7 @@
 // An extension's page is another document: its own kit searches it when the app asks (kit/find.js), with the panel in use
 // only. What one looks for elsewhere is nothing that a page beside it should hear.
 import { Finder, markedWords, MOST_FOUND, type Spot, type To } from '@/lib/finder'
-import { setFinding } from '@/lib/finding'
+import { drawAll, drawAsUsual, drawnInPart } from '@/lib/finding'
 import type { AskFind } from './panel-find'
 
 // Found is what the bar shows.
@@ -15,6 +15,7 @@ export interface Found {
   count: number // MOST_FOUND may be more
   at: number // which of them one is at, from 0; -1: at none
   spot: Spot | null // where it stands on the screen, for the bar to leave it free
+  part: boolean // a very long list has more rows than it draws even now: there may be more
   silent: boolean // the page of the panel in use is an extension's that does not answer: nobody can search it
   asked: number // counts the times it was asked for: its field takes the keys then
 }
@@ -41,7 +42,7 @@ interface Searched {
 }
 
 export class PageSearch {
-  found: Found = { open: false, words: '', count: 0, at: -1, spot: null, silent: false, asked: 0 }
+  found: Found = { open: false, words: '', count: 0, at: -1, spot: null, part: false, silent: false, asked: 0 }
   private root: HTMLElement | null = null
   private front: () => Front = () => ({ box: null, ask: null })
   private own: Finder | null = null
@@ -74,7 +75,6 @@ export class PageSearch {
     const asked = this.found.asked + 1
     if (this.found.open && words === this.found.words) return this.say({ asked })
     if (!this.found.open) {
-      setFinding(true)
       this.own = new Finder(this.root, () => partsOf(this.root!, this.front().box), () => this.tell())
       this.follows = setInterval(() => this.follow(), FOLLOWS)
     }
@@ -90,7 +90,7 @@ export class PageSearch {
     this.own?.close()
     this.theirs = null
     this.own = null
-    setFinding(false)
+    drawAsUsual()
     this.say({ open: false, count: 0, at: -1, spot: null })
   }
 
@@ -99,6 +99,7 @@ export class PageSearch {
     this.say({ words })
     return this.next(async () => {
       if (words !== this.found.words) return // more was typed meanwhile
+      if (words.trim()) await drawAll()
       const pages = await this.pages()
       const was = pages.find(({ at }) => at >= 0)
       for (const page of pages) await page.look(words)
@@ -149,6 +150,7 @@ export class PageSearch {
 
   // follow hears what became of an extension's page, and goes on in another panel once that is the one in use.
   private follow() {
+    if (!this.theirs && !this.front().ask) return
     void this.next(async () => {
       await this.pages()
       await this.theirs?.look(this.found.words)
@@ -163,7 +165,7 @@ export class PageSearch {
       if (page && page.at >= 0) [at, spot] = [before + page.at, page.spot]
       before += page?.count ?? 0
     }
-    this.say({ count: Math.min(before, MOST_FOUND), at, spot, silent: !!this.theirs?.silent })
+    this.say({ count: Math.min(before, MOST_FOUND), at, spot, part: drawnInPart(), silent: !!this.theirs?.silent })
   }
 
   private say(more: Partial<Found>) {

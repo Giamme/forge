@@ -31,7 +31,7 @@ jobs:
         run: |
           (cd dash/web && npm ci && npm run build)
           (cd dash && go build -ldflags "-s -w -X github.com/Giamme/forge/dash/internal/buildinfo.ForgeVersion=$(cat ../VERSION)" -o bin/forge-dash .)
-          (cd dash/window && CGO_ENABLED=0 go build -trimpath -tags 'purego production' -ldflags '-s -w' -o ../bin/forge-dash-window .)
+          (cd dash/window && CGO_ENABLED=0 go build -trimpath -tags 'purego production' -ldflags '-s -w -macsdk=26.6.0' -o ../bin/forge-dash-window .)
       - name: Ask it
         if: always()
-        run: bash probe/sdk.sh
+        run: bash probe/find.sh

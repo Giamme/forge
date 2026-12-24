@@ -15,7 +15,7 @@ import {
   DropdownMenuSubTrigger,
 } from '@/components/ui/dropdown-menu'
 import { pastedText } from '@/lib/clipboard'
-import { endMenu, useOpenMenu, type MenuEntry, type MenuItem, type OpenMenu, type Picked } from '@/lib/extension-menu'
+import { endMenu, signsOf, useOpenMenu, type MenuEntry, type MenuItem, type OpenMenu, type Picked, type Signs } from '@/lib/extension-menu'
 import { backInto } from '@/lib/frame-focus'
 import { written } from '@/workbench/keys'
 
@@ -93,15 +93,10 @@ interface MenuItemsProps {
   items: readonly MenuItem[]
   pick(picked: Picked & { id: string }): void
   pastes?(): boolean // whether a press on Paste counts by now
+  signs?: Signs // of a list that these are a part of
 }
 
-// Signs says what stands in front of the titles of a list, so that they are in a line: nothing or an icon where nothing
-// can be ticked, else the tick and the icon in one place, or each in its own once an entry has both.
-type Signs = 'icons' | 'one' | 'two'
-
-export function MenuItems({ items, pick, pastes }: MenuItemsProps) {
-  const ticked = items.filter((item) => item?.checked !== undefined)
-  const signs = !ticked.length ? 'icons' : ticked.some((item) => item?.icon) ? 'two' : 'one'
+export function MenuItems({ items, pick, pastes, signs = signsOf(items) }: MenuItemsProps) {
   return items.map((item, index) => {
     if (!item) return <DropdownMenuSeparator key={index} />
     if (item.items) {

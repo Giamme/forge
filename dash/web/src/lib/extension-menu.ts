@@ -21,6 +21,15 @@ export interface MenuEntry {
 }
 export type MenuItem = MenuEntry | null // null is a line between entries
 
+// Signs says what stands in front of the titles of a list, so that they are in a line: nothing or an icon where nothing
+// can be ticked, else the tick and the icon in one place, or each in its own once an entry has both.
+export type Signs = 'icons' | 'one' | 'two'
+
+export function signsOf(items: readonly MenuItem[]): Signs {
+  const ticked = items.filter((item) => item?.checked !== undefined)
+  return !ticked.length ? 'icons' : ticked.some((item) => item?.icon) ? 'two' : 'one'
+}
+
 // Picked is how a menu ended: with an entry's id, or null. After a Paste the clipboard's text is on its way.
 export interface Picked {
   id: string | null

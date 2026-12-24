@@ -192,7 +192,7 @@ export interface Matches {
 export const MOST_MATCHES = 1000
 
 export function countOf({ index, count }: Matches): string {
-  if (count === 0) return 'no match'
+  if (count === 0) return 'No match'
   if (index >= 0) return `${index + 1} of ${count}`
   return count < MOST_MATCHES ? String(count) : `${MOST_MATCHES}+`
 }

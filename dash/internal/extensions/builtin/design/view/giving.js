@@ -3,10 +3,11 @@
 // then every page that has one fits at that width.
 import { alike } from '../doc/alike.js'
 import { refreshAll } from '../doc/components.js'
-import { makeRoom } from '../doc/fitting.js'
+import { isNumber } from '../doc/fitting.js'
 import { copyIn, fileOf, isSpot, rootOf } from '../doc/home.js'
 import { isAround, through } from '../doc/linking.js'
-import { elements, inside, value } from '../doc/markup.js'
+import { elements, inside, texts, value } from '../doc/markup.js'
+import { makeRoom } from '../doc/room.js'
 import { setStyle } from '../doc/style.js'
 import { ofAll } from '../doc/within.js'
 import { spareView } from './spare.js'
@@ -20,7 +21,7 @@ const atPath = (outer, path) => path.reduce((node, i) => (node && elements(node)
 const nameOf = (copy) => copy && value(copy, 'data-component')
 
 // strongest is the way in which each of several alike things has room.
-const STRENGTH = ['closer', 'wrap', 'columns', 'stack', 'edges']
+const STRENGTH = ['closer', 'wrap', 'scroll', 'hug', 'columns', 'stack', 'edges']
 const strongest = (ways) =>
   ways.reduce((a, b) => {
     const more = STRENGTH.indexOf(b.how) - STRENGTH.indexOf(a.how)
@@ -57,7 +58,10 @@ export function give(draft, board, view, list, wide = null, keeps = () => false)
   for (const way of ways) {
     const { node } = way
     const same = groups.find(({ nodes }) => nodes.includes(node))
-    const isLike = (one) => view.box(one.key) && nameOf(copyIn(one)) === nameOf(copyIn(node)) && !keeps(one)
+    const sizeOf = ({ key }) => view.style(key).fontSize
+    // Two texts side by side may be built alike and be of two sizes, as a price and what is said beside it.
+    const isSame = (one) => (/^(type|larger)$/.test(way.how) ? sizeOf(one) === sizeOf(node) : way.how !== 'whole' || isNumber(texts(view.page.text, one)))
+    const isLike = (one) => view.box(one.key) && nameOf(copyIn(one)) === nameOf(copyIn(node)) && !keeps(one) && isSame(one)
     if (same) same.ways.push(way)
     else groups.push({ ways: [way], nodes: [node, ...alike(view.page, node).filter(isLike)] })
   }
@@ -70,14 +74,15 @@ export function give(draft, board, view, list, wide = null, keeps = () => false)
     const there = path && atPath(rootOf(part.page), path)
     return there && (node === copy || there.tag === node.tag) ? { view: part, node: there } : null
   }
-  const says = new Map() // a view -> what its elements say, by their keys
-  const note = (at, { key }, entries) => {
+  const says = new Map() // a view -> what its elements say, by their keys, and the groups that have them say it
+  const note = (at, { key }, entries, group) => {
     if (!entries.length) return
     if (!says.has(at)) says.set(at, new Map())
-    says.get(at).set(key, { ...says.get(at).get(key), ...Object.fromEntries(entries) })
+    const { values, by = [] } = says.get(at).get(key) ?? {}
+    says.get(at).set(key, { values: { ...values, ...Object.fromEntries(entries) }, by: [...new Set([...by, group])] })
   }
   const done = []
-  for (const { ways: found, nodes } of groups) {
+  for (const [i, { ways: found, nodes }] of groups.entries()) {
     const { node: lead, how, n } = strongest(found)
     const home = homeOf(copyIn(lead), lead)
     if (home && keeps(home.node)) continue
@@ -94,16 +99,16 @@ export function give(draft, board, view, list, wide = null, keeps = () => false)
         const there = it && homeOf(copy, it)
         // Where a copy itself stands is a matter of its page.
         const isNear = ([name, to]) => !there || (it === copy && isSpot(name, to))
-        if (it) note(view, it, entries.filter(isNear))
-        if (there) note(there.view, there.node, entries.filter((entry) => !isNear(entry)))
+        if (it) note(view, it, entries.filter(isNear), i)
+        if (there) note(there.view, there.node, entries.filter((entry) => !isNear(entry)), i)
       }
     }
     done.push(...(isHere ? nodes : [lead]).map((node) => ({ node, how, n, name: isHere ? null : nameOf(copyIn(node)) })))
   }
   for (const [at, all] of says) {
-    for (const same of Map.groupBy(all, ([, values]) => JSON.stringify(values)).values()) {
+    for (const same of Map.groupBy(all, ([, said]) => JSON.stringify(said)).values()) {
       const one = same.length > 1 ? Object.create(at, { reach: { value: { ...at.reach, all: ofAll(at, same.map(([key]) => key)) } } }) : at
-      for (const [key, values] of same) setStyle(draft, one, key, values)
+      for (const [key, { values }] of same) setStyle(draft, one, key, values)
     }
   }
   if (says.size > (says.has(view) ? 1 : 0)) refreshAll(draft)

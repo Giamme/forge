@@ -31,6 +31,8 @@ type smokeReport struct {
 	Seconds float64 `json:"seconds"`
 	// Page: the page found the window: its header drags it and, but on macOS, carries its buttons.
 	Page bool `json:"page"`
+	// Popovers: the page can open one.
+	Popovers bool `json:"popovers"`
 	// Ground: the colour of the page's ground, which the page tells the window to open in next time.
 	Ground string     `json:"ground"`
 	Mac    *macReport `json:"mac,omitempty"`
@@ -72,7 +74,8 @@ func (d *desktop) smoke() {
 	time.Sleep(time.Second) // the page settles: its first layout, the window's state
 	d.win.ExecJS(pageCheckScript(d.goos))
 	select {
-	case report.Page = <-d.pageCheck:
+	case answer := <-d.pageCheck:
+		report.Page, report.Popovers = answer != eventPageBad, answer == eventPageOK
 	case <-time.After(smokeWait):
 		report.Error = "the page did not answer"
 		return

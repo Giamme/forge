@@ -311,6 +311,19 @@ describe('an extension that is an app of its own', () => {
     expect(f.press).toHaveBeenLastCalledWith('share', 'png', undefined)
   })
 
+  it('goes back to where its page begins by a press on its name in the header, if the page has said so', async () => {
+    renderShell('#/extensions/design/canvas')
+    act(() => syncPanels([extension()]))
+    const name = () => within(screen.getByRole('navigation', { name: 'Where you are' })).queryByRole('link', { name: 'Design' })
+    const f = face({ title: 'Landing page' })
+    act(() => setFace('ext.design.canvas', f))
+    expect([crumbNames().slice(0, 2), name()]).toEqual([['Design', 'Landing page'], null]) // it would lead to where one is
+    act(() => setFace('ext.design.canvas', { ...f, home: true }))
+    expect(name()).toHaveAttribute('href', '#/extensions/design/canvas')
+    await userEvent.click(name()!)
+    expect(f.press).toHaveBeenCalledExactlyOnceWith('home')
+  })
+
   it('has its panel’s commands at the head of the palette, and itself among the places', async () => {
     const m = renderShell('#/extensions/design/canvas', {}, true)
     act(() => syncPanels([extension()]))

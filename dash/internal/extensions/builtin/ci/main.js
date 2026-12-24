@@ -1,5 +1,6 @@
 // The page of the CI extension: which branches pass, what runs now, why something failed, and the workflows. hub/ knows
 // what gh says and what a log means, view/ draws it, ai/ and background.js answer the harnesses.
+import { chord } from './~kit/controls.js'
 import { forge } from './~kit/forge-kit.js'
 import { html, render } from './~kit/html.js'
 import { Desk } from './hub/desk.js'
@@ -165,7 +166,7 @@ const tell = soon(() => {
   const { shown } = desk
   const bad = desk.branch(onRun ? itsBranch : desk.repo?.base)?.bad.length ?? 0
   const title = !shown || (onRun && isIts(shown)) ? null : shown.kind === 'branch' ? calledOf(shown.name) : shown.kind === 'caches' ? 'Caches' : run() ? nameOf(run()) : (flow()?.name ?? null)
-  once('title', { title: title && clip(title, 40), badge: bad && !title ? String(bad) : null }, forge.panel.set)
+  once('title', { title: title && clip(title, 40), home: !!title, badge: bad && !title ? String(bad) : null }, forge.panel.set)
   const key = (id, more) => ({ id, title: COMMANDS[id].title, icon: COMMANDS[id].icon, disabled: !COMMANDS[id].when(), ...more })
   once('actions', { actions: desk.repo ? [key('home', { on: !shown, disabled: false }), key('chat', { label: 'Ask' }), ...(desk.may ? [key('start', { label: 'Start' })] : [])] : [] }, forge.panel.actions)
   once('commands', { commands: Object.entries(COMMANDS).filter(([, one]) => one.when()).map(([id, one]) => ({ id, title: one.title })) }, forge.commands.set)
@@ -217,6 +218,11 @@ document.addEventListener('keydown', (event) => {
   if (event.altKey && event.key === 'ArrowLeft') {
     event.preventDefault()
     return page.back()
+  }
+  // A log is drawn where it is in sight: only its own search finds the rest.
+  if (chord(event) === 'Ctrl F' && inLog()) {
+    event.preventDefault()
+    return KEYS['/']()
   }
   if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) return undefined
   // Enter goes from the list to what is read, and Escape back.

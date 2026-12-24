@@ -32,6 +32,7 @@ export class Wall {
   //                   called for a screen reader; what is done as it is dragged away; and light or dark, where its ground
   //                   is not the wall's
   //   open(item)      what a press on it twice does
+  //   tab(item)       has it open in a tab of its own, where the things here can: a press of the middle button, as on a link
   //   press(item)     what a single press does, where that is not to mark it
   //   menu(at, item)  opens its menu, or the wall's own where item is null
   //   groupOf(item)   what it stands under, or null; a group's things have to be together
@@ -158,6 +159,8 @@ export class Wall {
       draggable=${!!carry}
       @pointerdown=${(event) => this.down(event, item)}
       @click=${(event) => this.click(event, item)}
+      @mousedown=${(event) => event.button === 1 && this.on.tab && event.preventDefault()}
+      @auxclick=${(event) => event.button === 1 && this.on.tab?.(item)}
       @dblclick=${() => !this.on.press && this.on.open(item)}
       @dragstart=${(event) => carry && this.carry(event, carry)}
     >
@@ -228,7 +231,7 @@ export class Wall {
     const { marks, shown } = this
     const by = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -this.per, ArrowDown: this.per }[event.key]
     const now = shown.findIndex((item) => item.id === marks.lead)
-    if (event.key === 'Enter' && now >= 0) this.on.open(shown[now])
+    if (event.key === 'Enter' && now >= 0) (((event.ctrlKey || event.metaKey) && this.on.tab) || this.on.open)(shown[now])
     else if (by !== undefined || event.key === 'Home' || event.key === 'End') {
       if (event.ctrlKey || event.metaKey || event.altKey || !shown.length) return
       const to = event.key === 'Home' ? 0 : event.key === 'End' ? shown.length - 1 : now < 0 ? 0 : Math.abs(by) > 1 ? this.next(now, by) : Math.min(shown.length - 1, Math.max(0, now + by))
