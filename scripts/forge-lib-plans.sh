@@ -158,7 +158,7 @@ plans_repo_root() { # plans_repo_root <checkout> <plan dir>
   local root=""
   root="$(git -C "$1" worktree list --porcelain 2>/dev/null | awk '/^worktree /{ sub(/^worktree /, ""); print; exit }')"
   if [ -z "$root" ] && [ -f "$2/repo.identity" ]; then
-    root="$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1])).get("root") or "")' "$2/repo.identity" 2>/dev/null)"
+    root="$(python3 -X utf8 -I -c 'import json, sys; print(json.load(open(sys.argv[1])).get("root") or "")' "$2/repo.identity" 2>/dev/null)"
   fi
   [ -n "$root" ] || root="$1"
   (cd "$root" 2>/dev/null && pwd -P) || printf '%s\n' "$root"
@@ -167,7 +167,7 @@ plans_repo_root() { # plans_repo_root <checkout> <plan dir>
 # The pid of a plan's live scheduler (scheduler.live names it), else nothing.
 plans_live_pid() { # plans_live_pid <plan dir>
   [ -f "$1/scheduler.live" ] || return 0
-  python3 -I -c 'import json, sys
+  python3 -X utf8 -I -c 'import json, sys
 sys.path.insert(0, sys.argv[1])
 import forge_proc
 live = json.load(open(sys.argv[2]))

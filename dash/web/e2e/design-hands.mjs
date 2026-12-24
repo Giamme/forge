@@ -818,6 +818,53 @@ export async function designHands({ page, app, step, fail, shots, bin, env, proj
     fail(`a header that is a component, on a phone: past the edge by ${await past('growers-phone')}, on another page by ${await past('shop-phone')}, told ${!!isTold}, its component says ${inPart}, its page ${changed(read('frames/growers.html'), growers)}: ${[...built, more].map(({ stdout, stderr }) => stdout + stderr).join(' ')}`)
   } else step('a header that is a component gives way in the component: another page that gets one fits a phone, too')
 
+  // ---- A page of many kinds on a phone: what says a width takes the room there is and keeps its columns, tabs and a table
+  // scroll, and the rows of a list stay rows.
+  const TABS = ['Overview', 'How it tastes', 'How to brew it', 'Where it grows'].map((tab) => `<a href="shop.html">${tab}</a>`).join('')
+  const DAYS = Array.from({ length: 14 }, (_, i) => `<span>${i + 1}</span>`).join('')
+  const TEAS = ['Assam Gold', 'First flush Darjeeling'].map((tea) => `<tr>${[tea, '80 °C', '3 min', 'In stock', '€ 14.00'].map((cell) => `<td>${cell}</td>`).join('')}</tr>`).join('')
+  const LINES = ['Assam Gold', 'Smoky lapsang souchong'].map((tea) => `<li class="line"><p>${tea}, picked by hand twice a year</p><span class="count">2 × 50 g</span><b>€ 14.00</b></li>`).join('')
+  const ofKinds = asAI('add_frame', {
+    title: 'Kinds',
+    html: `<nav class="tabs">${TABS}</nav><main class="kinds"><div class="month">${DAYS}</div><section><table>${TEAS}</table></section><ul class="lines">${LINES}</ul></main>`,
+    css: '.tabs { display: flex; gap: 32px; padding: 12px 64px; border-bottom: 1px solid #ddd; white-space: nowrap; } .kinds { padding: 40px 64px; } .month { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; width: 720px; } .kinds table { width: 100%; } .kinds td { padding: 12px 16px; } .lines { margin: 0; padding: 0; } .line { display: flex; align-items: center; gap: 16px; } .line p { flex: 1; } .count { width: 140px; }',
+  })
+  await until(() => frame.evaluate(() => !!window.studio.canvas.viewOf('kinds')?.page))
+  const wideKinds = read('frames/kinds.html')
+  await go('kinds')
+  await pressOn(page, right.getByRole('button', { name: 'Phone', exact: true }))
+  // kinds is what goes past the edge of the phone and cannot be scrolled to, and how the rest stands.
+  const kinds = () => frame.evaluate(() => {
+    const { root, view } = window.studio.canvas.viewOf('kinds-phone') ?? {}
+    const has = (one) => getComputedStyle(root.querySelector(one))
+    if (!root?.querySelector('.line')) return null
+    const end = view.getBoundingClientRect().right + 1
+    const scrolls = (el) => !!el && (/auto|scroll/.test(getComputedStyle(el).overflowX) || scrolls(el.parentElement))
+    const out = [...root.querySelectorAll('.tabs *, .kinds *')].filter((el) => el.getBoundingClientRect().right > end && !scrolls(el.parentElement)).map((el) => el.className || el.localName)
+    return JSON.stringify([out, has('.month').gridTemplateColumns.split(' ').length, has('.line').flexDirection, has('.tabs').overflowX, has('.kinds section').overflowX])
+  })
+  const fits = await until(async () => (await kinds()) === '[[],7,"row","auto","auto"]')
+  await picture('design-phone-kinds')
+  if (ofKinds.status !== 0 || !fits || !read('frames/kinds.html').startsWith(wideKinds.split('</style>')[0].trimEnd())) fail(`a page of many kinds on a phone: ${await kinds()}, ${ofKinds.stdout} ${ofKinds.stderr}, ${changed(read('frames/kinds.html'), wideKinds)}`)
+  else step('a page of many kinds fits a phone as somebody would have drawn it: a calendar of seven columns, tabs and a table that scroll, rows that stay rows')
+
+  // ---- A page on which everything was only placed is laid out in the same step: nothing on it moves, and a phone shows all of it.
+  const standsAt = (x, y, more = '') => `class="free" style="margin: 0; position: absolute; left: ${x}px; top: ${y}px;${more}"`
+  const onlyPlaced = asAI('add_frame', {
+    title: 'Placed',
+    html: `<h1 ${standsAt(80, 80, ' width: 480px; font: 600 48px/1.2 sans-serif')}>Boats leave before the light</h1><p ${standsAt(80, 220, ' width: 440px')}>They come back at noon, with what the tide has left for them.</p><div ${standsAt(720, 80, ' width: 480px; height: 360px; background: #dfe7e2')}></div><p ${standsAt(80, 520)}>Harbour street 4</p>`,
+  })
+  await until(() => frame.evaluate(() => !!window.studio.canvas.viewOf('placed')?.page))
+  await go('placed')
+  const [byHand, stoodAt] = [read('frames/placed.html'), await spots('placed')]
+  await pressOn(page, right.getByRole('button', { name: 'Phone', exact: true }))
+  const inRows = await written('frames/placed.html', byHand)
+  const isSaid = await until(() => page.locator('[data-slot=toast]').filter({ hasText: 'Placed is laid out in rows and columns now' }).count())
+  const allIn = await until(async () => (await edgeOf('placed-phone')) <= 390)
+  await picture('design-phone-placed')
+  if (onlyPlaced.status !== 0 || !inRows || inRows.includes('absolute') || !isSaid || !allIn || !same(await spots('placed'), stoodAt)) fail(`a page where all was only placed, on a phone: goes to ${await edgeOf('placed-phone')} px, told ${!!isSaid}, on the wide page ${JSON.stringify(await spots('placed'))} and not ${JSON.stringify(stoodAt)}: ${inRows && changed(inRows, byHand)}`)
+  else step('a page where everything was only placed is laid out before a phone shows it: nothing on it moves, and all of it fits')
+
   // ---- What lies over words is named, to the AI that put it there and to the person, until it stands elsewhere: of a drawing
   // only what is filled hides something.
   const sun = '<svg id="sun" viewBox="0 0 160 160" width="160" height="160" style="position: absolute; left: 60px; top: 10px"><circle cx="80" cy="80" r="70" fill="#1f7a5c"/></svg>'

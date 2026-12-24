@@ -936,15 +936,23 @@ class EndToEndTests(StoreCase):
         self.addCleanup(lambda: run.poll() is None and run.kill())
         shadow = p / 'shadow' / 'a' / '1-1'
         self.wait_for(lambda: (shadow / 'shadow.out').exists(), 30)
-        launcher = subprocess.run(['pgrep', '-f', 'forge-shadow.py run --plan %s' % p], capture_output=True,
-                                  text=True).stdout.split()
-        self.assertEqual(len(launcher), 1, launcher)
+        launcher = []
+        def only_one():         # two while it starts the review: the fork before its exec
+            launcher[:] = subprocess.run(['pgrep', '-f', 'forge-shadow.py run --plan %s' % p], capture_output=True,
+                                         text=True).stdout.split()
+            return len(launcher) == 1
+        self.wait_for(only_one, 30)
         task_shell = int(subprocess.run([shutil.which('procps') or 'ps', '-o', 'ppid=', '-p', launcher[0]], capture_output=True,  # procps: Cygwin's ps has no -o
                                         text=True).stdout.strip())
         os.kill(task_shell, 9)
         self.wait_for(lambda: (shadow / 'shadow.status').exists(), 30)
         self.assertEqual((shadow / 'shadow.status').read_text().strip(), 'orphaned')
-        self.wait_for(lambda: not subprocess.run(['pgrep', '-f', str(shadow)], capture_output=True).stdout, 15)
+        of_shadow = lambda: subprocess.run(['pgrep', '-f', str(shadow)], capture_output=True, text=True).stdout.split()
+        try:
+            self.wait_for(lambda: not of_shadow(), 15)
+        except AssertionError:
+            self.fail('left of the shadow review:\n' + subprocess.run(
+                [fixtures.PS, '-ww', '-o', 'pid,ppid,etime,args', '-p', ','.join(of_shadow())], capture_output=True, text=True).stdout)
         # The run's qa is still asleep. Stop the run the way a user would, so it stops its own
         # processes before the temporary directory is removed: one still writing into the plan
         # made that removal fail with "Directory not empty".
@@ -1187,13 +1195,38 @@ class FactsRuleTests(unittest.TestCase):
                                  expected)
 
 
+def shadow_module():
+    spec = importlib.util.spec_from_file_location('forge_shadow_pick', ROOT / 'scripts' / 'forge-shadow.py')
+    shadow = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(shadow)
+    return shadow
+
+
+class ShadowStopTests(unittest.TestCase):
+    def test_the_reviewer_of_a_dispatch_that_had_to_be_killed_is_ended(self):
+        # It leads a session of its own, so nothing but its record leads to it.
+        shadow = shadow_module()
+        reviewer = subprocess.Popen(['sleep', '60'], start_new_session=True)
+        self.addCleanup(lambda: reviewer.poll() is None and (reviewer.kill(), reviewer.wait()))
+        since = subprocess.run([sys.executable, str(ROOT / 'scripts' / 'forge-guard.py'), 'identity', str(reviewer.pid)],
+                               capture_output=True, text=True).stdout.strip()
+        dispatch = subprocess.Popen(['bash', '-c', 'trap "" TERM; echo ready; sleep 60; :'], stdout=subprocess.PIPE, start_new_session=True)
+        self.addCleanup(dispatch.stdout.close)
+        self.addCleanup(lambda: os.killpg(dispatch.pid, signal.SIGKILL))        # its sleep
+        dispatch.stdout.readline()
+        with tempfile.TemporaryDirectory() as tmp, patch.object(shadow, 'STOP_WAIT_S', 0.3), patch.dict(shadow.STATE, stop=True):
+            record = Path(tmp) / 'qa.harness'
+            record.write_text('%d\t%s\n' % (reviewer.pid, since))
+            self.assertEqual(shadow.watch(dispatch, os.getppid(), record), 'stopped')
+            self.assertFalse(record.exists())
+        self.assertEqual((dispatch.poll(), reviewer.wait(timeout=5)), (-signal.SIGKILL, -signal.SIGTERM))
+
+
 class ShadowPickTests(unittest.TestCase):
     def test_the_shadow_spec_rule(self):
         # #121: specs resolve by dispatch's own dry run against the shipped registry (sol and astra: gpt, opus: claude;
         # a qa spec without an effort resolves to high).
-        spec = importlib.util.spec_from_file_location('forge_shadow_pick', ROOT / 'scripts' / 'forge-shadow.py')
-        shadow = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(shadow)
+        shadow = shadow_module()
         cases = [
             # name, listed, primary, (spec, why)
             ('another family first', ['sol:medium', 'opus'], 'sol:high', ('opus', 'other_family')),

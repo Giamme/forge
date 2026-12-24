@@ -186,7 +186,7 @@ export class Play {
     const sizes = [{ value: '', title: `As drawn, ${at.width} × ${at.height}` }, ...SCREENS.map((size) => ({ value: size.id, title: `${size.title}, ${size.width} × ${size.height}` }))]
     return render(
       html`<div class="fd-bar">
-          <button type="button" class="fd-key" data-size="small" data-close @click=${() => this.close()}><fd-icon name="arrow-left" size="14"></fd-icon>Back to the board</button>
+          <button type="button" class="fd-key" data-size="small" data-close aria-label="Back to the board" data-tip="Back to the board" @click=${() => this.close()}><fd-icon name="arrow-left" size="14"></fd-icon><span>Back to the board</span></button>
           <div class="fd-middle">
             ${key('The frame before', 'chevron-left', () => this.step(-1), { keys: '←', off: n < 1 })}
             <fd-select label="The frame" placeholder=${at.file} .options=${screens.map((frame) => ({ value: frame.id, title: frame.title || frame.id }))} .value=${live(at.id ?? '')} @change=${({ detail }) => this.open(board.frame(detail.value))}></fd-select>

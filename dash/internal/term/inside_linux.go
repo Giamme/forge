@@ -6,6 +6,8 @@ import (
 	"strings"
 )
 
+const seesCommands = true
+
 // argumentsOf is the command line of a process: nil when it is gone.
 func argumentsOf(pid int) []string {
 	data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/cmdline")

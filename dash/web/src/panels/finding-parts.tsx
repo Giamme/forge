@@ -20,7 +20,7 @@ export function FindingState({ finding }: { finding: Finding }) {
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5">
       <Lamp state={LAMP[finding.status] ?? 'off'} decorative />
-      <span className={cn('truncate label-small leading-[19px]', isOpen(finding) ? 'text-ink' : 'text-muted-foreground')}>{STATE_WORD[finding.status] ?? finding.status}</span>
+      <span className={cn('truncate text-[13px] leading-[19px]', isOpen(finding) ? 'text-ink' : 'text-muted-foreground')}>{STATE_WORD[finding.status] ?? finding.status}</span>
     </span>
   )
 }

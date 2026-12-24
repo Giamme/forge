@@ -4,6 +4,7 @@ import { value } from '../../../internal/extensions/builtin/design/doc/markup.js
 import { target } from '../../../internal/extensions/builtin/design/view/adding.js'
 import { copy, paste } from '../../../internal/extensions/builtin/design/view/clipboard.js'
 import { align, atSize, COMMANDS, command, fitHeight, hide, hug, nudge, order, press, tidy, TOOLS } from '../../../internal/extensions/builtin/design/view/commands.js'
+import { written } from '../../../internal/extensions/builtin/design/view/help.js'
 import { Canvas, roomBeside, roomOver } from '../../../internal/extensions/builtin/design/view/canvas.js'
 import { showAll } from '../../../internal/extensions/builtin/design/view/framing.js'
 import { soon } from '../../../internal/extensions/builtin/design/view/soon.js'
@@ -234,6 +235,14 @@ describe('frames', () => {
     expect(toast).toHaveBeenLastCalledWith({ title: 'The component site-header gives way too', description: 'It holds for this width alone, on every page that has it.' })
     phone()
     expect(toast).toHaveBeenLastCalledWith({ title: 'The components site-header, card and tag give way too', description: 'It holds for this width alone, on every page that has them.' })
+  })
+})
+
+describe('the keys that a sentence of the help names', () => {
+  it('are those of this computer', () => {
+    const words = 'With Shift by 15 degrees, with Ctrl by tenths of one; Ctrl U underlined, Ctrl Shift X struck out'
+    expect(written(words, false)).toBe(words)
+    expect(written(words, true)).toMatch(/^With ⇧ by 15 degrees, with ⌘ by tenths of one; ⌘U underlined, (⌘⇧|⇧⌘)X struck out$/)
   })
 })
 

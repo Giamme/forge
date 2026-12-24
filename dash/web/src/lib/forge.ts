@@ -481,6 +481,7 @@ export const PlanGroup = obj('PlanGroup', {
   implicated: optional(nullable(arr(str))), // the tasks its last review found something in
   decision: optional(nullable(str)),
   asks: optional(nullable(arr(Finding))), // while it waits for a decision: what no task of it owns
+  said: optional(nullable(str)), // of a review that could not run: the last thing said before it stopped
 })
 export type PlanGroup = Infer<typeof PlanGroup>
 

@@ -185,3 +185,19 @@ describe('a terminal tile’s launch record (Z32)', () => {
     expect(own.panels['terminal:t9'].params).toHaveProperty('launch')
   })
 })
+
+describe('the tab of a document', () => {
+  it('is about the project that is picked in a layout from elsewhere, and its folder is in no export', () => {
+    const own = arrangement() as unknown as { grid: { root: { data: { data: { views: string[] } }[] } }; panels: Record<string, unknown> }
+    const id = 'ext.draw.canvas:0123456789abcdef'
+    own.grid.root.data[0].data.views.push(id)
+    own.panels[id] = { id, contentComponent: 'extension', title: 'Tea house', params: { document: 'design/tea-house', project: '/home/ada/shop' } }
+    const text = exportText('Mine', own as unknown as SerializedDockview)
+    expect(text).not.toContain('/home/ada')
+    const from = JSON.parse(text)
+    from.arrangement.panels[id].params.project = '/home/ada/letters'
+    const read = readLayoutFile(JSON.stringify(from))
+    if (typeof read === 'string') throw new Error(read)
+    expect(read.arrangement.panels[id].params).toEqual({ document: 'design/tea-house' })
+  })
+})

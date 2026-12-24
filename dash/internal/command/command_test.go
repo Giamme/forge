@@ -638,7 +638,11 @@ func TestOneCommandChangesARunAtATime(t *testing.T) {
 	h := newHarness(t, "sleep", func(o *Options) { o.Timeouts = 30 * time.Second })
 	first := h.prepare(`{"kind":"control.drain","run":"p1"}`)
 	second := h.prepare(`{"kind":"control.resume","run":"p1"}`)
+	h.advance(time.Second)
 	other := h.prepare(`{"kind":"runs.rm","run":"solo1","dry_run":true}`)
+	if at := h.runner.AtWork(); len(at) != 0 {
+		t.Errorf("nothing is confirmed, and at work are %q", at)
+	}
 	if _, err := h.runner.Start(first.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -648,9 +652,15 @@ func TestOneCommandChangesARunAtATime(t *testing.T) {
 	if _, err := h.runner.Start(other.ID); err != nil {
 		t.Errorf("another run is not held up: %v", err)
 	}
+	if at := h.runner.AtWork(); !slices.Equal(at, []string{first.Line, other.Line}) {
+		t.Errorf("at work are %q", at)
+	}
 	h.runner.Close() // stops both, as a timeout would
 	if state, _ := h.runner.Get(first.ID); state.State != Stopped {
 		t.Errorf("a command the app stopped: %s", state.State)
+	}
+	if at := h.runner.AtWork(); len(at) != 0 {
+		t.Errorf("after the end, at work are %q", at)
 	}
 }
 

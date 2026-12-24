@@ -10,6 +10,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+const seesCommands = true
+
 // argumentsOf is the command line of a process, from the kern.procargs2 sysctl: how many arguments it has, the
 // path of its program, zeroes, then the arguments, each ended by a zero. Without them (another user's
 // process), its short name.

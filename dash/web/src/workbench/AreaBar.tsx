@@ -42,7 +42,7 @@ export function AreaBar({ waiting = 0, working = 0 }: { waiting?: number; workin
     const dot = !!waits[def.id]
     const label = dot ? `${def.title}, ${waits[def.id]} waiting` : def.title
     return (
-      <Tip key={def.id} side="right" label={def.title} shortcut={index === undefined ? undefined : shortcut({ kind: 'area', index })}>
+      <Tip key={def.id} side="right" label={def.title} shortcut={shortcut(index === undefined ? { kind: 'settings' } : { kind: 'area', index })}>
         <a
           href={def.root}
           data-slot="bar-tile"

@@ -108,6 +108,10 @@ describe('what an AI reads', () => {
     expect(waysSay(ways)).toBe(
       'What had too little room there gave way, at its width alone: .teas in 2 columns; main with narrower edges; in the component site-header, for all of its copies at that width, .site-header one under another; .site-header nav as wide as the room there is. Look at it, and change there what should be different.',
     )
+    // A row that gave way twice stands as it did the second time, whatever it did first.
+    expect(waysSay([{ how: 'scroll', ref: '.tabs' }, { how: 'hug', ref: '.row' }, { how: 'stack', ref: '.row' }, { how: 'hug', ref: '.line' }])).toBe(
+      'What had too little room there gave way, at its width alone: .tabs scrolls sideways; .row one under another; .line with columns as wide as what is in them. Look at it, and change there what should be different.',
+    )
   })
 })
 

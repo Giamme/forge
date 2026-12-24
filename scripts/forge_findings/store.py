@@ -318,7 +318,7 @@ def _write_record(ident, own: dict, names: list) -> None:
                 fh.write("\n")
                 fh.flush()
                 os.fsync(fh.fileno())
-            os.replace(tmp, path)
+            forge_posix.replace(tmp, path)
         except BaseException:
             with contextlib.suppress(OSError):
                 os.unlink(tmp)

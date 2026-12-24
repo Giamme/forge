@@ -276,6 +276,13 @@ describe('several things changed alike on a narrower frame', () => {
     expect([shows(1280, 'a', 'width'), shows(390, 'a', 'width'), shows(1280, 'b', 'width'), shows(390, 'b', 'width')]).toEqual(['1px', '9px', null, '9px'])
   })
 
+  it('are found by their place in things that are alike, where they wear nothing', async () => {
+    await open([1, 2, 3].map((n) => `<p class="row"><b id="b${n}">Tea</b><i id="i${n}">2</i></p>`).join('') + '<p id="p"><i id="i4">3</i></p>')
+    expect(ofAll(at(390), ['i1', 'i2', 'i3'].map(key))).toBe('.row > :nth-child(2)')
+    // Not some of the rows, nor things that stand at two places, nor one that stands elsewhere.
+    for (const ids of [['i1', 'i2'], ['b1', 'i2', 'i3'], ['i1', 'i2', 'i3', 'i4'], ['b1', 'i1']]) expect(ofAll(at(390), ids.map(key))).toBe(null)
+  })
+
   it('gives a box of cards a name for a class that says so', async () => {
     await open(CARDS)
     await change(390, 'box', { gap: '8px' })

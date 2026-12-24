@@ -4,10 +4,10 @@
 forge-lib-group.sh builds the candidate and dispatches the reviewer; this prints what the reviewer
 reads and what a person reads when the round stops for a decision. Stdlib only.
 
-    python3 -I scripts/forge_groups/review.py prompt PLAN GID [--threshold P2]
-    python3 -I scripts/forge_groups/review.py decision PLAN GID oversized --size BYTES --limit KB
-    python3 -I scripts/forge_groups/review.py decision PLAN GID ambiguous --attribution FILE
-    python3 -I scripts/forge_groups/review.py facts ATTRIBUTION_JSON
+    python3 -X utf8 -I scripts/forge_groups/review.py prompt PLAN GID [--threshold P2]
+    python3 -X utf8 -I scripts/forge_groups/review.py decision PLAN GID oversized --size BYTES --limit KB
+    python3 -X utf8 -I scripts/forge_groups/review.py decision PLAN GID ambiguous --attribution FILE
+    python3 -X utf8 -I scripts/forge_groups/review.py facts ATTRIBUTION_JSON
 
 `prompt` reads, under the plan and `groups/GID/`: groups.tsv, tasks.tsv, each member's task dir, the
 group's `candidate.base`, `candidate.commit`, `members.tsv` and `round`, and the combined diff in

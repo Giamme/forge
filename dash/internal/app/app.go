@@ -240,7 +240,7 @@ func Run(ctx context.Context, cfg Config) error {
 		ReadOnly: cfg.ReadOnly, Locked: locked, Home: home, Version: buildinfo.Version(), Harness: catalogue.HarnessOf,
 		Shell: func() string { return settings.String(ShellSetting) },
 		OnChange: func(list []term.Info) {
-			hub.Publish("terminals", server.TerminalList{Sessions: list, Max: terminals.Max(), ReadOnly: terminals.ReadOnly()})
+			hub.Publish("terminals", server.TerminalsOf(terminals, list))
 		},
 		OnNews: func(news term.News) {
 			if center := notes.Load(); center != nil {
@@ -308,7 +308,7 @@ func Run(ctx context.Context, cfg Config) error {
 				}
 			}
 			return map[string]any{"app": "forge-dash", "version": buildinfo.Version(), "build": buildinfo.BuildID(),
-				"pid": os.Getpid(), "read_only": cfg.ReadOnly, "terminals": running}
+				"pid": os.Getpid(), "read_only": cfg.ReadOnly, "terminals": running, "commands": commands.AtWork()}
 		},
 		Status:    func() any { return current() },
 		Data:      supervisor.Target,

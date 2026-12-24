@@ -141,11 +141,40 @@ forge_merge() {
   else forge_git -C "$wt" -c user.name=forge -c user.email=forge@local merge "$@"; fi
 }
 
+# forge_worktree_half <repo> <worktree>: is that place taken by a worktree that git never finished? A git that is killed
+# while it makes one (the computer went off) leaves some of the files, no index, and the registration locked. It looks like
+# a worktree, but nothing can be committed in it; `git worktree prune` keeps it, and git makes no other in its place, not
+# even when the folder is gone. A lock that a person set is on a worktree with an index: that one is never half made.
+# forge-runs-rm.py has the same rule (unfinished).
+forge_worktree_half() (
+  unset CDPATH; exec 2>/dev/null
+  if [ -f "$2/.git" ]; then           # empty, or zeros: the power went before what git had written was on the disk
+    at=""; IFS= read -r at < "$2/.git"
+    case "$at" in "gitdir: "*) ;; *) exit 0 ;; esac
+  fi
+  cd "$1" && cd "$(git rev-parse --git-common-dir)/worktrees" || exit 1
+  for lock in */locked; do
+    dir="${lock%/*}" at=""
+    [ -e "$lock" ] && [ ! -s "$dir/index" ] && [ -e "$dir/gitdir" ] || continue
+    IFS= read -r at < "$dir/gitdir"
+    at="${at%/.git}"                  # a full path, or one from $dir (worktree.useRelativePaths)
+    [ "${at##*/}" = "${2##*/}" ] || continue
+    (cd "$dir" && [ "${at%/*}" -ef "${2%/*}" ]) && exit 0
+  done
+  exit 1
+)
+
 # forge_worktree_add <repo> <worktree> <the rest of git worktree add's arguments>: a post-checkout hook does run, for it
 # may be what sets a worktree up. git passes its failure on as its own, though the worktree is there and whole by then:
-# that is a hook that failed, not a worktree that is missing.
+# that is a hook that failed, not a worktree that is missing. What an earlier git left half made there goes first: nothing
+# has worked in it yet.
 forge_worktree_add() {
   local repo="$1" wt="$2" had=0; shift 2
+  if forge_worktree_half "$repo" "$wt"; then
+    # Twice --force: it is locked. The second time for one whose .git git cannot read: its folder has to go first.
+    git -C "$repo" worktree remove --force --force "$wt" >/dev/null 2>&1 \
+      || { rm -rf "$wt"; git -C "$repo" worktree remove --force --force "$wt" >/dev/null 2>&1; }
+  fi
   [ ! -e "$wt/.git" ] || had=1
   git -C "$repo" worktree add "$wt" "$@" && return 0
   [ "$had" = 0 ] && [ -e "$wt/.git" ] && git -C "$wt" rev-parse -q --verify HEAD >/dev/null 2>&1 || return 1

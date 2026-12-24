@@ -2,9 +2,13 @@
 // roles, one arrangement per page, the regions, and the placement contract's ten rules, one test each.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toast } from '@/components/ui/toast'
+import { watchDesktop } from '@/lib/desktop'
+import type { TerminalInfo } from '@/lib/terminals'
 import { mountWorkbench, where, type Mounted } from '@/test/workbench'
 import { format, parse } from './address'
 import { crumbs, PAGES, resolve } from './pages'
+import { onCloseInside } from './panel-close'
+import { onFindInside } from './panel-find'
 import { registry } from './registry'
 import type { SavedLayout } from './saved-layouts'
 import { working } from './store'
@@ -254,6 +258,67 @@ describe('pages and regions (Z2, Z3)', () => {
     for (let left = drawer.group.panels.length; left; left--) m.store.run({ kind: 'close' })
     expect(m.store.regionShown('drawer')).toBe(false)
     expect(m.api.activePanel?.id).toBe('tasks')
+  })
+
+  it('opens the settings by a key, and closes by another the terminal in front, or else the window', () => {
+    const sent: string[] = []
+    const closed = () => sent.filter((message) => message === 'wails:event:emit:forge:window:close').length
+    window._wails = { invoke: (message) => sent.push(message), environment: { OS: 'darwin' } }
+    const leave = watchDesktop()
+    try {
+      const m = mount()
+      m.store.run({ kind: 'settings' })
+      expect(hash()).toMatch(/^#\/settings/)
+      m.store.go('#/terminals')
+      m.store.openTile({ id: 't1', title: 'zsh', command: ['zsh'], dir: '/src/shop', running: true } as TerminalInfo)
+      expect(m.api.activePanel?.id).toBe('terminal:t1')
+      m.store.run({ kind: 'close-front' })
+      expect(m.api.getPanel('terminal:t1')).toBeUndefined()
+      expect(closed()).toBe(0)
+      m.store.run({ kind: 'close-front' })
+      expect(closed()).toBe(1)
+
+      m.store.go('#/runs/k1/tasks')
+      const panels = m.api.panels.length
+      m.store.run({ kind: 'close-front' }) // a panel of the app's own page stays: its key is Close the panel
+      expect(m.api.panels).toHaveLength(panels)
+      expect(closed()).toBe(2)
+
+      // In the drawer it closes what the panel has to close, then the drawer: all of it stays, and the page as it was.
+      const inside = vi.fn(() => inside.mock.calls.length < 2)
+      const no = onCloseInside('session', inside)
+      m.api.getPanel('session')!.api.setActive()
+      m.store.run({ kind: 'close-front' })
+      expect(m.store.regionShown('drawer')).toBe(true)
+      m.store.run({ kind: 'close-front' })
+      no()
+      expect(inside).toHaveBeenCalledTimes(2)
+      expect(m.store.regionShown('drawer')).toBe(false)
+      expect(m.api.panels).toHaveLength(panels)
+      expect(m.store.customized()).toBe(false)
+      expect(m.api.activePanel?.id).toBe('tasks')
+      expect(closed()).toBe(2)
+    } finally {
+      leave()
+      delete window._wails
+    }
+  })
+
+  it('searches in the panel in use when that has a search of its own, else in the page', () => {
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    const show = vi.spyOn(m.store.search, 'show').mockResolvedValue()
+    const inside = vi.fn()
+    const no = onFindInside('session', inside)
+    m.api.getPanel('tasks')!.api.setActive()
+    m.store.run({ kind: 'find' })
+    expect([show, inside].map((search) => search.mock.calls.length)).toEqual([1, 0])
+    m.api.getPanel('session')!.api.setActive()
+    m.store.run({ kind: 'find' })
+    expect([show, inside].map((search) => search.mock.calls.length)).toEqual([1, 1])
+    no()
+    m.store.run({ kind: 'find' })
+    expect([show, inside].map((search) => search.mock.calls.length)).toEqual([2, 1])
   })
 
   it('leaves the sidebar as it is for the other pages on a page that has none', () => {

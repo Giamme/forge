@@ -811,6 +811,7 @@ PY
   else
     local key rows found
     while IFS=$'\t' read -r key rows found; do
+      found="${found%$'\r'}"   # Python on Windows ends each line with \r\n
       [ -n "$key" ] || continue
       if [ "$found" = 1 ]; then
         printf '%s\t%s\n' "$key" "$rows"
@@ -1278,6 +1279,7 @@ do_edit() { # do_edit <repo> <category:key> --text TEXT [--path P]... [--actor u
   esac
   if [ -s "$scratch/oldpaths" ]; then
     while IFS= read -r p; do
+      p="${p%$'\r'}"
       [ -n "$p" ] || continue
       union+=("$p")
     done < "$scratch/oldpaths"

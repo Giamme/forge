@@ -448,7 +448,8 @@ function actions() {
 
 const tell = soon(() => {
   const { compare, atlas } = studio
-  if (!scoped) once('title', { title: studio.film.on ? 'How it grew' : compare ? compare.title.slice(0, 80) : null }, forge.panel.set)
+  const title = studio.film.on ? 'How it grew' : compare ? compare.title.slice(0, 80) : null
+  if (!scoped) once('title', { title, home: !!title }, forge.panel.set)
   once('actions', { actions: actions() }, forge.panel.actions)
   const can = atlas ? COMMANDS.filter((one) => one.icon && one.when(studio)).slice(0, 40) : []
   once('commands', { commands: can.map(({ id, title }) => ({ id, title })) }, forge.commands.set)
@@ -466,6 +467,7 @@ const pickedSoon = soon(() => {
 
 const run = (id) => {
   if (id === 'run') return studio.startRun()
+  if (id === 'home') return studio.leaveCompare()
   const found = command(id)
   return found?.when(studio) && studio.attempt(() => found.run(studio))
 }

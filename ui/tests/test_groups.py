@@ -194,6 +194,21 @@ class GroupsTests(unittest.TestCase):
         F.write(ask / 'status', 'FAIL\n')
         self.assertNotIn('asks', {item['id']: item for item in self.listed(root)[1]}['ask'])
 
+    def test_a_review_that_could_not_run_says_why(self):
+        root = self.plan()
+        ship = root / 'groups' / 'ship'
+        said = lambda: {item['id']: item for item in detail(root)['groups']}['ship']
+        self.assertNotIn('said', said())
+        F.write(ship / 'status', 'ERROR\n')
+        self.assertIsNone(said()['said'])
+        # Each file it names is followed, to the last line of the one that has the reason.
+        F.write(ship / 'group.out', f'forge: group ship: could not create the candidate worktree \u2014 see {ship}/merge.out\n')
+        F.write(ship / 'merge.out', "Preparing worktree (detached HEAD 4f1c2ab)\nfatal: could not create work tree dir 'x': No space left on device\n")
+        self.assertEqual(said()['said'], "fatal: could not create work tree dir 'x': No space left on device")
+        F.write(ship / 'group.out', f'forge: group ship: qa dispatch failed \u2014 see {ship}/qa.out\n')
+        F.write(ship / 'qa.out', "forge: harness 'claude' is not installed\n")
+        self.assertEqual(said()['said'], "forge: harness 'claude' is not installed")
+
     def test_a_malformed_rounds_file_warns_and_keeps_the_good_row(self):
         reader, found = self.listed()
         broke = next(item for item in found if item['id'] == 'broke')

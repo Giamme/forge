@@ -31,6 +31,7 @@ from . import SKILL, connect, dataset_dir, enabled
 from .export import Runs, Store
 from .forecast import registry_models, resolve
 from .routing import tasks as routing_tasks
+import forge_proc
 
 MIN_TASKS = 5
 # No measured pair had five first attempts on both sides, so the built-in table may speak.
@@ -58,7 +59,7 @@ def _efforts(spec) -> list:
     """Efforts the pairing accepts, weakest first. Empty when dispatch cannot say."""
     try:
         done = subprocess.run(
-            ['bash', str(SKILL / 'scripts' / 'forge-dispatch.sh'), 'efforts', '--spec', spec],
+            forge_proc.bash_cmd(SKILL / 'scripts' / 'forge-dispatch.sh', 'efforts', '--spec', spec),
             capture_output=True, text=True, timeout=30)
     except (OSError, subprocess.SubprocessError):
         return []

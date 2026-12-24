@@ -35,6 +35,7 @@ SKILL = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SKILL / 'scripts'))
 sys.path.insert(0, str(SKILL / 'ui'))
 
+import forge_posix  # noqa: E402
 import forge_registry  # noqa: E402
 from forge_ui import reader  # noqa: E402
 
@@ -77,18 +78,18 @@ class Scrub:
 
     def __init__(self, keep: bool, *roots):
         self.keep = keep
-        self.roots = sorted({str(r) for r in roots if r and str(r) not in ('', '/')}, key=len, reverse=True)
+        found = sorted({str(r) for r in roots if r and str(r) not in ('', '/')}, key=len, reverse=True)
+        self.places = [(forge_posix.path_pattern(root), Path(root).name or root) for root in found]
         home = str(Path.home())
-        self.home = home if home not in ('', '/') else None
+        if home not in ('', '/'):
+            self.places.append((forge_posix.path_pattern(home), '~'))
 
     def __call__(self, text):
         text = '' if text is None else str(text)
         if self.keep:
             return text
-        for root in self.roots:
-            text = text.replace(root, Path(root).name or root)
-        if self.home:
-            text = text.replace(self.home, '~')
+        for place, name in self.places:
+            text = place.sub(lambda _: name, text)
         return text
 
 

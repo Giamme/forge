@@ -1,16 +1,18 @@
 // boxes.js: what a person picks goes into a new box, out of one, or out of the flow of its page, and stands where
 // it stood on the canvas.
-import { union } from '../~kit/snap.js'
+import { touch, union } from '../~kit/snap.js'
 import { drop, hold, isFree, lift, roomOf, settle } from '../doc/box.js'
 import { beside, group, moveTo, ungroup } from '../doc/edit.js'
-import { fitIn } from '../doc/fitting.js'
+import { isHome } from '../doc/framing.js'
 import { isInCopy } from '../doc/home.js'
 import { bulk, isBare, laying, lined, looseIn, lying, partsOf, wayOf } from '../doc/laying.js'
 import { bare, keepLook, lookOf, moveIn, takenAlong } from '../doc/looks.js'
-import { elements, isText } from '../doc/markup.js'
+import { elements, inside, isText, walk } from '../doc/markup.js'
+import { fitIn } from '../doc/room.js'
 import { setStyle } from '../doc/style.js'
 import { stepsOf } from '../doc/tokens.js'
 import { around, handed, heldIn, px, strung, tagIn } from '../doc/wrap.js'
+import { spareView } from './spare.js'
 import { keepSizes, stand, stay } from './stand.js'
 import { tops } from './studio.js'
 
@@ -186,10 +188,43 @@ export function laidOut(studio, way, title, values) {
   const draft = studio.board.draft()
   for (const item of studio.ready) {
     const whole = !studio.state && !studio.reachOf(item.frame.id) && way !== 'block' && looseIn(item.view, item.key, item.frame).length > 0
-    const there = whole ? tidied(studio, draft, item, { spaces }) : item
-    arrange(studio, draft, studio.state || way !== 'column' ? there : gathered(studio, draft, there, spaces), way, { spaces, values })
+    layOut(studio, draft, whole ? tidied(studio, draft, item, { spaces }) : item, way, { spaces, values })
   }
   return studio.commit(draft, title)
+}
+const layOut = (studio, draft, item, way, { spaces, values }) => arrange(studio, draft, studio.state || way !== 'column' ? item : gathered(studio, draft, item, spaces), way, { spaces, values })
+
+// laidFor has a page lay out what was only placed on it, or in a box of it, before a frame of a narrower size shows it too, where
+// that would go past the edge there, or over each other: what stands free makes no room. Nothing moves by that. It says whether
+// there was any.
+const spares = []
+export function laidFor(studio, draft, frame, size) {
+  if (isHome(frame) || size.width >= frame.width || studio.reachOf(frame.id)) return false
+  const { board, canvas, scheme } = studio
+  const view = canvas.viewOf(frame.id, null)
+  const narrow = (spares[0] ??= spareView())
+  narrow.draw(board, frame.file, { ...size, scheme })
+  const isPast = (from, key) => from.box(key).x + from.box(key).width > from.width + 1
+  const isOver = (from, [one, other]) => touch(from.box(one), from.box(other))
+  const isLost = (node) => {
+    if (!isBare(view, node) || isInCopy(node) || !view.box(node.key)) return false
+    const keys = looseIn(view, node.key, frame).map(({ key }) => key).filter((key) => narrow.box(key))
+    const pairs = keys.flatMap((one, i) => keys.slice(i + 1).map((other) => [one, other]))
+    return keys.length > 1 && (keys.some((key) => isPast(narrow, key) && !isPast(view, key)) || pairs.some((two) => isOver(narrow, two) && !isOver(view, two)))
+  }
+  const boxes = [...walk(view.page.body)].filter((node) => node.type === 'element' && isLost(node))
+  narrow.stop()
+  let isDone = false
+  for (const { key } of boxes.filter((one) => !boxes.some((other) => other !== one && inside(one, other)))) {
+    const spaces = stepsOf(studio, 'space')
+    const item = tidied(studio, draft, itemOf(studio, { frame, file: frame.file }, key), { spaces })
+    const things = looseIn(item.view, key, frame)
+    const way = wayOf(things)
+    if (way) layOut(studio, draft, item, way, { spaces })
+    studio.show(draft)
+    isDone ||= !!way
+  }
+  return isDone
 }
 
 // gathered has what stands in the middle of a page all together do so in one box, and answers the page as it is then.

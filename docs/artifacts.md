@@ -90,6 +90,8 @@ A decomposed run adds:
   tasks/<id>/sweep.outcome.json        what the fix task's review said of each, written when it merged; forge issues reads it
   tasks/<id>/sweep.ahead.json          run --sweep-ahead: the open findings this task was handed
   sweep_ahead                          run --sweep-ahead is on for this plan
+  tasks/<id>/setup.out, setup.commit   what the worktree setup (`.forge/setup`) printed, and the commit it last succeeded at; the integration checkout's are in tasks/_integration/
+  tasks/<id>/setup.unfinished          only until the setup has ended, however it ended: a run that was stopped meanwhile does it once more when it goes on
   tasks/<id>/guard.txt                 what forge observed about the implementer (self-commit, orphans, promises)
   tasks/<id>/infra.txt, resume, noretry  infrastructure stop record (<role>.infra plus stage=); QA-only resume marker; no-progress marker
   tasks/<id>/answer.judged             the last retry kept its code, and a reviewer judged its answer to the findings; the next retry that keeps it is not reviewed
@@ -172,7 +174,7 @@ with worktrees and branches at:
 
 ```
 <repo>/../.forge-worktrees/<run-id>/<task-id>    worktree
-<repo>/../.forge-worktrees/<run-id>/_group-<gid> group-review candidate; kept for the merge
+<repo>/../.forge-worktrees/<run-id>/_group-<gid> group-review candidate; there until the group has merged and the run ends
 forge/<run-id>/<task-id>                         task branch
 forge/<run-id>-integration                       integration branch
 <repo>/../.forge-worktrees/<run-id>--<task-id>/<subtask-id>   a subtask's worktree (its run id is <run-id>--<task-id>)

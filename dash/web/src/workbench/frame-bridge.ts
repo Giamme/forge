@@ -19,10 +19,10 @@ import type { AskFunction } from '@/lib/ask'
 import { brokenOf, helloFor, isKey, isPress, readyNonce, type Broken } from '@/lib/bridge'
 import { RUN_EVENTS, type ErrorKind } from '@/lib/bridge-api'
 import { BridgeHost } from '@/lib/bridge-host'
-import { frameTheme, watchTheme } from '@/lib/bridge-theme'
+import { onThemeWords, themeWords } from '@/lib/bridge-theme'
 import { brokerCall } from '@/lib/extension-broker'
 import type { Extension } from '@/lib/extensions'
-import { activated, isPressed, isWith, lastInputIn, pressedIn, watchInput } from '@/lib/frame-input'
+import { activated, inSight, isPressed, isWith, lastInputIn, pressedIn, watchInput } from '@/lib/frame-input'
 import { pressedAgain } from '@/lib/keeps-asking'
 import { useAppStatus, useForgeData, useSocket, useSocketState } from '@/lib/live'
 import { clearFace } from '@/lib/panel-face'
@@ -31,6 +31,7 @@ import { sameFolder, usePickedProject, useProjects } from '@/lib/projects'
 import { hearPresses, pressedInFrame } from '@/lib/sounds'
 import { typedIn } from '@/lib/unasked'
 import { useCommands } from './context'
+import { frameName } from './documents'
 import { didNotStart, joined, tellFrames } from './extension-frames'
 import { appKeys, frameMethods, helloParams, openersNow, stateOf, type FrameEnv, type FramePiece, type FrameProject } from './extension-methods'
 import { PAGE_HERE } from './frame-tab'
@@ -134,11 +135,17 @@ function storeChanged(key: string, from: BridgeHost, params: unknown) {
   tellFrames(key, 'store.changed', { key: p.key, scope: p.scope === 'project' ? 'project' : 'global' }, from)
 }
 
-// A page has the app's theme from its hello on. Before that it is in the kit's own colours, which are light where the
-// app is dark, so the frame is not seen until it is dressed: once the page said a word after the hello, or a while after
-// that for one that says nothing, or after it loaded for one that has no kit. One that lost its page never is.
+// A page may link its stylesheet only by the kit, and be bare until then. So the frame is not seen until it is dressed: once
+// the page said a word after the hello, or a while after that for one that says nothing, or after it loaded for one that
+// has no kit. One that lost its page never is.
 const QUIET = 300 // ms
 const dress = (element: HTMLIFrameElement) => element.setAttribute('data-dressed', '')
+
+// inUse makes a page's panel the one in use once somebody presses something in it. The dock sees no press inside a frame,
+// and left the panel that was in use before for the app's keys, the chat beside it and what lies over what.
+function inUse(element: HTMLIFrameElement, panel: DockviewPanelApi | undefined) {
+  if (panel && !panel.isActive && inSight(element) && element.ownerDocument.activeElement === element) panel.setActive()
+}
 export const UNDRESSED = 'not-data-dressed:opacity-0'
 
 // useHello answers the kit's request for the hello in the window the frame is in: the app's, or a
@@ -149,6 +156,7 @@ function useHello(
   frameNow: () => HTMLIFrameElement | null,
   connectionRef: RefObject<Connection | null>,
   key: string,
+  name: string,
   env: FrameEnv,
   latest: RefObject<Latest>,
   where: string,
@@ -196,6 +204,7 @@ function useHello(
         if (isPressed(event)) {
           pressedAgain(key)
           if (isKey(event.data)) typedIn(element)
+          inUse(element, env.api)
         }
         return pressedInFrame()
       }
@@ -230,7 +239,7 @@ function useHello(
       })
       element.dispatchEvent(new Event(PAGE_HERE))
       target.postMessage(helloFor(helloParams(env, nonce), nonce), '*', [channel.port2])
-      const left = joined({ key, panel: env.panel, host })
+      const left = joined({ key, panel: name, host })
       const leave = () => {
         left()
         folders.leave()
@@ -240,7 +249,7 @@ function useHello(
     }
     view.addEventListener('message', receive)
     listening.current.set(view, receive)
-  }, [frameNow, connectionRef, disconnect, key, env, latest, src, whole, pulse, broke])
+  }, [frameNow, connectionRef, disconnect, key, name, env, latest, src, whole, pulse, broke])
 
   useEffect(() => {
     const views = listening.current
@@ -261,29 +270,17 @@ function useHello(
   }, [listen, whole])
 }
 
-// useFrameEvents sends what a frame gets unasked: theme.changed, keys.changed when an extension with keys of its own came
-// or went, openers.changed when any did, and settings.changed after the user changed them. A save in the extension's folder (forge dash ext dev, or an edit in place) changes its
-// hash: the frame loads its page again (reload), and the page asks for a new hello.
-function useFrameEvents(connection: RefObject<Connection | null>, entry: Extension | undefined, reload: () => void) {
-  useEffect(() => {
-    let last = JSON.stringify(frameTheme())
-    let pending = 0
-    const stop = watchTheme(() => {
-      cancelAnimationFrame(pending)
-      pending = requestAnimationFrame(() => {
-        const theme = frameTheme()
-        const text = JSON.stringify(theme)
-        if (text === last) return
-        last = text
-        connection.current?.host.emit('theme.changed', theme)
-      })
-    })
-    return () => {
-      cancelAnimationFrame(pending)
-      stop()
-    }
-  }, [connection])
+// useThemeEvents tells a page that is open of another theme. It had the first one before its first picture, as the name of
+// its frame (useThemeWords).
+function useThemeEvents(connection: RefObject<Connection | null>) {
+  useEffect(() => onThemeWords(() => connection.current?.host.emit('theme.changed', JSON.parse(themeWords()))), [connection])
+}
 
+// useFrameEvents sends what a frame gets unasked: keys.changed when an extension with keys of its own came or went,
+// openers.changed when any did, and settings.changed after the user changed them. A save in the extension's folder (forge
+// dash ext dev, or an edit in place) changes its hash: the frame loads its page again (reload), and the page asks for a
+// new hello.
+function useFrameEvents(connection: RefObject<Connection | null>, entry: Extension | undefined, reload: () => void) {
   useEffect(() => {
     let last = JSON.stringify(appKeys())
     let openers = openersNow()
@@ -529,6 +526,7 @@ export interface FrameSpec {
   params?: () => Record<string, unknown> | undefined // what the layout keeps with that panel
   piece?: FramePiece // a piece's
   face?: string // what the page's face is kept under, when that is not the panel's own id
+  document?: () => string | undefined // what it is about, when it is open for one document (documents.ts)
   // ask opens the confirm dialog, for a page the user looks at. Without it the page is one nobody sees: it is
   // never clicked, and what needs the user is refused there.
   ask?: AskFunction
@@ -539,7 +537,8 @@ export interface FrameSpec {
 // useFrameBridge serves the page of a frame: put frame on the iframe, and listen on its load. stopped is why its page
 // did not start, when it did not, and again loads it once more. stop ends its page, for what it does. leave is for just
 // before the place of the frame goes: its page finishes what it has begun.
-export function useFrameBridge({ extension, key, id, panel, src, api, params, piece, face, ask, project: at, where = '' }: FrameSpec) {
+export function useFrameBridge({ extension, key, id, panel, src, api, params, piece, face, document, ask, project: at, where = '' }: FrameSpec) {
+  const name = (api && frameName(api.id)) ?? panel // among the extension's frames
   const { frame, frameNow, reload } = useFrameElement(src)
   const connection = useRef<Connection | null>(null)
   const data = useForgeData()
@@ -555,17 +554,18 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
     (now: Stopped | null) => {
       why.current = now
       setStopped(now)
-      didNotStart(key, panel, now?.why ?? null)
+      didNotStart(key, name, now?.why ?? null)
     },
-    [key, panel],
+    [key, name],
   )
-  useEffect(() => () => didNotStart(key, panel, null), [key, panel])
+  useEffect(() => () => didNotStart(key, name, null), [key, name])
   const env = useMemo<FrameEnv>(
     () => ({
       key,
       id,
       panel,
       face,
+      document,
       extension: () => latest.current.entry,
       data,
       store,
@@ -584,7 +584,7 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
       readOnly: () => latest.current.readOnly,
       onProject,
     }),
-    [key, id, panel, face, data, socket, store, prefs, api, params, piece, latest, projectAt, lookAgain, onProject, frameNow, ask],
+    [key, id, panel, face, document, data, socket, store, prefs, api, params, piece, latest, projectAt, lookAgain, onProject, frameNow, ask],
   )
   const whole = useWholePage(src, reload, frameNow, connection, key, stoppedNow, broke)
   const pulse = usePulse(frameNow, env, latest, src, stoppedNow, broke)
@@ -593,7 +593,7 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
     pulse.doubt()
     whole.again()
   }, [pulse, whole])
-  const hello = useHello(frameNow, connection, key, env, latest, where, src, whole, pulse, broke)
+  const hello = useHello(frameNow, connection, key, name, env, latest, where, src, whole, pulse, broke)
   const listen = useCallback(() => void (stoppedNow()?.ended || hello()), [hello, stoppedNow])
   const stop = useCallback(
     (why: string) => {
@@ -617,17 +617,18 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
         data: { lamp: 'hollow-amber' },
       })
     const page = store.key
-    const place = extensionPanelId(id, panel)
+    const place = api?.id ?? extensionPanelId(id, panel)
     if (!registry.get(place)) return // turned off or taken away, it ends with its panel: the app takes nothing from it any more
     const keep = (params: Record<string, unknown>) => (store.keepState(page, place, stateOf(params)), {})
     if (!lastMoment(element, was.host, late, { 'state.set': keep })) return
     connection.current = null
     was.leave()
-  }, [frameNow, stoppedNow, latest, store, id, panel])
+  }, [frameNow, stoppedNow, latest, store, api, id, panel])
   useStrayPresses(
     frame,
     useCallback((press: PassedPress) => connection.current?.host.emit('press.passed', press), [connection]),
   )
+  useThemeEvents(connection)
   useFrameEvents(connection, extension, changed)
   useRunEvents(connection, latest)
   useFileEvents(connection, latest)

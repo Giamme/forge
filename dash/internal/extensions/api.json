@@ -78,7 +78,7 @@
       "name": "ui.open",
       "permission": "",
       "answers": "page",
-      "about": "Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. With {extension, panel, context}, a page of another extension, or unavailable when that is not on. With {file}, the page of an extension that opens such a file (app.opens), or of the one named by with. Answers {opened}; or {offered}, with a notice whose key opens it, when the user’s last click or key was not in the extension: from the background page, a page they left, or a handler that answers an AI"
+      "about": "Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. With {panel, document, title, context}, one of its own pages in a tab of its own, for one document, such as a file’s path: the page finds it in hello.document, and the tab that a document has comes to the front when it is asked for again; busy with 12 open. With tab: false besides it makes none: the document shows in the tab that it has, or else in the page itself, which hears opened with the context. With {extension, panel, context}, a page of another extension, or unavailable when that is not on. With {file}, the page of an extension that opens such a file (app.opens), or of the one named by with. Answers {opened}; or {offered}, with a notice whose key opens it, when the user’s last click or key was not in the extension: from the background page, a page they left, or a handler that answers an AI"
     },
     {
       "name": "ui.openers",
@@ -163,7 +163,7 @@
       "name": "panel.set",
       "permission": "",
       "answers": "page",
-      "about": "This panel's own tab: {title, dirty, badge}. dirty marks work not saved yet, badge is a short count; null gives one back to the manifest. On an app's main panel the title joins the page's"
+      "about": "This panel's own tab: {title, dirty, badge}. dirty marks work not saved yet, badge is a short count; null gives one back to the manifest. On an app's main panel the title joins the page's, after the extension's name. home: true makes a key of that name, for there is something to go back to, such as all documents: a press is told as panel.action with the id home. document is another one that the page shows by now, in the tab of a document"
     },
     {
       "name": "panel.actions",
@@ -627,6 +627,10 @@
     }
   ],
   "requests": [
+    {
+      "name": "page.find",
+      "about": "The user searches the page that has the keys, in the app’s own window, where no browser does. The kit answers it, and no page has to. {open: true} asks first whether the page has a search of its own: the kit gives it Ctrl F (Cmd F on a Mac) as a press, and a page that takes the key, with preventDefault, has opened its own, {own: true}. {words, to} looks for words and goes to a place that has them: here, next, before, first, last or none; answers {count, at, went, spot}. {over: true} ends it"
+    },
     {
       "name": "tool.call",
       "about": "An AI calls one of the live tools (handler page): {tool, input, by, changes}. Answers a text, an object, or {content: [{type: \"text\", text} or {type: \"image\", data, mime}]}. The calls the handler makes with the call it was given work in the project the AI works in"

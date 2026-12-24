@@ -74,9 +74,12 @@ export class ForgeError extends Error {
 
 // ---- the theme
 
+let worn = '' // the last theme, as words
+
 // applyTheme sets the app's tokens on the page: every --fd-* variable, and whether it is dark or light.
 export function applyTheme(theme) {
   if (!theme || typeof theme !== 'object') return
+  worn = JSON.stringify(theme)
   const root = document.documentElement
   for (const [name, value] of Object.entries(theme.tokens ?? {})) {
     if (/^[a-z0-9-]+$/.test(name) && typeof value === 'string') root.style.setProperty(`--fd-${name}`, value)
@@ -85,6 +88,10 @@ export function applyTheme(theme) {
   if (typeof theme.palette === 'string') root.dataset.palette = theme.palette
   if (theme.scale > 0) scale = theme.scale
 }
+
+// A page that loads itself again finds the theme as its name, as the app gives it at first (internal/server/watch.js),
+// unless it keeps something of its own there.
+window.addEventListener('beforeunload', () => (window.name ||= worn))
 
 // What the app itself draws this page smaller by: 1 where the browser hands the interface size on.
 let scale = 1
@@ -285,6 +292,7 @@ function handlerOf(kind, name) {
 }
 
 async function answerApp({ id, method, params }) {
+  if (method === 'page.find') return answerFind(id, params ?? {})
   const controller = new AbortController()
   asked.set(id, controller)
   const tool = method === 'tool.call'
@@ -312,6 +320,25 @@ async function answerApp({ id, method, params }) {
   } finally {
     asked.delete(id)
   }
+}
+
+// The search within the page, in the app's own window (find.js). A page with a search of its own, over more than it shows
+// at a time perhaps, takes the key for it, and has it when the search comes from the app's menu bar too.
+let offered = false
+
+async function answerFind(id, params) {
+  if (params.open) await new Promise(inHand) // a field of its own takes the keys only once the page has them
+  const result = params.open ? { own: takesFind() } : (await import('./find.js')).answerFind(params)
+  port?.postMessage({ jsonrpc: '2.0', id, result })
+}
+
+function takesFind() {
+  const onMac = /^(Mac|iP)/.test(navigator.platform)
+  const press = new KeyboardEvent('keydown', { key: 'f', code: 'KeyF', ctrlKey: !onMac, metaKey: onMac, bubbles: true, cancelable: true })
+  offered = true
+  const left = (focused() ?? document.body).dispatchEvent(press)
+  offered = false
+  return !left
 }
 
 // contentOf is a tool's answer as the app takes it: texts and pictures.
@@ -782,7 +809,7 @@ function isAppKey(event) {
 }
 
 window.addEventListener('keydown', (event) => {
-  if (event.defaultPrevented || !(event.ctrlKey || event.altKey || event.metaKey)) return
+  if (event.defaultPrevented || offered || !(event.ctrlKey || event.altKey || event.metaKey)) return
   if (!isAppKey(event)) {
     // With Ctrl S the browser would keep the page as a file, and that is not what one wants to save here.
     if (!event.altKey && !event.shiftKey && writes(event, 's', 'KeyS')) event.preventDefault()
@@ -965,11 +992,12 @@ window.addEventListener('focus', () => {
 // The page does not take the keyboard back by itself. A browser lets it do so for some seconds after a press in it, and
 // what the person types elsewhere by then would go into it. So a field that wants the focus back as soon as it loses it
 // has it when the page has the keyboard again, and a page that nobody sees gives the focus to nothing. What a frame in
-// the page itself has, it may take back.
+// the page itself has, it may take back, and a press brings the keyboard here at once.
 const AT_ONCE = 300 // ms
 let lostAt = -Infinity // when the page lost the keyboard
 let behind = false // its panel is behind another one, or it was left
 window.addEventListener('blur', () => (lostAt = performance.now()))
+window.addEventListener('pointerdown', () => (lostAt = -Infinity), { capture: true })
 for (const { prototype } of [HTMLElement, SVGElement]) {
   const { focus } = prototype
   prototype.focus = function (...how) {

@@ -29,6 +29,7 @@ import { pageOf, until } from './asks.mjs'
 import { ci } from './ci.mjs'
 import { design, designAgain } from './design.mjs'
 import { designHands } from './design-hands.mjs'
+import { designTabs } from './design-tabs.mjs'
 import { github } from './github.mjs'
 import { astray, closing, drawn as frameDrawn, oneStepBehind, onScreen, pressOn, runFacts, soonOver, steadyHands, still } from './hands.mjs'
 import { imagine, imagineLocked } from './imagine.mjs'
@@ -466,9 +467,10 @@ try {
   else step(`the starter lists the ${runDirs.length} runs`)
 
   // ---- What it adds besides panels (#366): a hidden background page, a command with a key, a layout.
-  const background = await page
+  const inBackground = () => page
     .waitForSelector('iframe[title="Starter, background"]', { state: 'attached', timeout: 15_000 })
     .then((element) => element.contentFrame(), () => null)
+  let background = await inBackground()
   const watched = await background?.waitForFunction(() => window.backgroundReady, null, { timeout: 30_000 }).then((h) => h.jsonValue(), () => null)
   if (!watched || watched.panel !== 'background' || watched.runs !== runDirs.length) fail(`the background page: ${JSON.stringify(watched)}`)
   else if (!(await page.locator('iframe[title="Starter, background"]').evaluate((f) => !!f.closest('[inert]') && f.tabIndex === -1 && getComputedStyle(f.parentElement).opacity === '0'))) fail('the background page shows')
@@ -720,6 +722,7 @@ try {
   await design({ page, app, step, fail, shots, bin, env, projectDir, runDir: runDirs[0], openFromPalette, axe, proxied, own })
   // ---- Design by hand (design-hands.mjs): what a designer does all day, on a small board of its own.
   await designHands({ page, app, step, fail, shots, bin, env, projectDir, openFromPalette })
+  await designTabs({ page, app, step, fail, shots, bin, env, projectDir })
   // ---- Architecture (architecture.mjs): the map of a project of 250 files, read by hand, with the keys alone and
   // by an AI, and what a run does to it.
   await architecture({ page, app, step, fail, shots, bin, env, projectDir, runDir: runDirs.at(-1), openFromPalette, axe })
@@ -858,6 +861,7 @@ try {
   }
   if (fromRow?.state !== 'done') fail(`the key on a run's row: ${JSON.stringify(fromRow)}`)
   else step(`a key on a run's row runs its action once confirmed, filled from the row: ${fromRow.line}`)
+  background = await inBackground() // the app's page was loaded anew since (design-tabs.mjs), and this one with it
   const said = Date.now()
   await background.evaluate(() => window.sayMark('again'))
   if (!(await markIs('again'))) fail(`the marks did not follow: ${await marksOf()}`)
@@ -934,6 +938,7 @@ try {
   else if ((await rows(starterFrame)) !== runDirs.length) fail('floating, the starter lost its runs')
   else step('the starter floats, with its runs')
   if (shots) await page.screenshot({ path: join(shots, 'starter-float.png') })
+  await context.addInitScript(() => document.addEventListener('readystatechange', () => (window.wornFirst = document.documentElement.dataset.theme ?? 'its own'), { once: true }))
   const starterWindow = context.waitForEvent('page', { timeout: 15_000 }).catch(() => null)
   await page.getByRole('button', { name: 'More actions for Starter runs' }).click()
   await pressOn(page, page.getByRole('menuitem', { name: 'Open in its own window' }))
@@ -942,6 +947,14 @@ try {
   const outReady = await outFrame?.waitForFunction(() => window.starterReady, null, { timeout: 30_000 }).then(() => true, () => false)
   if (!outReady || (await rows(outFrame)) !== runDirs.length) fail('in its own window, the starter did not list the runs')
   else step('the starter in a window of its own, with its runs')
+  // Its page loaded anew there. It wears the app's dark theme before any script of its own runs, though the system is light:
+  // in its own colours it would flash white. So does one that loads itself again.
+  const wornFirst = () => outFrame?.waitForFunction(() => window.starterReady && window.wornFirst, null, { timeout: 30_000 }).then((worn) => worn.jsonValue(), () => 'nothing')
+  const worn = [await wornFirst()]
+  await outFrame?.evaluate(() => location.reload()).catch(() => {}) // its answer may go with the page
+  worn.push(await wornFirst())
+  if (worn.some((theme) => theme !== 'dark')) fail(`in a dark app on a light system the starter's page begins in ${worn[0]}, and loaded again by itself in ${worn[1]}`)
+  else step('its page wears the app’s theme from its first picture on, also when it loads itself again')
   if (shots && window3) await window3.screenshot({ path: join(shots, 'starter-popout.png') })
   // Its window closed, it floats over the page again, and would each time: closed there too.
   await window3?.close()
@@ -1355,7 +1368,7 @@ try {
   // Its page never ends its work: that is its own trouble, and it is over once it is turned off.
   await page.evaluate((to) => (window.location.hash = to), '#/extensions/hostile/probe')
   const looping = await (await page.waitForSelector('iframe[data-slot=extension-frame][data-extension=hostile]')).contentFrame()
-  await looping.waitForFunction(() => window.probe?.hello, null, { timeout: 30_000 })
+  for (const [name, outcome] of Object.entries(await probed(() => looping, 'probe ran again'))) if (wrong([name, outcome])) fail(`opened again, ${name}: ${outcome}`)
   await apart(page, looping, { step, fail })
 
   // Turned off in the Extensions panel, its address answers nothing; removed there, it is gone.

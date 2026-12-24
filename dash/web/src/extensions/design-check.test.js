@@ -78,7 +78,7 @@ describe('words', () => {
 describe('things', () => {
   it('stick out of the page, once for what holds others, and not where a box cuts them', async () => {
     const boxes = { a: [300, 0, 180, 40], b: [310, 0, 160, 20], c: [500, 0, 100, 20], d: [380, 60, 60, 20] }
-    const found = await check('<div id="a"><p id="b">Out</p></div><p id="c">Beside</p><div id="e"><p id="d">Scrolls</p></div>', { boxes, styles: { e: { overflowX: 'auto' } } })
+    const found = await check('<div id="a"><p id="b">Out</p></div><p id="c">Beside</p><div id="e"><p id="d">Scrolls</p></div>', { boxes, styles: { c: { position: 'absolute' }, e: { overflowX: 'auto' } } })
     expect(found).toMatchObject([{ title: 'Sticks out', text: 'It goes 80 px past the right edge of a page 400 px wide.', grave: true }])
   })
   it('go past the lower edge of a slide, and not of a screen, which scrolls', async () => {

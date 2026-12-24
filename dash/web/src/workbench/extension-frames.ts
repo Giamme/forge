@@ -12,7 +12,7 @@ export const BACKGROUND = 'background'
 
 export interface OpenFrame {
   key: string // the extension's key
-  panel: string // the panel's id in the extension, or BACKGROUND
+  panel: string // the panel's id in the extension, or BACKGROUND; <panel>:<key> for a document's tab (documents.ts)
   host: BridgeHost
 }
 

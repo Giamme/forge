@@ -1025,7 +1025,7 @@ def save_diff(wt, dest):
                 handle.write(diff)
                 handle.flush()
                 os.fsync(handle.fileno())
-            os.replace(tmp, dest)
+            forge_posix.replace(tmp, dest)
         finally:
             if os.path.exists(tmp):
                 os.unlink(tmp)

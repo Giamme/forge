@@ -1,20 +1,24 @@
 // An extension's panel: its page in a sandboxed frame, served by frame-bridge.ts, which hears when the
 // panel shows or hides and takes the focus when Tab comes to it. A page that is not there says why in its place
 // (NotStarted.tsx).
-import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import type { DockviewApi, DockviewPanelApi } from 'dockview-react'
 import { useAsk } from '@/lib/ask'
 import { allowOf, sandboxOf } from '@/lib/bridge'
+import { useThemeWords } from '@/lib/bridge-theme'
+import { pageClosed, pageUsed } from '@/lib/extension-chats'
 import { clearStatus } from '@/lib/extension-status'
 import { useExtensions } from '@/lib/extensions'
 import { intoFrame } from '@/lib/frame-focus'
 import { usePageAddress } from '@/lib/frame-names'
 import { cn } from '@/lib/utils'
+import { documentOf } from './documents'
 import { UNDRESSED, useFrameBridge } from './frame-bridge'
 import { frameThatFills } from './frame-size'
 import { FOCUS_ENTER, PAGE_HERE } from './frame-tab'
 import { NotStarted } from './NotStarted'
 import { staysOut } from './out-of-sight'
+import { onFindAsked } from './panel-find'
 import { onPanelFocus } from './panel-focus'
 import type { ExtensionPanelDef } from './registry'
 
@@ -31,6 +35,18 @@ function useLocation(api: DockviewPanelApi): string {
   )
 }
 
+// useDocumentTitle is what the tab of a document is called, which its page may change; other panels go by their own name.
+function useDocumentTitle({ instances }: ExtensionPanelDef, api: DockviewPanelApi): string | undefined {
+  const listen = useCallback(
+    (changed: () => void) => {
+      const subscription = instances ? api.onDidTitleChange(changed) : undefined
+      return () => subscription?.dispose()
+    },
+    [instances, api],
+  )
+  return useSyncExternalStore(listen, () => (instances ? api.title : undefined))
+}
+
 export function ExtensionFrame({ def, page, api, dock }: { def: ExtensionPanelDef; page: string; api: DockviewPanelApi; dock: DockviewApi }) {
   const key = def.extensionKey ?? ''
   const src = usePageAddress(def.host, page)
@@ -40,7 +56,22 @@ export function ExtensionFrame({ def, page, api, dock }: { def: ExtensionPanelDe
   // Read from the dock: a panel that came back with its layout has them there, and its own api says it has none
   // until the first change of them (dockview's getParameters).
   const params = useCallback(() => dock.getPanel(api.id)?.params, [dock, api])
-  const { frame, connection, listen, stopped, stop, again, leave } = useFrameBridge({ extension, key, id: def.extension, panel: def.panel, src, api, params, ask: useAsk(), where })
+  const about = useCallback(() => documentOf({ id: api.id, params: params() }), [api, params])
+  const named = useCallback(() => about()?.document, [about])
+  // A document's page is about the project that the document is in, whichever is picked.
+  const [project] = useState(() => (def.instances && about()?.project) || undefined)
+  const own = def.instances ? { face: api.id, document: named, project } : {}
+  const { frame, connection, listen, stopped, stop, again, leave } = useFrameBridge({ extension, key, id: def.extension, panel: def.panel, src, api, params, ask: useAsk(), where, ...own })
+
+  // Which of the extension's pages is in use: a chat with its agent is about that one.
+  useEffect(() => {
+    if (api.isActive) pageUsed(api.id)
+    const active = api.onDidActiveChange(({ isActive }) => isActive && pageUsed(api.id))
+    return () => {
+      active.dispose()
+      pageClosed(api.id)
+    }
+  }, [api])
 
   useEffect(() => {
     openFrames.set(key, (openFrames.get(key) ?? 0) + 1)
@@ -122,14 +153,27 @@ export function ExtensionFrame({ def, page, api, dock }: { def: ExtensionPanelDe
     }
   }, [api, frame])
 
-  const title = def.extensionName && def.extensionName !== def.title ? `${def.title}, ${def.extensionName}` : def.title
+  // The search within the page asks its kit, which reads it. It has the keys first, for a search of its own to take them. A
+  // page without the kit, or one that hangs, never answers.
+  useEffect(
+    () =>
+      onFindAsked(api.id, async (what) => {
+        if (what.open) intoFrame(frame.current)
+        return connection.current?.host.ask('page.find', what, { timeout: 1000 })
+      }),
+    [api, connection, frame],
+  )
+
+  // Who goes from frame to frame hears first which document it is.
+  const names = [useDocumentTitle(def, api), def.title, def.extensionName].filter((name, i, all) => name && all.indexOf(name) === i)
   return (
     <div className="relative h-full">
       <iframe
         ref={frame}
         data-slot="extension-frame"
         data-extension={def.extension}
-        title={title}
+        title={names.join(', ')}
+        name={useThemeWords()}
         src={src}
         sandbox={sandboxOf(def.capabilities)}
         allow={allowOf(def.capabilities)}

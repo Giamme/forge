@@ -360,7 +360,7 @@ def notice(installer):
         return
     if not answer:
         return
-    subprocess.run(['/bin/bash', installer, '--upgrade', '--yes', '--version', latest],
+    subprocess.run(forge_proc.bash_cmd(installer, '--upgrade', '--yes', '--version', latest),
                    stdin=subprocess.DEVNULL, stderr=sys.stdout, check=False)
 
 

@@ -119,7 +119,7 @@ def write_atomic(path: Path, text: str) -> None:
         with os.fdopen(fd, 'w', encoding='utf-8') as handle:
             os.fchmod(handle.fileno(), 0o644)
             handle.write(text)
-        os.replace(tmp, path)
+        forge_posix.replace(tmp, path)
     except BaseException:
         with contextlib.suppress(OSError):
             os.unlink(tmp)

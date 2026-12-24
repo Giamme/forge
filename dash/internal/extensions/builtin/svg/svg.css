@@ -764,6 +764,22 @@ h3 > .more {
   min-width: 58px;
   font: 12px / 1 var(--fd-font-mono);
 }
+/* In half a window they stand close, without the lines between them: so they have one row. */
+@media (max-width: 860px) {
+  #float {
+    max-width: calc(100% - 12px - var(--over-left) - var(--over-right));
+  }
+  :is(#float, .low) > .fd-float {
+    gap: 0;
+  }
+  :is(#float, .low) .split {
+    display: none;
+  }
+  :is(#float, .low) .zoom {
+    min-width: 0;
+    padding-inline: 3px;
+  }
+}
 .strip {
   display: flex;
   gap: 8px;

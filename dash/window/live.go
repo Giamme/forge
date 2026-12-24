@@ -118,6 +118,10 @@ func (d *desktop) bringForward(link *url.URL) {
 	if d.win.IsMinimised() {
 		d.win.UnMinimise()
 	}
+	d.mu.Lock()
+	d.closed = false
+	d.mu.Unlock()
 	d.win.Show()
 	d.win.Focus()
+	d.showMenu()
 }

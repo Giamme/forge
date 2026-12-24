@@ -72,8 +72,9 @@ export function comesTo(target, how = {}) {
 // and of the press only the way up came. So the page also says whether it heard the press, and one it never heard is
 // made again, as a person would. That is told, for the log.
 //
-// A notice of the app that lies over it is put away first, as a person does: it stays for as long as the pointer is on it.
-export async function pressOn(page, target, times = 1, meanwhile = null) {
+// A notice of the app that lies over it is put away first, as a person does: it stays for as long as the pointer is on it. One
+// that has the target in it stays: it still moves when it has just come, and the pointer is then beside the target for a moment.
+export async function pressOn(page, target, times = 1, meanwhile = null, button = 'left') {
   for (let again = 0; again < 3; again++) {
     await isOver(page, target)
     const ears = await target.evaluateHandle((el) => {
@@ -82,9 +83,9 @@ export async function pressOn(page, target, times = 1, meanwhile = null) {
       return heard
     }, null, { timeout: 500 }).catch(() => null)
     for (let clickCount = 1; clickCount <= times; clickCount++) {
-      await page.mouse.down({ clickCount })
+      await page.mouse.down({ clickCount, button })
       await meanwhile?.()
-      await page.mouse.up({ clickCount })
+      await page.mouse.up({ clickCount, button })
     }
     // A page that went away with the press heard it.
     if (!ears || (await Promise.race([ears.evaluate((heard) => heard.presses).catch(() => times), new Promise((done) => setTimeout(done, 1000, times))]))) return
@@ -96,8 +97,9 @@ async function isOver(page, target, how) {
   const come = comesTo(target, how)
   const on = await until(async () => {
     await come()
-    if (await target.evaluate((el) => el.matches(':hover'), null, { timeout: 500 }).catch(() => false)) return true
-    await page.locator('[data-slot=toast]:hover [data-slot=toast-close]').click({ timeout: 500 }).catch(() => {})
+    const is = await target.evaluate((el) => (el.matches(':hover') ? 'on' : el.closest('[data-slot=toast]') ? 'in a notice' : ''), null, { timeout: 500 }).catch(() => '')
+    if (is === 'on') return true
+    if (!is) await page.locator('[data-slot=toast]:hover [data-slot=toast-close]').click({ timeout: 500 }).catch(() => {})
     return false
   }, 16)
   if (!on) throw new Error(`the pointer never came to ${target}`)
@@ -262,3 +264,32 @@ export const oneStepBehind = (page, parts = 'body *') =>
       }).length,
     parts,
   )
+
+// uneven names what stands side by side in one bar and differs a little in height: keys, fields, pickers and banks of
+// choices. They all read their height from the theme, and a pixel or two between them looks like a mistake. A bar is what
+// holds both and is no higher than two lines of keys.
+export const uneven = (page) =>
+  page.evaluate(() => {
+    const whole = '[data-slot=toggle-group], [data-slot=tabs-list]'
+    const field = 'input:not([type=checkbox], [type=radio], [type=range], [type=hidden], [type=color]), textarea, select'
+    const seen = (e) => {
+      const { borderTopWidth, borderTopColor, backgroundColor, boxShadow } = getComputedStyle(e)
+      return (parseFloat(borderTopWidth) > 0 && borderTopColor !== 'rgba(0, 0, 0, 0)') || backgroundColor !== 'rgba(0, 0, 0, 0)' || boxShadow !== 'none'
+    }
+    const named = (e) => (e.getAttribute('aria-label') || e.placeholder || e.textContent || e.tagName).trim().replace(/\s+/g, ' ').slice(0, 40)
+    const all = [...document.querySelectorAll(`${field}, [data-slot=button], [data-slot=toggle], ${whole}`)]
+      .filter((e) => !e.parentElement.closest(`${whole}, [role=grid], [role=tree]`) && e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && seen(e))
+      .map((e) => ({ e, at: e.getBoundingClientRect() }))
+    const bar = (a, b) => {
+      let both = a.parentElement
+      while (both && !both.contains(b)) both = both.parentElement
+      return !!both && both.getBoundingClientRect().height <= 90
+    }
+    return all.flatMap((a, i) =>
+      all.slice(i + 1).flatMap((b) => {
+        const beside = Math.min(a.at.bottom, b.at.bottom) - Math.max(a.at.top, b.at.top) > Math.min(a.at.height, b.at.height) * 0.6
+        const off = Math.abs(a.at.height - b.at.height)
+        return beside && off > 0.4 && off < 9 && !a.e.contains(b.e) && bar(a.e, b.e) ? [`"${named(a.e)}" is ${a.at.height.toFixed(1)} px high beside "${named(b.e)}" with ${b.at.height.toFixed(1)}`] : []
+      }),
+    )
+  })

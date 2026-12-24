@@ -297,6 +297,18 @@ describe("the kit's client", () => {
     off()
   })
 
+  it('leaves the newest theme as the page’s name for when it is loaded again, but not in the place of a word of the page’s own', async () => {
+    const root = document.documentElement
+    app.postMessage({ jsonrpc: '2.0', method: 'theme.changed', params: { mode: 'light', palette: 'ember', tokens: { module: 'white' } } })
+    await vi.waitFor(() => expect(root.dataset.palette).toBe('ember'))
+    onTestFinished(() => void (window.name = ''))
+    expect(window.name).toBe('')
+    const leaves = () => (window.dispatchEvent(new Event('beforeunload')), window.name)
+    expect(JSON.parse(leaves())).toEqual({ mode: 'light', palette: 'ember', tokens: { module: 'white' } })
+    window.name = 'page 3'
+    expect(leaves()).toBe('page 3')
+  })
+
   it('begins what is asked from outside once the page has the keyboard, and Tab lands on its last control', async () => {
     document.body.innerHTML = '<button id="one">One</button><button id="two">Two</button>'
     for (const el of document.querySelectorAll('button')) el.getClientRects = () => [{}] as unknown as DOMRectList // jsdom lays nothing out
@@ -564,6 +576,42 @@ describe("the kit's client", () => {
       await expect(kit.forge.local('ollama').fetch('/api/tags', { signal: stop.signal })).rejects.toMatchObject({ kind: 'cancelled' })
       expect(calls).toHaveLength(before)
     })
+  })
+
+  it('searches the page for the app, unless the page takes the key for a search of its own', async () => {
+    const box = make('<p>a run</p><p>the run</p>')
+    Range.prototype.getBoundingClientRect = () => new DOMRect(0, 0, 10, 10) // jsdom measures nothing
+    const answers = new Map<number, unknown>()
+    const was = app.onmessage
+    app.onmessage = (event) => {
+      const { id, result } = event.data as { id: number; result?: unknown }
+      if (result) answers.set(id, result)
+      else was?.call(app, event)
+    }
+    let id = 950
+    const find = async (params: object) => {
+      const mine = ++id
+      app.postMessage({ jsonrpc: '2.0', id: mine, method: 'page.find', params })
+      await vi.waitFor(() => expect(answers.has(mine)).toBe(true))
+      return answers.get(mine)
+    }
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true) // the app gives the page the keys first
+    calls.length = 0
+    expect(await find({ open: true })).toEqual({ own: false })
+    expect(await find({ words: 'run', to: 'here' })).toMatchObject({ count: 2, at: 0, went: true })
+    expect(await find({ words: 'run', to: 'next' })).toMatchObject({ count: 2, at: 1, went: true })
+    expect(await find({ over: true })).toEqual({})
+    const opens = vi.fn((event: KeyboardEvent) => event.ctrlKey && event.key === 'f' && event.preventDefault())
+    document.addEventListener('keydown', opens)
+    expect(await find({ open: true })).toEqual({ own: true })
+    expect(opens).toHaveBeenCalledOnce()
+    document.removeEventListener('keydown', opens)
+    await heard()
+    expect(calls).toEqual([]) // a press that the app asked for does not come back to it
+    app.onmessage = was
+    Reflect.deleteProperty(Range.prototype, 'getBoundingClientRect')
+    vi.mocked(document.hasFocus).mockRestore()
+    box.remove()
   })
 
   it('sends a chord the page did not use to the app, and leaves typing alone', async () => {
@@ -840,6 +888,12 @@ describe('the keyboard in a page', () => {
     expect(goes('other')).toBe('other')
     loses()
     has.mockReturnValue(true)
+    expect(goes('other')).toBe('other')
+    // Somebody comes back with a press as soon as they left.
+    has.mockReturnValue(false)
+    loses()
+    expect(goes('other')).toBe('nothing')
+    el('other').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
     expect(goes('other')).toBe('other')
 
     await shown(false)

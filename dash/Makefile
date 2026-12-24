@@ -17,7 +17,12 @@ LDFLAGS := -s -w -X github.com/Giamme/forge/dash/internal/buildinfo.ForgeVersion
 # production leaves the webview's developer tools out. On Windows it is a program with no console.
 GOOS_HERE := $(shell go env GOOS)
 window_tags = $(if $(filter windows,$(1)),production,purego production)
-window_ldflags = -s -w$(if $(filter windows,$(1)), -H windowsgui,)
+# A program for a Mac says for which system it was made, and WebKit keeps what came after that from its pages. The linker of
+# Go 1.26 says macOS 12: no popover of an extension's page opened. It is said here on purpose, as it decides how the window
+# looks too: from 26 on it has the round corners and the buttons of macOS 26, which the page leaves the room for (--corner in
+# web/src/index.css). `forge dash build` and window/smoke.sh say the same.
+MAC_SDK := 26.6.0
+window_ldflags = -s -w$(if $(filter windows,$(1)), -H windowsgui,)$(if $(filter darwin,$(1)), -macsdk=$(MAC_SDK),)
 
 # What a release carries (scripts/forge-dash-install.py names them the same way).
 TARGETS := darwin/arm64 darwin/amd64 linux/amd64 linux/arm64 windows/amd64
@@ -48,6 +53,7 @@ release: web
 	  CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags '$(LDFLAGS)' -o release/$$name . || exit 1; \
 	  window=forge-dash-window-$$os-$$arch; tags='purego production'; ldflags='-s -w'; \
 	  if [ $$os = windows ]; then window=$$window.exe; tags=production; ldflags='-s -w -H windowsgui'; fi; \
+	  if [ $$os = darwin ]; then ldflags='-s -w -macsdk=$(MAC_SDK)'; fi; \
 	  (cd window && CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -tags "$$tags" -ldflags "$$ldflags" \
 	    -o ../release/$$window .) || exit 1; \
 	done

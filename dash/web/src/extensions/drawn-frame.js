@@ -1,8 +1,10 @@
 import { vi } from 'vitest'
 import { Board } from '../../../internal/extensions/builtin/design/doc/board.js'
+import { narrowed } from '../../../internal/extensions/builtin/design/doc/fitting.js'
 import { elements, value, walk } from '../../../internal/extensions/builtin/design/doc/markup.js'
 import { Canvas } from '../../../internal/extensions/builtin/design/view/canvas.js'
 import { FrameView } from '../../../internal/extensions/builtin/design/view/frame.js'
+import { giveWay } from '../../../internal/extensions/builtin/design/view/framing.js'
 import { Studio } from '../../../internal/extensions/builtin/design/view/studio.js'
 import { fakeBridge } from './fake-bridge.js'
 
@@ -30,6 +32,22 @@ export async function boardOf(pages, files = {}) {
   return { project, board: await Board.open(project.bridge, 'shop') }
 }
 
+// The words of a thing fill its box, in lines half as high again as they are: jsdom has none. A test that needs others says so. Some
+// letters take their share of a line.
+const views = new WeakMap() // the root of what is drawn -> its view
+function linesInBox() {
+  const { startContainer: at, startOffset, endOffset } = this
+  const el = at.nodeType === Node.TEXT_NODE ? at.parentElement : at
+  const view = views.get(el.getRootNode())
+  const key = view?.keyOf(el)
+  const box = key && view.box(key)
+  if (!box) return []
+  const n = Math.max(1, Math.round(box.height / (parseFloat(view.style(key).fontSize) * 1.5)))
+  const height = box.height / n
+  if (el !== at) return [{ width: box.width * Math.min(1, ((endOffset - startOffset) * n) / at.data.trim().length) }]
+  return Array.from({ length: n }, (_, i) => ({ left: box.x, right: box.x + box.width, top: box.y + i * height, bottom: box.y + (i + 1) * height, width: box.width, height }))
+}
+
 // drawnFrame is a frame drawn in jsdom, which lays nothing out: styles {id: {...}} and boxes {id: [x, y, width,
 // height]} say what a browser would of an element, by its id or its tag. The others lie one below the other, and
 // what is hidden has no box.
@@ -53,6 +71,8 @@ export function drawnFrame(board, name, { styles = {}, boxes = {} } = {}) {
   view.laid = (key) => elements(view.page.node(key)).map((node) => view.box(node.key)).filter(Boolean)
   view.lines = (key) => [view.box(key)].filter(Boolean) // the words fill the box of what holds them
   const key = (name) => [...walk(view.page.root)].find((n) => n.type === 'element' && (value(n, 'id') === name || n.tag === name)).key
+  views.set(view.view.getRootNode(), view)
+  Range.prototype.getClientRects ??= linesInBox
   return { view, key }
 }
 
@@ -69,6 +89,38 @@ export async function studioOf(pages, said = {}, files = {}) {
   const pick = (names, frame = 'home') => studio.pick(names.map((name) => ({ frame, key: name && key(name, frame) })))
   const text = async (frame = 'home') => (await board.busy, project.text(`shop/${board.frame(frame).file}`))
   return { studio, board, project, key, pick, text, said }
+}
+
+// wideAndPhone is a page as a wide frame and that of a phone show it, each as drawnFrame has it. says is what lacks room on the
+// phone, as "#hero stack", and fit has all of that give way: it answers what the page says for the phone alone then.
+export const TWO = [['home', 1280], ['home-phone', 390]].map(([id, width], i) => ({ id, title: id, file: 'frames/home.html', x: i * 2000, y: 0, width, height: 800 }))
+export async function wideAndPhone(body, wide, narrow, css = '', width = 390) {
+  const frames = TWO.map((frame) => (frame.id === 'home' ? frame : { ...frame, width }))
+  const it = await studioOf({ home: [body, css] }, { home: wide, 'home-phone': narrow }, { 'shop/board.json': JSON.stringify({ forge_design_board: 1, name: 'Shop', frames }) })
+  const [large, small] = ['home', 'home-phone'].map((id) => it.studio.canvas.viewOf(id))
+  const says = () => narrowed(small, large).map(({ key, how, n }) => `#${small.el(key).id} ${[how, n].filter(Boolean).join(' ')}`)
+  const fit = async () => {
+    await it.board.change('Phone', 'You', (draft) => giveWay(draft, it.board, it.board.frame('home-phone'), small, large))
+    return ((await it.text()).split(/@media [^{]*\{\n/)[1] ?? '').split(/\n *\}\n *<\/style>/)[0].replace(/^ {8}/gm, '')
+  }
+  return { ...it, large, small, says, fit }
+}
+
+// saysSizes has the things of a page say of their width and their height what lengths gives by their id, [px, px]: a browser gives
+// what a rule says, however much of it there is. A third number is the least width, a fourth what it takes in a row. What wears the
+// class far or amid is pushed there by its margins.
+export function saysSizes(lengths) {
+  HTMLElement.prototype.computedStyleMap = function () {
+    const [width, height, least, basis] = (lengths()[this.id] ?? []).map((n) => n && { value: n, unit: 'px' })
+    return new Map([
+      ['width', width ?? { value: 'auto' }],
+      ['height', height ?? { value: 'auto' }],
+      ['min-width', least ?? { value: 'auto' }],
+      ['flex-basis', basis ?? { value: 'auto' }],
+      ['margin-left', { value: /far|amid/.test(this.className) ? 'auto' : 0 }],
+      ['margin-right', { value: this.className === 'amid' ? 'auto' : 0 }],
+    ])
+  }
 }
 
 // handsOn puts the canvas itself under the studio of studioOf, at its real size, where nothing is drawn but what a test

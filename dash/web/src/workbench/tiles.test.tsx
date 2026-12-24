@@ -29,6 +29,7 @@ vi.mock('@/panels/terminal-view', () => ({
       focus: () => views.focused.push(props.session.id) > 0,
       size: () => ({ cols: 120, rows: 32 }),
       element: () => null,
+      find: () => props.onSearch(),
     }))
     return createElement('div', { 'data-testid': `view ${props.session.id}` })
   },

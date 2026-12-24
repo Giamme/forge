@@ -42,6 +42,7 @@ export interface TerminalList {
   sessions: TerminalInfo[]
   max: number
   read_only: boolean
+  blind?: boolean // nobody can tell here what a shell runs: on Windows
 }
 
 export interface OpenTerminal {

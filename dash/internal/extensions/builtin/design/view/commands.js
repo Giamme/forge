@@ -10,7 +10,7 @@ import { leaned } from '../doc/lean.js'
 import { linkTo } from '../doc/linking.js'
 import { elements, value } from '../doc/markup.js'
 import { isMine, onElement, rulesOf, said, sets, setStyle } from '../doc/style.js'
-import { boxed, canLay, canUnbox, free, laid, shown, unboxed } from './boxes.js'
+import { boxed, canLay, canUnbox, free, laid, laidFor, shown, unboxed } from './boxes.js'
 import { copy, hasCopied, hasThings, isForeign, paste, pasteOver } from './clipboard.js'
 import { toggle } from './columns.js'
 import { canMake, edit, hasAlike, make, pickAlike } from './copies.js'
@@ -189,20 +189,27 @@ export function lock(studio, items = studio.items) {
   })
 }
 
-// atSize shows the page of a frame at another size too, all of it, in a frame beside it. Where components had to give way for
-// that, it says so: they do on every page that has them.
+// atSize shows the page of a frame at another size too, all of it, in a frame beside it. What was only placed on it is laid out
+// first. Where that was so, or components had to give way, it says so: these do on every page that has them.
 export function atSize(studio, frame, { title, width, height }) {
   const name = frame.title || frame.id
-  let gave = []
+  let [gave, isLaid] = [[], false]
   const done = studio.act(
     `${name} as ${title.toLowerCase()}`,
     (draft) => {
+      isLaid = laidFor(studio, draft, frame, { width, height })
       const id = copyFrame(draft, frame.id, { same: true, width, height, title: `${name}, ${title.toLowerCase()}`.slice(0, 80) })
       gave = showAll(studio, draft, id, frame)
       return id
     },
     { pick: (id) => [{ frame: id }], isSized: true },
   )
+  if (isLaid) {
+    studio.bridge.ui.toast({
+      title: `${name} is laid out in rows and columns now`,
+      description: 'What is only placed somewhere makes no room on a narrow page. Nothing on it has moved.',
+    })
+  }
   if (gave.length) {
     const isOne = gave.length === 1
     studio.bridge.ui.toast({

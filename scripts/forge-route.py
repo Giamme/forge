@@ -120,6 +120,7 @@ if str(SCRIPTS) not in sys.path:
 import forge_flock as fcntl  # noqa: E402
 import forge_legacy  # noqa: E402
 import forge_posix  # noqa: E402
+import forge_proc  # noqa: E402
 REGISTRY = SCRIPTS.parent / 'registry.tsv'
 FAILED = ('FAIL', 'TIMEOUT', 'BOUNCED', 'INCOMPLETE', 'CUTOFF')   # a judgment against the spec that ran
 NEUTRAL = ('INFRA', 'UNKNOWN', 'ERROR', 'RUNNING', 'INTERRUPTED', 'NEEDS_INPUT', 'NEEDS_DECISION', 'STALE')   # say nothing about it
@@ -619,7 +620,7 @@ def _accepted_efforts(spec: str) -> list:
     """Efforts `spec`'s pairing accepts, weakest first. Empty when dispatch cannot say."""
     try:
         done = subprocess.run(
-            ['bash', str(SCRIPTS / 'forge-dispatch.sh'), 'efforts', '--spec', spec],
+            forge_proc.bash_cmd(SCRIPTS / 'forge-dispatch.sh', 'efforts', '--spec', spec),
             capture_output=True, text=True, timeout=30)
     except (OSError, subprocess.SubprocessError):
         return []

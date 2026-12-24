@@ -42,7 +42,7 @@ import { runTitle } from '@/lib/runview'
 import { cn } from '@/lib/utils'
 import { titlePage } from '@/lib/window-title'
 import { AddPanelFrom, PanelKey } from './AddPanel'
-import { format } from './address'
+import { address, format } from './address'
 import { PanelActions } from './chrome'
 import { AtWork, HeaderKeys, PanelMarks } from './HeaderKeys'
 import { SHORT, useHeadRoom, WORDS } from './head-room'
@@ -56,6 +56,8 @@ import { useWorkbench } from './context'
 import { carry } from './drag-picture'
 import { available, historyKeys, shortcut } from './keys'
 import { crumbs, panelsOf, type PageTab } from './pages'
+import { documentOf } from './documents'
+import { intoFront } from './go-into'
 import { extensionOf, extensionPanelId, isExtensionPanel, registry, useComplete, type ExtensionApp } from './registry'
 import { NAME_MAX } from './saved-layouts'
 import type { WorkbenchStore } from './store'
@@ -79,6 +81,8 @@ export function PageHeader() {
   // The panel an extension's page is about: the one in front of its tabs.
   const front = r?.page.id === 'extensions/panel' && r.params.panel ? (store.frontPanel()?.id ?? extensionPanelId(r.params.extension, r.params.panel)) : undefined
   const face = usePanelFace(front)
+  const own = front ? extensionOf(front) : null
+  const page = own && format(address(['extensions', own.extension, own.panel]))
   const placed = usePlaced('app.header', aboutProject(usePickedRoot()))
   const trail = r ? crumbs(r, name) : []
   const strip = r?.page.id === 'runs/run' || r?.page.id === 'projects/project'
@@ -112,6 +116,11 @@ export function PageHeader() {
           {trail.map((crumb, index) => {
             const last = index === trail.length - 1
             const icon = app && index === 0 ? <Icon name={app.icon} size={16} className="text-ink-strong" /> : null
+            // An extension's name goes back to where its page begins, if that has said so. On the page itself it leads
+            // nowhere else, and from a document's tab to the page.
+            const here = crumb.href === page
+            const back = here && face?.home ? () => face.press('home') : null
+            const leads = !!crumb.href && (!here || !!back || !!own?.key)
             return (
               <span
                 key={index}
@@ -129,22 +138,26 @@ export function PageHeader() {
                       {crumb.label}
                     </h1>
                   </>
-                ) : last || !crumb.href ? (
+                ) : last || !leads ? (
                   <>
                     {icon}
-                    <span aria-current={last ? 'page' : undefined} className={cn('truncate whitespace-nowrap', last ? 'text-ink' : 'text-muted-foreground')}>
+                    <span
+                      aria-current={last ? 'page' : undefined}
+                      className={cn('truncate whitespace-nowrap', last ? 'text-ink' : 'text-muted-foreground', !last && icon && 'in-[[data-short~=main]]:sr-only')}
+                    >
                       {crumb.label}
                     </span>
                   </>
                 ) : (
                   <a
-                    href={crumb.href}
+                    href={crumb.href!}
                     title={index > 0 ? crumb.label : undefined}
                     className="relative flex min-w-0 items-center gap-1.5 whitespace-nowrap text-muted-foreground no-underline hover:text-ink-strong"
                     onClick={(event) => {
                       if (event.button !== 0 || event.metaKey || event.ctrlKey) return
                       event.preventDefault()
-                      store.go(crumb.href!)
+                      if (back) back()
+                      else store.go(crumb.href!)
                     }}
                   >
                     {icon}
@@ -177,7 +190,7 @@ export function PageHeader() {
             type="button"
             aria-haspopup="dialog"
             onClick={() => store.setPalette(true)}
-            className="relative flex h-7 w-[230px] flex-none cursor-pointer items-center gap-2 rounded-key border border-rule bg-module px-2.5 text-muted-foreground outline-offset-0 transition-colors box-border hover:border-rule-2 hover:text-ink focus-visible:border-route in-[[data-short~=search]]:w-auto in-[[data-short~=search]]:px-1.5"
+            className="relative flex h-key-small w-[230px] flex-none cursor-pointer items-center gap-2 rounded-key border border-rule bg-module px-2.5 text-muted-foreground outline-offset-0 transition-colors box-border hover:border-rule-2 hover:text-ink focus-visible:border-route in-[[data-short~=search]]:w-auto in-[[data-short~=search]]:px-1.5"
           >
             <Icon name="search" size={14} />
             <span className="flex-1 text-left whitespace-nowrap in-[[data-short~=search]]:sr-only">Search or go to</span>
@@ -431,16 +444,19 @@ function AddedTabs({ store }: { store: WorkbenchStore }) {
   )
 }
 
+// addressOf is the address of a tab: of one of the page's own, or of a document that is open in it.
+const addressOf = (store: WorkbenchStore, panelId: string, def: PageTab | undefined) => (def ? store.tabAddress(def.id) : store.documentAddress(panelId))
+
 // openTab shows a page tab: its address when the page names it, else its panel.
 function openTab(store: WorkbenchStore, panelId: string, def: PageTab | undefined) {
-  const to = def ? store.tabAddress(def.id) : null
+  const to = addressOf(store, panelId, def)
   if (to) store.go(to)
   else store.api?.getPanel(panelId)?.api.setActive()
 }
 
 function PageTabKey({ store, panelId, def, current }: { store: WorkbenchStore; panelId: string; def: PageTab | undefined; current: boolean }) {
   const { title, icon } = { ...registry.nameOf(panelId, store.api?.getPanel(panelId)?.title), ...(def && { title: def.title }) }
-  const to = def ? store.tabAddress(def.id) : null
+  const to = addressOf(store, panelId, def)
   const ext = !!def?.extension || !!extensionOf(panelId)
   const count = useTabCount(panelId)
   const [carried, setCarried] = useState(false)
@@ -462,6 +478,14 @@ function PageTabKey({ store, panelId, def, current }: { store: WorkbenchStore; p
       return
     }
     openTab(store, panelId, def)
+    if (event.detail) intoFront(store) // pressed with the pointer: an extension's page has the keys, as from the sidebar
+  }
+  // The middle key closes a document, as in a browser; elsewhere it does nothing, for a link would open the app once more.
+  const onAuxClick = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.button !== 1) return
+    event.preventDefault()
+    const panel = store.api?.getPanel(panelId)
+    if (documentOf(panel)) panel?.api.close()
   }
   const onDragStart = (event: DragEvent<HTMLAnchorElement>) => {
     if (store.locked()) return event.preventDefault()
@@ -487,6 +511,7 @@ function PageTabKey({ store, panelId, def, current }: { store: WorkbenchStore; p
         setCarried(false)
       }}
       onClick={onClick}
+      onAuxClick={onAuxClick}
       tabIndex={current ? 0 : -1}
       onKeyDown={(event) => {
         if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return

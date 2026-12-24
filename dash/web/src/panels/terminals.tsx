@@ -25,6 +25,8 @@ import { busyWith, closeTerminal, onShowTerminal, terminalLamp, terminalShown, w
 import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
 import { shortcut } from '@/workbench/keys'
+import { onCloseInside } from '@/workbench/panel-close'
+import { onFindInside } from '@/workbench/panel-find'
 import { keysFree, onPanelFocus } from '@/workbench/panel-focus'
 import type { PanelProps } from '@/workbench/panels'
 import { PointMenu } from '@/workbench/PieceMenu'
@@ -139,6 +141,20 @@ export default function TerminalsPanel({ api }: PanelProps) {
     if (beside) show(beside.id)
   }
   const end = (session: TerminalInfo, from: Element | null | undefined) => askEnd(session, () => ended(session), from)
+
+  // Cmd W ends the terminal on screen, as its × does, and the drawer goes with the last one.
+  const closeOne = useEffectEvent(() => {
+    if (!current) return false
+    const last = sessions.length === 1
+    const gone = () => {
+      ended(current)
+      if (last && store.inDrawer('terminals') && store.regionShown('drawer')) store.toggleRegion('drawer')
+    }
+    askEnd(current, gone, handles.current.get(current.id)?.element())
+    return true
+  })
+  useEffect(() => onCloseInside('terminals', () => closeOne()), [])
+  useEffect(() => (shown ? onFindInside('terminals', () => handles.current.get(shown)?.find()) : undefined), [shown])
 
   if (!list) return <div data-slot="terminals" className="h-full" aria-busy="true" />
 

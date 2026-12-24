@@ -122,7 +122,8 @@ describe('a header that is a component', () => {
 
   it('stays as it is where the user locked it, and a copy of nothing is a thing of the page', async () => {
     const it = await phone(HEADER, drawn(1280, 420), drawn(390, 420))
-    expect(await it.fit((node) => node.tag === 'header')).toEqual([])
+    const isTheirs = (node) => node?.tag === 'header' || (!!node?.parent && isTheirs(node.parent))
+    expect(await it.fit(isTheirs)).toEqual([])
     const lost = await phone(HEADER.replaceAll('site-header', 'gone'), drawn(1280, 420), drawn(390, 420), { css: '      #top { padding: 0 40px; }\n' })
     expect(await lost.fit()).toEqual(['top edges'])
     expect(await lost.only()).toBe('#top { padding-left: 24px; padding-right: 24px; } }')

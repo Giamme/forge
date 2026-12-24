@@ -37,6 +37,8 @@ import re
 import tempfile
 import time
 
+import forge_posix
+
 KINDS = ('identical-diff', 'left-running', 'no-verdict', 'attempt-mismatch', 'repeated-work',
          'refused-then-worked')
 OUTCOMES = ('forge', 'user', 'normal', 'unsure')
@@ -200,7 +202,7 @@ def _scheduler_alive(plan: Path) -> bool:
         return False
     try:
         import forge_proc
-        return bool(forge_proc.pid_alive(live['pid']))
+        return forge_proc.still_running(live['pid'], live.get('id'))
     except Exception:
         return False
 
@@ -402,7 +404,7 @@ def _atomic(path: Path, text: str) -> None:
     try:
         with os.fdopen(fd, 'w', encoding='utf-8', newline='\n') as handle:
             handle.write(text)
-        os.replace(tmp, path)
+        forge_posix.replace(tmp, path)
     except BaseException:
         try:
             os.unlink(tmp)

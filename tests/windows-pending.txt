@@ -103,7 +103,6 @@ forge:test_run_front_door
 forge:test_run_chat
 forge:test_run_flags
 forge:test_run_split
-forge:test_runs_rm
 forge:test_runtime
 forge:test_schedule_live
 forge:test_screenshots
@@ -116,7 +115,6 @@ forge:test_solo_gate
 forge:test_solo_request
 forge:test_steer
 forge:test_live_steer
-forge:test_storage
 forge:test_summaries
 forge:test_summary_triggers
 forge:test_sweep
@@ -178,7 +176,7 @@ ui:test_control_memories_edit
 ui:test_control_triage
 
 # calls bash from PATH, which on Windows is the WSL stub in System32, not Git Bash
-forge:test_dash
+forge:test_dash.DashCommandTests
 forge:test_jev.JevActRunnerTests
 forge:test_jev_verify.VerifyAnnouncementTests
 forge:test_plan_gates.WavesTests
@@ -218,7 +216,6 @@ forge:test_planner.ParseTests
 ui:test_endpoints
 ui:test_executions.ExecutionTests
 ui:test_executions.LazyTests
-ui:test_export
 ui:test_groups
 ui:test_projects.GroupingTests
 ui:test_projects_state.OnlineStateTests
@@ -227,7 +224,6 @@ ui:test_reader.ReaderTests
 ui:test_reader.StopRecordTests
 ui:test_reader.TaskSummaryTests
 ui:test_repos
-ui:test_verification.VerificationExportTests
 ui:test_verification_logs
 ui:test_worktrees.CommandTests
 ui:test_worktrees.FoundOnDiskTests
@@ -266,14 +262,10 @@ forge:test_memory_gates.OffAloneTests
 forge:test_plan_gates.PlanEventTests
 forge:test_plan_gates_flow
 forge:test_planner.GateTests
-forge:test_profiles.BuiltinTests
 forge:test_profiles.CheckSpecTests
-forge:test_profiles.FromPlanTests
 forge:test_profiles.ValidateTests
 forge:test_qa.CommandLineTests
-forge:test_retry_per_model.LadderTests
 forge:test_retry_per_model.PerModelTests
-forge:test_retry_per_model.WorstCaseTests
 forge:test_verify_failed
 forge:test_verify_lanes.MutationTests
 forge:test_verify_lanes.ResultTests

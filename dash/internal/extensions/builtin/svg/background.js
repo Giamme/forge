@@ -2,6 +2,7 @@
 // same drawings and with the same means as the studio, has the small model, for them and for the studio's page, and says
 // where in the app's own panels its pieces show: on the runs that changed a drawing, and on the projects that have one.
 import { forge } from './~kit/forge-kit.js'
+import { showing } from './~kit/show.js'
 import { Desk } from './ai/desk.js'
 import { toolsOf } from './ai/tools.js'
 import { Aside } from './doc/aside.js'
@@ -16,7 +17,7 @@ const tracing = new Tracing(() => forge.worker('./trace/worker.js', { name: 'tra
 const room = new Room(forge, { tell: (now) => door.tell({ now }) })
 const door = new Door(forge, room)
 
-forge.tools.handle(toolsOf(new Desk(aside), { ...forge, tracing, room }))
+forge.tools.handle(toolsOf(new Desk(aside), { ...forge, tracing, room, shown: showing(forge) }))
 
 const said = (n) => (n ? { text: `${n}` } : null)
 forge.pieces.handle({

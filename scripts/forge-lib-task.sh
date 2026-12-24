@@ -93,7 +93,7 @@ for r in blocking:
 print("\n".join(seen))
 ' 2>/dev/null)" || return 1
   [ -n "$paths" ] || return 1
-  while IFS= read -r p; do plist+=("$p"); done <<< "$paths"
+  while IFS= read -r p; do plist+=("${p%$'\r'}"); done <<< "$paths"
   owned="$(python3 "$SKILL_DIR/scripts/forge_owner.py" "$PLAN" "${plist[@]}" --task "$id" 2>/dev/null)" || return 1
   printf '%s' "$owned" | python3 -c '
 import json, os, sys

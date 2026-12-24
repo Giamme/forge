@@ -42,7 +42,11 @@ export function MessageLine({ label, hint, value, onChange, onSend, action, empt
         maxLength={max}
         value={value}
         autoComplete="off"
-        className={cn('field-sizing-content max-h-32 flex-1 resize-none', size === 'sm' ? 'min-h-key-small px-2 py-[3px]' : 'min-h-key py-1.5')}
+        // One line of words, the room over and under it and the edge are as high as the key beside it.
+        className={cn(
+          'field-sizing-content max-h-32 flex-1 resize-none',
+          size === 'sm' ? 'px-2 py-[calc((var(--spacing-key-small)-1lh)/2-1px)]' : 'py-[calc((var(--spacing-key)-1lh)/2-1px)]',
+        )}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={(event) => {
           if (event.key !== 'Enter' || event.shiftKey || event.altKey || event.nativeEvent.isComposing) return

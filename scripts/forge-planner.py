@@ -49,7 +49,6 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
-import os
 from pathlib import Path
 import re
 import sys
@@ -58,6 +57,7 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import forge_decompose  # noqa: E402
 import forge_groups  # noqa: E402
+import forge_posix  # noqa: E402
 from forge_jev.coverage import split_requirements  # noqa: E402  (read-only use)
 
 # The gate: a request up to this size skips the planner. On every benchmark that ran the same requests
@@ -169,7 +169,7 @@ def write_atomic(path: Path, data):
     tmp = path.with_name(path.name + '.tmp')
     try:
         tmp.write_bytes(data)
-        os.replace(tmp, path)
+        forge_posix.replace(tmp, path)
     finally:
         tmp.unlink(missing_ok=True)
 

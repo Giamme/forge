@@ -110,7 +110,7 @@ export function Bell({ bar = false }: { bar?: boolean }) {
             bar ? (
               <button type="button" aria-label={label} data-slot="bar-tile" className={BAR_TILE} />
             ) : (
-              <Button variant="ghost" size="icon" aria-label={label} className="relative text-ink-2" />
+              <Button variant="ghost" size="icon-sm" aria-label={label} className="relative text-ink-2" />
             )
           }
         >
