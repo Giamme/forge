@@ -69,6 +69,25 @@ describe('a press', () => {
     expect(picked()).toEqual(['Shop', 'Open all day.'])
   })
 
+  it('with Shift on what is picked begins a straight move, and anywhere else a box that adds to it', () => {
+    press('name')
+    const { canvas, event } = on
+    const drag = vi.spyOn(canvas, 'drag').mockImplementation(() => {})
+    const begins = (id, keys) => {
+      canvas.down(event('pointerdown', ...middle(id), { shiftKey: true, ...keys }))
+      return drag.mock.lastCall[1]
+    }
+    // Only a move has something to do before the pointer goes anywhere: the page shows what goes along.
+    expect([begins('name'), begins('words'), begins('name', { ctrlKey: true })].map((how) => !!how.begin)).toEqual([true, false, false])
+    // Without a pull both are a press, which adds one or takes it away.
+    begins('name').click()
+    expect(picked()).toEqual([])
+    drag.mockRestore()
+    press('name')
+    press('words', { shiftKey: true }, [10, 110])
+    expect(picked()).toEqual(['Shop', 'Open all day.'])
+  })
+
   it('of the right button leaves alone what is picked, when it is one of that', () => {
     press('name')
     press('words', { shiftKey: true })

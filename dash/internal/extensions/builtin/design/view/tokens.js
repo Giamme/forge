@@ -162,6 +162,7 @@ function sample({ kind }, value) {
   if (kind === 'gradient' && !/url\(/i.test(value)) return html`<i class="sample" data-kind="paint" style="background: ${value}"></i>`
   if (kind === 'font') return html`<i class="sample" data-kind="words" style="font-family: ${value}">Ag</i>`
   if (kind === 'weight') return html`<i class="sample" data-kind="words" style="font-weight: ${value}">Ag</i>`
-  if (kind === 'size') return html`<i class="sample" data-kind="words" style="font-size: clamp(8px, calc(${value} * 0.6), 22px)">Ag</i>`
+  // Each is larger than the one before it, and the largest has room as well.
+  if (kind === 'size') return html`<i class="sample" data-kind="words" style="font-size: clamp(8px, min(${value} * 0.6, 8px + ${value} * 0.15), 18px)">Ag</i>`
   return nothing
 }

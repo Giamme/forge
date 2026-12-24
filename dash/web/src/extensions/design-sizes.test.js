@@ -7,6 +7,7 @@ import { toolsOf } from '../../../internal/extensions/builtin/design/ai/tools.js
 import { others, sheetOf, SHEETS, sizeOf, SIZES } from '../../../internal/extensions/builtin/design/doc/sizes.js'
 import manifest from '../../../internal/extensions/builtin/design/forge-extension.json'
 import { sized } from '../../../internal/extensions/builtin/design/view/commands.js'
+import { frameIcon } from '../../../internal/extensions/builtin/design/view/layers.js'
 import { newFrame } from '../../../internal/extensions/builtin/design/view/new-frame.js'
 import { studioOf } from './drawn-frame.js'
 
@@ -25,6 +26,12 @@ describe('a size with a name', () => {
     const mm = (n) => Math.round((n / 25.4) * 96)
     const paper = Object.fromEntries(SHEETS.filter(({ group }) => group === 'Paper').map(({ id, width, height }) => [id, [width, height]]))
     expect(paper).toEqual({ a4: [mm(210), mm(297)], a5: [mm(148), mm(210)], letter: [8.5 * 96, 11 * 96] })
+  })
+
+  it('gives a frame its sign: what shows a page of that size, or a frame where it is a piece of one', () => {
+    const sign = (width, height, file = 'frames/a.html') => frameIcon({ file, width, height })
+    expect([sign(390, 844), sign(834, 1194), sign(1280, 860), sign(1280, 720)]).toEqual(['smartphone', 'tablet', 'monitor', 'presentation'])
+    expect([sign(150, 150), sign(150, 150, 'components/cup.html')]).toEqual(['frame', 'component'])
   })
 
   it('can be said by an AI', () => {

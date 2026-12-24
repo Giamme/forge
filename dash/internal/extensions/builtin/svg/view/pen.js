@@ -6,6 +6,7 @@ import { insideOf, kindOf, pathOf } from '../doc/measure.js'
 import { draw as start } from '../doc/shape.js'
 import { invert } from '../geo/matrix.js'
 import { join, runs, transform } from '../geo/path.js'
+import { brushOf } from './gestures.js'
 import { put } from './points.js'
 import { along, placesOf, spotAt, straight } from './snaps.js'
 
@@ -21,6 +22,7 @@ export class Pen {
   clear() {
     this.points = [] // of the line that is drawn, in the drawing's own coordinates
     this.from = null // {key, all, run, m}: the path it goes on, and which of its runs
+    this.brush = null // what its paint goes by
     this.next = null // where a click would put the next point: {x, y, lines, end}
     this.places = null
   }
@@ -93,6 +95,7 @@ export class Pen {
     if (aim.end === 'last') return this.pull(event, points.length - 1, { click: () => this.end() })
     // One point is no line yet: another one in its place takes it up again.
     if (points.length && this.near(points[0], event)) return this.pull(event, 0)
+    this.brush ??= brushOf(this.canvas, event)
     points.push({ x: aim.x, y: aim.y, in: null, out: null })
     this.studio.pick([])
     return this.pull(event, points.length - 1)
@@ -142,7 +145,7 @@ export class Pen {
       const back = runs(transform(join(from.all.map((one, run) => (run === from.run ? line : one))), invert(m) ?? m))
       put(draft, from.key, back)
       this.key = from.key
-    } else this.key = start(draft, 'path', { commands: join([line]) })
+    } else this.key = start(draft, 'path', { commands: join([line]) }, this.brush)
     return draft
   }
 

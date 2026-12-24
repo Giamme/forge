@@ -53,6 +53,12 @@ describe('elements', () => {
     const page = board.page(FILE)
     expect(['a', 'card', 'p', 'ul'].map((id) => edit.nameOf(page, node(id)))).toEqual(['A', 'card', 'Text', 'List'])
     expect(['b', 'card', 'h2', 'em', 'ul', 'body'].map((id) => edit.refOf(page, node(id)))).toEqual(['#b', '#card', 'h2', 'em', 'ul', 'body'])
+    const called = (style, within = '') => {
+      const drawn = page.edit([{ start: node('card').start, end: node('card').start, text: `<div style="${style}">${within}</div>` }])
+      return edit.nameOf(drawn, [...walk(drawn.root)].find((one) => one.type === 'element' && value(one, 'style')))
+    }
+    const round = 'width: 20px; border-radius: 50%; background: red'
+    expect([called(round), called(round, '<b></b><p>In it</p>'), called('border-radius: 4px')]).toEqual(['Ellipse', 'Box', 'Box'])
     const twice = board.page(FILE).edit([{ start: node('card').start, end: node('card').start, text: '<div class="card"><h2>One</h2></div>' }])
     const h2 = [...walk(twice.root)].filter((n) => n.tag === 'h2').map((n) => edit.refOf(twice, n))
     expect(h2).toEqual(['.card:nth-of-type(1) > h2', '#card > h2'])

@@ -133,7 +133,7 @@ async function onBoard(css, frame) {
   const studio = new Studio({ ...project.bridge, ui: { ...project.bridge.ui, toast: async () => {} } })
   const shown = new Map(board.frames.map(({ id }) => [id, { view: new FrameView(document.body.appendChild(document.createElement('div'))) }]))
   studio.board = board
-  studio.canvas = Object.assign(Object.create(Canvas.prototype), { studio, shown, show() {} })
+  studio.canvas = Object.assign(Object.create(Canvas.prototype), { studio, shown, show() {}, look() {} })
   return { project, board, studio }
 }
 

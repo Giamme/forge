@@ -243,7 +243,8 @@ class Sheet {
   }
 
   // giveWay has what has too little room on a narrower frame that a draft adds, for the page of another one, give way there
-  // (view/framing.js), but for what the user locked. It answers what did, and how: [{how, n, ref}].
+  // (view/framing.js), but for what the user locked. It answers what did, and how: [{how, n, name, ref}], name the component
+  // that says so.
   async giveWay(draft, id, was) {
     const done = []
     for (let turn = 0; turn < TURNS; turn++) {
@@ -251,7 +252,7 @@ class Sheet {
       const ways = await this.seenIn(draft, id, (view, frame) => {
         const here = Object.create(view, { reach: { value: reachOf(draft, frame) } })
         const keeps = (node) => locksOf(node).length > 0 || elements(node).some(isLocked)
-        return giveWay(draft, this.board, frame, here, wide, keeps).map(({ node, how, n }) => ({ how, n, ref: refOf(view.page, node) }))
+        return giveWay(draft, this.board, frame, here, wide, keeps).map(({ node, how, n, name }) => ({ how, n, name, ref: refOf(view.page, node) }))
       })
       if (!ways.length) break
       done.push(...ways)

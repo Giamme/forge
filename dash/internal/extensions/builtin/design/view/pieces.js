@@ -37,7 +37,8 @@ const attempt = async (work) => {
 
 // ---- a picture of a frame
 
-const picture = (board, frame) => html`<design-view style=${frame.height > frame.width ? 'width: 48%' : ''} .what=${{ board, file: frame.file, width: frame.width, height: frame.height, scheme: 'light' }}></design-view>`
+// One that is longer than its card goes on below it, and a shorter one stands in the middle (pieces.css).
+const picture = (board, frame) => html`<design-view style="aspect-ratio: ${frame.width} / ${frame.height}; width: ${frame.height > frame.width ? 48 : 100}%" .what=${{ board, file: frame.file, width: frame.width, height: frame.height, scheme: 'light' }}></design-view>`
 
 const card = ({ face, title, note = '', label, press, on = false, more = nothing }) => html`<div class="fd-card" ?data-on=${on}>
   <button type="button" class="face" aria-label=${label} @click=${press}>${face ?? html`<fd-icon name="frame" size="20"></fd-icon>`}</button>

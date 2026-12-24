@@ -15,6 +15,7 @@ import { tidied } from './tidied.js'
 import { bytes } from './words.js'
 
 const SIZES = [16, 20, 24, 32, 48, 64, 96, 128, 256, 512]
+const WORTH = { least: 100, share: 0.05 } // characters that a tidy-up takes out from which it is offered: either is enough
 const SHOWS = ['grid', 'keylines', 'snaps', 'checker', 'ground']
 
 export class Whole {
@@ -32,17 +33,18 @@ export class Whole {
     const { drawing } = doc
     const entry = studio.library.entry(doc.path)
     if (!drawing.root) return nothing
+    const bare = !drawnKids(drawing.root).length // nothing is drawn yet: there is nothing to look at, and nothing wrong
     return html`<div class="fd-pane-head">
         <input class="title" aria-label="Its name" title=${doc.path} ?readonly=${readOnly} .value=${typing(nameOf(doc.path), doc.path)} @change=${({ target }) => studio.attempt(() => inspector.on.rename(target.value.trim()))} />
         <button type="button" class="fd-tool" aria-label="More" data-tip="More" aria-haspopup="menu" @click=${(event) => inspector.on.more(event.currentTarget)}><fd-icon name="ellipsis" size="16"></fd-icon></button>
       </div>
       <div class="fd-scroll">
-        ${this.reals(drawing)}
+        ${bare ? nothing : this.reals(drawing)}
         ${this.size(doc.shown)}
         ${inspector.part('On the canvas', () => html`<div class="fd-tools wide">${SHOWS.map(inspector.does)}${this.animated(drawing) ? inspector.key('Let it move', 'play', () => ((studio.moves = !studio.moves), studio.draw()), { on: studio.moves }) : nothing}</div>`)}
         ${this.colors(drawing)}
-        ${entry ? this.problems(entry, doc) : nothing}
-        ${this.tidy(doc)}
+        ${entry && !bare ? this.problems(entry, doc) : nothing}
+        ${bare ? nothing : this.tidy(doc)}
         ${this.title(drawing)}
         ${this.facts(drawing)}
       </div>`
@@ -64,8 +66,9 @@ export class Whole {
   size(drawing) {
     const { inspector, studio } = this
     const view = viewOf(drawing)
-    // The middle stays where it is.
-    const to = (side, v) => (draft) => setView(draft, side === 'width' ? { ...view, x: view.x - (v - view.width) / 2, width: v } : { ...view, y: view.y - (v - view.height) / 2, height: v })
+    // The middle of what is drawn stays where it is.
+    const part = drawnKids(drawing.root).length ? 0.5 : 0
+    const to = (side, v) => (draft) => setView(draft, side === 'width' ? { ...view, x: view.x - (v - view.width) * part, width: v } : { ...view, y: view.y - (v - view.height) * part, height: v })
     const field = (side, label, tip) => inspector.number({ label, tip, value: view[side], min: 1, step: 1, title: 'Resize the canvas', write: (draft, v) => to(side, v)(draft) })
     const kids = drawnKids(drawing.root)
     const act = (title, icon, name, work, off = !kids.length) => html`<button type="button" class="fd-key" data-size="small" ?disabled=${studio.readOnly || off} data-tip=${title} @click=${() => studio.attempt(() => studio.edit(title, work))}><fd-icon name=${icon} size="13"></fd-icon>${name}</button>`
@@ -139,8 +142,10 @@ export class Whole {
     const { studio, inspector } = this
     if (doc.drawing.problem) return nothing
     const known = this.smaller.of(doc)
-    if (!known || known.value.saved <= 0) return nothing
+    if (!known) return nothing
     const { did, saved } = known.value
+    // A few letters less in a file are nobody's work.
+    if (saved <= 0 || (saved < WORTH.least && saved < known.drawing.text.length * WORTH.share)) return nothing
     const tidy = async () => {
       const { drawing } = doc
       const { drawing: next } = known.drawing === drawing ? known.value : await tidied(studio.aside, drawing)

@@ -221,7 +221,7 @@ describe('an AI changes a drawing', () => {
 
   it('what shapes make together', async () => {
     const { call, text } = studio({ 'art/a.svg': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12"><rect id="a" width="8" height="8"/><g id="g"><rect x="4" y="4" width="8" height="8"/></g><rect id="far" x="10" width="2" height="2"/></svg>' })
-    expect(await call('combine', { drawing: 'a', elements: ['#a', '#far'], how: 'overlap' })).toContain('Nothing of them was left')
+    expect(await call('combine', { drawing: 'a', elements: ['#a', '#far'], how: 'overlap' })).toContain('Nothing was left of them')
     await call('undo')
     expect(await call('combine', { drawing: 'a', elements: ['#a', '#g'], how: 'join' })).toMatch(/12×12 at 0,0/)
     expect(text('art/a.svg').match(/<(rect|path)/g)).toHaveLength(2)
