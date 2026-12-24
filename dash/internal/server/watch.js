@@ -166,7 +166,7 @@
       await new Promise((done) => setTimeout(done, ask.wait || 60))
       const f = frame()
       if (ask.frame) f && f.contentWindow.postMessage({ probeAsk: ask }, '*')
-      await new Promise((done) => setTimeout(done, 90))
+      for (let n = 0; n < (ask.frame ? 60 : 2) && !(ask.frame && frameSaid && frameSaid.id === ask.id); n++) await new Promise((done) => setTimeout(done, 50))
       const box = f && f.getBoundingClientRect()
       const answer = { id: ask.id, hash: window.location.hash, lines, where: where(ask.frame ? {} : ask.where || {}), ...about(), title: document.title, frame: ask.frame ? frameSaid : null, box: box ? [box.left, box.top, box.width, box.height] : null, focus: document.hasFocus() }
       lines = []

@@ -13,6 +13,7 @@ var enableMenuItem = syscall.NewLazyDLL("user32.dll").NewProc("EnableMenuItem")
 // it: a title bar has it under the mouse's right button everywhere on Windows, and the page draws ours. The side buttons go
 // back and forward by themselves in WebView2, as in Chrome.
 func (d *desktop) takeMouse() {
+	d.trimMenu()
 	d.app.Event.On(eventMenu, func(*application.CustomEvent) {
 		application.InvokeSync(func() {
 			window := handle(d.win)

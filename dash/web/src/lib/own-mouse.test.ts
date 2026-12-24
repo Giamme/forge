@@ -6,9 +6,11 @@ import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { watchMouse } from './own-mouse'
 
-const code = readFileSync(resolve('../internal/server/watch.js'), 'utf8')
+const inWindow = { webkit: { messageHandlers: { external: {} } } }
+const frame = (own: object = inWindow) => framed('watch.js', own)
 
-function frame(own: object = { webkit: { messageHandlers: { external: {} } } }) {
+// framed runs a script that the app puts at the head of a page in a frame, on this one.
+function framed(script: string, own: object) {
   const heard: Parameters<typeof window.addEventListener>[] = []
   const page = {
     name: '',
@@ -18,13 +20,14 @@ function frame(own: object = { webkit: { messageHandlers: { external: {} } } }) 
       caretRangeFromPoint: (x: number, y: number) => document.caretRangeFromPoint(x, y),
     },
     parent: { postMessage() {} },
+    location: { href: 'http://127.0.0.1/x/~project-ab/index.html' },
     window: own,
     addEventListener(...args: Parameters<typeof window.addEventListener>) {
       heard.push(args)
       window.addEventListener(...args)
     },
   }
-  new Function('page', `with (page) { ${code} }`)(page)
+  new Function('page', `with (page) { ${readFileSync(resolve('../internal/server', script), 'utf8')} }`)(page)
   return () => {
     for (const args of heard) window.removeEventListener(...args)
     delete document.documentElement.dataset.desktop
@@ -155,8 +158,19 @@ describe.each([
   })
 })
 
-it('leaves an extension’s page alone in a browser', () => {
-  leave = frame({})
-  expect(document.documentElement.dataset.desktop).toBeUndefined()
-  expect(press('row')).toBe(true)
+// A page of the project, as Design plays it, is its author's: it keeps the menus it has and how it marks words.
+it('brings no menu of the webview on a page that Design plays, but in a field and on marked words', () => {
+  leave = framed('live.js', inWindow)
+  expect([press('read'), press('row'), press('field')]).toEqual([false, false, true])
+  mark('read')
+  expect([press('read'), press('read', { y: 60 })]).toEqual([true, false])
+})
+
+it('leaves the page of an extension, and one that Design plays, alone in a browser', () => {
+  for (const script of ['watch.js', 'live.js']) {
+    leave = framed(script, {})
+    expect(document.documentElement.dataset.desktop).toBeUndefined()
+    expect(press('row')).toBe(true)
+    leave()
+  }
 })

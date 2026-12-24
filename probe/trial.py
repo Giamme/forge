@@ -1,6 +1,6 @@
 """trial.py KIND PROGRAM ROOT OUT: what a hand meets in Forge's own window, on a Mac, on Windows and on Linux.
 Real presses of a real pointer; the page (page.js) tells where things are and what it heard; the system tells which windows there are."""
-import json, os, pathlib, shutil, subprocess, sys, time, urllib.request
+import contextlib, json, os, pathlib, shutil, subprocess, sys, time, urllib.request
 
 kind, program, root, out = sys.argv[1], sys.argv[2], pathlib.Path(sys.argv[3]), pathlib.Path(sys.argv[4])
 here = pathlib.Path(__file__).parent
@@ -218,7 +218,15 @@ class Doc:
         self.name, self.frame, self.address, self.parts = name, frame, address, parts
         global main
         self.open(wait)
-        self.on, scale = lay(frame)
+        # A press on the ground of the last bar: WebKit on a Mac hears no end of a press that opened a menu, and gives a frame
+        # no pointer until the next one.
+        x, y, w, h = window
+        hand.move(x + w // 2, y + h - 10); hand.down(); time.sleep(0.05); hand.up(); time.sleep(0.2)
+        for _ in range(20):
+            try: self.on, scale = lay(frame); break
+            except (LookupError, ZeroDivisionError, TypeError):
+                if _ == 19: raise
+                time.sleep(1)
         if not frame: main = self.on
         answer = self.ask()
         about = answer['frame'] if frame else answer
@@ -226,6 +234,12 @@ class Doc:
 
     def open(self, wait=900):
         ask(hash=self.address, wait=wait, frame=self.frame)
+        was = None
+        for _ in range(30): # until all is there and stands still
+            now = self.places()
+            if now and now == was and (all(now.values()) or _ > 12): break
+            was = now
+            time.sleep(0.4)
 
     def ask(self, **what): return ask(frame=self.frame, where=self.parts, **what)
 
@@ -250,7 +264,12 @@ class Doc:
         hand.move(at[0] - 2, at[1]); hand.move(*at); time.sleep(0.35)
         look = hand.cursor()
         before = hand.windows()
-        hand.down(3); time.sleep(0.06); hand.up(3); time.sleep(0.8)
+        hand.down(3); time.sleep(0.06); hand.up(3)
+        menus = []
+        for _ in range(12): # the first one of a program takes its time
+            time.sleep(0.2)
+            menus = [w for w in hand.windows() - before if w[2:] != window]
+            if menus: time.sleep(0.4); break
         menus = [w for w in hand.windows() - before if w[2:] != window]
         if menus and show:
             x, y, w, h = max(menus, key=lambda m: m[4] * m[5])[2:]
@@ -324,4 +343,7 @@ def tried(what, *args, **named):
 
 exec(pathlib.Path(os.environ.get('STEPS') or here / 'steps.py').read_text())
 picture('last', window)
+with contextlib.suppress(OSError):
+    for line in (state / 'window.log').read_text(errors='replace').splitlines()[-80:]:
+        if 'token=' not in line: say('log:', line[:200])
 subprocess.run([program, 'stop'], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)

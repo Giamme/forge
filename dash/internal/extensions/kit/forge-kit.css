@@ -61,32 +61,6 @@ html[data-fd-fit] body {
 :where(:root[data-desktop]) :is(a[href^="#"], :is(a, button) img):not([draggable="true"]) {
   -webkit-user-drag: none;
 }
-/* What folds away has the app's own chevron before its words, pointing down while it is open: the browser's triangle is a shape
-   of its own on each system. A part with a title (.fd-section) has it at the end, and one with an fd-icon has that. */
-:where(summary) {
-  list-style: none;
-  cursor: var(--fd-hand, pointer);
-}
-:where(summary)::-webkit-details-marker {
-  display: none;
-}
-:where(summary:not(.fd-section > *, :has(> fd-icon)))::before {
-  display: inline-block;
-  flex: none;
-  box-sizing: border-box;
-  width: 6px;
-  height: 6px;
-  margin: 0 8px 0 2px;
-  border: solid currentcolor;
-  border-width: 0 1.5px 1.5px 0;
-  vertical-align: 1px;
-  content: "";
-  transform: rotate(-45deg);
-  transition: transform var(--fd-motion-fast);
-}
-:where(details[open] > summary:not(.fd-section > *, :has(> fd-icon)))::before {
-  transform: translateY(-1px) rotate(45deg);
-}
 [hidden] {
   display: none !important;
 }
@@ -120,6 +94,32 @@ html[data-fd-fit] body {
 }
 :where(a, summary):focus-visible {
   border-radius: var(--fd-radius-small);
+}
+/* What folds away has the app's own chevron before its words, pointing down while it is open: the browser's triangle is a shape
+   of its own on each system. A part with a title (.fd-section) has it at the end, and one with an fd-icon has that. */
+:where(summary) {
+  list-style: none;
+  cursor: var(--fd-hand, pointer);
+}
+:where(summary)::-webkit-details-marker {
+  display: none;
+}
+:where(summary:not(.fd-section > *, :has(> fd-icon)))::before {
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  width: 6px;
+  height: 6px;
+  margin: 0 8px 0 2px;
+  border: solid var(--fd-ink-2);
+  border-width: 0 1.5px 1.5px 0;
+  vertical-align: 1px;
+  content: "";
+  transform: rotate(-45deg);
+  transition: transform var(--fd-motion-fast);
+}
+:where(details[open] > summary:not(.fd-section > *, :has(> fd-icon)))::before {
+  transform: translateY(-1px) rotate(45deg);
 }
 ::selection {
   background: var(--fd-route);
