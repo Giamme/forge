@@ -595,6 +595,11 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   else step('a drawing of the project, picked over a message, goes with it')
   await goes.getByRole('button', { name: 'Leave out kettle' }).click()
 
+  // The studio opens where it was left: on the drawing that was pressed on the project's page.
+  await goTo('#/extensions/svg/studio')
+  const lastSeen = await pageOf(page, 'svg', 'SVG Studio', () => window.studio?.loaded)
+  if (!(await until(() => lastSeen.evaluate((name) => window.studio.doc?.path.endsWith(`/${name}.svg`), first)))) fail('the studio does not open where it was left')
+
   await inTabs({ page, step, fail, picture, at, goTo, ask })
 
   // ---- With Design, while that is on: a drawing goes from the wall onto the project's board. A page that is open hears
@@ -605,8 +610,6 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   await app('POST', '/app/extensions/allow', { key: design.key, digest: design.digest })
   const board = spawnSync(bin, ['board', 'new', 'Label'], { env, cwd: dir, encoding: 'utf8', timeout: 60_000 })
   await wallAgain.waitForFunction(() => window.studio.design, null, { timeout: 10_000, polling: 100 })
-  // It opens where it was left: on the drawing that was pressed on the project's page.
-  const stands = await until(() => wallAgain.evaluate((name) => window.studio.doc?.path.endsWith(`/${name}.svg`), first))
   await wallAgain.evaluate(() => window.studio.go('gallery'))
   const logo = wallAgain.locator('#gallery').getByRole('option', { name: /^logo(,|$)/ })
   await wallAgain.locator('#gallery').getByRole('searchbox', { name: 'Find a drawing' }).fill('logo')
@@ -619,7 +622,7 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   const lies = await until(() => existsSync(join(boardDir, 'assets', 'logo.svg')) && readFileSync(join(boardDir, 'frames', 'home.html'), 'utf8').includes('assets/logo.svg'))
   await drawn(onBoard)
   await picture('svg-on-board')
-  if (!stands || board.status !== 0 || !lies) fail(`the studio opens where it was left ${!!stands}; a drawing put on a board: ${board.status} ${board.stderr}, there ${!!lies}`)
+  if (board.status !== 0 || !lies) fail(`a drawing put on a board: ${board.status} ${board.stderr}, there ${!!lies}`)
   else step('the studio opens on the drawing it was left on; from the wall one goes onto the board in Design, in its folder and on its page')
   await app('POST', '/app/extensions/disable', { key: design.key })
   rmSync(at('design'), { recursive: true, force: true })
@@ -727,9 +730,10 @@ export async function svgAgain({ page, step, fail, bin, env, projectDir }) {
   const text = readFileSync(added, 'utf8')
   const frame = await openIn({ page, bin, env, dir, ...STUDIO })
   const results = await frame.evaluate(() => window.studio.takes.list.map((take) => take.title).sort().join())
-  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  const keys = page.getByRole('group', { name: 'Keys of SVG Studio' }) // a notice may have an Undo of its own
+  await keys.getByRole('button', { name: 'Undo', exact: true }).click()
   const back = await until(() => !existsSync(added))
-  await page.getByRole('button', { name: 'Redo', exact: true }).click()
+  await keys.getByRole('button', { name: 'Redo', exact: true }).click()
   const again = await until(() => existsSync(added) && readFileSync(added, 'utf8') === text)
   if (results !== 'heart,teapot,teapot-hot' || !back || !again) fail(`after the app started anew: results ${results}, undo took the drawing away ${!!back}, redo brought it back ${!!again}`)
   else step('the app starts anew: the results wait where they were, and a drawing that was added before can still be taken back')

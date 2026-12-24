@@ -1060,9 +1060,10 @@ export async function modelAgain({ page, step, fail, bin, env, projectDir }) {
   const frame = await openIn({ page, bin, env, dir, ...STUDIO })
   const pictured = await until(() => frame.evaluate(() => [...document.querySelectorAll('#wall .card img')].filter((one) => one.naturalWidth).length >= 4))
   await frame.evaluate(() => window.model.studio.open('models/untitled'))
-  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  const keys = page.getByRole('group', { name: 'Keys of Model' }) // a notice may have an Undo of its own
+  await keys.getByRole('button', { name: 'Undo', exact: true }).click()
   const back = await until(() => readFileSync(file, 'utf8') !== text)
-  await page.getByRole('button', { name: 'Redo', exact: true }).click()
+  await keys.getByRole('button', { name: 'Redo', exact: true }).click()
   const again = await until(() => readFileSync(file, 'utf8') === text)
   if (!pictured || !back || !again) fail(`Model after the app started anew: pictures ${!!pictured}, undo changed the model ${!!back}, redo brought it back ${!!again}`)
   else step('the app starts anew: the models’ pictures are there, and what was done to a model before can still be taken back')
