@@ -654,6 +654,8 @@ async function inTabs({ page, step, fail, picture, at, goTo, ask }) {
   await pressOn(page, await tile('logo'), 1, null, 'middle')
   const logo = await its('logo')
   await shows('the middle button', 'SVG Studio,logo*')
+  // On Linux the browser pastes what was selected last with it, which is no drawing.
+  check('what the middle button brought', (await page.locator('[data-slot=toast]').allInnerTexts()).filter((text) => text.includes('copied')).join(), '')
   await tab('SVG Studio').click()
   await pressOn(page, await tile('leaf'))
   await page.keyboard.press('Control+Enter')

@@ -135,6 +135,25 @@ export async function designHands({ page, app, step, fail, shots, bin, env, proj
       return [...root.querySelectorAll('h1, h2, p, button')].map((el) => [el.localName, ...['x', 'y', 'width', 'height'].map((name) => Math.round(el.getBoundingClientRect()[name] * 10) / 10)].join(' ')).join('\n')
     }, id)
 
+  // ---- The middle button moves the canvas about, and brings nothing onto it: on Linux it pastes what was selected last.
+  await go('shop')
+  const finds = frame.getByRole('searchbox', { name: 'Find a layer or words' })
+  await finds.fill('chosen')
+  await finds.dblclick()
+  await finds.fill('')
+  const view = () => frame.evaluate(() => JSON.stringify(window.studio.canvas.stage.at))
+  const [viewWas, ground] = [await view(), await frame.locator('#canvas').boundingBox()]
+  const [midX, midY] = [ground.x + ground.width / 2, ground.y + ground.height / 2]
+  await page.mouse.move(midX, midY)
+  await page.mouse.down({ button: 'middle' })
+  await page.mouse.move(midX + 60, midY - 40, { steps: 4 })
+  await page.mouse.up({ button: 'middle' })
+  const viewIs = await view()
+  for (let i = 0; i < 3; i++) await drawn(frame)
+  const onBoard = await frame.evaluate(() => window.studio.board.frames.length)
+  if (viewIs === viewWas || onBoard !== frames.length || all() !== first) fail(`the canvas moved with the middle button: from ${viewWas} to ${viewIs}, ${onBoard} frames${all() === first ? '' : ', and the files changed'}`)
+  else step('the middle button moves the canvas about, and what was selected last does not come onto it')
+
   // ---- Two things in a box of their own stand where they stood.
   await go('shop')
   const [stood, shop] = [await places('shop'), read('frames/shop.html')]
@@ -399,7 +418,6 @@ export async function designHands({ page, app, step, fail, shots, bin, env, proj
 
   // ---- A word said another way on every frame, and in the component.
   await frame.locator('#head').getByRole('radio', { name: 'Layers' }).click()
-  const finds = frame.getByRole('searchbox', { name: 'Find a layer or words' })
   await finds.fill('Buy')
   await frame.getByRole('textbox', { name: 'Say instead' }).fill('Add to bag')
   await frame.locator('#layers').getByRole('button', { name: /^Replace \d+/ }).click()
