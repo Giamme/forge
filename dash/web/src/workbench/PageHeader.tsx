@@ -241,7 +241,7 @@ export function PageHeader() {
                 onClick={() =>
                   void copyText(here).then(
                     () => toast.add({ title: 'Address copied', description: here }),
-                    () => toast.add({ title: 'The address was not copied', description: here, data: { lamp: 'amber' } }),
+                    () => toast.add({ title: 'The address was not copied', description: here, data: { lamp: 'hollow-amber' } }),
                   )
                 }
               >
@@ -387,7 +387,7 @@ function PageTabs({ store }: { store: WorkbenchStore }) {
       <div ref={row} role="tablist" aria-label="Tabs of this page" data-slot="page-tabs" className={cn(scrolls, 'flex min-w-0 flex-1 items-center gap-0.5 p-0.5')}>
         <Glide on="[role=tab][aria-selected=true]" className="tab-shown" />
         {own.map((p) => tab(p.id))}
-        {own.length > 0 && guests.length > 0 && <span aria-hidden="true" className="mx-1.5 h-4 w-px flex-none bg-rule-2" />}
+        {own.length > 0 && guests.length > 0 && <span aria-hidden="true" className="mx-1.5 h-4 flex-none border-l border-rule-2" />}
         {guests.map((p) => tab(p.id))}
       </div>
       {more.length > 0 && (
@@ -419,7 +419,7 @@ function AddedTabs({ store }: { store: WorkbenchStore }) {
   const front = added.find((panel) => store.shows(panel.id))
   return (
     <div className="flex min-w-0 items-center">
-      <span aria-hidden="true" className="mr-1.5 h-4 w-px flex-none bg-rule-2" />
+      <span aria-hidden="true" className="mr-1.5 h-4 flex-none border-l border-rule-2" />
       <div role="tablist" aria-label="Panels you added" data-slot="page-tabs" className="relative flex min-w-0 items-center gap-0.5 overflow-hidden p-0.5">
         <Glide on="[role=tab][aria-selected=true]" className="tab-shown" />
         {added.map((panel) => (

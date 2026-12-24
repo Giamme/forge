@@ -191,7 +191,7 @@ describe('Skills', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Needs a look/ }))
     // db-migrations clashes, opencode skips test-driven-development, release-notes loads nowhere
     expect(within(list).getAllByRole('option')).toHaveLength(3)
-    fireEvent.change(screen.getByRole('textbox', { name: 'Filter skills' }), { target: { value: 'release' } })
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Filter skills' }), { target: { value: 'release' } })
     expect(within(list).getAllByRole('option').map((o) => o.id.split('-skill-')[1])).toEqual(['release-notes_bb'])
   })
 

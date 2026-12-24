@@ -3,10 +3,11 @@
   "components": [
     {
       "tag": "fd-lamp",
-      "about": "A state, with its word for a screen reader. Green is done, amber running, red failed; hollow means waiting on a person.",
+      "about": "A state, with its word for a screen reader. Green is done, red failed, and amber beats: it is for what is at work now, and nothing else. Hollow red waits for a person, hollow amber is a remark or what stopped, off is still to come.",
       "attributes": {
         "state": "off, green, amber, red, hollow-green, hollow-amber, hollow-red or route",
-        "label": "the word a screen reader says (default: the state's word)"
+        "label": "the word a screen reader says (default: the state's word)",
+        "decorative": "present where the words beside it say the same: a screen reader passes it by"
       },
       "example": "<fd-lamp state=\"green\" label=\"merged\"></fd-lamp>"
     },

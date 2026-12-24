@@ -92,6 +92,24 @@ describe('colours come from the tokens', () => {
   })
 })
 
+describe('one look for one thing', () => {
+  const tested = (path: string) => /\.test\.tsx?$/.test(path)
+
+  // Amber beats, and says that something is at work now. A notice says what happened: a remark is hollow amber.
+  it('no notice has the lamp of what is at work', () => {
+    expect(offenders(/data: \{ lamp: [^}]*(?<!hollow-)amber'/g, tested)).toEqual([])
+  })
+
+  it('no field that filters is made by hand: SearchField is it, but for the small ones in the heads of a table', () => {
+    expect(offenders(/type="search"/g, (path) => tested(path) || /\/(?:search-field|data-grid)\.tsx$/.test(path))).toEqual([])
+  })
+
+  // On a fine screen a box of one pixel is one dot thick at one place and two at the next. A border is one everywhere.
+  it('a line between two things is a border and no box', () => {
+    expect(offenders(/(?<![\w-])[hw]-px(?![\w-])/g, tested)).toEqual([])
+  })
+})
+
 describe('contrast', () => {
   for (const theme of BUILT_IN) {
     for (const mode of ['dark', 'light'] as const) {

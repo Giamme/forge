@@ -537,7 +537,7 @@ export class Desk {
   // written it says why, for a form that something else opened can be sent by its key.
   async act(action, fields, { say, read = this.shown } = {}) {
     if (this.locked) {
-      this.tell('Nothing was changed', { description: this.locked, lamp: 'amber' })
+      this.tell('Nothing was changed', { description: this.locked, lamp: 'hollow-amber' })
       return null
     }
     this.acting = action

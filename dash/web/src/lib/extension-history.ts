@@ -36,7 +36,7 @@ const OUTCOMES: Record<FiredRecord['outcome'], { lamp: LampState; word: string }
   ran: { lamp: 'green', word: 'ran' },
   offered: { lamp: 'hollow-amber', word: 'offered in the bell' },
   missed: { lamp: 'off', word: 'missed' },
-  limited: { lamp: 'amber', word: 'held back' },
+  limited: { lamp: 'hollow-amber', word: 'held back' },
   'read-only': { lamp: 'off', word: 'not run: read-only' },
   refused: { lamp: 'red', word: 'refused' },
   failed: { lamp: 'red', word: 'failed' },

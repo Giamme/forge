@@ -316,7 +316,7 @@ describe('Plan settings', () => {
       values: { 'newrun.draft': { goal: 'Another goal', repo: '/src/blog' }, 'newrun.plan': 'p1', 'newrun.goals': [{ plan: 'p1', goal: 'Paginate the product search\n\nCursor, not offset.' }] },
       routes: { [PLAN_PATH]: plan() },
     })
-    const again = await screen.findByRole('button', { name: 'Plan again' })
+    const again = await screen.findByRole('button', { name: 'Plan again' }, { timeout: 2000 })
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Profile' }), 'cheap')
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Split' }), 'high')
     await userEvent.click(screen.getByRole('button', { name: "Planner: sol, the profile's" }))
@@ -352,7 +352,8 @@ describe('Plan settings', () => {
       values: { 'newrun.plan': 'p1', 'newrun.draft': { goal: '', repo: '/src/shop', profile: 'cheap', gate: 'always' } },
       routes: { [PLAN_PATH]: stage },
     })
-    expect(await screen.findByText(/^Its models are those of the run before it\./)).toBeInTheDocument()
+    // The models of its tasks do not come here: the rest is not held up for them beyond a second.
+    expect(await screen.findByText(/^Its models are those of the run before it\./, {}, { timeout: 2000 })).toBeInTheDocument()
     expect(screen.queryByRole('combobox', { name: 'Profile' })).toBeNull()
     expect(screen.queryByRole('combobox', { name: 'Make a plan' })).toBeNull()
     expect(screen.queryByRole('region', { name: 'Who does what' })).toBeNull()
@@ -374,7 +375,7 @@ describe('Plan settings', () => {
       values: { 'newrun.plan': 'p1' },
       routes: { [PLAN_PATH]: plan(), '/api/runs/p1/controls': controlsAnswer(), '/api/agents?run=p1': { agents: [] }, '/app/models': SCAN },
     })
-    await screen.findByRole('button', { name: 'Plan again' })
+    await screen.findByRole('button', { name: 'Plan again' }, { timeout: 2000 })
     h.send('run:p1', detail)
     const models = within(await screen.findByRole('region', { name: 'The models of this plan' }))
     await userEvent.click(models.getAllByRole('button', { name: /^Change the/ })[0])
@@ -382,6 +383,29 @@ describe('Plan settings', () => {
     await pickModel(models.getByRole('button', { name: /^Another model than haiku/ }), 'opus')
     await userEvent.click(models.getByRole('button', { name: 'Use this model' }))
     await waitFor(() => expect(bodies).toEqual([expect.objectContaining({ kind: 'control.models', run: 'p1', dwarf: 'opus:medium' })]))
+  })
+
+  it('shows the models of a plan that has just been made together with the words around them', async () => {
+    let answer = (_: unknown) => {}
+    let made = plan({ state: 'planning', tasks: undefined })
+    const { h } = await panel(<PlanSettingsPanel />, {
+      values: { 'newrun.plan': 'p1' },
+      routes: { [`GET ${PLAN_PATH}`]: () => new Response(JSON.stringify(made)), 'GET /api/runs/p1/controls': () => new Promise((resolve) => (answer = resolve)), '/api/agents?run=p1': { agents: [] } },
+    })
+    expect(await screen.findByRole('heading', { name: 'For your next plan' })).toBeInTheDocument()
+    const profile = screen.getByRole('combobox', { name: 'Profile' })
+    made = plan()
+    h.send('plans', { at: 2 })
+    await waitFor(() => expect(JSON.stringify(h.ws.sent)).toContain('run:p1'))
+    h.send('run:p1', runDetail({ key: 'p1', approval: 'waiting', tasks: [task({ id: 'api-cursor', status: 'PENDING' })] }))
+    await waitFor(() => expect(h.fetch).toHaveBeenCalledWith('/api/runs/p1/controls', expect.anything()))
+    // The models are being read: nothing moves the settings yet.
+    expect(screen.getByRole('heading', { name: 'For your next plan' })).toBeInTheDocument()
+    await act(async () => answer(new Response(JSON.stringify(controlsAnswer()))))
+    expect(await screen.findByRole('region', { name: 'The models of this plan' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'To plan it again' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Plan again' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Profile' })).toBe(profile)
   })
 
   it('says when no profile gives the tasks their models', async () => {
@@ -467,6 +491,22 @@ describe('Approval', () => {
     expect(list.getByRole('heading', { name: 'Wave 2 after wave 1' })).toBeInTheDocument()
     expect(screen.getByText('Starts 2 dwarves in 2 worktrees')).toBeInTheDocument()
     expect(screen.getByText(inFull(/forge-parallel\.sh run .* --max-parallel 3/))).toBeInTheDocument()
+  })
+
+  it('shows what a task is told, its approach too, only once it has both', async () => {
+    let say = (_: Response) => {}
+    const told = taskDetail({ run: 'p1', id: 'api-cursor', texts: { ...taskDetail().texts, prompt: PROMPT, approach: 'Reuse the list.' } })
+    const { h } = await panel(<ApprovalPanel />, {
+      values: { 'newrun.plan': 'p1' },
+      routes: { [PLAN_PATH]: plan(), 'GET /api/runs/p1/tasks/api-cursor': () => new Promise<Response>((answer) => (say = answer)) },
+    })
+    await screen.findByText('Waits for your approval')
+    h.send('run:p1', detail())
+    const brief = within(await screen.findByRole('region', { name: 'The task api-cursor' }))
+    expect(await brief.findByText('Reading what its dwarf is told.')).toBeInTheDocument()
+    expect(brief.queryByRole('region')).toBeNull()
+    await act(async () => say(new Response(JSON.stringify(told))))
+    expect((await brief.findAllByRole('region')).map((part) => part.getAttribute('aria-label'))).toEqual(['The approach', 'What its dwarf is told'])
   })
 
   it('shows the tasks in the groups their planner made, with what each makes', async () => {

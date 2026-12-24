@@ -1,12 +1,12 @@
 // bits.js: the small things that show all over the page: a lamp, a time, a commit, a key, a bar, what waits and what
 // went wrong.
 import { html, nothing } from '../~kit/html.js'
-import { ago, exactly, short } from '../hub/words.js'
+import { ago, exactly, short, upper } from '../hub/words.js'
 
 export const icon = (name, size = 15) => html`<fd-icon name=${name} size=${size}></fd-icon>`
 export const lamp = (state, word = state?.word ?? 'no checks') => html`<fd-lamp state=${state?.lamp ?? 'off'} label=${word} title=${word}></fd-lamp>`
 export const bare = (state) => html`<fd-lamp state=${state?.lamp ?? 'off'} decorative></fd-lamp>`
-export const pill = (state) => html`<span class="pill">${bare(state)}${state.word}</span>`
+export const pill = (state) => html`<span class="pill">${bare(state)}${upper(state.word)}</span>`
 
 export const when = (at, words = ago(at)) => (at ? html`<time datetime=${new Date(at).toISOString()} title=${exactly(at)}>${words}</time>` : nothing)
 export const commit = (sha) => html`<code class="sha">${short(sha)}</code>`

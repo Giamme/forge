@@ -4,6 +4,7 @@
 // of skills, so the list filters by text, by harness and by what needs a look, and moves with the arrow keys.
 // Rescan runs `forge skills scan`. The foot carries the doctor's result in one line.
 import { PathWords } from '@/components/forge/path-words'
+import { SearchField } from '@/components/search-field'
 import { useAddressPick } from '@/workbench/library-picks'
 import { useCallback, useEffect, useId, useMemo, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { Lamp } from '@/components/forge/lamp'
@@ -12,7 +13,6 @@ import { Reading, Say } from '@/components/say'
 import { Tip } from '@/components/tooltip-button'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
-import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { useAsk } from '@/lib/ask'
 import { brokenLinks, groupSkills, harnessesHere, needsLook, skillKey } from '@/lib/skill-groups'
@@ -70,7 +70,7 @@ export default function SkillsPanel() {
   const foot = (
     <Foot>
       <span className="inline-flex items-center gap-1.5">
-        <Lamp state={age?.ok ? 'green' : 'amber'} decorative />
+        <Lamp state={age?.ok ? 'green' : 'hollow-amber'} decorative />
         {age && upper(age.text)}
       </span>
       {broken.length > 0 && <BrokenLinks links={broken} />}
@@ -102,10 +102,7 @@ export default function SkillsPanel() {
   return (
     <div data-slot="skills" className="@container flex h-full min-h-0 flex-col">
       <Bar>
-        <span className="relative flex min-w-40 flex-[0_1_260px] items-center">
-          <Icon name="search" size={13} className="pointer-events-none absolute left-2 text-muted-foreground" />
-          <Input size="sm" aria-label="Filter skills" placeholder="Filter by name or text" value={text} onChange={(e) => setText(e.target.value)} className="w-full pl-7" />
-        </span>
+        <SearchField label="Filter skills" placeholder="Filter by name or text" value={text} onValue={setText} />
         <Choices<Show>
           label="Show"
           value={show}
@@ -368,7 +365,7 @@ function BrokenLinks({ links }: { links: ReturnType<typeof brokenLinks> }) {
   return (
     <Popover>
       <PopoverTrigger className="inline-flex cursor-pointer items-center gap-1.5 rounded-sm text-warn-ink underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-route">
-        <Lamp state="amber" decorative />
+        <Lamp state="hollow-amber" decorative />
         {links.length} broken {links.length === 1 ? 'link' : 'links'}
       </PopoverTrigger>
       <PopoverContent align="start" side="top" className="max-h-72 w-[28rem] gap-1 overflow-auto p-3">

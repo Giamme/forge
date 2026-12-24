@@ -322,7 +322,7 @@ describe('a run', () => {
   it('that still runs says how far it is, can be followed and cancelled', async () => {
     await open()
     await run(9012)
-    expect(words($('.top-line'))).toMatch(/^running .*longer than the usual 2 min/)
+    expect(words($('.top-line'))).toMatch(/^Running .*longer than the usual 2 min/)
     press('Tell me when it ends')
     await until(() => expect(shop.bridge.ui.toast).toHaveBeenCalledWith({ title: 'The bell says when it has ended', description: 'Tests #298' }))
     expect((await shop.bridge.store.get({ key: 'followed', scope: 'project' })).value).toHaveProperty('9012')
@@ -330,7 +330,7 @@ describe('a run', () => {
     await until(() => expect(last()).toBe('gh run cancel 9012'))
     later(20_000)
     window.desk.refresh()
-    await until(() => expect(words($('.pill'))).toBe('cancelled'))
+    await until(() => expect(words($('.pill'))).toBe('Cancelled'))
     vi.setSystemTime(NOW)
   })
 

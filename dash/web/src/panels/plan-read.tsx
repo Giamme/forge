@@ -236,20 +236,20 @@ function Brief({ task, tasks, run, onPick }: { task: PlannedTask; tasks: readonl
           </dl>
         </div>
         <div className="flex max-w-[76ch] min-w-0 flex-col gap-4">
-          {told?.approach && (
-            <Told title="The approach">
-              <Markdown text={told.approach} className="text-[13px] leading-[1.6] text-ink-2" />
-            </Told>
+          {told ? (
+            <>
+              {told.approach && (
+                <Told title="The approach">
+                  <Markdown text={told.approach} className="text-[13px] leading-[1.6] text-ink-2" />
+                </Told>
+              )}
+              <Told title={parts.length ? 'What the whole is checked against' : 'What its dwarf is told'}>
+                {told.prompt ? <Markdown text={told.prompt} className="text-[13px] leading-[1.6] text-ink-2" /> : <Say className="p-0">Nothing beyond its title.</Say>}
+              </Told>
+            </>
+          ) : (
+            <Reading what="what its dwarf is told" error={detail.error} className="p-0" />
           )}
-          <Told title={parts.length ? 'What the whole is checked against' : 'What its dwarf is told'}>
-            {told?.prompt ? (
-              <Markdown text={told.prompt} className="text-[13px] leading-[1.6] text-ink-2" />
-            ) : told ? (
-              <Say className="p-0">Nothing beyond its title.</Say>
-            ) : (
-              <Reading what="it" error={detail.error} className="p-0" />
-            )}
-          </Told>
         </div>
       </div>
     </div>

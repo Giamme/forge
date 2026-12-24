@@ -30,7 +30,7 @@ export const stateOf = ({ kind, state }) => {
 export const mark = (item, size = 15) => html`<span class="mark" data-state=${item.state} title=${stateOf(item).word}>${icon(stateOf(item).icon, size)}</span>`
 export const pill = (item) => html`<span class="pill" data-state=${item.state}>${icon(stateOf(item).icon, 13)}${stateOf(item).word}</span>`
 
-const CHECKS = { green: 'Checks passed', amber: 'Checks are running', red: 'A check failed' }
+const CHECKS = { green: 'Checks passed', amber: 'Checks are running', 'hollow-amber': 'A check has not reported yet', red: 'A check failed' }
 export const checksLamp = (lamp) => (CHECKS[lamp] ? html`<fd-lamp state=${lamp} label=${CHECKS[lamp]} title=${CHECKS[lamp]}></fd-lamp>` : nothing)
 
 export const delta = (plus, minus) => (plus || minus ? html`<span class="delta"><ins>+${plus.toLocaleString('en')}</ins><del>−${minus.toLocaleString('en')}</del></span>` : nothing)

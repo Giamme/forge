@@ -7,9 +7,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '@/components/icons'
 import { Lamp } from '@/components/forge/lamp'
 import { Reading, Say } from '@/components/say'
+import { SearchField } from '@/components/search-field'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { byFamily, claimAutoScan, countedAs, DEFAULT_FILTER, filterCatalog, noteOf, scannedAgo, sourceOf, type ModelFilter, type ModelsState } from '@/lib/model-scan'
 import type { CatalogRow } from '@/lib/profile-draft'
@@ -58,10 +58,7 @@ export function AvailableModels({ models, compact, picked, onPick }: { models: M
   return (
     <div className={cn('@container flex min-h-0 flex-col', !compact && 'h-full')}>
       <Bar>
-        <span className="relative flex min-w-40 flex-[0_1_220px] items-center">
-          <Icon name="search" size={13} className="pointer-events-none absolute left-2 text-muted-foreground" />
-          <Input size="sm" aria-label="Filter models" placeholder="Filter by name or family" value={filter.text} onChange={(e) => set({ text: e.target.value })} className="w-full pl-7" />
-        </span>
+        <SearchField label="Filter models" placeholder="Filter by name or family" value={filter.text} onValue={(text) => set({ text })} />
         {here.length > 1 && (
           <Choices<string>
             label="Harness"

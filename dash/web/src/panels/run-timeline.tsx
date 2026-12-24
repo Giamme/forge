@@ -149,7 +149,7 @@ function LaneRow({ lane, now, picked, critical, share, ticks, line, onPick }: La
       )}
       <span className="relative h-8" aria-hidden="true">
         {!waits &&
-          ticks.map((tick) => <i key={tick} className="absolute inset-y-0 w-px bg-rule" style={{ left: `${tick}%` }} />)}
+          ticks.map((tick) => <i key={tick} className="absolute inset-y-0 border-l border-rule" style={{ left: `${tick}%` }} />)}
         {lane.ready !== null && first && (
           <i className="absolute top-1/2 border-t-[1.5px] border-dashed border-muted-foreground" style={{ left: `${share(lane.ready)}%`, width: `${share(first.start) - share(lane.ready)}%` }} />
         )}

@@ -71,7 +71,7 @@ export class Model {
     if (now) return { lamp: 'amber', state: now.stage === 'reads' ? `Being read, ${percent(now.share ?? 0)}` : `Draws ${now.name}` }
     return {
       missing: { lamp: 'off', state: `${bytes(file.size)} to get` },
-      waiting: { lamp: 'amber', state: 'Waits its turn', busy: share },
+      waiting: { lamp: 'off', state: 'Waits its turn', busy: share },
       getting: { lamp: 'amber', state: `On its way, ${percent(share)}`, busy: share },
       paused: { lamp: 'off', state: `Paused at ${percent(share)}`, busy: share },
       failed: { lamp: 'red', state: 'Did not arrive' },
@@ -95,7 +95,7 @@ export class Model {
     if (file.state === 'waiting') return html`${how(`${some}. It waits for another model to arrive.`)}<div class="keys">${key('Pause', 'pause', pause)}</div>`
     if (file.state === 'getting') return html`${how(`${some}${file.rate ? `, ${bytes(file.rate)} a second` : ''}`)}<div class="keys">${key('Pause', 'pause', pause)}</div>`
     if (file.state === 'paused') return html`${how(some)}<div class="keys">${key('Go on', 'play', get, true)}</div>`
-    if (file.state === 'failed') return html`<ul class="problems" role="alert"><li><fd-lamp state="red"></fd-lamp><div><p>${file.problem}</p></div></li></ul><div class="keys">${key('Try again', 'rotate-cw', get, true)}</div>`
+    if (file.state === 'failed') return html`<ul class="problems" role="alert"><li><fd-lamp state="red" decorative></fd-lamp><div><p>${file.problem}</p></div></li></ul><div class="keys">${key('Try again', 'rotate-cw', get, true)}</div>`
     return nothing
   }
 

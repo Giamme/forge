@@ -247,7 +247,7 @@ export class FromIcons {
           ${keys}
           <button type="button" class="fd-key" data-tip="Put it into the project and open it" ?disabled=${locked} @click=${() => this.put(true)}><fd-icon name="square-pen" size="14"></fd-icon>Edit it</button>
         </div>
-        ${this.has(name) ? html`<p class="fine"><fd-lamp state="hollow-route"></fd-lamp>${where.folder || 'The project’s own folder'} has one of that name: this one would be ${this.becomes(name)}</p>` : nothing}
+        ${this.has(name) ? html`<p class="fine"><fd-lamp state="off" decorative></fd-lamp>${where.folder || 'The project’s own folder'} has one of that name: this one would be ${this.becomes(name)}</p>` : nothing}
         ${also ? html`<section class="fd-section"><h3>What it stands for</h3><p class="also">${also.split(', ').map((word) => html`<button type="button" class="more" @click=${() => this.seek(word)}>${word}</button> `)}</p></section>` : nothing}
         <div class="keys"><button type="button" class="fd-key" data-size="small" aria-haspopup="menu" @click=${(event) => studio.bridge.menu(event.currentTarget, exportMenu(studio, drawing, `${called}.svg`))}><fd-icon name="copy" size="13"></fd-icon>Copy as<fd-icon name="chevron-down" size="12"></fd-icon></button></div>
       </div>`

@@ -4,6 +4,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Icon } from '@/components/icons'
 import { Problem } from '@/components/problem'
+import { SearchField } from '@/components/search-field'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -188,7 +189,7 @@ export function ThemeEditor({
             <ToggleGroupItem value="light">Light</ToggleGroupItem>
           </ToggleGroup>
           {part !== 'quick' && (
-            <Input size="sm" type="search" aria-label="Find a value" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={PARTS.find((p) => p.id === part)?.hint} className="w-44" />
+            <SearchField label="Find a value" placeholder={PARTS.find((p) => p.id === part)?.hint} value={filter} onValue={setFilter} />
           )}
           <span className="flex-1" />
           <Button type="button" variant="ghost" size="sm" disabled={!dirty} onClick={() => onChange(changed(draft, { theme: from, quick: {} }, 'start'))}>

@@ -5,9 +5,9 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { PathWords } from '@/components/forge/path-words'
 import { Problem } from '@/components/problem'
 import { Reading } from '@/components/say'
+import { SearchField } from '@/components/search-field'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { api } from '@/lib/api'
 import { cardLines } from '@/lib/extension-card'
 import { modelFacts, sizeText } from '@/lib/extension-models'
@@ -102,7 +102,7 @@ export function IndexBrowser({ extensions, readOnly, onClose, onInstalled }: { e
       {index?.note && <p className="m-0 text-body text-ink-2">The index could not be read now ({index.note}); this is the copy kept from earlier.</p>}
       <Problem text={!state.about && state.error} />
       {index && all.length === 0 && <p className="m-0 text-body text-ink-2">The index lists no extension yet.</p>}
-      {all.length >= FIND_FROM && <Input aria-label="Find in the index" placeholder="Find by name or by what it does" value={find} onChange={(event) => setFind(event.target.value)} className="max-w-96" />}
+      {all.length >= FIND_FROM && <SearchField label="Find in the index" placeholder="Find by name or by what it does" value={find} onValue={setFind} className="max-w-96" />}
       {all.length > 0 && !shown.length && <p className="m-0 text-body text-ink-2">Nothing in the index has those words.</p>}
       {list(shown.filter((entry) => !isExample(entry)))}
       {list(shown.filter(isExample), 'Examples to learn from')}
