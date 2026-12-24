@@ -43,8 +43,9 @@ describe("the kit's tokens", () => {
     expect(new Set(kitTokenNames(tokens))).toEqual(new Set(FRAME_TOKENS))
   })
 
-  it('are the only variables its parts use, with what the page counts itself', () => {
-    const defined = new Set([...kitTokenNames(tokens), ...KIT_COUNTS])
+  it('are the only variables its parts use, with what the page counts and the kit sets itself', () => {
+    const own = Object.values(SOURCES).flatMap((text) => [...text.matchAll(/^\s*--fd-([a-z0-9-]+):/gm)].map((m) => m[1]))
+    const defined = new Set([...kitTokenNames(tokens), ...KIT_COUNTS, ...own])
     for (const [file, text] of Object.entries(SOURCES)) {
       for (const m of text.matchAll(/var\(--fd-([a-z0-9-]+)/g)) {
         expect(defined.has(m[1]), `${file} uses --fd-${m[1]}`).toBe(true)
