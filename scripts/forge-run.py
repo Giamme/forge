@@ -9,6 +9,8 @@ usage: forge run plan --repo DIR --goal-file FILE|- [--after PLAN_DIR] [--plan-d
        forge run verify PLAN_DIR [verify flags...]
        forge run review PLAN_DIR [--qa SPEC] [review flags...]
        forge run integrate PLAN_DIR --approved [--final-review SPEC] [integrate flags...]
+       forge run split PLAN_DIR TASK --reason TEXT --approved [--planner SPEC] [--fresh] [--harness H] [--take-over]
+       forge run split PLAN_DIR --stop
        forge run discard PLAN_DIR
        forge run chat new|say|goal|show|stop|list|rm ...   (forge run chat --help)
 
@@ -44,6 +46,17 @@ verify, review and integrate end a run, and need one that is over: `forge-parall
          tree has changes of its own) says why on stderr and exits with its code; else the state is printed
          and the exit code is 0, also when it is over already and its answer is no: the checks fail, the
          branches changed the same lines. A run that stopped goes on with `forge handoff resume PLAN_DIR`.
+split    Has a planner split one task that has not passed into subtasks, as `forge-parallel.sh retry --decide split
+         --planner` does, and the run go on with them. It works detached and does not hold the plan: a run at work goes
+         on with its other tasks meanwhile and takes the subtasks up; one that stands still is started again, as
+         `forge handoff resume --harness H` does (forge-run by default; --take-over goes to it), unless it was told to
+         stop in the meantime. The planner is the plan's own (its --split-planner, else its --planner) unless --planner
+         names one; --fresh sets aside the work done on the task so far. TASK is a task, or a subtask by its path
+         (cart/cart-code). One task of a run is split at a time. A task that cannot be split says why on stderr with exit
+         code 3, and nobody is asked; else the exit code is 0, also when the planner is done at once and gave no subtasks.
+         What came of it is in `split`, below: the planner may keep the task in one piece.
+         --stop ends the planner that is asked, and nothing else of the run; `forge control stop --now` ends it with the
+         run.
 discard  Removes a plan dir that `forge run plan` made and that never ran, after stopping its planning
          when that still goes on. A plan that ran is kept: `forge runs rm` removes one.
 chat     Talks the run over with a model you choose before planning it (read-only in the repository), then
@@ -62,7 +75,11 @@ Each command prints one JSON object on stdout (plan without --detach: once auto 
                     run_command: {argv, line} (what start runs)
         "started"   the run was started        run: {pid, log, done, exit, alive, at} (null when the plan
                     was run some other way); after: {verify|review|integrate: {pid, log, done, exit, alive,
-                    at}}, the last of each this command started
+                    at}}, the last of each this command started; split: null, or the last one this command started:
+                    {task, planner, at, state, waits, ended, parts, text, words, failure}. state is `working`,
+                    `split` (into so many parts), `whole` (the planner keeps it in one piece, and text is why),
+                    `failed` (it gave no subtasks: failure, as below), `refused` (the task went on in the meantime,
+                    or the run said no) or `stopped`; waits is the forge command that the subtasks wait for
   failure is {text, code, cause?, harness?, model?, reset_at?, hint?, words?, said?, log?}: text says in a sentence why
   there is no plan; code is auto's exit code (null: it wrote none); cause is a cause of forge_infra.py, or `timeout`,
   `not_installed` (the planner's harness), `unknown_model`, `no_planner` (nothing names one), `not_git`, `no_commit`
@@ -76,10 +93,10 @@ Each command prints one JSON object on stdout (plan without --detach: once auto 
 
 Exit codes: 0 ok (plan: the plan waits for approval) | 2 usage, or a path that is not a plan dir |
   3 refused: the plan is not in the state the command needs (start: it does not wait for approval;
-  verify, review, integrate: it has no run yet; discard, plan --replace: it ran; next: it has no stage left to plan,
-  or tasks that are not merged) | plan without --detach otherwise
-  exits with auto's code (4 the planner failed or its reply was refused, 8 the planner stopped on an infrastructure
-  failure: see forge-parallel.sh auto).
+  verify, review, integrate, split: it has no run yet; split: the task has passed, runs, is split already, has a
+  question or is at a limit, or nobody is asked, of --stop; discard, plan --replace: it ran; next: it has no stage left
+  to plan, or tasks that are not merged) | plan without --detach otherwise exits with auto's code (4 the planner failed
+  or its reply was refused, 8 the planner stopped on an infrastructure failure: see forge-parallel.sh auto).
 """
 from __future__ import annotations
 
@@ -101,8 +118,10 @@ import unicodedata
 _SCRIPTS = Path(__file__).resolve().parent
 if str(_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS))
+import forge_decompose  # noqa: E402
 import forge_failure  # noqa: E402
 import forge_proc  # noqa: E402
+import forge_split  # noqa: E402
 
 ROOT = _SCRIPTS.parent
 PARALLEL = _SCRIPTS / 'forge-parallel.sh'
@@ -118,6 +137,7 @@ AFTER = ('verify', 'review', 'integrate')   # what ends a run, each a command of
 AT_ONCE = 2.0                     # seconds a command that ends a run is watched for a refusal before it is left to work
 FIRST_SIGN = dict(review='final-review-*', integrate='integrate-*/integrate.result')   # what each makes once it is not refused
 ANSWERS = (5, 6)                  # how one of them ends that did its work and says no: the checks or the review, a conflict
+SPLIT = ('task', 'planner', 'at', 'state', 'waits', 'ended', 'parts', 'text', 'words', 'failure')   # of split.json, forge_split.py
 NAME_MAX = 60                     # characters of a repository's name in its plan dirs' names
 
 
@@ -249,7 +269,6 @@ def later_of(plan: Path) -> list[dict]:
     """The stages of the plan's goal that are planned after it, in order."""
     if not any((plan / name).is_file() for name in ('later.json', 'chain.json')):
         return []
-    import forge_decompose
     return forge_decompose.later(plan)
 
 
@@ -299,6 +318,8 @@ def describe(plan: Path, log_lines=LOG_LINES, planner_events=PLANNER_EVENTS) -> 
         out['state'] = 'started'
         out['run'] = launched(run)
         out['after'] = {verb: launched(entry) for verb, entry in (state.get('after') or {}).items() if verb in AFTER}
+        asked = forge_split.read(forge_decompose.root_of(plan))
+        out['split'] = {key: asked.get(key) for key in SPLIT} if asked else None
         return out
     code = exit_code(planning['done']) if planning.get('done') else None
     if has_tasks and (code in (None, 0)) and not (planning.get('pid') and code is None and alive(planning.get('pid'))):
@@ -616,6 +637,79 @@ def cmd_after(verb: str, argv) -> int:
     return code if code not in (None, *ANSWERS) else 0
 
 
+def cmd_split(argv) -> int:
+    """A planner splits one task, and the run goes on: forge_split.py does it, started as start starts a run."""
+    parser = argparse.ArgumentParser(prog='forge run split', description='Have a planner split a task into subtasks; the run goes on with them.')
+    parser.add_argument('plan_dir')
+    parser.add_argument('task', nargs='?', help='a task, or a subtask by its path: cart/cart-code')
+    parser.add_argument('--stop', action='store_true', help='end the planner that is asked')
+    parser.add_argument('--reason', default='')
+    parser.add_argument('--approved', action='store_true')
+    parser.add_argument('--planner', default='')
+    parser.add_argument('--fresh', action='store_true')
+    parser.add_argument('--harness', default='forge-run')
+    parser.add_argument('--take-over', action='store_true')
+    parser.add_argument('--actor', choices=('ui', 'cli'), default='cli')
+    args = parser.parse_args(argv)
+    reason = ' '.join(args.reason.split())
+    if args.stop:
+        if args.task:
+            raise Usage('split --stop takes no task: one task of a run is split at a time')
+        plan = plan_dir(args.plan_dir)
+        try:
+            forge_split.stop(forge_decompose.root_of(plan))
+        except forge_split.Refused as error:
+            raise Refused(str(error), describe(plan, 0, 0)) from None
+        print_json(describe(plan, 0, 0))
+        return 0
+    if not args.task:
+        raise Usage('split needs a TASK')
+    if not reason or not args.approved:
+        raise Usage('split needs --reason TEXT and --approved: it is a decision about the task, and it asks a model')
+    plan = plan_dir(args.plan_dir)
+    now = describe(plan, 0, 0)
+    if now['state'] != 'started':
+        raise Refused(f'the plan is {now["state"]}: a task is split once its run was started', now)
+    repo_of(plan)
+    plan, task = forge_decompose.place_of(plan, args.task)
+    if not (plan / 'tasks.tsv').is_file():
+        raise Refused(f'no task {args.task!r} in {args.plan_dir}', now)
+    run = forge_decompose.root_of(plan)
+    with forge_split.alone(run):
+        try:
+            forge_split.check(run, plan, task)
+        except forge_split.Refused as error:
+            raise Refused(str(error), now) from None
+        planner = args.planner or forge_split.planner_of(plan)
+        if not planner:
+            raise Refused('this plan names no planner to ask: give one with --planner SPEC', now)
+        if not forge_split.live(run):
+            # Another program may drive the run, which goes on afterwards: that is asked before the planner is paid.
+            claim = subprocess.run([sys.executable, str(_SCRIPTS / 'forge-handoff.py'), 'claim', str(run), '--harness', args.harness,
+                                    *(['--take-over'] if args.take_over else [])],
+                                   stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding='utf-8', errors='replace')
+            if claim.returncode:
+                raise Refused(re.sub(r'^forge handoff: ', '', claim.stderr.strip()) or 'the run could not be claimed', now)
+        at = time.time()
+        forge_split.write(run, dict(task=forge_decompose.node_path(plan, task), planner=planner, at=at,
+                                    asked=dict(reason=reason, start='fresh' if args.fresh else 'keep', harness=args.harness,
+                                               take_over=args.take_over, actor=args.actor)))
+    log, done = run / f'split-{int(at)}.log', run / f'split-{int(at)}.done'
+    detach([sys.executable, forge_split.__file__, run], run, log, done)
+    deadline = time.time() + AT_ONCE
+    while (code := exit_code(done)) is None and time.time() < deadline:
+        time.sleep(0.05)
+    told, now = forge_split.read(run) or {}, describe(plan_dir(args.plan_dir), 0, 0)
+    why = ' '.join(filter(None, (told.get('text'), told.get('words'), (told.get('failure') or {}).get('words'))))
+    if code == forge_split.EXITS['refused']:
+        raise Refused(why, now)
+    if code:
+        print(f'forge run split: {why or "the planner was cut off"}', file=sys.stderr)
+    print_json(now)
+    # A planner that gave no subtasks answered all the same: split says what, now or when it is asked for later.
+    return 0 if code in (None, *forge_split.EXITS.values()) else code
+
+
 def never_ran(plan: Path) -> dict:
     """The state of a plan that `forge run plan` made and that can be thrown away: one that ran is kept."""
     if read_state(plan) is None:
@@ -683,7 +777,7 @@ def print_json(value) -> None:
     sys.stdout.flush()
 
 
-COMMANDS = dict(plan=cmd_plan, next=cmd_next, show=cmd_show, start=cmd_start, discard=cmd_discard,
+COMMANDS = dict(plan=cmd_plan, next=cmd_next, show=cmd_show, start=cmd_start, split=cmd_split, discard=cmd_discard,
                 **{verb: functools.partial(cmd_after, verb) for verb in AFTER})
 
 
@@ -700,7 +794,7 @@ def main(argv=None) -> int:
         import forge_chat
         return forge_chat.main(rest)
     if command not in COMMANDS:
-        print(f'forge run: unknown command: {command} (plan, next, show, start, verify, review, integrate, discard, chat)', file=sys.stderr)
+        print(f'forge run: unknown command: {command} (plan, next, show, start, verify, review, integrate, split, discard, chat)', file=sys.stderr)
         return 2
     if rest[:1] in (['-h'], ['--help']) and command != 'show':
         print(__doc__.strip())

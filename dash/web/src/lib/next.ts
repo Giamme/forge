@@ -7,9 +7,10 @@
 // then the checks, the final review and the way into the user's branch.
 import type { LampState } from '@/components/forge/states'
 import { NO_CHAIN, type Chain, type Link } from './chain'
-import { finalVerdict, triesOn, working, type RunDetail, type RunLanding, type Task } from './forge'
-import { partsLeft, withParts } from './parts'
+import { finalVerdict, working, type RunDetail, type RunLanding, type Task } from './forge'
+import { findTask, partsLeft, triesOn, withParts } from './parts'
 import { foundIn, foundWords, said } from './results'
+import { splitSaid } from './splits'
 import { allDone, asksForChanges, countTasks, isDone } from './status'
 import { HARNESSES, hintText, lastWord, liftsAt, providerOf, stopText } from './stops'
 import { ended, listed, quoted } from './words'
@@ -30,6 +31,7 @@ export type Act =
   | { do: 'alone'; group: string } // a review for each of them instead
   | { do: 'carry-on' } // a live run that starts nothing new (forge control resume)
   | { do: 'stop-work' } // the checks, a review or a way into your branch, while no task is at work
+  | { do: 'stop-split' } // the planner that splits a task, and nothing else of the run
   | { do: 'checks' }
   | { do: 'review' }
   | { do: 'take-in' }
@@ -237,12 +239,30 @@ function groupStuck(run: RunDetail): Next | null {
   return null
 }
 
+// splits is a task that you had split, until its parts are at work: the planner reads it, beside the rest of the run or
+// alone, then the run takes what it wrote.
+function splits(run: RunDetail): Next | null {
+  const { split } = run
+  if (split?.state !== 'working') return null
+  if (!findTask(run, split.task)?.splitting) return { lamp: 'amber', text: `The run goes on with the parts of ${split.task}.`, why: 'Each gets a model and a review of its own.', also: [] }
+  return {
+    lamp: 'amber',
+    text: `The planner splits ${split.task} into parts.`,
+    why: run.scheduler?.live ? 'The rest of the run goes on beside it.' : 'It reads the code first. The run goes on by itself then.',
+    since: split.at,
+    also: [{ do: 'stop-split' }],
+  }
+}
+
+const SPLITS = new Set(['split', 'retry']) // the commands that work on the plan for one: the planner's, and the one that hands the parts over
+
 // atWork is what holds up a live run, or null while it simply goes on.
 function atWork(run: RunDetail, now: number): Next | null {
   const checks = atChecks(run)
   if (checks || allDone(run)) {
-    const text = allDone(run) ? 'Every task is in. The checks run on all of it.' : 'The checks run on what is in.'
-    return { lamp: 'amber', text, since: run.verification?.live?.started, also: checks ? [{ do: 'stop-work' }] : [] }
+    // With its reason below it takes the room of what follows, so that the page does not move again at the run's end.
+    const said = allDone(run) ? { text: 'The checks run on the whole run.', why: 'Every task is in.' } : { text: 'The checks run on what is in.' }
+    return { lamp: 'amber', ...said, since: run.verification?.live?.started, also: checks ? [{ do: 'stop-work' }] : [] }
   }
   if (getsReady(run) && now - (run.at_work?.at ?? now) > MOMENT) {
     return { lamp: 'amber', text: 'The run is getting ready.', why: 'forge makes its copy of the repository and sets it up. The tasks start after that.', since: run.at_work?.at, also: [{ do: 'stop-work' }] }
@@ -255,7 +275,7 @@ function atWork(run: RunDetail, now: number): Next | null {
   const all = withParts(run.tasks)
   const pauses = all.some((task) => task.status === 'RUNNING' && !partsLeft(task).length) ? [] : [scheduler, ...all.map((task) => task.decomposition?.scheduler)].flatMap((one) => one?.pauses ?? [])
   const pause = pauses.find((p) => p.needs_you) ?? pauses[0]
-  if (!pause) return null
+  if (!pause) return splits(run)
   const text = stopText(pause.class, providerOf(pause))
   if (pause.needs_you) return { lamp: 'hollow-red', text, why: joined(hintText(pause.hint, pause.harness)), also: [] }
   const until = pause.reset_at ?? pause.until
@@ -267,7 +287,7 @@ const SIGNALS = [130, 137, 143] // exit codes of one that was told to end: forge
 function stopped(run: RunDetail, now: number): Next {
   const { total, done, pending } = countTasks(run)
   const next = { act: { do: 'go-on', retry: [] as string[] }, also: [] as Act[] } as const
-  const left = `${counted(total - done, 'task')} of ${total} ${total - done === 1 ? 'is' : 'are'} left.`
+  const left = total > 1 && `${counted(total - done, 'task')} of ${total} ${total - done === 1 ? 'is' : 'are'} left.`
   const stops = withParts(run.tasks).flatMap((task) => task.infra ?? [])
   const stop = stops.find((infra) => infra.needs_you) ?? stops[0]
   if (stop) {
@@ -276,15 +296,24 @@ function stopped(run: RunDetail, now: number): Next {
     if (stop.needs_you) return { ...next, lamp: 'hollow-red', text, why: joined(hintText(stop.hint, stop.harness), left) }
     return { ...next, lamp: 'hollow-amber', text, why: joined(left, lifts && lifts > now && `${liftsAt(lifts, now)} A run that goes on waits for it.`) }
   }
-  const launch = run.launch
+  const { launch, split } = run
+  // A planner gave a task its parts, and forge could not start the run for them.
+  const parts = split && (split.ended ?? 0) > (launch?.at ?? 0) && split.state === 'split' && splitSaid(split)
+  if (parts) return { ...next, lamp: 'hollow-amber', text: `${parts.title}.`, why: joined(left), words: parts.why || undefined }
   // forge refused to run it (exit 2 or 3), before or after some of its tasks: its repository was moved, say.
   const refused = !!launch && /^(run|resume)$/.test(launch.command) && (launch.exit === 2 || launch.exit === 3)
   const told = !!launch && launch.exit !== null && SIGNALS.includes(launch.exit)
-  if (launch && !told && (refused || (pending === total && launch.exit !== 0))) {
-    return { ...next, lamp: 'red', text: pending === total ? 'The run ended before its first task.' : 'The run could not go on.', words: lastWord(launch.said) ?? undefined }
+  // Tasks that were answered, or are to be tried again, since the run ended, in a terminal, say: what it wrote last is over.
+  const ready = withParts(run.tasks).filter((task) => task.status === 'PENDING' && triesOn(task) > 0)
+  const first = pending === total && !ready.length
+  if (launch && !told && (refused || (first && launch.exit !== 0))) {
+    return { ...next, lamp: 'red', text: first ? 'The run ended before its first task.' : 'The run could not go on.', words: lastWord(launch.said) ?? undefined }
+  }
+  if (ready.length && !told && launch?.exit !== null) {
+    return { ...next, lamp: 'hollow-amber', text: `${some(ready.map((task) => task.id))} ${ready.length === 1 ? 'is' : 'are'} ready for another try.`, why: joined('Nothing works on the run.', left) }
   }
   const gone = launch && launch.ended === null && 'Its process is gone: the computer went to sleep or restarted, or something ended it.'
-  return { ...next, lamp: 'hollow-amber', text: `The run stopped with ${total - done} of ${counted(total, 'task')} to go.`, why: joined(gone) }
+  return { ...next, lamp: 'hollow-amber', text: total === 1 ? 'The run stopped before its task was done.' : `The run stopped with ${total - done} of ${counted(total, 'task')} to go.`, why: joined(gone) }
 }
 
 // What of them was ended while it was at it: by the user, for the most part.
@@ -389,7 +418,9 @@ function stagesLeft(run: Pick<RunDetail, 'later'>): string | null {
   return `This is stage ${at} of ${at + stages.length} of its goal. Next: ${stages[0].title.replace(/[.\s]+$/, '')}.`
 }
 
-function finished(run: RunDetail, landing: RunLanding | null | undefined, { before, then }: Chain): Next {
+const AGAIN = 10 // seconds, within which git is asked anew where a run's work is
+
+function finished(run: RunDetail, now: number, landing: RunLanding | null | undefined, { before, then }: Chain): Next {
   const total = countTasks(run).total
   const all = total === 1 ? 'The task is in' : `${total === 2 ? 'Both' : `All ${total}`} tasks are in`
   const see: Act = { do: 'see', tab: 'changes', label: 'See the changes' }
@@ -398,8 +429,10 @@ function finished(run: RunDetail, landing: RunLanding | null | undefined, { befo
   const left = stagesLeft(run)
   const fails = run.verification_status === 'FAIL'
   const changes = !fails && asksForChanges(run)
-  if (landing ? landing.has : run.landed) {
-    const branch = landing?.branch ?? run.landed?.branch ?? 'your branch'
+  // What git said before forge took the run in is over the moment that is done.
+  const justIn = !!run.landed?.at && now - run.landed.at < AGAIN
+  if (justIn || (landing ? landing.has : run.landed)) {
+    const branch = (justIn ? null : landing?.branch) ?? run.landed?.branch ?? 'your branch'
     const next = { lamp: 'green', text: total === 1 ? `The run's work is in ${branch}.` : `${all} ${branch}.` } as const
     if (then && !then.landed) return { ...next, lamp: GOES_ON[then.state].lamp, why: `${quoted(then.title)} ${GOES_ON[then.state].text}`, act: goTo(then), also: [see] }
     return { ...next, why: joined(size, !then && left), ...(left && !then ? { act: { do: 'next-stage' } as const } : {}), also: [see] }
@@ -490,10 +523,13 @@ export function nextOf(run: RunDetail, now: number, landing?: RunLanding | null,
   if (run.kind !== 'plan' || run.removed || run.parent || !countTasks(run).total) return null
   if (run.approval === 'waiting') return { lamp: 'hollow-red', text: 'The plan waits for your approval.', why: 'Nothing runs before that.', act: { do: 'plan', label: 'Review plan' }, also: [] }
   if (run.approval === 'failed') return { lamp: 'red', text: 'The planning failed.', why: 'New run has what the planner said.', act: { do: 'plan', label: 'See the plan' }, also: [] }
-  const doing = run.at_work && DOING[run.at_work.command]
+  const cut = run.at_work && SPLITS.has(run.at_work.command) ? splits(run) : null
+  const doing = run.at_work && !cut && DOING[run.at_work.command]
   if (doing) return { lamp: 'amber', ...doing, since: run.at_work?.at, also: STOPPABLE.has(run.at_work!.command) ? [{ do: 'stop-work' }] : [] }
   const held = stuck(run)
-  if (held) return atChecks(run) ? { ...held, why: joined(held.why, 'The checks run on the rest now.'), also: [...held.also, { do: 'stop-work' }] } : held
+  if (held && atChecks(run)) return { ...held, why: joined(held.why, 'The checks run on the rest now.'), also: [...held.also, { do: 'stop-work' }] }
+  if (held) return cut ? { ...held, why: joined(held.why, cut.text) } : held
+  if (cut) return cut
   if (working(run)) return atWork(run, now)
-  return allDone(run) ? finished(run, landing, chain) : stopped(run, now)
+  return allDone(run) ? finished(run, now, landing, chain) : stopped(run, now)
 }

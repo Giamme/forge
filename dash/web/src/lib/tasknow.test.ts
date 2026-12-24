@@ -2,9 +2,10 @@
 // The Tasks panel's State column: what a running task's agent does, what a task that does not run waits for, and how
 // one ended that stopped.
 import { describe, expect, it } from 'vitest'
-import { execution, partTask, splitTask, task } from '@/test/runs'
+import { beingSplit, execution, partTask, splitTask, task } from '@/test/runs'
 import type { Task, TaskWaiting } from './forge'
-import { countGroups, nowRank, nowText, partsNow, taskGroup, taskTime } from './tasknow'
+import { triesOn } from './parts'
+import { countGroups, doingSince, nowRank, nowText, partsNow, taskGroup, taskTime } from './tasknow'
 
 const NOW = 1_765_901_000
 
@@ -56,8 +57,21 @@ describe('nowText', () => {
     expect(nowText(running({ ...agent, role: 'task', phase: 'verification' }), NOW).text).toBe('Runs the checks')
     expect(nowText(running({ ...agent, phase: null, phase_started: null }), NOW)).toMatchObject({ text: 'Thinks', detail: undefined })
     expect(nowText(running({ ...agent, last_output_at: NOW - 299 }), NOW).quiet).toBeUndefined()
+    expect(nowText(running({ ...agent, last_output_at: NOW - 420 }), NOW)).toMatchObject({ text: 'Thinks', detail: undefined }) // once is enough
     expect(nowText(running({ ...agent, last_output_at: NOW - 420 }), NOW).quiet).toBe('quiet for 7 min')
     expect(nowText(running({ ...agent, last_output_at: NOW - 69_000 }), NOW).quiet).toBe('quiet for 19h10m')
+  })
+
+  it('counts the time an agent thinks from the last thing that came of it, not from when it began to work', () => {
+    const long = { ...agent, phase_started: NOW - 900 }
+    expect(nowText(running({ ...long, last_output_at: NOW - 4 }), NOW)).toMatchObject({ text: 'Thinks', detail: '4s' })
+    expect(nowText(running({ ...long, role: 'qa', last_output_at: NOW - 4 }), NOW)).toMatchObject({ text: 'In review', detail: 'thinks · 4s' })
+    expect(nowText(running({ ...agent, phase_started: NOW - 3, last_output_at: NOW - 70 }), NOW).detail).toBe('3s') // the log of the try before
+    // What it runs has a start of its own, or none that is known, and forge's own steps count from theirs.
+    const call = (started: number | null) => ({ kind: 'tool', command: null, tool: 'Read', started, check: null })
+    expect(nowText(running({ ...long, last_output_at: NOW - 4, call: call(NOW - 2) }), NOW).detail).toBe('2s')
+    expect(doingSince({ ...long, last_output_at: NOW - 4, call: call(null) })).toBeNull()
+    expect(nowText(running({ ...long, phase: 'verification', last_output_at: NOW - 4 }), NOW)).toMatchObject({ text: 'Runs the checks', detail: '15m00s' })
   })
 
   it('names the tasks a task waits for, and which of them stopped', () => {
@@ -127,6 +141,21 @@ describe('nowText', () => {
   })
 })
 
+describe('a task that is being split', () => {
+  const at = (over: object = {}) => beingSplit('cart', { splitting: { planner: 'opus:high', at: NOW - 75, waits: null, ...over } })
+
+  it('has the clock of its planner, then what its parts wait for', () => {
+    expect(nowText(at(), NOW)).toEqual({ text: 'Being split', detail: '1m15s', tone: 'live' })
+    expect(nowText(at({ at: null }), NOW).detail).toBeUndefined()
+    expect(nowText(at({ waits: 'verify' }), NOW).detail).toBe('its parts wait for the checks')
+  })
+
+  it('counts among the tasks at work, and stands with them', () => {
+    expect(nowRank(at())).toBe(0)
+    expect(taskGroup(at())).toBe('work')
+  })
+})
+
 describe('a task that was split', () => {
   const works = { role: 'task', execution: 'e', attempt: 1, phase: 'dispatch', phase_started: NOW - 60, started: NOW - 60 }
   const live = (...parts: Task[]) => nowText(splitTask(parts, { status: 'RUNNING', now: works }), NOW)
@@ -163,6 +192,14 @@ describe('a task that was split', () => {
     expect(ended(splitTask([partTask('add', { status: 'INTERRUPTED' })], { id: 'cart-code', status: 'INTERRUPTED' }), tests('MERGED')).detail).toBe('add was cut off')
   })
 
+  it('says which part is split in turn, beside those at work', () => {
+    const cut = beingSplit('cart-code', { splitting: { planner: null, at: NOW - 5, waits: null } })
+    expect(ended(cut, tests('PENDING'))).toEqual({ text: '0 of 2 parts done', detail: 'cart-code being split', tone: 'live' })
+    expect(live(cut, tests('RUNNING')).detail).toBe('cart-tests at work, cart-code being split')
+    expect(ended(cut, tests('NEEDS_INPUT', { needs_input: 'The implementer asked:\nKeep the items sorted?' })).text).toBe('Needs your answer')
+    expect(taskGroup(splitTask([cut, tests('MERGED')]))).toBe('work')
+  })
+
   it('is any task before its first part begins, and once all of them are in', () => {
     const before = splitTask([code('PENDING'), tests('PENDING')], { status: 'PENDING', deps: ['prices'], waiting: { kind: 'deps', on: ['prices'] } })
     expect(nowText(before, NOW)).toMatchObject({ text: 'Waits for', tasks: [{ id: 'prices' }] })
@@ -175,6 +212,15 @@ describe('a task that was split', () => {
     expect(partsNow(splitTask(both, { status: 'MERGED' }))).toBeNull()
     expect(partsNow(splitTask(both, { status: 'FAIL' }))).toBeNull()
     expect(partsNow(task({ status: 'RUNNING' }))).toBeNull()
+  })
+
+  it('is told by its parts at once where it was tried as one before, and counts those tries alone', () => {
+    const tried = splitTask([code('PENDING'), tests('PENDING')], { status: 'PENDING', attempt: 3, attempts_total: 3, waiting: { kind: 'next' } })
+    expect(nowText(tried, NOW)).toEqual({ text: '0 of 2 parts done', detail: undefined, tone: 'wait' })
+    // The next try is the work on all of them together: it has not begun while one is left.
+    expect(triesOn({ ...tried, status: 'RUNNING', attempt: 4 })).toBe(3)
+    expect(triesOn(splitTask([code('MERGED'), tests('MERGED')], { status: 'RUNNING', attempt: 4, attempts_total: 3 }))).toBe(4)
+    expect(triesOn(task({ status: 'RUNNING', attempt: 2, attempts_total: 1 }))).toBe(2)
   })
 
   it('is in the group of what its parts have it stand for', () => {

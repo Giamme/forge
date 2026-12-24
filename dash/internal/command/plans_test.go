@@ -89,6 +89,12 @@ func TestNewRunRequestsBuildTheirForgeCommands(t *testing.T) {
 		{`{"kind":"run.integrate","plan":"0a1b2c3d4e5f"}`, `forge run integrate /data/plans/shop-20261217-101500 --approved`},
 		{`{"kind":"run.integrate","plan":"0a1b2c3d4e5f","final_review":"opus:high"}`,
 			`forge run integrate /data/plans/shop-20261217-101500 --approved --final-review opus:high`},
+		{`{"kind":"run.split","plan":"0a1b2c3d4e5f","task":"cart","reason":" two\n things "}`,
+			`forge run split /data/plans/shop-20261217-101500 cart '--reason=two things' --approved --harness forge-dash --actor ui`},
+		{`{"kind":"run.split","plan":"0a1b2c3d4e5f","task":"cart/cart-code","reason":"big","planner":"opus:high","fresh":true,"take_over":true}`,
+			"forge run split /data/plans/shop-20261217-101500 cart/cart-code --reason=big --approved --planner opus:high --fresh --take-over " +
+				"--harness forge-dash --actor ui"},
+		{`{"kind":"run.split-stop","plan":"0a1b2c3d4e5f"}`, `forge run split /data/plans/shop-20261217-101500 --stop`},
 	}
 	for _, c := range cases {
 		state := h.prepare(c.request)
@@ -131,7 +137,8 @@ func TestANewRunRequestIsCheckedBeforeItIsBuilt(t *testing.T) {
 		{`{"kind":"run.start"}`, "plan is required"},
 		{`{"kind":"run.start","plan":"../x"}`, "plan is not a plan's key"},
 		{`{"kind":"run.discard","plan":"0a1b","timeout":600}`, `unknown field "timeout"`},
-		{`{"kind":"run.go"}`, "kind must be one of run.discard, run.integrate, run.next, run.plan, run.resume, run.review, run.start, run.verify"},
+		{`{"kind":"run.go"}`, "kind must be one of run.discard, run.integrate, run.next, run.plan, run.resume, run.review, " +
+			"run.split, run.split-stop, run.start, run.verify"},
 	}
 	for _, c := range cases {
 		_, err := h.runner.Prepare(context.Background(), []byte(c.request))
@@ -145,14 +152,19 @@ func TestANewRunRequestIsCheckedBeforeItIsBuilt(t *testing.T) {
 	}
 	known := newPlansRunner(t, "echo", &fakePlans{dirs: map[string]string{"0a1b": "/data/plans/shop"}})
 	for request, says := range map[string]string{
-		`{"kind":"run.resume","plan":"0a1b","retry":["cart","--now"]}`: "retry must hold task ids, each once",
-		`{"kind":"run.resume","plan":"0a1b","retry":["cart","cart"]}`:  "retry must hold task ids, each once",
-		`{"kind":"run.resume","plan":"0a1b","retry":"cart"}`:           "retry has the wrong type",
-		`{"kind":"run.next","plan":"0a1b","decompose_level":"huge"}`:   "decompose_level must be low, medium or high",
-		`{"kind":"run.next","plan":"0a1b","planner":"--yolo"}`:         "planner is not an acceptable value",
-		`{"kind":"run.review","plan":"0a1b","qa":"--yolo-qa"}`:         "qa is not an acceptable value",
-		`{"kind":"run.integrate","plan":"0a1b","final_review":""}`:     "final_review must not be empty",
-		`{"kind":"run.verify","plan":"0a1b","max_parallel":2}`:         `unknown field "max_parallel"`,
+		`{"kind":"run.resume","plan":"0a1b","retry":["cart","--now"]}`:                       "retry must hold task ids, each once",
+		`{"kind":"run.resume","plan":"0a1b","retry":["cart","cart"]}`:                        "retry must hold task ids, each once",
+		`{"kind":"run.resume","plan":"0a1b","retry":"cart"}`:                                 "retry has the wrong type",
+		`{"kind":"run.next","plan":"0a1b","decompose_level":"huge"}`:                         "decompose_level must be low, medium or high",
+		`{"kind":"run.next","plan":"0a1b","planner":"--yolo"}`:                               "planner is not an acceptable value",
+		`{"kind":"run.review","plan":"0a1b","qa":"--yolo-qa"}`:                               "qa is not an acceptable value",
+		`{"kind":"run.integrate","plan":"0a1b","final_review":""}`:                           "final_review must not be empty",
+		`{"kind":"run.verify","plan":"0a1b","max_parallel":2}`:                               `unknown field "max_parallel"`,
+		`{"kind":"run.split","plan":"0a1b","reason":"big"}`:                                  "task must be the id of a task of the run",
+		`{"kind":"run.split","plan":"0a1b","task":"../x","reason":"big"}`:                    "task must be the id of a task of the run",
+		`{"kind":"run.split","plan":"0a1b","task":"cart","reason":" "}`:                      "reason must not be empty",
+		`{"kind":"run.split","plan":"0a1b","task":"cart","reason":"big","planner":"--yolo"}`: "planner is not an acceptable value",
+		`{"kind":"run.split-stop","plan":"0a1b","task":"cart"}`:                              `unknown field "task"`,
 	} {
 		var bad *Invalid
 		if _, err := known.runner.Prepare(context.Background(), []byte(request)); !errors.As(err, &bad) || !strings.Contains(err.Error(), says) {

@@ -146,6 +146,28 @@ def of_planning(plan: Path, code: int, log: str) -> dict:
     return _told('forge could not start the planning.', words=forge_said(lines), **known)
 
 
+def of_split(folder: Path, code: int, log: str, spec: str) -> dict:
+    """Why a planner that was asked to split a task gave no subtasks (`forge run split`), in of_call's shape: folder is
+    tasks/<task>/split, code what the asking ended with, log its own words. cause can also be `no_plan` (it answered
+    without any; said is its answer) and `refused` (they have a mistake)."""
+    resolved = forge_infra.parse_stop(read_text(folder / 'planner.resolved', 1 << 16))
+    who = forge_infra.name_of(resolved.get('harness')) or 'The planner'
+    known = dict(code=code, harness=resolved.get('harness'), model=resolved.get('model'))
+    refused = read_text(folder.parent / 'split.refused', 1 << 14).strip().split('\n')[0]
+    answer = read_text(folder / 'planner.last', 1 << 18).strip()
+    if refused and not _BLOCK.search(answer) and not answer.startswith('{'):
+        return _told(f'{who} answered without parts.', cause='no_plan', said=answer[:LOG_TEXT], **known)
+    if refused:
+        return _told(f'forge could not use the parts {who} wrote.', cause='refused', words=why_of([refused]), **known)
+    ended = re.search(r'the planner failed \(exit (\d+)', log or '')
+    if code != 8 and not ended:
+        return _told('forge could not ask the planner.', words=forge_said(log_lines(log)), **known)
+    ended = 8 if code == 8 else int(ended.group(1))
+    # What refuses it before it begins is printed; what stops it at work is in its own log.
+    printed = read_text(folder / ('planner.out' if ended in (2, 3) else 'planner.log'), 1 << 22)
+    return dict(of_call(folder, 'planner', ended, printed, spec), code=code)
+
+
 def of_gone(text: str) -> dict:
     """Why something ended that wrote no exit code."""
     return dict(code=None, hint=GONE, text=text)

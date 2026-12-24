@@ -366,10 +366,11 @@ now** puts a run aside there until something changes in it.
 | The run | The app says | and offers |
 |---|---|---|
 | has a question | the task's question, with what waits for its answer | a field for the answer, or the choices the task gave |
-| has a failed task to decide on | what its review found | more tries, the files it lacks, a lower bar, another model, or its work as it is |
+| has a failed task to decide on | what its review found | more tries, the files it lacks, a lower bar, another model, parts instead of one task, or its work as it is |
 | waits for a step outside forge | what to do, and where | **It is done** |
 | has a plan to approve | that nothing runs before that | **Review plan** |
 | has tasks that broke | why, in words: a failed review, a conflict and in which files, an error, a time limit | **Try again**, which goes on from the task's own work |
+| has a task that a planner splits for you | which one, and for how long | **Stop it**, which leaves the task as it was |
 | was stopped, or its process went away | how much is left | **Go on** |
 | met a usage limit, or a harness that is not signed in | which one, when it lifts, and how to sign in | **Go on**, which waits for the limit |
 | has a review of several tasks that is not clear | what it found | which of the tasks puts it right |
@@ -390,19 +391,25 @@ the next stage are new runs that start from the work of this one, and each of th
 **Tasks** has a line for each task: its state in words (what its agent does now and for how long, why it
 waits, or how it ended), its models, tries and findings. The counts above keep the tasks of one state, and a
 plan that has groups shows each under its heading. **Task**, beside it, has the picked one: what happened,
-the ways on (**Try again**, **Another way** with a word to it or another model, **Take it as it is**), what
-its last review found, each try with its session and its review to read, what it was asked to do, and how
-forge runs it (the model of its next try, its retries, which findings send it back, its agents and skills).
+the ways on (**Try again**, **Another way** with a word to it or another model, **Split it into parts**, **Take
+it as it is**), what its last review found, each try with its session and its review to read, what it was asked
+to do, and how forge runs it (the model of its next try, its retries, which findings send it back, its agents
+and skills).
 **Inspector** has the numbers: each try with its models, times, tokens and verdict, the checks its criteria
 name, the run's goal, totals and critical path, and the exact prompt of each step, to copy. **Change log**
 lists the run's changes as sentences, each with who made it: you, a terminal, or forge.
 
-A large task can be [split into parts](decomposed-runs.md#splitting-a-task-into-subtasks), by its planner or by
-you. Each part is a task like the others here: its line stands under its task's until all of them are in, it has
-a page of its own that leads back to its task, and it asks, breaks and is tried again in the same places and
-with the same keys. The task says how many of its parts are done and which one holds it up. Once all are in,
-forge puts them together and has the whole of it reviewed. In sentences and in `forge` commands a part goes by
-its path: `cart/cart-code`.
+A large task can be [split into parts](decomposed-runs.md#splitting-a-task-into-subtasks): by the planner, when
+it writes the plan, or later by you. **Split it into parts**, on a task that stopped, asks the planner of the
+plan, or another that you pick. It reads the code and what went wrong so far while the rest of the run goes on,
+and the run goes on with the parts by itself. A planner may also keep the task in one piece: the app then says
+why, and the task has its other ways on as before.
+
+Each part is a task like the others here: its line stands under its task's until all of them are in, it has a
+page of its own that leads back to its task, and it asks, breaks and is tried again in the same places and with
+the same keys. The task says how many of its parts are done and which one holds it up. Once all are in, forge
+puts them together and has the whole of it reviewed. In sentences and in `forge` commands a part goes by its
+path: `cart/cart-code`.
 
 **Map** draws the run as forge-ui does, on its 3D plate (**3D**), or flat (**2D**). **Plan** shows the
 tasks in their waves; the flat one has a line from each task to what waits for it. **Execution** shows
@@ -796,7 +803,7 @@ in, except the parts the last column names.
 | Conversations of a dwarf or a reviewer | Conversation | ✓ |
 | Subtasks of a split task, as a tree | Tasks, each part with a page of its own | ✓ |
 | Brief questions and their answers | Needs you | ✓ |
-| Decisions: retry, switch dwarf, split, accept | Needs you: more tries, the files it lacks, lower the bar, another model, take it as it is | ✓ (split stays a `forge` command, as in forge-ui) |
+| Decisions: retry, switch dwarf, split, accept | Needs you: more tries, the files it lacks, lower the bar, another model, split it into parts, take it as it is | ✓ |
 | Controls of a run and of one task | Controls, and Task: How forge runs it | ✓ |
 | Drain, stop, retry and steer | Controls (Pause, Stop), Task (Try again, Another way), and the line under Session | ✓ |
 | Open findings: file as issues, dismiss | Projects: Findings | ✓ |

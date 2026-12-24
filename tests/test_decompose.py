@@ -211,6 +211,25 @@ class ValidationTests(PlanCase):
             fd.split(self.plan, 'nope', dict(tasks=self.kids()), reason='r')
         self.assertIn('no task', str(error.exception))
 
+    def test_what_no_split_can_change_is_known_before_a_planner_is_asked(self):
+        fd.may_split(self.plan, 'a')
+        (self.plan / 'tasks/a/status').write_text('RUNNING\n')
+        with self.assertRaisesRegex(fd.Invalid, 'task a is RUNNING'):
+            fd.may_split(self.plan, 'a')
+        with self.assertRaisesRegex(fd.Invalid, "no task 'z'"):
+            fd.may_split(self.plan, 'z')
+        fd.set_limits(self.plan, depth=1, nodes=5)
+        sub = fd.split(self.plan, 'b', dict(tasks=[child('x', ['lib/b.py']), child('y', ['lib/b.py'], ['x'])]))
+        with self.assertRaisesRegex(fd.Invalid, 'already split'):
+            fd.may_split(self.plan, 'b')
+        with self.assertRaisesRegex(fd.Bounded, 'b/x is at depth 1 and the limit is 1'):
+            fd.may_split(sub, 'x')
+        (self.plan / 'tasks/a/status').unlink()
+        fd.may_split(self.plan, 'a')            # room for three more
+        fd.save(self.plan, dict(fd.load(self.plan), limits=dict(depth=1, children=6, nodes=3)))
+        with self.assertRaisesRegex(fd.Bounded, 'the run already has 2 subtasks, at least 2 more .* and the limit is 3'):
+            fd.may_split(self.plan, 'a')        # a split has at least two
+
     def test_a_script_task_is_not_split(self):
         text = (self.plan / 'tasks.tsv').read_text().replace('\tluna\t', '\tscript\t')
         (self.plan / 'tasks.tsv').write_text(text)
@@ -255,6 +274,35 @@ class ResumeTests(PlanCase):
         self.assertEqual([n['id'] for n in fd.tree(self.plan)], ['a', 'a/c1', 'a/c1/x', 'a/c1/y', 'a/c2', 'b'])
         self.assertEqual(fd.load(fd.sub_dir(self.plan, 'a'))['nodes']['c1']['reason'], 'two halves')
         self.assertEqual(fd.settle(self.plan, by='planner'), [])
+
+
+class AskedTests(PlanCase):
+    def test_a_planner_is_asked_about_a_task_by_one_process_at_a_time(self):
+        self.assertIsNone(fd.asked_of(self.plan, 'a'))
+        fd.ask(self.plan, 'a', 'sol:high', os.getpid())
+        asked = fd.asked_of(self.plan, 'a')
+        self.assertEqual((asked['planner'], asked['pid']), ('sol:high', os.getpid()))
+        with self.assertRaisesRegex(fd.Invalid, r'\(sol:high\) is asked about a already'):
+            fd.ask(self.plan, 'a', 'opus', 1)
+        fd.ask(self.plan, 'b', 'opus', os.getpid())     # about another task, it may
+
+    def test_a_process_that_is_gone_asks_no_more(self):
+        gone = subprocess.Popen([sys.executable, '-c', ''])
+        gone.wait()
+        (self.plan / 'tasks/a' / fd.ASKED).write_text(json.dumps(dict(planner='sol', at=1, pid=gone.pid, id='another')))
+        self.assertIsNone(fd.asked_of(self.plan, 'a'))
+        fd.ask(self.plan, 'a', 'opus', os.getpid())
+        self.assertEqual(fd.asked_of(self.plan, 'a')['planner'], 'opus')
+        for broken in ('', '[]', '{"pid": "x"}'):
+            (self.plan / 'tasks/a' / fd.ASKED).write_text(broken)
+            self.assertIsNone(fd.asked_of(self.plan, 'a'))
+
+    def test_a_node_is_found_by_its_path(self):
+        sub = fd.split(self.plan, 'a', dict(tasks=self.kids()))
+        self.assertEqual(fd.place_of(self.plan, 'b'), (self.plan, 'b'))
+        plan, task = fd.place_of(self.plan, 'a/c1')
+        self.assertEqual((plan, task), (sub, 'c1'))
+        self.assertEqual(fd.node_path(plan, task), 'a/c1')
 
 
 class SlotTests(unittest.TestCase):

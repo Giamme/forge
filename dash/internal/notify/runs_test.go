@@ -679,6 +679,84 @@ func TestThePartsOfASplitTaskAreToldLikeTasks(t *testing.T) {
 	}
 }
 
+func TestWhatAPlannerSaysToASplitIsTold(t *testing.T) {
+	asked := func(status, state string, more map[string]any) run {
+		r := working("a1", task{"cart", status, "A cart"}, task{"prices", "MERGED", "Prices"})
+		r.split = map[string]any{"task": "cart", "planner": "opus", "at": 1000, "state": state}
+		if state == "working" {
+			r.atWork = "split"
+		}
+		for name, value := range more {
+			r.split[name] = value
+		}
+		return r
+	}
+	const whole = "hollow-red | The planner keeps cart in one piece | catalog-service · One change"
+	for name, c := range map[string]struct {
+		before string // the task's status, and again once the planner has answered
+		after  run
+		want   string
+		waits  bool
+	}{
+		"it stays whole": {before: "FAIL", after: asked("FAIL", "whole", map[string]any{"text": "One change.", "ended": 1060}), want: whole},
+		"it stays whole and waits for a decision": {before: "NEEDS_DECISION", after: asked("NEEDS_DECISION", "whole", map[string]any{"text": "One change."}),
+			want: whole, waits: true},
+		"the planner broke": {before: "FAIL", after: asked("FAIL", "failed", map[string]any{"text": "Claude stopped with an error."}),
+			want: "hollow-red | cart was not split into parts | catalog-service · Claude stopped with an error"},
+		"its run did not go on": {before: "FAIL", after: asked("BLOCKED", "split", map[string]any{"parts": 2, "text": "The run did not go on by itself.", "words": "Codex drives it"}),
+			want: "hollow-red | cart is in 2 parts, but its run did not go on | catalog-service · Codex drives it"},
+		"its run stays stopped":   {before: "FAIL", after: asked("BLOCKED", "split", map[string]any{"parts": 2})},
+		"the planner was stopped": {before: "FAIL", after: asked("FAIL", "stopped", nil)},
+	} {
+		f := newFixture(t)
+		f.settings["notifications.task-failed"] = true
+		f.look(asked(c.before, "stopped", map[string]any{"at": 1}))
+		had := len(f.c.List().Notes)
+		if notes := f.look(asked("SPLITTING", "working", nil)); len(notes) != 0 {
+			t.Errorf("%s: while the planner reads: %+v", name, notes)
+		}
+		notes := f.look(c.after)
+		if says(notes) != c.want {
+			t.Errorf("%s:\n got  %s\n want %s", name, says(notes), c.want)
+		} else if len(notes) == 1 && (notes[0].Kind != NeedsYou || notes[0].Task != "cart" || notes[0].Waiting != c.waits) {
+			t.Errorf("%s: %+v", name, notes[0])
+		}
+		for _, event := range f.sentEvents() {
+			if event.Name == EventTaskFailed {
+				t.Errorf("%s: it did not fail again", name)
+			}
+		}
+		told := len(f.c.List().Notes)
+		if f.look(c.after); f.open() != "" || len(f.look(c.after)) != 0 || len(f.c.List().Notes) != told || told != had+len(notes) {
+			t.Errorf("%s: told once: %+v", name, f.c.List().Notes)
+		}
+	}
+	// It came and went between two looks, or while the app was closed.
+	f := newFixture(t)
+	f.look(working("a1", task{"cart", "FAIL", "A cart"}, task{"prices", "MERGED", "Prices"}))
+	if notes := f.look(asked("FAIL", "whole", map[string]any{"text": "One change.", "ended": float64(t0.Unix() - 60)})); says(notes) != whole || notes[0].At != t0.Add(-time.Minute).UnixMilli() {
+		t.Errorf("%+v", notes)
+	}
+}
+
+func TestATaskThatItsRunSplitsByItselfWaitsForNobody(t *testing.T) {
+	f := newFixture(t)
+	r := working("a1", task{"cart", "NEEDS_DECISION", "A cart"})
+	r.atWork = "run"
+	f.look(working("a1", task{"cart", "RUNNING", "A cart"}))
+	if notes := f.look(r); len(notes) != 1 || !notes[0].Waiting {
+		t.Fatalf("%+v", notes)
+	}
+	r.tasks[0].status = "SPLITTING"
+	if f.look(r); f.c.List().Notes[0].Waiting {
+		t.Fatalf("a planner sees to it: %+v", f.c.List().Notes)
+	}
+	r.tasks[0].status = "NEEDS_DECISION"
+	if notes := f.look(r); len(notes) != 1 || !notes[0].Waiting {
+		t.Fatalf("it kept the task whole: %+v", notes)
+	}
+}
+
 func TestATaskWhosePartsBrokeCountsOnce(t *testing.T) {
 	run := summary{Tasks: []taskState{{ID: "cart", Status: "BLOCKED"}, {ID: "prices", Status: "FAIL"}, {ID: "docs", Status: "PENDING"}},
 		Counts: map[string]int{"BLOCKED": 1, "FAIL": 1, "PENDING": 1}}
