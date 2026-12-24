@@ -663,6 +663,31 @@ func TestAFileThatCannotBeWrittenIsNamedWithTheReason(t *testing.T) {
 	}
 }
 
+// A new board of Design that found no room on the disk left its empty folder, and the next one of that name was "shop-2".
+func TestAFileThatDoesNotComeLeavesNoFolderBehind(t *testing.T) {
+	l := newLab(t, nil)
+	e := l.on("filing", filing, "index.html")
+	design := filepath.Join(l.project, "design")
+	if err := os.MkdirAll(filepath.Join(design, "mine"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"shop/frames/home.html", "mine/deep/home.html"} {
+		if _, err := l.m.PutFile(e.Key, l.project, "design", name, stuck{}, false, false); err == nil {
+			t.Fatalf("%s was written", name)
+		}
+	}
+	left, _ := os.ReadDir(design)
+	if len(left) != 1 || left[0].Name() != "mine" {
+		t.Fatalf("in the folder are %v", left)
+	}
+	if inside, err := os.ReadDir(filepath.Join(design, "mine")); err != nil || len(inside) > 0 {
+		t.Fatalf("in the folder that was there are %v, %v", inside, err)
+	}
+	if _, err := l.call(e.Key, "files.write", `{"folder": "design", "path": "shop/frames/home.html", "text": "x"}`); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestAWriteLeavesWhoMayReadAndRunAFile(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("a file has no such mode there")
