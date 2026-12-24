@@ -71,9 +71,7 @@ $b = Ours; $m = Middle $b
 Shot 'hover' ([Math]::Max(0, $m[0] - 260)) $foot 520 320
 Press $m[0] $m[1] -Right; Start-Sleep 2
 Shot 'menu' ([Math]::Max(0, $m[0] - 260)) $foot 520 320
-$items = [System.Windows.Automation.AutomationElement]::RootElement.FindAll('Descendants', (New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), 'Pin to taskbar'))
-"items to pin: $($items.Count)"
-if ($items.Count) { $m2 = Middle $items[0]; Press $m2[0] $m2[1]; Start-Sleep 3 } else { [System.Windows.Forms.SendKeys]::SendWait('{ESC}') }
+[System.Windows.Forms.SendKeys]::SendWait('{DOWN}'); Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 3
 Tell 'after Pin'
 [void][W]::SetCursorPos(400, 300); Start-Sleep 1
 Shot 'pinned-open' ([Math]::Max(0, $m[0] - 260)) $foot 520 320
