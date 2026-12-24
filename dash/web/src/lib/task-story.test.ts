@@ -86,6 +86,16 @@ describe('what happened to a task that nothing of its own stopped', () => {
   })
 })
 
+describe('what happened to the task of a run of one', () => {
+  const says = (over: Parameters<typeof task>[0]) => storyOf(task({ merged_at: null, ...over }), NOW, [], true).text
+  it('is not that forge merges it, or takes it up again', () => {
+    expect(says({ status: 'PASS' })).toBe('It passed its review.')
+    expect(says({ status: 'INTERRUPTED' })).toBe('It was cut off.')
+    expect(says({ status: 'INVALIDATED' })).toBe('Files changed while it was reviewed, so its review does not count.')
+    expect(says({ status: 'NOCHANGES' })).toBe('It found nothing to change.')
+  })
+})
+
 describe('what happens to a task that is being split', () => {
   it('is that a planner reads it, or that its parts wait', () => {
     const at = (over: object) => storyOf(beingSplit('cart', { splitting: { planner: null, at: NOW - 75, waits: null, ...over } }), NOW)

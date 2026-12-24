@@ -27,13 +27,13 @@ export interface Story {
   words?: string // the last words of what broke, as it said them
 }
 
-function howItWasDone(task: Task): string {
+function howItWasDone(task: Task, solo: boolean): string {
   const tries = triesOn(task)
   const parts = partsOf(task).length
   if (task.unchanged) return 'It had nothing to change, and was taken as done.'
   if (task.accepted) return 'It is merged as it was, over what its review found.'
   if (task.status === 'NOCHANGES') return 'It found nothing to change.'
-  if (task.status === 'PASS') return 'It passed its review, and forge merges it next.'
+  if (task.status === 'PASS') return solo ? 'It passed its review.' : 'It passed its review, and forge merges it next.'
   if (parts) return `It was split into ${parts} parts. ${parts === 2 ? 'Both' : 'All'} are in, and the whole passed its review${tries > 1 ? ` on try ${tries}` : ''}.`
   return tries > 1 ? `It passed its review on try ${tries}, and is merged.` : 'It passed its review and is merged.'
 }
@@ -46,21 +46,23 @@ function neverRead({ steer_waiting: kept = [] }: Task): string {
 }
 
 // whatOff says of a task that was stopped by no fault of its own what stopped it, and when it goes on.
-function whatOff({ status, infra }: Task, now: number): string {
-  if (status === 'INTERRUPTED') return 'It was cut off, and is taken up again when the run goes on.'
+function whatOff({ status, infra }: Task, now: number, solo: boolean): string {
+  if (status === 'INTERRUPTED') return solo ? 'It was cut off.' : 'It was cut off, and is taken up again when the run goes on.'
   if (!infra) return 'It was stopped by the provider.'
   const { cause, reset_at: lifts, needs_you, hint, harness } = infra
   const over = !!lifts && lifts <= now
   return ['It was stopped by the provider.', stopText(cause, providerOf(infra), over), needs_you ? hintText(hint, harness) : !!lifts && !over && liftsAt(lifts, now)].filter(Boolean).join(' ')
 }
 
-// storyOf says where a task is, in sentences: what it does, what it waits for, or how it ended.
-export function storyOf(task: Task, now: number, all: readonly Task[] = []): Story {
+// storyOf says where a task is, in sentences: what it does, what it waits for, or how it ended. solo: it is the one of a run
+// of one task, which forge neither merges nor takes up again.
+export function storyOf(task: Task, now: number, all: readonly Task[] = [], solo = false): Story {
+  if (solo && task.status === 'INVALIDATED') return { text: 'Files changed while it was reviewed, so its review does not count.' }
   if (isBroken(task.status) || task.status === 'UNKNOWN' || task.status === 'INVALIDATED') {
     const { what, why, words } = whatBroke(task)
     return { text: [`It ${what}.`, why].filter(Boolean).join(' '), words }
   }
-  if (isDone(task.status)) return { text: [howItWasDone(task), neverRead(task)].filter(Boolean).join(' ') }
+  if (isDone(task.status)) return { text: [howItWasDone(task, solo), neverRead(task)].filter(Boolean).join(' ') }
   if (task.splitting) return { text: splittingText(task.splitting, now) }
   const parts = partsNow(task)
   if (parts) {
@@ -70,7 +72,7 @@ export function storyOf(task: Task, now: number, all: readonly Task[] = []): Sto
     const are = (some: readonly Task[], what: string) => some.length > 0 && `${listed(some.map((part) => ownName(part.id)))} ${some.length === 1 ? 'is' : 'are'} ${what}.`
     return { text: [split, are(busy, 'at work'), are(cut, 'being split in turn')].filter(Boolean).join(' ') }
   }
-  if (task.status === 'INTERRUPTED' || (task.status === 'INFRA' && !task.waiting)) return { text: whatOff(task, now) }
+  if (task.status === 'INTERRUPTED' || (task.status === 'INFRA' && !task.waiting)) return { text: whatOff(task, now, solo) }
   const { text, code, detail, quiet, tasks, tone } = nowText(task, now, all)
   if (tasks?.length) {
     const broken = tasks.filter((t) => t.stopped).map((t) => ownName(t.id))

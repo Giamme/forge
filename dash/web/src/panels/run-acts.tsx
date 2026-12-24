@@ -13,7 +13,7 @@ export function ActKeys({ run, next, landing, chain, main = 'default' }: { run: 
   const press = useAct()
   const [area, shown, tab] = useAddress().path
   // A key to the page that is shown would do nothing.
-  const leads = (act: Act) => !(act.do === 'see' && area === 'runs' && shown === run.key && tab === act.tab)
+  const leads = (act: Act) => !(area === 'runs' && shown === run.key && tab === (act.do === 'see' ? act.tab : act.do === 'read' ? 'conversation' : null))
   const first = next.act && leads(next.act) ? next.act : undefined
   const also = next.also.filter(leads)
   if (!first && !also.length) return null

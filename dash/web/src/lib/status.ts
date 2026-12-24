@@ -176,8 +176,9 @@ export function allDone(run: Counted): boolean {
   return total > 0 && done === total
 }
 
-// mayWork: a task of it works, or one may yet. In a run whose tasks are all in there is nothing to follow.
-export const mayWork = (run: Counted & Parameters<typeof working>[0]): boolean => working(run) || !allDone(run)
+// mayWork: a task of it works, or one may yet. In a run whose tasks are all in there is nothing to follow, nor in one of
+// a single task that has ended: nobody takes it up again.
+export const mayWork = (run: Counted & Pick<RunSummary, 'kind'> & Parameters<typeof working>[0]): boolean => working(run) || (run.kind !== 'solo' && !allDone(run))
 
 // asksForChanges: the final review of this very work did not pass it.
 export function asksForChanges(run: Pick<RunSummary, 'final_review_outdated'> & { final_review?: RunSummary['final_review'] | RunDetail['final_review'] }): boolean {
