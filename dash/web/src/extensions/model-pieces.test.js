@@ -120,7 +120,7 @@ describe('on a project', () => {
     expect($$('.shot').map(words).sort()).toEqual(['Cup', 'Desk lamp'])
     expect($$('.shot').map((el) => el.title).sort()).toEqual(['Open Cup in Model', 'Open Desk lamp in Model'])
     button('Desk lamp').click()
-    expect(stand.forge.ui.open).toHaveBeenLastCalledWith({ panel: 'studio', context: { model: 'models/desk-lamp' } })
+    expect(stand.forge.ui.open).toHaveBeenLastCalledWith({ panel: 'studio', document: 'models/desk-lamp', tab: false, context: { model: 'models/desk-lamp' } })
     expect(stand.forge.panel.actions).toHaveBeenCalledWith({ actions: [{ id: 'new', title: 'New model', icon: 'plus' }] })
     await emit('panel.action', { id: 'new' })
     expect(stand.forge.ui.open).toHaveBeenLastCalledWith({ panel: 'studio', context: { make: 'empty' } })
@@ -217,7 +217,7 @@ describe('for a message', () => {
     await done(1)
     expect($('.shot').hasAttribute('aria-pressed')).toBe(false)
     $('.shot').click()
-    expect(stand.forge.ui.open).toHaveBeenCalledWith({ panel: 'studio', context: { model: 'models/cup' } })
+    expect(stand.forge.ui.open).toHaveBeenCalledWith({ panel: 'studio', document: 'models/cup', tab: false, context: { model: 'models/cup' } })
   })
 
   it('says that a project has none, and why one cannot be drawn', async () => {

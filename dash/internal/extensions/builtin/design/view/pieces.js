@@ -26,7 +26,8 @@ let list = null // the project's boards, once they were read
 let wrong = null // why they could not be
 const shelf = new Shelf((name) => Board[slot === 'project.sections' ? 'peek' : 'open'](forge, name), draw)
 
-const show = (about) => forge.ui.open({ panel: 'design', context: about })
+// show brings Design before the person. A board that has a tab of its own shows there.
+const show = (about) => forge.ui.open({ panel: 'design', ...(about.board && { document: about.board, tab: false }), context: about })
 const attempt = async (work) => {
   try {
     await work()

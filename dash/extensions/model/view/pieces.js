@@ -25,7 +25,9 @@ const slot = hello.piece?.slot
 let context = hello.context ?? {}
 
 const library = new Library(forge)
-const show = (about) => forge.ui.open({ panel: 'studio', context: about })
+// show brings Model before the person. A model that has a tab of its own shows there; what a run changed of it is Model's own
+// page.
+const show = (about) => forge.ui.open({ panel: 'studio', ...(about.model && !about.run && { document: about.model, tab: false }), context: about })
 const attempt = async (work) => {
   try {
     await work()
