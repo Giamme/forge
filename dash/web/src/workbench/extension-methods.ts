@@ -89,7 +89,7 @@ export interface FrameEnv {
   projectAt?: (root: string) => FrameProject | null
   // lookAgain has forge look again whether the projects' folders are there, and ends when that is known; onProject tells
   // what changed.
-  lookAgain?: () => Promise<void>
+  lookAgain?: () => Promise<unknown>
   // ask opens the confirm dialog (an action that changes something); a page nobody sees has none.
   ask?: AskFunction
   host?: () => BridgeHost | null // the frame's own end of the bridge, once it is there
