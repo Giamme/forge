@@ -18,11 +18,13 @@ import { endedOn } from '@/lib/results'
 import { dayText } from '@/lib/runfilter'
 import { hasWords } from '@/lib/runview'
 import { useNow } from '@/lib/time'
+import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
 import { takeOff } from '@/workbench/open-folder'
 import { NoProject } from '@/workbench/PickInPlace'
 import { PieceSections } from '@/workbench/PieceSections'
 import { runEntries } from '@/workbench/row-entries'
+import { useSections } from '@/workbench/use-pieces'
 import { useRowMenu } from '@/workbench/use-row-menu'
 import { ProjectFacts } from './project-facts'
 import { RunActivity } from './run-activity'
@@ -49,6 +51,8 @@ function ProjectRuns({ project }: { project: ProjectRow }) {
   const [text, setText] = useKept(`project:${project.id}:words`, '')
   const shown = useMemo(() => runs.filter((run) => hasWords(run, text) && (!day || endedOn(run, day))), [runs, text, day])
   const table = useRunTable(shown, 'repo', GRID)
+  const about = aboutProject(project.root)
+  const sections = useSections('project.sections', about).length > 0
   const open = useCallback((key: string) => commands.openRun(key), [commands])
   const row = useRowMenu(
     'runs.row',
@@ -66,7 +70,8 @@ function ProjectRuns({ project }: { project: ProjectRow }) {
   return (
     <div data-slot="project-runs" className="@container/runs flex h-full min-h-0 flex-col">
       {runs.length === 0 ? (
-        <Empty className="min-h-0 flex-1">
+        // Its key stays where it is while the sections come in below it, one by one.
+        <Empty className={sections ? 'h-[min(58%,20rem)] flex-none' : 'min-h-0 flex-1'}>
           <EmptyIcon name="pulse" />
           <EmptyTitle>No run in {project.name} yet</EmptyTitle>
           <EmptyDescription>
@@ -116,7 +121,7 @@ function ProjectRuns({ project }: { project: ProjectRow }) {
         </>
       )}
       {row.menu}
-      <PieceSections slot="project.sections" context={aboutProject(project.root)} className="max-h-[42%] flex-none overflow-auto" />
+      <PieceSections slot="project.sections" context={about} className={cn('overflow-auto', runs.length ? 'max-h-[42%] flex-none' : 'min-h-0 flex-1')} />
     </div>
   )
 }

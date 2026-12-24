@@ -8,22 +8,21 @@ import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { fits, type SlotContext, type SlotName } from '@/lib/extension-pieces'
+import type { SlotContext, SlotName } from '@/lib/extension-pieces'
 import { usePieceStates } from '@/lib/piece-states'
 import { usePref } from '@/lib/prefs'
 import { HeaderKeys, PanelMarks } from './HeaderKeys'
 import { PieceFrame } from './PieceFrame'
 import { OwnEntries } from './PieceMenu'
-import { usePieces } from './registry'
 import { Renewed } from './Renewed'
 import { keepLast, lastOf } from './section-last'
-import { titleOf, useSeen, type Shown } from './use-pieces'
+import { titleOf, useSections, useSeen, type Shown } from './use-pieces'
 
 const FOLDED_KEY = 'pieces.folded'
 const isFolded = (value: unknown): value is string[] => Array.isArray(value) && value.every((v) => typeof v === 'string')
 
 export function PieceSections({ slot, context, className }: { slot: SlotName; context: SlotContext; className?: string }) {
-  const sections = usePieces(slot).filter((piece) => piece.kind === 'section' && fits(piece, context))
+  const sections = useSections(slot, context)
   const states = usePieceStates(sections, context)
   const [folded, setFolded] = usePref<string[]>(FOLDED_KEY, [], isFolded)
   const shown = sections.flatMap((piece, i): Shown[] => {
