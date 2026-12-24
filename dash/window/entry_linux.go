@@ -67,6 +67,7 @@ func entry(program, stateDir, picture string) []byte {
 		"TryExec=" + entryValue(program) + "\n" +
 		"Exec=" + entryValue(entryWord(program)+" --state "+entryWord(stateDir)+" --start") + "\n" +
 		"StartupWMClass=" + windowClass + "\n" +
+		"SingleMainWindow=true\n" + // the desktop offers no second one
 		"NoDisplay=true\n")
 }
 

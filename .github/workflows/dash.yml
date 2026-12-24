@@ -98,7 +98,7 @@ jobs:
           sudo apt-get update -q -o Acquire::Retries=3
           # Ubuntu 26.04 has the driver under another name.
           driver=$(apt-cache pkgnames | grep -m1 -xE 'webkitgtk-webdriver|webkit2gtk-driver')
-          sudo apt-get install -yq -o Acquire::Retries=3 --no-install-recommends libgtk-4-1 libwebkitgtk-6.0-4 xvfb openbox imagemagick "$driver"
+          sudo apt-get install -yq -o Acquire::Retries=3 --no-install-recommends libgtk-4-1 libwebkitgtk-6.0-4 libglib2.0-bin xvfb openbox imagemagick "$driver"
       - name: The app in WebKit
         if: ${{ !cancelled() && steps.engine.outcome == 'success' }}
         working-directory: dash/web

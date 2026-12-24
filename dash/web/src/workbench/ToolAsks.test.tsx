@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CommandState } from '@/lib/commands'
 import { SYSTEM_KEY } from '@/lib/notifications'
+import { appWindow, noteWord } from '@/test/app-window'
 import { renderPanel } from '@/test/panel'
 import { TOOL_ASKS_TOPIC, ToolAsks } from './ToolAsks'
 
@@ -88,5 +89,14 @@ describe('what an AI asks', () => {
     const { h } = await asked()
     h.event(TOOL_ASKS_TOPIC, { asks: [merge] })
     expect(shown).toEqual([['Merge the pull request?', { body: 'Your AI waits for your answer. GitHub', tag: 'a1', icon: '/favicon.svg' }]])
+  })
+
+  it('goes from the system’s notifications once it is answered, in whichever window', async () => {
+    const own = appWindow('linux', { notes: 'granted' })
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    const { h } = await asked()
+    expect(own.said('forge:notes:')).toEqual([noteWord({ show: { id: 'a1', title: 'Merge the pull request?', body: 'Your AI waits for your answer. GitHub' } })])
+    h.event(TOOL_ASKS_TOPIC, { asks: [] })
+    expect(own.said('forge:notes:')).toEqual([noteWord({ gone: ['a1'] })])
   })
 })

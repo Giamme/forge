@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { KIND_LABELS } from '@/lib/notifications'
 import { onShowSection, SECTIONS, showSection, showSetting, useSectionRead } from '@/lib/settings'
+import { appWindow, noteWord } from '@/test/app-window'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
 import { notOnPage } from '@/test/settings'
@@ -199,6 +200,16 @@ describe('the app settings', () => {
     expect(screen.getByRole('switch', { name: 'A task asks a question, needs a decision or waits on a person' })).toBeChecked()
     fireEvent.click(failed)
     await waitFor(() => expect(h.saved.get('notifications.task-failed')).toBe(true))
+  })
+
+  it('has a key to System Settings where a Mac does not let the app notify', async () => {
+    const own = appWindow('darwin', { notes: 'denied' })
+    await renderSettings()
+    fireEvent.click(screen.getByRole('button', { name: 'Open System Settings' }))
+    expect(own.said('forge:notes:')).toEqual([noteWord({ settings: true })])
+    expect(screen.queryByRole('switch', { name: 'Also as system notifications' })).toBeNull()
+    own.tells({ notes: 'granted' })
+    expect(screen.getByRole('switch', { name: 'Also as system notifications' })).toBeChecked()
   })
 
   it('keeps one arrangement per project, and lists the locked pages with Unlock', async () => {

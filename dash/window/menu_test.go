@@ -50,6 +50,11 @@ func tryDesktop(goos string) *tried {
 		w.closed = false
 		w.desktop.mu.Unlock()
 	}
+	w.allow = func(token string) {
+		if token != "" {
+			w.note("let forward by " + token)
+		}
+	}
 	w.tell = func(script string) { w.note(script) }
 	w.hide = func() {
 		w.note("hide")
@@ -60,6 +65,7 @@ func tryDesktop(goos string) *tried {
 	w.end = func() { w.note("end") }
 	w.look = func() view { return w.screen }
 	w.onMain = func(do func()) { do() }
+	w.ready.Do(func() {}) // the launcher knows already that the window is up
 	return w
 }
 
