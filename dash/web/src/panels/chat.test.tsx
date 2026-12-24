@@ -336,7 +336,8 @@ describe('Composer', () => {
     resize(600, 62)
     resize(600, 900)
     rerender(composer('many\n'.repeat(60)))
-    expect(box()).toHaveStyle({ height: '240px' })
+    expect(box()).toHaveStyle({ height: '900px' })
+    expect(box()).toHaveClass('max-h-[240px]')
   })
 })
 

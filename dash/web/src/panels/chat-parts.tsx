@@ -1,7 +1,7 @@
 // A chat's parts: the composer (a box that grows as you write, Enter sends, Shift+Enter starts a new line;
 // a picture is pasted, dropped or picked where the chat takes them, a text file too where its words are
 // the message), and the chips in it that pick the repository, the profile and the model to talk with.
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { Spec } from '@/components/forge/spec'
 import { FolderPicker } from '@/components/folder-picker'
 import { Icon } from '@/components/icons'
@@ -13,6 +13,7 @@ import { WordKey } from '@/components/word-key'
 import { MAX_MESSAGE, validSpec } from '@/lib/chats'
 import { repoAt } from '@/lib/folders'
 import { repoName } from '@/lib/forge'
+import { useGrows } from '@/lib/grows'
 import { bare, named, unseen } from '@/lib/hidden'
 import { messageBox } from '@/lib/message-boxes'
 import { useOptionKeys } from '@/lib/option-keys'
@@ -22,20 +23,11 @@ import { useRepos } from '@/lib/repos'
 import { useFileDrop } from '@/lib/use-file-drop'
 import { cn } from '@/lib/utils'
 
-const MAX_HEIGHT = 240 // px: past this the box scrolls
-const NO_ROOM = 24 // px: its own padding, which is all that a closed pane leaves of it
 const PICTURES = 'image/png,image/jpeg,image/webp,image/gif'
 const TEXTS = '.md,.markdown,.txt,text/plain,text/markdown'
 
 const picturesIn = (files: Iterable<File> | null) => [...(files ?? [])].filter((f) => PICTURES.split(',').includes(f.type))
 const textIn = (files: Iterable<File> | null) => [...(files ?? [])].find((f) => /^text\/(plain|markdown)$/.test(f.type) || /\.(md|markdown|txt)$/i.test(f.name))
-
-// fit gives the box the height of its text. A box in a tab behind another, or in a closed pane, has no width to
-// measure at: it keeps the height of its rows until it is shown.
-function fit(element: HTMLTextAreaElement) {
-  element.style.height = 'auto'
-  if (element.clientWidth > NO_ROOM) element.style.height = `${Math.min(MAX_HEIGHT, element.scrollHeight)}px`
-}
 
 export function Composer({
   value,
@@ -80,28 +72,12 @@ export function Composer({
   onText?: (file: File) => void // a text file's words are the message: a spec written elsewhere
   focus?: number // the box takes the keys each time this counts up
 }) {
-  const box = useRef<HTMLTextAreaElement>(null)
+  const box = useGrows(value)
   const file = useRef<HTMLInputElement>(null)
   const words = useRef<HTMLInputElement>(null)
   useEffect(() => {
     if (focus > 0) box.current?.focus()
-  }, [focus])
-  useLayoutEffect(() => {
-    if (box.current) fit(box.current)
-  }, [value])
-  // Its width comes when its tab is first shown, and changes with the panel: the text wraps anew.
-  useEffect(() => {
-    const element = box.current
-    if (!element || typeof ResizeObserver === 'undefined') return
-    let width = element.clientWidth
-    const observer = new ResizeObserver(() => {
-      if (element.clientWidth === width) return
-      width = element.clientWidth
-      fit(element)
-    })
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [])
+  }, [box, focus])
   const ready = value.trim() !== '' && value.length <= MAX_MESSAGE && !disabled && !busy
   const hidden = useMemo(() => unseen(value), [value])
   const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {

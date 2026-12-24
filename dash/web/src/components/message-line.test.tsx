@@ -23,6 +23,19 @@ describe('MessageLine', () => {
     expect(onSend).toHaveBeenCalledTimes(2)
   })
 
+  it('is as high as what is typed, and one line again once that is sent', async () => {
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(300)
+    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function (this: Element) {
+      return 10 + 18 * (this as HTMLTextAreaElement).value.split('\n').length
+    })
+    const { rerender } = render(<MessageLine label="A word" hint="" action="Send" value={'one\ntwo\nthree'} onChange={() => {}} onSend={() => {}} />)
+    expect(screen.getByRole('textbox')).toHaveStyle({ height: '64px' })
+    rerender(<MessageLine label="A word" hint="" action="Send" value="" onChange={() => {}} onSend={() => {}} />)
+    expect(screen.getByRole('textbox')).toHaveStyle({ height: '28px' })
+    expect(screen.getByRole('textbox').getAttribute('style')).toBe('height: 28px;') // nothing is left of the measuring
+    vi.restoreAllMocks()
+  })
+
   it('sends nothing typed only where that means something, and says why it takes no more', async () => {
     const onSend = vi.fn()
     const { rerender } = render(<Line onSend={onSend} />)
