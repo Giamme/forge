@@ -36,6 +36,7 @@ import { imagine, imagineLocked } from './imagine.mjs'
 import { local } from './local.mjs'
 import { apart, lostOnTheWay } from './lost.mjs'
 import { model, modelAgain, modelLocked } from './model.mjs'
+import { openFolder } from './open-folder.mjs'
 import { speak, speakLocked } from './speak.mjs'
 import { svg, svgAgain, svgLocked } from './svg.mjs'
 import { waysOut } from './ways-out.mjs'
@@ -735,6 +736,8 @@ try {
   // ---- Imagine (imagine.mjs), from the index too: pictures drawn, kept in the project and made lighter, by hand, from a
   // second window and by an AI, with a stand-in for ComfyUI.
   await imagine({ page, app, step, fail, shots, bin, env, projectDir, runDir: runDirs[2], install: installWhole, openFromPalette, manageExtension, axeIn, axe })
+  // ---- A folder that no run was in (open-folder.mjs), opened as a project from an extension's header.
+  await openFolder({ page, app, step, fail, shots, bin, env, home: dirs.home, shop: shop?.id })
   await app('PUT', '/app/prefs/app.ui-scale', 90)
 
   // ---- New extension (#374) and Send to the AI (#375): described in the app, started in a new folder
