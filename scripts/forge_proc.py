@@ -100,17 +100,13 @@ def resolve_win_command(argv: list[str]) -> tuple[Path, list[str]]:
     if len(raw) >= 2 and raw[0] == '/' and raw[1].isalpha() and (len(raw) == 2 or raw[2] == '/'):
         raw = f'{raw[1].upper()}:/{raw[3:]}'
     found = shutil.which(raw)
-    if found:
-        binary = Path(found).resolve()
-        if binary.suffix.lower() in ('.cmd', '.bat'):
-            return binary, ['cmd.exe', '/c', str(binary), *argv[1:]]
-        if binary.suffix.lower() in ('.exe', '.com'):
-            return binary, [str(binary), *argv[1:]]
-    else:
-        binary = Path(raw).resolve()
+    binary = Path(found or raw).resolve()
+    # A batch file goes as it is: CreateProcess gives it to cmd.exe by itself, with the quotes around the whole line that
+    # cmd takes off. With `cmd.exe /c` named here it took off those of the file's own path, and nothing in a folder with a
+    # space in its name (C:\Users\Ada Byron) could be started.
+    if binary.suffix.lower() in ('.exe', '.com', '.cmd', '.bat') and (found or binary.is_file()):
+        return binary, [str(binary), *argv[1:]]
     if binary.is_file():
-        if binary.suffix.lower() in ('.cmd', '.bat'):
-            return binary, ['cmd.exe', '/c', str(binary), *argv[1:]]
         try:
             with binary.open('rb') as handle:
                 head = handle.read(256)

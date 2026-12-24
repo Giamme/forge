@@ -14,24 +14,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - what: names letters whole
-            python: '3.9'
-            run: python3 probe/flow/names.py . && python3 -X utf8 probe/flow/flow.py letters whole
-          - what: chat solo server
-            python: '3.9'
-            run: python3 -X utf8 probe/flow/flow.py chat solo server
-          - what: in a folder with letters, names letters whole server
+          - what: batch files, then letters server in a folder with letters
             python: '3.12'
-            run: python3 probe/flow/names.py . && FLOW_NAME='José 日本 ' python3 -X utf8 probe/flow/flow.py letters whole server
+            run: python3 -X utf8 probe/flow/cmd.py; FLOW_NAME='José 日本 ' python3 -X utf8 probe/flow/flow.py letters server
           - what: in a folder with letters, chat groups split
             python: '3.12'
             run: FLOW_NAME='José 日本 ' python3 -X utf8 probe/flow/flow.py chat groups split
-          - what: profile stop
-            python: '3.12'
-            run: python3 -X utf8 probe/flow/flow.py profile stop
-          - what: without the outside pull request, whole failing
-            python: '3.12'
-            run: PYTHONUTF8=0 python3 -X utf8 probe/flow/flow.py whole failing
+          - what: in a folder with a space, whole solo stop
+            python: '3.15'
+            run: FLOW_NAME='Ada Byron ' python3 -X utf8 probe/flow/flow.py whole solo stop
+          - what: the tests of processes and paths
+            python: '3.9'
+            run: python3 tests/run_tests.py -j 4 forge:test_proc. forge:test_windows_env. forge:test_cross_platform. forge:test_harness_processes. forge:test_registry. forge:test_locations.
     defaults:
       run:
         shell: bash
@@ -40,4 +34,5 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
+          allow-prereleases: true
       - run: ${{ matrix.run }}
