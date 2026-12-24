@@ -17,15 +17,15 @@ jobs:
           - what: batch files, then letters server in a folder with letters
             python: '3.12'
             run: python3 -X utf8 probe/flow/cmd.py; FLOW_NAME='José 日本 ' python3 -X utf8 probe/flow/flow.py letters server
-          - what: in a folder with letters, chat groups split
-            python: '3.12'
-            run: FLOW_NAME='José 日本 ' python3 -X utf8 probe/flow/flow.py chat groups split
-          - what: in a folder with a space, whole solo stop
-            python: '3.15'
-            run: FLOW_NAME='Ada Byron ' python3 -X utf8 probe/flow/flow.py whole solo stop
-          - what: the tests of processes and paths
+          - what: in a folder with letters, failing graceful
             python: '3.9'
-            run: python3 tests/run_tests.py -j 4 forge:test_proc. forge:test_windows_env. forge:test_cross_platform. forge:test_harness_processes. forge:test_registry. forge:test_locations.
+            run: FLOW_NAME='José 日本 ' python3 -X utf8 probe/flow/flow.py failing graceful
+          - what: the tests of processes, five times
+            python: '3.9'
+            run: cd tests && bad=0 && for i in 1 2 3 4 5; do python3 -m unittest test_proc test_cross_platform 2>&1 | tail -25 | grep -v '^$'; [ ${PIPESTATUS[0]} = 0 ] || bad=1; done; exit $bad
+          - what: the whole Windows check
+            python: '3.x'
+            run: bash tests/check.sh
     defaults:
       run:
         shell: bash

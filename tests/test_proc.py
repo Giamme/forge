@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import gc
+import json
 import os
 from pathlib import Path
 import signal
@@ -98,7 +99,8 @@ class ForgeProcTests(unittest.TestCase):
         for others, ended, children in (({}, nobody, set()), ({40: (1, '110', 'later.exe')}, nobody, set()),
                                         ({40: (1, '', 'unknown.exe')}, nobody, set()),
                                         ({40: (1, '90', 'launcher.exe')}, nobody, {41, 42}),
-                                        ({}, held, {41, 42})):      # it has ended, and keeps its number while somebody holds it
+                                        ({}, held, {41, 42}),       # it has ended, and keeps its number while somebody holds it
+                                        ({40: (1, '', 'launcher.exe')}, held, {41, 42})):       # a moment after its end
             with self.subTest(others=others, ended=ended), patch.object(forge_proc, '_win_times', return_value=ended):
                 self.assertEqual(forge_proc.win_descendants({**table, **others}, {40}), children)
 
@@ -201,6 +203,19 @@ class ForgeProcTests(unittest.TestCase):
                 if parent.poll() is None:
                     forge_proc.kill_tree(parent.pid, force=True)
                     parent.wait(timeout=5)
+
+    @unittest.skipUnless(forge_proc.IS_WINDOWS, 'npm installs a harness as a batch file on Windows only')
+    def test_a_batch_file_starts_from_a_folder_with_a_space_in_its_name(self) -> None:
+        with tempfile.TemporaryDirectory(prefix='Ada Byr\u00f6n ') as folder:
+            (Path(folder) / 'said.py').write_text('import json, sys\nprint(json.dumps(sys.argv[1:]))\n')
+            harness = Path(folder) / 'harness.cmd'
+            harness.write_bytes(b'@"%s" "%%~dp0said.py" %%*\r\n' % os.fsencode(sys.executable))
+            for given in (['--version'], ['--allowedTools', 'Bash(git *)', 'Read'], ['--settings', '{"hooks": {"Stop": []}}'],
+                          ['exec', '-c', 'model_reasoning_effort="high"', '-']):
+                with self.subTest(given):
+                    done = subprocess.run(forge_proc.resolve_win_command([str(harness), *given])[1], capture_output=True, text=True,
+                                          errors='replace', timeout=30)
+                    self.assertEqual(done.stdout.strip(), json.dumps(given), done.stderr)
 
     @unittest.skipUnless(forge_proc.IS_WINDOWS, 'Windows command & Job Object tests')
     def test_win_job_object_kills_grandchild_and_maps_bin_bash(self) -> None:

@@ -417,7 +417,8 @@ def win_descendants(table: dict[int, tuple[int, str, str]], roots: set[int]) -> 
     queue = list(roots)
     while queue:
         parent = queue.pop(0)
-        parent_start = table[parent][1] if parent in table else _win_times(parent)[0]
+        # One that has just ended can stand in the table for a moment longer, without a start.
+        parent_start = (table[parent][1] if parent in table else '') or _win_times(parent)[0]
         for child in by_parent.get(parent, ()):
             if child in found or child in roots:
                 continue
