@@ -158,7 +158,8 @@ commands and workspaces with where it shows, and a switch hides any one of them.
 A panel that is about a project says so with `"needs": "project"`. While there is none to work in, the app says that in
 its place, with **Open a folder**; when the project's folder was moved away, it says so too, with **Look again** and a
 menu of the other projects. The page is loaded all the same and hears `project.changed`: draw nothing until
-`forge.project.get()` gives a project, and nothing while it says `missing`. The header of an extension that reads runs,
+`forge.project.get()` gives a project, and nothing while it says `missing`. A notice of an error of yours (`ui.toast` with
+`lamp: 'red'`) is not shown meanwhile: it would say the same again. The header of an extension that reads runs,
 files or folders, or runs a command in the project, names the project after the extension's name, with a menu that picks
 another one. It is one project for the whole app. A document's tab stays with the project it was opened in.
 
@@ -900,6 +901,9 @@ in a dialog Tab goes round. When a menu or a question of the app is closed, the 
 What somebody types belongs where they are. So `focus()` does nothing while your panel is behind another tab, and a field
 that wants the focus back as soon as the page has lost it gets it when the page has the keyboard again. A page that
 takes the keys all the same while nobody sees it is ended by the app, which says so in the panel and among the problems.
+
+A press with the middle button is yours too (`auxclick`), as to move a canvas or to open a document in a tab. On Linux the
+browser pastes with it what was selected last, in whatever program: with the kit it does so in a field alone.
 
 The ring around what has the focus stays away after a click, also after the one that opened your page, and comes
 with the next key. Where you draw one of your own, on a canvas say, begin its rule with

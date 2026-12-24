@@ -2,6 +2,7 @@
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { toast } from '@/components/ui/toast'
 import { panelsOf, syncPanels, type Extension } from '@/lib/extensions'
 import { lookAgain } from '@/lib/fresh'
 import * as frameFocus from '@/lib/frame-focus'
@@ -139,7 +140,7 @@ describe('a project whose folder is gone', () => {
     expect(h.saved.get('projects.picked')).toBe(SITE)
   })
 
-  it('is found out by a call of the page too, before forge lists it anew', async () => {
+  it('is found out by a call of the page too, which then says no more of it than the app does', async () => {
     let there = true
     const { frame } = await opened('wall', () => [row(SHOP, 'shop', { exists: there })], {
       routes: { 'POST /app/extensions/call': () => ({ error: { kind: 'unavailable', message: 'the project’s folder is gone', gone: true } }) },
@@ -148,10 +149,21 @@ describe('a project whose folder is gone', () => {
     act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'ready', nonce: 'n1' }, source: frame.contentWindow })))
     const [, , [port]] = posted.mock.calls[0] as unknown as [unknown, string, MessagePort[]]
     onTestFinished(() => port.close())
+    const heard: unknown[] = []
+    port.onmessage = ({ data }) => data.id && heard.push([data.id, words()?.split('It was')[0]])
+    const notices = vi.spyOn(toast, 'add').mockReturnValue('')
+    const says = (id: number, params: object) => port.postMessage({ jsonrpc: '2.0', id, method: 'ui.toast', params })
+    says(1, { title: 'Not saved', lamp: 'red' })
+    await waitFor(() => expect(notices).toHaveBeenCalledOnce())
     expect(said()).toBeNull()
     there = false
-    port.postMessage({ jsonrpc: '2.0', id: 1, method: 'files.list', params: {} })
-    await waitFor(() => expect(words()).toContain('The folder of shop is gone'))
+    port.postMessage({ jsonrpc: '2.0', id: 2, method: 'files.list', params: {} })
+    // The page has its answer once the app stands in its place, so what it says of it is old by then.
+    await waitFor(() => expect(heard).toContainEqual([2, 'The folder of shop is gone']))
+    says(3, { title: 'the project’s folder is gone', lamp: 'red' })
+    says(4, { title: 'Three pictures are drawn', lamp: 'green' })
+    await waitFor(() => expect(notices).toHaveBeenCalledTimes(2))
+    expect(notices).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Three pictures are drawn' }))
   })
 })
 

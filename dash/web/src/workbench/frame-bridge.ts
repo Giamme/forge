@@ -77,7 +77,7 @@ const homeOf = (src: string) => new URL(src, window.location.href).origin
 // useFrameProject is the project a page is about: the one with the root folder at, else the picked one, as
 // the Projects panels pick it; whether its folder is there, how to find another by its root, how to have
 // forge look again whether their folders are there, and whether the projects are read at all yet.
-function useFrameProject(at?: string): [FrameProject | null, boolean, (root: string) => FrameProject | null, () => void, boolean] {
+function useFrameProject(at?: string): [FrameProject | null, boolean, (root: string) => FrameProject | null, () => Promise<void>, boolean] {
   const [projects, readAgain] = useProjects()
   const list = projects.value?.projects
   const [picked] = usePickedProject(list)
@@ -226,7 +226,8 @@ function useHello(
           const now = latest.current
           const root = scope ? scope.project : now.there && now.project ? now.project.root : ''
           const answer = await brokerCall(key, root, method, params, { signal, tool: !!scope })
-          if (answer.error?.gone) env.lookAgain?.() // the list has its folder still
+          // The list has its folder still. The page hears of it once the app says so in its place.
+          if (answer.error?.gone) await env.lookAgain?.()
           if ((method === 'store.set' || method === 'store.remove') && !answer.error) storeChanged(key, host, params)
           if (method === 'files.watch' && !answer.error) return { result: folders.add(root, answer.result) }
           return answer
