@@ -397,7 +397,8 @@ input.title:focus {
   color: var(--fd-ink);
   font: inherit;
   text-align: left;
-  text-decoration: underline var(--fd-rule-2);
+  text-decoration: underline;
+  text-decoration-color: var(--fd-rule-2);
   text-overflow: ellipsis;
   text-underline-offset: 3px;
   white-space: nowrap;

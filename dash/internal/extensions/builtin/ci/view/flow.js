@@ -27,7 +27,7 @@ export function flowPane(page, id) {
       ${tool('external-link', 'Open it on GitHub', () => page.visit(flowUrl(desk, flow)), { size: 14 })}
       ${tool('ellipsis', 'More', (event) => page.flowMenu(event.currentTarget, flow), { menu: true })}`)}
     <div class="top"><h1>${flow.name}</h1><div class="top-line"><span class="mono">${flow.path}</span>${flow.on ? nothing : flow.gone ? html`<span class="pill">${icon('trash', 13)}Its file is gone</span>` : html`<span class="pill">${icon('circle-pause', 13)}${flow.idle ? 'Turned off by GitHub, as nothing happened for 60 days' : 'Turned off'}</span>${desk.may ? key('Turn it on', () => page.act('enable', { workflow: flow.id }, `${flow.name} is on again`), { icon: 'play' }) : nothing}`}</div></div>
-    <div class="tabs" role="tablist" aria-label="What of the workflow to show" @keydown=${(event) => page.alongTabs(event, TABS)}>${TABS.map(([one, title]) => html`<button type="button" role="tab" id=${`tab-${one}`} aria-selected=${desk.tab === one} tabindex=${desk.tab === one ? 0 : -1} @click=${() => page.tab(one)}>${title}</button>`)}</div>
+    <div class="tabs fd-no-scrollbar" role="tablist" aria-label="What of the workflow to show" @keydown=${(event) => page.alongTabs(event, TABS)}>${TABS.map(([one, title]) => html`<button type="button" role="tab" id=${`tab-${one}`} aria-selected=${desk.tab === one} tabindex=${desk.tab === one ? 0 : -1} @click=${() => page.tab(one)}>${title}</button>`)}</div>
     <div class="alone" id="reading" tabindex="0" role="tabpanel" aria-labelledby=${`tab-${desk.tab}`}>${desk.tab === 'file' ? fileView(page, { path: flow.path, ref: desk.repo.base, says: html`on ${desk.repo.base}`, mark: page.mark }) : goes(page, flow, file)}</div>`
 }
 

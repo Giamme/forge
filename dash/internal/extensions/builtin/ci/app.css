@@ -457,7 +457,6 @@ button.branch:hover {
   padding: 0 16px 8px;
   overflow-x: auto;
   border-bottom: 1px solid var(--fd-rule);
-  scrollbar-width: none;
 }
 .tabs > button {
   display: inline-flex;

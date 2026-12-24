@@ -53,6 +53,19 @@ it('says in the words of WebKit too what a drag may mark', () => {
   expect([kit, ...extensions].flatMap(one)).toEqual([])
 })
 
+// The WebKit of macOS 15 draws no line at all for an underline that is said in one go with its kind or its colour: a letter
+// that only looks like another had nothing to tell it by. Said each for itself, it knows them all.
+it('says an underline, its kind and its colour each for itself', () => {
+  const inOne = ({ name, rules }) => rules.filter((rule) => /\s/.test(declOf(rule, 'text-decoration')?.value.trim() ?? '')).map(({ selector }) => `${name}: ${selector}`)
+  expect([kit, ...extensions].flatMap(inOne)).toEqual([])
+})
+
+// Beside a mouse it draws a grip even for a bar that has no width. The kit's class takes that away too.
+it('scrolls without a bar by the class of the kit alone', () => {
+  const bare = ({ name, rules }) => rules.filter((rule) => declOf(rule, 'scrollbar-width')?.value === 'none').map(({ selector }) => `${name}: ${selector}`)
+  expect([kit, ...extensions].flatMap(bare)).toEqual(['kit: .fd-no-scrollbar'])
+})
+
 // In a light theme a key is as white as a sheet, and the row that is picked in a list would be white on white. It has
 // --fd-module-2 and an edge in --fd-tile-line. The white of a key is for what is on where the ground is darker: in a
 // groove, in a popover or over a canvas. Those are named here.

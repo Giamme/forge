@@ -183,7 +183,7 @@ export class Inspector {
     for (let up = node.parent; up && up !== page.body && up !== page.root && up.tag !== 'html'; up = up.parent) path.unshift(up)
     const { studio } = this
     const to = (key, name) => html`<button type="button" @click=${() => studio.pick([{ frame: frame.id, key }])} @pointerenter=${() => ((studio.over = { frame: frame.id, key }), studio.draw('canvas'))} @pointerleave=${() => ((studio.over = null), studio.draw('canvas'))}>${name}</button>`
-    return html`<nav class="crumbs" aria-label="What it stands in">${to(null, frame.title || frame.id)}${path.map((up) => html`<fd-icon name="chevron-right" size="11"></fd-icon>${to(up.key, nameOf(page, up))}`)}</nav>`
+    return html`<nav class="crumbs fd-no-scrollbar" aria-label="What it stands in">${to(null, frame.title || frame.id)}${path.map((up) => html`<fd-icon name="chevron-right" size="11"></fd-icon>${to(up.key, nameOf(page, up))}`)}</nav>`
   }
 
   // where says what a change of style is for: this element, or all that a rule dresses; in which state, and at which sizes.

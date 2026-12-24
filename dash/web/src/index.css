@@ -65,6 +65,7 @@
     --bar-over: color-mix(in oklab, var(--fd-ink-2) 45%, transparent);
   }
   [data-glass] {
+    color-scheme: dark; /* for a WebKit that takes no colour for its bars: they show on glass in a light theme too */
     --bar: var(--fd-glass-off);
     --bar-over: color-mix(in oklab, var(--fd-glass-dim) 70%, transparent);
   }
@@ -421,6 +422,19 @@ p[aria-busy='true']::before {
     mask-image: linear-gradient(transparent, black var(--fade-head), black calc(100% - var(--fade-foot)), transparent);
     animation: fd-goes-on linear both;
     animation-timeline: scroll(self);
+  }
+}
+
+/* What scrolls with no bar: a row of tabs, the bar of areas. The WebKit of macOS 15 gives even a bar without a width a grip,
+   beside a mouse. Its own older way takes that away too, and is heard only where the newer one says nothing. */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  @supports selector(::-webkit-scrollbar) {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+    &::-webkit-scrollbar {
+      display: none;
+    }
   }
 }
 

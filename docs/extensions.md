@@ -950,6 +950,19 @@ view's menu only in a field and on marked words, and a marking begins only on wo
 there, and a hand in a browser, where a page has one: write `cursor: var(--fd-hand, pointer)`, as the kit's elements do.
 A menu of your own still opens with `contextmenu` and `preventDefault()`.
 
+That window is the system's own web view: as old as macOS itself on a Mac, and as WebKitGTK on Linux. An older one
+lacks some of what a browser of today has. The WebKit of macOS 15 does not know:
+
+| What it lacks | What to write |
+|---|---|
+| `field-sizing: content` | a box with enough rows, or one that you make as high as its `scrollHeight` |
+| `text-decoration` with more than one word, as `underline dotted` | `text-decoration-line`, `-style` and `-color`, each for itself |
+| `scrollbar-color`, and `scrollbar-width: none` beside a mouse | `color-scheme: dark` on what is dark in a light theme too, and the class `fd-no-scrollbar` on what has no bar |
+| `document.caretPositionFromPoint()` | `document.caretRangeFromPoint()`, which sees nothing in a shadow root |
+
+None of them says that it failed: the box stays one line high, the line is not there. So look at your page once in the
+window of an older system, or ask with `CSS.supports()`.
+
 A page is often drawn anew while somebody types in it: an AI's tool has just changed the same document. The
 kit's number and colour fields keep what is being typed. A field of your own does with `typing`, which takes
 its value and what the field is about, so that words typed for one thing are never kept for another:
@@ -1777,6 +1790,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `.fd-status` | The thin line of facts along the bottom. |
 | `.fd-reading` | A line that says what is being read, such as a &lt;p>. It shows after a moment, with three blocks before it that light in turn. |
 | `.fd-float` | A small panel over a canvas. |
+| `.fd-no-scrollbar` | On what scrolls: with no bar, for a row of tabs or a small bar of tools. |
 | `.fd-card` | A thing in a gallery, often a &lt;button>; aria-pressed="true" (or aria-selected in a listbox) when it is picked. .fd-checker is the ground under a picture that lets something through. |
 
 | Module | What it has |
