@@ -321,7 +321,7 @@ Option that of Alt, and a terminal leaves the Cmd ones to the app.
 | Ctrl J or Alt Shift J | show or hide the drawer |
 | Alt Shift R | show or hide the detail pane |
 | Alt Shift ← → ↑ ↓ | go to the next panel that way, the detail pane and the drawer too, and past the last one on the left to the sidebar; the cursor comes back to the field it left. With Ctrl, move the active panel that way |
-| Alt Shift M / F / O / W | maximise, float, open in a window of its own, or close the active panel (in the app's own window on a Mac, Cmd W closes the terminal in front, or the window when there is none, and Cmd Shift W always the window) |
+| Alt Shift M / F / O / W | maximise, float, open in a window of its own, or close the active panel (in the app's own window on a Mac, Cmd W ends the terminal in front, then hides the drawer, or closes the window when there is neither, and Cmd Shift W always the window) |
 | Alt Shift Page Up / Page Down | the tab before, the tab after |
 | Ctrl Z / Ctrl Shift Z, or Alt Shift Z / Y | undo the last change of the page's arrangement, or do it again |
 | Ctrl A | mark the words of the panel you are in, to copy them |
@@ -548,7 +548,8 @@ ended today; drag a session onto the view to tile it there.
 
 On other pages the drawer keeps a small Terminals panel: one terminal with a tab for each, and **Open
 in Terminals** to move it to a view. The drawer's key gives it the keys as it opens, and gives them back to
-where you were as it closes.
+where you were as it closes. The × at the right of the drawer hides it too: what is in it goes on, and is there
+when you open it again.
 
 ## Harnesses
 

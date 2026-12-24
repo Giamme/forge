@@ -12,6 +12,7 @@ import { FakeWebSocket } from '@/test/fakes'
 import { report, harnessUse } from '@/test/harnesses'
 import { renderPanel, type PanelHarness } from '@/test/panel'
 import { runSummary } from '@/test/runs'
+import { closeInside } from '@/workbench/panel-close'
 import { focusPanel } from '@/workbench/panel-focus'
 import type { PanelDef } from '@/workbench/panels'
 import { TerminalAsks } from './terminal-asks'
@@ -211,6 +212,34 @@ describe('Terminals', () => {
     // One that has ended goes at once.
     await userEvent.click(screen.getByRole('button', { name: 'Take shell t2 off the list' }))
     expect(deleted(requests)).toEqual(['/app/terminals/t1', '/app/terminals/t2'])
+  })
+
+  it('ends the one in front by Cmd W, asking as its × does, and puts the drawer away with the last one', async () => {
+    const m = await renderPanel(
+      <>
+        <TerminalsPanel def={DEF} />
+        <TerminalAsks />
+      </>,
+    )
+    const requests = app(m)
+    const drawer = vi.spyOn(m.store, 'toggleRegion').mockImplementation(() => undefined)
+    vi.spyOn(m.store, 'inDrawer').mockReturnValue(true)
+    m.event('terminals', list([info('t1', { runs: 'npm run dev' }), info('t2')]))
+    act(() => expect(closeInside('terminals')).toBe(true))
+    expect(deleted(requests)).toEqual(['/app/terminals/t2'])
+    expect(panes()).toEqual(['npm run dev'])
+    m.event('terminals', list([info('t1', { runs: 'npm run dev' })]))
+    expect(drawer).not.toHaveBeenCalled()
+
+    act(() => expect(closeInside('terminals')).toBe(true))
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
+    expect(drawer).not.toHaveBeenCalled()
+    act(() => expect(closeInside('terminals')).toBe(true))
+    await userEvent.click(await screen.findByRole('button', { name: 'End it' }))
+    expect(deleted(requests)).toEqual(['/app/terminals/t2', '/app/terminals/t1'])
+    expect(drawer.mock.calls).toEqual([['drawer']])
+    m.event('terminals', list([]))
+    expect(closeInside('terminals')).toBe(false) // nothing is left to end: the drawer goes by itself
   })
 
   it('has a menu for each terminal, at a right click and behind More', async () => {

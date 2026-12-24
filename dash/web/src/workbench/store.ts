@@ -87,6 +87,7 @@ import { describeChange, rearranged, UNDO_DEPTH, type ChangeKind } from './undo-
 import { BAR_LABELS_KEY, BAR_VIEWS_KEY, barViewsOf, MAX_BAR_VIEWS, newViewId, type BarView } from './bar-views'
 import { BLANK, TEMPLATE_BY_ID, templateMark, templateOf } from './templates'
 import { draggedTab, endTabDrag, isTabDrag } from './tab-drag'
+import { closeInside } from './panel-close'
 import { focusEmptyGroup, focusEmptyView, focusGroup, focusPanel, focusSidebar, inSidebar, keepFocus, keysFree, leaveGroup, takesFocus } from './panel-focus'
 import { didNotStart, terminalFor } from './terminal-for'
 import {
@@ -1000,6 +1001,12 @@ export class WorkbenchStore {
   // regionUsed: the region holds a panel, shown or hidden.
   regionUsed(region: Region): boolean {
     return (this.api?.getEdgeGroup(REGION_SIDE[region]) && this.api.groups.some((g) => g.api.location.type === 'edge' && g.api.location.position === REGION_SIDE[region] && g.panels.length > 0)) ?? false
+  }
+
+  // inDrawer: the panel is in the drawer, and the drawer shows.
+  inDrawer(id: string): boolean {
+    const at = this.api?.getPanel(id)?.api.location
+    return at?.type === 'edge' && at.position === REGION_SIDE.drawer && this.regionShown('drawer')
   }
 
   hasSidebar(): boolean {
@@ -3122,10 +3129,16 @@ export class WorkbenchStore {
     this.changed()
   }
 
-  // frontCloses: the panel in use has a close key of its own, and shows.
-  frontCloses(): boolean {
+  // closeFront is Cmd W. What it closes is what the person opened: the terminal in front, then the drawer that has the keys.
+  // The pages of the app are not closed: their window is.
+  private closeFront() {
     const id = this.api?.activePanel?.id
-    return !!id && !!registry.get(id)?.closable && this.shows(id)
+    if (id && this.shows(id)) {
+      if (closeInside(id)) return
+      if (this.inDrawer(id)) return this.toggleRegion('drawer')
+      if (registry.get(id)?.closable) return this.run({ kind: 'close' })
+    }
+    windowCommand('close')
   }
 
   // lockRefuses: the command would open, move or close something in a page that is locked.
@@ -3205,8 +3218,7 @@ export class WorkbenchStore {
       case 'settings':
         return byKey(() => this.goArea('settings'))
       case 'close-front':
-        // What a key closes is what the person opened, a terminal. The pages of the app are not closed: their window is.
-        return this.frontCloses() ? this.run({ kind: 'close' }) : windowCommand('close')
+        return this.closeFront()
     }
     const api = this.api
     if (!api) return
