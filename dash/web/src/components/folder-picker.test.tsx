@@ -2,7 +2,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { crumbs, folderURL, startAt, type FolderListing } from '@/lib/folders'
+import { crumbs, folderURL, holds, startAt, type FolderListing } from '@/lib/folders'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
 import { RepoChip } from '@/panels/chat-parts'
@@ -110,6 +110,13 @@ describe('Folder picker', () => {
     // /home is not served here: the error shows, the last listing stays.
     await waitFor(() => expect(within(dialog).getByRole('alert')).toBeInTheDocument())
     expect(within(dialog).getByRole('listbox', { name: 'Folders in /home/me' })).toBeInTheDocument()
+  })
+})
+
+describe('a folder that holds the home folder', () => {
+  it('is that folder itself and each one above it', () => {
+    expect(['/home/me', '/home', '/', '/home/me/src', '/home/mel', '/srv'].map((path) => holds(path, '/home/me'))).toEqual([true, true, true, false, false, false])
+    expect(['C:\\Users\\me', 'C:\\', 'C:\\Users\\me\\src', 'D:\\'].map((path) => holds(path, 'C:\\Users\\me'))).toEqual([true, true, false, false])
   })
 })
 

@@ -146,6 +146,7 @@ func TestTheCheckSaysWhatIsWrongAndHowToFixIt(t *testing.T) {
 		{"command does nothing", func(m map[string]any) { delete(command(m, 0), "open") }, "/commands/0", "neither opens", ""},
 		{"command context for no panel", func(m map[string]any) { command(m, 1)["context"] = map[string]any{"new": true} }, "/commands/1/context", "for the panel that opens", ""},
 		{"command context too deep", func(m map[string]any) { command(m, 0)["context"] = map[string]any{"new": []any{1}} }, "/commands/0/context/new", "", ""},
+		{"panel needs nothing known", func(m map[string]any) { panel(m, 0)["needs"] = "sun" }, "/panels/0/needs", "", ""},
 		{"command needs nothing known", func(m map[string]any) { command(m, 0)["needs"] = "sun" }, "/commands/0/needs", "", ""},
 		{"command field unknown", func(m map[string]any) { command(m, 1)["fields"] = map[string]any{"nope": "1"} }, "/commands/1/fields/nope", `has no field "nope"`, ""},
 		{"program not listed", func(m map[string]any) { action(m, "pr-view")["run"] = []any{"git", "log"} }, "/actions/pr-view/run/0", "not listed in permissions.programs", `add "git"`},

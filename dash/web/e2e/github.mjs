@@ -282,21 +282,24 @@ export async function github({ page, app, step, fail, shots, bin, env, projectDi
   await pressOn(page, frame.getByRole('button', { name: 'Sign in in a terminal' })) // which leaves this page
   const terminal = await until(async () => ((await app('GET', '/app/terminals')).body?.sessions ?? []).find((one) => one.title.startsWith('Sign in to GitHub')))
   if (terminal) await app('DELETE', `/app/terminals/${terminal.id}`)
-  // Another project, whose folder is gone; then the shop as one that is not on GitHub.
+  // Another project, whose folder is gone: the app says it, and a menu there leads to the shop, which is not on GitHub now.
   const lost = ((await app('GET', '/api/projects')).body?.projects ?? []).find((one) => !one.exists)
   await app('PUT', '/app/prefs/projects.picked', lost.id)
   await page.locator('[data-slot=bar-tile][data-app=github]').click()
-  frame = await pageOf(page, 'github', 'GitHub', () => true)
-  const gone = await shown(frame.locator('.void'), /The project’s folder is gone/)
+  const instead = page.locator('[data-slot=without-project]:visible')
+  const gone = await shown(instead, /The folder of .+ is gone.*Look again/)
+  await picture('no-folder')
   writeFileSync(mode, 'no-repo')
-  await app('PUT', '/app/prefs/projects.picked', shop.id)
+  await pressOn(page, instead.getByRole('button', { name: 'Another project' }))
+  await pressOn(page, page.getByRole('menuitemradio', { name: /^shop/ }))
+  frame = await pageOf(page, 'github', 'GitHub', () => true)
   const strip = frame.locator('#strip')
   const lacks = await shown(strip, /This project is not on GitHub.*Put it on GitHub/)
   await picture('no-repo')
   rmSync(mode)
   await strip.getByRole('button', { name: 'Try again' }).click()
   const again = await until(async () => !(await strip.innerText()).trim() && (await frame.locator('#rows').innerText()).includes('Keep the cart when a payment fails'))
-  if (!out || !terminal || !gone || !lacks || !again) fail(`what gh cannot do: signed out ${out}, a terminal ${JSON.stringify(terminal?.title)}, a folder that is gone ${gone}, no repository ${lacks}, then well again ${!!again}: ${await strip.innerText()} ${await frame.locator('#left').innerText()}`)
+  if (!out || !terminal || !gone || !lacks || !again) fail(`what gh cannot do: signed out ${out}, a terminal ${JSON.stringify(terminal?.title)}, a folder that is gone ${!!gone}, no repository ${lacks}, then well again ${!!again}: ${await strip.innerText()} ${await frame.locator('#left').innerText()}`)
   else step('signed out, with a folder that is gone or a project that is not on GitHub, it says so, offers what helps, and goes on once it can')
 
   // The project is a plain folder again, and its third run is where it was.

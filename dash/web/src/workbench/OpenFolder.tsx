@@ -8,7 +8,7 @@ import { openHere } from './open-folder'
 const ONE = {
   title: 'Open a folder',
   about: 'It becomes a project that extensions, terminals and runs work in. A folder inside a repository opens the repository.',
-  one: 'This holds everything of yours. Pick a folder in it.',
+  one: 'Pick a folder inside this one.',
 }
 
 export function OpenFolder() {

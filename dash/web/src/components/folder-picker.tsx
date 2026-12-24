@@ -218,7 +218,7 @@ function Browser({
         <Button size="sm" variant="outline" onClick={onCancel}>
           Cancel
         </Button>
-        <span className={cn('min-w-0 flex-1 truncate px-1.5 text-[12px]', chosenRepo || any ? 'text-ink-2' : 'text-muted-foreground')} title={no ?? chosen}>
+        <span className={cn('min-w-0 flex-1 px-1.5 text-[12px]', !no && 'truncate', chosenRepo || any ? 'text-ink-2' : 'text-muted-foreground')} title={no ? undefined : chosen}>
           {no ?? (chosen ? (chosenRepo || any ? chosen : `${chosen}: no .git here`) : '')}
         </span>
         <label className="flex items-center gap-1.5 text-[12px] text-ink-2">

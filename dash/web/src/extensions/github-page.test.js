@@ -978,16 +978,19 @@ describe('with nothing to show it says why, and what helps', () => {
     await open(options)
     return [$('#app').hidden, words($('#nothing h1')), $$('#nothing .keys button').map(words)]
   }
-  it('no project, its folder gone, gh signed out, no repository, no network', async () => {
-    expect(await says({ project: null })).toEqual([true, 'No project is picked', []])
-    expect(await says({ project: { id: 'gone', name: 'x', root: '/gone', missing: true } })).toEqual([true, 'The project’s folder is gone', ['Try again']])
+  it('gh signed out, no repository, no network', async () => {
     expect(await says({ mode: 'signed-out' })).toEqual([true, expect.stringContaining('signed in'), ['Sign in in a terminal', 'Try again']])
     expect(await says({ mode: 'no-repo' })).toEqual([true, expect.any(String), ['Put it on GitHub', 'Try again']])
     expect(await says({ mode: 'no-git' })).toEqual([true, expect.any(String), ['Run git init', 'Try again']])
     expect(await says({ mode: 'offline' })).toEqual([true, expect.any(String), ['Try again']])
   })
 
-  it('and says of a folder that is gone that it is, until it is back', async () => {
+  it('but leaves it to the app that there is no project, or that its folder is gone', async () => {
+    expect(await says({ project: null })).toEqual([true, undefined, []])
+    expect(await says({ project: { id: 'gone', name: 'x', root: '/gone', missing: true } })).toEqual([true, undefined, []])
+  })
+
+  it('and asks nothing of gh while the folder is gone, until it is back', async () => {
     const project = { id: 'gone', name: 'shop', root: '/work/shop' }
     await open({ project: { ...project, missing: true } })
     const asked = vi.spyOn(app.shop.bridge.project, 'get')
@@ -995,9 +998,8 @@ describe('with nothing to show it says why, and what helps', () => {
     await emit('settings.changed', { settings: { every: 'every minute' } })
     await emit('visible.changed', { visible: true })
     await window.desk.look()
-    press('Try again')
+    await window.desk.refresh()
     await quiet()
-    expect(words($('#nothing h1'))).toBe('The project’s folder is gone')
     expect(shop.ran).toEqual([])
     expect(asked).toHaveBeenCalled() // the app looks for it again, and tells when it is there
     shop.project = project
