@@ -483,7 +483,7 @@ fd-tabs > [role="tablist"] {
   margin-bottom: var(--fd-space-2);
 }
 fd-tabs > [role="tablist"] > button {
-  height: 28px;
+  height: var(--fd-size-key-small);
   padding: 0 10px;
   border: 0;
   border-radius: var(--fd-radius-small);

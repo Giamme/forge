@@ -90,10 +90,10 @@ export default function EveryRunPanel() {
                 </label>
               )}
               <ToggleGroup size="sm" aria-label="Show the runs as" value={[view]} onValueChange={(v) => isView(v[0]) && setView(v[0])}>
-                <ToggleGroupItem value="table" aria-label="Table" title="A table" size="icon" className="size-[22px]">
+                <ToggleGroupItem value="table" aria-label="Table" title="A table" size="icon">
                   <Icon name="list" size={13} />
                 </ToggleGroupItem>
-                <ToggleGroupItem value="blocks" aria-label="Blocks" title="A block a run, by repository" size="icon" className="size-[22px]">
+                <ToggleGroupItem value="blocks" aria-label="Blocks" title="A block a run, by repository" size="icon">
                   <Icon name="kit:layout-grid" size={13} />
                 </ToggleGroupItem>
               </ToggleGroup>

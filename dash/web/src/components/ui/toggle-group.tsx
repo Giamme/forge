@@ -23,7 +23,7 @@ function ToggleGroup<Value extends string>({
     <ToggleGroupPrimitive
       data-slot="toggle-group"
       data-size={size}
-      className={cn('relative inline-flex w-fit flex-wrap items-center gap-0.5 rounded-key bg-groove p-0.5', className)}
+      className={cn('relative inline-flex w-fit flex-wrap items-center gap-0.5 rounded-key bg-groove p-0.5 [--bank-edge:--spacing(1)]', className)}
       {...props}
     >
       {!props.multiple && <Glide on="[data-slot=toggle-group-item][data-pressed]" className="tile-raised" />}

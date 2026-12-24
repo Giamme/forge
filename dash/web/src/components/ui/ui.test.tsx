@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AlertDialog, AlertDialogBody, AlertDialogCancel, AlertDialogContent, AlertDialogFooter, AlertDialogTitle } from './alert-dialog'
 import { Badge } from './badge'
-import { Button } from './button'
+import { Button, buttonVariants } from './button'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -16,7 +16,7 @@ import {
 } from './dropdown-menu'
 import { Empty, EmptyContent, EmptyDescription, EmptyTitle } from './empty'
 import { Field, FieldDescription, FieldError, FieldLabel } from './field'
-import { Input } from './input'
+import { fieldVariants, Input } from './input'
 import { Item, ItemGroup, ItemTitle } from './item'
 import { NativeSelect, NativeSelectOption } from './native-select'
 import { Slider } from './slider'
@@ -24,7 +24,24 @@ import { Stepper, StepperItem } from './stepper'
 import { Switch } from './switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './table'
 import { Toaster, toast } from './toast'
+import { toggleVariants } from './toggle'
 import { ToggleGroup, ToggleGroupItem } from './toggle-group'
+
+// Keys, fields and banks of choices stand side by side in a bar. With a height of its own written into one of them, the
+// bar stands in no line, or stops to as soon as a theme changes its key sizes.
+describe('What stands in a bar', () => {
+  it('has its height from the theme, whatever its size', () => {
+    const classes = [
+      ...(['default', 'sm', 'lg', 'icon', 'icon-sm'] as const).map((size) => buttonVariants({ size })),
+      ...(['default', 'sm', 'lg'] as const).map((size) => fieldVariants({ size })),
+      ...(['default', 'sm', 'icon'] as const).map((size) => toggleVariants({ size })),
+    ]
+    for (const one of classes) {
+      expect(one).toMatch(/(^|\s)(h|size)-(key|\[calc\(var\(--spacing-key)/)
+      expect(one).not.toMatch(/(^|\s)(h|min-h|size)-(\d|\[\d)/)
+    }
+  })
+})
 
 describe('Slider', () => {
   afterEach(() => {
@@ -95,7 +112,7 @@ describe('Button', () => {
         </Button>
       </>,
     )
-    expect(screen.getByRole('button', { name: 'Find', pressed: true })).toHaveClass('aria-pressed:tile-on')
+    expect(screen.getByRole('button', { name: 'Find', pressed: true })).toHaveClass('aria-pressed:tile-on-edge')
     expect(screen.getByRole('button', { name: 'Play', pressed: true })).toHaveClass('aria-pressed:border-ink-2', 'aria-pressed:shadow-none')
     expect(screen.getByRole('button', { name: 'Undo' })).toHaveClass('disabled:opacity-45')
   })

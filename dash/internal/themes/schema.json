@@ -1376,8 +1376,8 @@
    "group": "Sizes",
    "label": "key small",
    "kind": "length",
-   "default": "27px",
-   "usage": "Keys inside rows and panel headers; icon buttons. 27px, so a key is still 24px at the 90% interface size (WCAG target size).",
+   "default": "28px",
+   "usage": "Height of all that stands in a bar or a row: a key, the key of an icon, a field, a bank of choices. Over 24px at the 90% interface size too (WCAG target size).",
    "min": 16,
    "max": 80
   },
