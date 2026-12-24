@@ -137,7 +137,7 @@
       },
       "events": {
         "task": "detail {line, on, text}: a box was pressed, and the text with it changed; the box changes when the page sets text",
-        "reference": "detail: what was pressed, as reference named it, with its href; preventDefault() keeps the browser from opening it",
+        "reference": "detail: what was pressed, as reference named it, with its href; preventDefault() keeps the browser from opening it. The middle button, Ctrl and ⌘ open it there without asking",
         "picture": "detail {address, src, alt}: a picture was pressed"
       },
       "example": "<fd-markdown comment></fd-markdown>"

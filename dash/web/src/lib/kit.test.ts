@@ -1052,6 +1052,37 @@ describe("the kit's elements", () => {
     box.remove()
   })
 
+  it('open the links of a text in the browser: with the middle button, Ctrl or ⌘ also what the page would show itself', async () => {
+    const box = make('<fd-markdown></fd-markdown>')
+    const text = box.querySelector('fd-markdown') as HTMLElement & { text: string; reference: unknown }
+    text.reference = ({ number }: { number: number }) => ({ href: `https://example.com/issues/${number}` })
+    text.text = 'See #12 and [the guide](https://example.com/guide)'
+    const itself = vi.fn((event: Event) => event.preventDefault())
+    text.addEventListener('reference', itself)
+    const [issue, guide] = box.querySelectorAll('a')
+    const aside = (link: Element, button = 1) => link.dispatchEvent(new MouseEvent('auxclick', { bubbles: true, cancelable: true, button }))
+    const held = (init: MouseEventInit) => issue!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...init }))
+    const from = calls.length
+    const opened = () => calls.slice(from).map(({ params }) => (params as { url: string }).url)
+    guide!.click()
+    issue!.click()
+    await vi.waitFor(() => expect(opened()).toEqual(['https://example.com/guide']))
+    expect(itself).toHaveBeenCalledOnce()
+    aside(issue!)
+    held({ ctrlKey: true })
+    held({ metaKey: true })
+    const twelve = 'https://example.com/issues/12'
+    await vi.waitFor(() => expect(opened()).toEqual(['https://example.com/guide', twelve, twelve, twelve]))
+    aside(guide!, 2) // the right button's menu is no press on it
+    aside(text)
+    aside(guide!)
+    await vi.waitFor(() => expect(opened()).toHaveLength(5))
+    await heard()
+    expect(opened().slice(4)).toEqual(['https://example.com/guide'])
+    expect(itself).toHaveBeenCalledOnce()
+    box.remove()
+  })
+
   it('draw what a page hands them as text, never as HTML', () => {
     const box = make('<fd-table></fd-table><fd-list></fd-list><fd-markdown></fd-markdown><fd-diff></fd-diff>')
     const evil = '<img src=x onerror="window.hit=1">'
