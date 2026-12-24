@@ -19,11 +19,10 @@ func (d *desktop) goByName() {
 	}
 }
 
-// introduce gives the window its title and its icon for lists of windows that know nothing of entries. Wails leaves one with no
-// frame untitled on Linux. And GTK 4 sets no icon on a window, but the surface under it takes pictures.
+// introduce gives the window its icon for lists of windows that know nothing of entries: GTK 4 sets none on a window, but the
+// surface under it takes pictures.
 func (d *desktop) introduce() {
 	var (
-		setTitle func(window uintptr, title string)
 		surface  func(window uintptr) uintptr
 		setIcons func(surface, list uintptr)
 		newBytes func(data unsafe.Pointer, size uint64) uintptr
@@ -33,7 +32,7 @@ func (d *desktop) introduce() {
 		add      func(list, item uintptr) uintptr
 		free     func(list uintptr)
 	)
-	if !fromGTK(map[any]string{&setTitle: "gtk_window_set_title", &surface: "gtk_native_get_surface",
+	if !fromGTK(map[any]string{&surface: "gtk_native_get_surface",
 		&setIcons: "gdk_toplevel_set_icon_list", &newBytes: "g_bytes_new", &oldBytes: "g_bytes_unref",
 		&texture: "gdk_texture_new_from_bytes", &release: "g_object_unref", &add: "g_list_append", &free: "g_list_free"}) {
 		return
@@ -44,7 +43,6 @@ func (d *desktop) introduce() {
 		if window == 0 {
 			return
 		}
-		setTitle(window, title)
 		var list uintptr
 		for _, one := range icons {
 			data := newBytes(unsafe.Pointer(&one[0]), uint64(len(one)))
