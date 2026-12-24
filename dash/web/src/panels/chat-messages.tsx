@@ -169,7 +169,7 @@ function Said({ text, context = [], pictures = [] }: { text: string; context?: C
           ))}
         </div>
       )}
-      <div className="max-w-[90%] rounded-panel bg-ink/[0.07] px-3.5 py-2 text-[14px] leading-[1.5] break-words whitespace-pre-wrap text-ink">{text}</div>
+      <div className="max-w-[90%] rounded-panel bg-ink/[0.07] px-3.5 py-2 text-[14px] leading-[1.5] as-written text-ink">{text}</div>
     </div>
   )
 }

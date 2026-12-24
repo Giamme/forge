@@ -212,7 +212,7 @@ function TaskTab({ run, task }: { run: RunDetail; task: Task }) {
         {task.merged_at && <KeyValue name="Merged">{clock(task.merged_at)}</KeyValue>}
         {task.header.criteria && (
           <KeyValue name="Criteria">
-            <span className="text-[12px] whitespace-pre-wrap text-ink">{task.header.criteria}</span>
+            <span className="text-[12px] as-written text-ink">{task.header.criteria}</span>
           </KeyValue>
         )}
       </Section>
@@ -503,7 +503,7 @@ function RunTab({ run, onOpenTask }: { run: RunDetail; onOpenTask: (task: string
     <div data-slot="inspector-run">
       <div className="flex flex-col gap-2 px-3 pt-3 pb-2.5">
         <h2 className="m-0 text-panel text-ink-strong">{runTitle(run)}</h2>
-        {more && <p className="m-0 text-body whitespace-pre-wrap text-ink-2">{more}</p>}
+        {more && <p className="m-0 text-body as-written text-ink-2">{more}</p>}
         <RunStats totals={totals} />
         <div>
           <RunChain run={run} />

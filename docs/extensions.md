@@ -963,6 +963,10 @@ Enter keeps the words, Escape takes them back, and leaving the field keeps them 
 composes a word with, as in Japanese, Chinese or Korean, is for that word: with the kit no listener of your page hears
 of it.
 
+Arabic and Hebrew run from the right in the fields of a page and in `<fd-markdown>`, each line the way its own letters
+do. Words of somebody's that you show in an element of your own do with `unicode-bidi: plaintext`. A field for code, a path
+or an id says `spellcheck="false"`, and runs from the left.
+
 Name the language of your page's words where it writes a date or a number, as in `new Intl.DateTimeFormat('en-GB', …)`.
 Without one the browser's own is taken, which may be another.
 

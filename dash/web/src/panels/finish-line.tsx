@@ -172,7 +172,7 @@ function Notes({ run }: { run: RunDetail }) {
           {handoff.notes.map((note, index) => (
             <li key={`${note.at ?? 0}:${index}`} className="flex gap-3 text-body">
               <span className="min-w-[38px] flex-none mono-meta whitespace-nowrap text-muted-foreground">{clock(note.at, now)}</span>
-              <span className="min-w-0 flex-1 [overflow-wrap:anywhere] whitespace-pre-wrap text-ink">{note.text}</span>
+              <span className="min-w-0 flex-1 as-written text-ink">{note.text}</span>
               <span className="max-w-[90px] flex-none truncate mono-meta text-muted-foreground">{note.actor === 'ui' ? 'you' : note.actor}</span>
             </li>
           ))}
