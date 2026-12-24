@@ -549,12 +549,13 @@ def end_group(pid: int, identity: str | None = None, wait: float = 5) -> None:
 
 
 def remove_tree(path: str | os.PathLike[str], wait: float = 5) -> None:
-    """shutil.rmtree. Windows deletes no file that is open, and a process that was ended lets go of its files a moment later:
-    there it is tried again for ``wait`` seconds."""
+    """Removes a folder with all in it, or a file; of a link only the link. Windows deletes no file that is open, and a
+    process that was ended lets go of its files a moment later: there it is tried again for ``wait`` seconds."""
+    remove = shutil.rmtree if os.path.isdir(path) and not os.path.islink(path) else os.unlink
     deadline = time.monotonic() + wait
     while True:
         try:
-            return shutil.rmtree(path)
+            return remove(path)
         except PermissionError:
             if not IS_WINDOWS or time.monotonic() >= deadline:
                 raise

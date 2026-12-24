@@ -38,20 +38,35 @@ def fail(what, more=''):
     say(f'!!! {what}\n' + '\n'.join('    | ' + line for line in str(more).strip().splitlines()[-40:]))
 
 
-def forge(*args, stdin=None, ok=(0,), quiet=False, cwd=None, timeout=240):
-    """A forge command as the app gives it: through Git Bash. Its output."""
+def table():
+    """What runs of ours: the numbers and the command lines."""
+    if not WIN:
+        return subprocess.run(['ps', '-eo', 'pid,ppid,args'], capture_output=True, text=True).stdout
+    rows = forge_proc.win_ps_table()
+    return '\n'.join(f'{pid:6} {row[0]:6} {row[2][:170]}' for pid, row in sorted(rows.items())
+                     if any(word in row[2].lower() for word in ('forge', 'flow', 'python', 'bash', 'claude', 'codex')))
+
+
+def forge(*args, stdin=None, ok=(0,), quiet=False, cwd=None, timeout=120):
+    """A forge command as the app gives it: through Git Bash. Its output. (Into files: what a command leaves running holds a pipe.)"""
     began = time.time()
-    try:
-        done = subprocess.run([BASH, str(ROOT / 'forge'), *map(str, args)], cwd=cwd or str(L), env=ENV, input=stdin, capture_output=True,
-                              text=True, encoding='utf-8', errors='replace', timeout=timeout)
-    except subprocess.TimeoutExpired as late:
-        fail('forge ' + ' '.join(map(str, args))[:150] + ' did not end', late.stdout or '')
-        return ''
+    into = Path(tempfile.mkdtemp(dir=L))
+    with open(into / 'in', 'w+', encoding='utf-8') as given, open(into / 'out', 'wb') as out, open(into / 'err', 'wb') as err:
+        given.write(stdin or ''); given.flush(); given.seek(0)
+        process = subprocess.Popen([BASH, str(ROOT / 'forge'), *map(str, args)], cwd=cwd or str(L), env=ENV, stdin=given, stdout=out, stderr=err)
+        try:
+            process.wait(timeout)
+        except subprocess.TimeoutExpired:
+            there = table()
+            process.kill()
+            fail('forge ' + ' '.join(map(str, args))[:150] + f' did not end in {timeout} s', tail(into / 'out') + '\n' + tail(into / 'err') + '\n' + there)
+            return ''
+    said, errors = tail(into / 'out', 100000), tail(into / 'err', 100000)
     if not quiet:
-        say(f'  $ forge {" ".join(map(str, args))[:170]}   -> {done.returncode} ({time.time() - began:.1f} s)')
-    if done.returncode not in ok:
-        fail(f'forge {" ".join(map(str, args))[:150]} gave {done.returncode}, not {ok}', done.stdout[-1500:] + done.stderr[-2500:])
-    return done.stdout
+        say(f'  $ forge {" ".join(map(str, args))[:170]}   -> {process.returncode} ({time.time() - began:.1f} s)')
+    if process.returncode not in ok:
+        fail(f'forge {" ".join(map(str, args))[:150]} gave {process.returncode}, not {ok}', said[-1500:] + '\n' + errors[-2500:])
+    return said
 
 
 def data(*args, **more):
@@ -274,7 +289,7 @@ def split():
     data('run', 'start', plan)
     say(f'  ended with {over(plan)}: {statuses(plan)}')
     if statuses(plan).get('cart') == 'MERGED': fail('the stuck task is merged?')
-    data('run', 'split', plan, 'cart', '--reason', 'It is two things.', '--approved', '--harness', 'forge-dash')
+    data('run', 'split', plan, 'cart', '--reason', 'It is two things.', '--approved', '--harness', 'forge-dash', '--fresh')
     now = until(lambda: (lambda s: s if s.get('state') not in (None, 'working') else None)(data('run', 'show', plan, quiet=True).get('split') or {}), 90) or {}
     say('  the planner:', {k: now.get(k) for k in ('state', 'parts', 'text')})
     if now.get('state') != 'split': fail('it was not split', json.dumps(now)[:2000] + tail(newest(plan, 'split-*.log') or plan))
@@ -343,9 +358,16 @@ def server():
     forge('ui', 'stop')
 
 
+def late(name):
+    say(f'!!! {name} is still not over: what runs\n' + '\n'.join('    | ' + line for line in table().splitlines()))
+
+
+import faulthandler, threading
 for name in sys.argv[1:]:
     say(f'\n================ {name}')
     began = time.time()
+    alarm = threading.Timer(330, late, [name]); alarm.daemon = True; alarm.start()
+    faulthandler.dump_traceback_later(360, exit=True)
     try:
         globals()[name]()
     except Exception:
@@ -353,6 +375,7 @@ for name in sys.argv[1:]:
     left = leftover()
     if left: fail('still running afterwards', left)
     say(f'---- {name}: {time.time() - began:.0f} s')
+    alarm.cancel(); faulthandler.cancel_dump_traceback_later()
     (L / 'speed').write_text(os.environ.get('FLOW_SPEED', '0.25'))
     shutil.rmtree(L / 'src', ignore_errors=True)
 print('\n' + (f'{len(bad)} faults:\n  ' + '\n  '.join(bad) if bad else 'nothing went wrong'))

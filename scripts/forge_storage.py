@@ -44,6 +44,7 @@ if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
 import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
+import forge_worktrees  # noqa: E402
 
 DEP_DIRS = frozenset('node_modules bower_components .venv venv vendor .bundle Pods deps _build .dart_tool elm-stuff .build'.split())
 LOG_MIN = 64 << 10                  # a smaller log gains next to nothing from gzip
@@ -247,7 +248,7 @@ def remove_snapshot(path, run_dir) -> str | None:
     """Removes one review snapshot under `run_dir`. Returns None, or why it was not removed."""
     path, root = os.fspath(path), os.path.realpath(os.fspath(run_dir))
     real = os.path.realpath(path)
-    if real == root or not real.startswith(root.rstrip('/') + '/'):
+    if real == root or not forge_worktrees.contains(root, real):
         return 'outside the run dir'
     if not is_snapshot(path):
         return 'no longer a review snapshot'

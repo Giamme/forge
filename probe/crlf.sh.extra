@@ -1,0 +1,29 @@
+#!/bin/bash
+# what Git Bash makes of the line ends that native Python writes
+echo "bash $BASH_VERSION"; python3 -c 'import sys; print(sys.version, sys.platform)'
+show() { printf '%-34s' "$1:"; printf '%s' "$2" | od -An -c | tr -s ' ' | tr '\n' ' '; echo; }
+two() { python3 -c 'print("one\ttwo\tthree"); print("four\tfive\tsix")'; }
+show 'two lines through $()' "$(two)"
+while IFS= read -r l; do show 'while read < <()' "$l"; done < <(two)
+two | while IFS= read -r l; do show '| while read' "$l"; done
+IFS=$'\t' read -r a b c < <(two); show 'last field of read < <()' "$c"
+read -r a b c <<< "$(two)"; show 'last field of read <<<' "$c"
+for w in $(two); do show 'for in $()' "$w"; done
+f="$TEMP/crlf.txt"; python3 -c 'import sys; open(sys.argv[1], "w").write("a\tMERGED\nb\tFAIL\n")' "$f"
+printf 'the file: '; od -An -c "$f" | tr -s ' ' | tr '\n' ' '; echo
+show '$(cat)' "$(cat "$f")"
+while IFS=$'\t' read -r a b; do show 'read of the file' "$b"; done < "$f"
+show 'awk $2=="MERGED"' "$(awk -F'\t' '$2=="MERGED" {print $1}' "$f")"
+show 'awk prints $2' "$(awk -F'\t' '{print $2}' "$f")"
+grep -q 'MERGED$' "$f" && echo "grep MERGED\$ of a file: found" || echo "grep MERGED\$ of a file: NOT found"
+printf 'x RUNNING\r\n' | grep -Eq ' (INTERRUPTED|RUNNING)$' && echo "grep in a pipe: found" || echo "grep in a pipe: NOT found"
+grep -Fxq "$(printf 'a\tMERGED')" "$f" && echo "grep -Fx: found" || echo "grep -Fx: NOT found"
+show 'sed s/MERGED$/x/' "$(sed 's/MERGED$/x/' "$f")"
+show 'cut -f2' "$(cut -f2 "$f")"
+show 'head -1' "$(head -1 "$f")"
+show 'sort' "$(sort "$f")"
+show 'tr newline to comma' "$(two | tr '\n' ',')"
+[ "$(head -1 "$f")" = "$(printf 'a\tMERGED')" ] && echo "= of a first line: same" || echo "= of a first line: NOT the same"
+python3 -c 'print(5)' > "$f"; [ "$(cat "$f")" = 5 ] && echo "one word of a file: same" || echo "one word of a file: NOT the same"
+[ "$(cat "$f")" -gt 4 ] && echo "a number of a file: fine" || echo "a number of a file: NOT fine"
+IFS= read -r n < "$f"; show 'read of one word' "$n"; show 'awk of one word' "$(awk '{print $1}' "$f")"

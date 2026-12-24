@@ -13,7 +13,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [whole server, stop graceful, failing conflict, split groups, chat solo, harness]
+        include:
+          - what: flow stop graceful
+            run: python3 probe/flow/flow.py stop graceful
+          - what: flow whole split
+            run: python3 probe/flow/flow.py whole split
+          - what: tests of deleting
+            run: bash probe/crlf.sh.extra; cd tests && python3 -m unittest -v test_runs_rm test_storage
+          - what: tests of running 1
+            run: cd tests && python3 -m unittest -v test_run_front_door test_run_chat
+          - what: tests of running 2
+            run: cd tests && python3 -m unittest -v test_run_split test_interrupt test_interrupt_harness
+          - what: tests of running 3
+            run: cd tests && python3 -m unittest -v test_needs_input test_needs_decision test_retry test_schedule_live test_snapshot_cleanup test_side
     defaults:
       run:
         shell: bash
@@ -22,7 +34,4 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.x'
-      - if: matrix.what != 'harness'
-        run: python3 probe/flow/flow.py ${{ matrix.what }}
-      - if: matrix.what == 'harness'
-        run: cd tests && python3 -m unittest -v test_harness_processes.HarnessTests
+      - run: ${{ matrix.run }}
