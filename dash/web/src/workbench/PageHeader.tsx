@@ -57,6 +57,7 @@ import { carry } from './drag-picture'
 import { available, historyKeys, shortcut } from './keys'
 import { crumbs, panelsOf, type PageTab } from './pages'
 import { documentOf } from './documents'
+import { intoFront } from './go-into'
 import { extensionOf, extensionPanelId, isExtensionPanel, registry, useComplete, type ExtensionApp } from './registry'
 import { NAME_MAX } from './saved-layouts'
 import type { WorkbenchStore } from './store'
@@ -477,6 +478,7 @@ function PageTabKey({ store, panelId, def, current }: { store: WorkbenchStore; p
       return
     }
     openTab(store, panelId, def)
+    if (event.detail) intoFront(store) // pressed with the pointer: an extension's page has the keys, as from the sidebar
   }
   // The middle key closes a document, as in a browser; elsewhere it does nothing, for a link would open the app once more.
   const onAuxClick = (event: MouseEvent<HTMLAnchorElement>) => {

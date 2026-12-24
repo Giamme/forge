@@ -127,6 +127,29 @@ describe('a document', () => {
     expect([at(m), tabs(m), front(m)]).toEqual(['#/extensions/model/studio', ['Model', 'Kettle'], 'Model'])
   })
 
+  it('comes up from elsewhere where it is, and leaves the rest of the page as it was', async () => {
+    const m = start()
+    const id = m.store.openDocument(PAGE, kettle, { title: 'Kettle', beside: PAGE })!
+    m.store.openDocument(PAGE, lamp, { title: 'Lamp', beside: PAGE })
+    m.api.getPanel(id)!.api.moveTo({ group: m.api.addGroup({ direction: 'right' }) })
+    m.store.go(m.store.documentAddress(m.store.openDocument(PAGE, lamp)!)!)
+    const fronts = () => m.api.groups.map((group) => group.activePanel?.title).filter(Boolean).sort()
+    const beside = fronts()
+    expect(beside).toEqual(expect.arrayContaining(['Kettle', 'Lamp']))
+    m.store.go('#/home')
+    expect(m.store.openDocument(PAGE, kettle, { only: true })).toBe(id)
+    expect([fronts(), m.api.activePanel?.title]).toEqual([beside, 'Kettle'])
+    // From the unseen page of the extension, while its page is before the user.
+    m.api.getPanel(PAGE)!.api.group.activePanel!.api.setActive()
+    expect(m.store.openDocument(PAGE, kettle, { only: true })).toBe(id)
+    expect([fronts(), m.api.activePanel?.title]).toEqual([beside, 'Kettle'])
+    // One step back leads to where they were.
+    m.store.go('#/home')
+    m.store.openDocument(PAGE, kettle, { only: true })
+    m.store.back()
+    await waitFor(() => expect(at(m)).toBe('#/home'))
+  })
+
   it('is where a file of the project opens, as it is now', async () => {
     const m = start()
     const cup = { document: 'art/cup.glb', project: SHOP.root }

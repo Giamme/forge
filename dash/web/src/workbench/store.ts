@@ -913,7 +913,7 @@ export class WorkbenchStore {
   // will do: without one the page itself shows, and there is no answer.
   openDocument(page: string, of: Document, { title, beside, only = false }: { title?: string; beside?: string; only?: boolean } = {}): string | undefined {
     const near = !!beside && !!this.api?.getPanel(beside)
-    if (!near) this.openPanel(page)
+    if (!near && !this.comesTo(page, of)) this.openPanel(page)
     const api = this.api
     if (!api) return undefined
     const there = panelOf(api, page, of)?.id
@@ -926,6 +926,20 @@ export class WorkbenchStore {
     if (to) this.go(to)
     else this.reveal(id)
     return id
+  }
+
+  // comesTo goes from another page of the app straight to the tab that a document has in its extension's page: what else is
+  // in front there stays as it was left. It says whether the document is open on the page shown.
+  private comesTo(page: string, of: Document): boolean {
+    const api = this.api
+    const own = pageOfPanel(page)
+    const def = registry.get(page)
+    if (!api || !own || !def) return false
+    if (!api.getPanel(page) && !this.opensHere(page, def)) {
+      const params = this.paramsFor(own.page, page)
+      this.go(pageAddress(own.page, params, own.tab?.id ?? params.panel, { doc: documentKey(api, page, of) }))
+    }
+    return !!panelOf(api, page, of)
   }
 
   private addDocument(api: DockviewApi, page: string, of: Document, title?: string, beside?: string): string {
@@ -2201,10 +2215,7 @@ export class WorkbenchStore {
     const def = registry.get(id)
     if (!def) return // a panel no one adds now: an extension that is off or gone
     const own = pageOfPanel(id)
-    // A detail, a stream or a tool follows what this page shows: it opens here, in its region. Only a
-    // main panel goes to its own page.
-    const here = !r || panelsOf(r).includes(id) || !own || regionOf(def.role) !== 'main' || (r.page.id === 'workspaces' && !!r.params.workspace)
-    if (!here && own) {
+    if (own && !this.opensHere(id, def)) {
       const page = own.page
       const params = this.paramsFor(page, id)
       const query = page.id === 'runs/run' ? { task: this.selection.get().task } : {}
@@ -2218,6 +2229,13 @@ export class WorkbenchStore {
       if (api.getPanel(shown)) return this.reveal(shown)
     }
     this.addHere(id)
+  }
+
+  // opensHere says that a panel opens on the page shown. A detail, a stream or a tool follows what this page shows: it opens
+  // here, in its region. Only a main panel goes to its own page.
+  private opensHere(id: string, def: PanelDef): boolean {
+    const r = this.resolved
+    return !r || panelsOf(r).includes(id) || !pageOfPanel(id) || regionOf(def.role) !== 'main' || (r.page.id === 'workspaces' && !!r.params.workspace)
   }
 
   // openInstance shows a panel instance (Z19), <kind>:<key>: the one on the page, else a new one with

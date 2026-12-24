@@ -143,8 +143,10 @@ export function appMethods(env: FrameEnv): PageMethods {
       ...faceOf(panelId),
       ...part,
       extension: name(),
+      // A press on a key in the header is one in the page: its panel is the one in use from there on, beside another too.
       press: (id, item, pasted) => {
         inputFor(env.frame())
+        if (env.api && !env.api.isActive) env.api.setActive()
         if (!pasted) return call.emit('panel.action', item === undefined ? { id } : { id, item })
         void toPaste(pasted).then((text) => text !== null && call.emit('panel.action', { id, item, text }))
       },

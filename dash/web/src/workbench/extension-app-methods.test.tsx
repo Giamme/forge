@@ -127,11 +127,13 @@ function page(frame: HTMLIFrameElement, nonce: string) {
 }
 
 let h: PanelHarness
+let place: IDockviewPanelProps['api'] // the canvas's, in the dock
 beforeEach(async () => {
   syncPanels([extension()])
+  place = fakeApi('ext.draw.canvas')
   h = await renderPanel(
     <>
-      <ExtensionPanel api={fakeApi('ext.draw.canvas')} containerApi={noDock} params={{}} />
+      <ExtensionPanel api={place} containerApi={noDock} params={{}} />
       <ExtensionPanel api={fakeApi('ext.draw.layers')} containerApi={noDock} params={{}} />
       <BackgroundFrames />
       <LiveTools />
@@ -643,6 +645,13 @@ describe('a key of an extension in the page header', () => {
     expect(focus).toHaveBeenCalledTimes(1)
     fireEvent.click(play)
     await waitFor(() => expect(p.events('panel.action')).toEqual([{ id: 'play' }, { id: 'play' }]))
+    p.close()
+  })
+
+  it('makes its page the one in use, where another beside it was', async () => {
+    const { p } = await setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }))
+    expect(place.setActive).toHaveBeenCalledTimes(1)
     p.close()
   })
 
