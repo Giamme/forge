@@ -86,16 +86,12 @@ describe('addresses (Z1)', () => {
     expect(m.store.tabPanels().map((p) => p.id)).toContain('tasks')
   })
 
-  it('shows an area’s bare root at its first page, and Home where the address names nothing', () => {
-    const add = vi.spyOn(toast, 'add')
+  it('shows an area’s bare root at its first page', () => {
     const m = mount()
     m.store.go('#/library')
     expect(hash()).toBe('#/library/models')
     m.store.go('#/runs')
     expect(hash()).toBe('#/runs/all')
-    m.store.go('#/')
-    expect(hash()).toBe('#/home')
-    expect(add).not.toHaveBeenCalled()
   })
 
   it('goes to the nearest page above an address that shows nothing, and says so', () => {

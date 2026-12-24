@@ -258,17 +258,16 @@ export interface Resolved {
 export const TAB_PARAMS = ['tab', 'step', 'section', 'panel']
 
 // A bare area root that is no page of its own, and the page it stands for.
-const ROOTS: Record<string, string[]> = { '': ['home'], new: ['new', 'describe'], runs: ['runs', 'all'], library: ['library', 'models'], extensions: ['extensions', 'manage'] }
+const ROOTS: Record<string, string[]> = { new: ['new', 'describe'], runs: ['runs', 'all'], library: ['library', 'models'], extensions: ['extensions', 'manage'] }
 
 // Addresses that moved, and where to: the harnesses' updates stood among the app's own settings.
 const MOVED: Record<string, string[]> = { 'settings/harness-updates': ['settings', 'harnesses'] }
 
 // canonical is the address a shows under: an area's bare root is its first page (#/library is
-// #/library/models, #/runs is Every run, #/new a new goal) and #/ is Home, an address that moved is its new
-// one, and an extension's bare one is its own page.
+// #/library/models, #/runs is Every run, #/new a new goal), an address that moved is its new one, and an
+// extension's bare one is its own page.
 export function canonical(a: Address): Address {
-  const at = a.path.join('/')
-  const path = a.path.length < 2 ? ROOTS[at] : (MOVED[at] ?? extensionRoot(a))
+  const path = a.path.length === 1 ? ROOTS[a.path[0]] : (MOVED[a.path.join('/')] ?? extensionRoot(a))
   return path ? address(path, a.query) : a
 }
 
