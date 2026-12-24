@@ -1,1 +1,0 @@
-The built front end goes here (npm run build). This file keeps the folder, so the Go binary builds without it.

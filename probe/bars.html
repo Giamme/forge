@@ -1,0 +1,24 @@
+<!doctype html><meta charset="utf-8">
+<style>
+body { margin: 0; padding: 12px; background: #eceeeb; font: 13px system-ui; }
+* { scrollbar-width: thin; }
+:root { scrollbar-color: #888 transparent; }
+main { display: flex; gap: 14px; }
+.box { width: 90px; height: 190px; overflow-y: auto; background: #fff; }
+.box p { margin: 0; padding: 8px; }
+.row { width: 200px; overflow-x: auto; background: #fff; white-space: nowrap; padding: 6px 0; margin-top: 10px; }
+.a, .c, .d { scrollbar-width: none; }
+.c { scrollbar-color: transparent transparent; }
+.b, .e { scrollbar-width: none; }
+@supports selector(::-webkit-scrollbar) {
+  .b, .e { scrollbar-width: auto; scrollbar-color: auto; }
+  .b::-webkit-scrollbar, .e::-webkit-scrollbar { display: none; }
+}
+.f { scrollbar-width: auto; scrollbar-color: auto; }
+</style>
+<main id="m"></main><div style="display:flex;gap:14px" id="r"></div><p id="said"></p>
+<script>
+for (const k of ['t', 'a', 'b', 'c', 'f']) m.insertAdjacentHTML('beforeend', `<div class="box ${k}">${'<p>way ' + k + '</p>'.repeat(1)}${'<p>more</p>'.repeat(9)}</div>`)
+for (const k of ['t', 'd', 'e']) r.insertAdjacentHTML('beforeend', `<div class="row ${k}">way ${k} ${'a row of many tabs '.repeat(4)}</div>`)
+said.textContent = JSON.stringify({ knows: CSS.supports('selector(::-webkit-scrollbar)'), color: CSS.supports('scrollbar-color', 'red blue'), widths: [...document.querySelectorAll('.box')].map((b) => b.clientWidth), rows: [...document.querySelectorAll('.row')].map((b) => b.offsetHeight - b.clientHeight) })
+</script>

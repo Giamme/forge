@@ -1,9 +1,0 @@
-{
-  "token": "codex",
-  "full_token": "codex",
-  "tap": "homebrew/cask",
-  "homepage": "https://github.com/openai/codex",
-  "version": "0.178.0",
-  "deprecated": false,
-  "disabled": false
-}
