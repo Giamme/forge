@@ -74,9 +74,12 @@ export class ForgeError extends Error {
 
 // ---- the theme
 
+let worn = '' // the last theme, as words
+
 // applyTheme sets the app's tokens on the page: every --fd-* variable, and whether it is dark or light.
 export function applyTheme(theme) {
   if (!theme || typeof theme !== 'object') return
+  worn = JSON.stringify(theme)
   const root = document.documentElement
   for (const [name, value] of Object.entries(theme.tokens ?? {})) {
     if (/^[a-z0-9-]+$/.test(name) && typeof value === 'string') root.style.setProperty(`--fd-${name}`, value)
@@ -85,6 +88,10 @@ export function applyTheme(theme) {
   if (typeof theme.palette === 'string') root.dataset.palette = theme.palette
   if (theme.scale > 0) scale = theme.scale
 }
+
+// A page that loads itself again finds the theme as its name, as the app gives it at first (internal/server/watch.js),
+// unless it keeps something of its own there.
+window.addEventListener('beforeunload', () => (window.name ||= worn))
 
 // What the app itself draws this page smaller by: 1 where the browser hands the interface size on.
 let scale = 1
@@ -476,13 +483,13 @@ const camel = (name) => name.replace(/_([a-z])/g, (_m, c) => c.toUpperCase())
 
 // bridge is the groups of methods over one way of calling: <group>.<method>(params) for each method of
 // the table (ui.toast, store.set ...), with camelCase names beside snake_case ones (ui.startRun), and
-// act(name, fields).
+// act(name, fields, { base64 }).
 function bridge(send) {
   const out = {}
   for (const { name } of METHODS) {
     const [group, member] = name.split('.')
     if (!member) {
-      if (name === 'act') out.act = (action, fields = {}, options) => send('act', { name: action, fields }, options)
+      if (name === 'act') out.act = (action, fields = {}, { base64, ...options } = {}) => send('act', { name: action, fields, ...(base64 && { base64 }) }, options)
       else if (name !== 'hello') out[name] = (params, options) => send(name, params, options)
       continue
     }

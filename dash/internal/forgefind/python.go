@@ -58,7 +58,7 @@ func FindPython(goos string) (Python, error) {
 func pythonVersion(command []string) (version, executable string, err error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	args := append(append([]string{}, command[1:]...), "-I", "-c",
+	args := append(append([]string{}, command[1:]...), "-X", "utf8", "-I", "-c",
 		"import sys; print('%d.%d.%d' % sys.version_info[:3]); print(sys.executable or '')")
 	cmd := exec.CommandContext(ctx, command[0], args...)
 	cmd.WaitDelay = time.Second // a launcher (py, a shim) may be ended before the python that it started

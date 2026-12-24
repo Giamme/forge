@@ -377,6 +377,37 @@ func TestAWatchedProjectThatRestsIsLookedAtWhenSomethingMayHaveChanged(t *testin
 	}
 }
 
+// On a project's page several extensions show what it has of theirs. One look at it is for all of them, and each is told of
+// its own kinds.
+func TestAProjectThatSeveralWatchIsLookedAtOnceForAll(t *testing.T) {
+	changes := make(chan FilesChange, 16)
+	l := newLab(t, nil)
+	l.m.opts.FilesChanged = func(c FilesChange) { changes <- c }
+	draws, speaks := l.on("drawing", drawing, "index.html"), l.on("speaking", strings.NewReplacer("drawing", "speaking", `"svg"`, `"wav"`).Replace(drawing), "index.html")
+	for _, e := range []Extension{draws, speaks} {
+		if _, cerr := l.call(e.Key, "files.watch", `{"folder": "."}`); cerr != nil {
+			t.Fatal(cerr)
+		}
+	}
+	l.m.mu.Lock()
+	l.m.watches[watchKey(speaks.Key, l.project, ".")].next = time.Now().Add(time.Hour) // the other one is due before
+	l.m.mu.Unlock()
+	put(t, filepath.Join(l.project, "icons", "a.svg"), square)
+	put(t, filepath.Join(l.project, "sounds", "a.wav"), "RIFF")
+	told := map[string]string{}
+	for len(told) < 2 {
+		select {
+		case c := <-changes:
+			told[c.Key] = strings.Join(c.Paths, ",")
+		case <-time.After(10 * time.Second):
+			t.Fatalf("only this was told: %v", told)
+		}
+	}
+	if told[draws.Key] != "icons/a.svg" || told[speaks.Key] != "sounds/a.wav" {
+		t.Fatalf("told %v", told)
+	}
+}
+
 func TestALookThatTakesLongerRestsLonger(t *testing.T) {
 	for took, rest := range map[time.Duration]time.Duration{
 		5 * time.Millisecond:   projectEvery,

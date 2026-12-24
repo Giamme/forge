@@ -294,6 +294,20 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   else if (!back || !again) fail(`undo: back ${!!back}, again ${!!again}`)
   else step('an icon worked on by hand: a part moved and its line made thinner change one line of the file; undo takes both back, to the byte')
 
+  // The tools under a drawing go by the room that the panes beside it leave, and stay one row.
+  const size = page.viewportSize()
+  const rows = []
+  for (const width of [1120, 1020, 940]) {
+    await page.setViewportSize({ width, height: size.height })
+    await until(() => frame.evaluate((wide) => innerWidth < wide, width))
+    await drawn(frame)
+    rows.push(await frame.evaluate(() => [innerWidth, document.querySelector('#float > .fd-float').offsetHeight]))
+  }
+  await page.setViewportSize(size)
+  await until(() => frame.evaluate((wide) => innerWidth > wide, rows[0][0]))
+  if (rows.some(([, high]) => high > 44)) fail(`the tools in more than one row: ${rows.map(([wide, high]) => `${high} px high in a page of ${wide}`).join('; ')}`)
+  else step(`the tools stay one row in a page of ${rows.map(([wide]) => wide).join(', ')} pixels`)
+
   // ---- A sign that comes while the studio is open: its gradient turned on the drawing, a word that Escape keeps, and one
   // of it for a dark ground. All of it goes back.
   write('art/sign.svg', SIGN)
@@ -495,7 +509,9 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   const vector = existsSync(at('public/favicon.svg')) && read('public/favicon.svg').includes('<svg')
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
   const allBack = await until(() => [...Object.keys(wide), 'public/favicon.ico', 'public/favicon.svg'].every((path) => !existsSync(at(path))))
-  if (!put || icons.length || !inTab || !vector || !allBack) fail(`an app's icons: made ${put}, wrong: ${icons.join(', ') || 'none'}, favicon.ico ${inTab}, favicon.svg ${vector}, taken back ${!!allBack}`)
+  // The studio hears a moment later that they are gone, and what comes next takes the first picture that it has.
+  const heardIt = await until(() => frame.evaluate((gone) => window.studio.library.pictures.every((one) => !gone.includes(one.path)), Object.keys(wide)))
+  if (!put || icons.length || !inTab || !vector || !allBack || !heardIt) fail(`an app's icons: made ${put}, wrong: ${icons.join(', ') || 'none'}, favicon.ico ${inTab}, favicon.svg ${vector}, taken back ${!!allBack}, and off the wall ${!!heardIt}`)
   else step("a mark becomes an app's icons for the browser, iPhone and Android, each file of its size in its place, and one step takes them back")
 
   // ---- Every page as axe reads it, dark and light. By now the AI is done, and the studio says so.

@@ -9,53 +9,20 @@ concurrency:
   cancel-in-progress: true
 jobs:
   probe:
-    name: Model by keyboard, again and again (${{ matrix.name }})
+    name: How long a look at a project's files takes
     runs-on: windows-latest
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: before, ref: fbd116a32ceba21fcc92757b1d293b3e21d6ca28 }
-          - { name: after, ref: 1eea73d3b22106a3c4eabecf1cf732401df91bab }
+    timeout-minutes: 10
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@v5
-        with:
-          path: probe
-      - uses: actions/checkout@v5
-        with:
-          ref: ${{ matrix.ref }}
-          path: forge
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: forge/dash/web/package-lock.json
       - uses: actions/setup-go@v6
         with:
-          go-version-file: forge/dash/go.mod
+          go-version-file: dash/go.mod
           cache-dependency-path: |
-            forge/dash/go.sum
-            forge/dash/window/go.sum
-      - uses: actions/setup-python@v6
-        with:
-          python-version: 3.x
-      - name: npm ci
-        working-directory: forge/dash/web
-        run: npm ci
-      - name: Build the page
-        working-directory: forge/dash/web
-        run: npm run build
-      - name: Build the binary
-        working-directory: forge/dash
-        run: go build -trimpath -o bin/forge-dash.exe .
-      - name: The steps again and again
-        working-directory: forge/dash/web
-        run: |
-          TREE="$(cygpath -m "$GITHUB_WORKSPACE/forge")" python ../../../probe/loop/make.py
-          for late in 0 0 60; do
-            LATE=$late TIMES=80 timeout 170 node e2e/zz-run-loop.mjs 2>&1 | grep -v token= || true
-          done
+            dash/go.sum
+            dash/window/go.sum
+      - name: Look
+        working-directory: dash
+        run: go test ./internal/extensions -run 'TestZZLook|TestALook|TestADotFile|TestFilesStay' -v 2>&1 | grep -v "^=== "

@@ -72,6 +72,8 @@ export class Studio {
     this.find = ''
     this.marked = new Set() // the paths that are picked on the wall
     this.markings = 0 // how often somebody marked some there
+    this.turns = 0 // how many things were begun that mark what comes of them (leading),
+    this.led = 0 // and which of them did so last
     this.close()
   }
 
@@ -445,13 +447,30 @@ export class Studio {
     if (this.locked) throw new Error('The app runs read-only: nothing can be changed')
   }
 
-  // act does something to files, and takes in what came of it.
-  async act(work) {
+  // act does something to files, and takes in what came of it. to makes of its answer the paths that are marked on the wall
+  // then.
+  async act(work, to) {
     this.may()
+    const lead = to && this.leading()
     const done = await work({ steps: this.steps, library: this.library })
     await this.reload()
+    lead?.(to(done))
     this.draw()
     return done
+  }
+
+  // leading is asked as something begins, and answers what marks on the wall what came of it. Who marked something else
+  // meanwhile keeps that, and of several things the one that began last says what is marked: an undo, say, that was
+  // pressed while a model still got its name.
+  leading() {
+    const { library, markings } = this
+    const turn = ++this.turns
+    return (paths) => {
+      if (this.doc || library !== this.library || markings !== this.markings || turn < this.led) return
+      this.led = turn
+      this.mark(paths)
+      this.markings = markings
+    }
   }
 
   acts = acts
@@ -482,17 +501,14 @@ export class Studio {
   // it was about are marked then. One that got another name has the one before again, and the other way round. A tab whose
   // model is gone has the steps of that one.
   async back(undo = true) {
-    const { doc, markings, tab } = this
+    const { doc, tab } = this
+    const lead = this.leading()
     this.gesture?.cancel()
     this.stepping = doc // the person knows where its file went, if this takes it away
     const step = doc ? await (undo ? doc.undo() : doc.redo()) : (await this.steps[undo ? 'undo' : 'redo'](tab?.own))?.step
     await this.reload()
     this.stepping = null
-    // Who marked something else meanwhile keeps that, and of several steps the last one says what is marked.
-    if (step && !doc && this.markings === markings) {
-      this.mark(step.files.flatMap(({ path, from }) => [path.replace(/\/scene\.json$/, ''), from]).filter((path) => path && this.library.model(path)))
-      this.markings = markings
-    }
+    if (step && !doc) lead(step.files.flatMap(({ path, from }) => [path.replace(/\/scene\.json$/, ''), from]).filter((path) => path && this.library.model(path)))
     this.draw()
     return step
   }

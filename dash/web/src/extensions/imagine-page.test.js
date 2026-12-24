@@ -21,6 +21,7 @@ beforeAll(async () => {
   stage('imagine', readFileSync('../extensions/imagine/index.html', 'utf8'))
   // A layout, as far as the page asks for one.
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} })
   // The next frame comes at once.
   vi.stubGlobal('requestAnimationFrame', (does) => setTimeout(does))
   vi.stubGlobal('cancelAnimationFrame', clearTimeout)

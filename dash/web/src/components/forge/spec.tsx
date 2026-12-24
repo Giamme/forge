@@ -7,7 +7,7 @@ export function Spec({ spec, empty = '—' }: { spec: string | null | undefined;
   const parts = specParts(spec)
   if (!parts) return <span className="mono-meta text-muted-foreground">{empty}</span>
   return (
-    <span className="inline-flex items-center gap-1" title={spec ?? undefined}>
+    <span className="inline-flex max-w-full min-w-0 items-center gap-1" title={spec ?? undefined}>
       <ModelPlate model={parts.model} effort={parts.effort} />
       {parts.more > 0 && <span className="mono-meta text-muted-foreground">+{parts.more}</span>}
     </span>

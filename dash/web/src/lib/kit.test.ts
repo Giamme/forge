@@ -91,6 +91,13 @@ describe("the kit's client", () => {
     expect(await done).toEqual({ ok: true })
   })
 
+  it('asks for the bytes that a read prints by an option of act, which stays one of the call', async () => {
+    const done = kit.forge.act('picture', { at: 'abc:a.png' }, { base64: true, signal: new AbortController().signal })
+    await vi.waitFor(() => expect(calls.at(-1)!.params).toEqual({ name: 'picture', fields: { at: 'abc:a.png' }, base64: true }))
+    answer(calls.at(-1)!.id, { data: '//4AAQ==' })
+    expect(await done).toEqual({ data: '//4AAQ==' })
+  })
+
   it('sends 8 calls at once and queues the rest', async () => {
     calls.length = 0
     const all = Array.from({ length: 10 }, (_, i) => kit.forge.store.get({ key: `k${i}` }))
@@ -295,6 +302,18 @@ describe("the kit's client", () => {
     await vi.waitFor(() => expect(heard).toHaveBeenCalledWith({ visible: false }))
     await vi.waitFor(() => expect(document.documentElement.dataset.theme).toBe('dark'))
     off()
+  })
+
+  it('leaves the newest theme as the page’s name for when it is loaded again, but not in the place of a word of the page’s own', async () => {
+    const root = document.documentElement
+    app.postMessage({ jsonrpc: '2.0', method: 'theme.changed', params: { mode: 'light', palette: 'ember', tokens: { module: 'white' } } })
+    await vi.waitFor(() => expect(root.dataset.palette).toBe('ember'))
+    onTestFinished(() => void (window.name = ''))
+    expect(window.name).toBe('')
+    const leaves = () => (window.dispatchEvent(new Event('beforeunload')), window.name)
+    expect(JSON.parse(leaves())).toEqual({ mode: 'light', palette: 'ember', tokens: { module: 'white' } })
+    window.name = 'page 3'
+    expect(leaves()).toBe('page 3')
   })
 
   it('begins what is asked from outside once the page has the keyboard, and Tab lands on its last control', async () => {

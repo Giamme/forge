@@ -83,6 +83,42 @@ func TestAnAppThatDoesNotStartSaysWhy(t *testing.T) {
 	}
 }
 
+// What opens the window by its icon finds how in what the last `forge dash open` left.
+func TestTheStarterIsKept(t *testing.T) {
+	path := filepath.Join(t.TempDir(), startFile)
+	if s, err := readStarter(path); err == nil {
+		t.Errorf("read from nothing: %+v", s)
+	}
+	want := starter{Program: "/f/forge-dash", Env: map[string]string{"PATH": "/usr/bin"}}
+	if err := writeJSON(path, want); err != nil {
+		t.Fatal(err)
+	}
+	want.bare = true
+	if got, err := readStarter(path); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, %v", got, err)
+	}
+	for _, kept := range []string{`{}`, `[]`, `{"program": ""}`, `not json`} {
+		if err := os.WriteFile(path, []byte(kept), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if s, err := readStarter(path); err == nil {
+			t.Errorf("%s: read as %+v", kept, s)
+		}
+	}
+}
+
+func TestThePinnedButtonOpensTheApp(t *testing.T) {
+	if err := fakeStarter(t, "opens").openWindow(); err != nil {
+		t.Errorf("it did not open: %v", err)
+	}
+	if err := fakeStarter(t, "refuses").openWindow(); err == nil || err.Error() != "the running app has 2 terminals open" {
+		t.Errorf("refused: %v", err)
+	}
+	if err := (starter{Program: filepath.Join(t.TempDir(), "gone")}).openWindow(); err == nil || !strings.HasPrefix(err.Error(), "it is no longer at ") {
+		t.Errorf("gone: %v", err)
+	}
+}
+
 // From the Dock the person's shell starts the app: a program there has none of its settings. A window from a terminal has them.
 func TestTheShellStartsTheAppFromTheDock(t *testing.T) {
 	zsh, app := "/bin/zsh", "/Users/ada/My Tools/forge-dash"

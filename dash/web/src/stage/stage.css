@@ -20,7 +20,7 @@
   --plate: var(--fd-plate);
   --plate-ink: var(--fd-plate-ink);
   --mono: var(--fd-font-mono);
-  --font-plate: var(--fd-font-display);
+  --font-plate: var(--fd-label-caps-face);
   --r-small: var(--fd-radius-small);
   --r-key: var(--fd-radius-key);
   --r-module: var(--fd-radius-panel);
@@ -96,11 +96,11 @@
 @keyframes forge-stage-blink { 50% { opacity: 0.35; } }
 @media (prefers-reduced-motion: reduce) { .forge-stage .lamp.st-running, .forge-stage .lamp.st-splitting { animation: none; } }
 .forge-stage .lamp-route { --st-fill: var(--route); --st-ring: var(--lamp-edge); }
-.forge-stage .chip { display: inline-flex; align-items: center; gap: 5px; padding: 1px 7px 0 6px; border: 1px solid var(--rule); border-radius: var(--r-small); background: var(--key); color: var(--ink); white-space: nowrap; font-family: var(--font-plate); font-weight: 700; font-size: 12px; letter-spacing: 0.05em; text-transform: uppercase; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.forge-stage .chip { display: inline-flex; align-items: center; gap: 5px; padding: 1px 7px 0 6px; border: 1px solid var(--rule); border-radius: var(--r-small); background: var(--key); color: var(--ink); white-space: nowrap; font-family: var(--font-plate); font-weight: var(--fd-label-caps-weight); font-size: 12px; letter-spacing: var(--fd-label-caps-tracking); text-transform: var(--fd-label-caps-case); line-height: 1.5; font-variant-numeric: tabular-nums; }
 .forge-stage .chip::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--st-fill, var(--lamp-off)); box-shadow: inset 0 0 0 1.5px var(--st-ring, transparent); flex: none; }
 .forge-stage .sev-chip { display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: var(--t-xs); white-space: nowrap; }
 .forge-stage .sev-chip::before { content: ''; width: 9px; height: 9px; clip-path: var(--sev-shape, circle(30%)); background: var(--sev, var(--muted)); flex: none; }
-.forge-stage .plate { display: inline-block; margin: 0; padding: 2px 7px 1px; border-radius: 3px; background: var(--plate); color: var(--plate-ink); font-family: var(--font-plate); font-size: 12px; font-weight: 700; line-height: 1.25; letter-spacing: 0.07em; text-transform: uppercase; white-space: nowrap; }
+.forge-stage .plate { display: inline-block; margin: 0; padding: 2px 7px 1px; border-radius: 3px; background: var(--plate); color: var(--plate-ink); font-family: var(--font-plate); font-size: 12px; font-weight: var(--fd-label-caps-weight); line-height: 1.25; letter-spacing: var(--fd-label-caps-tracking); text-transform: var(--fd-label-caps-case); white-space: nowrap; }
 
 /* the keys: icon buttons in forge-ui's bank and legend */
 .forge-stage .icon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -120,7 +120,7 @@
 /* the tooltip */
 .forge-stage .stage-tip { position: absolute; left: 0; top: 0; z-index: 6; max-width: 320px; padding: 9px 11px; border: 1px solid var(--rule); border-radius: var(--r-key); background: var(--module); color: var(--ink); box-shadow: var(--ply-2); pointer-events: none; font-size: var(--t-sm); }
 .forge-stage .stage-tip[hidden] { display: none; }
-.forge-stage .stage-tip-meta { margin-bottom: 4px; display: inline-block; padding: 2px 7px 1px; border-radius: 3px; background: var(--plate); color: var(--plate-ink); font-family: var(--font-plate); font-size: 10px; font-weight: 700; line-height: 1.25; letter-spacing: 0.07em; text-transform: uppercase; white-space: nowrap; }
+.forge-stage .stage-tip-meta { margin-bottom: 4px; display: inline-block; padding: 2px 7px 1px; border-radius: 3px; background: var(--plate); color: var(--plate-ink); font-family: var(--font-plate); font-size: 10px; font-weight: var(--fd-label-caps-weight); line-height: 1.25; letter-spacing: var(--fd-label-caps-tracking); text-transform: var(--fd-label-caps-case); white-space: nowrap; }
 .forge-stage .stage-tip-title { font-weight: 650; overflow-wrap: anywhere; }
 .forge-stage .stage-tip-body { font-family: var(--mono); font-size: var(--t-xs); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .forge-stage .stage-tip-body + .stage-tip-body { margin-top: 2px; }

@@ -288,6 +288,10 @@ h3 {
 .sounds > li:hover {
   background: var(--fd-module-2);
 }
+.sounds > li[data-on] {
+  background: var(--fd-key);
+  box-shadow: inset 0 0 0 1px var(--fd-tile-line);
+}
 .sounds b {
   overflow: hidden;
   color: var(--fd-ink-strong);

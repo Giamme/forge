@@ -1,10 +1,12 @@
 // facts.js: the pane at the right while one picture is open: the words that made it and what else is known of it, and the
-// file that it becomes in the project; for a picture of the project, what it weighs and how it gets lighter.
+// file that it becomes in the project; for a picture of the project, what it weighs and how it gets lighter; and for one
+// that a run changed, how it was and how it is.
 import { html, nothing, render } from '../~kit/html.js'
 import { fileName } from '../library/names.js'
-import { folderOf, nameOf } from '../pictures/project.js'
+import { folderOf, kindOf, nameOf, WRITTEN } from '../pictures/project.js'
 import { shapeOf } from '../pictures/shapes.js'
-import { keep, lighten } from './files.js'
+import { SAYS, standsOf, table } from './changed.js'
+import { back, keep, lighten } from './files.js'
 import { Making } from './making.js'
 import { canLighten } from './wall.js'
 import { bytes, dayOf, lasts, pixels, timeOf } from './words.js'
@@ -23,7 +25,7 @@ export class Facts {
     const item = studio.item(studio.one)
     if (this.key !== (item?.key ?? null) || (item?.width && !studio.making)) this.about(item)
     if (studio.making) studio.making.items = [item] // as it is known now
-    render(item ? (item.file ? this.ofFile(item) : this.ofDrawing(item)) : nothing, this.el)
+    render(!item ? nothing : item.change ? this.ofChange(item) : item.file ? this.ofFile(item) : this.ofDrawing(item), this.el)
   }
 
   // about begins with another picture: the file that would be made of it is worked out from here on.
@@ -151,6 +153,34 @@ export class Facts {
             </section>`
           : nothing}
       </div>`
+  }
+
+  // ---- a picture that a run changed
+
+  ofChange(item) {
+    const { studio } = this
+    const { change: one } = item
+    return html`<div class="fd-pane-head"><h2 title=${one.path}>${item.title}</h2>
+        ${this.tool('copy', 'Copy the picture', () => this.on.copy(item), { off: !item.src })}
+      </div>
+      <div class="fd-scroll">
+        <section class="fd-section words">${table(studio.changed, one)}</section>
+        <section class="fd-section words">${this.does(one)}</section>
+      </div>`
+  }
+
+  // does is what a person can do with it here, by how the project's own file stands to the run's.
+  does(one) {
+    const { studio } = this
+    const stands = standsOf(studio, one)
+    const { path, how } = one
+    const same = stands === 'after' && how !== 'gone'
+    const open = html`<button type="button" class="fd-key" data-variant=${same ? 'primary' : nothing} @click=${() => studio.open(path)}>${same ? 'Open' : 'Open yours'}</button>`
+    const again = (title) => (WRITTEN.includes(kindOf(one.was)) ? html`<button type="button" class="fd-key" ?disabled=${studio.locked || this.busy || !one.before?.small} @click=${() => this.work(() => back(studio, one))}>${title}</button>` : nothing)
+    const says = (words) => html`<p class="fd-caption">${words}</p>`
+    if (how === 'gone') return stands === 'none' ? again('Bring it back') : html`<div class="pair">${open}</div>${says(SAYS.gone)}`
+    if (stands === 'none') return says(SAYS.none)
+    return html`<div class="pair">${open}${stands === 'after' && how === 'changed' && one.was === path ? again('Put the old one back') : nothing}</div>${stands === 'after' ? nothing : says(SAYS[stands])}`
   }
 
   rename(file) {

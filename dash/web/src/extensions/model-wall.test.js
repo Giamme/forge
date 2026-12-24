@@ -29,10 +29,15 @@ async function walled(names, { problem, looks = {}, readOnly, files = {} } = {})
   studio.now()
   const cards = () => wall.cards().map((one) => one.dataset.path.slice('models/'.length))
   const at = () => document.activeElement.dataset.path?.slice('models/'.length) ?? document.activeElement.tagName
-  const act = async (work) => {
-    const made = await studio.act(work)
-    studio.now() // drawn before anything is marked, as on a slow machine
-    return made
+  const act = async (work, to) => {
+    const made = async (on) => {
+      const what = await work(on)
+      await studio.reload()
+      studio.now() // drawn before anything is marked, as on a slow machine
+      return what
+    }
+    await studio.act(made, to)
+    studio.now()
   }
   const press = (key, more = {}) => {
     document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...more }))
@@ -138,29 +143,74 @@ describe('the models by keyboard', () => {
     const { studio, wall, at, cards, act, press, stops } = await walled(['boat', 'crane', 'lamp'])
     wall.cards()[1].focus()
     const second = at()
-    studio.mark([await act((on) => rename(on, `models/${second}`, 'Tall ship', YOU))])
-    studio.now()
+    await act((on) => rename(on, `models/${second}`, 'Tall ship', YOU), (to) => [to])
     expect([at(), stops()]).toEqual(['tall-ship', ['tall-ship']])
     for (const [undo, name] of [[true, second], [false, 'tall-ship']]) {
       await studio.back(undo)
       studio.now()
       expect([at(), [...studio.marked]]).toEqual([name, [`models/${name}`]])
     }
-    studio.mark([await act((on) => duplicate(on, 'models/tall-ship', YOU))])
-    studio.now()
+    await act((on) => duplicate(on, 'models/tall-ship', YOU), (to) => [to])
     expect(at()).toBe('tall-ship-copy')
     const place = cards().indexOf('tall-ship-copy')
-    await act((on) => remove(on, ['models/tall-ship-copy'], YOU))
-    studio.mark([])
-    studio.now()
+    await act((on) => remove(on, ['models/tall-ship-copy'], YOU), () => [])
     expect(at()).toBe(cards()[Math.min(place, 2)])
     await studio.back()
     studio.now()
     expect(at()).toBe('tall-ship-copy')
-    // The last one goes: there is no card to be on, and nothing breaks.
-    await act((on) => remove(on, cards().map((name) => `models/${name}`), YOU))
-    press('ArrowRight')
+  })
+
+  it('is on nothing once the last one is gone, and has its place again as they are back, unless it went elsewhere', async () => {
+    const { studio, wall, at, cards, act, press, bridge } = await walled(['boat', 'crane'])
+    const goesAll = () => act((on) => remove(on, cards().map((name) => `models/${name}`), YOU), () => [])
+    const comesBack = async () => {
+      await studio.back()
+      studio.now()
+      return [cards().length, at()]
+    }
+    wall.cards()[1].focus()
+    await goesAll()
+    press('ArrowRight') // nothing breaks
     expect([cards(), at()]).toEqual([[], 'BODY'])
+    expect(await comesBack()).toEqual([2, cards()[0]])
+    for (const goes of [() => document.getElementById('other').focus(), () => hand(document.body), () => window.dispatchEvent(new Event('blur'))]) {
+      wall.cards()[0].focus()
+      await goesAll()
+      goes()
+      const there = at()
+      expect(await comesBack()).toEqual([2, there])
+      document.activeElement.blur()
+    }
+    // Nothing was done to them, but for a moment the page heard of none.
+    wall.cards()[1].focus()
+    const { list } = bridge.files
+    bridge.files.list = async (what) => (what.deep ? { entries: [], truncated: false } : list(what))
+    for (const [many, there] of [[0, 'BODY'], [2, cards()[1]]]) {
+      await studio.reload()
+      studio.now()
+      expect([cards().length, at()]).toEqual([many, there])
+      bridge.files.list = list
+    }
+  })
+
+  it('goes on at the model that somebody comes back from, and is taken from no other page', async () => {
+    const { studio, wall, at, stops } = await walled(['boat', 'crane', 'lamp'])
+    Object.assign(studio.stage, { begin() {}, end() {} })
+    const has = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    const visits = async (name) => {
+      await studio.open(`models/${name}`)
+      studio.now()
+      const inside = at()
+      studio.go('wall')
+      studio.now()
+      return [inside, at()]
+    }
+    wall.cards()[0].focus()
+    expect(await visits('crane')).toEqual(['BODY', 'crane'])
+    expect(stops()).toEqual(['crane'])
+    has.mockReturnValue(false) // the person writes in the app's chat, and an AI turns the page
+    expect(await visits('lamp')).toEqual(['BODY', 'BODY'])
+    has.mockRestore()
   })
 
   it('stays where a hand put it, whatever is marked or changes', async () => {

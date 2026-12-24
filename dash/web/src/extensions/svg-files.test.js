@@ -2,7 +2,7 @@
 // answer that comes late takes nobody away from where they went since.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { bring, pasted, still, textOf } from '../../../internal/extensions/builtin/svg/view/bring.js'
-import { add, copyFor, copyText, keep } from '../../../internal/extensions/builtin/svg/view/files.js'
+import { add, copyFor, copyText, keep, remove } from '../../../internal/extensions/builtin/svg/view/files.js'
 import { removeAll } from '../../../internal/extensions/builtin/svg/doc/acts.js'
 import { fakeBridge } from './fake-bridge.js'
 import { studioOn } from './svg-studio.js'
@@ -126,6 +126,33 @@ describe('what comes from outside', () => {
     studio.mark(['icons/leaf.svg'])
     await back
     expect([...studio.marked]).toEqual(['icons/leaf.svg'])
+  })
+
+  it('is marked by the name that it has in the end, where a new one or its removal is taken back before it is done', async () => {
+    const named = () => studio.act((at) => studio.acts.rename(at, 'icons/a.svg', 'bell', 'You'), (to) => [to])
+    await Promise.all([named(), studio.back()])
+    expect([...studio.marked]).toEqual(['icons/a.svg'])
+    // The page reads which drawings there are after each of the two. Here what it reads after the first comes last.
+    const { files } = studio.bridge
+    const { list } = files
+    let go
+    const last = new Promise((done) => (go = done))
+    files.list = async (what) => (await last, list(what))
+    const did = named()
+    await vi.waitFor(() => expect(disk.has('icons/bell.svg')).toBe(true))
+    files.list = list
+    await studio.back()
+    expect([...studio.marked]).toEqual(['icons/a.svg'])
+    go()
+    await did
+    expect([disk.has('icons/a.svg'), [...studio.marked]]).toEqual([true, ['icons/a.svg']])
+    // What stood behind it is marked once it is deleted, unless it is back by then.
+    const [entry] = studio.entries
+    await remove(studio, [entry])
+    expect([...studio.marked]).toEqual(['icons/b.svg'])
+    await studio.back()
+    await Promise.all([remove(studio, [entry]), studio.back()])
+    expect([...studio.marked]).toEqual(['icons/a.svg'])
   })
 
   it('keeps the folders of a picked one, without what nobody means', async () => {

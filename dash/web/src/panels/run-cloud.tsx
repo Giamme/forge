@@ -272,7 +272,7 @@ function RunCard({
     >
       <div className="flex items-center gap-2">
         <Lamp state={state.lamp} label={state.word} />
-        <span className="label-small text-ink-2">{state.word}</span>
+        <span className="mono-meta text-ink-2">{state.word}</span>
         <span className="mono-meta text-muted-foreground">
           {repoName(repoOf(run))} · {run.kind}
         </span>

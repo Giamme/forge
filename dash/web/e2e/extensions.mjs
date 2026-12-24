@@ -939,6 +939,7 @@ try {
   else if ((await rows(starterFrame)) !== runDirs.length) fail('floating, the starter lost its runs')
   else step('the starter floats, with its runs')
   if (shots) await page.screenshot({ path: join(shots, 'starter-float.png') })
+  await context.addInitScript(() => document.addEventListener('readystatechange', () => (window.wornFirst = document.documentElement.dataset.theme ?? 'its own'), { once: true }))
   const starterWindow = context.waitForEvent('page', { timeout: 15_000 }).catch(() => null)
   await page.getByRole('button', { name: 'More actions for Starter runs' }).click()
   await pressOn(page, page.getByRole('menuitem', { name: 'Open in its own window' }))
@@ -947,6 +948,14 @@ try {
   const outReady = await outFrame?.waitForFunction(() => window.starterReady, null, { timeout: 30_000 }).then(() => true, () => false)
   if (!outReady || (await rows(outFrame)) !== runDirs.length) fail('in its own window, the starter did not list the runs')
   else step('the starter in a window of its own, with its runs')
+  // Its page loaded anew there. It wears the app's dark theme before any script of its own runs, though the system is light:
+  // in its own colours it would flash white. So does one that loads itself again.
+  const wornFirst = () => outFrame?.waitForFunction(() => window.starterReady && window.wornFirst, null, { timeout: 30_000 }).then((worn) => worn.jsonValue(), () => 'nothing')
+  const worn = [await wornFirst()]
+  await outFrame?.evaluate(() => location.reload()).catch(() => {}) // its answer may go with the page
+  worn.push(await wornFirst())
+  if (worn.some((theme) => theme !== 'dark')) fail(`in a dark app on a light system the starter's page begins in ${worn[0]}, and loaded again by itself in ${worn[1]}`)
+  else step('its page wears the app’s theme from its first picture on, also when it loads itself again')
   if (shots && window3) await window3.screenshot({ path: join(shots, 'starter-popout.png') })
   // Its window closed, it floats over the page again, and would each time: closed there too.
   await window3?.close()

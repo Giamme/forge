@@ -19,7 +19,7 @@ import type { AskFunction } from '@/lib/ask'
 import { brokenOf, helloFor, isKey, isPress, readyNonce, type Broken } from '@/lib/bridge'
 import { RUN_EVENTS, type ErrorKind } from '@/lib/bridge-api'
 import { BridgeHost } from '@/lib/bridge-host'
-import { frameTheme, watchTheme } from '@/lib/bridge-theme'
+import { onThemeWords, themeWords } from '@/lib/bridge-theme'
 import { brokerCall } from '@/lib/extension-broker'
 import type { Extension } from '@/lib/extensions'
 import { activated, inSight, isPressed, isWith, lastInputIn, pressedIn, watchInput } from '@/lib/frame-input'
@@ -77,7 +77,7 @@ const homeOf = (src: string) => new URL(src, window.location.href).origin
 // useFrameProject is the project a page is about: the one with the root folder at, else the picked one, as
 // the Projects panels pick it; whether its folder is there, how to find another by its root, how to have
 // forge look again whether their folders are there, and whether the projects are read at all yet.
-function useFrameProject(at?: string): [FrameProject | null, boolean, (root: string) => FrameProject | null, () => Promise<void>, boolean] {
+function useFrameProject(at?: string): [FrameProject | null, boolean, (root: string) => FrameProject | null, () => Promise<unknown>, boolean] {
   const [projects, readAgain] = useProjects()
   const list = projects.value?.projects
   const [picked] = usePickedProject(list)
@@ -135,9 +135,9 @@ function storeChanged(key: string, from: BridgeHost, params: unknown) {
   tellFrames(key, 'store.changed', { key: p.key, scope: p.scope === 'project' ? 'project' : 'global' }, from)
 }
 
-// A page has the app's theme from its hello on. Before that it is in the kit's own colours, which are light where the
-// app is dark, so the frame is not seen until it is dressed: once the page said a word after the hello, or a while after
-// that for one that says nothing, or after it loaded for one that has no kit. One that lost its page never is.
+// A page may link its stylesheet only by the kit, and be bare until then. So the frame is not seen until it is dressed: once
+// the page said a word after the hello, or a while after that for one that says nothing, or after it loaded for one that
+// has no kit. One that lost its page never is.
 const QUIET = 300 // ms
 const dress = (element: HTMLIFrameElement) => element.setAttribute('data-dressed', '')
 
@@ -272,29 +272,17 @@ function useHello(
   }, [listen, whole])
 }
 
-// useFrameEvents sends what a frame gets unasked: theme.changed, keys.changed when an extension with keys of its own came
-// or went, openers.changed when any did, and settings.changed after the user changed them. A save in the extension's folder (forge dash ext dev, or an edit in place) changes its
-// hash: the frame loads its page again (reload), and the page asks for a new hello.
-function useFrameEvents(connection: RefObject<Connection | null>, entry: Extension | undefined, reload: () => void) {
-  useEffect(() => {
-    let last = JSON.stringify(frameTheme())
-    let pending = 0
-    const stop = watchTheme(() => {
-      cancelAnimationFrame(pending)
-      pending = requestAnimationFrame(() => {
-        const theme = frameTheme()
-        const text = JSON.stringify(theme)
-        if (text === last) return
-        last = text
-        connection.current?.host.emit('theme.changed', theme)
-      })
-    })
-    return () => {
-      cancelAnimationFrame(pending)
-      stop()
-    }
-  }, [connection])
+// useThemeEvents tells a page that is open of another theme. It had the first one before its first picture, as the name of
+// its frame (useThemeWords).
+function useThemeEvents(connection: RefObject<Connection | null>) {
+  useEffect(() => onThemeWords(() => connection.current?.host.emit('theme.changed', JSON.parse(themeWords()))), [connection])
+}
 
+// useFrameEvents sends what a frame gets unasked: keys.changed when an extension with keys of its own came or went,
+// openers.changed when any did, and settings.changed after the user changed them. A save in the extension's folder (forge
+// dash ext dev, or an edit in place) changes its hash: the frame loads its page again (reload), and the page asks for a
+// new hello.
+function useFrameEvents(connection: RefObject<Connection | null>, entry: Extension | undefined, reload: () => void) {
   useEffect(() => {
     let last = JSON.stringify(appKeys())
     let openers = openersNow()
@@ -642,6 +630,7 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
     frame,
     useCallback((press: PassedPress) => connection.current?.host.emit('press.passed', press), [connection]),
   )
+  useThemeEvents(connection)
   useFrameEvents(connection, extension, changed)
   useRunEvents(connection, latest)
   useFileEvents(connection, latest)

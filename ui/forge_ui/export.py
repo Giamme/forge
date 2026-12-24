@@ -22,6 +22,7 @@ import time
 import urllib.parse
 
 from forge_ui import __version__, reader, server
+from forge_ui.reader import forge_posix
 
 STATIC = server.STATIC_DIR
 # what the exported page runs; every other script index.html loads is in LEFT_OUT, with the reason
@@ -162,8 +163,7 @@ class _Snapshot:
         if key != 'command' and re.fullmatch(r'(/|[A-Za-z]:[\\/])[^\n]*', text) and not text.startswith('/api/'):
             return os.path.basename(text.rstrip('/\\')) or text
         for root, name in self.roots:
-            if root in text:
-                text = text.replace(root, name)
+            text = root.sub(lambda _: name, text)
         return text
 
 
@@ -188,13 +188,14 @@ def build(catalog, key, texts=False, paths=False, now=None):
     home = os.path.expanduser('~')
     found = {}
     for root in (run.get('path'), run.get('repo')):
-        if isinstance(root, str) and root.startswith('/') and len(root) > 1:
-            for spelling in _spellings(root.rstrip('/')):
-                found.setdefault(spelling, os.path.basename(root.rstrip('/')) or root)
+        root = forge_posix.host_path(root).rstrip('/\\') if isinstance(root, str) else ''
+        if os.path.isabs(root) and os.path.basename(root):
+            for spelling in _spellings(root):
+                found.setdefault(spelling, os.path.basename(root))
     if home and home != '/':
         for spelling in _spellings(home):
             found.setdefault(spelling, '~')
-    snap.roots = sorted(found.items(), key=lambda r: -len(r[0]))
+    snap.roots = [(forge_posix.path_pattern(root), name) for root, name in sorted(found.items(), key=lambda r: -len(r[0]))]
     summary = next((r for r in catalog.runs() if r.get('key') == key), None)
     snap.api['/api/runs'] = {'runs': [snap.clean(summary)] if summary else []}
     detail = snap.add(base, required=True)
