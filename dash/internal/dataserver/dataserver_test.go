@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Giamme/forge/dash/internal/forgefind"
+	"github.com/Giamme/forge/dash/internal/opened"
 	"github.com/Giamme/forge/dash/internal/proc"
 )
 
@@ -399,7 +400,8 @@ func TestTheRealForgeUIListsRegisteredRuns(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s := New(Config{Python: []string{python}, Root: root, Registry: filepath.Join(config, "forge", "runs"), Env: env,
+	folders := filepath.Join(config, "forge", "dash", "projects.json")
+	s := New(Config{Python: []string{python}, Root: root, Registry: filepath.Join(config, "forge", "runs"), Folders: folders, Env: env,
 		HealthEvery: 200 * time.Millisecond, StartWait: 20 * time.Second}, nil)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -440,5 +442,33 @@ func TestTheRealForgeUIListsRegisteredRuns(t *testing.T) {
 	}
 	if len(body.Runs) != len(dirs) {
 		t.Fatalf("forge-ui lists %d runs, %d were registered", len(body.Runs), len(dirs))
+	}
+	// A folder that was opened as a project is one of the projects, from the next look on and without a run.
+	folder := filepath.Join(tmp, "first look")
+	if err := os.Mkdir(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := opened.New(folders).Add(folder); err != nil {
+		t.Fatal(err)
+	}
+	read, _ = http.NewRequest(http.MethodGet, address+"/api/projects", nil)
+	read.Header.Set(TokenHeader, s.Token())
+	listed, err := http.DefaultClient.Do(read)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listed.Body.Close()
+	var projects struct {
+		Projects []struct {
+			Root   string `json:"root"`
+			Runs   int    `json:"runs"`
+			Opened int64  `json:"opened"`
+		} `json:"projects"`
+	}
+	if err := json.NewDecoder(listed.Body).Decode(&projects); err != nil {
+		t.Fatal(err)
+	}
+	if len(projects.Projects) == 0 || projects.Projects[0].Root != folder || projects.Projects[0].Runs != 0 || projects.Projects[0].Opened == 0 {
+		t.Fatalf("the projects are %+v", projects.Projects)
 	}
 }

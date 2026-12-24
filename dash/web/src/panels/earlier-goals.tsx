@@ -8,6 +8,7 @@ import { repoName, repoOf, type RunSummary } from '@/lib/forge'
 import { useRuns } from '@/lib/live'
 import { earlierGoals, useDraft } from '@/lib/plans'
 import { usePrefsStore } from '@/lib/prefs'
+import { sameFolder } from '@/lib/projects'
 import { runTitle } from '@/lib/runview'
 import { RUN_STATES, runState } from '@/lib/status'
 import { ago, useNow } from '@/lib/time'
@@ -22,7 +23,7 @@ export function EarlierGoals() {
   const runs = useRuns()
   const now = useNow(60_000)
   const rows = earlierGoals(runs.value?.runs ?? [], draft.repo, MOST)
-  const here = rows.length > 0 && rows.every((run) => repoOf(run) === draft.repo)
+  const here = rows.length > 0 && rows.every((run) => sameFolder(repoOf(run), draft.repo))
 
   const start = async (run: RunSummary) => {
     const answer = await api.get<{ request?: string | null }>(`/api/runs/${encodeURIComponent(run.key)}`).catch(() => null)

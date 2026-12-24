@@ -22,6 +22,7 @@ export interface ExtensionPanelDef extends PanelDef {
   host?: string // the name that page may come from (lib/frame-names.ts)
   extensionName?: string // the extension's name, for the frame's title
   extensionKey?: string // the extension's key (where it was found): whose frame a bridge serves
+  needs?: 'project' // what its page cannot be without: the app says so in its place (WithoutProject.tsx)
   rail?: boolean // the manifest's panels[].rail: listed under its extension in the Extensions sidebar
   capabilities?: readonly string[] // what its frame may use beyond drawing (lib/bridge.ts)
   frame?: string // where the extension's files are served (/ext/<id>/<key>/), while it is on

@@ -2,6 +2,7 @@
 // `forge findings` commands, asked first), its memories (forget runs its dry run first), and the detail pane
 // beside them.
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CommandState } from '@/lib/commands'
 import { diffURL } from '@/lib/diff'
@@ -174,9 +175,49 @@ describe('All projects', () => {
     fireEvent.change(screen.getByRole('searchbox', { name: 'Find a project' }), { target: { value: 'nothing' } })
     expect(screen.getByText('No project has these words.')).toBeInTheDocument()
   })
+
+  it('has the folders that were opened, which come off the list again until a run was in them', async () => {
+    const notes = { id: '0badcafe', name: 'notes', root: '/work/notes', exists: true, git: false, runs: 0, live: 0, last: null, opened: now }
+    const projects = [...PROJECTS.projects, notes]
+    const h = await renderPanel(<ProjectsPanel />, {
+      routes: {
+        'GET /api/projects': () => ({ projects }),
+        'POST /app/projects/close': () => {
+          projects.pop()
+          return {}
+        },
+      },
+    })
+    h.send('runs', RUNS)
+    await userEvent.click(await screen.findByRole('button', { name: 'Open a folder' }))
+    expect(h.store.openingFolder).toBe(true)
+    // The one at work is first, then the newest: it was opened after the other one's last run.
+    const entries = async (line: HTMLElement) => {
+      fireEvent.contextMenu(line, { button: 2 })
+      return within(await screen.findByRole('menu')).getAllByRole('menuitem')
+    }
+    const names = (items: HTMLElement[]) => items.map((item) => item.textContent)
+    expect(names(await entries((await lines())[0]))).toEqual(expect.arrayContaining(['New run here']))
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    const own = await entries((await lines())[1])
+    expect(names(own)).not.toContain('New run here') // a run needs a repository
+    await userEvent.click(own.find((item) => item.textContent === 'Take it off the list')!)
+    await waitFor(async () => expect(await lines()).toHaveLength(2))
+    expect(screen.queryByText('/work/notes')).toBeNull()
+  })
 })
 
 describe('Findings', () => {
+  it('without a project lead to one: a folder to open, or a run to start', async () => {
+    const h = await renderPanel(<FindingsPanel />, { routes: { '/api/projects': { projects: [] } } })
+    h.send('runs', { runs: [] })
+    expect(await screen.findByText('No project yet. Open a folder, or start a run in a repository.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Open a folder' }))
+    expect(h.store.openingFolder).toBe(true)
+    expect(screen.getByRole('button', { name: 'New run' })).toBeInTheDocument()
+  })
+
   it('shows the open findings first, and every state on request', async () => {
     await render(<FindingsPanel />)
     await screen.findByLabelText('payments-api findings', { selector: 'table' })

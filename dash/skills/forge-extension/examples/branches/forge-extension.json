@@ -5,7 +5,7 @@
   "about": "The picked project's branches, the newest first, with their last commit.",
   "version": "0.1.0",
   "panels": [
-    { "id": "main", "title": "Branches", "summary": "The project's branches, the newest first.", "page": "index.html", "icon": "list", "role": "detail" }
+    { "id": "main", "title": "Branches", "summary": "The project's branches, the newest first.", "page": "index.html", "icon": "list", "role": "detail", "needs": "project" }
   ],
   "commands": [
     { "id": "open", "title": "Open Branches", "open": "main" }

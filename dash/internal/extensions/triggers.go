@@ -21,6 +21,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Giamme/forge/dash/internal/paths"
 )
 
 const (
@@ -129,7 +131,12 @@ func eventText(v any) string {
 }
 
 // autoKey names a trigger's "without asking" switch in a project.
-func autoKey(index int, project string) string { return strconv.Itoa(index) + "\x00" + project }
+func autoKey(index int, project string) string {
+	if root, ok := paths.Project(project); ok {
+		project = root
+	}
+	return strconv.Itoa(index) + "\x00" + project
+}
 
 // triggerLine is what the switch holds: a hash of the trigger and its action, so that a changed line
 // turns the switch off.

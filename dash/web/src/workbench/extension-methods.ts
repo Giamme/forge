@@ -87,8 +87,9 @@ export interface FrameEnv {
   projectRoot?: () => string
   // projectAt is the project with that root folder, for a call that works in another than the picked one.
   projectAt?: (root: string) => FrameProject | null
-  // lookAgain has forge look again whether the projects' folders are there; onProject tells what changed.
-  lookAgain?: () => void
+  // lookAgain has forge look again whether the projects' folders are there, and ends when that is known; onProject tells
+  // what changed.
+  lookAgain?: () => Promise<void>
   // ask opens the confirm dialog (an action that changes something); a page nobody sees has none.
   ask?: AskFunction
   host?: () => BridgeHost | null // the frame's own end of the bridge, once it is there
@@ -122,6 +123,12 @@ const MAX_FOLLOWS = 8
 
 // The panel name a background page's hello carries.
 export { BACKGROUND } from './extension-frames'
+
+// isWithout says that a page which is about a project has none, or one whose folder is gone (WithoutProject.tsx).
+function isWithout(env: FrameEnv): boolean {
+  const project = env.project()
+  return (!project || !!project.missing) && !!env.extension()?.manifest?.panels?.some((one) => one.id === env.panel && one.needs === 'project')
+}
 
 // panelOf is the frame's panel: a piece and a background page have none, so no panel state either.
 function panelOf(env: FrameEnv): DockviewPanelApi {
@@ -338,7 +345,7 @@ export function frameMethods(env: FrameEnv): PageMethods {
           call.emit('project.changed', now)
         }),
       )
-      if (env.project()?.missing) env.lookAgain?.() // its folder may be back
+      if (env.project()?.missing) void env.lookAgain?.() // its folder may be back
       return env.project()
     },
 
@@ -426,6 +433,8 @@ export function frameMethods(env: FrameEnv): PageMethods {
     'ui.toast': (params) => {
       const title = shownText(params, 'title', 200, true, cut)
       const description = shownText(params, 'description', 400, false, cut)
+      // What goes wrong in a page that has no project is told by what the app shows in its place.
+      if (lamp(params) === 'red' && isWithout(env)) return {}
       extensionNotice(env.id, { title, description: description ? `${description} · ${name()}` : name(), data: { lamp: lamp(params) } })
       return {}
     },

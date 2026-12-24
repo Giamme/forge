@@ -191,15 +191,15 @@ export async function dropped(studio, files) {
   }
 }
 
-export async function copyModels(studio, models) {
-  const made = []
-  for (const model of models) made.push(await studio.act((on) => duplicate(on, model.path, YOU)))
-  studio.mark(made)
-}
+export const copyModels = (studio, models) =>
+  studio.act(async (on) => {
+    const made = []
+    for (const { path } of models) made.push(await duplicate(on, path, YOU))
+    return made
+  }, (made) => made)
 
 export async function removeModels(studio, models) {
-  await studio.act((on) => remove(on, models.map((model) => model.path), YOU))
-  studio.mark([])
+  await studio.act((on) => remove(on, models.map((model) => model.path), YOU), () => [])
   studio.say(models.length === 1 ? `${wordsOf(models[0].name)} is gone` : `${models.length} models are gone`, 'Undo brings back what was there.')
 }
 

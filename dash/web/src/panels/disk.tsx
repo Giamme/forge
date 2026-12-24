@@ -14,7 +14,7 @@ import { useAsk } from '@/lib/ask'
 import { outputJSON, type CommandState } from '@/lib/commands'
 import { useStorage, useStorageView, type StorageData, type StorageView } from '@/lib/housekeeping'
 import { useRuns } from '@/lib/live'
-import { useProjects, type ProjectRow } from '@/lib/projects'
+import { sameFolder, useProjects, type ProjectRow } from '@/lib/projects'
 import { runTitle } from '@/lib/runview'
 import { useScrollFocus } from '@/lib/scroll-focus'
 import { ago, agoSaid, useNow } from '@/lib/time'
@@ -40,7 +40,6 @@ export default function DiskPanel() {
   const scrollFocus = useScrollFocus<HTMLDivElement>()
   const answer = live.value
   const data = answer?.data ?? null
-  const byRoot = useMemo(() => new Map((projects.value?.projects ?? []).map((p) => [p.root, p])), [projects.value])
 
   if (!view || !answer) return <Reading what="the disk report" error={live.error} failure={failure} />
 
@@ -97,7 +96,7 @@ export default function DiskPanel() {
       {data && (
         <>
           <Kinds data={data} view={view} />
-          <Projects data={data} view={view} byRoot={byRoot} onCompact={compact} />
+          <Projects data={data} view={view} projects={projects.value?.projects ?? []} onCompact={compact} />
           <Largest data={data} view={view} now={now} />
         </>
       )}
@@ -179,7 +178,7 @@ function Kinds({ data, view }: { data: StorageData; view: StorageView }) {
   )
 }
 
-function Projects({ data, view, byRoot, onCompact }: { data: StorageData; view: StorageView; byRoot: Map<string, ProjectRow>; onCompact(target: Target): void }) {
+function Projects({ data, view, projects, onCompact }: { data: StorageData; view: StorageView; projects: readonly ProjectRow[]; onCompact(target: Target): void }) {
   const repos = view.byRepo(data)
   const top = repos.slice(0, MOST)
   if (!top.length) return null
@@ -191,7 +190,7 @@ function Projects({ data, view, byRoot, onCompact }: { data: StorageData; view: 
     <SettingsGroup id="disk-repos" title="By project" about={repos.length > top.length ? `The ${top.length} largest of ${repos.length}.` : undefined}>
       <ul aria-labelledby="disk-repos-title" className="m-0 list-none p-0">
         {top.map((g) => {
-          const project = g.repo ? byRoot.get(g.repo) : undefined
+          const project = projects.find((p) => sameFolder(p.root, g.repo))
           const free = g.repo ? (canGo.get(g.repo) ?? 0) : 0
           const count = g.repo ? (runs.get(g.repo) ?? 0) : 0
           return (

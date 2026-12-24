@@ -12,7 +12,8 @@
       "summary": "Which branches pass, what runs now, why something failed, and the workflows.",
       "page": "index.html",
       "icon": "workflow",
-      "role": "main"
+      "role": "main",
+      "needs": "project"
     },
     {
       "id": "runs",
@@ -21,6 +22,7 @@
       "page": "index.html",
       "icon": "workflow",
       "role": "main",
+      "needs": "project",
       "scope": "run"
     },
     {
@@ -30,6 +32,7 @@
       "page": "index.html",
       "icon": "list-checks",
       "role": "main",
+      "needs": "project",
       "scope": "project"
     },
     {
@@ -38,7 +41,8 @@
       "summary": "The checks that failed of late, to put one into a message.",
       "page": "pieces.html",
       "icon": "workflow",
-      "role": "detail"
+      "role": "detail",
+      "needs": "project"
     }
   ],
   "commands": [

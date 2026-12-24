@@ -39,6 +39,7 @@ export type Command =
   | { kind: 'undo' }
   | { kind: 'redo' }
   | { kind: 'new-run' }
+  | { kind: 'open-folder' }
   | { kind: 'palette' }
   | { kind: 'keys' }
   | { kind: 'zoom'; by: -1 | 0 | 1 }
@@ -107,7 +108,10 @@ export const KEYMAP: [Chord, Command][] = [
 ]
 
 // SETTINGS opens the settings, as in many programs. In a browser on a Mac the key is the browser's.
-const SETTINGS: Chord = { code: 'Comma', letter: ',', ctrl: true }
+const SETTINGS: [Chord, Command] = [{ code: 'Comma', letter: ',', ctrl: true }, { kind: 'settings' }]
+
+// OPEN is on the key that opens something in every program, in the app's own window: a browser opens a file with it.
+const OPEN: [Chord, Command] = [{ code: 'KeyO', ctrl: true }, { kind: 'open-folder' }]
 
 // findKeys are those of the search within the page, in the app's own window: a browser's tab has the browser's, on the same
 // keys. They are where each system has them.
@@ -128,17 +132,18 @@ export const macKeys = (desktop: boolean): [Chord, Command][] =>
     ? [
         [{ code: 'KeyN', ctrl: true }, { kind: 'new-run' }],
         [{ code: 'KeyT', ctrl: true }, { kind: 'terminal' }],
+        OPEN,
         [{ code: 'KeyD', ctrl: true }, { kind: 'split', to: 'right' }],
         [{ code: 'KeyD', ctrl: true, shift: true }, { kind: 'split', to: 'below' }],
         [{ code: 'KeyW', ctrl: true }, { kind: 'close-front' }],
         [{ code: 'KeyA', ctrl: true, shift: true }, { kind: 'waiting' }],
-        [SETTINGS, { kind: 'settings' }],
+        SETTINGS,
         ...findKeys(desktop, true),
       ]
     : []
 
 const MAC_KEYS = macKeys(inDesktop())
-const OTHER_KEYS: [Chord, Command][] = [[SETTINGS, { kind: 'settings' }], ...findKeys(inDesktop(), false)]
+const OTHER_KEYS: [Chord, Command][] = inDesktop() ? [OPEN, SETTINGS, ...findKeys(true, false)] : [SETTINGS]
 
 // keysOf are the keys of one kind of computer that the table of all does not have.
 const keysOf = (mac: boolean) => (mac ? MAC_KEYS : OTHER_KEYS)
@@ -220,6 +225,8 @@ export function words(command: Command): string {
       return 'Redo what was undone'
     case 'new-run':
       return 'Start a new run'
+    case 'open-folder':
+      return 'Open a folder as a project'
     case 'palette':
       return 'Search or run a command'
     case 'keys':
@@ -244,7 +251,7 @@ export const IN_TERMINAL = 'In a terminal'
 
 // KEY_GROUPS is the keyboard map in the order the keys sheet and Settings show it.
 export const KEY_GROUPS: { title: string; kinds: Command['kind'][] }[] = [
-  { title: 'The app', kinds: ['palette', 'find', 'find-next', 'find-previous', 'new-run', 'terminal', 'waiting', 'settings', 'close-front', 'undo', 'redo', 'keys', 'zoom'] },
+  { title: 'The app', kinds: ['palette', 'find', 'find-next', 'find-previous', 'new-run', 'terminal', 'open-folder', 'waiting', 'settings', 'close-front', 'undo', 'redo', 'keys', 'zoom'] },
   { title: 'Areas and views', kinds: ['area', 'view'] },
   { title: 'Regions', kinds: ['region'] },
   { title: 'The active panel', kinds: ['focus', 'move', 'maximize', 'float', 'popout', 'close', 'next-tab', 'previous-tab'] },
@@ -263,7 +270,7 @@ const finds = ({ kind }: Command) => kind === 'find' || kind === 'find-next' || 
 // toNoPanel says whether a command leaves the panels as they are: it opens something over the page that takes the keys, or
 // sizes the whole app. Then no panel shows the ring that says where the next key goes (App.tsx).
 export function toNoPanel(command: Command): boolean {
-  return ['palette', 'keys', 'zoom'].includes(command.kind) || finds(command)
+  return ['palette', 'keys', 'zoom', 'open-folder'].includes(command.kind) || finds(command)
 }
 
 // IN_PALETTE are the palette's own keys, for the keys sheet.

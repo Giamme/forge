@@ -49,6 +49,7 @@ if (hello.document) studio.alone = aloneOf(studio, hello.document, (name, where)
 let { visible = true } = hello
 const waits = () => !!studio.alone && !visible // a page for one board looks at the files again once it is in front
 const canvas = (studio.canvas = new Canvas(studio, $('canvas')))
+const parts = Object.fromEntries(['app', 'head', 'strip', 'float'].map((id) => [id, $(id)])) // what is drawn here
 const TABS = { layers: 'Layers', assets: 'Assets', tokens: 'Tokens', notes: 'Notes' }
 const tabs = Object.fromEntries(Object.keys(TABS).map((id) => [id, $(id)]))
 const layers = new Layers(studio, tabs.layers)
@@ -58,7 +59,7 @@ const pane = new Pane(studio)
 const inspector = new Inspector(studio, $('right'), { components: ofComponent(studio), board: () => pane.draw() })
 const swap = new Swap(studio)
 const boards = new Boards(studio, $('nothing'), { open: (name) => openBoard(name), tab: (name) => ownTab(name) })
-const play = new Play(studio, $('play'), $('app'))
+const play = new Play(studio, $('play'), parts.app)
 const theirs = new Theirs(studio, { open: (name) => toBoard(name) }) // what an AI does while the board is open
 const sides = [...document.querySelectorAll('fd-pane-key')] // the left pane's and the right one's
 
@@ -108,18 +109,18 @@ async function save(one) {
 
 function draw(part) {
   const { board } = studio
-  $('app').toggleAttribute('data-home', !board)
+  parts.app.toggleAttribute('data-home', !board)
   canvas.draw()
-  render(tools(), $('float'))
+  render(tools(), parts.float)
   if (part === 'canvas') return
   boards.draw()
   if (board) {
-    render(head(), $('head'))
+    render(head(), parts.head)
     for (const [id, el] of Object.entries(tabs)) el.hidden = id !== studio.tab
     if (!studio.gesture) lists[studio.tab].draw()
     inspector.draw()
     swap.draw()
-    render(strip(), $('strip'))
+    render(strip(), parts.strip)
     if (studio.note && notes.popover.opened) notes.thread()
   }
   play.draw()
@@ -289,7 +290,7 @@ document.addEventListener('keydown', (event) => {
   return undefined
 })
 
-keysBack(canvas.el, [$('left'), $('right'), $('float')])
+keysBack(canvas.el, [$('left'), $('right'), parts.float])
 
 const clipped = (work) => (event) => {
   if (busy() || isTyping(event.target)) return
@@ -350,7 +351,7 @@ $('left').addEventListener('drop', (event) => {
 let beginning = 0 // how many times begin is under way: until it is done, no board is open yet, not none
 const keep = () => {
   const { board, project, tab, scheme, rulers, grids, follows } = studio
-  if (!project || beginning) return
+  if (!project || project.missing || beginning) return
   kept.boards[project.id] = board?.name ?? null
   if (board) kept.picks = { board: `${project.id}/${board.name}`, items: studio.words().slice(0, 20).map(({ frame, element }) => ({ frame, element })) }
   if (board) kept.views = Object.fromEntries([[`${project.id}/${board.name}`, canvas.stage.place], ...Object.entries(kept.views).filter(([key]) => key !== `${project.id}/${board.name}`)].slice(0, 40))

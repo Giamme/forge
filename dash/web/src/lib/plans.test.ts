@@ -116,4 +116,9 @@ describe('earlier goals', () => {
     expect(keys('/src/blog')).toEqual(['blog'])
     expect(keys('/src/other')).toEqual(['new', 'blog'])
   })
+
+  it('are of the picked repository on Windows, whichever way a run writes its folder', () => {
+    const there = [run('one', 'Sort the list', 'C:/code/shop', 10), run('two', 'Add a cart', 'C:\\code\\shop', 20), run('blog', 'Dark mode', 'C:/code/blog', 30)]
+    expect(earlierGoals(there, 'C:/code/shop', 8).map((r) => r.key)).toEqual(['two', 'one'])
+  })
 })

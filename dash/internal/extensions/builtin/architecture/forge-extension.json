@@ -17,7 +17,8 @@
       "summary": "The project's parts and what uses what, on a map; what a branch or a run changes of it; what is worth mending.",
       "page": "index.html",
       "icon": "waypoints",
-      "role": "main"
+      "role": "main",
+      "needs": "project"
     },
     {
       "id": "run",
@@ -26,6 +27,7 @@
       "page": "index.html",
       "icon": "waypoints",
       "role": "main",
+      "needs": "project",
       "scope": "run"
     },
     {
@@ -34,7 +36,8 @@
       "summary": "The parts of the project, to open one on the map or to attach it to a message.",
       "page": "pieces.html",
       "icon": "boxes",
-      "role": "detail"
+      "role": "detail",
+      "needs": "project"
     }
   ],
   "background": "background.html",

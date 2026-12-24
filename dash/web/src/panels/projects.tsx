@@ -1,27 +1,31 @@
-// All projects (H1, board 14 left): the repositories forge's runs worked in, the ones at work first and then
-// the newest. Each says what it does now, how its last runs ended, its open findings and how much forge
-// learned there. Its name, Enter or a double click opens its page.
+// All projects (H1, board 14 left): the repositories forge's runs worked in and the folders that were opened, the ones at
+// work first and then the newest. Each says what it does now, how its last runs ended, its open findings and how much
+// forge learned there. Its name, Enter or a double click opens its page.
 import { useMemo, useRef } from 'react'
 import { GridColumnsMenu } from '@/components/data-grid/columns-menu'
 import { DataGrid } from '@/components/data-grid/data-grid'
 import { useDataGrid, type GridColumn } from '@/components/data-grid/grid'
 import { Lamp } from '@/components/forge/lamp'
 import { Strip } from '@/components/forge/strip'
+import { Icon } from '@/components/icons'
 import { AgainKey } from '@/components/again-key'
 import { Reading, Say } from '@/components/say'
 import { SearchField } from '@/components/search-field'
+import { Button } from '@/components/ui/button'
 import { aboutProject } from '@/lib/extension-pieces'
 import type { RunSummary } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
-import { useRuns } from '@/lib/live'
+import { useForgeData, useRuns } from '@/lib/live'
+import { onlyOpened } from '@/lib/opened-folders'
 import { useDraft } from '@/lib/plans'
-import { runsIn, useProjectNow, useProjects, type ProjectNow, type ProjectRow } from '@/lib/projects'
+import { runsIn, useProjectNow, useProjects, workFirst, type ProjectNow, type ProjectRow } from '@/lib/projects'
 import { countWords, ENDINGS, endingOf, ENDING_LAMP } from '@/lib/results'
 import { shortPath } from '@/lib/short-path'
 import { ago, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { AreaEmpty } from '@/workbench/AreaEmpty'
 import { useCommands } from '@/workbench/context'
+import { takeOff } from '@/workbench/open-folder'
 import { projectHref } from '@/workbench/pages'
 import { RowPieces } from '@/workbench/Pieces'
 import { projectEntries } from '@/workbench/row-entries'
@@ -40,6 +44,7 @@ export default function ProjectsPanel() {
   const [list, again] = useProjects()
   const runs = useRuns().value?.runs
   const commands = useCommands()
+  const data = useForgeData()
   const [, change] = useDraft()
   const [text, setText] = useKept('projects:words', '')
   const [picked, pick] = useKept<string | null>('projects:row', null)
@@ -49,7 +54,7 @@ export default function ProjectsPanel() {
     const words = text.trim().toLowerCase()
     return [...(projects ?? [])]
       .filter((p) => !words || `${p.name} ${p.root}`.toLowerCase().includes(words))
-      .sort((a, b) => b.live - a.live || (b.last ?? 0) - (a.last ?? 0))
+      .sort(workFirst)
       .map((p): Row => ({ ...p, recent: runsIn(runs ?? [], p.root).filter(endingOf).slice(0, LAST).reverse(), now: nowOf(p) }))
   }, [projects, runs, text, nowOf])
   const table = useDataGrid({ id: 'projects', columns: COLUMNS, data: rows, getRowId: (row) => row.id })
@@ -63,7 +68,8 @@ export default function ProjectsPanel() {
         change({ repo: project.root })
         commands.go('#/new/describe')
       }
-      return { context: aboutProject(project.root), own: projectEntries(project, () => open(id), startHere) }
+      const off = onlyOpened(project) ? () => void takeOff(commands, data, project) : undefined
+      return { context: aboutProject(project.root), own: projectEntries(project, () => open(id), startHere, off) }
     },
     picked,
   )
@@ -79,6 +85,10 @@ export default function ProjectsPanel() {
           {rows.length < projects.length ? `${rows.length} of ` : ''}
           {projects.length} {projects.length === 1 ? 'project' : 'projects'}
         </span>
+        <Button size="sm" variant="ghost" onClick={() => commands.setOpeningFolder(true)}>
+          <Icon name="folder" size={14} />
+          Open a folder
+        </Button>
         <GridColumnsMenu table={table} id="projects" />
         <AgainKey label="Read the projects again" onAgain={again} />
       </div>

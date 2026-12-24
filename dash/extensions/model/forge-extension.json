@@ -12,7 +12,8 @@
       "summary": "The project’s 3D models on a wall, and the modeller for each of them.",
       "page": "index.html",
       "icon": "box",
-      "role": "main"
+      "role": "main",
+      "needs": "project"
     },
     {
       "id": "models",
@@ -20,7 +21,8 @@
       "summary": "The project’s 3D models, to open one or to attach it to a message.",
       "page": "pieces.html",
       "icon": "box",
-      "role": "detail"
+      "role": "detail",
+      "needs": "project"
     }
   ],
   "background": "background.html",

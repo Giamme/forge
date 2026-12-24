@@ -16,6 +16,7 @@ import { repoName } from '@/lib/forge'
 import { bare, named, unseen } from '@/lib/hidden'
 import { messageBox } from '@/lib/message-boxes'
 import { specWords, useProfiles } from '@/lib/plans'
+import { sameFolder } from '@/lib/projects'
 import { useRepos } from '@/lib/repos'
 import { cn } from '@/lib/utils'
 
@@ -507,14 +508,14 @@ export function RepoChip({ repo, onPick, fixed = false }: { repo: string; onPick
           <button
             key={r.path}
             type="button"
-            aria-pressed={r.path === repo}
+            aria-pressed={sameFolder(r.path, repo)}
             onClick={() => pick(r.path)}
             title={r.path}
             className="flex min-h-7 items-center gap-2 rounded-small px-1.5 py-1 text-left text-[13px] text-ink hover:bg-key-hover aria-pressed:bg-key-hover"
           >
             <span className="truncate">{r.label}</span>
             <span className="flex-1" />
-            {r.path === repo && <Icon name="check" size={12} />}
+            {sameFolder(r.path, repo) && <Icon name="check" size={12} />}
           </button>
         ))}
         <form

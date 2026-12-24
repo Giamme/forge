@@ -101,6 +101,85 @@ func TestFilesStayInsideTheirFolderLinksIncluded(t *testing.T) {
 	}
 }
 
+// A listing goes from folder to folder. A page or an AI may give one of them another name in that moment: it is in the
+// list under one name then, and the list does not fail for it. Nor does it for a folder that cannot be read.
+func TestAFolderThatIsRenamedWhileItIsListedHasOneName(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"buoy", "crane", "shut"} {
+		put(t, filepath.Join(root, name, "scene.json"), "{}")
+	}
+	looks := 0
+	names := func(read func(dir string) ([]os.DirEntry, error)) string {
+		t.Helper()
+		looks = 0
+		l := folderList{root: root, deep: true, read: func(dir string) ([]os.DirEntry, error) {
+			if dir == root {
+				looks++
+			}
+			return read(dir)
+		}}
+		if err := l.look(root, ""); err != nil {
+			t.Fatal(err)
+		}
+		var paths []string
+		for _, one := range l.entries {
+			paths = append(paths, one.Path)
+		}
+		return strings.Join(paths, " ")
+	}
+	rename := func(from, to string) {
+		if err := os.Rename(filepath.Join(root, from), filepath.Join(root, to)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Once its name is read, and once its turn has come.
+	got := names(func(dir string) ([]os.DirEntry, error) {
+		list, err := os.ReadDir(dir)
+		if dir == root && looks == 1 {
+			rename("buoy", "red-buoy")
+		}
+		return list, err
+	})
+	if got != "crane crane/scene.json red-buoy red-buoy/scene.json shut shut/scene.json" || looks != 2 {
+		t.Errorf("renamed after its name was read: %s, in %d looks", got, looks)
+	}
+	got = names(func(dir string) ([]os.DirEntry, error) {
+		if dir == filepath.Join(root, "red-buoy") && looks == 1 {
+			rename("red-buoy", "buoy")
+		}
+		return os.ReadDir(dir)
+	})
+	if got != "buoy buoy/scene.json crane crane/scene.json shut shut/scene.json" || looks != 2 {
+		t.Errorf("renamed before it was read: %s, in %d looks", got, looks)
+	}
+	// One that is never there when its turn comes keeps nobody waiting, and one that is shut is looked at once.
+	got = names(func(dir string) ([]os.DirEntry, error) {
+		if dir == filepath.Join(root, "buoy") {
+			return nil, fs.ErrNotExist
+		}
+		return os.ReadDir(dir)
+	})
+	if got != "buoy crane crane/scene.json shut shut/scene.json" || looks != looksAtMost {
+		t.Errorf("gone each time: %s, in %d looks", got, looks)
+	}
+	got = names(func(dir string) ([]os.DirEntry, error) {
+		if dir == filepath.Join(root, "shut") {
+			return nil, fs.ErrPermission
+		}
+		return os.ReadDir(dir)
+	})
+	if got != "buoy buoy/scene.json crane crane/scene.json shut" || looks != 1 {
+		t.Errorf("one cannot be read: %s, in %d looks", got, looks)
+	}
+	// A link that leads nowhere does so for good.
+	if os.Symlink(filepath.Join(root, "nowhere"), filepath.Join(root, "link")) == nil {
+		if got = names(os.ReadDir); got != "buoy buoy/scene.json crane crane/scene.json shut shut/scene.json" || looks != 1 {
+			t.Errorf("a link to nowhere: %s, in %d looks", got, looks)
+		}
+	}
+}
+
 // A dot file has other names too: a link that leads to it and, on Windows, the short one the disk gives it (GIT~1 is
 // .git). By none of them is it listed, read, served, changed, moved or removed.
 func TestADotFileIsReachedByNoOtherName(t *testing.T) {

@@ -28,6 +28,7 @@ export class Wall {
     this.words = ''
     this.stop = null // the model on which the keyboard comes in
     this.known = new Set() // the models that were marked when the wall was drawn last, or by the person's own hand
+    this.lost = -1 // the place among the cards that the keyboard had, while it is on nothing since: none was left
     // Only what is near the window gets its picture.
     this.seen = new Set()
     this.watch = new IntersectionObserver((entries) => {
@@ -39,16 +40,20 @@ export class Wall {
       }
       if (more) studio.draw()
     }, { root: el, rootMargin: '300px' })
+    // Who presses somewhere, or goes to another page, takes it along.
+    for (const type of ['pointerdown', 'blur']) addEventListener(type, () => (this.lost = -1), { capture: true })
   }
 
   draw() {
     const { studio } = this
-    const at = this.cards().indexOf(document.activeElement)
+    const { activeElement: active, body } = document
+    const at = active === body ? this.lost : this.cards().indexOf(active)
     render(studio.place === 'wall' || !studio.doc ? this.page() : nothing, this.el)
     for (const card of this.el.querySelectorAll('[data-path]')) this.watch.observe(card)
     const { marked } = studio
     const { known } = this
     this.known = marked
+    this.lost = -1
     if (at < 0) return
     // The keyboard stays among the cards. It goes beside one that is gone, and to one that was marked by something else
     // than a hand here: one with a new name, a copy, one that is back.
@@ -57,6 +62,7 @@ export class Wall {
     const led = marked.has(here?.dataset.path) ? null : now.find(({ dataset: { path } }) => marked.has(path) && !known.has(path))
     const to = led ?? (here ? null : now[Math.min(at, now.length - 1)])
     to?.focus()
+    if (studio.place === 'wall' && document.activeElement === body) this.lost = at
   }
 
   cards() {
@@ -66,10 +72,8 @@ export class Wall {
   page() {
     const { studio } = this
     const { project, loaded, readOnly } = studio
-    if (project === undefined) return nothing
-    if (project && !project.missing && studio.tab) return studio.tab.page(!!studio.coming)
-    if (!project) return html`<fd-empty heading="Pick a project" description="Its models show here."></fd-empty>`
-    if (project.missing) return html`<fd-empty heading="Its folder is not there" description=${`${project.root} cannot be found. Mend its folder in Projects.`}></fd-empty>`
+    if (!project || project.missing) return nothing
+    if (studio.tab) return studio.tab.page(!!studio.coming)
     if (!loaded) return html`<div class="wall"><div class="cards waiting" aria-label="Reading the project's models">${[1, 2, 3, 4].map(() => html`<i></i>`)}</div></div>`
     const { library } = studio
     const wanted = studio.find.toLowerCase().trim()
