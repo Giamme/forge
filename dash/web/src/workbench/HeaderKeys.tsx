@@ -1,15 +1,17 @@
 // What an extension's open panel says of itself (lib/panel-face.ts), where the app draws it: its keys in the
 // page header (or in its own header, when it is docked beside something else), its badge and its unsaved mark
 // beside its title, and the AI at work in it.
-import { useRef, type MouseEvent } from 'react'
+import { useRef, useState, type MouseEvent } from 'react'
+import type { IDockviewPanel } from 'dockview-react'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
 import { MenuItems } from '@/components/extension-menu'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useActivity } from '@/lib/extension-activity'
-import { usePanelFace, type HeaderKey } from '@/lib/panel-face'
+import { signsOf } from '@/lib/extension-menu'
+import { usePanelFace, type HeaderKey, type PanelFace } from '@/lib/panel-face'
 import { cn } from '@/lib/utils'
 
 // Where the header has no room for them, the words of a key that has an icon give way (head-room.ts).
@@ -31,6 +33,42 @@ export function HeaderKeys({ panel, quiet = false }: { panel: string | undefined
       ))}
     </div>
   )
+}
+
+// KeysWithoutRoom are the keys that the head of a narrow group has no room for (dock.css), at the top of the panel's menu.
+// picked is told whose page one is for: it has the keyboard once the menu closes.
+export function KeysWithoutRoom({ panel, picked }: { panel: IDockviewPanel; picked(face: PanelFace): void }) {
+  const face = usePanelFace(panel.id)
+  const [hidden] = useState(() => withoutRoom(panel.group.element)) // as the menu opens
+  const entries = (face?.keys ?? []).filter(({ id }) => hidden.includes(id)).map(({ on, menu, ...key }) => ({ ...key, checked: on, items: menu }))
+  if (!face || !entries.length) return null
+  const signs = signsOf(entries)
+  return (
+    <>
+      <DropdownMenuGroup>
+        {entries.map((key) => (
+          <MenuItems
+            key={key.id}
+            items={[key]}
+            signs={signs}
+            pick={({ id, pasted }) => {
+              picked(face)
+              if (key.items) face.press(key.id, id, pasted)
+              else face.press(key.id)
+            }}
+          />
+        ))}
+      </DropdownMenuGroup>
+      <DropdownMenuSeparator />
+    </>
+  )
+}
+
+// A head that does not show at all, because the page header has the tabs and the keys, has none that lack room.
+function withoutRoom(group: HTMLElement): string[] {
+  const row = group.querySelector('[data-slot=header-keys]')
+  if (!row?.getClientRects().length) return []
+  return [...row.querySelectorAll<HTMLElement>(':scope > [data-key]')].filter((key) => !key.getClientRects().length).map((key) => key.dataset.key!)
 }
 
 // A press on a key leaves the keyboard with the extension's page, or gives it to it, as a key in the page
@@ -55,6 +93,7 @@ function Key({ def, quiet, press, focus }: { def: HeaderKey; quiet: boolean; pre
     size: def.icon && !words ? 'icon-sm' : 'sm',
     className: short?.key,
     disabled: def.disabled,
+    'data-key': def.id,
     'aria-label': def.title,
     ...(def.on === undefined ? {} : { 'aria-pressed': def.on }),
   } as const

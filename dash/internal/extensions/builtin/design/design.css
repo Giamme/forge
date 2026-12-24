@@ -2257,6 +2257,7 @@ dialog h2 {
   display: flex;
   flex-direction: column;
   background: var(--fd-desk);
+  container: play / inline-size;
 }
 #play > .window {
   position: relative;
@@ -2281,6 +2282,27 @@ dialog h2 {
 }
 #play .fd-middle > fd-select {
   width: 190px;
+}
+/* Beside another page there is no middle to keep free: the frame and its size follow the way back, which is its arrow. */
+@container play (max-width: 780px) {
+  #play > .fd-bar > .fd-middle {
+    position: static;
+    flex: 0 1 auto;
+    min-width: 0;
+    transform: none;
+  }
+  #play .fd-middle > fd-select {
+    flex: 0 1 190px;
+    min-width: 0;
+  }
+  #play [data-close] > span {
+    display: none;
+  }
+}
+@container play (max-width: 460px) {
+  #play .fd-middle > fd-select:last-child {
+    display: none;
+  }
 }
 #play .strip {
   position: fixed;

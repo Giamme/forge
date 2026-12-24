@@ -76,7 +76,7 @@ export class Tab {
     const { on, empty, name } = this
     if (!empty) return reads ? html`<fd-empty heading=${`Reading ${on.title(name)}`}></fd-empty>` : nothing
     return html`<fd-empty heading=${empty.heading} description=${empty.description}>
-      ${more}<button type="button" class="fd-key" @click=${() => this.home()}>${on.all}</button>
+      <div class="fd-line">${more}<button type="button" class="fd-key" @click=${() => this.home()}>${on.all}</button></div>
     </fd-empty>`
   }
 }
