@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 	"net/url"
@@ -325,5 +326,21 @@ func TestQuitAsksThePage(t *testing.T) {
 	w.leaving.Store(true)
 	if !w.mayQuit() || !w.mayClose() {
 		t.Error("it asks again on its way out")
+	}
+}
+
+// The side buttons of a mouse do what Back and Forward of the menu bar do.
+func TestSideButtonsAreTheMenusBackAndForward(t *testing.T) {
+	commands := map[string]string{}
+	for _, menu := range menuEntries() {
+		for _, entry := range menu.Items {
+			var command bytes.Buffer
+			if entry.Command != nil && json.Compact(&command, entry.Command) == nil {
+				commands[entry.Title] = command.String()
+			}
+		}
+	}
+	if commands["Back"] != backCommand || commands["Forward"] != forwardCommand {
+		t.Errorf("the menu has %s and %s", commands["Back"], commands["Forward"])
 	}
 }

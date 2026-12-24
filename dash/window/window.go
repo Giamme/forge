@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -189,6 +190,7 @@ func (d *desktop) wire() {
 			d.win.HandleMessage("wails:runtime:ready")
 			nameWindow(d.win, title)
 			watchFront(d.win, d.setBehind)
+			watchSideButtons(d.win, func(command string) { d.command(json.RawMessage(command)) })
 		})
 		d.win.ExecJS(loadScript(origin(d.current()), d.goos))
 	})
