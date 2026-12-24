@@ -26,6 +26,7 @@ import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
 import { shortcut } from '@/workbench/keys'
 import { onCloseInside } from '@/workbench/panel-close'
+import { onFindInside } from '@/workbench/panel-find'
 import { keysFree, onPanelFocus } from '@/workbench/panel-focus'
 import type { PanelProps } from '@/workbench/panels'
 import { PointMenu } from '@/workbench/PieceMenu'
@@ -153,6 +154,7 @@ export default function TerminalsPanel({ api }: PanelProps) {
     return true
   })
   useEffect(() => onCloseInside('terminals', () => closeOne()), [])
+  useEffect(() => (shown ? onFindInside('terminals', () => handles.current.get(shown)?.find()) : undefined), [shown])
 
   if (!list) return <div data-slot="terminals" className="h-full" aria-busy="true" />
 

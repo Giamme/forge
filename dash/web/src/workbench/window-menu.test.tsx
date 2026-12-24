@@ -34,6 +34,7 @@ function fakeStore(more: Partial<Record<keyof WorkbenchStore, unknown>> = {}) {
     regionShown: (region: string) => region === 'sidebar',
     activePanel: () => undefined,
     history: { canBack: () => true, canForward: () => false },
+    search: { found: { words: '' }, subscribe: () => () => {} },
     subscribe: (listener: () => void) => (heard.add(listener), () => heard.delete(listener)),
     run: vi.fn(),
     ...more,
@@ -71,7 +72,8 @@ describe('the menu bar', () => {
   })
 
   it('needs nothing the page does not speak of', () => {
-    const all = menuState(fakeStore({ activePanel: () => ({ id: 'terminal:t1' }), history: { canBack: () => true, canForward: () => true } }), { desk: true, waiting: 1, gone: null })
+    const searched = { found: { words: 'auth' }, subscribe: () => () => {} }
+    const all = menuState(fakeStore({ activePanel: () => ({ id: 'terminal:t1' }), history: { canBack: () => true, canForward: () => true }, search: searched }), { desk: true, waiting: 1, gone: null })
     for (const { title, needs } of items) if (needs) expect(all.can, title).toContain(needs)
   })
 })
