@@ -51,7 +51,7 @@ $app = "$Root\dash\bin\forge-dash.exe"
 $one = "$Out\My files\It's a (test) & `$more.txt"; $two = "$Out\My files\perch$([char]0xE9).md"
 'one' | Set-Content -LiteralPath $one; 'two' | Set-Content -LiteralPath $two
 function Ours { Get-Process forge-dash-window -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1 }
-function OpenIt { Start-Process -FilePath $app -ArgumentList open -Wait -WindowStyle Hidden; foreach ($i in 1..60) { if (Ours) { break }; Start-Sleep -Milliseconds 500 }; Start-Sleep 5; $script:h = (Ours).MainWindowHandle }
+function OpenIt { & $app open 2>&1 | ForEach-Object { "$_" -replace 'token=[A-Za-z0-9_-]*', 'token=...' } | Out-Null; foreach ($i in 1..60) { if (Ours) { break }; Start-Sleep -Milliseconds 500 }; Start-Sleep 5; $script:h = (Ours).MainWindowHandle }
 function CloseIt { [void](Ours).CloseMainWindow(); foreach ($i in 1..40) { if (-not (Get-Process forge-dash-window -ErrorAction SilentlyContinue)) { return }; Start-Sleep -Milliseconds 250 }; 'it did not close' }
 function Rect { $r = New-Object W+R; [void][W]::GetWindowRect($script:h, [ref]$r); $r }
 function How($when) { $r = Rect; "${when}: at $($r.L),$($r.T), $($r.Rt - $r.L) x $($r.B - $r.T), maximised $([W]::IsZoomed($script:h))" }

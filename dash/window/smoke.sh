@@ -27,8 +27,8 @@ if [ "$os" = darwin ]; then ldflags='-s -w -macsdk=26.6.0'; fi # MAC_SDK in dash
 
 export XDG_STATE_HOME=$out/state XDG_CONFIG_HOME=$out/config XDG_DATA_HOME=$out/data XDG_CACHE_HOME=$out/cache
 export FORGE_DASH_FORGE=$root FORGE_DASH_WINDOW_SMOKE=$out/smoke.json
-# the workbench, which the menu bar is for, and not the steps of a first launch
-mkdir -p "$XDG_CONFIG_HOME/forge/dash" && echo '{"setup.done":true}' > "$XDG_CONFIG_HOME/forge/dash/prefs.json"
+# the workbench, which the menu bar is for, and not the steps of a first launch, nor what the first close says
+mkdir -p "$XDG_CONFIG_HOME/forge/dash" && echo '{"setup.done":true,"app.close-noticed":true}' > "$XDG_CONFIG_HOME/forge/dash/prefs.json"
 # no Chrome to fall back to: a window that does not open fails here rather than open Chrome
 export FORGE_DASH_CHROME=$out/no-chrome FORGE_DASH_BROWSER=
 app=$root/dash/bin/forge-dash$exe
@@ -111,15 +111,20 @@ console.log("the window opened, its title bar works and it has the colour of the
 }
 
 # by_hand: opens the app as a person has it, and pulls at its window with the pointer. Twice at the header, for the desktop
-# keeps the end of a drag to itself, and the next one has to begin where it is pressed all the same.
+# keeps the end of a drag to itself, and the next one has to begin where it is pressed all the same. Then it closes the window
+# by its key, and opens it again: it has to stand where it was.
 by_hand() {
-  local id wrong=0
-  until_well ended
-  env -u FORGE_DASH_WINDOW_SMOKE "$app" open >/dev/null 2>&1
-  sleep 1
-  id=$(xdotool search --onlyvisible --name '^Forge$' | tail -1)
-  [ -n "$id" ] || { echo "no window"; return 1; }
+  local id left wrong=0
   look() { eval "$(xdotool getwindowgeometry --shell "$id")"; } # X, Y, WIDTH and HEIGHT
+  # opened opens the app and looks at its window
+  opened() {
+    until_well ended
+    env -u FORGE_DASH_WINDOW_SMOKE "$app" open >/dev/null 2>&1
+    sleep 1
+    id=$(xdotool search --onlyvisible --name '^Forge$' | tail -1)
+    [ -n "$id" ] || { echo "no window"; return 1; }
+    look
+  }
   # pull WHAT X Y BY_X BY_Y WANTED: presses at X, Y, goes on by BY_X, BY_Y and lets go; WANTED is how far the window then moved, and grew
   pull() {
     local what=$1 x=$2 y=$3 by_x=$4 by_y=$5 wanted=$6 was=("$X" "$Y" "$WIDTH" "$HEIGHT") step got
@@ -131,11 +136,16 @@ by_hand() {
     got="$((X - was[0])),$((Y - was[1])) $((WIDTH - was[2])),$((HEIGHT - was[3]))"
     [ "$got" = "$wanted" ] && echo "$what: $got" || { echo "failed: $what: moved and grew by $got, not by $wanted"; wrong=1; }
   }
-  look
+  opened || return 1
   pull "dragged by its header" $((X + 300)) $((Y + 20)) 60 40 "60,40 0,0"
   pull "and again, from another place" $((X + 420)) $((Y + 16)) -90 -70 "-90,-70 0,0"
   pull "by its right edge" $((X + WIDTH - 2)) $((Y + HEIGHT / 2)) -80 0 "0,0 -80,0"
   pull "by its lower left corner" $((X + 1)) $((Y + HEIGHT - 2)) -40 -30 "-40,0 40,-30"
+  left="$X,$Y $WIDTH,$HEIGHT"
+  xdotool mousemove $((X + WIDTH - 20)) $((Y + 20)) sleep 0.3 click 1
+  opened || return 1
+  [ "$X,$Y $WIDTH,$HEIGHT" = "$left" ] && echo "closed, and opened again: at $left" ||
+    { echo "failed: closed at $left, and opened again at $X,$Y $WIDTH,$HEIGHT"; wrong=1; }
   kill "$(xdotool getwindowpid "$id")"
   "$app" stop >/dev/null 2>&1
   return $wrong
