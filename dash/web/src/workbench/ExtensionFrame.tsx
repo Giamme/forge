@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import type { DockviewApi, DockviewPanelApi } from 'dockview-react'
 import { useAsk } from '@/lib/ask'
 import { allowOf, sandboxOf } from '@/lib/bridge'
+import { useThemeWords } from '@/lib/bridge-theme'
 import { pageClosed, pageUsed } from '@/lib/extension-chats'
 import { clearStatus } from '@/lib/extension-status'
 import { useExtensions } from '@/lib/extensions'
@@ -172,6 +173,7 @@ export function ExtensionFrame({ def, page, api, dock }: { def: ExtensionPanelDe
         data-slot="extension-frame"
         data-extension={def.extension}
         title={names.join(', ')}
+        name={useThemeWords()}
         src={src}
         sandbox={sandboxOf(def.capabilities)}
         allow={allowOf(def.capabilities)}
