@@ -403,8 +403,10 @@ export class Page {
     return this.keys.get(key) ?? null
   }
 
+  // The tree of a page never changes, and whoever measures on it asks for this at every step.
   get body() {
-    return find(this.root, (n) => n.tag === 'body') ?? this.root
+    this.found ??= find(this.root, (n) => n.tag === 'body') ?? this.root
+    return this.found
   }
 
   get head() {

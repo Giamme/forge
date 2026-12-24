@@ -98,10 +98,11 @@ copy, or as `aloneIn` says where it takes any width. That frame is only a look a
 is the component's.
 
 The check (`view/check.js`) goes over a page as it is drawn, one frame at a time while nobody does anything, and measures each
-element once (`still` in `view/shows.js`). What is in the way of words is in `view/cover.js`: it asks which things are over the
-letters of a text, whether the browser paints them later (`turnsOf` has the order of CSS: layers, `z-index`, rows), and whether
-a point of the letters is really on them, with round corners, turns and what cuts them off. `isMeant` leaves alone what lies
-over a page for a reason.
+element once (`still` in `view/shows.js`). On a long page that takes seconds, so the pane has it done in bits of a few ms
+(`bitByBit` in `view/soon.js`): a check gives `null` wherever it may be interrupted. What is in the way of words is in
+`view/cover.js`: it asks which things are over the letters of a text, whether the browser paints them later (`turnsOf` has the
+order of CSS: layers, `z-index`, rows), and whether a point of the letters is really on them, with round corners, turns and what
+cuts them off. `isMeant` leaves alone what lies over a page for a reason.
 
 What holds a free thing where it is, its left, its right, both or the middle, is read from `left`, `right`, its size and its
 margins (`pinOf` in `doc/box.js`), as a person or an AI wrote them; `setPin` says another one so that the thing does not move,

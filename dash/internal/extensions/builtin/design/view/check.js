@@ -20,6 +20,7 @@ import { covered } from './cover.js'
 import { missing } from './fonts.js'
 import { give } from './giving.js'
 import { colour, decorates, isShown, once, says, solid, still, strips } from './shows.js'
+import { each, whole } from './soon.js'
 
 const TARGET = 24 // px a thing to press is at least, each way (WCAG 2.2, 2.5.8)
 const TINY = 11 // px under which type is hard to read
@@ -117,52 +118,48 @@ const movedBy = ({ transform, translate }) => [transform, translate].some((one) 
 // WHERE is how there is room for what a row squeezes, by the way in which the row gives way.
 const WHERE = { wrap: 'On more lines', closer: 'Closer together', hug: 'With columns as wide as what is in them', scroll: 'In a row that scrolls', fill: 'In a row no wider than the page' }
 
-// The checks of one page as it is drawn: each answers [{key, title, text, grave, same}]; same puts what is the
-// same thing over and over together.
+// The checks of one page as it is drawn: each gives {key, title, text, grave, same}, one after the other; same puts what is the
+// same thing over and over together. A null among them is where a check may be interrupted: on a long page it takes its time.
 const CHECKS = {
   words({ view, page, nodes }) {
-    const found = []
     const seen = eye(view)
-    for (const node of nodes) {
+    return each(nodes, (node) => {
       const hint = isEmptyField(page, node)
-      if ((!hint && !says(page, node)) || !isShown(view, node.key) || isOff(node) || (node.parent && isOff(node.parent))) continue
+      if ((!hint && !says(page, node)) || !isShown(view, node.key) || isOff(node) || (node.parent && isOff(node.parent))) return []
       const style = hint ? view.hint(node.key) : view.style(node.key)
       const size = parseFloat(style.fontSize)
-      if (size < TINY) found.push({ key: node.key, title: `Type of ${round(size)} px`, text: `Under ${TINY} px it is hard to read.`, same: `size ${size}` })
+      const found = size < TINY ? [{ key: node.key, title: `Type of ${round(size)} px`, text: `Under ${TINY} px it is hard to read.`, same: `size ${size}` }] : []
       const color = colour(style.color)
       const [ink, ground] = (color?.[3] && seen(node.key, color)) || []
-      if (!ground) continue
+      if (!ground) return found
       const got = contrast(ink, ground)
       const least = size >= 24 || (size >= 18.66 && Number(style.fontWeight) >= 700) ? 3 : 4.5
       const what = hint ? 'The hint in it: the contrast' : 'The contrast'
-      if (got < least) found.push({ key: node.key, title: 'Hard to read', text: `${what} with its ground is ${round(got)} to 1; ${least} to 1 is the least.`, grave: got < 3, same: `${hint} ${[...ink, ...ground].map(Math.round)}` })
-    }
-    return found
+      return got < least ? [...found, { key: node.key, title: 'Hard to read', text: `${what} with its ground is ${round(got)} to 1; ${least} to 1 is the least.`, grave: got < 3, same: `${hint} ${[...ink, ...ground].map(Math.round)}` }] : found
+    })
   },
 
   size({ board, view, live, page, frame, nodes }) {
-    const found = []
     const done = []
-    for (const node of nodes) {
-      if (node.svg && node.tag !== 'svg') continue
-      if (done.some((other) => inside(node, other)) || !isShown(view, node.key)) continue
+    return each(nodes, (node) => {
+      if (node.svg && node.tag !== 'svg') return []
+      if (done.some((other) => inside(node, other)) || !isShown(view, node.key)) return []
       const box = view.box(node.key)
       // The words of a line that may not break, or a long address, go past a box that does not.
       const words = says(page, node) && isTooLong(view, node) ? wordsIn(view, node.key) + edgesIn(view, node.key, ['paddingLeft', 'borderLeftWidth']) : 0
       const [left, right] = [-box.x, box.x + Math.max(box.width, words) - frame.width]
       const far = Math.max(left, right)
       // What was put wholly beside the page waits there to come in; what a box cuts off can be scrolled to.
-      if (far <= 1 || (box.x >= frame.width && isPut(view, node)) || box.x + box.width <= 0 || isCut(view, node)) continue
+      if (far <= 1 || (box.x >= frame.width && isPut(view, node)) || box.x + box.width <= 0 || isCut(view, node)) return []
       done.push(node)
       const [way] = right > left ? roomFor(view, [node.key]) : []
-      found.push({ key: node.key, title: 'Sticks out', text: `${words > box.width ? 'What it says goes' : 'It goes'} ${Math.round(far)} px past the ${right > left ? 'right' : 'left'} edge of a page ${frame.width} px wide.`, grave: true, ...(way && { same: way.how === 'fill' ? 'wide' : `row ${way.key}`, mend: giving(board, live, way) }) })
-    }
-    return found
+      return [{ key: node.key, title: 'Sticks out', text: `${words > box.width ? 'What it says goes' : 'It goes'} ${Math.round(far)} px past the ${right > left ? 'right' : 'left'} edge of a page ${frame.width} px wide.`, grave: true, ...(way && { same: way.how === 'fill' ? 'wide' : `row ${way.key}`, mend: giving(board, live, way) }) }]
+    })
   },
 
   // A row with too little room squeezes what is in it.
   tight({ board, view, live, nodes }) {
-    return nodes.flatMap((node) => {
+    return each(nodes, (node) => {
       if (node.svg || !isSqueezed(view, node.key) || !isShown(view, node.key)) return []
       const { width } = view.box(node.key)
       const [way] = roomFor(view, [node.key])
@@ -172,8 +169,8 @@ const CHECKS = {
   },
 
   // What is placed freely may lie over the words of something else, or they over it.
-  covers({ view, page, frame, nodes }) {
-    return covered({ view, page, frame, nodes }).map(({ node, how, parts }) => {
+  *covers({ view, page, frame, nodes }) {
+    for (const { node, how, parts } of yield* covered({ view, page, frame, nodes })) {
       const [{ node: under, share, width, height }, ...more] = parts.sort((a, b) => b.share - a.share)
       const words = `“${clip(texts(page.text, under), 40)}”`
       const size = `${Math.round(width)} × ${Math.round(height)} px`
@@ -183,8 +180,8 @@ const CHECKS = {
         words: ['Words over words', `Its words and ${words}${others ? `, and ${others},` : ''} are written over each other, for ${size}.`],
         under: ['Words over an icon', `${words}${others ? ` and ${others} are` : ' is'} written over it, for ${size}.`],
       }[how]
-      return { key: node.key, title, text, grave: true, under: parts.map((one) => one.node.key), same: value(node, 'class') && `${how} ${value(node, 'class')}` }
-    })
+      yield { key: node.key, title, text, grave: true, under: parts.map((one) => one.node.key), same: value(node, 'class') && `${how} ${value(node, 'class')}` }
+    }
   },
 
   // A page on a screen scrolls; a slide, a picture and a sheet of paper end at their lower edge.
@@ -197,7 +194,7 @@ const CHECKS = {
   },
 
   cut({ view, page, nodes }) {
-    return nodes.flatMap((node) => {
+    return each(nodes, (node) => {
       const el = view.el(node.key)
       if (!isText(page.text, node) || !isShown(view, node.key)) return []
       // A dot of words is not for the eye: a page says them to somebody who has it read aloud.
@@ -211,7 +208,7 @@ const CHECKS = {
 
   // In a row the words before a <b> are one thing and the <b> is another: the space between them goes.
   joined({ view, page, file, nodes }) {
-    return nodes.flatMap((node) => {
+    return each(nodes, (node) => {
       if (node.svg || !/flex|grid/.test(view.style(node.key)?.display ?? '') || !isShown(view, node.key)) return []
       const [left, right] = joinedIn(view, page, node) ?? []
       const text = `No space shows between “${left}” and “${right}”. What is in this <${node.tag}> stands in a row, and each of the two is a thing of that row: put the words into one <span>.`
@@ -220,7 +217,7 @@ const CHECKS = {
   },
 
   press({ view, page, nodes }) {
-    return nodes.flatMap((node) => {
+    return each(nodes, (node) => {
       if (!/^(a|button|input|select|textarea|summary)$/.test(node.tag) && !/^(button|link|checkbox|switch|tab|menuitem)$/.test(value(node, 'role') ?? '')) return []
       if (value(node, 'type') === 'hidden' || !isShown(view, node.key)) return []
       // A link among words is as high as they are.
@@ -235,7 +232,7 @@ const CHECKS = {
   },
 
   fields({ page, nodes }) {
-    return nodes.flatMap((node) => {
+    return each(nodes, (node) => {
       if (node.tag === 'img' && !attr(node, 'alt')) return [{ key: node.key, title: 'A picture without words', text: 'Say in alt what it shows, or leave alt empty when it only decorates.', same: 'alt' }]
       if (!/^(input|select|textarea)$/.test(node.tag) || /^(hidden|submit|button|reset|image)$/.test(value(node, 'type') ?? '')) return []
       const named = ['aria-label', 'aria-labelledby', 'title'].some((name) => value(node, name)) || labelled(page, node)
@@ -268,7 +265,7 @@ const CHECKS = {
   },
 
   copies({ board, file, nodes }) {
-    return nodes.flatMap((node) => {
+    return each(nodes, (node) => {
       const name = value(node, 'data-component')
       if (!name) return []
       if (!componentOf(board, name)) return [{ key: node.key, title: 'A copy of nothing', text: `The board has no component ${name}, so this one follows none.`, same: `gone ${name}` }]
@@ -313,10 +310,10 @@ function isCut(view, node) {
   return false
 }
 
-// checkFrame checks a frame as it is drawn: [{frame, key, keys, kind, title, text, grave, name, under, mend}], name what the
-// element is called, under the keys of what it is in the way of, and mend a step that sees to it, {title, work(draft, keys)}.
-// kinds are the checks to make.
-export function checkFrame(board, frame, view, kinds = Object.keys(CHECKS)) {
+// checking goes through a frame as it is drawn, and yields where it may be interrupted (bitByBit). It answers
+// [{frame, key, keys, kind, title, text, grave, name, under, mend}], name what the element is called, under the keys of what it is
+// in the way of, and mend a step that sees to it, {title, work(draft, keys)}. kinds are the checks to make.
+export function* checking(board, frame, view, kinds = Object.keys(CHECKS)) {
   const { page } = view
   if (!page) return [{ frame: frame.id, key: null, keys: [], kind: 'files', title: 'Its page is not there', text: `${frame.file} is not in the board’s folder.`, grave: true, name: '' }]
   const nodes = [...walk(page.body)].filter((node) => node.type === 'element')
@@ -324,8 +321,13 @@ export function checkFrame(board, frame, view, kinds = Object.keys(CHECKS)) {
   const at = { board, frame, file: frame.file, view: still(view), live: view, page, nodes }
   const found = []
   for (const kind of kinds) {
-    for (const { same = null, key, grave = false, title, text, under = null, mend = null, blank = false } of CHECKS[kind](at)) {
-      const other = same && found.find((one) => one.same === `${kind} ${same}`)
+    for (const one of CHECKS[kind](at)) {
+      if (!one) {
+        yield
+        continue
+      }
+      const { same = null, key, grave = false, title, text, under = null, mend = null, blank = false } = one
+      const other = same && found.find((earlier) => earlier.same === `${kind} ${same}`)
       if (other) {
         other.keys.push(key)
         if (under) other.under.push(...under)
@@ -335,18 +337,20 @@ export function checkFrame(board, frame, view, kinds = Object.keys(CHECKS)) {
   }
   return found.map(({ same: _, ...one }) => one)
 }
+// checkFrame has it done at once.
+export const checkFrame = (board, frame, view, kinds) => whole(checking(board, frame, view, kinds))
 
 // hasDark says that a board has colours of its own for the dark.
 export const hasDark = (board) => !!tokensOf(board).dark || [...board.texts].some(([path, text]) => /\.(css|html)$/.test(path) && /prefers-color-scheme:\s*dark/.test(text))
 
-// checkOther is what shows only in the scheme that a frame was not checked in, where view has it: words that
-// are hard to read there.
-export const checkOther = (board, frame, view) =>
-  view.page
-    ? checkFrame(board, frame, view, ['words'])
-        .filter((one) => one.title === 'Hard to read')
-        .map((one) => ({ ...one, title: `Hard to read in the ${view.scheme}`, scheme: view.scheme }))
-    : []
+// checkingOther goes through a frame for what shows only in the scheme that it was not checked in, where view has it: words that
+// are hard to read there. checkOther has it done at once.
+export function* checkingOther(board, frame, view) {
+  if (!view.page) return []
+  const found = yield* checking(board, frame, view, ['words'])
+  return found.filter((one) => one.title === 'Hard to read').map((one) => ({ ...one, title: `Hard to read in the ${view.scheme}`, scheme: view.scheme }))
+}
+export const checkOther = (board, frame, view) => whole(checkingOther(board, frame, view))
 
 // checkBoard is what there is to say of the board as a whole, in the same way.
 export function checkBoard(board) {

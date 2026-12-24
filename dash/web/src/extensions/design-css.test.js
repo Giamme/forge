@@ -98,6 +98,15 @@ describe('scoped', () => {
 })
 
 describe('selectors and values', () => {
+  it('tells a sheet that has only other colours', () => {
+    const sheet = '#fade { color: #123456; border: 1px solid rgb(0 0 0 / 10%) }\n@media (width > 600px) { #fade { background: linear-gradient(#fff, oklch(70% 0.1 200)) } }\n'
+    const like = (from, to) => css.isRecolored(sheet, sheet.replace(from, to))
+    expect([like('#123456', '#abc'), like('rgb(0 0 0 / 10%)', '#0001'), like('oklch(70% 0.1 200)', 'hsl(200 50% 50%)')]).toEqual([true, true, true])
+    // What it is for, a length, and a value that has no colour before or after.
+    expect([like('#fade', '#face'), like('1px', '2px'), like('#123456', 'var(--ink)'), like('600px', '700px')]).toEqual([false, false, false, false])
+    expect([css.isRecolored(undefined, sheet), css.isRecolored(sheet, null)]).toEqual([false, false])
+  })
+
   it('weighs selectors as the browser does', () => {
     const order = ['*', 'a', 'a b', 'a::before', '.x', 'a.x', '.x.y', ':is(a, .x) b', '#i', '#i .x']
     const weights = order.map(css.weight)

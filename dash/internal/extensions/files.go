@@ -597,18 +597,24 @@ func weigh(at string) int64 {
 }
 
 // place writes a file, making its folders: in a file beside it first, then renamed into place, so a
-// watcher never reads half of it.
-func place(target, dir, name string, from io.Reader, most int64) (map[string]any, *CallError) {
-	if cerr := folderFor(dir, name); cerr != nil {
+// watcher never reads half of it. Where that fails, as on a full disk, the folders go again.
+func place(target, dir, name string, from io.Reader, most int64) (out map[string]any, cerr *CallError) {
+	undo, cerr := folderFor(dir, name)
+	if cerr != nil {
 		return nil, cerr
 	}
+	defer func() {
+		if cerr != nil {
+			undo()
+		}
+	}()
 	temp, err := os.CreateTemp(dir, ".forge-write-*")
 	if err != nil {
 		return nil, notDone(name, "written", err)
 	}
 	size, err := io.Copy(temp, io.LimitReader(from, most+1))
-	if cerr := temp.Close(); err == nil {
-		err = cerr
+	if failed := temp.Close(); err == nil {
+		err = failed
 	}
 	if err != nil {
 		os.Remove(temp.Name())
@@ -635,12 +641,21 @@ func notDone(name, what string, err error) *CallError {
 	return callError(KindUnavailable, "%s could not be %s: %s", clipText(name, 200), what, paths.Reason(err))
 }
 
-// folderFor makes the folder that a file goes to.
-func folderFor(dir, name string) *CallError {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return callError(KindUnavailable, "the folder of %s could not be made: %s", clipText(name, 200), paths.Reason(err))
+// folderFor makes the folder that a file goes to. undo takes away again what it made, for a file that does not come after all.
+func folderFor(dir, name string) (undo func(), cerr *CallError) {
+	there := dir
+	for there != filepath.Dir(there) {
+		if _, err := os.Lstat(there); err == nil {
+			break
+		}
+		there = filepath.Dir(there)
 	}
-	return nil
+	undo = func() { pruneEmpty(there, dir) }
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		undo()
+		return nil, callError(KindUnavailable, "the folder of %s could not be made: %s", clipText(name, 200), paths.Reason(err))
+	}
+	return undo, nil
 }
 
 // written is what files.write and its like answer about the file they left at target.
@@ -733,10 +748,12 @@ func moveProjectFile(root string, p fileParams) (any, *CallError) {
 			return nil, callError(KindInvalid, "there is a file %s already", clipText(p.To, 200))
 		}
 	}
-	if cerr := folderFor(dir, p.To); cerr != nil {
+	undo, cerr := folderFor(dir, p.To)
+	if cerr != nil {
 		return nil, cerr
 	}
 	if err := paths.Replace(from, to); err != nil {
+		undo()
 		return nil, notDone(p.Path, "moved", err)
 	}
 	pruneEmpty(root, filepath.Dir(from))
@@ -833,10 +850,12 @@ func (m *Manager) restoreProjectFile(e Extension, root string, p fileParams) (an
 	if _, err := os.Lstat(to); err == nil {
 		return nil, callError(KindInvalid, "there is a file %s already", clipText(p.Path, 200))
 	}
-	if cerr := folderFor(dir, p.Path); cerr != nil {
+	undo, cerr := folderFor(dir, p.Path)
+	if cerr != nil {
 		return nil, cerr
 	}
 	if err := moveAcross(filepath.Join(from, "file"), to); err != nil {
+		undo()
 		return nil, notDone(p.Path, "put back", err)
 	}
 	_ = os.Remove(from)
