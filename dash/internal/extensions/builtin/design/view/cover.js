@@ -4,6 +4,7 @@
 import { ownOf } from '../doc/lean.js'
 import { inside, texts, value } from '../doc/markup.js'
 import { colour, decorates, isShown, once, says, solid, strips } from './shows.js'
+import { sift } from './soon.js'
 
 // ---- what is painted over what
 
@@ -141,9 +142,10 @@ const isOver = (a, b) => Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, 
 
 // covered finds what is in the way of the words of something else on a page as it is drawn, nodes its elements in their order:
 // [{node, how, parts}]. node is what somebody would move, how what it does: it `hides` them, has `words` of its own there or lies
-// `under` them as an icon, and parts are the texts, {node, share, width, height} with how much of each is concerned.
+// `under` them as an icon, and parts are the texts, {node, share, width, height} with how much of each is concerned. It yields
+// where it may be interrupted (soon.js).
 const HOWS = ['hides', 'words', 'under']
-export function covered({ view, page, frame, nodes }) {
+export function* covered({ view, page, frame, nodes }) {
   const boxOf = (node) => view.box(node.key)
   const styleOf = (node) => view.style(node.key)
   const strength = once((node) => (node.type === 'element' && node !== page.body ? solid(styleOf(node)) * strength(node.parent) : 1))
@@ -154,9 +156,9 @@ export function covered({ view, page, frame, nodes }) {
     const isPainted = /url\(/.test(image) || (/gradient\(/.test(image) && !/rgba\(|transparent| \/ /.test(image))
     return strength(node) * (isPicture || isPainted ? 1 : (colour(backgroundColor)?.[3] ?? 0))
   })
-  const things = nodes.filter((node) => node !== page.body && (!node.svg || node.tag === 'svg') && isShown(view, node.key))
-  const grounds = things.filter((node) => ground(node) > 0)
-  const written = things.filter((node) => !node.svg && says(page, node) && !decorates(node) && strength(node) * (colour(styleOf(node).color)?.[3] ?? 1) > FAINT)
+  const things = yield* sift(nodes, (node) => node !== page.body && (!node.svg || node.tag === 'svg') && isShown(view, node.key))
+  const grounds = yield* sift(things, (node) => ground(node) > 0)
+  const written = yield* sift(things, (node) => !node.svg && says(page, node) && !decorates(node) && strength(node) * (colour(styleOf(node).color)?.[3] ?? 1) > FAINT)
   if (!written.length || grounds.length + written.length < 2) return []
 
   const turns = turnsOf(view, nodes)
@@ -188,6 +190,7 @@ export function covered({ view, page, frame, nodes }) {
   const found = new Map()
   const [groundsAt, writtenAt] = [strips(grounds.filter((node) => ground(node) >= HALF), boxOf), strips(written, boxOf)]
   for (const under of written) {
+    yield null
     const box = boxOf(under)
     const near = [...groundsAt(box).filter((node) => !inside(under, node)).map((node) => [node, false]), ...writtenAt(box).map((node) => [node, true])].filter(([node]) => isOver(boxOf(node), box) && paragraph(node) !== paragraph(under))
     if (!near.length) continue

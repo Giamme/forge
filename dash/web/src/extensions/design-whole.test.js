@@ -18,11 +18,12 @@ const pageOf = (body) => `<!doctype html>\n<html>\n  <head><link rel="stylesheet
 
 let studio
 let board
-async function open(body, frames = [{ id: 'home', width: 1000, height: 400 }]) {
+async function open(body, frames = [{ id: 'home', width: 1000, height: 400 }], files = {}) {
   const { bridge } = fakeBridge({
     'shop/board.json': JSON.stringify({ forge_design_board: 1, name: 'Shop', tokens: 'tokens.css', frames: frames.map((frame, i) => ({ title: frame.id, file: 'frames/home.html', x: i * 2000, y: 0, ...frame })) }),
     'shop/tokens.css': ':root { --ink: #222 }\n',
     'shop/frames/home.html': pageOf(body),
+    ...files,
   })
   board = await Board.open(bridge, 'shop')
   studio = new Studio(bridge)
@@ -110,6 +111,16 @@ describe('a frame', () => {
     expect(heights()).toEqual([400, 800])
     studio.act('Narrower', (draft) => draft.set('home', { width: 250 }))
     expect(heights()).toEqual([1600, 800])
+  })
+
+  // A board of 200 screens draws those out of sight one after the other, and the first change used to draw all that were left.
+  it('is not drawn for what another page says, and is for a stylesheet', async () => {
+    await open(words(100), [{ id: 'home', width: 1000, height: 400 }, { id: 'cart', file: 'frames/cart.html', width: 1000, height: 400 }], { 'shop/frames/cart.html': pageOf(words(300)) })
+    const { view } = studio.canvas.shown.get('cart')
+    add(words(900))
+    expect([heights(), !!view.drawn]).toEqual([[1000, 400], false])
+    studio.act('Lighter', (draft) => draft.write('tokens.css', ':root { --ink: #444 }\n'))
+    expect(!!view.drawn).toBe(true)
   })
 
   it('shows all of the page at another size', async () => {
