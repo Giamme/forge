@@ -927,6 +927,7 @@ type folderWatch struct {
 	since   time.Time         // when it was asked for
 	last    time.Time         // when it was looked at last
 	next    time.Time         // of the whole project: when it is looked at again, at the earliest
+	took    []time.Duration   // of the whole project: how long the last looks took, three at most
 	looking bool              // it is being looked at
 	again   bool              // it is to be looked at once more after that: something may have changed since it began
 }
@@ -1016,7 +1017,7 @@ func (w *folderWatch) look(ctx context.Context) []string {
 		if ctx.Err() != nil {
 			return nil
 		}
-		w.next = time.Now().Add(restAfter(time.Since(began)))
+		w.next = time.Now().Add(w.rest(time.Since(began)))
 		now = found.states(w.root, w.seen)
 	} else {
 		if w.root == "" {
@@ -1038,6 +1039,17 @@ func (w *folderWatch) look(ctx context.Context) []string {
 	w.seen, w.last = now, time.Now()
 	slices.Sort(paths)
 	return paths[:min(len(paths), 200)]
+}
+
+// rest is how long a watched project rests after one more look, which took that long. The quickest of the last looks
+// counts: one that took long because the computer was busy says nothing about the project. Nor does the first one alone.
+func (w *folderWatch) rest(took time.Duration) time.Duration {
+	w.took = append(w.took, took)
+	if len(w.took) == 1 {
+		return min(restAfter(took), projectLong)
+	}
+	w.took = w.took[max(0, len(w.took)-3):]
+	return restAfter(slices.Min(w.took))
 }
 
 // restAfter is how long a watched project rests after a look that took that long: so long that looking costs next to

@@ -26,7 +26,7 @@ export function FindBar({ page }: { page: RefObject<HTMLElement | null> }) {
 
 function Bar({ found }: { found: Found }) {
   const { search } = useCommands()
-  const { words, count, spot, part, silent, asked } = found
+  const { words, count, at, spot, part, silent, asked } = found
   const bar = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLInputElement>(null)
   // The keys go back to what had them.
@@ -43,6 +43,12 @@ function Bar({ found }: { found: Found }) {
   const [aside, setAside] = useState(0) // px that it stands further left, off the match
   useLayoutEffect(() => setAside(bar.current && spot ? leftOf(bar.current, spot) : 0), [spot])
   const none = !!words.trim() && !count
+  // Words that the page has only later, as while it loads, are gone to then, for as long as the caret waits in the field.
+  const waits = useRef(false)
+  useEffect(() => {
+    if (waits.current && count && at < 0 && document.activeElement === field.current) void search.step(1)
+    waits.current = none
+  }, [search, none, count, at])
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.nativeEvent.isComposing) return
     if (event.key === 'Enter' && event.target === field.current) void search.step(event.shiftKey ? -1 : 1)

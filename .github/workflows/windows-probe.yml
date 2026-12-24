@@ -9,53 +9,53 @@ concurrency:
   cancel-in-progress: true
 jobs:
   probe:
-    name: All extensions, whole pass
+    name: Model by keyboard, again and again (${{ matrix.name }})
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: before, ref: fbd116a32ceba21fcc92757b1d293b3e21d6ca28 }
+          - { name: after, ref: 1eea73d3b22106a3c4eabecf1cf732401df91bab }
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@v5
+        with:
+          path: probe
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.ref }}
+          path: forge
       - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: dash/web/package-lock.json
+          cache-dependency-path: forge/dash/web/package-lock.json
       - uses: actions/setup-go@v6
         with:
-          go-version-file: dash/go.mod
+          go-version-file: forge/dash/go.mod
           cache-dependency-path: |
-            dash/go.sum
-            dash/window/go.sum
+            forge/dash/go.sum
+            forge/dash/window/go.sum
       - uses: actions/setup-python@v6
         with:
           python-version: 3.x
       - name: npm ci
-        working-directory: dash/web
+        working-directory: forge/dash/web
         run: npm ci
       - name: Build the page
-        working-directory: dash/web
+        working-directory: forge/dash/web
         run: npm run build
       - name: Build the binary
-        working-directory: dash
+        working-directory: forge/dash
         run: go build -trimpath -o bin/forge-dash.exe .
-      - name: Each part runs, whatever became of another
-        working-directory: dash/web
+      - name: The steps again and again
+        working-directory: forge/dash/web
         run: |
-          sed -i -E 's/^  await (github|ci|local|design|designHands|designTabs|architecture|svg|speak|imagine|openFolder|model)\((.*)\)$/  await \1(\2).catch((error) => fail(`\1 stopped: ${error.message}`))/' e2e/extensions.mjs
-          grep -c 'stopped: ' e2e/extensions.mjs
-      - name: The extensions' pass
-        timeout-minutes: 18
-        working-directory: dash/web
-        env:
-          FORGE_DASH_E2E_FAILURES: ${{ runner.temp }}/ext-failures
-        run: npm run e2e:extensions
-      - name: Keep its pictures of failures
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ext-failures
-          path: ${{ runner.temp }}/ext-failures
-          retention-days: 2
-          if-no-files-found: ignore
+          TREE="$(cygpath -m "$GITHUB_WORKSPACE/forge")" python ../../../probe/loop/make.py
+          for late in 0 0 60; do
+            LATE=$late TIMES=80 timeout 170 node e2e/zz-run-loop.mjs 2>&1 | grep -v token= || true
+          done
