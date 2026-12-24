@@ -59,11 +59,12 @@ export interface Ends {
 }
 
 // whatEnds is all of that: what runs in the terminals, the commands of the app, the job of an extension, and the pages that
-// are not saved. forge's runs and the chats are not among it, which run outside the app, nor is a shell at its prompt.
-export function whatEnds(sessions: readonly TerminalInfo[], atWork: readonly string[], job: Job | null, unsaved: readonly PanelFace[]): Ends[] {
+// are not saved. forge's runs and the chats are not among it, which run outside the app, nor is a shell at its prompt. Where
+// nobody can tell whether a shell is at its prompt (blind), it counts too.
+export function whatEnds(sessions: readonly TerminalInfo[], atWork: readonly string[], job: Job | null, unsaved: readonly PanelFace[], blind = false): Ends[] {
   return [
     ...unsaved.map((face, i) => ({ id: `page ${i}`, name: face.title ?? face.extension, about: face.title && face.extension, lamp: 'hollow-amber' as const, word: 'not saved' })),
-    ...sessions.filter(busyWith).map((session) => {
+    ...sessions.filter((session) => blind || busyWith(session)).map((session) => {
       const { name, about } = namesOf(session)
       const { state, word } = terminalLamp(session)
       return { id: session.id, name, about, lamp: state, word }
