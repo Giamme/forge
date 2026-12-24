@@ -91,9 +91,13 @@ describe('the Runs tab', () => {
     // The newest first. Which repository each is in goes without saying here.
     expect(rowsOf(table)).toEqual(['k3', 'k1'])
     expect(within(table).queryByRole('columnheader', { name: /Repository/ })).toBeNull()
+    // What the list has no use for is the extensions' sections': as much while somebody looks for a run.
+    const room = () => table.closest<HTMLElement>('[style*="--runs-room"]')!.style.getPropertyValue('--runs-room')
+    const whole = room()
     fireEvent.change(screen.getByRole('searchbox', { name: 'Find a run' }), { target: { value: 'payout' } })
     expect(rowsOf(table)).toEqual(['k3'])
     expect(screen.getByText('1 of 2 runs')).toBeInTheDocument()
+    expect(room()).toBe(whole)
   })
 
   it('puts the project’s numbers over them, each a way to its tab', async () => {
