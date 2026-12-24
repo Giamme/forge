@@ -94,6 +94,9 @@ type Options struct {
 	// Layouts serves /app/layouts (layouts.go): the user's own layouts of the workbench; changes go out
 	// on the "layouts" topic.
 	Layouts *layouts.Store
+	// Projects serves /app/projects/ (projects.go): folders that are projects before any run was in them. The pages are
+	// told on the "projects" topic when there are others.
+	Projects Projects
 	// Notes serves /app/notifications (notifications.go): the bell's list; changes go out on the
 	// "notifications" topic.
 	Notes *notify.Center
@@ -284,6 +287,10 @@ func New(opts Options) *Server {
 		s.mux.HandleFunc("GET /app/layouts", s.listLayouts)
 		s.mux.HandleFunc("PUT /app/layouts/{id}", s.putLayout)
 		s.mux.HandleFunc("DELETE /app/layouts/{id}", s.deleteLayout)
+	}
+	if opts.Projects != nil {
+		s.mux.HandleFunc("POST /app/projects/open", s.openProject)
+		s.mux.HandleFunc("POST /app/projects/close", s.closeProject)
 	}
 	if opts.Notes != nil {
 		s.mux.HandleFunc("GET /app/notifications", s.listNotifications)

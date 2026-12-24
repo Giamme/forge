@@ -35,6 +35,7 @@ import (
 	"github.com/Giamme/forge/dash/internal/layouts"
 	"github.com/Giamme/forge/dash/internal/live"
 	"github.com/Giamme/forge/dash/internal/notify"
+	"github.com/Giamme/forge/dash/internal/opened"
 	"github.com/Giamme/forge/dash/internal/paths"
 	"github.com/Giamme/forge/dash/internal/prefs"
 	"github.com/Giamme/forge/dash/internal/proc"
@@ -140,7 +141,9 @@ func Run(ctx context.Context, cfg Config) error {
 		}
 	}
 
-	supervisor := dataSupervisor(cfg, found, &status, publish)
+	// The folders the user opened as projects, beside the settings: the data server lists them.
+	folders := filepath.Join(filepath.Dir(settings.Path()), "projects.json")
+	supervisor := dataSupervisor(cfg, found, folders, &status, publish)
 	fetch := live.HTTPFetch(supervisor.Target, supervisor.Token())
 	poller.Fetch = fetch
 	status.DataServer = supervisor.Status()
@@ -342,6 +345,8 @@ func Run(ctx context.Context, cfg Config) error {
 		Program:    program(),
 		ProgramEnv: programEnv(),
 		Layouts:    saved,
+		Projects: projectFolders{library: forgeLibrary{fetch: fetch}, kept: opened.New(folders), home: home,
+			changed: func() { hub.Publish("projects", map[string]int64{"at": time.Now().UnixMilli()}) }},
 		Notes:      center,
 		OpenURL:    browser.This(runtime.GOOS).OpenURL,
 		Downloads:  paths.DownloadsDir,
@@ -812,7 +817,7 @@ func locateRun(fetch func(context.Context, string) ([]byte, error)) func(context
 }
 
 // dataSupervisor is the data server for the forge found, or a supervisor that says why there is none.
-func dataSupervisor(cfg Config, found forgefind.Result, status *Status, publish func(dataserver.Status)) *dataserver.Supervisor {
+func dataSupervisor(cfg Config, found forgefind.Result, folders string, status *Status, publish func(dataserver.Status)) *dataserver.Supervisor {
 	switch found.State {
 	case forgefind.Missing:
 		return dataserver.Fail(dataserver.NoForge, "forge was not found", publish)
@@ -832,6 +837,7 @@ func dataSupervisor(cfg Config, found forgefind.Result, status *Status, publish 
 		Python:   python.Command,
 		Root:     found.Root,
 		Registry: registry,
+		Folders:  folders,
 		Env:      os.Environ(),
 	}, publish)
 }
