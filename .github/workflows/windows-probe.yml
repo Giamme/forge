@@ -1,4 +1,4 @@
-# Throwaway, never merged: what a Mac's bash 3.2 does when a stop comes in the moment a harness is started.
+# Throwaway, never merged: the two mends on the systems that showed the faults.
 name: Windows probe
 on:
   push:
@@ -7,13 +7,35 @@ permissions:
   contents: read
 jobs:
   probe:
-    name: stop at the start (macos-latest, Python ${{ matrix.python }})
-    runs-on: macos-latest
-    timeout-minutes: 10
+    name: ${{ matrix.what }} (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 14
     strategy:
       fail-fast: false
       matrix:
-        python: ['3.9']
+        include:
+          - what: the stop at the start, the processes
+            os: macos-latest
+            python: '3.9'
+            run: &mac |
+              cd tests && bad=0
+              for i in 1 2 3; do python3 -m unittest -v test_interrupt_harness test_proc 2>&1 | tail -60 | tee /tmp/out.txt; tail -1 /tmp/out.txt | grep -q '^OK' || bad=1; done
+              python3 -m unittest -v test_harness_processes 2>&1 | tail -60 | tee /tmp/out.txt; tail -1 /tmp/out.txt | grep -q '^OK' || bad=1
+              sed -i '' 's/^starting=1$/starting=0/' ../scripts/forge-dispatch.sh
+              echo "with the fault put back:"; python3 -m unittest test_interrupt_harness.StoppedDispatchTests.test_a_stop_in_the_moment_the_harness_is_started_stops_it_too 2>&1 | tail -4
+              exit $bad
+          - what: the stop at the start, the processes
+            os: macos-latest
+            python: '3.x'
+            run: *mac
+          - what: throwing a planning away, as dev has it
+            os: windows-latest
+            python: '3.x'
+            run: cp probe/mac/old_forge_proc.py scripts/forge_proc.py && cd tests && python3 ../probe/mac/again.py 9 3 test_harness_processes.OwnPythonTests.test_discarding_a_planning_ends_its_planner
+          - what: throwing a planning away, mended
+            os: windows-latest
+            python: '3.x'
+            run: cd tests && python3 -m unittest -v test_proc 2>&1 | tail -40 && python3 ../probe/mac/again.py 9 3 test_harness_processes.OwnPythonTests.test_discarding_a_planning_ends_its_planner
     defaults:
       run:
         shell: bash
@@ -22,4 +44,5 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
-      - run: python3 probe/mac/mac_stop.py .
+          allow-prereleases: true
+      - run: ${{ matrix.run }}
