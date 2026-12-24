@@ -1357,7 +1357,7 @@ try {
   // Its page never ends its work: that is its own trouble, and it is over once it is turned off.
   await page.evaluate((to) => (window.location.hash = to), '#/extensions/hostile/probe')
   const looping = await (await page.waitForSelector('iframe[data-slot=extension-frame][data-extension=hostile]')).contentFrame()
-  await looping.waitForFunction(() => window.probe?.hello, null, { timeout: 30_000 })
+  for (const [name, outcome] of Object.entries(await probed(() => looping, 'probe ran again'))) if (wrong([name, outcome])) fail(`opened again, ${name}: ${outcome}`)
   await apart(page, looping, { step, fail })
 
   // Turned off in the Extensions panel, its address answers nothing; removed there, it is gone.
