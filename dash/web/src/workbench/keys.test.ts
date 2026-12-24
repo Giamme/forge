@@ -82,6 +82,14 @@ describe('match', () => {
     expect(press('KeyK', { meta: true })).toEqual({ kind: 'palette' }) // Cmd on a Mac
   })
 
+  it('knows a key that a program presses without its place by what it types', () => {
+    expect(press('', { ctrl: true, key: 'j' })).toEqual({ kind: 'region', region: 'drawer' })
+    expect(press('', { ctrl: true, key: '2' })).toEqual({ kind: 'area', index: 1 })
+    expect(press('', { alt: true, shift: true, key: 'M' })).toEqual({ kind: 'maximize' })
+    expect(press('', { alt: true, shift: true, key: 'ArrowLeft' })).toEqual({ kind: 'focus', direction: 'left' })
+    expect(press('', { ctrl: true })).toBeUndefined()
+  })
+
   it('wants the exact modifiers', () => {
     expect(press('KeyM', { alt: true })).toBeUndefined()
     expect(press('KeyM', { alt: true, shift: true, ctrl: true })).toBeUndefined()
