@@ -5,7 +5,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { attachFrom, projectAt } from './asks.mjs'
+import { attachFrom, projectAt, toldInContrast } from './asks.mjs'
 import { pressOn, runFacts, tabThrough, until } from './hands.mjs'
 
 // A font of the app's own, as somebody would drop one on the canvas.
@@ -591,6 +591,8 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
   else step('Design: axe finds nothing serious, in each of its tabs')
   page.off('request', listen)
 
+  await inContrast({ page, step, fail, frame, go })
+
   // ---- Start a run from the board: the goal names its frames, their links and its tokens. Nothing is sent.
   await page.getByRole('button', { name: 'Start a run from the board' }).click()
   const newRun = page.getByRole('group', { name: 'Start a run' })
@@ -640,6 +642,24 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
   else step("a project's page shows its boards, a run's the frames it builds; a press on one opens it in Design")
   writeFileSync(goalFile, was)
   await app('POST', '/app/extensions/disable', { key: entry.key })
+}
+
+// inContrast looks at the board in high contrast, which takes every fill of Design's page away: a page of the board has its
+// own colours all the same, and what is picked is told.
+async function inContrast({ page, step, fail, frame, go }) {
+  await frame.locator('#head').getByRole('radio', { name: /^Layers/ }).click()
+  await go('f01')
+  const colours = () => frame.evaluate(() => {
+    const { ground, view } = window.studio.canvas.viewOf('f01')
+    return [ground, ...view.querySelectorAll('*')].map((el) => `${el.localName} ${getComputedStyle(el).color} on ${getComputedStyle(el).backgroundColor}`)
+  })
+  const usual = await colours()
+  await page.emulateMedia({ forcedColors: 'active' })
+  const untold = await toldInContrast(frame, { 'the layer that is picked': '.fd-row[aria-selected="true"]', 'the tool that is on': '.fd-tool[aria-pressed="true"]' }, { 'the canvas': '#canvas' })
+  const taken = (await colours()).filter((one, i) => one !== usual[i])
+  await page.emulateMedia({ forcedColors: 'none' })
+  if (untold.length || taken.length || usual.length < 5) fail(`Design in high contrast: ${untold.join('; ') || 'all is told'}, ${taken.length} of ${usual.length} colours are others: ${taken.slice(0, 3).join(', ')}`)
+  else step(`in high contrast a page of the board keeps the colours of its ${usual.length} elements, and the picked layer and the tool are told`)
 }
 
 // designAgain is for the end of the pass: the app stops and starts anew, and what was done on the board before

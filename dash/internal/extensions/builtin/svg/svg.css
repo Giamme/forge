@@ -2062,3 +2062,11 @@ pre.text {
   color: var(--fd-ink);
   font: 11px / 1.5 var(--fd-font-mono);
 }
+
+/* High contrast (a setting of Windows): a colour that stands for itself, and an icon on its ground, stay as they are. */
+@media (forced-colors: active) {
+  .dot,
+  .icon {
+    forced-color-adjust: none;
+  }
+}

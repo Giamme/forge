@@ -946,6 +946,11 @@ in the app do: `var(--fd-motion-fast)` for an answer to the pointer, `--fd-motio
 `--fd-motion-slow` for a pane that comes in. In a list of your own, a row under the pointer has `var(--fd-row-hover)`,
 and the one that is picked `var(--fd-module-2)` with an edge in `var(--fd-tile-line)`, as in the kit's and the app's.
 
+In high contrast, a setting of Windows, the browser takes a page's fills, rings, shadows and gradients away. What says of
+itself that it is on (`aria-selected`, `aria-pressed`, `aria-current`) has an outline there by the kit. What means nothing
+without its own colours, such as a canvas or a swatch, keeps them with `forced-color-adjust: none`. Chrome's developer
+tools show a page so: Rendering, "forced-colors".
+
 A page is often drawn anew while somebody types in it: an AI's tool has just changed the same document. The
 kit's number and colour fields keep what is being typed. A field of your own does with `typing`, which takes
 its value and what the field is about, so that words typed for one thing are never kept for another:
