@@ -767,9 +767,10 @@ averages of a plan, and a cell is tokens in / out · cost · wall:
   about Firefox, which was not there to try. Another website could log a visitor into an account of its own choice. A
   hostile text froze the page or left it blank. A refund was not rounded as the payment had been. In a survey with
   shuffled answers the browser's Back button changed what had been chosen.
-- **No hidden test notices.** The repairs changed no score. No reviewer named a feature that the plans had lost, because
-  those hang on choices that the request leaves open: that a link for administrators is hidden from everyone else, or
-  that the radio buttons of a required question are themselves marked as required.
+- **No hidden test notices.** The repairs changed no score. (`less`, graded three times in each state, comes out at 55 to 65,
+  repaired or not.) No reviewer named a feature that the plans had lost, because those hang on choices that the request
+  leaves open: that a link for administrators is hidden from everyone else, or that the radio buttons of a required
+  question are themselves marked as required.
 - So `--final-review opus:high` is worth its $0.83 and 3.6 minutes where a plan's result goes to users. For the score,
   one task stays the better way.
 - Each reviewer read each result once. That shows what a final review is good for, not how far apart the three are.
