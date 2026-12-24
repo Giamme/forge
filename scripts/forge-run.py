@@ -380,16 +380,16 @@ def planner_transcript(plan: Path, count: int) -> list:
 def detach(argv, plan: Path, log: Path, done: Path) -> dict:
     """Start argv detached (its own session), its output into log and its exit code into done. The process, `named`."""
     with open(log, 'ab') as out:
-        process = subprocess.Popen(forge_proc.bash_cmd('-c', WRAPPER, 'forge-run', str(done), *map(str, argv)),
+        process = subprocess.Popen(forge_proc.held(forge_proc.bash_cmd('-c', WRAPPER, 'forge-run', str(done), *map(str, argv))),
                                    stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, cwd=str(plan),
-                                   **forge_proc.popen_group_kwargs(detached=True))
+                                   **forge_proc.popen_group_kwargs())
     return named(process.pid)
 
 
 def follow(argv, plan: Path, log: Path, done: Path) -> int:
     """Run argv as detach does, copying its output to stderr until it ends. Its exit code."""
     with open(log, 'ab') as out:
-        process = subprocess.Popen(forge_proc.bash_cmd('-c', WRAPPER, 'forge-run', str(done), *map(str, argv)),
+        process = subprocess.Popen(forge_proc.held(forge_proc.bash_cmd('-c', WRAPPER, 'forge-run', str(done), *map(str, argv))),
                                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                    cwd=str(plan))
         state = read_state(plan) or {}
@@ -749,7 +749,10 @@ def throw_away(now: dict) -> None:
     else:
         if (plan / 'planner.tree').exists():    # what the planner of such a plan was reading
             git('worktree', 'remove', '--force', str(plan / 'planner.tree'))
-        shutil.rmtree(plan)
+        try:
+            forge_proc.remove_tree(plan)
+        except OSError as error:
+            raise Refused(f'the plan could not be removed: {error}', now) from None
 
 
 def replaced(old: dict | None) -> None:

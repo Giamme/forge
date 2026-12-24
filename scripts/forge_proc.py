@@ -154,6 +154,15 @@ def popen_group_kwargs(*, detached: bool = False) -> dict[str, object]:
     return {'start_new_session': True}
 
 
+def held(argv: list[str]) -> list[str]:
+    """``argv``, so that all it starts ends when its process is ended. Elsewhere that is a process group (popen_group_kwargs).
+    On Windows what a shell script starts can often not be told from the processes (win_descendants), so there
+    ``forge-guard.py session`` holds it in a Job Object, which goes with it."""
+    if not IS_WINDOWS:
+        return argv
+    return [sys.executable, str(Path(__file__).with_name('forge-guard.py')), 'session', '--', *argv]
+
+
 def exec_or_exit(argv: list[str], env: dict[str, str] | None = None, *, inherit_fds: bool = False) -> None:
     """Replace the current process on POSIX; on Windows run and exit so inherited locks remain held."""
     if not IS_WINDOWS:
@@ -236,6 +245,8 @@ if IS_WINDOWS:
     _kernel32.QueryInformationJobObject.restype = _wintypes.BOOL
     _kernel32.AssignProcessToJobObject.argtypes = [_wintypes.HANDLE, _wintypes.HANDLE]
     _kernel32.AssignProcessToJobObject.restype = _wintypes.BOOL
+    _kernel32.IsProcessInJob.argtypes = [_wintypes.HANDLE, _wintypes.HANDLE, ctypes.POINTER(_wintypes.BOOL)]
+    _kernel32.IsProcessInJob.restype = _wintypes.BOOL
     _kernel32.TerminateJobObject.argtypes = [_wintypes.HANDLE, _wintypes.UINT]
     _kernel32.TerminateJobObject.restype = _wintypes.BOOL
     _kernel32.OpenProcess.argtypes = [_wintypes.DWORD, _wintypes.BOOL, _wintypes.DWORD]
@@ -520,12 +531,25 @@ def end_group(pid: int, identity: str | None = None, wait: float = 5) -> None:
         time.sleep(0.1)
 
 
+def remove_tree(path: str | os.PathLike[str], wait: float = 5) -> None:
+    """shutil.rmtree. Windows deletes no file that is open, and a process that was ended lets go of its files a moment later:
+    there it is tried again for ``wait`` seconds."""
+    deadline = time.monotonic() + wait
+    while True:
+        try:
+            return shutil.rmtree(path)
+        except PermissionError:
+            if not IS_WINDOWS or time.monotonic() >= deadline:
+                raise
+        time.sleep(0.1)
+
+
 class ProcessJob:
     """Win32 Job Object binding child/grandchild processes to this guardian handle.
 
     Configures ``JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`` so an abrupt kill of the
     guardian cleans up the entire descendant tree atomically; ``disarm()`` clears
-    the flag after a clean wait. ``members()`` is then what the command left running:
+    the flag after a clean wait. ``others()`` is then what the command left running:
     no list of processes tells that, for it goes by numbers (see win_descendants).
     """
 
@@ -568,14 +592,28 @@ class ProcessJob:
         if self._handle:
             self._set_limit_flags(self._handle, 0)
 
-    def members(self) -> set[int]:
-        """The PIDs in the job now: what was attached and all that came of it, whatever has ended in between."""
-        listed = _JOBOBJECT_BASIC_PROCESS_ID_LIST() if self._handle else None
-        if listed is None:
+    def others(self) -> set[int]:
+        """The PIDs in the job now but this process: all that came of what was attached, whatever has ended in between."""
+        if not self._handle:
             return set()
+        listed = _JOBOBJECT_BASIC_PROCESS_ID_LIST()
         _kernel32.QueryInformationJobObject(self._handle, _JOB_OBJECT_BASIC_PROCESS_ID_LIST, ctypes.byref(listed),
                                             ctypes.sizeof(listed), None)      # False when there are more: the first ones then
-        return set(listed.ProcessIdList[:listed.NumberOfProcessIdsInList])
+        return set(listed.ProcessIdList[:listed.NumberOfProcessIdsInList]) - {os.getpid()}
+
+    def end_others(self, wait: float = 2) -> None:
+        """Terminates them, and what they start meanwhile."""
+        deadline = time.monotonic() + wait
+        while (left := self.others()) and time.monotonic() < deadline:
+            for pid in left:
+                handle = _kernel32.OpenProcess(_PROCESS_TERMINATE | _PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+                if not handle:
+                    continue
+                inside = _wintypes.BOOL()       # it may have ended by now, and its number be another's
+                if _kernel32.IsProcessInJob(handle, self._handle, ctypes.byref(inside)) and inside:
+                    _kernel32.TerminateProcess(handle, 1)
+                _kernel32.CloseHandle(handle)
+            time.sleep(0.02)
 
     def terminate(self, exit_code: int = 1) -> bool:
         if self._handle:

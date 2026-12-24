@@ -229,8 +229,8 @@ class Split:
 
     def ask(self) -> dict | None:
         """Asks the planner: how it ended when it gave no subtasks, else None and they are in planner.last."""
-        code, _, words = said(forge_proc.bash_cmd(_SCRIPTS / 'forge-parallel.sh', '_split_ask', self.plan, self.task,
-                                                  self.asked['start'], self.told['planner']))
+        code, _, words = said(forge_proc.held(forge_proc.bash_cmd(_SCRIPTS / 'forge-parallel.sh', '_split_ask', self.plan,
+                                                                  self.task, self.asked['start'], self.told['planner'])))
         if code:
             failure = forge_failure.of_split(self.folder, code, words, self.told['planner'])
             return dict(outcome='failed', text=failure['text'], failure=failure)

@@ -1007,7 +1007,7 @@ def cmd_rm(argv) -> int:
     folder = chat_dir(argv[0])
     read_chat(folder)
     stop_turn(folder)
-    shutil.rmtree(folder)
+    forge_proc.remove_tree(folder)
     print_json(dict(chat_dir=str(folder), state='removed'))
     return 0
 

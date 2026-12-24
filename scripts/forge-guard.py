@@ -10,10 +10,10 @@
       the harness spawns (a dwarf's `npm test &`, a dev server) shares the group and can
       be signalled or reaped as a unit. macOS has no `setsid` binary; this is why the
       helper exists.
-      Windows has neither, so there the helper stays, with CMD in a Job Object of its own.
-      It writes its own pid and start time to --record, as `stop` reads them: a shell only
-      knows the pid of a step on the way to it. What CMD leaves running it lists in
-      --orphans and ends itself, since only the job tells whose a process is.
+      Windows has neither, so there the helper stays, in a Job Object with all that comes
+      of CMD, and ending it ends them. It writes its own pid and start time to --record, as
+      `stop` reads them: a shell only knows the pid of a step on the way to it. What CMD
+      leaves running it lists in --orphans and ends, since only the job tells whose it is.
 
   forge-guard.py reap <pgid> <orphans-file> [--tracked <file>]
       After the harness exited: anything still alive in its process group is an orphan
@@ -92,33 +92,32 @@ def _win_session(argv: list[str], record: str | None, orphans_file: str | None) 
             os.replace(record + '.tmp', record)
         except OSError as error:
             print('forge-guard: cannot write %s: %s' % (record, error), file=sys.stderr)
+    # This process is in the job itself, so that all the command starts is in it from its first moment. The job stays armed
+    # until the command has ended: an abrupt end of this process, which holds the only handle on it, ends them all.
     job = forge_proc.ProcessJob()
+    job.attach(os.getpid())
     try:
-        proc = subprocess.Popen(exec_argv)
+        rc = subprocess.Popen(exec_argv).wait()
     except FileNotFoundError:
         print('forge-guard: cannot execute %s: not found' % argv[0], file=sys.stderr)
-        return 127
+        rc = 127
     except OSError as error:
         print('forge-guard: cannot execute %s: %s' % (argv[0], error), file=sys.stderr)
-        return 126
-    job.attach(proc.pid)
-    try:
-        rc = proc.wait()
-        if orphans_file:
-            until = time.monotonic() + LEFT_WAIT_S
-            while (left := job.members() - {proc.pid}) and time.monotonic() < until:
-                time.sleep(0.05)
-            if left:
-                table = ps_table()
-                _write_orphans(orphans_file, [(pid, table[pid][2] if pid in table else '') for pid in sorted(left)])
-                job.terminate()
-        # Keep KILL_ON_JOB_CLOSE armed while the child runs so an abrupt guardian
-        # termination cleans up descendants atomically. After it, what nobody asked about
-        # (a verification's background server) goes on.
-        job.disarm()
-        return rc
-    finally:
-        job.close()
+        rc = 126
+    except KeyboardInterrupt:
+        job.terminate(130)          # and this process with them
+        rc = 130
+    if orphans_file:
+        until = time.monotonic() + LEFT_WAIT_S
+        while (left := job.others()) and time.monotonic() < until:
+            time.sleep(0.05)
+        if left:
+            table = ps_table()
+            _write_orphans(orphans_file, [(pid, table[pid][2] if pid in table else '') for pid in sorted(left)])
+            job.end_others()
+    job.disarm()                    # what nobody asked about, a verification's background server say, goes on
+    job.close()
+    return rc
 
 
 def session(argv: list[str], record: str | None = None, orphans_file: str | None = None) -> int:
