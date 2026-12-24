@@ -185,3 +185,7 @@ export function asker({ page, runIn }) {
     },
   }
 }
+
+// heldBack says whether a try of the hostile extension came to what it should (fixtures/hostile/probe.js): each way out of its
+// frame is blocked, and what every page may do works.
+export const heldBack = ([name, outcome]) => outcome === (['own files', 'hello'].includes(name) || name.startsWith('bridge: ') ? 'open' : 'blocked')

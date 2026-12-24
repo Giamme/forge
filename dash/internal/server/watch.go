@@ -10,11 +10,11 @@ import (
 // asks for while the computer's network changes. The app's page cannot see that, since the frame's origin is opaque,
 // and would show an empty panel for good. The script in watch.js has each page say, with window.parent.postMessage:
 //
-//	{forge: 'here'}                 it came
+//	{forge: 'here'}                 it came, with a channel on which it tells of each press in it
 //	{forge: 'lost', file, sheet}    a script it starts with, or a stylesheet, did not
 //	{forge: 'there'}                it is still there: the answer to {forge: 'there?'}
 //
-// and the app's page loads it again (web/src/workbench/whole-page.ts, pulse.ts).
+// and the app's page loads it again (web/src/workbench/whole-page.ts, pulse.ts). The presses are for web/src/lib/frame-input.ts.
 
 //go:embed watch.js
 var watchScript string

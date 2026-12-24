@@ -73,6 +73,11 @@
     addEventListener('auxclick', (event) => event.button === 2 && event.preventDefault())
   }
   const tell = (forge, more) => parent.postMessage({ forge, ...more }, '*')
+  // Each press goes to the app on a channel whose end here no script of the page can reach. On the window the page could say
+  // that somebody pressed something in it when nobody did, and Chrome alone tells the app better (web/src/lib/frame-input.ts).
+  const presses = new MessageChannel()
+  const pressed = presses.port1.postMessage.bind(presses.port1)
+  for (const type of ['pointerdown', 'click', 'keydown']) addEventListener(type, (event) => event.isTrusted && pressed(type === 'keydown'), true)
   // A script is lost with any script it imports. The browser may say which one the app does not have.
   const refused = () => performance.getEntriesByType('resource').find((one) => one.responseStatus >= 400 && /\.m?js$/.test(one.name))?.name
   const lost = ({ target }) => {
@@ -87,5 +92,5 @@
     event.stopImmediatePropagation()
     tell('there')
   })
-  tell('here')
+  parent.postMessage({ forge: 'here' }, '*', [presses.port2])
 })()

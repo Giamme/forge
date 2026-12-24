@@ -15,13 +15,15 @@
 // And the app gives a frame the focus itself: who goes to an extension's page has its keys at once
 // (frame-focus.ts). That is no press in it (givenTo), and one that follows moves no focus any more. The kit
 // tells of each press (pressedIn), but so could a page that nobody touched. Chrome says of a message whether
-// somebody pressed in the page that sent it. Where the browser does not, an extension is believed once the
-// user has pressed in a page of it for certain; and that shows by the time at the latest: a press in a frame
-// makes the app's page active too, for five seconds, so once those of any press from before are over, it was
-// one in the frame.
+// somebody pressed in the page that sent it. The other browsers do not: there the app's own script tells, which
+// the server puts at the head of each page (internal/server/watch.js), on a channel that no script of the page
+// can reach (hearHead). Where even that is not known, for a page that came again in its frame, and for one in
+// a window of its own, a press shows by the time: it makes the app's page active too, for five seconds, so once
+// those of any press from before are over, it was one in the frame.
 //
 // Nobody presses in a page that is out of sight, or beneath a question of the app's. One that was pressed in may take the
 // focus by itself for as long as that press counts, also from there (out-of-sight.ts and over-frames.ts give it back).
+import { isHere } from './bridge'
 import { rememberKeys, tookBack } from './over-frames'
 
 const LASTS = 5000 // ms that a press keeps a page active, in every browser
@@ -32,7 +34,7 @@ let picked: { frame: HTMLIFrameElement; at: number; until: number } | null = nul
 let giving: HTMLIFrameElement | null = null // gets the focus from the app
 let givenTime = -LASTS
 const unpressed = new WeakSet<HTMLIFrameElement>() // was given the keys, and no press in it is known since
-const pressed = new Set<string>() // the extensions in whose pages one is
+const heads = new WeakMap<MessageEventSource, MessagePort | null>() // where the head of a page tells of presses, by the page's window
 let pageInput = 0
 let pageInputTime = -LASTS
 const watched = new WeakSet<Window>()
@@ -46,8 +48,17 @@ export const inSight = (frame: HTMLIFrameElement) => frame.checkVisibility?.({ v
 function pressNoted(frame: HTMLIFrameElement) {
   frameInput = { frame, at: ++counter }
   unpressed.delete(frame)
-  if (frame.dataset.extension) pressed.add(frame.dataset.extension)
 }
+
+// noteHead takes the channel that comes with the first word of a page. A page could bring one of its own, but only after
+// the app's script, which runs before any of its: so a second word is that of a page that came again, or none to believe.
+function noteHead({ source, data, ports }: MessageEvent) {
+  if (!source || !isHere(data)) return
+  heads.get(source)?.close()
+  heads.set(source, heads.has(source) ? null : (ports?.[0] ?? null))
+}
+
+const headOf = (frame: HTMLIFrameElement) => (inChrome() || !frame.contentWindow ? null : heads.get(frame.contentWindow))
 
 function noteFrame(doc: Document) {
   const active = doc.activeElement
@@ -60,6 +71,8 @@ export function watchInput(win: Window = window) {
   watched.add(win)
   const doc = win.document
   rememberKeys(doc)
+  // A window of a panel's own (a popout) has its frame before anybody listens there: the first word heard need not be the first.
+  if (win === window) win.addEventListener('message', noteHead)
   // The focus leaves the page for a frame; activeElement says which once the event is over.
   win.addEventListener('blur', () => win.setTimeout(() => noteFrame(doc), 0))
   // The page has it again, unless the browser just passes it through: as a window opens or comes to the front, the
@@ -94,13 +107,27 @@ export function givenTo(frame: HTMLIFrameElement, back = false) {
 
 type Told = MessageEvent & { userActivation?: UserActivation | null }
 
-// isPressed says whether what a page tells of a press in it may be so: the browser says it in Chrome, elsewhere nobody.
-export const isPressed = (event: Told): boolean => !inChrome() || !!event.userActivation?.isActive
+// isPressed says whether what a page tells of a press in it may be so: in Chrome the browser says it. Elsewhere nobody does,
+// and the page's word is not needed where the head of it tells of presses.
+export const isPressed = (frame: HTMLIFrameElement, event: Told): boolean => (inChrome() ? !!event.userActivation?.isActive : !headOf(frame))
 
 // pressedIn hears a page say that the user pressed something in it.
 export function pressedIn(frame: HTMLIFrameElement, event: Told) {
-  if (!unpressed.has(frame) || frame.ownerDocument.activeElement !== frame) return
-  if (inChrome() ? event.userActivation?.isActive : pressed.has(frame.dataset.extension ?? '')) pressNoted(frame)
+  if (inChrome() && event.userActivation?.isActive) pressIn(frame)
+}
+
+function pressIn(frame: HTMLIFrameElement) {
+  if (unpressed.has(frame) && frame.ownerDocument.activeElement === frame) pressNoted(frame)
+}
+
+// hearHead has heard called for each press that the head of the frame's page tells of, and whether it was a key's.
+export function hearHead(frame: HTMLIFrameElement, heard: (key: boolean) => void) {
+  const head = headOf(frame)
+  if (!head) return
+  head.onmessage = ({ data }) => {
+    pressIn(frame)
+    heard(data === true)
+  }
 }
 
 // activated says whether the user just pressed something in the frame's window, or in a frame there.
@@ -113,7 +140,7 @@ export function isWith(frame: HTMLIFrameElement): boolean {
   if (picked && its(picked.frame) && picked.at > Math.max(pageInput, frameInput?.at ?? 0)) return true
   const active = frame.ownerDocument.activeElement
   const at = active instanceof HTMLIFrameElement ? active : frameInput?.frame
-  return !!at && its(at) && lastInputIn(at) !== false
+  return !!at && its(at) && lastInputIn(at) === true
 }
 
 // lastInputIn says whether the user's last click or key went to frame; 'soon': it is not known yet, and will be soon.
@@ -123,7 +150,7 @@ export function lastInputIn(frame: HTMLIFrameElement): boolean | 'soon' {
   if (active instanceof HTMLIFrameElement && active !== frame) return false // another frame has the focus
   if (active === frame && unpressed.has(frame)) {
     if (!activated(frame)) return false
-    if (performance.now() - Math.max(givenTime, pageInputTime) <= LASTS) return !inChrome() && 'soon'
+    if (performance.now() - Math.max(givenTime, pageInputTime) <= LASTS) return !inChrome() && !headOf(frame) && 'soon'
     pressNoted(frame)
   }
   return (active === frame && inSight(frame)) || (frameInput?.frame === frame && frameInput.at > pageInput)

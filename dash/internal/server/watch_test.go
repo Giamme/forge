@@ -17,7 +17,7 @@ func TestAPageOfAnExtensionTellsWhatOfItDidNotCome(t *testing.T) {
 	_, headers, body := raw(t, l.f, "GET "+l.hello.Frame+"index.html")
 	// The kit's watch.js comes after it, which says why a page that came does not run.
 	found := regexp.MustCompile(`(?s)^<!doctype html><script>(.*?)</script><script src="[^"]+/~kit/watch\.js"></script><title>hello</title>`).FindStringSubmatch(body)
-	if found == nil || !strings.Contains(found[1], "tell('here')") {
+	if found == nil || !strings.Contains(found[1], "{ forge: 'here' }, '*', [presses.port2]") {
 		t.Fatalf("the page: %s", body)
 	}
 	sum := sha256.Sum256([]byte(found[1]))

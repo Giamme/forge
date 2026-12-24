@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { givenTo, inputFor, isWith, lastInputIn, pressedIn, watchInput } from './frame-input'
+import { givenTo, hearHead, inputFor, isPressed, isWith, lastInputIn, pressedIn, watchInput } from './frame-input'
 
 // The focus as the browser moves it, which jsdom does not do for frames, and the page's activation.
 let active: Element | null = null
@@ -178,14 +178,46 @@ describe('a frame that the app gave the keys', () => {
     expect(lastInputIn(f)).toBe(false)
     activated = true
     expect(lastInputIn(f)).toBe(true)
-    // From then on the extension is believed, on a page of its that is opened anew too; another one is not.
+    // A page's own word is worth nothing later either, and until it is known nobody is taken away for it.
     const again = opened('two')
-    expect(lastInputIn(again)).toBe('soon')
     pressedIn(again, says())
-    expect(lastInputIn(again)).toBe(true)
-    const other = opened('three')
-    pressedIn(other, says())
-    expect(lastInputIn(other)).toBe('soon')
+    expect([lastInputIn(again), isWith(again)]).toEqual(['soon', false])
+  })
+
+  // begins has a page come in a frame: the script at its head says so, with its end of a channel, and tells of presses there.
+  const begins = (f: HTMLIFrameElement) => {
+    const { port1, port2 } = new MessageChannel()
+    window.dispatchEvent(new MessageEvent('message', { data: { forge: 'here' }, source: f.contentWindow, ports: [port2] }))
+    return { press: (key: boolean) => port2.onmessage?.(new MessageEvent('message', { data: key })), close: () => port1.close() }
+  }
+
+  it('was pressed in as soon as the head of its page says so elsewhere, and not before', () => {
+    otherBrowser()
+    const f = frame('ten')
+    const head = begins(f)
+    opened('ten', f)
+    const heard = vi.fn()
+    hearHead(f, heard)
+    pressedIn(f, says()) // the page's own word
+    expect([lastInputIn(f), isWith(f), isPressed(f, says())]).toEqual([false, false, false])
+    head.press(false)
+    expect([lastInputIn(f), isWith(f)]).toEqual([true, true])
+    head.press(true)
+    expect(heard.mock.calls).toEqual([[false], [true]])
+    head.close()
+  })
+
+  it('hears no channel that a page brings itself, nor the first one once the page came again', () => {
+    otherBrowser()
+    const f = frame('eleven')
+    const [head, own] = [begins(f), begins(f)]
+    opened('eleven', f)
+    hearHead(f, vi.fn())
+    own.press(false)
+    head.press(false)
+    expect([lastInputIn(f), isWith(f), isPressed(f, says())]).toEqual(['soon', false, true])
+    head.close()
+    own.close()
   })
 
   it('is left out by a press in the frame that opened it', () => {
