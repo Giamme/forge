@@ -70,6 +70,27 @@ describe('a glide', () => {
     }
     expect(frames).toEqual([])
   })
+
+  it('says of each picture on the way that it glides, and goes where the page sends it from there', () => {
+    const steps = []
+    vi.stubGlobal('requestAnimationFrame', (step) => steps.push(step))
+    vi.stubGlobal('cancelAnimationFrame', (id) => (steps[id - 1] = null))
+    const told = []
+    const view = document.createElement('div')
+    const own = stage(view, view.appendChild(document.createElement('div')), {
+      changed: ({ x }, glides) => {
+        told.push([Math.round(x), glides])
+        if (told.length === 3) own.set({ x: 7 })
+      },
+    })
+    own.set({ x: 10 })
+    own.set({ x: 100 }, { smooth: true })
+    const start = performance.now()
+    for (let i = 0; i < steps.length; i++) steps[i]?.(start + 80 * (i + 1))
+    expect(told.map(([, glides]) => glides)).toEqual([false, true, true, false])
+    expect(told.at(-1)[0]).toBe(7) // and it stays there
+    expect(own.at.x).toBe(7)
+  })
 })
 
 describe('a place that is kept', () => {
