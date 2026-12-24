@@ -36,7 +36,7 @@ function Tell($when) { "taskbar $when" + ':'; foreach ($e in Buttons) { "  '$($e
 function Middle($e) { $r = $e.Current.BoundingRectangle; return @([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)) }
 function Press($x, $y, [switch]$Right) { [void][W]::SetCursorPos($x, $y); Start-Sleep -Milliseconds 400; if ($Right) { [W]::mouse_event(8, 0, 0, 0, [UIntPtr]::Zero); [W]::mouse_event(16, 0, 0, 0, [UIntPtr]::Zero) } else { [W]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [W]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero) } }
 function Windows { Get-Process forge-dash-window -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } }
-function UntilWindow { foreach ($i in 1..60) { Start-Sleep 1; $w = Windows; if ($w) { Start-Sleep 5; return $w } } }
+function UntilWindow { foreach ($i in 1..100) { Start-Sleep 1; $w = Windows; if ($w) { Start-Sleep 5; return $w } }; Write-Host "no window after 100 s: $(Get-Process forge-dash-window -ErrorAction SilentlyContinue | ForEach-Object { \"$($_.Id) $($_.Responding) $($_.CPU)\" })"; Get-Content "$Out/state/window.log" -ErrorAction SilentlyContinue | Select-Object -Last 8 | Write-Host }
 function Icons($h, $when) {
   foreach ($q in @(@('big', 1), @('small', 0))) {
     $icon = [W]::SendMessage($h, 0x7F, [IntPtr]$q[1], [IntPtr]96)
@@ -57,6 +57,23 @@ Start-Sleep 2
 $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 "system: $((Get-CimInstance Win32_OperatingSystem).Caption) $((Get-CimInstance Win32_OperatingSystem).Version); screen $screen; dpi $([W]::GetDpiForSystem())"
 $v = (Get-Item $Exe).VersionInfo
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public static class V {
+  [DllImport("version.dll", CharSet=CharSet.Unicode, SetLastError=true)] public static extern uint GetFileVersionInfoSizeW(string f, out uint h);
+  [DllImport("version.dll", CharSet=CharSet.Unicode, SetLastError=true)] public static extern bool GetFileVersionInfoW(string f, uint h, uint n, byte[] d);
+  [DllImport("version.dll", CharSet=CharSet.Unicode, SetLastError=true)] public static extern bool VerQueryValueW(byte[] d, string b, out IntPtr p, out uint n);
+  public static string Ask(string f) {
+    uint h; uint n = GetFileVersionInfoSizeW(f, out h); string s = "size " + n + " error " + Marshal.GetLastWin32Error();
+    if (n == 0) return s;
+    byte[] d = new byte[n]; s += "; read " + GetFileVersionInfoW(f, 0, n, d) + " error " + Marshal.GetLastWin32Error();
+    foreach (string q in new[] { "\\", "\\VarFileInfo\\Translation", "\\StringFileInfo\\040904b0\\FileDescription" }) { IntPtr p; uint m; s += "; " + q + " " + VerQueryValueW(d, q, out p, out m) + " " + m; }
+    s += "; " + BitConverter.ToString(d, 0, Math.Min(120, (int)n));
+    return s;
+  }
+}
+"@
+"version: $([V]::Ask($Exe))"
 "file says: name '$($v.ProductName)' description '$($v.FileDescription)' version '$($v.FileVersion)' copyright '$($v.LegalCopyright)'"
 $env:PROBE_WINDOW = $Exe; $env:PROBE_STATE = "$Out\state"
 & $Fake open

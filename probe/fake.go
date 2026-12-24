@@ -19,12 +19,12 @@ func main() {
 	cmd := exec.Command(os.Getenv("PROBE_WINDOW"), "--state", os.Getenv("PROBE_STATE"))
 	cmd.Env = append(os.Environ(), "FORGE_DASH_PROGRAM="+self, "FORGE_DASH_VERSION=0.25")
 	cmd.Stdin = strings.NewReader(link + "\n")
-	in, _ := cmd.StderrPipe()
+	log, _ := os.OpenFile(os.Getenv("PROBE_STATE")+"/window.log", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	cmd.Stdout, cmd.Stderr = log, log
 	if err := cmd.Start(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	_ = in
 	fmt.Fprintln(os.Stderr, "started", cmd.Process.Pid)
 	if len(os.Args) > 2 && os.Args[2] == "--wait" {
 		_ = cmd.Wait()
