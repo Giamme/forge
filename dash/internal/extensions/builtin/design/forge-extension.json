@@ -1342,7 +1342,7 @@
     },
     "show": {
       "title": "Show it to the user",
-      "description": "Offers the user a key in the app that opens the board in Design, at a frame or an element.",
+      "description": "Brings a board before the user, or a frame or an element of it. While they have no page of Design in sight, or draw or write in it, they get a key in the app that opens it.",
       "handler": "page",
       "input": {
         "type": "object",

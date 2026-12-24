@@ -25,7 +25,6 @@ const MOST = 60_000 // characters of one answer
 const LINES = 14 // objects told of after a change
 const JPEG = { type: 'image/jpeg', quality: 0.88 }
 const FRAMES = 6 // moments of a movement on one sheet
-const SHOWN = 700 // ms that an open page has to say that it shows what it was asked to
 const WIDEST = 1000 // pixels of a picture that moves
 
 // craft is one of the Modeller's skills, for an AI that does not have them: beside what a model may say, how it is made
@@ -43,7 +42,7 @@ const tried = (work) => work.catch((error) => ({ wrong: error.message }))
 
 // toolsOf gives the handlers, by the tools' names. desk is where the projects' models lie (desk.js); picture makes a
 // canvas a part of an answer (forge.picture); starter reads one of the models that a new one can begin as; and
-// shown(call, data, ms) has a page that is open bring something before the person, and says whether there was one.
+// shown(call, what) has an open page bring something before the person, and says whether one did (~kit/show.js).
 export function toolsOf(desk, { picture, starter, shown }) {
   // ---- what is told
 
@@ -680,10 +679,10 @@ export function toolsOf(desk, { picture, starter, shown }) {
         const own = clip === undefined ? null : clipIn(scene, clip)
         const from = view === undefined ? null : sidesFor(scene, [view], { user: bench.person(doc)?.view })[0].view
         const what = names.length ? called(names) : name
-        const done = bench.done(`shows ${what}`, { path: folder, names, clip: own, show: true, view: from })
-        if (await shown(call, done, SHOWN)) return `The user has ${what} before them now${own ? `, and ${own} plays` : ''}.`
-        await call.ui.open({ panel: 'studio', context: { [file ? 'file' : 'model']: folder, ...(names.length ? { objects: names } : {}), ...(own ? { clip: own } : {}), ...(from ? { view: from } : {}) } })
-        return 'Model is not open: the user has a key in the app that opens it there.'
+        if (await shown(call, { ...bench.done(`shows ${what}`, { path: folder, names, clip: own }), view: from })) return `The user has ${what} before them now${own ? `, and ${own} plays` : ''}.`
+        const context = { [file ? 'file' : 'model']: folder, ...(names.length ? { objects: names } : {}), ...(own ? { clip: own } : {}), ...(from ? { view: from } : {}) }
+        await call.ui.open({ panel: 'studio', document: folder, tab: false, context })
+        return 'The user has a key in the app that brings it before them.'
       })
     },
   }

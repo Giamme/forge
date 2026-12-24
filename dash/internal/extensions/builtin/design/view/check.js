@@ -6,9 +6,11 @@ import { componentsOf, nameIn } from '../doc/components.js'
 import { componentOf, copyIn, shownOn } from '../doc/home.js'
 import { labelled, labelOf, linksOf, nameOf, within } from '../doc/edit.js'
 import { gather, linesIn } from '../doc/faces.js'
-import { isSqueezed, outermost, roomFor, waySaid, widthOf } from '../doc/fitting.js'
+import { isSqueezed, isTooLong, outermost, roomFor } from '../doc/fitting.js'
 import { calledProp, calledValue } from '../doc/guise.js'
 import { attr, find, inside, isText, parse, texts, value, walk } from '../doc/markup.js'
+import { edgesIn, widthOf, wordsIn } from '../doc/measure.js'
+import { waySaid } from '../doc/room.js'
 import { sheetOf } from '../doc/sizes.js'
 import { isApart, settle } from '../doc/style.js'
 import { apart, clip } from '../doc/text.js'
@@ -107,6 +109,14 @@ function joinedIn(view, page, node) {
   return null
 }
 
+// isPut says that something, or what it stands in, was put where it is: it is placed freely, or moved.
+const isPut = (view, node) =>
+  node?.type === 'element' && node.key !== view.page.body.key && (/^(absolute|fixed)$/.test(view.style(node.key).position) || !!movedBy(view.style(node.key)) || isPut(view, node.parent))
+const movedBy = ({ transform, translate }) => [transform, translate].some((one) => one && one !== 'none')
+
+// WHERE is how there is room for what a row squeezes, by the way in which the row gives way.
+const WHERE = { wrap: 'On more lines', closer: 'Closer together', hug: 'With columns as wide as what is in them', scroll: 'In a row that scrolls', fill: 'In a row no wider than the page' }
+
 // The checks of one page as it is drawn: each answers [{key, title, text, grave, same}]; same puts what is the
 // same thing over and over together.
 const CHECKS = {
@@ -130,20 +140,22 @@ const CHECKS = {
     return found
   },
 
-  size({ board, view, live, frame, nodes }) {
+  size({ board, view, live, page, frame, nodes }) {
     const found = []
     const done = []
     for (const node of nodes) {
       if (node.svg && node.tag !== 'svg') continue
       if (done.some((other) => inside(node, other)) || !isShown(view, node.key)) continue
       const box = view.box(node.key)
-      const [left, right] = [-box.x, box.x + box.width - frame.width]
+      // The words of a line that may not break, or a long address, go past a box that does not.
+      const words = says(page, node) && isTooLong(view, node) ? wordsIn(view, node.key) + edgesIn(view, node.key, ['paddingLeft', 'borderLeftWidth']) : 0
+      const [left, right] = [-box.x, box.x + Math.max(box.width, words) - frame.width]
       const far = Math.max(left, right)
-      // What is wholly beside the page waits there to come in; what a box cuts off can be scrolled to.
-      if (far <= 1 || box.x >= frame.width || box.x + box.width <= 0 || isCut(view, node)) continue
+      // What was put wholly beside the page waits there to come in; what a box cuts off can be scrolled to.
+      if (far <= 1 || (box.x >= frame.width && isPut(view, node)) || box.x + box.width <= 0 || isCut(view, node)) continue
       done.push(node)
       const [way] = right > left ? roomFor(view, [node.key]) : []
-      found.push({ key: node.key, title: 'Sticks out', text: `It goes ${Math.round(far)} px past the ${right > left ? 'right' : 'left'} edge of a page ${frame.width} px wide.`, grave: true, ...(way && { same: way.how === 'fill' ? 'wide' : `row ${way.key}`, mend: giving(board, live, way) }) })
+      found.push({ key: node.key, title: 'Sticks out', text: `${words > box.width ? 'What it says goes' : 'It goes'} ${Math.round(far)} px past the ${right > left ? 'right' : 'left'} edge of a page ${frame.width} px wide.`, grave: true, ...(way && { same: way.how === 'fill' ? 'wide' : `row ${way.key}`, mend: giving(board, live, way) }) })
     }
     return found
   },
@@ -154,7 +166,7 @@ const CHECKS = {
       if (node.svg || !isSqueezed(view, node.key) || !isShown(view, node.key)) return []
       const { width } = view.box(node.key)
       const [way] = roomFor(view, [node.key])
-      const where = { wrap: 'On more lines', columns: `In ${way.n} columns` }[way.how] ?? 'One under another'
+      const where = { ...WHERE, columns: `In ${way.n} columns` }[way.how] ?? 'One under another'
       return [{ key: node.key, title: 'Squeezed', text: `It says that it is ${Math.round(widthOf(view, node.key))} px wide, and its row has ${Math.round(width)} left for it. ${where} there is room.`, grave: width < 48, same: `row ${way.key}`, mend: giving(board, live, way) }]
     })
   },

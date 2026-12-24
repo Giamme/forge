@@ -17,11 +17,12 @@ function ago(at) {
 }
 
 export class Boards {
-  // open(name) opens a board.
-  constructor(studio, el, { open }) {
+  // open(name) opens a board, and tab(name) does so in a tab of its own.
+  constructor(studio, el, { open, tab }) {
     this.studio = studio
     this.el = el
     this.go = open
+    this.tab = tab
     this.find = ''
     this.shelf = new Shelf((name) => Board.peek(studio.own, name), () => studio.draw())
     this.gone = null // the board taken away last: {title, back}
@@ -38,6 +39,8 @@ export class Boards {
     if (project === undefined) return nothing
     if (!project) return this.empty('Pick a project', 'A board is a folder of a project. Pick one in the sidebar, and its boards show here.')
     if (project.missing) return this.empty('Its folder is not there', `${project.root} cannot be found. Mend its folder in Projects.`)
+    // The tab of one board, while that is not there. As it was held here, it can be put back.
+    if (studio.alone) return studio.alone.page(false, studio.lost ? html`<button type="button" class="fd-key" data-variant="primary" ?disabled=${readOnly} @click=${() => this.restore()}>Put it back</button>` : nothing)
     if (!boards) return nothing
     const make = html`<button type="button" class="fd-key" data-variant="primary" ?disabled=${readOnly} @click=${() => this.ask()}><fd-icon name="plus" size="14"></fd-icon>New board</button>`
     if (!boards.length && !this.gone && !studio.lost) {
@@ -57,7 +60,7 @@ export class Boards {
         ${make}
       </header>
       ${this.gone ? html`<p class="gone">${this.gone.title} is deleted. <button type="button" class="fd-key" data-size="small" @click=${() => this.back()}>Put it back</button></p>` : nothing}
-      ${studio.lost ? html`<p class="gone">The folder of ${studio.lost.board.title} is gone: it was deleted, or another branch is checked out. <button type="button" class="fd-key" data-size="small" ?disabled=${readOnly} @click=${() => studio.attempt(() => this.putBack(studio.lost.board))}>Put it back</button></p>` : nothing}
+      ${studio.lost ? html`<p class="gone">The folder of ${studio.lost.board.title} is gone: it was deleted, or another branch is checked out. <button type="button" class="fd-key" data-size="small" ?disabled=${readOnly} @click=${() => this.restore()}>Put it back</button></p>` : nothing}
       <div class="cards">${repeat(list, (one) => one.name, (one) => this.card(one))}</div>
       ${list.length || !this.find ? nothing : html`<fd-empty heading="No board is called that"></fd-empty>`}
     </div>`
@@ -68,8 +71,17 @@ export class Boards {
   card(one) {
     const peek = this.shelf.get(one)
     const frame = peek?.start
+    // As with a link, the middle button and Ctrl open it in a tab of its own. The wheel does not begin to scroll there.
     return html`<article class="board" @contextmenu=${(event) => (event.preventDefault(), this.menu(event, one))}>
-      <button type="button" class="open" aria-label=${`Open ${one.title}`} ?disabled=${!!one.broken} @click=${() => this.go(one.name)}>
+      <button
+        type="button"
+        class="open"
+        aria-label=${`Open ${one.title}`}
+        ?disabled=${!!one.broken}
+        @click=${(event) => (event.ctrlKey || event.metaKey ? this.tab : this.go)(one.name)}
+        @mousedown=${(event) => event.button === 1 && event.preventDefault()}
+        @auxclick=${(event) => event.button === 1 && this.tab(one.name)}
+      >
         ${frame ? html`<design-view style="aspect-ratio: ${frame.width} / ${frame.height}" .what=${{ board: peek, file: frame.file, width: frame.width, height: frame.height, scheme: this.studio.scheme }}></design-view>` : html`<span class="none"><fd-icon name=${one.broken ? 'warning' : 'frame'} size="22"></fd-icon></span>`}
       </button>
       <footer>
@@ -84,6 +96,7 @@ export class Boards {
     const run = (work) => () => this.studio.attempt(work)
     bridge.menu(at, [
       { title: 'Open', icon: 'folder-open', disabled: !!one.broken, run: () => this.go(one.name) },
+      { title: 'Open in a new tab', icon: 'panel-top', disabled: !!one.broken, run: () => this.tab(one.name) },
       { title: 'Rename', icon: 'pencil', disabled: readOnly || !!one.broken, run: run(() => this.rename(one)) },
       { title: 'Copy it', icon: 'copy-plus', disabled: readOnly || !!one.broken, run: run(() => this.copy(one)) },
       { title: 'Copy where it is', icon: 'link', run: () => this.studio.canvas.oncopy(`${FOLDER}/${one.name}`) },
@@ -119,6 +132,8 @@ export class Boards {
     if (studio.board?.name === one.name) studio.close()
     await studio.list()
   }
+
+  restore = () => this.studio.attempt(() => this.putBack(this.studio.lost.board))
 
   // putBack writes the board whose folder is gone as it was held here, and opens it.
   async putBack(board) {

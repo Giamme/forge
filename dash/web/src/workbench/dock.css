@@ -354,6 +354,52 @@
   transition: opacity 120ms;
 }
 
+/* In a narrow group a panel's title comes before the keys of its extension: beside the panel's own three and 120px of
+   title there is room for as many of them. The others are in the panel's menu (HeaderKeys.tsx). */
+.dockview-theme-forge .dv-tabs-and-actions-container:has([data-slot='header-keys']) {
+  container: panel-head / inline-size;
+}
+@container panel-head (max-width: 475px) {
+  [data-slot='header-keys'] > :nth-child(n + 8) {
+    display: none;
+  }
+}
+@container panel-head (max-width: 444px) {
+  [data-slot='header-keys'] > :nth-child(n + 7) {
+    display: none;
+  }
+}
+@container panel-head (max-width: 413px) {
+  [data-slot='header-keys'] > :nth-child(n + 6) {
+    display: none;
+  }
+}
+@container panel-head (max-width: 382px) {
+  [data-slot='header-keys'] > :nth-child(n + 5) {
+    display: none;
+  }
+}
+@container panel-head (max-width: 351px) {
+  [data-slot='header-keys'] > :nth-child(n + 4) {
+    display: none;
+  }
+}
+@container panel-head (max-width: 320px) {
+  [data-slot='header-keys'] > :nth-child(n + 3) {
+    display: none;
+  }
+}
+@container panel-head (max-width: 289px) {
+  [data-slot='header-keys'] > :nth-child(n + 2) {
+    display: none;
+  }
+}
+@container panel-head (max-width: 258px) {
+  [data-slot='header-keys'] > * {
+    display: none;
+  }
+}
+
 /* Panels drawn over their group (renderer 'always': an extension's frame, which would reload if its
    element moved) are placed by dockview from getBoundingClientRect, which measures the zoomed page
    (#root's zoom, the interface size) while the box it writes is zoomed again. The box undoes the

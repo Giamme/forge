@@ -29,6 +29,7 @@ import { pageOf, until } from './asks.mjs'
 import { ci } from './ci.mjs'
 import { design, designAgain } from './design.mjs'
 import { designHands } from './design-hands.mjs'
+import { designTabs } from './design-tabs.mjs'
 import { github } from './github.mjs'
 import { astray, closing, drawn as frameDrawn, oneStepBehind, onScreen, pressOn, runFacts, soonOver, steadyHands, still } from './hands.mjs'
 import { imagine, imagineLocked } from './imagine.mjs'
@@ -466,9 +467,10 @@ try {
   else step(`the starter lists the ${runDirs.length} runs`)
 
   // ---- What it adds besides panels (#366): a hidden background page, a command with a key, a layout.
-  const background = await page
+  const inBackground = () => page
     .waitForSelector('iframe[title="Starter, background"]', { state: 'attached', timeout: 15_000 })
     .then((element) => element.contentFrame(), () => null)
+  let background = await inBackground()
   const watched = await background?.waitForFunction(() => window.backgroundReady, null, { timeout: 30_000 }).then((h) => h.jsonValue(), () => null)
   if (!watched || watched.panel !== 'background' || watched.runs !== runDirs.length) fail(`the background page: ${JSON.stringify(watched)}`)
   else if (!(await page.locator('iframe[title="Starter, background"]').evaluate((f) => !!f.closest('[inert]') && f.tabIndex === -1 && getComputedStyle(f.parentElement).opacity === '0'))) fail('the background page shows')
@@ -720,6 +722,7 @@ try {
   await design({ page, app, step, fail, shots, bin, env, projectDir, runDir: runDirs[0], openFromPalette, axe, proxied, own })
   // ---- Design by hand (design-hands.mjs): what a designer does all day, on a small board of its own.
   await designHands({ page, app, step, fail, shots, bin, env, projectDir, openFromPalette })
+  await designTabs({ page, app, step, fail, shots, bin, env, projectDir })
   // ---- Architecture (architecture.mjs): the map of a project of 250 files, read by hand, with the keys alone and
   // by an AI, and what a run does to it.
   await architecture({ page, app, step, fail, shots, bin, env, projectDir, runDir: runDirs.at(-1), openFromPalette, axe })
@@ -858,6 +861,7 @@ try {
   }
   if (fromRow?.state !== 'done') fail(`the key on a run's row: ${JSON.stringify(fromRow)}`)
   else step(`a key on a run's row runs its action once confirmed, filled from the row: ${fromRow.line}`)
+  background = await inBackground() // the app's page was loaded anew since (design-tabs.mjs), and this one with it
   const said = Date.now()
   await background.evaluate(() => window.sayMark('again'))
   if (!(await markIs('again'))) fail(`the marks did not follow: ${await marksOf()}`)
@@ -1355,7 +1359,7 @@ try {
   // Its page never ends its work: that is its own trouble, and it is over once it is turned off.
   await page.evaluate((to) => (window.location.hash = to), '#/extensions/hostile/probe')
   const looping = await (await page.waitForSelector('iframe[data-slot=extension-frame][data-extension=hostile]')).contentFrame()
-  await looping.waitForFunction(() => window.probe?.hello, null, { timeout: 30_000 })
+  for (const [name, outcome] of Object.entries(await probed(() => looping, 'probe ran again'))) if (wrong([name, outcome])) fail(`opened again, ${name}: ${outcome}`)
   await apart(page, looping, { step, fail })
 
   // Turned off in the Extensions panel, its address answers nothing; removed there, it is gone.

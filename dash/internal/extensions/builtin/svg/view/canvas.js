@@ -37,7 +37,7 @@ export class Canvas {
     el.replaceChildren(this.paper, this.world, this.surface, this.layer)
     this.scene = new Scene(this.host)
     const about = () => studio.doc && boxOfAll(studio.doc.shown, studio.nodes)
-    this.stage = stage(el, this.world, { least: 0.02, most: 640, padding: 72, about, changed: () => studio.draw('canvas') })
+    this.stage = stage(el, this.world, { least: 0.02, most: 640, padding: 72, about, changed: (_, glides) => (glides ? studio.now() : studio.draw('canvas')) })
     this.points = new Points(this)
     this.pen = new Pen(this)
     this.ramp = new Ramp(this)

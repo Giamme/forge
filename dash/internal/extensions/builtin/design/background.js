@@ -2,6 +2,7 @@
 // on the same document and with the same drawing as the canvas, and says where in the app's own panels its
 // pieces show: on the runs whose goal names a board of the project, and on the projects that have one.
 import { forge } from './~kit/forge-kit.js'
+import { showing } from './~kit/show.js'
 import { Desk } from './ai/desk.js'
 import { toolsOf } from './ai/tools.js'
 import { boardsOf, FOLDER } from './doc/board.js'
@@ -9,7 +10,7 @@ import { boardIn } from './doc/goal.js'
 
 const desk = new Desk(document.body)
 
-forge.tools.handle(toolsOf(desk, forge))
+forge.tools.handle(toolsOf(desk, { picture: forge.picture, shown: showing(forge) }))
 
 const onRuns = (say) => async (runs, call) => {
   const boards = await boardsOf(call)

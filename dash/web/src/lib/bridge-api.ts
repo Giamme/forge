@@ -77,7 +77,7 @@ export const METHODS: MethodDef[] = [
     permission: '',
     answers: 'page',
     about:
-      'Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. With {extension, panel, context}, a page of another extension, or unavailable when that is not on. With {file}, the page of an extension that opens such a file (app.opens), or of the one named by with. Answers {opened}; or {offered}, with a notice whose key opens it, when the user’s last click or key was not in the extension: from the background page, a page they left, or a handler that answers an AI',
+      'Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. With {panel, document, title, context}, one of its own pages in a tab of its own, for one document, such as a file’s path: the page finds it in hello.document, and the tab that a document has comes to the front when it is asked for again; busy with 12 open. With tab: false besides it makes none: the document shows in the tab that it has, or else in the page itself, which hears opened with the context. With {extension, panel, context}, a page of another extension, or unavailable when that is not on. With {file}, the page of an extension that opens such a file (app.opens), or of the one named by with. Answers {opened}; or {offered}, with a notice whose key opens it, when the user’s last click or key was not in the extension: from the background page, a page they left, or a handler that answers an AI',
   },
   { name: 'ui.openers', permission: '', answers: 'page', about: 'The other extensions that open a kind of file, for an entry such as Open in SVG Studio: {file}. With {extension, panel}, that extension when it is on and has the page. Answers {openers: [{id, title, icon}]}; ui.open takes an id as with' },
   { name: 'ui.toast', permission: '', answers: 'page', about: 'A toast: {title, description, lamp}, cut at 200 and 400 characters. Three of an extension show or wait at a time, and the next takes the place of one of them' },
@@ -121,7 +121,8 @@ export const METHODS: MethodDef[] = [
     name: 'panel.set',
     permission: '',
     answers: 'page',
-    about: "This panel's own tab: {title, dirty, badge}. dirty marks work not saved yet, badge is a short count; null gives one back to the manifest. On an app's main panel the title joins the page's",
+    about:
+      "This panel's own tab: {title, dirty, badge}. dirty marks work not saved yet, badge is a short count; null gives one back to the manifest. On an app's main panel the title joins the page's, after the extension's name. home: true makes a key of that name, for there is something to go back to, such as all documents: a press is told as panel.action with the id home. document is another one that the page shows by now, in the tab of a document",
   },
   {
     name: 'panel.actions',
@@ -499,6 +500,10 @@ export function kitTypesText(): string {
     '  capabilities: string[]',
     '  /** The app was started with --read-only: nothing can be written or run. */',
     '  read_only: boolean',
+    '  /** Whether the panel shows now, or waits behind another tab; visible.changed says when that changes. */',
+    '  visible?: boolean',
+    '  /** The document that the page is open for, in a tab of its own (ui.open with a document). */',
+    '  document?: string',
     '  /** What the panel was opened with, by ui.open or one of the pieces; in a section, the row, run or project it is about. */',
     '  context?: unknown',
     '  /** Who opened it so: the piece or the panel, and <extension>/<panel> when it is another extension. */',

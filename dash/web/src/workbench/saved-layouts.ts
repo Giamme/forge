@@ -5,7 +5,7 @@
 import type { SerializedDockview } from 'dockview-react'
 import { api } from '@/lib/api'
 import { arr, bool, int, obj, problemsOf, str, unknown, type Infer } from '@/lib/shape'
-import { withoutLaunches } from './layout-launches'
+import { forElsewhere } from './layout-elsewhere'
 import { registry, rendererOf } from './registry'
 
 // PANELS_VERSION is the version of the panel names (panels.ts): raise it, and add the renames to
@@ -252,7 +252,7 @@ export interface LayoutFile {
 
 // exportText is a layout as a file: its name, the version of the panel names, the arrangement.
 export function exportText(name: string, arrangement: SerializedDockview): string {
-  return JSON.stringify({ forge_dash_layout: FILE_FORMAT, name, panels: PANELS_VERSION, arrangement: withoutLaunches(structuredClone(arrangement)) }, null, 2) + '\n'
+  return JSON.stringify({ forge_dash_layout: FILE_FORMAT, name, panels: PANELS_VERSION, arrangement: forElsewhere(structuredClone(arrangement)) }, null, 2) + '\n'
 }
 
 // fileName is the name a layout is exported under.
@@ -277,7 +277,7 @@ export function readLayoutFile(text: string): LayoutFile | string {
   const panels = typeof value.panels === 'number' && Number.isInteger(value.panels) && value.panels >= 1 ? value.panels : 1
   const migrated = migrate(value.arrangement, panels)
   if (!migrated) return 'This file holds no arrangement of panels.'
-  withoutLaunches(migrated.arrangement)
+  forElsewhere(migrated.arrangement)
   const name = cleanName(typeof value.name === 'string' ? value.name : '') || 'Imported layout'
   return { name, ...migrated }
 }

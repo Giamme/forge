@@ -73,8 +73,9 @@ function near(all, name) {
 }
 
 // toolsOf gives the handlers, by the tools' names. desk is where the projects' drawings lie (desk.js), tracing the tracer
-// (view/tracing.js), room the small model (model/room.js), and picture makes a canvas a part of an answer (forge.picture).
-export function toolsOf(desk, { picture, tracing, room }) {
+// (view/tracing.js), room the small model (model/room.js), picture makes a canvas a part of an answer (forge.picture),
+// and shown has an open page bring something before the person (~kit/show.js).
+export function toolsOf(desk, { picture, tracing, room, shown }) {
   // ---- what is told
 
   // problemsOf are a drawing's, among those of its folder.
@@ -617,9 +618,12 @@ export function toolsOf(desk, { picture, tracing, room }) {
     show({ drawing: which, folder }, call) {
       return desk.on(call, async (bench) => {
         const context = folder === undefined ? { file: bench.entry(which).path } : { folder: bench.folder(folder) }
+        const { file } = context
         if (context.folder && !bench.library.entries.some((entry) => `${entry.folder}/`.startsWith(`${context.folder}/`))) throw new Error(`There is no drawing in ${folder}. The tool drawings lists the folders.`)
-        await call.ui.open({ panel: 'studio', context })
-        return 'The user has a key in the app that opens it there.'
+        const what = file ? nameOf(file) : context.folder || 'all drawings'
+        if (await shown(call, { project: bench.project.id, by: bench.by, title: `shows ${what}`, ...context })) return `The user has ${what} before them now.`
+        await call.ui.open({ panel: 'studio', ...(file && { document: file, tab: false }), context })
+        return 'The user has a key in the app that brings it before them.'
       })
     },
   }

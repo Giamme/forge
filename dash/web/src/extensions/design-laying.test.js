@@ -1,8 +1,22 @@
-import { describe, expect, it } from 'vitest'
-import { press } from '../../../internal/extensions/builtin/design/view/commands.js'
+import { describe, expect, it, vi } from 'vitest'
+import { atSize, press } from '../../../internal/extensions/builtin/design/view/commands.js'
 import { laidOut } from '../../../internal/extensions/builtin/design/view/boxes.js'
 import { inOldWords } from '../../../internal/extensions/builtin/design/view/frame.js'
 import { studioOf } from './drawn-frame.js'
+
+// What gives way on a narrower page is told in design-framing.test.js.
+vi.mock('../../../internal/extensions/builtin/design/view/framing.js', async (original) => ({ ...(await original()), showAll: () => [] }))
+// The page as a narrower frame would show it, before there is one: narrow.box says where its things are.
+const narrow = vi.hoisted(() => ({ box: () => null }))
+vi.mock('../../../internal/extensions/builtin/design/view/spare.js', () => ({
+  spareView: () => ({
+    draw(board, file, { width }) {
+      this.width = width
+    },
+    stop() {},
+    box: (key) => narrow.box(key),
+  }),
+}))
 
 const free = (x, y, more = '') => `position: absolute; left: ${x}px; top: ${y}px${more}`
 const loose = { position: 'absolute' }
@@ -78,6 +92,17 @@ describe('a box whose things stand free lays them out itself', () => {
     expect(await it.says('two')).not.toMatch(/; width|^width/)
     expect(await it.says('mid')).toMatch(/[^-]width: 200px;?$/)
   })
+  it('stays as large as it was, where the room around its things would come on top of its size', async () => {
+    const it = await card({ name: [20, 20, 100, 30], price: [20, 58, 80, 30] }, { more: { card: { ...loose, paddingLeft: '0px', boxSizing: 'content-box' } } })
+    it.pick(['card'])
+    it.lay('column')
+    expect(await it.says('card')).toMatch(/width: 300px; height: 220px; .*padding: 20px; box-sizing: border-box$/)
+    const edged = await card({ name: [20, 20, 100, 30], price: [20, 58, 80, 30] }, { more: { card: { ...loose, paddingLeft: '0px', boxSizing: 'content-box', borderLeftWidth: '2px', borderRightWidth: '2px' } } })
+    edged.pick(['card'])
+    edged.lay('column')
+    // Its width was that of what is in it, its height that of all of it: it has no edge above.
+    expect(await edged.says('card')).toMatch(/width: 300px; height: 220px; .*box-sizing: border-box$/)
+  })
   it('puts them into the cells of a grid by where they stand', async () => {
     const it = await card({ d: [156, 88, 124, 60], a: [20, 20, 124, 60], b: [156, 20, 124, 60], c: [20, 88, 124, 60] }, { tags: { a: 'div', b: 'div', c: 'div', d: 'div' } })
     it.pick(['card'])
@@ -102,6 +127,38 @@ describe('a box whose things stand free lays them out itself', () => {
     flowing.pick(['box'])
     press(flowing.studio, key(['Shift', 'A']))
     expect(await flowing.text()).toMatch(/<div style="display: flex[^"]*">\s*<div id="box">/)
+  })
+})
+
+describe('a page on which everything was only placed, shown on a phone', () => {
+  const HAND = `<h1 id="title" style="margin: 0; ${free(20, 20)}">The quiet harbour</h1><p id="lead" style="margin: 0; ${free(20, 70)}">Boats leave</p><div id="pic" style="${free(20, 120, '; width: 360px; height: 160px')}"></div>`
+  async function onPhone(width, there = {}) {
+    const boxes = { body: [0, 0, 400, 300], title: [20, 20, 160, 30], lead: [20, 70, 160, 30], pic: [20, 120, 360, 160] }
+    const it = await studioOf({ home: [HAND] }, { home: { styles: { title: loose, lead: loose, pic: loose }, boxes } })
+    const drawn = it.studio.canvas.viewOf('home')
+    narrow.box = (key) => {
+      const [x, y, wide, high] = there[Object.keys(boxes).find((id) => id !== 'body' && it.key(id) === key)] ?? []
+      return x === undefined ? drawn.box(key) : { x, y, width: wide, height: high }
+    }
+    const toast = vi.spyOn(it.studio.bridge.ui, 'toast')
+    atSize(it.studio, it.board.frame('home'), { title: 'Phone', width, height: 300 })
+    return { ...it, toast }
+  }
+
+  it('is laid out first, in the same step, and says so: what only stands somewhere makes no room', async () => {
+    const it = await onPhone(300)
+    expect(await it.text()).toMatch(/<body style="display: flex; [^"]*padding: 20px/)
+    expect(await it.text()).not.toContain('position: absolute')
+    expect(it.board.steps.list.map(({ title }) => title)).toEqual(['home as phone'])
+    expect(it.board.frames.map(({ width }) => width)).toEqual([400, 300])
+    expect(it.toast).toHaveBeenCalledWith({ title: 'home is laid out in rows and columns now', description: expect.stringContaining('Nothing on it has moved') })
+  })
+  it('so where its things would lie over each other there, and not where all of them have room', async () => {
+    const over = await onPhone(390, { title: [20, 20, 160, 60] })
+    expect(await over.text()).toContain('<body style="display: flex')
+    const fits = await onPhone(390)
+    expect(await fits.text()).toContain('<body>')
+    expect(fits.toast).not.toHaveBeenCalled()
   })
 })
 

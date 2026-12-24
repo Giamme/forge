@@ -1,10 +1,11 @@
 // What stands side by side on a wide page and has no room for that on a phone: the check says so, and one press puts it one
 // under another there, while the wide page stays as it is. A phone's frame that is made anew has all of that done.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { makeRoom, narrowed, roomFor } from '../../../internal/extensions/builtin/design/doc/fitting.js'
+import { narrowed, roomFor } from '../../../internal/extensions/builtin/design/doc/fitting.js'
+import { makeRoom } from '../../../internal/extensions/builtin/design/doc/room.js'
 import { checkFrame } from '../../../internal/extensions/builtin/design/view/check.js'
 import { giveWay } from '../../../internal/extensions/builtin/design/view/framing.js'
-import { studioOf } from './drawn-frame.js'
+import { saysSizes, studioOf, TWO as FRAMES, wideAndPhone as both } from './drawn-frame.js'
 
 const HERO = '<section id="hero"><div id="text"><h1 id="title">Tea</h1></div><div id="photo"></div></section>'
 const CSS = `      #hero { display: flex; gap: 80px; align-items: center; }
@@ -12,7 +13,6 @@ const CSS = `      #hero { display: flex; gap: 80px; align-items: center; }
       #photo { width: 560px; height: 300px; }
 `
 const ROW = { display: 'flex', columnGap: '80px', alignItems: 'center' }
-const FRAMES = [['home', 1280], ['home-phone', 390]].map(([id, width], i) => ({ id, title: id, file: 'frames/home.html', x: i * 2000, y: 0, width, height: 800 }))
 const BOARD = { 'shop/board.json': JSON.stringify({ forge_design_board: 1, name: 'Shop', frames: FRAMES }) }
 
 // phone is the page as a phone shows it: said is what a browser says of its things there, as in drawn-frame.js.
@@ -29,17 +29,8 @@ async function phone(said, { body = HERO, css = CSS, on = 'home-phone' } = {}) {
 
 let lengths // what a thing says of its width and its height, by its id: [px, px]
 beforeEach(() => {
-  // A browser gives the width that a rule says here, however much of it there is; jsdom draws no colours either.
   lengths = { text: [480], photo: [560] }
-  HTMLElement.prototype.computedStyleMap = function () {
-    const [width, height] = (lengths[this.id] ?? []).map((n) => n && { value: n, unit: 'px' })
-    return new Map([
-      ['width', width ?? { value: 'auto' }],
-      ['height', height ?? { value: 'auto' }],
-      ['margin-left', { value: /far|amid/.test(this.className) ? 'auto' : 0 }],
-      ['margin-right', { value: this.className === 'amid' ? 'auto' : 0 }],
-    ])
-  }
+  saysSizes(() => lengths)
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ clearRect() {}, fillRect() {}, getImageData: () => ({ data: [0, 0, 0, 0] }) })
 })
 afterEach(() => {
@@ -247,12 +238,6 @@ describe('what else has too little room on a phone', () => {
 })
 
 describe('a phone next to the wide page', () => {
-  // both are the page as the two frames show it, and what lacks room on the phone by that: "#hero stack".
-  const both = async (body, wide, narrow, css = '') => {
-    const it = await studioOf({ home: [body, css] }, { home: wide, 'home-phone': narrow }, BOARD)
-    const [large, small] = ['home', 'home-phone'].map((id) => it.studio.canvas.viewOf(id))
-    return { ...it, large, small, says: () => narrowed(small, large).map(({ key, how, n }) => `#${small.el(key).id} ${[how, n].filter(Boolean).join(' ')}`) }
-  }
   const FLEX = { display: 'flex', columnGap: '16px' }
 
   it('lacks room where words go on over more lines in half the width, though nothing sticks out', async () => {
