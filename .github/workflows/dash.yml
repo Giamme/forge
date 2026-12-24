@@ -132,7 +132,7 @@ jobs:
   e2e:
     name: End to end (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -172,7 +172,7 @@ jobs:
         run: npm run e2e
       - name: Extensions' end-to-end pass (a hostile extension, the starter, each built-in one, keyboard)
         if: ${{ !cancelled() && steps.binary.outcome == 'success' }}
-        timeout-minutes: 18 # it takes 7 to 12; one that stands still ends before its job does, which would take its log along
+        timeout-minutes: 24 # it takes 10 to 16; one that stands still ends before its job does, which would take its log along
         working-directory: dash/web
         env:
           FORGE_DASH_E2E_FAILURES: ${{ runner.temp }}/ext-failures
