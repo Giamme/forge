@@ -90,14 +90,13 @@ export function FromRepository({ readOnly, onClose, onInstalled }: { readOnly: b
           <span className="flex items-center gap-1.5">
             <Input
               id={`${id}-from`}
+              code
               aria-describedby={`${id}-what`}
               value={from}
               maxLength={600}
-              autoComplete="off"
-              spellCheck={false}
               onChange={(event) => change(event.target.value)}
               placeholder="owner/repo"
-              className="min-w-0 flex-1 font-mono"
+              className="min-w-0 flex-1"
             />
             <Button type="button" variant="outline" onClick={() => setBrowsing(true)}>
               <Icon name="folder" size={14} />

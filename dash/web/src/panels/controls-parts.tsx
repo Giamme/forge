@@ -130,12 +130,11 @@ export function SetValue({ id, label, value, unit, placeholder, width = 'w-16', 
         <Input
           id={id}
           size="sm"
-          className={cn('font-mono', width)}
+          code
+          className={width}
           value={draft ?? value}
           placeholder={placeholder}
           disabled={disabled}
-          autoComplete="off"
-          spellCheck={false}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? wrong : undefined}
           onChange={(event) => {
