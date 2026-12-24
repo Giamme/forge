@@ -390,6 +390,18 @@ func TestALookThatTakesLongerRestsLonger(t *testing.T) {
 	}
 }
 
+func TestOneSlowLookDoesNotMakeAProjectRestLonger(t *testing.T) {
+	quick, slow := 50*time.Millisecond, 4*time.Second // a small project, and the same while the computer is busy
+	w := &folderWatch{}
+	for i, look := range []struct{ took, rest time.Duration }{
+		{slow, projectLong}, {quick, projectEvery}, {slow, projectEvery}, {slow, projectEvery}, {slow, 40 * time.Second}, {quick, projectEvery},
+	} {
+		if got := w.rest(look.took); got != look.rest {
+			t.Errorf("after look %d, of %v, it rests %v, not %v", i+1, look.took, got, look.rest)
+		}
+	}
+}
+
 func TestAListingGoesOnWithNoGit(t *testing.T) {
 	root := t.TempDir()
 	put(t, filepath.Join(root, "a.svg"), square)

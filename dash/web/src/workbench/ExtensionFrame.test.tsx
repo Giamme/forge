@@ -212,6 +212,19 @@ describe('an extension’s frame', () => {
     expect(load).toHaveBeenCalledWith('/ext/github/KEY/prs.html')
   })
 
+  it('is another one once its extension was off, however short: nothing of the page before goes on', async () => {
+    const h = await renderFrame()
+    const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
+    act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'broken', message: 'main.js is not there', stopped: true }, source: frame.contentWindow })))
+    expect(await screen.findByText('Pull requests did not start')).toBeInTheDocument()
+    const again = extension({ frame: '/ext/github/NEXT/' })
+    act(() => syncPanels([again])) // the list of the time between never came
+    h.event('extensions', { dir: '/x', extensions: [again] })
+    const next = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
+    expect([frame.isConnected, next.getAttribute('src')]).toEqual([false, '/ext/github/NEXT/prs.html'])
+    expect(screen.queryByText('Pull requests did not start')).toBeNull()
+  })
+
   it('says what its page asks for and the app does not have, and tries again', async () => {
     const h = await renderFrame(undefined, { 'HEAD /ext/github/KEY/view/list.js': new Response(null, { status: 404 }) })
     const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
@@ -854,6 +867,7 @@ describe('the files events', () => {
     h.event('extension-files', { key: 'user:github', project: '/src/other', folder: 'design', paths: ['b.html'] }) // another project
     h.event('extension-files', { key: 'user:github', project: '/src/shop', folder: 'src', paths: ['c.go'] }) // not its folder
     h.event('extension-files', { key: 'user:other', project: '', folder: '~own', paths: ['a.png'] }) // another's own files
+    h.event('extension-files', { key: 'user:github', project: '', folder: 'design', paths: ['d.html'] }) // of no project
     h.event('extension-files', { key: 'user:github', project: '/src/shop', folder: 'design', paths: ['board.json'] })
     h.event('extension-files', { key: 'user:github', project: '', folder: '~own', paths: ['made/a.png'] }) // its own, whatever the project
     await vi.waitFor(() => expect(heard.filter((m) => m.method === 'files.changed')).toHaveLength(2))

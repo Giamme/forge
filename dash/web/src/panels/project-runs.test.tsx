@@ -118,6 +118,37 @@ describe('the Runs tab', () => {
   })
 })
 
+describe('a project that no run was in yet', () => {
+  const NOTES = { id: PAY, name: 'notes', root: '/src/notes', exists: true, runs: 0, live: 0, last: null, opened: 5 }
+
+  it('says how one starts, what a folder without a repository needs first, and comes off the list again', async () => {
+    let list = [{ ...NOTES, git: true }]
+    const h = await renderPanel(<ProjectRunsPanel />, { routes: { 'GET /api/projects': () => ({ projects: list }), 'POST /app/projects/close': {} } })
+    h.send('runs', { runs: [] })
+    expect(await screen.findByText('New run here starts one in this project.')).toBeInTheDocument()
+    list = [{ ...NOTES, git: false }]
+    h.event('projects', { at: 1 })
+    expect(await screen.findByText('A run needs a git repository. Run git init in this folder, and one can start here.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Take it off the list' }))
+    await waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === '/app/projects/close')).toBe(true))
+    const [, sent] = h.fetch.mock.calls.find(([path]) => path === '/app/projects/close')!
+    expect(JSON.parse(String(sent!.body))).toEqual({ root: '/src/notes' })
+    // One that a run was in is there by it, opened or not.
+    list = [{ ...NOTES, runs: 1, git: true }]
+    h.event('projects', { at: 2 })
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Take it off the list' })).toBeNull())
+  })
+
+  it('has no run started in a folder without a repository, and says why', async () => {
+    const Strip = () => <ProjectStrip store={useWorkbench()} id={PAY} />
+    await renderPanel(<Strip />, { routes: { '/api/projects': { projects: [{ ...NOTES, git: false }] } } })
+    const strip = await screen.findByRole('region', { name: 'This project' })
+    expect(within(strip).getByRole('button', { name: 'New run here' })).toBeDisabled()
+    expect(within(strip).getByTitle('A run needs a git repository: run git init here first')).toBeInTheDocument()
+    expect(within(strip).getByRole('button', { name: 'Terminal' })).toBeEnabled()
+  })
+})
+
 describe('the project strip', () => {
   it('names the folder and starts New run in the project', async () => {
     const h = await renderPanel(<div />, { routes: { '/api/projects': PROJECTS, [`/api/projects/${PAY}`]: { id: PAY, name: 'payments-api', root: '/src/payments-api', exists: true, live: 1, checkouts: [{ path: '/src/payments-api', exists: true, branch: 'main', runs: 2, root: true }], runs: [] } } })

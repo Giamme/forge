@@ -31,8 +31,8 @@ const (
 	// Everywhere is the folder files.* knows the whole project by.
 	Everywhere = "."
 	// projectEvery is the least time between two looks at a watched project. A look at a large one takes
-	// longer, so the next waits projectRest times as long as the last one took, and from projectLong on
-	// projectLeast times (restAfter).
+	// longer, so the next waits projectRest times as long as the last ones took, and from projectLong on
+	// projectLeast times (rest, restAfter).
 	projectEvery = 1500 * time.Millisecond
 	projectRest  = 25
 	projectLong  = 10 * time.Second

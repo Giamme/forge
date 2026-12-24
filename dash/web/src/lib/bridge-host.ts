@@ -26,7 +26,7 @@ export class BridgeError extends Error {
 export interface BrokerAnswer {
   page?: boolean
   result?: unknown
-  error?: { kind: ErrorKind; message: string; off?: boolean } // off: the extension is not on any more
+  error?: { kind: ErrorKind; message: string; off?: boolean; gone?: boolean } // off: the extension is not on any more; gone: the project's folder is not there
 }
 
 // CallScope is the request of the app's a call is made to answer: its project, which need not be the

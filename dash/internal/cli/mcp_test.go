@@ -581,7 +581,7 @@ func TestAHarnessUsesALiveToolOfThePage(t *testing.T) {
 	if r := h.call("drawer__look", map[string]any{"zoom": 2}); r.IsError || len(r.Content) != 2 || r.Content[1].Type != "image" || r.Content[1].Mime != "image/png" || r.Content[1].Data != "iVBORw0=" {
 		t.Fatalf("a picture: %+v", r)
 	}
-	if c := <-calls; c.Project != l.project || c.Key != "user:drawer" || c.By != "Fake Code" || c.Changes || fmt.Sprint(c.Input["zoom"]) != "2" {
+	if c := <-calls; c.Project != filepath.ToSlash(l.project) || c.Key != "user:drawer" || c.By != "Fake Code" || c.Changes || fmt.Sprint(c.Input["zoom"]) != "2" {
 		t.Fatalf("the page was asked %+v", c)
 	}
 	// A change to the extension's own document asks nobody.

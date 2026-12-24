@@ -2,7 +2,7 @@
 // notes.js; the AI's tools are in background.js.
 import { forge } from './~kit/forge-kit.js'
 import { history } from './~kit/history.js'
-import { html, live, render } from './~kit/html.js'
+import { html, live, nothing, render } from './~kit/html.js'
 import { aboutRun, FOLDER, nameOf, notes } from './notes.js'
 
 const page = document.getElementById('app')
@@ -208,7 +208,7 @@ const note = () => html`
 `
 
 function nothingOpen() {
-  if (!project) return html`<fd-empty heading="No project to write in" description="Pick one in Projects: its notes show here."></fd-empty>`
+  if (!project) return nothing // the app says so in the page's place: "needs" in the manifest
   if (list.length) return html`<fd-empty heading="No note is open" description="Pick one on the left."></fd-empty>`
   return html`
     <fd-empty heading="No notes yet" description="Write the first one, or ask the AI beside this page for it.">

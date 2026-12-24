@@ -822,6 +822,16 @@ describe("the kit's client", () => {
     })
   })
 
+  it('leaves a paste with the middle button, as Linux has it, to the fields', () => {
+    const box = make('<p>Here</p><input><div contenteditable="true"><b>there</b></div>')
+    const pressed = (selector: string, type: string, button = 1) =>
+      box.querySelector(selector)!.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button }))
+    for (const type of ['pointerup', 'auxclick']) {
+      expect([pressed('p', type), pressed('p', type, 2), pressed('input', type), pressed('b', type)], type).toEqual([false, true, true, true])
+    }
+    box.remove()
+  })
+
   it('keeps the browser from opening a file that is let go of where nothing takes it', () => {
     const box = make('<p>Here</p><input type="file"><div>Not here</div>')
     const drop = (selector: string, types = ['Files']) => {
@@ -895,6 +905,21 @@ describe('the keyboard in a page', () => {
     expect(goes('other')).toBe('nothing')
     el('other').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
     expect(goes('other')).toBe('other')
+    // Each press of theirs brings it, also one that the page keeps the browser from following up.
+    const comes = vi.spyOn(window, 'focus').mockImplementation(() => {})
+    const told = vi.spyOn(window, 'postMessage').mockImplementation(() => {}) // the app hears of the press, too
+    const presses = () => {
+      for (const { name, listener } of listened) if (name === 'pointerdown') listener({ isTrusted: true, button: 1, clientX: 0, clientY: 0, target: el('other') })
+    }
+    presses()
+    expect(comes).toHaveBeenCalledOnce()
+    has.mockReturnValue(true)
+    presses()
+    expect(comes).toHaveBeenCalledOnce()
+    expect(told).toHaveBeenCalledTimes(2)
+    comes.mockRestore()
+    told.mockRestore()
+    has.mockReturnValue(false)
 
     await shown(false)
     expect(goes('own')).toBe('other')

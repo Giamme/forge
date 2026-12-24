@@ -257,7 +257,8 @@ for (const side of ['left', 'right']) {
 // ---- which project, and what comes from the app
 
 async function begin(project, context = null) {
-  if (project?.id !== studio.project?.id || studio.project === undefined) await studio.start(project ?? null)
+  // Another project, or this one once its folder is there, if it was not when the page began.
+  if (project?.id !== studio.project?.id || studio.project === undefined || (studio.project?.missing && !project.missing)) await studio.start(project ?? null)
   if (context?.file) studio.open(context.file)
   else if (context?.picture) {
     await studio.reload(true)

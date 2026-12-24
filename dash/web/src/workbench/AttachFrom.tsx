@@ -89,7 +89,7 @@ export function AttachFrom({ project, disabled = false, onPick }: { project: str
                 </Button>
               </div>
               <div className="relative min-h-0 flex-1 overflow-hidden">
-                <Renewed key={open.id}>
+                <Renewed key={open.src}>
                   <PieceFrame piece={open} context={placed.context} face={face} onPick={picked(open)} />
                 </Renewed>
               </div>

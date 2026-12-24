@@ -17,7 +17,7 @@ function NativeSelect({
     <div data-slot="native-select-wrapper" className={cn('relative inline-flex min-w-0', wide ? 'w-full' : 'w-fit')}>
       <select
         data-slot="native-select"
-        className={cn(fieldVariants({ size }), 'w-full cursor-pointer appearance-none pr-7 transition-[border-color,box-shadow,background-color] not-disabled:hover:bg-key-hover', className)}
+        className={cn(fieldVariants({ size }), 'w-full cursor-pointer appearance-none truncate pr-7 transition-[border-color,box-shadow,background-color] not-disabled:hover:bg-key-hover', className)}
         {...props}
       />
       <Icon

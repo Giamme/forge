@@ -157,15 +157,15 @@ export function useSteady<T>(value: T, run: string | null): T {
 
 // useRead is an answer a panel reads on demand, from the page's cache: read again whenever version
 // changes (see ForgeData.read). The second value reads it again now.
-export function useRead<T>(path: string | null, shape: Shape<T>, version?: unknown): [Live<T>, () => void] {
+export function useRead<T>(path: string | null, shape: Shape<T>, version?: unknown): [Live<T>, () => Promise<void>] {
   const data = useForgeData()
   const subscribe = useCallback((changed: () => void) => (path ? data.watchRead(path, changed) : () => {}), [data, path])
   const live = useSyncExternalStore(subscribe, () => (path ? data.readState(path) : NOTHING) as Live<T>)
   useEffect(() => {
     if (path) data.read(path, shape as Shape<unknown>, version)
   }, [data, path, shape, version])
-  const again = useCallback(() => {
-    if (path) data.read(path, shape as Shape<unknown>, version, true)
+  const again = useCallback(async () => {
+    if (path) await data.read(path, shape as Shape<unknown>, version, true)
   }, [data, path, shape, version])
   return [live, again]
 }

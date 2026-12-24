@@ -6,6 +6,7 @@
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { asGit, projectAt, worksIn } from './asks.mjs'
 import { pace, pressOn, runFacts, still, tabThrough, until } from './hands.mjs'
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
@@ -117,10 +118,9 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
     git('merge', '-q', '--no-ff', '-m', `forge: merge ${task}`, `forge/${id}/${task}`)
   }
   git('checkout', '-q', 'main')
-  writeFileSync(join(runDir, 'repo'), `${dir}\n`)
-  writeFileSync(join(runDir, 'repo.identity'), json({ root: dir, branch: 'main' }))
+  worksIn(runDir, dir, 'main')
   writeFileSync(join(runDir, 'integration.base'), `${base}\n`)
-  const project = await until(async () => ((await app('GET', '/api/projects')).body?.projects ?? []).find((one) => one.root === dir), 100)
+  const project = await until(() => projectAt(app, dir), 100)
   if (!project) return fail(`the project of the map is not listed: ${JSON.stringify((await app('GET', '/api/projects')).body?.projects?.map((one) => one.root))}`)
   // The project is newer than the app's list of them: its own page has the app read the list again.
   await page.evaluate((hash) => (location.hash = hash), `#/projects/${encodeURIComponent(project.id)}`)
@@ -685,7 +685,7 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
   else step("a project's page shows its map and what is worth mending, and a press opens it; axe finds nothing serious in either section")
 
   await app('POST', '/app/extensions/disable', { key: entry.key })
-  const before = ((await app('GET', '/api/projects')).body?.projects ?? []).find((one) => one.root === projectDir)
+  const before = await projectAt(app, projectDir)
   await app('PUT', '/app/prefs/projects.picked', before.id)
 }
 
@@ -698,7 +698,7 @@ export async function architectureAgain({ page, step, fail, bin, env, projectDir
   const now = linkOf(run(['open', '--no-browser']))
   const ask = (method, path, body) => fetch(now.origin + path, { method, headers: { 'X-Forge-Dash-Token': now.searchParams.get('token'), 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) }).then((answer) => answer.json())
   const { projects } = await ask('GET', '/api/projects')
-  await ask('PUT', '/app/prefs/projects.picked', projects.find((one) => one.root === dir).id)
+  await ask('PUT', '/app/prefs/projects.picked', projects.find((one) => one.root === asGit(dir)).id)
   await ask('POST', '/app/extensions/enable', { key: 'built-in:architecture' })
   run(['stop', '--force'])
   await page.goto(linkOf(run(['open', '--no-browser', '--read-only'])).href)

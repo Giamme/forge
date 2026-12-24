@@ -21,7 +21,8 @@
       "summary": "The project's SVG drawings on a wall, an editor for each of them, and the ways to make new ones.",
       "page": "index.html",
       "icon": "shapes",
-      "role": "main"
+      "role": "main",
+      "needs": "project"
     },
     {
       "id": "drawings",
@@ -29,7 +30,8 @@
       "summary": "The project’s SVG drawings, to open one or to attach it to a message.",
       "page": "pieces.html",
       "icon": "shapes",
-      "role": "detail"
+      "role": "detail",
+      "needs": "project"
     }
   ],
   "background": "background.html",

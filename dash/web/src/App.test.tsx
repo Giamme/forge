@@ -267,7 +267,9 @@ describe('App', () => {
     await renderApp()
     const ws = FakeWebSocket.last()
     act(() => ws.open())
-    const down = { ...STATUS, data_server: { state: 'down', restarts: 1, retry_in: 2, error: 'the data server exited', since: new Date().toISOString() } }
+    // For five seconds now: one that is back at once is told by the status bar alone.
+    const since = new Date(Date.now() - 5000).toISOString()
+    const down = { ...STATUS, data_server: { state: 'down', restarts: 1, retry_in: 7, error: 'the data server exited', since } }
     act(() => ws.deliver({ type: 'event', topic: 'status', data: down }))
     const banner = within(screen.getByRole('main', { name: 'Workbench' })).getByText("forge's data server stopped.").closest('[role=status]')
     expect(banner).toHaveTextContent("forge's data server stopped. The data server exited. Trying again in 2 s.")

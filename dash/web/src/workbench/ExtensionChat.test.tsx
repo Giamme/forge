@@ -298,11 +298,32 @@ describe("an extension's chat", () => {
     left()
   })
 
-  it('needs a project to work in, and sends nothing in read-only mode', async () => {
-    await open({ projects: [{ ...SHOP, exists: false }] })
-    expect(await screen.findByRole('link', { name: 'pick one' })).toHaveAttribute('href', '#/projects')
-    expect(box()).toBeDisabled()
+  it('is its project’s own on Windows too, where git writes a folder with / and the system does not', async () => {
+    const emit = vi.fn()
+    const left = joined({ key: KEY, panel: 'canvas', host: { emit } as never })
+    const mine = (over = {}) => summary({ repo: 'C:\\code\\shop', ...over })
+    const { say } = await open({ projects: [{ ...SHOP, root: 'C:/code/shop' }], chats: [mine()] })
+    expect(await screen.findByText('form')).toBeInTheDocument()
+    say({ chats: [mine({ state: 'replying' })] })
+    await waitFor(() => expect(isAnswering('design', 'designer', 'C:/code/shop')).toBe(true))
+    expect(emit).toHaveBeenLastCalledWith('chat.changed', { chat: 'designer', running: true, project: 'C:/code/shop' })
+    say({ chats: [mine()] })
+    await waitFor(() => expect(emit).toHaveBeenLastCalledWith('chat.changed', { chat: 'designer', running: false, project: 'C:/code/shop' }))
+    left()
+  })
+
+  it('needs a project to work in: it says what is missing, and offers nothing to begin with', async () => {
+    await open({ projects: [] })
+    await waitFor(() => expect(box()).toHaveAttribute('placeholder', 'Open a folder first.'))
+    expect([(box() as HTMLTextAreaElement).disabled, screen.queryByRole('button', { name: 'Draw a login page' })]).toEqual([true, null])
+    expect(screen.getByText('Tell me what to draw.')).toBeInTheDocument()
     cleanup()
+    await open({ projects: [{ ...SHOP, exists: false }] })
+    await waitFor(() => expect(box()).toHaveAttribute('placeholder', 'The folder of Shop is gone.'))
+    expect([(box() as HTMLTextAreaElement).disabled, screen.queryByRole('button', { name: 'Draw a login page' })]).toEqual([true, null])
+  })
+
+  it('sends nothing in read-only mode', async () => {
     const { h } = await open()
     await waitFor(() => expect(box()).toBeEnabled())
     h.event('status', { read_only: true })

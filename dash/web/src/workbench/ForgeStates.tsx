@@ -1,7 +1,7 @@
 // What the page shows when forge cannot serve it (#300, #301; board 21). When there is nothing to read
 // runs with (forge missing or too old, no Python), a page takes the workbench's place and says what to
-// do. While forge's data server is down or starting again, a banner sits over the workbench; it goes
-// once the server answers.
+// do. While forge's data server is down or starting again for longer than a moment, a banner sits over the
+// workbench; it goes once the server answers.
 import { useEffect, useState, type ReactNode } from 'react'
 import { Banner } from '@/components/banner'
 import { CommandLine } from '@/components/command-line'
@@ -154,28 +154,45 @@ function Countdown({ deadline }: { deadline: number }) {
 // are from each other.
 const ABOVE_THE_DOCKS = 'px-(--fd-gutter) pb-(--fd-gutter)'
 
+// SOON_BACK is how long the data server may be away before the banner says so. It is back within a second or two when it
+// starts again, as after an update of forge, and the status bar tells that. The banner moves every page down, under the
+// pointer of whoever draws there, so it comes only for what lasts.
+const SOON_BACK = 4000
+
 export function DataBanner({ status }: { status?: AppStatus }) {
   const data = status?.data_server
-  let banner: ReactNode = null
-  if (data?.state === 'down') {
-    const deadline = data.retry_in ? Date.parse(data.since) + data.retry_in * 1000 : NaN
-    banner = (
-      <Banner className="rounded-panel" lamp={<Lamp state="red" decorative />} title="forge's data server stopped.">
-        {data.error && <span className="text-ink-2">{sentence(data.error)} </span>}
-        {Number.isFinite(deadline) && <Countdown key={deadline} deadline={deadline} />}
-      </Banner>
-    )
-  } else if (data?.state === 'starting' && data.restarts > 0) {
-    banner = (
-      <Banner className="rounded-panel" lamp={<Lamp state="amber" decorative />} title="Starting forge's data server again.">
-        {data.error && <span className="text-ink-2">{sentence(data.error)}</span>}
-      </Banner>
-    )
-  }
+  const away = data && (data.state === 'down' || (data.state === 'starting' && data.restarts > 0))
   // The live region stays in the page, so a banner that appears in it is read out.
   return (
-    <div role="status" data-slot="data-banner" className={banner ? ABOVE_THE_DOCKS : undefined}>
-      {banner}
+    <div role="status" data-slot="data-banner">
+      {away && <DataAway data={data} />}
+    </div>
+  )
+}
+
+// DataAway is there from the first that this page hears of a data server that is away until that is up again, through
+// every start that fails.
+function DataAway({ data }: { data: AppStatus['data_server'] }) {
+  const [wait] = useState(() => SOON_BACK - Math.max(0, Date.now() - Date.parse(data.since)))
+  const [lasts, setLasts] = useState(!(wait > 0))
+  useEffect(() => {
+    const timer = window.setTimeout(() => setLasts(true), wait)
+    return () => window.clearTimeout(timer)
+  }, [wait])
+  if (!lasts) return null
+  const deadline = data.retry_in ? Date.parse(data.since) + data.retry_in * 1000 : NaN
+  return (
+    <div className={ABOVE_THE_DOCKS}>
+      {data.state === 'down' ? (
+        <Banner className="rounded-panel" lamp={<Lamp state="red" decorative />} title="forge's data server stopped.">
+          {data.error && <span className="text-ink-2">{sentence(data.error)} </span>}
+          {Number.isFinite(deadline) && <Countdown key={deadline} deadline={deadline} />}
+        </Banner>
+      ) : (
+        <Banner className="rounded-panel" lamp={<Lamp state="amber" decorative />} title="Starting forge's data server again.">
+          {data.error && <span className="text-ink-2">{sentence(data.error)}</span>}
+        </Banner>
+      )}
     </div>
   )
 }

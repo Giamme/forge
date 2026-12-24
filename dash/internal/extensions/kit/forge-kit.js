@@ -829,6 +829,14 @@ for (const name of ['pointerdown', 'click', 'keydown']) {
   window.addEventListener(name, (event) => event.isTrusted && window.parent.postMessage({ forge: 'pressed', key: name === 'keydown' }, { targetOrigin: '*', includeUserActivation: true }), true)
 }
 
+// On Linux the middle button pastes what was selected last, in whatever program. That is for a field: whoever moves a
+// canvas about with it, or opens a drawing in a tab, would have those words in the drawing. Chrome and WebKit do it after
+// the way up, whatever comes of the press, and Firefox after the press.
+const FIELD = 'input, textarea, [contenteditable]:not([contenteditable="false"])'
+for (const name of ['pointerup', 'auxclick']) {
+  window.addEventListener(name, (event) => event.button === 1 && !event.composedPath()[0]?.closest?.(FIELD) && event.preventDefault(), true)
+}
+
 // ---- files
 
 // A file that is let go of where nothing takes it stays where it is: the browser would open it in the page's
@@ -997,7 +1005,15 @@ const AT_ONCE = 300 // ms
 let lostAt = -Infinity // when the page lost the keyboard
 let behind = false // its panel is behind another one, or it was left
 window.addEventListener('blur', () => (lostAt = performance.now()))
-window.addEventListener('pointerdown', () => (lostAt = -Infinity), { capture: true })
+window.addEventListener(
+  'pointerdown',
+  (event) => {
+    lostAt = -Infinity
+    // The browser brings it only where the page lets it follow the press up, which a canvas does not.
+    if (event.isTrusted && !document.hasFocus()) window.focus()
+  },
+  { capture: true },
+)
 for (const { prototype } of [HTMLElement, SVGElement]) {
   const { focus } = prototype
   prototype.focus = function (...how) {
