@@ -11,6 +11,7 @@ import { fieldVariants, Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { WordKey } from '@/components/word-key'
 import { MAX_MESSAGE, validSpec } from '@/lib/chats'
+import { takeFiles } from '@/lib/dropped-files'
 import { repoAt } from '@/lib/folders'
 import { repoName } from '@/lib/forge'
 import { bare, named, unseen } from '@/lib/hidden'
@@ -120,7 +121,7 @@ export function Composer({
   const drop = (event: DragEvent) => {
     setOver(false)
     if (!takes || !event.dataTransfer.types.includes('Files')) return
-    event.preventDefault()
+    takeFiles(event)
     const files = onPictures ? picturesIn(event.dataTransfer.files) : []
     const text = files.length ? undefined : textIn(event.dataTransfer.files)
     if (files.length) onPictures?.(files)
@@ -133,7 +134,7 @@ export function Composer({
       data-focus-ring="within"
       onDragOver={(event) => {
         if (!takes || !event.dataTransfer.types.includes('Files')) return
-        event.preventDefault()
+        takeFiles(event)
         setOver(true)
       }}
       onDragLeave={() => setOver(false)}

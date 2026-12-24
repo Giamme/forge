@@ -186,7 +186,7 @@ function Browser({
         tabIndex={0}
         aria-activedescendant={index >= 0 ? optionId(index) : undefined}
         onKeyDown={onKeyDown}
-        className="min-h-0 flex-1 overflow-auto py-1 outline-offset-[-2px]"
+        className="min-h-0 flex-1 overflow-auto p-1.5 outline-offset-[-2px]"
       >
         {folders.map((folder, n) => (
           <div
@@ -198,7 +198,7 @@ function Browser({
             onClick={() => setSelected(folder.path)}
             onDoubleClick={() => go(folder.path)}
             className={cn(
-              'flex cursor-default items-center gap-2 px-4 py-1 text-[13px] text-ink',
+              'flex cursor-default items-center gap-2 rounded-small px-2.5 py-1 text-[13px] text-ink',
               folder.path === selected ? 'tile-on' : 'hover:bg-ink/[0.03]',
             )}
           >
@@ -207,8 +207,8 @@ function Browser({
             {folder.repo && <span className="mono-meta text-route">Repository</span>}
           </div>
         ))}
-        {listing && !folders.length && <p className="m-0 px-4 py-3 text-[13px] text-muted-foreground">No folders in here.</p>}
-        {listing?.more && <p className="m-0 px-4 py-2 text-[12px] text-muted-foreground">More folders than the app lists: type the path above.</p>}
+        {listing && !folders.length && <p className="m-0 px-2.5 py-2 text-[13px] text-muted-foreground">No folders in here.</p>}
+        {listing?.more && <p className="m-0 px-2.5 py-1.5 text-[12px] text-muted-foreground">More folders than the app lists: type the path above.</p>}
       </div>
       <Problem small text={error} className="border-t border-rule px-4 py-2" />
       <DialogFooter>

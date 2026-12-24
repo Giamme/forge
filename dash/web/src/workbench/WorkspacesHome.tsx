@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { Icon, type IconName } from '@/components/icons'
 import { Button } from '@/components/ui/button'
+import { takeFiles } from '@/lib/dropped-files'
 import { useRuns } from '@/lib/live'
 import { usePref } from '@/lib/prefs'
 import { runTitle } from '@/lib/runview'
@@ -208,8 +209,7 @@ function FileCard({ store, disabled, onChoose }: { store: WorkbenchStore; disabl
     <Card
       onDragOver={(event) => {
         if (!carries(event)) return
-        event.preventDefault()
-        event.dataTransfer.dropEffect = 'copy'
+        takeFiles(event)
         setOver(true)
       }}
       onDragLeave={(event) => {
@@ -218,7 +218,7 @@ function FileCard({ store, disabled, onChoose }: { store: WorkbenchStore; disabl
       onDrop={(event) => {
         setOver(false)
         if (!carries(event)) return
-        event.preventDefault()
+        takeFiles(event)
         const [dropped] = event.dataTransfer.files
         if (dropped) void importWorkspaceFile(store, dropped)
       }}

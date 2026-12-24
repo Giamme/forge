@@ -85,7 +85,7 @@ addEventListener('DOMContentLoaded', () => {
   for (const type of ['mousedown', 'mouseup', 'click', 'keydown', 'dragenter', 'dragover', 'dragleave', 'drop', 'focus', 'blur']) addEventListener(type, (e) => {
     if ((type === 'focus' || type === 'blur') && e.target !== window) return
     const at = e.target && e.target.nodeType === 1 ? (e.target.getAttribute('data-slot') || e.target.className || e.target.tagName).toString().slice(0, 22) : 'window'
-    const what = type + ' ' + (e.key ? (e.ctrlKey ? 'Ctrl ' : '') + e.key : '') + ' ' + at + (e.dataTransfer ? ' ' + [...e.dataTransfer.types].join(',') : '')
+    const what = type + ' ' + (e.key ? (e.ctrlKey ? 'Ctrl ' : '') + e.key + ' at "' + e.code + '"' : '') + ' ' + at + (e.dataTransfer ? ' ' + [...e.dataTransfer.types].join(',') : '')
     if (what === last) return
     last = what
     setTimeout(() => { lines.push(what + (e.dataTransfer ? ' >' + e.dataTransfer.dropEffect + (e.defaultPrevented ? ' taken' : '') : e.defaultPrevented ? ' taken' : '')); log.textContent = lines.slice(-14).join('\n') })

@@ -87,7 +87,7 @@ $folder = $auto::RootElement.FindFirst('Children', (New-Object System.Windows.Au
 if (-not $folder) { 'no window of the Explorer'; foreach ($e in $auto::RootElement.FindAll('Children', [System.Windows.Automation.Condition]::TrueCondition)) { "  $($e.Current.ClassName) '$($e.Current.Name)'" } }
 else {
   $f = [IntPtr]$folder.Current.NativeWindowHandle
-  [void][W]::MoveWindow($f, 0, 0, 384, 480, $true); [void][W]::SetForegroundWindow($f); Start-Sleep 2
+  [void][W]::MoveWindow($f, 0, 0, 800, 470, $true); [void][W]::SetForegroundWindow($f); Start-Sleep 2
   function Item($starts) { foreach ($e in $folder.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition)) { if ($e.Current.Name.StartsWith($starts) -and $e.Current.ControlType.ProgrammaticName -match 'ListItem|DataItem') { return $e } } }
   $first = $true
   foreach ($shell in @(
@@ -119,7 +119,7 @@ else {
   }
   "=== a file beside the fields"
   $b = (Item 'It').Current.BoundingRectangle; $r = Rect
-  Pull ([int]($b.X + 40)) ([int]($b.Y + $b.Height / 2)) ($r.L + 200) ($r.T + 330)
+  Pull ([int]($b.X + 40)) ([int]($b.Y + $b.Height / 2)) ($r.L + 540) ($r.T + 280)
   Start-Sleep 1; Shot '6-beside'
 }
 "windows: $((Get-Process forge-dash-window -ErrorAction SilentlyContinue | Measure-Object).Count)"
