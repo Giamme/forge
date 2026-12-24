@@ -3,11 +3,13 @@
 The real scheduler runs a one-task plan whose `_task` is the real forge-dispatch.sh with
 the orphan guard on. The fake harness leads its own session, as a real one does, and is
 slow to exit on TERM, so only a dispatch that is given time to finish its EXIT trap, or the
-scheduler's record-driven backstop, can stop it."""
+scheduler's record-driven backstop, can stop it. The same for one dispatch alone, stopped at
+the worst moments."""
 import dataset_isolation  # noqa: F401  keeps the run dataset out of the developer's store
 import os
 from pathlib import Path
 import signal
+import json
 import subprocess
 import sys
 import time
@@ -133,6 +135,71 @@ class InterruptHarnessTests(unittest.TestCase):
         self.assertTrue(wait_until(lambda: not alive(harness), 3), 'the leaked harness is still running\n' + out)
         self.assertEqual(self.status(), 'INTERRUPTED')
         self.assertFalse((self.plan / 'tasks' / 'a' / 'dwarf.harness').exists())
+
+
+# Sourced by the dispatch's bash (BASH_ENV): a TERM that comes when the harness was started and its pid is not noted
+# yet. bash acts on a signal between two commands, and a DEBUG trap runs before each, so this is that very moment.
+WORST_MOMENT = """case "$0" in *forge-dispatch.sh)
+  trap 'case "$BASH_COMMAND" in "hpid=\\$!") trap - DEBUG; kill -TERM $$ ;; esac' DEBUG ;;
+esac
+"""
+
+
+class StoppedDispatchTests(unittest.TestCase):
+    """One dispatch, stopped by a signal: nothing of it goes on, the model least of all."""
+    git = fixtures.ForgeTests.git
+
+    def setUp(self):
+        fixtures.ForgeTests.setUp(self)
+        (self.root / 'prompt.md').write_text('Implement change.\n')
+        self.harness(HARNESS)
+        self.env.update(HARNESS_PID=str(self.root / 'harness.pid'), FORGE_ORPHAN_GUARD='on')
+        self.addCleanup(self.kill_what_is_left)
+
+    def harness(self, text):
+        (self.bin / 'codex').write_text(text)
+        (self.bin / 'codex').chmod(0o755)
+
+    def left(self):
+        """The processes of the dispatch, which all name its folder: {pid: command}."""
+        table = subprocess.run([PS, '-A', '-ww', '-o', 'pid=', '-o', 'args='], stdout=subprocess.PIPE, text=True).stdout
+        rows = [line.strip().partition(' ') for line in table.splitlines()]
+        return {int(pid): args.strip() for pid, _, args in rows if str(self.root) in args}
+
+    def kill_what_is_left(self):
+        for pid in self.left():
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except OSError:
+                pass
+
+    def dispatch(self):
+        return subprocess.Popen(['bash', str(ROOT / 'scripts' / 'forge-dispatch.sh'), 'dwarf', 'sol', '--repo', str(self.repo),
+                                 '--run-dir', str(self.root / 'run'), '--prompt-file', str(self.root / 'prompt.md')],
+                                env=self.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+    def assert_nothing_goes_on(self, dispatch):
+        out, _ = dispatch.communicate(timeout=60)
+        self.assertEqual(dispatch.returncode, 143, out)
+        wait_until(lambda: not self.left(), 5)
+        self.assertEqual(self.left(), {}, out)
+        [metrics] = (self.root / 'run').glob('attempts/dwarf-*/metrics.json')
+        self.assertEqual(json.loads(metrics.read_text())['exit_code'], 143)      # and the attempt is on record
+
+    def test_a_stop_in_the_moment_the_harness_is_started_stops_it_too(self):
+        hook = self.root / 'worst-moment.sh'
+        hook.write_text(WORST_MOMENT)
+        self.env['BASH_ENV'] = str(hook)
+        self.assert_nothing_goes_on(self.dispatch())
+
+    def test_a_second_stop_does_not_cut_the_first_one_short(self):
+        # The harness does not leave on TERM, and its dispatch hears a second one while it ends it.
+        self.harness(HARNESS.replace('(time.sleep(30)', '(os.kill(os.getppid(), signal.SIGTERM), time.sleep(30)'))
+        dispatch = self.dispatch()
+        pidfile = self.root / 'harness.pid'
+        self.assertTrue(wait_until(lambda: pidfile.exists() and pidfile.read_text().strip(), 30), 'the harness never started')
+        dispatch.send_signal(signal.SIGTERM)
+        self.assert_nothing_goes_on(dispatch)
 
 
 if __name__ == '__main__':
