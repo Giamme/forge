@@ -94,16 +94,19 @@ func writeJSON(path string, value any) error {
 	if err != nil {
 		return err
 	}
-	return writeFile(path, append(data, '\n'))
+	return writeFile(path, append(data, '\n'), 0o600)
 }
 
 // writeFile writes data to path whole: a new file renamed over the old, so a reader never sees half of it.
-func writeFile(path string, data []byte) error {
+func writeFile(path string, data []byte, mode os.FileMode) error {
 	file, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*")
 	if err != nil {
 		return err
 	}
 	_, err = file.Write(data)
+	if modeErr := file.Chmod(mode); err == nil {
+		err = modeErr
+	}
 	if closeErr := file.Close(); err == nil {
 		err = closeErr
 	}

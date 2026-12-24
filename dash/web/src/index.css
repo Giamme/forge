@@ -31,6 +31,13 @@
     height: 100%;
   }
 
+  /* The page is the size of its window. A Mac would pull all of it along, like a sheet on springs, under two fingers that
+     scroll past an end, and Chrome would go back to the page before at the end of a wide table. */
+  html,
+  body {
+    overscroll-behavior: none;
+  }
+
   /* The page is one stacking context, so menus, tooltips and toasts (portalled next to it) sit above
      everything in it, floating panels included (Base UI's advice). */
   #root {
@@ -233,6 +240,12 @@
 :root[data-desktop] [data-window-drag] {
   user-select: none;
   -webkit-user-select: none;
+}
+
+/* While another window is in front, the title bar is quieter, as that of any window of the system. */
+:root[data-window-behind] [data-slot='page-header'] h1,
+:root[data-window-behind] [data-window-control]:not(:hover) {
+  color: var(--fd-muted);
 }
 
 :root[data-desktop='linux'],

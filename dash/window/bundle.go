@@ -15,7 +15,8 @@ import (
 // A Mac names a program by the bundle that it runs from: in the menu bar, in the Dock, in the row that Cmd Tab shows and in
 // whatever the system says of it. The window comes as one file, so there it was "forge-dash-window". On a Mac it therefore
 // makes a bundle of its own in the app's state folder, Forge.app, and goes on from it (bundle_darwin.go). The program in it is a
-// link to the one file, which an update puts in anew.
+// copy of the one file, made anew when an update brought another. (With a link in its place a start from a terminal works, and
+// one from the Dock does not: the system then starts what the link leads to, which is in no bundle.)
 //
 // A bundle can be started by itself too: by its icon, when the person keeps it in the Dock, and by the system, which opens after
 // a login what was open before. Then nobody hands it the app's link, and it asks for it (openFromDock).
@@ -35,10 +36,10 @@ func bundleOf(program string) (string, bool) {
 	return filepath.FromSlash(app + "/" + bundleName), true
 }
 
-// writeBundle makes the bundle in folder for program, or brings the one there up to date, and answers what to run in it.
-func writeBundle(folder, program string, s starter) (string, error) {
-	app := filepath.Join(folder, bundleName)
-	contents := filepath.Join(app, "Contents")
+// writeBundle makes the bundle in folder for the starter's window, or brings the one there up to date, and answers what to run
+// in it.
+func writeBundle(folder string, s starter) (string, error) {
+	contents := filepath.Join(folder, bundleName, "Contents")
 	for _, dir := range []string{"MacOS", "Resources"} {
 		if err := os.MkdirAll(filepath.Join(contents, dir), 0o700); err != nil {
 			return "", err
@@ -48,37 +49,31 @@ func writeBundle(folder, program string, s starter) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	for path, data := range map[string][]byte{
-		"Info.plist":             infoPlist(s.Version),
-		"Resources/" + iconFile:  icns(icon),
-		"Resources/" + startFile: append(kept, '\n'),
+	program, err := os.ReadFile(s.Window)
+	if err != nil {
+		return "", err
+	}
+	run := filepath.Join(contents, "MacOS", title)
+	for _, file := range []struct {
+		path string
+		data []byte
+		mode os.FileMode
+	}{
+		{filepath.Join(contents, "Info.plist"), infoPlist(s.Version), 0o600},
+		{filepath.Join(contents, "Resources", iconFile), icns(icon), 0o600},
+		{filepath.Join(contents, "Resources", startFile), append(kept, '\n'), 0o600},
+		{run, program, 0o700},
 	} {
-		if err := keepFile(filepath.Join(contents, filepath.FromSlash(path)), data); err != nil {
+		// What is there already stays: the system reads a bundle anew when it changes. A new file takes the place of the old one
+		// whole, as another window may be running from it.
+		if now, err := os.ReadFile(file.path); err == nil && bytes.Equal(now, file.data) {
+			continue
+		}
+		if err := writeFile(file.path, file.data, file.mode); err != nil {
 			return "", err
 		}
 	}
-	run := filepath.Join(contents, "MacOS", title)
-	if to, err := os.Readlink(run); err == nil && to == program {
-		return run, nil
-	}
-	// A new link takes the place of the old one whole: another window may be starting from it.
-	fresh := fmt.Sprintf("%s.%d", run, os.Getpid())
-	if err := os.Symlink(program, fresh); err != nil {
-		return "", err
-	}
-	if err := os.Rename(fresh, run); err != nil {
-		_ = os.Remove(fresh)
-		return "", err
-	}
 	return run, nil
-}
-
-// keepFile writes data to path unless it is there already.
-func keepFile(path string, data []byte) error {
-	if now, err := os.ReadFile(path); err == nil && bytes.Equal(now, data) {
-		return nil
-	}
-	return writeFile(path, data)
 }
 
 // readStarter is what the bundle app keeps of the last `forge dash open`.

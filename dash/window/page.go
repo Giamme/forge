@@ -69,6 +69,7 @@ func loadScript(appOrigin, goos string) string {
 type windowState struct {
 	Maximised  bool   `json:"maximised"`
 	Fullscreen bool   `json:"fullscreen"`
+	Behind     bool   `json:"behind,omitempty"`     // another window is in front
 	CanStart   bool   `json:"canStart,omitempty"`   // the window can start the app again (startAgain)
 	NotStarted string `json:"notStarted,omitempty"` // why it did not, the last time
 }

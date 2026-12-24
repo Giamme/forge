@@ -21,6 +21,7 @@ export type DesktopOS = 'darwin' | 'linux' | 'windows'
 export interface WindowState {
   maximised: boolean
   fullscreen: boolean
+  behind?: boolean // another window is in front: index.css
   canStart?: boolean // it can start an app that has stopped again (workbench/AppGone.tsx)
   notStarted?: string // why it did not, the last time
 }
@@ -187,6 +188,8 @@ function attach(os: DesktopOS): () => void {
     current = { os: current.os, maximised: state.maximised === true, fullscreen: state.fullscreen === true, canStart: state.canStart === true, notStarted: state.notStarted }
     if (current.fullscreen) root.dataset.windowFullscreen = ''
     else delete root.dataset.windowFullscreen
+    if (state.behind) root.dataset.windowBehind = ''
+    else delete root.dataset.windowBehind
     if (current.maximised || current.fullscreen) setEdge(null)
     notify()
   }
@@ -217,6 +220,7 @@ function attach(os: DesktopOS): () => void {
     delete window.__forgeCommand
     delete root.dataset.desktop
     delete root.dataset.windowFullscreen
+    delete root.dataset.windowBehind
     setEdge(null)
     current = null
     notify()

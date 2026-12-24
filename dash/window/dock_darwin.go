@@ -23,6 +23,14 @@ func goString(text objc.ID) string {
 	return objc.Send[string](text, objc.RegisterName("UTF8String"))
 }
 
+// plainMenus keeps macOS 26 from drawing a small picture beside the items of a menu that it knows: Close Window has one then and
+// Close, right above it, has none. It holds where the person has said nothing: who set it for the whole Mac has what they set.
+func plainMenus() {
+	no := send(class("NSNumber"), "numberWithBool:", false)
+	send(send(class("NSUserDefaults"), "standardUserDefaults"), "registerDefaults:",
+		send(class("NSDictionary"), "dictionaryWithObject:forKey:", no, nsString("NSMenuEnableActionImages")))
+}
+
 func nsApp() objc.ID { return send(class("NSApplication"), "sharedApplication") }
 
 // badge writes text on the icon in the Dock, or takes it off. It is called on the main thread.

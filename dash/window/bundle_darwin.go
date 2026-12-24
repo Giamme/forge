@@ -10,26 +10,56 @@ import (
 	"syscall"
 )
 
-// bundledVariable says to a program that it was started from its bundle a moment ago, whatever the system says of its path.
+// bundledVariable says to a program that it went on from its bundle a moment ago, so that it does so once.
 const bundledVariable = "FORGE_DASH_WINDOW_BUNDLED"
 
-// goOnAsApp goes on from the bundle, with the same arguments, the same input and the same process, so that whoever waits for
-// the window still does. When that does not work the window opens as it is, under the name of its file.
+// wentOn says whether the program went on from its bundle a moment ago.
+func wentOn() bool {
+	defer os.Unsetenv(bundledVariable) // it is for this one, and not for what the window starts
+	return os.Getenv(bundledVariable) != ""
+}
+
+// goOn goes on as the program run, with the same arguments, the same input and the same process, so that whoever waits for the
+// window still does. It answers only when that does not work.
+func goOn(run string) error {
+	return syscall.Exec(run, append([]string{run}, os.Args[1:]...), append(os.Environ(), bundledVariable+"=1"))
+}
+
+// goOnAsApp goes on from the bundle. When that does not work the window opens as it is, under the name of its file.
 func goOnAsApp(stateDir string, s starter, stderr io.Writer) {
-	bundled := os.Getenv(bundledVariable) != ""
-	_ = os.Unsetenv(bundledVariable) // it is for this one, and not for what the window starts
 	program, err := os.Executable()
-	if err != nil || bundled {
+	if err != nil || wentOn() {
 		return
 	}
 	if _, ok := bundleOf(program); ok {
 		return
 	}
-	run, err := writeBundle(stateDir, program, s)
+	s.Window = program
+	run, err := writeBundle(stateDir, s)
 	if err == nil {
-		err = syscall.Exec(run, append([]string{run}, os.Args[1:]...), append(os.Environ(), bundledVariable+"=1"))
+		err = goOn(run)
 	}
 	fmt.Fprintf(stderr, "forge-dash-window: the window goes without a bundle: %v\n", err)
+}
+
+// goOnAsNew goes on as the window that an update brought, when the bundle still has a copy of the one before.
+func goOnAsNew(stateDir string, s starter, stderr io.Writer) {
+	self, err := os.Executable()
+	if err != nil || wentOn() {
+		return
+	}
+	before, err := os.Stat(self)
+	if err != nil {
+		return
+	}
+	run, err := writeBundle(stateDir, s)
+	if err == nil {
+		if after, statErr := os.Stat(run); statErr != nil || os.SameFile(before, after) {
+			return
+		}
+		err = goOn(run)
+	}
+	fmt.Fprintf(stderr, "forge-dash-window: the window stays as it was before the update: %v\n", err)
 }
 
 // ownBundle is the bundle that this program was started from.
@@ -59,6 +89,7 @@ func openFromDock(app string) int {
 	s, err := readStarter(app)
 	if err == nil {
 		s.Version = versionOf(s.Program)
+		goOnAsNew(o.stateDir, s, stderr)
 		link, openErr := s.open(stderr)
 		if openErr == nil {
 			return show(o, link, s, stderr)

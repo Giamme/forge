@@ -73,6 +73,10 @@ func TestAnAppThatDoesNotStartSaysWhy(t *testing.T) {
 	if _, err := (starter{}).open(os.Stderr); err == nil {
 		t.Error("an app that nobody named was started")
 	}
+	gone := filepath.Join(t.TempDir(), "forge-dash")
+	if _, err := (starter{Program: gone, bare: true}).open(os.Stderr); err == nil || err.Error() != "it is no longer at "+gone {
+		t.Errorf("gone: %v", err)
+	}
 	s := fakeStarter(t, "hangs")
 	if _, err := runOpen([]string{s.Program}, os.Environ(), 200*time.Millisecond); err == nil || err.Error() != "it gave no answer for 200ms" {
 		t.Errorf("hangs: %v", err)
@@ -92,7 +96,6 @@ func TestTheShellStartsTheAppFromTheDock(t *testing.T) {
 	for name, got := range map[string][]string{
 		"from a terminal": starter{Program: app}.throughShell(zsh),
 		"no shell":        starter{Program: app, bare: true}.throughShell(""),
-		"no program":      starter{bare: true}.throughShell(zsh),
 		"a quote in it":   starter{Program: "/x'; rm -rf y/forge-dash", bare: true}.throughShell(zsh),
 		"a backslash":     starter{Program: `/x\y/forge-dash`, bare: true}.throughShell(zsh),
 		"a shell's name":  starter{Program: app, bare: true}.throughShell("zsh"),

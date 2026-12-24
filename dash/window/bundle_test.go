@@ -30,12 +30,15 @@ func TestABundleIsKnownByItsProgram(t *testing.T) {
 }
 
 func TestTheBundleIsWrittenOnceAndKeptUpToDate(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("a link needs a right of its own there, and only a Mac has bundles")
+	installed, folder := filepath.Join(t.TempDir(), "forge-dash-window"), t.TempDir()
+	install := func(program string) {
+		if err := os.WriteFile(installed, []byte(program), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
-	folder := t.TempDir()
-	s := starter{Program: "/f/forge-dash", Version: "0.24", Env: map[string]string{"PATH": "/usr/bin"}}
-	run, err := writeBundle(folder, "/f/forge-dash-window", s)
+	install("the window of 0.24")
+	s := starter{Program: "/f/forge-dash", Window: installed, Version: "0.24", Env: map[string]string{"PATH": "/usr/bin"}}
+	run, err := writeBundle(folder, s)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,33 +46,55 @@ func TestTheBundleIsWrittenOnceAndKeptUpToDate(t *testing.T) {
 	if !ok || filepath.Dir(app) != folder {
 		t.Fatalf("it runs %s", run)
 	}
-	if to, _ := os.Readlink(run); to != "/f/forge-dash-window" {
-		t.Errorf("the program in it leads to %q", to)
+	// The program itself and not a link to it: from the Dock a Mac starts what a link leads to, outside of the bundle.
+	if in, err := os.Lstat(run); err != nil || !in.Mode().IsRegular() || runtime.GOOS != "windows" && in.Mode().Perm() != 0o700 {
+		t.Errorf("the program in it: %v, %v", in.Mode(), err)
+	}
+	if data, _ := os.ReadFile(run); string(data) != "the window of 0.24" {
+		t.Errorf("the program in it is %q", data)
 	}
 	got, err := readStarter(app)
-	if err != nil || got.Program != s.Program || got.Env["PATH"] != "/usr/bin" || !got.bare {
+	if err != nil || got.Program != s.Program || got.Window != installed || got.Env["PATH"] != "/usr/bin" || !got.bare {
 		t.Errorf("it kept %+v, %v", got, err)
 	}
 
 	// The same again writes nothing: the system reads a bundle anew when it changes.
 	plist := filepath.Join(app, "Contents", "Info.plist")
-	before, _ := os.Stat(plist)
-	if _, err := writeBundle(folder, "/f/forge-dash-window", s); err != nil {
+	of := func(path string) os.FileInfo {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return info
+	}
+	plistBefore, runBefore := of(plist), of(run)
+	if _, err := writeBundle(folder, s); err != nil {
 		t.Fatal(err)
 	}
-	if after, _ := os.Stat(plist); !os.SameFile(before, after) {
+	if !os.SameFile(plistBefore, of(plist)) || !os.SameFile(runBefore, of(run)) {
 		t.Error("the same bundle was written twice")
 	}
 
+	// An update brings another program of the same length: a new file, as a window may be running from the one there.
 	s.Version = "0.25"
-	if _, err := writeBundle(folder, "/g/forge-dash-window", s); err != nil {
+	install("the window of 0.25")
+	if _, err := writeBundle(folder, s); err != nil {
 		t.Fatal(err)
 	}
 	if data, _ := os.ReadFile(plist); !bytes.Contains(data, []byte("<string>0.25</string>")) {
 		t.Error("the new version is not in it")
 	}
-	if to, _ := os.Readlink(run); to != "/g/forge-dash-window" {
-		t.Errorf("the program in it leads to %q, and not to the new one", to)
+	if data, _ := os.ReadFile(run); string(data) != "the window of 0.25" || os.SameFile(runBefore, of(run)) {
+		t.Errorf("the program in it is %q, and not the new one in a file of its own", data)
+	}
+
+	// A window that is there no longer leaves the bundle as it is.
+	s.Window += "-gone"
+	if _, err := writeBundle(folder, s); err == nil {
+		t.Error("a bundle was made of a window that is not there")
+	}
+	if got, _ := readStarter(app); got.Window != installed {
+		t.Errorf("it names %s", got.Window)
 	}
 	var files []string
 	_ = filepath.WalkDir(folder, func(path string, entry os.DirEntry, _ error) error {
