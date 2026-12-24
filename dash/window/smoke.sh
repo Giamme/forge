@@ -3,8 +3,9 @@
 # dash/bin/forge-dash, opens the app through `forge dash open` with the window's smoke run on
 # (FORGE_DASH_WINDOW_SMOKE: it checks the page's title bar, maximises, restores and minimises through
 # the page's buttons, on macOS also its name, its menu bar and its place in the Dock, writes what it
-# found and closes), takes a screenshot while it is up, and fails unless every check passed. Everything it makes goes in OUT: the report, the window's log, the
-# screenshot, and the app's state.
+# found and closes), takes a screenshot while it is up, and fails unless every check passed. On macOS
+# it does so once more from the Dock, with nothing of the app running. Everything it makes goes in
+# OUT: the reports, the window's log, the screenshot, and the app's state.
 #
 #   dash/window/smoke.sh OUT        (from the checkout's root; Linux: under a display)
 set -u
@@ -29,11 +30,17 @@ export FORGE_DASH_CHROME=$out/no-chrome FORGE_DASH_BROWSER=
 app=$root/dash/bin/forge-dash$exe
 log=$XDG_STATE_HOME/forge/dash/window.log
 
+# until_well COMMAND…: waits for a minute at most until it does well
+until_well() {
+  for _ in $(seq 120); do
+    "$@" && return
+    sleep 0.5
+  done
+  return 1
+}
+
 "$app" open 2>&1 | sed 's/token=[A-Za-z0-9_-]*/token=…/'
-for _ in $(seq 120); do
-  [ -s "$out/smoke.json" ] && break
-  sleep 0.5
-done
+until_well [ -s "$out/smoke.json" ]
 sleep 1 # the window comes back to the front for its last seconds
 case "$os" in
   linux) import -window root "$out/window.png" ;;
@@ -44,12 +51,24 @@ case "$os" in
 esac || echo "no screenshot"
 "$app" stop >/dev/null 2>&1
 
-echo "--- the window's log"
-cat "$log" 2>/dev/null
-echo "--- the smoke run's report"
-cat "$out/smoke.json" 2>/dev/null || { echo "none: the window did not open"; exit 1; }
-echo
-node -e '
+reports=("$out/smoke.json")
+if [ "$os" = darwin ]; then
+  # The bundle that the window went on from has its icon in the Dock, and starts the app by itself.
+  bundle=$XDG_STATE_HOME/forge/dash/Forge.app
+  ended() { ! pgrep -qf "$bundle/Contents/MacOS/"; }
+  until_well ended
+  open --env "FORGE_DASH_WINDOW_SMOKE=$out/dock.json" "$bundle"
+  until_well [ -s "$out/dock.json" ]
+  "$app" stop >/dev/null 2>&1
+  reports+=("$out/dock.json")
+fi
+
+# check REPORT: prints what a smoke run found, and does well when that is all it should be
+check() {
+  echo "--- the smoke run's report, $(basename "$1")"
+  cat "$1" 2>/dev/null || { echo "none: the window did not open"; return 1; }
+  echo
+  node -e '
 const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))
 const checks = ["page", "maximise", "restore"].concat(r.os === "darwin" ? [] : ["minimise"])
 const failed = checks.filter((c) => r[c] !== true)
@@ -64,4 +83,11 @@ if (r.os === "darwin") {
 }
 if (r.error || failed.length) { console.error("failed:", failed.join(", "), r.error || ""); process.exit(1) }
 console.log("the window opened, its title bar works and it has the colour of the page:", checks.join(", "), r.ground)
-' "$out/smoke.json"
+' "$1"
+}
+
+echo "--- the window's log"
+cat "$log" 2>/dev/null
+failed=0
+for report in "${reports[@]}"; do check "$report" || failed=1; done
+exit $failed
