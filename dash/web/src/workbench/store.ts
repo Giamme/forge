@@ -221,6 +221,9 @@ export type Place = (
   | { at: 'popout'; home?: string }
 ) & { away?: true }
 
+// tabIndex is where among the tabs of its group a place is, after all of them for one in no group.
+const tabIndex = (place: Place | undefined) => (place && 'index' in place ? place.index : Number.MAX_SAFE_INTEGER)
+
 // Step is one change of an arrangement the user can undo: the arrangement before it.
 interface Step {
   key: string
@@ -725,23 +728,28 @@ export class WorkbenchStore {
     const scope = SCOPE_OF_PAGE[r.page.id]
     if (!api || !scope) return
     const want = new Set(r.tabs.filter((t) => t.extension).map((t) => t.panel))
-    for (const id of want) {
+    // Those that were here before go back in the order of their places: each stands among the ones before it.
+    const kept = [...want].map((id) => ({ id, place: this.placeOf(id) }))
+    for (const { id, place } of kept.sort((a, b) => tabIndex(a.place) - tabIndex(b.place))) {
       if (!api.getPanel(id)) {
-        const place = this.placeOf(id)
         if (place && !place.away) continue // the user closed it on this page
         this.addTab(api, id, place)
       }
       const panel = api.getPanel(id)
       if (panel && !panel.params?.[PAGE_TAB]) panel.api.updateParameters({ [PAGE_TAB]: true })
     }
-    for (const panel of [...api.panels]) {
+    const going = api.panels.filter((panel) => {
       const from = extensionOf(panel.id)
-      if (!from || want.has(panel.id) || !(panel.params?.[PAGE_TAB] || manifestScope(panel.id) === scope)) continue
+      if (!from || want.has(panel.id) || !(panel.params?.[PAGE_TAB] || manifestScope(panel.id) === scope)) return false
       // An extension that is not listed is gone only once the list is complete.
-      if (!isListed(from.extension) && !registry.complete) continue
-      const place = this.places().get(panel.id)
-      if (place) this.keepPlaces({ [panel.id]: { ...place, away: true } })
-      this.removeQuietly(panel.id)
+      return isListed(from.extension) || registry.complete
+    })
+    if (!going.length) return
+    const places = this.places() // of all of them before the first goes, which moves the ones behind it
+    for (const { id } of going) {
+      const place = places.get(id)
+      if (place) this.keepPlaces({ [id]: { ...place, away: true } })
+      this.removeQuietly(id)
     }
   }
 

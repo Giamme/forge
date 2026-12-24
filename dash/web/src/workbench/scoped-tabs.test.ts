@@ -156,6 +156,25 @@ describe('an extension that goes takes its tabs along', () => {
     expect(m.store.dockVisible('right')).toBe(false)
   })
 
+  it('and brings several of them back in the order that they had, also in one of the user’s', async () => {
+    const both = github('on')
+    both.manifest!.panels!.push({ id: 'issues', title: 'Issues', page: 'issues.html', role: 'main', scope: 'project' })
+    const { m } = await start()
+    const theirs = () => tabsGroup(m).slice(4)
+    await listed([both])
+    expect(theirs()).toEqual(['ext.github.prs', 'ext.github.issues'])
+    await listed([])
+    await listed([both])
+    expect(theirs()).toEqual(['ext.github.prs', 'ext.github.issues'])
+    const { api } = m.api.getPanel('ext.github.issues')!
+    api.moveTo({ group: api.group, index: 4 })
+    await settled()
+    expect(theirs()).toEqual(['ext.github.issues', 'ext.github.prs'])
+    await listed([])
+    await listed([both])
+    expect(theirs()).toEqual(['ext.github.issues', 'ext.github.prs'])
+  })
+
   it('leaves a panel of it that the user added, which says what is missing', async () => {
     const { m } = await start()
     m.store.addFromHeader('ext.github.milestones')
