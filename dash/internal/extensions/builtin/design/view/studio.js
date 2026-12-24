@@ -16,6 +16,8 @@ import { keepUp, keepWhole } from './framing.js'
 import { soon } from './soon.js'
 
 const AWAY = 900 // ms a board's folder may be away while git writes it anew
+const LONG = 300 // ms that a change may be on its way to its files before the page says that it is not saved
+const LOOKS = 2500 // ms until the page looks again at a step that somebody may still be at
 
 export const sameItem = (a, b) => a?.frame === b?.frame && a?.key === b?.key
 
@@ -43,6 +45,8 @@ export class Studio {
     this.onback = () => {} // set by the page: opens it again when it comes back
     this.alone = null // the board that the page is open for alone (tab.js); null in the page that has them all
     this.last = true // whether this is the page of Design that the person came to last
+    this.unsaved = new Set() // the changes that have been on their way to their files for a while (sends)
+    this.goOnSoon = soon(() => this.attempt(() => this.goOn()), LOOKS)
     this.clear()
   }
 
@@ -117,7 +121,25 @@ export class Studio {
     for (const { path } of board.assets) this.elsewhere.of(path) // a menu cannot wait for the answer
     this.draw()
     this.sayPicked()
+    this.attempt(() => this.goOn())
     return board
+  }
+
+  // goOn does the rest of what a page had begun that is gone (doc/steps.js), and says so. While somebody may still be at it,
+  // it looks again a little later.
+  async goOn() {
+    const { board } = this
+    if (!board?.steps.going.length || this.readOnly) return
+    const { done, isLater } = await this.sends(board.goOn())
+    if (board !== this.board) return
+    if (isLater) this.goOnSoon()
+    this.held = null
+    this.keep()
+    this.draw()
+    for (const { step, back } of done) {
+      const is = back === null ? 'is in all its files now' : `is ${back ? 'undone' : 'done again'} in all its files now`
+      this.bridge.ui.toast({ title: `"${step.title}" ${is}`, description: 'It was cut short when its page closed.' }).catch(() => {})
+    }
   }
 
   // close goes back to the project's boards.
@@ -335,14 +357,31 @@ export class Studio {
     if (done) looks.set(done.step.id, { before: looks.get(done.step.id)?.before ?? before, after: this.picked })
     this.draw()
     if (made) this.canvas.show({ frame: made.frame, key: null }, { fresh: true })
-    done?.saved.then(
-      () => this.draw(),
-      (error) => {
-        this.keep() // what the change brought is gone again
-        this.fail(error)
-      },
-    )
+    if (done) {
+      this.sends(done.saved).then(
+        () => this.draw(),
+        (error) => {
+          this.keep() // what the change brought is gone again
+          this.fail(error)
+        },
+      )
+    }
     return done
+  }
+
+  // sends has the page say that it is not saved yet while a change takes long to be written, such as one of a component with
+  // many copies: the app asks then before its window closes.
+  async sends(saved) {
+    const timer = setTimeout(() => {
+      this.unsaved.add(saved)
+      this.draw()
+    }, LONG)
+    try {
+      return await saved
+    } finally {
+      clearTimeout(timer)
+      if (this.unsaved.delete(saved)) this.draw()
+    }
   }
 
   // show has the board look as a draft says, the copies of its components with it; null goes back.
@@ -383,7 +422,7 @@ export class Studio {
   async undo(back = true) {
     const { board, chose } = this
     this.held = null
-    const step = await (back ? board.undo() : board.redo())
+    const step = await this.sends(back ? board.undo() : board.redo())
     this.showStep(board, step, back, chose)
     return step
   }
@@ -403,7 +442,7 @@ export class Studio {
   goTo(n) {
     const { board, chose } = this
     this.held = null
-    return board.goTo(n, (step, back) => this.showStep(board, step, back, chose))
+    return this.sends(board.goTo(n, (step, back) => this.showStep(board, step, back, chose)))
   }
 
   // ---- style

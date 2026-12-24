@@ -40,6 +40,7 @@ customElements.define(
       if (!this.view) {
         this.host = this.appendChild(document.createElement('div'))
         this.view = new FrameView(this.host)
+        this.view.moves = () => this.draw()
         // What an element throws past its page, a shadow, shows as well.
         this.host.toggleAttribute('data-open', !!key)
       }
