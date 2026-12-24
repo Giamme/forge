@@ -186,16 +186,22 @@ raise because of one. Older solo dirs have `verdict` and not `status`.
 | `dwarf.resolved`, `qa.resolved` | `key=value` lines; `alias=` and `effort=` name the model that ran |
 | `attempts.tsv` | `epoch<TAB>n<TAB>status<TAB>infra class<TAB>dwarf spec`. The fifth column is recorded for forge and is not a separate attempt field |
 | `attempts/<role>-<uuid>/` | the run's executions: `solo`, `dwarf`, `qa` |
+| `pipeline.lock`, `pipeline.holder` | held while the run or something it started lives; the run's process, `{"pid", "command": "solo", "at", "id"}`. An older forge wrote no holder |
+| `dwarf.infra`, `qa.infra` | the stop record of an `INFRA` run, as a task's `infra.txt`, with `role` for `stage` |
+| `solo.out` | the last words of a run that an error of its own ended |
 | `dwarf.input`, `qa.input`, `qa.gate`, `known_issues.md` | as for a plan task |
 | `dwarf.last`, `qa.last` | the role's final message. `qa.last` carries `FORGE_VERDICT:` the same way a plan task does |
 | `profile.json` | as for a plan: the profile the run froze. `settings.profile` is `{name, level, overridden}`, or `null` when the file is absent, unreadable or not that shape |
 | `dwarf.log`, `qa.log` | raw logs. The summary stats them and does not read them, so `updated` moves while a model writes |
-| `changes.diff`, `existing.diff` | the run's change, and the uncommitted changes the repo already had when it started |
+| `changes.diff`, `existing.diff` | the run's change (of a run that ended before its review, what there was of it by then), and the uncommitted changes the repo already had when it started |
+| `dwarf.head.before`, `reviewed.tree` | the commit the run began on, and the tree its review read |
 | `fractal-selection.json` | as for a plan |
 | `retro.md`, `retro/notes.jsonl` | as for a plan; `retro` in the detail is read the same way |
 
 **Solo status** is the first word of `status`, otherwise the first word of `verdict`, otherwise
-`UNKNOWN`.
+`UNKNOWN`. `RUNNING` reads as `INTERRUPTED` when the process in `pipeline.holder` is gone (or the dir has no
+such file) and nobody holds `pipeline.lock`: the run was killed outright. A dir without `pipeline.lock` reads
+as it says.
 
 **Which dirs are runs:** `tasks.tsv` means a plan, even when `prompt.md` and `repo` are also
 present. Otherwise `prompt.md` and `repo`, both regular files, means a solo run. Anything else
@@ -305,7 +311,7 @@ its last 20,000 behind a leading `…`. Their `truncated` lists the field names 
 | `GET /api/runs/<key>/adoptions/<name>` | `200 AdoptionDetail`; `<name>` is the `adopt-<e>-<p>` an `adoptions.tsv` row names: `{name, adoption, verdict, threshold, gate, started, ended, duration_s, qa_input, qa_last, known_issues, findings, tests, diff}` (`adoption` is its row in `RunDetail.adoptions`; `diff` says the range's diff is there) |
 | `GET /api/runs/<key>/adoptions/<name>/diff` | `200 DiffDetail` of the range (`range.diff`, else the prompt's fence), the review's findings pinned; unavailable with a reason past the 400 KB inline limit |
 | `GET /api/runs/<key>/diff` | `200 DiffDetail` of everything the run changed so far, read from its repository; `404` for a solo run |
-| `GET /api/runs/<key>/landing` | `200 RunLanding`: the branch the run would be taken into now, and whether it can be; `404` for a solo run |
+| `GET /api/runs/<key>/landing` | `200 RunLanding`: the branch the run would be taken into now, and whether it can be; for a solo run, what became of its change |
 | `GET /api/runs/<key>/files` | `200 Files` |
 | `GET /api/runs/<key>/findings` | `200 RunFindings` |
 | `GET /api/runs/<key>/executions/<qa-or-dwarf>/transcript` | `200 ExecutionTranscript` |
@@ -974,8 +980,10 @@ in `attempts.tsv`, or `null`. `escalations`, `route` and `shadow` are empty. `ve
 `qa_tail` come from `qa.last`, and `prompt` comes from `prompt.md`. `deps` and `files` are
 `[]`; `difficulty`, `accepted_by`, `approach`, `retry_findings` and `needs_input` are `null`; `accepted` is
 false; `accepted_attempt` and `accepted_over` are `null`; `explored` is false; `waiting` and `sweep` are `null`, `swept` is `[]`.
-`infra` and `decision` are `null`, `lateral`, `ledger` and `decisions` are `[]`, `attempt_cap` is `null`, and `attempts_total`
-counts the run dir's `attempts.tsv` rows that are not `INFRA`. `request` on
+`decision` is `null`, `lateral`, `ledger` and `decisions` are `[]`, `attempt_cap` is `null`, and `attempts_total`
+counts the run dir's `attempts.tsv` rows that are not `INFRA`. `infra` comes from `qa.infra`, else `dwarf.infra`. `stopped`
+is `{"why": "empty", "said"}` for `NOCHANGES` (the first line of `dwarf.last`) and `{"why": "error", "said"}` for `ERROR` (the
+last line of `solo.out`, followed as a task's is, else of the log of what it started last). `request` on
 the detail is `request.md`. `header` and `trail` follow the same rules. `prompt.md`, `approach.md`
 and `retry_sources.tsv` are read from the run directory (next to `attempts.tsv`); `escalations` is
 empty, so a later attempt whose dwarf changed is `unknown` unless a retry source or a queued retry
@@ -1538,6 +1546,22 @@ part of no summary: the branch and the changes nobody committed are the user's, 
 - `hooks`: the commit hooks the repository has (of `pre-commit`, `prepare-commit-msg`, `commit-msg` and
   `pre-merge-commit`). They do not run on forge's own commits, so what they check has not been checked; `[]` where
   `FORGE_COMMIT_HOOKS=on` has forge run them.
+
+A solo run works in the user's own checkout, and nobody merges it: its change is theirs to commit.
+
+```json
+{"run": "8c1d5a7e90b2", "gone": false, "branch": "main", "has": false,
+ "dirty": {"total": 2, "paths": ["src/cart.ts", "src/cart.test.ts"]}, "others": 1,
+ "change": {"files": 2, "added": 70, "removed": 0}, "hooks": []}
+```
+
+- `change`: the files and lines of `changes.diff`; `null` without one.
+- `dirty`: which of the run's own files are changed and not committed yet, the first 200 of them. A file counts as
+  committed when the branch has it as it was reviewed, or a commit changed it since the run began, whatever was
+  written into it later. `null` when `change` says of no file.
+- `others`: how many other paths of the repository are changed and not committed.
+- `has`: `true` once its change is committed, `false` while some of it is not, or when it is in neither the files nor
+  the branch (`dirty.total` is 0: thrown away, stashed or on another branch); `null` when git did not say.
 
 ## Models
 

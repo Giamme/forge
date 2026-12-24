@@ -1,5 +1,5 @@
-# Throwaway, never merged: does a program that was ended still write for a moment, and is its folder removed all the same?
-name: Windows probe
+# Throwaway, never merged: the stop of a run of one task, on a Mac (bash 3.2).
+name: Solo probe
 on:
   push:
     branches: [ci/macos-probe-core-tests]
@@ -7,13 +7,9 @@ permissions:
   contents: read
 jobs:
   probe:
-    name: a folder whose writers were just ended (windows-latest, Python ${{ matrix.python }})
-    runs-on: windows-latest
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ['3.9', '3.x']
+    name: the stop of a run of one task (Mac)
+    runs-on: macos-latest
+    timeout-minutes: 18
     defaults:
       run:
         shell: bash
@@ -21,8 +17,11 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
-          python-version: ${{ matrix.python }}
-          allow-prereleases: true
+          python-version: '3.9'
       - run: |
-          cp -r scripts old && cp probe/mac/old_forge_proc.py old/forge_proc.py
-          python3 probe/mac/ended.py old 100; python3 probe/mac/ended.py scripts 100
+          bash --version | head -1; /bin/bash --version | head -1
+          cd tests && bad=0
+          for i in 1 2; do python3 -m unittest -v test_solo_stop 2>&1 | tail -80 | tee /tmp/out.txt; tail -1 /tmp/out.txt | grep -q '^OK' || bad=1; done
+          python3 -m unittest -v test_guards test_interrupt_harness 2>&1 | tail -80 | tee /tmp/out.txt; tail -1 /tmp/out.txt | grep -q '^OK' || bad=1
+          cd ../ui/tests && PYTHONPATH=.. python3 -m unittest -v test_solo_runs test_landing 2>&1 | tail -80 | tee /tmp/out.txt; tail -1 /tmp/out.txt | grep -q '^OK' || bad=1
+          exit $bad

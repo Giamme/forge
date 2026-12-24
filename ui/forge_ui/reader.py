@@ -22,6 +22,7 @@ if _inserted:
     sys.path.insert(0, _SCRIPTS)
 try:
     import forge_external  # noqa: E402
+    import forge_flock  # noqa: E402
     import forge_posix  # noqa: E402
     import forge_proc  # noqa: E402
     import forge_split  # noqa: E402
@@ -1207,8 +1208,25 @@ def _role_spec(reader, role):
     return _resolved_spec(reader.text(role + '.resolved'))
 
 
+def _solo_gone(reader):
+    """Whether forge-solo.sh left this run without a word: it was killed, or the computer went off. It names itself in
+    pipeline.holder. An older forge did not, and where that process is gone what it started may still work on: the run
+    and all it starts hold pipeline.lock while they live. A dir without that file tells nothing, and is left as it reads."""
+    _unsettled()
+    if _process(reader, 'pipeline.holder') is not None or not reader.exists('pipeline.lock'):
+        return False
+    try:
+        with open(os.path.join(reader.dir, 'pipeline.lock'), 'rb') as lock:
+            forge_flock.flock(lock, forge_flock.LOCK_SH | forge_flock.LOCK_NB)
+    except OSError:     # somebody holds it, or nobody can say
+        return False
+    return True
+
+
 def _solo_status(reader):
-    return reader.word('status') or reader.word('verdict') or 'UNKNOWN'
+    """The status of a solo run. One that is RUNNING while nothing of it runs any more was cut off (#229)."""
+    status = reader.word('status') or reader.word('verdict') or 'UNKNOWN'
+    return 'INTERRUPTED' if status == 'RUNNING' and _solo_gone(reader) else status
 
 
 def _solo_summary(reader, source):
@@ -1588,7 +1606,10 @@ def _infra(reader, prefix, status, ident):
     (infra.paused) or the one the run ended with (infra.last), else what the cause asks for with no peer."""
     if status != 'INFRA':
         return None
-    fields = executions.parse_resolved(reader.text(prefix + '/infra.txt'))
+    return _infra_told(reader, prefix, executions.parse_resolved(reader.text(prefix + '/infra.txt')), ident)
+
+
+def _infra_told(reader, prefix, fields, ident):
     record = dict(cause=fields.get('class') or None, stage=fields.get('stage') or None,
                   harness=fields.get('harness') or None, model=fields.get('model') or None,
                   reset_at=_number_or_none(fields.get('reset_at')), retry_after=_number_or_none(fields.get('retry_after')),
@@ -1628,13 +1649,13 @@ def _git_said(reader, name):
     return reader.cap(lines[-1], name, _DETAIL_CAP) if lines else None
 
 
-def _last_said(reader, prefix, name='task.out'):
+def _last_said(reader, prefix, name='task.out', base=None):
     """The last thing said before a task stopped on an error: the last line of its task.out, followed through each
-    `see FILE` to the log that has the reason, as long as that is a file of the task's own dir. The same for a
-    group's review, by its group.out."""
-    said = None
+    `see FILE` to the log that has the reason, as long as that is a file of the task's own dir (`base`, which is
+    `prefix` but for a solo run). The same for a group's review, by its group.out."""
+    said, base = None, prefix if base is None else base
     for _ in range(4):
-        lines = _plain_lines(reader.text(f'{prefix}/{name}', _SAID_BYTES))
+        lines = _plain_lines(reader.text(posixpath.join(base, name), _SAID_BYTES))
         if not lines:
             break
         see = _SEE.search(lines[-1])
@@ -1653,10 +1674,15 @@ def _first_said(reader, prefix):
     and without Markdown's marks. None when no model worked on that try: a script, or a task whose subtasks do its work."""
     if not (reader.text(prefix + '/qa.last') or '').startswith(('The dwarf ', 'The retry ')):
         return None
-    for line in map(str.strip, (reader.text(prefix + '/dwarf.last') or '').splitlines()):
+    return reader.cap(_first_words(reader.text(prefix + '/dwarf.last')), prefix + '/stopped_said', _DETAIL_CAP)
+
+
+def _first_words(text):
+    """The first line a message says something with, past a heading and without Markdown's marks, or None."""
+    for line in map(str.strip, (text or '').splitlines()):
         said = _MARKS.sub('', line).replace('**', '').replace('`', '').strip()
         if any(char.isalnum() for char in said) and not line.startswith(('#', '```')):
-            return reader.cap(said, prefix + '/stopped_said', _DETAIL_CAP)
+            return said
     return None
 
 
@@ -3198,6 +3224,32 @@ def _planner(reader):
     return _str(routing.get('planner')) or None if isinstance(routing, dict) else None
 
 
+def _solo_infra(reader, status):
+    """_infra of a solo run. Its dispatches write their stop beside their logs, and a run gets to its review only once
+    the dwarf passed, so the reviewer's is the last (forge-solo.sh)."""
+    if status != 'INFRA':
+        return None
+    for role in ('qa', 'dwarf'):
+        fields = executions.parse_resolved(reader.text(role + '.infra'))
+        if fields:
+            break
+    return _infra_told(reader, 'tasks/solo', dict(fields, stage=fields.get('role')), 'solo')
+
+
+def _solo_stopped(reader, status, execs):
+    """_stopped of a solo run: what its dwarf said when it changed nothing, the last words of an error."""
+    if status == 'NOCHANGES':
+        said = _first_words(reader.text('dwarf.last'))
+        return dict(why='empty', said=reader.cap(said, 'tasks/solo/stopped_said', _DETAIL_CAP))
+    if status != 'ERROR':
+        return None
+    # An older forge left its own last words in the terminal alone; the log of what it started last has the reason.
+    began = [item for item in execs if item['role'] in ('dwarf', 'qa')]
+    log = began[-1]['role'] + '.log' if began else None
+    name = 'solo.out' if reader.exists('solo.out') else log
+    return dict(why='error', said=_last_said(reader, 'tasks/solo', name, '') if name else None)
+
+
 def _solo_detail(reader, source):
     result = _solo_summary(reader, source)
     status = next(iter(result['counts']))
@@ -3225,7 +3277,8 @@ def _solo_detail(reader, source):
                 accepted=False, accepted_attempt=None, accepted_over=None,
                 explored=False, route=[], shadow=[],
                 prompt=reader.cap(prompt, 'tasks/solo/prompt'), approach=None,
-                retry_findings=None, needs_input=None, infra=None, lateral=[], ledger=[], decision=None, decisions=[],
+                retry_findings=None, needs_input=None, infra=_solo_infra(reader, status), lateral=[], ledger=[],
+                decision=None, decisions=[],
                 attempts_total=_tries(attempts), attempt_cap=None,
                 qa_tail=reader.cap(qa, 'tasks/solo/qa_tail', 4000, True),
                 dwarf_tail=reader.cap(reader.text('dwarf.last'), 'tasks/solo/dwarf_tail', 4000, True),
@@ -3235,6 +3288,9 @@ def _solo_detail(reader, source):
                 now=_now(reader, '', execs) if status == 'RUNNING' else None, waiting=None, sweep=None, swept=[],
                 summary=None, summaries_override=None, brief=None, steer_waiting=[], steer_live=None,
                 steer_sending=[])
+    stopped = _solo_stopped(reader, status, execs)
+    if stopped is not None:
+        task['stopped'] = stopped
     task['header'] = _header(reader, task['title'], prompt, approach, request, 'tasks/solo',
                              _github_origin(reader))
     task['trail'] = _trail(reader, logged, execs, 'retry_sources.tsv', [], _queued_retries(reader).get('solo', ()))
@@ -4271,12 +4327,26 @@ def final_review_diff(path, name, source='plan'):
 
 # --- where a finished run's work goes ------------------------------------------------------
 
+def _solo_landing(reader):
+    """run_landing of a solo run, which has no branch of its own: its dwarf works in the user's checkout, and what it
+    changed lies there until they commit it."""
+    loaded = diffs.load(reader, 'changes.diff')
+    files = None if loaded is None else loaded['files']
+    found = landing.in_files(reader.line('repo'), None if files is None else [(item['old'], item['new']) for item in files],
+                             reader.line('dwarf.head.before'), reader.line('reviewed.tree'))
+    change = None if files is None else dict(files=len(files), added=sum(item['additions'] for item in files),
+                                             removed=sum(item['deletions'] for item in files))
+    return dict(found or dict(branch=None, has=None, dirty=None, others=None), change=change, hooks=[],
+                run=run_key(reader.path), gone=found is None)
+
+
 def run_landing(path, source='plan'):
     """RunLanding: the branch `forge integrate` would take this run into now, whether the run's work is in it already,
-    what it would refuse on, and how much the run changed. None for a solo run, which has no branch of its own."""
+    what it would refuse on, and how much the run changed. For a solo run, what became of its change (_solo_landing)."""
     reader = _Read(path)
-    if _kind(reader.path) != 'plan':
-        return None
+    kind = _kind(reader.path)
+    if kind != 'plan':
+        return _solo_landing(reader) if kind == 'solo' else None
     accepted = reader.line('accepted.integration')
     seen = landing.seen_in(accepted)
     found = landing.landing(reader.line('repo'), reader.line('integration.base'), accepted)

@@ -9,7 +9,7 @@ import unittest
 import urllib.parse
 from unittest.mock import patch
 
-from forge_ui import control, server as ui_server
+from forge_ui import control, projects, server as ui_server
 from test_control_api import ControlApiCase, ROOT
 
 FP = 'a1b2c3d4e5f6'
@@ -269,7 +269,6 @@ class ReadOnlyWorktreesTests(WorktreesTests):
 
 class ProjectsTests(EndpointCase):
     def pid(self):
-        from forge_ui import projects
         return projects.project_id(self.rrepo)
 
     def test_the_list_and_a_project_read_run_dirs_only(self):
@@ -284,7 +283,8 @@ class ProjectsTests(EndpointCase):
 
     def test_a_folder_says_which_project_it_is_in(self):
         status, body = self.get('/api/projects/of?folder=' + urllib.parse.quote(self.rrepo))
-        self.assertEqual((status, body['id'], body['root']), (200, self.pid(), self.rrepo))
+        root = os.path.realpath(self.rrepo)     # as git tells it: macOS's temp folder stands behind a link
+        self.assertEqual((status, body['id'], body['root']), (200, projects.project_id(root), root))
         for query in ('', '?folder=', '?folder=app', '?folder=' + urllib.parse.quote(self.rrepo + '/gone'), '?x=1'):
             self.assertEqual(self.get('/api/projects/of' + query)[0], 400, query)
         self.assertEqual(self.calls(), [])
