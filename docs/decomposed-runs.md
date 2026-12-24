@@ -673,6 +673,17 @@ subtask's file is outside the task's `files`, a dependency is not a sibling, the
 form a cycle, or the task is `MERGED`, `RUNNING` or already split. One task in the answer means
 "keep it whole": that is recorded, and the task stays as it was.
 
+**From a plain terminal.** [`forge run split`](commands.md#forge-run) has a planner write the
+subtasks, whether the run is at work or stands still, and the run goes on with them. The planner
+reads beside the run, which holds up nothing else; the [dashboard app](dashboard.md#a-runs-page)
+has the same as **Split it into parts**.
+
+```bash
+forge run split "$PLAN" config --reason "too big for one attempt" --approved
+forge run show "$PLAN"            # `split` says how that goes, and what came of it
+forge run split "$PLAN" --stop    # ends the planner, and nothing else of the run
+```
+
 **The task's existing work.** `--decide split` keeps it: the subtasks start from the task's
 branch as it stands and are told what the last review found. `--decide split=fresh` starts over
 from the task's base; the earlier work stays on `refs/forge/kept/<run>/<id>`.

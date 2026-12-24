@@ -623,6 +623,15 @@ describe('Approval', () => {
     expect(screen.getByRole('region', { name: 'The task cart/cart-code' })).toHaveTextContent('nothing: it starts with cart')
   })
 
+  it('says what starts for a plan of one task that is split into parts', async () => {
+    const [cart] = inParts().tasks
+    const { h } = await panel(<ApprovalPanel />, { values: { 'newrun.plan': 'p1' }, routes: { [PLAN_PATH]: plan({ tasks: [SPLIT[0]] }) } })
+    await screen.findByText('Starts 1 dwarf in 1 worktree')
+    h.send('run:p1', { ...inParts(), waves: [['cart']], tasks: [cart] })
+    await userEvent.click(screen.getByRole('button', { name: /Approve and run/ }))
+    expect(await screen.findByText(/: up to 2 dwarves at first, each task in its own worktree and reviewed before it merges\./)).toBeInTheDocument()
+  })
+
   it('opens a part as a task: what its dwarf is told is in the plan of the parts, and the arrow keys reach it', async () => {
     const { h } = await split()
     await screen.findByRole('region', { name: "The plan's tasks" })
@@ -675,11 +684,21 @@ describe('Approval', () => {
     const openRun = vi.spyOn(h.store, 'openRun')
     await userEvent.click(await screen.findByRole('button', { name: /Approve and run/ }))
     expect(await screen.findByText('Approve and run 3 tasks?')).toBeInTheDocument()
+    expect(screen.getByText(/^forge starts the run in the background: up to 2 dwarves at first, each task in its own worktree and reviewed before it merges\./)).toBeInTheDocument()
     expect(bodies).toEqual([{ kind: 'run.start', plan: 'p1' }])
     await confirm(h, 'Approve and run')
     // The composer held this plan's own goal: it is spent. Another goal being written stays.
     await waitFor(() => expect(h.saved.get('newrun.draft')).toMatchObject({ goal: '', repo: '/src/shop' }), { timeout: 2000 })
-    expect(openRun).toHaveBeenCalledWith('p1')
+    // At its tasks, also when the run looked at before was left at its controls.
+    expect(openRun).toHaveBeenCalledWith('p1', 'tasks')
+  })
+
+  it('says what starts for a plan of one task: one dwarf, and a reviewer', async () => {
+    const [first] = plan().tasks!
+    await panel(<ApprovalPanel />, { values: { 'newrun.plan': 'p1' }, routes: { [PLAN_PATH]: plan({ tasks: [first] }) } })
+    await userEvent.click(await screen.findByRole('button', { name: /Approve and run/ }))
+    expect(await screen.findByText('Approve and run 1 task?')).toBeInTheDocument()
+    expect(screen.getByText(/: one dwarf in a worktree of its own, and a reviewer reads what it did before it merges\./)).toBeInTheDocument()
   })
 
   it('while forge plans: what the planner does, and Stop and discard, which asks first', async () => {

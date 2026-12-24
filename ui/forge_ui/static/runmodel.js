@@ -237,14 +237,15 @@
   const CAUSE_LABELS = { capacity: 'at capacity', rate_limit: 'rate limited', usage_limit: 'usage limit', budget: 'out of budget',
     auth: 'login needed', network: 'network down', provider_down: 'provider down', empty: 'empty answer', cancelled: 'cancelled' };
   const causeLabel = cause => cause ? (Object.prototype.hasOwnProperty.call(CAUSE_LABELS, cause) ? CAUSE_LABELS[cause] : String(cause)) : null;
-  // Words the page shows in place of a status word. IMPLEMENTED is a member whose work is in and whose group has not reviewed it.
-  const STATUS_LABELS = { IMPLEMENTED: 'awaiting group review', EXTERNAL: 'waiting on a person' };
+  // Words the page shows in place of a status word. IMPLEMENTED is a member whose work is in and whose group has not reviewed it,
+  // SPLITTING a task that a planner is asked to split now.
+  const STATUS_LABELS = { IMPLEMENTED: 'awaiting group review', EXTERNAL: 'waiting on a person', SPLITTING: 'being split' };
   function statusLabel(status) {
     const word = status == null ? '' : String(status);
     return Object.prototype.hasOwnProperty.call(STATUS_LABELS, word) ? STATUS_LABELS[word] : word;
   }
   // The status word, with an INFRA task's cause after it (`INFRA · usage limit`); plain `INFRA` when no cause was recorded.
-  // IMPLEMENTED reads as its label. The word itself stays the lamp class (taskStatus).
+  // One with a label reads as that. The word itself stays the lamp class (taskStatus).
   function statusText(t) {
     const status = taskStatus(t);
     if (status === 'INFRA') {

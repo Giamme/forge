@@ -58,8 +58,9 @@ import (
 // without dry_run) is prepared and run only after its dry run, with the same choices, ended well.
 //
 // go_on (with take_over?) is for a run that stopped: once the command ended well, a second one goes on
-// with the run (goOn). In a live run its scheduler does that by itself. A run at its checks takes no request: with
-// stop_checks they are stopped first (stopChecks), and the run that goes on has them again at its end.
+// with the run (goOn). In a live run its scheduler does that by itself, and the second changes nothing, unless the run
+// ended before it took the change. A run at its checks takes no request: with stop_checks they are stopped first
+// (stopChecks), and the run that goes on has them again at its end.
 //
 // PLAN is the run's folder. A task is one of its tasks, or a part of one that was split, by its path (cart/cart-code):
 // PLAN is then the folder of the plan that the part is in (taskIn), while going on is always the run's.

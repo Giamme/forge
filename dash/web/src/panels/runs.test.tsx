@@ -141,6 +141,13 @@ describe('the table of All runs', () => {
     expect(grid().querySelector('[data-group="payments-api"]')).toHaveTextContent('payments-api 31 at work1 needs you')
   })
 
+  it('tells a run that is in main from one that waits to be taken in', async () => {
+    const done = { counts: { MERGED: 2 }, final_review: 'PASS', verification_status: 'PASS' } as const
+    await renderBoth({}, [runSummary({ key: 'waits', goal: 'One', ...done }), runSummary({ key: 'taken', goal: 'Two', ...done, landed: { branch: 'main', at: 1 } })])
+    const states = lines().slice(1).map((key) => within(grid().querySelector<HTMLElement>(`[data-row="${key}"]`)!).getAllByRole('gridcell').map((cell) => cell.textContent))
+    expect(states.map((cells) => cells.filter((text) => text === 'Finished' || text === 'In main'))).toEqual(expect.arrayContaining([['Finished'], ['In main']]))
+  })
+
   it('groups by state or by day, or not at all, and folds a heading; both are kept', async () => {
     const m = await renderBoth()
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Group by' }), 'State')

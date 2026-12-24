@@ -88,6 +88,7 @@ type summary struct {
 	FollowedBy []json.RawMessage `json:"followed_by"` // the runs that go on from it
 	Parent     *struct{}         `json:"parent"`      // the task whose subtasks this plan has
 	Tasks      []taskState       `json:"task_statuses"`
+	Split      *split            `json:"split"`
 	// Decomposition has the parts of the tasks that were split, through every level, each after what it is a part of.
 	Decomposition *struct {
 		Statuses []taskState `json:"statuses"`
@@ -99,6 +100,21 @@ type taskState struct {
 	Status string `json:"status"`
 	Title  string `json:"title"`
 }
+
+// split is the last time that a planner was asked to split a task of the run, by forge run split.
+type split struct {
+	Task  string  `json:"task"`  // a part's is its path
+	At    float64 `json:"at"`    // epoch seconds
+	State string  `json:"state"` // working, split, whole, failed, refused or stopped
+	Ended float64 `json:"ended"` // epoch seconds
+	Parts int     `json:"parts"` // of split: how many
+	Text  string  `json:"text"`  // why: of split, why the run did not go on
+	Words string  `json:"words"` // what forge said to it
+}
+
+// splitting is what a task's status reads while a planner is asked to split it. forge has no such status of its own:
+// nobody has to decide about the task until the planner has answered.
+const splitting = "SPLITTING"
 
 // branch is the one the run's work lands on, which only a plan's run has. The pieces say the same of a run
 // (web/src/lib/extension-pieces.ts).
@@ -420,6 +436,8 @@ type runMemo struct {
 	Review       string            `json:"review,omitempty"`
 	Approval     string            `json:"approval,omitempty"`
 	Work         *work             `json:"work,omitempty"` // what works on it now
+	// Split is when the last split of a task was asked for that is over, and told.
+	Split float64 `json:"split,omitempty"`
 	// Told is how it ended, as it was told. It is empty again once a task of it moves on.
 	Told string `json:"told,omitempty"`
 	Seen int64  `json:"seen"` // the day it was last listed, days since 1970
@@ -510,6 +528,9 @@ func (c *Center) look(ctx context.Context, body []byte) time.Duration {
 			Review: run.FinalReview, Approval: run.Approval, Seen: today}
 		for _, task := range slices.Concat(run.Tasks, run.parts()) {
 			after.Tasks[task.ID] = task.Status
+		}
+		if after.Split = before.Split; run.Split != nil && run.Split.State != "working" {
+			after.Split = run.Split.At
 		}
 		switch {
 		case known:
@@ -616,6 +637,11 @@ func (c *Center) follow(ctx context.Context, run summary, before runMemo, after 
 			out.answered = append(out.answered, [2]string{run.Key, id}) // the task it is a part of is in without it
 		}
 	}
+	if after.Split != before.Split {
+		if note := splitNote(run, at); note != nil {
+			out.notes = append(out.notes, *note)
+		}
+	}
 	for _, task := range slices.Concat(run.Tasks, run.parts()) {
 		was, knew := before.Tasks[task.ID]
 		if was == task.Status {
@@ -634,12 +660,15 @@ func (c *Center) follow(ctx context.Context, run summary, before runMemo, after 
 		happened(EventTaskStatus, map[string]any{"task": task.ID, "status": task.Status, "before": was})
 		switch {
 		case waitingStatus[task.Status]:
-			var d *detail
-			if task.Status != "EXTERNAL" && c.On(NeedsYou) {
-				d = read() // the question's words, for the note alone
+			if was != splitting || run.Split == nil || run.Split.Task != task.ID { // else it waited before, and the split has its own note
+				var d *detail
+				if task.Status != "EXTERNAL" && c.On(NeedsYou) {
+					d = read() // the question's words, for the note alone
+				}
+				out.notes = append(out.notes, needsNote(run, task, d, at))
 			}
-			out.notes = append(out.notes, needsNote(run, task, d, at))
 			happened(EventNeedsYou, map[string]any{"task": task.ID, "which": needsWhich[task.Status]})
+		case was == splitting: // it did not fail again
 		case brokenStatus[task.Status]:
 			out.notes = append(out.notes, Note{Kind: TaskFailed, Title: task.ID + " " + broke[task.Status].one,
 				Meta: join(repoName(run), firstNonEmpty(task.Title, goalOf(run))), Lamp: "red", At: at, Run: run.Key, Task: task.ID})

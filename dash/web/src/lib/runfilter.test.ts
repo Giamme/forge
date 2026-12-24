@@ -2,9 +2,9 @@
 // review, and the order and words of the run lists.
 import { describe, expect, it } from 'vitest'
 import { runSummary } from '@/test/runs'
-import { waitsForApproval } from './forge'
+import { waitsForApproval, type RunSummary } from './forge'
 import { filtering, isRunFilter, matches, NO_FILTER, type RunFilter } from './runfilter'
-import { orderRuns, runAge, runTag, runTitle, tookOf } from './runview'
+import { orderRuns, runAge, runTag, runTitle, takenIn, tookOf } from './runview'
 
 const NOW = Date.UTC(2026, 11, 16, 15, 0, 0) // ms
 const at = (hoursAgo: number) => Math.floor((NOW - hoursAgo * 3_600_000) / 1000)
@@ -107,7 +107,12 @@ describe('the run lists', () => {
     // A run that stopped part done says how far it is, whatever its checks said of that part.
     expect(runTag(runSummary({ counts: { MERGED: 2, FAIL: 1 }, task_count: 3, verification_status: 'PASS' }))).toEqual({ text: '2 of 3', alert: false })
     expect(runTag(runSummary({ counts: { MERGED: 2 }, verification_status: 'FAIL' }))).toEqual({ text: 'Checks fail', alert: true })
-    expect(runTag(runSummary({ counts: { MERGED: 2 }, final_review: 'PASS', landed: { branch: 'main', at: 1 } }))).toEqual({ text: 'In main', alert: false })
+    const landed = { branch: 'main', at: 1 }
+    expect(runTag(runSummary({ counts: { MERGED: 2 }, final_review: 'PASS', landed }))).toEqual({ text: 'In main', alert: false })
+    // One that went on after it was taken in has work that is not there.
+    const words = (counts: Record<string, number>, where?: RunSummary['landed']) => takenIn(runSummary({ counts, landed: where }))
+    expect([words({ MERGED: 2 }, landed), words({ MERGED: 1, FAIL: 1 }, landed), words({ MERGED: 1, PENDING: 1 }, landed)]).toEqual(['In main', null, null])
+    expect([words({ MERGED: 2 }, { ...landed, branch: null }), words({ MERGED: 2 })]).toEqual(['Taken in', null])
     expect(runAge(working, true, NOW)).toBe('1h00m')
     // Its plan waited an hour for a yes, which is not work; what it worked before it stopped once is.
     const again = { ...working, at_work: { command: 'run', at: NOW / 1000 - 42 } }

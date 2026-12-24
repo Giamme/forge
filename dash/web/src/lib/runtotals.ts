@@ -1,6 +1,7 @@
 // What a run adds up to: its tasks, the tries they took, what its reviewers confirmed by severity, and how long forge
 // has worked on it.
-import { triesOn, working, type RunDetail } from './forge'
+import { working, type RunDetail } from './forge'
+import { triesOn } from './parts'
 import { foundIn } from './results'
 import { tookOf } from './runview'
 

@@ -2,7 +2,7 @@
 // and how many ended on each day.
 import type { LampState } from '@/components/forge/states'
 import { finalVerdict, type FindingsSummary, type RunDetail, type RunSummary, type Task } from './forge'
-import { allDone, runState, type RunState } from './status'
+import { allDone, countTasks, runState, type RunState } from './status'
 
 export type Ending = Extract<RunState, 'finished' | 'stopped' | 'failed'>
 
@@ -33,11 +33,13 @@ export function reviewOf(run: Pick<RunSummary, 'final_review_outdated'> & { fina
 }
 
 // verificationOf is what the checks after the last merge said. While tasks are left it is about a part of the run, and
-// says so: a run with two of five tasks in is not verified.
+// says so: a run with two of five tasks in is not verified. With none in they ran on the code as it was before the run:
+// that they pass says nothing of it.
 export function verificationOf(run: Pick<RunSummary, 'verification_status' | 'counts' | 'task_count'>): Verdict | null {
   const whole = allDone(run)
   switch (run.verification_status) {
     case 'PASS':
+      if (!countTasks(run).done) return null
       return whole ? { text: 'Checks pass', word: 'Passed', lamp: 'green', alert: false } : { text: 'Checks pass so far', word: 'So far', lamp: 'hollow-green', alert: false }
     case 'FAIL':
       return { text: 'Checks fail', word: 'Failed', lamp: 'red', alert: true }

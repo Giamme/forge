@@ -4,7 +4,7 @@ import { Lamp } from '@/components/forge/lamp'
 import type { Task } from '@/lib/forge'
 import { ownName } from '@/lib/parts'
 import { taskLook } from '@/lib/status'
-import { nowText } from '@/lib/tasknow'
+import { doingSince, nowText } from '@/lib/tasknow'
 import { duration } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { upper } from '@/lib/words'
@@ -12,7 +12,7 @@ import { upper } from '@/lib/words'
 export function TaskLine({ task, all, now, onOpen }: { task: Task; all: readonly Task[]; now: number; onOpen: () => void }) {
   const look = taskLook(task)
   const words = nowText(task, now, all)
-  const since = task.now?.call?.started ?? task.now?.phase_started
+  const since = task.now ? doingSince(task.now) : task.splitting?.at
   return (
     <button
       type="button"

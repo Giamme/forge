@@ -19,7 +19,7 @@ import { FieldError } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useAsk } from '@/lib/ask'
-import { askOf } from '@/lib/asks'
+import { askKey, askOf } from '@/lib/asks'
 import type { CommandRequest } from '@/lib/commands'
 import {
   blocking,
@@ -75,11 +75,16 @@ export default function TaskControlsPanel() {
   const live = useRun(picked.run)
   const run = live.value
   if (!run) return <Reading what="the run" error={live.error} />
-  const task = picked.task ? findTask(run, picked.task) : taskToShow(run)
+  // A run of one task is about that one from its first moment to its last, with what came of the run under it.
+  const only = run.tasks.length === 1 ? run.tasks[0] : null
+  const task = picked.task ? findTask(run, picked.task) : (taskToShow(run) ?? only)
   return (
     <div data-slot="task-controls" className="h-full min-h-0 overflow-auto">
       {task ? (
-        <TaskPage key={`${run.key}:${task.id}`} run={run} task={task} />
+        <>
+          <TaskPage key={`${run.key}:${task.id}`} run={run} task={task} />
+          {task.id === only?.id && <RunFacts run={run} />}
+        </>
       ) : picked.task ? (
         <Say>{picked.task} is not a task of this run.</Say>
       ) : (
@@ -127,11 +132,25 @@ function RunPage({ run }: { run: RunDetail }) {
   )
 }
 
+// RunFacts is what there is to say of a run beside its only task: the runs around it, its checks and its final review, and
+// what extensions say of it.
+function RunFacts({ run }: { run: RunDetail }) {
+  return (
+    <div data-slot="run-facts">
+      <div className="px-3 pb-3 empty:hidden">
+        <RunChain run={run} />
+        <RunVerdicts run={run} />
+      </div>
+      <PieceSections slot="run.sections" context={aboutRun(run)} />
+    </div>
+  )
+}
+
 type Change = (request: CommandRequest, title: string, text: string, action?: string, done?: () => void) => void
 
 function TaskPage({ run, task }: { run: RunDetail; task: Task }) {
   const busy = atWork(task)
-  const now = useNow(busy ? 1000 : 3_600_000) / 1000
+  const now = useNow(busy || task.splitting ? 1000 : 3_600_000) / 1000
   const commands = useCommands()
   const [, selection] = useSelection()
   const placed = usePlaced('task.actions', aboutTask(repoOf(run) ?? '', run.key, task))
@@ -244,11 +263,12 @@ function TaskPage({ run, task }: { run: RunDetail; task: Task }) {
 // stages, and one of it is enough.
 function Told({ run, task, now, children }: { run: RunDetail; task: Task; now: number; children: ReactNode }) {
   const [area, shown] = useAddress().path
-  const [sent, setSent] = useState(false)
+  const [sent, setSent] = useState<string | null>(null)
+  const asked = askKey(run, task)
   const asks = task.status === 'NEEDS_INPUT' || task.status === 'NEEDS_DECISION' || task.status === 'EXTERNAL'
-  if (asks && !sent) {
+  if (asks && sent !== asked) {
     const above = area === 'runs' && shown === run.key && nextOf(run, now)?.ask === task.id
-    if (!above) return <TaskAsk run={run} task={task} onSent={() => setSent(true)} small={null} />
+    if (!above) return <TaskAsk run={run} task={task} onSent={() => setSent(asked)} small={null} />
     return (
       <p className="m-0 text-body text-ink-2">
         {ended(askOf(task).title)} <span className="text-muted-foreground">Answer it at the top of the page.</span>
@@ -257,8 +277,9 @@ function Told({ run, task, now, children }: { run: RunDetail; task: Task; now: n
   }
   if (asks) return <p className="m-0 text-body text-ink-2">It has your answer.</p>
   const step = nowText(task, now, run.tasks)
-  // Between the end of its agent and the start of its reviewer it runs, and nothing says what.
-  if ((step.tone === 'live' || (task.status === 'RUNNING' && !task.waiting)) && !partsNow(task)) return <Step step={step} />
+  // Between the end of its agent and the start of its reviewer it runs, and nothing says what. A planner that splits it
+  // has a sentence, as nobody has seen one at work before.
+  if ((step.tone === 'live' || (task.status === 'RUNNING' && !task.waiting)) && !task.splitting && !partsNow(task)) return <Step step={step} />
   const story = storyOf(task, now, run.tasks)
   return (
     <div className="flex flex-col gap-1">

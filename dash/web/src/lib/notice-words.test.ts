@@ -4,10 +4,11 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { runDetail, runSummary, task } from '@/test/runs'
+import { runDetail, runSummary, splitOver, task } from '@/test/runs'
 import { askOf } from './asks'
-import type { PlanGroup, RunSummary, Task } from './forge'
+import type { PlanGroup, RunSplit, RunSummary, Task } from './forge'
 import { nextOf } from './next'
+import { splitSaid } from './splits'
 import { runState } from './status'
 import { lastWord, providerOf, stopText } from './stops'
 import { waitingNow } from './waiting'
@@ -19,6 +20,7 @@ interface Said {
   groups: { group: Partial<PlanGroup>; says: string; lamp: string }[]
   states: { name: string; run: Partial<RunSummary>; state: string }[]
   logs: { said: string; word: string }[]
+  splits: { split: Partial<RunSplit>; title: string; why: string }[] // no title: nothing is told of it
 }
 
 const said = JSON.parse(readFileSync(fileURLToPath(new URL('../../../internal/notify/testdata/words.json', import.meta.url)), 'utf8')) as Said
@@ -52,6 +54,10 @@ describe('the page and the notices say the same', () => {
   it('of how a run stands', () => {
     const plain = { verification_status: null, final_review: null, final_review_outdated: null, approval: undefined, at_work: undefined, landed: undefined, followed_by: undefined }
     for (const { name, run, state } of said.states) expect(runState(runSummary({ ...plain, task_count: 0, ...run })), name).toBe(state)
+  })
+
+  it('of what came of a split', () => {
+    for (const { split, title, why } of said.splits) expect(splitSaid(splitOver(split)) ?? { title: '', why: '' }).toEqual({ title, why })
   })
 
   it('of the last words of a log', () => {
