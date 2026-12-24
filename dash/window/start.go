@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -33,6 +34,9 @@ const (
 	versionVariable = "FORGE_DASH_VERSION"
 )
 
+// startFile keeps the starter of the last `forge dash open` for the time when the person opens the window by its icon.
+const startFile = "start.json"
+
 // keptEnv are the settings that say where the app has its things, and how it finds programs and writes letters. None of them
 // is a secret.
 var keptEnv = []string{"PATH", "LANG", "LC_ALL", "LC_CTYPE",
@@ -50,15 +54,32 @@ func starterOf(getenv func(string) string) starter {
 	return s
 }
 
-// How long the app may take to come up. The person's shell reads its settings first, and one that hangs is left for the way
-// without it.
+// readStarter is the starter that path keeps.
+func readStarter(path string) (starter, error) {
+	s := starter{bare: true}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return s, err
+	}
+	if err := json.Unmarshal(data, &s); err != nil {
+		return s, err
+	}
+	if s.Program == "" {
+		return s, errors.New(startFile + " names no program")
+	}
+	return s, nil
+}
+
+// How long the app may take to come up, and its window after it. The person's shell reads its settings first, and one that hangs
+// is left for the way without it.
 var (
-	shellWait = 20 * time.Second
-	startWait = 45 * time.Second
+	shellWait  = 20 * time.Second
+	startWait  = 45 * time.Second
+	windowWait = 45 * time.Second
 )
 
-// open starts the app, or finds the one that runs, as `forge dash open` does, and answers its link.
-func (s starter) open(stderr io.Writer) (*url.URL, error) {
+// environ is the environment to start the app in.
+func (s starter) environ() ([]string, error) {
 	if s.Program == "" {
 		return nil, errors.New("nobody said where forge-dash is")
 	}
@@ -69,6 +90,15 @@ func (s starter) open(stderr io.Writer) (*url.URL, error) {
 	for name, value := range s.Env {
 		env = append(env, name+"="+value)
 	}
+	return env, nil
+}
+
+// open starts the app, or finds the one that runs, as `forge dash open` does, and answers its link.
+func (s starter) open(stderr io.Writer) (*url.URL, error) {
+	env, err := s.environ()
+	if err != nil {
+		return nil, err
+	}
 	if argv := s.throughShell(os.Getenv("SHELL")); argv != nil {
 		link, err := runOpen(argv, env, shellWait)
 		if err == nil {
@@ -77,6 +107,15 @@ func (s starter) open(stderr io.Writer) (*url.URL, error) {
 		fmt.Fprintf(stderr, "forge-dash-window: starting the app without the shell's settings: %v\n", err)
 	}
 	return runOpen([]string{s.Program, "open", "--no-browser"}, env, startWait)
+}
+
+// openWindow opens the app in a window as `forge dash open` does, which brings one forward that is open already.
+func (s starter) openWindow() error {
+	env, err := s.environ()
+	if err == nil {
+		_, err = runOpen([]string{s.Program, "open"}, env, startWait+windowWait)
+	}
+	return err
 }
 
 // throughShell is the way through the person's own shell, which has what their settings say: the keys of a service, the folders

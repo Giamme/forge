@@ -256,6 +256,16 @@ func TestTheDockSaysHowManyWait(t *testing.T) {
 			t.Errorf("%d: %q", n, got)
 		}
 	}
+	for n, want := range map[int]string{1: "1 thing waits for you", 12: "12 things wait for you"} {
+		if got := waitingWords(n); got != want {
+			t.Errorf("%d: %q", n, got)
+		}
+	}
+	w := tryDesktop("windows") // where the button in the taskbar says it
+	w.hear(`forge:menu:{"can":["app"],"waiting":3}`, nil)
+	if w.menu.Waiting != 3 {
+		t.Errorf("Windows was told that 3 wait, and has %d", w.menu.Waiting)
+	}
 }
 
 // On a Mac the window closes alone, as long as there is an app that goes on behind it.

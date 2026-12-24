@@ -33,10 +33,10 @@ func plainMenus() {
 
 func nsApp() objc.ID { return send(class("NSApplication"), "sharedApplication") }
 
-// badge writes text on the icon in the Dock, or takes it off. It is called on the main thread.
-func badge(text string) {
+// badge writes on the icon in the Dock how many things wait for the person, or takes it off. It is called on the main thread.
+func badge(_ *application.WebviewWindow, waiting int) {
 	var label objc.ID
-	if text != "" {
+	if text := badgeText(waiting); text != "" {
 		label = nsString(text)
 	}
 	send(send(nsApp(), "dockTile"), "setBadgeLabel:", label)

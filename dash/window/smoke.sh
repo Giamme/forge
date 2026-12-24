@@ -4,9 +4,9 @@
 # (FORGE_DASH_WINDOW_SMOKE: it checks the page's title bar, looks for a word in the page, maximises,
 # restores and minimises through the page's buttons, on macOS also its name, its menu bar and its
 # place in the Dock, writes what it found and closes), takes a screenshot while it is up, and fails
-# unless every check passed. On macOS it does so once more from the Dock, with nothing of the app
-# running. Everything it makes goes in OUT: the reports, the window's log, the screenshot, and the
-# app's state.
+# unless every check passed. On macOS it does so once more from the Dock, and on Windows as a button
+# that is pinned to the taskbar does, with nothing of the app running. Everything it makes goes in
+# OUT: the reports, the window's log, the screenshot, and the app's state.
 #
 #   dash/window/smoke.sh OUT        (from the checkout's root; Linux: under a display)
 set -u
@@ -63,6 +63,13 @@ if [ "$os" = darwin ]; then
   until_well [ -s "$out/dock.json" ]
   "$app" stop >/dev/null 2>&1
   reports+=("$out/dock.json")
+elif [ "$os" = windows ]; then
+  # The command that the taskbar has for a pinned button starts the app too, with none of a terminal's settings.
+  env -u XDG_STATE_HOME -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME -u FORGE_DASH_FORGE FORGE_DASH_WINDOW_SMOKE="$out/pinned.json" \
+    node -e 'require("child_process").execSync(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).taskbar.opens, { stdio: "inherit" })' "$out/smoke.json"
+  until_well [ -s "$out/pinned.json" ]
+  "$app" stop >/dev/null 2>&1
+  reports+=("$out/pinned.json")
 fi
 
 # check REPORT: prints what a smoke run found, and does well when that is all it should be
@@ -83,6 +90,10 @@ if (r.os === "darwin") {
   if (mac.name !== "Forge") failed.push("name " + JSON.stringify(mac.name))
   if (String(mac.menus) !== "Forge,File,Edit,View,Go,Window,Help") failed.push("menus " + JSON.stringify(mac.menus))
   failed.push(...["picked", "closed", "back"].filter((c) => mac[c] !== true))
+}
+if (r.os === "windows") {
+  const { name, icon, opens, id } = r.taskbar || {}
+  if (name !== "Forge" || id !== "Giamme.Forge" || !/window\.exe,-3$/.test(icon) || !/ --start$/.test(opens)) failed.push("taskbar " + JSON.stringify(r.taskbar))
 }
 if (r.error || failed.length) { console.error("failed:", failed.join(", "), r.error || ""); process.exit(1) }
 console.log("the window opened, its title bar works and it has the colour of the page:", checks.join(", "), r.ground)
