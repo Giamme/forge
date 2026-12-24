@@ -55,6 +55,11 @@ export class FromIcons {
     document.querySelector('#make fd-search input')?.focus()
   }
 
+  // leave forgets what belongs to a project, when the page is for another.
+  leave() {
+    this.where.leave()
+  }
+
   // ---- what there is
 
   get items() {
