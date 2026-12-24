@@ -10,9 +10,6 @@ import (
 	"syscall"
 )
 
-// bundledVariable says to a program that it went on from its bundle a moment ago, so that it does so once.
-const bundledVariable = "FORGE_DASH_WINDOW_BUNDLED"
-
 // wentOn says whether the program went on from its bundle a moment ago.
 func wentOn() bool {
 	defer os.Unsetenv(bundledVariable) // it is for this one, and not for what the window starts

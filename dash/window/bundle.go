@@ -27,6 +27,9 @@ const (
 	startFile  = "start.json" // the starter of the last `forge dash open`
 )
 
+// bundledVariable says to a program that it went on from its bundle a moment ago, so that it does so once.
+const bundledVariable = "FORGE_DASH_WINDOW_BUNDLED"
+
 // bundleOf is the bundle that program runs from, if it runs from one of ours.
 func bundleOf(program string) (string, bool) {
 	app, rest, ok := strings.Cut(filepath.ToSlash(program), "/"+bundleName+"/")

@@ -168,6 +168,7 @@ func TestUsage(t *testing.T) {
 	}
 	stderr.Reset()
 	dir := t.TempDir()
+	t.Setenv(bundledVariable, "1") // on a Mac this program would go on from a bundle, and it is the tests
 	if code := run([]string{"--state", dir}, strings.NewReader("http://example.com/\n"), &stderr); code != exitUsage {
 		t.Errorf("another site's link: exit %d", code)
 	}
