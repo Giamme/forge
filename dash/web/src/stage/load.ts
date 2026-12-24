@@ -4,8 +4,6 @@
 // icons), and window.ForgeTheme tells it the app's theme, as theme.js does in forge-ui's page.
 import type { Stage, StageCallbacks, StageSelection } from '@forge-ui-static/scene3d.js'
 import { loadCode } from '@/lib/again'
-import { faces } from '@/lib/faces'
-import { step } from '@/probe'
 
 export type {
   Cloud,
@@ -77,15 +75,11 @@ function load() {
       // scene3d.js reads window.ForgeRunModel as it loads, and cloud3d.js window.ForgeCloudModel. Both
       // are plain scripts that set those globals, or CommonJS modules when the bundler gives them a
       // module object (then their export is the model): either way the stage finds them on window.
-      step('code asked')
       const runModel = await import('@forge-ui-static/runmodel.js')
-      step('runmodel')
       window.ForgeRunModel ??= runModel.default
       const cloudModel = await import('@forge-ui-static/cloudmodel.js')
-      step('cloudmodel')
       window.ForgeCloudModel ??= cloudModel.default
       await import('@forge-ui-static/icons.js')
-      step('icons')
       return import('@forge-ui-static/scene3d.js')
     })
     // a failed load is tried again the next time
@@ -96,23 +90,18 @@ function load() {
   return stageModule
 }
 
-// The stage prints names in the app's faces (stage.css), onto pictures that would keep another one.
-const PRINTED = ['--fd-font-sans', '--fd-font-mono']
-const printed = () => PRINTED.map((face) => getComputedStyle(document.documentElement).getPropertyValue(face)).join()
+// faces waits for the app's faces: the stage prints in them (stage.css), onto pictures that would keep another one.
+async function faces() {
+  const styles = getComputedStyle(document.documentElement)
+  await Promise.allSettled(['--fd-font-sans', '--fd-font-mono'].map((face) => document.fonts?.load(`600 12px ${styles.getPropertyValue(face)}`)))
+}
 
 const REDUCED_MOTION = /prefers-reduced-motion:\s*reduce/
 
 // createStage starts forge-ui's stage in host. The caller releases it (releaseStage).
 export async function createStage(host: HTMLElement, callbacks: StageCallbacks): Promise<Stage> {
   followTheme()
-  step('create')
-  const old = localStorage.getItem('probe.old')
-  const oldFaces = async () => {
-    const styles = getComputedStyle(document.documentElement)
-    await Promise.allSettled(['--fd-font-sans', '--fd-font-mono'].map((face, n) => document.fonts?.load(`600 12px ${styles.getPropertyValue(face)}`).then(() => step('old face ' + n))))
-  }
-  const [{ createStage: create }] = await Promise.all([load().then((m) => (step('scene3d'), m)), (old ? oldFaces() : faces(printed(), 1000)).then(() => step(old ? 'faces, the old way' : 'faces'))])
-  step('both')
+  const [{ createStage: create }] = await Promise.all([load(), faces()])
   // The stage asks the system about reduced motion once, as it starts (scene3d.js, before its first
   // await), and its camera, beads and fades follow the answer. The app's own "Less motion"
   // (html[data-motion=less], Settings) answers that question too, whatever the system says; a stage

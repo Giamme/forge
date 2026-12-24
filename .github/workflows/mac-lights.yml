@@ -1,5 +1,4 @@
-# A throwaway probe: the app in its own window on a Mac, used as a person would, with a picture of each step in the job's log.
-# The branch goes when it has answered.
+# A throwaway probe: whether a Mac of GitHub's puts a WebGL canvas on its screen. The branch goes when it has answered.
 name: Mac app probe
 on:
   push:
@@ -13,25 +12,10 @@ jobs:
   probe:
     name: The app on a Mac
     runs-on: macos-latest
-    timeout-minutes: 25
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: dash/web/package-lock.json
-      - uses: actions/setup-go@v6
-        with:
-          go-version: stable
-          cache-dependency-path: |
-            dash/go.sum
-            dash/window/go.sum
-      - name: Build
-        run: |
-          (cd dash/web && npm ci && npm run build)
-          (cd dash && go build -ldflags "-s -w -X github.com/Giamme/forge/dash/internal/buildinfo.ForgeVersion=$(cat ../VERSION)" -o bin/forge-dash .)
-          (cd dash/window && CGO_ENABLED=0 go build -trimpath -tags 'purego production' -ldflags '-s -w -macsdk=26.6.0' -o ../bin/forge-dash-window .)
+          sparse-checkout: probe
       - name: Ask it
-        if: always()
-        run: bash probe/map.sh
+        run: bash probe/plain.sh
