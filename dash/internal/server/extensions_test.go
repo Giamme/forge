@@ -193,6 +193,18 @@ func TestTheExtensionsRoutesKeepConsentAndReadOnly(t *testing.T) {
 	if refused.StatusCode != 422 || !strings.Contains(string(said), "it has a problem, so it cannot run: forge-extension.json /name: it is missing") {
 		t.Errorf("one with a problem: %d %s", refused.StatusCode, said)
 	}
+	// One for a newer app: the index says so beforehand, and a folder says it itself.
+	index := filepath.Join(t.TempDir(), "extensions.json")
+	_ = os.WriteFile(index, []byte(`{"version": 1, "extensions": [{"id": "later", "repo": "acme/later", "path": ".", "commit": "`+strings.Repeat("c", 40)+`", "contract": 2}]}`), 0o600)
+	t.Setenv(extensions.IndexVariable, index)
+	_ = os.WriteFile(filepath.Join(more, extensions.ManifestName), []byte(`{"forge_dash_extension": 2, "id": "more", "name": "More"}`), 0o644)
+	for _, body := range []string{`{"id": "later"}`, from(map[string]any{"from": more, "replace": true})} {
+		refused := f.do(t, "POST", "/app/extensions/install", headers, body)
+		said, _ := io.ReadAll(refused.Body)
+		if refused.StatusCode != 422 || !strings.Contains(string(said), "it is made for a newer forge") || !strings.Contains(strings.ToLower(string(said)), "update forge first") {
+			t.Errorf("one for a newer forge, %s: %d %s", body, refused.StatusCode, said)
+		}
+	}
 	if status := post("/app/extensions/dev", string(devBody)); status != 200 {
 		t.Fatalf("dev: %d", status)
 	}

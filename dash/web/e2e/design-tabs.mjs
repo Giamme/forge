@@ -4,7 +4,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { caller, pageOf } from './asks.mjs'
+import { caller, pageOf, projectAt, sectionOf } from './asks.mjs'
 import { pressOn, still, until } from './hands.mjs'
 import { pageTabs } from './page-tabs.mjs'
 
@@ -87,6 +87,14 @@ export async function designTabs({ page, app, step, fail, shots, bin, env, proje
   check('what the key leads to', !!(await until(() => page.evaluate(() => document.activeElement?.title === 'Coffee bar, Design'))), true)
   await shows('what else is in front there', 'Design,Tea house*')
 
+  // So does its picture on the page of its project.
+  await goTo(`#/projects/${encodeURIComponent((await projectAt(app, projectDir)).id)}/runs`)
+  const boards = await sectionOf(page, 'design/boards', () => !!document.querySelector('.fd-card .face'))
+  await pressOn(page, boards.getByRole('button', { name: `Open ${COFFEE.title} in Design` }))
+  coffee = await its(COFFEE)
+  check('what its picture leads to', !!(await until(() => page.evaluate(() => document.activeElement?.title === 'Coffee bar, Design'))), true)
+  await shows('what else is in front then', 'Design,Tea house*')
+
   // Both are there when the app's page loads anew.
   await page.reload()
   ;[coffee, tea] = [await its(COFFEE), await its(TEA)]
@@ -116,7 +124,7 @@ export async function designTabs({ page, app, step, fail, shots, bin, env, proje
   await close('Coffee bar')
   await gone()
   if (wrong.length) fail(`boards in tabs of their own: ${wrong.join('; ')}`)
-  else step('two boards are open side by side, each in a tab with its name: an AI shows something on one, both are there after a reload, and one whose folder went is put back')
+  else step('two boards are open side by side, each in a tab with its name: an AI shows something on one, its picture on the project’s page leads there, both are there after a reload, and one whose folder went is put back')
 
   // The board that was open before is the one that opens next.
   if (before) {

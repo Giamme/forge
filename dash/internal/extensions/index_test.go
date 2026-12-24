@@ -143,3 +143,71 @@ func TestAnInstallFromTheIndexIsPinnedAndFollowsTheIndex(t *testing.T) {
 		t.Fatalf("after the index moved to a commit asking for more: %s %+v", got.State, got.Origin)
 	}
 }
+
+func TestAnExtensionForANewerForgeWaitsForIt(t *testing.T) {
+	r, file := indexLab(t)
+	first := r.commit("ext", fromRepo)
+	later := r.commit("ext", strings.Replace(fromRepo, `"forge_dash_extension": 1`, `"forge_dash_extension": 2, "holograms": []`, 1))
+	list := func(commit string, contract int) {
+		entry := map[string]any{"id": "shared", "repo": "acme/tools", "path": "ext", "commit": commit}
+		if contract > 0 {
+			entry["contract"] = contract
+		}
+		writeIndex(t, file, entry)
+	}
+	l := newLab(t, nil)
+	l.m.opts.Data = t.TempDir()
+	marked := func() IndexEntry {
+		t.Helper()
+		x, err := l.m.Index(context.Background(), true)
+		if err != nil || len(x.Extensions) != 1 {
+			t.Fatalf("%+v %v", x, err)
+		}
+		return x.Extensions[0]
+	}
+
+	list(later, 2)
+	if !marked().Newer {
+		t.Fatal("the index does not say that it needs a newer forge")
+	}
+	if _, _, err := l.m.InstallFromIndex(context.Background(), "shared"); !errors.Is(err, ErrNewer) {
+		t.Fatalf("installed: %v", err)
+	}
+	// Where the index does not say it, the extension does.
+	list(later, 0)
+	if marked().Newer {
+		t.Fatal("the index says what it does not know")
+	}
+	_, problems, err := l.m.InstallFromIndex(context.Background(), "shared")
+	if said := Why(err, problems); !strings.HasPrefix(said, "it is made for a newer forge") || !strings.HasSuffix(said, "Update forge first (forge update)") {
+		t.Fatalf("said %q", said)
+	}
+	if entries, _ := os.ReadDir(l.m.opts.Dir); len(entries) != 0 {
+		t.Fatalf("put in all the same: %v", entries)
+	}
+
+	// The one that is here goes on when the index moves past this app.
+	list(first, 1)
+	if marked().Newer {
+		t.Fatal("one for this app is called newer")
+	}
+	e, _, err := l.m.InstallFromIndex(context.Background(), "shared")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.m.Allow(e.Key, "", e.Digest); err != nil {
+		t.Fatal(err)
+	}
+	list(later, 2)
+	for _, look := range []bool{true, false} {
+		if u, _, err := l.m.Update(context.Background(), e.Key, "", look); !errors.Is(err, ErrNewer) || u.Updated {
+			t.Fatalf("look %v: %+v %v", look, u, err)
+		}
+	}
+	if x := marked(); !x.Newer || x.Current || x.Installed != e.Key {
+		t.Fatalf("marked %+v", x)
+	}
+	if got := l.one(e.Key, ""); got.State != StateOn || got.Origin.Commit != first {
+		t.Fatalf("after the index moved: %s %+v", got.State, got.Origin)
+	}
+}

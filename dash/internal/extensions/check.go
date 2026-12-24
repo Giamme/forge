@@ -47,7 +47,9 @@ type Problem struct {
 	Method string `json:"method,omitempty"`
 	Count  int    `json:"count,omitempty"`
 	At     int64  `json:"at,omitempty"`
-	hash   string // of the files it was found with
+	// Newer says that nothing is wrong with the extension itself: it is made for a newer forge than this one.
+	Newer bool   `json:"newer,omitempty"`
+	hash  string // of the files it was found with
 }
 
 func (p Problem) String() string {
@@ -297,8 +299,7 @@ func check(fsys fs.FS, root string) *verdict {
 	c.problems = append(c.problems, twice(ManifestName, data)...)
 	if object, ok := value.(map[string]any); ok {
 		if v, ok := object["forge_dash_extension"].(json.Number); ok && v.String() != fmt.Sprint(Version) {
-			add(ManifestName, "/forge_dash_extension", fmt.Sprintf("this app takes version %d of the extension contract, not %s", Version, v),
-				"update the app, or write the manifest for version 1")
+			c.problems = append(c.problems, anotherVersion(v))
 			return c
 		}
 	}
@@ -325,6 +326,20 @@ func check(fsys fs.FS, root string) *verdict {
 		return c.problems[i].Field < c.problems[j].Field
 	})
 	return c
+}
+
+// anotherVersion is the one problem of a manifest that is not written for Version: what else it holds would be called wrong
+// only because this app does not know it.
+func anotherVersion(v json.Number) Problem {
+	p := Problem{File: ManifestName, Field: "/forge_dash_extension", Fix: fmt.Sprintf("write the manifest for version %d", Version)}
+	if n, err := v.Int64(); err != nil || n < Version {
+		p.Problem = fmt.Sprintf("this app takes version %d of the extension contract, not %s", Version, v)
+		return p
+	}
+	p.Newer = true
+	p.Problem = fmt.Sprintf("it is made for a newer forge: it uses version %s of the extension contract, and this app takes version %d", v, Version)
+	p.Fix = "update forge (forge update), or " + p.Fix
+	return p
 }
 
 // manageID is no extension's: #/extensions/manage is the app's list of them, and #/extensions/<id> an extension's.

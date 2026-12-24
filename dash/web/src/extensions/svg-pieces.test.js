@@ -102,6 +102,8 @@ describe('on a project', () => {
     const files = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`icons/${String(i).padStart(2, '0')}.svg`, line('#c33')]))
     await begin('project.sections', { files, width: 270 })
     expect($$('.shot').map(words)).toEqual(['19', '18', '17', '16', '15', '14'])
+    $$('.shot')[0].click()
+    expect(bridge.ui.open).toHaveBeenLastCalledWith({ panel: 'studio', document: 'icons/19.svg', tab: false, context: { file: 'icons/19.svg' } })
     $$('.fd-key')[0].click()
     expect(bridge.ui.open).toHaveBeenCalledWith({ panel: 'studio', context: { folder: '' } })
     resized(900)

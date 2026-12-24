@@ -6,6 +6,7 @@ import { toast } from '@/components/ui/toast'
 import { syncAll, syncPanels, type Extension } from '@/lib/extensions'
 import { mountWorkbench, where, type Mounted } from '@/test/workbench'
 import { frameMethods, type FrameEnv } from './extension-methods'
+import { goInto } from './go-into'
 import { resolve } from './pages'
 import { registry } from './registry'
 import { parse } from './address'
@@ -156,6 +157,47 @@ describe('an extension that goes takes its tabs along', () => {
     expect(m.store.dockVisible('right')).toBe(false)
   })
 
+  it('and brings several of them back in the order that they had, also in one of the user’s', async () => {
+    const both = github('on')
+    both.manifest!.panels!.push({ id: 'issues', title: 'Issues', page: 'issues.html', role: 'main', scope: 'project' })
+    const { m } = await start()
+    const theirs = () => tabsGroup(m).slice(4)
+    await listed([both])
+    expect(theirs()).toEqual(['ext.github.prs', 'ext.github.issues'])
+    await listed([])
+    await listed([both])
+    expect(theirs()).toEqual(['ext.github.prs', 'ext.github.issues'])
+    const { api } = m.api.getPanel('ext.github.issues')!
+    api.moveTo({ group: api.group, index: 4 })
+    await settled()
+    expect(theirs()).toEqual(['ext.github.issues', 'ext.github.prs'])
+    await listed([])
+    await listed([both])
+    expect(theirs()).toEqual(['ext.github.issues', 'ext.github.prs'])
+  })
+
+  it('and those of two extensions, whichever goes and comes back first', async () => {
+    const both = github('on')
+    both.manifest!.panels!.push({ id: 'issues', title: 'Issues', page: 'issues.html', role: 'main', scope: 'project' })
+    const ci: Extension = { ...github('on'), key: 'built-in:ci', id: 'ci', name: 'CI', frame: '/ext/ci/k/' }
+    ci.manifest = { forge_dash_extension: 1, id: 'ci', name: 'CI', panels: [{ id: 'workflows', title: 'Workflows', page: 'w.html', role: 'main', scope: 'project' }] }
+    const { m } = await start()
+    const theirs = () => tabsGroup(m).slice(4)
+    await listed([ci, both])
+    const order = ['ext.github.prs', 'ext.ci.workflows', 'ext.github.issues'] // the first was there from the start
+    expect(theirs()).toEqual(order)
+    for (const stays of [ci, both]) {
+      for (const first of [ci, both]) {
+        await listed([stays])
+        await listed([])
+        expect(theirs()).toEqual([])
+        await listed([first])
+        await listed([ci, both])
+        expect(theirs()).toEqual(order)
+      }
+    }
+  })
+
   it('leaves a panel of it that the user added, which says what is missing', async () => {
     const { m } = await start()
     m.store.addFromHeader('ext.github.milestones')
@@ -231,5 +273,40 @@ describe('scope.get', () => {
     const shop = { id: 'shop', name: 'shop', root: '/work/shop' }
     expect(await frameMethods(env(m, 'prs', () => shop))['scope.get']({}, call)).toEqual({ scope: 'project', project: shop })
     expect(await frameMethods(env(m, 'detail'))['scope.get']({}, call)).toEqual({ scope: null })
+  })
+})
+
+describe('a tab that is asked for from another page', () => {
+  const begin = (hash: string, picked: Record<string, unknown> = {}) => {
+    registry.setExtension('ci', [RUNS])
+    registry.setExtension('github', [PRS, DETAIL])
+    mounted = mountWorkbench(picked, [], hash)
+    mounted.store.setRuns([{ key: 'k1', repo: '/work/shop' }, { key: 'k2', repo: '/work/shop' }])
+    return mounted
+  }
+
+  it('opens on the page of the run that it is to be about', () => {
+    const m = begin('#/projects/shop')
+    goInto(m.store, 'ext.ci.runs', { about: { run: 'k2', job: 7 } })
+    expect(window.location.hash).toBe('#/runs/k2/ci.runs')
+    goInto(m.store, 'ext.ci.runs', { about: { run: 'k1' } })
+    expect(window.location.hash).toBe('#/runs/k1/ci.runs')
+    m.store.openPanel('tasks')
+    goInto(m.store, 'ext.ci.runs', { about: { run: 'k1' } })
+    expect(window.location.hash).toBe('#/runs/k1/ci.runs')
+  })
+
+  it('opens on the page of the run that is picked, where nothing names one that is there', () => {
+    const m = begin('#/runs/k1')
+    m.store.go('#/projects/shop')
+    goInto(m.store, 'ext.ci.runs', { about: { run: 'of somebody else' } })
+    expect(window.location.hash).toBe('#/runs/k1/ci.runs')
+  })
+
+  it('opens on the page of the project that is picked', () => {
+    const m = begin('#/projects/shop')
+    m.store.go('#/home')
+    goInto(m.store, 'ext.github.prs')
+    expect(window.location.hash).toBe('#/projects/shop/github.prs')
   })
 })

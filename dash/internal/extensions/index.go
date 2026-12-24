@@ -46,6 +46,10 @@ type IndexEntry struct {
 	Tools        int            `json:"tools,omitempty"`
 	Models       []IndexModel   `json:"models,omitempty"`
 	Local        []IndexProgram `json:"local,omitempty"`
+	// Contract is the version of the extension contract it is written for, 0 where the index does not say it: that is 1.
+	// Newer says that this app does not take that one yet.
+	Contract int  `json:"contract,omitempty"`
+	Newer    bool `json:"newer,omitempty"`
 	// Installed is the key of the extension of the extensions folder with this id. Current says it is
 	// the index's own at the commit the index pins now, and Elsewhere that it did not come from the index.
 	Installed string `json:"installed,omitempty"`
@@ -96,6 +100,7 @@ type Index struct {
 var (
 	ErrNoIndex      = errors.New("the index of extensions could not be read")
 	ErrNotInIndex   = errors.New("the index has no such extension, or it is not pinned to a commit yet")
+	ErrNewer        = errors.New("it is made for a newer forge than this one: update forge first (forge update)")
 	indexHTTPClient = &http.Client{Timeout: 30 * time.Second}
 )
 
@@ -163,7 +168,7 @@ func parseIndex(data []byte) ([]IndexEntry, error) {
 		if !idPattern.MatchString(e.ID) || !repoSpec.MatchString(e.Repo) || strings.Contains(e.Repo, "@") || CheckPath(path) != nil || !commitName.MatchString(e.Commit) {
 			continue
 		}
-		e.Installed, e.Current, e.Elsewhere = "", false, false
+		e.Installed, e.Current, e.Elsewhere, e.Newer = "", false, false, e.Contract > Version
 		out = append(out, e)
 	}
 	return out, nil
@@ -267,6 +272,9 @@ func (m *Manager) InstallFromIndex(ctx context.Context, id string) (Extension, [
 	entry, ok := x.Find(id)
 	if !ok {
 		return Extension{}, nil, ErrNotInIndex
+	}
+	if entry.Newer {
+		return Extension{}, nil, ErrNewer
 	}
 	done, problems, err := addFromRepo(ctx, entry.OriginOf(), m.opts.Dir, false, m.opts.Now(), entry.ID)
 	if err != nil {

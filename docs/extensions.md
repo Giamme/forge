@@ -151,9 +151,11 @@ own page, `#/extensions/<id>/<panel>`; `#/extensions/<id>` leads to its first), 
 detail pane, `stream` in the drawer and `tool` in the detail pane beside the page. A main panel with a
 `scope` of `project` or `run` is also a tab on every project page or run page, after the app's own tabs;
 `forge.scope.get()` gives it the project or run that page shows, and `scope.changed` tells it when the
-page shows another. Role and scope are on the consent card. The older `home` still works and is read as a
-role; `ext check` warns about it. Under Extensions, Manage, an extension's page lists each of its panels,
-commands and workspaces with where it shows, and a switch hides any one of them.
+page shows another. Opened from elsewhere, such a tab comes up on the page of the project that is picked,
+or of the run that its `context` names: `forge.ui.open({ panel: 'checks', context: { run } })`. Role and
+scope are on the consent card. The older `home` still works and is read as a role; `ext check` warns
+about it. Under Extensions, Manage, an extension's page lists each of its panels, commands and workspaces
+with where it shows, and a switch hides any one of them.
 
 A panel that is about a project says so with `"needs": "project"`. While there is none to work in, the app says that in
 its place, with **Open a folder**; when the project's folder was moved away, it says so too, with **Look again** and a
@@ -619,6 +621,10 @@ pinned to the commit its ref named at the install; `ext update` (or **Look for a
 page) puts in a newer commit when you ask. An update that asks for nothing new stays on; one that
 asks for more is off until you accept the difference; one that has a problem is not put in, and the
 app says which. One from the index follows the commit the index pins, never a newer one upstream.
+
+One that is made for a newer forge than yours is not put in either: the index says **Needs a newer
+forge** where it would offer the install, and the one that you have goes on as it is until you update
+forge.
 
 The fetch runs `git` with no history, no hooks, no credential helper and only the https protocol.
 The app keeps where it came from in a `.forge-origin.json` beside the manifest; dot files are never
