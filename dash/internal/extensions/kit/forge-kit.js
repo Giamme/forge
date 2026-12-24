@@ -285,6 +285,7 @@ function handlerOf(kind, name) {
 }
 
 async function answerApp({ id, method, params }) {
+  if (method === 'page.find') return answerFind(id, params ?? {})
   const controller = new AbortController()
   asked.set(id, controller)
   const tool = method === 'tool.call'
@@ -312,6 +313,25 @@ async function answerApp({ id, method, params }) {
   } finally {
     asked.delete(id)
   }
+}
+
+// The search within the page, in the app's own window (find.js). A page with a search of its own, over more than it shows
+// at a time perhaps, takes the key for it, and has it when the search comes from the app's menu bar too.
+let offered = false
+
+async function answerFind(id, params) {
+  if (params.open) await new Promise(inHand) // a field of its own takes the keys only once the page has them
+  const result = params.open ? { own: takesFind() } : (await import('./find.js')).answerFind(params)
+  port?.postMessage({ jsonrpc: '2.0', id, result })
+}
+
+function takesFind() {
+  const onMac = /^(Mac|iP)/.test(navigator.platform)
+  const press = new KeyboardEvent('keydown', { key: 'f', code: 'KeyF', ctrlKey: !onMac, metaKey: onMac, bubbles: true, cancelable: true })
+  offered = true
+  const left = (focused() ?? document.body).dispatchEvent(press)
+  offered = false
+  return !left
 }
 
 // contentOf is a tool's answer as the app takes it: texts and pictures.
@@ -782,7 +802,7 @@ function isAppKey(event) {
 }
 
 window.addEventListener('keydown', (event) => {
-  if (event.defaultPrevented || !(event.ctrlKey || event.altKey || event.metaKey)) return
+  if (event.defaultPrevented || offered || !(event.ctrlKey || event.altKey || event.metaKey)) return
   if (!isAppKey(event)) {
     // With Ctrl S the browser would keep the page as a file, and that is not what one wants to save here.
     if (!event.altKey && !event.shiftKey && writes(event, 's', 'KeyS')) event.preventDefault()

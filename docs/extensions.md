@@ -1534,6 +1534,7 @@ Requests the app sends the background page over the same port. `forge.tools.hand
 
 | Request | What it asks |
 |---|---|
+| `page.find` | The user searches the page that has the keys, in the app’s own window, where no browser does. The kit answers it, and no page has to. {open: true} asks first whether the page has a search of its own: the kit gives it Ctrl F (Cmd F on a Mac) as a press, and a page that takes the key, with preventDefault, has opened its own, {own: true}. {words, to} looks for words and goes to a place that has them: here, next, before, first, last or none; answers {count, at, went, spot}. {over: true} ends it |
 | `tool.call` | An AI calls one of the live tools (handler page): {tool, input, by, changes}. Answers a text, an object, or {content: [{type: "text", text} or {type: "image", data, mime}]}. The calls the handler makes with the call it was given work in the project the AI works in |
 | `piece.state` | The app’s own panels show a mark of the extension, or a key, a menu entry or a section that has a state: {piece, rows: [the context of each row]}, 50 rows of one project at most. Answers {states: [{lamp, text, title, hidden, disabled} or null]}, one per row; null shows nothing there. The app keeps an answer for 30 seconds, or until pieces.changed. The calls the handler makes with the call it was given work in the rows’ project |
 

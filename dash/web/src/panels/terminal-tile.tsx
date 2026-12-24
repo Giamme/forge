@@ -11,6 +11,7 @@ import { useTopic } from '@/lib/live'
 import { askName } from '@/lib/terminal-asks'
 import { busyWith, closeTerminal, sessionOf, type TerminalList } from '@/lib/terminals'
 import { useWorkbench } from '@/workbench/context'
+import { onFindInside } from '@/workbench/panel-find'
 import { onPanelFocus } from '@/workbench/panel-focus'
 import { PANEL_BY_ID, type PanelProps } from '@/workbench/panels'
 import { didNotStart, endTile } from '@/workbench/terminal-for'
@@ -54,6 +55,8 @@ export default function TerminalTile({ instance, api }: PanelProps) {
   // The direction keys and a new tile give the keys to the terminal, not to the tab; to Start again when it is gone.
   const known = !!list
   useEffect(() => (panel && known ? onPanelFocus(panel, () => (handle.current ? handle.current.focus() : restart.current?.focus())) : undefined), [panel, known, shown])
+
+  useEffect(() => (panel && shown ? onFindInside(panel, () => handle.current?.find()) : undefined), [panel, shown])
 
   // end ends the terminal, and takes its tile off the view.
   const end = () => panel && endTile(store, panel, session, handle.current?.element())
