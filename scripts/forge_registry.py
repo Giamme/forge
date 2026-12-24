@@ -122,7 +122,7 @@ def _registry_lock(wait_s: float):
 
 
 def _locations():
-    """forge_locations, beside this file: `python3 -I` (how the runners call this) leaves this folder off sys.path."""
+    """forge_locations, beside this file: `-I` (how the runners call this) leaves this folder off sys.path."""
     here = os.path.dirname(os.path.abspath(__file__))
     if here not in sys.path:
         sys.path.insert(0, here)

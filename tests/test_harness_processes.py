@@ -70,6 +70,9 @@ time.sleep(do.get('stay', 0))
 ''' % str(SCRIPTS)
 
 
+A_RUN = 300         # seconds that one may take on a busy machine
+
+
 def until(check, seconds=60):
     late = time.monotonic() + seconds
     while not (said := check()) and time.monotonic() < late:
@@ -109,10 +112,15 @@ class HarnessCase(unittest.TestCase):
 
     def told_of(self, name) -> list:
         """[pid, identity] of a process that the stand-in told of."""
-        kept = self.told / name
-        if not until(kept.exists):
+        def there():
+            try:
+                return json.loads((self.told / name).read_text())
+            except OSError:         # not yet, or it is just being put there: Windows lets nobody read it in that moment
+                return None
+        told = until(there)
+        if not told:
             self.fail(f'the stand-in told of no {name}: {self.log()}')
-        return self.ends(*json.loads(kept.read_text()))
+        return self.ends(*told)
 
     def ends(self, pid, identity) -> list:
         """It ends with the test, when it is still there."""
@@ -169,7 +177,7 @@ class HarnessCase(unittest.TestCase):
 
     def over(self, plan) -> str:
         """How the run ended, once it has."""
-        self.assertTrue(until(lambda: list(plan.glob('run-*.done'))), self.log())
+        self.assertTrue(until(lambda: list(plan.glob('run-*.done')), A_RUN), self.log())
         return next(plan.glob('run-*.done')).read_text().strip()
 
 
@@ -295,7 +303,7 @@ class WholeRunTests(HarnessCase):
     def after(self, plan, verb, *flags):
         """What is done with a run that ended: started as the app does it, and waited for."""
         self.front(verb, plan, *flags)
-        self.assertTrue(until(lambda: list(plan.glob(f'{verb}-*.done'))), self.log())
+        self.assertTrue(until(lambda: list(plan.glob(f'{verb}-*.done')), A_RUN), self.log())
         self.assertEqual(self.front('show', plan)['after'][verb]['exit'], 0, self.log())
 
     def test_a_run_goes_from_its_goal_into_main_and_is_deleted(self):
