@@ -4,6 +4,7 @@
 // icons), and window.ForgeTheme tells it the app's theme, as theme.js does in forge-ui's page.
 import type { Stage, StageCallbacks, StageSelection } from '@forge-ui-static/scene3d.js'
 import { loadCode } from '@/lib/again'
+import { faces } from '@/lib/faces'
 
 export type {
   Cloud,
@@ -90,18 +91,16 @@ function load() {
   return stageModule
 }
 
-// faces waits for the app's faces: the stage prints in them (stage.css), onto pictures that would keep another one.
-async function faces() {
-  const styles = getComputedStyle(document.documentElement)
-  await Promise.allSettled(['--fd-font-sans', '--fd-font-mono'].map((face) => document.fonts?.load(`600 12px ${styles.getPropertyValue(face)}`)))
-}
+// The stage prints names in the app's faces (stage.css), onto pictures that would keep another one.
+const PRINTED = ['--fd-font-sans', '--fd-font-mono']
+const printed = () => PRINTED.map((face) => getComputedStyle(document.documentElement).getPropertyValue(face)).join()
 
 const REDUCED_MOTION = /prefers-reduced-motion:\s*reduce/
 
 // createStage starts forge-ui's stage in host. The caller releases it (releaseStage).
 export async function createStage(host: HTMLElement, callbacks: StageCallbacks): Promise<Stage> {
   followTheme()
-  const [{ createStage: create }] = await Promise.all([load(), faces()])
+  const [{ createStage: create }] = await Promise.all([load(), faces(printed(), 1000)])
   // The stage asks the system about reduced motion once, as it starts (scene3d.js, before its first
   // await), and its camera, beads and fades follow the answer. The app's own "Less motion"
   // (html[data-motion=less], Settings) answers that question too, whatever the system says; a stage

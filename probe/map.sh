@@ -42,21 +42,16 @@ grey() { osa "tell application \"System Events\" to tell process \"Forge\" to ge
 goto() { key k 'command down' 1; type "$1"; sleep 1.4; code 36 "${2:-3}"; }
 
 say "a run's map"
-goto 'add auth' 4; "$out/press" press "$(at "$x + 126")" "$(at "$y + 145")"; sleep 5; shot map-5; sleep 13; shot map-20; sleep 23; shot map-45
-"$out/press" press "$(at "$x + 218")" "$(at "$y + 181")"; sleep 3; shot map-flat
+goto 'add auth' 4; "$out/press" press "$(at "$x + 126")" "$(at "$y + 145")"; sleep 2; shot map-2; sleep 4; shot map-6
 
 say "the cloud of all runs"
-goto 'All runs' 4; "$out/press" press "$(at "$x + 128")" "$(at "$y + 52")"; sleep 5; shot cloud-5; sleep 15; shot cloud-20
+goto 'All runs' 4; "$out/press" press "$(at "$x + 128")" "$(at "$y + 52")"; sleep 2; shot cloud-2; sleep 4; shot cloud-6
 key w 'command down' 2
 
 say "the same in Safari"
 "$app" open --no-browser 2>/dev/null | grep -o 'http://127[^ ]*token=[^ ]*' | head -1 > "$out/link"
 sudo safaridriver --enable
 limit 240 node "$here/gl.mjs" "$out/link" "$out" "$(ask run 'add auth')"
-for one in "$out"/safari-*.png; do
-  name=$(basename "$one" .png); sips -Z 1180 -s format jpeg -s formatOptions 80 "$one" --out "$out/$name.jpg" > /dev/null 2>&1
-  base64 -i "$out/$name.jpg" | tr -d '\n' | fold -w 6000 | sed "s/^/P:$name:/"; echo
-done
 "$app" stop > /dev/null 2>&1
 
 say "what the window said"

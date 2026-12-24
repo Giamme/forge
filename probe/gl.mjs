@@ -36,10 +36,31 @@ const session = () => call('POST', '/session', { capabilities: { alwaysMatch: ma
 const { sessionId, capabilities } = await session().catch(session).catch(session)
 const at = `/session/${sessionId}`
 const script = (body, ...args) => call('POST', `${at}/execute/sync`, { script: body, args })
+const later = (body, ...args) => call('POST', `${at}/execute/async`, { script: body, args })
 const picture = async (name) => {
   writeFileSync(join(out, `${name}.png`), Buffer.from(await call('GET', `${at}/screenshot`), 'base64'))
   console.log(`  picture ${name}`)
 }
+
+// What the page's typefaces say, and which of the ways to wait for them comes to an end.
+const FACES = `
+  const done = arguments[arguments.length - 1], began = performance.now(), told = {}
+  const race = (name, promise) => Promise.race([Promise.resolve().then(promise).then((l) => 'came: ' + (Array.isArray(l) ? l.map((f) => f.family + ' ' + f.status).join(', ') : l?.family ? l.family + ' ' + l.status : typeof l), (e) => 'refused: ' + e), new Promise((r) => setTimeout(r, 2500, 'HANGS'))]).then((answer) => { told[name] = answer + ' at ' + Math.round(performance.now() - began) })
+  const style = getComputedStyle(document.documentElement), sans = style.getPropertyValue('--fd-font-sans'), mono = style.getPropertyValue('--fd-font-mono')
+  told.lists = [sans, mono]
+  told.status = document.fonts.status; told.size = document.fonts.size
+  told.faces = [...document.fonts].map((f) => [f.family, f.weight, f.display, f.unicodeRange, f.status].join(' '))
+  told.checks = ['600 12px Inter', '600 12px "JetBrains Mono"', '600 12px ' + sans, '600 12px ' + mono].map((q) => document.fonts.check(q))
+  told.paint = performance.getEntriesByType('paint').map((e) => [e.name, Math.round(e.startTime)])
+  told.stage = [document.querySelectorAll('[data-slot=stage]').length, document.querySelectorAll('.forge-stage').length, JSON.stringify(document.querySelector('[data-slot=stage]')?.getBoundingClientRect() ?? null)]
+  told.fetched = performance.getEntriesByType('resource').filter((r) => /woff|stage|scene|three|model|icons/i.test(r.name)).map((r) => [r.name.replace(/.*\\//, '').replace(/\\?.*/, ''), Math.round(r.startTime), Math.round(r.responseEnd)].join(' '))
+  Promise.all([
+    race('sans alone', () => document.fonts.load('600 12px Inter')), race('mono alone', () => document.fonts.load('600 12px "JetBrains Mono"')),
+    race('sans 400', () => document.fonts.load('400 13px Inter')), race('mono 400', () => document.fonts.load('400 13px "JetBrains Mono"')), race('d-din', () => document.fonts.load('700 12px "D-DIN Condensed"')),
+    race('sans list', () => document.fonts.load('600 12px ' + sans)), race('mono list', () => document.fonts.load('600 12px ' + mono)),
+    ...performance.getEntriesByType('resource').filter((r) => /(stage|runmodel|cloudmodel|icons|scene3d)-[^/]*\\.js/.test(r.name)).map((r) => race('code ' + r.name.replace(/.*\\//, ''), () => import(r.name).then((m) => Object.keys(m).length))),
+    race('ready', () => document.fonts.ready), ...[...document.fonts].map((f) => race('face ' + f.family, () => f.load())),
+  ]).then(() => done(told))`
 
 // The plain drawing: straight on the canvas, then as the app's 3D engine does it, into a buffer of half floats with four
 // samples, which is turned into a texture and drawn on the canvas.
@@ -130,16 +151,17 @@ try {
   say('browser', [capabilities.browserName, capabilities.browserVersion])
   await call('POST', `${at}/window/rect`, { width: 1180, height: 820 }).catch(() => {})
   await call('POST', `${at}/url`, { url: `${link}#/home` })
-  await wait(5000)
+  await wait(4000)
+  say('faces at the start', await later(FACES))
   say('plain', await script(PLAIN))
   say('page', await script(WATCH))
   for (const [name, address] of [['map', `#/runs/${key}/map`], ['cloud', '#/runs/all/cloud']]) {
     await script('location.hash = arguments[0]', address)
-    for (const after of [4, 8, 18]) {
-      await wait((after - (after === 4 ? 0 : after === 8 ? 4 : 8)) * 1000)
+    for (const after of [5]) {
+      await wait(after * 1000)
       say(`${name} after ${after} s`, await script(TELL))
-      if (after !== 8) await picture(`safari-${name}-${after}`)
     }
+    say(`faces at the ${name}`, await later(FACES))
   }
 } catch (error) {
   console.log('  it stopped:', String(error.message).slice(0, 700))
