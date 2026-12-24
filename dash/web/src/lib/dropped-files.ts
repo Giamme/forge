@@ -1,8 +1,10 @@
+// What is dragged onto the app from elsewhere: files, links and words.
+import { getPanelData } from 'dockview-react'
 import type { DragEvent as ReactDragEvent } from 'react'
 
 // A file or a link let go of where nothing takes it stays where it was: the browser would open it in the page's place, and
-// what was being written there would be gone. What takes files says so first, by takeFiles or by being a field for files; a
-// link goes where words go.
+// what was being written there would be gone. What takes files says so first (useFileDrop), or is a field for files; a link
+// goes where words go.
 const guarded = new WeakSet<Window>()
 
 // taken are the drags over what takes their files. That one was answered says nothing: dockview answers for every drag over a
@@ -15,28 +17,42 @@ export function bringsFiles(types: readonly string[]): boolean {
   return types.includes('Files') || (types.includes('text/uri-list') && !types.includes('text/plain'))
 }
 
-// takeFiles is for a place that takes files, on a drag of them over it and on their drop: the pointer says that they are copied.
+// takeFiles is what a place that takes files does with every event of a drag of them (useFileDrop): the pointer says that they
+// are copied.
 export function takeFiles(event: ReactDragEvent) {
   event.preventDefault()
   event.dataTransfer.dropEffect = 'copy'
   taken.add(event.nativeEvent)
 }
 
+// overField says whether a drag is over a field that a browser puts it in by itself. The target in a panel's own window is of
+// that window's own classes: instanceof would not know it.
+const overField = ({ target }: DragEvent, files: boolean) =>
+  !!target && 'closest' in target && !!(target as Element).closest(files ? 'input[type=file]' : ':read-write')
+
 function guard(event: DragEvent) {
   const types = event.dataTransfer?.types ?? []
   const files = bringsFiles(types)
   if (files ? taken.has(event) : event.defaultPrevented || !types.includes('text/uri-list')) return
-  const { target } = event
-  // The target of a panel's own window is of that window's own classes: instanceof would not know it.
-  if (target && 'closest' in target && (target as Element).closest(files ? 'input[type=file]' : ':read-write')) return
+  if (overField(event, files)) return
   event.preventDefault()
   event.dataTransfer!.dropEffect = 'none'
+}
+
+// letIn keeps dockview's answers from a drag over a field in a panel, and from its drop. A browser leaves an answered one to the
+// page, so that words and links that were let go of in a field there went nowhere. A panel's tab, and what the app has one
+// drag, go in no field.
+function letIn(event: DragEvent) {
+  const types = event.dataTransfer?.types ?? []
+  if (types.some((type) => type.startsWith('application/x-forge')) || getPanelData()) return
+  if (overField(event, bringsFiles(types))) event.preventDefault = () => undefined
 }
 
 // guardDroppedFiles guards a window, once: the app's, or one a panel has to itself.
 export function guardDroppedFiles(win: Window = window) {
   if (guarded.has(win)) return
   guarded.add(win)
-  win.addEventListener('dragover', guard)
-  win.addEventListener('drop', guard)
+  for (const type of ['dragover', 'drop'] as const) win.addEventListener(type, letIn, true)
+  // WebKit goes by the answer to dragenter until the pointer moves on, and opened a file that was let go of right then.
+  for (const type of ['dragenter', 'dragover', 'drop'] as const) win.addEventListener(type, guard)
 }

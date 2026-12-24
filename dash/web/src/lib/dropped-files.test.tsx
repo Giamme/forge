@@ -1,7 +1,8 @@
 import { cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react'
 import type { DragEvent } from 'react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { guardDroppedFiles, takeFiles } from './dropped-files'
+import { guardDroppedFiles } from './dropped-files'
+import { useFileDrop } from './use-file-drop'
 
 beforeAll(() => {
   guardDroppedFiles()
@@ -10,7 +11,7 @@ beforeAll(() => {
 afterEach(cleanup)
 
 // carries lets go of a drag over an element, and answers what the page did with it.
-function carries(name: 'dragOver' | 'drop', element: Element, types: string[]) {
+function carries(name: 'dragEnter' | 'dragOver' | 'drop', element: Element, types: string[]) {
   const dataTransfer = { types, files: [], dropEffect: 'copy' }
   const event = createEvent[name](element, { dataTransfer })
   fireEvent(element, event)
@@ -21,8 +22,7 @@ describe('a file or a link let go of beside what takes it', () => {
   // The second is a file in WebKit on Linux, the third a link from another program.
   it.each([[['Files']], [['text/uri-list', 'text/html']], [['text/plain', 'text/html', 'text/uri-list']]])('opens nothing in place of the page, and the pointer says so: %s', (types) => {
     render(<p>Runs</p>)
-    expect(carries('dragOver', screen.getByText('Runs'), types)).toEqual({ kept: true, effect: 'none' })
-    expect(carries('drop', screen.getByText('Runs'), types)).toEqual({ kept: true, effect: 'none' })
+    for (const name of ['dragEnter', 'dragOver', 'drop'] as const) expect(carries(name, screen.getByText('Runs'), types), name).toEqual({ kept: true, effect: 'none' })
   })
 
   it('goes where words go, when it is a link', () => {
@@ -44,29 +44,37 @@ describe('a file or a link let go of beside what takes it', () => {
     expect(carries('drop', screen.getByText('Runs'), ['text/plain'])).toEqual({ kept: false, effect: 'copy' })
   })
 
-  // As dockview does for every drag over a panel.
-  const answered = (event: DragEvent) => event.preventDefault()
-
   it('goes to what takes it, and nowhere else in the same panel', () => {
     const took = vi.fn()
+    function Box() {
+      const { over, place } = useFileDrop((types) => types.includes('Files'), took)
+      return <div {...place}>{over ? 'Let go' : 'Box'}</div>
+    }
+    // As dockview does for every drag over a panel, and every drop on one.
+    const answers = (event: DragEvent) => event.preventDefault()
     render(
-      <section onDragOverCapture={answered}>
+      <section onDragOverCapture={answers} onDrop={answers}>
         <p>Runs</p>
-        <div
-          data-testid="box"
-          onDragOver={takeFiles}
-          onDrop={(event) => {
-            takeFiles(event)
-            took()
-          }}
-        />
+        <Box />
         <input type="file" aria-label="Pictures" />
+        <input aria-label="Goal" />
       </section>,
     )
     expect(carries('dragOver', screen.getByText('Runs'), ['Files'])).toEqual({ kept: true, effect: 'none' })
-    expect(carries('dragOver', screen.getByTestId('box'), ['Files'])).toEqual({ kept: true, effect: 'copy' })
-    carries('drop', screen.getByTestId('box'), ['Files'])
+    for (const name of ['dragEnter', 'dragOver'] as const) expect(carries(name, screen.getByText(/Box|Let go/), ['Files']), name).toEqual({ kept: true, effect: 'copy' })
+    carries('drop', screen.getByText('Let go'), ['Files'])
     expect(took).toHaveBeenCalledOnce()
+    expect(screen.getByText('Box')).toBeTruthy()
+    expect(carries('dragOver', screen.getByText('Box'), ['text/plain', 'text/uri-list'])).toEqual({ kept: true, effect: 'copy' }) // dockview's answer
     expect(carries('drop', screen.getByLabelText('Pictures'), ['Files'])).toEqual({ kept: false, effect: 'copy' })
+    // Words and links go into a field as everywhere: the browser puts them there when nobody answers.
+    for (const words of [['text/plain'], ['text/plain', 'text/uri-list']]) {
+      for (const name of ['dragOver', 'drop'] as const) {
+        expect(carries(name, screen.getByLabelText('Goal'), words), name).toEqual({ kept: false, effect: 'copy' })
+        expect(carries(name, screen.getByText('Runs'), words), name).toEqual({ kept: true, effect: 'copy' })
+      }
+    }
+    expect(carries('dragOver', screen.getByLabelText('Goal'), ['Files'])).toEqual({ kept: true, effect: 'none' })
+    expect(carries('dragOver', screen.getByLabelText('Goal'), ['application/x-forge-bar-app', 'text/plain'])).toEqual({ kept: true, effect: 'copy' })
   })
 })

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"unsafe"
 
 	"github.com/ebitengine/purego"
@@ -17,6 +18,7 @@ func (d *desktop) dropped() []string {
 // watchDrags reads which files a drag has as it comes over the window. What becomes of them is the page's: this only looks on.
 // Once they are let go of it would be too late, as the program that they come from takes them back when the page is done.
 func (d *desktop) watchDrags() {
+	d.keepPage()
 	var (
 		newWatch  func() uintptr
 		setPhase  func(controller uintptr, phase int32)
@@ -89,6 +91,51 @@ func (d *desktop) watchDrags() {
 		connect(watch, "enter", enters, 0, 0, 0)
 		add(window, watch)
 	})
+}
+
+// keepPage has the window open no file in the app's place. The page refuses one that is let go of where nothing takes it
+// (dropped-files.ts), but WebKit does not hear it at the moment that a drag goes from an extension's page to the app's: the app
+// was loaded anew then, and what was being written was gone.
+func (d *desktop) keepPage() {
+	var (
+		first     func(widget uintptr) uintptr
+		next      func(widget uintptr) uintptr
+		isA       func(object, kind uintptr) int32
+		connect   func(object uintptr, signal string, call, data, free uintptr, flags int32) uint64
+		viewType  func() uintptr
+		actionOf  func(decision uintptr) uintptr
+		requestOf func(action uintptr) uintptr
+		addressOf func(request uintptr) string
+		ignore    func(decision uintptr)
+	)
+	window := uintptr(d.win.NativeWindow())
+	if window == 0 || !fromGTK(map[any]string{&first: "gtk_widget_get_first_child", &next: "gtk_widget_get_next_sibling",
+		&isA: "g_type_check_instance_is_a", &connect: "g_signal_connect_data"}) ||
+		!fromWebKit(map[any]string{&viewType: "webkit_web_view_get_type",
+			&actionOf:  "webkit_navigation_policy_decision_get_navigation_action",
+			&requestOf: "webkit_navigation_action_get_request", &addressOf: "webkit_uri_request_get_uri",
+			&ignore: "webkit_policy_decision_ignore"}) {
+		return
+	}
+	decide := purego.NewCallback(func(_, decision, kind, _ uintptr) uintptr {
+		const navigation = 0 // WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION
+		if uint32(kind) != navigation || !strings.HasPrefix(addressOf(requestOf(actionOf(decision))), "file:") {
+			return 0
+		}
+		ignore(decision)
+		return 1
+	})
+	var look func(widget uintptr)
+	look = func(widget uintptr) {
+		if isA(widget, viewType()) != 0 {
+			connect(widget, "decide-policy", decide, 0, 0, 0)
+			return
+		}
+		for child := first(widget); child != 0; child = next(child) {
+			look(child)
+		}
+	}
+	application.InvokeSync(func() { look(window) })
 }
 
 // textAt is a copy of a text of C's.
