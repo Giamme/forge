@@ -7,8 +7,9 @@ import { someUnsaved } from '@/lib/panel-face'
 import { inSteps } from '@/lib/patience'
 import { staysOut } from './out-of-sight'
 
-const WORD = 300 // ms for the page's first word: one that is stuck says none
-const MOMENT = 5_000 // ms for what it writes
+// ms for the page's first word, and then for what it writes. A page runs beside the app: one that is busy with work of its own,
+// as with drawing a large board, does not hear before the end of it that it was left.
+const MOMENT = 5_000
 const UNSAVED = 600_000 // ms for one that says itself that it is not saved: it may try again
 
 const unsaved = new Set<HTMLIFrameElement>() // the frames of those
@@ -32,7 +33,7 @@ export function lastMoment(frame: HTMLIFrameElement, host: BridgeHost, late: () 
     frame.remove()
   }
   const keysFree = staysOut(frame, () => end()) // moved like this, it would keep the keys
-  let soon = inSteps(WORD, end)
+  let soon = inSteps(MOMENT, end)
   const told = inSteps(MOMENT, () => unsaved.has(frame) && late())
   const most = inSteps(UNSAVED, end)
   host.leave((how) => {

@@ -208,8 +208,8 @@ export class BridgeHost {
   }
 
   // finished leaves the page, where nobody has yet, and resolves once it has written what there was to write. One that says
-  // nothing after first ms is stuck, and none is waited for longer than most ms.
-  finished(first = 300, most = 5_000): Promise<void> {
+  // nothing after first ms is stuck, or busy for too long, and none is waited for longer than most ms.
+  finished(first = 2_000, most = 5_000): Promise<void> {
     return new Promise((done) => {
       if (this.closed) return done()
       const was = this.left
