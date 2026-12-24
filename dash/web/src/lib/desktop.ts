@@ -49,6 +49,8 @@ type Invoke = (message: string) => void
 declare global {
   interface Window {
     _wails?: { invoke?: Invoke; environment?: { OS?: string } }
+    webkit?: { messageHandlers?: { external?: unknown } }
+    chrome?: { webview?: unknown }
     __forgeWindowState?: (state: Partial<WindowState>) => void
     __forgeCommand?: (ask: WindowAsk) => void
   }
@@ -80,8 +82,11 @@ export function desktop(): Desktop | null {
   return current
 }
 
+// inDesktop says whether the page is in the app's window. It knows from its first line on, as the tables of the keys want
+// (workbench/keys.ts), long before the bridge is there: the system's webview has the way on which the bridge sends its
+// messages, on Windows one name and on macOS and Linux another.
 export function inDesktop(): boolean {
-  return current !== null
+  return current !== null || !!window._wails || !!window.webkit?.messageHandlers?.external || !!window.chrome?.webview
 }
 
 export function useDesktop(): Desktop | null {

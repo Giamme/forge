@@ -1563,7 +1563,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 
 | On any element | What it does |
 |---|---|
-| `data-keys` | beside data-tip: the keys that do the same, separated by spaces: Ctrl Shift G, which a Mac shows as ⌘ ⇧ G |
+| `data-keys` | beside data-tip: the keys that do the same, separated by spaces: Ctrl Shift G, which a Mac shows as ⇧ ⌘ G |
 | `data-tip` | on any element: its tooltip, left out where the element says the same in full |
 | `data-tip-side` | top, bottom, left or right |
 

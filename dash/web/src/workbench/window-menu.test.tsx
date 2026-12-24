@@ -22,9 +22,9 @@ interface Entry {
 const bar = JSON.parse(readFileSync(resolve(process.cwd(), '../window/menu.json'), 'utf8')) as Entry[]
 const items = bar.flatMap((menu) => menu.items ?? []).filter((item) => item.title)
 
-// asWritten is "Cmd+Shift+D" the way the page shows it, "⌘⇧D".
+// asWritten is "Cmd+Shift+D" the way the page and the menu bar show it, "⇧⌘D".
 const SIGNS: Record<string, string> = { Cmd: '⌘', Alt: '⌥', Shift: '⇧', plus: '+', '-': '−' }
-const asWritten = (keys: string) => ['Cmd', 'Alt', 'Shift', keys.split('+').pop()!].map((part, i) => (i === 3 || keys.includes(`${part}+`) ? (SIGNS[part] ?? part) : '')).join('')
+const asWritten = (keys: string) => ['Alt', 'Shift', 'Cmd', keys.split('+').pop()!].map((part, i) => (i === 3 || keys.includes(`${part}+`) ? (SIGNS[part] ?? part) : '')).join('')
 
 function fakeStore(more: Partial<Record<keyof WorkbenchStore, unknown>> = {}) {
   const heard = new Set<() => void>()
@@ -51,7 +51,7 @@ describe('the menu bar', () => {
       if (command.kind === 'back') own.push(back)
       if (command.kind === 'forward') own.push(forward)
       if (keys) expect(own, title).toContain(asWritten(keys))
-      else expect(own.every((key) => !key.startsWith('⌘')), `${title} has ${own.join(', ')}`).toBe(true) // a key that nobody is told of
+      else expect(own.every((key) => !key.includes('⌘')), `${title} has ${own.join(', ')}`).toBe(true) // a key that nobody is told of
     }
   })
 

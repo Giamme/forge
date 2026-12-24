@@ -7,6 +7,7 @@ import type { TerminalInfo } from '@/lib/terminals'
 import { mountWorkbench, where, type Mounted } from '@/test/workbench'
 import { format, parse } from './address'
 import { crumbs, PAGES, resolve } from './pages'
+import { onCloseInside } from './panel-close'
 import { registry } from './registry'
 import type { SavedLayout } from './saved-layouts'
 import { working } from './store'
@@ -280,6 +281,21 @@ describe('pages and regions (Z2, Z3)', () => {
       const panels = m.api.panels.length
       m.store.run({ kind: 'close-front' }) // a panel of the app's own page stays: its key is Close the panel
       expect(m.api.panels).toHaveLength(panels)
+      expect(closed()).toBe(2)
+
+      // In the drawer it closes what the panel has to close, then the drawer: all of it stays, and the page as it was.
+      const inside = vi.fn(() => inside.mock.calls.length < 2)
+      const no = onCloseInside('session', inside)
+      m.api.getPanel('session')!.api.setActive()
+      m.store.run({ kind: 'close-front' })
+      expect(m.store.regionShown('drawer')).toBe(true)
+      m.store.run({ kind: 'close-front' })
+      no()
+      expect(inside).toHaveBeenCalledTimes(2)
+      expect(m.store.regionShown('drawer')).toBe(false)
+      expect(m.api.panels).toHaveLength(panels)
+      expect(m.store.customized()).toBe(false)
+      expect(m.api.activePanel?.id).toBe('tasks')
       expect(closed()).toBe(2)
     } finally {
       leave()
