@@ -138,7 +138,7 @@ function Group({
           <span aria-hidden="true" className="hidden label-small text-muted-foreground @min-[720px]:contents">
             <span>Skills</span>
             {harnesses.map((h) => (
-              <span key={h} className="font-mono text-[11px]">
+              <span key={h} className="mono-code">
                 {h}
               </span>
             ))}

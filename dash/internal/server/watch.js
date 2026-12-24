@@ -5,6 +5,19 @@
   // A call to another browser reaches any address, and the page's policy cannot say otherwise in each browser (ext.go).
   delete window.RTCPeerConnection
   delete window.webkitRTCPeerConnection
+  // The frame comes with the app's theme as its name (web/src/workbench/frame-bridge.ts). The page wears it from its first
+  // picture on: its hello has it too, but is read only once all of its scripts ran. Then the name is the page's own again.
+  try {
+    const { mode, palette, tokens } = JSON.parse(name)
+    if ((mode === 'dark' || mode === 'light') && tokens) {
+      const { dataset, style } = document.documentElement
+      for (const [token, value] of Object.entries(tokens)) style.setProperty(`--fd-${token}`, value)
+      Object.assign(dataset, { theme: mode, palette })
+      name = ''
+    }
+  } catch {
+    // It has no name, or one of its own.
+  }
   const tell = (forge, more) => parent.postMessage({ forge, ...more }, '*')
   // A script is lost with any script it imports. The browser may say which one the app does not have.
   const refused = () => performance.getEntriesByType('resource').find((one) => one.responseStatus >= 400 && /\.m?js$/.test(one.name))?.name

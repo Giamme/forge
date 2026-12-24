@@ -16,6 +16,7 @@ import { Clock } from '@/components/forge/readout'
 import { Reading, Say } from '@/components/say'
 import { ScrollPre } from '@/components/scroll-pre'
 import { SearchField } from '@/components/search-field'
+import { WordKey } from '@/components/word-key'
 import { Kbd } from '@/components/ui/kbd'
 import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
@@ -662,14 +663,9 @@ function draw(kind: string, { event, final, role, repo, base, onDiff }: RowProps
                 <span key={file} className="inline-flex flex-wrap items-center gap-2">
                   <span className="font-mono text-[12px] wrap-anywhere text-ink"><PathWords text={file} /></span>
                   {onDiff && (
-                    <button
-                      type="button"
-                      onClick={() => onDiff(file)}
-                      aria-label={`Open ${file} in the diff`}
-                      className="cursor-pointer border-0 bg-transparent p-0 label-small text-ink-2 underline underline-offset-2 hover:text-ink-strong"
-                    >
+                    <WordKey onClick={() => onDiff(file)} aria-label={`Open ${file} in the diff`} className="mono-meta">
                       Open in diff
-                    </button>
+                    </WordKey>
                   )}
                 </span>
               ))}

@@ -144,9 +144,9 @@ describe('Skills', () => {
     expect(within(tdd).getByTitle(/codex loads it/)).toHaveTextContent('codex loads')
     expect(within(tdd).getByTitle(/opencode skips it: .*3 folders deep/)).toHaveTextContent('opencode skips')
     expect(within(tdd).queryByText(/grok/)).toBeNull()
-    expect(within(tdd).getByText('update')).toBeInTheDocument()
-    expect(within(option(/^db-migrations/)).getByText('clash')).toBeInTheDocument()
-    expect(within(option(/^release-notes/)).getByText('not loaded')).toBeInTheDocument()
+    expect(within(tdd).getByText('Update')).toBeInTheDocument()
+    expect(within(option(/^db-migrations/)).getByText('Clash')).toBeInTheDocument()
+    expect(within(option(/^release-notes/)).getByText('Not loaded')).toBeInTheDocument()
     // the first skill is picked: its harnesses, where it is and where it came from
     const picked = await screen.findByRole('region', { name: 'Skill db-migrations' })
     expect(within(picked).getByText('Another skill answers to the same name.')).toBeInTheDocument()

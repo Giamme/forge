@@ -11,7 +11,7 @@ const fieldVariants = cva(
     variants: {
       size: {
         default: 'h-key px-2.5 text-[13px]',
-        sm: 'h-[26px] px-2 text-[12px]',
+        sm: 'h-key-small px-2 text-[12px]',
         lg: 'h-key-large px-3 text-[15px] text-ink-strong',
       },
     },
