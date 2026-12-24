@@ -33,6 +33,8 @@ A solo run also records, for forge-ui and for you:
   status              RUNNING, then PASS|FAIL|UNKNOWN|NOCHANGES|INVALIDATED|TIMEOUT|INFRA|INTERRUPTED|ERROR
   dwarf.spec, qa.spec the specs the run was given
   attempts.tsv        epoch, attempt number, status, infrastructure class, dwarf spec; one row per invocation
+  pipeline.holder     the process of the run while it holds pipeline.lock: {pid, command, at, id}
+  solo.out            why it stopped, when an error of its own ended it
   qa.gate, known_issues.md  the gate's decision (accept, fail or keep) and the findings the threshold tolerated
   qa_threshold        only with --qa-threshold: P0-P3 or none; without it the default P2 applies
 ```

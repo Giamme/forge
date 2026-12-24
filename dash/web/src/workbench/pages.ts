@@ -265,8 +265,9 @@ const MOVED: Record<string, string[]> = { 'settings/harness-updates': ['settings
 
 // canonical is the address a shows under: an area's bare root is its first page (#/library is
 // #/library/models, #/runs is Every run, #/new a new goal), an address that moved is its new one, and an
-// extension's bare one is its own page.
+// extension's bare one is its own page. No address at all is Home.
 export function canonical(a: Address): Address {
+  if (!a.path.length) return address(['home'])
   const path = a.path.length === 1 ? ROOTS[a.path[0]] : (MOVED[a.path.join('/')] ?? extensionRoot(a))
   return path ? address(path, a.query) : a
 }

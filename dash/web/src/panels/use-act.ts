@@ -7,7 +7,7 @@ import { diffURL, FIRST } from '@/lib/diff'
 import type { RunDetail, RunLanding } from '@/lib/forge'
 import type { Act } from '@/lib/next'
 import { useCommands, useSelection } from '@/workbench/context'
-import { mergeByHand } from '@/workbench/merge-by-hand'
+import { commitByHand, mergeByHand } from '@/workbench/by-hand'
 import { useGoOnFrom, usePlanStage } from './use-next-run'
 
 export function useAct() {
@@ -32,9 +32,15 @@ export function useAct() {
         return planStage(run)
       case 'by-hand':
         return void mergeByHand(commands, run)
+      case 'commit':
+        return landing ? void commitByHand(commands, run, landing) : undefined
+      case 'read':
+        selection.pickConvo({ run: run.key, task: act.task, execution: act.step, event: null })
+        return commands.openRun(run.key, 'conversation', act.task)
       case 'see':
-        // The whole of the changes, also when a task's were looked at last; at the first finding, when it is about those.
-        if (act.tab === 'changes') selection.pickDiff({ run: run.key, url: diffURL.run(run.key), finding: act.findings ? FIRST : null })
+        // The whole of the changes, also when a task's were looked at last; at the first finding, when it is about those. A
+        // run of one task has no more than that task's.
+        if (act.tab === 'changes') selection.pickDiff({ run: run.key, url: run.kind === 'solo' ? diffURL.task(run.key, run.tasks[0].id) : diffURL.run(run.key), finding: act.findings ? FIRST : null })
         return commands.openRun(run.key, act.tab)
       case 'task':
         return commands.openTask(run.key, act.task)

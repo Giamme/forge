@@ -1,6 +1,7 @@
 // What stopped a model's call, in words a person reads: a run's tasks (lib/next.ts) and an answer in a chat
 // (lib/chat-failure.ts).
 import { clock, span } from './time'
+import { ended, quoted } from './words'
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
@@ -48,6 +49,14 @@ export function hintText(hint: string | null, harness: string | null): string | 
   if (!hint?.trim()) return null
   const named = harness && HARNESSES[harness] ? hint.replaceAll(harness, HARNESSES[harness]) : hint
   return `${capital(named.trim().replace(/\.$/, ''))}.`
+}
+
+// toldBy is what a model said when it changed nothing, and what it asked: nobody could answer it while it worked. Its
+// session has all of it.
+export function toldBy(who: string, { said, asks }: { said?: string | null; asks?: string }): string | undefined {
+  if (asks && (!said || said.includes(asks))) return `${who} asked: ${quoted(asks, 240)}`
+  if (!said) return undefined
+  return `${who} said: ${quoted(ended(said), asks ? 160 : 240)}${asks ? ` It asked: ${quoted(asks, 240)}` : ''}`
 }
 
 // ---- the words of a log

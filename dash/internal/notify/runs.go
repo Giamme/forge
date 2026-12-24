@@ -195,16 +195,19 @@ type detail struct {
 		} `json:"failing"`
 	} `json:"verification"`
 	FinalReview *struct {
-		Findings *struct {
-			Confirmed int    `json:"confirmed"`
-			Worst     string `json:"worst"` // P0 to P3
-		} `json:"findings"`
+		Findings *findings `json:"findings"`
 	} `json:"final_review"`
 	Integration *struct {
 		Tries []landing `json:"integrations"` // the last one first
 	} `json:"integration"`
 	Groups []group      `json:"groups"`
 	Tasks  []taskDetail `json:"tasks"`
+}
+
+// findings are how many a review confirmed.
+type findings struct {
+	Confirmed int    `json:"confirmed"`
+	Worst     string `json:"worst"` // P0 to P3
 }
 
 // group is some of a plan's tasks, which one review reads together where review is "group".
@@ -240,10 +243,13 @@ type taskDetail struct {
 	Tries      int       `json:"attempts_total"`
 	Cap        *int      `json:"attempt_cap"`
 	Infra      *stop     `json:"infra"`
+	Findings   *findings `json:"findings"`   // of its last review
+	Steps      []step    `json:"executions"` // the first one first
 	Stopped    *struct {
 		Why   string   `json:"why"`   // conflict, empty, same or error
 		Files []string `json:"files"` // of a conflict: none when git did not merge it for another reason
 		Said  string   `json:"said"`  // that reason
+		Asks  string   `json:"asks"`  // what its model asked, that changed nothing
 	} `json:"stopped"`
 	Decomposition *struct {
 		Tasks []taskDetail `json:"tasks"` // its parts, each with its id among them
@@ -670,8 +676,10 @@ func (c *Center) follow(ctx context.Context, run summary, before runMemo, after 
 			happened(EventNeedsYou, map[string]any{"task": task.ID, "which": needsWhich[task.Status]})
 		case was == splitting: // it did not fail again
 		case brokenStatus[task.Status]:
-			out.notes = append(out.notes, Note{Kind: TaskFailed, Title: task.ID + " " + broke[task.Status].one,
-				Meta: join(repoName(run), firstNonEmpty(task.Title, goalOf(run))), Lamp: "red", At: at, Run: run.Key, Task: task.ID})
+			if run.Kind != "solo" { // whose end says it
+				out.notes = append(out.notes, Note{Kind: TaskFailed, Title: task.ID + " " + broke[task.Status].one,
+					Meta: join(repoName(run), firstNonEmpty(task.Title, goalOf(run))), Lamp: "red", At: at, Run: run.Key, Task: task.ID})
+			}
 			happened(EventTaskFailed, map[string]any{"task": task.ID, "status": task.Status})
 		}
 	}

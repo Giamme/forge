@@ -41,6 +41,7 @@ const ACTS: Partial<Record<Act['do'], Look>> = {
   review: { icon: 'eye', words: 'final review read' },
   'take-in': { icon: 'branch', words: 'merge integrate land' },
   'by-hand': { icon: 'term', words: 'conflict git resolve' },
+  commit: { icon: 'term', words: 'git save terminal' },
 }
 
 const HOLDS: Record<Hold, Look> = {
@@ -53,6 +54,7 @@ const asCommand = (ask: Ask) => ask.title.replace(/\?$/, '')
 
 function nameOf(act: Act, run: RunDetail, landing: RunLanding | null | undefined): string {
   if (act.do === 'by-hand') return `Merge this run with ${landing?.branch ?? 'your branch'} by hand`
+  if (act.do === 'commit') return 'Commit what this run changed'
   const ask = askOfAct(act, run, landing)
   if (!ask) return actLabel(act, run, landing)
   return act.do === 'settle' && ask.pick ? 'Say who fixes what the review found' : asCommand(ask)
@@ -66,7 +68,7 @@ export function useRunCommands(picked: { run: string | null; task: string | null
   const press = useAct()
   const ask = useAsk()
   const [area, shown] = useAddress().path
-  if (!run || run.kind !== 'plan' || run.removed) return []
+  if (!run || run.removed) return []
 
   const items: PaletteItem[] = []
   const meta = runTitle(run)
@@ -100,7 +102,7 @@ export function useRunCommands(picked: { run: string | null; task: string | null
 
   const task = findTask(run, picked.task)
   const alone = (tasks: readonly string[]) => tasks.length === 1 && tasks[0] === task?.id
-  const ways = task ? waysOn(task) : []
+  const ways = task && run.kind === 'plan' ? waysOn(task) : []
   if (task && ways.length > 0 && !acts.some((act) => act.do === 'go-on' && alone(act.retry))) {
     const again = retryAsk(run, task)
     add('retry', asCommand(again), ACTS['go-on']!, () => ask(again))

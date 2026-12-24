@@ -296,6 +296,9 @@ class AtWork(Rows):
         F.write(plan / 'tasks/t2/changes.diff', 'diff --git a/b.py b/b.py\n')                   # its work is as it was before
         F.write(plan / 'tasks/t2/qa.last', 'The retry changed nothing: the diff is byte-identical to the previous attempt.\n')
         self.assertEqual(reader.detail(plan)['tasks'][1]['stopped'], {'why': 'same', 'said': 'b.py has it already.'})
+        F.write(plan / 'tasks/t2/dwarf.last', '`b.py` has it already. Do you want a second one?\n')
+        self.assertEqual(reader.detail(plan)['tasks'][1]['stopped'], {'why': 'same', 'said': 'b.py has it already. Do you want a second one?',
+                                                                      'asks': 'Do you want a second one?'})
         F.write(plan / 'tasks/t2/qa.last', 'The script produced no changes.\n')                 # no model worked on it
         self.assertIsNone(reader.detail(plan)['tasks'][1]['stopped']['said'])
         F.write(plan / 'tasks/t1/remerge.d/dwarf.cmd', 'claude\n')                             # its retry conflicted too

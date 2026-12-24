@@ -110,7 +110,7 @@ describe('Task', () => {
     // Taken as done, it has none either.
     h.send('run:k1', with_(task({ id: 'tests', status: 'MERGED', accepted: true, unchanged: true })))
     expect(await screen.findByText('It had nothing to change, and was taken as done.')).toBeInTheDocument()
-    expect(screen.getByRole('img', { name: 'no changes needed' })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'nothing changed' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'See its changes' })).toBeNull()
   })
 
