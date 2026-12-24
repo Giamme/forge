@@ -46,6 +46,17 @@ func about(version string) {
 	send(nsApp(), "orderFrontStandardAboutPanelWithOptions:", said)
 }
 
+// closeBox closes the box about Forge when that has the keyboard and not win, and says whether it did. It is called on the main
+// thread.
+func closeBox(win *application.WebviewWindow) bool {
+	front := send(nsApp(), "keyWindow")
+	if front == 0 || front == objc.ID(uintptr(win.NativeWindow())) {
+		return false
+	}
+	send(front, "performClose:", objc.ID(0))
+	return true
+}
+
 // reasonKey is kEventParamReason, 'why?': the system says with it why it asks a program to quit. Nobody else does.
 const reasonKey = uint32('w')<<24 | uint32('h')<<16 | uint32('y')<<8 | uint32('?')
 
@@ -53,35 +64,4 @@ const reasonKey = uint32('w')<<24 | uint32('h')<<16 | uint32('y')<<8 | uint32('?
 func systemQuits() bool {
 	event := send(send(class("NSAppleEventManager"), "sharedAppleEventManager"), "currentAppleEvent")
 	return event != 0 && send(event, "attributeDescriptorForKeyword:", reasonKey) != 0
-}
-
-// barTitles are the titles of the menu bar as the system has them, for the smoke run. Of a menu inside, its items' titles.
-func barTitles(inside string) []string {
-	var titles []string
-	application.InvokeSync(func() {
-		menu := send(nsApp(), "mainMenu")
-		if inside != "" {
-			menu = send(send(menu, "itemWithTitle:", nsString(inside)), "submenu")
-		}
-		for i := range objc.Send[int](menu, objc.RegisterName("numberOfItems")) {
-			titles = append(titles, goString(send(send(menu, "itemAtIndex:", i), "title")))
-		}
-	})
-	return titles
-}
-
-// pick picks an item of the menu bar as a click on it does, for the smoke run.
-func pick(menu, title string) {
-	application.InvokeSync(func() {
-		inside := send(send(send(nsApp(), "mainMenu"), "itemWithTitle:", nsString(menu)), "submenu")
-		at := objc.Send[int](inside, objc.RegisterName("indexOfItemWithTitle:"), nsString(title))
-		if at >= 0 {
-			send(inside, "performActionForItemAtIndex:", at)
-		}
-	})
-}
-
-// systemName is what the system calls this program, in the Dock and in the menu bar.
-func systemName() string {
-	return goString(send(send(class("NSRunningApplication"), "currentApplication"), "localizedName"))
 }

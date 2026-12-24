@@ -111,11 +111,12 @@ app's state folder or its start failed (the message names `server.log`), 6 the r
 terminals open, or does not answer, and was left running (answered no, or nothing to ask on: `--force`
 ends it).
 
-**Quit the app** (in the Settings menu, and in the command palette) does what `stop` does, from the
-app: it names the terminals that end with it, and forge's runs go on, as they run outside the app.
-If the app stops or starts again while a page is open, the page says so over what it shows (which no
-longer changes) and gives the command that opens it again; the notice goes by itself when the app
-answers again.
+**Quit the app** (in the Settings menu, in the command palette, and Cmd Q on a Mac) does what `stop`
+does, from the app. It lists what would end with it: the terminals with something at work in them, the
+commands that still run, and what is not saved yet. forge's runs go on, as they run outside the app.
+If the app stops or starts again while a page is open, the page says so over what it shows, which no
+longer changes. In the desktop window **Start it again** brings the app back where you were; in a browser
+the page gives the command that opens it again. The notice goes by itself when the app answers again.
 
 If a window itself stops, through a fault of the app or of an extension, it says so and what went wrong. Your runs
 and terminals go on. **Load it again** brings the window back. When it stops each time, **Start without extensions**
@@ -134,7 +135,15 @@ maximise and close buttons stand at the header's end; on macOS the window keeps 
 left. All of this works while a question or the palette is open, too. The window remembers its size and
 the colour of your theme, which it opens in, in the state folder. A link to another site, such as a
 harness's documentation, opens in your usual browser. Closing the window leaves the app running, and its
-terminals with it: the first close says so once, with Quit beside it.
+terminals with it: on Linux and Windows the first close says so once, with Quit beside it.
+
+On a Mac the window is a program like any other, **Forge**, with its icon in the Dock and a menu bar that has
+the app's commands with their keys. Closing the window leaves Forge in the Dock, with the number of what waits
+for you on its icon, and a press on the icon brings the window back. Cmd Q ends the whole app, and asks first
+only when something would end with it. To open the app without a terminal, keep the icon in the Dock (in its
+menu, under Options): a press on it then starts the app with the options of your last `forge dash open`, through
+your own shell, so that `claude` and `codex` are found as in a terminal. The program is `Forge.app` in the app's
+state folder; each `open` brings it up to date.
 
 What a browser does that this window does not:
 
@@ -304,6 +313,7 @@ Option that of Alt, and a terminal leaves the Cmd ones to the app.
 |---|---|
 | Ctrl K (Cmd K) | the command palette: every place, panel, run and action, by name; a sentence starts a run |
 | ? | every key, outside a text field |
+| Ctrl , (Cmd ,) | the settings (on a Mac in the app's own window: in a browser the key is the browser's) |
 | Ctrl + / Ctrl − / Ctrl 0 (Cmd) | the interface size: one step bigger, one smaller, back to 90% |
 | Ctrl 1..7, or Alt Shift 1..7 | go to an area of the bar |
 | Ctrl 8, Ctrl 9 | open your first two views on the bar |
@@ -311,11 +321,11 @@ Option that of Alt, and a terminal leaves the Cmd ones to the app.
 | Ctrl J or Alt Shift J | show or hide the drawer |
 | Alt Shift R | show or hide the detail pane |
 | Alt Shift ← → ↑ ↓ | go to the next panel that way, the detail pane and the drawer too, and past the last one on the left to the sidebar; the cursor comes back to the field it left. With Ctrl, move the active panel that way |
-| Alt Shift M / F / O / W | maximise, float, open in a window of its own, or close the active panel |
+| Alt Shift M / F / O / W | maximise, float, open in a window of its own, or close the active panel (in the app's own window on a Mac, Cmd W closes the terminal in front, or the window when there is none, and Cmd Shift W always the window) |
 | Alt Shift Page Up / Page Down | the tab before, the tab after |
 | Ctrl Z / Ctrl Shift Z, or Alt Shift Z / Y | undo the last change of the page's arrangement, or do it again |
 | Ctrl A | mark the words of the panel you are in, to copy them |
-| Alt Shift N | start a run |
+| Alt Shift N | start a run (on a Mac also Cmd N, in the app's own window) |
 | Alt Shift A | go to what waits for you, one after the other (on a Mac also Cmd Shift A, in the app's own window) |
 | Alt Shift T | open a terminal (on a Mac also Cmd T, in the app's own window) |
 | Alt Shift D / E | split the terminal in use to the right, or down (on a Mac also Cmd D / Cmd Shift D there) |

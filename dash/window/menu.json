@@ -24,7 +24,7 @@
       { "title": "Split Terminal Right", "keys": "Cmd+D", "command": { "kind": "split", "to": "right" }, "needs": "split" },
       { "title": "Split Terminal Down", "keys": "Cmd+Shift+D", "command": { "kind": "split", "to": "below" }, "needs": "split" },
       {},
-      { "title": "Close", "keys": "Cmd+W", "command": { "kind": "close-front" } },
+      { "title": "Close", "keys": "Cmd+W", "command": { "kind": "close-front" }, "box": true },
       { "title": "Close Window", "keys": "Cmd+Shift+W", "role": "close-window" }
     ]
   },

@@ -35,6 +35,7 @@ type menuEntry struct {
 	Open    string          `json:"open,omitempty"`
 	Needs   string          `json:"needs,omitempty"` // what the page must be able to do now (menuState.Can)
 	Opens   bool            `json:"opens,omitempty"` // it shows something, so a closed window comes back for it
+	Box     bool            `json:"box,omitempty"`   // the box about Forge closes instead, when it has the keyboard
 	Items   []menuEntry     `json:"items,omitempty"`
 }
 
@@ -115,7 +116,15 @@ func (d *desktop) addItem(into *application.Menu, entry menuEntry) {
 		item.OnClick(func(*application.Context) { d.openAddress(entry.Open) })
 	default:
 		item.SetEnabled(false)
-		item.OnClick(func(*application.Context) { d.command(entry.Command) })
+		item.OnClick(func(*application.Context) {
+			box := false
+			if entry.Box {
+				d.onMain(func() { box = closeBox(d.win) })
+			}
+			if !box {
+				d.command(entry.Command)
+			}
+		})
 	}
 	if entry.Command != nil || slices.Contains(windowRoles, entry.Role) {
 		d.items = append(d.items, menuItem{entry, item})
@@ -280,8 +289,10 @@ func (d *desktop) mayClose() bool {
 }
 
 // there says whether the app's page is in the window, with the app behind it.
-func (d *desktop) there() bool {
+func (d *desktop) there() bool { return d.pageCan("app") }
+
+func (d *desktop) pageCan(what string) bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return d.menu.can("app")
+	return d.menu.can(what)
 }
