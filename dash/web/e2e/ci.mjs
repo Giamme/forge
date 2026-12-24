@@ -5,7 +5,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { asker, caller, pageOf, serious, shown, toldInContrast, until, worksIn } from './asks.mjs'
+import { asker, attachFrom, caller, pageOf, serious, shown, toldInContrast, until, worksIn } from './asks.mjs'
 import { keep } from './fakegh/keep.mjs'
 import { pressOn, runFacts, tabThrough } from './hands.mjs'
 
@@ -111,8 +111,7 @@ export async function ci({ page, app, step, fail, shots, bin, env, projectDir, r
   const goalBox = newRun.getByRole('textbox', { name: 'What should this run do?', exact: true })
   const goal = await until(() => goalBox.inputValue({ timeout: 500 }).then((text) => text.includes(FAILED) && text, () => null))
   await picture('start-run')
-  await newRun.locator('[data-piece="ci/attach"]').click()
-  const picker = page.frameLocator('iframe[data-piece="ci/attach"]')
+  const picker = await attachFrom(newRun, 'ci/attach')
   await pressOn(page, picker.getByRole('button', { name: /Prices/ }).first()) // which closes the list
   const goes = await shown(newRun.getByRole('list', { name: 'Goes with the message' }), /Prices/)
   await picture('attach')

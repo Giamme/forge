@@ -74,6 +74,21 @@ export async function sectionOf(page, piece, ready) {
   return frame
 }
 
+// attachFrom opens what an extension offers for a message, as a person does: by its key over the message, or in the menu
+// of the one key that more than a few of them are. It answers the list to pick from.
+export async function attachFrom(composer, piece) {
+  const page = composer.page()
+  const key = composer.locator(`[data-piece="${piece}"]`)
+  const all = composer.getByRole('button', { name: 'Attach from an extension', exact: true })
+  if (!(await until(async () => (await key.isVisible()) || all.isVisible()))) throw new Error(`nothing over the message offers ${piece}`)
+  if (await key.isVisible()) await key.click()
+  else {
+    await all.click()
+    await page.getByRole('menu').locator(`[data-piece="${piece}"]`).click()
+  }
+  return page.frameLocator(`iframe[data-piece="${piece}"]`)
+}
+
 // pageOf is the page of an extension's panel in the app, once it is there and ready says so. The panel can be laid
 // out anew, with a new frame: ask again after each way there.
 export async function pageOf(page, extension, title, ready) {

@@ -57,11 +57,11 @@ button.job {
   color: var(--fd-ink);
 }
 button.job:hover {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
 }
 button.job[aria-current] {
-  border-color: var(--fd-rule-2);
-  background: var(--fd-key);
+  border-color: var(--fd-tile-line);
+  background: var(--fd-module-2);
   color: var(--fd-ink-strong);
 }
 .job > span:not(.took) {

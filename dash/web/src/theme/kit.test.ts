@@ -61,10 +61,11 @@ describe("the kit's tokens", () => {
   })
 })
 
-// The grounds a rule's text sits on when the rule sets none: the part's own ground, else the page's.
+// The grounds a rule's text sits on when the rule sets none: the part's own ground, else the page's. A row under the pointer
+// has a little ink over its ground, less than --fd-module-2 has.
 function groundOf(rule: Rule, all: Rule[]): string {
   const own = token(rule.decls.background)
-  if (own) return own
+  if (own) return own === 'row-hover' ? 'module-2' : own
   const part = rule.selector.split(/[\s>]/)[0].replace(/\[.*$/, '')
   const parent = all.find((r) => r.selector === part && token(r.decls.background))
   return parent ? token(parent.decls.background)! : 'module'

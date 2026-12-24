@@ -60,7 +60,7 @@ p {
   cursor: var(--fd-hand, pointer);
 }
 .row:hover {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
   color: var(--fd-ink);
 }
 .row > fd-icon {
@@ -126,11 +126,11 @@ p {
 }
 .pick:hover,
 .pick:focus-within {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
 }
 .pick[data-on] {
-  background: var(--fd-key);
-  box-shadow: inset 0 0 0 1px var(--fd-rule-2);
+  background: var(--fd-module-2);
+  box-shadow: inset 0 0 0 1px var(--fd-tile-line);
 }
 .twist {
   position: absolute;
@@ -189,8 +189,8 @@ p {
   padding: 0;
   place-items: center;
   border: 1px solid var(--fd-rule-2);
-  border-radius: 50%;
-  background: var(--fd-module);
+  border-radius: var(--fd-radius-small);
+  background: var(--fd-field);
   color: transparent;
   cursor: var(--fd-hand, pointer);
   opacity: 0;
