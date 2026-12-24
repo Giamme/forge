@@ -154,3 +154,33 @@ def host_path(path: os.PathLike | str) -> str:
             rest = m.group(2) or ''
             return f'{m.group(1).upper()}:/{rest}'
     return text
+
+
+def _other_names(path: str) -> list[str]:
+    """On Windows, a place that is there by its long and by its short names (RUNNER~1). None elsewhere."""
+    if not IS_WINDOWS:
+        return []
+    import ctypes
+    found = []
+    for ask in (ctypes.windll.kernel32.GetLongPathNameW, ctypes.windll.kernel32.GetShortPathNameW):
+        size = ask(path, None, 0)
+        said = ctypes.create_unicode_buffer(size or 1)
+        if size and ask(path, said, size):
+            found.append(said.value)
+    return found
+
+
+def path_pattern(path: os.PathLike | str) -> re.Pattern:
+    """What finds a path inside a longer text, so that it can be taken out before the text is shared. On Windows a run's
+    files name one place in many ways: `C:\\a\\b`, `C:/a/b`, Git Bash's `/c/a/b`, with its backslashes doubled in quoted
+    text, in capitals or not, and by its short names. A space may have a shell's backslash before it on any system."""
+    def written(name):
+        return re.escape(name).replace('\\ ', '\\\\?\\ ')
+
+    text = host_path(path)
+    if not re.match(r'[A-Za-z]:[\\/]', text):
+        return re.compile(written(text))
+    ways = [[part for part in re.split(r'[\\/]+', way) if part] for way in (text, *_other_names(text))]
+    ways = [way for way in ways if len(way) == len(ways[0])]
+    names = ['|'.join(sorted({written(way[i]) for way in ways}, key=len, reverse=True)) for i in range(1, len(ways[0]))]
+    return re.compile(r'(?:%s:|/%s)' % (text[0], text[0]) + ''.join(r'[\\/]+(?:%s)' % name for name in names), re.IGNORECASE)

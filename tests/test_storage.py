@@ -65,9 +65,12 @@ class StorageCase(RmCase):
         self.age(self.plan)
 
     def age(self, path):
+        follow = os.utime not in os.supports_follow_symlinks     # Windows cannot change a link's own time
         for directory, subdirs, files in os.walk(path):
             for name in subdirs + files:
-                os.utime(Path(directory) / name, (OLD, OLD), follow_symlinks=False)
+                item = Path(directory) / name
+                if not (follow and item.is_symlink()):
+                    os.utime(item, (OLD, OLD), follow_symlinks=follow)
         os.utime(path, (OLD, OLD))
 
     def compact(self, *args, env=None):
@@ -250,6 +253,7 @@ class DuTests(StorageCase):
         self.assertEqual(result['removed'], [])
         self.assertNotIn('Fractal', text)
 
+    @unittest.skipUnless(hasattr(os, 'mkfifo'), 'this system has no named pipes in folders')
     def test_du_does_not_wait_for_a_pipe_in_the_place_of_a_file(self):
         (self.plan / 'run_id').unlink()
         os.mkfifo(self.plan / 'run_id')

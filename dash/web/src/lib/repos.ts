@@ -1,7 +1,7 @@
 // The repositories a run may start in: those that runs worked in, the most recent first, then the projects that no run
 // worked in yet. One whose folder is gone is not among them.
 import { useLayoutEffect } from 'react'
-import { repoName, repoOf } from './forge'
+import { repoName, repoOf, sameFolder } from './forge'
 import { useRuns } from './live'
 import { leanOn } from './plans'
 import { usePrefsStore } from './prefs'
@@ -20,7 +20,12 @@ export function useRepos(current: string): { path: string; label: string }[] {
     if (!exists) latest.delete(root)
     else if (!latest.has(root)) latest.set(root, 0)
   }
-  if (current && !latest.has(current)) latest.set(current, Infinity)
+  // The picked one stands there once, also when runs write its folder another way (C:/src, C:\src).
+  const known = [...latest.keys()].find((path) => sameFolder(path, current))
+  if (current && known !== current) {
+    latest.set(current, known ? latest.get(known)! : Infinity)
+    if (known) latest.delete(known)
+  }
   const paths = [...latest.entries()].sort((a, b) => b[1] - a[1]).map(([path]) => path)
   const names = new Map<string, number>()
   for (const path of paths) names.set(repoName(path), (names.get(repoName(path)) ?? 0) + 1)
