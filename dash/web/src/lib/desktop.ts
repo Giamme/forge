@@ -112,12 +112,13 @@ export function hearWindow(hear: (ask: WindowAsk) => void): () => void {
   }
 }
 
-// tellMenu says what the menu bar shows of the page, once it has stood still for a moment, and only what is new: the window
-// takes what comes close together in any order.
+// tellMenu says what the menu bar of a Mac shows of the page, and how many things wait, which the icon in the Dock or in the
+// taskbar of Windows says. It does so once the page has stood still for a moment, and only what is new: the window takes what
+// comes close together in any order.
 let menu = ''
 let menuSoon = 0
 export function tellMenu(state: () => MenuState) {
-  if (current?.os !== 'darwin') return
+  if (!current || current.os === 'linux') return
   window.clearTimeout(menuSoon)
   menuSoon = window.setTimeout(() => {
     const now = JSON.stringify(state())
