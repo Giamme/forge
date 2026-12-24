@@ -151,9 +151,11 @@ own page, `#/extensions/<id>/<panel>`; `#/extensions/<id>` leads to its first), 
 detail pane, `stream` in the drawer and `tool` in the detail pane beside the page. A main panel with a
 `scope` of `project` or `run` is also a tab on every project page or run page, after the app's own tabs;
 `forge.scope.get()` gives it the project or run that page shows, and `scope.changed` tells it when the
-page shows another. Role and scope are on the consent card. The older `home` still works and is read as a
-role; `ext check` warns about it. Under Extensions, Manage, an extension's page lists each of its panels,
-commands and workspaces with where it shows, and a switch hides any one of them.
+page shows another. Opened from elsewhere, such a tab comes up on the page of the project that is picked,
+or of the run that its `context` names: `forge.ui.open({ panel: 'checks', context: { run } })`. Role and
+scope are on the consent card. The older `home` still works and is read as a role; `ext check` warns
+about it. Under Extensions, Manage, an extension's page lists each of its panels, commands and workspaces
+with where it shows, and a switch hides any one of them.
 
 A panel that is about a project says so with `"needs": "project"`. While there is none to work in, the app says that in
 its place, with **Open a folder**; when the project's folder was moved away, it says so too, with **Look again** and a

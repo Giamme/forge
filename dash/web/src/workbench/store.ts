@@ -966,12 +966,12 @@ export class WorkbenchStore {
   // in front there stays as it was left. It says whether the document is open on the page shown.
   private comesTo(page: string, of: Document): boolean {
     const api = this.api
-    const own = pageOfPanel(page)
     const def = registry.get(page)
-    if (!api || !own || !def) return false
+    if (!api || !def) return false
     if (!api.getPanel(page) && !this.opensHere(page, def)) {
-      const params = this.paramsFor(own.page, page)
-      this.go(pageAddress(own.page, params, own.tab?.id ?? params.panel, { doc: documentKey(api, page, of) }))
+      const own = PAGE_BY_ID['extensions/panel']
+      const params = this.paramsFor(own, page)
+      this.go(pageAddress(own, params, params.panel, { doc: documentKey(api, page, of) }))
     }
     return !!panelOf(api, page, of)
   }
@@ -2269,6 +2269,12 @@ export class WorkbenchStore {
       if (api.getPanel(shown)) return this.reveal(shown)
     }
     this.addHere(id)
+  }
+
+  // openOnRun shows a tab of the runs' pages on the page of a run, if forge has that run.
+  openOnRun(id: string, run: string) {
+    if (this.runShown() === run || !this.knownRuns?.has(run)) this.openPanel(id)
+    else this.openRun(run, pageOfPanel(id)?.tab?.id)
   }
 
   // opensHere says that a panel opens on the page shown. A detail, a stream or a tool follows what this page shows: it opens

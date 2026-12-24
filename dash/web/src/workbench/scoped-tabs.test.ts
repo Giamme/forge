@@ -6,6 +6,7 @@ import { toast } from '@/components/ui/toast'
 import { syncAll, syncPanels, type Extension } from '@/lib/extensions'
 import { mountWorkbench, where, type Mounted } from '@/test/workbench'
 import { frameMethods, type FrameEnv } from './extension-methods'
+import { goInto } from './go-into'
 import { resolve } from './pages'
 import { registry } from './registry'
 import { parse } from './address'
@@ -272,5 +273,40 @@ describe('scope.get', () => {
     const shop = { id: 'shop', name: 'shop', root: '/work/shop' }
     expect(await frameMethods(env(m, 'prs', () => shop))['scope.get']({}, call)).toEqual({ scope: 'project', project: shop })
     expect(await frameMethods(env(m, 'detail'))['scope.get']({}, call)).toEqual({ scope: null })
+  })
+})
+
+describe('a tab that is asked for from another page', () => {
+  const begin = (hash: string, picked: Record<string, unknown> = {}) => {
+    registry.setExtension('ci', [RUNS])
+    registry.setExtension('github', [PRS, DETAIL])
+    mounted = mountWorkbench(picked, [], hash)
+    mounted.store.setRuns([{ key: 'k1', repo: '/work/shop' }, { key: 'k2', repo: '/work/shop' }])
+    return mounted
+  }
+
+  it('opens on the page of the run that it is to be about', () => {
+    const m = begin('#/projects/shop')
+    goInto(m.store, 'ext.ci.runs', { about: { run: 'k2', job: 7 } })
+    expect(window.location.hash).toBe('#/runs/k2/ci.runs')
+    goInto(m.store, 'ext.ci.runs', { about: { run: 'k1' } })
+    expect(window.location.hash).toBe('#/runs/k1/ci.runs')
+    m.store.openPanel('tasks')
+    goInto(m.store, 'ext.ci.runs', { about: { run: 'k1' } })
+    expect(window.location.hash).toBe('#/runs/k1/ci.runs')
+  })
+
+  it('opens on the page of the run that is picked, where nothing names one that is there', () => {
+    const m = begin('#/runs/k1')
+    m.store.go('#/projects/shop')
+    goInto(m.store, 'ext.ci.runs', { about: { run: 'of somebody else' } })
+    expect(window.location.hash).toBe('#/runs/k1/ci.runs')
+  })
+
+  it('opens on the page of the project that is picked', () => {
+    const m = begin('#/projects/shop')
+    m.store.go('#/home')
+    goInto(m.store, 'ext.github.prs')
+    expect(window.location.hash).toBe('#/projects/shop/github.prs')
   })
 })

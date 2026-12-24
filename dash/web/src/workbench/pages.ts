@@ -429,7 +429,8 @@ export function defaultOf({ page, params, app }: Pick<Resolved, 'page' | 'params
 export const isAbsent = (r: Pick<Resolved, 'page' | 'params' | 'app'>) => r.page.id === 'extensions/panel' && defaultOf(r) === null
 
 // pageOfPanel is the page a panel belongs to when it is not on the page shown: the first page with it
-// as a tab, else in its detail pane, else in its drawer. Panels no page shows have none: they open on
+// as a tab, else in its detail pane, else in its drawer. An extension's tab of every project or run is on
+// those pages, and what else an extension has on its own. Panels no page shows have none: they open on
 // the page shown, in their role's region.
 export function pageOfPanel(id: string): { page: PageDef; tab: PageTab | null } | null {
   for (const page of PAGES) {
@@ -438,9 +439,11 @@ export function pageOfPanel(id: string): { page: PageDef; tab: PageTab | null } 
   }
   for (const page of PAGES) if (page.detail?.includes(id) || (page.build && HOME_PANELS.includes(id))) return { page, tab: null }
   for (const page of PAGES) if (page.drawer?.[0] === id) return { page, tab: null }
-  const ext = extensionOf(id)
-  if (ext) return { page: PAGE_BY_ID['extensions/panel'], tab: null }
-  return null
+  for (const [page, scope] of Object.entries(SCOPE_OF_PAGE)) {
+    const t = scopedTabs(scope).find((t) => t.panel === id)
+    if (t) return { page: PAGE_BY_ID[page], tab: t }
+  }
+  return extensionOf(id) ? { page: PAGE_BY_ID['extensions/panel'], tab: null } : null
 }
 
 // ---- building a page
