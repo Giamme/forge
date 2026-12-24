@@ -281,17 +281,13 @@ func kindNames(ctx context.Context, root string, kinds []string) (names []string
 
 // entriesOf looks at those of the files that are wanted, ListMax of them at most.
 func entriesOf(root string, names []string, wanted func(name string) bool) kindFound {
-	found := kindFound{entries: []FileEntry{}}
+	found, at := kindFound{entries: []FileEntry{}}, looker{root: root}
 	for _, name := range names {
 		if DotPart(name) || !localPath(name) || !wanted(name) {
 			continue
 		}
 		// One that was deleted, or a link out of the project or to a dot file.
-		real, err := shown(root, filepath.FromSlash(name))
-		if err != nil {
-			continue
-		}
-		info, err := os.Stat(real)
+		info, err := at.stat(filepath.FromSlash(name))
 		if err != nil || !info.Mode().IsRegular() {
 			continue
 		}

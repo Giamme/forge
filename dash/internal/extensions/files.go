@@ -180,6 +180,48 @@ func shown(root, name string) (string, error) {
 	return real, nil
 }
 
+// looker looks at many files under root, each as shown and os.Stat would. To follow a path takes a question for each part of
+// it, on Windows two, so the folders are followed once each, and what is in them is asked about itself alone.
+type looker struct {
+	root string
+	dirs map[string]followed // by their paths from root
+}
+
+type followed struct {
+	real string
+	err  error
+}
+
+func (l *looker) stat(name string) (fs.FileInfo, error) {
+	dir, base := filepath.Split(name)
+	dir = filepath.Clean(dir)
+	at, seen := l.dirs[dir]
+	if !seen {
+		at.real, at.err = shown(l.root, dir)
+		if l.dirs == nil {
+			l.dirs = map[string]followed{}
+		}
+		l.dirs[dir] = at
+	}
+	if at.err != nil {
+		return nil, at.err
+	}
+	if DotPart(base) {
+		return nil, errHidden
+	}
+	if filepath.IsLocal(name) && !strings.Contains(base, "~") { // a short name of Windows's may be a dot file's
+		info, err := os.Lstat(filepath.Join(at.real, base))
+		if err != nil || info.Mode()&(fs.ModeSymlink|fs.ModeIrregular) == 0 {
+			return info, err
+		}
+	}
+	real, err := shown(l.root, name)
+	if err != nil {
+		return nil, err
+	}
+	return os.Stat(real)
+}
+
 // files carries out files.list, files.read and the methods that change files.
 func (m *Manager) files(e Extension, method string, c Call) (any, *CallError) {
 	var p fileParams
@@ -296,6 +338,7 @@ type folderList struct {
 	root, href string // the folder of the project it is in, and where a frame loads the files of that
 	deep       bool
 	read       func(dir string) ([]os.DirEntry, error)
+	at         looker
 	entries    []FileEntry
 	truncated  bool // there are more than ListMax
 	went       bool // something was gone by the time it was looked at
@@ -308,7 +351,7 @@ const looksAtMost = 5
 // in the list under neither of the two. So where something went away, it looks again.
 func (l *folderList) look(dir, rel string) error {
 	for range looksAtMost {
-		l.entries, l.truncated, l.went = []FileEntry{}, false, false
+		l.at, l.entries, l.truncated, l.went = looker{root: l.root}, []FileEntry{}, false, false
 		if err := l.add(dir, rel); err != nil {
 			return err
 		}
@@ -336,11 +379,7 @@ func (l *folderList) add(dir, rel string) error {
 		full := filepath.Join(dir, name)
 		isLink := d.Type()&fs.ModeSymlink != 0
 		// A link is listed only when it stays inside the folder, and leads to no dot file.
-		real, err := shown(l.root, mustRel(l.root, full))
-		var info fs.FileInfo
-		if err == nil {
-			info, err = os.Stat(real)
-		}
+		info, err := l.at.stat(mustRel(l.root, full))
 		if err != nil {
 			l.went = l.went || !isLink && errors.Is(err, fs.ErrNotExist) // a link may lead nowhere for good
 			continue
