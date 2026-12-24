@@ -834,17 +834,20 @@ describe("the kit's client", () => {
 
   it('keeps the browser from opening a file or a link that is let go of where nothing takes it', () => {
     const box = make('<p>Here</p><input type="file"><textarea></textarea><div>Not here</div>')
-    const drop = (selector: string, types = ['Files']) => {
-      const event = Object.assign(new Event('drop', { bubbles: true, cancelable: true }), { dataTransfer: { types, dropEffect: 'copy' } })
+    const drop = (selector: string, types = ['Files'], name = 'drop') => {
+      const event = Object.assign(new Event(name, { bubbles: true, cancelable: true }), { dataTransfer: { types, dropEffect: 'copy' } })
       box.querySelector(selector)!.dispatchEvent(event)
       return [event.defaultPrevented, event.dataTransfer.dropEffect]
     }
     expect(drop('p')).toEqual([true, 'none'])
+    expect(drop('p', ['Files'], 'dragover')).toEqual([true, 'none'])
+    expect(drop('p', ['Files'], 'dragenter')).toEqual([true, 'copy']) // what takes it is not refused what is let go of right then
     expect(drop('p', ['text/plain'])).toEqual([false, 'copy'])
     expect(drop('input')).toEqual([false, 'copy'])
     expect(drop('p', ['text/uri-list', 'text/html'])).toEqual([true, 'none']) // a file in WebKit on Linux
-    const link = ['text/plain', 'text/uri-list']
-    expect([drop('p', link), drop('input', link), drop('textarea', link)]).toEqual([[true, 'none'], [true, 'none'], [false, 'copy']])
+    for (const link of [['text/plain', 'text/uri-list'], ['text/uri-list']]) {
+      expect([drop('p', link), drop('input', link), drop('textarea', link)]).toEqual([[true, 'none'], [true, 'none'], [false, 'copy']])
+    }
     box.querySelector('div')!.addEventListener('drop', (event) => event.preventDefault())
     expect(drop('div')).toEqual([true, 'copy'])
     box.remove()

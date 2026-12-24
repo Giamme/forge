@@ -840,16 +840,18 @@ for (const name of ['pointerup', 'auxclick']) {
 // ---- files
 
 // A file or a link that is let go of where nothing takes it stays where it is: the browser would open it in the page's
-// place, or in the app's. A link goes where words go. WebKit on Linux does not call a file one: it tells of addresses
-// then, without the words that go with a link.
-for (const name of ['dragover', 'drop']) {
+// place, or in the app's. A link goes where words go. WebKit on Linux does not call a file one: it tells of its address
+// then, as an address and as a link, and never as words. It goes by the answer to dragenter until the pointer moves on, so
+// that one refuses nothing: a file let go of right then is dropped, on what takes it or here.
+for (const name of ['dragenter', 'dragover', 'drop']) {
   window.addEventListener(name, (event) => {
     const types = event.dataTransfer?.types ?? []
-    if (event.defaultPrevented || !(types.includes('Files') || types.includes('text/uri-list'))) return
-    const link = types.includes('text/plain') && !types.includes('Files')
-    if (event.target instanceof Element && event.target.closest(link ? ':read-write' : 'input[type=file]')) return
+    const link = types.includes('text/uri-list')
+    const files = types.includes('Files') || (link && types.includes('text/html') && !types.includes('text/plain'))
+    if (event.defaultPrevented || !(files || link)) return
+    if (event.target instanceof Element && event.target.closest(files ? 'input[type=file]' : ':read-write')) return
     event.preventDefault()
-    event.dataTransfer.dropEffect = 'none'
+    if (name !== 'dragenter') event.dataTransfer.dropEffect = 'none'
   })
 }
 

@@ -388,9 +388,13 @@ const FORMATS = ['KeyB', 'KeyI', 'KeyU']
 const formatsHere = (chord: Chord, target: HTMLElement) =>
   target.isContentEditable && target.contentEditable !== 'plaintext-only' && !!chord.ctrl && !chord.alt && FORMATS.includes(chord.code)
 
+// placeOf is the place of a key. One that a program presses (a macro pad, a control by voice) can come without it: then it is
+// where a keyboard has what the key types.
+const placeOf = ({ code, key }: KeyboardEvent) => code || key.replace(/^[a-z]$/i, (letter) => `Key${letter.toUpperCase()}`).replace(/^\d$/, 'Digit$&')
+
 // typed says whether a key press types a letter or a sign: by its place where the keyboard writes another alphabet.
 function typed(event: KeyboardEvent, chord: Chord): boolean {
-  return /^[!-~]$/.test(event.key) ? event.key.toLowerCase() === chord.letter : event.code === chord.code
+  return /^[!-~]$/.test(event.key) ? event.key.toLowerCase() === chord.letter : placeOf(event) === chord.code
 }
 
 // match is the command a key press means, if any. In a field, what writes or edits is never a command; the
@@ -402,7 +406,7 @@ export function match(event: KeyboardEvent, mac = isMac()): Command | undefined 
   const found = [...(cmd ? [...MAC_KEYS, ...HISTORY.mac] : mac ? [] : [...OTHER_KEYS, ...HISTORY.other]), ...KEYMAP, ...ALIASES].find(([chord]) =>
     chord.key
       ? event.key === chord.key && !ctrl && !event.altKey
-      : (chord.letter ? typed(event, chord) : chord.code === event.code) &&
+      : (chord.letter ? typed(event, chord) : chord.code === placeOf(event)) &&
         !!chord.ctrl === ctrl &&
         !!chord.alt === event.altKey &&
         // A sign may want Shift, on some keyboards: "+" is a sign with it or without.
@@ -438,7 +442,7 @@ export function takenByApp(chord: Chord): boolean {
 
 // pressed says whether a key press is the chord.
 export function pressed(event: KeyboardEvent, chord: Chord): boolean {
-  return chord.code === event.code && !!chord.ctrl === (event.ctrlKey || event.metaKey) && !!chord.alt === event.altKey && !!chord.shift === event.shiftKey
+  return chord.code === placeOf(event) && !!chord.ctrl === (event.ctrlKey || event.metaKey) && !!chord.alt === event.altKey && !!chord.shift === event.shiftKey
 }
 
 // heldByDialog says whether a key pressed on target belongs to a dialog that keeps the keys to itself.

@@ -216,7 +216,8 @@ export function typedPaths(paths: string[], program = '', os: Platform = platfor
 const PLAIN = /^[\p{L}\p{M}\p{N}_.:\\/-]+$/u
 function typedPath(path: string, shell: string, os: Platform): string {
   // PowerShell reads a $ between double quotes too, and takes curly quotes for straight ones.
-  if (/^(pwsh|powershell|nu)$/.test(shell)) return PLAIN.test(path) ? path : `'${path.replace(/['‘’‚‛]/g, '$&$&')}'`
+  if (/^(pwsh|powershell)$/.test(shell)) return PLAIN.test(path) ? path : `'${path.replace(/['‘’‚‛]/g, '$&$&')}'`
+  if (shell === 'nu') return PLAIN.test(path) ? path : JSON.stringify(path) // which has no sign for a quote between single ones
   if (os !== 'windows') return path.replace(/[^\w@%+=:,./\u0080-\u{10ffff}-]/gu, '\\$&')
   if (/^(ba|z)?sh$/.test(shell)) return `'${path.replaceAll("'", "'\\''")}'` // Git's, to which a backslash is a sign
   return PLAIN.test(path) ? path : `"${path}"`

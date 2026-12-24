@@ -269,6 +269,7 @@ describe('the paths of dropped files', () => {
     ['mac', '/bin/zsh', "/Users/me/It's $5 & `more`.png", String.raw`/Users/me/It\'s\ \$5\ \&\ \`more\`.png`],
     ['mac', '/bin/zsh', '/Users/me/~/#1/Perché 三.md', String.raw`/Users/me/\~/\#1/Perché\ 三.md`],
     ['other', '/usr/bin/pwsh', "/home/me/It's $5", "'/home/me/It''s $5'"],
+    ['other', '/usr/bin/nu', String.raw`/home/me/It's "5" \ $6`, String.raw`"/home/me/It's \"5\" \\ $6"`],
     ['windows', 'powershell.exe', String.raw`C:\Users\me\plan-2.txt`, String.raw`C:\Users\me\plan-2.txt`],
     ['windows', String.raw`C:\Program Files\PowerShell\7\pwsh.exe`, String.raw`C:\It’s $(calc).txt`, String.raw`'C:\It’’s $(calc).txt'`],
     ['windows', 'cmd.exe', String.raw`C:\Users\me\Q&A.txt`, String.raw`"C:\Users\me\Q&A.txt"`],

@@ -54,6 +54,8 @@ type smokeReport struct {
 		Height    int  `json:"height"`
 		Maximised bool `json:"maximised"`
 	} `json:"start"`
+	// Size: it opened in the size that it was to open in. One that is a point off is kept so, and is off by one more each time.
+	Size bool `json:"size"`
 	// Maximise and Restore: the page's maximise button (on macOS a double click on the header)
 	// maximised the window, and restored it.
 	Maximise bool `json:"maximise"`
@@ -99,6 +101,7 @@ func (d *desktop) smoke() {
 	before := d.win.IsMaximised()
 	report.Start.Width, report.Start.Height = d.win.Size()
 	report.Start.Maximised = before
+	report.Size = report.Start.Width == d.opens.Width && report.Start.Height == d.opens.Height
 	d.win.ExecJS(maximiseScript(d.goos))
 	report.Maximise = waitFor(func() bool { return d.win.IsMaximised() != before })
 	time.Sleep(time.Second) // the system's animation ends: macOS takes a second zoom only after it

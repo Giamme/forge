@@ -1,7 +1,7 @@
 // A chat's parts: the composer (a box that grows as you write, Enter sends, Shift+Enter starts a new line;
 // a picture is pasted, dropped or picked where the chat takes them, a text file too where its words are
 // the message), and the chips in it that pick the repository, the profile and the model to talk with.
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { Spec } from '@/components/forge/spec'
 import { FolderPicker } from '@/components/folder-picker'
 import { Icon } from '@/components/icons'
@@ -18,6 +18,7 @@ import { messageBox } from '@/lib/message-boxes'
 import { specWords, useProfiles } from '@/lib/plans'
 import { sameFolder } from '@/lib/projects'
 import { useRepos } from '@/lib/repos'
+import { useFileDrop } from '@/lib/use-file-drop'
 import { cn } from '@/lib/utils'
 
 const MAX_HEIGHT = 240 // px: past this the box scrolls
@@ -25,8 +26,8 @@ const NO_ROOM = 24 // px: its own padding, which is all that a closed pane leave
 const PICTURES = 'image/png,image/jpeg,image/webp,image/gif'
 const TEXTS = '.md,.markdown,.txt,text/plain,text/markdown'
 
-const picturesIn = (files: FileList | null | undefined) => [...(files ?? [])].filter((f) => PICTURES.split(',').includes(f.type))
-const textIn = (files: FileList | null | undefined) => [...(files ?? [])].find((f) => /^text\/(plain|markdown)$/.test(f.type) || /\.(md|markdown|txt)$/i.test(f.name))
+const picturesIn = (files: Iterable<File> | null) => [...(files ?? [])].filter((f) => PICTURES.split(',').includes(f.type))
+const textIn = (files: Iterable<File> | null) => [...(files ?? [])].find((f) => /^text\/(plain|markdown)$/.test(f.type) || /\.(md|markdown|txt)$/i.test(f.name))
 
 // fit gives the box the height of its text. A box in a tab behind another, or in a closed pane, has no width to
 // measure at: it keeps the height of its rows until it is shown.
@@ -81,7 +82,6 @@ export function Composer({
   const box = useRef<HTMLTextAreaElement>(null)
   const file = useRef<HTMLInputElement>(null)
   const words = useRef<HTMLInputElement>(null)
-  const [over, setOver] = useState(false)
   useEffect(() => {
     if (focus > 0) box.current?.focus()
   }, [focus])
@@ -117,27 +117,21 @@ export function Composer({
     event.preventDefault()
     onPictures?.(files)
   }
-  const drop = (event: DragEvent) => {
-    setOver(false)
-    if (!takes || !event.dataTransfer.types.includes('Files')) return
-    event.preventDefault()
-    const files = onPictures ? picturesIn(event.dataTransfer.files) : []
-    const text = files.length ? undefined : textIn(event.dataTransfer.files)
-    if (files.length) onPictures?.(files)
-    else if (text) onText?.(text)
-  }
+  const { over, place } = useFileDrop(
+    (types) => takes && types.includes('Files'),
+    (dropped) => {
+      const files = onPictures ? picturesIn(dropped) : []
+      const text = files.length ? undefined : textIn(dropped)
+      if (files.length) onPictures?.(files)
+      else if (text) onText?.(text)
+    },
+  )
   return (
     <div
       ref={messageBox}
       data-slot="composer"
       data-focus-ring="within"
-      onDragOver={(event) => {
-        if (!takes || !event.dataTransfer.types.includes('Files')) return
-        event.preventDefault()
-        setOver(true)
-      }}
-      onDragLeave={() => setOver(false)}
-      onDrop={drop}
+      {...place}
       className={cn(
         '@container/composer flex flex-col rounded-panel border border-rule-2 bg-field has-[textarea:disabled]:opacity-70 has-[textarea:focus-visible]:border-route has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-route/30',
         over && 'border-route bg-key-hover',
