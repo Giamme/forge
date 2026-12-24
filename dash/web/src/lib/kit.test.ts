@@ -91,6 +91,13 @@ describe("the kit's client", () => {
     expect(await done).toEqual({ ok: true })
   })
 
+  it('asks for the bytes that a read prints by an option of act, which stays one of the call', async () => {
+    const done = kit.forge.act('picture', { at: 'abc:a.png' }, { base64: true, signal: new AbortController().signal })
+    await vi.waitFor(() => expect(calls.at(-1)!.params).toEqual({ name: 'picture', fields: { at: 'abc:a.png' }, base64: true }))
+    answer(calls.at(-1)!.id, { data: '//4AAQ==' })
+    expect(await done).toEqual({ data: '//4AAQ==' })
+  })
+
   it('sends 8 calls at once and queues the rest', async () => {
     calls.length = 0
     const all = Array.from({ length: 10 }, (_, i) => kit.forge.store.get({ key: `k${i}` }))

@@ -10,6 +10,7 @@ package extensions
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"os"
@@ -33,6 +34,8 @@ const (
 	ReadTimeout = 30 * time.Second
 	// MaxActOutput is the most output an action gives back, its two streams together.
 	MaxActOutput = 4 << 20
+	// MaxActBytes is the same for a read whose output is wanted in base64: a photograph is heavier than a text.
+	MaxActBytes = 16 << 20
 	// MaxStdin is the most text a field piped in may hold.
 	MaxStdin = 64 << 10
 	// stopGrace is the wait between the polite signal and the kill of an action whose time ran out.
@@ -54,21 +57,25 @@ type Act struct {
 	Changes   bool
 	// Destructive: the confirm dialog's key is the red one.
 	Destructive bool
+	// Base64: the caller wants the program's output as the bytes it is, a picture for one.
+	Base64 bool
 }
 
 // ActResult is a read's answer: what the program printed, and its exit code. A program that exits with
 // another code than 0 is still an answer: the extension reads its code.
 type ActResult struct {
-	Stdout    string `json:"stdout"`
-	Stderr    string `json:"stderr"`
-	Code      int    `json:"code"`
-	Truncated bool   `json:"truncated,omitempty"` // the output passed MaxActOutput and the program was stopped
+	Stdout    string  `json:"stdout"`
+	Data      *string `json:"data,omitempty"` // the output in base64, in stdout's place, for a call that asked for it
+	Stderr    string  `json:"stderr"`
+	Code      int     `json:"code"`
+	Truncated bool    `json:"truncated,omitempty"` // the output passed the most there may be, and the program was stopped
 }
 
 // actParams is what act takes.
 type actParams struct {
 	Name   string                     `json:"name"`
 	Fields map[string]json.RawMessage `json:"fields"`
+	Base64 bool                       `json:"base64"`
 }
 
 // PrepareAct checks an act call of the extension with key against its manifest and fills the action's
@@ -89,6 +96,9 @@ func (m *Manager) PrepareAct(key, project string, raw json.RawMessage) (Act, *Ca
 	a, ok := e.Manifest.Actions[p.Name]
 	if !ok || p.Name == "" {
 		return Act{}, NoAction(p.Name)
+	}
+	if p.Base64 && a.Changes {
+		return Act{}, callError(KindInvalid, "%s changes something: the app shows what it prints, as text", p.Name).at(pointer("/actions", p.Name), "leave base64 out, or read the bytes with an action that changes nothing")
 	}
 	values := map[string]string{}
 	for name, value := range p.Fields {
@@ -161,7 +171,7 @@ func (m *Manager) PrepareAct(key, project string, raw json.RawMessage) (Act, *Ca
 		Key: e.Key, Extension: e.ID, Name: p.Name, Title: a.Title,
 		Argv:  append([]string{full}, args...),
 		Shown: append([]string{program}, args...),
-		Env:   ActionEnv(os.Environ()), Timeout: ReadTimeout, Changes: a.Changes, Destructive: a.Destructive,
+		Env:   ActionEnv(os.Environ()), Timeout: ReadTimeout, Changes: a.Changes, Destructive: a.Destructive, Base64: p.Base64,
 	}
 	if a.Timeout > 0 {
 		act.Timeout = time.Duration(a.Timeout) * time.Second
@@ -311,6 +321,9 @@ func runAct(ctx context.Context, act Act) (ActResult, *CallError) {
 		cmd.Stdin = bytes.NewReader(act.Stdin)
 	}
 	out := &capped{limit: MaxActOutput, full: make(chan struct{})}
+	if act.Base64 {
+		out.limit = MaxActBytes
+	}
 	cmd.Stdout = out.stream(&out.stdout)
 	cmd.Stderr = out.stream(&out.stderr)
 	cmd.WaitDelay = stopGrace
@@ -345,7 +358,12 @@ func runAct(ctx context.Context, act Act) (ActResult, *CallError) {
 	}
 	result := ActResult{Code: 0, Truncated: out.truncated()}
 	out.mu.Lock()
-	result.Stdout = strings.ToValidUTF8(out.stdout.String(), "\uFFFD")
+	if act.Base64 {
+		data := base64.StdEncoding.EncodeToString(out.stdout.Bytes())
+		result.Data = &data
+	} else {
+		result.Stdout = strings.ToValidUTF8(out.stdout.String(), "\uFFFD")
+	}
 	result.Stderr = strings.ToValidUTF8(out.stderr.String(), "\uFFFD")
 	out.mu.Unlock()
 	var exit *exec.ExitError
