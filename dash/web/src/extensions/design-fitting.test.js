@@ -285,13 +285,14 @@ describe('a phone next to the wide page', () => {
     expect(low.says()).toEqual(['#s grow'])
   })
 
-  // lines says over how many lines the words of some things go: [on the wide page, on the phone], by their ids.
+  // lines says over how many lines the words of some things go: [on the wide page, on the phone], by their ids, or how many and
+  // how wide the longest is.
   const lines = ({ large, small }, all) => {
     const found = new Map(Object.entries(all).flatMap(([id, two]) => [large, small].map((view, i) => [view.el([...view.page.keys.keys()].find((key) => view.el(key)?.id === id)), two[i]])))
     Range.prototype.getClientRects = function () {
-      const n = found.get(this.startContainer) ?? 1
+      const [n, right] = [found.get(this.startContainer) ?? 1].flat()
       // The words of a line, and a smaller piece in it.
-      return Array.from({ length: n }, (_, i) => [{ top: i * 60, bottom: i * 60 + 66, height: 66, width: 200 }, { top: i * 60 + 4, bottom: i * 60 + 24, height: 20, width: 20 }]).flat()
+      return Array.from({ length: n }, (_, i) => [{ top: i * 60, bottom: i * 60 + 66, height: 66, width: 200, ...(right && { left: 0, right }) }, { top: i * 60 + 4, bottom: i * 60 + 24, height: 20, width: 20, left: 0, right: 0 }]).flat()
     }
   }
   afterEach(() => {
@@ -358,7 +359,11 @@ describe('a phone next to the wide page', () => {
     lines(it, { big: [3, 3] })
     expect(it.says()).toEqual([])
     lines(it, { big: [2, 4], copy: [1, 5] })
-    expect(it.says()).toEqual(['#big type', '#next type'])
+    expect(it.says()).toEqual(['#big type', '#next type', '#copy type'])
+    // How large each could be differs with its words, but what is as large stays so: 60 px here, in two places.
+    lines(it, { big: [[2, 420], 4], next: [[1, 200], 1], copy: [[1, 480], 5] })
+    expect(narrowed(it.small, it.large).map(({ n }) => Math.round(n))).toEqual([43, 68, 43])
+    lines(it, { big: [2, 4] })
     const given = HTMLElement.prototype.computedStyleMap
     HTMLElement.prototype.computedStyleMap = function () {
       return given.call(this).set('line-height', this.id === 'big' ? { value: 66, unit: 'px' } : { value: 1.2, unit: 'number' })
@@ -376,13 +381,5 @@ describe('a phone next to the wide page', () => {
     lines({ large, small }, { big: [1, 3] })
     await it.board.change('x', 'You', (draft) => giveWay(draft, it.board, it.board.frame('home-phone'), small, large))
     expect(await it.text()).toMatch(/@media \(max-width: 768px\) \{\n +#big \{\n +font-size: var\(--text-2xl\);\n +\}/)
-  })
-
-  it('leaves the copies of components as they are', async () => {
-    const body = '<section id="s" data-component="band"><p id="p">Nine tins</p></section>'
-    const drawn = (width) => ({ styles: { s: { paddingLeft: '120px', paddingRight: '120px' } }, boxes: { s: [0, 0, width, 100], p: [120, 0, width - 240, 24] } })
-    const it = await both(body, drawn(1280), drawn(390))
-    expect(it.says()).toEqual(['#s edges'])
-    expect(giveWay(it.board.draft(), it.board, it.board.frame('home-phone'), it.small, it.large)).toEqual([])
   })
 })

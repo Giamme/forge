@@ -2,12 +2,13 @@
 // those of the component. A frame that shows all of a page goes on to, as the page gets longer.
 import { contentHeight, hold, setSizing, sizing } from '../doc/box.js'
 import { setHeight } from '../doc/edit.js'
-import { makeRoom, narrowed, outermost, roomFor } from '../doc/fitting.js'
+import { narrowed, outermost, roomFor } from '../doc/fitting.js'
 import { fitted, follows, freed, grows, isFull, isHome, longer, ownSize, sidesOf } from '../doc/framing.js'
-import { isInCopy, rootOf } from '../doc/home.js'
+import { rootOf } from '../doc/home.js'
 import { reachOf } from '../doc/reach.js'
 import { sheetOf } from '../doc/sizes.js'
 import { checkFrame } from './check.js'
+import { give } from './giving.js'
 import { spareView } from './spare.js'
 
 const found = new WeakMap() // board -> {turns, sides}: how its frames hold their components, until something changes
@@ -65,25 +66,23 @@ export function keepWhole({ board, canvas }, draft) {
 }
 
 // giveWay has what a page has too little room for on a frame give way there, in a draft: view is the page as this one shows it, and
-// wide as a wider one does. It answers what it did, [{key, how}]: that may leave less room for the next, or more, so look again
-// until it does nothing. What is in a component stays, as how that looks is for all its copies, and so does what keeps(node) says.
+// wide as a wider one does. It answers what it did, as give does (giving.js): that may leave less room for the next, or more, so
+// look again until it does nothing. What keeps(node) says stays.
 export const TURNS = 8 // how often a page is looked over at most
 export function giveWay(draft, board, frame, view, wide, keeps = () => false) {
   const found = checkFrame(board, frame, view, ['size', 'tight']).flatMap(({ keys }) => keys)
   // Edges come before all else that is found of a thing: it may have room then.
   const each = [...roomFor(view, found, wide), ...narrowed(view, wide)].sort((a, b) => (a.how === 'edges') - (b.how === 'edges'))
-  const all = new Map(each.map((one) => [one.key, { ...one, node: view.page.node(one.key) }]))
-  const list = outermost(view, [...all.values()].filter(({ node }) => !isInCopy(node) && !keeps(node)))
-  for (const one of list) makeRoom(draft, view, one, wide)
-  return list
+  const all = new Map(each.map((one) => [one.key, one]))
+  return give(draft, board, view, outermost(view, [...all.values()].filter(({ key }) => !keeps(view.page.node(key)))), wide, keeps)
 }
 
 // showAll gives a frame that a draft puts on the board for a page at another size, by its id, the height that shows all of it.
-// Where it is narrower than was, what has too little room there gives way first.
+// Where it is narrower than was, what has too little room there gives way first. It answers the names of the components that did.
 const spares = [] // where a page is drawn that no frame shows
 export function showAll({ board, scheme }, draft, id, was) {
   const frame = draft.data.frames.find((one) => one.id === id)
-  if (isHome(frame) || sheetOf(frame)) return
+  if (isHome(frame) || sheetOf(frame)) return []
   const { over } = board
   const [view, wide] = [0, 1].map((i) => (spares[i] ??= spareView()))
   view.reaches = () => reachOf(draft, frame)
@@ -93,12 +92,19 @@ export function showAll({ board, scheme }, draft, id, was) {
     if (frame.width < was.width) wide.draw(board, was.file, { width: was.width, height: was.height, scheme })
   }
   draw()
-  for (let turn = 0; turn < TURNS && frame.width < was.width && giveWay(draft, board, frame, view, wide).length; turn++) draw()
+  const names = new Set()
+  for (let turn = 0; turn < TURNS && frame.width < was.width; turn++) {
+    const ways = giveWay(draft, board, frame, view, wide)
+    if (!ways.length) break
+    for (const { name } of ways) if (name) names.add(name)
+    draw()
+  }
   const height = flow(view)
   view.reaches = null
   for (const one of spares) one.stop()
   board.show(over)
   if (height > frame.height) setHeight(draft, id, height)
+  return [...names]
 }
 
 // showOwn gives a frame that a draft puts on the board for a component, by its id, the size that this has by itself. wider are
