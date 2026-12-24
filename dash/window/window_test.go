@@ -121,8 +121,8 @@ func TestLoadScriptKnowsTheAppsOrigin(t *testing.T) {
 }
 
 func TestStateScriptTellsThePage(t *testing.T) {
-	got := stateScript(windowState{Maximised: true})
-	if got != `window.__forgeWindowState && window.__forgeWindowState({"maximised":true,"fullscreen":false});` {
+	got := stateScript(windowState{Maximised: true}, "http://127.0.0.1:8765")
+	if got != `location.origin === "http://127.0.0.1:8765" && window.__forgeWindowState && window.__forgeWindowState({"maximised":true,"fullscreen":false});` {
 		t.Errorf("got %s", got)
 	}
 }
@@ -138,7 +138,7 @@ func TestThePageHearsThatAnotherWindowIsInFront(t *testing.T) {
 		if behind {
 			want = `,"behind":true`
 		}
-		if got := w.done(); got != `window.__forgeWindowState && window.__forgeWindowState({"maximised":false,"fullscreen":false`+want+`});` {
+		if got := w.done(); got != tellsPage+`{"maximised":false,"fullscreen":false`+want+`});` {
 			t.Errorf("behind %v: told %q", behind, got)
 		}
 		w.setBehind(behind)

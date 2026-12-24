@@ -75,12 +75,15 @@ type windowState struct {
 	Behind     bool   `json:"behind,omitempty"`     // another window is in front
 	CanStart   bool   `json:"canStart,omitempty"`   // the window can start the app again (startAgain)
 	NotStarted string `json:"notStarted,omitempty"` // why it did not, the last time
+	Notes      string `json:"notes,omitempty"`      // whether it may show notifications of the system (notes.go); empty where it cannot
+	Key        string `json:"key,omitempty"`        // what the page says with them
 }
 
-// stateScript tells the page the window's state.
-func stateScript(state windowState) string {
+// stateScript tells the app's page the window's state. A page of another site, which the window leaves again (loadScript),
+// does not get it: the key would let it speak for the app.
+func stateScript(state windowState, appOrigin string) string {
 	data, _ := json.Marshal(state)
-	return "window.__forgeWindowState && window.__forgeWindowState(" + string(data) + ");"
+	return "location.origin === " + jsString(appOrigin) + " && window.__forgeWindowState && window.__forgeWindowState(" + string(data) + ");"
 }
 
 // commandScript has the page run a command as one of its keys does. command is JSON of the window's own (menu.json).
