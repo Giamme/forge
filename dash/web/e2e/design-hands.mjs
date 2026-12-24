@@ -137,6 +137,7 @@ export async function designHands({ page, app, step, fail, shots, bin, env, proj
 
   // ---- The middle button moves the canvas about, and brings nothing onto it: on Linux it pastes what was selected last.
   await go('shop')
+  await frame.locator('#head').getByRole('radio', { name: 'Layers' }).click() // the page stands on the tab that was seen last
   const finds = frame.getByRole('searchbox', { name: 'Find a layer or words' })
   await finds.fill('chosen')
   await finds.dblclick()
