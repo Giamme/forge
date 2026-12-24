@@ -184,6 +184,40 @@ describe('going from one to the next', () => {
     expect(at(finder)).toEqual([-1, 0])
   })
 
+  it('scrolls to a place out of sight, and moves words behind their "…" into it for as long as one is there', () => {
+    page(`
+      <p style="overflow: hidden; text-overflow: ellipsis">a long title of a run</p>
+      <p style="overflow: hidden; -webkit-line-clamp: 2; line-height: 20px">many lines about a run</p>
+      <section style="overflow-y: auto"><p>a run</p></section>`)
+    const [title, lines, list, last] = document.querySelectorAll('p, section')
+    const box = (el, [left, top, width, height], inside = {}) => {
+      el.getBoundingClientRect = () => new DOMRect(left, top, width, height)
+      for (const [name, value] of Object.entries({ offsetHeight: height, clientWidth: width, clientHeight: height, scrollWidth: width, scrollHeight: height, ...inside })) Object.defineProperty(el, name, { value })
+    }
+    box(title, [0, 0, 100, 20], { scrollWidth: 300 })
+    box(lines, [0, 20, 100, 40], { scrollHeight: 120 })
+    box(list, [0, 60, 100, 200], { scrollHeight: 900 })
+    const words = new Map([[title, new DOMRect(240, 2, 20, 16)], [lines, new DOMRect(10, 82, 20, 16)], [last, new DOMRect(10, 700, 20, 16)]])
+    Range.prototype.getBoundingClientRect = function () {
+      return words.get(this.startContainer.parentElement)
+    }
+    const stands = () => [title.style.textOverflow, title.scrollLeft, lines.scrollTop, list.scrollTop]
+    const finder = new Finder(document.body)
+    finder.look('run')
+    finder.go('first')
+    expect(stands()).toEqual(['clip', 200, 0, 0]) // in the middle of its line
+    finder.go('next')
+    expect(stands()).toEqual(['ellipsis', 0, 40, 0]) // two lines on, on the last that shows
+    finder.go('next')
+    expect(stands()).toEqual(['ellipsis', 0, 0, 548])
+    finder.go('first')
+    finder.look('about')
+    expect(stands()).toEqual(['ellipsis', 0, 0, 548])
+    finder.go('here')
+    finder.close()
+    expect(stands()).toEqual(['ellipsis', 0, 0, 548])
+  })
+
   it('hears what changes in a shadow root', async () => {
     vi.useFakeTimers()
     page('<x-card></x-card>')
@@ -210,6 +244,12 @@ describe('going from one to the next', () => {
 describe('what is lit', () => {
   const lit = () => [...CSS.highlights].map(([name, ranges]) => [name, [...ranges].map(String), ranges.priority ?? 0])
   const takesSheets = (root) => Object.defineProperty(root, 'adoptedStyleSheets', { value: [], writable: true, configurable: true })
+  // The module makes its rule and its sets once, for the page that it is in: each test has a page of its own.
+  const finderIn = async (vendor) => {
+    vi.spyOn(navigator, 'vendor', 'get').mockReturnValue(vendor)
+    vi.resetModules()
+    return new (await import('../../../internal/extensions/kit/find.js')).Finder(document.body)
+  }
 
   beforeEach(() => {
     vi.stubGlobal('CSS', { highlights: new Map() })
@@ -221,14 +261,15 @@ describe('what is lit', () => {
   })
   afterEach(() => {
     vi.unstubAllGlobals()
+    vi.restoreAllMocks()
     delete document.adoptedStyleSheets
   })
 
-  it('is every match, and above them the one that one is at, by a rule in each root that was read', () => {
+  it('is every match, and above them the one that one is at, by a rule in each root that was read', async () => {
     page('<p>a run</p><x-card></x-card>')
     const root = takesSheets(document.querySelector('x-card').attachShadow({ mode: 'open' }))
     root.innerHTML = '<p>its run</p>'
-    const finder = new Finder(document.body)
+    const finder = await finderIn('Apple Computer, Inc.')
     finder.look('run')
     finder.go('last')
     expect(lit()).toEqual([['found', ['run', 'run'], 0], ['found-here', ['run'], 1]])
@@ -242,6 +283,67 @@ describe('what is lit', () => {
     finder.close()
     expect(lit()).toEqual([['found', [], 0], ['found-here', [], 1]])
     expect([...CSS.highlights.values()]).toEqual(sets)
+  })
+
+  // WebKit draws no ground for words whose box is no element's own: the element that they stand in does (kit/found.js).
+  describe('where words have a box of their own', () => {
+    const STANDS = `
+      <p>a run</p><button>a run in a key</button><div style="display: flex;">a run in a row</div>
+      <div style="display: -webkit-box;">a run cut off</div><section>a run beside <div>a run, a block</div></section>
+      <button><span>a run in a span</span></button><nav>a run beside <b>words</b><i style="position: absolute">and a lamp</i></nav>`
+    const grounds = () => [...document.body.querySelectorAll('[style*="--fd-"]')].map((el) => [el.localName, el.style.backgroundImage.match(/--[a-z-]+(?=\), )/g).join(' ')])
+    const byBrowser = () => [...CSS.highlights.get('found')].map((range) => range.startContainer.parentElement.localName)
+
+    beforeEach(() => {
+      Range.prototype.getClientRects = () => [place]
+    })
+    afterEach(() => {
+      delete Range.prototype.getClientRects
+    })
+
+    it('has the element draw it in WebKit, the browser all others, and nothing stays of it', async () => {
+      const before = page(STANDS).innerHTML
+      const finder = await finderIn('Apple Computer, Inc.')
+      finder.look('run')
+      expect(finder.count).toBe(8)
+      expect(grounds()).toEqual([['button', '--fd-found'], ['div', '--fd-found'], ['div', '--fd-found'], ['section', '--fd-found']])
+      expect(byBrowser()).toEqual(['p', 'div', 'span', 'nav'])
+      const key = document.querySelector('button')
+      expect(key.style).toMatchObject({ backgroundPosition: '40px 100px', backgroundSize: '40px 20px', backgroundRepeat: 'no-repeat', backgroundAttachment: 'local' })
+      finder.go('first')
+      expect(byBrowser()).toHaveLength(4)
+      expect([...CSS.highlights.get('found-here')]).toHaveLength(1)
+      finder.go('next')
+      expect(grounds()[0]).toEqual(['button', '--fd-found-veil --fd-term-yellow'])
+      expect([...CSS.highlights.get('found-here')]).toHaveLength(0)
+      finder.go('next')
+      expect(grounds().slice(0, 2)).toEqual([['button', '--fd-found'], ['div', '--fd-found-veil --fd-term-yellow']])
+      finder.close()
+      expect(document.body.innerHTML.replaceAll(' style=""', '')).toBe(before)
+    })
+
+    it('leaves the element what it draws itself, and makes words that nobody can mark ones that can be', async () => {
+      const picture = 'linear-gradient(rgb(0, 0, 0), rgb(255, 255, 255))'
+      page(`<button style="background-image: ${picture} !important">a run</button><p style="-webkit-user-select: none">a run</p>`)
+      const finder = await finderIn('Apple Computer, Inc.')
+      const [key, words] = document.body.children
+      finder.look('run')
+      expect(key.style.backgroundImage).toBe(`linear-gradient(var(--fd-found), var(--fd-found)), ${picture}`)
+      expect(words.style.webkitUserSelect).toBe('text')
+      finder.look('nothing')
+      expect(key.getAttribute('style')).toBe(`background-image: ${picture} !important;`)
+      expect(words.style.webkitUserSelect).toBe('none')
+      finder.close()
+    })
+
+    it('leaves it all to a browser that can', async () => {
+      const before = page(STANDS).innerHTML
+      const finder = await finderIn('Google Inc.')
+      finder.look('run')
+      expect(byBrowser()).toHaveLength(8)
+      expect(document.body.innerHTML).toBe(before)
+      finder.close()
+    })
   })
 })
 

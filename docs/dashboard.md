@@ -145,6 +145,11 @@ menu, under Options): a press on it then starts the app with the options of your
 your own shell, so that `claude` and `codex` are found as in a terminal. The program is `Forge.app` in the app's
 state folder; each `open` brings it up to date.
 
+Ctrl F (Cmd F) looks for words on the page. It goes through the panel in use first, then through the others from
+the left, and in a long table or diff through the rows out of sight too. Enter goes to the next place, Shift Enter
+to the one before, Esc ends the search and leaves the words marked. It goes through the page of an extension as
+well; Design, Architecture, a log in CI and a terminal have a search of their own, which opens in its place.
+
 What a browser does that this window does not:
 
 - **Panels in a window of their own** (Alt Shift O): the desktop window opens no second window, so
@@ -313,6 +318,7 @@ Option that of Alt, and a terminal leaves the Cmd ones to the app.
 |---|---|
 | Ctrl K (Cmd K) | the command palette: every place, panel, run and action, by name; a sentence starts a run |
 | ? | every key, outside a text field |
+| Ctrl F (Cmd F) | look for words on the page, in the app's own window: a browser has a search of its own on this key. F3 and Shift F3 (Cmd G and Cmd Shift G) go to the next place and to the one before |
 | Ctrl , (Cmd ,) | the settings (on a Mac in the app's own window: in a browser the key is the browser's) |
 | Ctrl + / Ctrl − / Ctrl 0 (Cmd) | the interface size: one step bigger, one smaller, back to 90% |
 | Ctrl 1..7, or Alt Shift 1..7 | go to an area of the bar |

@@ -809,6 +809,12 @@ Option or Control. Tab goes through a panel's page where the panel shows: from i
 past its last one to the rest of the app. What stands in an `<fd-popover>` comes right after the key that opened it, and
 in a dialog Tab goes round. When a menu or a question of the app is closed, the focus is back where it was.
 
+In the app's own window, which is no browser, Ctrl F (Cmd F on a Mac) opens a search of the app's. It goes through your
+page too, and lights what it finds where that stands: you have nothing to do for it. It reads what shows, in shadow
+roots as well, and passes over what only a screen reader hears, a field's text, and an element with `data-unfound`. A
+page that has more than it draws, a canvas or an `fd-tree` say, does better with a search of its own: listen for
+Ctrl F, open yours and call `preventDefault()`, and the app's stays closed.
+
 What somebody types belongs where they are. So `focus()` does nothing while your panel is behind another tab, and a field
 that wants the focus back as soon as the page has lost it gets it when the page has the keyboard again. A page that
 takes the keys all the same while nobody sees it is ended by the app, which says so in the panel and among the problems.

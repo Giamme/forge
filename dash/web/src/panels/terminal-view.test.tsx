@@ -501,7 +501,7 @@ describe('a terminal view', () => {
       found(-1, 1000) // more than are counted
       expect(screen.getByRole('search')).toHaveTextContent('1000+')
       found(-1, 0)
-      expect(screen.getByRole('search')).toHaveTextContent('no match')
+      expect(screen.getByRole('search')).toHaveTextContent('No match')
     })
 
     it('matches the case when asked, counting anew, and marks nothing once its field is empty', () => {

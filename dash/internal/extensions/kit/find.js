@@ -7,6 +7,8 @@
 // parts of a line of code are, and never from one block into the next. As in a browser, small and large letters are alike,
 // letters with and without an accent, straight and curly quotes, and any run of blanks.
 
+import { above, light } from './found.js'
+
 export const MOST_FOUND = 1000 // as many as are counted and lit
 const LONGEST = 200 // characters of marked words that a search begins with
 const REST = 250 // ms between two readings of a page that changes
@@ -149,7 +151,6 @@ const ABOVE = 56 // px that stay free over the words, where a box may hold the n
 const BESIDE = 24 // and on the other sides
 
 const inside = (at, room) => at[0] >= room[0] && at[1] <= room[1]
-const above = (node) => node.assignedSlot ?? node.parentElement ?? node.getRootNode().host ?? null
 
 // scrolls says on which sides what an element holds can be moved by hand.
 function scrolls(box) {
@@ -159,10 +160,35 @@ function scrolls(box) {
   return [can(overflowX) && box.scrollWidth > box.clientWidth, can(overflowY) && box.scrollHeight > box.clientHeight]
 }
 
+// uncover moves words that end in "…" where they are cut off, on one line or after some lines, so that a place behind it is
+// seen. It answers how to put them back.
+function uncover(range) {
+  const moved = []
+  for (let box = above(range.startContainer); box; box = above(box)) {
+    const { textOverflow, webkitLineClamp, lineHeight } = getComputedStyle(box)
+    const lines = parseInt(webkitLineClamp) > 0
+    if (!lines && (textOverflow !== 'ellipsis' || box.scrollWidth <= box.clientWidth)) continue
+    const { scrollLeft, scrollTop } = box
+    const [at, room] = [range.getBoundingClientRect(), box.getBoundingClientRect()]
+    const zoom = room.height / box.offsetHeight || 1
+    const line = (parseFloat(lineHeight) || at.height / zoom) * zoom
+    if (lines ? at.bottom <= room.bottom : at.right <= room.right - line) continue
+    const cut = box.style.textOverflow
+    if (!lines) box.style.textOverflow = 'clip' // the browser draws nothing past its "…", also where that is scrolled to
+    if (lines) box.scrollTop += (Math.ceil((at.bottom - room.bottom) / line) * line) / zoom
+    else box.scrollLeft += (at.left + at.right - room.left - room.right) / 2 / zoom
+    moved.push(() => {
+      box.style.textOverflow = cut
+      Object.assign(box, { scrollLeft, scrollTop })
+    })
+  }
+  return () => moved.forEach((back) => back())
+}
+
 // bringTo scrolls to a place in the page's words, and only where it is out of sight. It moves the boxes that scroll, and no
 // other: the browser's own way to it (scrollIntoView) moves what is only cut off, too, as the frame around the app's docks
 // is, and the page would stay askew.
-export function bringTo(range) {
+function bringTo(range) {
   for (let box = above(range.startContainer); box; box = above(box)) {
     const [across, down] = scrolls(box)
     if (!across && !down) continue
@@ -184,36 +210,6 @@ export function bringTo(range) {
   }
 }
 
-// A match has a ground of its own, so that it can be read on whatever it stands: on a page, on glass.
-const LIT = `
-::highlight(found) { background-color: color-mix(in srgb, var(--fd-term-yellow) 38%, var(--fd-module)); color: var(--fd-ink-strong) }
-::highlight(found-here) { background-color: var(--fd-term-yellow); color: var(--fd-glass) }`
-let lit = null // {rule, all, here}: the rule, and the two sets of places that it draws
-
-// light draws the matches in the page and in the shadow roots that were read: in WebKit each has the rule for itself. The
-// sets stay the same ones, for WebKit draws anew what comes into a set and goes from it, and leaves what was in a set that
-// another takes the place of. A webview too old to draw them marks the one that one is at.
-function light(all, here, roots) {
-  if (typeof Highlight === 'undefined') {
-    if (here) document.getSelection()?.setBaseAndExtent(here.startContainer, here.startOffset, here.endContainer, here.endOffset)
-    return
-  }
-  if (!lit) {
-    lit = { rule: new CSSStyleSheet(), all: new Highlight(), here: new Highlight() }
-    lit.rule.replaceSync(LIT)
-    lit.here.priority = 1
-    CSS.highlights.set('found', lit.all)
-    CSS.highlights.set('found-here', lit.here)
-  }
-  for (const root of [document, ...roots]) {
-    if (!root.adoptedStyleSheets.includes(lit.rule)) root.adoptedStyleSheets = [...root.adoptedStyleSheets, lit.rule]
-  }
-  lit.all.clear()
-  lit.here.clear()
-  for (const range of all) lit.all.add(range)
-  if (here) lit.here.add(here)
-}
-
 // ---- the search
 
 // Finder looks for words in the page around it and goes from one place that has them to the next. What the page changes
@@ -228,6 +224,8 @@ export class Finder {
   #changed
   #page = NOTHING
   #matches = []
+  #ranges = [] // and as the browser has them
+  #cover = () => {} // puts back what was cut off where one is
   #place = null // where one is, {node, offset}: the page's text may be read anew
   #watch = null
   #stale = true // the page has changed since it was read, or was not read yet
@@ -249,7 +247,7 @@ export class Finder {
   look(words) {
     this.words = words
     if (words.trim()) this.#fresh()
-    this.#matches = findIn(this.#page, words)
+    this.#match(findIn(this.#page, words))
     this.#lit(-1)
   }
 
@@ -258,10 +256,11 @@ export class Finder {
   go(to) {
     if (this.#watch && this.#fresh()) this.#again()
     const at = this.#which(to)
-    const match = this.#matches[at]
-    if (!match) return false
-    const range = rangeOf(this.#page, match)
+    const range = this.#ranges[at]
+    if (!range) return false
     this.#place = { node: range.startContainer, offset: range.startOffset }
+    this.#cover()
+    this.#cover = uncover(range)
     bringTo(range)
     this.#lit(at)
     return true
@@ -276,14 +275,14 @@ export class Finder {
   // close ends it. As in a browser, the words that one was at stay marked.
   close() {
     if (this.#watch && this.#fresh()) this.#again()
-    const here = this.at < 0 ? null : rangeOf(this.#page, this.#matches[this.at])
+    const here = this.#ranges[this.at] ?? null
     clearTimeout(this.#due)
     this.#due = undefined
     this.#watch?.disconnect()
     this.#watch = null
     this.#stale = true
     this.#page = NOTHING
-    this.#matches = []
+    this.#match([])
     this.#place = null
     this.#lit(-1)
     if (!here) return
@@ -332,7 +331,7 @@ export class Finder {
   // again finds the words in a page that was read anew. One stays at the place one was at, or, when that is gone, at none.
   #again() {
     const at = this.at < 0 ? -1 : this.#where()
-    this.#matches = findIn(this.#page, this.words)
+    this.#match(findIn(this.#page, this.words))
     this.#lit(at < 0 ? -1 : this.#matches.findIndex((match) => match.at === at))
   }
 
@@ -361,15 +360,18 @@ export class Finder {
     const [part] = this.#parts()
     if (!part) return 0
     const { top } = part.getBoundingClientRect()
-    const at = this.#matches.slice(0, 200).findIndex((match) => {
-      const range = rangeOf(this.#page, match)
-      return part.contains(range.startContainer) && range.getBoundingClientRect().bottom > Math.max(0, top)
-    })
+    const at = this.#ranges.slice(0, 200).findIndex((range) => part.contains(range.startContainer) && range.getBoundingClientRect().bottom > Math.max(0, top))
     return Math.max(0, at)
   }
 
+  #match(matches) {
+    this.#matches = matches
+    this.#ranges = matches.map((match) => rangeOf(this.#page, match))
+  }
+
   #lit(at) {
-    const all = this.#matches.map((match) => rangeOf(this.#page, match))
+    if (at < 0) this.#cover()
+    const all = this.#ranges
     light(all, all[at] ?? null, this.#page.roots)
     this.count = all.length
     this.at = all[at] ? at : -1
