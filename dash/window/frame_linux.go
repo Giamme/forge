@@ -53,6 +53,7 @@ func (d *desktop) takeOn() []application.Service {
 
 func (o *onDesktop) ServiceStartup(context.Context, application.ServiceOptions) error {
 	o.d.drawFrame()
+	o.d.followDark()
 	return nil
 }
 
