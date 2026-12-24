@@ -23,7 +23,7 @@ p {
   border: 1px solid var(--fd-rule);
   border-radius: var(--fd-radius-small);
   background: var(--fd-desk);
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .shot:hover {
   border-color: var(--fd-rule-2);
@@ -57,7 +57,7 @@ p {
   color: var(--fd-ink-2);
   font: inherit;
   text-align: left;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .row:hover {
   background: var(--fd-module-2);
@@ -142,7 +142,7 @@ p {
   place-items: center;
   border: 0;
   background: none;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .take {
   display: flex;
@@ -158,7 +158,7 @@ p {
   color: var(--fd-ink);
   font: inherit;
   text-align: left;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .pick fd-icon {
   flex: none;
@@ -192,7 +192,7 @@ p {
   border-radius: 50%;
   background: var(--fd-module);
   color: transparent;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
   opacity: 0;
 }
 .pick:hover > .check,

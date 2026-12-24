@@ -61,7 +61,7 @@ body {
   color: var(--fd-muted);
   font: 12px / 1.4 var(--fd-font-sans);
   text-align: left;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .hear > fd-icon {
   flex: none;

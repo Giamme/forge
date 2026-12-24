@@ -20,14 +20,14 @@ button.pick {
   color: inherit;
   font: inherit;
   text-align: left;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 button.todo {
   border: 0;
   color: inherit;
   font: inherit;
   text-align: left;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 button.words {
   color: var(--fd-ink);
@@ -205,7 +205,7 @@ time {
   font: 12px / 1.4 var(--fd-font-mono);
 }
 button.sha {
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 button.sha:hover {
   color: var(--fd-ink-strong);

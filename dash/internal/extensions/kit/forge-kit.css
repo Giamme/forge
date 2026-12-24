@@ -44,6 +44,23 @@ html[data-fd-fit] body {
 :where(html[data-fd-fit]) body {
   padding-top: var(--fd-space-1);
 }
+/* What can be pressed has `cursor: var(--fd-hand, pointer)`: a hand over it in a browser, as on every page there. The app's own
+   window (data-desktop, which the app sets) has the arrow, as every program on the desktop, and a text cursor only over what one
+   reads or copies: sentences and code. There no link within the page is pulled away as a web address. */
+:where(:root[data-desktop]) {
+  --fd-hand: default;
+  cursor: default;
+}
+:where(:root[data-desktop])
+  :where(p, pre, code, .mono-code, fd-markdown, [contenteditable]):not(:where(a, button, label, summary, [role="option"], [role="treeitem"], .fd-card, .fd-row) *) {
+  cursor: auto;
+}
+:where(a[href^="#"]) {
+  cursor: var(--fd-hand, pointer);
+}
+:where(:root[data-desktop]) :is(a[href^="#"], :is(a, button) img):not([draggable="true"]) {
+  -webkit-user-drag: none;
+}
 [hidden] {
   display: none !important;
 }
@@ -77,6 +94,32 @@ html[data-fd-fit] body {
 }
 :where(a, summary):focus-visible {
   border-radius: var(--fd-radius-small);
+}
+/* What folds away has the app's own chevron before its words, pointing down while it is open: the browser's triangle is a shape
+   of its own on each system. A part with a title (.fd-section) has it at the end, and one with an fd-icon has that. */
+:where(summary) {
+  list-style: none;
+  cursor: var(--fd-hand, pointer);
+}
+:where(summary)::-webkit-details-marker {
+  display: none;
+}
+:where(summary:not(.fd-section > *, :has(> fd-icon)))::before {
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  width: 6px;
+  height: 6px;
+  margin: 0 8px 0 2px;
+  border: solid var(--fd-ink-2);
+  border-width: 0 1.5px 1.5px 0;
+  vertical-align: 1px;
+  content: "";
+  transform: rotate(-45deg);
+  transition: transform var(--fd-motion-fast);
+}
+:where(details[open] > summary:not(.fd-section > *, :has(> fd-icon)))::before {
+  transform: translateY(-1px) rotate(45deg);
 }
 ::selection {
   background: var(--fd-route);
@@ -340,7 +383,7 @@ button.fd-button {
   line-height: normal;
   letter-spacing: var(--fd-label-key-tracking);
   white-space: nowrap;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
   transition: color, background-color, border-color, scale;
   transition-duration: var(--fd-motion-fast);
 }
@@ -604,7 +647,7 @@ fd-list li > button {
   color: var(--fd-ink-2);
   font: inherit;
   text-align: left;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
   transition: background-color var(--fd-motion-fast);
 }
 fd-list li > button:hover {
@@ -749,7 +792,7 @@ fd-markdown .fd-task > input {
   accent-color: var(--fd-ink); /* WebKit on Linux fills an empty box white in the dark for a darker one */
 }
 fd-markdown .fd-task > input:enabled {
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 fd-markdown .fd-task > input + p {
   display: inline;
@@ -804,7 +847,7 @@ fd-markdown .fd-copy {
   color: var(--fd-ink-2);
   font: 12px / normal var(--fd-font-sans);
   opacity: 0;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
   transition: opacity, color, background-color;
   transition-duration: var(--fd-motion-fast);
 }
@@ -898,7 +941,7 @@ fd-markdown img[data-address] {
   cursor: zoom-in;
 }
 fd-markdown a img[data-address] {
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 fd-markdown span.fd-picture {
   color: var(--fd-muted);
@@ -908,7 +951,6 @@ fd-markdown details {
 }
 fd-markdown details > summary {
   color: var(--fd-ink);
-  cursor: pointer;
 }
 fd-markdown details[open] > summary {
   margin-bottom: var(--fd-space-2);
