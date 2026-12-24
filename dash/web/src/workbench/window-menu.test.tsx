@@ -139,9 +139,20 @@ describe('the page and its window', () => {
     expect(said().at(-1)).toEqual({ can: [], shown: [], waiting: 0 })
   })
 
-  it('says nothing where there is no menu bar', () => {
+  it('says how many wait on Windows too, where the taskbar shows it, and nothing on Linux', () => {
+    open('windows')
+    const store = fakeStore()
+    const page = render(<Page store={store} waiting={1} />)
+    vi.advanceTimersByTime(200)
+    page.rerender(<Page store={store} waiting={0} />)
+    vi.advanceTimersByTime(200)
+    expect(said().map((state) => state.waiting)).toEqual([1, 0])
+    page.unmount()
+    leave!()
+
+    sent = []
     open('linux')
-    render(<Page store={fakeStore()} />)
+    render(<Page store={fakeStore()} waiting={1} />)
     vi.advanceTimersByTime(500)
     expect(said()).toEqual([])
   })

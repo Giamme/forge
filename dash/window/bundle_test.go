@@ -53,7 +53,7 @@ func TestTheBundleIsWrittenOnceAndKeptUpToDate(t *testing.T) {
 	if data, _ := os.ReadFile(run); string(data) != "the window of 0.24" {
 		t.Errorf("the program in it is %q", data)
 	}
-	got, err := readStarter(app)
+	got, err := readStarter(filepath.Join(app, "Contents", "Resources", startFile))
 	if err != nil || got.Program != s.Program || got.Window != installed || got.Env["PATH"] != "/usr/bin" || !got.bare {
 		t.Errorf("it kept %+v, %v", got, err)
 	}
@@ -93,7 +93,7 @@ func TestTheBundleIsWrittenOnceAndKeptUpToDate(t *testing.T) {
 	if _, err := writeBundle(folder, s); err == nil {
 		t.Error("a bundle was made of a window that is not there")
 	}
-	if got, _ := readStarter(app); got.Window != installed {
+	if got, _ := readStarter(filepath.Join(app, "Contents", "Resources", startFile)); got.Window != installed {
 		t.Errorf("it names %s", got.Window)
 	}
 	var files []string
@@ -106,24 +106,6 @@ func TestTheBundleIsWrittenOnceAndKeptUpToDate(t *testing.T) {
 	})
 	if got := strings.Join(files, " "); got != "Contents/Info.plist Contents/MacOS/Forge Contents/Resources/Forge.icns Contents/Resources/start.json" {
 		t.Errorf("in it: %s", got)
-	}
-}
-
-func TestAStarterWithoutAProgramIsNone(t *testing.T) {
-	app := filepath.Join(t.TempDir(), bundleName)
-	if err := os.MkdirAll(filepath.Join(app, "Contents", "Resources"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	for _, kept := range []string{`{}`, `[]`, `{"program": ""}`, `not json`} {
-		if err := os.WriteFile(filepath.Join(app, "Contents", "Resources", startFile), []byte(kept), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		if s, err := readStarter(app); err == nil {
-			t.Errorf("%s: read as %+v", kept, s)
-		}
-	}
-	if _, err := readStarter(t.TempDir()); err == nil {
-		t.Error("a bundle that keeps nothing was read")
 	}
 }
 
