@@ -273,7 +273,7 @@ func shortHash(text string) string {
 }
 
 func listFolder(root, href, folder, sub string, deep bool) (any, *CallError) {
-	start := root
+	start, base := root, ""
 	if sub != "" {
 		if !localPath(sub) || DotPart(sub) {
 			return nil, callError(KindInvalid, "path is relative to the folder, with '/' between parts and no '..'")
@@ -282,58 +282,84 @@ func listFolder(root, href, folder, sub string, deep bool) (any, *CallError) {
 		if err != nil {
 			return nil, outsideOrMissing(err, sub)
 		}
-		start = real
+		start, base = real, path.Clean(sub)
 	}
-	entries := []FileEntry{}
-	truncated := false
-	var walk func(dir, rel string) error
-	walk = func(dir, rel string) error {
-		list, err := os.ReadDir(dir)
-		if err != nil {
-			return err
-		}
-		for _, d := range list {
-			if len(entries) >= ListMax {
-				truncated = true
-				return nil
-			}
-			name := d.Name()
-			if strings.HasPrefix(name, ".") {
-				continue
-			}
-			full := filepath.Join(dir, name)
-			// A link is listed only when it stays inside the folder, and leads to no dot file.
-			real, err := shown(root, mustRel(root, full))
-			if err != nil {
-				continue
-			}
-			info, err := os.Stat(real)
-			if err != nil {
-				continue
-			}
-			p := path.Join(rel, name)
-			entry := FileEntry{Path: p, Dir: info.IsDir(), Modified: info.ModTime().UnixMilli()}
-			if !info.IsDir() {
-				entry.Size = info.Size()
-				entry.Href = href + addressed(p)
-			}
-			entries = append(entries, entry)
-			if info.IsDir() && deep && d.Type()&fs.ModeSymlink == 0 {
-				if err := walk(full, p); err != nil {
-					return err
-				}
-			}
-		}
-		return nil
-	}
-	base := ""
-	if sub != "" {
-		base = path.Clean(sub)
-	}
-	if err := walk(start, base); err != nil {
+	l := folderList{root: root, href: href, deep: deep, read: os.ReadDir}
+	if err := l.look(start, base); err != nil {
 		return nil, callError(KindUnavailable, "the folder could not be listed: %s", paths.Reason(err))
 	}
-	return map[string]any{"folder": folder, "path": base, "entries": entries, "truncated": truncated}, nil
+	return map[string]any{"folder": folder, "path": base, "entries": l.entries, "truncated": l.truncated}, nil
+}
+
+// folderList is what a folder holds, with deep also the folders in it.
+type folderList struct {
+	root, href string // the folder of the project it is in, and where a frame loads the files of that
+	deep       bool
+	read       func(dir string) ([]os.DirEntry, error)
+	entries    []FileEntry
+	truncated  bool // there are more than ListMax
+	went       bool // something was gone by the time it was looked at
+}
+
+// looksAtMost is how often a folder is looked through in which things go away meanwhile.
+const looksAtMost = 5
+
+// look lists dir, whose path from the root is rel. That takes a moment: a folder that gets another name by then would be
+// in the list under neither of the two. So where something went away, it looks again.
+func (l *folderList) look(dir, rel string) error {
+	for range looksAtMost {
+		l.entries, l.truncated, l.went = []FileEntry{}, false, false
+		if err := l.add(dir, rel); err != nil {
+			return err
+		}
+		if !l.went {
+			break
+		}
+	}
+	return nil
+}
+
+func (l *folderList) add(dir, rel string) error {
+	list, err := l.read(dir)
+	if err != nil {
+		return err
+	}
+	for _, d := range list {
+		if len(l.entries) >= ListMax {
+			l.truncated = true
+			return nil
+		}
+		name := d.Name()
+		if strings.HasPrefix(name, ".") {
+			continue
+		}
+		full := filepath.Join(dir, name)
+		isLink := d.Type()&fs.ModeSymlink != 0
+		// A link is listed only when it stays inside the folder, and leads to no dot file.
+		real, err := shown(l.root, mustRel(l.root, full))
+		var info fs.FileInfo
+		if err == nil {
+			info, err = os.Stat(real)
+		}
+		if err != nil {
+			l.went = l.went || !isLink && errors.Is(err, fs.ErrNotExist) // a link may lead nowhere for good
+			continue
+		}
+		p := path.Join(rel, name)
+		entry := FileEntry{Path: p, Dir: info.IsDir(), Modified: info.ModTime().UnixMilli()}
+		if !info.IsDir() {
+			entry.Size = info.Size()
+			entry.Href = l.href + addressed(p)
+		}
+		l.entries = append(l.entries, entry)
+		if info.IsDir() && l.deep && !isLink {
+			// A folder in it that cannot be read has nothing in the list, and the others have what they hold.
+			if err := l.add(full, p); err != nil {
+				l.went = l.went || errors.Is(err, fs.ErrNotExist)
+			}
+		}
+	}
+	return nil
 }
 
 func mustRel(root, full string) string {
