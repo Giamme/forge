@@ -120,6 +120,7 @@ if str(_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS))
 import forge_decompose  # noqa: E402
 import forge_failure  # noqa: E402
+import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
 import forge_split  # noqa: E402
 
@@ -166,6 +167,12 @@ def read_text(path, cap=READ_CAP):
             return handle.read(cap)
     except OSError:
         return None
+
+
+def repo_line(plan):
+    """The repository a plan names, or None. Plans that an earlier forge made on Windows have Git Bash's own form of it."""
+    said = first_line(plan / 'repo')
+    return said and forge_posix.host_path(said)
 
 
 def first_line(path):
@@ -313,7 +320,7 @@ def describe(plan: Path, log_lines=LOG_LINES, planner_events=PLANNER_EVENTS) -> 
     has_tasks = (plan / 'tasks.tsv').is_file()
     if not state and not has_tasks:
         raise Usage(f'{plan} is not a plan dir: it has no tasks.tsv, and forge run plan did not make it')
-    out = dict(plan_dir=str(plan), state=None, repo=state.get('repo') or first_line(plan / 'repo'),
+    out = dict(plan_dir=str(plan), state=None, repo=state.get('repo') or repo_line(plan),
                goal=first_line(plan / 'goal.txt') or first_line(plan / 'request.md'), made=state.get('made'),
                follows=follows(plan, state))
     planning = state.get('plan') or {}
@@ -487,7 +494,7 @@ def cmd_plan(argv) -> int:
 
 def repo_of(plan) -> Path:
     """The repository of a plan or a run, refused where its folder was moved or deleted since."""
-    repo = Path(first_line(plan / 'repo') or plan)
+    repo = Path(repo_line(plan) or plan)
     if not repo.is_dir():
         raise Refused(f'its repository {repo} is not there any more: nothing was started')
     return repo

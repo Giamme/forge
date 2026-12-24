@@ -1039,7 +1039,8 @@ do_plan() {
     [ -d "$REPO" ] || die "--repo '$REPO' is not a directory"
     (cd "$REPO" && git rev-parse --git-dir >/dev/null 2>&1) \
       || die "'$REPO' is not a git repository. Decomposed runs need worktrees, and there is no honest fallback without them." 3
-    (cd "$REPO" && pwd) > "$PLAN/repo"
+    # As every program of this system reads it: on Windows Git Bash's own /c/Users/... is no folder to Python or to git.
+    forge_host_path "$(cd "$REPO" && pwd)" > "$PLAN/repo"
   fi
   [ -s "$PLAN/repo" ] || die "plan needs --repo the first time"
   REPO="$(cat "$PLAN/repo")"
@@ -4380,7 +4381,7 @@ do_run() {
   local mem_home=""
   [ -f "$PLAN/no_memory" ] || mem_home="$(/bin/bash "$MEMORY" where "$REPO" 2>/dev/null)"
   if [ -n "$mem_home" ] && [ -s "$mem_home/.forge/memory.md" ]; then
-    if [ "$mem_home" = "$REPO" ]; then
+    if [ "$(forge_host_path "$mem_home")" = "$(forge_host_path "$REPO")" ]; then
       echo "project memory: $(grep -c '^- ' "$mem_home/.forge/memory.md") fact(s) in .forge/ —"
       echo "  uncommitted, and the only thing forge wrote outside its own branches."
       echo
