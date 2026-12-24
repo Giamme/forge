@@ -7,6 +7,7 @@ import { Lamp } from '@/components/forge/lamp'
 import type { RunSummary } from '@/lib/forge'
 import { countWords, ENDING_LAMP, ENDINGS, endedByDay, sumOf, type Day, type Ending } from '@/lib/results'
 import { RUN_STATES } from '@/lib/status'
+import { shortDay, weekDay } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { endedRunsAddress } from '@/workbench/bar-views'
 import { useCommands } from '@/workbench/context'
@@ -20,9 +21,6 @@ const FILL: Record<Ending, string> = {
   stopped: 'border-[1.5px] border-lamp-amber',
   failed: 'bg-lamp-red',
 }
-
-const dayWords = (at: number) => new Date(at).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
-const shortDay = (at: number) => new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
 
 export interface RunActivityProps {
   runs: readonly RunSummary[]
@@ -96,7 +94,7 @@ export function RunActivity({ runs, now, days = 28, height = 72, day: kept, onDa
               id={`${base}-${i}`}
               role="option"
               aria-selected={i === shown}
-              aria-label={`${dayWords(d.at)}: ${countWords(d.counts)}${d.key === kept ? ', shown below' : ''}`}
+              aria-label={`${weekDay(d.at)}: ${countWords(d.counts)}${d.key === kept ? ', shown below' : ''}`}
               onPointerEnter={() => setShown(i)}
               onClick={() => open(d)}
               className={cn(
@@ -117,7 +115,7 @@ export function RunActivity({ runs, now, days = 28, height = 72, day: kept, onDa
             // Under the pointer's day, and never past either end of the chart.
             style={{ left: `${((shown + 0.5) / days) * 100}%`, transform: `translateX(-${(shown / Math.max(1, days - 1)) * 100}%)` }}
           >
-            <span className="font-semibold text-ink-strong">{dayWords(day.at)}</span> {countWords(day.counts)}
+            <span className="font-semibold text-ink-strong">{weekDay(day.at)}</span> {countWords(day.counts)}
           </div>
         )}
         <div aria-hidden="true" className="flex pt-1 mono-meta text-[11px] leading-4 text-muted-foreground">

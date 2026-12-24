@@ -28,7 +28,7 @@ import {
   type Use,
 } from '@/lib/harnesses'
 import { useNarrow } from '@/lib/size'
-import { useNow } from '@/lib/time'
+import { moment, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
 import { useAddressPick } from '@/workbench/library-picks'
@@ -130,7 +130,7 @@ function Body({ report, narrow, usage }: { report: Report; narrow: boolean; usag
 
   const toolbar = (
     <div className="flex min-h-9 flex-wrap items-center gap-1.5 border-b border-rule px-2.5 py-1">
-      <span className="min-w-0 flex-1 truncate text-[13px] text-ink-2" title={report.last_check ? new Date(report.last_check).toLocaleString() : undefined}>
+      <span className="min-w-0 flex-1 truncate text-[13px] text-ink-2" title={report.last_check ? moment(report.last_check) : undefined}>
         {checkedText(report, now)}
       </span>
       <Tip label="Ask each installed harness's channel for its newest version now">

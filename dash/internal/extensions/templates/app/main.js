@@ -161,7 +161,7 @@ async function about(context) {
 
 // ---- the page
 
-const day = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' })
+const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }) // in the language of the page's words
 
 function draw() {
   const shown = list.filter((note) => note.name.toLowerCase().includes(find.toLowerCase()))

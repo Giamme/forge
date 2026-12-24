@@ -357,7 +357,7 @@ function marksOf(stops) {
   for (const [i, { time }] of stops.entries()) {
     const date = new Date(time * 1000)
     const year = date.getFullYear()
-    const title = long ? String(year) : date.toLocaleDateString('en', { month: 'short', ...(year !== last && { year: 'numeric' }) })
+    const title = long ? String(year) : date.toLocaleDateString('en-GB', { month: 'short', ...(year !== last && { year: 'numeric' }) })
     if (title === was) continue
     was = title
     // The next one stands there where this one begins too near to the end of the one before.

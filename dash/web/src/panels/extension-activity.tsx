@@ -12,7 +12,7 @@ import { historyOf, type Did, type DidKind, type ToolCall } from '@/lib/extensio
 import type { Extension } from '@/lib/extensions'
 import { useKept } from '@/lib/kept'
 import { useTopic } from '@/lib/live'
-import { ago, useNow } from '@/lib/time'
+import { ago, moment, useNow } from '@/lib/time'
 import { NoExtension } from './extension-parts'
 import { Bar, Choices, Foot } from './library-parts'
 import { useExtensionHere } from './use-extension'
@@ -111,7 +111,7 @@ function Entry({ did }: { did: Did }) {
           {did.millis !== undefined && ` in ${took(did.millis)}`} · {did.kind === 'trigger' ? <span title={did.by}>{afterWords(did.by)}</span> : `asked by ${did.by}`}
         </span>
       </span>
-      <time dateTime={new Date(did.at).toISOString()} title={new Date(did.at).toLocaleString()} className="mono-meta whitespace-nowrap text-muted-foreground">
+      <time dateTime={new Date(did.at).toISOString()} title={moment(did.at)} className="mono-meta whitespace-nowrap text-muted-foreground">
         {ago(now - did.at)}
       </time>
     </li>

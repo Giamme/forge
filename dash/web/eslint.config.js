@@ -4,6 +4,7 @@ import reactHooks from 'eslint-plugin-react-hooks'
 import { reactRefresh } from 'eslint-plugin-react-refresh'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
+import { inEnglish } from './eslint.english.js'
 
 export default defineConfig([
   globalIgnores(['dist', 'node_modules']),
@@ -18,6 +19,7 @@ export default defineConfig([
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
       eqeqeq: ['error', 'always'],
       'no-console': ['error', { allow: ['warn', 'error'] }],
+      'no-restricted-syntax': ['error', ...inEnglish],
     },
   },
   {
@@ -29,7 +31,7 @@ export default defineConfig([
     extends: [reactRefresh.configs.vite()],
   },
   {
-    files: ['scripts/**/*.mjs', 'vite.config.ts', 'eslint.config.js'],
+    files: ['scripts/**/*.mjs', 'vite.config.ts', 'eslint.*.js'],
     extends: [js.configs.recommended],
     languageOptions: {
       ecmaVersion: 2022,
