@@ -65,6 +65,7 @@ written), and the reader must never raise because of one.
 | `groups/<gid>/decision.md` | the group's decision; its first line is kept, and the findings it lists while the group's status is `NEEDS_DECISION` |
 | `groups/<gid>/qa.last`, `qa.gate`, `known_issues.md` | the group's review, as a task's: the reply, the gate line, the tolerated findings. `qa.last` and `known_issues.md` are returned on the group detail |
 | `groups/<gid>/candidate.base`, `candidate.commit` | one commit each: the base the group reviewed and the candidate it reviewed. Returned as `candidate` `{base, commit}` |
+| `groups/<gid>/group.out` | what forge itself said while it reviewed the group. Of a group whose status is `ERROR` its last line, followed through each `see FILE` of the group's folder, is returned as `said` |
 | `groups/<gid>/qa.input`, `qa.out`, `qa.log` (or `.gz`), `qa.clock` | the group's QA dispatch, sitting in the group dir as a task's sit in its task dir |
 | `groups/<gid>/attempts/qa-<uuid>/` | that dispatch's execution, the same dir a task's QA dispatch writes |
 | `retro.md`, `retro/notes.jsonl` | written when retro mode is on: the report (Markdown) and one JSON note per line (`fixable_by` `user`, `forge` or `unsure`, `check` `verified` or `claimed`, `blocking` a boolean). Returned as `retro`, see RunDetail |
@@ -1007,6 +1008,8 @@ empty cell.
 - `asks` is there only while `status` is `NEEDS_DECISION`: the findings of `decision.md`, which are the
   ones no member of the group owns, in the shape a task's review lists its findings in. `[]` when it
   lists none, as for a group that is too large for one review.
+- `said` is there only while `status` is `ERROR`, for a review that could not run: the last thing said
+  before it stopped (see `group.out` above), or `null` when nothing was.
 - A `review` other than `task` or `group` is warned and the row is still returned, without the
   review-state fields. `review` of `-` is `null` and warned the same way. A bad id and a repeated id are warned and skipped; the first copy wins.
   Missing files are `null` or `[]` or `false`, not warnings. Nothing in a malformed file raises.

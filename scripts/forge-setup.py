@@ -31,6 +31,7 @@ SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 
 import forge_models  # noqa: E402
+import forge_posix  # noqa: E402
 import forge_prefs  # noqa: E402
 import forge_proc  # noqa: E402
 from forge_decide import profiles  # noqa: E402
@@ -623,7 +624,7 @@ def offer_skills_scan(asker: Asker, repo, only_when_missing: bool = False) -> No
     """Ask whether to catalogue the agent skills on this machine, then print the table (#235). Never
     blocks: nothing is asked under CI or when nobody is at a terminal, and Enter or end of input moves on.
     only_when_missing: ask only when there is no catalogue yet or it is stale (a later forge install)."""
-    if os.environ.get('CI') or not sys.stdin.isatty():
+    if os.environ.get('CI') or not forge_posix.is_terminal(sys.stdin):
         return
     try:
         import forge_skills
@@ -765,7 +766,7 @@ def cmd_set(args, found, rows, repo) -> int:
     if args.key == 'models' and args.value == 'custom' and not answers.get('routing'):
         raise Invalid('models custom is picked in forge setup, one tier at a time')
     answers = check(answers, repo)
-    return print_report(apply(answers, repo, sys.stdin.isatty()))
+    return print_report(apply(answers, repo, forge_posix.is_terminal(sys.stdin)))
 
 
 def main(argv=None) -> int:
@@ -814,7 +815,7 @@ def main(argv=None) -> int:
             answers = check(answers, repo)
             print('forge setup: %s' % ('the recommended answers' if args.defaults else 'answers from %s' % args.source))
             return print_report(apply(answers, repo, False))
-        if not sys.stdin.isatty():
+        if not forge_posix.is_terminal(sys.stdin):
             print('forge setup asks its questions on a terminal; use forge setup --defaults or --from FILE',
                   file=sys.stderr)
             return 2

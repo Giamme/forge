@@ -115,15 +115,14 @@ forge_ensure_python3() {
 
 _FORGE_ENV_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+# The number that Windows knows a process of this shell by, nothing once it has ended: to Windows the shell's own number
+# is some other program's. Elsewhere, MSYS2 mode included (/proc/<pid>/winpid exists there too), the pid as it is.
 forge_winpid() {
   local pid="${1:-}" win=""
   [ -n "$pid" ] || return 0
-  # Under MSYS2 mode /proc/<pid>/winpid exists too, but forge works with Cygwin pids there.
-  if forge_is_windows && [ -r "/proc/$pid/winpid" ]; then
-    read -r win 2>/dev/null < "/proc/$pid/winpid" || win=""
-    win="${win%$'\r'}"
-  fi
-  printf '%s\n' "${win:-$pid}"
+  if ! forge_is_windows; then printf '%s\n' "$pid"; return 0; fi
+  read -r win 2>/dev/null < "/proc/$pid/winpid" || win=""
+  printf '%s\n' "${win%$'\r'}"
 }
 
 forge_kill_children() {

@@ -21,7 +21,7 @@ export default function ChatsPanel() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex min-h-9 items-center gap-2 border-b border-rule px-3 py-1.5">
-        <span className="label-small text-muted-foreground">{list ? `${list.length} chat${list.length === 1 ? '' : 's'}` : 'Chats'}</span>
+        <span className="mono-meta text-muted-foreground">{list ? `${list.length} chat${list.length === 1 ? '' : 's'}` : 'Chats'}</span>
         <span className="flex-1" />
         <Button size="sm" variant="outline" onClick={() => store.openChat(null)}>
           <Icon name="plus" size={12} />

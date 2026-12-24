@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "forge-findings.py"
 sys.path.insert(0, str(ROOT / "scripts"))
 import forge_identity  # noqa: E402
+import forge_proc  # noqa: E402
 import forge_registry  # noqa: E402
 import forge_side  # noqa: E402
 from forge_findings import triage  # noqa: E402
@@ -432,6 +433,10 @@ class InProcess(Base):
         state["pid"] = os.getpid()
         (self.dest() / "state.json").write_text(json.dumps(state))
         self.assertEqual(json.loads(self.main("triage-status", self.repo, "--json")[1])["state"], "running")
+        # But for another program that has that number since the computer was started again.
+        state["id"] = "the triage before it"
+        (self.dest() / "state.json").write_text(json.dumps(state))
+        self.assertEqual(json.loads(self.main("triage-status", self.repo, "--json")[1])["reason"], "lost")
 
     def test_the_state_is_running_while_the_model_works(self):
         seen = {}
@@ -444,6 +449,7 @@ class InProcess(Base):
         with patch.object(forge_side, "run_triage", watch):
             self.assertEqual(self.triage()[0], 0)
         self.assertEqual((seen["state"]["state"], seen["state"]["pid"], seen["done"]), ("running", os.getpid(), False))
+        self.assertEqual(seen["state"]["id"], forge_proc.process_identity(os.getpid()))
         self.assertEqual((seen["state"]["findings"], seen["state"]["spec"], seen["state"]["actor"]),
                          (3, "sol:high", "cli"))
         self.assertRegex(seen["state"]["started"], r"^\d{4}-")
@@ -625,7 +631,7 @@ class FakeModel(unittest.TestCase):
         for done in (self.state / "forge" / "triage").glob("*/*/state.json"):
             try:
                 pid = json.loads(done.read_text()).get("pid")
-                if triage.alive(pid) and not (done.parent / "done").exists():
+                if forge_proc.pid_alive(pid) and not (done.parent / "done").exists():
                     os.kill(pid, 15)
             except (OSError, ValueError):
                 pass
@@ -658,7 +664,7 @@ class FakeModel(unittest.TestCase):
         state = json.loads((dest / "state.json").read_text())
         self.assertEqual((state["state"], state["findings"], state["spec"]), ("running", 1, "sol"))
         self.assertNotEqual(state["pid"], os.getpid())
-        self.assertTrue(triage.alive(state["pid"]))
+        self.assertEqual(state["id"], forge_proc.process_identity(state["pid"]))
         self.assertIn(fp, (dest / "findings.json").read_text())
         # Running: status says so, and a second start is refused.
         status = json.loads(self.forge("triage-status", self.repo, "--json").stdout)

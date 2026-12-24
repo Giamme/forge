@@ -471,6 +471,26 @@ describe('a person who goes on before the answer comes', () => {
     expect([studio.library.models.length, [...studio.marked]]).toEqual([2, ['models/box']])
   })
 
+  it('takes a name back while the model still gets it, and has the one with the old name marked', async () => {
+    const { studio, bridge, paths } = await opened({ 'models/box/scene.json': text([{ name: 'Box', shape: 'box' }]) })
+    const { list } = bridge.files
+    const named = () => studio.act((on) => rename(on, 'models/box', 'Crate', YOU), (to) => [to])
+    await Promise.all([named(), studio.back()])
+    expect([...studio.marked]).toEqual(['models/box'])
+    // The page reads which models there are after each of the two. Here what it reads after the first comes last.
+    let go
+    const late = new Promise((done) => (go = done))
+    bridge.files.list = async (what) => (await late, list(what))
+    const did = named()
+    await vi.waitFor(() => expect(paths()).toContain('models/crate/scene.json'))
+    bridge.files.list = list
+    await studio.back()
+    expect([...studio.marked]).toEqual(['models/box'])
+    go()
+    await did
+    expect([paths().includes('models/box/scene.json'), [...studio.marked]]).toEqual([true, ['models/box']])
+  })
+
   it('lets several files go over the wall, and leaves', async () => {
     const lab = await opened()
     const { studio, paths } = lab

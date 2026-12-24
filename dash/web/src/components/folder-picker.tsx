@@ -204,7 +204,7 @@ function Browser({
           >
             <Icon name={folder.repo ? 'branch' : 'folder'} size={13} className={folder.repo ? 'text-route' : 'text-muted-foreground'} />
             <span className="min-w-0 flex-1 truncate">{folder.name}</span>
-            {folder.repo && <span className="label-small text-route">repository</span>}
+            {folder.repo && <span className="mono-meta text-route">Repository</span>}
           </div>
         ))}
         {listing && !folders.length && <p className="m-0 px-4 py-3 text-[13px] text-muted-foreground">No folders in here.</p>}

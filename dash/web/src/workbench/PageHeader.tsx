@@ -161,7 +161,7 @@ export function PageHeader() {
             type="button"
             aria-haspopup="dialog"
             onClick={() => store.setPalette(true)}
-            className="relative flex h-7 w-[230px] flex-none cursor-pointer items-center gap-2 rounded-key border border-rule bg-module px-2.5 text-muted-foreground outline-offset-0 transition-colors box-border hover:border-rule-2 hover:text-ink focus-visible:border-route in-[[data-short~=search]]:w-auto in-[[data-short~=search]]:px-1.5"
+            className="relative flex h-key-small w-[230px] flex-none cursor-pointer items-center gap-2 rounded-key border border-rule bg-module px-2.5 text-muted-foreground outline-offset-0 transition-colors box-border hover:border-rule-2 hover:text-ink focus-visible:border-route in-[[data-short~=search]]:w-auto in-[[data-short~=search]]:px-1.5"
           >
             <Icon name="search" size={14} />
             <span className="flex-1 text-left whitespace-nowrap in-[[data-short~=search]]:sr-only">Search or go to</span>

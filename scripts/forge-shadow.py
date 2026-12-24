@@ -253,7 +253,7 @@ def run(args) -> int:
         with open(out / 'shadow.out', 'wb') as log:
             STATE['child'] = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
                                               env=env, close_fds=True)
-        status = watch(STATE['child'], parent)
+        status = watch(STATE['child'], parent, out / 'qa.harness')
         after = bash('forge_fingerprint', str(review), '--tracked').stdout.strip()
         if status == 'done' and (not before or after != before):
             status = 'invalid'          # the reviewer changed its snapshot: its verdict counts for nothing
@@ -285,8 +285,9 @@ def grace_ends() -> float | None:
     return done + max(SHADOW_GRACE_S, done - STATE['started'])
 
 
-def watch(child: subprocess.Popen, parent: int) -> str:
-    """Wait for the review; stop it when the task dies or stops it, or its grace runs out."""
+def watch(child: subprocess.Popen, parent: int, harness: Path) -> str:
+    """Wait for the review; stop it when the task dies or stops it, or its grace runs out. harness is
+    the dispatch's record of the harness it started: there as long as the dispatch did not end it."""
     while True:
         try:
             child.wait(timeout=1)
@@ -308,7 +309,20 @@ def watch(child: subprocess.Popen, parent: int) -> str:
         except subprocess.TimeoutExpired:
             child.kill()
             child.wait()
+            stop_harness(harness)
         return reason
+
+
+def stop_harness(record: Path) -> None:
+    """The harness leads a session of its own, so it outlives a dispatch that had to be killed. As the scheduler
+    does for a task's (forge-guard.py stop, matched by its start time). Never raises."""
+    if not record.exists():
+        return
+    try:
+        subprocess.run([sys.executable, str(SCRIPTS / 'forge-guard.py'), 'stop', str(record)], stdin=subprocess.DEVNULL,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=PREPARE_TIMEOUT_S)
+    except (OSError, subprocess.SubprocessError):
+        pass
 
 
 def preflight(args) -> int:

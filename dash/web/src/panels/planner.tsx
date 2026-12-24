@@ -51,7 +51,7 @@ function Head({ plan }: { plan: Plan }) {
   return (
     <div className="flex min-h-9 flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-rule px-3 py-1.5">
       <Lamp state={head.lamp} decorative />
-      <span className="label-small text-ink-2">{head.word}</span>
+      <span className="mono-meta text-ink-2">{head.word}</span>
       {planning && started ? <span className="mono-meta text-muted-foreground">{duration(now / 1000 - started)}</span> : null}
       <span className="flex-1" />
       {spec ? (

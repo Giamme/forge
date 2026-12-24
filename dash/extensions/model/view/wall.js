@@ -28,6 +28,7 @@ export class Wall {
     this.words = ''
     this.stop = null // the model on which the keyboard comes in
     this.known = new Set() // the models that were marked when the wall was drawn last, or by the person's own hand
+    this.lost = -1 // the place among the cards that the keyboard had, while it is on nothing since: none was left
     // Only what is near the window gets its picture.
     this.seen = new Set()
     this.watch = new IntersectionObserver((entries) => {
@@ -39,16 +40,20 @@ export class Wall {
       }
       if (more) studio.draw()
     }, { root: el, rootMargin: '300px' })
+    // Who presses somewhere, or goes to another page, takes it along.
+    for (const type of ['pointerdown', 'blur']) addEventListener(type, () => (this.lost = -1), { capture: true })
   }
 
   draw() {
     const { studio } = this
-    const at = this.cards().indexOf(document.activeElement)
+    const { activeElement: active, body } = document
+    const at = active === body ? this.lost : this.cards().indexOf(active)
     render(studio.place === 'wall' || !studio.doc ? this.page() : nothing, this.el)
     for (const card of this.el.querySelectorAll('[data-path]')) this.watch.observe(card)
     const { marked } = studio
     const { known } = this
     this.known = marked
+    this.lost = -1
     if (at < 0) return
     // The keyboard stays among the cards. It goes beside one that is gone, and to one that was marked by something else
     // than a hand here: one with a new name, a copy, one that is back.
@@ -57,6 +62,7 @@ export class Wall {
     const led = marked.has(here?.dataset.path) ? null : now.find(({ dataset: { path } }) => marked.has(path) && !known.has(path))
     const to = led ?? (here ? null : now[Math.min(at, now.length - 1)])
     to?.focus()
+    if (studio.place === 'wall' && document.activeElement === body) this.lost = at
   }
 
   cards() {

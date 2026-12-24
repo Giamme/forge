@@ -5,6 +5,8 @@ import ast
 import errno
 import os
 from pathlib import Path
+import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -80,6 +82,8 @@ class CrossPlatformGuardrailTests(unittest.TestCase):
             rel = str(path.relative_to(ROOT)).replace('\\', '/')
             source = path.read_text(encoding='utf-8')
             tree = ast.parse(source, filename=rel)
+            if 'os.fchmod(' in source and 'import forge_posix' not in source:
+                violations.append(f'{rel}: os.fchmod without forge_posix, which gives it to the Pythons that lack it on Windows')
             for node in ast.walk(tree):
                 if isinstance(node, ast.Import):
                     for alias in node.names:
@@ -99,8 +103,27 @@ class CrossPlatformGuardrailTests(unittest.TestCase):
 
         self.assertEqual(violations, [], '\n'.join(violations))
 
+    def test_a_run_writes_its_files_with_a_python_that_has_no_fchmod(self):
+        """Windows has os.fchmod since Python 3.13 only: with an older one every run ended as it began."""
+        write = ('import os, sys\nfrom pathlib import Path\n'
+                 'if hasattr(os, "fchmod"): del os.fchmod\n'
+                 'sys.path.insert(0, sys.argv[1])\nimport forge_groups\nforge_groups._atomic(Path(sys.argv[2]), "one\\n")\n')
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / 'groups.tsv'
+            done = subprocess.run([sys.executable, '-c', write, str(SCRIPTS), str(target)], capture_output=True, text=True)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertEqual(target.read_text(), 'one\n')
+
+    def test_a_python_that_takes_no_settings_is_told_to_read_and_write_utf_8(self):
+        """-I shuts PYTHONUTF8 out too. Up to Python 3.14 Windows then has its old alphabet, which lacks most letters."""
+        wrong = []
+        for path in (ROOT / 'forge', *sorted(SCRIPTS.rglob('*.sh')), *_production_py_files(), *sorted((SCRIPTS).glob('forge_proc.py'))):
+            for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
+                if re.search(r"python3 (?!-X utf8 )(-\w+ )*-I\b|sys\.executable, (?!'-X', 'utf8', )'-I'", line):
+                    wrong.append(f'{path.relative_to(ROOT).as_posix()}:{number}: {line.strip()}')
+        self.assertEqual(wrong, [], '\n'.join(wrong))
+
     def test_open_nofollow_enforces_symlink_and_reparse_protection(self):
-        import subprocess
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)
             target_dir = root / 'real_dir'

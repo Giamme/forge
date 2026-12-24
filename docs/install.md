@@ -28,11 +28,12 @@ see [Windows: MSYS2 mode](#windows-msys2-mode).
   - Skill links under `.claude`, `.codex`, and `.openclaude` use NTFS directory junctions
     (`mklink /J`), which do not require Administrator privileges or Developer Mode; Antigravity still
     receives a copied directory, so re-run `forge install` / `forge update` after pulling changes.
-  - Process-tree termination (timeouts, Ctrl-C, orphan reaping) uses Win32 Job Objects and
+  - Process-tree termination (timeouts, Stop, Ctrl-C, orphan reaping) uses Win32 Job Objects and
     `TerminateProcess` because Windows lacks POSIX `SIGTERM`/`os.killpg`, so background helpers are
-    ended forcefully rather than via a graceful shutdown signal. Because `ProcessJob.attach` runs
-    right after `Popen`, a grandchild spawned in the first few milliseconds can escape the job
-    (cleanup is best-effort), and killing the scheduler abruptly ends running tasks attached to its
+    ended forcefully rather than via a graceful shutdown signal. Each model, check and set-up command
+    gets a job of its own, which it joins before it starts anything, so whatever comes of it ends with
+    it. forge ends nothing by its process number alone: Windows gives the number of an ended process
+    to a new one within seconds. Killing the scheduler abruptly ends running tasks attached to its
     Job Object rather than leaving them in separate sessions as on macOS/Linux.
   - `O_NOFOLLOW` / `O_DIRECTORY` symlink checks fall back to `os.lstat` (reparse-point) checks
     before open, which is best-effort rather than kernel-atomic, and POSIX `chmod` permission bits

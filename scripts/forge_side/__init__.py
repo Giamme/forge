@@ -588,7 +588,7 @@ def _dispatch_and_wait(dest: Path, repo, prompt, spec, limit: int, event_dir, ta
     # Own session, so a timeout can stop the preflight with the shell.
     try:
         proc = subprocess.Popen(
-            argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            forge_proc.held(argv), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             close_fds=True, **forge_proc.popen_group_kwargs())
     except (OSError, subprocess.SubprocessError):
         return _finish(event_dir, task, kind, spec, False, _last(dest), dest, 'error')

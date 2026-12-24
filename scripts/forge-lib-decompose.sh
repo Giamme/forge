@@ -75,6 +75,7 @@ forge_decompose_snapshot() { # forge_decompose_snapshot <plan>
 forge_sub_prepare_all() { # forge_sub_prepare_all <plan>: every sub-plan under it that has no waves yet
   local sub rc=0
   while IFS= read -r sub; do
+    sub="${sub%$'\r'}"   # Python on Windows ends each line but the last with \r\n
     [ -n "$sub" ] || continue
     [ -s "$sub/waves.tsv" ] && continue
     forge_sub_prepare "$sub" || rc=1
@@ -279,6 +280,7 @@ except Exception:
   FORGE_INTERRUPT_GRACE="$grace" FORGE_PLAN_LOCK="" FORGE_DATASET_TRIGGER="" \
     /bin/bash "$SELF" run "$sub" "${args[@]}" > "$tdir/sub.out" 2>&1 </dev/null || rc=$?
   left="$(forge_decompose_py waiting "$PLAN" "$id" 2>/dev/null)"
+  left="${left//$'\r'/}"
   # Cut off with a subtask at work. A run told to finish what it had begun (`forge control stop`) ends with the same
   # 130 and cut none off: what of the subtasks had not started is waited for below, like any that is left.
   if [ "$rc" -gt 128 ] && { [ "$rc" != 130 ] || [ -z "$left" ] || printf '%s\n' "$left" | grep -Eq ' (INTERRUPTED|RUNNING)$'; }; then
@@ -495,6 +497,7 @@ do_next() {
   done
   [ ! -d "$PLAN/verify.d" ] || cp -Rp "$PLAN/verify.d" "$new/verify.d" || die "could not write $new/verify.d" 3
   while IFS="$(printf '\t')" read -r key value; do
+    value="${value%$'\r'}"
     [ -n "$key" ] && [ -n "$value" ] || continue
     pools+=("$key" "$value")
   done <<FORGE_POOLS

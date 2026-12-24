@@ -370,6 +370,7 @@ if isinstance(usd, (int, float)) and not isinstance(usd, bool) and 0 <= usd < fl
 ' "$selection" "$FORGE_DECIDE_GATE_NAMES" "$FORGE_DECIDE_MODE_NAMES")" || return $?
   local i=0
   while IFS= read -r line; do
+    line="${line%$'\r'}"   # Python on Windows ends each line but the last with \r\n
     case "$i" in
       0) JEV_CHOICE="$line" ;;
       1) JEV_ACT="$line" ;;

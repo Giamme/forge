@@ -46,8 +46,8 @@ func DesktopWanted(tab bool) bool {
 	return browserSetting() != "chrome"
 }
 
-// windowEnv tells the app's window how this launch starts the app, so that it can bring the app back when it has stopped, and a
-// Mac's can open it from the Dock (dash/window/start.go). No token is in it: a link is made anew each time.
+// windowEnv tells the app's window how this launch starts the app, so that it can bring the app back when it has stopped, and
+// open it by its icon in the Dock or in the taskbar (dash/window/start.go). No token is in it: a link is made anew each time.
 func (o *Options) windowEnv() []string {
 	env := []string{"FORGE_DASH_PROGRAM=" + o.Self, "FORGE_DASH_VERSION=" + o.Version}
 	if o.Forge != "" {

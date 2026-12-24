@@ -11,7 +11,7 @@ function Tabs({ className, ...props }: TabsPrimitive.Root.Props) {
 
 function TabsList({ className, children, ...props }: TabsPrimitive.List.Props) {
   return (
-    <TabsPrimitive.List data-slot="tabs-list" className={cn('relative flex w-fit flex-none items-center gap-0.5 rounded-key bg-groove p-0.5 mx-3 mt-1.5 mb-1', className)} {...props}>
+    <TabsPrimitive.List data-slot="tabs-list" className={cn('relative flex w-fit flex-none items-center gap-0.5 rounded-key bg-groove p-0.5 mx-3 mt-1.5 mb-1 [--bank-edge:--spacing(1)]', className)} {...props}>
       <Glide on="[data-slot=tabs-tab][data-active]" className="tile-raised" />
       {children}
     </TabsPrimitive.List>
@@ -23,7 +23,7 @@ function TabsTab({ className, ...props }: TabsPrimitive.Tab.Props) {
     <TabsPrimitive.Tab
       data-slot="tabs-tab"
       className={cn(
-        'relative inline-flex h-[24px] cursor-default items-center rounded-small px-2.5 label-plate text-ink-2 transition-colors hover:text-ink-strong data-active:text-ink-strong',
+        'relative inline-flex h-[calc(var(--spacing-key-small)-var(--bank-edge))] cursor-default items-center rounded-small px-2.5 label-plate text-ink-2 transition-colors hover:text-ink-strong data-active:text-ink-strong',
         className,
       )}
       {...props}
