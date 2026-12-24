@@ -6,7 +6,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { caller, openIn, pageOf, projectAt, serious, shown, until, worksIn } from './asks.mjs'
+import { attachFrom, caller, openIn, pageOf, projectAt, serious, shown, until, worksIn } from './asks.mjs'
 import { drawn, pace, pasteOn, pressOn, runFacts, still, tabThrough } from './hands.mjs'
 import { pageTabs } from './page-tabs.mjs'
 
@@ -293,6 +293,20 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   if (thinner.length !== 1 || !thinner[0].includes('id="spout"') || !thinner[0].includes('stroke-width="1.5"')) fail(`a thinner line in the inspector: ${JSON.stringify(thinner)}`)
   else if (!back || !again) fail(`undo: back ${!!back}, again ${!!again}`)
   else step('an icon worked on by hand: a part moved and its line made thinner change one line of the file; undo takes both back, to the byte')
+
+  // The tools under a drawing go by the room that the panes beside it leave, and stay one row.
+  const size = page.viewportSize()
+  const rows = []
+  for (const width of [1120, 1020, 940]) {
+    await page.setViewportSize({ width, height: size.height })
+    await until(() => frame.evaluate((wide) => innerWidth < wide, width))
+    await drawn(frame)
+    rows.push(await frame.evaluate(() => [innerWidth, document.querySelector('#float > .fd-float').offsetHeight]))
+  }
+  await page.setViewportSize(size)
+  await until(() => frame.evaluate((wide) => innerWidth > wide, rows[0][0]))
+  if (rows.some(([, high]) => high > 44)) fail(`the tools in more than one row: ${rows.map(([wide, high]) => `${high} px high in a page of ${wide}`).join('; ')}`)
+  else step(`the tools stay one row in a page of ${rows.map(([wide]) => wide).join(', ')} pixels`)
 
   // ---- A sign that comes while the studio is open: its gradient turned on the drawing, a word that Escape keeps, and one
   // of it for a dark ground. All of it goes back.
@@ -586,8 +600,7 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   const goes = newRun.getByRole('list', { name: 'Goes with the message' })
   await newRun.getByRole('button', { name: /^Repository |^Pick a repository$/ }).click()
   await page.getByRole('dialog', { name: 'In the repository' }).getByRole('button', { name: 'kettle', exact: true }).click()
-  await newRun.locator('[data-piece="svg/attach"]').click()
-  const picks = page.frameLocator('iframe[data-piece="svg/attach"]')
+  const picks = await attachFrom(newRun, 'svg/attach')
   await picks.getByRole('searchbox').fill('icons kettle')
   await pressOn(page, picks.getByRole('option', { name: 'kettle', exact: true })) // which closes the list
   const attached = await until(async () => (await goes.count()) && (await goes.textContent()).includes('kettle'))

@@ -483,13 +483,13 @@ const camel = (name) => name.replace(/_([a-z])/g, (_m, c) => c.toUpperCase())
 
 // bridge is the groups of methods over one way of calling: <group>.<method>(params) for each method of
 // the table (ui.toast, store.set ...), with camelCase names beside snake_case ones (ui.startRun), and
-// act(name, fields).
+// act(name, fields, { base64 }).
 function bridge(send) {
   const out = {}
   for (const { name } of METHODS) {
     const [group, member] = name.split('.')
     if (!member) {
-      if (name === 'act') out.act = (action, fields = {}, options) => send('act', { name: action, fields }, options)
+      if (name === 'act') out.act = (action, fields = {}, { base64, ...options } = {}) => send('act', { name: action, fields, ...(base64 && { base64 }) }, options)
       else if (name !== 'hello') out[name] = (params, options) => send(name, params, options)
       continue
     }
@@ -839,14 +839,19 @@ for (const name of ['pointerup', 'auxclick']) {
 
 // ---- files
 
-// A file that is let go of where nothing takes it stays where it is: the browser would open it in the page's
-// place.
-for (const name of ['dragover', 'drop']) {
+// A file or a link that is let go of where nothing takes it stays where it is: the browser would open it in the page's
+// place, or in the app's. A link goes where words go. WebKit on Linux does not call a file one: it tells of its address
+// then, as an address and as a link, and never as words. It goes by the answer to dragenter until the pointer moves on, so
+// that one refuses nothing: a file let go of right then is dropped, on what takes it or here.
+for (const name of ['dragenter', 'dragover', 'drop']) {
   window.addEventListener(name, (event) => {
-    if (event.defaultPrevented || !event.dataTransfer?.types.includes('Files')) return
-    if (event.target instanceof Element && event.target.closest('input[type=file]')) return
+    const types = event.dataTransfer?.types ?? []
+    const link = types.includes('text/uri-list')
+    const files = types.includes('Files') || (link && types.includes('text/html') && !types.includes('text/plain'))
+    if (event.defaultPrevented || !(files || link)) return
+    if (event.target instanceof Element && event.target.closest(files ? 'input[type=file]' : ':read-write')) return
     event.preventDefault()
-    event.dataTransfer.dropEffect = 'none'
+    if (name !== 'dragenter') event.dataTransfer.dropEffect = 'none'
   })
 }
 

@@ -4,7 +4,35 @@
 # report blocks printed under the results table.
 #
 # Sourced by forge-parallel.sh, which provides die/note/field/all_ids/task_status and
-# SKILL_DIR. Functions only; nothing runs at source time.
+# SKILL_DIR. Functions only; nothing runs at source time. forge-solo.sh sources it too, for
+# the severity gate, the guards and the two below.
+
+# --- a job that a signal can end --------------------------------------------------
+# bash runs a trap only between commands. A script that runs a dispatch in the foreground ends alone
+# when it gets a TERM, and leaves the dispatch, its harness and the tools they started at work (#129).
+# So a dispatch is started as a job and waited for, and the trap ends the job with all it started.
+
+# Waits for a background job and, when a trapped signal ends the wait early, waits again
+# until the job is gone; its exit code is left in run_rc.
+run_wait() { # run_wait <pid>
+  run_rc=0
+  wait "$1" || run_rc=$?
+  while kill -0 "$1" 2>/dev/null; do run_rc=0; wait "$1" || run_rc=$?; done
+}
+
+# TERM to the job and everything below it (forge-guard.py stop-tree, which reads ps itself), then a
+# bounded wait while each dispatch's EXIT trap stops its harness and reaps what it started: about 1 s
+# plus its ~6 s reap. What still runs then is killed, and the guard's backstop runs on any harness
+# record a dispatch left behind in the task's or the run's directory, as the scheduler's does.
+forge_stop_tree() { # forge_stop_tree <job pid> [task or run dir]
+  local record
+  python3 "$SKILL_DIR/scripts/forge-guard.py" stop-tree "$(forge_winpid "$1")" --wait 20 >/dev/null 2>&1 \
+    || kill -TERM "$1" 2>/dev/null
+  [ -n "${2:-}" ] || return 0
+  for record in "$2/dwarf.harness" "$2/qa.harness"; do
+    [ ! -e "$record" ] || python3 "$SKILL_DIR/scripts/forge-guard.py" stop "$record" >/dev/null 2>&1
+  done
+}
 
 # --- attempt log ----------------------------------------------------------------
 # One row per do_task entry: epoch, attempt number, resulting status, infra class, and the

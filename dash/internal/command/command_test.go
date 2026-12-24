@@ -224,6 +224,7 @@ func TestEachRequestBuildsItsForgeCommand(t *testing.T) {
 		{`{"kind":"control.resume","run":"p1"}`, `forge control resume '/work/runs/plan one' --actor ui`},
 		{`{"kind":"control.stop","run":"p1"}`, `forge control stop '/work/runs/plan one' --actor ui`},
 		{`{"kind":"control.stop","run":"p1","now":true}`, `forge control stop '/work/runs/plan one' --now --actor ui`},
+		{`{"kind":"control.stop","run":"solo1","now":true}`, `forge control stop /work/runs/solo --now --actor ui`},
 		{`{"kind":"control.models","run":"p1","tier":"high","dwarf":"sol:xhigh,opus:high","qa":"opus"}`,
 			`forge control models '/work/runs/plan one' high --dwarf sol:xhigh,opus:high --qa opus --actor ui`},
 		{`{"kind":"control.agents","run":"p1","tier":"low","qa":"inherit"}`,

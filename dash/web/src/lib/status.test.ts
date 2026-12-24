@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { beingSplit, partsIn, partTask, runSummary, splitTask } from '@/test/runs'
 import type { RunSummary } from './forge'
-import { countAtWork, hasBroken, inTheWay, look, reviewLook, runState, runWaitingWord, standingsOf, STATUS, statusesOf, stripOf, taskLook } from './status'
+import { countAtWork, hasBroken, inTheWay, look, mayWork, reviewLook, runState, runWaitingWord, standingsOf, STATUS, statusesOf, stripOf, taskLook } from './status'
 
 // forge-ui's own vocabulary: its run model's sets, and the words its reader writes.
 function forgeUiWords(): string[] {
@@ -93,6 +93,14 @@ describe('status words', () => {
     expect(state({ ...done, verification_status: 'FAIL', landed: { branch: 'main', at: 1 } })).toBe('finished')
     expect(state({ ...done, verification_status: 'FAIL', followed_by: [{ key: 'k2', run_id: null }] })).toBe('finished')
     expect(state({ ...done, verification_status: 'PASS', final_review: 'PASS' })).toBe('finished')
+  })
+
+  it('has something to follow in a run that works or may go on, which one of a single task never does', () => {
+    const cut = { counts: { INTERRUPTED: 1 }, task_count: 1 }
+    expect(mayWork(runSummary(cut))).toBe(true)
+    expect(mayWork(runSummary({ ...cut, kind: 'solo' }))).toBe(false)
+    expect(mayWork(runSummary({ counts: { RUNNING: 1 }, task_count: 1, kind: 'solo' }))).toBe(true)
+    expect(mayWork(runSummary({ counts: { MERGED: 1 }, task_count: 1 }))).toBe(false)
   })
 })
 

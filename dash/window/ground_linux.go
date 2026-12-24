@@ -4,8 +4,8 @@ package main
 var gtkGround uintptr
 
 // paintGround gives GTK's part of the window the page's ground: GTK shows the window before WebKit has drawn
-// anything in it, and in GTK's own theme it is white. Only the app's window has the class (Wails gives it to a
-// window with no frame): a dialog of GTK's keeps the colours it is made in. To be called from the main thread.
+// anything in it, and in GTK's own theme it is white. The window's edge is drawn by the same sheet (frame_linux.go). To be
+// called from the main thread.
 func paintGround(g ground) {
 	var (
 		start      func() int32
@@ -25,5 +25,9 @@ func paintGround(g ground) {
 		gtkGround = newSheet()
 		addToStyle(display(), gtkGround, 600) // GTK_STYLE_PROVIDER_PRIORITY_APPLICATION
 	}
-	load(gtkGround, "window.wails-frameless { background-color: "+g.Colour+"; }", -1)
+	load(gtkGround, windowStyle(g), -1)
+}
+
+func windowStyle(g ground) string {
+	return "window." + frameClass + " { background-color: " + g.Colour + "; }" + frameStyle
 }

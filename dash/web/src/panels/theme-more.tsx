@@ -72,12 +72,13 @@ export function MakeWithAI({ onAdd, onClose }: { onAdd: (data: unknown) => strin
       {shown !== null && (
         <label className="flex flex-col gap-1">
           <span className="text-[12px] text-warn-ink">This window could not reach the clipboard. Here is the prompt: select it and copy it yourself.</span>
-          <Textarea readOnly value={shown} rows={4} onFocus={(e) => e.currentTarget.select()} className="font-mono text-[12px]" aria-label="The prompt" />
+          <Textarea code readOnly value={shown} rows={4} onFocus={(e) => e.currentTarget.select()} aria-label="The prompt" />
         </label>
       )}
       <label className="flex flex-col gap-1">
         <span className="text-row text-ink-strong">3. Paste its answer</span>
         <Textarea
+          code
           value={answer}
           onChange={(e) => {
             setAnswer(e.target.value)
@@ -86,7 +87,6 @@ export function MakeWithAI({ onAdd, onClose }: { onAdd: (data: unknown) => strin
           aria-invalid={!!problem || undefined}
           rows={4}
           placeholder='{ "forge_dash_theme": 2, "name": … }'
-          className="font-mono text-[12px]"
         />
       </label>
       <Problem small text={problem} />

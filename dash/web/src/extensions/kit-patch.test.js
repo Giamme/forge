@@ -154,6 +154,16 @@ describe('changes that a file does not have yet', () => {
     expect([did(first), did(second)]).toEqual([[], [['two', '2']]])
   })
 
+  it('each stand on those before them, also where theirs is at the place of a later one', () => {
+    const changes = new Changes()
+    const first = changes.add({ from: TEXT, now: TEXT.replace('one', '1') })
+    const second = changes.add({ from: first.now, now: first.now.replace('three', '3') })
+    const text = changes.onto(TEXT, second.now, TEXT.replace('three', 'drei'))
+    expect(text).toBe('1\ntwo\ndrei\nfour\n')
+    expect([first.lost, second.lost, second.now]).toEqual([false, true, text])
+    expect(changes.undone()).toBe(text) // without the second, the first is there still
+  })
+
   it('go on with the last one, as long as nobody changed that', () => {
     const changes = new Changes()
     const first = changes.add({ from: TEXT, now: TEXT.replace('one', '1') })

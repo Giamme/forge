@@ -75,7 +75,7 @@ button.more {
   text-decoration: underline;
   text-decoration-color: var(--fd-rule-2);
   text-underline-offset: 3px;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 button.more:hover {
   color: var(--fd-ink-strong);
@@ -122,7 +122,7 @@ kbd {
   user-select: none;
 }
 #map[data-over] {
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 #map[data-panning] {
   cursor: grabbing;
@@ -210,7 +210,7 @@ kbd {
   font: 12.5px / 26px var(--fd-font-sans);
   text-overflow: ellipsis;
   white-space: nowrap;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 #way button:hover {
   background: var(--fd-key);
@@ -365,7 +365,7 @@ kbd {
   border: 1px solid var(--fd-rule-2);
   border-radius: var(--fd-radius-small);
   background: var(--fd-module);
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
   touch-action: none;
 }
 #small[data-away],
@@ -434,7 +434,7 @@ kbd {
 .reel {
   position: relative;
   height: 66px;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
   touch-action: none;
 }
 .reel[aria-disabled="true"] {
@@ -741,10 +741,10 @@ kbd {
   background: transparent;
   color: var(--fd-ink-2);
   font: 13px / normal var(--fd-font-sans);
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .switch:hover {
-  background: var(--fd-key);
+  background: var(--fd-key-hover);
 }
 .switch > b {
   flex: none;
@@ -839,7 +839,7 @@ fd-tree [data-tone="gone"] fd-icon {
   color: var(--fd-ink);
   font: 12.5px / 1.3 var(--fd-font-sans);
   text-align: left;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 :is(.hit, .use) > fd-icon {
   color: var(--fd-muted);
@@ -870,12 +870,12 @@ fd-tree [data-tone="gone"] fd-icon {
   flex: none;
   max-width: 50%;
 }
-:is(.hit, .use):hover,
-.hit[data-on] {
-  background: var(--fd-key);
+:is(.hit, .use):hover {
+  background: var(--fd-row-hover);
 }
 .hit[data-on] {
-  border-color: var(--fd-rule-2);
+  border-color: var(--fd-tile-line);
+  background: var(--fd-module-2);
 }
 
 /* ---- lists of what can be compared, of changes and of findings */
@@ -911,10 +911,10 @@ fd-tree [data-tone="gone"] fd-icon {
   color: var(--fd-ink);
   font: 12.5px / 1.45 var(--fd-font-sans);
   text-align: left;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .row:hover {
-  background: var(--fd-key);
+  background: var(--fd-row-hover);
 }
 .row > .top {
   display: flex;
@@ -1003,9 +1003,9 @@ fd-tree [data-tone="gone"] fd-icon {
 }
 /* The one that is open is a tile that holds what is behind it. */
 .item[data-on] {
-  border: 1px solid var(--fd-rule-2);
+  border: 1px solid var(--fd-tile-line);
   border-radius: var(--fd-radius-key);
-  background: var(--fd-key);
+  background: var(--fd-module-2);
 }
 .item[data-on] > .row {
   border: 0;
@@ -1031,7 +1031,7 @@ fd-tree [data-tone="gone"] fd-icon {
   text-decoration: underline;
   text-decoration-color: var(--fd-rule-2);
   text-underline-offset: 3px;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .proof {
   display: grid;
@@ -1116,7 +1116,7 @@ fd-tree [data-tone="gone"] fd-icon {
   font: 12px / 1.5 var(--fd-font-mono);
   text-align: left;
   text-overflow: ellipsis;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .line.words {
   font-family: var(--fd-font-sans);
@@ -1247,7 +1247,7 @@ button.line:hover {
   color: var(--fd-ink-2);
   font: 13px / 1.45 var(--fd-font-sans);
   text-align: left;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .stop:disabled {
   cursor: default;
@@ -1351,7 +1351,7 @@ button.line:hover {
 .years > i {
   position: relative;
   flex: 1;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .years > i::before {
   position: absolute;
@@ -1405,11 +1405,11 @@ button.line:hover {
   border-radius: var(--fd-radius-key);
 }
 .steps > li[data-on] {
-  border-color: var(--fd-rule-2);
-  background: var(--fd-key);
+  border-color: var(--fd-tile-line);
+  background: var(--fd-module-2);
 }
 .steps > li:hover:not([data-on]) {
-  background: color-mix(in srgb, var(--fd-key) 55%, transparent);
+  background: var(--fd-row-hover);
 }
 .steps .more-of {
   padding: 0 8px 8px 36px;
@@ -1428,7 +1428,7 @@ button.line:hover {
   color: var(--fd-ink-2);
   font: 12.5px / 20px var(--fd-font-sans);
   text-align: left;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .step > i {
   display: grid;
@@ -1533,7 +1533,7 @@ button.line:hover {
   font: 12px / 1.5 var(--fd-font-mono);
   text-align: left;
   overflow-wrap: anywhere;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .call > span {
   display: -webkit-box;
@@ -1652,11 +1652,11 @@ button.line:hover {
   color: var(--fd-ink-2);
 }
 button.picture:not(:disabled) {
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 button.picture:not(:disabled):hover {
   border-color: var(--fd-rule-2);
-  background: var(--fd-key);
+  background: var(--fd-key-hover);
 }
 .who > .name {
   width: calc(100% + 12px);
@@ -1729,7 +1729,7 @@ button.where:hover {
   font: 11.5px / 1.4 var(--fd-font-sans);
   text-overflow: ellipsis;
   white-space: nowrap;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .from:hover {
   color: var(--fd-ink);
@@ -1906,7 +1906,7 @@ button.where:hover {
   color: var(--fd-muted);
   font: 11.5px / normal var(--fd-font-mono);
   text-align: right;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .to > .at:hover {
   color: var(--fd-ink-strong);
@@ -2051,7 +2051,7 @@ button.where:hover {
   text-align: left;
   text-decoration: underline;
   text-underline-offset: 3px;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .proof.rules > li > small {
   order: 3;

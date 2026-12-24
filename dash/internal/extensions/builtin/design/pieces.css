@@ -22,7 +22,7 @@ body {
   outline-offset: -2px;
   background: var(--fd-desk);
   color: var(--fd-muted);
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 design-view {
   position: relative;
@@ -105,7 +105,7 @@ h2 {
   border-radius: 50%;
   background: var(--fd-module);
   color: transparent;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
   opacity: 0;
 }
 .fd-card:hover > .check,

@@ -166,6 +166,14 @@ describe('the page of an extension', () => {
     expect(await screen.findByText('Updated to bbbbbbb.')).toBeInTheDocument()
   })
 
+  it('says as a sentence why it was not updated', async () => {
+    const origin = { repo: 'acme/board', url: 'https://github.com/acme/board.git', commit: 'a'.repeat(40), at: '2026-12-20T12:00:00Z', index: 'github' }
+    const refused = () => new Response(JSON.stringify({ error: 'the extension was not updated', detail: 'there is an update, but it is made for a newer forge' }), { status: 422 })
+    await showManage([extension({ state: 'on', origin })], { at, routes: { 'POST /app/extensions/update': refused } })
+    fireEvent.click(screen.getByRole('button', { name: 'Look for an update' }))
+    expect(await screen.findByText('There is an update, but it is made for a newer forge.')).toBeInTheDocument()
+  })
+
   it('keeps its secrets in the app’s own box, and shows only whether each is set', async () => {
     const secrets = { token: { title: 'API token', header: 'Authorization', hosts: ['api.github.com'] } }
     const e = extension({ state: 'on', manifest: { ...MANIFEST, secrets }, secrets_set: [] })
@@ -256,6 +264,13 @@ describe('its problems', () => {
     expect(h.store.address().path).toEqual(['extensions', 'manage', 'github', 'problems'])
     expect(screen.getByText('5 problems, and it cannot run until its files are right')).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'In its files' })).getAllByRole('listitem')).toHaveLength(5)
+  })
+
+  it('says of one for a newer forge that this is what it waits for', async () => {
+    const problem = { file: 'forge-extension.json', field: '/forge_dash_extension', problem: 'it is made for a newer forge', fix: 'update forge', newer: true }
+    await showManage([extension({ state: 'problems', problems: [problem] })], { at })
+    expect(screen.getByText('It is made for a newer forge than this one. It can run once you have updated forge (forge update).')).toBeInTheDocument()
+    expect(screen.queryByText(/Fix them in its folder/)).toBeNull()
   })
 
   it('types a draft’s problems into the session building it, unsent', async () => {

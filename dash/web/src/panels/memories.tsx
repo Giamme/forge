@@ -351,7 +351,7 @@ function AddForm({ project, onDone, onLeave }: { project: string; onDone: () => 
         </span>
         <span className="flex min-w-48 flex-1 flex-col gap-1">
           <Label htmlFor="memory-paths">About these files (optional)</Label>
-          <Input id="memory-paths" value={paths} placeholder="src/payments/refunds.py, tests/" onChange={(e) => setPaths(e.target.value)} />
+          <Input id="memory-paths" code value={paths} placeholder="src/payments/refunds.py, tests/" onChange={(e) => setPaths(e.target.value)} />
         </span>
         <Button type="submit" disabled={!text.trim()}>
           Add it

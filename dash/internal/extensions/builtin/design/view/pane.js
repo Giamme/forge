@@ -5,8 +5,8 @@ import { goalOf } from '../doc/goal.js'
 import { componentsOf } from '../doc/components.js'
 import { notesOf } from '../doc/notes.js'
 import { command } from './commands.js'
-import { checkBoard, checkFrame, checkOther, hasDark } from './check.js'
-import { idle } from './soon.js'
+import { checkBoard, checking, checkingOther, hasDark } from './check.js'
+import { bitByBit } from './soon.js'
 import { spareView } from './spare.js'
 
 const MOST = 40 // problems and steps shown
@@ -19,7 +19,8 @@ const when = (at) => (Date.now() - at < 20 * 3600_000 ? hour : day).format(at)
 export class Pane {
   constructor(studio) {
     this.studio = studio
-    this.checked = new Map() // frame id -> {said, found}
+    this.checked = new Map() // frame id -> {said, view, came, found}
+    this.looked = null // the view of the frame that is looked at, what it was drawn from and what had come of it
     this.shown = false // every problem, not only the first
   }
 
@@ -31,6 +32,36 @@ export class Pane {
     return this.spare
   }
 
+  // look goes through the first frame that next names, as it is drawn, in bits (soon.js).
+  *look(board, next) {
+    const frame = next()
+    const said = this.says(frame)
+    const view = this.studio.canvas.viewOf(frame.id)
+    if (!view) return
+    const { drawn, came } = view
+    this.looked = { view, drawn, came }
+    let found = []
+    try {
+      found = yield* checking(board, frame, view)
+      if (hasDark(board)) found.push(...(yield* checkingOther(board, frame, this.other(frame))))
+    } catch (error) {
+      reportError(error) // no more is said of this one until it changes, and the others have their turn
+    }
+    this.checked.set(frame.id, { said, view, came, found })
+  }
+
+  // isDone says that a frame was looked at as it is, with all its pictures and typefaces that have come.
+  isDone(frame) {
+    const at = this.checked.get(frame.id)
+    return !!at && at.said === this.says(frame) && at.came === at.view.came
+  }
+
+  // says is all that a frame shows itself by.
+  says(frame) {
+    const { board, scheme } = this.studio
+    return [frame.file, frame.width, frame.height, scheme, board.text(frame.file), ...[...board.texts].filter(([path]) => path.endsWith('.css')).map(([, text]) => text), board.assets.length, board.frames.length].join('\u0000')
+  }
+
   // check goes through the frames when there is nothing else to do, one at a time, and again through those
   // that changed.
   check() {
@@ -40,24 +71,28 @@ export class Pane {
       this.of = board
       checked.clear()
       this.callOff?.()
-      this.callOff = null
+      this.rest()
     }
-    const says = (frame) => [frame.file, frame.width, frame.height, studio.scheme, board.text(frame.file), ...[...board.texts].filter(([path]) => path.endsWith('.css')).map(([, text]) => text), board.assets.length, board.frames.length].join('\u0000')
     for (const id of checked.keys()) if (!board.frame(id)) checked.delete(id)
-    const first = () => board.frames.find((frame) => checked.get(frame.id)?.said !== says(frame))
-    // It is asked for once, not anew with each drawing of the pane: while something moves it would never come.
-    if (!this.callOff && !studio.gesture && !board.over && first()) {
-      this.callOff = idle(() => {
-        this.callOff = null
-        const next = studio.board === board && !studio.gesture && !board.over && first()
-        if (!next) return
-        const view = studio.canvas.viewOf(next.id)
-        if (view) checked.set(next.id, { said: says(next), found: [...checkFrame(board, next, view), ...(hasDark(board) ? checkOther(board, next, this.other(next)) : [])] })
-        this.spare?.stop()
-        if (!studio.picked.length) studio.draw()
-      })
+    const next = () => board.frames.find((frame) => !this.isDone(frame))
+    const isQuiet = () => studio.board === board && !studio.gesture && !board.over
+    // It is asked for once, not anew with each drawing of the pane: while something moves it would never come. What changes
+    // the frame while it is looked at has it looked at from the start.
+    const isSame = ({ view, drawn, came }) => view.drawn === drawn && view.came === came
+    const isWanted = () => isQuiet() && (this.looked ? isSame(this.looked) : !!next())
+    if (!this.callOff && isQuiet() && next()) {
+      this.callOff = bitByBit(this.look(board, next), () => {
+        this.rest()
+        if (studio.board && !studio.picked.length) studio.draw()
+      }, isWanted)
     }
     return { left: board.frames.filter((frame) => !checked.has(frame.id)).length, found: [...checkBoard(board), ...board.frames.flatMap((frame) => checked.get(frame.id)?.found ?? [])].sort((a, b) => b.grave - a.grave) }
+  }
+
+  // rest is once no frame is looked at any more.
+  rest() {
+    this.callOff = this.looked = null
+    this.spare?.stop()
   }
 
   draw() {

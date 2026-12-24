@@ -132,10 +132,13 @@ Windows) with no title bar of the system's: the app's header is the title bar. D
 double-click it to maximise the window (on macOS, what your system's setting for a double click says),
 and resize the window from its edges, down to 640 by 480 pixels. On Linux and Windows the minimise,
 maximise and close buttons stand at the header's end; on macOS the window keeps its own three, at its top
-left. All of this works while a question or the palette is open, too. The window remembers its size and
-the colour of your theme, which it opens in, in the state folder. A link to another site, such as a
+left. All of this works while a question or the palette is open, too. A link to another site, such as a
 harness's documentation, opens in your usual browser. Closing the window leaves the app running, and its
 terminals with it: on Linux and Windows the first close says so once, with Quit beside it.
+
+The window opens as you closed it: as large, where it stood, and in the colour of your theme. The first time, and
+when the screen it stood on is not there, it opens in the middle of your first screen, no larger than fits there. On
+a Linux desktop with Wayland the desktop itself says where a window opens.
 
 On a Mac the window is a program like any other, **Forge**, with its icon in the Dock and a menu bar that has
 the app's commands with their keys. Closing the window leaves Forge in the Dock, with the number of what waits
@@ -143,12 +146,22 @@ for you on its icon, and a press on the icon brings the window back. Cmd Q ends 
 only when something would end with it. To open the app without a terminal, keep the icon in the Dock (in its
 menu, under Options): a press on it then starts the app with the options of your last `forge dash open`, through
 your own shell, so that `claude` and `codex` are found as in a terminal. The program is `Forge.app` in the app's
-state folder; each `open` brings it up to date.
+state folder; each `open` brings it up to date. What you type stays as you type it: for Forge the smart quotes and
+dashes of macOS are off, which would make one long dash of the two in `--flag`.
 
 On Windows the window's button in the taskbar has Forge's name and icon, and the number of what waits for you. Pin
 it (in its menu, **Pin to taskbar**) to open the app without a terminal: a press on it then starts the app with the
 options of your last `forge dash open`, or brings its window forward. On Windows and Linux a right click on the
 header brings the window's own menu, as on any title bar.
+
+The window behaves like a program and not like a web page. The pointer is an arrow, and a text cursor only over sentences,
+code and what a machine says. A right click brings a menu where words can be cut, copied or pasted: in a field, and on
+words that you marked (on a Mac also on a word of a sentence, to look it up); a row has its own menu there. A middle click
+on a row, or one with Ctrl or Cmd held, goes there in the same window.
+
+On Linux the window has round corners and a soft shadow, as GNOME's own programs have them; a desktop that cannot draw
+them gets plain corners. Forge goes dark and light with the desktop, also while it is open, unless you chose one of the
+two in Settings.
 
 Ctrl F (Cmd F) looks for words on the page. It goes through the panel in use first, then through the others from
 the left, and in a long table or diff through the rows out of sight too. Enter goes to the next place, Shift Enter
@@ -159,7 +172,6 @@ What a browser does that this window does not:
 
 - **Panels in a window of their own** (Alt Shift O): the desktop window opens no second window, so
   the command is left out there. A panel can still float inside the window.
-- **System notifications**: only on Windows. On macOS and Linux the bell keeps them.
 - **Downloads**: an export (a workspace, a run's report) is saved in your Downloads folder, and the app
   says where.
 
@@ -461,6 +473,20 @@ work, and steps to the next. The line under it talks to the task: a word while i
 its question, or what to do differently on its next try. A message to a task that is in review waits for its
 next try, and the app says so when there was none.
 
+### A run of one task
+
+`/forge` in an agent's session runs a single task without a plan
+([a solo run](commands.md#scriptsforge-solosh)). Its dwarf works in your own files, not in a worktree, one review
+reads what it changed, and forge commits nothing: the change is yours to look at and to commit. So its page has four
+stages, Goal, Work, Review and Shipped, which is your commit.
+
+While it works, leave those files as they are. **Stop it** ends its dwarf or its reviewer with all they started, and
+what was changed so far stays in your files. Once it has ended, the page says how, whether anybody reviewed the change,
+and where that is now: in your files, committed, or not there any more. **Commit it** opens a terminal with the line
+typed for you, and leaves Enter to you. It takes the run's own files alone when you have changed others too.
+
+Such a run is not taken up again: to go on, start it again where you started it.
+
 ### Needs you
 
 **Needs you**, on Home and as a panel, collects what waits for a person: a question to answer, a decision on
@@ -470,8 +496,8 @@ last days that stopped or whose tasks, checks or final review failed. Each is an
 ### New run
 
 Home and the **New run** page start a run with no agent session. Write the goal, pick the repository
-(from the ones runs worked in, or **Browse folders**, which marks the folders that are a git repository and
-takes a path you type) and press **Plan it**: the app runs `forge run plan` there. A folder without git is
+(from the ones runs worked in, with a field that finds one when there are many, or **Browse folders**, which marks the
+folders that are a git repository and takes a path you type) and press **Plan it**: the app runs `forge run plan` there. A folder without git is
 said where you type it, and a repository without a commit is refused before a model is called. New run also
 lists the goals of earlier runs, to start from one. **Plan settings** beside it has the profile, the
 planner, how far to split the work, the tasks at once and the time limit, and sends only what you change. A
@@ -530,6 +556,9 @@ keys. Copy, paste and find are Cmd C, Cmd V and Cmd F on a Mac, and Ctrl Shift C
 Shift Enter writes a new line in a harness, without sending. Ctrl +, Ctrl − and Ctrl 0 change the text size
 of the terminals while one has the keys. Settings has the shell, the text size, how many lines each terminal
 keeps, and a screen reader mode.
+
+In the app's own window you can drop files and folders on a terminal: it writes where they are, quoted as its shell
+needs it, and runs nothing. A browser does not tell a page where a file is, so there a terminal takes none.
 
 A **link** shows where it leads while the pointer rests on it. Ctrl or Cmd and a click opens it in your browser;
 a click alone tells you that, with a key to open it. Right-click a link to open or copy it.
@@ -675,10 +704,17 @@ and forge's data going down. **Clear** empties that list alone, and looking at a
 reads what the bell has about it.
 
 Each kind has a switch in Settings (a failed task is off by default, since forge often retries it). A new one
-also shows for some seconds on the middle of the status bar, where it covers nothing you may want to press, and
-as a system notification when you allow them. What is about the run, the plan or the chat in front of you shows there
-alone. The app tells each thing once. With system notifications on, your system also tells you that an AI waits for
-you to confirm a change, while no window of the app is in front.
+also shows for some seconds on the middle of the status bar, where it covers nothing you may want to press. What is
+about the run, the plan or the chat in front of you shows there alone. The app tells each thing once.
+
+**Also as system notifications**, in Settings and at the foot of the bell's list, has your system show them too, while
+no window of the app is in front, and with them that an AI waits for you to confirm a change. It is off until you turn
+it on. A press on one leads to what it is about, and one that you have read or answered goes by itself. In the app's
+own window they come in Forge's name: macOS asks you first whether Forge may, and keeps your answer in System
+Settings, under Notifications. On Linux the program that shows them for your desktop shows Forge's as well. For GNOME,
+which looks up who a notification comes from, the window keeps an entry of its own among yours,
+`~/.local/share/applications/io.github.giamme.forge.desktop`: it gives Forge its name and icon in GNOME's overview too,
+and it is in no list of programs.
 
 ## Read-only mode
 

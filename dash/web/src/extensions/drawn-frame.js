@@ -80,6 +80,7 @@ export function drawnFrame(board, name, { styles = {}, boxes = {} } = {}) {
 // key names an element by its id or its tag, pick picks some.
 export async function studioOf(pages, said = {}, files = {}) {
   vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} }) // jsdom has none: a component's picture is not drawn
+  Range.prototype.getClientRects ??= linesInBox
   const { project, board } = await boardOf(pages, files)
   const studio = new Studio({ ...project.bridge, ui: { ...project.bridge.ui, toast: async () => {}, copy: async () => {} } })
   studio.board = board

@@ -204,6 +204,25 @@ export function wordIn(selected: string): string | null {
   return selected.trim() && selected.length <= LONGEST_WORD && !/[\r\n]/.test(selected) ? selected : null
 }
 
+// typedPaths are the paths of dropped files as a person would type them for the shell that program is, so that no sign in a
+// name means anything to it. A space after each, so that another can follow. A name with a line break in it, or with another
+// key that the shell would take for one, is left out: `left` says how many.
+export function typedPaths(paths: string[], program = '', os: Platform = platform()): { text: string; left: number } {
+  const shell = program.replace(/^.*[\\/]|\.exe$/gi, '').toLowerCase()
+  const good = paths.filter((path) => !/\p{Cc}/u.test(path))
+  return { text: good.map((path) => `${typedPath(path, shell, os)} `).join(''), left: paths.length - good.length }
+}
+
+const PLAIN = /^[\p{L}\p{M}\p{N}_.:\\/-]+$/u
+function typedPath(path: string, shell: string, os: Platform): string {
+  // PowerShell reads a $ between double quotes too, and takes curly quotes for straight ones.
+  if (/^(pwsh|powershell)$/.test(shell)) return PLAIN.test(path) ? path : `'${path.replace(/['‘’‚‛]/g, '$&$&')}'`
+  if (shell === 'nu') return PLAIN.test(path) ? path : JSON.stringify(path) // which has no sign for a quote between single ones
+  if (os !== 'windows') return path.replace(/[^\w@%+=:,./\u0080-\u{10ffff}-]/gu, '\\$&')
+  if (/^(ba|z)?sh$/.test(shell)) return `'${path.replaceAll("'", "'\\''")}'` // Git's, to which a backslash is a sign
+  return PLAIN.test(path) ? path : `"${path}"`
+}
+
 // SHOWN_KEY keeps, for a reload, the terminal that this window's drawer shows.
 export const SHOWN_KEY = 'forge-dash.terminals.shown'
 

@@ -62,11 +62,15 @@ The run directory also holds these, for forge-ui and for you:
 | `dwarf.spec`, `qa.spec` | the specs this run was given, one line each |
 | `new_program` | `--new-program` when the request asked for a whole program (above), else an empty line |
 | `attempts.tsv` | one row per invocation: epoch, attempt number, status, infrastructure class, dwarf spec |
+| `solo.out` | the reason, when an error of its own ended the run |
+| `pipeline.holder` | the process of the run that holds `pipeline.lock`: `{pid, command, at, id}` |
 
 Both roles receive offline preflight before implementation starts. The runner records a
 starting tree with a private index, then captures the net filesystem changes since that
 snapshot, including staged, unstaged, binary and untracked files. It does not alter the
-user's staging choices. `existing.diff` distinguishes pre-existing work from `changes.diff`.
+user's staging choices. `existing.diff` distinguishes pre-existing work from `changes.diff`. A run
+that ends before its review (a timeout, an error, a stop) has in `changes.diff` what the dwarf had
+changed until then.
 Ignored files and Forge memory are outside the implementation diff. Concurrent writers
 cannot be attributed reliably: keep one implementer per source tree.
 
@@ -128,6 +132,12 @@ packages, when it has them; the prompt says what is there, and the reviewer repo
 
 Optional [Ripwire context](ripwire.md) is enabled by default. Use `--no-ripwire`
 or `FORGE_RIPWIRE=off` to disable preparation and installation offers.
+
+A closed terminal, Ctrl-C or a TERM stops the dwarf or the reviewer and everything it started, and only
+then does the run return (exit 129, 130 or 143, status `INTERRUPTED`). `forge control stop <run-dir> --now`
+stops it from anywhere else, as the app does. What the dwarf changed so far stays
+in the source tree, and no review has seen it. A run that was killed outright leaves `RUNNING` in `status`;
+the app and `forge runs` tell it from a live one by `pipeline.holder` and the lock.
 
 ## Fractal, removed in 0.23
 

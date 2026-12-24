@@ -17,6 +17,7 @@ type corner struct {
 type macReport struct {
 	Corner *corner  `json:"corner"`
 	Name   string   `json:"name"`   // what the system calls the program
+	Known  bool     `json:"known"`  // the system has the bundle on its list of programs
 	Menus  []string `json:"menus"`  // the titles in the menu bar
 	Picked bool     `json:"picked"` // an item picked there reached the page
 	Closed bool     `json:"closed"` // the window closed and the program went on
@@ -43,6 +44,8 @@ type smokeReport struct {
 	Popovers bool `json:"popovers"`
 	// Search: the page's own search, which the window has in place of a browser's, found a word in it.
 	Search bool `json:"search"`
+	// Trims: the menu of a field is without what is a browser's (not on Linux, where the webview puts nothing of that in it).
+	Trims *bool `json:"trims,omitempty"`
 	// Ground: the colour of the page's ground, which the page tells the window to open in next time.
 	Ground  string         `json:"ground"`
 	Mac     *macReport     `json:"mac,omitempty"`
@@ -53,6 +56,8 @@ type smokeReport struct {
 		Height    int  `json:"height"`
 		Maximised bool `json:"maximised"`
 	} `json:"start"`
+	// Size: it opened in the size that it was to open in. One that is a point off is kept so, and is off by one more each time.
+	Size bool `json:"size"`
 	// Maximise and Restore: the page's maximise button (on macOS a double click on the header)
 	// maximised the window, and restored it.
 	Maximise bool `json:"maximise"`
@@ -98,6 +103,7 @@ func (d *desktop) smoke() {
 	before := d.win.IsMaximised()
 	report.Start.Width, report.Start.Height = d.win.Size()
 	report.Start.Maximised = before
+	report.Size = report.Start.Width == d.opens.Width && report.Start.Height == d.opens.Height
 	d.win.ExecJS(maximiseScript(d.goos))
 	report.Maximise = waitFor(func() bool { return d.win.IsMaximised() != before })
 	time.Sleep(time.Second) // the system's animation ends: macOS takes a second zoom only after it
@@ -109,6 +115,10 @@ func (d *desktop) smoke() {
 		report.Minimise = &minimised
 		d.win.UnMinimise()
 		waitFor(func() bool { return !d.win.IsMinimised() })
+	}
+	if d.goos != "linux" {
+		trims := d.trims.Load()
+		report.Trims = &trims
 	}
 	report.Mac, report.Taskbar = d.smokeOnMac(), d.inTaskbar()
 }

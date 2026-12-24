@@ -67,7 +67,7 @@
                                                  With no scheduler live, --now ends the forge command at work on the
                                                  plan: a run that gets ready or is at its checks, or verify, review,
                                                  attribute, a standalone retry, `forge run split`, or integrate (until
-                                                 it merges into your branch)
+                                                 it merges into your branch); and of a solo run dir, that run
 
 `show` reports escalate-after and verify-retries at their defaults (3 and 1) when unset,
 escalate-effort, infra-fallback and pre-review-tests as on or off (off when the file is absent),
@@ -449,11 +449,11 @@ def is_live(plan):
         return False
 
 
-def holder_of(plan):
+def holder_of(plan, name='schedule.holder'):
     """The forge command at work on the plan, from what each one that takes the plan lock writes down: {command, pid, at,
-    id}. None when none is."""
+    id}. None when none is. A solo run names itself in pipeline.holder."""
     try:
-        holder = json.loads(read_file(plan, 'schedule.holder') or '')
+        holder = json.loads(read_file(plan, name) or '')
         if holder['command'].isidentifier() and forge_proc.still_running(holder['pid'], holder.get('id')):
             return holder
     except (ValueError, KeyError, TypeError, AttributeError):
@@ -473,7 +473,8 @@ def goes_on_by(plan, otherwise):
 
 
 def held_by(holder):
-    return f'forge-parallel.sh {holder["command"]} (pid {holder["pid"]})'
+    script = 'forge-solo.sh' if holder['command'] == 'solo' else f'forge-parallel.sh {holder["command"]}'
+    return f'{script} (pid {holder["pid"]})'
 
 
 def task_status(plan, task, strict=False):
@@ -1357,7 +1358,29 @@ def stop_commands(args, plan, commands):
     return 0
 
 
+def is_solo(run):
+    return has(run, 'prompt.md') and has(run, 'repo') and not has(run, 'tasks.tsv')
+
+
+def stop_solo(args, run):
+    """stop of a run of one task. It has nothing else to finish, and writes down itself what it leaves behind."""
+    holder = holder_of(run, 'pipeline.holder')
+    if holder is None:
+        raise Refused('nothing is at work on this solo run, or an older forge started it: stop that one where it was started')
+    if not args.now:
+        raise Refused('a solo run is one task, and ends when that is done. --now ends it at once')
+    end_command(holder)
+    if args.json:
+        json.dump(dict(ok=True, stopped='solo'), sys.stdout, indent=2)
+        sys.stdout.write('\n')
+    else:
+        print(f'stopped {held_by(holder)}')
+    return 0
+
+
 def cmd_stop(args):
+    if is_solo(os.path.realpath(args.plan)):
+        return stop_solo(args, os.path.realpath(args.plan))
     plan, _ = load(args.plan)
     commands = [found for found in (None if is_live(plan) else holder_of(plan), split_at_work(plan)) if found]
     if commands and not is_live(plan):
@@ -2486,7 +2509,8 @@ def parser():
     p = sub.add_parser('resume', help='end a drain (live only)')
     common(p)
     p.set_defaults(func=cmd_resume)
-    p = sub.add_parser('stop', help='end the run once running tasks finish, exit 130 without verifying unless every task merged (live only)')
+    p = sub.add_parser('stop', help='end the run once running tasks finish, exit 130 without verifying unless every task merged (live only); '
+                                    'with --now also a solo run')
     common(p)
     p.add_argument('--now', action='store_true', help='interrupt running tasks, as SIGTERM does')
     p.set_defaults(func=cmd_stop)

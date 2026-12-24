@@ -248,6 +248,17 @@ func (f kindFound) states(root string, seen map[string]string) map[string]string
 // listKinds lists a project's files of some kinds, whatever folder they are in, or those below sub: the files
 // git knows or would take in; where the project is no repository, all but those in dot folders and heavy ones.
 func listKinds(ctx context.Context, root, href, sub string, kinds []string) kindFound {
+	names, late := kindNames(ctx, root, kinds)
+	found := entriesOf(root, names, func(name string) bool { return sub == "" || strings.HasPrefix(name, path.Clean(sub)+"/") })
+	for i, e := range found.entries {
+		found.entries[i].Href = href + addressed(e.Path)
+	}
+	found.late = late
+	return found
+}
+
+// kindNames answers the paths of a project's files of some kinds, in order, and whether that took longer than lookFor.
+func kindNames(ctx context.Context, root string, kinds []string) (names []string, late bool) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -263,18 +274,20 @@ func listKinds(ctx context.Context, root, href, sub string, kinds []string) kind
 			names = walkFiles(in, root, kinds)
 		}
 	}
-	found := kindFound{entries: []FileEntry{}, late: in.Err() != nil}
+	late = in.Err() != nil
 	slices.Sort(names)
-	for _, name := range slices.Compact(names) { // git names a file in conflict once for each side
-		if DotPart(name) || !localPath(name) || sub != "" && !strings.HasPrefix(name, path.Clean(sub)+"/") {
+	return slices.Compact(names), late // git names a file in conflict once for each side
+}
+
+// entriesOf looks at those of the files that are wanted, ListMax of them at most.
+func entriesOf(root string, names []string, wanted func(name string) bool) kindFound {
+	found, at := kindFound{entries: []FileEntry{}}, looker{root: root}
+	for _, name := range names {
+		if DotPart(name) || !localPath(name) || !wanted(name) {
 			continue
 		}
 		// One that was deleted, or a link out of the project or to a dot file.
-		real, err := shown(root, filepath.FromSlash(name))
-		if err != nil {
-			continue
-		}
-		info, err := os.Stat(real)
+		info, err := at.stat(filepath.FromSlash(name))
 		if err != nil || !info.Mode().IsRegular() {
 			continue
 		}
@@ -282,7 +295,7 @@ func listKinds(ctx context.Context, root, href, sub string, kinds []string) kind
 			found.more = true
 			break
 		}
-		found.entries = append(found.entries, FileEntry{Path: name, Size: info.Size(), Modified: info.ModTime().UnixMilli(), Href: href + addressed(name)})
+		found.entries = append(found.entries, FileEntry{Path: name, Size: info.Size(), Modified: info.ModTime().UnixMilli()})
 	}
 	return found
 }

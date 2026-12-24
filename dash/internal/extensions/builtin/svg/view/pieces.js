@@ -31,7 +31,9 @@ const hello = await forge.hello
 const slot = hello.piece?.slot
 let context = hello.context ?? {}
 
-const show = (about) => forge.ui.open({ panel: 'studio', context: about })
+// show brings the studio before the person. A drawing that has a tab of its own shows there; what a run changed of it is the
+// studio's own page.
+const show = (about) => forge.ui.open({ panel: 'studio', ...(about.file && !about.run && { document: about.file, tab: false }), context: about })
 const attempt = async (work) => {
   try {
     await work()

@@ -1262,8 +1262,13 @@ stop_harness() {
 wpid=""
 if [ "${LIMIT:-0}" != "0" ]; then
   (
+    # It outlives a dispatch that is killed outright. It must not hold the lock of the run until its time is up, nor
+    # end a stranger then: the harness is gone, and its number may be somebody else's.
+    case "${FORGE_LOCK_FD:-}" in ''|*[!0-9]*) ;; *) eval "exec $FORGE_LOCK_FD>&-" ;; esac
     sleep "$LIMIT"
     kill -0 "$hpid" 2>/dev/null || exit 0
+    is="$( [ -z "${hident:-}" ] || python3 "$GUARD" identity "$hwinpid" 2>/dev/null )"
+    [ -z "$is" ] || [ "$is" = "$hident" ] || exit 0
     : > "$RUN_DIR/$ROLE.timedout"
     stop_harness
   ) >/dev/null 2>&1 &

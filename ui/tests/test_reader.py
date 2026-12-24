@@ -713,6 +713,7 @@ class ReaderTests(unittest.TestCase):
             'qa_tail': None, 'dwarf_tail': None, 'executions': [], 'merged_at': None, 'findings': None,
             'gate': None, 'known_issues': False, 'needs_input': None, 'fail_first': None, 'pre_review': None, 'now': None, 'waiting': None, 'sweep': None, 'swept': [],
             'infra': None, 'lateral': [], 'ledger': [], 'decision': None, 'decisions': [], 'attempts_total': 0, 'attempt_cap': None,
+            'stopped': {'why': 'empty', 'said': None},
             'summary': None, 'summaries_override': None, 'brief': None, 'steer_waiting': [],
             'steer_live': None, 'steer_sending': [],
         }])

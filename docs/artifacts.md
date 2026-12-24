@@ -34,6 +34,8 @@ A solo run also records, for forge-ui and for you:
   request.md          with --request: the request as it was given
   dwarf.spec, qa.spec the specs the run was given
   attempts.tsv        epoch, attempt number, status, infrastructure class, dwarf spec; one row per invocation
+  pipeline.holder     the process of the run while it holds pipeline.lock: {pid, command, at, id}
+  solo.out            why it stopped, when an error of its own ended it
   qa.gate, known_issues.md  the gate's decision (accept, fail or keep) and the findings the threshold tolerated
   review_fixes        on when the reviewer may repair small findings (--review-fixes, or the profile)
   review.fixes{,.diff}  what forge took from the reviewer's copy into the working tree (`taken <tree> <files> <lines>`, `refused <why>`, or `left <lines>`), and the change

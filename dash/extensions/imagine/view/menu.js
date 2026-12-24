@@ -1,5 +1,5 @@
-// menu.js: what the app's menu offers for pictures: those that were drawn here, those of the project, and a file that goes
-// into a page.
+// menu.js: what the app's menu offers for pictures: those that were drawn here, those of the project, those that a run
+// changed, and a file that goes into a page.
 import { tagOf } from './files.js'
 import { canLighten } from './wall.js'
 import { many } from './words.js'
@@ -11,6 +11,15 @@ export function pictureMenu(studio, items, on) {
   const one = items.length === 1
   const made = items.every((each) => each.drawing)
   const count = many(items.length, 'picture')
+  if (item.change) {
+    const { path } = item.change
+    return [
+      { title: 'Open', icon: 'maximize', run: () => studio.open(item.key) },
+      files?.find(path) && { title: 'Open the project’s own', icon: 'image', run: () => studio.open(path) },
+      null,
+      { title: 'Copy the path', icon: 'link', run: () => studio.attempt(() => studio.bridge.ui.copy({ text: path }).then(() => studio.say('Copied', path))) },
+    ]
+  }
   if (made) {
     const starred = items.every(({ picture }) => picture.star)
     return [

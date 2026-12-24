@@ -9,6 +9,9 @@ file, and FORGE_SOLO_LOCK names the run directory so it knows it is the one hold
 run of the same directory, `forge runs rm` and `forge runs compact` find the lock busy. Exit 3
 when another process holds it.
 
+`<run-dir>/pipeline.holder` names the run's process, as `schedule.holder` does a plan's, so that a
+run that was killed does not read as RUNNING for ever.
+
 With --request the request is written first, under the lock, so a refused second start changes
 nothing of an active run: request.md as it was given (`-` reads stdin), prompt.md with the
 acceptance criterion of a one-task plan, and goal.txt, its first line. With --new forge makes the
@@ -18,15 +21,32 @@ argument. Exit 2 when there is no request to read.
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 import sys
+import time
 from pathlib import Path
 
 _SCRIPTS = str(Path(__file__).resolve().parent)
 if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
 import forge_flock as fcntl  # noqa: E402
+import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
+
+HOLDER = 'pipeline.holder'
+
+
+def name_holder(run: str) -> None:
+    """exec keeps this pid. A record that cannot be written stops no run: the lock itself tells as much."""
+    record = dict(pid=os.getpid(), command='solo', at=time.time(), id=forge_proc.process_identity(os.getpid()))
+    path = Path(run) / HOLDER
+    draft = path.with_name('.' + HOLDER + '.tmp')
+    try:
+        draft.write_text(json.dumps(record) + '\n', encoding='utf-8')
+        forge_posix.replace(draft, path)
+    except OSError:
+        pass
 
 
 class Stop(Exception):
@@ -99,11 +119,12 @@ def main(argv: list) -> int:
     except OSError as error:
         print('forge: could not take the lock of ' + run + ': ' + str(error), file=sys.stderr)
         return 3
+    name_holder(run)
     if text is not None:
         write_request(Path(run), text)
     os.set_inheritable(handle.fileno(), True)
-    forge_proc.exec_or_exit(forge_proc.bash_cmd(*argv), env=dict(os.environ, FORGE_SOLO_LOCK=run),
-                            inherit_fds=True)
+    env = dict(os.environ, FORGE_SOLO_LOCK=run, FORGE_LOCK_FD=str(handle.fileno()))
+    forge_proc.exec_or_exit(forge_proc.bash_cmd(*argv), env=env, inherit_fds=True)
     return 0
 
 

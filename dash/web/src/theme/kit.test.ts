@@ -43,8 +43,9 @@ describe("the kit's tokens", () => {
     expect(new Set(kitTokenNames(tokens))).toEqual(new Set(FRAME_TOKENS))
   })
 
-  it('are the only variables its parts use, with what the page counts itself', () => {
-    const defined = new Set([...kitTokenNames(tokens), ...KIT_COUNTS])
+  it('are the only variables its parts use, with what the page counts and the kit sets itself', () => {
+    const own = Object.values(SOURCES).flatMap((text) => [...text.matchAll(/^\s*--fd-([a-z0-9-]+):/gm)].map((m) => m[1]))
+    const defined = new Set([...kitTokenNames(tokens), ...KIT_COUNTS, ...own])
     for (const [file, text] of Object.entries(SOURCES)) {
       for (const m of text.matchAll(/var\(--fd-([a-z0-9-]+)/g)) {
         expect(defined.has(m[1]), `${file} uses --fd-${m[1]}`).toBe(true)
@@ -60,10 +61,11 @@ describe("the kit's tokens", () => {
   })
 })
 
-// The grounds a rule's text sits on when the rule sets none: the part's own ground, else the page's.
+// The grounds a rule's text sits on when the rule sets none: the part's own ground, else the page's. A row under the pointer
+// has a little ink over its ground, less than --fd-module-2 has.
 function groundOf(rule: Rule, all: Rule[]): string {
   const own = token(rule.decls.background)
-  if (own) return own
+  if (own) return own === 'row-hover' ? 'module-2' : own
   const part = rule.selector.split(/[\s>]/)[0].replace(/\[.*$/, '')
   const parent = all.find((r) => r.selector === part && token(r.decls.background))
   return parent ? token(parent.decls.background)! : 'module'

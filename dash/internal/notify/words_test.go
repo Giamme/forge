@@ -44,6 +44,11 @@ func TestTheNotesSpeakOfARunAsItsPageDoes(t *testing.T) {
 			Split      split `json:"split"`
 			Title, Why string
 		} `json:"splits"`
+		Solo []struct {
+			Name, Status, Says string
+			Steps              []*int `json:"steps"` // the exit code of its dwarf and of its reviewer, null of one that was cut off
+			Infra              *stop  `json:"infra"`
+		} `json:"solo"`
 	}
 	if err := json.Unmarshal(raw, &said); err != nil {
 		t.Fatal(err)
@@ -93,7 +98,20 @@ func TestTheNotesSpeakOfARunAsItsPageDoes(t *testing.T) {
 			t.Errorf("%s: %q, %q, not %q, %q", c.Split.State, title, why, c.Title, c.Why)
 		}
 	}
-	if len(said.Asks) == 0 || len(said.Waits) == 0 || len(said.Stops) == 0 || len(said.Groups) == 0 || len(said.States) == 0 || len(said.Logs) == 0 || len(said.Splits) == 0 {
+	for _, c := range said.Solo {
+		own := taskDetail{Infra: c.Infra}
+		for i, exit := range c.Steps {
+			s := step{Role: []string{"dwarf", "qa"}[i], State: "done", Exit: exit}
+			if exit == nil {
+				s.State = "orphaned"
+			}
+			own.Steps = append(own.Steps, s)
+		}
+		if got := own.howItEnded(c.Status); got != c.Says && capital(got) != c.Says {
+			t.Errorf("%s: %q, not %q", c.Name, got, c.Says)
+		}
+	}
+	if len(said.Solo) == 0 || len(said.Asks) == 0 || len(said.Waits) == 0 || len(said.Stops) == 0 || len(said.Groups) == 0 || len(said.States) == 0 || len(said.Logs) == 0 || len(said.Splits) == 0 {
 		t.Fatal("testdata/words.json has nothing to compare")
 	}
 }

@@ -148,11 +148,34 @@
     margin: 0;
   }
 
+  /* What can be pressed has a hand over it in a browser, as on every page there. The app's own window has the arrow, as every
+     program on the desktop, and a text cursor only over what one reads or copies: sentences, code, and what a machine says.
+     An extension's page does the same (forge-kit.css). A link that leads out of the app keeps its hand. */
+  :root {
+    --fd-hand: pointer;
+  }
+  :root[data-desktop] {
+    --fd-hand: default;
+    cursor: default;
+  }
+  :where(:root[data-desktop]) :where(p, pre, code, .mono-code, [data-glass], [data-slot='markdown'], [data-slot='diff'], [contenteditable]):not(:where(a, button, label, summary, .cursor-pointer, .cursor-default) *) {
+    cursor: auto;
+  }
+  :where(a:any-link:not([target='_blank'])) {
+    cursor: var(--fd-hand);
+  }
+
+  /* None of the app's own links is pulled away from its window as a web address: a press by a hand that is not quite still
+     would take the row along and open nothing. */
+  :root[data-desktop] :is(a:not([target='_blank']), :is(a, button) img):not([draggable='true']) {
+    -webkit-user-drag: none;
+  }
+
   /* What folds away has the app's own chevron before its words, pointing down while it is open: the
      browser's triangle is a shape of its own on each system. */
   summary {
     list-style: none;
-    cursor: pointer;
+    cursor: var(--fd-hand);
   }
   summary::-webkit-details-marker {
     display: none;
@@ -299,6 +322,10 @@
 :root[data-window-edge='se'],
 :root[data-window-edge='se'] * {
   cursor: nwse-resize !important;
+}
+
+@utility cursor-pointer {
+  cursor: var(--fd-hand);
 }
 
 /* Less motion as numbers too, for what reads the times itself: an extension's page gets them with the theme
@@ -630,10 +657,11 @@ p[aria-busy='true']::before {
 }
 
 /* What is on has one look everywhere: a filled tile with a 1px ring. On a sheet the tile is a shade off it; on the
-   app's ground, and in the groove of a bank, it stands up. The line and the shadow go through Tailwind's own variables,
-   so that the ring of the keyboard (ring-2) still shows on a tile that is on. */
+   app's ground, and in the groove of a bank, it stands up. A dialog or a menu has the tile's own colour, so it names a
+   shade for the tiles in it (--tile-fill). The line and the shadow go through Tailwind's own variables, so that the ring
+   of the keyboard (ring-2) still shows on a tile that is on. */
 @utility tile-on {
-  background: var(--fd-module-2);
+  background: var(--tile-fill, var(--fd-module-2));
   color: var(--fd-ink-strong);
   --tw-inset-ring-shadow: inset 0 0 0 1px var(--fd-tile-line);
   box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
@@ -643,7 +671,7 @@ p[aria-busy='true']::before {
 /* The same for a part that has an edge of its own, a push button: that edge is the ring, or there would be two. */
 @utility tile-on-edge {
   border-color: var(--fd-tile-line);
-  background: var(--fd-module-2);
+  background: var(--tile-fill, var(--fd-module-2));
   color: var(--fd-ink-strong);
   @apply on-in-contrast;
 }

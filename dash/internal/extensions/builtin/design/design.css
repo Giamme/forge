@@ -432,7 +432,7 @@
   background: var(--fd-lit-amber);
   color: var(--fd-glass);
   font: 700 11px / 1 var(--fd-font-mono);
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
   pointer-events: auto;
 }
 .pin[data-done] {
@@ -640,7 +640,7 @@ kbd {
   color: var(--fd-ink);
   font: inherit;
   text-align: left;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .leading .row > span {
   overflow: hidden;
@@ -788,7 +788,7 @@ input.title:focus {
   font: 11px / 1.2 var(--fd-font-sans);
   text-overflow: ellipsis;
   white-space: nowrap;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .crumbs > button:first-child {
   margin-left: -4px;
@@ -797,7 +797,7 @@ input.title:focus {
   max-width: 100%;
 }
 .crumbs > button:hover {
-  background: var(--fd-key);
+  background: var(--fd-key-hover);
   color: var(--fd-ink-strong);
 }
 .where {
@@ -862,7 +862,7 @@ fd-number[data-soft] > input {
   border-radius: 3px;
   background: var(--fd-field);
   color: var(--fd-muted);
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .bound:is(:hover, :focus-within) > .bind {
   display: grid;
@@ -882,7 +882,7 @@ fd-number[data-soft] > input {
   background: var(--fd-key);
   color: var(--fd-ink);
   font: 12px / 1 var(--fd-font-mono);
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .token > :is(b, fd-icon) {
   color: var(--fd-muted);
@@ -923,7 +923,7 @@ fd-number[data-soft] > input {
   color: var(--fd-ink-2);
   font: 12px / 1 var(--fd-font-mono);
   text-align: left;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .choice > span {
   flex: 1;
@@ -975,7 +975,7 @@ fd-number[data-soft] > input {
   text-align: left;
 }
 button.paint-open {
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 button.paint-open:hover {
   border-color: var(--fd-rule-2);
@@ -1071,7 +1071,7 @@ button.paint-open:hover {
   border: 1px solid var(--fd-rule);
   border-radius: var(--fd-radius-small);
   background: repeating-conic-gradient(#d5d8de 0% 25%, #ffffff 0% 50%) 0 0 / 14px 14px;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .paint-picture > i {
   display: block;
@@ -1093,7 +1093,7 @@ button.paint-open:hover {
   margin-top: 10px;
 }
 .paint-gallery .fd-card {
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 
 /* Nine spots: where a row or a column places what it holds. */
@@ -1113,7 +1113,7 @@ button.paint-open:hover {
   border: 0;
   border-radius: 3px;
   background: transparent;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .spot > i {
   width: 3px;
@@ -1122,7 +1122,7 @@ button.paint-open:hover {
   background: var(--fd-muted);
 }
 .spot:hover:not(:disabled) {
-  background: var(--fd-key);
+  background: var(--fd-key-hover);
 }
 .spot[aria-pressed="true"] > i {
   width: 4px;
@@ -1170,10 +1170,10 @@ button.paint-open:hover {
   color: var(--fd-ink);
   font: 13px / 1.2 var(--fd-font-sans);
   text-align: left;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .shapes > button:hover {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
   color: var(--fd-ink-strong);
 }
 .shapes i {
@@ -1205,7 +1205,7 @@ button.paint-open:hover {
   background: var(--fd-module-2);
   color: var(--fd-ink-2);
   font: 11px / 1 var(--fd-font-sans);
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .chip:hover:not(:disabled) {
   border-color: var(--fd-rule-2);
@@ -1290,10 +1290,10 @@ textarea:is(.source, .note):focus {
   color: var(--fd-ink-strong);
   font: 600 13px / normal var(--fd-font-sans);
   text-align: left;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .switch:hover {
-  background: var(--fd-key);
+  background: var(--fd-key-hover);
 }
 .switch > b {
   overflow: hidden;
@@ -1441,10 +1441,10 @@ design-view {
   background: transparent;
   color: var(--fd-ink-strong);
   text-align: left;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .face:hover:not(:disabled) {
-  background: var(--fd-key);
+  background: var(--fd-row-hover);
 }
 .face > span {
   flex: 1;
@@ -1476,7 +1476,7 @@ design-view {
   cursor: grab;
 }
 .icons > button:hover:not(:disabled) {
-  background: var(--fd-key);
+  background: var(--fd-key-hover);
   color: var(--fd-ink-strong);
 }
 .icons svg {
@@ -1528,11 +1528,11 @@ design-view {
   background: transparent;
   color: var(--fd-muted);
   font: inherit;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .swaps:hover:not(:disabled),
 .swaps[aria-expanded="true"] {
-  background: var(--fd-key);
+  background: var(--fd-key-hover);
 }
 .swaps > b {
   overflow: hidden;
@@ -1564,7 +1564,7 @@ design-view {
   margin-top: 10px;
 }
 .swap :is(.icons > button, .fd-card) {
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .swap .icons > button[aria-pressed="true"] {
   background: var(--fd-key);
@@ -1596,7 +1596,7 @@ design-view {
   white-space: nowrap;
 }
 .variants > .fd-card {
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .variants > .fd-card[aria-pressed="true"] > .fd-caption > b {
   color: var(--fd-ink-strong);
@@ -1753,7 +1753,7 @@ input.plain:focus {
   border: 1px solid var(--fd-rule-2);
   border-radius: var(--fd-radius-small);
   background: linear-gradient(var(--of), var(--of)), repeating-conic-gradient(var(--fd-rule) 0 25%, transparent 0 50%) 0 0 / 8px 8px;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .swatch:hover:not(:disabled) {
   border-color: var(--fd-route);
@@ -1772,14 +1772,14 @@ input.plain:focus {
   color: var(--fd-ink);
   font: 12px / 1.45 var(--fd-font-sans);
   text-align: left;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .note-row:hover {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
 }
 .note-row[aria-pressed="true"] {
-  background: var(--fd-key);
-  box-shadow: inset 0 0 0 1px var(--fd-rule-2);
+  background: var(--fd-module-2);
+  box-shadow: inset 0 0 0 1px var(--fd-tile-line);
 }
 .note-row > .pin {
   margin: 0;
@@ -1872,10 +1872,10 @@ input.plain:focus {
   color: var(--fd-ink);
   font: 12px / 1.4 var(--fd-font-sans);
   text-align: left;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .problem:hover {
-  background: var(--fd-key);
+  background: var(--fd-row-hover);
 }
 .problem > fd-lamp {
   margin-top: 4px;
@@ -1918,7 +1918,7 @@ input.plain:focus {
   background: transparent;
   color: var(--fd-ink-strong);
   font: 500 12px / 1.4 var(--fd-font-sans);
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .more:hover {
   text-decoration: underline;
@@ -1941,7 +1941,7 @@ input.plain:focus {
   color: var(--fd-ink-2);
   font: 12px / 1 var(--fd-font-sans);
   text-align: left;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .step > span {
   flex: 1;
@@ -1956,14 +1956,14 @@ input.plain:focus {
   font-size: 11px;
 }
 .step:hover:not(:disabled) {
-  background: var(--fd-key);
+  background: var(--fd-row-hover);
 }
 .step[data-off] {
   opacity: 0.5;
 }
 .step[aria-current] {
-  background: var(--fd-key);
-  box-shadow: inset 0 0 0 1px var(--fd-rule-2);
+  background: var(--fd-module-2);
+  box-shadow: inset 0 0 0 1px var(--fd-tile-line);
   color: var(--fd-ink-strong);
   cursor: default;
 }
@@ -2039,7 +2039,7 @@ input.plain:focus {
   border: 0;
   outline: 0;
   background: var(--fd-desk);
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .board > .open > design-view {
   width: 100%;
@@ -2173,7 +2173,7 @@ dialog h2 {
   border-radius: var(--fd-radius-small);
   color: var(--fd-ink-2);
   font: 12px / 1.3 var(--fd-font-sans);
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .sizes input {
   position: absolute;

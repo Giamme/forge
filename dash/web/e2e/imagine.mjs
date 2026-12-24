@@ -1,14 +1,15 @@
 // Imagine's part of the extensions' end-to-end pass (extensions.mjs runs it): the extension as the index has it, added to
 // the running app. Its own model weighs 3.9 GB and needs a graphics card, so ComfyUI draws here: a stand-in that answers as
 // it does (comfy.mjs). A person draws, keeps a picture in the project and makes a heavy one light; a second window draws
-// through the first; and an AI draws from a terminal, straight into the project.
+// through the first; and an AI draws from a terminal, straight into the project. Then what a run of forge changed, and
+// Imagine in the app's own pages.
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { caller, openIn, pageOf, projectAt, serious, shown, until } from './asks.mjs'
+import { attachFrom, caller, changedBy, openIn, pageOf, projectAt, sectionOf, serious, shown, until } from './asks.mjs'
 import { comfy, png } from './comfy.mjs'
-import { drawn, pressOn, tabThrough } from './hands.mjs'
+import { drawn, pressOn, runFacts, tabThrough } from './hands.mjs'
 
 const SOURCE = resolve(dirname(fileURLToPath(import.meta.url)), '../../extensions/imagine')
 const PANEL = 'iframe[data-extension=imagine][title="Imagine"]'
@@ -222,9 +223,86 @@ export async function imagine({ page, app, step, fail, shots, bin, env, projectD
   if (passed.wrong) fail(`the Tab key in Imagine: ${passed.wrong}`)
   else step(`every place of Imagine passes axe, light and dark, and Tab goes through and out of it (to "${passed.after}")`)
   await program.close()
+  await inTheApp({ page, app, step, fail, picture, env, projectDir, runDir, axe })
   // It stays on: an app that may only look turns nothing on (imagineLocked). The next part works in the project it had.
   const usual = await projectAt(app, projectDir)
   await app('PUT', '/app/prefs/projects.picked', usual.id)
+}
+
+// inTheApp looks at Imagine in the app's own pages, in a project of its own: a run shows the pictures it changed, and one
+// opens as it was and as it is; the project shows its own; and one of them goes with a message.
+async function inTheApp({ page, app, step, fail, picture, env, projectDir, runDir, axe }) {
+  const { project, run, back } = await changedBy(runDir, {
+    app,
+    env,
+    dir: join(dirname(projectDir), 'gallery'),
+    begins: { 'public/harbor.png': png(1200, 600, 5, { level: 0 }), 'public/header.png': png(900, 600, 6), 'public/old.png': png(300, 200, 7), 'public/kiln.png': png(600, 600, 8) },
+    makes: { 'public/harbor.png': png(1200, 600, 5), 'public/header.png': png(1200, 400, 6), 'public/lamp.png': png(640, 480, 9), 'public/old.png': null },
+  })
+  const goTo = (address) => page.evaluate((hash) => (location.hash = hash), address)
+  await goTo(`#/projects/${encodeURIComponent(project.id)}/runs`)
+  await page.locator('[data-slot=project-strip]').getByRole('heading', { name: 'gallery' }).waitFor({ timeout: 15_000 })
+  await app('PUT', '/app/prefs/projects.picked', project.id)
+  // picturesOf is Imagine's part of a page of the app, once each picture in it is there.
+  const picturesOf = async (piece) => {
+    const inner = await sectionOf(page, `imagine/${piece}`, () => document.querySelectorAll('.shot').length > 0 && [...document.querySelectorAll('.looks > span')].every((one) => one.querySelector('img')?.naturalWidth))
+    const says = await inner.locator('.shot').evaluateAll((all) => all.map((one) => one.textContent.replace(/\s+/g, ' ').trim()))
+    return { inner, says, axed: await serious(inner, axe) }
+  }
+  const opened = async (key) => {
+    const frame = await pageOf(page, 'imagine', 'Imagine', () => window.studio?.loaded)
+    return { frame, there: await until(() => frame.evaluate((one) => window.studio.one === one, key)) }
+  }
+
+  const ofProject = await picturesOf('pictures')
+  await picture('imagine-project')
+  await pressOn(page, ofProject.inner.getByRole('button', { name: /^kiln\.png/ }))
+  const its = await opened('public/kiln.png')
+  if (ofProject.says.map((one) => one.split(' ')[0]).toSorted().join() !== 'harbor.png,header.png,kiln.png,old.png' || !its.there || ofProject.axed.length) fail(`a project's pictures: ${ofProject.says.join(' | ')}, opened ${its.there}, axe ${ofProject.axed.join('; ')}`)
+  else step(`a project shows its ${ofProject.says.length} pictures on its page, and a press opens one`)
+
+  await goTo(`#/runs/${encodeURIComponent(run)}`)
+  await runFacts(page)
+  const ofRun = await picturesOf('changed')
+  await picture('imagine-run-section')
+  await pressOn(page, ofRun.inner.getByRole('button', { name: /^harbor\.png/ }))
+  const { frame, there } = await opened('//public/harbor.png')
+  const line = frame.getByRole('slider', { name: 'Where the two pictures meet' })
+  await line.waitFor({ state: 'attached', timeout: 15_000 }) // it is a line, without a width of its own
+  await line.press('End')
+  const old = await until(async () => (await line.getAttribute('aria-valuenow')) === '100')
+  const lighter = await shown(frame.locator('#right .sum'), /% lighter/)
+  await drawn(frame)
+  await picture('imagine-run')
+  const axed = [...ofRun.axed, ...(await serious(frame, axe))]
+  // The other one has another shape by now: its two stand beside each other.
+  await frame.locator('#one').getByRole('button', { name: 'The next one' }).click()
+  const beside = await until(() => frame.evaluate(() => window.studio.one === '//public/header.png' && document.querySelectorAll('#one .both > .paper img').length === 2))
+  await frame.getByRole('button', { name: 'Back to all', exact: true }).or(frame.locator('#one > .bar > .fd-key')).first().click()
+  const wall = await until(() => frame.evaluate(() => document.querySelectorAll('#wall [role="option"]').length === 4))
+  await drawn(frame)
+  await picture('imagine-run-wall')
+  axed.push(...(await serious(frame, axe)))
+  const became = ofRun.says.map((one) => one.replace(/[\d.,]+ (bytes|KB|MB)/g, '…'))
+  if (became.join('|') !== 'harbor.png … → …|header.png … → …|lamp.png New, …|old.png Gone, …' || !there || !old || !lighter || !beside || !wall || axed.length) fail(`the pictures that a run changed: ${JSON.stringify({ says: ofRun.says, there, old, lighter, beside, wall, axed })}`)
+  else step(`a run shows the pictures it changed: one opens with how it was over how it is, ${/\d+ % lighter/.exec(lighter)}, and one of another shape side by side`)
+
+  await goTo('#/new')
+  const newRun = page.getByRole('group', { name: 'Start a run' })
+  const goes = newRun.getByRole('list', { name: 'Goes with the message' })
+  await newRun.getByRole('button', { name: /^Repository |^Pick a repository$/ }).click()
+  await page.getByRole('dialog', { name: 'In the repository' }).getByRole('button', { name: 'gallery', exact: true }).click()
+  const picks = await attachFrom(newRun, 'imagine/attach')
+  await pressOn(page, picks.getByRole('button', { name: /^kiln\.png/ }))
+  await pressOn(page, picks.getByRole('button', { name: /^A red kettle on a wooden table/ }).first())
+  await picture('imagine-attach')
+  await pressOn(page, picks.getByRole('button', { name: 'Attach 2 pictures', exact: true }))
+  const attached = await until(async () => (await goes.count()) && /kiln\.png.*with 2 pictures|with 2 pictures.*kiln\.png/s.test(await newRun.innerText()), 20)
+  await picture('imagine-attached')
+  if (!attached) fail(`pictures picked over a message are not on it: ${(await newRun.innerText()).replace(/\s+/g, ' ').slice(0, 300)}`)
+  else step('a picture that was drawn here and one of the project, picked over a message, go with it')
+  for (const name of [/^Leave out kiln\.png/, /^Leave out A red kettle/]) await goes.getByRole('button', { name }).first().click()
+  back()
 }
 
 // imagineLocked is for an app that was started to look only: everything that was drawn is there, and neither a hand nor an

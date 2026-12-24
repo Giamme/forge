@@ -1,7 +1,7 @@
 // The keys of a composer that attach something from an extension to the next message (Contract 10): one for
 // each provider, which opens the extension's panel over the composer to pick in. What the user picks there
-// (pieces.pick) is on the composer as chips. In a narrow composer, as in an extension's detail pane, they are one key
-// with a menu: the model's chip and the send key come first.
+// (pieces.pick) is on the composer as chips. More than a few of them are one key with a menu, which says what each is;
+// so are several in a narrow composer, as in an extension's detail pane: the model's chip and the send key come first.
 import { useId, useRef, useState } from 'react'
 import { Icon, type IconName } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
@@ -18,6 +18,9 @@ import { PieceKey } from './Pieces'
 import { Renewed } from './Renewed'
 import { useOwnMenu } from './use-own-menu'
 import { usePlaced, type Shown } from './use-pieces'
+
+// FEW is how many stand as keys of their own.
+const FEW = 3
 
 interface AttachMenuProps {
   label: string
@@ -51,28 +54,32 @@ export function AttachFrom({ project, disabled = false, onPick }: { project: str
   const face = `attach:${useId()}`
   const all = [...placed.keys, ...placed.more]
   if (!all.length) return null
-  const folds = all.length > 1
+  const few = all.length <= FEW
   const picked = (piece: Piece) => (items: ContextItem[]) => {
     setOpen(null)
     if (items.length) onPick(items.map((item) => ({ ...item, id: `${piece.id}:${item.id}`, icon: item.icon ?? nameOf(piece) })))
   }
   return (
     <span ref={keys} data-slot="attach-from" className="inline-flex flex-none items-center">
-      <span className={cn('inline-flex items-center', folds && '@max-[380px]/composer:hidden')}>
-        {placed.keys.map((shown) => (
-          <PieceKey
-            key={shown.piece.id}
-            shown={shown}
-            disabled={disabled}
-            aria-haspopup="dialog"
-            aria-expanded={open?.id === shown.piece.id}
-            onPress={() => setOpen(open?.id === shown.piece.id ? null : shown.piece)}
-            onMenu={own(shown.piece)}
-          />
-        ))}
-        {placed.more.length > 0 && <AttachMenu label="Attach from more extensions" icon="more" shown={placed.more} disabled={disabled} press={setOpen} />}
-      </span>
-      {folds && <AttachMenu label="Attach from an extension" icon="blocks" shown={all} disabled={disabled} press={setOpen} className="hidden @max-[380px]/composer:inline-flex" />}
+      {few && (
+        <span className={cn('inline-flex items-center', all.length > 1 && '@max-[380px]/composer:hidden')}>
+          {placed.keys.map((shown) => (
+            <PieceKey
+              key={shown.piece.id}
+              shown={shown}
+              disabled={disabled}
+              aria-haspopup="dialog"
+              aria-expanded={open?.id === shown.piece.id}
+              onPress={() => setOpen(open?.id === shown.piece.id ? null : shown.piece)}
+              onMenu={own(shown.piece)}
+            />
+          ))}
+          {placed.more.length > 0 && <AttachMenu label="Attach from more extensions" icon="more" shown={placed.more} disabled={disabled} press={setOpen} />}
+        </span>
+      )}
+      {all.length > 1 && (
+        <AttachMenu label="Attach from an extension" icon="blocks" shown={all} disabled={disabled} press={setOpen} className={cn(few && 'hidden @max-[380px]/composer:inline-flex')} />
+      )}
       {menu}
       <Popover open={!!open} onOpenChange={(now) => !now && setOpen(null)}>
         <PopoverContent anchor={keys} align="start" side="top" className="h-[460px] w-[440px] max-w-[92vw] overflow-hidden">

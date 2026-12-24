@@ -21,7 +21,7 @@ import (
 //	control.set     key, value, task?           forge control set PLAN KEY VALUE [--task ID]
 //	control.drain                               forge control drain PLAN
 //	control.resume                              forge control resume PLAN
-//	control.stop    now?                        forge control stop PLAN [--now]
+//	control.stop    now?                        forge control stop RUN [--now]   (a solo run too, which only --now ends)
 //	control.models  tier, dwarf?, qa?           forge control models PLAN TIER [--dwarf SPECS] [--qa SPECS]
 //	control.agents  tier, dwarf?, qa?           forge control agents PLAN TIER [--dwarf NAME] [--qa NAME]
 //	control.agent   task, agent, role?          forge control agent PLAN ID NAME [--role R]
@@ -177,7 +177,7 @@ var kinds = map[string]kind{
 	}},
 	"control.drain":  {runs: plan, build: plain("drain")},
 	"control.resume": {runs: plan, build: plain("resume")},
-	"control.stop": {fields: []string{"now"}, runs: plan, build: func(q *request, run Run) (built, error) {
+	"control.stop": {fields: []string{"now"}, runs: anyRun, build: func(q *request, run Run) (built, error) {
 		args := []string{"control", "stop", run.Dir}
 		if q.Now {
 			args = append(args, "--now")

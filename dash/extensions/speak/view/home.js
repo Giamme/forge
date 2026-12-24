@@ -16,6 +16,7 @@ export class Home {
   constructor(studio, el, on) {
     Object.assign(this, { studio, el, on })
     this.all = false // whether every sound shows
+    this.sound = null // the one that was heard last, or that somebody came for
     this.docs = false // and every document
     this.find = '' // what those are called that show
   }
@@ -114,10 +115,22 @@ export class Home {
     this.studio.draw()
   }
 
+  // show brings the project's sounds into view, or one of them, whose key has the keyboard then.
+  show(path) {
+    const i = this.studio.library.sounds.findIndex((one) => one.path === path)
+    this.sound = path ?? this.sound
+    if (!path || i >= SOUNDS) this.all = true
+    this.draw()
+    const title = this.el.querySelector('#sounds-title')
+    const row = title?.nextElementSibling.children[i]
+    row?.querySelector('button').focus({ preventScroll: true })
+    ;(row ?? title)?.scrollIntoView({ block: row ? 'center' : 'start' })
+  }
+
   row(one) {
     const { tape } = this.studio
     const plays = tape.id === one.path
-    return html`<li @contextmenu=${(event) => this.on.sound(event, one)}>
+    return html`<li ?data-on=${this.sound === one.path} @contextmenu=${(event) => this.on.sound(event, one)}>
       <button type="button" class="fd-tool" aria-label=${`${plays ? 'Stop' : 'Play'} ${one.name}`} @click=${() => this.hear(one)}><fd-icon name=${plays ? 'pause' : 'play'} size="14"></fd-icon></button>
       <b title=${one.path}>${one.name}</b><span class="folder">${folderOf(one.path)}</span><span>${bytes(one.size)}</span><span>${ago(one.modified)}</span>
       <button type="button" class="fd-tool more" aria-label=${`More for ${one.name}`} @click=${(event) => this.on.sound(event, one)}><fd-icon name="ellipsis" size="16"></fd-icon></button>
@@ -159,6 +172,7 @@ export class Home {
   }
 
   hear({ path, href }) {
+    this.sound = path
     this.studio.speaker.stop()
     this.studio.tape.toggle(path, href)
   }

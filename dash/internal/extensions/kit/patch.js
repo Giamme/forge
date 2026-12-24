@@ -141,7 +141,8 @@ export class Changes {
   onto(was, mine, there) {
     const whole = merge(was, mine, there)
     let text = whole === undefined ? there : whole
-    for (const one of new Set([this.last, ...this.list])) {
+    // In their order, for each is made on top of those before it. The last one may be in the file already.
+    for (const one of new Set(this.list.includes(this.last) ? this.list : [this.last, ...this.list])) {
       if (!one) continue
       const { from, before, now } = one
       if (whole === undefined && this.list.includes(one)) {

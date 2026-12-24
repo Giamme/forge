@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { CLOSE_NOTICED_KEY, setAsked, useAsked } from './quit'
 import { WindowControls as Controls } from '@/workbench/WindowControls'
-import { desktop, edgeAt, hearWindow, inDesktop, tellWindow, titleBar, watchDesktop, windowCommand } from './desktop'
+import { desktop, droppedPaths, edgeAt, hearWindow, inDesktop, saysPaths, tellWindow, titleBar, watchDesktop, windowCommand } from './desktop'
 import { inAppWindow, watchOutsideLinks } from './outside'
 import tokens from '@/theme/tokens.json'
 import { FakeWebSocket, fakeSocket, Providers } from '@/test/fakes'
@@ -158,8 +158,49 @@ describe('the desktop window', () => {
     expect(sent).toHaveLength(1)
   })
 
-  it('moves the window from the title bar on the first move with the button held, not on a click', () => {
-    open('linux')
+  it('says where dropped files are, which the page asks with the key that no extension has', async () => {
+    expect(saysPaths()).toBe(false) // a browser
+    open('darwin')
+    expect(saysPaths()).toBe(false)
+    window.__forgeWindowState!({ key: 'KEY7' })
+    expect(saysPaths()).toBe(true)
+    const heard = vi.fn()
+    const quiet = hearWindow(heard)
+    sent = []
+    const paths = droppedPaths([])
+    const [, number] = /^forge:files:KEY7:(\d+)$/.exec(sent[0])!
+    window.__forgeCommand!({ kind: 'files', id: '1', paths: ['/not/asked'] })
+    window.__forgeCommand!({ kind: 'files', id: number, paths: ['/home/me/a b.txt'] })
+    expect(await paths).toEqual(['/home/me/a b.txt'])
+    expect(heard).not.toHaveBeenCalled()
+    quiet()
+  })
+
+  it('has them asked on Windows by giving the files away, and gives up on a window that says nothing', async () => {
+    const given: [message: string, files: File[]][] = []
+    vi.stubGlobal('chrome', { webview: { postMessageWithAdditionalObjects: (...what: (typeof given)[number]) => given.push(what) } })
+    vi.useFakeTimers()
+    try {
+      open('windows')
+      expect(saysPaths()).toBe(true)
+      const file = new File(['x'], 'a.txt')
+      const paths = droppedPaths([file])
+      const [[message, files]] = given
+      expect(files).toEqual([file])
+      window._wails!.handlePlatformFileDrop!([String.raw`C:\a.txt`], Number(/^file:drop:(\d+):0$/.exec(message)![1]))
+      expect(await paths).toEqual([String.raw`C:\a.txt`])
+      const none = expect(droppedPaths([file])).rejects.toThrow('did not answer')
+      vi.advanceTimersByTime(3000)
+      await none
+    } finally {
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  // On Linux the window takes the press itself, and has words of its own for what becomes of it.
+  it.each([['linux', 'wails:event:emit:forge:window:move'], ['windows', 'wails:drag'], ['darwin', 'wails:drag']])('moves the window from the title bar on the first move with the button held, not on a click: %s', (os, word) => {
+    open(os)
     sent = []
     mouse('mousedown', at('bar'))
     mouse('mouseup', at('bar'))
@@ -167,7 +208,7 @@ describe('the desktop window', () => {
     expect(sent).toEqual([])
     mouse('mousedown', at('bar'), { clientX: 300, clientY: 20 })
     mouse('mousemove', at('bar'), { clientX: 310, clientY: 22, buttons: 1 })
-    expect(sent).toEqual(['wails:drag'])
+    expect(sent).toEqual([word])
     // the click that ends the move is not a click on what is under it
     expect(mouse('click', at('bar')).defaultPrevented).toBe(true)
   })
@@ -187,7 +228,7 @@ describe('the desktop window', () => {
       mouse('mouseup', at(id))
       return sent
     }
-    expect(drag('scrim', 20)).toEqual(['wails:drag'])
+    expect(drag('scrim', 20)).toEqual(['wails:event:emit:forge:window:move'])
     expect(at('answer')).toHaveFocus()
     // Below the title bar, and on the question where it reaches over it.
     expect(drag('scrim', 300)).toEqual([])
@@ -217,27 +258,29 @@ describe('the desktop window', () => {
     expect(sent).toEqual([])
   })
 
-  it('resizes from its edges and corners on Linux and Windows', () => {
+  it.each([['windows', 'wails:resize:se-resize'], ['linux', 'wails:event:emit:forge:window:resize:se']])('resizes from its edges and corners: %s', (os, word) => {
     expect(edgeAt(600, 2, 1200, 800)).toBe('n')
     expect(edgeAt(1198, 400, 1200, 800)).toBe('e')
     expect(edgeAt(1199, 799, 1200, 800)).toBe('se')
     expect(edgeAt(10, 2, 1200, 800)).toBe('nw')
     expect(edgeAt(600, 400, 1200, 800)).toBeNull()
-    open('windows')
+    open(os)
     sent = []
     mouse('mousemove', at('main'), { clientX: 1199, clientY: 799 })
     expect(document.documentElement.dataset.windowEdge).toBe('se')
     mouse('mousedown', at('main'), { clientX: 1199, clientY: 799 })
     mouse('mousemove', at('main'), { clientX: 1210, clientY: 810, buttons: 1 })
-    expect(sent).toEqual(['wails:resize:se-resize'])
+    expect(sent).toEqual([word])
   })
 
-  it('has no edges when maximised, nor on macOS', () => {
+  it('has no edges when maximised, nor where the desktop draws one beside the window, nor on macOS', () => {
     open('linux')
-    act(() => window.__forgeWindowState?.({ maximised: true, fullscreen: false }))
-    expect(desktop()?.maximised).toBe(true)
-    mouse('mousemove', at('main'), { clientX: 1199, clientY: 799 })
-    expect(document.documentElement.dataset.windowEdge).toBeUndefined()
+    for (const state of [{ maximised: true }, { framed: true }]) {
+      act(() => window.__forgeWindowState?.(state))
+      expect(desktop()).toMatchObject(state)
+      mouse('mousemove', at('main'), { clientX: 1199, clientY: 799 })
+      expect(document.documentElement.dataset.windowEdge).toBeUndefined()
+    }
     stop?.()
     open('darwin')
     mouse('mousemove', at('main'), { clientX: 1199, clientY: 799 })
@@ -363,6 +406,19 @@ describe('in the desktop window', () => {
     mouse('click', at('file'))
     window.removeEventListener('click', stay)
     expect(post).not.toHaveBeenCalled()
+    unwatch()
+  })
+
+  it('a link of the app’s own that is pressed as for a new tab goes there in the one window', () => {
+    open('windows')
+    const unwatch = watchOutsideLinks()
+    document.body.insertAdjacentHTML('beforeend', '<a id="own" href="#/runs">Runs</a>')
+    for (const [type, init] of [['auxclick', { button: 1 }], ['click', { ctrlKey: true }], ['click', { shiftKey: true }]] as const) {
+      window.location.hash = '#/home'
+      expect(mouse(type, at('own'), init).defaultPrevented).toBe(true)
+      expect(window.location.hash).toBe('#/runs')
+    }
+    window.location.hash = ''
     unwatch()
   })
 

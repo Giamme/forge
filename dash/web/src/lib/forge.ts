@@ -313,7 +313,7 @@ const taskFields = {
   infra: optional(nullable(TaskInfra)),
   // What only the run's folder tells of why it stopped: the files in conflict, a last try that changed nothing at all
   // (empty) or nothing new (same) and what its model said of it, the last words of one that broke.
-  stopped: optional(obj('why it stopped', { why: literal('conflict', 'empty', 'same', 'error'), files: optional(arr(str)), tried: optional(bool), said: optional(nullable(str)) })),
+  stopped: optional(obj('why it stopped', { why: literal('conflict', 'empty', 'same', 'error'), files: optional(arr(str)), tried: optional(bool), said: optional(nullable(str)), asks: optional(str) })),
   unchanged: optional(bool), // accepted, with nothing to change
   // A planner is asked now to split it (status SPLITTING), by you or by a run that splits its tasks by itself.
   splitting: optional(obj('the planner that splits it', { planner: nullable(str), at: nullable(num), waits: nullable(str) })),
@@ -519,13 +519,17 @@ export const RunDetail = obj('RunDetail', {
 })
 export type RunDetail = Infer<typeof RunDetail>
 
-// RunLanding: where `forge integrate` would take the run's work now, asked of git when a page shows it.
+// RunLanding: where `forge integrate` would take the run's work now, asked of git when a page shows it. Of a solo run, what
+// became of its change, which its dwarf made in the user's own files.
 export const RunLanding = obj('RunLanding', {
   run: str,
   gone: bool, // the repository is not there
   branch: nullable(str), // the one checked out in it; null: none is
   has: nullable(bool), // whether it holds the run's work already, however it got there
-  dirty: nullable(obj('changes not committed', { total: int, paths: arr(str) })), // forge takes nothing in over these
+  // Forge takes nothing in over these. Of a solo run: those of its own files that are changed and not committed yet.
+  dirty: nullable(obj('changes not committed', { total: int, paths: arr(str) })),
+  others: optional(nullable(int)), // a solo run: how many files of the user's are changed beside its own
+  alone: optional(nullable(bool)), // a solo run: nothing but dirty is changed, forge's memory neither
   change: nullable(obj('what the run changed', { files: int, added: int, removed: int })),
   hooks: optional(nullable(arr(str))), // the commit hooks it has, which forge's own commits leave out; absent from an older forge
 })

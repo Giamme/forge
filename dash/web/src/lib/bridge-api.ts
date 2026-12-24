@@ -158,7 +158,7 @@ export const METHODS: MethodDef[] = [
     answers: 'broker',
     long: true,
     about:
-      'Runs a declared action: {name, fields}. A read answers {stdout, stderr, code} at once; a change asks the user in the confirm dialog first and answers the same once it ended, or cancelled. 4 MB of output at most: past it the program is stopped, and truncated is true',
+      'Runs a declared action: {name, fields}. A read answers {stdout, stderr, code} at once; a change asks the user in the confirm dialog first and answers the same once it ended, or cancelled. 4 MB of output at most: past it the program is stopped, and truncated is true. Output that is no text, a picture for one, comes with base64: true: data then holds it in base64, 16 MB of it at most, and stdout is empty. In the kit that is act(name, fields, { base64: true }), for a read only',
   },
   {
     name: 'net.fetch',
@@ -572,7 +572,7 @@ export function kitTypesText(): string {
   ]
   for (const m of top) {
     out.push(doc(m))
-    out.push(m.name === 'act' ? '  act(name: string, fields?: Record<string, string>): Promise<any>' : `  ${m.name}(params?: Params): Promise<any>`)
+    out.push(m.name === 'act' ? '  act(name: string, fields?: Record<string, string>, options?: CallOptions & { base64?: boolean }): Promise<any>' : `  ${m.name}(params?: Params): Promise<any>`)
   }
   for (const [group, methods] of groups) {
     out.push(`  ${group}: {`)
