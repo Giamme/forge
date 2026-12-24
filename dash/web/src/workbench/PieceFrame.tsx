@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAsk } from '@/lib/ask'
 import { allowOf, sandboxOf } from '@/lib/bridge'
+import { useThemeWords } from '@/lib/bridge-theme'
 import type { ContextItem } from '@/lib/chat-desk'
 import type { Piece, SlotContext } from '@/lib/extension-pieces'
 import { useExtensions } from '@/lib/extensions'
@@ -121,6 +122,7 @@ export function PieceFrame({ piece, context, face, onHeight, onPick }: PieceFram
         data-slot="piece-frame"
         data-piece={piece.id}
         title={`${piece.title}, ${piece.extensionName}`}
+        name={useThemeWords()}
         src={src}
         sandbox={sandboxOf(piece.capabilities)}
         allow={allowOf(piece.capabilities)}

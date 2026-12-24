@@ -330,7 +330,21 @@ describe('an extension’s pages under a name of its own', () => {
 describe('a page that loads', () => {
   const dressed = () => screen.getByTitle('Pull requests, GitHub').hasAttribute('data-dressed')
 
-  it('is not seen in the kit’s own colours: only once it has read the app’s from its hello', async () => {
+  it('has the app’s theme as the name of its frame, to wear it from its first picture on, and hears of another', async () => {
+    const root = document.documentElement
+    root.dataset.palette = 'ember'
+    onTestFinished(() => void delete root.dataset.palette)
+    await renderFrame()
+    const named = () => (JSON.parse((screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement).name) as { palette: string }).palette
+    expect(named()).toBe('ember')
+    const { heard, port } = connect()
+    act(() => void (root.dataset.palette = 'quiet'))
+    await vi.waitFor(() => expect(heard).toMatchObject([{ method: 'theme.changed', params: { palette: 'quiet' } }]))
+    expect(named()).toBe('quiet')
+    port.close()
+  })
+
+  it('is not seen while it may be bare: only once it said a word after its hello', async () => {
     await renderFrame()
     expect(dressed()).toBe(false)
     const { call, port } = connect()

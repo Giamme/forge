@@ -307,7 +307,7 @@ function findingColumns({ checked, toggle, root, goals }: Cells): GridColumn<Fin
       size: 126,
       meta: { drop: 3 },
       cell: ({ row }) => (
-        <span className="inline-flex">
+        <span className="flex min-w-0">
           <Model spec={row.original.reviewer} />
         </span>
       ),

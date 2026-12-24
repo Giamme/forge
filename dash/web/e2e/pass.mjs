@@ -21,7 +21,7 @@ import axe from 'axe-core'
 import { chromium } from 'playwright-core'
 import { appLog } from './app-log.mjs'
 import { desk as deskPart } from './desk.mjs'
-import { closing, oneStepBehind, soonOver, still, until } from './hands.mjs'
+import { closing, oneStepBehind, soonOver, still, uneven, until } from './hands.mjs'
 
 const windows = process.platform === 'win32'
 const linux = process.platform === 'linux'
@@ -456,6 +456,11 @@ async function regionsOpen() {
   }
 }
 
+// evenBars: what stands in one bar is equally high.
+async function evenBars(where) {
+  for (const pair of await uneven(page)) fail(`${where}: ${pair}`)
+}
+
 // everyTab shows each panel of the page in turn: the page header's tabs, then the tabs of the other
 // groups (a group draws only its active panel). The one panel of a page with no row of tabs is looked at
 // as the page stands.
@@ -467,6 +472,7 @@ async function everyTab(where, { focus = false } = {}) {
   if (!(await page.locator('[data-slot=page-tabs]').count())) {
     await brokenPanels(where, where)
     await axeCheck(where)
+    await evenBars(where)
     if (focus) await focusRings(where)
     shown++
   }
@@ -478,6 +484,7 @@ async function everyTab(where, { focus = false } = {}) {
     await pause(400)
     await brokenPanels(`${where}, ${name}`, where)
     await axeCheck(`${where}, ${name}`)
+    await evenBars(`${where}, ${name}`)
     if (focus) await focusRings(`${where}, ${name}`)
     shown++
   }

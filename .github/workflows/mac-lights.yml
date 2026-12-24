@@ -1,5 +1,5 @@
-# A throwaway probe: whether a Mac of GitHub's puts a WebGL canvas on its screen. The branch goes when it has answered.
-name: Mac app probe
+# A throwaway probe: whether macOS lets the app's own window notify. The branch goes when it has answered.
+name: Mac notifications probe
 on:
   push:
     branches: [ci/mac-lights]
@@ -10,12 +10,19 @@ concurrency:
   cancel-in-progress: true
 jobs:
   probe:
-    name: The app on a Mac
+    name: Notifications of the app's window on a Mac
     runs-on: macos-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
         with:
-          sparse-checkout: probe
-      - name: Ask it
-        run: bash probe/plain.sh
+          sparse-checkout: |
+            probe
+            dash/window
+            dash/web/src/theme
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: dash/window/go.mod
+          cache-dependency-path: dash/window/go.sum
+      - name: Ask
+        run: bash probe/probe.sh

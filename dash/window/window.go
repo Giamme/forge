@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -41,12 +42,16 @@ type desktop struct {
 	closed     bool         // the window is closed and the program goes on without it: on a Mac (mayClose)
 	behind     bool         // another window is in front
 	notStarted string       // why the app did not start again
+	notesMay   string       // what the person lets the window notify (notes.go)
 
 	leaving  atomic.Bool   // the program ends: nothing is asked any more
 	asking   atomic.Bool   // the page is asked whether it may (mayQuit)
 	starting atomic.Bool   // the app is started again
 	took     chan struct{} // the page's word that it takes care of Quit
 	items    []menuItem    // the items of the menu bar that change
+
+	notes notifier // the system's notifications; nil where the window shows none
+	key   string   // what the page alone knows, to say in whose name it speaks
 
 	unlisten func() // removes liveFile; nil until the page is up
 	// What the parts above do to the window, and ask of it; tests stand in for them.
@@ -81,6 +86,8 @@ func show(o options, link *url.URL, s starter, stderr io.Writer) int {
 	d.tell = func(script string) { d.win.ExecJS(script) }
 	d.look, d.onMain = d.lookAtWindow, application.InvokeSync
 	plainMenus()
+	goByName()
+	d.notes, d.key = systemNotes(d.notePressed), rand.Text()
 	d.app = application.New(application.Options{
 		Name:        title,
 		Description: "forge's dashboard app",
@@ -189,9 +196,11 @@ func (d *desktop) wire() {
 	d.win.OnWindowEvent(loadFinished(d.goos), func(*application.WindowEvent) {
 		d.loaded.Do(func() {
 			d.win.HandleMessage("wails:runtime:ready")
-			nameWindow(d.win, title)
+			d.introduce()
 			watchFront(d.win, d.setBehind)
 			watchSideButtons(d.win, func(command string) { d.command(json.RawMessage(command)) })
+			showMenu := titleMenu(d.win)
+			d.app.Event.On(eventMenu, func(*application.CustomEvent) { showMenu() })
 		})
 		d.win.ExecJS(loadScript(origin(d.current()), d.goos))
 	})
@@ -205,7 +214,9 @@ func (d *desktop) wire() {
 		d.saveSize()
 		if !d.mayClose() {
 			event.Cancel()
+			return
 		}
+		d.takeLeave()
 	})
 	// Another page comes: nothing the last one said of itself holds for it.
 	d.win.OnWindowEvent(events.Mac.WebViewDidCommitNavigation, func(*application.WindowEvent) { d.setMenu(menuState{}) })
@@ -280,6 +291,9 @@ func (d *desktop) pageReady() {
 	d.told = nil
 	d.mu.Unlock()
 	d.track()
+	if d.notes != nil {
+		go func() { d.sayNotes(d.notes.may()) }()
+	}
 	d.ready.Do(func() {
 		fmt.Fprintf(d.stderr, "forge-dash-window: the app is up at %s\n", origin(d.current()))
 		// From now on a second open comes here instead of opening a second window.
@@ -307,7 +321,10 @@ func (d *desktop) track() {
 	now := d.look()
 	state := windowState{Maximised: now.maximised, Fullscreen: now.fullscreen, CanStart: d.starter.Program != ""}
 	d.mu.Lock()
-	state.NotStarted, state.Behind = d.notStarted, d.behind
+	state.NotStarted, state.Behind, state.Notes = d.notStarted, d.behind, d.notesMay
+	if state.Notes != "" {
+		state.Key = d.key
+	}
 	if !now.minimised && !now.fullscreen {
 		d.size.Maximised = now.maximised
 	}
@@ -334,16 +351,20 @@ func (d *desktop) lookAtWindow() view {
 }
 
 // hear takes the words of the page, each in a goroutine of its own: the colour of its ground, as it loads and each time its
-// theme changes, what the menu bar of a Mac shows of it, and what becomes of the program. An extension's frame has the bridge
+// theme changes, what the menu bar of a Mac and the icon show of it, and what becomes of the program. An extension's frame has the bridge
 // too. Of the colour it may speak; on the rest only the page is heard, where the system says who speaks: on a Mac, the one
 // that has the menu bar and asks before it ends. Elsewhere the most a frame can do with them is close the window, as with
-// eventClose.
+// eventClose, or put a wrong number on its button in the taskbar.
 func (d *desktop) hear(message string, from *application.OriginInfo) {
 	if g, ok := readGround(message); ok {
 		d.setGround(g)
 		return
 	}
 	if d.goos == "darwin" && (from == nil || !from.IsMainFrame) {
+		return
+	}
+	if w, ok := readNotes(message, d.key); ok {
+		d.heardNotes(w)
 		return
 	}
 	switch message {
@@ -359,7 +380,7 @@ func (d *desktop) hear(message string, from *application.OriginInfo) {
 	case wordStart:
 		d.startAgain()
 	default:
-		if s, ok := readMenu(message); ok && d.goos == "darwin" {
+		if s, ok := readMenu(message); ok && d.goos != "linux" {
 			d.setMenu(s)
 		}
 	}

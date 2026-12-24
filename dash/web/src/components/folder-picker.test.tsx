@@ -55,7 +55,7 @@ describe('Folder picker', () => {
     list.focus()
     await userEvent.keyboard('{ArrowDown}{ArrowDown}{Enter}')
     const inSrc = await within(dialog).findByRole('listbox', { name: 'Folders in /home/me/src' })
-    expect(within(inSrc).getAllByRole('option')[1]).toHaveTextContent('shoprepository')
+    expect(within(inSrc).getAllByRole('option')[1]).toHaveTextContent('shopRepository')
     await userEvent.click(within(inSrc).getByRole('option', { name: /shop/ }))
     expect(within(dialog).getByText('/home/me/src/shop')).toBeInTheDocument()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Use this folder' }))

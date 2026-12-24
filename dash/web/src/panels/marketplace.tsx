@@ -165,7 +165,7 @@ function SideBySide({ entries }: { entries: CatalogueEntry[] }) {
             <TableHead className="w-[28%] pl-3.5">With forge</TableHead>
             {entries.map((entry) => (
               <TableHead key={entry.id} className="text-ink">
-                {entry.id}
+                <span className="mono-code">{entry.id}</span>
               </TableHead>
             ))}
           </TableRow>

@@ -127,7 +127,7 @@ function reviewerColumns(stats: ModelStats, facts: ModelFacts | null, outcomes: 
       id: 'reviews',
       header: 'Reviews',
       accessorFn: (row) => row.reviews.total,
-      size: 176,
+      size: 160,
       meta: { drop: 2, title: 'First reviews of a try, second reviews that check them, and final reviews of a whole run' },
       cell: ({ row }) => <span className="mono-meta whitespace-nowrap text-ink">{reviews(row.original)}</span>,
     },
@@ -148,7 +148,7 @@ function reviewerColumns(stats: ModelStats, facts: ModelFacts | null, outcomes: 
       id: 'findings',
       header: 'Findings a review',
       accessorFn: (row) => perReview(row) ?? -1,
-      size: 122,
+      size: 146,
       meta: { align: 'end', drop: 1, title: 'Confirmed findings per review, over the reviews whose reply could be read' },
       cell: ({ row }) => {
         const n = perReview(row.original)

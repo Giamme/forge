@@ -46,7 +46,7 @@ export function AppMenu() {
   return (
     <DropdownMenu>
       <Tip label="Settings">
-        <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="Settings" className="text-ink-2" />}>
+        <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Settings" className="text-ink-2" />}>
           <Icon name="sliders" size={16} />
         </DropdownMenuTrigger>
       </Tip>

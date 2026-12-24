@@ -88,7 +88,7 @@ function HarnessRow({ found, readOnly }: { found: Found; readOnly: boolean }) {
           </NativeSelectOption>
         ))}
       </NativeSelect>
-      <OpenSession harness={found.id} variant="outline" size="sm" disabled={readOnly || found.state !== 'ready'} aria-label={`Open a ${found.id} session`}>
+      <OpenSession harness={found.id} variant="outline" disabled={readOnly || found.state !== 'ready'} aria-label={`Open a ${found.id} session`}>
         Open
       </OpenSession>
     </SettingRow>

@@ -1,6 +1,7 @@
 // The theme as an extension's frame gets it (hello and theme.changed): every colour token and every
 // shared token (faces, sizes, shapes) as the page shows them now, by the name of its CSS variable
 // without --fd-, and whether the page is dark or light. The kit sets them on the frame's :root (#363).
+import { useSyncExternalStore } from 'react'
 import { COLOUR_TOKENS, EMPHASIS, SHARED_TOKENS } from '@/theme/palettes'
 import { zoomNow } from '@/theme/theme'
 import tokens from '@/theme/tokens.json'
@@ -54,5 +55,44 @@ export function watchTheme(changed: () => void, root: HTMLElement = document.doc
   return () => {
     observer.disconnect()
     media?.removeEventListener?.('change', changed)
+  }
+}
+
+// The theme as words, for the name of each frame: its page wears it before its first picture (internal/server/watch.js).
+// It is read once for each theme, however many frames there are: it has some two hundred values.
+let words = ''
+let stop: (() => void) | undefined
+const hearers = new Set<() => void>()
+const read = () => JSON.stringify(frameTheme())
+
+export const themeWords = () => (stop ? words : read())
+
+export const useThemeWords = () => useSyncExternalStore(onThemeWords, themeWords)
+
+// onThemeWords calls hearer at the next picture after they changed.
+export function onThemeWords(hearer: () => void): () => void {
+  hearers.add(hearer)
+  if (!stop) {
+    words = read()
+    let pending = 0
+    const unwatch = watchTheme(() => {
+      cancelAnimationFrame(pending)
+      pending = requestAnimationFrame(() => {
+        const now = read()
+        if (now === words) return
+        words = now
+        for (const each of [...hearers]) each()
+      })
+    })
+    stop = () => {
+      cancelAnimationFrame(pending)
+      unwatch()
+    }
+  }
+  return () => {
+    hearers.delete(hearer)
+    if (hearers.size) return
+    stop?.()
+    stop = undefined
   }
 }

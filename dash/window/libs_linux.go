@@ -40,3 +40,16 @@ func loads(names []string) bool {
 	}
 	return false
 }
+
+// fromGTK points each of calls at the function of GTK's that has this name, and says whether GTK is there. Wails has it loaded
+// already.
+func fromGTK(calls map[any]string) bool {
+	gtk, err := purego.Dlopen("libgtk-4.so.1", purego.RTLD_NOW|purego.RTLD_GLOBAL)
+	if err != nil {
+		return false
+	}
+	for call, name := range calls {
+		purego.RegisterLibFunc(call, gtk, name)
+	}
+	return true
+}

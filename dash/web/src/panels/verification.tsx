@@ -10,6 +10,7 @@ import type { LampState } from '@/components/forge/states'
 import { Strip } from '@/components/forge/strip'
 import { Reading } from '@/components/say'
 import { ScrollPre } from '@/components/scroll-pre'
+import { WordKey } from '@/components/word-key'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { useFollowEnd } from '@/lib/follow-end'
@@ -203,15 +204,14 @@ function FailingTestRow({ lane, entry, open, onOpen }: { lane: string; entry: Fa
           <span>· {lane}</span>
           {entry.file && <span>· {entry.file}</span>}
           <span>·</span>
-          <button
-            type="button"
+          <WordKey
             aria-expanded={open}
             onClick={() => onOpen(!open)}
-            className="cursor-pointer border-0 bg-transparent p-0 font-mono text-[12px] text-ink-2 underline underline-offset-2 hover:text-ink-strong"
+            className="mono-meta"
             aria-label={entry.log_line !== null ? `Log of ${entry.name} at line ${entry.log_line}` : `Output of lane ${lane}`}
           >
             {entry.log_line !== null ? `log, line ${entry.log_line}` : 'lane output'}
-          </button>
+          </WordKey>
         </span>
         {entry.excerpt && (
           <details>

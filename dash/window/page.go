@@ -15,6 +15,7 @@ const (
 	eventMinimise = "forge:window:minimise"
 	eventMaximise = "forge:window:maximise" // maximise, or restore a maximised window
 	eventClose    = "forge:window:close"    // what a press on the window's own close button does (mayClose)
+	eventMenu     = "forge:window:menu"     // the right button on the title bar asks for the window's own menu (titleMenu)
 	eventHome     = "forge:window:home"     // a page that is not the app's asks for the app back
 	eventPageOK   = "forge:window:smoke:page-ok"
 	eventPageBare = "forge:window:smoke:page-bare" // the system keeps from the page what an extension's needs
@@ -74,6 +75,8 @@ type windowState struct {
 	Behind     bool   `json:"behind,omitempty"`     // another window is in front
 	CanStart   bool   `json:"canStart,omitempty"`   // the window can start the app again (startAgain)
 	NotStarted string `json:"notStarted,omitempty"` // why it did not, the last time
+	Notes      string `json:"notes,omitempty"`      // whether it may show notifications of the system (notes.go); empty where it cannot
+	Key        string `json:"key,omitempty"`        // what the page says with them
 }
 
 // stateScript tells the page the window's state.
