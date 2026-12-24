@@ -20,7 +20,7 @@ export function Model({ spec, harness }: { spec: string | null | undefined; harn
   if (!spec) return <span className="mono-meta text-muted-foreground">—</span>
   const [model, effort, via] = spec.split(':')
   return (
-    <span className="inline-flex items-center gap-1.5">
+    <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
       <ModelPlate model={model} effort={effort || undefined} />
       {harness && via && <span className="mono-meta text-muted-foreground">{via}</span>}
     </span>

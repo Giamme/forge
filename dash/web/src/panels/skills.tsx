@@ -251,7 +251,7 @@ function SkillList({
       <div aria-hidden="true" className={cn('sticky top-0 z-[2] h-7 border-b border-rule bg-module px-3 label-small text-muted-foreground', wide.head)}>
         <span>Skill</span>
         {harnesses.map((h) => (
-          <span key={h} className="font-mono text-[11px]">
+          <span key={h} className="mono-code">
             {h}
           </span>
         ))}
@@ -288,11 +288,11 @@ function SkillList({
                     <span className="truncate font-mono text-[13px] text-ink-strong">{entry.name}</span>
                     {/* A harness that skips it says so in its own column. */}
                     {look && look.kind !== 'skipped' && (
-                      <span className="flex-none label-small text-warn-ink" title={look.why}>
-                        {look.kind}
+                      <span className="flex-none mono-meta text-warn-ink" title={look.why}>
+                        {upper(look.kind)}
                       </span>
                     )}
-                    {up && <span className="flex-none label-small text-route">update</span>}
+                    {up && <span className="flex-none mono-meta text-route">Update</span>}
                   </span>
                   <span className="block truncate text-[12px] text-muted-foreground">{entry.problem ?? entry.description ?? '—'}</span>
                 </span>

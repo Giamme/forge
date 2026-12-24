@@ -80,7 +80,7 @@ export function StatusBar({ connection, status, working, waiting, address = true
       <JobItem />
       <ComingItems />
       <ExtensionItems />
-      {status?.read_only && <span className="label-small text-warn-ink">Read only</span>}
+      {status?.read_only && <span className="mono-meta text-warn-ink">Read only</span>}
       {address && <AddressItem settled={!!status} />}
       <UpdatedItem />
       {forge && (

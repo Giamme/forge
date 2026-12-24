@@ -172,8 +172,8 @@ function ModelRow({ row, compact, older, picked, onPick }: { row: CatalogRow; co
               {row.model}
             </span>
           )}
-          {row.default && <span className="label-small text-muted-foreground">default</span>}
-          {!row.latest && <span className="label-small text-muted-foreground">older</span>}
+          {row.default && <span className="mono-meta text-muted-foreground">Default</span>}
+          {!row.latest && <span className="mono-meta text-muted-foreground">Older</span>}
           {!!older && <span className="flex-none text-[11px] text-muted-foreground">{older} older hidden</span>}
         </span>
         {(row.name || note) && <span className="block truncate text-[11px] text-muted-foreground">{[row.name, note].filter(Boolean).join(' · ')}</span>}

@@ -859,50 +859,50 @@
   {
    "name": "label-plate-size",
    "group": "Type",
-   "label": "Tabs and model names: size",
+   "label": "Tabs: size",
    "kind": "length",
    "default": "12px",
-   "usage": "Panel tab titles and model names. Sentence case.",
+   "usage": "Tabs, and the title of a panel. Sentence case.",
    "min": 8,
    "max": 40
   },
   {
    "name": "label-plate-weight",
    "group": "Type",
-   "label": "Tabs and model names: weight",
+   "label": "Tabs: weight",
    "kind": "weight",
    "default": "500",
-   "usage": "Panel tab titles and model names. Sentence case.",
+   "usage": "Tabs, and the title of a panel. Sentence case.",
    "min": 100,
    "max": 900
   },
   {
    "name": "label-plate-line",
    "group": "Type",
-   "label": "Tabs and model names: line height",
+   "label": "Tabs: line height",
    "kind": "number",
    "default": "1.25",
-   "usage": "Panel tab titles and model names. Sentence case.",
+   "usage": "Tabs, and the title of a panel. Sentence case.",
    "min": 0.9,
    "max": 2
   },
   {
    "name": "label-plate-tracking",
    "group": "Type",
-   "label": "Tabs and model names: tracking",
+   "label": "Tabs: tracking",
    "kind": "tracking",
    "default": "normal",
-   "usage": "Panel tab titles and model names. Sentence case.",
+   "usage": "Tabs, and the title of a panel. Sentence case.",
    "min": -0.1,
    "max": 0.3
   },
   {
    "name": "label-plate-face",
    "group": "Type",
-   "label": "Tabs and model names: face",
+   "label": "Tabs: face",
    "kind": "face",
    "default": "sans",
-   "usage": "Panel tab titles and model names. Sentence case.",
+   "usage": "Tabs, and the title of a panel. Sentence case.",
    "options": [
     "display",
     "sans",
@@ -912,10 +912,10 @@
   {
    "name": "label-plate-case",
    "group": "Type",
-   "label": "Tabs and model names: case",
+   "label": "Tabs: case",
    "kind": "case",
    "default": "none",
-   "usage": "Panel tab titles and model names. Sentence case.",
+   "usage": "Tabs, and the title of a panel. Sentence case.",
    "options": [
     "none",
     "uppercase"
@@ -989,50 +989,50 @@
   {
    "name": "label-caps-size",
    "group": "Type",
-   "label": "Capital labels: size",
+   "label": "Model names: size",
    "kind": "length",
-   "default": "11px",
-   "usage": "The rare kicker in capitals: a model plate, a group heading in a long list.",
+   "default": "12px",
+   "usage": "A model's name on its plate, in capitals.",
    "min": 8,
    "max": 40
   },
   {
    "name": "label-caps-weight",
    "group": "Type",
-   "label": "Capital labels: weight",
+   "label": "Model names: weight",
    "kind": "weight",
    "default": "700",
-   "usage": "The rare kicker in capitals: a model plate, a group heading in a long list.",
+   "usage": "A model's name on its plate, in capitals.",
    "min": 100,
    "max": 900
   },
   {
    "name": "label-caps-line",
    "group": "Type",
-   "label": "Capital labels: line height",
+   "label": "Model names: line height",
    "kind": "number",
    "default": "1.25",
-   "usage": "The rare kicker in capitals: a model plate, a group heading in a long list.",
+   "usage": "A model's name on its plate, in capitals.",
    "min": 0.9,
    "max": 2
   },
   {
    "name": "label-caps-tracking",
    "group": "Type",
-   "label": "Capital labels: tracking",
+   "label": "Model names: tracking",
    "kind": "tracking",
    "default": "0.07em",
-   "usage": "The rare kicker in capitals: a model plate, a group heading in a long list.",
+   "usage": "A model's name on its plate, in capitals.",
    "min": -0.1,
    "max": 0.3
   },
   {
    "name": "label-caps-face",
    "group": "Type",
-   "label": "Capital labels: face",
+   "label": "Model names: face",
    "kind": "face",
    "default": "display",
-   "usage": "The rare kicker in capitals: a model plate, a group heading in a long list.",
+   "usage": "A model's name on its plate, in capitals.",
    "options": [
     "display",
     "sans",
@@ -1042,10 +1042,10 @@
   {
    "name": "label-caps-case",
    "group": "Type",
-   "label": "Capital labels: case",
+   "label": "Model names: case",
    "kind": "case",
    "default": "uppercase",
-   "usage": "The rare kicker in capitals: a model plate, a group heading in a long list.",
+   "usage": "A model's name on its plate, in capitals.",
    "options": [
     "none",
     "uppercase"

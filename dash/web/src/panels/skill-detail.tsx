@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { PathWords } from '@/components/forge/path-words'
 import { Reading, Say } from '@/components/say'
+import { WordKey } from '@/components/word-key'
 import { Button } from '@/components/ui/button'
 import { agentKey, useAgents, useAgentsProject, useAgentsView } from '@/lib/agents'
 import { useAsk } from '@/lib/ask'
@@ -75,9 +76,7 @@ function SkillDetail({ entry, view, catalogue, market, again }: { entry: Skill; 
           {!!entry.yaml_problems?.length && look?.kind === 'skipped' && (
             <p className="m-0 text-[12px] text-ink-2">
               Put that line of its SKILL.md right, then{' '}
-              <button type="button" onClick={() => ask(rescan(again))} className="cursor-pointer rounded-small text-ink underline underline-offset-2 hover:text-ink-strong">
-                rescan
-              </button>
+              <WordKey onClick={() => ask(rescan(again))}>rescan</WordKey>
               .
             </p>
           )}
