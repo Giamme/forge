@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -58,7 +59,7 @@ type desktop struct {
 
 	ready     sync.Once
 	loaded    sync.Once
-	pageCheck chan string // the smoke run's question to the page, answered by one of its three events
+	pageCheck chan string // the smoke run's questions to the page, each answered by one of its events
 }
 
 // view is how the window stands on the screen. Its size is nothing while it has one that is not its own.
@@ -178,7 +179,7 @@ func (d *desktop) wire() {
 		d.win.SetURL(origin(d.current()) + "/")
 	})
 	d.app.Event.On(eventReady, func(*application.CustomEvent) { d.pageReady() })
-	for _, answer := range []string{eventPageOK, eventPageBare, eventPageBad} {
+	for _, answer := range []string{eventPageOK, eventPageBare, eventPageBad, eventFound} {
 		d.app.Event.On(answer, func(*application.CustomEvent) { d.answer(answer) })
 	}
 
@@ -190,6 +191,7 @@ func (d *desktop) wire() {
 			d.win.HandleMessage("wails:runtime:ready")
 			nameWindow(d.win, title)
 			watchFront(d.win, d.setBehind)
+			watchSideButtons(d.win, func(command string) { d.command(json.RawMessage(command)) })
 		})
 		d.win.ExecJS(loadScript(origin(d.current()), d.goos))
 	})
@@ -402,6 +404,16 @@ func (d *desktop) answer(event string) {
 	select {
 	case d.pageCheck <- event:
 	default:
+	}
+}
+
+// answered is what the page answers to the smoke run's question, or nothing when it does not in time.
+func (d *desktop) answered() string {
+	select {
+	case event := <-d.pageCheck:
+		return event
+	case <-time.After(smokeWait):
+		return ""
 	}
 }
 

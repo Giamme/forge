@@ -3,6 +3,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { watchDesktop } from '@/lib/desktop'
 import { syncPanels, type Extension, type Manifest } from '@/lib/extensions'
 import { clearFace, setFace } from '@/lib/panel-face'
 import { fakeSocket, Providers, stubFetch } from '@/test/fakes'
@@ -250,6 +251,24 @@ describe('a document', () => {
     }
     expect(m.store.mayOpen(PAGE, kettle)).toBe(false)
     expect(m.store.mayOpen(PAGE, { ...kettle, document: 'models/3' })).toBe(true)
+  })
+
+  it('is what Cmd W closes, one after the other, before the window', () => {
+    const sent: string[] = []
+    window._wails = { invoke: (message) => sent.push(message), environment: { OS: 'darwin' } }
+    const leave = watchDesktop()
+    try {
+      const m = start()
+      for (const [of, title] of [[kettle, 'Kettle'], [lamp, 'Lamp']] as const) m.store.openDocument(PAGE, of, { title, beside: PAGE })
+      const left = [1, 2, 3].map(() => {
+        m.store.run({ kind: 'close-front' })
+        return [tabs(m), sent.filter((message) => message.endsWith('window:close')).length]
+      })
+      expect(left).toEqual([[['Model', 'Kettle'], 0], [['Model'], 0], [['Model'], 1]])
+    } finally {
+      leave()
+      delete window._wails
+    }
   })
 
   it('closes in a page that is locked, which nothing else does', () => {

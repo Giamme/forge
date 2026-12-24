@@ -17,6 +17,7 @@ import { frameThatFills } from './frame-size'
 import { FOCUS_ENTER, PAGE_HERE } from './frame-tab'
 import { NotStarted } from './NotStarted'
 import { staysOut } from './out-of-sight'
+import { onFindAsked } from './panel-find'
 import { onPanelFocus } from './panel-focus'
 import type { ExtensionPanelDef } from './registry'
 
@@ -150,6 +151,17 @@ export function ExtensionFrame({ def, page, api, dock }: { def: ExtensionPanelDe
       stop?.()
     }
   }, [api, frame])
+
+  // The search within the page asks its kit, which reads it. It has the keys first, for a search of its own to take them. A
+  // page without the kit, or one that hangs, never answers.
+  useEffect(
+    () =>
+      onFindAsked(api.id, async (what) => {
+        if (what.open) intoFrame(frame.current)
+        return connection.current?.host.ask('page.find', what, { timeout: 1000 })
+      }),
+    [api, connection, frame],
+  )
 
   // Who goes from frame to frame hears first which document it is.
   const names = [useDocumentTitle(def, api), def.title, def.extensionName].filter((name, i, all) => name && all.indexOf(name) === i)

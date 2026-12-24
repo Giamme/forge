@@ -234,6 +234,9 @@ describe('a terminal on a Mac', () => {
       ['⌘W', { kind: 'close-front' }],
       ['⇧⌘A', { kind: 'waiting' }], // in a field too, where Option writes
       ['⌘,', { kind: 'settings' }],
+      ['⌘F', { kind: 'find' }],
+      ['⌘G', { kind: 'find-next' }],
+      ['⇧⌘G', { kind: 'find-previous' }],
     ])
     expect(macKeys(false)).toEqual([])
     expect(press('KeyT', { meta: true }, null, true)).toBeUndefined() // this is a browser

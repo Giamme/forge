@@ -123,7 +123,7 @@ describe('the colours', () => {
 
 describe('the search', () => {
   it('counts the matches, or says that there are more than it counts', () => {
-    expect([{ index: 11, count: 12 }, { index: -1, count: 1000 }, { index: 0, count: 0 }, { index: -1, count: 7 }].map(countOf)).toEqual(['12 of 12', '1000+', 'no match', '7'])
+    expect([{ index: 11, count: 12 }, { index: -1, count: 1000 }, { index: 0, count: 0 }, { index: -1, count: 7 }].map(countOf)).toEqual(['12 of 12', '1000+', 'No match', '7'])
   })
 
   it('takes a word that is selected, not a page of text', () => {

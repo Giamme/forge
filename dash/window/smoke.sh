@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # The CI's try of the app's own window (dash.yml), on Linux, macOS and Windows: builds the window beside
 # dash/bin/forge-dash, opens the app through `forge dash open` with the window's smoke run on
-# (FORGE_DASH_WINDOW_SMOKE: it checks the page's title bar, maximises, restores and minimises through
-# the page's buttons, on macOS also its name, its menu bar and its place in the Dock, writes what it
-# found and closes), takes a screenshot while it is up, and fails unless every check passed. On macOS
-# it does so once more from the Dock, with nothing of the app running. Everything it makes goes in
-# OUT: the reports, the window's log, the screenshot, and the app's state.
+# (FORGE_DASH_WINDOW_SMOKE: it checks the page's title bar, looks for a word in the page, maximises,
+# restores and minimises through the page's buttons, on macOS also its name, its menu bar and its
+# place in the Dock, writes what it found and closes), takes a screenshot while it is up, and fails
+# unless every check passed. On macOS it does so once more from the Dock, with nothing of the app
+# running. Everything it makes goes in OUT: the reports, the window's log, the screenshot, and the
+# app's state.
 #
 #   dash/window/smoke.sh OUT        (from the checkout's root; Linux: under a display)
 set -u
@@ -71,7 +72,7 @@ check() {
   echo
   node -e '
 const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))
-const checks = ["page", "popovers", "maximise", "restore"].concat(r.os === "darwin" ? [] : ["minimise"])
+const checks = ["page", "popovers", "search", "maximise", "restore"].concat(r.os === "darwin" ? [] : ["minimise"])
 const failed = checks.filter((c) => r[c] !== true)
 if (!/^#[0-9a-f]{6}$/.test(r.ground)) failed.push("ground")
 if (r.os === "darwin") {

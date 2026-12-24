@@ -1,5 +1,6 @@
 // The page of the CI extension: which branches pass, what runs now, why something failed, and the workflows. hub/ knows
 // what gh says and what a log means, view/ draws it, ai/ and background.js answer the harnesses.
+import { chord } from './~kit/controls.js'
 import { forge } from './~kit/forge-kit.js'
 import { html, render } from './~kit/html.js'
 import { Desk } from './hub/desk.js'
@@ -217,6 +218,11 @@ document.addEventListener('keydown', (event) => {
   if (event.altKey && event.key === 'ArrowLeft') {
     event.preventDefault()
     return page.back()
+  }
+  // A log is drawn where it is in sight: only its own search finds the rest.
+  if (chord(event) === 'Ctrl F' && inLog()) {
+    event.preventDefault()
+    return KEYS['/']()
   }
   if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) return undefined
   // Enter goes from the list to what is read, and Escape back.

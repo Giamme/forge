@@ -566,6 +566,42 @@ describe("the kit's client", () => {
     })
   })
 
+  it('searches the page for the app, unless the page takes the key for a search of its own', async () => {
+    const box = make('<p>a run</p><p>the run</p>')
+    Range.prototype.getBoundingClientRect = () => new DOMRect(0, 0, 10, 10) // jsdom measures nothing
+    const answers = new Map<number, unknown>()
+    const was = app.onmessage
+    app.onmessage = (event) => {
+      const { id, result } = event.data as { id: number; result?: unknown }
+      if (result) answers.set(id, result)
+      else was?.call(app, event)
+    }
+    let id = 950
+    const find = async (params: object) => {
+      const mine = ++id
+      app.postMessage({ jsonrpc: '2.0', id: mine, method: 'page.find', params })
+      await vi.waitFor(() => expect(answers.has(mine)).toBe(true))
+      return answers.get(mine)
+    }
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true) // the app gives the page the keys first
+    calls.length = 0
+    expect(await find({ open: true })).toEqual({ own: false })
+    expect(await find({ words: 'run', to: 'here' })).toMatchObject({ count: 2, at: 0, went: true })
+    expect(await find({ words: 'run', to: 'next' })).toMatchObject({ count: 2, at: 1, went: true })
+    expect(await find({ over: true })).toEqual({})
+    const opens = vi.fn((event: KeyboardEvent) => event.ctrlKey && event.key === 'f' && event.preventDefault())
+    document.addEventListener('keydown', opens)
+    expect(await find({ open: true })).toEqual({ own: true })
+    expect(opens).toHaveBeenCalledOnce()
+    document.removeEventListener('keydown', opens)
+    await heard()
+    expect(calls).toEqual([]) // a press that the app asked for does not come back to it
+    app.onmessage = was
+    Reflect.deleteProperty(Range.prototype, 'getBoundingClientRect')
+    vi.mocked(document.hasFocus).mockRestore()
+    box.remove()
+  })
+
   it('sends a chord the page did not use to the app, and leaves typing alone', async () => {
     calls.length = 0
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', ctrlKey: true, bubbles: true, cancelable: true }))
