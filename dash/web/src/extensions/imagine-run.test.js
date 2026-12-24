@@ -233,6 +233,9 @@ describe('on the page', () => {
     await drawn()
     await until(() => expect(app.title).toBe('hero.webp'))
     await until(() => expect(app.about?.[0].text).toMatch(/^The picture public\/hero\.webp is open in Imagine, as a run changed it \(changed\)\. Before: git show [0-9a-f]{40}:public\/hero\.png\. After: git show [0-9a-f]{40}:public\/hero\.webp\. 900 KB → 120 KB$/))
+    // The picture itself goes with it once it has been read, and nobody asks the app for one before.
+    await until(() => expect(app.about[0].image).toBeInstanceOf(Blob))
+    expect(world.fetch.mock.calls.filter(([address]) => !address)).toEqual([])
     // The AI's tools know the files of the project.
     await until(async () => expect((await world.bridge.store.get({ key: 'picked', scope: 'global' })).value.open).toBe('public/hero.webp'))
     await looksUp({ file: 'readme.md' })

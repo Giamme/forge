@@ -151,21 +151,22 @@ function actions() {
 
 // about is what goes to the Art director with the person's next message: the pictures they have before them.
 function textOf({ key, drawing, file, change }) {
-  const seen = studio.one ? 'open' : 'picked'
-  if (drawing) return `The picture ${key} is ${seen} in Imagine, drawn from: ${drawing.sent.slice(0, 900)}`
-  if (file) return `The project’s picture ${file.path} is ${seen} in Imagine.`
+  const is = studio.one ? 'open' : 'picked'
+  if (drawing) return `The picture ${key} is ${is} in Imagine, drawn from: ${drawing.sent.slice(0, 900)}`
+  if (file) return `The project’s picture ${file.path} is ${is} in Imagine.`
   const { path, how, from, to } = change
-  return `The picture ${path} is ${seen} in Imagine, as a run changed it (${how}). Before: git show ${from}:${change.was ?? path}. After: git show ${to}:${path}. ${became(studio.changed, change)}`
+  return `The picture ${path} is ${is} in Imagine, as a run changed it (${how}). Before: git show ${from}:${change.was ?? path}. After: git show ${to}:${path}. ${became(studio.changed, change)}`
 }
+const seen = () => (studio.one || studio.picked.size ? studio.chosen.slice(0, 4) : [])
 async function about() {
-  const some = studio.one || studio.picked.size ? studio.chosen.slice(0, 4) : []
   return Promise.all(
-    some.map(async ({ key, title, drawing, file, change, small }) => ({
+    seen().map(async ({ key, title, drawing, file, change, small }) => ({
       id: key,
       title,
       icon: 'image',
       text: textOf({ key, drawing, file, change }),
-      image: await fetch(small).then((one) => one.blob()).then(async (blob) => smallOf(await canvasOf({ blob }), { width: 768, height: 768 })).catch(() => undefined), // a kind that the browser cannot draw
+      // One that a run changed may not have been read yet, and there are kinds that the browser cannot draw.
+      image: small && (await fetch(small).then((one) => one.blob()).then(async (blob) => smallOf(await canvasOf({ blob }), { width: 768, height: 768 })).catch(() => undefined)),
     })),
   )
 }
@@ -187,7 +188,7 @@ const tell = soon(() => {
   once('title', { title: open?.title ?? null, home: !!open, badge: orders.length || null }, forge.panel.set)
   once('actions', { actions: actions() }, forge.panel.actions)
   once('commands', { commands: loaded ? Object.entries(COMMANDS).filter(([, { when }]) => when()).map(([id, { title }]) => ({ id, title })) : [] }, forge.commands.set)
-  once('chat', { keys: studio.one ? [studio.one] : [...studio.picked] }, async () => forge.chat.context({ chat: 'director', items: await about() }))
+  once('chat', seen().map(({ key, small }) => [key, small]), async () => forge.chat.context({ chat: 'director', items: await about() }))
   if (loaded) once('picked', { ...before(), project: project?.id }, () => forge.store.set({ key: 'picked', scope: 'global', value: before() }))
   keepSoon()
 }, 200)

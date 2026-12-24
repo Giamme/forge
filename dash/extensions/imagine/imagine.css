@@ -546,6 +546,18 @@ h3 {
   border-bottom: 1px solid var(--fd-rule);
   background: var(--fd-module);
 }
+/* The way back is called after what it leads to, such as the goal of a run: that gives way before a tool does. */
+#one > .bar > .fd-key {
+  flex: 0 1 auto;
+  min-width: 80px;
+}
+#one > .bar > .fd-key > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#one > .bar > .fd-tools {
+  flex: none;
+}
 #one .zoom {
   min-width: 52px;
   font-variant-numeric: tabular-nums;

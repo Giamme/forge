@@ -120,7 +120,7 @@ export class One {
     this.view.toggleAttribute('data-dots', zoom >= 3) // so close, the dots themselves are what one looks at
     const tool = (icon, title, run, { keys: says, off = false } = {}) => html`<button type="button" class="fd-tool" aria-label=${title} data-tip=${title} data-keys=${says ?? nothing} ?disabled=${off} @click=${run}><fd-icon name=${icon} size="16"></fd-icon></button>`
     render(
-      html`<button type="button" class="fd-key" data-variant="ghost" data-size="small" data-tip="Back to all" data-keys="Escape" @click=${() => studio.close()}><fd-icon name="arrow-left" size="16"></fd-icon>${studio.called}</button>
+      html`<button type="button" class="fd-key" data-variant="ghost" data-size="small" data-tip="Back to all" data-keys="Escape" @click=${() => studio.close()}><fd-icon name="arrow-left" size="16"></fd-icon><span>${studio.called}</span></button>
         <small>${at >= 0 && keys.length > 1 ? `${at + 1} of ${keys.length}` : ''}</small>
         <span class="fd-spacer"></span>
         <div class="fd-tools">
