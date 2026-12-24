@@ -3360,7 +3360,7 @@ do_retry() {
     note "$PLAN is the sub-plan of a split task: forge-parallel.sh run $(forge_decompose_py root "$PLAN" 2>/dev/null) brings its merged subtasks into the task and reviews it"
   elif [ -n "$left" ]; then
     note "verification deferred: tasks still to run ($left); the next run, or integrate, verifies the integration branch"
-  else
+  elif ! nothing_merged "$PLAN" "$(cat "$PLAN/wt_root")/_integration"; then
     verify_result "$PLAN" "$(cat "$PLAN/wt_root")/_integration" "$PLAN" || { write_results "$PLAN"; run_report_extras "$PLAN"; return 5; }
   fi
   write_results "$PLAN"
@@ -3481,6 +3481,18 @@ verify_mark_interrupted() { # verify_mark_interrupted <out>
 verify_stopped() { # verify_stopped <out>
   [ "$FORGE_VERIFY_STOP" = 1 ] || return 1
   verify_mark_interrupted "$1"
+}
+
+# True while the plan leaves tasks to do and none of its work is in: the integration branch is where it started, and its
+# verification would tell how the code was before the run, for all the minutes that takes.
+nothing_merged() { # nothing_merged <plan> <integration checkout>
+  local base id
+  base="$(head -1 "$1/integration.base" 2>/dev/null)"
+  [ -n "$base" ] && [ "$(git -C "$2" rev-parse HEAD 2>/dev/null)" = "$base" ] || return 1
+  for id in $(all_ids "$1/tasks.tsv"); do
+    [ "$(task_status "$1" "$id")" = MERGED ] || { note "verification skipped: no task has merged, so the code is as it was"; return 0; }
+  done
+  return 1
 }
 
 verify_result() ( verify_result_body "$@" ) # plan, checkout, artifact directory[, fixed source]
@@ -4180,7 +4192,7 @@ do_run() {
   # verifying; the next `run` resumes and verifies at its end. An interrupted run has
   # merged only part of its work: a verification of that is not worth its minutes, and it
   # would run again as the rerun if it were killed.
-  if [ "$paused" = 0 ] && [ "$interrupted" = 0 ] && [ "$is_sub" = 0 ]; then
+  if [ "$paused" = 0 ] && [ "$interrupted" = 0 ] && [ "$is_sub" = 0 ] && ! nothing_merged "$PLAN" "$int_wt"; then
     run_phase=verification
     ( verify_result_body "$PLAN" "$int_wt" "$PLAN" ) <&0 &
     run_child=$!
