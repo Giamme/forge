@@ -59,7 +59,7 @@ type desktop struct {
 
 	ready     sync.Once
 	loaded    sync.Once
-	pageCheck chan bool // the smoke run's question to the page, answered
+	pageCheck chan string // the smoke run's question to the page, answered by one of its three events
 }
 
 // view is how the window stands on the screen. Its size is nothing while it has one that is not its own.
@@ -75,7 +75,7 @@ func show(o options, link *url.URL, s starter, stderr io.Writer) int {
 		return exitWindow
 	}
 	d := &desktop{o: o, goos: runtime.GOOS, link: link, stderr: stderr, start: time.Now(), starter: s,
-		size: loadSize(o.stateDir), took: make(chan struct{}, 1), pageCheck: make(chan bool, 1)}
+		size: loadSize(o.stateDir), took: make(chan struct{}, 1), pageCheck: make(chan string, 1)}
 	d.size.Ground = d.size.Ground.opening(systemDark())
 	d.forward, d.hide, d.end = d.bringForward, d.closeAlone, d.finish
 	d.tell = func(script string) { d.win.ExecJS(script) }
@@ -179,8 +179,9 @@ func (d *desktop) wire() {
 		d.win.SetURL(origin(d.current()) + "/")
 	})
 	d.app.Event.On(eventReady, func(*application.CustomEvent) { d.pageReady() })
-	d.app.Event.On(eventPageOK, func(*application.CustomEvent) { d.answer(true) })
-	d.app.Event.On(eventPageBad, func(*application.CustomEvent) { d.answer(false) })
+	for _, answer := range []string{eventPageOK, eventPageBare, eventPageBad} {
+		d.app.Event.On(answer, func(*application.CustomEvent) { d.answer(answer) })
+	}
 
 	// Each page the window finishes loading: loadScript. Wails only runs a script the window is given
 	// once its full runtime, which only its own pages carry, says it is ready; the window says so for
@@ -399,9 +400,9 @@ func (d *desktop) saveSize() {
 }
 
 // answer passes the page's answer to the smoke run's question on.
-func (d *desktop) answer(found bool) {
+func (d *desktop) answer(event string) {
 	select {
-	case d.pageCheck <- found:
+	case d.pageCheck <- event:
 	default:
 	}
 }

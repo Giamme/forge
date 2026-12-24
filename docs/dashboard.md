@@ -54,7 +54,7 @@ From a git checkout you can build it instead:
 forge dash build      # the page, dash/bin/forge-dash and its window, dash/bin/forge-dash-window
 ```
 
-The build needs Go 1.21 or later (it fetches the Go that `dash/go.mod` names by itself) and Node 22 or
+The build needs Go 1.21 or later (when the app needs a newer one it fetches that by itself) and Node 22 or
 later with npm. `forge dash build` looks for them, says what is missing, and offers to download it:
 the newest Go from go.dev and the newest long-term-support Node from nodejs.org, each checked against
 the SHA-256 its publisher gives, into `<data home>/forge/toolchains`. Nothing on your `PATH` changes;
