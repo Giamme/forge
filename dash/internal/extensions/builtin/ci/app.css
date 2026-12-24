@@ -1536,7 +1536,7 @@ button.todo {
   width: calc(100% + 16px);
 }
 button.todo:hover {
-  background-color: var(--fd-module-2);
+  background-color: var(--fd-row-hover);
 }
 .todo > .words {
   flex: 1;

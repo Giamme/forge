@@ -30,7 +30,7 @@ body {
 }
 /* What is heard is on: a filled tile with a ring, and a line that says how much of it was heard. */
 .sounds > li[data-on] {
-  background: var(--fd-key);
+  background: var(--fd-module-2);
   box-shadow: inset 0 0 0 1px var(--fd-tile-line);
 }
 .sounds > li[data-on]::after {

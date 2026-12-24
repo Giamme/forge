@@ -1757,7 +1757,7 @@ button.todo {
   padding: 6px 8px;
 }
 button.todo:hover {
-  background-color: var(--fd-module-2);
+  background-color: var(--fd-row-hover);
 }
 .todo > .words {
   flex: 1;

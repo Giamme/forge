@@ -1656,7 +1656,7 @@ button.picture:not(:disabled) {
 }
 button.picture:not(:disabled):hover {
   border-color: var(--fd-rule-2);
-  background: var(--fd-key);
+  background: var(--fd-key-hover);
 }
 .who > .name {
   width: calc(100% + 12px);
