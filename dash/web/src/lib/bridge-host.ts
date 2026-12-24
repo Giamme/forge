@@ -14,6 +14,7 @@ import { unfit as unfitFor } from '../../../internal/extensions/kit/fit.js'
 import { problemText } from './bridge'
 import { ERRORS, LIMITS, methodDef, type ErrorKind } from './bridge-api'
 import { bare } from './hidden'
+import { inSteps } from './patience'
 
 export class BridgeError extends Error {
   readonly kind: ErrorKind
@@ -212,11 +213,11 @@ export class BridgeHost {
     return new Promise((done) => {
       if (this.closed) return done()
       const was = this.left
-      let limit = setTimeout(done, was ? most : first)
+      let stop = inSteps(was ? most : first, done)
       const told = (how: Left) => {
         was?.told(how)
-        clearTimeout(limit)
-        if (how.more) limit = setTimeout(done, most)
+        stop()
+        if (how.more) stop = inSteps(most, done)
         else done()
       }
       if (was) this.left = { ...was, told }
