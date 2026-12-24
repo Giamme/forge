@@ -118,7 +118,7 @@ export class ByTracer {
     const auto = { value: 'auto', title: `By itself: ${KINDS.find((one) => one.value === kindOf(page.picture)).said}` }
     const other = Object.keys(NORMAL).some((name) => settings[name] !== NORMAL[name])
     return html`<section class="fd-section">
-      <h3>The tracer<span class="fd-spacer"></span>${other ? html`<button type="button" class="more" @click=${() => ((this.settings = { ...NORMAL }), this.trace())}>As at first</button>` : nothing}</h3>
+      <h3>The tracer<span class="fd-spacer"></span>${other ? html`<button type="button" class="more" @click=${() => ((this.settings = { ...NORMAL }), this.trace())}>Reset</button>` : nothing}</h3>
       <div class="rows-of">
         <fd-select label="What the picture is" .options=${[auto, ...KINDS]} .value=${live(settings.kind)} @change=${({ detail }) => this.set('kind', detail.value)}></fd-select>
         ${TOLD[kind].map((name) => this.setting(name))}

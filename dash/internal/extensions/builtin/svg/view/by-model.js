@@ -10,7 +10,7 @@ const PEN = '#2f7de1' // the line that it is at
 // Why it ended before it was done.
 const ENDED = {
   stopped: 'You stopped it here: this is as far as it was.',
-  loops: 'It went round in circles and was stopped. Another freedom may help it.',
+  loops: 'It went round in circles and was stopped. Try it with more or less freedom.',
 }
 
 export class ByModel {

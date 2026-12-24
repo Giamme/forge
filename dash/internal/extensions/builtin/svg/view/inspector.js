@@ -55,10 +55,17 @@ export class Inspector {
 
   // ---- what every section is made of
 
+  // A press on a part that folds turns what is kept, and the browser does nothing by itself: it would tell of it only later
+  // (toggle), when a draw may have put the part back.
+  fold = (event, id) => {
+    event.preventDefault()
+    if (!this.open.delete(id)) this.open.add(id)
+    this.studio.draw()
+  }
   part = (title, body, { keys = nothing, shut = null } = {}) =>
     shut
-      ? html`<details class="fd-section" ?open=${live(this.open.has(shut))} @toggle=${({ target }) => target.open !== this.open.has(shut) && (target.open ? this.open.add(shut) : this.open.delete(shut), this.studio.draw())}>
-          <summary>${title}<span class="fd-spacer"></span><fd-icon name=${this.open.has(shut) ? 'chevron-down' : 'chevron-right'} size="14"></fd-icon></summary>
+      ? html`<details class="fd-section" ?open=${this.open.has(shut)}>
+          <summary @click=${(event) => this.fold(event, shut)}>${title}<span class="fd-spacer"></span><fd-icon name=${this.open.has(shut) ? 'chevron-down' : 'chevron-right'} size="14"></fd-icon></summary>
           ${this.open.has(shut) ? body() : nothing}
         </details>`
       : html`<section class="fd-section"><h3>${title}<span class="fd-spacer"></span>${keys}</h3>${body()}</section>`
@@ -186,7 +193,7 @@ export class Inspector {
           ? this.number({ icon: 'square-round-corner', tip: 'Its corners', value: parseFloat(attr(one, 'rx') ?? attr(one, 'ry') ?? '0') || 0, min: 0, title: `Round ${called}`, write: (draft, v) => draft.do((change, now) => (change.set(now.get(one.key), 'rx', v ? plain(v, 3) : null), change.set(now.get(one.key), 'ry', null))) })
           : nothing}
         <div class="fd-tools">
-          ${this.key('Keep its shape', this.even ? 'lock' : 'lock-open', () => ((this.even = !this.even), studio.draw()), { on: this.even })}
+          ${this.key('Keep its shape', this.even ? 'link' : 'unlink', () => ((this.even = !this.even), studio.draw()), { on: this.even })}
           ${this.does('flip-x')}${this.does('flip-y')}
         </div>
       </div>

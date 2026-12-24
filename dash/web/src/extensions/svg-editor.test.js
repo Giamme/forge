@@ -26,7 +26,7 @@ let copied
 async function open(text) {
   const { bridge } = fakeBridge({ 'art.svg': text })
   copied = null
-  studio = studioOn({ ...bridge, ui: { ...bridge.ui, copy: async ({ text }) => void (copied = text), toast: vi.fn() } })
+  studio = studioOn({ ...bridge, ui: { ...bridge.ui, copy: async ({ text }) => void (copied = text), toast: vi.fn(async () => {}) } })
   await studio.start({ id: 'p', name: 'Shop', root: '/' })
   studio.canvas = { pen: { works: false }, ramp: { press: () => false }, points: { pick: vi.fn(), on: new Set(), picked: [], shape: () => null }, stage: { at: { x: 0, y: 0, zoom: 10 }, set: vi.fn(), zoomIn: vi.fn() }, scene: { el: () => null }, fit: vi.fn() }
   await studio.open('art.svg')
@@ -56,8 +56,12 @@ describe('the open drawing', () => {
     expect(body()).toBe(shapes)
     expect(picked()).toEqual(['a', 'b'])
     pick('a')
-    key(']')
+    key(']', { ctrl: true })
     expect(body()).toMatch(/^<circle[^>]*><rect[^>]*><g id="g">/)
+    key(']')
+    expect(body()).toMatch(/<\/g><rect[^>]*>$/)
+    key('[')
+    expect(body()).toBe(shapes)
     key('Delete')
     expect(body()).toBe(shapes.slice(shapes.indexOf('<circle')))
     expect(studio.picked).toEqual([])
@@ -135,13 +139,13 @@ describe('the open drawing', () => {
     expect(studio.tool).toBe('hand')
   })
 
-  it('gives what is picked to the clipboard as a drawing of its size, and takes it back a little aside', async () => {
+  it('gives what is picked to the clipboard as a drawing of its size, and takes it back where it was', async () => {
     pick('b')
     key('c', { ctrl: true })
     await vi.waitFor(() => expect(copied ?? body()).toBeTruthy())
     const own = page('<circle id="b" cx="12" cy="12" r="2"/>')
     paste(studio, own)
-    expect(body()).toBe(`${shapes}<circle id="b-2" cx="13" cy="13" r="2"/>`)
+    expect(body()).toBe(`${shapes}<circle id="b-2" cx="12" cy="12" r="2"/>`)
     expect(picked()).toEqual(['b-2'])
     // One of another size lands in the middle, in the paint it said of itself.
     paste(studio, '<svg viewBox="0 0 10 10" fill="red"><path d="M0 0h10v10z"/></svg>')
@@ -150,6 +154,91 @@ describe('the open drawing', () => {
     expect(body()).toMatch(/<rect width="4" height="4"\/>$/)
     expect(() => paste(studio, 'only words')).toThrow('There is no SVG')
     expect(() => paste(studio, '<svg></svg>')).toThrow('There is nothing in the SVG')
+  })
+
+  it('copies what is picked in its place, and the copy of a copy that was moved as far on again', async () => {
+    pick('b')
+    key('d', { ctrl: true })
+    expect(body()).toBe(shapes.replace('<g id="g">', '<circle id="b-2" cx="12" cy="12" r="2"/>$&'))
+    expect(picked()).toEqual(['b-2'])
+    for (let i = 0; i < 4; i++) key('ArrowRight')
+    key('ArrowDown', { shift: true })
+    key('d', { ctrl: true })
+    key('d', { ctrl: true })
+    expect(body().match(/cx="[^"]*" cy="[^"]*"/g)).toEqual(['cx="12" cy="12"', 'cx="14" cy="17"', 'cx="16" cy="22"', 'cx="18" cy="27"'])
+    // Something else that is copied begins in its own place again.
+    pick('a')
+    key('d', { ctrl: true })
+    expect(body()).toMatch(/^(<rect id="a(-2)?" x="2" y="2" width="4" height="4"\/>){2}/)
+    // So does a copy whose original is gone.
+    pick('b')
+    key('d', { ctrl: true })
+    const [copy] = studio.picked
+    pick('b')
+    key('Delete')
+    studio.pick([copy])
+    key('ArrowRight')
+    key('d', { ctrl: true })
+    expect(body().match(/cx="12.5" cy="12"/g)).toHaveLength(2)
+  })
+
+  it('takes a style from one shape to others, each for itself', async () => {
+    await open(page(`<rect id="a" x="2" y="2" width="4" height="4" fill="#c33" stroke="#111" stroke-width="2" opacity=".5"/><g id="g" fill="#36c"><path id="c" d="M1 20h4"/><circle id="d" r="2"/></g><text id="t" font-size="7" y="9">Hi</text>`))
+    expect(command('dress').when(studio)).toBe(false)
+    pick('a')
+    key('c', { ctrl: true, alt: true })
+    pick('g')
+    key('v', { ctrl: true, alt: true })
+    const own = 'stroke="#111" stroke-width="2" opacity="0.5"'
+    const source = (id) => studio.doc.drawing.source(studio.doc.drawing.byId(id))
+    expect(source('c')).toMatch(/fill="#c33"/)
+    for (const id of ['c', 'd']) for (const said of own.split(' ')) expect(source(id).replace('".5"', '"0.5"'), id).toContain(said)
+    expect(source('g')).toMatch(/^<g id="g" fill="#36c">/)
+    // A text takes the paint and keeps its size; from another text it takes that as well.
+    pick('t')
+    key('v', { ctrl: true, alt: true })
+    expect(source('t')).toMatch(/font-size="7".*fill="#c33"/)
+    // Pasted on what looks so already, it changes nothing.
+    const { text } = studio.doc
+    key('v', { ctrl: true, alt: true })
+    expect(studio.doc.text).toBe(text)
+    // A plain shape takes away what the other has said.
+    await open(page('<rect id="a" width="4" height="4"/><circle id="b" r="2" fill="#c33" opacity=".5"/>'))
+    pick('a')
+    key('c', { ctrl: true, alt: true })
+    pick('b')
+    key('v', { ctrl: true, alt: true })
+    expect(source('b')).toBe('<circle id="b" r="2"/>')
+  })
+
+  it('shows as much of what is picked as a number key says, two of them soon after each other as one number', async () => {
+    const opacity = () => /opacity="([^"]*)"/.exec(studio.doc.drawing.source(studio.nodes[0]))?.[1] ?? '1'
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      pick('a')
+      key('4')
+      expect(Number(opacity())).toBe(0.4)
+      key('5')
+      expect(Number(opacity())).toBe(0.45)
+      vi.advanceTimersByTime(900)
+      key('9')
+      expect(Number(opacity())).toBe(0.9)
+      vi.advanceTimersByTime(900)
+      key('0')
+      expect(opacity()).toBe('1')
+      key('0')
+      expect(Number(opacity())).toBe(0)
+      // The second key counts by itself once something else is picked.
+      pick('b')
+      key('7')
+      pick('a')
+      key('3')
+      expect(Number(opacity())).toBe(0.3)
+    } finally {
+      vi.useRealTimers()
+    }
+    pick()
+    expect(key('4')).toBe(false)
   })
 
   it('shows what is being changed, and is as it was when that is let go', async () => {

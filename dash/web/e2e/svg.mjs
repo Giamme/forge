@@ -391,6 +391,39 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   if (!badgeAt || read(badgeAt).trim() !== traced.trim() || shapes !== 3 || !/viewBox="0 0 24 24"/.test(read(badgeAt))) fail(`a picture drawn as an SVG: ${badgeAt}, ${shapes} shapes: ${traced.slice(0, 600)}`)
   else step('a PNG becomes three shapes in an SVG, as large as the icons of the folder it goes to')
 
+  // ---- From nothing: a form asks how large it is and where it goes, and the next key is one of the canvas. A box pulled
+  // over a ground that is locked picks what lies on it, and a copy that was moved goes on in steps.
+  await anew('An empty one')
+  const form = frame.getByRole('dialog', { name: 'New drawing', exact: true })
+  await form.getByLabel('Its name', { exact: true }).fill('evening')
+  await form.getByText('Illustration', { exact: true }).click()
+  await form.getByLabel('Its folder', { exact: true }).selectOption({ label: 'Another folder' })
+  await form.getByLabel('From the project’s own folder', { exact: true }).fill('art')
+  await page.keyboard.press('Enter')
+  const evening = 'art/evening.svg'
+  const ready = await until(() => existsSync(at(evening)) && frame.evaluate(() => window.studio.doc?.path === 'art/evening.svg' && document.activeElement?.id === 'canvas'))
+  await drawn(frame)
+  await page.keyboard.press('KeyR')
+  await drag([0, 0], [480, 320])
+  await page.keyboard.press('Control+Shift+KeyL')
+  await page.keyboard.press('KeyO')
+  await drag([40, 40], [80, 80])
+  await page.keyboard.press('Control+KeyD')
+  await drag([60, 60], [160, 60])
+  await page.keyboard.press('Control+KeyD')
+  await page.keyboard.press('Escape')
+  await drag([10, 10], [470, 300])
+  const over = await until(() => frame.evaluate(() => window.studio.picked.length === 3))
+  await picture('svg-evening')
+  const moon = (x) => `  <circle cx="${x}" cy="60" r="20" fill="#ffffff"/>\n`
+  const scene = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 320">\n  <rect width="480" height="320" data-locked=""/>\n${[60, 160, 260].map(moon).join('')}</svg>\n`
+  const wrote = await until(() => existsSync(at(evening)) && read(evening) === scene)
+  if (!ready || !over || !wrote) fail(`a drawing from nothing: ready ${!!ready}, three picked ${!!over}: ${existsSync(at(evening)) ? read(evening) : 'no file'}`)
+  else step('a drawing from nothing: a form asks what it is, a box goes past the ground that is locked, and a copy goes on in steps')
+  await page.keyboard.press('Escape')
+  rmSync(at('art'), { recursive: true, force: true })
+  await frame.evaluate(() => window.studio.go('gallery'))
+
   // ---- From the clipboard: its text comes with the app's own Paste, from the key in the header and from a menu of this
   // page. That page may not read it itself, also once the browser lets the app do so, as after a Paste in a terminal.
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(page.url()).origin })

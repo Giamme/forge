@@ -11,6 +11,7 @@ import { edit, pickCopies, rename } from './copies.js'
 import { askFiles } from './files.js'
 import { bringFonts, fontRows, FONTS } from './fonts.js'
 import { bring } from './gestures.js'
+import { seen } from './ground.js'
 import { iconOf } from '../doc/icons.js'
 import { findIcons, icons } from '../~kit/lucide.js'
 import { partsOf } from './parts.js'
@@ -144,7 +145,7 @@ export class Assets {
     const { board } = this.studio
     const name = one.path.split('/').at(-1)
     const thing = pictureOf(this.studio, one.path)
-    return html`<button type="button" class="fd-card" data-tile tabindex=${stop(i)} aria-label=${name} data-tip=${name} @pointerdown=${(event) => this.take(event, thing)} @click=${(event) => event.detail === 0 && this.put(thing)} @contextmenu=${(event) => (event.preventDefault(), event.stopPropagation(), this.pictureMenu(event, one, thing))}><img src=${board.address(one.path)} alt="" draggable="false" /></button>`
+    return html`<button type="button" class="fd-card" data-tile tabindex=${stop(i)} aria-label=${name} data-tip=${name} @pointerdown=${(event) => this.take(event, thing)} @click=${(event) => event.detail === 0 && this.put(thing)} @contextmenu=${(event) => (event.preventDefault(), event.stopPropagation(), this.pictureMenu(event, one, thing))}><img src=${board.address(one.path)} crossorigin="anonymous" alt="" draggable="false" @load=${seen} /></button>`
   }
 
   pictureMenu(event, one, thing) {

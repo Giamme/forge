@@ -28,15 +28,24 @@ const ExitProblems = 5
 // devEvery is how often `ext dev` looks at the folder.
 var devEvery = 500 * time.Millisecond
 
+// extVerbs are the ext commands, as an unknown one is answered with them, and extAlso the words that other tools which
+// install things have for some.
+const extVerbs = "new, check, dev, add, update, index, list, rm, enable, disable, models, tools, call, dir or schema"
+
+var extAlso = map[string]string{"install": "add", "upgrade": "update", "ls": "list", "remove": "rm", "uninstall": "rm", "delete": "rm"}
+
 // ext is `forge dash ext <verb>`: write, check, try and install the app's extensions (Contract 4 of the
 // extensions plan). Every verb takes --json. Verbs that change the installed set go through the running
 // app when there is one, since it keeps the consent file; with no app they change the files themselves.
 // None of them allows an extension: that is the card in the app, which a person accepts.
 func ext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		return usageError(stderr, "ext needs new, check, dev, add, update, index, list, rm, enable, disable, models, tools, call, dir or schema")
+		return usageError(stderr, "ext needs %s", extVerbs)
 	}
 	verb := args[0]
+	if known := extAlso[verb]; known != "" {
+		verb = known
+	}
 	takes := map[string]bool{}
 	booleans := map[string]bool{"json": true}
 	switch verb {
@@ -170,7 +179,7 @@ func ext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		}
 		return c.call(ctx, positional[0], positional[1:], toolCall{fields: flags["fields"], project: flags["project"], by: flags["by"]}, os.Stdin)
 	}
-	return usageError(stderr, "unknown ext command: %s", verb)
+	return usageError(stderr, "unknown ext command: %s. There are %s", verb, strings.Replace(extVerbs, " or ", " and ", 1))
 }
 
 type extCmd struct {

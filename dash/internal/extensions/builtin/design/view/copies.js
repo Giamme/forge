@@ -44,12 +44,14 @@ const likeThese = ({ items }) => items.flatMap(({ frame, page, node }) => [node,
 export const hasAlike = (studio) => studio.items.some(({ page, node }) => node.parent && node !== page.body && alike(page, node).some((other) => !studio.items.some((item) => item.page === page && item.node === other)))
 export const pickAlike = (studio) => studio.pick(likeThese(studio))
 
-// edit shows a component on the board, in a frame of its own page, and picks it: as the variant that a copy is.
+// edit shows a component on the board, in a frame of its own page, and picks it: as the variant that a copy is, to which there is a
+// way back.
 export function edit(studio, name, copy = null) {
   const { board, canvas } = studio
   const { file, node } = componentOf(board, name)
   const there = board.frames.find((frame) => frame.file === file)
-  if (there) studio.pick([{ frame: there.id, key: node.key }], { show: true })
+  studio.came = copy && { board, name, item: { frame: copy.frame.id, key: copy.key }, place: canvas.stage.place }
+  if (there) studio.pick([{ frame: there.id, key: node.key }])
   else {
     // Its own frame is as large as it is by itself, and one that takes any width as wide as it is on the board.
     const [seen] = sizesOf(studio, name)
@@ -64,10 +66,22 @@ export function edit(studio, name, copy = null) {
       },
       { pick: (id) => [{ frame: id, key: node.key }] },
     )
-    canvas.show({ frame: studio.picked[0].frame, key: null }) // what is in it is not drawn yet
   }
+  canvas.look({ frame: studio.picked[0].frame, key: null }) // what is in it may not be drawn yet
   const guise = copy && guiseIn(copy.node, variantsOf(board, name))
   if (guise && guisesOf(board, name).some((one) => sameGuise(one, guise))) studio.setGuise({ name, ...guise })
+}
+
+// wayBack is where somebody was who went from a copy to a component, as long as the copy is one: {item, place}, or null.
+export function wayBack({ board, came }, name) {
+  const frame = came?.name === name && came.board === board && board.frame(came.item.frame)
+  const node = frame && board.page(frame.file)?.node(came.item.key)
+  return node && value(node, 'data-component') === name ? came : null
+}
+export function goBack(studio, { item, place }) {
+  studio.came = null
+  studio.pick([item])
+  studio.canvas.back(place)
 }
 
 // sizesOf are the sizes a component has where it stands on the board, in the order of the frames.

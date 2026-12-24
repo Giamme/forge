@@ -81,7 +81,7 @@ export async function designHands({ page, app, step, fail, shots, bin, env, proj
   mkdirSync(join(projectDir, 'brand'), { recursive: true })
   writeFileSync(join(projectDir, 'brand', 'logo.svg'), LOGO)
   writeFileSync(join(projectDir, 'brand', 'leaf.svg'), LEAF)
-  const files = ['board.json', 'tokens.css', 'components.css', 'frames/shop.html', 'frames/tea.html', 'frames/loose.html', 'assets/logo.svg', 'assets/leaf.svg', 'components/tea-card.html', 'components/buy.html', 'frames/slide.html']
+  const files = ['board.json', 'tokens.css', 'components.css', 'frames/shop.html', 'frames/tea.html', 'frames/loose.html', 'assets/logo.svg', 'assets/leaf.svg', 'components/tea-card.html', 'components/buy.html', 'components/top.html', 'frames/slide.html', 'frames/growers.html']
   const all = () => JSON.stringify(files.map(read))
   const first = all()
 
@@ -789,6 +789,46 @@ export async function designHands({ page, app, step, fail, shots, bin, env, proj
   const stay2 = JSON.stringify(await cardsOf('shop')) === JSON.stringify(besides)
   if (forPhone.status !== 0 || !forPhone.stdout.includes('gave way, at its width alone') || !below || !stay2) fail(`an AI's copy for a phone: its cards stand at ${JSON.stringify(await cardsOf('shop-phone'))}, those of the wide page stay ${stay2}: ${forPhone.status} ${forPhone.stdout} ${forPhone.stderr}`)
   else step('an AI that copies a page for a phone gets one that fits there, and is told what gave way')
+
+  // ---- A header that is a component gives way in the component: any page that has one fits a phone then.
+  const asAI = (tool, input) => run(['ext', 'call', `design__${tool}`, '--by', 'Claude Code', '--fields', '-'], JSON.stringify({ board: 'tea-shop', ...input }))
+  const TOP = '<header class="top"><strong>Leaf and pot</strong><nav class="ways"><a href="shop.html">All our teas</a><a href="tea.html">Our growers</a><a href="loose.html">Tea school</a></nav><button type="button">Bag, two teas</button></header>'
+  const LOOKS = '.top { display: flex; align-items: center; gap: 32px; padding: 20px 64px; } .top button { margin-left: auto; } .ways { display: flex; gap: 32px; }'
+  const built = [asAI('add_frame', { title: 'Growers', html: `${TOP}<main><p>By hand, twice a year.</p></main>`, css: LOOKS }), asAI('make_component', { frame: 'growers', element: '.top', name: 'top' })]
+  await until(() => read('components/top.html') && frame.evaluate(() => !!window.studio.canvas.viewOf('growers')?.page))
+  const growers = read('frames/growers.html')
+  await go('growers')
+  await pressOn(page, right.getByRole('button', { name: 'Phone', exact: true }))
+  // past is how far a header goes past the right edge of its frame, and how high it is.
+  const past = (id) => frame.evaluate((one) => {
+    const { root, view } = window.studio.canvas.viewOf(one) ?? {}
+    const top = root?.querySelector('[data-component=top]')
+    if (!top) return null
+    const zoom = window.studio.canvas.stage.at.zoom
+    const ends = [...top.querySelectorAll('*')].map((el) => el.getBoundingClientRect().right)
+    return [Math.max(...ends) - view.getBoundingClientRect().right, top.getBoundingClientRect().height].map((n) => Math.round(n / zoom))
+  }, id)
+  const headed = await until(async () => (await past('growers-phone'))?.[0] <= 0)
+  const isTold = await until(() => page.locator('[data-slot=toast]').filter({ hasText: 'The component top gives way too' }).count())
+  await picture('design-phone-header')
+  const more = asAI('write', { frame: 'shop', element: 'main', where: 'before', component: 'top' })
+  const there = await until(async () => (await past('shop-phone'))?.[0] <= 0)
+  const inPart = read('components.css').split('@media (max-width: 768px)').slice(1).join('')
+  if ([...built, more].some(({ status }) => status !== 0) || !headed || !isTold || !there || !inPart.includes('.top') || read('frames/growers.html') !== growers) {
+    fail(`a header that is a component, on a phone: past the edge by ${await past('growers-phone')}, on another page by ${await past('shop-phone')}, told ${!!isTold}, its component says ${inPart}, its page ${changed(read('frames/growers.html'), growers)}: ${[...built, more].map(({ stdout, stderr }) => stdout + stderr).join(' ')}`)
+  } else step('a header that is a component gives way in the component: another page that gets one fits a phone, too')
+
+  // ---- What lies over words is named, to the AI that put it there and to the person, until it stands elsewhere: of a drawing
+  // only what is filled hides something.
+  const sun = '<svg id="sun" viewBox="0 0 160 160" width="160" height="160" style="position: absolute; left: 60px; top: 10px"><circle cx="80" cy="80" r="70" fill="#1f7a5c"/></svg>'
+  const shone = run(['ext', 'call', 'design__write', '--by', 'Claude Code', '--fields', '-'], JSON.stringify({ board: 'tea-shop', frame: 'tea', html: sun }))
+  await frame.evaluate(() => window.studio.pick([]))
+  const named = right.getByRole('button', { name: /Covers words/ })
+  const told = await until(async () => (await named.count()) === 1)
+  const aside = change('tea', [{ element: '#sun', style: { left: '400px' } }])
+  const unsaid = await until(async () => (await named.count()) === 0)
+  if (shone.status !== 0 || !/Covers words\. It hides .* of “Assam”/.test(shone.stdout) || !told || aside.status !== 0 || /Covers words/.test(aside.stdout) || !unsaid) fail(`what lies over words: ${shone.stdout} ${shone.stderr}, in the pane ${!!told}; moved: ${aside.stdout} ${aside.stderr}, still in the pane ${!unsaid}`)
+  else step('what lies over words is named, to the AI that put it there and in the pane, until it stands elsewhere')
 
   // ---- Another page of the app and back: the same things are picked, in the same place.
   const place = () => frame.evaluate(() => JSON.stringify([window.studio.words(), Object.values(window.studio.canvas.stage.at).map((one) => Math.round(one * 10) / 10)]))

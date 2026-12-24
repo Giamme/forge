@@ -7,7 +7,7 @@ import { Aside } from '../doc/aside.js'
 import { Doc } from '../doc/doc.js'
 import { betterOn } from '../doc/inks.js'
 import { folderOf, HOME, Library, nameOf } from '../doc/library.js'
-import { viewOf } from '../doc/measure.js'
+import { isShape, kindOf, viewOf } from '../doc/measure.js'
 import { called, rename, selectorOf } from '../doc/names.js'
 import { Asks } from '../doc/asks.js'
 import { Takes } from '../doc/takes.js'
@@ -17,6 +17,7 @@ import { idle, soon } from './soon.js'
 export const YOU = 'You'
 
 const SAID = 60 // of what is picked that an AI is told by name
+const SMALL = 64 // units of an icon's longer side: its grid shows unless somebody put it away
 
 export const LOOKS = ['select', 'hand'] // the tools that change nothing
 export const GROUNDS = [
@@ -46,7 +47,7 @@ export class Studio {
     this.canvas = null // of the editor, once the page has one
     this.code = null // its field for the code
     this.pane = 'layers' // or code: what the left pane of the editor shows
-    this.grid = false
+    this.grid = null // as somebody chose, or null: it shows on what is as small as an icon
     this.keylines = false
     this.snaps = true
     this.moves = true // whether what is animated in a drawing runs
@@ -90,6 +91,8 @@ export class Studio {
     this.gesture = null // what a hand is doing on the canvas
     this.editing = null // the text whose words are being written: {key, end, lay}
     this.marks = [] // what somebody else has just changed: {id, keys, by}
+    this.brush = null // the key of the shape that was picked last: the next one is painted as it is
+    this.twin = null // the copies that were made last, and what they are of: {made, of}, keys
     this.looking = null // the library whose drawings are being looked over
   }
 
@@ -164,6 +167,12 @@ export class Studio {
     this.marked = new Set([...this.marked].filter((id) => library.entry(id) || this.takes.get(id) || library.pictures.some((one) => one.path === id)))
     this.survey()
     this.draw()
+  }
+
+  get isGrid() {
+    if (this.grid !== null || !this.doc) return !!this.grid
+    const { width, height } = viewOf(this.doc.shown)
+    return Math.max(width, height) <= SMALL
   }
 
   // entries are the marked drawings that are files, in the gallery's order.
@@ -254,7 +263,7 @@ export class Studio {
     if (!this.doc) return
     this.use('select')
     this.doc.show(null)
-    Object.assign(this, { doc: null, picked: [], over: null, gesture: null, marks: [] })
+    Object.assign(this, { doc: null, picked: [], over: null, gesture: null, marks: [], brush: null, twin: null })
   }
 
   // use takes up a tool; what the one before was at is ended first.
@@ -297,6 +306,11 @@ export class Studio {
     this.held = null
     if (next.join() !== this.picked.join()) this.stop = 0
     this.picked = next
+    // The next shape is painted as what was picked last (doc/brush.js).
+    this.brush = next.findLast((key) => {
+      const node = this.doc.drawing.get(key)
+      return isShape(node) || kindOf(node) === 'text'
+    }) ?? this.brush
     this.draw()
     this.tellPicked()
   }

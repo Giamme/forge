@@ -70,7 +70,7 @@ export class Boards {
     const frame = peek?.start
     return html`<article class="board" @contextmenu=${(event) => (event.preventDefault(), this.menu(event, one))}>
       <button type="button" class="open" aria-label=${`Open ${one.title}`} ?disabled=${!!one.broken} @click=${() => this.go(one.name)}>
-        ${frame ? html`<design-view .what=${{ board: peek, file: frame.file, width: frame.width, height: frame.height, scheme: this.studio.scheme }}></design-view>` : html`<span class="none"><fd-icon name=${one.broken ? 'warning' : 'frame'} size="22"></fd-icon></span>`}
+        ${frame ? html`<design-view style="aspect-ratio: ${frame.width} / ${frame.height}" .what=${{ board: peek, file: frame.file, width: frame.width, height: frame.height, scheme: this.studio.scheme }}></design-view>` : html`<span class="none"><fd-icon name=${one.broken ? 'warning' : 'frame'} size="22"></fd-icon></span>`}
       </button>
       <footer>
         <div><b>${one.title}</b><small>${one.broken ? `board.json does not read: ${one.broken}` : `${one.frames === 1 ? 'one frame' : `${one.frames} frames`} · ${ago(one.modified)}`}</small></div>

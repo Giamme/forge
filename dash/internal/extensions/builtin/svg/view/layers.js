@@ -2,10 +2,11 @@
 // picked here is picked on the canvas, and the other way round; a drop puts a thing elsewhere, where it looks the same.
 import { html, render } from '../~kit/html.js'
 import { moveInto } from '../doc/edit.js'
+import { locksOf } from '../doc/lock.js'
 import { drawnKids, isGroup, kindOf } from '../doc/measure.js'
 import { iconOf, kindName, nameOf } from '../doc/names.js'
 import { attr, isElement, walk } from '../doc/xml.js'
-import { hide } from './commands.js'
+import { hide, lock } from './commands.js'
 
 const LESS = '#less' // the row of all that is not drawn where it stands
 
@@ -46,7 +47,7 @@ export class Layers {
               @toggle=${({ detail }) => this.toggle(detail)}
               @hover=${({ detail }) => this.hover(detail.id)}
               @rename=${({ detail }) => studio.attempt(() => studio.rename(detail.id, detail.title))}
-              @action=${({ detail }) => studio.attempt(() => hide(studio, [detail.id]))}
+              @action=${({ detail }) => studio.attempt(() => ({ hide, lock })[detail.action](studio, [detail.id]))}
               @move=${({ detail }) => studio.attempt(() => this.move(detail))}
               @menu=${({ detail }) => studio.canvas.onmenu({ x: detail.x, y: detail.y })}
               @open=${() => studio.canvas.fit({ picked: true })}
@@ -90,6 +91,7 @@ export class Layers {
 
   row(node) {
     const hidden = attr(node, 'display') === 'none'
+    const locks = locksOf(node)
     const name = nameOf(node)
     const kind = kindName(node)
     return {
@@ -98,7 +100,12 @@ export class Layers {
       icon: iconOf(node),
       note: name === kind || kindOf(node) === 'text' ? '' : kind.toLowerCase(),
       dim: hidden,
-      actions: this.studio.readOnly ? [] : [{ id: 'hide', icon: hidden ? 'eye-off' : 'eye', title: hidden ? 'Show it' : 'Hide it', on: hidden }],
+      actions: this.studio.readOnly
+        ? []
+        : [
+            { id: 'lock', icon: locks.length ? 'lock' : 'lock-open', title: locks.length ? 'Unlock it' : 'Lock it', on: locks[0] === node },
+            { id: 'hide', icon: hidden ? 'eye-off' : 'eye', title: hidden ? 'Show it' : 'Hide it', on: hidden },
+          ],
     }
   }
 

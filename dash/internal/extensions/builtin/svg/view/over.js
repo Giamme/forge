@@ -5,6 +5,7 @@ import { sizing, turning } from '../~kit/cursor.js'
 import { html, keyed, nothing, render, repeat, svg } from '../~kit/html.js'
 import { distances, union } from '../~kit/snap.js'
 import { topmost } from '../doc/edit.js'
+import { isLocked } from '../doc/lock.js'
 import { boxOf, drawnKids, insideOf, isGroup, isShape, kindOf, pathOf, viewOf } from '../doc/measure.js'
 import { attr } from '../doc/xml.js'
 import { apply, mul } from '../geo/matrix.js'
@@ -66,7 +67,7 @@ export class Over {
     render(
       html`<svg class="lines">
           ${this.outside(view)}
-          ${studio.grid ? this.grid(view) : nothing}
+          ${studio.isGrid ? this.grid(view) : nothing}
           ${studio.keylines ? this.keylines(view) : nothing}
           ${gesture || editing || !studio.over || studio.picked.includes(studio.over) ? nothing : this.outline(shown, [shown.get(studio.over)], 'hover')}
           ${repeat(studio.marks, (mark) => mark.id, (mark) => this.outline(shown, mark.keys.map((key) => shown.get(key)), 'theirs'))}
@@ -127,9 +128,11 @@ export class Over {
   }
 
   // outline goes along the shapes of some elements, and around a frame. What lies under it keeps it apart from a drawing of
-  // the same colour.
+  // the same colour. Around one shape the frame says enough: its own edge would cover a thin one, and the colour that
+  // somebody is just choosing for it.
   outline(drawing, nodes, kind, frame = null) {
-    const ways = nodes.filter(Boolean).flatMap((node) => this.ways(drawing, node))
+    const alone = frame && nodes.length === 1 && isShape(nodes[0])
+    const ways = alone ? [] : nodes.filter(Boolean).flatMap((node) => this.ways(drawing, node))
     if (frame) ways.push({ d: this.corners(frame) })
     const lines = (name) => ways.map(({ d, m }) => svg`<path class=${name} data-kind=${kind} transform=${m ? `matrix(${m.map((v) => number(v, 5)).join(' ')})` : nothing} d=${d}></path>`)
     return svg`${lines('under')}${lines('outline')}`
@@ -159,7 +162,7 @@ export class Over {
   // handles take hold of the frame around what is picked.
   handles(frame, nodes) {
     const { gesture, tool, readOnly } = this.studio
-    if (gesture || readOnly || (tool !== 'select' && tool !== 'scale')) return nothing
+    if (gesture || readOnly || (tool !== 'select' && tool !== 'scale') || nodes.some(isLocked)) return nothing
     const [one] = nodes
     if (nodes.length === 1 && kindOf(one) === 'line') return this.ends()
     const { zoom } = this.canvas.stage.at

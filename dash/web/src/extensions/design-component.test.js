@@ -2,6 +2,7 @@
 // all, the one that is pressed being the one that a change is for.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ofComponent } from '../../../internal/extensions/builtin/design/view/component.js'
+import { edit } from '../../../internal/extensions/builtin/design/view/copies.js'
 import { Inspector } from '../../../internal/extensions/builtin/design/view/inspector.js'
 import { find, value } from '../../../internal/extensions/builtin/design/doc/markup.js'
 import { drawnFrame, studioOf } from './drawn-frame.js'
@@ -190,12 +191,12 @@ describe('the component itself', () => {
 
   it('shows as each of its variants, with how many copies are one', async () => {
     await open('one')
-    expect(words($('.made'))).toBe('3 copies follow its changes')
+    expect(words($('.made > .says'))).toBe('3 copies follow its changes')
     expect(names()).toEqual(['Default *', 'Quiet 1', 'Danger', 'Small', 'Pressed', 'Wide 1'])
     expect($('design-view', tiles()[1]).of.guise).toEqual({ name: 'button', attributes: { 'data-kind': 'quiet' }, words: [] })
     await press(tiles()[1])
     expect(names()[1]).toBe('Quiet 1 *')
-    expect(words($('.made'))).toBe('You change Quiet: 1 of 3 copies')
+    expect(words($('.made > .says'))).toBe('You change Quiet: 1 of 3 copies')
     // Two at once, and another of the same property in place of one.
     await press(tiles()[3], { shiftKey: true })
     expect(names().at(-1)).toBe('Quiet, small *')
@@ -217,6 +218,31 @@ describe('the component itself', () => {
     expect(names()[2]).toBe('Danger 1 *')
     on.pick(['p'])
     expect(on.studio.guise).toBe(null)
+  })
+
+  it('leads back to the copy that somebody came from, and to where they were', async () => {
+    const back = () => $$('.made button').find((key) => key.textContent.trim() === 'Back to the copy')
+    const { studio } = on
+    const place = { x: 40, y: 60, zoom: 0.3 }
+    studio.canvas.stage = { place }
+    studio.canvas.back = vi.fn()
+    edit(studio, 'button')
+    await settle()
+    expect(back()).toBeUndefined() // from the assets there is no copy to go back to
+    await open('three')
+    await press(back())
+    expect(studio.picked).toEqual([{ frame: 'home', key: on.key('three') }])
+    expect(studio.canvas.back).toHaveBeenCalledWith(place)
+    // It is told once, and not of a copy that is one no more.
+    edit(studio, 'button')
+    await settle()
+    expect(back()).toBeUndefined()
+    await open('two')
+    const draft = on.board.draft()
+    draft.write('frames/home.html', on.board.text('frames/home.html').replace('id="two" data-component="button"', 'id="two"'))
+    await on.board.commit(draft, { title: 'Detach it', by: 'You' }).saved
+    await settle()
+    expect(back()).toBeUndefined()
   })
 
   it('gives what is typed to the variant that is pressed', async () => {
