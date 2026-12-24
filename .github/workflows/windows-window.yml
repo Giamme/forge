@@ -25,7 +25,7 @@ jobs:
           cache-dependency-path: dash/window/go.sum
       - name: Build it
         shell: bash
-        run: cd dash/window && CGO_ENABLED=0 go build -trimpath -tags production -ldflags '-s -w -H windowsgui' -o "$RUNNER_TEMP/forge-dash-window.exe" .
+        run: cd dash/window && CGO_ENABLED=0 go build -trimpath -tags production -ldflags '-s -w -H windowsgui' -o "$RUNNER_TEMP/forge-dash-window.exe" . && go build -o "$RUNNER_TEMP/forge-dash.exe" ../../probe/fake.go && go test -tags production .
       - name: Ask it
         shell: powershell
-        run: ./probe/win.ps1 -Exe "$env:RUNNER_TEMP\forge-dash-window.exe" -Out "$env:RUNNER_TEMP\out"
+        run: ./probe/win.ps1 -Exe "$env:RUNNER_TEMP\forge-dash-window.exe" -Fake "$env:RUNNER_TEMP\forge-dash.exe" -Out "$env:RUNNER_TEMP\out"

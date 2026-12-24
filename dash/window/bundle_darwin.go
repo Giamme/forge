@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"syscall"
 )
 
@@ -68,7 +67,7 @@ func ownBundle() (string, bool) {
 	return bundleOf(program)
 }
 
-// alert says something in a box of the system's: a program from the Dock has no terminal to say it in, and no window yet.
+// alert says something in a box of the system's.
 func alert(what, why string) {
 	_ = exec.Command("/usr/bin/osascript", "-e", "on run said", "-e", "activate",
 		"-e", "display alert (item 1 of said) message (item 2 of said) as critical", "-e", "end run", what, why).Run()
@@ -78,12 +77,9 @@ func alert(what, why string) {
 // and shows it.
 func openFromDock(app string) int {
 	o := options{stateDir: filepath.Dir(app), smokeFile: os.Getenv(smokeVariable)}
-	var stderr io.Writer = io.Discard
-	if log, err := os.OpenFile(filepath.Join(o.stateDir, logFile), os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600); err == nil {
-		defer log.Close()
-		stderr = log
-	}
-	s, err := readStarter(app)
+	stderr, done := ownLog(o.stateDir)
+	defer done()
+	s, err := readStarter(filepath.Join(app, "Contents", "Resources", startFile))
 	if err == nil {
 		s.Version = versionOf(s.Program)
 		goOnAsNew(o.stateDir, s, stderr)
@@ -93,14 +89,6 @@ func openFromDock(app string) int {
 		}
 		err = openErr
 	}
-	fmt.Fprintf(stderr, "forge-dash-window: %v\n", err)
-	alert(title+" did not start", upperFirst(err.Error())+"\n\nRun “forge dash open” in a terminal to open it.")
+	didNotStart(stderr, err)
 	return exitWindow
-}
-
-func upperFirst(s string) string {
-	if s == "" {
-		return s
-	}
-	return strings.ToUpper(s[:1]) + s[1:]
 }

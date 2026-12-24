@@ -1,5 +1,5 @@
 # Asks a Windows how it shows the app's window: its icons, its button in the taskbar, that button's menu, and Alt+Tab.
-param([string]$Exe, [string]$Out, [string]$Tag = 'now')
+param([string]$Exe, [string]$Fake, [string]$Out, [string]$Tag = 'now')
 $ErrorActionPreference = 'Continue'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
 Add-Type @"
@@ -29,53 +29,79 @@ function Say($name, $b) {
 }
 function Bar { [System.Windows.Automation.AutomationElement]::RootElement.FindFirst('Children',
   (New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::ClassNameProperty), 'Shell_TrayWnd')) }
+
+function Buttons { $bar = Bar; if ($bar) { foreach ($e in $bar.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition)) { if ($e.Current.ClassName -eq 'Taskbar.TaskListButtonAutomationPeer') { $e } } } }
+function Ours { Buttons | Where-Object { $_.Current.Name -match 'Forge|forge' } | Select-Object -First 1 }
+function Tell($when) { "taskbar $when" + ':'; foreach ($e in Buttons) { "  '$($e.Current.Name)' id '$($e.Current.AutomationId)' $($e.Current.BoundingRectangle)" } }
+function Middle($e) { $r = $e.Current.BoundingRectangle; return @([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)) }
+function Press($x, $y, [switch]$Right) { [void][W]::SetCursorPos($x, $y); Start-Sleep -Milliseconds 400; if ($Right) { [W]::mouse_event(8, 0, 0, 0, [UIntPtr]::Zero); [W]::mouse_event(16, 0, 0, 0, [UIntPtr]::Zero) } else { [W]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [W]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero) } }
+function Windows { Get-Process forge-dash-window -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } }
+function UntilWindow { foreach ($i in 1..60) { Start-Sleep 1; $w = Windows; if ($w) { Start-Sleep 5; return $w } } }
+function Icons($h, $when) {
+  foreach ($q in @(@('big', 1), @('small', 0))) {
+    $icon = [W]::SendMessage($h, 0x7F, [IntPtr]$q[1], [IntPtr]96)
+    if ($icon -ne [IntPtr]::Zero) { $b = [System.Drawing.Icon]::FromHandle($icon).ToBitmap(); "icon $($q[0]) $($b.Width)x$($b.Height)"; Say "$when-$($q[0])" $b } else { "icon $($q[0]): none" }
+  }
+}
 New-Item -ItemType Directory -Force "$Out/page", "$Out/state" | Out-Null
-'<!doctype html><title>Forge</title><body style="background:#f7f6f3;font:20px sans-serif;padding:60px">A page</body>' | Set-Content "$Out/page/index.html"
-'http://127.0.0.1:8799/?token=probe' | Set-Content "$Out/link.txt"
+@'
+<!doctype html><title>Forge</title><body style="background:#f7f6f3;font:20px sans-serif;padding:60px">A page
+<script>
+let n = 0
+const tell = () => { if (!window._wails?.invoke) return setTimeout(tell, 200); window._wails.invoke('forge:menu:{"can":["app"],"shown":[],"waiting":' + [3, 12, 0][n++ % 3] + '}'); document.title = 'Forge' }
+setTimeout(tell, 3000); addEventListener('keydown', (e) => e.key === 'n' && tell())
+</script>
+'@ | Set-Content "$Out/page/index.html"
 $server = Start-Process python -ArgumentList '-m', 'http.server', '8799', '--bind', '127.0.0.1', '--directory', "$Out/page" -PassThru -WindowStyle Hidden
 Start-Sleep 2
 $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 "system: $((Get-CimInstance Win32_OperatingSystem).Caption) $((Get-CimInstance Win32_OperatingSystem).Version); screen $screen; dpi $([W]::GetDpiForSystem())"
-"explorer: $((Get-Process explorer -ErrorAction SilentlyContinue | Measure-Object).Count)"
-$p = Start-Process $Exe -ArgumentList '--state', "$Out/state" -RedirectStandardInput "$Out/link.txt" -RedirectStandardError "$Out/err.txt" -PassThru
-$h = [IntPtr]::Zero
-foreach ($i in 1..90) { Start-Sleep 1; $p.Refresh(); if ($p.HasExited) { "it ended: $($p.ExitCode)"; break }; if ($p.MainWindowHandle -ne 0) { $h = $p.MainWindowHandle; if ($i -gt 4) { break } } }
-Start-Sleep 4
-Get-Content "$Out/err.txt" -ErrorAction SilentlyContinue | Select-Object -Last 8
-$class = New-Object System.Text.StringBuilder 200; [void][W]::GetClassName($h, $class, 200)
-"window: $h '$($p.MainWindowTitle)' class $class"
-foreach ($q in @(@('big', 1), @('small', 0), @('small2', 2))) {
-  $icon = [W]::SendMessage($h, 0x7F, [IntPtr]$q[1], [IntPtr]96)
-  "WM_GETICON $($q[0]): $icon"
-  if ($icon -ne [IntPtr]::Zero) { $b = [System.Drawing.Icon]::FromHandle($icon).ToBitmap(); "  $($b.Width)x$($b.Height)"; Say "icon-$($q[0])" $b }
-}
-foreach ($q in @(@('class', -14), @('classSmall', -34))) {
-  $icon = [W]::GetClassLongPtr($h, $q[1]); "class icon $($q[0]): $icon"
-  if ($icon -ne [IntPtr]::Zero) { $b = [System.Drawing.Icon]::FromHandle($icon).ToBitmap(); "  $($b.Width)x$($b.Height)"; Say "icon-$($q[0])" $b }
-}
 $v = (Get-Item $Exe).VersionInfo
-"file says: name '$($v.ProductName)' description '$($v.FileDescription)' version '$($v.FileVersion)'"
-Shot 'screen' 0 0 $screen.Width $screen.Height
-$bar = Bar
-if ($bar) {
-  "taskbar: $($bar.Current.BoundingRectangle)"
-  $button = $null
-  foreach ($e in $bar.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition)) {
-    "  $($e.Current.ControlType.ProgrammaticName) '$($e.Current.Name)' $($e.Current.ClassName) id '$($e.Current.AutomationId)' $($e.Current.BoundingRectangle)"
-    if (-not $button -and $e.Current.Name -match 'Forge|forge') { $button = $e }
-  }
-  if ($button) {
-    $r = $button.Current.BoundingRectangle
-    $x = [int]($r.X + $r.Width / 2); $y = [int]($r.Y + $r.Height / 2)
-    [void][W]::SetCursorPos($x, $y); Start-Sleep 2
-    Shot 'hover' ([Math]::Max(0, $x - 260)) ($screen.Height - 320) 520 320
-    [W]::mouse_event(8, 0, 0, 0, [UIntPtr]::Zero); [W]::mouse_event(16, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 2
-    Shot 'menu' ([Math]::Max(0, $x - 260)) ($screen.Height - 320) 520 320
-    [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
-  } else { 'no button of it in the taskbar' }
-} else { 'no taskbar' }
+"file says: name '$($v.ProductName)' description '$($v.FileDescription)' version '$($v.FileVersion)' copyright '$($v.LegalCopyright)'"
+$env:PROBE_WINDOW = $Exe; $env:PROBE_STATE = "$Out\state"
+& $Fake open
+$w = UntilWindow
+"window: $($w.Id) '$($w.MainWindowTitle)'"
+Get-Content "$Out/state/start.json" -ErrorAction SilentlyContinue | ForEach-Object { $_.Substring(0, [Math]::Min(200, $_.Length)) }
+Icons $w.MainWindowHandle 'first'
+Tell 'with the window'
+$foot = $screen.Height - 320
+$b = Ours; $m = Middle $b
+[void][W]::SetCursorPos($m[0], $m[1]); Start-Sleep 2
+Shot 'hover' ([Math]::Max(0, $m[0] - 260)) $foot 520 320
+Press $m[0] $m[1] -Right; Start-Sleep 2
+Shot 'menu' ([Math]::Max(0, $m[0] - 260)) $foot 520 320
+$items = [System.Windows.Automation.AutomationElement]::RootElement.FindAll('Descendants', (New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), 'Pin to taskbar'))
+"items to pin: $($items.Count)"
+if ($items.Count) { $m2 = Middle $items[0]; Press $m2[0] $m2[1]; Start-Sleep 3 } else { [System.Windows.Forms.SendKeys]::SendWait('{ESC}') }
+Tell 'after Pin'
+[void][W]::SetCursorPos(400, 300); Start-Sleep 1
+Shot 'pinned-open' ([Math]::Max(0, $m[0] - 260)) $foot 520 320
+Get-ChildItem "$env:APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar" -Filter *.lnk -ErrorAction SilentlyContinue | ForEach-Object {
+  $l = (New-Object -ComObject WScript.Shell).CreateShortcut($_.FullName); "pin: $($_.Name) -> $($l.TargetPath) | $($l.Arguments) | icon $($l.IconLocation)" }
+(Windows).CloseMainWindow() | Out-Null; Start-Sleep 4
+"windows after closing: $((Windows | Measure-Object).Count)"
+Tell 'after closing'
+Shot 'pinned-closed' ([Math]::Max(0, $m[0] - 260)) $foot 520 320
+$b = Ours
+if ($b) {
+  $m = Middle $b; Press $m[0] $m[1]
+  $w = UntilWindow
+  "window from the pin: $($w.Id) '$($w.MainWindowTitle)'"
+  Tell 'with the window from the pin'
+  [void][W]::SetCursorPos(400, 300); Start-Sleep 1
+  Shot 'from-pin' ([Math]::Max(0, $m[0] - 260)) $foot 520 320
+  # A second press with Shift asks for another: the window that is there comes forward.
+}
 [W]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); [W]::keybd_event(0x09, 0, 0, [UIntPtr]::Zero); [W]::keybd_event(0x09, 0, 2, [UIntPtr]::Zero); Start-Sleep 2
-Shot 'alttab' 0 0 $screen.Width $screen.Height
+Shot 'alttab' 88 200 860 320
 [W]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero); Start-Sleep 1
-Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+# What it says when the app is gone.
+Get-Process forge-dash-window -ErrorAction SilentlyContinue | Stop-Process -Force
+Start-Sleep 1
+Rename-Item $Fake "$Fake.gone"
+Start-Process $Exe -ArgumentList '--state', "$Out\state", '--start'; Start-Sleep 4
+Shot 'alert' 0 0 $screen.Width $screen.Height
+Get-Process forge-dash-window -ErrorAction SilentlyContinue | Stop-Process -Force
+"log:"; Get-Content "$Out/state/window.log" -ErrorAction SilentlyContinue | Select-Object -Last 8
 Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue

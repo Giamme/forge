@@ -81,6 +81,7 @@ func show(o options, link *url.URL, s starter, stderr io.Writer) int {
 	d.tell = func(script string) { d.win.ExecJS(script) }
 	d.look, d.onMain = d.lookAtWindow, application.InvokeSync
 	plainMenus()
+	goByName()
 	d.app = application.New(application.Options{
 		Name:        title,
 		Description: "forge's dashboard app",
@@ -189,7 +190,7 @@ func (d *desktop) wire() {
 	d.win.OnWindowEvent(loadFinished(d.goos), func(*application.WindowEvent) {
 		d.loaded.Do(func() {
 			d.win.HandleMessage("wails:runtime:ready")
-			nameWindow(d.win, title)
+			d.introduce()
 			watchFront(d.win, d.setBehind)
 			watchSideButtons(d.win, func(command string) { d.command(json.RawMessage(command)) })
 		})
@@ -205,7 +206,9 @@ func (d *desktop) wire() {
 		d.saveSize()
 		if !d.mayClose() {
 			event.Cancel()
+			return
 		}
+		d.takeLeave()
 	})
 	// Another page comes: nothing the last one said of itself holds for it.
 	d.win.OnWindowEvent(events.Mac.WebViewDidCommitNavigation, func(*application.WindowEvent) { d.setMenu(menuState{}) })
@@ -359,7 +362,7 @@ func (d *desktop) hear(message string, from *application.OriginInfo) {
 	case wordStart:
 		d.startAgain()
 	default:
-		if s, ok := readMenu(message); ok && d.goos == "darwin" {
+		if s, ok := readMenu(message); ok && d.goos != "linux" {
 			d.setMenu(s)
 		}
 	}

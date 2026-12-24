@@ -1,0 +1,32 @@
+// The probe's stand-in for forge-dash: `open` has the window opened on the probe's page, as `forge dash open` does.
+package main
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
+)
+
+func main() {
+	if strings.Join(os.Args[1:], " ") == "--version" {
+		fmt.Println("forge-dash 0.25 (commit 0dc45de3)")
+		return
+	}
+	link := "http://127.0.0.1:8799/?token=probe"
+	fmt.Println("forge dash: " + link)
+	self, _ := os.Executable()
+	cmd := exec.Command(os.Getenv("PROBE_WINDOW"), "--state", os.Getenv("PROBE_STATE"))
+	cmd.Env = append(os.Environ(), "FORGE_DASH_PROGRAM="+self, "FORGE_DASH_VERSION=0.25")
+	cmd.Stdin = strings.NewReader(link + "\n")
+	in, _ := cmd.StderrPipe()
+	if err := cmd.Start(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	_ = in
+	fmt.Fprintln(os.Stderr, "started", cmd.Process.Pid)
+	if len(os.Args) > 2 && os.Args[2] == "--wait" {
+		_ = cmd.Wait()
+	}
+}
