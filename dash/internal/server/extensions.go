@@ -319,7 +319,7 @@ func (s *Server) brokerAnswer(ctx context.Context, sent []byte) (status int, ans
 	// A project whose folder went is news for the page, as any other refusal: a mark on the runs of a
 	// project that was moved, say.
 	if info, err := os.Stat(call.Project); call.Project != "" && filepath.IsAbs(call.Project) && (err != nil || !info.IsDir()) {
-		return http.StatusOK, map[string]any{"error": extensions.CallError{Kind: extensions.KindUnavailable, Message: "the project's folder is not there: " + call.Project}}
+		return http.StatusOK, map[string]any{"error": extensions.CallError{Kind: extensions.KindUnavailable, Message: "the project's folder is not there: " + call.Project, Gone: true}}
 	}
 	if problem := projectProblem(call.Project); problem != "" {
 		return http.StatusBadRequest, map[string]string{"error": "bad project", "detail": problem}

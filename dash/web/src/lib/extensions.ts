@@ -41,6 +41,7 @@ export interface ManifestPanel {
   role?: 'main' | 'detail' | 'stream' | 'tool'
   scope?: Scope
   home?: Home
+  needs?: 'project'
   rail?: boolean
   min_height?: number
 }
@@ -421,6 +422,7 @@ export function panelsOf(e: Extension): Omit<ExtensionPanelDef, 'extension' | 'i
     role: roleOf(p),
     // A scope is a tab of a project or run page: only a main panel has one (ext check says so).
     scope: roleOf(p) === 'main' ? p.scope : undefined,
+    needs: p.needs,
     rail: !!p.rail,
     closable: false,
     needsRun: false,

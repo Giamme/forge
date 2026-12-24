@@ -6,7 +6,7 @@
   "version": "0.1.0",
   "app": { "icon": "notebook-pen", "open": "notes", "detail": ["writer"], "detail_open": true },
   "panels": [
-    { "id": "notes", "title": "Notes", "summary": "The project's notes, and the one that is open.", "page": "index.html", "icon": "notebook-pen", "role": "main" }
+    { "id": "notes", "title": "Notes", "summary": "The project's notes, and the one that is open.", "page": "index.html", "icon": "notebook-pen", "role": "main", "needs": "project" }
   ],
   "commands": [
     { "id": "open", "title": "Open __NAME__", "open": "notes" },

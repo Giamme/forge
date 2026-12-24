@@ -75,10 +75,7 @@ export class Gallery {
   page() {
     const { studio } = this
     const { project, library, shelf, loaded } = studio
-    if (project === undefined) return nothing
-    if (!project) return html`<fd-empty heading="Pick a project" description="Its drawings show here: every SVG in its files, whichever folder it is in."></fd-empty>`
-    if (project.missing) return html`<fd-empty heading="Its folder is not there" description=${`${project.root} cannot be found. Mend its folder in Projects.`}></fd-empty>`
-    if (!loaded) return nothing
+    if (!project || project.missing || !loaded) return nothing
     if (studio.tab) return studio.tab.page()
     const n = shelf.kind === 'takes' ? studio.takes.list.length || studio.several?.all : shelf.kind === 'pictures' ? library.pictures.length : shelf.kind === 'folder' ? library.entries.filter((one) => one.folder === shelf.path).length : library.entries.length
     const foot = library.missing && (shelf.kind === 'all' || (library.late && shelf.kind !== 'takes')) ? html`<p class="foot">${library.missing}</p>` : nothing

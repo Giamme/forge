@@ -260,7 +260,7 @@ func TestTheBrokerAnswersThroughThePage(t *testing.T) {
 	// A project whose folder went is a refusal the page can read, not a bad request.
 	gone := filepath.Join(project, "gone")
 	status, answer = call(`{"key": "user:hello", "project": ` + quoted(gone) + `, "method": "store.get", "params": {"key": "a", "scope": "project"}}`)
-	if refused, _ := answer["error"].(map[string]any); status != 200 || refused["kind"] != "unavailable" || !strings.Contains(fmt.Sprint(refused["message"]), gone) {
+	if refused, _ := answer["error"].(map[string]any); status != 200 || refused["kind"] != "unavailable" || refused["gone"] != true || !strings.Contains(fmt.Sprint(refused["message"]), gone) {
 		t.Fatalf("a project that is gone: %d %v", status, answer)
 	}
 	if status, _ := call(`{"key": "user:hello"}`); status != 400 {

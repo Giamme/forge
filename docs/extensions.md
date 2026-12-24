@@ -1344,6 +1344,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `panels[].icon` | string |  | `^([a-z0-9-]{1,24}\|[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\.svg)$` | A name from the app's icon set, or an SVG file of the extension. |
 | `panels[].id` | string | yes | `^[a-z][a-z0-9-]{0,31}$` |  |
 | `panels[].min_height` | integer |  | from 0; up to 600 |  |
+| `panels[].needs` | one of the values |  | `project` | What it cannot be without: the picked project. While there is none, or its folder is gone, the app says so in the panel's place, with keys that help; the page stays open and hears project.changed. |
 | `panels[].page` | string | yes | `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\.html$`; at most 200 characters | An HTML file inside the folder. |
 | `panels[].rail` | boolean |  |  | Listed under its extension in the Extensions sidebar. |
 | `panels[].role` | one of the values |  | `main`, `detail`, `stream`, `tool` | What the panel is, which places it: main is a tab of a page, detail opens in the detail pane, stream in the drawer, tool in the detail pane beside the page. |
