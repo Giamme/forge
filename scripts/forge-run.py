@@ -211,9 +211,13 @@ def exit_code(done) -> int | None:
         return None
 
 
-def alive(pid) -> bool:
-    # The detached wrapper leads its own process group: the group outlives a wrapper waiting on it.
-    return isinstance(pid, int) and pid > 0 and (forge_proc.group_alive(pid) or forge_proc.pid_alive(pid))
+def named(pid: int) -> dict:
+    """What is kept of a process that was started, for `alive`: its number may be another's one day."""
+    return dict(pid=pid, id=forge_proc.process_identity(pid))
+
+
+def alive(entry: dict) -> bool:
+    return forge_proc.group_running(entry.get('pid'), entry.get('id'))
 
 
 def quoted(argv) -> str:
@@ -293,7 +297,7 @@ def launched(entry) -> dict | None:
         return None
     code = exit_code(entry.get('done', ''))
     return dict(pid=entry.get('pid'), log=entry.get('log'), done=entry.get('done'), exit=code,
-                alive=code is None and alive(entry.get('pid')), at=entry.get('at'))
+                alive=code is None and alive(entry), at=entry.get('at'))
 
 
 def planned_by(plan: Path):
@@ -322,7 +326,7 @@ def describe(plan: Path, log_lines=LOG_LINES, planner_events=PLANNER_EVENTS) -> 
         out['split'] = {key: asked.get(key) for key in SPLIT} if asked else None
         return out
     code = exit_code(planning['done']) if planning.get('done') else None
-    if has_tasks and (code in (None, 0)) and not (planning.get('pid') and code is None and alive(planning.get('pid'))):
+    if has_tasks and (code in (None, 0)) and not (code is None and alive(planning)):
         out['state'] = 'waiting'
         out.update(run_id=first_line(plan / 'run_id'), planner=planned_by(plan))
         out['tasks'], out['groups'], out['later'] = tasks_of(plan), groups_of(plan), later_of(plan)
@@ -340,7 +344,7 @@ def describe(plan: Path, log_lines=LOG_LINES, planner_events=PLANNER_EVENTS) -> 
         out['state'] = 'failed'
         out['plan'] = dict(exit=code, log=log)
         out['failure'] = forge_failure.of_planning(plan, code, read_text(log) or '')
-    elif alive(planning.get('pid')):
+    elif alive(planning):
         out['state'] = 'planning'
         out['plan'] = dict(pid=planning.get('pid'), log=log, started=planning.get('started'))
     else:
@@ -373,13 +377,13 @@ def planner_transcript(plan: Path, count: int) -> list:
 
 # --- running forge-parallel.sh ---------------------------------------------------------------------------
 
-def detach(argv, plan: Path, log: Path, done: Path) -> int:
-    """Start argv detached (its own session), its output into log and its exit code into done. The pid."""
+def detach(argv, plan: Path, log: Path, done: Path) -> dict:
+    """Start argv detached (its own session), its output into log and its exit code into done. The process, `named`."""
     with open(log, 'ab') as out:
         process = subprocess.Popen(forge_proc.bash_cmd('-c', WRAPPER, 'forge-run', str(done), *map(str, argv)),
                                    stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, cwd=str(plan),
                                    **forge_proc.popen_group_kwargs(detached=True))
-    return process.pid
+    return named(process.pid)
 
 
 def follow(argv, plan: Path, log: Path, done: Path) -> int:
@@ -389,7 +393,7 @@ def follow(argv, plan: Path, log: Path, done: Path) -> int:
                                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                    cwd=str(plan))
         state = read_state(plan) or {}
-        state.setdefault('plan', {})['pid'] = process.pid
+        state.setdefault('plan', {}).update(named(process.pid))
         write_state(plan, state)
         for chunk in iter(lambda: process.stdout.readline(), b''):
             out.write(chunk)
@@ -542,9 +546,9 @@ def begin(plan: Path, repo: Path, argv: list, run_args: list, own: dict, old: di
                            plan=dict(log=str(log), done=str(done), started=int(time.time()))))
     command = [str(PARALLEL), *argv, *(['--', *run_args] if run_args else [])]
     if own.get('detach'):
-        pid = detach(command, plan, log, done)
+        process = detach(command, plan, log, done)
         state = read_state(plan) or {}
-        state['plan']['pid'] = pid
+        state['plan'].update(process)
         write_state(plan, state)
         replaced(old)
         print_json(describe(plan))
@@ -591,8 +595,8 @@ def cmd_start(argv) -> int:
     args = [*state.get('run_args', []), *extra]
     command = [str(PARALLEL), 'run', str(plan), *args]
     log, done = plan / f'run-{stamp}.log', plan / f'run-{stamp}.done'
-    pid = detach(command, plan, log, done)
-    state['run'] = dict(pid=pid, log=str(log), done=str(done), at=stamp, argv=command)
+    process = detach(command, plan, log, done)
+    state['run'] = dict(process, log=str(log), done=str(done), at=stamp, argv=command)
     write_state(plan, state)
     print_json(describe(plan, 0, 0))
     return 0
@@ -623,10 +627,10 @@ def cmd_after(verb: str, argv) -> int:
     stamp = int(time.time())
     log, done = plan / f'{verb}-{stamp}.log', plan / f'{verb}-{stamp}.done'
     command = [str(PARALLEL), verb, str(plan), *extra]
-    pid = detach(command, plan, log, done)
+    process = detach(command, plan, log, done)
     state = read_state(plan) or dict(v=1)
     after = state['after'] = state['after'] if isinstance(state.get('after'), dict) else {}
-    after[verb] = dict(pid=pid, log=str(log), done=str(done), at=stamp, argv=command)
+    after[verb] = dict(process, log=str(log), done=str(done), at=stamp, argv=command)
     write_state(plan, state)
     deadline = time.time() + AT_ONCE
     while (code := exit_code(done)) is None and time.time() < deadline and not begun(verb, plan, stamp):
@@ -723,14 +727,9 @@ def never_ran(plan: Path) -> dict:
 def throw_away(now: dict) -> None:
     """Remove the plan never_ran described, after stopping its planning when that still goes on."""
     plan = Path(now['plan_dir'])
-    pid = now['plan'].get('pid') if now['state'] == 'planning' else None
-    if isinstance(pid, int):
-        forge_proc.kill_tree(pid)
-        deadline = time.time() + 5
-        while alive(pid) and time.time() < deadline:
-            time.sleep(0.1)
-        if alive(pid):
-            forge_proc.kill_tree(pid, force=True)
+    if now['state'] == 'planning':
+        process = read_state(plan)['plan']
+        forge_proc.end_group(process['pid'], process.get('id'))
     repo = str(now['repo'])
 
     def git(*args):

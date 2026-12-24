@@ -1,6 +1,7 @@
 """Cross-platform process/signal tests for forge_proc and forge-guard.py."""
 from __future__ import annotations
 
+import gc
 import os
 from pathlib import Path
 import signal
@@ -9,6 +10,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / 'scripts'
@@ -16,6 +18,10 @@ if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
 import forge_proc  # noqa: E402
+
+# A program that starts another one and ends, as an installer does. It prints the other's number.
+LAUNCHER = ('import subprocess, sys; print(subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"], creationflags=0x208, '
+            'stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).pid, flush=True)')
 
 
 class ForgeProcTests(unittest.TestCase):
@@ -83,12 +89,39 @@ class ForgeProcTests(unittest.TestCase):
             300: (100, '1000', 'reused-ppid-older.exe'),
             400: (300, '1500', 'older-grandchild.exe'),
         }
-        orig = forge_proc.IS_WINDOWS
-        try:
-            forge_proc.IS_WINDOWS = True
-            self.assertEqual(forge_proc.win_descendants(table, {100}), {200})
-        finally:
-            forge_proc.IS_WINDOWS = orig
+        self.assertEqual(forge_proc.win_descendants(table, {100}), {200})
+
+    def test_what_names_an_ended_windows_process_is_nobodys_child(self) -> None:
+        # 40 started 41 and has ended; its number is given out again
+        table = {41: (40, '100', 'app.exe'), 42: (41, '120', 'helper.exe')}
+        nobody, held = ('', False), ('90', False)
+        for others, ended, children in (({}, nobody, set()), ({40: (1, '110', 'later.exe')}, nobody, set()),
+                                        ({40: (1, '', 'unknown.exe')}, nobody, set()),
+                                        ({40: (1, '90', 'launcher.exe')}, nobody, {41, 42}),
+                                        ({}, held, {41, 42})):      # it has ended, and keeps its number while somebody holds it
+            with self.subTest(others=others, ended=ended), patch.object(forge_proc, '_win_times', return_value=ended):
+                self.assertEqual(forge_proc.win_descendants({**table, **others}, {40}), children)
+
+    def test_a_tree_is_told_from_the_top_down(self) -> None:
+        table = {41: (48, '3', 'dispatch'), 47: (1, '1', 'chat'), 48: (47, '2', 'wrapper'), 50: (41, '4', 'model'), 9: (3, '1', 'other')}
+        self.assertEqual(forge_proc.top_down(table, 47, {41, 47, 48, 50}), [47, 48, 41, 50])
+        self.assertEqual(forge_proc.top_down({8: (9, '', ''), 9: (8, '', '')}, 7, {8, 9}), [8, 9])      # numbers in a ring: it ends
+
+    def test_a_group_that_a_file_names_is_ended_only_while_it_is_that_one(self) -> None:
+        program = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'], stdin=subprocess.DEVNULL,
+                                   **forge_proc.popen_group_kwargs())
+        self.addCleanup(program.wait)
+        self.addCleanup(program.kill)
+        its = forge_proc.process_identity(program.pid)
+        self.assertTrue(forge_proc.group_running(program.pid, its))
+        self.assertTrue(forge_proc.group_running(program.pid))       # a file an older forge wrote
+        self.assertFalse(forge_proc.group_running(program.pid, 'an-earlier-boot:1'))
+        forge_proc.end_group(program.pid, 'an-earlier-boot:1', wait=0.1)
+        self.assertIsNone(program.poll())
+        forge_proc.end_group(program.pid, its, wait=0.1)
+        program.wait(timeout=10)
+        self.assertFalse(forge_proc.group_running(program.pid, its))
+        self.assertFalse(forge_proc.group_running(None, its))
 
     def test_mask_sigterm_and_install_signal(self) -> None:
         with forge_proc.mask_sigterm():
@@ -221,6 +254,79 @@ class ForgeProcTests(unittest.TestCase):
                     guardian.wait(timeout=5)
                 if grandchild_pid is not None and forge_proc.pid_alive(grandchild_pid):
                     forge_proc.signal_pid(grandchild_pid, force=True)
+
+
+@unittest.skipUnless(forge_proc.IS_WINDOWS, 'elsewhere what an ended process started has another parent, or a group')
+class EndedNumberTests(unittest.TestCase):
+    """A program whose launcher has ended, as most of a user's are, and forge asked about the number the launcher had."""
+
+    def setUp(self) -> None:
+        self.guard = SCRIPTS / 'forge-guard.py'
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.launcher = subprocess.Popen([sys.executable, '-c', LAUNCHER], stdout=subprocess.PIPE, text=True)
+        self.app = int(self.launcher.communicate(timeout=30)[0])
+        self.began = forge_proc.process_start_time(self.app)
+        self.assertTrue(self.began)
+        self.addCleanup(lambda: self.there() and forge_proc.signal_pid(self.app, force=True))
+
+    def there(self) -> bool:
+        return forge_proc.process_start_time(self.app) == self.began
+
+    def forget(self) -> int:
+        """The launcher's number, now that nobody holds it any more."""
+        number, self.launcher = self.launcher.pid, None
+        gc.collect()
+        return number
+
+    def ask(self, *words) -> str:
+        done = subprocess.run([sys.executable, str(self.guard), *map(str, words)], capture_output=True, text=True, timeout=30)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout.strip()
+
+    def test_it_is_the_launchers_only_while_the_number_is(self) -> None:
+        self.assertEqual(forge_proc.win_descendants(forge_proc.win_ps_table(), {self.launcher.pid}), {self.app})
+        number = self.forget()
+        self.assertEqual(forge_proc.win_descendants(forge_proc.win_ps_table(), {number}), set())
+        forge_proc.kill_tree(number, force=True)
+        self.assertTrue(self.there())
+
+    def test_the_guard_ends_nothing_by_an_ended_number(self) -> None:
+        number, tracked, record = self.forget(), self.root / 'dwarf.tracked', self.root / 'dwarf.harness'
+        record.write_text(f'{number}\t{int(self.began) - 10 ** 7}\n')
+        tracker = subprocess.Popen([sys.executable, str(self.guard), 'track', str(number), str(tracked), '--interval', '0.1'])
+        time.sleep(1.5)
+        tracker.kill()
+        tracker.wait()
+        self.assertFalse(tracked.exists(), 'the tracker takes it for what the harness started')
+        for words, said in ((('reap', number, self.root / 'dwarf.orphans', '--tracked', tracked), '0'),
+                            (('stop-tree', number, '--wait', '0.2'), '0'), (('kill-children', number, 'KILL'), ''),
+                            (('stop', record), '0')):
+            with self.subTest(words[0]):
+                self.assertEqual(self.ask(*words), said)
+                self.assertTrue(self.there(), 'forge ended a program that is not its own')
+        self.assertFalse((self.root / 'dwarf.orphans').exists())
+
+    def test_a_session_names_itself_and_ends_what_its_command_left(self) -> None:
+        record, orphans, left = self.root / 'dwarf.harness', self.root / 'dwarf.orphans', self.root / 'left'
+        with open(left, 'w') as out:
+            session = subprocess.Popen([sys.executable, str(self.guard), 'session', '--record', str(record), '--orphans', str(orphans),
+                                        '--', sys.executable, '-c', LAUNCHER + '; import time; time.sleep(2)'], stdout=out)
+        late = time.monotonic() + 20
+        while not record.exists() and time.monotonic() < late:
+            time.sleep(0.02)
+        pid, started = record.read_text().split()
+        self.assertEqual(self.ask('identity', pid), started)
+        self.assertEqual(session.wait(timeout=30), 0)
+        program = left.read_text().strip()
+        self.assertEqual([line.split('\t')[0] for line in orphans.read_text().splitlines()], [program])
+        late = time.monotonic() + 10
+        while forge_proc.pid_alive(int(program)) and time.monotonic() < late:
+            time.sleep(0.05)
+        self.assertFalse(forge_proc.pid_alive(int(program)))
+        self.assertEqual(self.ask('reap', '0', orphans, '--tracked', self.root / 'dwarf.tracked'), '1')      # counted, for the note
+        self.assertTrue(self.there())
 
 
 if __name__ == '__main__':

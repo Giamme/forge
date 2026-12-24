@@ -14,6 +14,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import time
 
 IS_WINDOWS = os.name == 'nt'
 
@@ -28,6 +29,7 @@ _PROCESS_SET_QUOTA = 0x0100
 _PROCESS_TERMINATE = 0x0001
 _TH32CS_SNAPPROCESS = 0x00000002
 _ERROR_ACCESS_DENIED = 5
+_JOB_OBJECT_BASIC_PROCESS_ID_LIST = 3
 _JOB_OBJECT_EXTENDED_LIMIT_INFO = 9
 _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000
 _CREATE_NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0x08000000)
@@ -219,10 +221,19 @@ if IS_WINDOWS:
             ('PeakJobMemoryUsed', ctypes.c_size_t),
         ]
 
+    class _JOBOBJECT_BASIC_PROCESS_ID_LIST(ctypes.Structure):
+        _fields_ = [
+            ('NumberOfAssignedProcesses', _wintypes.DWORD),
+            ('NumberOfProcessIdsInList', _wintypes.DWORD),
+            ('ProcessIdList', ctypes.c_size_t * 4096),
+        ]
+
     _kernel32.CreateJobObjectW.argtypes = [ctypes.c_void_p, _wintypes.LPCWSTR]
     _kernel32.CreateJobObjectW.restype = _wintypes.HANDLE
     _kernel32.SetInformationJobObject.argtypes = [_wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, _wintypes.DWORD]
     _kernel32.SetInformationJobObject.restype = _wintypes.BOOL
+    _kernel32.QueryInformationJobObject.argtypes = [_wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, _wintypes.DWORD, ctypes.c_void_p]
+    _kernel32.QueryInformationJobObject.restype = _wintypes.BOOL
     _kernel32.AssignProcessToJobObject.argtypes = [_wintypes.HANDLE, _wintypes.HANDLE]
     _kernel32.AssignProcessToJobObject.restype = _wintypes.BOOL
     _kernel32.TerminateJobObject.argtypes = [_wintypes.HANDLE, _wintypes.UINT]
@@ -280,23 +291,29 @@ def pid_alive(pid: int, *, min_pid: int = 1) -> bool:
         _kernel32.CloseHandle(handle)
 
 
-def process_start_time(pid: int) -> str | None:
-    """Stable opaque creation timestamp for an active Windows PID (None if exited/unavailable)."""
+def _win_times(pid: int) -> tuple[str, bool]:
+    """(creation timestamp, whether it still runs) of the Windows process with this PID; ('', False) when there is none.
+    One that has ended keeps its number while anybody holds a handle on it, as the Popen that started it does."""
     if not IS_WINDOWS or not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0 or pid > 0xFFFFFFFF:
-        return None
+        return '', False
     handle = _kernel32.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
     if not handle:
-        return None
+        return '', False
     try:
         code = _wintypes.DWORD()
-        if _kernel32.GetExitCodeProcess(handle, ctypes.byref(code)) and code.value != _STILL_ACTIVE:
-            return None
+        ended = _kernel32.GetExitCodeProcess(handle, ctypes.byref(code)) and code.value != _STILL_ACTIVE
         c, e, k, u = _FILETIME(), _FILETIME(), _FILETIME(), _FILETIME()
         if not _kernel32.GetProcessTimes(handle, ctypes.byref(c), ctypes.byref(e), ctypes.byref(k), ctypes.byref(u)):
-            return None
-        return str((c.dwHighDateTime << 32) | c.dwLowDateTime)
+            return '', False
+        return str((c.dwHighDateTime << 32) | c.dwLowDateTime), not ended
     finally:
         _kernel32.CloseHandle(handle)
+
+
+def process_start_time(pid: int) -> str | None:
+    """Stable opaque creation timestamp for an active Windows PID (None if exited/unavailable)."""
+    started, runs = _win_times(pid)
+    return started if runs else None
 
 
 def process_identity(pid: int) -> str | None:
@@ -357,17 +374,17 @@ def win_ps_table() -> dict[int, tuple[int, str, str]]:
     return table
 
 
-def _started_not_before(child_start: str, parent_start: str) -> bool:
-    """Guard against stale Windows th32ParentProcessID when a PID was reused."""
-    if not IS_WINDOWS:
-        return True
-    if child_start.isdigit() and parent_start.isdigit():
-        return int(child_start) >= int(parent_start)
-    return True
+def started_not_before(child_start: str, parent_start: str) -> bool:
+    """Of two Windows start times; False when either is not known."""
+    return child_start.isdigit() and parent_start.isdigit() and int(child_start) >= int(parent_start)
 
 
 def win_descendants(table: dict[int, tuple[int, str, str]], roots: set[int]) -> set[int]:
-    """Return descendant PIDs in ``table`` whose creation time >= their parent's."""
+    """Return the PIDs in ``table`` that descend from ``roots``, as far as anybody can tell.
+
+    A Windows process keeps the number of the one that started it after that has ended, and the number is given out again,
+    often within seconds. So only a process that still has its number has children, and none that is older than itself:
+    those that name another one may be anybody's, the user's own programs too."""
     by_parent: dict[int, list[int]] = {}
     for pid, (ppid, _start, _exe) in table.items():
         if pid != ppid:
@@ -376,16 +393,27 @@ def win_descendants(table: dict[int, tuple[int, str, str]], roots: set[int]) -> 
     queue = list(roots)
     while queue:
         parent = queue.pop(0)
-        parent_start = table[parent][1] if parent in table else ''
+        parent_start = table[parent][1] if parent in table else _win_times(parent)[0]
         for child in by_parent.get(parent, ()):
             if child in found or child in roots:
                 continue
             child_start = table[child][1]
-            if not _started_not_before(child_start, parent_start):
+            if not started_not_before(child_start, parent_start):
                 continue
             found.add(child)
             queue.append(child)
     return found
+
+
+def top_down(table, root: int, pids) -> list[int]:
+    """``pids`` of the tree under ``root``, each before the ones it started. A process that sees what it started end before
+    it is told itself takes that for a failure, and may write it down as one."""
+    def depth(pid):
+        steps = 0
+        while pid != root and pid in table and steps < len(table):
+            pid, steps = table[pid][0], steps + 1
+        return steps
+    return sorted(pids, key=depth)
 
 
 def _win_terminate_pid(pid: int) -> bool:
@@ -448,22 +476,9 @@ def kill_tree(pid: int, force: bool = False) -> None:
 
     table = win_ps_table()
     targets = ({pid} if pid in table else set()) | win_descendants(table, {pid})
-    self_pid = os.getpid()
-    # Signal descendants before root, validating start times against snapshot before terminating.
-    for target in sorted(targets - {pid}, reverse=True):
-        if target == self_pid:
-            continue
-        expected_start = table.get(target, (0, '', ''))[1]
-        current_start = process_start_time(target)
-        if expected_start and current_start and current_start != expected_start:
-            continue
-        _win_terminate_pid(target)
-    if pid != self_pid:
-        expected_start = table.get(pid, (0, '', ''))[1]
-        current_start = process_start_time(pid)
-        if not (expected_start and current_start and current_start != expected_start):
-            if force or pid_alive(pid):
-                _win_terminate_pid(pid)
+    for target in top_down(table, pid, targets - {os.getpid()}):
+        if process_start_time(target) == table[target][1]:      # still the one in the snapshot
+            _win_terminate_pid(target)
 
 
 def group_alive(pgid: int) -> bool:
@@ -483,12 +498,35 @@ def group_alive(pgid: int) -> bool:
     return pid_alive(pgid)
 
 
+def group_running(pid: int, identity: str | None = None) -> bool:
+    """still_running for one that leads a process group (popen_group_kwargs): true while anything of the group is there.
+    What is left of a group keeps its number from going to another, so only a process with that very number can be one."""
+    if not (group_alive(pid) or pid_alive(pid)):
+        return False
+    now = process_identity(pid) if isinstance(identity, str) and identity else None
+    return not now or now == identity
+
+
+def end_group(pid: int, identity: str | None = None, wait: float = 5) -> None:
+    """Ends the process that a file named some time ago, with its group, and kills what is left after ``wait`` seconds."""
+    if not group_running(pid, identity):
+        return
+    kill_tree(pid)
+    deadline = time.monotonic() + wait
+    while group_running(pid, identity):
+        if time.monotonic() >= deadline:
+            kill_tree(pid, force=True)
+            return
+        time.sleep(0.1)
+
+
 class ProcessJob:
     """Win32 Job Object binding child/grandchild processes to this guardian handle.
 
     Configures ``JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`` so an abrupt kill of the
     guardian cleans up the entire descendant tree atomically; ``disarm()`` clears
-    the flag after a clean wait so intentional orphan reaping runs as designed.
+    the flag after a clean wait. ``members()`` is then what the command left running:
+    no list of processes tells that, for it goes by numbers (see win_descendants).
     """
 
     def __init__(self) -> None:
@@ -529,6 +567,15 @@ class ProcessJob:
     def disarm(self) -> None:
         if self._handle:
             self._set_limit_flags(self._handle, 0)
+
+    def members(self) -> set[int]:
+        """The PIDs in the job now: what was attached and all that came of it, whatever has ended in between."""
+        listed = _JOBOBJECT_BASIC_PROCESS_ID_LIST() if self._handle else None
+        if listed is None:
+            return set()
+        _kernel32.QueryInformationJobObject(self._handle, _JOB_OBJECT_BASIC_PROCESS_ID_LIST, ctypes.byref(listed),
+                                            ctypes.sizeof(listed), None)      # False when there are more: the first ones then
+        return set(listed.ProcessIdList[:listed.NumberOfProcessIdsInList])
 
     def terminate(self, exit_code: int = 1) -> bool:
         if self._handle:

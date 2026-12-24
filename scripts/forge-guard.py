@@ -4,12 +4,16 @@
   forge-guard.py ping
       prints `ok`; lets the dispatcher prove the helper can start before relying on it.
 
-  forge-guard.py session -- CMD [ARGS...]
+  forge-guard.py session [--record FILE] [--orphans FILE] -- CMD [ARGS...]
       os.setsid(), then exec CMD. The pid does not change, so the dispatcher's $! is
       still the harness pid, and that pid is now also the process-group id: everything
       the harness spawns (a dwarf's `npm test &`, a dev server) shares the group and can
       be signalled or reaped as a unit. macOS has no `setsid` binary; this is why the
       helper exists.
+      Windows has neither, so there the helper stays, with CMD in a Job Object of its own.
+      It writes its own pid and start time to --record, as `stop` reads them: a shell only
+      knows the pid of a step on the way to it. What CMD leaves running it lists in
+      --orphans and ends itself, since only the job tells whose a process is.
 
   forge-guard.py reap <pgid> <orphans-file> [--tracked <file>]
       After the harness exited: anything still alive in its process group is an orphan
@@ -17,7 +21,9 @@
       bounded ~2s, KILL, print how many were found. Never exits nonzero for an ordinary
       outcome, and never touches its own or its caller's group. With --tracked, also every
       process `track` recorded that is still alive with its recorded start time, and its
-      descendants now, whatever group or session it moved to (#129).
+      descendants now, whatever group or session it moved to (#129). On Windows <pgid> says
+      nothing by then, for its number is given out again: what `session` ended is counted,
+      and beside it only what was recorded with its start time is ended.
 
   forge-guard.py track <pid> <file> [--interval S]
       While the harness runs: every S seconds (default 2), append each new descendant of
@@ -44,7 +50,8 @@
       signalled (or itself alone, before setsid made it a leader): TERM, ~2s, KILL. A live
       pid with another start time was reused and is left alone. A dead pid's group may
       still hold the harness's background jobs, and cannot have been reused while they
-      live, so it is reaped. The record is removed; prints how many processes were signalled.
+      live, so it is reaped, except on Windows, where its job went with it. The record is
+      removed; prints how many processes were signalled.
       A `<role>.tracked` file beside a `<role>.harness` record is reaped as `reap --tracked`
       would, so a dispatch that died early leaves no tool behind either.
 
@@ -72,11 +79,19 @@ import forge_proc  # noqa: E402
 PS_CANDIDATES = ('/bin/ps', '/usr/bin/ps')
 TERM_WAIT_S = 2.0
 KILL_WAIT_S = 1.0
+LEFT_WAIT_S = 1.0       # what ends with its command, a console say, takes a moment longer
 
 
 # --- session ------------------------------------------------------------------
-def _win_session(argv: list[str]) -> int:
+def _win_session(argv: list[str], record: str | None, orphans_file: str | None) -> int:
     _, exec_argv = forge_proc.resolve_win_command(argv)
+    if record:
+        try:
+            with open(record + '.tmp', 'w') as handle:
+                handle.write('%d\t%s\n' % (os.getpid(), identity(os.getpid())))
+            os.replace(record + '.tmp', record)
+        except OSError as error:
+            print('forge-guard: cannot write %s: %s' % (record, error), file=sys.stderr)
     job = forge_proc.ProcessJob()
     try:
         proc = subprocess.Popen(exec_argv)
@@ -89,21 +104,29 @@ def _win_session(argv: list[str]) -> int:
     job.attach(proc.pid)
     try:
         rc = proc.wait()
+        if orphans_file:
+            until = time.monotonic() + LEFT_WAIT_S
+            while (left := job.members() - {proc.pid}) and time.monotonic() < until:
+                time.sleep(0.05)
+            if left:
+                table = ps_table()
+                _write_orphans(orphans_file, [(pid, table[pid][2] if pid in table else '') for pid in sorted(left)])
+                job.terminate()
         # Keep KILL_ON_JOB_CLOSE armed while the child runs so an abrupt guardian
-        # termination cleans up descendants atomically; disarm on normal return so
-        # `reap` can still observe and record intentional orphans.
+        # termination cleans up descendants atomically. After it, what nobody asked about
+        # (a verification's background server) goes on.
         job.disarm()
         return rc
     finally:
         job.close()
 
 
-def session(argv: list[str]) -> int:
+def session(argv: list[str], record: str | None = None, orphans_file: str | None = None) -> int:
     if not argv:
         print('forge-guard: session needs a command', file=sys.stderr)
         return 2
     if forge_proc.IS_WINDOWS:
-        return _win_session(argv)
+        return _win_session(argv, record, orphans_file)
     try:
         os.setsid()
     except OSError:
@@ -131,12 +154,6 @@ def list_group(pgid: int):
 
     Zombies are skipped: they are already dead and only wait for their parent.
     """
-    if forge_proc.IS_WINDOWS:
-        table = ps_table()
-        if table is None:
-            return None
-        pids = ({pgid} if pgid in table else set()) | descendants(table, {pgid})
-        return [(pid, table[pid][2]) for pid in sorted(pids) if pid != os.getpid()]
     for ps in PS_CANDIDATES:
         if not os.access(ps, os.X_OK):
             continue
@@ -178,8 +195,6 @@ def wait_gone(pgid: int, seconds: float) -> bool:
 
 def _forbidden() -> set:
     # Never signal ourselves, the process that called us, or init.
-    if forge_proc.IS_WINDOWS:
-        return {0, 1, os.getpid(), os.getppid()}
     forbidden = {0, 1, os.getpgrp()}
     try:
         forbidden.add(os.getpgid(os.getppid()))
@@ -189,10 +204,8 @@ def _forbidden() -> set:
 
 
 def _reap_group(pgid: int, orphans_file: str | None) -> int:
-    """TERM, then KILL, whatever is alive in the group; how many were found."""
-    if pgid in _forbidden() or pgid < 0:
-        return 0
-    if not group_exists(pgid) and not (forge_proc.IS_WINDOWS and list_group(pgid)):
+    """TERM, then KILL, whatever is alive in the group; how many were found. Windows has no groups."""
+    if forge_proc.IS_WINDOWS or pgid in _forbidden() or pgid < 0 or not group_exists(pgid):
         return 0
     members = list_group(pgid)
     if members is not None and not members:
@@ -206,15 +219,6 @@ def _reap_group(pgid: int, orphans_file: str | None) -> int:
                     handle.write('%s\t%s\n' % (pid or '?', ' '.join(command.split()) or '?'))
         except OSError:
             pass
-    if forge_proc.IS_WINDOWS:
-        for force, wait in ((False, TERM_WAIT_S), (True, KILL_WAIT_S)):
-            forge_proc.kill_tree(pgid, force=force)
-            for pid, _cmd in found:
-                if pid and pid not in _forbidden():
-                    forge_proc.signal_pid(pid, force=force)
-            if wait_gone(pgid, wait):
-                break
-        return len(found)
     for sig, wait in ((signal.SIGTERM, TERM_WAIT_S), (forge_proc.SIGKILL, KILL_WAIT_S)):
         try:
             os.killpg(pgid, sig)
@@ -223,6 +227,24 @@ def _reap_group(pgid: int, orphans_file: str | None) -> int:
         if wait_gone(pgid, wait):
             break
     return len(found)
+
+
+def _harness_of(tracked: str | None) -> tuple[int, str]:
+    """(pid, start time) in the harness record beside a track file; (0, '') when there is none."""
+    if not tracked or not tracked.endswith('.tracked'):
+        return 0, ''
+    return _recorded(tracked[:-len('.tracked')] + '.harness') or (0, '')
+
+
+def _win_reap(orphans_file: str, tracked: str | None) -> int:
+    """What the session listed and ended, and the session itself when it is still there, as after a stop."""
+    try:
+        with open(orphans_file, errors='replace') as handle:
+            count = sum(1 for line in handle if line.strip())
+    except OSError:
+        count = 0
+    pid, recorded = _harness_of(tracked)
+    return count + (_stop_live(pid) if recorded and identity(pid) == recorded else 0)
 
 
 # --- track / tracked reap --------------------------------------------------------
@@ -310,14 +332,19 @@ def _mine(table, known):
 def track(root: int, path: str, interval: float = TRACK_INTERVAL_S) -> int:
     known = read_tracked(path)
     parent = os.getppid()
+    if forge_proc.IS_WINDOWS:      # the one that was named, though its number may be another's by now
+        named, began = _harness_of(path)
+        began = began if named == root else identity(root)
     stopping = []
     signal.signal(signal.SIGTERM, lambda *_: stopping.append(1))
     while not stopping:
         table = ps_table()
         if table is None:
             return 0
-        new = []
-        for pid in sorted(descendants(table, {root} | _mine(table, known))):
+        new, ours = [], _mine(table, known)
+        if not forge_proc.IS_WINDOWS or root in table and table[root][1] == began:
+            ours.add(root)
+        for pid in sorted(descendants(table, ours)):
             start = table[pid][1]
             if known.get(pid) != start and pid != os.getpid():
                 known[pid] = start
@@ -343,6 +370,14 @@ def _never(table) -> set:
         never.add(pid)
         pid = table.get(pid, (0,))[0] if table else 0
     return never
+
+
+def _tree(table, root: int) -> set:
+    """`root`, when it is there, and what it started, but for _never. A Windows `root` that is younger than this process
+    is not the one that was named: its number went to another in the meantime."""
+    if forge_proc.IS_WINDOWS and root in table and forge_proc.started_not_before(table[root][1], identity(os.getpid()) or ''):
+        return set()
+    return (({root} if root in table else set()) | descendants(table, {root})) - _never(table)
 
 
 def _reap_tracked(path: str, skip_group: int | None) -> list:
@@ -396,24 +431,27 @@ def _write_orphans(orphans_file, rows, append=False):
         pass
 
 
-def stop_tree(root: int, wait: float) -> int:
+def _end_tree(root: int, wait: float) -> int:
+    """TERM to `root` and what it started, KILL to those of them that are left after `wait` seconds; how many there were."""
     table = ps_table()
     if table is None or root <= 1:
-        print(0)
         return 0
-    targets = (({root} if root in table else set()) | descendants(table, {root})) - _never(table)
-    starts = {pid: table[pid][1] for pid in targets}
-    for pid in targets:
+    targets = _tree(table, root)
+    for pid in forge_proc.top_down(table, root, targets):
         forge_proc.signal_pid(pid, force=False)
     deadline = time.monotonic() + wait
     left = set(targets)
     while left and time.monotonic() < deadline:
         time.sleep(0.2)
         now = ps_table() or {}
-        left = {pid for pid in left if pid in now and _same_start(starts[pid], now[pid][1])}
+        left = {pid for pid in left if pid in now and _same_start(table[pid][1], now[pid][1])}
     for pid in left:
         forge_proc.signal_pid(pid, force=True)
-    print(len(targets))
+    return len(targets)
+
+
+def stop_tree(root: int, wait: float) -> int:
+    print(_end_tree(root, wait))
     return 0
 
 
@@ -422,14 +460,13 @@ def kill_children(parent_pid: int, force: bool = False) -> int:
     table = ps_table()
     if table is None or parent_pid <= 1:
         return 0
-    targets = descendants(table, {parent_pid}) - _never(table)
-    for pid in sorted(targets, reverse=True):
+    for pid in sorted(_tree(table, parent_pid) - {parent_pid}, reverse=True):
         forge_proc.signal_pid(pid, force=force)
     return 0
 
 
 def reap(pgid: int, orphans_file: str, tracked: str | None = None) -> int:
-    count = _reap_group(pgid, orphans_file)
+    count = _win_reap(orphans_file, tracked) if forge_proc.IS_WINDOWS else _reap_group(pgid, orphans_file)
     extra = _reap_tracked(tracked, pgid) if tracked else []
     _write_orphans(orphans_file, extra, append=count > 0)
     print(count + len(extra))
@@ -483,18 +520,7 @@ def _wait_pid_gone(pid: int, seconds: float) -> bool:
 
 def _stop_live(pid: int) -> int:
     if forge_proc.IS_WINDOWS:
-        if pid in _forbidden():
-            return 0
-        members = list_group(pid)
-        count = len(members) if members else 1
-        for force, wait in ((False, TERM_WAIT_S), (True, KILL_WAIT_S)):
-            forge_proc.kill_tree(pid, force=force)
-            for mpid, _cmd in (members or []):
-                if mpid and mpid not in _forbidden():
-                    forge_proc.signal_pid(mpid, force=force)
-            if wait_gone(pid, wait):
-                break
-        return count
+        return _end_tree(pid, TERM_WAIT_S)
     try:
         leader = os.getpgid(pid) == pid
     except OSError:
@@ -523,23 +549,29 @@ def _stop_live(pid: int) -> int:
     return 1
 
 
-def stop(record: str) -> int:
+def _recorded(record: str) -> tuple[int, str] | None:
+    """(pid, start time) of a harness record, pid 0 when it says something else; None when there is none."""
     try:
         with open(record) as handle:
             line = handle.readline()
     except FileNotFoundError:
-        print(0)
-        return 0
+        return None
     except OSError as error:
         print('forge-guard: cannot read %s: %s' % (record, error), file=sys.stderr)
-        print(0)
-        return 0
+        return None
     pid_text, _, recorded = line.rstrip('\n').partition('\t')
     try:
-        pid = int(pid_text)
+        return int(pid_text), ' '.join(recorded.split())
     except ValueError:
-        pid = 0
-    recorded = ' '.join(recorded.split())
+        return 0, ''
+
+
+def stop(record: str) -> int:
+    found = _recorded(record)
+    if found is None:
+        print(0)
+        return 0
+    pid, recorded = found
     count = 0
     if pid > 1:
         if _pid_alive(pid):
@@ -730,7 +762,8 @@ if sys.platform == 'cygwin':
 # --- cli ----------------------------------------------------------------------
 def main(argv: list[str]) -> int:
     if not argv:
-        print('usage: forge-guard.py ping | session -- CMD... | reap <pgid> <orphans-file> [--tracked FILE] | '
+        print('usage: forge-guard.py ping | session [--record FILE] [--orphans FILE] -- CMD... | '
+              'reap <pgid> <orphans-file> [--tracked FILE] | '
               'track <pid> <file> [--interval S] | stop-tree <pid> [--wait S] | kill-children <pid> [TERM|KILL] | '
               'identity <pid> | stop <record-file> | '
               'promises <file> [--tail-bytes N]', file=sys.stderr)
@@ -741,9 +774,12 @@ def main(argv: list[str]) -> int:
             print('ok')
             return 0
         if command == 'session':
+            files = {'--record': None, '--orphans': None}
+            while len(rest) > 1 and rest[0] in files:
+                files[rest[0]], rest = rest[1], rest[2:]
             if rest and rest[0] == '--':
                 rest = rest[1:]
-            return session(rest)
+            return session(rest, files['--record'], files['--orphans'])
         if command == 'reap':
             tracked = None
             if '--tracked' in rest:

@@ -2234,11 +2234,13 @@ run_script_task() { # run_script_task <plan> <id> <tdir> <wt> <base>
     echo ERROR > "$tdir/status"
     note "$id: could not reset the worktree to its base — see $tdir/script.reset.out"; return 1
   fi
-  : > "$tdir/script.log"
+  : > "$tdir/script.log"; rm -f "$tdir/script.orphans"
   started="$(python3 -c 'import time; print(time.time())')"
-  # exec keeps the pid: forge-guard.py session makes it a process group leader, so pid is the group id.
+  # exec keeps the pid: forge-guard.py session makes it a process group leader, so pid is the group id. On native
+  # Windows, where it says nothing, the session itself ends what the command leaves running.
   ( cd "$wt" && export FORGE_TASK_ID="$id" FORGE_PLAN="$PLAN" FORGE_WORKTREE="$wt" FORGE_BASE_REF="$base" \
-      && exec python3 "$SKILL_DIR/scripts/forge-guard.py" session -- "${cmd[@]}" ) </dev/null >"$tdir/script.log" 2>&1 &
+      && exec python3 "$SKILL_DIR/scripts/forge-guard.py" session --orphans "$tdir/script.orphans" -- "${cmd[@]}" \
+      ) </dev/null >"$tdir/script.log" 2>&1 &
   pid=$!
   deadline=$(( SECONDS + limit ))
   while kill -0 "$pid" 2>/dev/null; do
@@ -3783,7 +3785,7 @@ run_wait() { # run_wait <pid>
 RETRY_STOP_WAIT=20     # seconds; a dispatch's EXIT trap needs about 1 s plus its ~6 s reap
 retry_stop() { # retry_stop <job pid> <plan> <task>
   local record
-  python3 "$SKILL_DIR/scripts/forge-guard.py" stop-tree "$1" --wait "$RETRY_STOP_WAIT" >/dev/null 2>&1 \
+  python3 "$SKILL_DIR/scripts/forge-guard.py" stop-tree "$(forge_winpid "$1")" --wait "$RETRY_STOP_WAIT" >/dev/null 2>&1 \
     || kill -TERM "$1" 2>/dev/null
   [ -n "$2" ] && [ -n "$3" ] || return 0
   for record in "$2/tasks/$3/dwarf.harness" "$2/tasks/$3/qa.harness"; do

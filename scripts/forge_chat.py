@@ -217,10 +217,6 @@ def read_text(path, cap=1 << 20):
         return None
 
 
-def alive(pid) -> bool:
-    return isinstance(pid, int) and pid > 0 and (forge_proc.group_alive(pid) or forge_proc.pid_alive(pid))
-
-
 # --- specs and the repository ----------------------------------------------------------------------------
 
 def spec_of(value) -> str:
@@ -385,12 +381,11 @@ def settle(folder: Path, chat: dict) -> dict:
     if not isinstance(turn, dict):
         chat['turn'] = None
         return chat
-    pid = turn.get('pid')
-    if pid is None:
+    if turn.get('pid') is None:
         # say is starting it: a few seconds' grace, then it is lost
         if time.time() - (turn.get('started') or 0) < 30:
             return chat
-    elif alive(pid):
+    elif forge_proc.group_running(turn['pid'], turn.get('id')):
         return chat
     steps = work_of(folder / 'turns' / str(turn.get('n')), turn, chat, folder)['steps']
     failure = forge_failure.of_gone('The answer was cut off: its process is gone.')
@@ -832,7 +827,7 @@ def begin(folder: Path, kind: str | None, text: str | None, model, detach: bool,
     with locked(folder):
         chat = read_chat(folder)
         if isinstance(chat.get('turn'), dict) and chat['turn'].get('n') == n:
-            chat['turn']['pid'] = process.pid
+            chat['turn'].update(pid=process.pid, id=forge_proc.process_identity(process.pid))
             write_chat(folder, chat)
     if detach:
         print_json(describe(folder, read_chat(folder)))
@@ -854,14 +849,8 @@ def stop_turn(folder: Path) -> dict:
         turn = chat.get('turn')
     if not isinstance(turn, dict):
         return chat
-    pid = turn.get('pid')
-    if isinstance(pid, int):
-        forge_proc.kill_tree(pid)
-        deadline = time.time() + 5
-        while alive(pid) and time.time() < deadline:
-            time.sleep(0.1)
-        if alive(pid):
-            forge_proc.kill_tree(pid, force=True)
+    if turn.get('pid') is not None:
+        forge_proc.end_group(turn['pid'], turn.get('id'))
     with locked(folder):
         chat = read_chat(folder)
         if isinstance(chat.get('turn'), dict) and chat['turn'].get('n') == turn.get('n'):
