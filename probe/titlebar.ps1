@@ -56,7 +56,7 @@ document.querySelector('header').addEventListener('contextmenu', (e) => { e.prev
 document.querySelector('main').addEventListener('click', () => document.querySelector('main').append(' clicked '))
 </script>
 '@ | Set-Content -Encoding utf8 "$Out/page/index.html"
-'{"width":760,"height":480}' | Set-Content -Encoding ascii "$Out/state/window.json"
+'{"width":760,"height":480}' | Set-Content -Encoding ascii "$Out/state/window-size.json"
 $server = Start-Process python -ArgumentList '-m', 'http.server', '8799', '--bind', '127.0.0.1', '--directory', "$Out/page" -PassThru -WindowStyle Hidden
 Start-Sleep 2
 $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
