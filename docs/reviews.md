@@ -479,7 +479,9 @@ the review goes on with the others.
 
 Per-task QA only sees one slice. In one real run, a holistic review of the combined result still
 found two confirmed P2 defects in code every per-task review had passed. It is opt-in because it
-spends QA quota and `integrate` made no model calls before:
+spends QA quota and `integrate` made no model calls before. High effort earns something here: in the
+results of four web plans opus found 14 problems at high effort and 10 at low, for $0.83 and $0.61 a
+plan ([the test](bench-loop.md#one-task-or-a-plan)).
 
 ```bash
 bash scripts/forge-parallel.sh review "$PLAN" --qa opus              # read-only look at the combined result

@@ -531,14 +531,14 @@ finds, and what it left was graded:
 | sonnet at low effort | nothing | 0 of 10 | 42 s | $0.14 | 2.4 | 4 |
 | | five more kinds of holes are named | 0 of 10 | 47 s | $0.15 | 2.4 | 11 |
 | | it first recalls three known reports on such features | 0 of 10 | 43 s | $0.14 | 2.1 | 10 |
-| sonnet at medium effort | the five kinds | 0 of 12 | 54 s | $0.16 | 2.7 | 8 |
+| sonnet at medium effort | the five kinds, and to be quick, which forge asks only at low effort | 0 of 12 | 54 s | $0.16 | 2.7 | 8 |
 | opus at low effort | nothing | 0 of 10 | 57 s | $0.30 | 3.0 | 19 |
 | | the five kinds | 4 of 10 | 64 s | $0.35 | 3.7 | 25 |
 | | three known reports | 1 of 7 | 71 s | $0.38 | 4.6 | 16 |
 | | both | 4 of 7 | 77 s | $0.39 | 4.1 | 39 |
 
 - It takes both, the kind in the text and the stronger model. sonnet often writes such a hole down and leaves it as it is,
-  at medium effort too. opus closes it.
+  at a higher effort too (below). opus closes it.
 - On the seven runs that all of opus's reviews had, the five kinds alone win the same four as both together. Recalling
   reports first adds time and no win.
 - Four wins of ten were partly luck. The reviews of the four won runs were done twice more, and three times with the
@@ -549,6 +549,34 @@ finds, and what it left was graded:
 - Dropped: a list of questions that the reviewer answers before its first test (0 of 6), the three reports that it expects
   against this very change (0 of 6), and one more message to the builder, who has the whole change in mind: "you are the
   hostile user now" (0 of 5) or the three reports (0 of 4), for 160 seconds of model time and $0.65 each.
+
+**More effort finds more and wins little.** Both profiles review at low effort. On 24 December the same ten runs were
+reviewed at medium and at high effort too, with the five kinds in the text. forge asks a reviewer to be quick only at
+low effort, so these were not asked to. It ran on a busy machine, so go by the model time:
+
+| Reviewer | Runs won | Tokens in / out | Cost | Model time (wall) | Findings | Lines repaired |
+|---|---|---|---|---|---|---|
+| sonnet at low effort, as in both profiles | 0 of 10 | 0.18M / 6k | $0.15 | 47 s (81) | 2.4 | 11 |
+| sonnet at medium effort | 1 of 10 | 0.27M / 12k | $0.25 | 86 s (144) | 3.0 | 16 |
+| sonnet at high effort | 1 of 10 | 0.64M / 29k | $0.55 | 193 s (420) | 6.2 | 30 |
+| opus at low effort | 4 of 10 | 0.16M / 8k | $0.35 | 64 s (94) | 3.7 | 25 |
+| opus at high effort | 5 of 10 | 0.54M / 23k | $0.94 | 193 s (293) | 6.1 | 53 |
+
+- **Effort helps sonnet with one task of six.** In `oslo-utils` a quote inside a password ends the masking, and the rest
+  of the password stays readable. Both runs were reviewed three times at each effort. sonnet closed that hole in none of
+  six reviews at low effort, in two of six at medium and in three of six at high effort. It won none of the other eight
+  runs at any effort.
+- **It finds more all the same.** At high effort sonnet reports 2.6 times as many findings as at low effort, for 3.7
+  times the money and 4.1 times the model time.
+- **opus won one run more.** At high effort it won the four runs that it had won at low effort, and one of `oslo-utils`,
+  for 2.7 times the money and 3.0 times the model time. Each run was reviewed once, so one more says little.
+- **The words do more than the effort.** Those four runs were reviewed at high effort without the five kinds as well.
+  opus won none of them, for $0.79 and 143 s each.
+- **It would cost `balanced` its lead in cost and time.** With `sonnet:low` as the reviewer these ten runs take 0.68×
+  plain's money and 1.01× its model time. With `sonnet:high` they would take 1.01× and 1.78×, with `opus:low` 0.84× and
+  1.10×, and with `opus:high` 1.33× and 1.79×.
+- So `sonnet:low` stays the reviewer of a task. Who wants a stronger one gets more from `--qa opus:low` than from more
+  effort. A [final review of a whole plan](#one-task-or-a-plan) is another matter.
 
 **A review that built the project four times.** The first everyday fix in C# was that the suggestions for a mistyped option
 should know the options of the parent commands too. The builder needed 105 seconds, and the reviewer seven minutes.
@@ -720,6 +748,31 @@ The plans gain 10.0 ± 7.6 points for 1.08× the cost, so the change stays. One 
 them, for less than half the money. A rule that is everybody's is nobody's: on `less` all six implementers had read that
 a form's submit button appears once its script has added the fields, the button was already in the page, and none of
 them saw it as theirs. That is three of the features the plan lost and the single task won.
+
+**A final review finds bugs, not the points that a plan loses.** forge reviews the tasks of a plan one by one. With
+[`--final-review`](reviews.md#whole-run-review-opt-in) one more reviewer reads the whole result, and can stop the merge.
+It repairs nothing, and it is off by default. On 24 December three reviewers read the results of iteration 11's four
+plans. For the test, opus at low effort then repaired what each had reported, which forge does not do. These are the
+averages of a plan, and a cell is tokens in / out · cost · wall:
+
+| Final reviewer | Its review | Merges stopped | Problems found | The repair | Score before → after |
+|---|---|---|---|---|---|
+| sonnet at low effort | 0.3M / 10k · $0.31 · 2.1m | 1 of 4 | 6 of 14 | 0.1M / 4k · $0.22 · 0.9m | 80.0 → 80.0 |
+| opus at low effort | 0.4M / 8k · $0.61 · 2.6m | 3 of 4 | 10 of 14 | 0.1M / 5k · $0.27 · 1.4m | 80.0 → 80.0 |
+| opus at high effort | 0.5M / 15k · $0.83 · 3.6m | 3 of 4 | 14 of 14 | 0.2M / 7k · $0.35 · 1.6m | 80.0 → 80.0 |
+
+- **Here high effort earns something.** The three reviewers found 14 different problems, and opus at high effort found
+  every one.
+- **The bugs are real.** The sessions that repaired them confirmed 28 of the 30 reports. The other two are one suspicion
+  about Firefox, which was not there to try. Another website could log a visitor into an account of its own choice. A
+  hostile text froze the page or left it blank. A refund was not rounded as the payment had been. In a survey with
+  shuffled answers the browser's Back button changed what had been chosen.
+- **No hidden test notices.** The repairs changed no score. No reviewer named a feature that the plans had lost, because
+  those hang on choices that the request leaves open: that a link for administrators is hidden from everyone else, or
+  that the radio buttons of a required question are themselves marked as required.
+- So `--final-review opus:high` is worth its $0.83 and 3.6 minutes where a plan's result goes to users. For the score,
+  one task stays the better way.
+- Each reviewer read each result once. That shows what a final review is good for, not how far apart the three are.
 
 ## `/forge` typed in a session
 
@@ -1862,4 +1915,5 @@ SusVibes, and iteration 11 0.94× and 0.98× (with sonnet:low as the builder 0.3
 0.38× and 0.45×.
 
 Dropped on the way: a second pass after the implementation that writes and runs its own acceptance check (+0.0 ± 1.3 at
-1.56× the cost and 1.72× the time on 6 projects), and the shortened review instructions above.
+1.56× the cost and 1.72× the time on 6 projects), the shortened review instructions, and a reviewer at medium or high
+effort ([both above](#what-the-review-earns)).

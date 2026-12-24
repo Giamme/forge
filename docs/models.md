@@ -53,6 +53,8 @@ What it says:
 - **`sonnet:low` is the bargain**: −1.8 ± 1.5 points against `opus:low` on the projects and the same result on the
   security tasks, for 34 to 46% of plain's cost.
 - **More effort did not help sonnet.** `sonnet:medium` cost more than `sonnet:low` and scored −5.9 ± 3.4 against `opus:low`.
+- **Nor does it pay in a task's reviewer.** On ten lost security runs `sonnet:high` cost 3.7 times as much as `sonnet:low`, and
+  `opus:high` 2.7 times as much as `opus:low`. Each won [one run more at most](bench-loop.md#what-the-review-earns).
 - **On tasks that forge was not tuned on, the lead on security holds.** The 20 tasks above are ones that forge's rules were
   made on. On [129 others](bench-loop.md#the-third-verdict) `balanced` ships 60 of 100 security features working and safe,
   where plain ships 43. On web projects, small servers, whole programs and large changes the two score level. `balanced`
@@ -67,6 +69,9 @@ The recommendation:
 - Dwarfs: low `haiku:xhigh`, medium `sonnet:low`, high `opus:low` (`sonnet:low` for a cheaper run).
 - Reviewer: `sonnet:low` for every task, with `--review-fixes`, so that a small finding is repaired in the review
   instead of buying another attempt.
+- One last look at a plan whose result goes to users: `--final-review opus:high`. In the results of four web plans it found
+  14 problems, 13 of them confirmed, and `sonnet:low` found 6, for $0.83 and $0.31 a plan.
+  [No score changed](bench-loop.md#one-task-or-a-plan).
 - A task that failed twice gets its third attempt one effort higher (`--escalate-after 2 --escalate-effort`). Since
   iteration 5 of the loop two of more than 1,500 runs failed twice, so this step is a precaution, not a measurement.
 - Planner: `sonnet:high`. In an earlier round (#86, SWE-bench Pro, 2026-10-28) `sonnet:xhigh` cost about what
