@@ -95,7 +95,8 @@ describe('what happened to the task of a run of one', () => {
     expect(says({ status: 'PASS' })).toBe('It passed its review.')
     expect(says({ status: 'INTERRUPTED' })).toBe('It was cut off.')
     expect(says({ status: 'INVALIDATED' })).toBe('Files changed while it was reviewed, so its review does not count.')
-    expect(says({ status: 'NOCHANGES' })).toBe('It found nothing to change.')
+    expect(says({ status: 'NOCHANGES' })).toBe('It changed nothing.')
+    expect(says({ status: 'NOCHANGES', stopped: { why: 'empty', said: 'There are two lists.', asks: 'Which one?' } })).toBe('It changed nothing. It said: “There are two lists.” It asked: “Which one?”')
   })
 })
 
@@ -210,6 +211,8 @@ describe('the tries of a task', () => {
     const last = (over: Partial<Task>) => triesOf(task({ status: 'FAIL', trail: [trail(2, null)], executions: [step('dwarf', 2, 90)], ...over }), NOW)[0]
     expect(last({ stopped: { why: 'empty' } })).toMatchObject({ lamp: 'red', words: 'changed nothing' })
     expect(last({ stopped: { why: 'same' } })).toMatchObject({ lamp: 'red', words: 'changed nothing new' })
+    // The one try of a run of one task: such a run has not failed.
+    expect(last({ status: 'NOCHANGES', stopped: { why: 'empty' }, attempts: [{ attempt: 2, status: 'NOCHANGES', infra: null }] })).toMatchObject({ lamp: 'hollow-green', words: 'changed nothing' })
     // Taken as done, it is no fault any more.
     expect(last({ status: 'MERGED', accepted: true, unchanged: true })).toMatchObject({ lamp: 'off', words: 'changed nothing' })
   })

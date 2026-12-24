@@ -4221,7 +4221,7 @@ def _diff_sources(reader, key, ctx):
         return sources
     for which, name in ctx['names']:
         info = _regular(reader, posixpath.join(ctx['dir'], name))
-        if info is not None:
+        if info is not None and (info.st_size or which != 'existing'):   # else the repository was clean when the run began
             sources.append(dict(id=which, label=name, bytes=info.st_size,
                                 url=_url(key, 'tasks', ctx['id'], 'diff', *([which] if which != 'current' else []))))
     for review in ctx['reviews']:

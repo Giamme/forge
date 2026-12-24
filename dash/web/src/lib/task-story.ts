@@ -6,10 +6,10 @@ import { whatBroke, whatHolds } from './next'
 import { findTask, ownName, partsLeft, partsOf, triesOn, workedOn } from './parts'
 import { splittingText } from './splits'
 import { isBroken, isDone, taskThatStopped } from './status'
-import { hintText, liftsAt, providerOf, stopText } from './stops'
+import { hintText, liftsAt, providerOf, stopText, toldBy } from './stops'
 import { nowText, partsNow, taskTime } from './tasknow'
 import { atWork, ofTheWhole, sessionSteps, startsAgain, stepEnd, tryName } from './transcript'
-import { listed, quoted } from './words'
+import { joined, listed, quoted } from './words'
 
 // taskToShow is the task, or the part of one, that a run's page is about while the user has picked none: one that asks
 // something, one that broke, one that a planner splits, else the first at work or about to start again, or the one you had
@@ -32,7 +32,7 @@ function howItWasDone(task: Task, solo: boolean): string {
   const parts = partsOf(task).length
   if (task.unchanged) return 'It had nothing to change, and was taken as done.'
   if (task.accepted) return 'It is merged as it was, over what its review found.'
-  if (task.status === 'NOCHANGES') return 'It found nothing to change.'
+  if (task.status === 'NOCHANGES') return joined('It changed nothing.', toldBy('It', task.stopped ?? {}))!
   if (task.status === 'PASS') return solo ? 'It passed its review.' : 'It passed its review, and forge merges it next.'
   if (parts) return `It was split into ${parts} parts. ${parts === 2 ? 'Both' : 'All'} are in, and the whole passed its review${tries > 1 ? ` on try ${tries}` : ''}.`
   return tries > 1 ? `It passed its review on try ${tries}, and is merged.` : 'It passed its review and is merged.'
@@ -106,7 +106,7 @@ const ENDED: Record<string, { lamp: LampState; words: string }> = {
   BOUNCED: { lamp: 'red', words: 'was sent back before a review' },
   INCOMPLETE: { lamp: 'red', words: 'left it unfinished' },
   CUTOFF: { lamp: 'red', words: 'ran out of room to finish' },
-  NOCHANGES: { lamp: 'green', words: 'found nothing to change' },
+  NOCHANGES: { lamp: 'hollow-green', words: 'changed nothing' },
 }
 
 const WENT_IN = ['PASS', 'ACCEPTED', 'MERGED']
@@ -120,7 +120,7 @@ function howItEnded(task: Task, n: number, last: boolean, steps: Execution[]): {
   // It failed and no reviewer read it: there was nothing new to read.
   const empty = task.stopped?.why === 'empty' || task.unchanged
   if (last && task.stopped?.why === 'same') return { lamp: 'red', words: 'changed nothing new' }
-  if (status === 'FAIL' || (last && empty)) {
+  if (status === 'FAIL' || (last && empty && status !== 'NOCHANGES')) {
     const more = task.trail.some((one) => one.attempt < n && one.verdict)
     return { lamp: last && !task.unchanged ? 'red' : 'off', words: more ? 'changed nothing new' : 'changed nothing' }
   }

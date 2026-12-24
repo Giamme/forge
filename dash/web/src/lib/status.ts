@@ -13,7 +13,7 @@ export const STATUS: Record<string, Look> = {
   MERGED: { lamp: 'green', word: 'merged' },
   PASS: { lamp: 'green', word: 'passed' },
   ACCEPTED: { lamp: 'hollow-green', word: 'accepted' }, // merged with findings a person accepted
-  NOCHANGES: { lamp: 'hollow-green', word: 'no changes needed' },
+  NOCHANGES: { lamp: 'hollow-green', word: 'nothing changed' },
   RUNNING: { lamp: 'amber', word: 'running' },
   SPLITTING: { lamp: 'amber', word: 'being split' }, // a planner reads it, to make parts of it
   INTERRUPTED: { lamp: 'hollow-amber', word: 'interrupted' },
