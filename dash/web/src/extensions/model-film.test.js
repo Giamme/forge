@@ -35,6 +35,9 @@ const { taken, Painter } = vi.hoisted(() => {
 })
 vi.mock('../../../extensions/model/view/painter.js', () => ({ Painter, SAMPLES: 96 }))
 
+// until waits longer than vi.waitFor's own second: a film is half a second of real work, and more beside other tests.
+const until = (does) => vi.waitFor(does, { timeout: 4000 })
+
 // ---- other programs
 
 // gifOf reads a .gif as the format says: its pictures as they stand on the screen one after the other, for how long each
@@ -405,7 +408,7 @@ describe('the dialog', () => {
     await studio.open('models/lamp')
     const dialog = openFilming(studio)
     const key = (name) => [...dialog.querySelectorAll('footer button')].find((one) => one.textContent === name)
-    const done = () => vi.waitFor(() => expect(dialog.querySelector('img')).toBeTruthy())
+    const done = () => until(() => expect(dialog.querySelector('img')).toBeTruthy())
     const choose = (label, value) => dialog.querySelector(`[label="${label}"]`).dispatchEvent(new CustomEvent('change', { detail: { value } }))
     return { ...lab, studio, dialog, key, done, choose, saved, said, rests, status: () => dialog.querySelector('[role=status]').textContent }
   }
@@ -419,7 +422,7 @@ describe('the dialog', () => {
     expect(drawn).toHaveLength(10) // each is shown as it is taken
     expect([dialog.querySelector('img').src, status()]).toEqual(['blob:0', expect.stringMatching(/^\d+ KB$/)])
     key('Download').click()
-    await vi.waitFor(() => expect(dialog.isConnected).toBe(false))
+    await until(() => expect(dialog.isConnected).toBe(false))
     expect(saved.map((one) => one.name)).toEqual(['lamp-lean.gif'])
     expect(leansOf(saved[0].data)).toEqual(LEANS)
     expect([rests, urls.size]).toEqual([[true, false], 0])
@@ -434,7 +437,7 @@ describe('the dialog', () => {
     expect(taken.slice(-5).every((one) => one.clear && one.size.join() === '320,240')).toBe(true)
     expect(urls.size).toBe(1)
     key('Into the project').click()
-    await vi.waitFor(() => expect(dialog.isConnected).toBe(false))
+    await until(() => expect(dialog.isConnected).toBe(false))
     expect(said).toEqual([['lamp-rest.png is in the project', expect.stringMatching(/^models\/lamp\/lamp-rest\.png, \d+/)]])
     expect(paths()).toEqual(['models/lamp/lamp-rest.png', MINE])
     await studio.back()
@@ -450,7 +453,7 @@ describe('the dialog', () => {
 
   it('stops with its file half made when it is closed, and says why when none comes of it', async () => {
     const { dialog, studio } = await opened()
-    await vi.waitFor(() => expect(taken.length).toBeGreaterThan(1))
+    await until(() => expect(taken.length).toBeGreaterThan(1))
     dialog.close()
     const count = taken.length
     await new Promise((later) => setTimeout(later, 60))
@@ -458,10 +461,10 @@ describe('the dialog', () => {
     expect(urls.size).toBe(0)
     studio.stage.painter.shoot = () => { throw new Error('The card is full') }
     const next = openFilming(studio)
-    await vi.waitFor(() => expect(next.querySelector('fd-empty')?.getAttribute('description')).toBe('The card is full.'))
+    await until(() => expect(next.querySelector('fd-empty')?.getAttribute('description')).toBe('The card is full.'))
     delete studio.stage.painter.shoot
     next.querySelector('fd-empty button').click()
-    await vi.waitFor(() => expect(next.querySelector('img')).toBeTruthy())
+    await until(() => expect(next.querySelector('img')).toBeTruthy())
   })
 
   it('is in the menu where there is something to be seen, and a way to draw it', async () => {
