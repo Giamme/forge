@@ -1,12 +1,13 @@
 // WorkspacesHome is the page of all workspaces: the user's own and those that extensions bring, each as a small picture
 // of its arrangement, and the ways to a new one: ready ones for a job, a blank page, a file, and for who had it, the
 // earlier app's layouts.
-import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Icon, type IconName } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { useRuns } from '@/lib/live'
 import { usePref } from '@/lib/prefs'
 import { runTitle } from '@/lib/runview'
+import { useFileDrop } from '@/lib/use-file-drop'
 import { cn } from '@/lib/utils'
 import { AddressLink } from '@/panels/home-parts'
 import { withQuery } from './address'
@@ -202,26 +203,13 @@ function Blank({ icon, lit }: { icon: IconName; lit?: boolean }) {
 
 // FileCard makes a workspace from an exported file: chosen, or dropped on the card.
 function FileCard({ store, disabled, onChoose }: { store: WorkbenchStore; disabled: boolean; onChoose(): void }) {
-  const [over, setOver] = useState(false)
-  const carries = (event: DragEvent) => !disabled && event.dataTransfer.types.includes('Files')
+  const { over, place } = useFileDrop(
+    (types) => !disabled && types.includes('Files'),
+    ([dropped]) => dropped && void importWorkspaceFile(store, dropped),
+  )
   return (
     <Card
-      onDragOver={(event) => {
-        if (!carries(event)) return
-        event.preventDefault()
-        event.dataTransfer.dropEffect = 'copy'
-        setOver(true)
-      }}
-      onDragLeave={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false)
-      }}
-      onDrop={(event) => {
-        setOver(false)
-        if (!carries(event)) return
-        event.preventDefault()
-        const [dropped] = event.dataTransfer.files
-        if (dropped) void importWorkspaceFile(store, dropped)
-      }}
+      {...place}
       picture={<Blank icon="folder" lit={over} />}
       name={<Way disabled={disabled} describedBy="about-file" onClick={onChoose} name="From a file" />}
     >

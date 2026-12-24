@@ -132,10 +132,13 @@ Windows) with no title bar of the system's: the app's header is the title bar. D
 double-click it to maximise the window (on macOS, what your system's setting for a double click says),
 and resize the window from its edges, down to 640 by 480 pixels. On Linux and Windows the minimise,
 maximise and close buttons stand at the header's end; on macOS the window keeps its own three, at its top
-left. All of this works while a question or the palette is open, too. The window remembers its size and
-the colour of your theme, which it opens in, in the state folder. A link to another site, such as a
+left. All of this works while a question or the palette is open, too. A link to another site, such as a
 harness's documentation, opens in your usual browser. Closing the window leaves the app running, and its
 terminals with it: on Linux and Windows the first close says so once, with Quit beside it.
+
+The window opens as you closed it: as large, where it stood, and in the colour of your theme. The first time, and
+when the screen it stood on is not there, it opens in the middle of your first screen, no larger than fits there. On
+a Linux desktop with Wayland the desktop itself says where a window opens.
 
 On a Mac the window is a program like any other, **Forge**, with its icon in the Dock and a menu bar that has
 the app's commands with their keys. Closing the window leaves Forge in the Dock, with the number of what waits
@@ -143,7 +146,8 @@ for you on its icon, and a press on the icon brings the window back. Cmd Q ends 
 only when something would end with it. To open the app without a terminal, keep the icon in the Dock (in its
 menu, under Options): a press on it then starts the app with the options of your last `forge dash open`, through
 your own shell, so that `claude` and `codex` are found as in a terminal. The program is `Forge.app` in the app's
-state folder; each `open` brings it up to date.
+state folder; each `open` brings it up to date. What you type stays as you type it: for Forge the smart quotes and
+dashes of macOS are off, which would make one long dash of the two in `--flag`.
 
 On Windows the window's button in the taskbar has Forge's name and icon, and the number of what waits for you. Pin
 it (in its menu, **Pin to taskbar**) to open the app without a terminal: a press on it then starts the app with the
@@ -533,6 +537,9 @@ keys. Copy, paste and find are Cmd C, Cmd V and Cmd F on a Mac, and Ctrl Shift C
 Shift Enter writes a new line in a harness, without sending. Ctrl +, Ctrl − and Ctrl 0 change the text size
 of the terminals while one has the keys. Settings has the shell, the text size, how many lines each terminal
 keeps, and a screen reader mode.
+
+In the app's own window you can drop files and folders on a terminal: it writes where they are, quoted as its shell
+needs it, and runs nothing. A browser does not tell a page where a file is, so there a terminal takes none.
 
 A **link** shows where it leads while the pointer rests on it. Ctrl or Cmd and a click opens it in your browser;
 a click alone tells you that, with a key to open it. Right-click a link to open or copy it.

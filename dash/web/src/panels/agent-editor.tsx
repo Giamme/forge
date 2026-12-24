@@ -221,7 +221,7 @@ function Editor({
         <div className="flex w-full max-w-[980px] flex-1 flex-col gap-5 px-5 py-4">
           <div className="grid grid-cols-1 gap-x-4 gap-y-5 @min-[620px]:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
             <Field label="Name" htmlFor="agent-name" error={draft.name ? check.errors.name : undefined}>
-              <Input id="agent-name" value={draft.name} disabled={draft.editing} onChange={(e) => set({ name: typedName(e.target, true) })} className="font-mono" placeholder="careful-reviewer" autoFocus={!draft.editing} />
+              <Input id="agent-name" code value={draft.name} disabled={draft.editing} onChange={(e) => set({ name: typedName(e.target, true) })} placeholder="careful-reviewer" autoFocus={!draft.editing} />
             </Field>
             <Field label="Description" htmlFor="agent-description" error={check.errors.description}>
               <Input id="agent-description" value={draft.description} maxLength={300} placeholder="What it is for, in a line" onChange={(e) => set({ description: e.target.value })} />
@@ -295,6 +295,7 @@ function Editor({
                 <Input
                   id="agent-skill"
                   size="sm"
+                  spellCheck={false}
                   placeholder={draft.skills.length ? 'Add another skill' : 'Add a skill of the catalogue'}
                   value={adding}
                   onChange={(e) => {
