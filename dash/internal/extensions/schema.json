@@ -51,6 +51,7 @@
           "role": { "description": "What the panel is, which places it: main is a tab of a page, detail opens in the detail pane, stream in the drawer, tool in the detail pane beside the page.", "enum": ["main", "detail", "stream", "tool"] },
           "scope": { "description": "With role main: the panel is a tab on every project page or run page, after the app's own tabs, and is given that project or run.", "enum": ["project", "run"] },
           "home": { "description": "Read as a role when there is none: center is main, right is detail, bottom is stream, left is tool. Give role instead.", "enum": ["left", "right", "bottom", "center"] },
+          "needs": { "description": "What it cannot be without: the picked project. While there is none, or its folder is gone, the app says so in the panel's place, with keys that help; the page stays open and hears project.changed.", "enum": ["project"] },
           "rail": { "description": "Listed under its extension in the Extensions sidebar.", "type": "boolean" },
           "min_height": { "type": "integer", "minimum": 0, "maximum": 600 }
         }

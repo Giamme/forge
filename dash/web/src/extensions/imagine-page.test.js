@@ -460,6 +460,19 @@ describe('what comes from the app', () => {
     await until(() => expect(entry('All pictures')).toBeDefined())
   })
 
+  it('finds the pictures of a project whose folder was away once that is back, and goes on through its next absence', async () => {
+    const there = { id: 'garden', name: 'Garden', root: '/home/ada/garden' }
+    const away = { ...there, missing: true }
+    await world.emit('project.changed', away)
+    expect(studio.files).toBeNull()
+    await world.emit('project.changed', there)
+    expect(studio.files?.files.map(({ path }) => path)).toContain('site/logo.png')
+    const { files } = studio
+    await world.emit('project.changed', away)
+    await world.emit('project.changed', there)
+    expect(studio.files).toBe(files)
+  })
+
   it('leaves everything as it is while the app is started to look only', async () => {
     studio.go('made')
     studio.locked = true

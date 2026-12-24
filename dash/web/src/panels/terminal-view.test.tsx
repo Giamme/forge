@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from '@/components/ui/toast'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { TerminalInfo } from '@/lib/terminals'
+import { appWindow } from '@/test/app-window'
 import { startToType } from '@/workbench/type-ahead'
 import { TerminalView, type TerminalHandle, type TerminalViewProps } from './terminal-view'
 
@@ -456,6 +457,62 @@ describe('a terminal view', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  describe('with a file dropped on it', () => {
+    // carries has a file over the terminal, or lets go of it there, and says whether the terminal takes it.
+    function carries(name: 'dragEnter' | 'dragOver' | 'dragLeave' | 'drop', types = ['Files'], at: Element = xterm.FakeTerminal.all[0].textarea) {
+      const event = createEvent[name](at, { dataTransfer: { types, files: [], dropEffect: 'none' } })
+      fireEvent(at, event)
+      return event.defaultPrevented
+    }
+    const ring = () => document.querySelector('[data-slot="terminal-drop"]')
+
+    it('writes its path, in the app’s own window', async () => {
+      const own = appWindow('linux')
+      const { term } = view()
+      expect(carries('dragOver', ['text/plain'])).toBe(false)
+      carries('dragEnter')
+      expect(carries('dragOver')).toBe(true)
+      carries('dragEnter', ['Files'], ring()!) // it comes between the pointer and the terminal
+      carries('dragLeave')
+      expect(ring()).toBeInTheDocument()
+      carries('dragLeave', ['Files'], ring()!)
+      expect(ring()).not.toBeInTheDocument()
+      carries('dragEnter')
+      expect(carries('drop')).toBe(true)
+      expect(ring()).not.toBeInTheDocument()
+      const [asked] = own.said('forge:files:KEY7:')
+      own.asks({ kind: 'files', id: asked.split(':')[3], paths: ['/home/me/a b.txt'] })
+      await waitFor(() => expect(term.pasted).toEqual(['/home/me/a\\ b.txt ']))
+      expect(document.activeElement).toBe(term.textarea)
+      expect(own.said('forge:front')).toHaveLength(1) // in front of the program that they came from
+    })
+
+    it('says what it left out, and what is no file yet', async () => {
+      const own = appWindow('linux')
+      const { term } = view()
+      const drop = async (paths: string[]) => {
+        carries('drop')
+        const [asked] = own.said('forge:files:KEY7:')
+        own.asks({ kind: 'files', id: asked.split(':')[3], paths })
+        await act(async () => {})
+      }
+      await drop(['/tmp/a\nb', '/tmp/c'])
+      expect(screen.getByRole('status')).toHaveTextContent('A name with a line break in it was left out')
+      await drop([])
+      expect(screen.getByRole('status')).toHaveTextContent('That is no file on this computer yet')
+      expect(term.pasted).toEqual(['/tmp/c '])
+    })
+
+    it('leaves it to the page in a browser, which does not say where it is, and when the terminal has ended', () => {
+      const { wire } = view()
+      expect(carries('dragOver')).toBe(false)
+      appWindow('linux')
+      expect(carries('dragOver')).toBe(true)
+      wire.receive(JSON.stringify({ type: 'exit', code: 0 }))
+      expect(carries('drop')).toBe(false)
+    })
   })
 
   it('leaves nothing behind when it goes', () => {

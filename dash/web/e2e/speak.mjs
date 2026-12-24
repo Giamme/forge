@@ -6,7 +6,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { caller, openIn, pageOf, serious, shown, until } from './asks.mjs'
+import { caller, openIn, pageOf, projectAt, serious, shown, until } from './asks.mjs'
 import { drawn, pace, pressOn, tabThrough } from './hands.mjs'
 
 const SOURCE = resolve(dirname(fileURLToPath(import.meta.url)), '../../extensions/speak')
@@ -96,7 +96,7 @@ export async function speak({ page, app, step, fail, shots, bin, env, projectDir
   write('docs/brewing.md', BREWING)
   write('assets/sounds/bell.wav', bell())
   writeFileSync(join(runDir, 'repo'), `${dir}\n`)
-  const project = await until(async () => ((await app('GET', '/api/projects')).body?.projects ?? []).find((one) => one.root === dir))
+  const project = await until(() => projectAt(app, dir))
   if (!project) throw new Error('the project to speak in is not listed')
   await page.evaluate((hash) => (location.hash = hash), `#/projects/${encodeURIComponent(project.id)}`)
   await page.locator('[data-slot=project-strip]').getByRole('heading', { name: 'kettle' }).waitFor({ timeout: 15_000 })
@@ -450,7 +450,7 @@ export async function speak({ page, app, step, fail, shots, bin, env, projectDir
   if (!last || !went) fail(`what is typed just before another page comes: in the file ${last}, its page gone ${went}`)
   else step('what is typed just before another page comes is in the file: the page that was left writes it')
   // It stays on: an app that may only look turns nothing on (speakLocked).
-  const before = ((await app('GET', '/api/projects')).body?.projects ?? []).find((one) => one.root === projectDir)
+  const before = await projectAt(app, projectDir)
   await app('PUT', '/app/prefs/projects.picked', before.id)
 }
 

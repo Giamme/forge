@@ -61,8 +61,8 @@ list.addEventListener('select', (event) => {
 // straight from the click, never later.
 copy.addEventListener('click', () => picked && forge.ui.copy({ text: picked }))
 again.addEventListener('click', read)
-forge.on('project.changed', read)
 
-const project = await forge.project.get()
-if (project?.root) await read()
-else showEmpty('No project picked', 'Pick a project in the Projects panel.')
+// Without a project, or while its folder is gone, the app says so in the page's place (needs in the manifest).
+const begin = (project) => project && !project.missing && read()
+forge.on('project.changed', begin)
+await begin(await forge.project.get())

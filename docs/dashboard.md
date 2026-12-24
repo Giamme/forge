@@ -145,6 +145,15 @@ menu, under Options): a press on it then starts the app with the options of your
 your own shell, so that `claude` and `codex` are found as in a terminal. The program is `Forge.app` in the app's
 state folder; each `open` brings it up to date.
 
+On Windows the window's button in the taskbar has Forge's name and icon, and the number of what waits for you. Pin
+it (in its menu, **Pin to taskbar**) to open the app without a terminal: a press on it then starts the app with the
+options of your last `forge dash open`, or brings its window forward. On Windows and Linux a right click on the
+header brings the window's own menu, as on any title bar.
+
+On Linux the window has round corners and a soft shadow, as GNOME's own programs have them; a desktop that cannot draw
+them gets plain corners. Forge goes dark and light with the desktop, also while it is open, unless you chose one of the
+two in Settings.
+
 Ctrl F (Cmd F) looks for words on the page. It goes through the panel in use first, then through the others from
 the left, and in a long table or diff through the rows out of sight too. Enter goes to the next place, Shift Enter
 to the one before, Esc ends the search and leaves the words marked. It goes through the page of an extension as
@@ -154,7 +163,6 @@ What a browser does that this window does not:
 
 - **Panels in a window of their own** (Alt Shift O): the desktop window opens no second window, so
   the command is left out there. A panel can still float inside the window.
-- **System notifications**: only on Windows. On macOS and Linux the bell keeps them.
 - **Downloads**: an export (a workspace, a run's report) is saved in your Downloads folder, and the app
   says where.
 
@@ -335,6 +343,7 @@ Option that of Alt, and a terminal leaves the Cmd ones to the app.
 | Alt Shift A | go to what waits for you, one after the other (on a Mac also Cmd Shift A, in the app's own window) |
 | Alt Shift T | open a terminal (on a Mac also Cmd T, in the app's own window) |
 | Alt Shift D / E | split the terminal in use to the right, or down (on a Mac also Cmd D / Cmd Shift D there) |
+| Ctrl O (Cmd O on a Mac) | open a folder as a project, in the app's own window: a browser opens a file with it |
 
 The **command palette** (Ctrl K, or **Search or go to** in the page header) opens with a short list: where
 you were last, the commands that fit where you are, and your terminals. Type, and it finds the rest by any
@@ -579,6 +588,12 @@ changed.
 
 ## Projects, the Library and Settings
 
+A project is a repository that a run worked in, or any folder that you opened as one: **Open a folder** is on the Projects
+page, in its sidebar, in Ctrl K, and in the menu behind the project's name in the header of an extension. A folder inside
+a repository opens the repository. One that is no repository is a project for extensions and terminals, and a run can
+start there once you ran `git init`. The home folder and those above it are refused: they hold everything of yours. While
+no run was in a project, **Take it off the list** in its menu takes it away again, and nothing in the folder changes.
+
 | Page | What it has |
 |---|---|
 | **A finished run** | its page as for any run: the finish line under Controls, the diff with its files under Changes, the checks under Verification |
@@ -663,10 +678,17 @@ and forge's data going down. **Clear** empties that list alone, and looking at a
 reads what the bell has about it.
 
 Each kind has a switch in Settings (a failed task is off by default, since forge often retries it). A new one
-also shows for some seconds on the middle of the status bar, where it covers nothing you may want to press, and
-as a system notification when you allow them. What is about the run, the plan or the chat in front of you shows there
-alone. The app tells each thing once. With system notifications on, your system also tells you that an AI waits for
-you to confirm a change, while no window of the app is in front.
+also shows for some seconds on the middle of the status bar, where it covers nothing you may want to press. What is
+about the run, the plan or the chat in front of you shows there alone. The app tells each thing once.
+
+**Also as system notifications**, in Settings and at the foot of the bell's list, has your system show them too, while
+no window of the app is in front, and with them that an AI waits for you to confirm a change. It is off until you turn
+it on. A press on one leads to what it is about, and one that you have read or answered goes by itself. In the app's
+own window they come in Forge's name: macOS asks you first whether Forge may, and keeps your answer in System
+Settings, under Notifications. On Linux the program that shows them for your desktop shows Forge's as well. For GNOME,
+which looks up who a notification comes from, the window keeps an entry of its own among yours,
+`~/.local/share/applications/io.github.giamme.forge.desktop`: it gives Forge its name and icon in GNOME's overview too,
+and it is in no list of programs.
 
 ## Read-only mode
 
@@ -785,7 +807,7 @@ forge itself, and the harnesses your runs call, reach the network as they always
 | Where | What |
 |---|---|
 | `<state home>/forge/dash` (`~/.local/state` unless `XDG_STATE_HOME` says otherwise) | `server.json` (the running app's port, pid and token, readable by you only), `server.log`, `lock`, `open.html`, the desktop window's size and colour (`window-size.json`) and log (`window.log`), the Chrome window's browser profile (`window/`), the notifications, the harnesses' state and history, New run's plans, and `commands.jsonl`, the log of every change the app made |
-| `<config home>/forge/dash` (`~/.config`) | `prefs.json` (the settings) and `layouts.json` (your workspaces) |
+| `<config home>/forge/dash` (`~/.config`) | `prefs.json` (the settings), `layouts.json` (your workspaces) and `projects.json` (the folders you opened as projects) |
 | `<data home>/forge/dash` (`~/.local/share`) | the downloaded program and a note of its version |
 
 These are the same on every system, Windows included (under your user folder). The app reads forge's

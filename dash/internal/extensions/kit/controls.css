@@ -471,7 +471,9 @@ fd-select > select {
   background: transparent;
   color: inherit;
   font: 12px / normal var(--fd-font-sans);
+  overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 fd-select > select option,
 fd-select > select optgroup {

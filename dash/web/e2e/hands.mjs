@@ -72,7 +72,8 @@ export function comesTo(target, how = {}) {
 // and of the press only the way up came. So the page also says whether it heard the press, and one it never heard is
 // made again, as a person would. That is told, for the log.
 //
-// A notice of the app that lies over it is put away first, as a person does: it stays for as long as the pointer is on it.
+// A notice of the app that lies over it is put away first, as a person does: it stays for as long as the pointer is on it. One
+// that has the target in it stays: it still moves when it has just come, and the pointer is then beside the target for a moment.
 export async function pressOn(page, target, times = 1, meanwhile = null, button = 'left') {
   for (let again = 0; again < 3; again++) {
     await isOver(page, target)
@@ -96,8 +97,9 @@ async function isOver(page, target, how) {
   const come = comesTo(target, how)
   const on = await until(async () => {
     await come()
-    if (await target.evaluate((el) => el.matches(':hover'), null, { timeout: 500 }).catch(() => false)) return true
-    await page.locator('[data-slot=toast]:hover [data-slot=toast-close]').click({ timeout: 500 }).catch(() => {})
+    const is = await target.evaluate((el) => (el.matches(':hover') ? 'on' : el.closest('[data-slot=toast]') ? 'in a notice' : ''), null, { timeout: 500 }).catch(() => '')
+    if (is === 'on') return true
+    if (!is) await page.locator('[data-slot=toast]:hover [data-slot=toast-close]').click({ timeout: 500 }).catch(() => {})
     return false
   }, 16)
   if (!on) throw new Error(`the pointer never came to ${target}`)

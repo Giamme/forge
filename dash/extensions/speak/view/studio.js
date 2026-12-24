@@ -373,7 +373,7 @@ export class Studio {
 
   must() {
     if (this.locked) throw new Error('The app runs read-only: nothing can be changed')
-    if (!this.loaded) throw new Error('Pick a project first: this is kept among its files')
+    if (!this.loaded) throw new Error('Open a folder first: this is kept among its files')
   }
 
   // edit makes a change of the open script as one step. work may answer where the hands are then: {id, at}.

@@ -151,7 +151,7 @@ function Sheet({ of, profiles, scan, onClose, onSaved }: { of: SheetOf; profiles
         {!of.edit && (
           <div className="flex flex-wrap items-end gap-4">
             <Named label="Name">
-              {(id) => <Input id={id} size="sm" value={draft.name} placeholder="my-profile" onChange={(e) => set({ name: typedName(e.target) })} className="w-56 font-mono" autoFocus />}
+              {(id) => <Input id={id} code size="sm" value={draft.name} placeholder="my-profile" onChange={(e) => set({ name: typedName(e.target) })} className="w-56" autoFocus />}
             </Named>
             <Named label="Start from">
               {(id) => (

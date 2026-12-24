@@ -1,14 +1,11 @@
-// state.js: what the page says when there is no repository to show: no project, its folder gone, gh missing or not
-// signed in, no copy on GitHub, no network. Each says what helps, with a key that does it.
+// state.js: what the page says when there is no repository to show: gh missing or not signed in, no copy on GitHub, no
+// network. Each says what helps, with a key that does it. That no project is open, or that its folder is gone, the app
+// says in the page's place (the manifest's "needs").
 import { html, nothing } from '../~kit/html.js'
 import { ago } from '../hub/words.js'
 import { icon, key, wait } from './bits.js'
 
-const ICONS = { missing: 'terminal', 'signed-out': 'log-in', 'no-git': 'folder-git-2', 'no-repo': 'cloud-upload', hidden: 'eye', sso: 'log-in', offline: 'globe', slow: 'hourglass', limit: 'hourglass', unpicked: 'folder-search', folder: 'folder-search' }
-const OWN = {
-  unpicked: ['No project is picked', 'Pick a project in the app, and its checks show here.'],
-  folder: ['The project’s folder is gone', 'It was moved, renamed or deleted. Pick another project, or put the folder back.'],
-}
+const ICONS = { missing: 'terminal', 'signed-out': 'log-in', 'no-git': 'folder-git-2', 'no-repo': 'cloud-upload', hidden: 'eye', sso: 'log-in', offline: 'globe', slow: 'hourglass', limit: 'hourglass' }
 
 // helps are the keys for a trouble: a command to type in a terminal, or a page to open.
 function helps(page, { kind, link }) {
@@ -22,18 +19,19 @@ function helps(page, { kind, link }) {
     'no-repo': [key('Put it on GitHub', type('gh repo create --source . --push', 'Put the project on GitHub'), { icon: 'terminal', small: false, variant: 'primary' }), again],
     hidden: [key('See who is signed in', type('gh auth status', 'Who is signed in to GitHub'), { icon: 'terminal', small: false }), again],
     sso: [link ? key('Sign in there', () => page.visit(link), { icon: 'external-link', small: false, variant: 'primary' }) : key('Sign in again in a terminal', type('gh auth refresh', 'Sign in to GitHub again'), { icon: 'terminal', small: false, variant: 'primary' }), again],
-  }[kind] ?? (kind === 'unpicked' ? [] : [again])
+  }[kind] ?? [again]
 }
 
 export function nothingHere(page) {
-  const { trouble, repo, busy } = page.desk
+  const { trouble, project, repo, busy } = page.desk
   if (!trouble) return busy || !repo ? html`<div class="void">${wait([34, 60, 48], 'Reading the repository')}</div>` : nothing
-  const [title, text] = OWN[trouble.kind] ?? [trouble.whole ? trouble.message : 'GitHub’s answer could not be read', trouble.whole ? trouble.help : trouble.detail]
+  if (!project || project.missing) return nothing
+  const [title, text] = trouble.whole ? [trouble.message, trouble.help] : ['GitHub’s answer could not be read', trouble.detail]
   return html`<div class="void" role="status">
     <span class="void-icon">${icon(ICONS[trouble.kind] ?? 'alert', 26)}</span>
     <h1>${title}</h1>
     <p>${text}</p>
-    ${/^(folder|hidden)$/.test(trouble.kind) && trouble.detail ? html`<code>${trouble.detail}</code>` : nothing}
+    ${trouble.kind === 'hidden' && trouble.detail ? html`<code>${trouble.detail}</code>` : nothing}
     <div class="keys">${helps(page, trouble)}</div>
     ${trouble.whole ? nothing : html`<p class="fd-caption">This is what gh said.</p>`}
   </div>`

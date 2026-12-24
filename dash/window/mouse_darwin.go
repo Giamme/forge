@@ -5,14 +5,14 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-// watchSideButtons calls press with the command of each side button of the mouse that is pressed in the window: AppKit counts
-// them as 3 and 4. WebKit takes them for the middle one, so the window has them first, and the page hears nothing of them.
-func watchSideButtons(win *application.WebviewWindow, press func(command string)) {
+// takeMouse has the side buttons of the mouse go back and forward, as in a browser: AppKit counts them as 3 and 4. WebKit takes
+// them for the middle one, so the window has them first, and the page hears nothing of them.
+func (d *desktop) takeMouse() {
 	const (
 		down     = 25 // NSEventTypeOtherMouseDown
 		downOrUp = 1<<down | 1<<(down+1)
 	)
-	window := objc.ID(uintptr(win.NativeWindow()))
+	window := objc.ID(uintptr(d.win.NativeWindow()))
 	commands := map[int]string{3: backCommand, 4: forwardCommand}
 	first := objc.NewBlock(func(_ objc.Block, event objc.ID) objc.ID {
 		command, ours := commands[objc.Send[int](event, objc.RegisterName("buttonNumber"))]
@@ -20,7 +20,7 @@ func watchSideButtons(win *application.WebviewWindow, press func(command string)
 			return event
 		}
 		if objc.Send[uint](event, objc.RegisterName("type")) == down {
-			go press(command)
+			go d.command([]byte(command))
 		}
 		return 0
 	})

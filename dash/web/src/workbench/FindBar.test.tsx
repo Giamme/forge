@@ -146,6 +146,26 @@ describe('the bar of the search', () => {
     expect(screen.getByRole('button', { name: 'The one before' })).toBeDisabled()
   })
 
+  it('goes to words that come only later, as while the page loads, unless the person has gone on in the page', async () => {
+    const m = show(<p>Nothing yet</p>)
+    const text = screen.getByText('Nothing yet').firstChild as Text
+    const comes = async (words: string) => {
+      text.data = words
+      await act(() => vi.waitFor(() => expect(says()).not.toBe('No match')))
+      await settled()
+    }
+    const field = await open(m)
+    await type(field, 'run')
+    expect(says()).toBe('No match')
+    await comes('one run, two runs')
+    expect(says()).toBe('1 of 2')
+    await type(field, 'task')
+    expect(says()).toBe('No match')
+    screen.getByRole('button', { name: 'In the page' }).focus()
+    await comes('one task')
+    expect(says()).toBe('1')
+  })
+
   it('says that there may be more where a long list draws a part of its rows, all of them while one searches', async () => {
     function List({ rows, name }: { rows: number; name: string }) {
       return <p data-testid={name}>row{useOverscan(rows, 12)}</p>

@@ -19,7 +19,8 @@
       "summary": "The project's design boards on a canvas: layers, styles, tokens, a prototype and notes.",
       "page": "index.html",
       "icon": "pen-tool",
-      "role": "main"
+      "role": "main",
+      "needs": "project"
     },
     {
       "id": "frames",
@@ -27,7 +28,8 @@
       "summary": "The frames of the project's design boards, to open one or to attach it to a message.",
       "page": "pieces.html",
       "icon": "frame",
-      "role": "detail"
+      "role": "detail",
+      "needs": "project"
     }
   ],
   "commands": [

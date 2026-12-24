@@ -431,9 +431,14 @@ func TestAnAppThatDoesNotAnswerIsNotLeftForAnother(t *testing.T) {
 		t.Fatalf("open: %d %s", code, stderr)
 	}
 	first := ReadState(o.StateDir)
+	// The app looks at the file again and again, and Windows keeps the name of a removed one for as long as somebody has it open.
 	hush := func() {
 		t.Helper()
-		if err := os.WriteFile(file, nil, 0o600); err != nil {
+		err := os.WriteFile(file, nil, 0o600)
+		for end := time.Now().Add(2 * time.Second); err != nil && time.Now().Before(end); err = os.WriteFile(file, nil, 0o600) {
+			time.Sleep(10 * time.Millisecond)
+		}
+		if err != nil {
 			t.Fatal(err)
 		}
 	}

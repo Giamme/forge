@@ -1,5 +1,5 @@
-# A throwaway probe: how a Windows shows the app's window. The branch goes when it has answered.
-name: Windows window probe
+# A throwaway probe: where the app's own window opens on Windows, and what becomes of files dropped on it.
+name: Windows place and drop probe
 on:
   push:
     branches: [ci/windows-window]
@@ -12,23 +12,25 @@ jobs:
   probe:
     name: The window on Windows
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
-          sparse-checkout: |
-            probe
-            dash/window
-            dash/web/src/theme
-            base-window
+          node-version: 22
+          cache: npm
+          cache-dependency-path: dash/web/package-lock.json
       - uses: actions/setup-go@v6
         with:
           go-version-file: dash/window/go.mod
-          cache-dependency-path: dash/window/go.sum
+          cache-dependency-path: dash/go.sum
       - name: Build it
         shell: bash
         run: |
-          (cd dash/window && CGO_ENABLED=0 go build -trimpath -tags production -ldflags '-s -w -H windowsgui' -o "$RUNNER_TEMP/forge-dash-window.exe" . && go build -o "$RUNNER_TEMP/forge-dash.exe" ../../probe/fake.go)
+          (cd dash/window && CGO_ENABLED=0 go build -trimpath -tags production -ldflags '-s -w -H windowsgui' -o ../bin/forge-dash-window.exe .) &
+          (cd dash/web && npm ci --no-audit --no-fund > /dev/null && npm run -s build > /dev/null) || exit 1
+          (cd dash && go build -trimpath -o bin/forge-dash.exe .) || exit 1
+          wait; ls -la dash/bin
       - name: Ask it
         shell: powershell
-        run: ./probe/titlebar.ps1 -Exe "$env:RUNNER_TEMP\forge-dash-window.exe" -Fake "$env:RUNNER_TEMP\forge-dash.exe" -Out "$env:RUNNER_TEMP\out"
+        run: ./probe/place.ps1 -Root "$env:GITHUB_WORKSPACE" -Out "$env:RUNNER_TEMP\out"

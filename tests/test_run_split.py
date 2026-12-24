@@ -41,6 +41,10 @@ class RunSplitTests(split_fixtures.SplitCase):
                               text=True, capture_output=True)
 
     def ask(self, p, task='d', *args):
+        # What works on it writes its exit code into the plan's folder last, after what came of it: before that the folder
+        # cannot go.
+        self.addCleanup(self.until, lambda: all(log.with_suffix('.done').exists() for log in p.glob('split-*.log')),
+                        'its process to end')
         return self.command('forge-run.py', 'split', p, task, '--reason', 'it is two pieces', '--approved', *args)
 
     def until(self, found, what):

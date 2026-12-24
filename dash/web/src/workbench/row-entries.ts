@@ -61,10 +61,12 @@ export function findingEntries(store: WorkbenchStore, finding: Finding): RowEntr
   ]
 }
 
-export function projectEntries(project: ProjectRow, open: () => void, startHere: () => void): RowEntry[] {
+// off takes the project off the list, where that is all there is of it.
+export function projectEntries(project: ProjectRow, open: () => void, startHere: () => void, off?: () => void): RowEntry[] {
   return [
     { title: 'Open', icon: 'arrow', keys: 'Enter', run: open },
-    ...(project.exists ? [{ title: 'New run here', icon: 'plus' as const, run: startHere }] : []),
+    ...(project.exists && project.git !== false ? [{ title: 'New run here', icon: 'plus' as const, run: startHere }] : []),
     { title: 'Copy its folder', icon: 'copy', run: () => copy(project.root, 'The folder') },
+    ...(off ? [{ title: 'Take it off the list', icon: 'close' as const, run: off }] : []),
   ]
 }

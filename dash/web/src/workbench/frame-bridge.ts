@@ -75,9 +75,9 @@ const nameOf = (src: string) => src.replace(/^.*?\/ext\/[^/]+\/[^/]+\//, '').rep
 const homeOf = (src: string) => new URL(src, window.location.href).origin
 
 // useFrameProject is the project a page is about: the one with the root folder at, else the picked one, as
-// the Projects panels pick it; whether its folder is there, how to find another by its root, and how to have
-// forge look again whether their folders are there.
-function useFrameProject(at?: string): [FrameProject | null, boolean, (root: string) => FrameProject | null, () => void] {
+// the Projects panels pick it; whether its folder is there, how to find another by its root, how to have
+// forge look again whether their folders are there, and whether the projects are read at all yet.
+function useFrameProject(at?: string): [FrameProject | null, boolean, (root: string) => FrameProject | null, () => Promise<void>, boolean] {
   const [projects, readAgain] = useProjects()
   const list = projects.value?.projects
   const [picked] = usePickedProject(list)
@@ -98,7 +98,7 @@ function useFrameProject(at?: string): [FrameProject | null, boolean, (root: str
     return found ? seen(found) : null
   }, [])
   const lookAgain = useCallback(() => reads.current(), [])
-  return [project, there, projectAt, lookAgain]
+  return [project, there, projectAt, lookAgain, !!list]
 }
 
 const seen = ({ id, name, root, exists }: { id: string; name: string; root: string; exists: boolean }): FrameProject =>
@@ -226,6 +226,8 @@ function useHello(
           const now = latest.current
           const root = scope ? scope.project : now.there && now.project ? now.project.root : ''
           const answer = await brokerCall(key, root, method, params, { signal, tool: !!scope })
+          // The list has its folder still. The page hears of it once the app says so in its place.
+          if (answer.error?.gone) await env.lookAgain?.()
           if ((method === 'store.set' || method === 'store.remove') && !answer.error) storeChanged(key, host, params)
           if (method === 'files.watch' && !answer.error) return { result: folders.add(root, answer.result) }
           return answer
@@ -481,12 +483,12 @@ function useFileEvents(connection: RefObject<Connection | null>, latest: RefObje
   useEffect(
     () =>
       socket.subscribe(FILES_TOPIC, (message) => {
-        const change = (message ?? {}) as { key?: unknown; project?: unknown; folder?: unknown; paths?: unknown }
+        const change = (message ?? {}) as { key?: unknown; project?: string; folder?: unknown; paths?: unknown }
         const { entry, project } = latest.current
         if (typeof change.key !== 'string' || change.key !== entry?.key || typeof change.folder !== 'string') return
         if (change.folder !== '~own') {
           const { folders, files } = entry.manifest?.permissions ?? {}
-          if (!(change.folder === '.' ? files : folders?.includes(change.folder)) || change.project !== (project?.root ?? '')) return
+          if (!(change.folder === '.' ? files : folders?.includes(change.folder)) || !sameFolder(change.project, project?.root)) return
         }
         connection.current?.host.emit('files.changed', { folder: change.folder, paths: Array.isArray(change.paths) ? change.paths : [] })
       }),
@@ -545,7 +547,7 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
   const socket = useSocket()
   const store = useCommands()
   const prefs = usePrefsStore()
-  const [project, there, projectAt, lookAgain] = useFrameProject(at)
+  const [project, there, projectAt, lookAgain, known] = useFrameProject(at)
   const { latest, onProject } = useLatest(extension, project, there)
   const [stopped, setStopped] = useState<Stopped | null>(null)
   const why = useRef<Stopped | null>(null) // the same, as it is told
@@ -633,5 +635,5 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
   useRunEvents(connection, latest)
   useFileEvents(connection, latest)
   useActEvents(connection, latest)
-  return { frame, connection, listen, stopped, stop, again, leave }
+  return { frame, connection, listen, stopped, stop, again, leave, within: known ? project : undefined }
 }

@@ -1,6 +1,8 @@
 """forge-guard.py: the process-group session wrapper, the reaper, and the promise scan."""
 import dataset_isolation  # noqa: F401  keeps the run dataset out of the developer's store
+import contextlib
 import importlib.util
+import io
 import os
 import signal
 import subprocess
@@ -9,6 +11,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 # MSYS2's procps-ng installs its ps as procps; /bin/ps there is Cygwin's, which has no -o.
 # As test_forge.PS: this module runs on native Windows too, where test_forge (fcntl) cannot load.
@@ -405,6 +408,20 @@ class IdentityStopTests(unittest.TestCase):
             self.assertFalse(bad.exists())
         self.assertEqual(run('stop').returncode, 2)
         self.assertEqual(run('identity').returncode, 2)
+
+
+class StopTreeTests(unittest.TestCase):
+    def test_each_process_is_told_to_end_before_the_ones_it_started(self):
+        # Told after it, a split's process wrote its planner down as failed when a person had stopped it.
+        table = {48: (47, '1', 'its child'), 41: (48, '1', 'the child of that'), 47: (30, '1', 'the one named'),
+                 30: (1, '1', 'what started it'), 60: (30, '1', 'another')}
+        told = []
+        with patch.object(guard, 'ps_table', lambda: table), patch.object(guard, '_never', lambda table: {0, 1}), \
+                patch.object(guard.forge_proc, 'signal_pid', lambda pid, force: told.append((pid, force))), \
+                contextlib.redirect_stdout(io.StringIO()) as said:
+            guard.stop_tree(47, 0)
+        self.assertEqual([pid for pid, force in told if not force], [47, 48, 41])
+        self.assertEqual(said.getvalue(), '3\n')
 
 
 class CygwinStartTests(unittest.TestCase):

@@ -72,7 +72,7 @@ func Register(python []string, forgeRoot, dir string) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	args := append(append([]string{}, python[1:]...), "-I", filepath.Join(forgeRoot, "scripts", "forge_registry.py"), "register", dir)
+	args := append(append([]string{}, python[1:]...), "-X", "utf8", "-I", filepath.Join(forgeRoot, "scripts", "forge_registry.py"), "register", dir)
 	cmd := exec.CommandContext(ctx, python[0], args...)
 	_ = cmd.Run()
 }

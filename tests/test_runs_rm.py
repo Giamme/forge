@@ -24,6 +24,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 
+import forge_proc  # noqa: E402
 import forge_registry  # noqa: E402
 from forge_dataset import importer  # noqa: E402
 
@@ -51,7 +52,7 @@ class RmCase(unittest.TestCase):
         self.config = self.root / 'config'
         self.data = self.root / 'data'
         self.home.mkdir()
-        self.env = dict(os.environ, HOME=str(self.home), XDG_CONFIG_HOME=str(self.config), FORGE_DATA_HOME=str(self.data),
+        self.env = dict(os.environ, HOME=str(self.home), USERPROFILE=str(self.home), XDG_CONFIG_HOME=str(self.config), FORGE_DATA_HOME=str(self.data),
                         GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1', GIT_AUTHOR_NAME='t', GIT_AUTHOR_EMAIL='t@t',
                         GIT_COMMITTER_NAME='t', GIT_COMMITTER_EMAIL='t@t')
         for name in ('FORGE_DATASET', 'FORGE_RUNS_RM_PAUSE_AFTER_LOCK', 'GIT_DIR', 'GIT_WORK_TREE'):
@@ -207,15 +208,15 @@ class DryRunTests(RmCase):
         self.assertFalse((self.plan / 'schedule.lock').exists(), 'and does not even create the lock file')
 
     def test_a_scratch_worktree_forge_left_is_the_runs_and_a_detached_one_of_any_other_name_is_not(self):
-        # forge_worktrees.owner, the rule forge-ui's Worktrees screen shares: integrate's _candidate-<n> and the
-        # culprit search's _attribute are forge's when detached in the run's folder.
+        # forge_worktrees.owner, the rule forge-ui's Worktrees screen shares: integrate's _candidate-<n>, what a group's
+        # review read and the culprit search's _attribute are forge's when detached in the run's folder.
         self.wt_root.mkdir(parents=True, exist_ok=True)
-        for name in ('_candidate-123', '_attribute', 'scratch'):
+        for name in ('_candidate-123', '_group-g1', '_attribute', 'scratch'):
             self.git('worktree', 'add', '-q', '--detach', str(self.wt_root / name))
         done, result = self.rmj(self.plan, '--dry-run', '--worktrees')
         self.assertEqual(done.returncode, 0, done.stderr)
         kinds = {Path(w['path']).name: w['kind'] for w in result['worktrees']}
-        self.assertEqual(kinds, {'_candidate-123': 'run', '_attribute': 'run', 'scratch': 'foreign'})
+        self.assertEqual(kinds, {'_candidate-123': 'run', '_group-g1': 'run', '_attribute': 'run', 'scratch': 'foreign'})
 
     def test_a_dry_run_says_what_a_dirty_worktree_costs(self):
         wts = self.make_worktrees()
@@ -295,10 +296,30 @@ class DeleteTests(RmCase):
         self.assertFalse(wts['a'].exists() or wts['b'].exists())
         self.assertTrue(wts['foreign'].is_dir())
         self.assertEqual(sorted(self.branches()), ['main', 'other/feature'])
-        self.assertEqual(sorted(p for p in self.worktree_paths() if '.forge-worktrees' in p), [str(wts['foreign'])])
+        self.assertEqual([Path(p) for p in self.worktree_paths() if '.forge-worktrees' in p], [wts['foreign']])
         self.assertTrue(all(b['deleted'] for b in result['branches']), result['branches'])
         unmerged = [b for b in result['branches'] if b['status'] == 'UNMERGED'][0]
         self.assertIn(unmerged['sha'], unmerged['note'], 'what a deleted branch pointed at is reported')
+
+    def test_a_worktree_that_git_never_finished_goes_too_and_one_that_a_person_locked_stays(self):
+        wts = self.make_worktrees()
+        for name in ('a', '_group-g1'):          # what a `git worktree add` leaves that was killed in the middle of its checkout
+            if name != 'a':
+                self.git('worktree', 'add', '-q', '--detach', str(self.wt_root / name))
+            admin = self.repo / '.git' / 'worktrees' / name
+            (admin / 'index').rename(admin / 'index.lock')
+            (admin / 'locked').write_text('initializing\n')
+            (self.wt_root / name / 'a.txt').unlink()
+        (self.wt_root / '_group-g1' / '.git').unlink()                 # nor had what git wrote reached the disk
+        (self.wt_root / '_group-g1' / '.git').write_text('')
+        self.git('worktree', 'lock', '--reason', 'on a usb disk', str(wts['b']))
+        done, result = self.rmj(self.plan, '--yes', '--worktrees', '--branches')
+        self.assertEqual(done.returncode, 4, done.stderr)
+        self.assertEqual({Path(w['path']).name: (w['removed'], w['dirty']) for w in result['worktrees']},
+                         {'a': (True, False), '_group-g1': (True, False), 'b': (False, False), 'foreign': (False, None)})
+        self.assertEqual(sorted(f.name for f in self.wt_root.iterdir()), ['b', 'foreign'])
+        self.assertNotIn('forge/%s/a' % RUN_ID, self.branches())
+        self.assertIn('forge/%s/b' % RUN_ID, self.branches())
 
     def test_an_emptied_worktree_root_is_removed_with_the_worktrees(self):
         self.git('branch', 'forge/%s/a' % RUN_ID)
@@ -345,7 +366,7 @@ class DeleteTests(RmCase):
         self.assertEqual(self.steps(result)['lock']['detail'], 'holding pipeline.lock')
 
     def test_it_is_reachable_through_the_forge_command(self):
-        done = subprocess.run([str(ROOT / 'forge'), 'runs', 'rm', str(self.plan), '--dry-run', '--json'], env=self.env,
+        done = subprocess.run(forge_proc.bash_cmd(ROOT / 'forge', 'runs', 'rm', self.plan, '--dry-run', '--json'), env=self.env,
                               capture_output=True, text=True, stdin=subprocess.DEVNULL, cwd=self.root, timeout=60)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(json.loads(done.stdout)['run_id'], RUN_ID)
@@ -373,7 +394,7 @@ class StopsBeforeDeletingTests(RmCase):
         self.assertEqual(self.registered(), [str(self.plan)])
 
     def test_a_read_only_data_home_stops_everything_too(self):
-        if os.geteuid() == 0:
+        if forge_proc.IS_WINDOWS or os.geteuid() == 0:
             self.skipTest('permissions do not stop root')
         self.data.mkdir()
         os.chmod(self.data, 0o500)
@@ -429,7 +450,7 @@ class StopsBeforeDeletingTests(RmCase):
         steps = self.steps(result)
         self.assertFalse(steps['remove']['ok'])
         self.assertIn('dirty', steps['remove']['detail'])
-        self.assertIn(str(wts['a']), steps['remove']['detail'])
+        self.assertIn(wts['a'].as_posix(), steps['remove']['detail'])       # as git names it
         dirty = [w for w in result['worktrees'] if Path(w['path']).name == 'a'][0]
         self.assertEqual((dirty['kind'], dirty['dirty'], dirty['removed']), ('run', True, False))
         # committing the change lets a rerun finish the job
@@ -601,6 +622,8 @@ class RefusalTests(RmCase):
             with self.subTest(text):
                 self.assertRefused(self.plan, expect='run id')
         (self.plan / 'run_id').unlink()   # no run_id file: the basename is used, and it is safe
+        if forge_proc.IS_WINDOWS:
+            return                        # there no name holds a newline
         odd = self.root / 'runs' / 'myrun\n'   # `$` would let a trailing newline through
         self.plan.rename(odd)
         self.assertRefused(odd, expect='run id')
@@ -647,8 +670,9 @@ class RefusalTests(RmCase):
 
 class ExclusionTests(RmCase):
     def hold(self, path):
-        child = subprocess.Popen([sys.executable, '-c', 'import fcntl, sys\nf = open(sys.argv[1], "a")\n'
-                                  'fcntl.flock(f, fcntl.LOCK_EX)\nprint("held", flush=True)\nsys.stdin.read()', str(path)],
+        child = subprocess.Popen([sys.executable, '-c', 'import sys\nsys.path.insert(0, sys.argv[2])\nimport forge_flock\n'
+                                  'f = open(sys.argv[1], "a")\nforge_flock.flock(f, forge_flock.LOCK_EX)\n'
+                                  'print("held", flush=True)\nsys.stdin.read()', str(path), str(ROOT / 'scripts')],
                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         self.addCleanup(lambda: (child.stdin.close(), child.wait(10), child.stdout.close()))
         self.assertEqual(child.stdout.readline().strip(), 'held')
@@ -738,7 +762,7 @@ class ExclusionTests(RmCase):
 class PartialFailureTests(RmCase):
     def setUp(self):
         super().setUp()
-        if os.geteuid() == 0:
+        if forge_proc.IS_WINDOWS or os.geteuid() == 0:
             self.skipTest('permissions do not stop root')
 
     def test_a_failed_removal_keeps_the_dir_identifiable_and_a_rerun_finishes_it(self):
@@ -807,6 +831,7 @@ class ConfirmationTests(RmCase):
         module = load_module()
         stderr = io.StringIO()
         with patch.dict(os.environ, self.env), patch('sys.stdin', self.Terminal(answer)), \
+                patch.object(module.forge_posix, 'is_terminal', self.Terminal.isatty), \
                 contextlib.redirect_stderr(stderr), contextlib.redirect_stdout(io.StringIO()):
             code = module.main([str(self.plan), *args])
         return code, stderr.getvalue()

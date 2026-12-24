@@ -22,7 +22,11 @@ func TestMain(m *testing.M) {
 	if strings.HasPrefix(filepath.Base(os.Args[0]), tool) {
 		os.Exit(fakeTool(os.Args[1:]))
 	}
-	os.Exit(m.Run())
+	code := m.Run()
+	if toolOnce.dir != "" { // 16 MB that would stay after every run
+		_ = os.RemoveAll(toolOnce.dir)
+	}
+	os.Exit(code)
 }
 
 func fakeTool(args []string) int {

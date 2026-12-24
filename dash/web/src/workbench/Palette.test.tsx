@@ -322,6 +322,7 @@ describe('the command palette', () => {
       ['new view', 'New view', 'alertdialog'],
       ['save this page', 'Save as a workspace', 'alertdialog'],
       ['pin this page', 'Add a view to the bar', 'dialog'],
+      ['open a folder', 'Open a folder', 'dialog'],
     ]) {
       const { input } = await openPalette()
       type(input, query)

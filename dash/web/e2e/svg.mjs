@@ -6,7 +6,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { caller, openIn, pageOf, serious, shown, until } from './asks.mjs'
+import { caller, openIn, pageOf, projectAt, serious, shown, until, worksIn } from './asks.mjs'
 import { drawn, pace, pasteOn, pressOn, runFacts, still, tabThrough } from './hands.mjs'
 import { pageTabs } from './page-tabs.mjs'
 
@@ -150,10 +150,9 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   git('branch', `forge/${id}/${task}`)
   writeFileSync(join(runDir, 'tasks', task, 'changes.diff'), `${git('diff', '--no-renames', 'main', 'HEAD', '--', 'src/icons/heart.svg', 'src/icons/truck.svg')}\n`)
   git('checkout', '-q', 'main')
-  writeFileSync(join(runDir, 'repo'), `${dir}\n`)
-  writeFileSync(join(runDir, 'repo.identity'), json({ root: dir, branch: 'main' }))
+  worksIn(runDir, dir, 'main')
   writeFileSync(join(runDir, 'integration.base'), `${base}\n`)
-  const project = await until(async () => ((await app('GET', '/api/projects')).body?.projects ?? []).find((one) => one.root === dir))
+  const project = await until(() => projectAt(app, dir))
   if (!project) return fail(`the project of the drawings is not listed: ${JSON.stringify((await app('GET', '/api/projects')).body?.projects?.map((one) => one.root))}`)
   // The project is newer than the app's list of them: its own page has the app read the list again.
   const goTo = (address) => page.evaluate((hash) => (location.hash = hash), address)
@@ -496,7 +495,9 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   const vector = existsSync(at('public/favicon.svg')) && read('public/favicon.svg').includes('<svg')
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
   const allBack = await until(() => [...Object.keys(wide), 'public/favicon.ico', 'public/favicon.svg'].every((path) => !existsSync(at(path))))
-  if (!put || icons.length || !inTab || !vector || !allBack) fail(`an app's icons: made ${put}, wrong: ${icons.join(', ') || 'none'}, favicon.ico ${inTab}, favicon.svg ${vector}, taken back ${!!allBack}`)
+  // The studio hears a moment later that they are gone, and what comes next takes the first picture that it has.
+  const heardIt = await until(() => frame.evaluate((gone) => window.studio.library.pictures.every((one) => !gone.includes(one.path)), Object.keys(wide)))
+  if (!put || icons.length || !inTab || !vector || !allBack || !heardIt) fail(`an app's icons: made ${put}, wrong: ${icons.join(', ') || 'none'}, favicon.ico ${inTab}, favicon.svg ${vector}, taken back ${!!allBack}, and off the wall ${!!heardIt}`)
   else step("a mark becomes an app's icons for the browser, iPhone and Android, each file of its size in its place, and one step takes them back")
 
   // ---- Every page as axe reads it, dark and light. By now the AI is done, and the studio says so.
@@ -631,7 +632,7 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   page.off('request', listen)
   if (out.length) fail(`SVG Studio reached the network: ${out.join(', ')}`)
   await app('POST', '/app/extensions/disable', { key: entry.key })
-  const before = ((await app('GET', '/api/projects')).body?.projects ?? []).find((one) => one.root === projectDir)
+  const before = await projectAt(app, projectDir)
   await app('PUT', '/app/prefs/projects.picked', before.id)
 }
 
@@ -654,6 +655,8 @@ async function inTabs({ page, step, fail, picture, at, goTo, ask }) {
   await pressOn(page, await tile('logo'), 1, null, 'middle')
   const logo = await its('logo')
   await shows('the middle button', 'SVG Studio,logo*')
+  // On Linux the browser pastes what was selected last with it, which is no drawing.
+  check('what the middle button brought', (await page.locator('[data-slot=toast]').allInnerTexts()).filter((text) => text.includes('copied')).join(), '')
   await tab('SVG Studio').click()
   await pressOn(page, await tile('leaf'))
   await page.keyboard.press('Control+Enter')

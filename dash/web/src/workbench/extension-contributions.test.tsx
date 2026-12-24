@@ -113,7 +113,7 @@ describe('an extension’s palette commands', () => {
     expect([worksIn(command, ''), worksIn(command, '/work/shop')]).toEqual([false, true])
     runExtensionCommand(store, command, { ask: vi.fn(), project: '' }) // its key, with no project
     expect(store.openPanel).not.toHaveBeenCalled()
-    expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'New board: pick a project first' }))
+    expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'New board: open a folder first' }))
     runExtensionCommand(store, command, { ask: vi.fn(), project: '/work/shop' })
     expect(store.openPanel).toHaveBeenCalledWith('ext.github.prs')
     expect(contextOf('user:github', 'prs')).toEqual({ context: { new: true }, from: 'command' })

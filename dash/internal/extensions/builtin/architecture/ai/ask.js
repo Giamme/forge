@@ -1,5 +1,6 @@
 // ask.js: what an AI means by the words it gives a tool: a part by its path or its name, something outside the project,
 // a version of the project, or two of them to compare. What it can't mean is answered with what there is.
+import { runsHere } from '../desk.js'
 import { changesOf, headline } from '../map/compare.js'
 import { search } from '../map/find.js'
 import { isCalled } from '../map/names.js'
@@ -105,7 +106,7 @@ export async function pairOf(desk, call, { run, task, branch, from, to, direct }
     const found = runs.find((one) => one.key === run || one.run_id === run)
     if (!found) {
       const { root } = await call.project.get()
-      const own = runs.filter((one) => one.repo === root && !one.removed).slice(0, 8)
+      const own = runsHere(runs, root).slice(0, 8)
       throw new Error(`There is no run ${run}. ${own.length ? `This project has ${own.map((one) => `${one.run_id} (${one.goal})`.slice(0, 120)).join('; ')}.` : 'This project has none.'}`)
     }
     return { ...(await desk.pairFor({ run: found.key, task })), run: found.key, ...(task && { task }) }

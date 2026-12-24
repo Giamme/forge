@@ -51,6 +51,9 @@ type Config struct {
 	// machine can read. forge-ui then answers nothing but /api/health without it (TokenHeader), reads
 	// included. New makes one when it is empty.
 	Token string
+	// Folders is the file with the folders that the user opened as projects (internal/opened), which forge-ui lists with
+	// those its runs worked in. It is in the environment, where a forge too old to know of it takes no notice.
+	Folders string
 
 	// IdleExit makes the server exit by itself after that many seconds without a request. The health
 	// check asks every HealthEvery, so this only fires when the app died without stopping it.
@@ -274,7 +277,7 @@ const bootstrap = "import sys; sys.path.insert(0, sys.argv.pop(1)); from forge_u
 // through forge commands, never through the data server's write routes, so none answers, whoever asks.
 func (c Config) Command() []string {
 	argv := append([]string{}, c.Python...)
-	return append(argv, "-I", "-c", bootstrap, filepath.Join(c.Root, "ui"),
+	return append(argv, "-X", "utf8", "-I", "-c", bootstrap, filepath.Join(c.Root, "ui"),
 		"--port", "0", "--quiet", "--registry-dir", c.Registry, "--idle-exit", strconv.Itoa(c.IdleExit),
 		"--read-only")
 }
@@ -283,7 +286,7 @@ func (s *Supervisor) start(ctx context.Context) (*child, error) {
 	argv := s.cfg.Command()
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = filepath.Join(s.cfg.Root, "ui")
-	cmd.Env = append(ForgeEnv(s.cfg.Env), "FORGE_UI_TOKEN="+s.cfg.Token)
+	cmd.Env = append(ForgeEnv(s.cfg.Env), "FORGE_UI_TOKEN="+s.cfg.Token, "FORGE_UI_FOLDERS="+s.cfg.Folders)
 	cmd.Stdin = nil
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
