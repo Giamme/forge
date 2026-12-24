@@ -1,41 +1,38 @@
 // A place that wants to know where the files are that a person drops on it, as a terminal does. Only the app's own window can
 // say (droppedPaths): in a browser nothing is taken, and the pointer shows it.
-import { useEffect, useRef, useState, type DragEvent } from 'react'
+import { useRef, useState, type DragEvent } from 'react'
 import { droppedPaths, saysPaths } from './desktop'
-
-// A drag that goes on over the place says so at once; one that has left it does not.
-const GONE = 100 // ms
+import { bringsFiles } from './dropped-files'
 
 export interface DroppedPaths {
   over: boolean // files are held over the place now
-  place: { onDragOver(event: DragEvent): void; onDragLeave(): void; onDrop(event: DragEvent): void }
+  place: Record<'onDragEnter' | 'onDragOver' | 'onDragLeave' | 'onDrop', (event: DragEvent) => void>
 }
 
 export function useDroppedPaths(take: (paths: string[]) => void, failed: () => void, off = false): DroppedPaths {
   const [over, setOver] = useState(false)
-  const leaves = useRef(0)
-  useEffect(() => () => window.clearTimeout(leaves.current), [])
-  const takes = (event: DragEvent) => !off && saysPaths() && event.dataTransfer.types.includes('Files')
-  const stays = (now: boolean) => {
-    window.clearTimeout(leaves.current)
-    setOver(now)
-  }
+  // A drag enters the next thing in the place before it leaves the last, so it has left the place when it leaves what it
+  // entered last.
+  const entered = useRef<EventTarget>(null)
+  const takes = (event: DragEvent) => !off && saysPaths() && bringsFiles(event.dataTransfer.types)
   return {
     over,
     place: {
+      onDragEnter(event) {
+        if (!takes(event)) return
+        entered.current = event.target
+        setOver(true)
+      },
       onDragOver(event) {
         if (!takes(event)) return
         event.preventDefault()
         event.dataTransfer.dropEffect = 'copy'
-        stays(true)
       },
-      // It also leaves one thing in the place for the next, and WebKit does not say which.
-      onDragLeave() {
-        window.clearTimeout(leaves.current)
-        leaves.current = window.setTimeout(() => setOver(false), GONE)
+      onDragLeave(event) {
+        if (event.target === entered.current) setOver(false)
       },
       onDrop(event) {
-        stays(false)
+        setOver(false)
         if (!takes(event)) return
         event.preventDefault()
         droppedPaths([...event.dataTransfer.files]).then(take, failed)

@@ -18,6 +18,7 @@ import { Lamp } from '@/components/forge/lamp'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut } from '@/components/ui/dropdown-menu'
 import { copyFromProgram, copyText, pastedText } from '@/lib/clipboard'
+import { tellWindow } from '@/lib/desktop'
 import { openOutside } from '@/lib/outside'
 import { turns } from '@/lib/terminal-turns'
 import { TerminalStream, type StreamState, type TerminalInfo } from '@/lib/terminals'
@@ -367,6 +368,7 @@ export function TerminalView({
       const { text, left } = typedPaths(paths, session.command[0])
       if (text) parts.current?.term.paste(text)
       parts.current?.term.focus()
+      tellWindow('front') // the files came from another program's window, and what is typed next is for this one
       if (left) setNotice('A name with a line break in it was left out')
       else if (!text) setNotice('That is no file on this computer yet: save it, then drop it here')
     },
@@ -431,7 +433,8 @@ export function TerminalView({
           {menu}
         </PointMenu>
       )}
-      {over && <div data-slot="terminal-drop" className="pointer-events-none absolute inset-0 z-10 rounded-[inherit] ring-2 ring-route ring-inset" />}
+      {/* Over everything, so that a drag stays on one thing while the lines under it are drawn anew. */}
+      {over && <div data-slot="terminal-drop" className="absolute inset-1 z-10 rounded-key bg-glass-ink/5 ring-2 ring-glass-ink/70 ring-inset" />}
       {connection !== 'open' && !ended && !gone && (
         <span data-slot="terminal-connection" className="absolute top-2 right-3 mono-meta text-glass-dim">
           {connection === 'closed' ? 'reconnecting…' : 'connecting…'}

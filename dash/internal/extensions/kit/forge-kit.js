@@ -839,12 +839,15 @@ for (const name of ['pointerup', 'auxclick']) {
 
 // ---- files
 
-// A file that is let go of where nothing takes it stays where it is: the browser would open it in the page's
-// place.
+// A file or a link that is let go of where nothing takes it stays where it is: the browser would open it in the page's
+// place, or in the app's. A link goes where words go. WebKit on Linux does not call a file one: it tells of addresses
+// then, without the words that go with a link.
 for (const name of ['dragover', 'drop']) {
   window.addEventListener(name, (event) => {
-    if (event.defaultPrevented || !event.dataTransfer?.types.includes('Files')) return
-    if (event.target instanceof Element && event.target.closest('input[type=file]')) return
+    const types = event.dataTransfer?.types ?? []
+    if (event.defaultPrevented || !(types.includes('Files') || types.includes('text/uri-list'))) return
+    const link = types.includes('text/plain') && !types.includes('Files')
+    if (event.target instanceof Element && event.target.closest(link ? ':read-write' : 'input[type=file]')) return
     event.preventDefault()
     event.dataTransfer.dropEffect = 'none'
   })
