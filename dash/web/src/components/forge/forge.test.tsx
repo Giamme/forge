@@ -96,9 +96,12 @@ describe('Strip', () => {
     for (const [done, all] of [[10, 12], [80, 100], [280, 300], [1200, 1300]]) expect(width(done, all), `${done}/${all}`).toBeLessThanOrEqual(92 + 7.5 * 3 + 1)
   })
 
-  it('can leave out the count', () => {
-    const { container } = render(<Strip tasks={['green']} count={false} />)
-    expect(container).not.toHaveTextContent('1/1')
+  it('has no count of a single task, nor where it is left out', () => {
+    for (const strip of [<Strip key="one" tasks={['off']} />, <Strip key="none" tasks={[]} />, <Strip key="out" tasks={['green', 'off']} count={false} />]) {
+      const { container, unmount } = render(strip)
+      expect(container).not.toHaveTextContent(/\d/)
+      unmount()
+    }
   })
 })
 

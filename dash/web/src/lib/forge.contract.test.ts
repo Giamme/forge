@@ -25,7 +25,9 @@ import sys, pathlib
 root, base = sys.argv[1], pathlib.Path(sys.argv[2])
 sys.path[:0] = [root + '/ui/tests', root + '/ui', root + '/scripts']
 import run_fixture, forge_decompose
-print(run_fixture.make_plan(base))
+rich = run_fixture.make_plan(base)
+(rich / 'tasks' / 'reader' / 'answers.jsonl').write_text('{"at": 5, "attempt": 1, "question": "Which one?", "answer": "The first"}\\n')
+print(rich)
 solo = run_fixture.make_solo(base)
 (base / 'told' / '.forge').mkdir(parents=True)
 (base / 'told' / '.forge' / 'memory.md').write_text('## Known traps\\n- Keep the lock\\n')
@@ -135,7 +137,7 @@ describe.skipIf(!PYTHON)("forge-ui's answers fit the app's shapes", () => {
   it('the run list, every run, task, check and step', async () => {
     const { runs } = await fits('/api/runs', RunList)
     expect(runs.length).toBeGreaterThan(3)
-    const seen = { plans: 0, solos: 0, subPlans: 0, tasks: 0, executions: 0, now: 0, split: 0, finalReviews: 0, controls: 0, transcripts: 0, diffs: 0, pinned: 0 }
+    const seen = { plans: 0, solos: 0, subPlans: 0, tasks: 0, executions: 0, now: 0, split: 0, finalReviews: 0, controls: 0, transcripts: 0, diffs: 0, pinned: 0, answers: 0 }
     // The Diff panel's answers: a task's diff, the diff a review read, a final review's combined diff.
     const diff = async (path: string) => {
       const answer = await fits(path, DiffDetail)
@@ -166,7 +168,7 @@ describe.skipIf(!PYTHON)("forge-ui's answers fit the app's shapes", () => {
       for (const task of run.tasks) {
         seen.tasks++
         if (task.now) seen.now++
-        await fits(`/api/runs/${key}/tasks/${enc(task.id)}`, TaskDetail)
+        seen.answers += (await fits(`/api/runs/${key}/tasks/${enc(task.id)}`, TaskDetail)).answers?.length ?? 0
         await fits(`/api/runs/${key}/tasks/${enc(task.id)}/checks`, TaskChecks)
         await diff(`/api/runs/${key}/tasks/${enc(task.id)}/diff`)
         for (const execution of task.executions) {
@@ -199,6 +201,7 @@ describe.skipIf(!PYTHON)("forge-ui's answers fit the app's shapes", () => {
     expect(seen.transcripts).toBeGreaterThan(0)
     expect(seen.diffs).toBeGreaterThan(0)
     expect(seen.pinned).toBeGreaterThan(0)
+    expect(seen.answers).toBe(1)
     expect(seen.executions).toBeGreaterThan(seen.tasks)
   }, 120_000)
 
