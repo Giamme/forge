@@ -71,11 +71,13 @@ What stands free is laid out by Shift A (`view/boxes.js`): `doc/laying.js` reads
 `lying` finds what lies on a box and so belongs in it, `partsOf` the rows and columns within them, and `laying` says a box's
 gap, its room and what stands in the middle or at the end, so that nothing moves. What lies over each other stays free, in a
 box that holds it (`loose` in `doc/box.js`). `doc/fitting.js` is the way back on a narrow frame: `roomFor` says what has no
-room and how it can give way (closer together, on in the next line, in fewer columns, one under another, as wide as there is
-room), `narrowed` what else the wide page shows to be too much for it (edges, large type, a box that is too low), and
-`makeRoom` writes that for this width alone. `give` in `view/giving.js` stands before it: things that are alike
-(`doc/alike.js`) give way alike, in one rule for all of them, and what stands in a copy does so in its component, whose rules
-go to `components.css` (`takes` in `doc/within.js`), but for where the copy itself stands, which its page says. The check
+room and how it can give way (closer together, on in the next line, in fewer columns, with less for what needs less, one
+under another, as wide as there is room, or by scrolling), `narrowed` what else the wide page shows to be too much for it
+(edges, large type, a box that is too low), and `makeRoom` writes that for this width alone. Only what needs the room itself
+(`inIt`) gives way, and not what is as wide because of something else in its column. `give` in `view/giving.js` stands before
+it: things that are alike (`doc/alike.js`) give way alike, in one rule for all of them (`ofAll` in `doc/within.js`), and what
+stands in a copy does so in its component, whose rules go to `components.css`, but for where the copy itself stands, which
+its page says. The check
 offers one of them; a frame made for a phone has all of them done, one after another, on a page drawn aside (`giveWay` in
 `view/framing.js`, for an AI in `ai/desk.js`). What a frame's own size follows is in `doc/framing.js`: a page that showed all
 of itself goes on doing so, and the frame of a component is as large as the component, whose size its edges set
