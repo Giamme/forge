@@ -804,9 +804,9 @@ export const onMac = isMac()
 const MAC_CAPS = { Alt: '⌥', Shift: '⇧', Ctrl: '⌘', Delete: '⌫', Del: '⌫', Backspace: '⌫' }
 const HELD = ['Alt', 'Shift', 'Ctrl']
 export const caps = (keys, mac = onMac) => {
-  const all = keys.split(' ').filter(Boolean)
-  if (!mac) return all
-  return [...HELD.filter((key) => all.includes(key)), ...all.filter((key) => !HELD.includes(key))].map((key) => MAC_CAPS[key] ?? key)
+  const inOrder = (held) => `${HELD.filter((key) => held.includes(key)).join(' ')} `
+  const shown = mac ? keys.replace(/\b(?:(?:Ctrl|Alt|Shift) )+/g, inOrder) : keys
+  return shown.split(' ').filter(Boolean).map((key) => (mac && MAC_CAPS[key]) || key)
 }
 
 // On a Mac, Ctrl and the left button are the right one: the browser asks for the menu as they are pressed. Who reads
