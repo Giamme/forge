@@ -78,6 +78,8 @@ func (b *busNotes) meet(at dbus.BusObject) error {
 
 func (b *busNotes) ask() string { return b.may() }
 
+func (b *busNotes) settings() {} // no desktop says that the person refused them
+
 func (b *busNotes) show(n note) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()

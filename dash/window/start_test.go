@@ -161,7 +161,7 @@ func TestTheWindowStartsTheAppAgain(t *testing.T) {
 	}
 	w.starter = fakeStarter(t, "opens")
 	w.startAgain()
-	const canStart = `window.__forgeWindowState && window.__forgeWindowState({"maximised":false,"fullscreen":false,"canStart":true});`
+	const canStart = tellsPage + `{"maximised":false,"fullscreen":false,"canStart":true});`
 	if got := w.done(); got != canStart+" | forward to 127.0.0.1:8766" {
 		t.Errorf("did %q", got)
 	}

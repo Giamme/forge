@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"os/exec"
 	"time"
 
 	"github.com/ebitengine/purego/objc"
@@ -70,5 +71,9 @@ func (m macNotes) show(n note) error {
 }
 
 func (m macNotes) takeBack(id string) { _ = m.service.RemoveDeliveredNotification(id) }
+
+func (macNotes) settings() {
+	_ = exec.Command("/usr/bin/open", "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id="+bundleID).Run()
+}
 
 func letForward(*application.WebviewWindow, string) {}

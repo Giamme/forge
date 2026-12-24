@@ -66,6 +66,7 @@ func tryDesktop(goos string) *tried {
 const (
 	pageState = `forge:menu:{"can":["app","page","sidebar"],"shown":["sidebar"],"waiting":2}`
 	askedQuit = `window.__forgeCommand && window.__forgeCommand({"kind":"quit"});`
+	tellsPage = `location.origin === "http://127.0.0.1:1" && window.__forgeWindowState && window.__forgeWindowState(`
 )
 
 var pageItself = &application.OriginInfo{Origin: "http://127.0.0.1:8766/", IsMainFrame: true}

@@ -18,7 +18,7 @@ type note struct {
 	Body  string `json:"body,omitempty"`
 }
 
-// What the person lets Forge do, in the words that a browser has for it.
+// What the person lets the window notify, in the words that a browser has for it.
 const (
 	notesGranted = "granted"
 	notesDenied  = "denied"
@@ -31,13 +31,15 @@ type notifier interface {
 	ask() string // asks the person, once, and answers what they said
 	show(note) error
 	takeBack(id string)
+	settings() // opens the place where the person can change what they said
 }
 
 // notesWord is what the page says of its notifications.
 type notesWord struct {
-	Ask  bool     `json:"ask"`
-	Show *note    `json:"show"`
-	Gone []string `json:"gone"`
+	Ask      bool     `json:"ask"`
+	Show     *note    `json:"show"`
+	Gone     []string `json:"gone"`
+	Settings bool     `json:"settings"` // the person wants to change what they said
 }
 
 const notesMessage = "forge:notes:"
@@ -69,9 +71,19 @@ func (d *desktop) heardNotes(w notesWord) {
 	for _, id := range w.Gone {
 		d.notes.takeBack(id)
 	}
+	if w.Settings {
+		d.notes.settings()
+	}
 }
 
-// sayNotes tells the page what may be shown.
+// lookAtNotes tells the page what may be shown: as it comes, and each time the person is back, who may have changed it in the
+// system's settings.
+func (d *desktop) lookAtNotes() {
+	if d.notes != nil {
+		go func() { d.sayNotes(d.notes.may()) }()
+	}
+}
+
 func (d *desktop) sayNotes(may string) {
 	d.mu.Lock()
 	d.notesMay = may
@@ -85,5 +97,13 @@ func (d *desktop) notePressed(id, token string) {
 	letForward(d.win, token)
 	d.forward(nil)
 	command, _ := json.Marshal(map[string]string{"kind": "note", "id": id})
-	d.command(command)
+	d.mu.Lock()
+	there := d.told != nil
+	if !there {
+		d.pressed = command // a press on an old one has started the app: track hands it on when the page is there
+	}
+	d.mu.Unlock()
+	if there {
+		d.command(command)
+	}
 }
