@@ -5,7 +5,6 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"encoding/xml"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -24,7 +23,6 @@ const (
 	bundleName = title + ".app"
 	bundleID   = "io.github.giamme.forge"
 	iconFile   = title + ".icns"
-	startFile  = "start.json" // the starter of the last `forge dash open`
 )
 
 // bundledVariable says to a program that it went on from its bundle a moment ago, so that it does so once.
@@ -77,22 +75,6 @@ func writeBundle(folder string, s starter) (string, error) {
 		}
 	}
 	return run, nil
-}
-
-// readStarter is what the bundle app keeps of the last `forge dash open`.
-func readStarter(app string) (starter, error) {
-	s := starter{bare: true}
-	data, err := os.ReadFile(filepath.Join(app, "Contents", "Resources", startFile))
-	if err != nil {
-		return s, err
-	}
-	if err := json.Unmarshal(data, &s); err != nil {
-		return s, err
-	}
-	if s.Program == "" {
-		return s, errors.New(startFile + " names no program")
-	}
-	return s, nil
 }
 
 // asks is what the system tells the person when something in a terminal of Forge's wants one of these. It asks in the name of
