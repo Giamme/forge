@@ -433,6 +433,7 @@ define(
       if (this._heard) return
       this._heard = true
       this.addEventListener('click', (event) => this._press(event))
+      this.addEventListener('auxclick', (event) => event.button === 1 && this._press(event))
     }
     attributeChangedCallback() {
       this._draw()
@@ -477,8 +478,10 @@ define(
     }
     _press(event) {
       const target = event.target instanceof Element ? event.target : null
-      const box = target?.closest('input[data-line]')
       const link = target?.closest('a[data-outside]')
+      const middle = event.button === 1 // which is for a link alone
+      if (middle && !link) return
+      const box = target?.closest('input[data-line]')
       const copy = target?.closest('.fd-copy')
       const image = target?.closest('img[data-address]')
       if (box) {
@@ -488,7 +491,9 @@ define(
         this.dispatchEvent(new CustomEvent('task', { bubbles: true, detail: { line, on: box.checked, text: tick(this._text, line, box.checked) } }))
       } else if (link) {
         event.preventDefault()
-        const ref = link.dataset.ref && JSON.parse(link.dataset.ref)
+        // The page may show in itself what it knows. The middle button, Ctrl and ⌘ mean the browser, as on any page.
+        const outside = middle || event.ctrlKey || event.metaKey
+        const ref = !outside && link.dataset.ref && JSON.parse(link.dataset.ref)
         const asked = !ref || this.dispatchEvent(new CustomEvent('reference', { bubbles: true, cancelable: true, detail: { ...ref, href: link.href } }))
         // Links open in the user's browser through the app (ui.open_url): a frame opens no window.
         if (asked) import('./forge-kit.js').then(({ forge }) => forge.ui.openUrl({ url: link.href })).catch(() => {})

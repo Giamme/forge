@@ -4,6 +4,7 @@
 import { html, nothing, render, repeat } from '../~kit/html.js'
 import { titleOf } from '../library/names.js'
 import { HEAVY } from '../pictures/project.js'
+import { became } from './changed.js'
 import { beside, rowsOf } from './rows.js'
 import { firstDrawing, firstPictures } from './start.js'
 import { bytes, dayOf, lasts, many, pixels } from './words.js'
@@ -25,6 +26,13 @@ export class Wall {
     this.groups = []
     this.seen = null // what was measured, to be done once
     this.width = 0
+    // Those that a run changed are read out of git once they are near enough to be seen.
+    this.near = new IntersectionObserver((cells) => {
+      const keys = cells.filter(({ isIntersecting }) => isIntersecting).map(({ target }) => target.dataset.key)
+      const some = keys.map((key) => studio.item(key)?.change).filter(Boolean)
+      if (some.length) studio.attempt(() => studio.changed.look(some))
+    }, { rootMargin: '400px' })
+    this.asked = new WeakMap() // a cell -> what it was looked for with: the picture as the run had it then
     new ResizeObserver(() => {
       const { clientWidth } = this.el
       if (!clientWidth || clientWidth === this.width) return
@@ -41,7 +49,7 @@ export class Wall {
     const { studio } = this
     const { place, items, find, files, loaded } = studio
     if (!loaded || !this.el.clientWidth) return
-    const all = place === 'files'
+    const all = place === 'files' || place === 'run' // each with its name, and all as one group
     const { paddingLeft, paddingRight } = getComputedStyle(this.el)
     const width = this.el.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight)
     this.lay(items, width, all)
@@ -61,13 +69,28 @@ export class Wall {
       this.el,
     )
     this.place()
-    if (all) this.measure(items, files)
+    if (place === 'files') this.measure(items, files)
+    if (place === 'run') this.nears()
+  }
+
+  // nears asks of each cell whether it is near, and once more when the run has another picture there.
+  nears() {
+    for (const cell of this.el.querySelectorAll('.cell')) {
+      const { change } = this.studio.item(cell.dataset.key)
+      if (this.asked.get(cell) === change) continue
+      this.asked.set(cell, change)
+      this.near.unobserve(cell)
+      this.near.observe(cell)
+    }
   }
 
   // head is the line over the pictures: what they are, words to look for, and what can be done with those that are picked.
   head(items) {
     const { studio } = this
     const { place, picked, chosen, find, sort, heavy } = studio
+    if (picked.size && place === 'run') {
+      return html`<header class="bar" role="toolbar" aria-label="What is picked"><h2>${many(picked.size, 'picture')} picked</h2><span class="fd-spacer"></span>${this.none()}</header>`
+    }
     if (picked.size) {
       const files = chosen.every((item) => item.file)
       const starred = !files && chosen.every(({ picture }) => picture.star)
@@ -76,15 +99,25 @@ export class Wall {
         ${files ? nothing : html`<button type="button" class="fd-tool" aria-label=${starred ? 'Take the star away' : 'Star them'} data-tip=${starred ? 'Take the star away' : 'Star them'} aria-pressed=${String(starred)} ?disabled=${studio.locked} @click=${() => studio.star(chosen)}><fd-icon name="star" size="16"></fd-icon></button>
             ${studio.files ? html`<button type="button" class="fd-key" ?disabled=${studio.locked} @click=${({ currentTarget }) => this.on.keep(currentTarget, chosen)}><fd-icon name="folder-input" size="14"></fd-icon>Keep in ${studio.project.name}</button>` : nothing}`}
         <button type="button" class="fd-tool" aria-label="Delete them" data-tip="Delete them" ?disabled=${studio.locked} @click=${() => studio.remove(chosen)}><fd-icon name="trash" size="16"></fd-icon></button>
-        <button type="button" class="fd-tool" aria-label="Pick none" data-tip="Pick none" data-keys="Escape" @click=${() => (picked.clear(), studio.draw())}><fd-icon name="x" size="16"></fd-icon></button>
+        ${this.none()}
       </header>`
     }
     const weight = items.reduce((sum, { size }) => sum + size, 0)
     return html`<header class="bar"><h2>${this.heading}</h2><small>${items.length && place === 'files' ? `${many(items.length, 'picture')}, ${bytes(weight)}` : ''}</small><span class="fd-spacer"></span>
       ${heavy && items.length ? html`<button type="button" class="fd-key" data-variant="ghost" ?disabled=${studio.locked || !items.some(canLighten)} @click=${({ currentTarget }) => this.on.lighter(currentTarget, items)}><fd-icon name="feather" size="14"></fd-icon>Make all lighter</button>` : nothing}
+      ${place === 'run' ? html`<button type="button" class="fd-tool" aria-label="Show the run" data-tip="Show the run" @click=${() => studio.attempt(() => this.run())}><fd-icon name="route" size="16"></fd-icon></button>` : nothing}
       ${place === 'files' ? html`<fd-select label="In which order" .options=${SORTS} .value=${sort} @change=${({ detail }) => ((studio.sort = detail.value), studio.draw())}></fd-select>` : nothing}
-      ${items.length > 11 || find ? html`<fd-search placeholder=${place === 'files' ? 'Find by name' : 'Find by words'} .value=${find} @input=${({ detail }) => ((studio.find = detail.value), studio.draw())}></fd-search>` : nothing}
+      ${items.length > 11 || find ? html`<fd-search placeholder=${place === 'files' || place === 'run' ? 'Find by name' : 'Find by words'} .value=${find} @input=${({ detail }) => ((studio.find = detail.value), studio.draw())}></fd-search>` : nothing}
     </header>`
+  }
+
+  none = () => html`<button type="button" class="fd-tool" aria-label="Pick none" data-tip="Pick none" data-keys="Escape" @click=${() => (this.studio.picked.clear(), this.studio.draw())}><fd-icon name="x" size="16"></fd-icon></button>`
+
+  // run goes to the run's own page in the app.
+  async run() {
+    const { bridge, changed } = this.studio
+    await bridge.selection.pick({ run: changed.run })
+    await bridge.ui.open({ panel: 'selected-run' })
   }
 
   // first is what stands where nothing is yet.
@@ -93,6 +126,11 @@ export class Wall {
     const { place, project } = studio
     if (place === 'made') return firstDrawing(this.on.draft)
     if (place === 'files') return firstPictures(studio)
+    if (place === 'run') {
+      return studio.changed.list
+        ? html`${this.head([])}<fd-empty heading="It changed no picture" description="Every picture that a run makes, changes or takes away shows here, before and after."></fd-empty>`
+        : html`<p class="fd-reading">Looking up what the run changed</p>`
+    }
     return place === 'starred'
       ? html`<fd-empty heading="No stars yet" description="A star marks a picture that you want to find again."></fd-empty>`
       : html`<fd-empty heading=${`Nothing kept in ${project?.name ?? 'a project'} yet`} description="What you keep becomes a file of the project, in the shape and the weight that it needs."></fd-empty>`
@@ -100,7 +138,7 @@ export class Wall {
 
   // lay puts the pictures in rows, by the day they were made on.
   lay(items, width, all) {
-    const said = JSON.stringify([width, items.map(({ key, width: w, height: h, day }) => [key, w, h, day && dayOf(day)])])
+    const said = JSON.stringify([width, items.map(({ key, width: w, height: h, shape, day }) => [key, w, h, shape, day && dayOf(day)])])
     if (said === this.seen) {
       // The same pictures in the same places: what is known of them may be another all the same.
       const now = new Map(items.map((item) => [item.key, item]))
@@ -123,12 +161,22 @@ export class Wall {
 
   cell({ item, width }, height, all) {
     const { studio } = this
-    const { key, small, title, picture, file, size } = item
+    const { key, title, picture, file, size, change } = item
     const picked = studio.picked.has(key)
-    return html`<div class="cell" id=${idOf(key)} role="option" data-key=${key} aria-selected=${String(picked)} aria-label=${said(item)} ?data-at=${studio.at === key} style=${`width: ${width}px`}>
-      <span class="picture" style=${`height: ${height}px`}><img src=${small} alt="" loading="lazy" decoding="async" draggable="false">${picture?.star ? html`<fd-icon class="star" name="star" size="14"></fd-icon>` : nothing}${picked ? html`<fd-icon class="tick" name="check" size="14"></fd-icon>` : nothing}</span>
-      ${all ? html`<span class="name">${title}</span> <span class="fact" ?data-heavy=${file.size >= HEAVY}>${file.width ? `${pixels(file)}, ` : ''}${bytes(size)}</span>` : nothing}
+    const looks = change ? (change.how === 'changed' ? [change.before, change.after] : [change.after ?? change.before]) : [item]
+    const fact = change ? became(studio.changed, change) : file ? `${file.width ? `${pixels(file)}, ` : ''}${bytes(size)}` : ''
+    return html`<div class="cell" id=${idOf(key)} role="option" data-key=${key} aria-selected=${String(picked)} aria-label=${said(item, fact)} ?data-at=${studio.at === key} style=${`width: ${width}px`}>
+      <span class="picture" style=${`height: ${height}px`} ?data-pair=${looks.length > 1}>${looks.map((look) => this.look(look))}${picture?.star ? html`<fd-icon class="star" name="star" size="14"></fd-icon>` : nothing}${picked ? html`<fd-icon class="tick" name="check" size="14"></fd-icon>` : nothing}</span>
+      ${all ? html`<span class="name">${title}</span> <span class="fact" ?data-heavy=${file?.size >= HEAVY}>${fact}</span>` : nothing}
     </div>`
+  }
+
+  // look is one picture of a cell. One that a run changed may not have been read yet, or there may be nothing to see of it.
+  look(one) {
+    const { small, wrong, width, height } = one ?? {}
+    const wide = width ? `flex-grow: ${width / height}` : nothing // of a pair, by its own shape
+    if (small) return html`<img src=${small} alt="" loading="lazy" decoding="async" draggable="false" style=${wide}>`
+    return html`<span class="none">${wrong ? html`<fd-icon name="image-off" size="16"></fd-icon>` : nothing}</span>`
   }
 
   // keysOver are the keys of the picture that the pointer or the arrows are at. They stand beside the list and are put
@@ -262,4 +310,4 @@ export class Wall {
 
 export const canLighten = ({ file }) => !!file && /^(png|jpg|webp)$/.test(file.kind) && !file.moves
 const idOf = (key) => `at-${key.replace(/[^\w-]/g, (one) => `_${one.codePointAt(0).toString(36)}`)}`
-const said = ({ title, file, picture, size }) => [title, file ? `${file.width ? `${pixels(file)}, ` : ''}${bytes(size)}` : null, picture?.star ? 'starred' : null].filter(Boolean).join(', ')
+const said = ({ title, picture }, fact) => [title, fact, picture?.star ? 'starred' : null].filter(Boolean).join(', ')

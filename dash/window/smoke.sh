@@ -89,7 +89,7 @@ check() {
   echo
   node -e '
 const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))
-const checks = ["page", "popovers", "search", "maximise", "restore"].concat(r.os === "darwin" ? [] : ["minimise"])
+const checks = ["page", "popovers", "search", "size", "maximise", "restore"].concat(r.os === "darwin" ? [] : ["minimise"])
 const failed = checks.filter((c) => r[c] !== true)
 if (!/^#[0-9a-f]{6}$/.test(r.ground)) failed.push("ground")
 if (r.os === "darwin") {

@@ -103,6 +103,10 @@ func (d *desktop) placed(o application.WebviewWindowOptions) application.Webview
 	}
 	d.opens = d.size.opening(screens)
 	o.X, o.Y, o.Width, o.Height = d.opens.X, d.opens.Y, d.opens.Width, d.opens.Height
+	if d.goos == "darwin" {
+		// Wails makes it a point smaller there than it is told, so that it lost one each time it was opened.
+		o.Width, o.Height = o.Width+1, o.Height+1
+	}
 	if d.goos == "windows" && d.size.Maximised {
 		// Made at its own place, and then as large as the screen it is on there. Wails moves it after that, so it is told the
 		// middle of that very screen, which moves nothing.

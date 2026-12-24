@@ -85,6 +85,27 @@ it('begins in a project whose folder was away once that is back, and goes on thr
   expect(studio.library).toBe(library)
 })
 
+it('goes to a sound of the project that somebody came for, or to all of them, from any place', async () => {
+  for (let i = 10; i < 26; i++) world.put(`assets/sounds/${i}.ogg`, new Uint8Array(100))
+  await studio.reload()
+  const seen = []
+  Element.prototype.scrollIntoView = function () {
+    seen.push(words(this).slice(0, 23))
+  }
+  const rows = () => $$('#sounds-title + .sounds > li')
+  const on = () => rows().filter((el) => 'on' in el.dataset).map((el) => words($('b', el)))
+  await world.emit('opened', { context: { sound: 'assets/sounds/12.ogg' } })
+  expect([studio.place, rows().length, on(), seen.splice(0)]).toEqual(['home', 12, ['12.ogg'], [expect.stringMatching(/^12\.ogg/)]])
+  expect(document.activeElement.getAttribute('aria-label')).toBe('Play 12.ogg')
+  // One that is not among the first of them has all of them shown.
+  await studio.open('welcome.md')
+  await world.emit('opened', { context: { sound: 'assets/sounds/25.ogg' } })
+  expect([rows().length, on(), document.activeElement.getAttribute('aria-label')]).toEqual([16, ['25.ogg'], 'Play 25.ogg'])
+  seen.length = 0
+  await world.emit('opened', { context: { sounds: true } })
+  expect([seen, on()]).toEqual([['Sounds in the project'], ['25.ogg']])
+})
+
 it('makes one new script of a double click, and has its name written over at once', async () => {
   const button = $('#left button[aria-label="New script"]')
   press(button)

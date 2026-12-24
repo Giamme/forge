@@ -30,13 +30,14 @@ if (typeof window !== 'undefined') {
     delete document.documentElement.dataset.keyboard
   })
 
-  // jsdom has no layout: the observers the dock uses do nothing, and no media query matches.
+  // jsdom has no layout: the observers the dock uses do nothing, no words are at any point, and no media query matches.
   class ResizeObserverStub {
     observe() {}
     unobserve() {}
     disconnect() {}
   }
   globalThis.ResizeObserver ??= ResizeObserverStub as unknown as typeof ResizeObserver
+  document.caretRangeFromPoint = () => null
   // jsdom draws nothing: a canvas has no context, as in a browser without WebGL (jsdom would also
   // complain on the console each time).
   HTMLCanvasElement.prototype.getContext = (() => null) as typeof HTMLCanvasElement.prototype.getContext

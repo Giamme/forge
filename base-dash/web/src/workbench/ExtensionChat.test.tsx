@@ -1,0 +1,332 @@
+// An extension's chat: the panel the app draws for an agent the extension brings. What it is about comes
+// from the extension's page and goes with each message, as do pictures; the extension's tile and header
+// say that the agent is at work.
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import type { IDockviewPanelProps } from 'dockview-react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { toast } from '@/components/ui/toast'
+import type { Chat, ChatSummary } from '@/lib/chats'
+import { changeDesk } from '@/lib/chat-desk'
+import { chatPlace, isAnswering, setAbout } from '@/lib/extension-chats'
+import { syncPanels, type Extension } from '@/lib/extensions'
+import { FakeWebSocket } from '@/test/fakes'
+import { noDock, renderPanel } from '@/test/panel'
+import { ChatsAtWork } from './ChatsAtWork'
+import { ExtensionPanel } from './ExtensionPanel'
+import { joined } from './extension-frames'
+import { AtWork } from './HeaderKeys'
+import { registry } from './registry'
+
+const NOW = Math.floor(Date.now() / 1000)
+const KEY = 'built-in:design'
+const PLACE = chatPlace('design', 'designer', '/src/shop')
+
+const DESIGN: Extension = {
+  key: KEY,
+  id: 'design',
+  name: 'Design',
+  source: 'built-in',
+  trust: 'built-in',
+  state: 'on',
+  hash: 'h',
+  problems: [],
+  frame: '/ext/design/k/',
+  manifest: {
+    forge_dash_extension: 1,
+    id: 'design',
+    name: 'Design',
+    app: { icon: 'palette', open: 'canvas', detail: ['designer'] },
+    panels: [{ id: 'canvas', title: 'Canvas', page: 'canvas.html', role: 'main' }],
+    tools: { add: { handler: 'page', description: 'Adds a frame', changes: 'document' } },
+    agents: { designer: { title: 'Designer', about: 'Draws with you', file: 'agents/designer.md' } },
+    chats: [{ id: 'designer', title: 'Design with AI', agent: 'designer', tools: ['add'], hello: 'Tell me what to draw.', starters: ['Draw a login page'] }],
+  },
+}
+
+const about = { extension: 'design', key: KEY, chat: 'designer', title: 'Design with AI' }
+
+function chat(over: Partial<Chat> = {}): Chat {
+  return {
+    key: 'c1',
+    chat_dir: '/d/c1',
+    id: 'c1',
+    repo: '/src/shop',
+    model: 'opus:high',
+    title: 'Draw a login page',
+    made: NOW - 60,
+    updated: NOW - 30,
+    state: 'idle',
+    about,
+    messages: [
+      { n: 1, role: 'user', kind: 'message', text: 'Draw a login page', at: NOW - 60, context: [{ title: 'Page: Shop', text: 'id=p1', icon: 'frame' }], images: ['turns/1/picture-1.png'] },
+      {
+        n: 2,
+        role: 'assistant',
+        kind: 'message',
+        text: 'It has a **form** now.',
+        at: NOW - 30,
+        model: 'opus:high',
+        seconds: 34,
+        steps: [
+          { kind: 'tool', title: 'Add a frame', text: 'name: Login', tool: 'design__add' },
+          { kind: 'command', title: 'Ran', text: 'git log', error: true },
+        ],
+      },
+    ],
+    turn: null,
+    ...over,
+  }
+}
+
+const summary = (over: Partial<ChatSummary> = {}): ChatSummary => ({ key: 'c1', chat_dir: '/d/c1', repo: '/src/shop', model: 'opus:high', title: 'Draw a login page', made: NOW, updated: NOW, state: 'idle', about, count: 2, ...over })
+
+afterEach(() => {
+  cleanup()
+  syncPanels([])
+  registry.clear()
+  setAbout('design', 'designer', [])
+  changeDesk(PLACE, { text: '', pictures: [], chat: undefined, model: null, send: null, focus: 0, sending: null, answered: null, problem: null })
+  vi.unstubAllGlobals()
+  FakeWebSocket.all = []
+})
+
+const api = { id: 'ext.design.designer' } as unknown as IDockviewPanelProps['api']
+
+const SHOP = { id: 'aaaaaaaa', name: 'Shop', root: '/src/shop', exists: true, runs: 0, archived: 0, latest: null }
+
+async function open({ chats = [], one = chat(), projects = [SHOP], design = DESIGN }: { chats?: ChatSummary[]; one?: Chat; projects?: (typeof SHOP)[]; design?: Extension } = {}) {
+  syncPanels([design])
+  const sent: { path: string; body: Record<string, unknown> }[] = []
+  let list = chats
+  let now = one
+  const h = await renderPanel(
+    <>
+      <ExtensionPanel api={api} containerApi={noDock} params={{}} />
+      <ChatsAtWork />
+      <AtWork extension={KEY} />
+    </>,
+    {
+      routes: {
+        '/api/projects': { projects },
+        '/app/setup': { profiles: { default: { name: 'b' }, profiles: [{ name: 'b', default: true, body: { routing: { planner: 'opus:high', dwarf: { low: ['sol'] } } } }] } },
+        'GET /app/chats': () => ({ chats: list }),
+        'GET /app/chats/c1?events=40': () => now,
+        'POST /app/chats': (body: Record<string, unknown>) => {
+          sent.push({ path: 'new', body })
+          const images = ((body.pictures ?? []) as unknown[]).map((_, i) => `turns/1/picture-${i + 1}.png`)
+          return chat({ state: 'replying', messages: [{ n: 1, role: 'user', kind: 'message', text: String(body.text), at: NOW, images }] })
+        },
+        'POST /app/chats/c1/say': (body: Record<string, unknown>) => {
+          sent.push({ path: 'say', body })
+          return chat({ state: 'replying', messages: [...now.messages, { n: 3, role: 'user', kind: 'message', text: String(body.text), at: NOW }] })
+        },
+        'POST /app/chats/c1/goal': (body: Record<string, unknown>) => {
+          sent.push({ path: 'goal', body })
+          return chat({ state: 'drafting' })
+        },
+      },
+    },
+  )
+  h.event('extensions', { dir: '/x', extensions: [design] })
+  let at = 0
+  const say = (next: { chats?: ChatSummary[]; one?: Chat }) => {
+    list = next.chats ?? list
+    now = next.one ?? now
+    h.event('chats', { at: ++at, key: 'c1' })
+  }
+  return { h, sent, say }
+}
+
+const box = () => screen.getByRole('textbox', { name: 'Your message to Designer' })
+
+describe("an extension's chat", () => {
+  it('starts with who answers and ways to start, and sends the first message with what it is about', async () => {
+    const { sent } = await open()
+    expect(await screen.findByRole('heading', { name: 'Designer' })).toBeInTheDocument()
+    expect(screen.getByText('Tell me what to draw.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Draw a login page' }))
+    expect(box()).toHaveValue('Draw a login page')
+    expect(box()).toHaveFocus()
+    act(() =>
+      setAbout('design', 'designer', [
+        { id: 'f1', title: 'Frame: Home', text: 'id=f1', icon: 'frame' },
+        { id: 'f2', title: 'Frame: Cart', text: 'id=f2' },
+      ]),
+    )
+    const carried = screen.getByRole('list', { name: 'Goes with the message' })
+    await userEvent.click(within(carried).getByRole('button', { name: 'Leave out Frame: Cart' }))
+    // The page says it again with the next selection: what the user took off stays off.
+    act(() =>
+      setAbout('design', 'designer', [
+        { id: 'f1', title: 'Frame: Home', text: 'id=f1', icon: 'frame' },
+        { id: 'f2', title: 'Frame: Cart', text: 'id=f2' },
+      ]),
+    )
+    await screen.findByRole('button', { name: /^Model\s*opus\s*high/ })
+    await userEvent.type(box(), '{Enter}')
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent[0]).toEqual({
+      path: 'new',
+      body: {
+        repo: '/src/shop',
+        model: 'opus:high',
+        text: 'Draw a login page',
+        context: [{ title: 'Frame: Home', text: 'id=f1', icon: 'frame' }],
+        extension: { key: KEY, chat: 'designer' },
+      },
+    })
+    expect(box()).toHaveValue('')
+    expect(within(screen.getByRole('log')).getByText('Draw a login page')).toBeInTheDocument()
+  })
+
+  it('says what its agent may change: with the tools it names, all of them when it names none, or nothing', async () => {
+    const manifest = DESIGN.manifest!
+    const chatWith = (tools: string[] | undefined, all = manifest.tools): Extension => ({ ...DESIGN, manifest: { ...manifest, tools: all, chats: [{ ...manifest.chats![0], tools }] } })
+    const ways = [
+      [chatWith(['add']), 'It reads the project, and changes things only with the tools of Design. You see each change at once.'],
+      [chatWith(undefined), 'It reads the project, and changes things only with the tools of Design. You see each change at once.'],
+      [chatWith([]), 'It reads the project and changes nothing.'],
+      [chatWith(undefined, {}), 'It reads the project and changes nothing.'],
+    ] as const
+    for (const [design, words] of ways) {
+      await open({ design })
+      expect(await screen.findByText(words)).toBeInTheDocument()
+      cleanup()
+    }
+  })
+
+  it('shows the latest talk of the project with what the agent did, and goes on with it', async () => {
+    const { sent, say } = await open({
+      chats: [summary({ key: 'x1', about: { ...about, chat: 'other' } }), summary({ key: 'x2', repo: '/src/blog' }), summary({ key: 'x3', about: null }), summary()],
+    })
+    expect(await screen.findByText('form')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Show picture 1' }).querySelector('img')).toHaveAttribute('src', '/app/chats/c1/picture?name=turns%2F1%2Fpicture-1.png')
+    expect(screen.getByText('Page: Shop')).toBeInTheDocument()
+    // The steps are folded to a line that says one failed.
+    expect(screen.queryByText('Add a frame')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: '2 steps · 1 failed · 34s' }))
+    expect(within(screen.getByRole('list', { name: 'What it did' })).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Add a framename: Login', 'Rangit log, failed'])
+
+    await userEvent.type(box(), 'Make it blue{Enter}')
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent[0]).toMatchObject({ path: 'say', body: { text: 'Make it blue', repo: '/src/shop', extension: { key: KEY, chat: 'designer' } } })
+    expect(sent[0].body).not.toHaveProperty('model') // the chat's own
+    expect(within(screen.getByRole('log')).getByText('Make it blue')).toBeInTheDocument()
+
+    // While the agent works, its steps come as it takes them, and the message box waits.
+    say({ one: chat({ state: 'replying', messages: [...chat().messages, { n: 3, role: 'user', kind: 'message', text: 'Make it blue', at: NOW }], turn: { n: 3, kind: 'reply', model: 'opus:high', started: NOW, events: [], steps: [{ kind: 'tool', title: 'Set the style', text: 'fill: blue', running: true }] } }) })
+    expect(await screen.findByText('Set the style')).toBeInTheDocument()
+    expect(box()).toHaveAttribute('placeholder', 'Designer is answering…')
+    expect(screen.getByRole('button', { name: 'Stop the answer' })).toBeInTheDocument()
+  })
+
+  it('goes back to an earlier talk, starts a new one, and drafts a run from the talk', async () => {
+    const { sent } = await open({ chats: [summary()] })
+    await userEvent.click(await screen.findByRole('button', { name: 'New chat' }))
+    expect(screen.getByRole('heading', { name: 'Designer' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /New chat/, expanded: false }))
+    const earlier = (await screen.findByText('Chats with Designer')).closest<HTMLElement>('[data-slot="popover-content"]')!
+    await userEvent.click(within(earlier).getByRole('button', { name: /^Draw a login page/ }))
+    expect(await screen.findByText('form')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'More' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Draft a run from this talk' }))
+    await waitFor(() => expect(sent).toEqual([{ path: 'goal', body: {} }]))
+  })
+
+  it('sends the words the page sends for the user, or keeps them in the box while the agent answers', async () => {
+    const { sent, say } = await open({ chats: [summary()] })
+    await screen.findByText('form')
+    act(() => changeDesk(PLACE, { send: 'Align these' }))
+    await waitFor(() => expect(sent.map((s) => s.body.text)).toEqual(['Align these']))
+    say({ one: chat({ state: 'replying', messages: [...chat().messages, { n: 3, role: 'user', kind: 'message', text: 'Align these', at: NOW }] }) })
+    await screen.findByRole('button', { name: 'Stop the answer' })
+    act(() => changeDesk(PLACE, { send: 'And centre them' }))
+    await waitFor(() => expect(box()).toHaveValue('And centre them'))
+    expect(sent).toHaveLength(1)
+  })
+
+  it('gives back what the user was writing when other words take its place', async () => {
+    const told = vi.spyOn(toast, 'add').mockReturnValue('t1')
+    const undo = () => act(() => (told.mock.calls.at(-1)![0] as { actionProps: { onClick: () => void } }).actionProps.onClick())
+    await open()
+    await userEvent.type(box(), 'A page with')
+    await userEvent.click(await screen.findByRole('button', { name: 'Draw a login page' }))
+    expect(box()).toHaveValue('Draw a login page')
+    expect(told.mock.calls[0][0]).toMatchObject({ title: 'These words took the place of what you were writing' })
+    undo()
+    expect(box()).toHaveValue('A page with')
+    expect(box()).toHaveFocus()
+  })
+
+  it('a message that does not go out is back in the box, with the reason', async () => {
+    const { h } = await open()
+    await screen.findByRole('button', { name: /^Model\s*opus\s*high/ })
+    h.fetch.mockImplementationOnce(async () => new Response(JSON.stringify({ error: 'invalid', detail: 'the agent is gone' }), { status: 400 }))
+    await userEvent.type(box(), 'Draw{Enter}')
+    expect(await screen.findByRole('alert')).toHaveTextContent('The message was not sent: the agent is gone')
+    expect(box()).toHaveValue('Draw')
+  })
+
+  it('takes a pasted picture, and says when a file is not one', async () => {
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 40, height: 20, close() {} }))
+    const { sent } = await open()
+    await screen.findByRole('button', { name: /^Model\s*opus\s*high/ })
+    const paste = (...files: File[]) => fireEvent.paste(box(), { clipboardData: { files } })
+    paste(new File(['words'], 'notes.txt', { type: 'text/plain' }))
+    paste(new File(['pixels'], 'shot.png', { type: 'image/png' }))
+    const picture = await screen.findByRole('img', { name: 'shot.png' })
+    expect(picture).toHaveAttribute('src', `data:image/png;base64,${btoa('pixels')}`)
+    await userEvent.type(box(), 'Like this{Enter}')
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent[0].body.pictures).toEqual([{ data: btoa('pixels') }])
+    expect(within(screen.getByRole('log')).getByRole('button', { name: 'Show picture 1' })).toBeInTheDocument()
+  })
+
+  it('names the agent as at work while it answers, and tells the extension’s pages', async () => {
+    const emit = vi.fn()
+    const left = joined({ key: KEY, panel: 'canvas', host: { emit } as never })
+    const { say } = await open({ chats: [summary()] })
+    expect(document.querySelector('[data-slot="at-work"]')).toBeNull()
+    say({ chats: [summary({ state: 'replying' })] })
+    await waitFor(() => expect(document.querySelector('[data-slot="at-work"]')).toHaveTextContent('DesignerAnswering'))
+    expect(isAnswering('design', 'designer', '/src/shop')).toBe(true)
+    expect(emit).toHaveBeenLastCalledWith('chat.changed', { chat: 'designer', running: true, project: '/src/shop' })
+    say({ chats: [summary()] })
+    await waitFor(() => expect(emit).toHaveBeenLastCalledWith('chat.changed', { chat: 'designer', running: false, project: '/src/shop' }))
+    expect(document.querySelector('[data-slot="at-work"]')).toHaveTextContent('DesignerAnswered')
+    left()
+  })
+
+  it('is its project’s own on Windows too, where git writes a folder with / and the system does not', async () => {
+    const emit = vi.fn()
+    const left = joined({ key: KEY, panel: 'canvas', host: { emit } as never })
+    const mine = (over = {}) => summary({ repo: 'C:\\code\\shop', ...over })
+    const { say } = await open({ projects: [{ ...SHOP, root: 'C:/code/shop' }], chats: [mine()] })
+    expect(await screen.findByText('form')).toBeInTheDocument()
+    say({ chats: [mine({ state: 'replying' })] })
+    await waitFor(() => expect(isAnswering('design', 'designer', 'C:/code/shop')).toBe(true))
+    expect(emit).toHaveBeenLastCalledWith('chat.changed', { chat: 'designer', running: true, project: 'C:/code/shop' })
+    say({ chats: [mine()] })
+    await waitFor(() => expect(emit).toHaveBeenLastCalledWith('chat.changed', { chat: 'designer', running: false, project: 'C:/code/shop' }))
+    left()
+  })
+
+  it('needs a project to work in: it says what is missing, and offers nothing to begin with', async () => {
+    await open({ projects: [] })
+    await waitFor(() => expect(box()).toHaveAttribute('placeholder', 'Open a folder first.'))
+    expect([(box() as HTMLTextAreaElement).disabled, screen.queryByRole('button', { name: 'Draw a login page' })]).toEqual([true, null])
+    expect(screen.getByText('Tell me what to draw.')).toBeInTheDocument()
+    cleanup()
+    await open({ projects: [{ ...SHOP, exists: false }] })
+    await waitFor(() => expect(box()).toHaveAttribute('placeholder', 'The folder of Shop is gone.'))
+    expect([(box() as HTMLTextAreaElement).disabled, screen.queryByRole('button', { name: 'Draw a login page' })]).toEqual([true, null])
+  })
+
+  it('sends nothing in read-only mode', async () => {
+    const { h } = await open()
+    await waitFor(() => expect(box()).toBeEnabled())
+    h.event('status', { read_only: true })
+    await waitFor(() => expect(box()).toBeDisabled())
+  })
+})

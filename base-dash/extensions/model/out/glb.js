@@ -1,0 +1,306 @@
+// glb.js: a scene as a .glb file, which browsers, phones, game engines and modellers read: its objects with their
+// names and groups, materials, lights, cameras, and every clip as an animation. Copies share one mesh. It is glTF 2.0,
+// with these extensions where a material or a light needs them, all of the Khronos Group's own.
+import { baked } from '../anim/clip.js'
+import { filled } from '../doc/fields.js'
+import { MATERIAL, PLAIN, linear } from '../doc/looks.js'
+import { CAMERA, LIGHT, kindOf } from '../doc/scene.js'
+import { copiesOf, localOf, placed } from '../geo/build.js'
+import { SAME, aimed, inverse, matrixOf, partsOf, product, round, turnOf } from '../geo/vec.js'
+
+const FLOAT = 5126
+const SHORT = 5123
+const LONG = 5125
+
+// Pack collects what goes in the binary part, and the views and accessors that say where it is.
+class Pack {
+  constructor() {
+    this.parts = []
+    this.size = 0
+    this.views = []
+    this.accessors = []
+  }
+
+  bytes(data, target) {
+    const bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+    const at = this.size
+    this.parts.push(bytes)
+    this.size += bytes.length
+    const over = this.size % 4
+    if (over) {
+      this.parts.push(new Uint8Array(4 - over))
+      this.size += 4 - over
+    }
+    return this.views.push({ buffer: 0, byteOffset: at, byteLength: bytes.length, ...(target ? { target } : {}) }) - 1
+  }
+
+  accessor(data, type, { target, componentType = FLOAT, bounds = false } = {}) {
+    const wide = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[type]
+    const one = { bufferView: this.bytes(data, target), componentType, count: data.length / wide, type }
+    if (bounds) {
+      one.min = Array.from({ length: wide }, (_, k) => data.reduce((least, n, i) => (i % wide === k ? Math.min(least, n) : least), Infinity))
+      one.max = Array.from({ length: wide }, (_, k) => data.reduce((most, n, i) => (i % wide === k ? Math.max(most, n) : most), -Infinity))
+    }
+    return this.accessors.push(one) - 1
+  }
+}
+
+// looksOf is what each run of a mesh is made of: { name, look }. An object's material goes over what a file brought.
+export function looksOf(scene, object, made, material) {
+  return made.mesh.runs.map((run) => {
+    const own = object.material ? null : made.looks?.[run.material]
+    if (own) return { name: run.material, look: own }
+    const name = (made.looks ? null : run.material) ?? material
+    return { name: name && scene.materials[name] ? name : null, look: (name && scene.materials[name]) || PLAIN }
+  })
+}
+
+// told is a look as a text, to know it again: its pictures by their names.
+const told = (look) => JSON.stringify(look, (key, value) => (key === 'three' ? undefined : value?.bytes ? value.name : value))
+const bare = (list) => (list.length ? list : undefined)
+const isStill = (m) => m === SAME || m.every((n, i) => Math.abs(n - SAME[i]) < 1e-9)
+
+// glbOf gives the bytes of the file. builder has to be ready (see build.js); pictures gives { bytes, mime } for the
+// path of a material's picture; title is what others call the scene, and stamp says of what it was made (stamp.js). What
+// is hidden is left out.
+export function glbOf(scene, builder, { pictures = new Map(), clips = Object.keys(scene.clips), title = scene.title, stamp } = {}) {
+  const pack = new Pack()
+  const doc = { nodes: [], meshes: [], materials: [], images: [], textures: [], samplers: [], cameras: [], lights: [], animations: [] }
+  const used = new Set()
+  const made = { meshes: new Map(), materials: new Map(), images: new Map() }
+  const nodesOf = new Map() // the nodes that move, by the name of their object
+
+  const picture = (map) => {
+    const found = typeof map === 'object' ? map : pictures.get(map)
+    if (!found) return undefined
+    if (!made.images.has(map)) {
+      doc.samplers[0] ??= { magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 }
+      const source = doc.images.push({ mimeType: found.mime, bufferView: pack.bytes(found.bytes) }) - 1
+      made.images.set(map, doc.textures.push({ sampler: 0, source }) - 1)
+    }
+    return { index: made.images.get(map) }
+  }
+
+  const material = ({ name, look }, { open, coloured }) => {
+    const key = `${name ?? ''}|${told(look)}|${open}|${coloured}`
+    if (made.materials.has(key)) return made.materials.get(key)
+    const l = filled(MATERIAL, look)
+    const map = l.map ? picture(l.map) : undefined
+    // What a file brought beside its colour: its bumps, its roughness, its shade and its glow.
+    const { normal, rough, shade, glow: shine } = look.maps ?? {}
+    const extensions = {}
+    const put = (extension, value) => {
+      extensions[extension] = value
+      used.add(extension)
+    }
+    const glow = l.emissive !== '#000000'
+    if (glow && l.emissiveIntensity > 1) put('KHR_materials_emissive_strength', { emissiveStrength: l.emissiveIntensity })
+    if (l.transmission) {
+      put('KHR_materials_transmission', { transmissionFactor: l.transmission })
+      if (l.thickness) put('KHR_materials_volume', { thicknessFactor: l.thickness })
+    }
+    if (l.ior !== 1.5) put('KHR_materials_ior', { ior: l.ior })
+    if (l.clearcoat) put('KHR_materials_clearcoat', { clearcoatFactor: l.clearcoat, clearcoatRoughnessFactor: 0.08 })
+    if (l.sheen) put('KHR_materials_sheen', { sheenColorFactor: linear(l.color).map((n) => round(Math.min(1, n * 0.6 + 0.3) * l.sheen, 5)), sheenRoughnessFactor: 0.5 })
+    const at = doc.materials.push({
+      name: name ?? 'Plain',
+      pbrMetallicRoughness: { baseColorFactor: [...(coloured || (l.map && !look.color) ? [1, 1, 1] : linear(l.color).map((n) => round(n, 6))), l.opacity], metallicFactor: l.metalness, roughnessFactor: l.roughness, ...(map ? { baseColorTexture: map } : {}), ...(rough ? { metallicRoughnessTexture: picture(rough) } : {}) },
+      ...(normal ? { normalTexture: picture(normal) } : {}),
+      ...(shade ? { occlusionTexture: picture(shade) } : {}),
+      ...(shine ? { emissiveTexture: picture(shine) } : {}),
+      ...(glow ? { emissiveFactor: linear(l.emissive).map((n) => round(n * Math.min(1, l.emissiveIntensity), 6)) } : {}),
+      ...(l.opacity < 1 ? { alphaMode: 'BLEND' } : {}),
+      ...(open ? { doubleSided: true } : {}),
+      ...(Object.keys(extensions).length ? { extensions } : {}),
+    }) - 1 // prettier-ignore
+    made.materials.set(key, at)
+    return at
+  }
+
+  const mesh = (object, of, over) => {
+    const { mesh: m, open, key } = of
+    if (!m.index.length) return undefined
+    const looks = looksOf(scene, object, of, over)
+    const known = `${key}|${looks.map(({ name, look }) => name ?? told(look)).join('|')}`
+    if (made.meshes.has(known)) return made.meshes.get(known)
+    const attributes = { POSITION: pack.accessor(m.positions, 'VEC3', { target: 34962, bounds: true }), NORMAL: pack.accessor(m.normals, 'VEC3', { target: 34962 }) }
+    if (looks.some(({ look }) => look.map || look.maps)) attributes.TEXCOORD_0 = pack.accessor(m.uvs.map((n, i) => (i % 2 ? 1 - n : n)), 'VEC2', { target: 34962 })
+    if (m.colours) attributes.COLOR_0 = pack.accessor(m.colours, 'VEC3', { target: 34962 })
+    const small = m.positions.length / 3 < 65_535
+    const primitives = m.runs.map(({ start, count }, i) => {
+      const index = m.index.subarray(start, start + count)
+      return { attributes, indices: pack.accessor(small ? Uint16Array.from(index) : Uint32Array.from(index), 'SCALAR', { target: 34963, componentType: small ? SHORT : LONG }), material: material(looks[i], { open, coloured: Boolean(m.colours) }) }
+    })
+    const at = doc.meshes.push({ name: object.name, primitives }) - 1
+    made.meshes.set(known, at)
+    return at
+  }
+
+  const light = (object) => {
+    const l = filled(LIGHT, object)
+    const type = { point: 'point', spot: 'spot', sun: 'directional' }[object.light]
+    const half = (l.angle * Math.PI) / 360
+    used.add('KHR_lights_punctual')
+    return doc.lights.push({
+      name: object.name,
+      type,
+      color: linear(l.color).map((n) => round(n, 6)),
+      intensity: l.intensity,
+      ...(l.distance && type !== 'directional' ? { range: l.distance } : {}),
+      ...(type === 'spot' ? { spot: { innerConeAngle: round(half * (1 - l.soft), 6), outerConeAngle: round(Math.min(half, 1.5707), 6) } } : {}),
+    }) - 1 // prettier-ignore
+  }
+
+  // What looks at something is turned to where that is at rest.
+  const looking = new Map()
+  if (hasLook(scene)) for (const { object, matrix, copy } of placed(scene, builder)) if (object.look) looking.set(`${object.name} ${copy}`, matrix)
+
+  const add = (node) => doc.nodes.push(node) - 1
+  const go = (list, over, matrix) =>
+    list
+      .filter((object) => !object.hidden)
+      .flatMap((object) => {
+        const kind = kindOf(object)
+        const own = object.material ?? over
+        const copies = copiesOf(object)
+        return copies.map(({ pre, post }, copy) => {
+          const at = product(product(matrix, pre), localOf(object))
+          const inner = isStill(post) ? at : product(at, post)
+          const children = object.children && !object.join ? go(object.children, own, inner) : []
+          const holds = {}
+          const of = builder.of(object, scene)
+          if (of) {
+            const index = mesh(object, of, own)
+            if (index !== undefined) holds.mesh = index
+          } else if (kind === 'light') {
+            // A light of glTF shines along its -z, and ours down: a node within turns it.
+            children.push(add({ name: `${object.name} light`, rotation: turnOf([-90, 0, 0]).map((n) => round(n, 7)), extensions: { KHR_lights_punctual: { light: light(object) } } }))
+          } else if (kind === 'camera') {
+            const { fov } = filled(CAMERA, object)
+            holds.camera = doc.cameras.push({ name: object.name, type: 'perspective', perspective: { yfov: round((fov * Math.PI) / 180, 6), znear: 0.01, zfar: 1000 } }) - 1
+          }
+          let place = { position: object.position ?? [0, 0, 0], turn: turnOf(object.rotation ?? [0, 0, 0]), scale: object.scale ?? [1, 1, 1] }
+          const turned = looking.get(`${object.name} ${copy}`)
+          const back = turned && inverse(product(matrix, pre))
+          if (back) place = partsOf(product(back, turned))
+          const name = copy ? `${object.name} (${copy + 1})` : object.name
+          const still = isStill(post)
+          const within = still ? children : [add({ name: `${name} turned`, matrix: matrix16(post), ...holds, ...(children.length ? { children } : {}) })]
+          const node = add({
+            name,
+            ...(place.position.some((n) => n) ? { translation: place.position } : {}),
+            ...(place.turn.slice(0, 3).some((n) => Math.abs(n) > 1e-9) ? { rotation: place.turn.map((n) => round(n, 7)) } : {}),
+            ...(place.scale.some((n) => n !== 1) ? { scale: place.scale } : {}),
+            ...(still ? holds : {}),
+            ...(within.length ? { children: within } : {}),
+          })
+          nodesOf.set(object.name, [...(nodesOf.get(object.name) ?? []), node])
+          return isStill(pre) ? node : add({ name: `${name} place`, matrix: matrix16(pre), children: [node] })
+        })
+      })
+  const roots = go(scene.objects, null, SAME)
+
+  for (const name of clips) {
+    const clip = scene.clips[name]
+    const channels = []
+    const samplers = []
+    for (const [object, tracks] of Object.entries(clip?.tracks ?? {})) {
+      const nodes = nodesOf.get(object)
+      if (!nodes) continue
+      for (const [field, keys] of Object.entries(tracks)) {
+        const moments = baked(clip, field, keys)
+        const times = Float32Array.from(moments.map(({ time }) => time))
+        // Two moments that are the same number in the file are one.
+        const kept = moments.filter((_, i) => !i || times[i] > times[i - 1])
+        const sampler = samplers.push({
+          input: pack.accessor(Float32Array.from(kept.map(({ time }) => time)), 'SCALAR', { bounds: true }),
+          interpolation: 'LINEAR',
+          output: pack.accessor(Float32Array.from(kept.flatMap(({ value }) => value)), field === 'rotation' ? 'VEC4' : 'VEC3'),
+        }) - 1 // prettier-ignore
+        for (const node of nodes) channels.push({ sampler, target: { node, path: { position: 'translation', rotation: 'rotation', scale: 'scale' }[field] } })
+      }
+    }
+    if (channels.length) doc.animations.push({ name, channels, samplers })
+  }
+
+  const json = {
+    asset: { version: '2.0', generator: 'Model, an extension of Forge', extras: stamp && { scene: stamp } },
+    scene: 0,
+    scenes: [{ ...(title ? { name: title } : {}), ...(roots.length ? { nodes: roots } : {}) }],
+    nodes: bare(doc.nodes),
+    meshes: bare(doc.meshes),
+    materials: bare(doc.materials),
+    textures: bare(doc.textures),
+    images: bare(doc.images),
+    samplers: bare(doc.samplers),
+    cameras: bare(doc.cameras),
+    animations: bare(doc.animations),
+    accessors: bare(pack.accessors),
+    bufferViews: bare(pack.views),
+    buffers: pack.size ? [{ byteLength: pack.size }] : undefined,
+    extensionsUsed: bare([...used].sort()),
+    extensions: doc.lights.length ? { KHR_lights_punctual: { lights: doc.lights } } : undefined,
+  }
+  return bound(json, pack)
+}
+
+const matrix16 = (m) => m.map((n) => round(n, 7))
+const hasLook = (scene) => JSON.stringify(scene.objects).includes('"look":')
+
+// bound puts the two parts of a .glb behind one another, as the format has them.
+function bound(json, pack) {
+  const text = new TextEncoder().encode(JSON.stringify(json))
+  const wide = Math.ceil(text.length / 4) * 4
+  const total = 12 + 8 + wide + (pack.size ? 8 + pack.size : 0)
+  const out = new Uint8Array(total)
+  const view = new DataView(out.buffer)
+  const words = [0x46546c67, 2, total, wide, 0x4e4f534a]
+  words.forEach((word, i) => view.setUint32(i * 4, word, true))
+  out.fill(0x20, 20, 20 + wide)
+  out.set(text, 20)
+  if (pack.size) {
+    let at = 20 + wide
+    view.setUint32(at, pack.size, true)
+    view.setUint32(at + 4, 0x004e4942, true)
+    at += 8
+    for (const part of pack.parts) {
+      out.set(part, at)
+      at += part.length
+    }
+  }
+  return out
+}
+
+// ---- for a printer -------------------------------------------------------------------------------------------
+
+// stlOf is all solid parts of a scene as one binary .stl, as printers' programs read it: in millimetres, with z up.
+export function stlOf(scene, builder, { title = scene.title ?? '' } = {}) {
+  const parts = placed(scene, builder).filter(({ made }) => made?.mesh.index.length)
+  const count = parts.reduce((sum, { made }) => sum + made.mesh.index.length / 3, 0)
+  const out = new DataView(new ArrayBuffer(84 + count * 50))
+  new Uint8Array(out.buffer).set(new TextEncoder().encode(`Model ${title}`.replace(/[^\x20-\x7e]/g, '').slice(0, 78)))
+  out.setUint32(80, count, true)
+  let at = 84
+  const up = matrixOf([0, 0, 0], turnOf([90, 0, 0]), [1000, 1000, 1000])
+  for (const { matrix, made } of parts) {
+    const { positions: p, index } = made.mesh
+    const m = product(up, matrix)
+    // A mirrored part has its corners the other way round.
+    const flip = det(m) < 0
+    for (let i = 0; i < index.length; i += 3) {
+      const corners = (flip ? [0, 2, 1] : [0, 1, 2]).map((k) => index[i + k] * 3).map((j) => aimed(m, [p[j], p[j + 1], p[j + 2]]).map((n, k) => n + m[12 + k]))
+      const [a, b, c] = corners
+      const [u, v] = [b.map((n, k) => n - a[k]), c.map((n, k) => n - a[k])]
+      const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+      const size = Math.hypot(...n) || 1
+      for (const value of [...n.map((one) => one / size), ...a, ...b, ...c]) {
+        out.setFloat32(at, value, true)
+        at += 4
+      }
+      at += 2
+    }
+  }
+  return new Uint8Array(out.buffer)
+}
+
+const det = (m) => m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) + m[8] * (m[1] * m[6] - m[2] * m[5])

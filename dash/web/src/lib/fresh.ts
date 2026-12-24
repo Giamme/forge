@@ -78,7 +78,7 @@ export function useLookAgain(look: Look, about?: unknown) {
 }
 
 // useFresh is useRead for an answer that other programs change too.
-export function useFresh<T>(path: string | null, shape: Shape<T>, version?: unknown): [Live<T>, () => void] {
+export function useFresh<T>(path: string | null, shape: Shape<T>, version?: unknown): [Live<T>, () => Promise<Live<T>>] {
   const data = useForgeData()
   const read = useRead(path, shape, version)
   useLookAgain((since) => {

@@ -126,6 +126,7 @@
 
 .dockview-theme-forge .dv-tab {
   padding: 0 2px;
+  cursor: var(--fd-hand); /* index.css */
   min-width: 0; /* a short name has a small tab: dockview's smallest leaves half of the tile empty */
 }
 

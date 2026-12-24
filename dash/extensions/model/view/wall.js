@@ -29,6 +29,7 @@ export class Wall {
     this.stop = null // the model on which the keyboard comes in
     this.known = new Set() // the models that were marked when the wall was drawn last, or by the person's own hand
     this.lost = -1 // the place among the cards that the keyboard had, while it is on nothing since: none was left
+    this.away = false // whether a model stood in its place when it was drawn last
     // Only what is near the window gets its picture.
     this.seen = new Set()
     this.watch = new IntersectionObserver((entries) => {
@@ -48,12 +49,17 @@ export class Wall {
     const { studio } = this
     const { activeElement: active, body } = document
     const at = active === body ? this.lost : this.cards().indexOf(active)
-    render(studio.place === 'wall' || !studio.doc ? this.page() : nothing, this.el)
+    const shows = studio.place === 'wall' || !studio.doc
+    const back = shows && this.away
+    this.away = !shows
+    render(shows ? this.page() : nothing, this.el)
     for (const card of this.el.querySelectorAll('[data-path]')) this.watch.observe(card)
     const { marked } = studio
     const { known } = this
     this.known = marked
     this.lost = -1
+    // Who comes back from a model goes on at its card.
+    if (back && document.hasFocus()) this.cards().find(({ dataset: { path } }) => marked.has(path))?.focus()
     if (at < 0) return
     // The keyboard stays among the cards. It goes beside one that is gone, and to one that was marked by something else
     // than a hand here: one with a new name, a copy, one that is back.

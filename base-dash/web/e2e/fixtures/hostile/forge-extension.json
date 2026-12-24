@@ -1,0 +1,8 @@
+{
+  "forge_dash_extension": 1,
+  "id": "hostile",
+  "name": "Hostile",
+  "about": "The end-to-end pass's hostile extension: it tries every way out of its frame and writes down what happened.",
+  "panels": [{ "id": "probe", "title": "Probe", "summary": "Tries every way out of the frame.", "page": "index.html", "home": "center" }],
+  "permissions": {}
+}

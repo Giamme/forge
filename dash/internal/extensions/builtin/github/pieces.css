@@ -132,7 +132,7 @@ body > #app > .trouble {
   color: var(--fd-muted);
   font: inherit;
   text-align: left;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .pick:not([data-on]) > .face:hover {
   background: var(--fd-key-hover);
@@ -172,7 +172,7 @@ body > #app > .trouble {
   border-radius: var(--fd-radius-small);
   background: var(--fd-field);
   color: transparent;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .check[aria-checked="true"] {
   border-color: var(--fd-route);

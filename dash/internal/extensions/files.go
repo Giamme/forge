@@ -180,6 +180,48 @@ func shown(root, name string) (string, error) {
 	return real, nil
 }
 
+// looker looks at many files under root, each as shown and os.Stat would. To follow a path takes a question for each part of
+// it, on Windows two, so the folders are followed once each, and what is in them is asked about itself alone.
+type looker struct {
+	root string
+	dirs map[string]followed // by their paths from root
+}
+
+type followed struct {
+	real string
+	err  error
+}
+
+func (l *looker) stat(name string) (fs.FileInfo, error) {
+	dir, base := filepath.Split(name)
+	dir = filepath.Clean(dir)
+	at, seen := l.dirs[dir]
+	if !seen {
+		at.real, at.err = shown(l.root, dir)
+		if l.dirs == nil {
+			l.dirs = map[string]followed{}
+		}
+		l.dirs[dir] = at
+	}
+	if at.err != nil {
+		return nil, at.err
+	}
+	if DotPart(base) {
+		return nil, errHidden
+	}
+	if filepath.IsLocal(name) && !strings.Contains(base, "~") { // a short name of Windows's may be a dot file's
+		info, err := os.Lstat(filepath.Join(at.real, base))
+		if err != nil || info.Mode()&(fs.ModeSymlink|fs.ModeIrregular) == 0 {
+			return info, err
+		}
+	}
+	real, err := shown(l.root, name)
+	if err != nil {
+		return nil, err
+	}
+	return os.Stat(real)
+}
+
 // files carries out files.list, files.read and the methods that change files.
 func (m *Manager) files(e Extension, method string, c Call) (any, *CallError) {
 	var p fileParams
@@ -296,6 +338,7 @@ type folderList struct {
 	root, href string // the folder of the project it is in, and where a frame loads the files of that
 	deep       bool
 	read       func(dir string) ([]os.DirEntry, error)
+	at         looker
 	entries    []FileEntry
 	truncated  bool // there are more than ListMax
 	went       bool // something was gone by the time it was looked at
@@ -308,7 +351,7 @@ const looksAtMost = 5
 // in the list under neither of the two. So where something went away, it looks again.
 func (l *folderList) look(dir, rel string) error {
 	for range looksAtMost {
-		l.entries, l.truncated, l.went = []FileEntry{}, false, false
+		l.at, l.entries, l.truncated, l.went = looker{root: l.root}, []FileEntry{}, false, false
 		if err := l.add(dir, rel); err != nil {
 			return err
 		}
@@ -336,11 +379,7 @@ func (l *folderList) add(dir, rel string) error {
 		full := filepath.Join(dir, name)
 		isLink := d.Type()&fs.ModeSymlink != 0
 		// A link is listed only when it stays inside the folder, and leads to no dot file.
-		real, err := shown(l.root, mustRel(l.root, full))
-		var info fs.FileInfo
-		if err == nil {
-			info, err = os.Stat(real)
-		}
+		info, err := l.at.stat(mustRel(l.root, full))
 		if err != nil {
 			l.went = l.went || !isLink && errors.Is(err, fs.ErrNotExist) // a link may lead nowhere for good
 			continue
@@ -558,18 +597,24 @@ func weigh(at string) int64 {
 }
 
 // place writes a file, making its folders: in a file beside it first, then renamed into place, so a
-// watcher never reads half of it.
-func place(target, dir, name string, from io.Reader, most int64) (map[string]any, *CallError) {
-	if cerr := folderFor(dir, name); cerr != nil {
+// watcher never reads half of it. Where that fails, as on a full disk, the folders go again.
+func place(target, dir, name string, from io.Reader, most int64) (out map[string]any, cerr *CallError) {
+	undo, cerr := folderFor(dir, name)
+	if cerr != nil {
 		return nil, cerr
 	}
+	defer func() {
+		if cerr != nil {
+			undo()
+		}
+	}()
 	temp, err := os.CreateTemp(dir, ".forge-write-*")
 	if err != nil {
 		return nil, notDone(name, "written", err)
 	}
 	size, err := io.Copy(temp, io.LimitReader(from, most+1))
-	if cerr := temp.Close(); err == nil {
-		err = cerr
+	if failed := temp.Close(); err == nil {
+		err = failed
 	}
 	if err != nil {
 		os.Remove(temp.Name())
@@ -596,12 +641,21 @@ func notDone(name, what string, err error) *CallError {
 	return callError(KindUnavailable, "%s could not be %s: %s", clipText(name, 200), what, paths.Reason(err))
 }
 
-// folderFor makes the folder that a file goes to.
-func folderFor(dir, name string) *CallError {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return callError(KindUnavailable, "the folder of %s could not be made: %s", clipText(name, 200), paths.Reason(err))
+// folderFor makes the folder that a file goes to. undo takes away again what it made, for a file that does not come after all.
+func folderFor(dir, name string) (undo func(), cerr *CallError) {
+	there := dir
+	for there != filepath.Dir(there) {
+		if _, err := os.Lstat(there); err == nil {
+			break
+		}
+		there = filepath.Dir(there)
 	}
-	return nil
+	undo = func() { pruneEmpty(there, dir) }
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		undo()
+		return nil, callError(KindUnavailable, "the folder of %s could not be made: %s", clipText(name, 200), paths.Reason(err))
+	}
+	return undo, nil
 }
 
 // written is what files.write and its like answer about the file they left at target.
@@ -694,10 +748,12 @@ func moveProjectFile(root string, p fileParams) (any, *CallError) {
 			return nil, callError(KindInvalid, "there is a file %s already", clipText(p.To, 200))
 		}
 	}
-	if cerr := folderFor(dir, p.To); cerr != nil {
+	undo, cerr := folderFor(dir, p.To)
+	if cerr != nil {
 		return nil, cerr
 	}
 	if err := paths.Replace(from, to); err != nil {
+		undo()
 		return nil, notDone(p.Path, "moved", err)
 	}
 	pruneEmpty(root, filepath.Dir(from))
@@ -794,10 +850,12 @@ func (m *Manager) restoreProjectFile(e Extension, root string, p fileParams) (an
 	if _, err := os.Lstat(to); err == nil {
 		return nil, callError(KindInvalid, "there is a file %s already", clipText(p.Path, 200))
 	}
-	if cerr := folderFor(dir, p.Path); cerr != nil {
+	undo, cerr := folderFor(dir, p.Path)
+	if cerr != nil {
 		return nil, cerr
 	}
 	if err := moveAcross(filepath.Join(from, "file"), to); err != nil {
+		undo()
 		return nil, notDone(p.Path, "put back", err)
 	}
 	_ = os.Remove(from)
@@ -1036,21 +1094,44 @@ func (m *Manager) watch(e Extension, c Call) (any, *CallError) {
 // look reads what the watched folder holds now, and answers the paths that came, changed or went since the last
 // look. Only one goroutine at a time looks. Once ctx is done it tells nothing.
 func (w *folderWatch) look(ctx context.Context) []string {
-	var now map[string]string
 	if w.kinds != nil {
-		began := time.Now()
-		found := listKinds(ctx, w.root, "", "", w.kinds)
-		if ctx.Err() != nil {
-			return nil
-		}
-		w.next = time.Now().Add(w.rest(time.Since(began)))
-		now = found.states(w.root, w.seen)
-	} else {
-		if w.root == "" {
-			w.root, _ = shown(w.change.Project, filepath.FromSlash(w.change.Folder))
-		}
-		now = snapshot(w.root)
+		return lookTogether(ctx, []*folderWatch{w})[0]
 	}
+	if w.root == "" {
+		w.root, _ = shown(w.change.Project, filepath.FromSlash(w.change.Folder))
+	}
+	return w.saw(snapshot(w.root))
+}
+
+// lookTogether is one look at a project for all of these, which watch it: git is asked once for the kinds of all. It
+// answers for each what look does.
+func lookTogether(ctx context.Context, watches []*folderWatch) [][]string {
+	began, root := time.Now(), watches[0].root
+	var kinds []string
+	for _, w := range watches {
+		kinds = append(kinds, w.kinds...)
+	}
+	slices.Sort(kinds)
+	names, late := kindNames(ctx, root, slices.Compact(kinds))
+	found := make([]kindFound, len(watches))
+	for i, w := range watches {
+		found[i] = entriesOf(root, names, func(name string) bool { return slices.Contains(w.kinds, fileKind(name)) })
+		found[i].late = late
+	}
+	told := make([][]string, len(watches))
+	if ctx.Err() != nil {
+		return told
+	}
+	took := time.Since(began)
+	for i, w := range watches {
+		w.next = time.Now().Add(w.rest(took))
+		told[i] = w.saw(found[i].states(root, w.seen))
+	}
+	return told
+}
+
+// saw keeps what the watched folder holds now, and answers the paths that came, changed or went, 200 at most.
+func (w *folderWatch) saw(now map[string]string) []string {
 	var paths []string
 	for p, v := range now {
 		if w.seen[p] != v {
@@ -1145,8 +1226,8 @@ func snapshot(root string) map[string]string {
 
 // lookAtFolders looks at the watched folders every WatchEvery, while any is watched and its extension
 // is on, until the app stops. A whole project is looked at less often, beside the others, and soon where something is
-// likely to have changed (lookSoon). One that no page listens to rests: what changes there meanwhile is told with the
-// first look after a page listens again.
+// likely to have changed (lookSoon); where several extensions watch it, once for all of them. One that no page listens
+// to rests: what changes there meanwhile is told with the first look after a page listens again.
 func (m *Manager) lookAtFolders() {
 	ticker := time.NewTicker(WatchEvery)
 	defer ticker.Stop()
@@ -1164,20 +1245,31 @@ func (m *Manager) lookAtFolders() {
 		hidden := m.opts.Hidden != nil && m.opts.Hidden()
 		now := time.Now()
 		m.mu.Lock()
-		watches := make([]*folderWatch, 0, len(m.watches))
+		var folders []*folderWatch
+		projects := map[string][]*folderWatch{} // by their root
 		for k, w := range m.watches {
 			if _, on := m.liveLocked(w.change.Key); !on {
 				delete(m.watches, k)
 				continue
 			}
-			if w.looking || now.Before(w.next) || !heard(w.topic) {
+			if w.looking || !heard(w.topic) || hidden && now.Sub(w.last) < WatchHidden {
 				continue
 			}
-			if hidden && now.Sub(w.last) < WatchHidden {
+			if w.kinds != nil {
+				projects[w.root] = append(projects[w.root], w)
+			} else {
+				w.looking = true
+				folders = append(folders, w)
+			}
+		}
+		for root, watches := range projects {
+			if !slices.ContainsFunc(watches, func(w *folderWatch) bool { return !now.Before(w.next) }) {
+				delete(projects, root)
 				continue
 			}
-			w.looking = true
-			watches = append(watches, w)
+			for _, w := range watches {
+				w.looking = true
+			}
 		}
 		if len(m.watches) == 0 {
 			m.watching = false
@@ -1185,26 +1277,30 @@ func (m *Manager) lookAtFolders() {
 			return
 		}
 		m.mu.Unlock()
-		for _, w := range watches {
-			tell := func() {
-				paths := w.look(m.ended)
-				m.mu.Lock()
-				if w.again {
-					w.next = w.last.Add(projectEvery)
-				}
-				w.looking, w.again = false, false
-				m.mu.Unlock()
-				if len(paths) > 0 {
-					change := w.change
-					change.Paths = paths
-					m.opts.FilesChanged(change)
-				}
-			}
-			if w.kinds != nil {
-				m.looks.Go(tell)
-			} else {
-				tell()
-			}
+		for _, watches := range projects {
+			m.looks.Go(func() { m.lookedAt(watches, lookTogether(m.ended, watches)) })
+		}
+		for _, w := range folders {
+			m.lookedAt([]*folderWatch{w}, [][]string{w.look(m.ended)})
+		}
+	}
+}
+
+// lookedAt ends the look at some folders, and tells of each what changed there.
+func (m *Manager) lookedAt(watches []*folderWatch, told [][]string) {
+	m.mu.Lock()
+	for _, w := range watches {
+		if w.again && w.kinds != nil {
+			w.next = w.last.Add(projectEvery)
+		}
+		w.looking, w.again = false, false
+	}
+	m.mu.Unlock()
+	for i, w := range watches {
+		if len(told[i]) > 0 {
+			change := w.change
+			change.Paths = told[i]
+			m.opts.FilesChanged(change)
 		}
 	}
 }

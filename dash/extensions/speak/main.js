@@ -258,6 +258,11 @@ async function begin(project, context = null) {
   else if (context?.file && /\.(md|txt)$/i.test(context.file)) await studio.read(context.file)
   else if (context?.script) await studio.open(context.script)
   else if (context?.new && !studio.locked) await fresh()
+  else if (context?.sound || context?.sounds) {
+    studio.go('home')
+    studio.now()
+    home.show(context.sound)
+  }
   else if (context?.text) {
     Object.assign(studio.draft, { text: String(context.text), voice: voiceById(context.voice)?.id ?? studio.draft.voice })
     studio.go('home')

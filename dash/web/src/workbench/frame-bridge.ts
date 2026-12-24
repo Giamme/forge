@@ -77,7 +77,7 @@ const homeOf = (src: string) => new URL(src, window.location.href).origin
 // useFrameProject is the project a page is about: the one with the root folder at, else the picked one, as
 // the Projects panels pick it; whether its folder is there, how to find another by its root, how to have
 // forge look again whether their folders are there, and whether the projects are read at all yet.
-function useFrameProject(at?: string): [FrameProject | null, boolean, (root: string) => FrameProject | null, () => Promise<void>, boolean] {
+function useFrameProject(at?: string): [FrameProject | null, boolean, (root: string) => FrameProject | null, () => Promise<unknown>, boolean] {
   const [projects, readAgain] = useProjects()
   const list = projects.value?.projects
   const [picked] = usePickedProject(list)

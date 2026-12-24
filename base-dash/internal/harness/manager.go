@@ -1,0 +1,547 @@
+package harness
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/Giamme/forge/dash/internal/command"
+	"github.com/Giamme/forge/dash/internal/userfile"
+)
+
+// The topics the manager publishes on.
+const (
+	Topic        = "harnesses"       // the Report
+	HistoryTopic = "harness-history" // the newest records
+)
+
+// The settings the manager reads (the page writes them through /app/prefs).
+const (
+	ChecksSetting  = "harnesses.checks"  // "daily" (the default) or "off"
+	UpdatesSetting = "harnesses.updates" // "ask" (the default: when I say so) or "idle" (when no session uses it)
+	// SkipSetting + a harness's id is the version the user skipped: the panel stops offering it, and no
+	// automatic update installs it.
+	SkipSetting = "harness.skip."
+)
+
+// Options configure a Manager.
+type Options struct {
+	Catalogue *Catalogue
+	System    System
+	Checker   *Checker
+	StateDir  string // where the last scan and the history are kept; "" keeps them in memory
+	Publish   func(topic string, data any)
+	Setting   func(key string) string
+	// Sessions are the harness sessions open in the app's terminals.
+	Sessions func() []Use
+	// Fetch reads forge's data (forge-ui's JSON API), for the agents running now.
+	Fetch    func(ctx context.Context, path string) ([]byte, error)
+	Forge    bool // forge was found: forge doctor and forge install can run
+	ReadOnly bool
+	// Locked, when set, is the read-only setting, which can change while the app runs.
+	Locked func() bool
+	Now    func() time.Time
+	// CheckEvery is how old the last update check may get before the next one (a day); Tick how often
+	// that is looked at (30 minutes).
+	CheckEvery time.Duration
+	Tick       time.Duration
+	// AutoUpdate starts the update of a harness, to run once nothing uses it, when the updates setting
+	// says "idle". Nil: never.
+	AutoUpdate func(harness string) error
+}
+
+// Manager keeps the last look at the harnesses and their newest versions, and plans and follows the
+// commands that change them (it is the command runner's Harnesses).
+type Manager struct {
+	opts Options
+	plan planner
+
+	mu        sync.Mutex
+	scan      Scan
+	newest    map[string]Newest
+	lastCheck int64
+	scanning  bool
+	again     bool // a scan was asked for while one ran
+	checking  bool
+	autoTried map[string]string // harness → the version an automatic update was started for
+	history   *History
+	ctx       context.Context // Run's: what the page asks for in the background stops with the app
+}
+
+// Report is what the Harnesses panel shows: the "harnesses" topic and GET /app/harnesses.
+type Report struct {
+	Scan
+	Scanning  bool                `json:"scanning"`
+	Checking  bool                `json:"checking"`
+	Checks    string              `json:"checks"`
+	Updates   string              `json:"updates"`
+	LastCheck int64               `json:"last_check,omitempty"`
+	Newest    map[string]Newest   `json:"newest"`
+	Update    map[string]*Action  `json:"update"`  // each installed harness's update
+	Install   map[string][]Action `json:"install"` // each missing harness's installs, one per channel
+	Link      *Action             `json:"link,omitempty"`
+	Platform  string              `json:"platform"`
+	ReadOnly  bool                `json:"read_only"`
+	Forge     bool                `json:"forge"`
+}
+
+type cache struct {
+	Scan      Scan              `json:"scan"`
+	Newest    map[string]Newest `json:"newest"`
+	LastCheck int64             `json:"last_check"`
+}
+
+// NewManager returns a Manager with the last scan and checks it kept, if any.
+func NewManager(opts Options) *Manager {
+	if opts.Publish == nil {
+		opts.Publish = func(string, any) {}
+	}
+	if opts.Setting == nil {
+		opts.Setting = func(string) string { return "" }
+	}
+	if opts.Now == nil {
+		opts.Now = time.Now
+	}
+	if opts.CheckEvery <= 0 {
+		opts.CheckEvery = 24 * time.Hour
+	}
+	if opts.Tick <= 0 {
+		opts.Tick = 30 * time.Minute
+	}
+	m := &Manager{opts: opts, newest: map[string]Newest{}, autoTried: map[string]string{},
+		plan: planner{sys: opts.System, cat: opts.Catalogue, forge: opts.Forge}}
+	m.history = OpenHistory(m.file("harness-history.jsonl"))
+	if data, err := m.scanFile().Read(); err == nil && data != nil {
+		var kept cache
+		// One of another forge can hold other harnesses, which the catalogue does not have. The scan at the
+		// start makes a new one.
+		mine := func(f Found, id string) bool { return f.ID == id }
+		if json.Unmarshal(data, &kept) == nil && slices.EqualFunc(kept.Scan.Harnesses, IDs, mine) {
+			m.scan, m.lastCheck = kept.Scan, kept.LastCheck
+			if kept.Newest != nil {
+				m.newest = kept.Newest
+			}
+		}
+	}
+	return m
+}
+
+func (m *Manager) scanFile() *userfile.File {
+	return &userfile.File{Path: m.file("harnesses.json"), Name: "the harnesses found", Most: 16 << 20}
+}
+
+func (m *Manager) file(name string) string {
+	if m.opts.StateDir == "" {
+		return ""
+	}
+	return filepath.Join(m.opts.StateDir, name)
+}
+
+// Catalogue is what the app knows about each harness.
+func (m *Manager) Catalogue() *Catalogue { return m.opts.Catalogue }
+
+// Run scans at once, then checks for updates as the setting says, until ctx is done.
+func (m *Manager) Run(ctx context.Context) {
+	m.mu.Lock()
+	m.ctx = ctx
+	m.mu.Unlock()
+	m.Scan(ctx)
+	ticker := time.NewTicker(m.opts.Tick)
+	defer ticker.Stop()
+	for {
+		if m.checkDue() {
+			m.Check(ctx, false)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+func (m *Manager) checkDue() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.checksSetting() == "daily" && m.opts.Now().Sub(time.UnixMilli(m.lastCheck)) >= m.opts.CheckEvery
+}
+
+func (m *Manager) checksSetting() string {
+	if m.opts.Setting(ChecksSetting) == "off" {
+		return "off"
+	}
+	return "daily"
+}
+
+func (m *Manager) updatesSetting() string {
+	if m.opts.Setting(UpdatesSetting) == "idle" {
+		return "idle"
+	}
+	return "ask"
+}
+
+// background is Run's context, once Run started.
+func (m *Manager) background() context.Context {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.ctx == nil {
+		return context.Background()
+	}
+	return m.ctx
+}
+
+// SettingsChanged is told the harness settings changed: the panel's report follows them, and with
+// updates set to run once nothing uses a harness, those ready now start.
+func (m *Manager) SettingsChanged() {
+	m.publish()
+	go m.autoUpdate()
+}
+
+// ScanSoon scans in the background (the panel's Scan): the topic carries the result.
+func (m *Manager) ScanSoon() { go m.Scan(m.background()) }
+
+// CheckSoon checks for updates in the background (the panel's Check now), even with daily checks off.
+func (m *Manager) CheckSoon() { go m.Check(m.background(), true) }
+
+// Scan looks at the machine again. A scan asked for while one runs runs once more after it.
+func (m *Manager) Scan(ctx context.Context) {
+	m.mu.Lock()
+	if m.scanning {
+		m.again = true
+		m.mu.Unlock()
+		return
+	}
+	m.scanning = true
+	m.mu.Unlock()
+	m.publish()
+	for {
+		scan := Discover(ctx, m.opts.System, m.opts.Catalogue)
+		m.mu.Lock()
+		m.scan = scan
+		again := m.again
+		m.again = false
+		if !again {
+			m.scanning = false
+		}
+		m.mu.Unlock()
+		m.save()
+		m.publish()
+		if !again || ctx.Err() != nil {
+			if again {
+				m.mu.Lock()
+				m.scanning = false
+				m.mu.Unlock()
+			}
+			return
+		}
+	}
+}
+
+// Check asks each installed harness's channel for its newest version. force: Check now, which runs
+// even when the daily checks are off. Nothing is asked about a harness that is not installed.
+func (m *Manager) Check(ctx context.Context, force bool) {
+	m.mu.Lock()
+	if m.checking || (!force && m.checksSetting() == "off") || m.opts.Checker == nil {
+		m.mu.Unlock()
+		return
+	}
+	m.checking = true
+	scan := m.scan
+	m.mu.Unlock()
+	m.publish()
+	results := map[string]Newest{}
+	var wg sync.WaitGroup
+	var resultsMu sync.Mutex
+	for _, f := range scan.Harnesses {
+		if f.State == Missing {
+			continue
+		}
+		entry, _ := m.opts.Catalogue.Entry(f.ID)
+		wg.Add(1)
+		go func(f Found) {
+			defer wg.Done()
+			newest := m.opts.Checker.Newest(ctx, f, entry, m.opts.System.GOOS)
+			resultsMu.Lock()
+			results[f.ID] = newest
+			resultsMu.Unlock()
+		}(f)
+	}
+	wg.Wait()
+	m.mu.Lock()
+	for id, newest := range results {
+		if prev, ok := m.newest[id]; ok && newest.State == Offline && prev.Version != "" {
+			prev.Detail = "not checked again: " + newest.Detail
+			newest = prev // what was read last stays, with its time
+		}
+		m.newest[id] = newest
+	}
+	m.lastCheck = m.opts.Now().UnixMilli()
+	m.checking = false
+	m.mu.Unlock()
+	m.save()
+	m.publish()
+	m.autoUpdate()
+}
+
+// readOnly says whether the app changes nothing now: the launch flag, or the setting.
+func (m *Manager) readOnly() bool {
+	return m.opts.ReadOnly || (m.opts.Locked != nil && m.opts.Locked())
+}
+
+// autoUpdate starts the updates that are ready, when the setting says to update once nothing uses a
+// harness. Each newest version is tried once.
+func (m *Manager) autoUpdate() {
+	if m.opts.AutoUpdate == nil || m.readOnly() || m.updatesSetting() != "idle" {
+		return
+	}
+	report := m.Report()
+	for _, f := range report.Harnesses {
+		newest := report.Newest[f.ID]
+		action := report.Update[f.ID]
+		if newest.State != UpdateReady || action == nil || action.Manual != nil || m.opts.Setting(SkipSetting+f.ID) == newest.Version {
+			continue
+		}
+		m.mu.Lock()
+		tried := m.autoTried[f.ID] == newest.Version
+		m.autoTried[f.ID] = newest.Version
+		m.mu.Unlock()
+		if !tried {
+			_ = m.opts.AutoUpdate(f.ID)
+		}
+	}
+}
+
+func (m *Manager) save() {
+	if m.opts.StateDir == "" {
+		return
+	}
+	m.mu.Lock()
+	data, err := json.Marshal(cache{Scan: m.scan, Newest: m.newest, LastCheck: m.lastCheck})
+	m.mu.Unlock()
+	if err != nil {
+		return
+	}
+	_ = m.scanFile().Replace(data)
+}
+
+func (m *Manager) publish() {
+	m.opts.Publish(Topic, m.Report())
+}
+
+// Report is the harnesses as the panel shows them.
+func (m *Manager) Report() Report {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r := Report{
+		Scan: m.scan, Scanning: m.scanning, Checking: m.checking, Checks: m.checksSetting(), Updates: m.updatesSetting(),
+		LastCheck: m.lastCheck, Newest: map[string]Newest{}, Update: map[string]*Action{}, Install: map[string][]Action{},
+		Platform: m.opts.System.GOOS, ReadOnly: m.readOnly(), Forge: m.opts.Forge,
+	}
+	if r.Harnesses == nil {
+		r.Harnesses = []Found{}
+		r.Looked = []string{}
+	}
+	for _, f := range r.Harnesses {
+		if f.State == Missing {
+			_, r.Install[f.ID] = m.plan.actions(f)
+			continue
+		}
+		r.Update[f.ID], _ = m.plan.actions(f)
+		if newest, ok := m.newest[f.ID]; ok {
+			// The state follows the version installed now: an update done makes it current.
+			if newest.Version != "" && (newest.State == UpdateReady || newest.State == Current) {
+				if compare(newest.Version, f.Version) == 1 {
+					newest.State = UpdateReady
+				} else {
+					newest.State = Current
+				}
+			}
+			r.Newest[f.ID] = newest
+		}
+	}
+	if m.opts.Forge {
+		plan, _, _ := m.plan.link()
+		r.Link = &Action{Lines: m.plan.lines(plan)}
+	}
+	return r
+}
+
+// History is the newest records, newest first.
+func (m *Manager) History(n int) []Record { return m.history.Recent(n) }
+
+// found is the last scan's harness.
+func (m *Manager) found(id string) (Found, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, f := range m.scan.Harnesses {
+		if f.ID == id {
+			return f, true
+		}
+	}
+	return Found{}, false
+}
+
+// Plan plans a harness command (command.Harnesses).
+func (m *Manager) Plan(kind, id, channel string) (command.Plan, error) {
+	var plan command.Plan
+	var manual *Manual
+	var err error
+	switch kind {
+	case "harness.link":
+		plan, manual, err = m.plan.link()
+	case "harness.update":
+		f, ok := m.found(id)
+		if !ok {
+			return command.Plan{}, &command.Invalid{Detail: fmt.Sprintf("%q is not one of forge's harnesses", id)}
+		}
+		plan, manual, err = m.plan.update(f)
+	case "harness.install":
+		entry, ok := m.opts.Catalogue.Entry(id)
+		if !ok {
+			return command.Plan{}, &command.Invalid{Detail: fmt.Sprintf("%q is not one of forge's harnesses", id)}
+		}
+		if f, _ := m.found(id); f.State != Missing && f.State != "" {
+			return command.Plan{}, &command.Invalid{Detail: id + " is installed already (" + f.Path + ")"}
+		}
+		plan, manual, err = m.plan.install(entry, channel)
+	default:
+		return command.Plan{}, &command.Invalid{Detail: "unknown kind " + kind}
+	}
+	if err != nil {
+		return command.Plan{}, err
+	}
+	if manual != nil {
+		note := manual.Note
+		if manual.Copy != "" {
+			note += " " + manual.Copy
+		}
+		return command.Plan{}, &command.Invalid{Detail: "the app does not run this one: " + note}
+	}
+	return plan, nil
+}
+
+// Launch is the command that opens a harness in a terminal (F4): the binary discovery found, with the
+// model a registry alias names for it (by the harness's own model flag), and the session's title.
+func (m *Manager) Launch(id, alias, dir string) ([]string, string, error) {
+	entry, ok := m.opts.Catalogue.Entry(id)
+	if !ok {
+		return nil, "", &command.Invalid{Detail: fmt.Sprintf("%q is not one of forge's harnesses", id)}
+	}
+	f, _ := m.found(id)
+	if f.State == "" || f.State == Missing {
+		return nil, "", &command.Invalid{Detail: id + " is not installed"}
+	}
+	argv := []string{f.Path}
+	title := entry.Binary
+	if dir != "" {
+		title += " · " + filepath.Base(dir)
+	}
+	if alias != "" {
+		model := ""
+		for _, row := range f.Models {
+			if row.Alias == alias {
+				model = row.Model
+			}
+		}
+		if model == "" {
+			return nil, "", &command.Invalid{Detail: fmt.Sprintf("forge's registry runs no model %q on %s", alias, id)}
+		}
+		argv = append(argv, entry.ModelFlag.Text, model)
+		title += " · " + alias
+	}
+	return argv, title, nil
+}
+
+// Usage is everything that uses a harness now; err says forge's agents could not be read.
+func (m *Manager) Usage(ctx context.Context) ([]Use, error) {
+	uses := []Use{}
+	if m.opts.Sessions != nil {
+		uses = append(uses, m.opts.Sessions()...)
+	}
+	if m.opts.Fetch == nil {
+		return uses, nil
+	}
+	agents, err := AgentUses(ctx, m.opts.Fetch)
+	return append(uses, agents...), err
+}
+
+// InUse names what uses a harness now (command.Harnesses): an update waits for each to end.
+func (m *Manager) InUse(ctx context.Context, id string) ([]string, error) {
+	uses, err := m.Usage(ctx)
+	var names []string
+	for _, use := range uses {
+		if use.Harness != id {
+			continue
+		}
+		name := use.Title
+		if use.Kind == "session" {
+			name = "the session " + use.Title
+		}
+		names = append(names, name)
+	}
+	if err != nil && len(names) == 0 {
+		return nil, err
+	}
+	return names, nil
+}
+
+// Ended is told a harness command's end (command.Harnesses): the machine is looked at again, and the
+// history keeps what changed. An update cancelled while it waited changed nothing, and is not kept.
+func (m *Manager) Ended(kind, id string, state command.State) {
+	if state.Started == 0 {
+		return
+	}
+	before, _ := m.found(id)
+	go func() {
+		m.Scan(context.Background())
+		after, _ := m.found(id)
+		record := Record{At: m.opts.Now().UnixMilli(), Harness: id, Action: strings.TrimPrefix(kind, "harness."),
+			Result: state.State, Line: state.Line}
+		switch kind {
+		case "harness.update":
+			record.From, record.To = before.Version, after.Version
+		case "harness.install":
+			record.To = after.Version
+		}
+		switch {
+		case state.State != command.Done:
+			record.Detail = failure(state)
+		case kind == "harness.link":
+			record.Harness = "forge"
+			record.Detail = "forge install linked forge into the harnesses it found"
+		case after.State == Ready:
+			record.Detail = "forge doctor finds it"
+		case after.State == OffPath:
+			record.Detail = "installed, but not on PATH: forge does not find it"
+		default:
+			record.Detail = "forge doctor does not find it"
+		}
+		m.history.Add(record)
+		m.opts.Publish(HistoryTopic, m.History(50))
+	}()
+}
+
+// failure is why a command did not end well: its detail, else the last line it printed.
+func failure(state command.State) string {
+	if state.Detail != "" {
+		return state.Detail
+	}
+	for i := len(state.Output) - 1; i >= 0; i-- {
+		if state.Output[i].Stream == "step" {
+			continue
+		}
+		lines := strings.Split(strings.TrimSpace(state.Output[i].Text), "\n")
+		if last := strings.TrimSpace(lines[len(lines)-1]); last != "" {
+			return firstLine(last)
+		}
+	}
+	if state.Exit != nil {
+		return fmt.Sprintf("it exited %d", *state.Exit)
+	}
+	return state.State
+}

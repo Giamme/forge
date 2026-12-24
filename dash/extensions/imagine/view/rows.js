@@ -1,7 +1,7 @@
 // rows.js: pictures of all shapes in rows that fill the width, each row as high as its pictures make it.
 const [NARROW, WIDE] = [0.45, 3] // shapes beyond these are shown cut, or they would leave no room for the others
 
-const shapeOf = ({ width, height }) => Math.min(WIDE, Math.max(NARROW, width && height ? width / height : 4 / 3))
+const shapeOf = ({ width, height, shape = width && height ? width / height : 4 / 3 }) => Math.min(WIDE, Math.max(NARROW, shape))
 
 // rowsOf answers [{height, items: [{item, width}]}] for a width of so many pixels: no row is higher than `high`, and the
 // last one is not stretched, nor higher than the one above it.

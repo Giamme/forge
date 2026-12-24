@@ -1,10 +1,12 @@
 """Cross-platform process/signal tests for forge_proc and forge-guard.py."""
 from __future__ import annotations
 
+import errno
 import gc
 import json
 import os
 from pathlib import Path
+import shutil
 import signal
 import subprocess
 import sys
@@ -124,6 +126,31 @@ class ForgeProcTests(unittest.TestCase):
         program.wait(timeout=10)
         self.assertFalse(forge_proc.group_running(program.pid, its))
         self.assertFalse(forge_proc.group_running(None, its))
+
+    def test_a_folder_goes_while_an_ended_process_writes_its_last(self) -> None:
+        def after(first, call):     # ``first`` is done once, ahead of the first ``call``: the system itself then refuses that one
+            left = [first]
+            return lambda *args, **kwargs: (left and left.pop()(*args, **kwargs), call(*args, **kwargs))[1]
+
+        def one_more_file(*_args, **_kwargs):
+            (folder / 'late.txt').write_text('')
+
+        with tempfile.TemporaryDirectory() as tmp:
+            for case, name, first, sleep in (('a file more when all were gone', 'rmdir', one_more_file, time.sleep),
+                                             ('a file gone before its turn', 'unlink', os.unlink, time.sleep),
+                                             ('all gone meanwhile', 'rmdir', one_more_file, lambda _: shutil.rmtree(folder))):
+                folder = Path(tmp) / case
+                (folder / 'sub').mkdir(parents=True)
+                (folder / 'sub' / 'plan.log').write_text('log')
+                with self.subTest(case), patch.object(os, name, after(first, getattr(os, name))), patch.object(time, 'sleep', sleep):
+                    forge_proc.remove_tree(folder)
+                    self.assertFalse(folder.exists())
+            rmdir, folder = os.rmdir, Path(tmp) / 'one that is still written into'
+            folder.mkdir()
+            with patch.object(os, 'rmdir', lambda *args, **kwargs: (one_more_file(), rmdir(*args, **kwargs))), \
+                    self.assertRaises(OSError) as raised:
+                forge_proc.remove_tree(folder, wait=0.2)
+            self.assertEqual(raised.exception.errno, errno.ENOTEMPTY)
 
     def test_mask_sigterm_and_install_signal(self) -> None:
         with forge_proc.mask_sigterm():

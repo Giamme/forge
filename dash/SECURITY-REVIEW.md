@@ -162,7 +162,9 @@ else of its own:
   `TestThePageHearsWhereDroppedFilesAre`). On Windows the page hands the window the files themselves,
   and the answer goes to the app's page, which takes it only for a question of its own. The terminal
   writes the paths quoted for its shell, without a line break in them or after them, so that nothing
-  in a file's name runs by itself (`terminal-parts.test.ts`).
+  in a file's name runs by itself (`terminal-parts.test.ts`). A file or a link that nothing takes opens
+  nowhere: each page refuses it (`dropped-files.test.tsx`, `kit.test.ts`), and on Linux, where WebKit
+  can miss that, the window opens no file in the app's place.
 - On macOS the program in `Forge.app` has a signature that the window writes (`window/sign.go`), as the
   system notifies in the name of no other. It is ad hoc, like the one that Go's linker writes: it says
   that the program is as it was written, not who wrote it, and gives it no entitlement. The program
