@@ -1509,7 +1509,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 
 ### The bridge's methods
 
-`forge.call(method, params)` in the kit, or the kit's helpers. "After a click" means the user's own click or key in the frame just before: a page that was just opened has the keyboard, but nobody has clicked in it yet.
+`forge.call(method, params)` in the kit, or the kit's helpers. "After a click" means the user's own click or key in the frame just before: a page that was just opened has the keyboard, but nobody has clicked in it yet. What they pick of yours in the app counts too: an entry of your menu, your key in the header, your command, and their yes to a question that you asked after a click.
 
 | Method | Permission | Answered by | What it does |
 |---|---|---|---|
