@@ -1,8 +1,8 @@
 // The app's desktop window (dash/window: `forge dash open` starts it): a window of the system's own
 // webview with no title bar, where the header is the title bar. The header drags the window and a double
 // click on it maximises the window; on Linux and Windows the window's buttons stand at its end
-// (WindowControls) and the window's edges resize it, while macOS keeps its own buttons, inset in the
-// header, and its own edges.
+// (WindowControls) and the page's edges resize it, but where a Linux desktop draws an edge beside the window,
+// while macOS keeps its own buttons, inset in the header, and its own edges.
 //
 // The window puts a bridge in the page once it has loaded, window._wails.invoke(message), and says so
 // with the event wails:runtime-config-ready. The page sends it Wails' own messages (wails:drag,
@@ -21,6 +21,7 @@ export type DesktopOS = 'darwin' | 'linux' | 'windows'
 export interface WindowState {
   maximised: boolean
   fullscreen: boolean
+  framed?: boolean // the system draws an edge beside the window that resizes it, so the page needs none (Linux)
   behind?: boolean // another window is in front: index.css
   canStart?: boolean // it can start an app that has stopped again (workbench/AppGone.tsx)
   notStarted?: string // why it did not, the last time
@@ -209,7 +210,15 @@ function attach(os: DesktopOS): () => void {
   root.dataset.desktop = os
   window.__forgeWindowState = (state) => {
     if (!current) return
-    current = { os: current.os, maximised: state.maximised === true, fullscreen: state.fullscreen === true, canStart: state.canStart === true, notStarted: state.notStarted, notes: state.notes }
+    current = {
+      os: current.os,
+      maximised: state.maximised === true,
+      fullscreen: state.fullscreen === true,
+      framed: state.framed === true,
+      canStart: state.canStart === true,
+      notStarted: state.notStarted,
+      notes: state.notes,
+    }
     notesKey = state.key ?? ''
     if (current.fullscreen) root.dataset.windowFullscreen = ''
     else delete root.dataset.windowFullscreen
@@ -298,8 +307,8 @@ export function titleBar({ target, clientX: x, clientY: y }: Pick<MouseEvent, 't
   return !control || !bar.contains(control)
 }
 
-// The edges a window with no frame resizes by, on Linux and Windows: 5px, and 15px along each side
-// from a corner for the corner.
+// The edges that a window with nothing around it resizes by, on Windows and on some Linux desktops: 5px, and 15px along each
+// side from a corner for the corner.
 const EDGE = 5
 const CORNER = 15
 
@@ -324,7 +333,7 @@ export function edgeAt(x: number, y: number, width: number, height: number): Edg
 }
 
 function edgeOf(event: MouseEvent): Edge | null {
-  if (!current || current.os === 'darwin' || current.maximised || current.fullscreen) return null
+  if (!current || current.os === 'darwin' || current.framed || current.maximised || current.fullscreen) return null
   // The window's own buttons keep their corner: a press on Close closes.
   if (event.target instanceof Element && event.target.closest('[data-window-control]')) return null
   return edgeAt(event.clientX, event.clientY, window.innerWidth, window.innerHeight)
@@ -367,7 +376,9 @@ function onMouseMove(event: MouseEvent) {
   if (armed && event.buttons & 1) {
     // A press beside a field takes the keyboard from it. Moving the window is no reason to: one writes on afterwards.
     if (writing?.isConnected && document.activeElement === document.body && returnFocus(writing)) (writing as HTMLElement).focus({ preventScroll: true })
-    invoke?.(armed === 'move' ? 'wails:drag' : `wails:resize:${armed}-resize`)
+    // On Linux the window takes both words itself: dash/window/mouse_linux.go says why.
+    if (current?.os === 'linux') invoke?.(`wails:event:emit:forge:window:${armed === 'move' ? 'move' : `resize:${armed}`}`)
+    else invoke?.(armed === 'move' ? 'wails:drag' : `wails:resize:${armed}-resize`)
     armed = null
     moving = true
     setEdge(null)
