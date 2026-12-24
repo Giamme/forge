@@ -169,10 +169,7 @@ class Report:
 
 
 def interactive():
-    try:
-        return bool(sys.stdin) and sys.stdin.isatty()
-    except (ValueError, OSError):
-        return False
+    return forge_posix.is_terminal(sys.stdin)
 
 
 def size_text(count):

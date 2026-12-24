@@ -32,6 +32,23 @@ SUPPORTS_DIR_FD = (
 )
 
 
+def is_terminal(stream) -> bool:
+    """Whether a person can answer on stream. On Windows it must be a console too: isatty() takes any
+    character device for a terminal, NUL included (bpo-28654), and a question asked there reads end of input."""
+    try:
+        if stream is None or not stream.isatty():
+            return False
+        if not IS_WINDOWS:
+            return True
+        import ctypes
+        import msvcrt
+        mode = ctypes.c_ulong()
+        handle = ctypes.c_void_p(msvcrt.get_osfhandle(stream.fileno()))
+        return bool(ctypes.windll.kernel32.GetConsoleMode(handle, ctypes.byref(mode)))
+    except (AttributeError, OSError, ValueError):
+        return False
+
+
 def _is_link_or_reparse(st: os.stat_result) -> bool:
     return stat.S_ISLNK(st.st_mode) or bool(getattr(st, 'st_file_attributes', 0) & _REPARSE_ATTR)
 

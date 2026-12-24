@@ -236,11 +236,11 @@ def held(path) -> str | None:
     (it changed less than an hour ago); None when they would take it. No lock is probed: a probe could fail a run
     that starts, and one at work without a scheduler has just changed."""
     try:
-        pid = json.loads(_first_line(os.path.join(path, 'scheduler.live')) or '')['pid']
-    except (ValueError, KeyError, TypeError):
-        pid = None
-    if forge_proc.pid_alive(pid):
-        return 'active'
+        live = json.loads(_first_line(os.path.join(path, 'scheduler.live')) or '')
+        if forge_proc.still_running(live['pid'], live.get('id')):
+            return 'active'
+    except (ValueError, KeyError, TypeError, AttributeError):
+        pass
     return 'recent' if time.time() - last_change(path) < RECENT_S else None
 
 

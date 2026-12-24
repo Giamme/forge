@@ -1,7 +1,8 @@
-"""What becomes of a model's process and of what it started: when its turn is over, and when a person stops it.
+"""A run's whole way with a stand-in for claude, and what becomes of a model's process and of what it started: when its turn
+is over, and when a person stops it.
 
-A stand-in for claude, and none of test_forge's fixtures, so that this runs on native Windows too, where a process that has
-ended says nothing of what it started: its number is given out again, and forge must not end a program that is not its own.
+None of test_forge's fixtures, so that this runs on native Windows too, where a process that has ended says nothing of what
+it started: its number is given out again, and forge must not end a program that is not its own.
 """
 import dataset_isolation  # noqa: F401  keeps forge's dataset and config out of the developer's home
 import json
@@ -34,7 +35,8 @@ os.replace(sys.argv[1] + '.tmp', sys.argv[1])
 time.sleep(100)
 ''' % str(SCRIPTS)
 # What the stand-in does is in $STAND_IN: {told: the folder it names processes in, sleep: seconds until its answer,
-# stay: seconds it stays open after it, leaves: a program that it runs first}.
+# stay: seconds it stays open after it, leaves: a program that it runs first, works: the file that it writes as an
+# implementer, and a reviewer finds nothing wrong}.
 CLAUDE = r'''
 import json, os, subprocess, sys, time
 sys.path.insert(0, %r)
@@ -51,14 +53,19 @@ def tell(name, pid):
     kept = os.path.join(do['told'], name)
     with open(kept + '.tmp', 'w') as out: json.dump([pid, forge_proc.process_identity(pid)], out)
     os.replace(kept + '.tmp', kept)
-sys.stdin.readline() if '--input-format' in sys.argv else sys.stdin.read()      # messages can come while it works
+asked = sys.stdin.readline() if '--input-format' in sys.argv else sys.stdin.read()      # messages can come while it works
 event(type='system', subtype='init')
 tell('model', os.getpid())
 if do.get('leaves'):
     tell('left', int(subprocess.run([sys.executable, '-c', do['leaves']], stdout=subprocess.PIPE).stdout))
 time.sleep(do.get('sleep', 0))
-event(type='assistant', message=dict(role='assistant', content=[dict(type='text', text='Done.')]))
-event(type='result', subtype='success', is_error=False, result='Done.')
+answer = 'Done.'
+if do.get('works') and 'FORGE_VERDICT' in asked:
+    answer = 'Nothing is wrong with it.\n\nFORGE_VERDICT: PASS'
+elif do.get('works'):
+    with open(do['works'], 'w') as out: out.write('here\n')
+event(type='assistant', message=dict(role='assistant', content=[dict(type='text', text=answer)]))
+event(type='result', subtype='success', is_error=False, result=answer)
 time.sleep(do.get('stay', 0))
 ''' % str(SCRIPTS)
 
@@ -279,6 +286,51 @@ class HarnessTests(HarnessCase):
         self.assertEqual(self.front('show', plan)['state'], 'stopped')
         self.front('discard', plan)
         self.assertIsNone(program.poll(), 'forge ended a program that is not its own')
+
+
+class WholeRunTests(HarnessCase):
+    def git(self, *args):
+        return subprocess.run(['git', *args], cwd=self.repo, env=self.env, text=True, capture_output=True, check=True).stdout.strip()
+
+    def after(self, plan, verb, *flags):
+        """What is done with a run that ended: started as the app does it, and waited for."""
+        self.front(verb, plan, *flags)
+        self.assertTrue(until(lambda: list(plan.glob(f'{verb}-*.done'))), self.log())
+        self.assertEqual(self.front('show', plan)['after'][verb]['exit'], 0, self.log())
+
+    def test_a_run_goes_from_its_goal_into_main_and_is_deleted(self):
+        """With a saved profile: its answers come to bash in several lines."""
+        settings = self.root / 'config' / 'forge'
+        settings.mkdir(parents=True)
+        tiers = ('low', 'medium', 'high')
+        (settings / 'decide.json').write_text(json.dumps(dict(version=1, profiles=dict(mine=dict(
+            routing=dict(dwarf={tier: ['sonnet:low:claude'] for tier in tiers}, qa={tier: ['opus:low:claude'] for tier in tiers},
+                         final_reviewer='opus:low:claude'),
+            policy=dict(qa_threshold='P1', timeout=300, explore=0))))))
+        (self.repo / '.forge').mkdir()
+        (self.repo / '.forge' / 'verify').write_bytes(b'#!/bin/sh\ntest -f added.txt\n')
+        self.git('add', '.')
+        self.git('commit', '-qm', 'a check')
+        self.does(works='added.txt')
+        (self.root / 'goal.md').write_text('Add a file.\n')
+        plan = Path(self.front('plan', '--repo', self.repo, '--goal-file', self.root / 'goal.md', '--plan', 'never',
+                               '--profile', 'mine')['plan_dir'])
+        self.assertEqual(self.front('start', plan)['state'], 'started')
+        self.assertEqual(self.over(plan), '0', self.log())
+        self.assertEqual([one.read_text().strip() for one in plan.glob('tasks/*/status')], ['PASS'])
+        self.after(plan, 'verify')
+        self.after(plan, 'review')
+        self.assertFalse((self.repo / 'added.txt').exists())
+        self.after(plan, 'integrate', '--approved')
+        self.assertEqual((self.repo / 'added.txt').read_text(), 'here\n')
+        self.assertEqual(self.git('status', '--porcelain'), '')
+        lists = list((settings / 'runs').glob('*.txt'))
+        self.assertTrue(any(str(plan) in one.read_text() for one in lists), lists)
+        self.forge('forge-runs-rm.py', plan, '--yes', '--worktrees', '--branches')
+        self.assertFalse(plan.exists())
+        self.assertFalse(any(str(plan) in one.read_text() for one in lists))
+        self.assertEqual(self.git('worktree', 'list', '--porcelain').count('worktree '), 1)
+        self.assertEqual(self.git('for-each-ref', '--format=%(refname)', 'refs/heads/forge'), '')
 
 
 @unittest.skipUnless(forge_proc.IS_WINDOWS, 'only there forge has to make a python3')

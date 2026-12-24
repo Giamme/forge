@@ -103,6 +103,9 @@ class SignsTests(unittest.TestCase):
         self.task(plan, 'a', 'RUNNING', 1)
         (plan / 'scheduler.live').write_text(json.dumps({'pid': os.getpid(), 'started': 1}))
         self.assertEqual(signs.check(plan), [])
+        # another program has its number since the computer was started again
+        (plan / 'scheduler.live').write_text(json.dumps({'pid': os.getpid(), 'started': 1, 'id': 'the one before it'}))
+        self.assertEqual([kind for kind, *_ in self.kinds(plan)], ['left-running', 'left-running'])
 
     def test_a_review_without_a_verdict(self):
         plan = self.plan()

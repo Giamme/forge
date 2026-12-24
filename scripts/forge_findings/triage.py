@@ -160,10 +160,6 @@ def read_json(path):
         return None
 
 
-def alive(pid) -> bool:
-    return forge_proc.pid_alive(pid)
-
-
 class _Lock:
     """An flock on one file of the triage dir, for the read-modify-write of state.json."""
 
@@ -227,7 +223,8 @@ def read_state(dest) -> dict | None:
         return None
     if not isinstance(state, dict):
         return {"state": "failed", "reason": "lost"}
-    if state.get("state") == "running" and ((dest / "done").exists() or not alive(state.get("pid"))):
+    if state.get("state") == "running" and ((dest / "done").exists()
+                                            or not forge_proc.still_running(state.get("pid"), state.get("id"))):
         lost = dict(state)
         lost["state"] = "failed"
         lost["reason"] = "lost"
@@ -532,7 +529,7 @@ def start(ident, rows, spec, checkout, max_findings=DEFAULT_MAX_FINDINGS, actor=
         write_atomic(dest / "prompt.txt", build_prompt(findings_path, checkout, len(chosen)))
         write_json(dest / "state.json", {
             "state": "running", "spec": spec, "started": now(), "pid": os.getpid(),
-            "findings": len(chosen), "actor": actor})
+            "id": forge_proc.process_identity(os.getpid()), "findings": len(chosen), "actor": actor})
     finally:
         gate.__exit__(None, None, None)
     return n, dest
@@ -540,7 +537,8 @@ def start(ident, rows, spec, checkout, max_findings=DEFAULT_MAX_FINDINGS, actor=
 
 def detach(dest, argv):
     """Run `argv` (the hidden job) in a session of its own. Its output goes to triage.out and its exit
-    code, written atomically, to `done`. Records the job's pid in state.json while it is running."""
+    code, written atomically, to `done`. Records the job's pid, and what tells it from a later process with that number,
+    in state.json while it is running."""
     dest = Path(dest)
     done = dest / "done"
     wrapper = '"${@:2}"; rc=$?; printf "%s\\n" "$rc" > "$1.tmp" && mv -f "$1.tmp" "$1"; exit "$rc"'
@@ -551,7 +549,7 @@ def detach(dest, argv):
     with _Lock(dest / "state.lock"):
         state = read_json(dest / "state.json")
         if isinstance(state, dict) and state.get("state") == "running":
-            state["pid"] = process.pid
+            state.update(pid=process.pid, id=forge_proc.process_identity(process.pid))
             write_json(dest / "state.json", state)
     return process.pid
 

@@ -14,16 +14,24 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - what: flow stop
-            run: python3 probe/flow/flow.py stop graceful
-          - what: flow stop again
-            run: python3 probe/flow/flow.py stop stop
-          - what: flow whole profile
-            run: python3 probe/flow/flow.py whole profile
-          - what: flow server chat solo
-            run: python3 probe/flow/flow.py server chat solo
+          - what: flow profile whole
+            run: python3 probe/flow/flow.py profile whole
+          - what: flow stop graceful stop
+            run: python3 probe/flow/flow.py stop graceful stop
+          - what: tests of harness processes
+            run: cd tests && python3 -m unittest -v test_harness_processes
+          - what: tests of processes
+            run: python3 probe/numbers.py stranger && python3 tests/run_tests.py -j 4 forge:test_proc. forge:test_guards. forge:test_worktree_half. forge:test_verify_lanes. forge:test_verify_coverage. forge:test_forge_win. forge:test_handoff.
           - what: tests of deleting
-            run: cd tests && python3 -m unittest -v test_runs_rm
+            run: cd tests && python3 -m unittest -v test_runs_rm test_storage
+          - what: pending 1
+            run: python3 probe/flow/pending.py 1/4
+          - what: pending 2
+            run: python3 probe/flow/pending.py 2/4
+          - what: pending 3
+            run: python3 probe/flow/pending.py 3/4
+          - what: pending 4
+            run: python3 probe/flow/pending.py 4/4
     defaults:
       run:
         shell: bash

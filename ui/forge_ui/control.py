@@ -1495,10 +1495,10 @@ def _scheduler_live(path):
     """Whether the plan's scheduler.live names a process that is alive (as reader._scheduler judges it)."""
     try:
         with open(os.path.join(path, 'scheduler.live'), encoding='utf-8') as handle:
-            pid = json.load(handle).get('pid')
+            live = json.load(handle)
+        return forge_proc.still_running(live.get('pid'), live.get('id'))
     except (OSError, ValueError, AttributeError, RecursionError):
         return False
-    return forge_proc.pid_alive(pid)
 
 
 def _task_text(ctx, allowed=('text',)):

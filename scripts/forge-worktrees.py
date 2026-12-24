@@ -42,6 +42,7 @@ SKILL = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SKILL / 'scripts'))
 sys.path.insert(0, str(SKILL / 'ui'))
 
+import forge_proc  # noqa: E402
 import forge_worktrees  # noqa: E402
 from forge_dataset import harvest  # noqa: E402
 from forge_ui import reader, worktrees  # noqa: E402
@@ -75,7 +76,7 @@ def load_runs_rm():
 def history():
     """`forge dataset worktrees --json` through this checkout's launcher, or None."""
     try:
-        done = subprocess.run([str(SKILL / 'forge'), 'dataset', 'worktrees', '--json'], capture_output=True, text=True,
+        done = subprocess.run(forge_proc.bash_cmd(SKILL / 'forge', 'dataset', 'worktrees', '--json'), capture_output=True, text=True,
                               stdin=subprocess.DEVNULL, timeout=HISTORY_TIMEOUT_S)
         if done.returncode != 0:
             return None
