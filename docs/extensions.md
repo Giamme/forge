@@ -180,7 +180,7 @@ its bottom. The page draws its own surface; the app draws what is around it, as 
 
 | The page calls | What you see |
 |---|---|
-| `forge.panel.set({ title, dirty, badge })` | the open document's name in the header, with a dot while it is not saved |
+| `forge.panel.set({ title, dirty, badge })` | the open document's name in the header, with a dot while it is not saved. With `home: true` your extension's name before it is a key that leads back to all of them: `panel.action` says `home` |
 | `forge.panel.actions({ actions })` | up to 8 keys in the header, with a menu where one has it; a press comes back as `panel.action`. A press with the pointer leaves the keyboard with your page, and a field being typed in takes its value first |
 | `forge.menu(event, entries)` | the app's own menu at that point: titles, icons, keys, ticks, menus inside, and `{ paste: true, run }`, the app's own **Paste** ([`clipboard`](#what-a-frame-may-use)). Write keys as `Ctrl D`: a Mac shows ⌘D, in `data-keys` too |
 | `forge.ui.confirm(…)`, `forge.ui.prompt(…)` | the app's own dialogs |
@@ -237,6 +237,84 @@ them, any AI reads them, and the page hears `files.changed` when one changes els
 
 `forge dash ext new NAME --template app` writes a small one that does all of this: notes in Markdown,
 with a page, four tools, a chat, and a mark on the runs that have a note.
+
+### Several documents at once
+
+A board, a drawing or a model can have a tab of its own beside the page's, so that a user has two of them open, or sees
+them side by side once they drag one there:
+
+```js
+card.onauxclick = () => forge.ui.open({ panel: 'studio', document: 'models/kettle', title: 'Kettle' })
+
+const hello = await forge.hello
+show(hello.document ?? 'all of them') // 'models/kettle' in the page of that tab, and in no other
+```
+
+`document` is what your page knows it by, such as its path. The app opens the same page for it once more, in the project
+where it was opened, and there it stays while the user picks another one. Asked for again, its tab comes to the front,
+and a `context` goes along as with any panel. A file that a user opens with your extension comes up in the tab of its
+path, if it has one.
+
+With `tab: false` the call makes no tab: the document shows in the one that it has, or else in your page itself. That is
+for what shows something rather than opens it, such as a piece or a tool.
+
+The tabs are the user's. They are there again when the app starts, a closed one comes back with **Undo**, and a page
+that waits behind other tabs loads once it is in front. Up to 12 documents of a page can be open; then `ui.open` answers
+`busy`.
+
+Three things are for your page to do:
+
+- Say the name when it changes: `forge.panel.set({ title: 'Teapot' })`. When the page shows another document from then
+  on, as after a rename, say that too: `forge.panel.set({ document: 'models/teapot', title: 'Teapot' })`.
+- Keep what belongs to one document, such as the zoom, with `forge.state`: each tab has its own. What `forge.store`
+  holds is one for all of them.
+- Expect your page several times at once. Two of them may show the same document: each hears `files.changed`. One that
+  waits behind another tab need not draw: `hello.visible` and `visible.changed` say so. If your tools ask which document is
+  open, the page that the person came to last is the one to answer.
+
+`~kit/tabs.js` has what Design, SVG Studio and Model do for this. Their page without a document has the overview, and the
+one of a tab has its document alone:
+
+```js
+import { cameLast, openTab, Tab } from './~kit/tabs.js'
+
+const notes = { panel: 'notes', title: nameOf, all: 'All notes', find: (path) => files.has(path), open: show, draw }
+const tab = hello.document ? new Tab(forge, hello.document, notes) : null
+
+menu.push({ title: 'Open in a new tab', run: () => openTab(forge, notes, path) }) // in the overview
+await tab?.show() // or, in the page's place, that it is not there any more, with a key to all of them
+const open = (path) => (tab && !tab.is(path) ? tab.other(path) : show(path)) // another one has a tab of its own
+cameLast(forge, hello, (last) => (answers = last)) // what an AI is told is open, only this page says while last is true
+```
+
+### What an AI shows a user
+
+An AI that is asked "where is that?" calls a tool of yours to show it. While a page of your extension is before the user,
+that page goes there at once; otherwise they get a notice with a **Show** key, and stay where they are. `~kit/show.js`
+finds out which:
+
+```js
+// the background page
+const shown = showing(forge)
+
+forge.tools.handle('show', async ({ name }, call) => {
+  const { id } = await call.project.get()
+  if (await shown(call, { project: id, name })) return `The user has ${name} before them now.`
+  await call.ui.open({ panel: 'notes', document: name, tab: false, context: { open: name } })
+  return 'The user has a key in the app that brings it before them.'
+})
+
+// every other page
+const free = ({ project }) => project === picked.id && !isWriting() // of controls.js: nobody types here
+shows(forge, hello, {
+  has: (what) => free(what) && open === what.name,
+  takes: (what) => free(what) && !hello.document, // the tab of one note shows no other
+  show: ({ name }) => show(name),
+})
+```
+
+Of several pages in sight the one that has it open shows it. One where the user drags or writes something says no to both:
+what they are at stays before them.
 
 ## Chats with an agent of its own
 
@@ -746,7 +824,7 @@ A page comes in once, when it stands: the kit holds it back while it still asks 
 project, its state, its files) and while it draws, 400 ms at the most, so nobody sees it built up. A program, the
 network or a model takes longer: say in the page what it waits for.
 
-Beside it are fifteen modules, for a page that needs them:
+Beside it are eighteen modules, for a page that needs them:
 
 | Module | What it gives |
 |---|---|
@@ -755,6 +833,8 @@ Beside it are fifteen modules, for a page that needs them:
 | `~kit/css.js` | a stylesheet with the place of everything in it, to change it as a person would |
 | `~kit/markdown.js` | a text in Markdown as elements, which is what `fd-markdown` shows, and the boxes of its task lists |
 | `~kit/steps.js` | undo and redo over a project's files, one list for a page and the AI's tools, with who did each step |
+| `~kit/tabs.js` | [a document in a tab of its own](#several-documents-at-once): opening one, what its page needs, and which page the person came to last |
+| `~kit/show.js` | [what an AI shows a user](#what-an-ai-shows-a-user): in a page that they look at, or by a key of the app |
 | `~kit/desk.js` | a project as the AI's live tools work on it: one call after the other, with what was read kept at hand, and paths as an AI says them |
 | `~kit/background.js` | what a page asks of the background page, in whichever window of the app that runs, and what it tells every page |
 | `~kit/patch.js` | what a change did to a text, small enough to keep, and how to take it back when the text has changed since; two changes of one text made into one |
@@ -763,6 +843,7 @@ Beside it are fifteen modules, for a page that needs them:
 | `~kit/cursor.js` | the arrows over the sides and corners of a box, which lean as it does |
 | `~kit/ramp.js` | the colours of a gradient on a bar, `fd-ramp`, to pull, add and take away |
 | `~kit/picture.js` | an element of the page as a picture, to save or for an AI to look at |
+| `~kit/sound.js` | what a page's sounds play in, so that Safari lets them be heard too |
 | `~kit/icons.js` | the drawings of the icons |
 | `~kit/lucide.js` | every icon of Lucide, for a page that puts icons in what it makes |
 
@@ -981,6 +1062,10 @@ a layer on any frame, and Shift I something to put in: Enter takes the first.
   it, and an AI's tools leave it alone until you unlock it.
 - **Columns**: Shift G lays the frame you are at out on columns, as its width usually has them. Set how many, their gap,
   the margin and their width in the pane. What you move, size or draw lines up with their edges; Shift G hides them.
+- **Two at once**: the middle button on a board, Ctrl with the left one, or **Open in a new tab** in its menu gives it a tab
+  of its own, which begins where you were on it. Drag the tab to a side and two boards stand beside one another. The chat,
+  and an AI that asks what is open, go by the one where you pressed something last. A board whose folder goes can be put
+  back there.
 - **Rulers and guides**: Shift R shows the rulers. Drag a guide out of one, and what you move or draw on that
   frame lines up with it.
 - **Tokens**: a token you change shows on every frame that uses it. A new board can begin with the colours and the type
@@ -1021,7 +1106,7 @@ picked, draws and changes frames, looks at them as pictures, checks them and ans
 changes shows on your canvas as it happens, with its name, as one step you can take back. What it changes on the frame of
 a phone holds there alone, too, and it is told so. The view goes along
 to what is out of sight, but not while you have a hand on the canvas; **Follow what an AI does**, beside the
-zoom, turns that off. A picture or a font of the project it names by its path, and gets it on the board. Any AI you run
+zoom, turns that off. Ask it where something is, and the canvas goes there. A picture or a font of the project it names by its path, and gets it on the board. Any AI you run
 in a terminal can have the same tools (see [Tools for your AI](#tools-for-your-ai)), and the `forge-design-board` skill
 tells it how to work with them, or on the files when the app is closed.
 
@@ -1072,6 +1157,10 @@ A few of them save the most work:
 - **Lock** a background (`Ctrl Shift L`, or its lock in the layers): the pointer goes past it, and an AI's tools leave
   it alone until you unlock it. **What lies here**, under the right button, picks what lies under something else.
 - The colour picker has the drawing's own colours, then those of its folder and of the project.
+
+**Two at once**: the middle button on a drawing of the gallery, `Ctrl Enter` or **Open in a new tab** in its menu gives it
+a tab of its own. Drag the tab to a side and two drawings stand beside one another. The chat, and an AI that asks what is
+open, go by the one where you pressed something last.
 
 What a file draws more than once (`<use>`) stays one thing: its shape and its colours change in every copy, and moving
 or deleting it leaves the copies where they are. The pane beside the canvas says what a copy is a copy of, leads to its
@@ -1437,7 +1526,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `scope.get` | runs | the page | What a tab with a scope is about: {scope: 'project', project: {id, name, root}} on a project page, {scope: 'run', run} on a run page; {scope: null} for a panel without one |
 | `runs.events` | runs | the app's server | The run events after a number, to catch up: {after, limit}; answers {events, last, gap}. Each event also comes unasked while the frame is open |
 | `runs.control` | control | the app's server | Asks for one of forge's run controls that its controls list names: {kind, run, ...that command's fields}. The confirm dialog shows the forge line and the extension that asks; it answers {stdout, stderr, code} once it ended, or cancelled |
-| `ui.open` | none | the page | Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. With {extension, panel, context}, a page of another extension, or unavailable when that is not on. With {file}, the page of an extension that opens such a file (app.opens), or of the one named by with. Answers {opened}; or {offered}, with a notice whose key opens it, when the user’s last click or key was not in the extension: from the background page, a page they left, or a handler that answers an AI |
+| `ui.open` | none | the page | Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. With {panel, document, title, context}, one of its own pages in a tab of its own, for one document, such as a file’s path: the page finds it in hello.document, and the tab that a document has comes to the front when it is asked for again; busy with 12 open. With tab: false besides it makes none: the document shows in the tab that it has, or else in the page itself, which hears opened with the context. With {extension, panel, context}, a page of another extension, or unavailable when that is not on. With {file}, the page of an extension that opens such a file (app.opens), or of the one named by with. Answers {opened}; or {offered}, with a notice whose key opens it, when the user’s last click or key was not in the extension: from the background page, a page they left, or a handler that answers an AI |
 | `ui.openers` | none | the page | The other extensions that open a kind of file, for an entry such as Open in SVG Studio: {file}. With {extension, panel}, that extension when it is on and has the page. Answers {openers: [{id, title, icon}]}; ui.open takes an id as with |
 | `ui.toast` | none | the page | A toast: {title, description, lamp}, cut at 200 and 400 characters. Three of an extension show or wait at a time, and the next takes the place of one of them |
 | `ui.status` | none | the page | The extension's status bar item: {text, lamp}; an empty text takes it away |
@@ -1450,7 +1539,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `ui.prompt` | none | the page | Asks for a line of text in the app’s dialog: {title, text, label, value, placeholder, confirm}. Answers {value}, null when the user cancelled |
 | `ui.save` | none, after a click | the page | Saves a file among the user’s downloads, 256 MB at most: {name, text} or {name, data} (an ArrayBuffer, a typed array or a Blob). Answers {path}, the file’s place when the app knows it |
 | `ui.key` | none | the page | Hands a key the frame did not use to the app, so the workbench keys work from it: {key, code, ctrl, alt, shift, meta, repeat}. A Tab past the last control (Shift+Tab before the first) goes on through the app |
-| `panel.set` | none | the page | This panel's own tab: {title, dirty, badge}. dirty marks work not saved yet, badge is a short count; null gives one back to the manifest. On an app's main panel the title joins the page's |
+| `panel.set` | none | the page | This panel's own tab: {title, dirty, badge}. dirty marks work not saved yet, badge is a short count; null gives one back to the manifest. On an app's main panel the title joins the page's, after the extension's name. home: true makes a key of that name, for there is something to go back to, such as all documents: a press is told as panel.action with the id home. document is another one that the page shows by now, in the tab of a document |
 | `panel.actions` | none | the page | The keys the app draws in the header of the page this panel is on: {actions: [{id, title, icon, label, on, disabled, primary, menu: [items as ui.menu's]}]}, 8 at most, in place of the last ones; a press comes back as panel.action |
 | `commands.set` | none | the page | What the command palette offers of this frame while it is open: {commands: [{id, title}]}, 40 at most, in place of the last ones; a pick comes back as command.run |
 | `bus.send` | none | the page | Tells the extension's other open frames something at once, in every window of the app: {topic, data, here}, 300,000 characters of JSON at most; with here: true only in this window, where data may hold a Blob. They hear bus.message |
@@ -1609,7 +1698,9 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `~kit/history.js` | history(options): undo and redo with titles, one step after the other. |
 | `~kit/css.js` | parse(text): a stylesheet as rules and declarations that know their place in it; setDecl, dropDecl, addRule, dropBlock: a change as the few characters it replaces, which apply(text, edits) does; inline(text) for a style attribute; weight(selector). |
 | `~kit/patch.js` | diff(before, after): what a change did to a text, small enough to keep; patch(text, hunks, back): does it again, or takes it back, on a text that has changed since in other places; merge(base, mine, theirs, {wins}): two changes of one text in one, undefined where both changed the same place, and null is a file that is not there; Changes: those that a file does not have yet, which go on with what others write in it: add({from, now}), onto(was, mine, there), written(change), undone(). |
-| `~kit/steps.js` | Steps: what was done to a project's files, kept in the extension's store, for undo and redo that a page and the AI's tools share: Steps.open(forge, {folder}), run({title, by, join}, async (work) => work.write(path, text, from) \| create \| remove \| move), undo(touches(path)), redo(…). A path may be a folder. For files in two places, {at: (path) => ({folder, path})} says which one is where. With from, the text that was read, a write keeps what others wrote meanwhile. create and move answer the path; as a function, (taken) => path, it is asked for another name while a file has that one, also one that came after your last look at the project. An undo takes back what the step did, not what others wrote since. Owed: what the file of an open document did not get, as on a full disk, which is tried again until the file has it: new Owed(doc, again, tell), is(error or null). |
+| `~kit/steps.js` | Steps: what was done to a project's files, kept in the extension's store, for undo and redo that a page and the AI's tools share: Steps.open(forge, {folder}), run({title, by, join}, async (work) => work.write(path, text, from) \| create \| remove \| move), undo(touches(path)), redo(…). A path may be a folder. For files in two places, {at: (path) => ({folder, path})} says which one is where. With from, the text that was read, a write keeps what others wrote meanwhile. create and move answer the path; as a function, (taken) => path, it is asked for another name while a file has that one, also one that came after your last look at the project. An undo takes back what the step did, not what others wrote since. Owed: what the file of an open document did not get, as on a full disk, which is tried again until the file has it: new Owed(doc, again, tell), is(error or null). nowNamed(path, find): the name by which find(name) finds something, once a file has another or its folder has; names(path): all that the steps tell of. |
+| `~kit/tabs.js` | A document in a tab of its own: openTab(forge, {panel, title(name)}, name, look, more) opens one, which finds look in hello.context.look, and more beside it. new Tab(forge, hello.document, {panel, title, all, find, open, names, why, look, draw}) is what a page needs that is open for one: show(more) opens it, page(reads, more) is what stands there while there is nothing to see, with other keys in more, is(name), other(name) opens another in a tab of its own, home(context) goes to the page without a document, own(step) goes by which steps are about it. cameLast(forge, hello, (last) => …): whether this is the page that the person came to last, which answers when an AI asks what is open. |
+| `~kit/show.js` | What an AI's tool shows a person, in a page that they look at: const shown = showing(forge) on the background page, then await shown(call, what) says whether a page brought it before them; if none did, ui.open leaves them a key. shows(forge, hello, {has(what), takes(what), show(what)}) on every other page: has says that it is open there and takes that the page would open it, both no while the person is at work in it. |
 | `~kit/background.js` | Background: what a page asks of the extension's background page, which runs in one window of the app only and may start later than the page: new Background(forge, {told, opened}) and await background.ask(what, data), on every other page; answers(forge, {what: async (data) => answer}) on the background page, which gives tell(data) for every page to hear. |
 | `~kit/sound.js` | Players: the &lt;audio> elements that a page's sounds play in, one after the other. Safari, and forge's own window on Linux, let a page be heard only through an element that was loaded at a press: new Players() as the page starts, element = players.take(), players.give(element) once the sound is over. For a background page, which nobody can press anything in, new AppPlayers(forge) with the same take and give: the app's own page plays them. |
 | `~kit/desk.js` | Desk: a project as an AI's live tools work on it: new Desk(async (call, project, before) => …) and desk.on(call, (mine) => …) take one call after the other for each project and keep what was read, until nobody asked for a while ({close} is told of it); inside(said, project) is a path as an AI says it, as one of the project. |

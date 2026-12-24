@@ -14,16 +14,20 @@ export function drawsInJsdom() {
   Range.prototype.getClientRects ??= () => []
 }
 
-// deskOf answers {project, call, tools, use, text, steps, sent}: use calls a tool as an AI does, text reads a file of the board
-// shop, steps are the titles of what was done to it, and sent is what the pages of Design were told.
+// deskOf answers {project, call, tools, use, text, steps, sent, page}: use calls a tool as an AI does, text reads a file of
+// the board shop, steps are the titles of what was done to it, sent is what the pages of Design were told, and page.open
+// says whether one of them is before the person.
 export function deskOf(files) {
   const project = fakeBridge(files)
   const sent = []
   const call = { ...project.bridge, by: 'Claude Code', project: { get: async () => ({ id: 'p1', name: 'shop', root: '/shop' }) }, bus: { send: async (message) => void sent.push(message) }, ui: { open: vi.fn(async () => {}) } }
-  const tools = toolsOf(new Desk(document.body), { picture: async (blob) => ({ type: 'image', data: blob }) })
+  const page = { open: false }
+  const shown = async (_call, data) => (sent.push({ topic: 'show', data }), page.open)
+  const tools = toolsOf(new Desk(document.body), { picture: async (blob) => ({ type: 'image', data: blob }), shown })
   return {
     project,
     sent,
+    page,
     call,
     tools,
     use: (name, input = {}) => tools[name](input, call),

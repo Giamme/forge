@@ -223,7 +223,7 @@ export class Bench {
   }
 
   // done is how the page hears of it (view/theirs.js).
-  done(title, { path = null, names = [], clip: moves = null, show = false, view = null } = {}) {
-    return { project: this.project.id, by: this.by, title, path, names: names.slice(0, MARKED), clip: moves, show, view }
+  done(title, { path = null, names = [], clip: moves = null, show = false } = {}) {
+    return { project: this.project.id, by: this.by, title, path, names: names.slice(0, MARKED), clip: moves, show }
   }
 }

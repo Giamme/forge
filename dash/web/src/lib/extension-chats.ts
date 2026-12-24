@@ -31,7 +31,9 @@ export interface About {
 
 const NOTHING: About = { items: [], off: [] }
 
-const abouts = new Map<string, About>()
+// Each page of an extension says it for itself, and several may be open: a chat is about the one that was in use last.
+const abouts = new Map<string, Map<string, About>>()
+let used: readonly string[] = [] // the pages by their panels, the one in use last at the end
 const listeners = new Set<() => void>()
 
 function subscribe(listener: () => void) {
@@ -43,23 +45,64 @@ function subscribe(listener: () => void) {
 
 const aboutKey = (extension: string, chat: string) => `${extension}\n${chat}`
 
-function change(extension: string, chat: string, about: About) {
-  abouts.set(aboutKey(extension, chat), about)
+function tell() {
   for (const listener of [...listeners]) listener()
 }
 
-// setAbout is the extension's page saying what a chat is about now, in place of what it said before.
-export function setAbout(extension: string, chat: string, items: readonly ContextItem[]) {
-  change(extension, chat, { items, off: aboutAt(extension, chat).off.filter((id) => items.some((i) => i.id === id)) })
+// pageOf is the page that a chat is about: of those that said something of it, the one that was in use last.
+function pageOf(extension: string, chat: string): string | undefined {
+  const said = abouts.get(aboutKey(extension, chat))
+  return said && (used.findLast((page) => said.has(page)) ?? [...said.keys()].at(-1))
+}
+
+function change(extension: string, chat: string, page: string, about: About) {
+  const key = aboutKey(extension, chat)
+  abouts.set(key, new Map(abouts.get(key)).set(page, about))
+  tell()
+}
+
+// PRESSED stands for no page: what somebody pressed in one of the app's own panels to ask about it. It is what the chat is
+// about until a page of the extension says something.
+const PRESSED = ''
+
+// setAbout is a page of the extension saying what a chat is about now, in place of what it said before.
+export function setAbout(extension: string, chat: string, items: readonly ContextItem[], page = PRESSED) {
+  const said = abouts.get(aboutKey(extension, chat))
+  const { off } = said?.get(page) ?? NOTHING
+  if (page === PRESSED) pageUsed(page)
+  else said?.delete(PRESSED)
+  change(extension, chat, page, { items, off: off.filter((id) => items.some((i) => i.id === id)) })
 }
 
 export function takeOff(extension: string, chat: string, id: string) {
+  const page = pageOf(extension, chat)
   const now = aboutAt(extension, chat)
-  change(extension, chat, { ...now, off: [...now.off, id] })
+  if (page !== undefined) change(extension, chat, page, { ...now, off: [...now.off, id] })
 }
 
 export function aboutAt(extension: string, chat: string): About {
-  return abouts.get(aboutKey(extension, chat)) ?? NOTHING
+  const page = pageOf(extension, chat)
+  return page === undefined ? NOTHING : abouts.get(aboutKey(extension, chat))!.get(page)!
+}
+
+// pageUsed says that a page of an extension is in use now, by its panel.
+export function pageUsed(page: string) {
+  if (used.at(-1) === page) return
+  used = [...used.filter((one) => one !== page), page]
+  tell()
+}
+
+// pageClosed forgets a page, with what it said.
+export function pageClosed(page: string) {
+  used = used.filter((one) => one !== page)
+  for (const [key, said] of abouts) {
+    if (!said.has(page)) continue
+    const left = new Map(said)
+    left.delete(page)
+    if (left.size) abouts.set(key, left)
+    else abouts.delete(key)
+  }
+  tell()
 }
 
 export function useAbout(extension: string, chat: string): About {

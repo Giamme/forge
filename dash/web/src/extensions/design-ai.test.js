@@ -34,6 +34,7 @@ const BOARD = { forge_design_board: 1, name: 'Shop', tokens: 'tokens.css', start
 
 let project
 let sent
+let page
 let call
 let tools
 let use
@@ -42,7 +43,7 @@ let steps
 
 beforeAll(drawsInJsdom)
 beforeEach(() => {
-  ;({ project, sent, call, tools, use, text, steps } = deskOf({
+  ;({ project, sent, page, call, tools, use, text, steps } = deskOf({
     'shop/board.json': `${JSON.stringify(BOARD, null, 2)}\n`,
     'shop/tokens.css': ':root {\n  --ink: #222;\n}\n',
     'shop/frames/home.html': HOME,
@@ -280,13 +281,25 @@ describe('tokens, components, notes and frames', () => {
     await use('pin_note', { frame: 'cart', text: 'Which currency?' })
     expect(await use('notes')).toContain('on cart at 24,24: Which currency?')
   })
-  it('arranges and sets frames, and opens one for the person', async () => {
+  it('arranges and sets frames', async () => {
     await use('arrange', { rows: [['cart']] })
     expect(JSON.parse(text('board.json')).frames.map(({ id, x, y }) => [id, x, y])).toEqual([['cart', 0, 0], ['home', 0, 960]])
     expect(await use('set_frame', { frame: 'Bag', title: 'Your bag', note: 'Two teas', start: true })).toBe('cart "Your bag": 1280×800 at 0,0, where the prototype starts.')
     expect(JSON.parse(text('board.json'))).toMatchObject({ start: 'cart', frames: [{ title: 'Your bag', note: 'Two teas' }, {}] })
-    await use('show', { frame: 'home', element: '.go' })
-    expect(call.ui.open).toHaveBeenCalledWith({ panel: 'design', context: { board: 'shop', frame: 'home', element: '.go' } })
+  })
+  it('brings something before the person: in a page that they look at, or by a key of the app', async () => {
+    expect(await use('show', { frame: 'home', element: '.go' })).toBe('The user has a key in the app that brings it before them.')
+    expect(call.ui.open).toHaveBeenCalledWith({ panel: 'design', document: 'shop', tab: false, context: { board: 'shop', frame: 'home', element: '.go' } })
+    page.open = true
+    expect(await use('show', { frame: 'home', element: '.card' })).toBe('The user has 2 elements in Home before them now.')
+    expect(await use('show')).toBe('The user has Shop before them now.')
+    expect(sent.slice(-2).map(({ data }) => data)).toEqual([
+      { project: 'p1', by: 'Claude Code', title: 'shows 2 elements in Home', board: 'shop', frame: 'home', element: '.card' },
+      { project: 'p1', by: 'Claude Code', title: 'shows Shop', board: 'shop' },
+    ])
+    expect(call.ui.open).toHaveBeenCalledTimes(1)
+    await expect(use('show', { element: '.go' })).rejects.toThrow('Say which frame the element is in.')
+    await expect(use('show', { frame: 'home', element: '.nope' })).rejects.toThrow('Nothing in home fits .nope')
   })
   it('takes back its own steps, and no others', async () => {
     const board = await Board.open(project.bridge, 'shop')

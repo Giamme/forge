@@ -22,11 +22,13 @@ const LOGO = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circl
 
 function studio(files = { ...SET, 'art/logo.svg': LOGO }) {
   const lab = fakeBridge(files)
-  const tools = toolsOf(new Desk(new Aside(null)), { picture: vi.fn(async () => 'a picture'), tracing: null })
+  const page = { open: false } // whether the studio's page is before the person
+  const shown = async (_call, data) => (lab.told.push({ topic: 'show', data }), page.open)
+  const tools = toolsOf(new Desk(new Aside(null)), { picture: vi.fn(async () => 'a picture'), tracing: null, shown })
   // Without a picture: this page draws none.
   const call = (name, input = {}, as = 'Claude Code') => tools[name]({ look: false, ...input }, { ...lab.bridge, by: as })
   const has = (value) => lab.bridge.store.set({ key: 'picked', scope: 'project', value })
-  return { ...lab, call, has, done: () => lab.told.filter((one) => one.topic === 'done').map((one) => one.data) }
+  return { ...lab, page, call, has, done: () => lab.told.filter((one) => one.topic === 'done').map((one) => one.data) }
 }
 
 describe('an AI and a person at the same drawing', () => {
@@ -274,8 +276,8 @@ describe('an AI looks after many', () => {
     expect(text('dots.svg')).toContain('9.00')
   })
 
-  it('moves, copies and deletes files, gives them as code, and offers to open one', async () => {
-    const { call, paths, opened } = studio()
+  it('moves, copies and deletes files, and gives them as code', async () => {
+    const { call, paths } = studio()
     expect(await call('copy', { drawing: 'logo' })).toBe('The copy is art/logo-copy.svg.')
     expect(await call('move', { drawings: ['logo-copy'], folder: 'brand', name: 'sign.svg' })).toBe('Now brand/sign.svg. Code that names the old file is not changed.')
     expect(await call('remove', { drawings: ['sign'] })).toBe('Deleted: brand/sign.svg. undo brings it back.')
@@ -284,10 +286,22 @@ describe('an AI looks after many', () => {
     expect(await call('export', { drawings: ['check'], as: 'react' })).toContain('export function Check(')
     expect(await call('export', { drawings: ['check', 'x'], as: 'svg' })).toMatch(/^==== src\/icons\/check\.svg\n<svg.*\n\n==== src\/icons\/x\.svg\n<svg/)
     expect(await call('export', { folder: 'src/icons', as: 'sprite' })).toContain('<symbol id="check"')
-    await call('show', { drawing: 'check' })
+  })
+
+  it('brings a drawing or a folder before the person: in the studio where that is open, or by a key of the app', async () => {
+    const { call, page, opened, told } = studio()
+    expect(await call('show', { drawing: 'check' })).toBe('The user has a key in the app that brings it before them.')
     await call('show', { folder: 'art' })
     await expect(call('show', { folder: 'nowhere' })).rejects.toThrow('There is no drawing in nowhere. The tool drawings lists the folders.')
-    expect(opened).toEqual([{ panel: 'studio', context: { file: 'src/icons/check.svg' } }, { panel: 'studio', context: { folder: 'art' } }])
+    expect(opened).toEqual([
+      { panel: 'studio', document: 'src/icons/check.svg', tab: false, context: { file: 'src/icons/check.svg' } },
+      { panel: 'studio', context: { folder: 'art' } },
+    ])
+    page.open = true
+    expect(await call('show', { drawing: 'check' })).toBe('The user has check before them now.')
+    expect(await call('show', { folder: '' })).toBe('The user has all drawings before them now.')
+    expect(told.at(-1).data).toEqual({ project: 'shop', by: 'Claude Code', title: 'shows all drawings', folder: '' })
+    expect(opened).toHaveLength(2)
   })
 
   it('makes one of a drawing for another ground, where something of it is lost there', async () => {
@@ -349,6 +363,24 @@ describe('what the user sees of it', () => {
     vi.advanceTimersByTime(1001)
     expect([theirs.told, page.marks]).toEqual([null, []])
     vi.useRealTimers()
+  })
+
+  it('is at once what it wants them to see: a drawing, all of the open one, or a folder', async () => {
+    const { page, theirs } = open()
+    page.lookIn = vi.fn()
+    const shows = (what) => theirs.show({ project: 'shop', by: 'Codex', title: 'shows it', ...what })
+    await shows({ file: 'src/icons/bell.svg' })
+    expect([page.open.mock.calls, page.canvas.fit.mock.calls.length]).toEqual([[], 1])
+    await shows({ file: 'art/logo.svg' })
+    expect(page.open).toHaveBeenCalledWith('art/logo.svg')
+    await shows({ folder: 'art' })
+    expect(page.lookIn).toHaveBeenCalledWith('art')
+    expect([theirs.told.title, theirs.more(), page.marks]).toEqual(['shows it', null, []]) // it is there: nothing more to press for
+    theirs.done()
+    // Who is in the middle of something is left there.
+    expect(theirs.busy).toBe(false)
+    page.gesture = {}
+    expect(theirs.busy).toBe(true)
   })
 
   it('is a way to what lies elsewhere: another drawing, several, results', async () => {

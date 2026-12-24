@@ -155,7 +155,7 @@ export class Canvas {
   viewOf(id, guise = undefined) {
     const at = this.shown.get(id)
     const { board, scheme } = this.studio
-    const frame = board.frame(id)
+    const frame = board?.frame(id) // one that waits to be drawn (rest) may find the board closed
     if (!at || !frame) return null
     at.view.draw(board, frame.file, { width: frame.width, height: frame.height, scheme, guise: guise === undefined ? this.studio.guiseOf(frame.file) : guise })
     return at.view

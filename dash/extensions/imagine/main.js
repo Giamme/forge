@@ -174,7 +174,7 @@ const COMMANDS = {
 const tell = soon(() => {
   const { loaded, orders, project } = studio
   const open = studio.item(studio.one)
-  once('title', { title: open?.title ?? null, badge: orders.length || null }, forge.panel.set)
+  once('title', { title: open?.title ?? null, home: !!open, badge: orders.length || null }, forge.panel.set)
   once('actions', { actions: actions() }, forge.panel.actions)
   once('commands', { commands: loaded ? Object.entries(COMMANDS).filter(([, { when }]) => when()).map(([id, { title }]) => ({ id, title })) : [] }, forge.commands.set)
   once('chat', { keys: studio.one ? [studio.one] : [...studio.picked] }, async () => forge.chat.context({ chat: 'director', items: await about() }))
@@ -182,7 +182,12 @@ const tell = soon(() => {
   keepSoon()
 }, 200)
 
-const did = (id) => studio.attempt(() => (id === 'undo' || id === 'redo' ? studio.back(id === 'undo') : COMMANDS[id]?.when() && COMMANDS[id].run()))
+const did = (id) =>
+  studio.attempt(() => {
+    if (id === 'undo' || id === 'redo') return studio.back(id === 'undo')
+    if (id === 'home') return studio.close()
+    return COMMANDS[id]?.when() && COMMANDS[id].run()
+  })
 forge.on('panel.action', ({ id }) => did(id))
 forge.on('command.run', ({ id }) => did(id))
 

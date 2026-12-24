@@ -73,7 +73,7 @@ export function comesTo(target, how = {}) {
 // made again, as a person would. That is told, for the log.
 //
 // A notice of the app that lies over it is put away first, as a person does: it stays for as long as the pointer is on it.
-export async function pressOn(page, target, times = 1, meanwhile = null) {
+export async function pressOn(page, target, times = 1, meanwhile = null, button = 'left') {
   for (let again = 0; again < 3; again++) {
     await isOver(page, target)
     const ears = await target.evaluateHandle((el) => {
@@ -82,9 +82,9 @@ export async function pressOn(page, target, times = 1, meanwhile = null) {
       return heard
     }, null, { timeout: 500 }).catch(() => null)
     for (let clickCount = 1; clickCount <= times; clickCount++) {
-      await page.mouse.down({ clickCount })
+      await page.mouse.down({ clickCount, button })
       await meanwhile?.()
-      await page.mouse.up({ clickCount })
+      await page.mouse.up({ clickCount, button })
     }
     // A page that went away with the press heard it.
     if (!ears || (await Promise.race([ears.evaluate((heard) => heard.presses).catch(() => times), new Promise((done) => setTimeout(done, 1000, times))]))) return

@@ -841,6 +841,12 @@ describe('the keyboard in a page', () => {
     loses()
     has.mockReturnValue(true)
     expect(goes('other')).toBe('other')
+    // Somebody comes back with a press as soon as they left.
+    has.mockReturnValue(false)
+    loses()
+    expect(goes('other')).toBe('nothing')
+    el('other').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    expect(goes('other')).toBe('other')
 
     await shown(false)
     expect(goes('own')).toBe('other')

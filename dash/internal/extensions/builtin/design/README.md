@@ -23,7 +23,7 @@ it:
 the page of the pieces in the app's own panels: a run's frames, a project's boards, the frames to attach.
 `agents/` and `skills/` are the Designer's.
 
-Three rules hold it together:
+Four rules hold it together:
 
 - **The files are the truth.** Nothing about a board is kept elsewhere but the steps to take back. A page is
   never written anew: an edit is a range of its text and what comes in its place, so a hand edit is a small diff
@@ -31,6 +31,10 @@ Three rules hold it together:
 - **What is only of use while drawing stays out of the picture.** A locked element carries the bare attribute
   `data-locked`: the pointer goes past it (`view/canvas.js`, `picks`), and the AI's tools refuse to touch it
   (`ai/desk.js`, `mind`). The guides and the columns of a frame stand in `board.json`, not in its page.
+- **A board can have a tab of its own** (`view/tab.js`, on the kit's `tabs.js`). Such a page has its one board, and all of
+  them, the form of a new one and every other board are at the page without one: `toBoard` of `main.js` opens another in
+  a tab. The page that opens it hands on how it is set up (`studio.setUp`). A board that is gone stays at hand, to be put
+  back (`studio.lost`). Of several pages the one that the person came to last says what is open and picked (`cameLast`).
 - **A page is looked at, not run.** `frame.js` makes the elements itself, one by one, with neither scripts nor
   handlers nor addresses that lead out of the board's folder. Only **Play** (`view/play.js`) shows a page as a
   browser does, in a frame of its own from `~project-light/` or `~project-dark/`, whose rules let it load only the

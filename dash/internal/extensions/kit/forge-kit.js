@@ -965,11 +965,12 @@ window.addEventListener('focus', () => {
 // The page does not take the keyboard back by itself. A browser lets it do so for some seconds after a press in it, and
 // what the person types elsewhere by then would go into it. So a field that wants the focus back as soon as it loses it
 // has it when the page has the keyboard again, and a page that nobody sees gives the focus to nothing. What a frame in
-// the page itself has, it may take back.
+// the page itself has, it may take back, and a press brings the keyboard here at once.
 const AT_ONCE = 300 // ms
 let lostAt = -Infinity // when the page lost the keyboard
 let behind = false // its panel is behind another one, or it was left
 window.addEventListener('blur', () => (lostAt = performance.now()))
+window.addEventListener('pointerdown', () => (lostAt = -Infinity), { capture: true })
 for (const { prototype } of [HTMLElement, SVGElement]) {
   const { focus } = prototype
   prototype.focus = function (...how) {

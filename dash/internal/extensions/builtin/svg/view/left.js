@@ -16,16 +16,17 @@ export function whereIs({ doc, nodes, shelf, canvas }) {
 export const remembered = (all, studio) =>
   Object.fromEntries([[studio.project.id, whereIs(studio)], ...Object.entries(all ?? {}).filter(([id]) => id !== studio.project.id)].slice(0, PROJECTS))
 
-// goBack brings the person where they were, as far as that is still there.
+// goBack brings the person where they were, as far as that is still there. A page for one drawing opens that.
 export async function goBack(studio, at) {
-  const { library, canvas } = studio
-  if (at?.folder && library.entries.some((entry) => entry.folder === at.folder)) {
+  const { library, canvas, tab } = studio
+  if (tab) await tab.show()
+  else if (at?.folder && library.entries.some((entry) => entry.folder === at.folder)) {
     studio.shelf = { kind: 'folder', path: at.folder }
     studio.draw()
   }
   if (!at?.open || !library.entry(at.open)) return
-  const doc = await studio.open(at.open)
-  if (studio.doc !== doc) return // they went somewhere else meanwhile
+  const doc = tab ? studio.doc : await studio.open(at.open)
+  if (!doc || studio.doc !== doc || doc.path !== at.open) return // they went somewhere else meanwhile
   studio.now()
   canvas.back(at.view)
   studio.pick(at.picked.flatMap((selector) => find(doc.drawing, selector)).map((node) => node.key))

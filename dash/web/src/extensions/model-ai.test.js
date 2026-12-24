@@ -41,7 +41,8 @@ const outline = (objects) => objects.map((one) => (one.children ? { [one.name]: 
 function desk(files = ONE, { open = false } = {}) {
   const lab = project(files)
   serve(lab)
-  const tools = toolsOf(deskOf({ worker }), { picture: vi.fn(), starter: starterOf, shown: async (call, data) => (await call.bus.send({ topic: 'done', data }), open) })
+  const shown = async (_call, data) => (lab.told.push({ topic: 'show', data }), open)
+  const tools = toolsOf(deskOf({ worker }), { picture: vi.fn(), starter: starterOf, shown })
   // Without a picture: this page draws none. The app hands on no call with a field that the tool does not have.
   const call = async (name, input = {}, as = 'Claude Code') => {
     const { properties = {} } = manifest.tools[name].input ?? {}
@@ -432,7 +433,7 @@ describe('an AI brings things in and out', () => {
     expect(seen).toContain('To change it, make a model of its parts: create, with from.')
     expect(await call('read')).toMatch(/^assets\/cart\.glb/)
     await call('show', { objects: ['Bed'], clip: 'roll' })
-    expect(opened.at(-1)).toEqual({ panel: 'studio', context: { file: 'assets/cart.glb', objects: ['Bed'], clip: 'roll' } })
+    expect(opened.at(-1)).toEqual({ panel: 'studio', document: 'assets/cart.glb', tab: false, context: { file: 'assets/cart.glb', objects: ['Bed'], clip: 'roll' } })
     expect(paths()).toHaveLength(2)
     await call('world', { model: 'desk-lamp', about: 'It nods' })
     await expect(call('read')).rejects.toThrow('Say which one: the user looks at assets/cart.glb, and you worked on desk-lamp last.')
@@ -522,14 +523,14 @@ describe('an AI brings things in and out', () => {
     expect(await told()).toBe('')
   })
 
-  it('before the user: in the page when that is open, by a key in the app when not', async () => {
+  it('before the user: in a page that they look at, or by a key of the app', async () => {
     const open = desk(ONE, { open: true })
     expect(await open.call('show', { objects: ['Head'], clip: 'Nod', view: 'right' })).toBe('The user has Head before them now, and nod plays.')
-    expect(open.done()).toMatchObject([{ title: 'shows Head', path: 'models/desk-lamp', names: ['Head'], clip: 'nod', show: true, view: { turn: 90, lift: 0 } }])
+    expect(open.told).toMatchObject([{ topic: 'show', data: { title: 'shows Head', path: 'models/desk-lamp', names: ['Head'], clip: 'nod', view: { turn: 90, lift: 0 } } }])
     expect(open.opened).toEqual([])
     const shut = desk()
-    expect(await shut.call('show')).toBe('Model is not open: the user has a key in the app that opens it there.')
-    expect(shut.opened).toEqual([{ panel: 'studio', context: { model: 'models/desk-lamp' } }])
+    expect(await shut.call('show')).toBe('The user has a key in the app that brings it before them.')
+    expect(shut.opened).toEqual([{ panel: 'studio', document: 'models/desk-lamp', tab: false, context: { model: 'models/desk-lamp' } }])
     await expect(shut.call('show', { view: 'inside' })).rejects.toThrow('There is no view inside: there are corner, front')
   })
 })

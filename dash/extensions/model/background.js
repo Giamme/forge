@@ -2,6 +2,7 @@
 // models and with the same means as the page, and says where in the app's own panels its pieces show: on the runs that
 // changed a model, and on the projects that have one. What draws and joins is large: it is read at the first call.
 import { forge } from './~kit/forge-kit.js'
+import { showing } from './~kit/show.js'
 import { FILE } from './doc/doc.js'
 import { Library } from './doc/library.js'
 import { changesOf } from './doc/run.js'
@@ -10,25 +11,13 @@ import { FOLDER } from './doc/steps.js'
 // ---- the tools
 
 let tools = null
+const shown = showing(forge)
 const load = async () => {
   const [{ deskOf }, { toolsOf }, { starterOf }] = await Promise.all([import('./ai/desk.js'), import('./ai/tools.js'), import('./starter/list.js')])
   return toolsOf(deskOf({ worker: forge.worker }), { picture: forge.picture, starter: starterOf, shown })
 }
 const TOOLS = 'models guide read selection look measure check create add change place group ungroup reparent copy remove rename material world motion animate bring export undo show'
 forge.tools.handle(Object.fromEntries(TOOLS.split(' ').map((name) => [name, async (input, call) => (await (tools ??= load()))[name](input, call)])))
-
-// shown asks a page that is open to bring something before the person, and answers whether one did, for which it has so
-// many milliseconds.
-const asked = new Map()
-forge.on('bus.message', ({ topic, data }) => topic === 'seen' && asked.get(data.ask)?.(true))
-function shown(call, data, ms) {
-  const ask = crypto.randomUUID()
-  return new Promise((resolve) => {
-    asked.set(ask, resolve)
-    setTimeout(resolve, ms, false)
-    call.bus.send({ topic: 'done', data: { ...data, ask } }).catch(() => resolve(false))
-  }).finally(() => asked.delete(ask))
-}
 
 // ---- the pieces
 
