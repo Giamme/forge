@@ -78,7 +78,7 @@ func TestThePageHasTheSystemNotify(t *testing.T) {
 	w, n := tryNotes("darwin", notesUnasked)
 	n.answers = notesGranted
 	w.pageReady()
-	w.waitFor(t, tellsPage+`{"maximised":false,"fullscreen":false});`,
+	w.waitFor(t, tellsPage+`{"maximised":false,"fullscreen":false,"key":"KEY7"});`,
 		tellsPage+`{"maximised":false,"fullscreen":false,"notes":"default","key":"KEY7"});`)
 
 	say := func(words string) { w.hear("forge:notes:KEY7:"+words, pageItself) }
@@ -115,14 +115,14 @@ func TestAWindowThatShowsNoneSaysNothingOfThem(t *testing.T) {
 	w.key = "KEY7"
 	w.pageReady()
 	w.hear(`forge:notes:KEY7:{"ask":true,"show":{"id":"n1","title":"A question"},"gone":["n1"],"settings":true}`, nil)
-	w.waitFor(t, tellsPage+`{"maximised":false,"fullscreen":false});`)
+	w.waitFor(t, tellsPage+`{"maximised":false,"fullscreen":false,"key":"KEY7"});`)
 }
 
 // The person can change their mind in the system's settings, from where they come back to the window.
 func TestWhatThePersonLetsItNotifyIsReadAgainOnceTheyAreBack(t *testing.T) {
 	w, n := tryNotes("darwin", notesDenied)
 	w.pageReady()
-	w.waitFor(t, tellsPage+`{"maximised":false,"fullscreen":false});`,
+	w.waitFor(t, tellsPage+`{"maximised":false,"fullscreen":false,"key":"KEY7"});`,
 		tellsPage+`{"maximised":false,"fullscreen":false,"notes":"denied","key":"KEY7"});`)
 	n.says = notesGranted
 	w.setBehind(true)
@@ -136,7 +136,7 @@ func TestAPressOnOneLeadsThePageThere(t *testing.T) {
 	const command = `window.__forgeCommand && window.__forgeCommand({"id":"n1","kind":"note"});`
 	w, _ := tryNotes("linux", "")
 	w.pageReady()
-	w.waitFor(t, tellsPage+`{"maximised":false,"fullscreen":false});`)
+	w.waitFor(t, tellsPage+`{"maximised":false,"fullscreen":false,"key":"KEY7"});`)
 	w.notePressed("n1", "a word")
 	if did := w.done(); did != "let forward by a word | forward | "+command {
 		t.Errorf("pressed: %s", did)
@@ -149,7 +149,7 @@ func TestAPressOnOneLeadsThePageThere(t *testing.T) {
 		t.Errorf("pressed without a page: %s", did)
 	}
 	w.pageReady()
-	w.waitFor(t, tellsPage+`{"maximised":false,"fullscreen":false});`, command)
+	w.waitFor(t, tellsPage+`{"maximised":false,"fullscreen":false,"key":"KEY7"});`, command)
 	w.pageReady() // the page loads anew
-	w.waitFor(t, tellsPage+`{"maximised":false,"fullscreen":false});`)
+	w.waitFor(t, tellsPage+`{"maximised":false,"fullscreen":false,"key":"KEY7"});`)
 }
