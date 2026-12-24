@@ -159,6 +159,9 @@ func TestSmokeScriptsUseThePagesButtons(t *testing.T) {
 		!strings.Contains(maximiseScript("darwin"), "dblclick") {
 		t.Error("the smoke run does not maximise the way a person would")
 	}
+	if !strings.Contains(searchScript("linux"), "ctrlKey: true") || !strings.Contains(searchScript("darwin"), "metaKey: true") {
+		t.Error("the smoke run does not search by the key that the system has for it")
+	}
 }
 
 func TestUsage(t *testing.T) {
