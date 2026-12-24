@@ -18,6 +18,60 @@
   } catch {
     // It has no name, or one of its own.
   }
+  // In the app's own window the page is a part of a program, and does as the app's own pages do: web/src/lib/own-mouse.ts
+  // says why. What can be pressed has no hand over it (the kit's sheet). A right click brings the web view's menu (Back,
+  // Reload) only where it has words to cut, copy or paste. A marking begins on words, not on the ground, and never on a key.
+  if (window.webkit?.messageHandlers?.external || window.chrome?.webview) {
+    document.documentElement.dataset.desktop = ''
+    let marked = null
+    let marks = true
+    const lies = (words, x, y, beside = 0) =>
+      [...words.getClientRects()].some((line) => x >= line.left - beside && x <= line.right + beside && y >= line.top - beside && y <= line.bottom + beside)
+    const markedNow = () => {
+      const selection = getSelection()
+      return selection?.rangeCount && !selection.isCollapsed ? selection.getRangeAt(0).cloneRange() : null
+    }
+    const mayMark = (target, { shiftKey, clientX, clientY }) => {
+      if (shiftKey || !(target instanceof Element) || target.matches('input, textarea, :read-write')) return true
+      if (target.closest('a, button, label, summary, [role="option"], [role="treeitem"], .fd-row')) return false
+      if (target.closest('fd-markdown') || /pre|break/.test(getComputedStyle(target).whiteSpace)) return true
+      const words = document.caretRangeFromPoint(clientX, clientY)
+      if (!(words?.startContainer instanceof Text)) return false
+      words.selectNodeContents(words.startContainer)
+      return lies(words, clientX, clientY, 6)
+    }
+    const hasWords = (target, { clientX, clientY }) => {
+      if (!(target instanceof Element)) return false
+      if (target.matches(':read-write')) return true
+      if (target instanceof HTMLTextAreaElement) return target.selectionStart !== target.selectionEnd
+      const words = /auto|text/.test(getComputedStyle(target).cursor) ? markedNow() : marked
+      return !!words && lies(words, clientX, clientY)
+    }
+    const unmark = () => {
+      const now = markedNow()
+      if (!now || (marked && !now.compareBoundaryPoints(Range.START_TO_START, marked) && !now.compareBoundaryPoints(Range.END_TO_END, marked))) return
+      getSelection().removeAllRanges()
+      if (marked) getSelection().addRange(marked)
+    }
+    const press = (event) => {
+      marked = markedNow()
+      marks = mayMark(event.composedPath()[0], event)
+    }
+    addEventListener('mousedown', press, true)
+    addEventListener('mousemove', ({ buttons }) => (marks ||= !(buttons & 1)), true)
+    addEventListener('mouseup', () => (marks = true), true)
+    addEventListener('selectstart', (event) => {
+      if (marks) return
+      event.preventDefault()
+      if (markedNow()) getSelection().removeAllRanges()
+    })
+    addEventListener('contextmenu', (event) => {
+      if (!event.defaultPrevented && !hasWords(event.composedPath()[0], event)) event.preventDefault()
+      if (event.defaultPrevented) unmark()
+    })
+    // Where no menu came, WebKit takes the right click on a label for a press on what it names.
+    addEventListener('auxclick', (event) => event.button === 2 && event.preventDefault())
+  }
   const tell = (forge, more) => parent.postMessage({ forge, ...more }, '*')
   // A script is lost with any script it imports. The browser may say which one the app does not have.
   const refused = () => performance.getEntriesByType('resource').find((one) => one.responseStatus >= 400 && /\.m?js$/.test(one.name))?.name

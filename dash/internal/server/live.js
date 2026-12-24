@@ -64,6 +64,17 @@
     if (key === 'Escape' && !document.querySelector('dialog[open], :popover-open')) tell('escape')
   })
 
+  // In the app's own window a right click brings the web view's menu (Back, Reload) no more than on the page around (watch.js):
+  // only a field has it, and words that are marked. Without one WebKit takes it on a label for a press on what it names.
+  if (window.webkit?.messageHandlers?.external || window.chrome?.webview) {
+    const marked = ({ clientX: x, clientY: y }) => {
+      const words = getSelection()
+      return !words.isCollapsed && [...words.getRangeAt(0).getClientRects()].some((line) => x >= line.left && x <= line.right && y >= line.top && y <= line.bottom)
+    }
+    last('contextmenu', (event) => event.composedPath()[0].matches?.(':read-write') || marked(event) || event.preventDefault())
+    last('auxclick', (event) => event.button === 2 && event.preventDefault())
+  }
+
   const boxes = (el) => (getComputedStyle(el).display === 'contents' ? [...el.children].flatMap(boxes) : [el])
   addEventListener('message', ({ source, data }) => {
     if (source !== parent || data?.forge !== 'links') return
