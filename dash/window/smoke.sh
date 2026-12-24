@@ -64,7 +64,10 @@ if [ "$os" = darwin ]; then
   "$app" stop >/dev/null 2>&1
   reports+=("$out/dock.json")
 elif [ "$os" = windows ]; then
-  # The command that the taskbar has for a pinned button starts the app too, with none of a terminal's settings.
+  # The command that the taskbar has for a pinned button starts the app too, with none of a terminal's settings. The window
+  # before stays for some seconds after its report, and as long as it is there the app would come up in it.
+  ended() { [ ! -e "$XDG_STATE_HOME/forge/dash/window.json" ]; }
+  until_well ended
   env -u XDG_STATE_HOME -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME -u FORGE_DASH_FORGE FORGE_DASH_WINDOW_SMOKE="$out/pinned.json" \
     node -e 'require("child_process").execSync(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).taskbar.opens, { stdio: "inherit" })' "$out/smoke.json"
   until_well [ -s "$out/pinned.json" ]
