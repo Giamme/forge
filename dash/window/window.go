@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -41,12 +42,16 @@ type desktop struct {
 	closed     bool         // the window is closed and the program goes on without it: on a Mac (mayClose)
 	behind     bool         // another window is in front
 	notStarted string       // why the app did not start again
+	notesMay   string       // what the person lets the window notify (notes.go)
 
 	leaving  atomic.Bool   // the program ends: nothing is asked any more
 	asking   atomic.Bool   // the page is asked whether it may (mayQuit)
 	starting atomic.Bool   // the app is started again
 	took     chan struct{} // the page's word that it takes care of Quit
 	items    []menuItem    // the items of the menu bar that change
+
+	notes notifier // the system's notifications; nil where the window shows none
+	key   string   // what the page alone knows, to say in whose name it speaks
 
 	unlisten func() // removes liveFile; nil until the page is up
 	// What the parts above do to the window, and ask of it; tests stand in for them.
@@ -82,6 +87,7 @@ func show(o options, link *url.URL, s starter, stderr io.Writer) int {
 	d.look, d.onMain = d.lookAtWindow, application.InvokeSync
 	plainMenus()
 	goByName()
+	d.notes, d.key = systemNotes(d.notePressed), rand.Text()
 	d.app = application.New(application.Options{
 		Name:        title,
 		Description: "forge's dashboard app",
@@ -285,6 +291,9 @@ func (d *desktop) pageReady() {
 	d.told = nil
 	d.mu.Unlock()
 	d.track()
+	if d.notes != nil {
+		go func() { d.sayNotes(d.notes.may()) }()
+	}
 	d.ready.Do(func() {
 		fmt.Fprintf(d.stderr, "forge-dash-window: the app is up at %s\n", origin(d.current()))
 		// From now on a second open comes here instead of opening a second window.
@@ -312,7 +321,10 @@ func (d *desktop) track() {
 	now := d.look()
 	state := windowState{Maximised: now.maximised, Fullscreen: now.fullscreen, CanStart: d.starter.Program != ""}
 	d.mu.Lock()
-	state.NotStarted, state.Behind = d.notStarted, d.behind
+	state.NotStarted, state.Behind, state.Notes = d.notStarted, d.behind, d.notesMay
+	if state.Notes != "" {
+		state.Key = d.key
+	}
 	if !now.minimised && !now.fullscreen {
 		d.size.Maximised = now.maximised
 	}
@@ -349,6 +361,10 @@ func (d *desktop) hear(message string, from *application.OriginInfo) {
 		return
 	}
 	if d.goos == "darwin" && (from == nil || !from.IsMainFrame) {
+		return
+	}
+	if w, ok := readNotes(message, d.key); ok {
+		d.heardNotes(w)
 		return
 	}
 	switch message {
