@@ -4226,6 +4226,11 @@ do_run() {
       (cd "$REPO" && git worktree remove --force "$wt_root/$id" >/dev/null 2>&1) \
         && forge_worktree_event removed "$PLAN" "$REPO" "$wt_root/$id" "forge/$run_id/$id" task "$id"
     done
+    # What the one review of a group read. The integration branch has it now.
+    for id in "$PLAN"/groups/*/merged; do
+      id="${id%/merged}"; id="${id##*/}"
+      [ ! -e "$wt_root/_group-$id" ] || group_candidate_remove "$PLAN" "$REPO" "$wt_root/_group-$id"
+    done
   fi
 
   # After the scheduler (and verification) and before the summary. Retro off: no call,

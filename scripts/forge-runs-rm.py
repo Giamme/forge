@@ -24,11 +24,11 @@ What the run owns on the repo's side is decided here, not read from the run dir,
 forge_worktrees.py that forge-ui's Worktrees screen shares: a worktree is the run's only under
 <repo>/../.forge-worktrees/<run id>/ (as forge-parallel.sh derives it, not from the `wt_root` file)
 on a branch forge/<run id>/<task> for a task in tasks.tsv or forge/<run id>-integration, or detached
-and named like a scratch worktree forge left there (`_candidate-<n>`, `_attribute[-<n>]`). Any other
-worktree in that place is `foreign`, and never touched. Each worktree removed is recorded in the
+and named like a scratch worktree forge left there (`_candidate-<n>`, `_group-<group>`, `_attribute[-<n>]`).
+Any other worktree in that place is `foreign`, and never touched. Each worktree removed is recorded in the
 dataset as `worktree_removed`. A
 worktree with uncommitted or untracked changes is `dirty`: never removed, and --worktrees then
-keeps the run dir too.
+keeps the run dir too. One that git never finished making is not: nothing has worked in it.
 
 --json prints one object on stdout, on failure too:
   {run_dir, run_id, dry_run, ok, steps: [{step, ok, detail}], archive, bytes_freed,
@@ -260,6 +260,7 @@ class Run:
         self.worktrees = []
         self.branches = []
         self.removable = set()   # paths of the worktrees --worktrees removes (or prunes, when missing on disk)
+        self.half = set()        # those of them that git never finished: locked by git itself
         self.wt_root = None
         self.owners = {}         # worktree path -> forge_worktrees kind (None: foreign), for the dataset events
         # The run and, after it, every sub-plan under it (#153: the subtasks of a split task run as a plan of
@@ -487,6 +488,21 @@ def list_worktrees(repo):
     return found
 
 
+def unfinished(repo):
+    """The real paths of the worktrees that git never finished. Killed while it makes one (the computer went off), it
+    leaves some of the files, no index and a lock. forge_worktree_half in forge-artifact.sh is the same rule."""
+    code, common, _ = git(repo, 'rev-parse', '--git-common-dir')
+    found = set()
+    for lock in sorted(Path(repo, common.strip(), 'worktrees').glob('*/locked')) if code == 0 else ():
+        index = lock.with_name('index')
+        try:
+            if not index.exists() or not index.stat().st_size:
+                found.add(os.path.realpath(os.path.dirname(lock.parent / lock.with_name('gitdir').read_text().strip())))
+        except (OSError, ValueError):
+            continue
+    return found
+
+
 def inspect_git(run):
     """Classify the repo's worktrees and the run's branches. Sets run.git_error if git cannot tell."""
     try:
@@ -494,6 +510,7 @@ def inspect_git(run):
     except Failed as error:
         run.git_error = str(error)
         return
+    half = unfinished(run.repo)
     # The run's own branches and those of every sub-plan under it (a split task's subtasks, #153).
     branch_refs = set()
     for member in run.members:
@@ -515,7 +532,11 @@ def inspect_git(run):
         run.owners[wt['path']] = kind
         entry = dict(path=wt['path'], branch=(wt['branch'] or '').replace('refs/heads/', '', 1) or None,
                      kind='run' if kind else 'foreign', dirty=None, removed=False, note='')
-        if entry['kind'] == 'run':
+        if kind and real in half:
+            entry.update(dirty=False, note='git never finished making it')
+            run.half.add(wt['path'])
+            run.removable.add(wt['path'])
+        elif kind:
             if not os.path.isdir(wt['path']):
                 entry.update(dirty=False, note='missing on disk; `git worktree prune` forgets it')
             else:
@@ -657,12 +678,18 @@ def remove_run_dir(run):
 
 
 def remove_worktrees(run):
-    """Step 4: `git worktree remove` (never --force) on the run's clean worktrees, then prune. Returns an error text, or None."""
+    """Step 4: `git worktree remove` on the run's clean worktrees, then prune. Never --force, but for one that git never
+    finished: it is locked, and what is missing there reads as a change. Returns an error text, or None."""
     problems = []
     for entry in run.worktrees:
         if entry['kind'] != 'run' or entry['dirty'] or entry['note'].startswith('missing'):
             continue
-        code, _, err = git(run.repo, 'worktree', 'remove', entry['path'])
+        half = entry['path'] in run.half
+        remove = ['worktree', 'remove', *(['--force', '--force'] if half else []), entry['path']]
+        code, _, err = git(run.repo, *remove)
+        if code != 0 and half:      # git cannot read its .git either: the folder has to go first
+            shutil.rmtree(entry['path'], ignore_errors=True)
+            code, _, err = git(run.repo, *remove)
         if code == 0:
             entry['removed'] = True
             # Fail-open, like every capture: the removal happened whether or not the store took it.

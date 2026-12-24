@@ -277,10 +277,11 @@ solo run), so a run started meanwhile fails to start instead of racing the delet
 What counts as the run's is decided from the run id, not read from the run directory: a worktree
 under `<repo>/../.forge-worktrees/<run id>/` on `forge/<run id>/<task>` or
 `forge/<run id>-integration`, or a detached scratch worktree forge left there (`_candidate-<n>` from
-`integrate`, `_attribute[-<n>]` from `attribute`). forge-ui's Worktrees screen uses the same rule
-(`scripts/forge_worktrees.py`). Any other worktree there is `foreign`, one with uncommitted changes
-is `dirty`; neither is touched, and a dirty one keeps the run directory only when `--worktrees`
-was asked. Branches are reported
+`integrate`, `_group-<group>` from a group's review, `_attribute[-<n>]` from `attribute`). forge-ui's
+Worktrees screen uses the same rule (`scripts/forge_worktrees.py`). Any other worktree there is
+`foreign`, one with uncommitted changes is `dirty`; neither is touched, and a dirty one keeps the run
+directory only when `--worktrees` was asked. One that git never finished making, because the computer
+went off meanwhile, holds no work and goes with the others. Branches are reported
 `merged` or `UNMERGED`, so you see what deleting them would lose. `--dry-run` changes nothing and
 reports; `--yes` skips the prompt for the run id (needed without a terminal); `--json` prints one
 object, on failure too. Exit 0 ok, 2 refused input, 3 busy or the run is active, 4 failed during

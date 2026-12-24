@@ -65,6 +65,10 @@ class HalfMadeTests(unittest.TestCase):
         gitdir = (admin / 'gitdir').read_bytes()
         (admin / 'gitdir').write_bytes(Path(os.path.relpath(wt / '.git', admin)).as_posix().encode() + b'\n')   # worktree.useRelativePaths
         self.assertEqual((self.half(wt), self.half(other)), (True, False))
+        for lost in (b'', b'\0' * 60):                        # the power went before what git had written was on the disk
+            (wt / '.git').write_bytes(lost)
+            (admin / 'gitdir').write_bytes(lost)
+            self.assertTrue(self.half(wt))
         (admin / 'gitdir').write_bytes(gitdir)
         shutil.rmtree(wt)                                     # cleared away by hand: git keeps the place
         wt.parent.mkdir(exist_ok=True)

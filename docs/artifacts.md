@@ -168,7 +168,7 @@ with worktrees and branches at:
 
 ```
 <repo>/../.forge-worktrees/<run-id>/<task-id>    worktree
-<repo>/../.forge-worktrees/<run-id>/_group-<gid> group-review candidate; kept for the merge
+<repo>/../.forge-worktrees/<run-id>/_group-<gid> group-review candidate; there until the group has merged and the run ends
 forge/<run-id>/<task-id>                         task branch
 forge/<run-id>-integration                       integration branch
 <repo>/../.forge-worktrees/<run-id>--<task-id>/<subtask-id>   a subtask's worktree (its run id is <run-id>--<task-id>)

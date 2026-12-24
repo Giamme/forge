@@ -207,15 +207,15 @@ class DryRunTests(RmCase):
         self.assertFalse((self.plan / 'schedule.lock').exists(), 'and does not even create the lock file')
 
     def test_a_scratch_worktree_forge_left_is_the_runs_and_a_detached_one_of_any_other_name_is_not(self):
-        # forge_worktrees.owner, the rule forge-ui's Worktrees screen shares: integrate's _candidate-<n> and the
-        # culprit search's _attribute are forge's when detached in the run's folder.
+        # forge_worktrees.owner, the rule forge-ui's Worktrees screen shares: integrate's _candidate-<n>, what a group's
+        # review read and the culprit search's _attribute are forge's when detached in the run's folder.
         self.wt_root.mkdir(parents=True, exist_ok=True)
-        for name in ('_candidate-123', '_attribute', 'scratch'):
+        for name in ('_candidate-123', '_group-g1', '_attribute', 'scratch'):
             self.git('worktree', 'add', '-q', '--detach', str(self.wt_root / name))
         done, result = self.rmj(self.plan, '--dry-run', '--worktrees')
         self.assertEqual(done.returncode, 0, done.stderr)
         kinds = {Path(w['path']).name: w['kind'] for w in result['worktrees']}
-        self.assertEqual(kinds, {'_candidate-123': 'run', '_attribute': 'run', 'scratch': 'foreign'})
+        self.assertEqual(kinds, {'_candidate-123': 'run', '_group-g1': 'run', '_attribute': 'run', 'scratch': 'foreign'})
 
     def test_a_dry_run_says_what_a_dirty_worktree_costs(self):
         wts = self.make_worktrees()
@@ -299,6 +299,25 @@ class DeleteTests(RmCase):
         self.assertTrue(all(b['deleted'] for b in result['branches']), result['branches'])
         unmerged = [b for b in result['branches'] if b['status'] == 'UNMERGED'][0]
         self.assertIn(unmerged['sha'], unmerged['note'], 'what a deleted branch pointed at is reported')
+
+    def test_a_worktree_that_git_never_finished_goes_too_and_one_that_a_person_locked_stays(self):
+        wts = self.make_worktrees()
+        for name in ('a', '_group-g1'):          # what a `git worktree add` leaves that was killed in the middle of its checkout
+            if name != 'a':
+                self.git('worktree', 'add', '-q', '--detach', str(self.wt_root / name))
+            admin = self.repo / '.git' / 'worktrees' / name
+            (admin / 'index').rename(admin / 'index.lock')
+            (admin / 'locked').write_text('initializing\n')
+            (self.wt_root / name / 'a.txt').unlink()
+        (self.wt_root / '_group-g1' / '.git').write_text('')           # nor had what git wrote reached the disk
+        self.git('worktree', 'lock', '--reason', 'on a usb disk', str(wts['b']))
+        done, result = self.rmj(self.plan, '--yes', '--worktrees', '--branches')
+        self.assertEqual(done.returncode, 4, done.stderr)
+        self.assertEqual({Path(w['path']).name: (w['removed'], w['dirty']) for w in result['worktrees']},
+                         {'a': (True, False), '_group-g1': (True, False), 'b': (False, False), 'foreign': (False, None)})
+        self.assertEqual(sorted(f.name for f in self.wt_root.iterdir()), ['b', 'foreign'])
+        self.assertNotIn('forge/%s/a' % RUN_ID, self.branches())
+        self.assertIn('forge/%s/b' % RUN_ID, self.branches())
 
     def test_an_emptied_worktree_root_is_removed_with_the_worktrees(self):
         self.git('branch', 'forge/%s/a' % RUN_ID)

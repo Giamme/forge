@@ -115,12 +115,17 @@ forge_merge() {
 # while it makes one (the computer went off) leaves some of the files, no index, and the registration locked. It looks like
 # a worktree, but nothing can be committed in it; `git worktree prune` keeps it, and git makes no other in its place, not
 # even when the folder is gone. A lock that a person set is on a worktree with an index: that one is never half made.
+# forge-runs-rm.py has the same rule (unfinished).
 forge_worktree_half() (
   unset CDPATH; exec 2>/dev/null
+  if [ -f "$2/.git" ]; then           # empty, or zeros: the power went before what git had written was on the disk
+    at=""; IFS= read -r at < "$2/.git"
+    case "$at" in "gitdir: "*) ;; *) exit 0 ;; esac
+  fi
   cd "$1" && cd "$(git rev-parse --git-common-dir)/worktrees" || exit 1
   for lock in */locked; do
     dir="${lock%/*}" at=""
-    [ -e "$lock" ] && [ ! -e "$dir/index" ] && [ -e "$dir/gitdir" ] || continue
+    [ -e "$lock" ] && [ ! -s "$dir/index" ] && [ -e "$dir/gitdir" ] || continue
     IFS= read -r at < "$dir/gitdir"
     at="${at%/.git}"                  # a full path, or one from $dir (worktree.useRelativePaths)
     [ "${at##*/}" = "${2##*/}" ] || continue

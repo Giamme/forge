@@ -26,7 +26,8 @@
 #   attribution.json the findings attributed to members, with the round   members.paths  task<TAB>path
 #   qa.round-<n>.last the reply of round n, which the next round's prompt quotes from
 #   rounds.tsv       round, epoch, status, implicated (comma list or -), qa spec
-# The candidate worktree is <wt_root>/_group-<gid>; it stays (a later merge uses candidate.commit).
+# The candidate worktree is <wt_root>/_group-<gid>; it stays until the group has merged (the merge uses
+# candidate.commit), and `run` clears it at its end, with the worktrees of the merged tasks.
 # Written by _group_settle: settled.round (the round it settled), settle.tasks (round<TAB>ids a person named,
 # kept until the round is settled), decision.<round>.md (decision.md once a person answered).
 # Written by _merge_group: merged (the group's), invalidated.reason (integration-moved, integration-dirty,

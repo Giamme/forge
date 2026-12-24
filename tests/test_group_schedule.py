@@ -94,9 +94,10 @@ class ReviewTests(ScheduleCase):
         self.assertLess(self.dispatches('change.txt', 'dwarf')[0], review)
         self.assertTrue(review < e_merged < group_merged, (review, e_merged, group_merged))
         # every member's merge is the group's: one merge of the group, not one per member
-        subjects = subprocess.check_output(['git', '-C', str(Path((p / 'wt_root').read_text().strip()) / '_integration'),
-                                            'log', '--format=%s'], text=True).splitlines()
+        root = Path((p / 'wt_root').read_text().strip())
+        subjects = subprocess.check_output(['git', '-C', str(root / '_integration'), 'log', '--format=%s'], text=True).splitlines()
         self.assertEqual([s for s in subjects if s.startswith('forge: merge group')], ['forge: merge group g1 (a,b,c)'])
+        self.assertEqual([wt.name for wt in root.iterdir()], ['_integration'])    # what the review read went with the tasks'
 
     def test_the_group_review_starts_without_waiting_for_a_wave(self):
         # e is slow and unrelated; the group is reviewed while it runs, not after it
@@ -301,7 +302,7 @@ class ResumeTests(ScheduleCase):
         self.half_made(root / '_integration', 'forge/plan-integration')
         self.half_made(root / 'a', '-b', 'forge/plan/a')
         self.half_made(root / 'b', '-b', 'forge/plan/b')
-        (root / 'b' / '.git').write_text('')                  # cut short even earlier
+        (root / 'b' / '.git').write_text('')                  # the power went before it was on the disk
         self.half_made(root / '_group-g1', '--detach')
         shutil.rmtree(root / '_group-g1')                     # cleared away by hand: git still keeps the place
         r = self.run_plan(p)
