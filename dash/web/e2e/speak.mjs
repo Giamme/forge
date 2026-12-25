@@ -7,7 +7,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { caller, changedBy, openIn, pageOf, projectAt, remove, sectionOf, serious, shown, until } from './asks.mjs'
+import { caller, changedBy, openIn, pageOf, projectAt, remove, sectionOf, serious, shown, toProject, until } from './asks.mjs'
 import { contentsOf, drawn, pace, pressOn, runFacts, tabThrough } from './hands.mjs'
 
 const SOURCE = resolve(dirname(fileURLToPath(import.meta.url)), '../../extensions/speak')
@@ -476,9 +476,7 @@ async function inTheApp({ page, app, step, fail, picture, env, projectDir, runDi
     return until(() => inner.evaluate(() => Number(document.getElementById('app').style.getPropertyValue('--heard')) > 0 && document.querySelector('[data-on] b').textContent))
   }
 
-  await goTo(`#/projects/${encodeURIComponent(project.id)}/runs`)
-  await page.locator('[data-slot=project-strip]').getByRole('heading', { name: 'jukebox' }).waitFor({ timeout: 15_000 })
-  await app('PUT', '/app/prefs/projects.picked', project.id)
+  await toProject({ page, app }, project)
   const its = await sectionOf(page, 'speak/sounds', () => document.querySelectorAll('.sounds > li').length === 3 && [...document.querySelectorAll('.sounds small')].every((one) => one.textContent))
   const all = (await rows(its)).toSorted()
   const first = await hears(its, /^Play door\.wav/)

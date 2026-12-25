@@ -89,12 +89,22 @@ export async function attachFrom(composer, piece) {
   return page.frameLocator(`iframe[data-piece="${piece}"]`)
 }
 
+// toProject goes to the page of a project that changedBy made, once its run stands there. The project is listed a moment
+// before its run: the page says until then that there is none, and what is below moves as the run comes in.
+export async function toProject({ page, app }, project) {
+  await page.evaluate((hash) => (location.hash = hash), `#/projects/${encodeURIComponent(project.id)}/runs`)
+  await page.locator('[data-slot=project-strip]').getByRole('heading', { name: project.name }).waitFor({ timeout: 15_000 })
+  await page.locator('[data-slot=project-runs] [data-slot=data-grid]').waitFor({ timeout: 15_000 })
+  await app('PUT', '/app/prefs/projects.picked', project.id)
+}
+
 // pageOf is the page of an extension's panel in the app, once it is there and ready says so. The panel can be laid
-// out anew, with a new frame: ask again after each way there.
+// out anew, with a new frame: ask again after each way there. One that is laid out anew right now has none for a moment.
 export async function pageOf(page, extension, title, ready) {
   const element = page.locator(`iframe[data-extension=${extension}][title="${title}"]`)
   await element.waitFor({ timeout: 15_000 })
-  const frame = await (await element.elementHandle()).contentFrame()
+  const frame = await until(async () => (await element.elementHandle())?.contentFrame(), 15)
+  if (!frame) throw new Error(`${title} has no page`)
   await frame.waitForFunction(ready, null, { timeout: 30_000, polling: 100 })
   await onScreen(element)
   return frame
