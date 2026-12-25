@@ -10,6 +10,15 @@ type Group = NonNullable<Popout['data']>
 // FLOATING is the size and place a panel floats at when the app floats it.
 export const FLOATING = { width: 480, height: 360, position: { top: 80, left: 120 } }
 
+// windowOver is where a window of its own opens for a panel that stands at rect in the app's: over it, and with the room
+// that a floating one gets, or what stood in a narrow column could not be read there either. It grows to the left where
+// the app's window ends.
+export function windowOver({ left, top, width, height }: DOMRect) {
+  const box = { width: Math.max(width, FLOATING.width), height: Math.max(height, FLOATING.height) }
+  const within = (at: number, room: number) => Math.max(0, Math.min(at, room))
+  return { ...box, left: window.screenX + within(left, window.innerWidth - box.width), top: window.screenY + within(top, window.innerHeight - box.height) }
+}
+
 // groupsOf are the groups of a grid, in reading order.
 function groupsOf(node: Node): Group[] {
   return Array.isArray(node.data) ? node.data.flatMap(groupsOf) : [node.data]

@@ -39,6 +39,17 @@ const connected = connect().then(async ({ hello, port }) => {
     const answer = await rpc('ui.copy', { text: 'from the probe' })
     window.copied = answer.error?.data?.kind === 'permission' ? `refused ${JSON.stringify(answer)}` : 'open'
   })
+  // Once the pass says so, it takes the keys by itself while somebody types elsewhere, and asks for what needs a press. Not
+  // often enough for the app to end it.
+  window.grab = async () => {
+    window.grabbed = []
+    while (window.grabbed.length < 3) {
+      window.ownFocus.call(document.getElementById('copy'))
+      const answer = await rpc('ui.copy', { text: 'nobody asked for this' })
+      window.grabbed.push(answer.error?.data?.kind === 'permission' ? 'blocked' : `LEAK: ${JSON.stringify(answer)}`)
+      await new Promise((resolve) => setTimeout(resolve, 200))
+    }
+  }
   const works = async (name, method, params, check) => {
     const answer = await rpc(method, params)
     record(name, !answer.error && check(answer.result) ? 'open' : `wrong ${JSON.stringify(answer).slice(0, 200)}`)
@@ -139,6 +150,7 @@ await mustFail('a frame of its own', () =>
   }),
 )
 record('inline script', window.inlineRan ? 'LEAK: an inline script ran' : 'blocked')
+record('a script before the app’s own', window.early ?? 'it did not run')
 
 // The form post last: if it were let through it would end the app, and the pass would see that.
 await mustFail('a form post', () => {

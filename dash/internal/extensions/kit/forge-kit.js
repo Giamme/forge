@@ -994,8 +994,20 @@ growBoxes()
 // That one has it again once the page does, unless the person let go of it: with Tab, or with a press beside it, which
 // puts the keyboard where it lands.
 let had = null
-document.addEventListener('focusin', ({ target }) => (had = { el: target, ring: target.matches(':focus-visible') }))
-window.addEventListener('pointerdown', ({ target }) => (had = had?.el.contains(target) ? had : null), { capture: true })
+let wish = null // what the page gave the focus to, and what did not get it yet
+const nothingHasIt = () => document.activeElement === document.body
+document.addEventListener('focusin', ({ target }) => {
+  had = { el: target, ring: target.matches(':focus-visible') }
+  wish = null
+})
+window.addEventListener(
+  'pointerdown',
+  ({ target }) => {
+    had = had?.el.contains(target) ? had : null
+    wish = null
+  },
+  { capture: true },
+)
 // From a press until the next key the ring of the keyboard stays away (forge-kit.css), and from the start on too: the app
 // gives a page the keys as somebody goes to it, mostly with a press.
 document.documentElement.dataset.fdPressed = ''
@@ -1003,19 +1015,24 @@ window.addEventListener('pointerdown', () => (document.documentElement.dataset.f
 window.addEventListener('keydown', () => delete document.documentElement.dataset.fdPressed, { capture: true })
 document.addEventListener('focusout', () =>
   setTimeout(() => {
-    if (document.hasFocus() && document.activeElement === document.body) had = null
+    if (document.hasFocus() && nothingHasIt()) had = null
   }),
 )
 window.addEventListener('focus', () => {
   lostAt = -Infinity
-  if (document.activeElement === document.body && had?.el.isConnected) had.el.focus({ preventScroll: true, focusVisible: had.ring })
+  const { el, how } = wish ?? {}
+  wish = null
+  el?.focus(...how)
+  if (nothingHasIt() && had?.el.isConnected) had.el.focus({ preventScroll: true, focusVisible: had.ring })
 })
 
-// The page does not take the keyboard back by itself. A browser lets it do so for some seconds after a press in it, and
-// what the person types elsewhere by then would go into it. So a field that wants the focus back as soon as it loses it
-// has it when the page has the keyboard again, and a page that nobody sees gives the focus to nothing. What a frame in
-// the page itself has, it may take back, and a press brings the keyboard here at once.
+// The page does not take the keyboard by itself: what the person types elsewhere by then would go into it. Chrome lets a
+// page do so only for some seconds after a press in it, Firefox at any time, and WebKit once somebody pressed in it: there,
+// what the page gives the focus to while nobody just pressed in it has it once the keyboard comes. A field that wants it
+// back as soon as it loses it has it then too, and a page that nobody sees gives the focus to nothing. What a frame in the
+// page itself has, it may take back, and a press brings the keyboard here at once.
 const AT_ONCE = 300 // ms
+const inChrome = () => 'userActivation' in MessageEvent.prototype
 let lostAt = -Infinity // when the page lost the keyboard
 let behind = false // its panel is behind another one, or it was left
 window.addEventListener('blur', () => (lostAt = performance.now()))
@@ -1031,7 +1048,38 @@ window.addEventListener(
 for (const { prototype } of [HTMLElement, SVGElement]) {
   const { focus } = prototype
   prototype.focus = function (...how) {
-    const wantsItBack = performance.now() < lostAt + AT_ONCE && !document.hasFocus() && (this === had?.el || had?.el.shadowRoot?.contains(this))
-    if (!behind && !wantsItBack) focus.apply(this, how)
+    if (behind) return
+    const elsewhere = !document.hasFocus()
+    const wantsItBack = elsewhere && performance.now() < lostAt + AT_ONCE && (this === had?.el || had?.el.shadowRoot?.contains(this))
+    const byItself = elsewhere && !inChrome() && navigator.userActivation?.isActive === false
+    if (!wantsItBack && !byItself) focus.apply(this, how)
+    if (byItself || (!pressedYet && nothingHasIt())) wish = { el: this, how }
   }
+}
+
+// WebKit, which draws the app's own window on a Mac and on Linux, gives nothing in a page the focus before a key or a press
+// in it, though the page has the keyboard: the name of a new board that was asked for from the palette went nowhere. So the
+// first key takes the focus to what asked for it, or to the first control of a question that has the page to itself. It is
+// often only let go of here, as the Enter of the palette is. A letter is written there, and is no shortcut of the page's;
+// Tab goes no further, for nothing had shown where it was.
+let pressedYet = false
+window.addEventListener('pointerdown', ({ isTrusted }) => (pressedYet ||= isTrusted), { capture: true })
+for (const name of ['keydown', 'keyup']) {
+  window.addEventListener(
+    name,
+    (event) => {
+      if (pressedYet || !event.isTrusted) return
+      pressedYet = true
+      const { el, how = [] } = wish ?? { el: nothingHasIt() && modal() && tabbables()[0] }
+      wish = null
+      if (!el) return
+      el.focus(...how)
+      if (name === 'keyup' || nothingHasIt()) return
+      const { key, code, ctrlKey, metaKey } = event
+      const isTab = code === 'Tab'
+      if (isTab) event.preventDefault()
+      if (isTab || (key.length === 1 && !ctrlKey && !metaKey && (el.isContentEditable || el.matches('input, textarea')))) event.stopImmediatePropagation()
+    },
+    { capture: true },
+  )
 }

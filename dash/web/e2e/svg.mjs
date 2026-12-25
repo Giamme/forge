@@ -6,7 +6,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { attachFrom, caller, openIn, pageOf, projectAt, serious, shown, toldInContrast, until, worksIn } from './asks.mjs'
+import { attachFrom, caller, openIn, pageOf, projectAt, remove, serious, shown, toldInContrast, until, worksIn } from './asks.mjs'
 import { drawn, pace, pasteOn, pressOn, runFacts, still, tabThrough } from './hands.mjs'
 import { pageTabs } from './page-tabs.mjs'
 
@@ -142,7 +142,7 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   write('src/icons/truck.svg', TRUCK)
   mkdirSync(at('src/icons/ui'))
   renameSync(at('src/icons/clock.svg'), at('src/icons/ui/clock.svg'))
-  rmSync(at('src/icons/pin.svg'))
+  remove(at('src/icons/pin.svg'))
   git('add', '-A')
   git('commit', '-q', '-m', 'forge: merge icons')
   // One of the run's tasks did it, and left its diff in the run's folder.
@@ -346,7 +346,7 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   const without = await until(() => !existsSync(night))
   if (!signed || nightly.length !== 1 || !/id="word" fill="#[c-f]/.test(nightly[0]) || !opens || !without) fail(`a sign for a dark ground: back ${!!signed}, ${JSON.stringify(nightly)}, open ${!!opens}, taken back ${!!without}`)
   else step('a gradient turned on the drawing, a word that Escape keeps, and one of the drawing for a dark ground: each a step that goes back')
-  rmSync(at('art'), { recursive: true })
+  remove(at('art'))
   await frame.evaluate(() => window.studio.go('gallery'))
   await until(() => frame.evaluate(() => !window.studio.library.entries.some((one) => one.path.startsWith('art/'))))
   await openOne('kettle')
@@ -435,7 +435,7 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   if (!ready || !over || !wrote) fail(`a drawing from nothing: ready ${!!ready}, three picked ${!!over}: ${existsSync(at(evening)) ? read(evening) : 'no file'}`)
   else step('a drawing from nothing: a form asks what it is, a box goes past the ground that is locked, and a copy goes on in steps')
   await page.keyboard.press('Escape')
-  rmSync(at('art'), { recursive: true, force: true })
+  remove(at('art'))
   await frame.evaluate(() => window.studio.go('gallery'))
 
   // ---- From the clipboard: its text comes with the app's own Paste, from the key in the header and from a menu of this
@@ -647,7 +647,7 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   if (board.status !== 0 || !lies) fail(`a drawing put on a board: ${board.status} ${board.stderr}, there ${!!lies}`)
   else step('the studio opens on the drawing it was left on; from the wall one goes onto the board in Design, in its folder and on its page')
   await app('POST', '/app/extensions/disable', { key: design.key })
-  rmSync(at('design'), { recursive: true, force: true })
+  remove(at('design'))
 
   const out = await left()
   page.off('request', listen)

@@ -63,7 +63,7 @@ export interface HostOptions {
   methods: PageMethods
   // activated: the user clicked or typed in the frame just now (the browser's user activation, and the
   // focus in the frame); 'soon' while that is not known yet.
-  activated: () => boolean | 'soon'
+  activated: () => boolean
   here?: () => boolean // the person is at this frame, or at another of the extension; never at a page nobody sees
   // scopeOf is where a call goes that names a project by its id: undefined for the picked one, where every other call goes
   // too. It throws where it can go to that project no more.
@@ -423,14 +423,13 @@ export class BridgeHost {
 
 // A frame of another process (an extension's, with its opaque origin) tells the page of its click
 // through the browser, and that can reach the page a moment after the frame's own message about it:
-// inTime looks again for a short while before it says no, and for as long as that only shows soon.
+// inTime looks again for a short while before it says no.
 export const ACTIVATION_GRACE = 250
 
-async function inTime(look: () => boolean | 'soon'): Promise<boolean> {
+async function inTime(look: () => boolean): Promise<boolean> {
   for (let waited = 0; ; waited += 25) {
-    const now = look()
-    if (now === true) return true
-    if (!now && waited >= ACTIVATION_GRACE) return false
+    if (look()) return true
+    if (waited >= ACTIVATION_GRACE) return false
     await new Promise((resolve) => setTimeout(resolve, 25))
   }
 }

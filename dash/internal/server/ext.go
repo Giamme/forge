@@ -130,7 +130,7 @@ func (s *Server) serveExtension(w http.ResponseWriter, r *http.Request, host str
 			return
 		}
 		if own {
-			data = withWatch(data, "/ext/"+id+"/"+key+"/")
+			data = withWatch(data, "/ext/"+id+"/"+key+"/", s.headWord(r))
 		} else if data = inScheme(data, scheme); kind == ".html" {
 			data = withLive(data)
 		}

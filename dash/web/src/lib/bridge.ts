@@ -44,9 +44,6 @@ export function helloFor<P extends object>(params: P, nonce: string): FrameHello
   return { jsonrpc: '2.0', method: 'hello', params: { ...params, nonce } }
 }
 
-// isHere says that a message on the window is the first word of a page: the app's own script at its head says it.
-export const isHere = (data: unknown): boolean => !!data && typeof data === 'object' && (data as { forge?: unknown }).forge === 'here'
-
 // isPress says that a message on the window is the kit's word of a press in its page (lib/sounds.ts).
 export const isPress = (data: unknown): boolean => !!data && typeof data === 'object' && (data as { forge?: unknown }).forge === 'pressed'
 

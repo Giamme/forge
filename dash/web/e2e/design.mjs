@@ -5,7 +5,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { attachFrom, projectAt, toldInContrast } from './asks.mjs'
+import { attachFrom, projectAt, remove, toldInContrast } from './asks.mjs'
 import { pressOn, runFacts, tabThrough, until } from './hands.mjs'
 
 // A font of the app's own, as somebody would drop one on the canvas.
@@ -174,7 +174,7 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
   spawnSync('git', ['init', '-q'], { cwd: projectDir, timeout: 60_000 })
   const board = (list) => `${JSON.stringify({ forge_design_board: 1, name: 'Checkout', about: 'Paying for a bag, from the bag to the thanks.', tokens: 'tokens.css', start: 'f01', frames: list }, null, 2)}\n`
   writeFileSync(at('board.json'), board(frames))
-  rmSync(at('frames/home.html'))
+  remove(at('frames/home.html'))
   const checked = run(['board', 'check', dir])
   const warned = lines(checked.stdout).filter((line) => line.includes('example.invalid/away leaves the board')).length
   if (checked.status !== 0 || warned !== 30) fail(`board check: ${checked.status} ${checked.stdout.slice(0, 400)}`)
@@ -675,7 +675,7 @@ async function inContrast({ page, step, fail, frame, go, projectDir }) {
   const taken = (await colours()).filter((one, i) => one !== usual[i])
   plains.push(await plain())
   await page.emulateMedia({ forcedColors: 'none' })
-  rmSync(folder, { recursive: true })
+  remove(folder)
   if (plains.some((said) => said !== 'rgb(0, 0, 0) on rgb(255, 255, 255), rgb(255, 255, 255) on rgb(18, 18, 18)')) fail(`pages of a board that name no colours: ${plains.join('; in high contrast ')}`)
   else step('a page of a board that names no colours has those of the browser, light or dark as it says')
   if (untold.length || taken.length || usual.length < 5) fail(`Design in high contrast: ${untold.join('; ') || 'all is told'}, ${taken.length} of ${usual.length} colours are others: ${taken.slice(0, 3).join(', ')}`)

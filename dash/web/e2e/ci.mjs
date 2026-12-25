@@ -5,7 +5,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { asker, attachFrom, caller, pageOf, serious, shown, toldInContrast, until, worksIn } from './asks.mjs'
+import { asker, attachFrom, caller, pageOf, remove, serious, shown, toldInContrast, until, worksIn } from './asks.mjs'
 import { keep } from './fakegh/keep.mjs'
 import { pressOn, runFacts, tabThrough, tipOver } from './hands.mjs'
 
@@ -27,7 +27,7 @@ export async function ci({ page, app, step, fail, shots, bin, env, projectDir, r
   // The repository is as it was at first, with a run that goes on for some minutes more. The project's folder and one of
   // forge's runs are on the branch whose checks fail.
   const world = join(ghDir, 'gh-world.json')
-  rmSync(world, { force: true, maxRetries: 5, retryDelay: 200 })
+  remove(world)
   const third = runDirs.at(-1)
   const own = ['repo', 'repo.identity'].map((name) => [join(third, name), existsSync(join(third, name)) ? readFileSync(join(third, name), 'utf8') : null])
   worksIn(third, projectDir, 'feat/search')
@@ -265,5 +265,5 @@ export async function ci({ page, app, step, fail, shots, bin, env, projectDir, r
   // The project is a plain folder again, and its third run is where it was.
   await app('POST', '/app/extensions/disable', { key: KEY })
   for (const [path, text] of own) text === null ? rmSync(path) : writeFileSync(path, text)
-  rmSync(join(projectDir, '.git'), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+  remove(join(projectDir, '.git'))
 }
