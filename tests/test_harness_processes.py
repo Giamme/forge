@@ -236,11 +236,20 @@ class HarnessTests(HarnessCase):
         self.assertEqual(users.state(), 'runs', 'forge ended a program of the user')
         self.assertFalse((run / 'dwarf.harness').exists())
 
+    def moves(self) -> bool:
+        try:
+            self.repo.rename(self.root / 'moved')
+            return True
+        except PermissionError:
+            return False
+
     def test_a_model_that_leaves_nothing_is_said_to_leave_nothing(self):
         self.does()
         run, said = self.dispatch()
         self.assertNotIn('running after it exited', said)
         self.assertFalse((run / 'dwarf.orphans').exists(), said)
+        if forge_proc.IS_WINDOWS:       # nor is one of forge's own helpers left: no folder can be moved there while a process is in it
+            self.assertTrue(until(self.moves, 1), 'a process is still in the repository')
 
     def test_a_model_that_stays_open_after_its_answer_is_ended_and_the_answer_stands(self):
         self.does(stay=100)

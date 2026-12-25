@@ -385,10 +385,14 @@ forge_kill $!; wait $!; echo "native $?"
 ( trap 'exit 7' TERM; : > "$3"; while :; do sleep 0.1; done ) &
 until [ -e "$3" ]; do sleep 0.1; done
 forge_kill $!; wait $!; echo "shell $?"
+# A program behind a script that gives its place to it, as forge's own python3 often is: Windows knows no parent of it.
+( bash -c 'exec "$0" -c "import time; time.sleep(100)"' "$2"; echo "child $?" ) &
+until forge_runs_native "$(ps -ef | awk -v p=$! '$3 == p { print $2 }')"; do sleep 0.1; done
+forge_kill_children $!; wait $!
 ''')
         done = subprocess.run(forge_proc.bash_cmd(script, (SCRIPTS / 'forge-lib-env.sh').as_posix(), Path(sys.executable).as_posix(),
                                                   (self.root / 'ready').as_posix()), capture_output=True, text=True, timeout=60)
-        self.assertEqual(done.stdout.splitlines(), ['native 15', 'shell 7'], done.stderr)
+        self.assertEqual(done.stdout.splitlines(), ['native 15', 'shell 7', 'child 15'], done.stderr)
 
     def test_a_session_names_itself_and_ends_what_its_command_left(self) -> None:
         record, orphans, left = self.root / 'dwarf.harness', self.root / 'dwarf.orphans', self.root / 'left'
