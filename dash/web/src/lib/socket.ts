@@ -2,6 +2,8 @@
 // subscribes to what it shows, and the server sends each topic's last event at once, so a page that
 // reconnects is up to date without asking again.
 
+import { openSocket } from './token'
+
 export type SocketState = 'connecting' | 'open' | 'closed'
 type Handler = (data: unknown) => void
 
@@ -41,7 +43,7 @@ export class Socket {
   private running = false
   private hidden = false
 
-  constructor(url: string, open: (url: string) => WebSocket = (u) => new WebSocket(u), delays = DELAYS, linger = LINGER) {
+  constructor(url: string, open: (url: string) => WebSocket = openSocket, delays = DELAYS, linger = LINGER) {
     this.url = url
     this.open = open
     this.delays = delays

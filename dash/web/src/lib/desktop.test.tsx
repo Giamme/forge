@@ -422,15 +422,14 @@ describe('in the desktop window', () => {
     unwatch()
   })
 
-  it('files are saved by the app, in Downloads', () => {
+  it('files are saved by the app, in Downloads', async () => {
     open('linux')
-    saveText('layout.json', '{}')
+    post.mockResolvedValue({ name: 'layout.json', path: '~/Downloads/layout.json' })
+    expect(await saveText('layout.json', '{}')).toBe('~/Downloads/layout.json')
     expect(post).toHaveBeenCalledWith('/app/save-file', { name: 'layout.json', text: '{}' })
-    expect(saveDownload('/api/runs/0123456789ab/export')).toBe(true)
+    expect(await saveDownload('/api/runs/0123456789ab/export')).toBe(true)
     expect(post).toHaveBeenCalledWith('/app/save-file', { from: '/api/runs/0123456789ab/export' })
-  })
-
-  it('a browser downloads them itself', () => {
-    expect(saveDownload('/api/runs/0123456789ab/export')).toBe(false)
+    post.mockRejectedValue(new Error('the disk is full'))
+    expect(await saveDownload('/api/runs/0123456789ab/export')).toBe(false)
   })
 })
