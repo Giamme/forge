@@ -223,6 +223,8 @@ function Sheet({ of, profiles, scan, onClose, onSaved }: { of: SheetOf; profiles
             <Pick label="What holds it back" value={draft.blocks} own="P2 and worse" options={BLOCKS} onChange={(blocks) => set({ blocks })} />
             <Pick label="Tried again by itself" value={draft.retries} own="never" options={RETRIES} onChange={(retries) => set({ retries })} />
             <Pick label="A stronger model after" value={draft.stronger} own="3 failed tries" options={STRONGER} onChange={(stronger) => set({ stronger })} />
+            <Pick label="A last try with more effort" value={draft.effort} own="no" options={YES_NO} onChange={(effort) => set({ effort })} />
+            <Pick label="The reviewer repairs small findings" value={draft.repairs} own="no" options={YES_NO} onChange={(repairs) => set({ repairs })} />
           </div>
         </fieldset>
       </div>
@@ -273,6 +275,7 @@ const BLOCKS: Record<string, string> = { P0: 'P0 only', P1: 'P1 and worse', P2: 
 const times = (n: number, word: string, words = `${word}s`) => `${n} ${n === 1 ? word : words}`
 const RETRIES: Record<string, string> = Object.fromEntries([0, 1, 2, 3, 4, 5].map((n) => [n, n === 0 ? 'Never' : n === 1 ? 'Once' : n === 2 ? 'Twice' : times(n, 'time')]))
 const STRONGER: Record<string, string> = Object.fromEntries([1, 2, 3, 4, 5, 0].map((n) => [n, n === 0 ? 'Never' : times(n, 'failed try', 'failed tries')]))
+const YES_NO: Record<string, string> = { on: 'Yes', off: 'No' }
 
 // Pick is one rule of a profile. own is what forge does when the profile says nothing.
 function Pick({ label, value, own, options, onChange }: { label: string; value: string; own: string; options: Record<string, string>; onChange: (value: string) => void }) {

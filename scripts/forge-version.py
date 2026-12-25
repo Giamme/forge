@@ -26,7 +26,6 @@ import sys
 import tempfile
 import time
 import urllib.parse
-import urllib.request
 from pathlib import Path
 
 SKILL = Path(__file__).resolve().parent.parent
@@ -111,6 +110,7 @@ def update_command(info: dict) -> str:
 
 def npm_latest(url: str) -> str | None:
     """The `latest` version on the registry, or None when it cannot be read in time."""
+    import urllib.request   # here, not above: it takes 20 ms, and the daily check at a run's end mostly asks nothing
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers={'Accept': 'application/json'}),
                                     timeout=TIMEOUT_S) as reply:

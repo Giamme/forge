@@ -48,7 +48,7 @@ passes.
 | Harness | Dwarf without yolo | Reviewer (QA, planner) without yolo | What yolo changes |
 |---|---|---|---|
 | codex | `--approve-for-me`: commands run inside the sandbox your codex configuration gives `codex exec`; forge does not choose one | **read-only sandbox**: reads everything, writes only its own temp dir, no edits to the tree | drops the sandbox and approvals (`--dangerously-bypass-approvals-and-sandbox`) |
-| claude, openclaude | `--permission-mode acceptEdits --allowedTools Bash`: edits plus an unrestricted shell | the same shell, with `Edit`, `Write` and `NotebookEdit` disabled; it can still write through Bash | `--dangerously-skip-permissions`: every tool, no prompts |
+| claude, openclaude | `--permission-mode acceptEdits --allowedTools Bash Read`: edits, an unrestricted shell and any file it can read | the same shell, with `Edit`, `Write` and `NotebookEdit` disabled; it can still write through Bash | `--dangerously-skip-permissions`: every tool, no prompts |
 | opencode | `--auto`, always: every tool, including the shell | `--auto --agent plan`: opencode's read-only agent, not a permission boundary | nothing for the dwarf (it already has `--auto`); a reviewer loses `--agent plan` |
 | grok | `--permission-mode acceptEdits --allow Bash`: edits plus an unrestricted shell | the same shell, with `Edit` and `Write` denied; it can still write through Bash | `--always-approve`: every tool, no prompts |
 | antigravity | `--mode accept-edits`: edits, but **no shell command at all** (a denied command aborts the run) | `--mode plan`: reads only, no shell | `--dangerously-skip-permissions`: the only way to run commands |
@@ -56,6 +56,11 @@ passes.
 What protects your work whatever the harness: a dwarf works in a worktree or on your uncommitted
 tree as described above, a reviewer works on a disposable snapshot, and forge fingerprints the
 tree before and after each review, so a reviewer that changed what it was judging does not pass.
+The exception is [fixes in review](reviews.md#fixes-in-review-opt-in), which the built-in profiles
+turn on: the reviewer then has the dwarf's permissions in its own snapshot, may repair the small
+findings it confirms there, and forge takes the repair (one more commit on the task's branch, or an
+uncommitted change in a solo run) only when it is small and is what the findings report.
+`--no-review-fixes` turns it off.
 None of that stops a shell command from writing elsewhere on your machine. If you need that, run
 the harness inside its own sandbox (a container, or the harness's sandbox setting).
 

@@ -147,8 +147,13 @@ function Model({ spec }: { spec: string | null | undefined }) {
 }
 
 function FindingCounts({ findings }: { findings: FindingsSummary | null }) {
-  if (!findings || !findings.confirmed) return null
-  return <SeverityCounts counts={bySeverity(findings)} className="flex-wrap" />
+  if (!findings || !(findings.confirmed || findings.decision)) return null
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1">
+      {findings.confirmed ? <SeverityCounts counts={bySeverity(findings)} className="flex-wrap" /> : null}
+      {findings.decision ? <span className="mono-meta">{findings.decision} for you to decide</span> : null}
+    </span>
+  )
 }
 
 // ---- Task

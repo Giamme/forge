@@ -39,7 +39,7 @@ station: plan
 <ul>
   <li><strong>No <code>--dwarf</code>:</strong> forge asks. Every dispatch spends your quota.</li>
   <li><strong>No <code>--qa</code>:</strong> <code>opus</code> at <code>high</code>, through Claude Code.</li>
-  <li><strong>No effort:</strong> a dwarf builds at <code>medium</code>, a reviewer reviews at <code>high</code>, a planner plans at <code>xhigh</code>. A reviewer thinking less than its builder tends to wave things through.</li>
+  <li><strong>No effort:</strong> a dwarf builds at <code>medium</code>, a reviewer reviews at <code>high</code>, a planner plans at <code>xhigh</code>. The two profiles below set lower ones, which is where the benchmarks point.</li>
 </ul>
 
 <h2>Profiles: routing you can name</h2>
@@ -47,13 +47,13 @@ station: plan
 <table>
   <thead><tr><th>Difficulty</th><th>Builds with</th><th>Reviewed by</th></tr></thead>
   <tbody>
-    <tr><td>low</td><td><code>haiku:xhigh</code></td><td><code>sonnet:medium</code></td></tr>
-    <tr><td>medium</td><td><code>sonnet:medium</code></td><td><code>sonnet:high</code></td></tr>
-    <tr><td>high, <code>balanced</code></td><td><code>opus:high</code></td><td><code>opus:high</code></td></tr>
-    <tr><td>high, <code>lite</code></td><td><code>sonnet:high</code></td><td><code>sonnet:high</code></td></tr>
+    <tr><td>low</td><td><code>haiku:xhigh</code></td><td><code>sonnet:low</code></td></tr>
+    <tr><td>medium</td><td><code>sonnet:low</code></td><td><code>sonnet:low</code></td></tr>
+    <tr><td>high, <code>balanced</code></td><td><code>opus:low</code></td><td><code>sonnet:low</code></td></tr>
+    <tr><td>high, <code>lite</code></td><td><code>sonnet:low</code></td><td><code>sonnet:low</code></td></tr>
   </tbody>
 </table>
-<p>Both retry a failed task up to twice and move it to a stronger model after two failures.</p>
+<p>Both retry a failed task up to twice. After two failures it moves to a stronger model, or, where none is left, gets one last try with more effort. In both, the reviewer <a href="reviews.html#repairs">repairs the small findings it confirms</a>. The benchmarks behind them, with what they do not show, are in <a href="https://github.com/Giamme/forge/blob/main/docs/bench-loop.md">the benchmark loop</a>.</p>
 <pre>/forge "add CRUD endpoints for projects, users and teams" --decompose-level medium --profile balanced
 
 forge config profile show balanced                     <span class="c"># everything it sets</span>

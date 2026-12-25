@@ -2137,7 +2137,7 @@ class IndependenceTests(unittest.TestCase):
         # Nothing that builds a prompt may read earlier runs' verdicts, or the reviewer
         # stops being independent. Outside its own package, the dataset may only be
         # written to, through capture.
-        allowed = {'forge-runtime.py', 'forge-schedule.py', 'forge-dataset.py', 'forge-shadow.py', 'client.py',
+        allowed = {'forge_runtime.py', 'forge-schedule.py', 'forge-dataset.py', 'forge-shadow.py', 'client.py',
                    'cli.py', 'invocation.py', 'pipeline.py', 'predict.py',
                    # forge control and forge runs rm: they write to the store, or only locate it
                    'forge-control.py', 'forge-runs-rm.py',
@@ -2159,10 +2159,16 @@ class IndependenceTests(unittest.TestCase):
                         # The reads: run's advisory forecast and plan's slow-effort notes, printed to the
                         # operator only; the end of a run's outcome harvest writes outcomes and prints nothing.
                         # `plan` is capture too: the record of a split task's sub-plan, and of its plan again.
-                        self.assertRegex(line, r'forge-dataset\.py" (event|invocation|forecast "\$1" --run 2>/dev/null|'
+                        self.assertRegex(line, r'forge-dataset\.py" (event|invocation|'
+                                               r'forecast "\$@" --run --notes </dev/null > "\$1/\.forecast\.out" 2>/dev/null &$|'
                                                r'plan "\$1" >/dev/null 2>&1 \|\| true$|'
                                                r'slow-notes "\$PLAN" 2>/dev/null \|\| true$|'
                                                r'outcomes --repo "\$repo" --deadline "\$limit" --quiet \\$)', str(path))
+                    if '.forecast.out' in line:
+                        # The forecast is computed beside the run's checks; its file is printed to the operator, then removed.
+                        self.assertRegex(line, r'^  (FORGE_FORECAST="\$on" python3 "\$SKILL_DIR/scripts/forge-dataset\.py" forecast |'
+                                               r'while IFS= read -r line; do note "\$line"; done < "\$1/\.forecast\.out"$|'
+                                               r'rm -f "\$1/\.forecast\.out"$)', str(path))
                     if '-m forge_dataset' in line:
                         # doctor --spec's slow-effort note, on the operator's stderr.
                         self.assertRegex(line, r'python3 -m forge_dataset\.efforts "\$SPEC" 2>/dev/null$', str(path))

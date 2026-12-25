@@ -23,7 +23,7 @@ LEGACY = Path(__file__).parent / 'fixtures' / 'solo-legacy'
 NEW_SETTINGS = dict(max_parallel=None, qa_threshold='P2', qa_threshold_source='default', escalate_after=None, verify_retries=None, final_qa=None, profile=None, planner=None)
 SOLO_SETTINGS = dict(explore=None, shadow_rate=None, shadow_qa=None, timeout=None, **NEW_SETTINGS)
 # A reply with verdict lines and no finding blocks.
-NO_FINDINGS = dict(P0=0, P1=0, P2=0, P3=0, unlabelled=0, plausible=0, confirmed=0, worst=None)
+NO_FINDINGS = dict(P0=0, P1=0, P2=0, P3=0, unlabelled=0, plausible=0, decision=0, confirmed=0, worst=None)
 SHADOW_EXTRA = dict(execution=None, findings=NO_FINDINGS, primary_verdict=None, agreement='unknown',
                     ended=None, duration_s=None)
 
@@ -1062,8 +1062,8 @@ class ReaderTests(unittest.TestCase):
     def test_attempt_trail_names_why_each_attempt_happened(self):
         plan = F.make_plan(self.base)
         tdir = plan / 'tasks/reader'
-        fail = dict(P0=0, P1=1, P2=0, P3=0, unlabelled=0, plausible=1, confirmed=1, worst='P1')
-        passed = dict(P0=0, P1=0, P2=0, P3=0, unlabelled=0, plausible=1, confirmed=0, worst=None)
+        fail = dict(P0=0, P1=1, P2=0, P3=0, unlabelled=0, plausible=1, decision=0, confirmed=1, worst='P1')
+        passed = dict(P0=0, P1=0, P2=0, P3=0, unlabelled=0, plausible=1, decision=0, confirmed=0, worst=None)
 
         def task():
             return next(item for item in detail(plan)['tasks'] if item['id'] == 'reader')

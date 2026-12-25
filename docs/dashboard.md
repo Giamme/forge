@@ -247,8 +247,9 @@ that model then writes, checks and plans, with more effort for harder work. A mo
 on one that has it, when there is one. Then change what you like: who writes and who reviews a task at each difficulty,
 the planner and the final reviewer, picked from the models this machine can run (the arrow keys go through them, Enter
 picks), and what happens to work that does not pass: which findings hold it back, how often a run tries again by itself,
-and after how many failed tries a stronger model takes over. The gates, the budget and the other policies of the one it
-starts from come along. In the list, **Use** makes a profile the default, and its menu copies it, goes without a default,
+after how many failed tries a stronger model takes over, whether a task gets a last try with more effort on the strongest
+one, and whether the reviewer [repairs small findings](reviews.md#fixes-in-review-opt-in) itself (forge's own profiles have
+both on). The gates, the budget and the other policies of the one it starts from come along. In the list, **Use** makes a profile the default, and its menu copies it, goes without a default,
 and changes or deletes one of yours. Each is a `forge config profile` command, shown first, and a deleted profile can be
 brought back from the notice.
 
@@ -534,7 +535,8 @@ folder; or with **Browse folders**, which marks the folders that are a git repos
 runs `forge run plan` there. A folder without git is said where you type it, and a repository without a commit is
 refused before a model is called. New run also lists the goals of earlier runs, to start from one. **Plan settings**
 beside it has the profile, the planner, how far to split the work, the tasks at once and the time limit, and sends only
-what you change. A model is picked from those this machine has, with its effort.
+what you change. forge takes any goal of up to 30,000 characters for one task: pick a **Split**, or **Make a plan: Always**,
+to have a planner split it. A model is picked from those this machine has, with its effort.
 
 While forge plans, the page shows what the planner reads and says. Then it shows the plan, wave by wave,
 as a list or as a map with the lines between the tasks. Pick a task to read what its agent will be told,

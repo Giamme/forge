@@ -79,6 +79,7 @@ S_LINE = re.compile(r'^[ \t]*(?:[-*+][ \t]+)?[*_`]*(S\d{1,3})[*_`]*[ \t]*[:—�
                     r'[*_`]*[ \t]*[:—–-]?[ \t]*(.*)$', re.I | re.M)
 REASONS = {
     'below-severity': 'less severe than the sweep threshold',
+    'decision': 'the reviewer left it for you to decide',
     'dismissed': 'dismissed with forge issues --dismiss',
     'no-location': 'no file in the repository to fix it in',
     'file-gone': 'its file is no longer on the integration branch',
@@ -315,6 +316,9 @@ def triage(ctx: Context, found: list, severity: str, plausible: bool) -> tuple:
 
         if f['origin'] == 'accepted':
             drop('accepted')
+            continue
+        if f.get('decision'):
+            drop('decision')
             continue
 
         if SEVERITIES.index(f['severity']) > cut:
@@ -559,7 +563,7 @@ def cmd_ahead(args) -> int:
         scopes = [posixpath.normpath(p) for p in row[3].split(',') if p and p != '-']
         ctx = Context(plan)
         found = [f for f in ctx.candidates(False)
-                 if f['origin'] == 'tolerated' and f.get('task') not in (None, args.task)
+                 if f['origin'] == 'tolerated' and not f.get('decision') and f.get('task') not in (None, args.task)
                  and (plan / 'tasks' / f['task'] / 'merged').exists() and not is_sweep_task(plan, f['task'])]
         mod, picked, seen = issues(), [], set()
         for f in sorted(found, key=lambda f: SEVERITIES.index(f['severity'])):

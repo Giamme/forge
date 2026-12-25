@@ -24,7 +24,7 @@ File schema, the same at both levels (unknown keys are kept and ignored):
                      "infra_retries": int >= 0, "verify_retries": int >= 0, "timeout": int >= 0,
                      "explore": number in [0, 0.5], "shadow_qa": [spec, ...],
                      "shadow_rate": number in [0, 1],
-                     "fast": ["dwarf"|"qa"|"planner"|"review", ...]},
+                     "fast": ["dwarf"|"qa"|"planner"|"review", ...], "review_fixes": bool},
          "gates": {...as above...}, "budget": {...as above...}}},
      "privacy": "never-send",
      "features": {"retro": "off"|"on"|"deep",

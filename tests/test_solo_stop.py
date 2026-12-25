@@ -7,6 +7,8 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import shlex
+import shutil
 import signal
 import subprocess
 import sys
@@ -147,6 +149,24 @@ class StoppedSoloTests(unittest.TestCase):
         self.assertIn('+implemented', self.text('changes.diff'))
         self.assertEqual(sorted(p.name for p in self.run_dir.glob('review-*')), [])
         self.assertIn('not reviewed', self.output())
+
+    def test_a_stop_while_the_reviewers_repair_is_taken_tells_all_of_the_change(self):
+        # With --review-fixes the user's files change once more after the review. Stopped just then, the run must not
+        # leave a diff without the repair that is in them.
+        self.scenario({'change.qa.1': {'writes': {'change.txt': 'fixed\n'}, 'verdict': 'PASS',
+                                       'findings': '- [P2][FIXED] change.txt:1 \u2014 it said implemented, now it says fixed '
+                                                   '{reach=main origin=new evidence=ran}'}})
+        taken, git = self.root / 'taken', self.bin / 'git'
+        git.unlink()                                 # a link to the real one
+        git.write_text('#!/bin/sh\n%s "$@"; code=$?\ncase " $* " in *" apply "*) : > %s; sleep 2 ;; esac\nexit $code\n'
+                       % (shlex.quote(shutil.which('git')), shlex.quote(str(taken))))
+        git.chmod(0o755)
+        run = self.start('repaired', '--review-fixes')
+        self.wait_for(taken.exists, what='the repair')
+        os.kill(run.pid, signal.SIGTERM)
+        self.assert_ended(run, 143, [])
+        self.assertEqual((self.repo / 'change.txt').read_text(), 'fixed\n')
+        self.assertEqual([line for line in self.text('changes.diff').splitlines() if line[:1] == '+'][1:], ['+fixed'])
 
     def test_a_stop_before_the_model_is_started_starts_none(self):
         self.scenario({})

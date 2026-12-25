@@ -48,12 +48,13 @@ exist yet. Naming a dwarf per task would mean guessing how the goal will split. 
 ```
 
 `--qa`, `--qa-high`, `--qa-medium`, `--qa-low` mirror it exactly. QA has no tier rules by
-default and falls back to `opus` (at `high`). Sizing the reviewer to the task's risk costs less
-for the same verdicts: the SWE-bench Pro benchmark (#89) saw no false PASS from Sonnet reviewers,
-at about a seventh of an `opus:xhigh` review's cost. A set to start from:
+default and falls back to `opus` (at `high`). A light reviewer is the better deal: in the
+[benchmark loop](bench-loop.md#what-the-review-earns) a review by `sonnet:low` cost $0.14 against $0.32 for
+`opus:low`, for half a finding less, and a reviewer that fixes the small ones itself saves the retry. To
+start from:
 
 ```bash
---qa-low sonnet:medium --qa-medium sonnet:high --qa-high opus:high
+--qa sonnet:low --review-fixes
 ```
 
 Resolution order per task: **explicit column value → the tier's rule → plain `--dwarf` →
@@ -71,7 +72,7 @@ it's spent.
 - **What changes:** now and then such a row gets its *neighbouring* tier's spec from your own
   pools: the next cheaper tier for medium and high rows, the next stronger for low rows.
   Pools that differ only in effort (`--dwarf-low sol --dwarf-high sol:xhigh`) compare the
-  two efforts.
+  two efforts. A row whose next tier runs the same spec keeps its own.
 - **How often:** about one row in ten at the default.
 - **What you see:** each explored row is marked `*` in the table, before anything is spent.
 - **What it's for:** `forge dataset routing` reads the draws back as pass rates per model and
@@ -172,6 +173,10 @@ For QA the capsule additionally scopes the review: code from `MERGED` tasks is a
 base and is not this task's bug. Without that, a wave-2 reviewer reports wave-1 code as
 defects in the diff it was handed.
 
+A run of **one** task has no other tasks to place it among. Its capsule holds only what the task
+does not say itself (the goal, the files when they are not the whole repository, submodules), and
+with nothing to add the section is left out of both prompts.
+
 ## Planning
 
 A dwarf that is handed only an objective plans its own approach, silently, inside its own
@@ -237,6 +242,10 @@ it with `forge watch "$PLAN"` instead: one line per task status change, ending w
 (see [`forge watch`](commands.md#forge-watch)). Either way it learns of the stop at once and can put
 the decision to you while the run continues. Re-reading the logs or the task statuses in a loop is
 the polling the skill avoids; these two are not.
+
+When it ends, `run` prints each task's status, what it accepted or leaves for you to decide, and where
+the reports are. A run of one task prints both reports as well, as a solo run does: what the
+implementer built, chose and left open, and what the reviewer found and repaired.
 
 `integrate` refuses without `--approved`, and refuses on a dirty working tree. Each one leaves
 `integrate-<epoch>-<pid>/integrate.result` in the plan dir: its `state` (`merged`, or what stopped it:

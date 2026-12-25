@@ -236,11 +236,11 @@ def parse_known(text):
     """Findings of a known_issues.md as the gate's tolerated blocks, in whatever form the reviewer wrote them."""
     out = []
     for block in contract().parse_findings(text or ""):
-        if block.status != "CONFIRMED" or block.severity is None:
+        if block.status not in ("CONFIRMED", "DECISION") or block.severity is None:
             continue
         first = block.text.splitlines()[0]
         # Only the block's own first line: a nested bullet under it is another finding, not this one.
-        canonical = parse_findings(first)
+        canonical = parse_findings(first) if block.status == "CONFIRMED" else []
         if canonical:
             out.append(canonical[0])
             continue
@@ -256,7 +256,9 @@ def parse_known(text):
         sev = f"P{block.severity}"
         loc = f"{file}:{line}" if line else file
         out.append({"severity": sev, "confidence": "CONFIRMED", "file": file, "line": line,
-                    "text": rest or clean_markdown(body), "raw": f"[{sev}][CONFIRMED] {loc} — {rest}"})
+                    "text": rest or clean_markdown(body), "raw": f"[{sev}][CONFIRMED] {loc} — {rest}",
+                    # The reviewer left it for the person who asked: `forge issues` files it, no sweep fixes it.
+                    **({"decision": True} if block.status == "DECISION" else {})})
     return out
 
 
