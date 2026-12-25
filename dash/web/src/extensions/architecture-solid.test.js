@@ -430,16 +430,18 @@ describe('a still picture', () => {
   })
   it('is cut to what is on it where that is asked for, with an edge around it, and no smaller than it may be', () => {
     const cut = (box, least = { width: 100, height: 80 }) => {
-      const puts = []
-      const pen = new Proxy({ measureText: (text) => ({ width: text.length * 6 }), getImageData: (x, y, width, height) => (height === 600 ? dots(width, height, box) : { x, y, width, height }), putImageData: (...of) => puts.push(of) }, { get: (own, key) => own[key] ?? (() => {}), set: () => true })
+      const [puts, read] = [[], vi.fn((x, y, width, height) => dots(width, height, box))]
+      const pen = new Proxy({ measureText: (text) => ({ width: text.length * 6 }), getImageData: read, putImageData: (all, x, y, left, top, width, height) => puts.push({ x: x + left, y: y + top, width, height }) }, { get: (own, key) => own[key] ?? (() => {}), set: () => true })
       const canvas = still({ width: 0, height: 0, getContext: () => pen }, atlasOf(), { size: { width: 400, height: 300 }, scale: 2, only: ['web', 'core'], colours: COLOURS, least })
+      // Its dots are read once: a browser takes a while for so many.
+      expect(read).toHaveBeenCalledTimes(least ? 1 : 0)
       return [canvas.width, canvas.height, ...puts]
     }
     // 28 on each side, in dots of which each has two.
-    expect(cut({ x: 300, y: 100, width: 200, height: 300 })).toEqual([312, 412, [{ x: 300, y: 100, width: 200, height: 300 }, 56, 56]])
-    expect(cut({ x: 390, y: 290, width: 20, height: 20 })).toEqual([200, 160, [{ x: 390, y: 290, width: 20, height: 20 }, 90, 70]])
+    expect(cut({ x: 300, y: 100, width: 200, height: 300 })).toEqual([312, 412, { x: 56, y: 56, width: 200, height: 300 }])
+    expect(cut({ x: 390, y: 290, width: 20, height: 20 })).toEqual([200, 160, { x: 90, y: 70, width: 20, height: 20 }])
     // What is drawn as far as the edges stays as it is.
-    expect(cut({ x: 0, y: 200, width: 800, height: 100 })).toEqual([800, 212, [{ x: 0, y: 200, width: 800, height: 100 }, 0, 56]])
+    expect(cut({ x: 0, y: 200, width: 800, height: 100 })).toEqual([800, 212, { x: 0, y: 56, width: 800, height: 100 }])
     expect(cut({ x: 300, y: 100, width: 200, height: 300 }, null)).toEqual([800, 600])
     expect(cut(undefined)).toEqual([800, 600]) // nothing is on it
   })

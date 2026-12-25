@@ -20,7 +20,7 @@ export interface PieceState {
 
 const ROWS = 50 // in one question
 const FRESH = 30_000 // ms an answer is kept
-const SOON = [1000, 3000, 9000] // ms after which a question that failed is asked again, the first times in a row
+const SOON = [300, 1000, 3000, 9000] // ms after which a question that failed is asked again, the first times in a row
 const TOGETHER = 30 // ms in which the rows that come on screen are asked for together
 const TIMEOUT = 25_000
 const WORDS = 24 // characters of a mark's text
@@ -120,7 +120,7 @@ async function ask(list: Row[]) {
     row.asking = false
     row.failed = states ? 0 : row.failed + 1
     if (!states && row.asked) row.asked = Date.now()
-    if (!states && row.state && row.failed <= SOON.length) continue // what it said last stays until it had its tries
+    if (!states && row.failed <= SOON.length) continue // what it said last stays until it had its tries, or that it said nothing yet
     row.state = stateOf(states?.[i])
     latest.set(thing(row.piece, row.context), row.state)
   }

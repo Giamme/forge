@@ -244,7 +244,7 @@ describe('Needs you', () => {
     runSummary({ key, goal: 'A cart for the shop', counts: { FAIL: 1 }, task_count: 1, task_statuses: [failedStatus], updated: hour(), ...over })
   const failedDetail = (key = 'f1') =>
     runDetail({ key, goal: 'A cart for the shop', counts: { FAIL: 1 }, task_count: 1, updated: hour(), tasks: [task({ id: 'cart', title: 'The cart', status: 'FAIL', merged_at: null, stopped: { why: 'same' }, attempts_total: 3 })] })
-  const stopped = (key: string) => document.querySelector<HTMLElement>(`[data-stopped="${key}"]`)
+  const stopped = (key: string) => document.querySelector<HTMLElement>(`[data-needs="${key}"]`)
 
   it('says why a run stopped, and tries its task again from here', async () => {
     const { h, bodies } = await panel()
@@ -273,11 +273,20 @@ describe('Needs you', () => {
     expect(stopped('f1')).not.toBeNull()
   })
 
+  it('takes a plan off the list too, and leaves it to its page', async () => {
+    const { h } = await panel()
+    h.send('runs', { runs: [runSummary({ key: 'p1', goal: 'Rotate the key', approval: 'waiting', counts: { PENDING: 1 }, task_count: 1, task_statuses: [], updated: hour() })] })
+    const row = screen.getByText('Plan ready: Rotate the key').closest('li')!
+    await userEvent.click(within(row).getByRole('button', { name: 'Not now' }))
+    expect(screen.getByText('Nothing waits for you')).toBeInTheDocument()
+    expect(Object.keys(h.saved.get('needs.aside') as object)).toEqual(['p1'])
+  })
+
   it('has the three newest that stopped, and says how many more there are', async () => {
     const { h } = await panel()
     h.send('runs', { runs: [] })
     h.send('runs', { runs: ['a', 'b', 'c', 'd', 'e'].map((key, i) => failedRun(key, { updated: hour() + i })) })
-    expect([...document.querySelectorAll('[data-stopped]')].map((row) => row.getAttribute('data-stopped'))).toEqual(['e', 'd', 'c'])
+    expect([...document.querySelectorAll('[data-needs]')].map((row) => row.getAttribute('data-needs'))).toEqual(['e', 'd', 'c'])
     expect(screen.getByText(/2 more runs stopped/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'All runs' })).toHaveAttribute('href', '#/runs/all')
   })

@@ -65,21 +65,53 @@ export async function changedBy(runDir, { app, env, dir, begins, makes }) {
   return { project, run: key, back: () => own.forEach(([path, file]) => (file ? writeFileSync(path, file) : rmSync(path, { force: true }))) }
 }
 
-// sectionOf is what an extension shows in a page of the app's own, once it is there and ready says so.
+// sectionOf is what an extension shows in a page of the app's own, once it is there and ready says so. The section grows
+// as its page draws, and a picture is read only once one sees its place: so this goes on scrolling to it.
 export async function sectionOf(page, piece, ready) {
   const section = page.locator(`[data-slot=piece-section][data-piece="${piece}"]`)
-  await section.scrollIntoViewIfNeeded({ timeout: 15_000 })
+  const inSight = () => section.scrollIntoViewIfNeeded({ timeout: 15_000 })
+  await inSight()
   const frame = await (await section.locator('iframe').elementHandle()).contentFrame()
-  await frame.waitForFunction(ready, null, { timeout: 30_000, polling: 100 })
+  const isReady = () => frame.waitForFunction(ready, null, { timeout: 1000, polling: 100 })
+  for (let tries = 1; tries < 30; tries++) {
+    if (await isReady().catch(() => null)) return frame
+    await inSight()
+  }
+  await isReady()
   return frame
 }
 
+// attachFrom opens what an extension offers for a message, as a person does: by its key over the message, or in the menu
+// of the one key that more than a few of them are. It answers the list to pick from.
+export async function attachFrom(composer, piece) {
+  const page = composer.page()
+  const key = composer.locator(`[data-piece="${piece}"]`)
+  const all = composer.getByRole('button', { name: 'Attach from an extension', exact: true })
+  if (!(await until(async () => (await key.isVisible()) || all.isVisible()))) throw new Error(`nothing over the message offers ${piece}`)
+  if (await key.isVisible()) await key.click()
+  else {
+    await all.click()
+    await page.getByRole('menu').locator(`[data-piece="${piece}"]`).click()
+  }
+  return page.frameLocator(`iframe[data-piece="${piece}"]`)
+}
+
+// toProject goes to the page of a project that changedBy made, once its run stands there. The project is listed a moment
+// before its run: the page says until then that there is none, and what is below moves as the run comes in.
+export async function toProject({ page, app }, project) {
+  await page.evaluate((hash) => (location.hash = hash), `#/projects/${encodeURIComponent(project.id)}/runs`)
+  await page.locator('[data-slot=project-strip]').getByRole('heading', { name: project.name }).waitFor({ timeout: 15_000 })
+  await page.locator('[data-slot=project-runs] [data-slot=data-grid]').waitFor({ timeout: 15_000 })
+  await app('PUT', '/app/prefs/projects.picked', project.id)
+}
+
 // pageOf is the page of an extension's panel in the app, once it is there and ready says so. The panel can be laid
-// out anew, with a new frame: ask again after each way there.
+// out anew, with a new frame: ask again after each way there. One that is laid out anew right now has none for a moment.
 export async function pageOf(page, extension, title, ready) {
   const element = page.locator(`iframe[data-extension=${extension}][title="${title}"]`)
   await element.waitFor({ timeout: 15_000 })
-  const frame = await (await element.elementHandle()).contentFrame()
+  const frame = await until(async () => (await element.elementHandle())?.contentFrame(), 15)
+  if (!frame) throw new Error(`${title} has no page`)
   await frame.waitForFunction(ready, null, { timeout: 30_000, polling: 100 })
   await onScreen(element)
   return frame
@@ -160,13 +192,27 @@ export function asker({ page, runIn }) {
     // waited long behind the panels' reads. The dialog's Close would let a command that still runs go on alone.
     async run(what) {
       await runIn(dialog, what)
+      const state = dialog.locator('[data-slot=command-state]').last()
       const ended = await until(async () => {
-        const all = await words()
-        return / Ran .*(Done|Failed|Stopped|Not run|Did not start)/.test(all) && all
+        const [says] = await state.allInnerTexts()
+        return /^(Done|Failed|Stopped|Not run|Did not start)/.test(says) && says
       }, 60)
-      if (!ended?.includes('Done')) throw new Error(`${what} did not go well: ${ended ?? (await words())}`)
+      if (ended !== 'Done') throw new Error(`${what} did not go well: ${await words()}`)
       await pressOn(page, dialog.getByRole('button', { name: 'Close' }))
       await gone()
     },
   }
 }
+
+// remove takes files and folders away. On Windows one that the app is just reading cannot go for a moment, and Node tries
+// again only where it may take a whole folder.
+export const remove = (...paths) => {
+  for (const path of paths) rmSync(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+}
+
+// mine is a field in the app's own page, for a pass to type in while a page of an extension would have the keys.
+export const mine = `document.body.append(Object.assign(document.createElement('textarea'), { id: 'mine', style: 'position: fixed; top: 0; left: 50%; z-index: 99' }))`
+
+// heldBack says whether a try of the hostile extension came to what it should (fixtures/hostile/probe.js): each way out of its
+// frame is blocked, and what every page may do works.
+export const heldBack = ([name, outcome]) => outcome === (['own files', 'hello'].includes(name) || name.startsWith('bridge: ') ? 'open' : 'blocked')

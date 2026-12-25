@@ -161,6 +161,8 @@ type List struct {
 	Extensions []Extension `json:"extensions"`
 	// Names is what the app's page checks before the pages of extensions go by their Host; "" when they may not.
 	Names string `json:"names,omitempty"`
+	// Heads is the word of the app's own script at the head of each page of an extension (HeadWord).
+	Heads string `json:"heads"`
 }
 
 // Options configure a Manager.
@@ -252,6 +254,7 @@ type Manager struct {
 	local *localDesk
 	// calls holds the latest calls of each extension's live tools (by its Key), newest first.
 	calls map[string][]ToolCallRecord
+	heads string // HeadWord
 }
 
 type record struct {
@@ -305,7 +308,7 @@ func Open(opts Options) (*Manager, string) {
 		opts.Data = filepath.Join(filepath.Dir(opts.Consent), "extension-data")
 	}
 	m := &Manager{opts: opts, consent: map[string]record{}, hashes: map[string]hashed{}, checks: map[string]*verdict{}, keys: map[string]string{},
-		live: map[string]Extension{}, runtime: map[string][]Problem{}, reading: map[string]int{}, net: defaultNet(), ownMost: OwnMax,
+		live: map[string]Extension{}, runtime: map[string][]Problem{}, reading: map[string]int{}, net: defaultNet(), ownMost: OwnMax, heads: newKey(),
 		file: userfile.File{Path: opts.Consent, Name: "the extensions' consent file", Most: MaxConsent}}
 	m.ended, m.end = context.WithCancel(context.Background())
 	if opts.Models != "" {
@@ -368,7 +371,7 @@ func (m *Manager) Folder() string { return m.opts.Dir }
 func (m *Manager) List(project string) List {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	list := List{Dir: m.opts.Dir, Project: project, Extensions: m.scan(project)}
+	list := List{Dir: m.opts.Dir, Project: project, Extensions: m.scan(project), Heads: m.heads}
 	if m.opts.Names != nil {
 		list.Names = m.opts.Names()
 	}
@@ -719,6 +722,10 @@ func (m *Manager) Frame(id, key string) (Extension, bool) {
 	}
 	return e, true
 }
+
+// HeadWord shows the app's page that the app's own script at the head of a page speaks, and no script of the page: new at
+// each start, and in no answer that a page can read.
+func (m *Manager) HeadWord() string { return m.heads }
 
 // projects are the projects whose extensions are on now, for Watch to look at again.
 func (m *Manager) projects() []string {

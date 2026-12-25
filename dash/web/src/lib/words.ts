@@ -9,6 +9,12 @@ export function listed(items: readonly string[], word = 'and'): string {
   return items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} ${word} ${items[items.length - 1]}`
 }
 
+// counted is a number of things: "1 file", "1,200 files".
+export const counted = (n: number, one: string): string => `${n.toLocaleString('en')} ${n === 1 ? one : `${one}s`}`
+
+// joined puts those of some sentences together that there are.
+export const joined = (...parts: (string | number | null | undefined | false)[]): string | undefined => parts.filter(Boolean).join(' ') || undefined
+
 // quoted is a title in a sentence, cut where it would run on.
 export const quoted = (title: string, most = 72): string => `“${title.length > most ? `${title.slice(0, most - 2).trimEnd()}…` : title}”`
 

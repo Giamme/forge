@@ -7,8 +7,8 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { caller, changedBy, openIn, pageOf, projectAt, sectionOf, serious, shown, until } from './asks.mjs'
-import { drawn, pace, pressOn, runFacts, tabThrough } from './hands.mjs'
+import { caller, changedBy, openIn, pageOf, projectAt, remove, sectionOf, serious, shown, toProject, until } from './asks.mjs'
+import { contentsOf, drawn, pace, pressOn, runFacts, tabThrough } from './hands.mjs'
 
 const SOURCE = resolve(dirname(fileURLToPath(import.meta.url)), '../../extensions/speak')
 const PANEL = 'iframe[data-extension=speak][title="Speak"]'
@@ -88,7 +88,7 @@ const near = (one, other) => Math.abs(one - other) < 0.05
 export async function speak({ page, app, step, fail, shots, bin, env, projectDir, runDir, working, install, extensions, openFromPalette, manageExtension, axeIn, axe }) {
   const dir = join(dirname(projectDir), 'kettle') // SVG Studio's project, or one like it
   const at = (path) => join(dir, ...path.split('/'))
-  const read = (path) => (existsSync(at(path)) ? readFileSync(at(path), 'utf8') : '')
+  const read = (path) => contentsOf(at(path)) ?? ''
   const write = (path, content) => {
     mkdirSync(dirname(at(path)), { recursive: true })
     writeFileSync(at(path), content)
@@ -391,7 +391,7 @@ export async function speak({ page, app, step, fail, shots, bin, env, projectDir
   writeFileSync(status, 'NEEDS_INPUT\n')
   const cried = await until(() => behind.evaluate(() => window.said.find((one) => one.includes('question'))), 30)
   writeFileSync(status, 'RUNNING\n')
-  rmSync(question, { force: true, maxRetries: 5, retryDelay: 200 })
+  remove(question)
   if (!/^The run, .+, has a question for you\. Should it say nothing at all, or only what went wrong\?$/.test(cried)) fail(`Forge says that a run waits: ${cried} (${JSON.stringify(await behind.evaluate(() => window.said))})`)
   else step(`with the switch on, Forge says aloud: ${cried}`)
   await pressOn(page, needs)
@@ -441,11 +441,13 @@ export async function speak({ page, app, step, fail, shots, bin, env, projectDir
   if (passed.wrong) fail(`the Tab key in Speak: ${passed.wrong}`)
   else step(`every page of Speak passes axe, light and dark, and Tab goes through and out of it (to "${passed.after}")`)
 
-  // ---- What is typed just before another page of the app comes: the page that was left writes it, unseen, and is gone.
+  // ---- What is typed just before another page of the app comes: the page that was left writes it, unseen, and is gone. It is
+  // busy with something for a moment as it is left, and hears of that only afterwards.
   await ask(() => window.studio.open('how-tea-is-made.md'))
   await frame.locator('.item[data-kind=line] .text').first().click()
   await page.keyboard.press('End')
   await page.keyboard.type(' So put the kettle on.')
+  await ask(() => void setTimeout(() => { for (const end = performance.now() + 700; performance.now() < end; ); }))
   await page.evaluate(() => (location.hash = '#/home'))
   const last = await until(() => read(file).includes('So put the kettle on.'))
   const went = await until(() => page.evaluate(() => !document.querySelector('#extension-pages-left iframe')))
@@ -474,9 +476,7 @@ async function inTheApp({ page, app, step, fail, picture, env, projectDir, runDi
     return until(() => inner.evaluate(() => Number(document.getElementById('app').style.getPropertyValue('--heard')) > 0 && document.querySelector('[data-on] b').textContent))
   }
 
-  await goTo(`#/projects/${encodeURIComponent(project.id)}/runs`)
-  await page.locator('[data-slot=project-strip]').getByRole('heading', { name: 'jukebox' }).waitFor({ timeout: 15_000 })
-  await app('PUT', '/app/prefs/projects.picked', project.id)
+  await toProject({ page, app }, project)
   const its = await sectionOf(page, 'speak/sounds', () => document.querySelectorAll('.sounds > li').length === 3 && [...document.querySelectorAll('.sounds small')].every((one) => one.textContent))
   const all = (await rows(its)).toSorted()
   const first = await hears(its, /^Play door\.wav/)

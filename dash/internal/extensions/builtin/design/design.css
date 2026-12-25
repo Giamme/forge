@@ -774,7 +774,6 @@ input.title:focus {
   padding: 0 var(--fd-space-3) 6px;
   overflow-x: auto;
   color: var(--fd-muted);
-  scrollbar-width: none;
 }
 .crumbs > button {
   flex: none;
@@ -797,7 +796,7 @@ input.title:focus {
   max-width: 100%;
 }
 .crumbs > button:hover {
-  background: var(--fd-key);
+  background: var(--fd-key-hover);
   color: var(--fd-ink-strong);
 }
 .where {
@@ -1122,7 +1121,7 @@ button.paint-open:hover {
   background: var(--fd-muted);
 }
 .spot:hover:not(:disabled) {
-  background: var(--fd-key);
+  background: var(--fd-key-hover);
 }
 .spot[aria-pressed="true"] > i {
   width: 4px;
@@ -1173,7 +1172,7 @@ button.paint-open:hover {
   cursor: var(--fd-hand, pointer);
 }
 .shapes > button:hover {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
   color: var(--fd-ink-strong);
 }
 .shapes i {
@@ -1230,7 +1229,6 @@ textarea:is(.source, .note) {
 }
 textarea.note {
   max-height: 240px;
-  field-sizing: content;
 }
 textarea.source {
   font: 11px / 1.5 var(--fd-font-mono);
@@ -1293,7 +1291,7 @@ textarea:is(.source, .note):focus {
   cursor: var(--fd-hand, pointer);
 }
 .switch:hover {
-  background: var(--fd-key);
+  background: var(--fd-key-hover);
 }
 .switch > b {
   overflow: hidden;
@@ -1444,7 +1442,7 @@ design-view {
   cursor: var(--fd-hand, pointer);
 }
 .face:hover:not(:disabled) {
-  background: var(--fd-key);
+  background: var(--fd-row-hover);
 }
 .face > span {
   flex: 1;
@@ -1476,7 +1474,7 @@ design-view {
   cursor: grab;
 }
 .icons > button:hover:not(:disabled) {
-  background: var(--fd-key);
+  background: var(--fd-key-hover);
   color: var(--fd-ink-strong);
 }
 .icons svg {
@@ -1532,7 +1530,7 @@ design-view {
 }
 .swaps:hover:not(:disabled),
 .swaps[aria-expanded="true"] {
-  background: var(--fd-key);
+  background: var(--fd-key-hover);
 }
 .swaps > b {
   overflow: hidden;
@@ -1775,11 +1773,11 @@ input.plain:focus {
   cursor: var(--fd-hand, pointer);
 }
 .note-row:hover {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
 }
 .note-row[aria-pressed="true"] {
-  background: var(--fd-key);
-  box-shadow: inset 0 0 0 1px var(--fd-rule-2);
+  background: var(--fd-module-2);
+  box-shadow: inset 0 0 0 1px var(--fd-tile-line);
 }
 .note-row > .pin {
   margin: 0;
@@ -1875,7 +1873,7 @@ input.plain:focus {
   cursor: var(--fd-hand, pointer);
 }
 .problem:hover {
-  background: var(--fd-key);
+  background: var(--fd-row-hover);
 }
 .problem > fd-lamp {
   margin-top: 4px;
@@ -1956,14 +1954,14 @@ input.plain:focus {
   font-size: 11px;
 }
 .step:hover:not(:disabled) {
-  background: var(--fd-key);
+  background: var(--fd-row-hover);
 }
 .step[data-off] {
   opacity: 0.5;
 }
 .step[aria-current] {
-  background: var(--fd-key);
-  box-shadow: inset 0 0 0 1px var(--fd-rule-2);
+  background: var(--fd-module-2);
+  box-shadow: inset 0 0 0 1px var(--fd-tile-line);
   color: var(--fd-ink-strong);
   cursor: default;
 }
@@ -2328,4 +2326,18 @@ dialog h2 {
   height: 0;
   overflow: hidden;
   contain: strict;
+}
+
+/* High contrast (a setting of Windows): a board shows as it is, and what is drawn over it with it. */
+@media (forced-colors: active) {
+  #canvas {
+    background: var(--fd-desk);
+    forced-color-adjust: none;
+  }
+  .swatch,
+  .paint-swatch,
+  .paint-picture > i,
+  .sample {
+    forced-color-adjust: none;
+  }
 }

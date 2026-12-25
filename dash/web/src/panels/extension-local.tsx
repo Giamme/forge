@@ -11,7 +11,7 @@ import { Switch } from '@/components/ui/switch'
 import { changeLocal, useLocal, type LocalCallRecord, type LocalChange, type LocalPhase, type LocalState } from '@/lib/extension-local'
 import { sizeText } from '@/lib/extension-models'
 import type { Extension } from '@/lib/extensions'
-import { ago, useNow } from '@/lib/time'
+import { ago, moment, useNow } from '@/lib/time'
 import { sentence } from '@/lib/words'
 import { Section } from './extension-parts'
 import { message } from './use-extension'
@@ -148,7 +148,7 @@ function Calls({ calls, title }: { calls: readonly LocalCallRecord[]; title: str
                 {call.got > 0 && ` · ${amount(call.got)} back`}
               </span>
             </span>
-            <time dateTime={new Date(call.at).toISOString()} title={new Date(call.at).toLocaleString()} className="mono-meta whitespace-nowrap text-muted-foreground">
+            <time dateTime={new Date(call.at).toISOString()} title={moment(call.at)} className="mono-meta whitespace-nowrap text-muted-foreground">
               {ago(now - call.at)}
             </time>
           </li>

@@ -1,7 +1,7 @@
 // The talk of a chat, for Start a run's Chat panel and an extension's: what each side said, what a message
-// is about and its pictures, what the model did on the way to each answer (folded to a line once it is
-// there), the answer on its way, and a drafted goal as a card to plan at once or to edit.
-import { memo, useRef, useState } from 'react'
+// is about and its pictures, what the model did on the way to each answer (one line, that opens), the answer
+// on its way, and a drafted goal as a card to plan at once or to edit.
+import { memo, useRef, useState, type ReactNode } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Markdown } from '@/components/forge/markdown'
 import { Spec } from '@/components/forge/spec'
@@ -18,6 +18,7 @@ import { useDraft } from '@/lib/plans'
 import { usePrefsStore } from '@/lib/prefs'
 import { duration, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
+import { counted } from '@/lib/words'
 import { useCommands } from '@/workbench/context'
 import { Failed, Stopped } from './chat-ended'
 import { ContextKey } from './context-key'
@@ -55,21 +56,33 @@ export function Messages({
       {...log}
       className="@container min-h-0 flex-1 overflow-auto outline-none [scrollbar-gutter:stable_both-edges] focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset"
     >
-      <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-3.5 py-4 @lg:gap-5 @lg:px-5 @lg:py-5">
+      <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-3.5 py-4 @min-[512px]:gap-5 @min-[512px]:px-5 @min-[512px]:py-5">
         {messages.length === 0 && !working && <p className="m-0 text-body text-muted-foreground">Nothing said yet: write below.</p>}
-        {messages.map((message, i) => (
-          <Message
-            key={message.n}
-            message={message}
-            chat={chat.key}
-            repo={chat.repo}
-            latestGoal={goal?.n === message.n}
-            newModel={message.model !== modelBefore(messages, i)}
-            onRetry={message === last && !working ? onRetry : undefined}
-          />
-        ))}
-        {sending && <Said text={sending.text} context={sending.context} pictures={sending.pictures} />}
-        {working && <Working turn={chat.turn} word={doing === 'stop' ? 'Stopping' : drafting ? 'Drafting the goal' : chat.turn?.text?.trim() ? 'Writing' : 'Thinking'} />}
+        {[
+          ...messages.map((message, i) => (
+            <Message
+              key={message.n}
+              message={message}
+              chat={chat.key}
+              repo={chat.repo}
+              latestGoal={goal?.n === message.n}
+              newModel={message.model !== modelBefore(messages, i)}
+              onRetry={message === last && !working ? onRetry : undefined}
+            />
+          )),
+          sending && <Said key="sending" text={sending.text} context={sending.context} pictures={sending.pictures} />,
+          // It has the number that it will have once it is there, and so stays the same part of the page.
+          working && (
+            <Message
+              key={(messages.at(-1)?.n ?? 0) + (sending ? 2 : 1)}
+              turn={chat.turn}
+              word={doing === 'stop' ? 'Stopping' : drafting ? 'Drafting the goal' : chat.turn?.text?.trim() ? 'Writing' : 'Thinking'}
+              drafts={drafting}
+              chat={chat.key}
+              repo={chat.repo}
+            />
+          ),
+        ]}
       </div>
     </div>
   )
@@ -82,54 +95,125 @@ function modelBefore(messages: ChatMessage[], i: number): string | undefined {
 }
 
 interface MessageProps {
-  message: ChatMessage
+  message?: ChatMessage // none yet: the model is at work on it
+  turn?: Chat['turn']
+  word?: string // what the model does
+  drafts?: boolean // it is to be a goal
   chat: string // its key
   repo: string | null
-  latestGoal: boolean
-  newModel: boolean
+  latestGoal?: boolean
+  newModel?: boolean
   onRetry?: () => void
 }
 
 // Message is drawn once: the talk is drawn anew at each key pressed below it and each second of an answer, and a long
 // one holds hundreds of them.
-const Message = memo(function Message({ message, chat, repo, latestGoal, newModel, onRetry }: MessageProps) {
+const Message = memo(function Message({ message, turn, word = '', drafts = false, chat, repo, latestGoal = false, newModel = false, onRetry }: MessageProps) {
+  if (!message) {
+    const text = (drafts ? unfenced : String)(turn?.text ?? '').trim()
+    return (
+      <Reply working steps={turn?.steps}>
+        {drafts && text ? (
+          <GoalCard working goal={text} model={turn?.model} foot={<AtWork word={word} started={turn?.started} className="min-h-key-small" />} />
+        ) : (
+          <Answer working text={text} foot={<AtWork word={word} started={turn?.started} model={turn?.model} />} />
+        )}
+      </Reply>
+    )
+  }
   if (message.role === 'user') {
     return <Said text={message.text} context={message.context} pictures={message.images?.map((name) => pictureUrl(chat, name))} />
   }
-  switch (message.kind) {
-    case 'goal':
-      return <GoalCard message={message} repo={repo ?? ''} latest={latestGoal} />
-    case 'error':
-      return (
-        <div className="flex flex-col gap-2">
-          <Steps steps={message.steps} seconds={message.seconds} />
-          <Failed message={message} name={chat} onRetry={onRetry} />
-        </div>
-      )
-    case 'stopped':
-      return (
-        <div className="flex flex-col gap-2">
-          <Steps steps={message.steps} seconds={message.seconds} />
-          <Stopped message={message} onRetry={onRetry} />
-        </div>
-      )
-    default:
-      return (
-        <div data-slot="answer" className="group flex flex-col gap-2">
-          <Steps steps={message.steps} seconds={message.seconds} />
-          <Markdown text={message.text} className="text-[14px] leading-[1.6] text-ink" />
-          <div className="-mt-1 flex h-5 items-center gap-1.5">
-            {message.model && newModel && (
-              <span className="flex items-center opacity-70">
-                <Spec spec={message.model} />
-              </span>
-            )}
-            <Copy text={message.text} what="the answer" className="opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100" />
-          </div>
-        </div>
-      )
-  }
+  return (
+    <Reply steps={message.steps} seconds={message.seconds}>
+      {message.kind === 'goal' ? (
+        <GoalCard goal={message.text} model={message.model} foot={<GoalKeys goal={message.text} repo={repo ?? ''} latest={latestGoal} />} />
+      ) : message.kind === 'error' ? (
+        <Failed message={message} name={chat} onRetry={onRetry} />
+      ) : message.kind === 'stopped' ? (
+        <Stopped message={message} onRetry={onRetry} />
+      ) : (
+        <Answer
+          text={message.text}
+          foot={
+            <>
+              {message.model && newModel && (
+                <span className="flex items-center opacity-70">
+                  <Spec spec={message.model} />
+                </span>
+              )}
+              <Copy text={message.text} what="the answer" className="opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100" />
+            </>
+          }
+        />
+      )}
+    </Reply>
+  )
 })
+
+// Some models write a goal in a fence, which forge takes off once it is whole (forge_chat.py clean_goal).
+const unfenced = (goal: string) => goal.replace(/^\s*```[A-Za-z]*\n/, '').replace(/\n```\s*$/, '')
+
+// Reply is what comes of a message, under what the model did on the way to it. It is the same part of the page from the
+// first step of the model until all of it is there: so nothing moves as it lands, and steps that one opened stay open.
+function Reply({ steps, seconds, working, children }: { steps?: ChatStep[]; seconds?: number; working?: boolean; children: ReactNode }) {
+  return (
+    <div className="group flex min-w-0 flex-col gap-2">
+      <Steps steps={steps} seconds={seconds} working={working} />
+      {children}
+    </div>
+  )
+}
+
+// The foot of an answer and of a goal is what the model does until it is there, then its keys.
+function Answer({ text, foot, working }: { text: string; foot: ReactNode; working?: boolean }) {
+  return (
+    <>
+      {text && <Words text={text} working={working} className="text-[14px] leading-[1.6]" />}
+      <div className="-mt-1 flex h-5 items-center gap-1.5">{foot}</div>
+    </>
+  )
+}
+
+// GoalCard is the goal that the model drafts for forge's planner.
+function GoalCard({ goal, model, foot, working }: { goal: string; model?: string | null; foot: ReactNode; working?: boolean }) {
+  return (
+    <div data-slot="goal" className="flex flex-col overflow-hidden rounded-panel border border-rule-2 bg-module">
+      <div className="flex items-center gap-2 border-b border-rule px-3 py-1.5">
+        <Icon name="target" size={13} className="text-route" />
+        <span className="label-small text-ink-2">The goal for the planner</span>
+        <span className="flex-1" />
+        {model && <Spec spec={model} />}
+      </div>
+      <Words text={goal} working={working} className="px-3.5 py-3 text-[13.5px] leading-[1.55]" />
+      <div className="flex flex-wrap items-center gap-2 border-t border-rule px-3 py-2">{foot}</div>
+    </div>
+  )
+}
+
+// Words are hidden from screen readers while they grow, and new once they are whole: so the chat's log reads them once.
+function Words({ text, working, className }: { text: string; working?: boolean; className: string }) {
+  return (
+    <div key={working ? 'on their way' : 'whole'} data-slot={working ? 'chat-writing' : undefined} aria-hidden={working}>
+      <Markdown text={text} className={cn('text-ink', className)} />
+    </div>
+  )
+}
+
+// AtWork is what the model does now, and since when.
+function AtWork({ word, started, model, className }: { word: string; started?: number | null; model?: string | null; className?: string }) {
+  const now = useNow(1000)
+  return (
+    <div role="status" aria-live="polite" className={cn('flex min-w-0 items-center gap-2', className)}>
+      <Lamp state="amber" decorative />
+      <span className="text-[13px] text-ink-2">{word}</span>
+      <span aria-live="off" className="mono-meta text-muted-foreground">
+        {started ? duration(now / 1000 - started) : ''}
+      </span>
+      {model && <Spec spec={model} />}
+    </div>
+  )
+}
 
 function Copy({ text, what, className }: { text: string; what: string; className?: string }) {
   const [done, setDone] = useState(false)
@@ -169,7 +253,7 @@ function Said({ text, context = [], pictures = [] }: { text: string; context?: C
           ))}
         </div>
       )}
-      <div className="max-w-[90%] rounded-panel bg-ink/[0.07] px-3.5 py-2 text-[14px] leading-[1.5] break-words whitespace-pre-wrap text-ink">{text}</div>
+      <div className="max-w-[90%] rounded-panel bg-ink/[0.07] px-3.5 py-2 text-[14px] leading-[1.5] as-written text-ink">{text}</div>
     </div>
   )
 }
@@ -190,7 +274,8 @@ function Picture({ address, name }: { address: string; name: string }) {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="w-auto max-w-full p-2">
           <DialogTitle className="sr-only">{name}</DialogTitle>
-          <img src={address} alt={name} className="max-h-[80vh] max-w-full rounded-small object-contain" />
+          {/* The interface size makes 80vh more of the window than that in one engine and not in another: the lesser fits in both. */}
+          <img src={address} alt={name} className="max-h-[min(80vh,calc(80vh/var(--fd-zoom,0.9)))] max-w-full rounded-small object-contain" />
         </DialogContent>
       </Dialog>
     </>
@@ -209,122 +294,78 @@ const STEP_ICONS: Record<string, IconName> = {
   say: 'chat',
 }
 
-function Step({ step }: { step: ChatStep }) {
+// Did is a step in a line: what the model did, and to what.
+function Did({ step }: { step: ChatStep }) {
   return (
-    <li className="flex min-w-0 items-center gap-2 text-[12.5px] leading-5" title={[step.title, step.text].filter(Boolean).join(' ')}>
-      {step.running ? (
-        <Lamp state="amber" decorative className="mx-[2.5px] size-[8px] flex-none" />
-      ) : (
-        <Icon name={STEP_ICONS[step.kind] ?? 'gear'} size={13} className={cn('flex-none', step.error ? 'text-alert-ink' : 'text-muted-foreground')} />
-      )}
+    <>
+      <Icon name={STEP_ICONS[step.kind] ?? 'gear'} size={13} className={cn('flex-none', step.error ? 'text-alert-ink' : 'text-muted-foreground')} />
       {step.title && <span className={cn('max-w-[60%] flex-none truncate', step.error ? 'text-alert-ink' : 'text-ink-2')}>{step.title}</span>}
       <span className={cn('min-w-0 truncate text-muted-foreground', step.kind !== 'say' && step.kind !== 'tool' && 'font-mono text-[11.5px]')}>{step.text}</span>
       {step.error && <span className="sr-only">, failed</span>}
-    </li>
+    </>
   )
 }
 
-// Steps folds what the model did to one line: how much, how long, and whether something failed.
-function Steps({ steps, seconds }: { steps?: ChatStep[]; seconds?: number }) {
+// Steps is what the model did on the way, in one line from its first step on: how much, and while it works the newest of it,
+// later whether something failed and how long it all took. A press lists it.
+function Steps({ steps, seconds, working = false }: { steps?: ChatStep[]; seconds?: number; working?: boolean }) {
   const [open, setOpen] = useState(false)
   if (!steps?.length) return null
   const failed = steps.filter((s) => s.error).length
-  const words = [
-    `${steps.length} ${steps.length === 1 ? 'step' : 'steps'}`,
-    failed ? `${failed} failed` : null,
-    seconds ? duration(seconds) : null,
-  ].filter(Boolean)
+  const words = [counted(steps.length, 'step'), failed ? `${failed} failed` : null, seconds ? duration(seconds) : null].filter(Boolean)
   return (
-    <div data-slot="steps" className="flex flex-col gap-1.5">
+    <div data-slot="steps" className="flex min-w-0 flex-col gap-1.5">
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className="-ml-1 flex items-center gap-1 self-start rounded-small px-1 py-0.5 text-[12.5px] text-muted-foreground hover:bg-key-hover hover:text-ink-2"
+        className="-ml-1 flex max-w-full items-center gap-2 self-start rounded-small px-1 py-0.5 text-[12.5px] text-muted-foreground hover:bg-key-hover hover:text-ink-2"
       >
-        <Icon name="chev-r" size={12} className={cn('transition-transform', open && 'rotate-90')} />
-        {words.join(' · ')}
+        <span className="flex flex-none items-center gap-1">
+          <Icon name="chev-r" size={12} className={cn('transition-transform', open && 'rotate-90')} />
+          {words.join(' · ')}
+        </span>
+        {working && !open && <Did step={steps[steps.length - 1]} />}
       </button>
       {open && (
         <ol aria-label="What it did" className="m-0 flex list-none flex-col gap-0.5 rounded-small bg-ink/[0.04] px-2.5 py-1.5">
           {steps.map((step, i) => (
-            <Step key={i} step={step} />
+            <li key={i} title={[step.title, step.text].filter(Boolean).join(' ')} className="flex min-w-0 items-center gap-2 text-[12.5px] leading-5">
+              <Did step={step} />
+            </li>
           ))}
         </ol>
       )}
-    </div>
-  )
-}
-
-const LATEST = 5
-
-// Working is the answer on its way: the text the model is writing now (claude and openclaude stream it,
-// other harnesses show each message once it is whole), how long it has taken, and the last things it did.
-// The text is hidden from screen readers while it grows: the chat's log reads the answer once, whole, when
-// it lands.
-function Working({ turn, word }: { turn: Chat['turn']; word: string }) {
-  const now = useNow(1000)
-  const text = turn?.text?.trim() ?? ''
-  const steps = turn?.steps ?? []
-  return (
-    <div className="flex flex-col gap-2">
-      {steps.length > 0 && (
-        <ol aria-label="What it does" className="m-0 flex list-none flex-col gap-0.5 p-0">
-          {steps.slice(-LATEST).map((step, i) => (
-            <Step key={Math.max(0, steps.length - LATEST) + i} step={step} />
-          ))}
-        </ol>
-      )}
-      {text && (
-        <div data-slot="chat-writing" aria-hidden="true">
-          <Markdown text={text} className="text-[14px] leading-[1.6] text-ink" />
-        </div>
-      )}
-      <div role="status" aria-live="polite" className="flex items-center gap-2">
-        <Lamp state="amber" decorative />
-        <span className="text-[13px] text-ink-2">{word}</span>
-        <span className="mono-meta text-muted-foreground">{turn?.started ? duration(now / 1000 - turn.started) : ''}</span>
-        {turn?.model && <Spec spec={turn.model} />}
-      </div>
     </div>
   )
 }
 
 // ---- the goal
 
-// GoalCard is the goal the model drafted for forge's planner: plan it, or edit it first on Describe.
-function GoalCard({ message, repo, latest }: { message: ChatMessage; repo: string; latest: boolean }) {
+// GoalKeys is what one does with a goal: plan it, or edit it first on Describe.
+function GoalKeys({ goal, repo, latest }: { goal: string; repo: string; latest: boolean }) {
   const store = useCommands()
   const [draft] = useDraft()
   const prefs = usePrefsStore()
   const planIt = usePlanIt()
   const status = useAppStatus()
-  const plan = () => planIt({ ...draft, goal: message.text, repo, after: null })
+  const plan = () => planIt({ ...draft, goal, repo, after: null })
   const edit = () => {
-    takeGoal(prefs, { goal: message.text, repo })
+    takeGoal(prefs, { goal, repo })
     store.openPlan(null)
   }
   return (
-    <div data-slot="goal" className="flex flex-col overflow-hidden rounded-panel border border-rule-2 bg-module">
-      <div className="flex items-center gap-2 border-b border-rule px-3 py-1.5">
-        <Icon name="target" size={13} className="text-route" />
-        <span className="label-small text-ink-2">The goal for the planner</span>
-        <span className="flex-1" />
-        {message.model && <Spec spec={message.model} />}
-      </div>
-      <Markdown text={message.text} className="px-3.5 py-3 text-[13.5px] leading-[1.55] text-ink" />
-      <div className="flex flex-wrap items-center gap-2 border-t border-rule px-3 py-2">
-        <Button size="sm" onClick={plan} disabled={status?.read_only || !repo}>
-          Plan it
-          <Icon name="arrow" size={12} />
-        </Button>
-        <Button size="sm" variant="outline" onClick={edit}>
-          Edit the goal
-        </Button>
-        <span className="flex-1" />
-        {!latest && <span className="mono-meta text-muted-foreground">an earlier draft</span>}
-        <Copy text={message.text} what="the goal" />
-      </div>
-    </div>
+    <>
+      <Button size="sm" onClick={plan} disabled={status?.read_only || !repo} data-goes-on>
+        Plan it
+        <Icon name="arrow" size={12} />
+      </Button>
+      <Button size="sm" variant="outline" onClick={edit}>
+        Edit the goal
+      </Button>
+      <span className="flex-1" />
+      {!latest && <span className="mono-meta text-muted-foreground">an earlier draft</span>}
+      <Copy text={goal} what="the goal" />
+    </>
   )
 }

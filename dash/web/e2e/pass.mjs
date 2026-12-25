@@ -21,7 +21,7 @@ import axe from 'axe-core'
 import { chromium } from 'playwright-core'
 import { appLog } from './app-log.mjs'
 import { desk as deskPart } from './desk.mjs'
-import { closing, oneStepBehind, soonOver, still, uneven, until } from './hands.mjs'
+import { closing, oneStepBehind, soonOver, still, tipOver, uneven, until, wordsUnder } from './hands.mjs'
 
 const windows = process.platform === 'win32'
 const linux = process.platform === 'linux'
@@ -506,6 +506,35 @@ try {
   const firstLine = (picked.goal ?? '').split('\n')[0].trim()
   await page.getByText(firstLine, { exact: false }).first().waitFor()
 
+  // --- The page that opens first has the keys, and no ring shows before one is pressed. Page Down reads on at once. ---
+  const withKeys = () => page.evaluate(() => {
+    const at = document.activeElement
+    return { place: !!at?.closest('main'), ring: getComputedStyle(at).outlineStyle !== 'none', what: at?.outerHTML.slice(0, 160) }
+  })
+  const readOn = () => page.evaluate(() => [...document.querySelectorAll('main *')].some((el) => el.scrollTop > 100))
+  const begins = (await until(async () => (await withKeys()).place)) ? await withKeys() : { ring: false, what: `nothing: ${(await withKeys()).what}` }
+  if (begins.ring || begins.what.startsWith('nothing')) fail(`at the start the keys are on ${begins.what}${begins.ring ? ', with a ring that nobody asked for' : ''}`)
+  await page.keyboard.press('PageDown')
+  if (!(await until(readOn))) fail(`Page Down did not scroll Home, which nobody had pressed on: the keys are on ${(await withKeys()).what}`)
+  else if ((await withKeys()).ring) fail('Page Down brought the ring of the keyboard up')
+  else step('the page that opens has the keys, with no ring: Page Down reads on')
+  await page.keyboard.press('Home')
+  await until(async () => !(await readOn()))
+
+  // --- The key that a result has for its changes comes in the place of its age, and lies over none of its other words. ---
+  const changes = page.getByRole('link', { name: /^Changes of / }).first()
+  const under = await wordsUnder(page.locator('[data-slot=home] li').filter({ has: changes }).first(), changes)
+  if (under) fail(`on Home the key for the changes of a run lies over ${under}`)
+  else step('on Home the key for the changes of a run has a place of its own')
+
+  // --- What a thing has only as its title shows in a tip of the app's (lib/tips.ts): the folder of a project, and the key for
+  // Back, which is off as nobody has been anywhere yet, with its chord. ---
+  const folder = page.locator('[data-slot=home] a[title*="/code/"]').first()
+  const itsFolder = await folder.getAttribute('title')
+  const [aFolder, aKey] = [await tipOver(page, folder), await tipOver(page, page.getByRole('button', { name: 'Back', exact: true }))]
+  if (aFolder.says !== itsFolder || !/^Back \S/.test(aKey.says) || aFolder.wrong || aKey.wrong) fail(`the tip of ${itsFolder} says ${aFolder.says} (${aFolder.wrong}), and that of Back, which is off, ${aKey.says} (${aKey.wrong})`)
+  else step('a title, and what a key that is off is for, show in a tip of the app’s, and not in the browser’s')
+
   // --- Open a run from Home's feed: each run is a link to its page. ---
   step(`opening the run “${firstLine.slice(0, 60)}”`)
   await page.locator('[data-slot=home]').getByRole('link', { name: firstLine.slice(0, 40) }).first().click()
@@ -554,6 +583,14 @@ try {
   await still(page)
   await oneColumn('the menu of the columns')
   await page.keyboard.press('Escape')
+  await still(page)
+  // --- A column's own key, which shows with the pointer on its head, leaves its name to be read. ---
+  const heads = await page.locator('th[role=columnheader]').filter({ visible: true }).all()
+  for (const head of heads) {
+    const under = await wordsUnder(head, head.locator('[aria-haspopup]'))
+    if (under) fail(`the key of the column ${await head.textContent()} lies over ${under}`)
+  }
+  step(`${heads.length} columns of the tasks: the key of each stands beside its name`)
   step('opening a confirm dialog')
   await page.getByRole('tab', { name: 'Controls' }).click()
   const noteField = page.getByPlaceholder('What the next session should know')
@@ -766,6 +803,8 @@ try {
     await page.keyboard.press(`Alt+Shift+Digit${index + 1}`)
     if (!(await reached(root))) fail(`Alt Shift ${index + 1} went to ${await hash()}, not ${title}`)
   }
+  await go('#/new/describe')
+  if (!(await until(() => page.evaluate(() => document.activeElement?.localName === 'textarea')))) fail(`the page where a goal is written opens with the keys on ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 160))}`)
   await page.keyboard.press('Alt+Shift+Digit2')
   await reached('#/runs')
   let keyed = await tabTo('input[aria-label="Filter runs"]')

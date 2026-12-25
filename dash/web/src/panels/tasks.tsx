@@ -25,6 +25,7 @@ import { groupReview, inGroups } from '@/lib/plan-groups'
 import { everyTask, findTask, ownName, partsLeft, partsOf, triesOn } from '@/lib/parts'
 import { usePref } from '@/lib/prefs'
 import { bySeverity, foundIn } from '@/lib/results'
+import { useMost, useSeen } from '@/lib/settled'
 import { look, taskLook } from '@/lib/status'
 import { countGroups, nowRank, nowText, taskGroup, taskTime, type TaskGroup } from '@/lib/tasknow'
 import { duration, useNow } from '@/lib/time'
@@ -107,7 +108,8 @@ function StateCell({ task, all }: { task: Task; all?: readonly Task[] }) {
   const words = nowText(task, now, all)
   const { lamp } = taskLook(task)
   const names = words.tasks?.map((t) => ownName(t.id)).join(', ')
-  const whole = [[words.text, names].filter(Boolean).join(' '), words.code, words.detail, words.quiet].filter(Boolean).join('. ')
+  const said = [[words.text, names].filter(Boolean).join(' '), words.detail, words.quiet].filter(Boolean).join(', ')
+  const whole = [said, words.code].filter(Boolean).join('\n')
   // The command a task runs comes last, in the room that is left. With less than twelve letters of room it
   // wraps out of sight, as the cell is one line high: a command cut to its first letters says nothing.
   const withCommand = words.code && !words.quiet && 'h-5 flex-wrap overflow-hidden'
@@ -232,7 +234,7 @@ function taskColumns(summaries: boolean, where: Where, says: Says): GridColumn<T
         const task = row.original.task
         const tries = getValue() as number
         return (
-          <span className="text-[13px] tabular-nums text-ink" title={task?.attempt_cap ? `${tries} of ${task.attempt_cap} at most` : undefined}>
+          <span className="text-[13px] tabular-nums text-ink" title={tries && task?.attempt_cap ? `${tries} of ${task.attempt_cap} tries at most` : undefined}>
             {tries || ''}
           </span>
         )
@@ -281,9 +283,11 @@ const MANY = 12 // tasks: a shorter table is read, not filtered
 type Which = TaskGroup | 'all'
 
 // TaskBank keeps the tasks of one state, or all of them, with how many each has. A run whose tasks are all
-// in one state has nothing to choose: it says how many there are.
+// in one state has nothing to choose: it says how many there are. Until all are done a state that had tasks keeps its key.
 function TaskBank({ tasks, which, onChange }: { tasks: Task[]; which: Which; onChange: (which: Which) => void }) {
-  const groups = countGroups(tasks, which)
+  const states = tasks.map(taskGroup)
+  const seen = useSeen(states)
+  const groups = countGroups(tasks, states.every((state) => state === 'done') ? [which] : [which, ...seen])
   if (groups.length < 2 && which === 'all') {
     return <span className="mono-meta text-muted-foreground">{`${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}`}</span>
   }
@@ -332,8 +336,8 @@ export default function TasksPanel() {
   const key = run?.key ?? ''
   const project = (run && repoOf(run)) ?? ''
   const every = useMemo(() => everyTask(tasks ?? []), [tasks])
-  const tries = every.some((task) => triesOn(task) > 1)
-  const findings = Math.max(0, ...every.map(roomOf))
+  const tries = useMost(key, every.some((task) => triesOn(task) > 1) ? 1 : 0) > 0
+  const findings = useMost(key, Math.max(0, ...every.map(roomOf)))
   const columns = useMemo(() => taskColumns(summaries, { run: key, project }, { tries, findings }), [summaries, key, project, tries, findings])
   // The groups of its plan, for a run that has some. A folded one stays folded while the window lives.
   const parts = useMemo(() => inGroups(tasks ?? [], run?.groups), [tasks, run?.groups])
@@ -367,7 +371,7 @@ export default function TasksPanel() {
   return (
     <div data-slot="tasks-panel" className="flex h-full min-h-0 flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-rule px-2.5 py-1.5">
-        {tasks && tasks.length > 0 && <TaskBank tasks={tasks} which={which} onChange={setWhich} />}
+        {tasks && tasks.length > 0 && <TaskBank key={key} tasks={tasks} which={which} onChange={setWhich} />}
         <span className="flex-1" />
         {hasSummaries && (
           <Toggle size="sm" variant="outline" pressed={summaries} onPressedChange={setSummaries} title="What each task did, in a sentence, in place of its title">

@@ -23,9 +23,11 @@ function tell(since: number) {
   for (const look of [...looks]) look(since)
 }
 
-function cameBack() {
-  if (document.visibilityState !== 'hidden') tell(Date.now() - YOUNG)
+function tellSeen(since: number) {
+  if (document.visibilityState !== 'hidden') tell(since)
 }
+
+const cameBack = () => tellSeen(Date.now() - YOUNG)
 
 const inTerminal = (target: EventTarget | null) => target instanceof Element && target.closest('.xterm') !== null
 
@@ -37,8 +39,9 @@ let ran: ReturnType<typeof setTimeout> | undefined
 
 function entered(event: KeyboardEvent) {
   if (event.key !== 'Enter' || !inTerminal(event.target)) return
+  const since = Date.now() // what was read before the line ran is old, however new it is
   clearTimeout(ran)
-  ran = setTimeout(cameBack, RAN)
+  ran = setTimeout(() => tellSeen(since), RAN)
 }
 
 // onComeBack calls look each time the person comes back, and after a change of the app's own. What it returns ends that.

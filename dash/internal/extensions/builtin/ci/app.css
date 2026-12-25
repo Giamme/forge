@@ -244,11 +244,11 @@ button.repo > fd-icon {
   grid-column: 2;
 }
 .row:hover {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
 }
 .row[aria-selected="true"] {
-  border-color: var(--fd-rule-2);
-  background: var(--fd-key);
+  border-color: var(--fd-tile-line);
+  background: var(--fd-module-2);
 }
 .rows:focus-visible .row[aria-selected="true"] {
   border-color: var(--fd-route);
@@ -457,7 +457,6 @@ button.branch:hover {
   padding: 0 16px 8px;
   overflow-x: auto;
   border-bottom: 1px solid var(--fd-rule);
-  scrollbar-width: none;
 }
 .tabs > button {
   display: inline-flex;
@@ -473,12 +472,12 @@ button.branch:hover {
   cursor: var(--fd-hand, pointer);
 }
 .tabs > button:hover {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
   color: var(--fd-ink-strong);
 }
 .tabs > button[aria-selected="true"] {
-  border-color: var(--fd-rule-2);
-  background: var(--fd-key);
+  border-color: var(--fd-tab-active-line);
+  background: var(--fd-tab-sheet-fill);
   color: var(--fd-ink-strong);
 }
 .top:not(:has(+ .tabs)),
@@ -579,7 +578,7 @@ button.fact {
   border-radius: var(--fd-radius-small);
 }
 button.fact:hover {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
 }
 .fact > span {
   flex: 1;
@@ -812,11 +811,11 @@ button.find-row {
   border-radius: var(--fd-radius-key);
 }
 button.find-row:hover {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
 }
 button.find-row[aria-pressed="true"] {
-  border-color: var(--fd-rule-2);
-  background: var(--fd-key);
+  border-color: var(--fd-tile-line);
+  background: var(--fd-module-2);
 }
 .find-row > * {
   overflow: hidden;
@@ -1026,10 +1025,6 @@ button.find-row[aria-pressed="true"] {
 }
 
 /* ---- the jobs on a line of time */
-/* A tip of a bar has a line for what it is, and one for how it went. */
-.fd-tip {
-  white-space: pre-line;
-}
 /* The names take what they need, up to a share of the width. */
 .gantt {
   display: grid;
@@ -1085,7 +1080,7 @@ button.gantt-name {
   cursor: var(--fd-hand, pointer);
 }
 button.gantt-name:hover {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
   color: var(--fd-ink-strong);
 }
 .gantt-name > span {
@@ -1457,7 +1452,7 @@ button.stand-title {
   border-radius: var(--fd-radius-key);
 }
 button.stand-title:hover {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
 }
 .stand-title > fd-lamp,
 .stand > header > fd-lamp {
@@ -1504,7 +1499,7 @@ button.cell {
   color: var(--fd-muted);
 }
 button.cell:hover {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
 }
 .cell > b {
   overflow: hidden;
@@ -1535,7 +1530,7 @@ button.todo {
   width: calc(100% + 16px);
 }
 button.todo:hover {
-  background-color: var(--fd-module-2);
+  background-color: var(--fd-row-hover);
 }
 .todo > .words {
   flex: 1;
@@ -1556,6 +1551,21 @@ button.todo:hover {
 .todo > .words > span {
   color: var(--fd-muted);
   font-size: 12px;
+}
+/* What is told of a workflow, one thing after the other: the last ones are left out where there is no room, whole, since
+   "2 mi…" tells nobody how long it takes. */
+.todo > .words > .said {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.3em;
+  height: 1lh;
+}
+.todo > .words > .said > i {
+  overflow: hidden;
+  max-width: 100%;
+  font-style: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .todo > .bar {
   flex: 0 1 90px;

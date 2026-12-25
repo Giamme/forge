@@ -15,6 +15,8 @@
   color: var(--fd-ink-2);
   font: var(--fd-text-body-size) / calc(var(--fd-text-body-line) - var(--fd-line-less)) var(--fd-font-sans);
   -webkit-font-smoothing: antialiased;
+  /* A row under the pointer, on any ground. The one that is picked is --fd-module-2 with an edge in --fd-tile-line. */
+  --fd-row-hover: color-mix(in srgb, var(--fd-ink) 3%, transparent);
 }
 html,
 body {
@@ -80,6 +82,20 @@ html[data-fd-fit] body {
 }
 * {
   scrollbar-width: thin;
+}
+/* What scrolls with no bar. The WebKit of macOS 15 gives even a bar without a width a grip, beside a mouse. Its own older
+   way takes that away too, and is heard only where the newer one says nothing. */
+.fd-no-scrollbar {
+  scrollbar-width: none;
+}
+@supports selector(::-webkit-scrollbar) {
+  .fd-no-scrollbar {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+  .fd-no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
 }
 /* What has the keys. A browser rounds an outline down to whole pixels of the screen, and at the app's usual interface
    size (90%) two would come out as one. Bare words that open something have round corners then too. */
@@ -447,6 +463,11 @@ fd-field > label {
   letter-spacing: var(--fd-label-small-tracking);
   text-transform: var(--fd-label-small-case);
 }
+/* What somebody writes runs the way its own letters do, each line by itself: Arabic and Hebrew from the right. Code, a
+   path and an id, whose spelling nobody checks, run from the left. */
+:where(input, textarea):where(:not([spellcheck="false"])) {
+  unicode-bidi: plaintext;
+}
 fd-field input,
 fd-field select,
 fd-field textarea,
@@ -545,7 +566,7 @@ fd-tabs > [role="tablist"] > button {
   transition-duration: var(--fd-motion-fast);
 }
 fd-tabs > [role="tablist"] > button:hover {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
   color: var(--fd-ink-strong);
 }
 fd-tabs > [role="tablist"] > button[aria-selected="true"] {
@@ -651,7 +672,7 @@ fd-list li > button {
   transition: background-color var(--fd-motion-fast);
 }
 fd-list li > button:hover {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
 }
 fd-list li > button[aria-current="true"] {
   background: var(--fd-module-2);
@@ -665,6 +686,7 @@ fd-list .fd-title {
   color: var(--fd-ink-strong);
   text-overflow: ellipsis;
   white-space: nowrap;
+  unicode-bidi: plaintext;
   font-size: var(--fd-text-row-size);
   font-weight: var(--fd-text-row-weight);
 }
@@ -714,6 +736,7 @@ fd-diff {
   overflow-wrap: anywhere;
 }
 fd-log {
+  color-scheme: dark; /* so that a bar shows on glass too where a browser takes no colour for it */
   scrollbar-color: var(--fd-glass-off) transparent;
 }
 fd-log:hover {
@@ -800,10 +823,14 @@ fd-markdown .fd-task > input + p {
 fd-markdown code {
   color: var(--fd-ink);
 }
+/* Code in a sentence stands on a tint, as in the app: it is seen on any ground, in a note and in a quote too. In a name that
+   goes on in the next line each part is whole. */
 fd-markdown :not(pre) > code {
-  padding: 1px 5px;
+  padding: 1px 4px;
   border-radius: var(--fd-radius-small);
-  background: var(--fd-module-2);
+  background: color-mix(in srgb, var(--fd-ink) 7%, transparent);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 fd-markdown pre {
   overflow: auto;

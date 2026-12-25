@@ -1,22 +1,22 @@
-# A throwaway probe: what a hand meets in the app's own window on a Mac, before the change and after it.
-name: Mac pointer trial
+# A throwaway probe: Forge among the programs of a Mac.
+name: Icon trial on a Mac
 on:
   push:
     branches: [ci/mac-lights]
 permissions:
   contents: read
 concurrency:
-  group: mac-lights
+  group: mac-older
   cancel-in-progress: true
 jobs:
   probe:
-    name: The app's window on ${{ matrix.on }}
+    name: Forge's icon on ${{ matrix.on }}
     strategy:
       fail-fast: false
       matrix:
         on: [macos-26, macos-15]
     runs-on: ${{ matrix.on }}
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -30,24 +30,24 @@ jobs:
           cache-dependency-path: dash/go.sum
       - name: Build
         run: |
-          (cd dash/web && npm ci --no-audit --no-fund > /dev/null) || exit 1
-          ln -s "$PWD/dash/web/node_modules" base-dash/web/node_modules
-          build() {
-            (cd "$1/window" && GOARCH=$(uname -m | sed s/x86_64/amd64/) CGO_ENABLED=0 go build -trimpath -tags 'purego production' -ldflags '-s -w -macsdk=26.6.0' -o ../bin/forge-dash-window .) || return 1
-            (cd "$1/web" && npm run -s build > /dev/null) || return 1
-            (cd "$1" && go build -trimpath -o bin/forge-dash .)
-          }
-          build dash & new=$!; build base-dash & old=$!
-          wait $new && wait $old
-          ls -la dash/bin base-dash/bin
+          (cd dash/web && npm ci --no-audit --no-fund > /dev/null && npm run -s build > /dev/null) || exit 1
+          (cd dash && go build -trimpath -ldflags "-s -w -X github.com/Giamme/forge/dash/internal/buildinfo.ForgeVersion=$(cat ../VERSION)" -o bin/forge-dash .) || exit 1
+          for n in 1 2; do
+            (cd dash/window && CGO_ENABLED=0 go build -trimpath -tags 'purego production' -ldflags "-s -w -macsdk=26.6.0 -X main.built=$n -buildid=build$n" -o "$RUNNER_TEMP/window$n" .) || exit 1
+          done
+          ls -la dash/bin "$RUNNER_TEMP"/window*
       - name: Try
         run: |
+          sw_vers | tail -2
           python3 -m venv "$RUNNER_TEMP/py" && "$RUNNER_TEMP/py/bin/pip" install -q pillow
           clang -fobjc-arc -framework AppKit -framework ApplicationServices -Wno-everything -o "$RUNNER_TEMP/hand" probe/hand.m || exit 1
-          export HAND="$RUNNER_TEMP/hand" PRINT=1
-          sw_vers | tail -2
-          for kind in new old; do
-            "$RUNNER_TEMP/py/bin/python" probe/trial.py $kind "$PWD/$([ $kind = new ] && echo dash || echo base-dash)/bin/forge-dash" "$PWD" "$RUNNER_TEMP/out" 2>&1
-            pkill -x hand
-          done
+          export HAND="$RUNNER_TEMP/hand"
+          "$RUNNER_TEMP/py/bin/python" probe/icon.py "$PWD/dash/bin/forge-dash" "$RUNNER_TEMP/window1" "$RUNNER_TEMP/window2" "$PWD" "$RUNNER_TEMP/out" 2>&1
+          pkill -x hand || true
+          exit 0
+      - name: The window's tests and its check
+        if: always()
+        run: |
+          (cd dash/window && CGO_ENABLED=0 go test -tags 'purego production' . 2>&1 | tail -30)
+          dash/window/smoke.sh "$RUNNER_TEMP/smoke" 2>&1 | tail -60
           exit 0

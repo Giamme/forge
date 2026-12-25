@@ -4,7 +4,7 @@ import { html, nothing } from '../~kit/html.js'
 import { ago, exactly, short, upper } from '../hub/words.js'
 
 export const icon = (name, size = 15) => html`<fd-icon name=${name} size=${size}></fd-icon>`
-export const lamp = (state, word = state?.word ?? 'no checks') => html`<fd-lamp state=${state?.lamp ?? 'off'} label=${word} title=${word}></fd-lamp>`
+export const lamp = (state, word = state?.word ?? 'no checks') => html`<fd-lamp state=${state?.lamp ?? 'off'} label=${word} title=${upper(word)}></fd-lamp>`
 export const bare = (state) => html`<fd-lamp state=${state?.lamp ?? 'off'} decorative></fd-lamp>`
 export const pill = (state) => html`<span class="pill">${bare(state)}${upper(state.word)}</span>`
 
@@ -25,7 +25,7 @@ export const headRow = (page, what, keys = nothing) => html`<div class="head-row
 export const fill = (part, label) => html`<span class="bar" role="img" aria-label=${label}><i style=${`width:${(part * 100).toFixed(1)}%`}></i></span>`
 
 // wait is what stands where something is being read: grey lines of a few widths.
-export const wait = (lines = [60, 90, 75, 40], words = 'Reading from GitHub') => html`<div class="wait" role="status" aria-label=${words}>${lines.map((width) => html`<i style=${`width:${width}%`}></i>`)}</div>`
+export const wait = (lines = [60, 90, 75, 40], words = 'Reading from GitHub') => html`<div class="wait" role="status" aria-busy="true" aria-label=${words}>${lines.map((width) => html`<i style=${`width:${width}%`}></i>`)}</div>`
 
 // trouble says in the page what went wrong with one part of it, and offers to try again.
 export const trouble = (what, { title = 'This could not be read', again } = {}) => html`<div class="trouble" role="alert">${icon('alert', 15)}<p><b>${what.whole ? what.message : title}.</b> ${what.whole ? what.help : what.detail}</p>${again ? key('Try again', again, { icon: 'refresh-cw' }) : nothing}</div>`

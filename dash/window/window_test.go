@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -179,13 +180,13 @@ func TestSmokeScriptsUseThePagesButtons(t *testing.T) {
 
 func TestUsage(t *testing.T) {
 	var stderr bytes.Buffer
-	if code := run([]string{}, strings.NewReader(""), &stderr); code != exitUsage {
+	if code := run([]string{}, strings.NewReader(""), io.Discard, &stderr); code != exitUsage {
 		t.Errorf("no --state: exit %d", code)
 	}
 	stderr.Reset()
 	dir := t.TempDir()
 	t.Setenv(bundledVariable, "1") // on a Mac this program would go on from a bundle, and it is the tests
-	if code := run([]string{"--state", dir}, strings.NewReader("http://example.com/\n"), &stderr); code != exitUsage {
+	if code := run([]string{"--state", dir}, strings.NewReader("http://example.com/\n"), io.Discard, &stderr); code != exitUsage {
 		t.Errorf("another site's link: exit %d", code)
 	}
 	if !strings.Contains(stderr.String(), "not one forge-dash makes") {

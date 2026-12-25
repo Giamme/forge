@@ -50,7 +50,7 @@ it('shows a run the frames of the board that its goal names: whole rows of them,
   await until(() => expect($$('.fd-card .fd-caption').map(words)).toEqual(['Page 0', 'Page 1', 'Page 2', 'Page 3']))
   expect($$('.fd-key').map(words)).toEqual(['All 7 frames'])
   $$('.fd-key')[0].click()
-  expect(bridge.ui.open).toHaveBeenCalledWith({ panel: 'design', context: { board: 'shop' } })
+  expect(bridge.ui.open).toHaveBeenCalledWith({ panel: 'design', document: 'shop', tab: false, context: { board: 'shop' } })
   resized(600)
   expect($$('.fd-card')).toHaveLength(7)
   expect($$('.fd-key')).toEqual([])
@@ -60,7 +60,7 @@ it('shows a run only the frames that its goal names, where it names some', async
   await begin('run.sections', { files: boardOf('shop', 7), width: 258, context: { goal: 'Build design/boards/shop/frames/f2.html and design/boards/shop/frames/f5.html' } })
   await until(() => expect($$('.fd-card .fd-caption').map(words)).toEqual(['Page 2', 'Page 5']))
   $$('.face')[1].click()
-  expect(bridge.ui.open).toHaveBeenCalledWith({ panel: 'design', context: { board: 'shop', frame: 'f5' } })
+  expect(bridge.ui.open).toHaveBeenCalledWith({ panel: 'design', document: 'shop', tab: false, context: { board: 'shop', frame: 'f5' } })
 })
 
 describe('on a project', () => {

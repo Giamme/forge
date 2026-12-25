@@ -181,6 +181,25 @@ export function runDetail(over: Partial<RunDetail> = {}): RunDetail {
   }
 }
 
+// soloRun is a run of one task, whose dwarf works in the user's own files. steps are its dwarf and, once that is done, its
+// reviewer, each as it ended; none before its dwarf began.
+export function soloRun(status: string, { steps = [{}, {}], task: own, ...over }: Partial<RunDetail> & { steps?: Partial<Execution>[]; task?: Partial<Task> } = {}): RunDetail {
+  const title = 'A module that adds up prices'
+  const made = steps.map((step, i) => execution({ id: i ? 'qa-1' : 'dwarf-1', role: i ? 'qa' : 'dwarf', parent: 'solo-1', ...step }))
+  return runDetail({
+    kind: 'solo',
+    run_id: 'forge-x1',
+    goal: title,
+    request: null,
+    task_count: 1,
+    counts: { [status]: 1 },
+    task_statuses: [{ id: 'solo', status, difficulty: null, title, accepted: false }],
+    waves: [['solo']],
+    tasks: [task({ id: 'solo', title, difficulty: null, files: [], branch: null, status, verdict: null, merged_at: null, executions: [execution({ id: 'solo-1', role: 'solo', model: null }), ...made], ...own })],
+    ...over,
+  })
+}
+
 export function finding(over: Partial<Finding> = {}): Finding {
   return {
     severity: 'P1',

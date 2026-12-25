@@ -1,5 +1,5 @@
 // The words of an element, as its file has them and as they are typed, and written where they stand on the canvas.
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { retext, squeeze, typed } from '../../../internal/extensions/builtin/design/doc/text.js'
 import { editWords } from '../../../internal/extensions/builtin/design/view/words.js'
 import { drawnFrame, studioOf } from './drawn-frame.js'
@@ -187,6 +187,38 @@ describe('words written on the canvas', () => {
       expect((await write('box', box, { clientX: 40, clientY: 55 })).studio.editing).toBeNull()
     } finally {
       delete Range.prototype.getClientRects
+    }
+  })
+
+  it('have the caret where the press was, also where a browser does not know the letter there', async () => {
+    const { caretPositionFromPoint } = document
+    const caret = vi.spyOn(Selection.prototype, 'setBaseAndExtent').mockImplementation(() => {})
+    const all = vi.spyOn(Selection.prototype, 'selectAllChildren').mockImplementation(() => {})
+    const press = async (clientX, clientY) => {
+      await write('bag', undefined, { clientX, clientY })
+      return caret.mock.lastCall && [caret.mock.lastCall[0].data, caret.mock.lastCall[1]]
+    }
+    try {
+      document.caretPositionFromPoint = () => null
+      expect([await press(24, 5), all.mock.calls.length]).toEqual([undefined, 1])
+      // As in the WebKit of macOS 15. Each letter is 10 px wide, and "today" stands in a second line.
+      document.caretPositionFromPoint = undefined
+      Range.prototype.getBoundingClientRect = function () {
+        const { startContainer, startOffset } = this
+        const left = 10 * startOffset + (startContainer.data === 'bag' ? 50 : 0)
+        const top = startContainer.data === ' today' ? 30 : 0
+        return { left, right: left + 10, top, bottom: top + 20 }
+      }
+      expect(await press(24, 5)).toEqual(['Your ', 2])
+      expect(await press(27, 5)).toEqual(['Your ', 3])
+      expect(await press(62, 5)).toEqual(['bag', 1])
+      expect(await press(300, 24)).toEqual(['bag', 3]) // between the lines, and nearer to the first
+      expect(await press(300, 60)).toEqual([' today', 6])
+      expect(all).toHaveBeenCalledOnce()
+    } finally {
+      document.caretPositionFromPoint = caretPositionFromPoint
+      delete Range.prototype.getBoundingClientRect
+      vi.restoreAllMocks()
     }
   })
 

@@ -10,6 +10,7 @@ import type { Chat } from '@/lib/chats'
 import type { CommandState } from '@/lib/commands'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
+import { focusPanel } from '@/workbench/panel-focus'
 import ChatPanel from './chat'
 import { Composer } from './chat-parts'
 import ChatsPanel from './chats'
@@ -123,7 +124,11 @@ describe('Chat', () => {
     const turn = { n: 2, kind: 'reply' as const, model: 'opus:high', started: NOW - 12, events: [], steps }
     const { posts } = await panel(<ChatPanel />, { routes: { [PATH]: chat({ state: 'replying', turn }) } })
     expect(await screen.findByText('Thinking')).toBeInTheDocument()
-    expect(screen.getByText('rg -n cursor api/')).toBeInTheDocument()
+    // One line says what it does now; the rest is a press away.
+    const line = screen.getByRole('button', { name: /^2 steps/ })
+    expect(line).toHaveTextContent('2 stepsReadapi/search.py')
+    await userEvent.click(line)
+    expect(within(screen.getByRole('list', { name: 'What it did' })).getAllByRole('listitem').map((step) => step.textContent)).toEqual(['Ranrg -n cursor api/', 'Readapi/search.py'])
     expect(screen.getByRole('button', { name: 'Draft the goal' })).toBeDisabled()
     await userEvent.click(screen.getByRole('button', { name: 'Stop the answer' }))
     // Its key gives way to Send, so the keys go to the next message.
@@ -141,7 +146,7 @@ describe('Chat', () => {
     text = 'One page'
     h.send('chats', { at: 2, key: 'c1' })
     await screen.findByText('One page')
-    expect(new Set(drawn.mock.calls.map(([{ text }]) => text))).toEqual(new Set(['One', 'One page']))
+    expect(new Set(drawn.mock.calls.map(([{ text }]) => text))).toEqual(new Set(['One page']))
   })
 
   it('shows the answer as the model writes it', async () => {
@@ -163,9 +168,40 @@ describe('Chat', () => {
     expect(writing).toHaveTextContent('Use a cursor')
     expect(writing).toHaveAttribute('aria-hidden', 'true')
     expect(writing.querySelector('strong')).toHaveTextContent('cursor')
-    // What it said before stays in the lines of what it did.
-    const did = within(screen.getByRole('list', { name: 'What it does' })).getAllByRole('listitem')
-    expect(did.map((line) => line.textContent)).toEqual(['Readapi/search.py', 'It counts the pages.'])
+    // What it said before is the newest of what it did.
+    expect(screen.getByRole('button', { name: /^2 steps/ })).toHaveTextContent('2 stepsIt counts the pages.')
+  })
+
+  it('leaves an answer where it is as it lands, with the steps that one opened', async () => {
+    const steps = [{ kind: 'read', title: 'Read', text: 'api/search.py' }]
+    const said = [...chat().messages, { n: 3, role: 'user' as const, kind: 'message' as const, text: 'By page', at: NOW - 9 }]
+    let now = chat({ state: 'replying', messages: said, turn: { n: 2, kind: 'reply', model: 'opus:high', started: NOW - 3, events: [], steps, text: 'Use a cur' } })
+    const { h } = await panel(<ChatPanel />, { routes: { [`GET ${PATH}`]: () => now } })
+    await userEvent.click(await screen.findByRole('button', { name: /^1 step/ }))
+    const line = screen.getByRole('button', { name: '1 step' }) // what it does now stands in the list
+    now = chat({ messages: [...said, { n: 4, role: 'assistant', kind: 'message', text: 'Use a cursor.', at: NOW, model: 'opus:high', steps, seconds: 5 }] })
+    h.send('chats', { at: 2, key: 'c1' })
+    expect(await screen.findByText('Use a cursor.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '1 step · 5s' })).toBe(line)
+    expect(line).toHaveAttribute('aria-expanded', 'true')
+    expect(document.querySelector('[data-slot="chat-writing"]')).toBeNull()
+  })
+
+  it('writes a goal into its card from the first word on, without the fence that a model puts around it', async () => {
+    const drafting = (text: string) => chat({ state: 'drafting', turn: { n: 2, kind: 'goal', model: 'opus:high', started: NOW - 3, events: [], text } })
+    let now = drafting('')
+    const { h } = await panel(<ChatPanel />, { routes: { [`GET ${PATH}`]: () => now } })
+    expect(await screen.findByText('Drafting the goal')).toBeInTheDocument()
+    expect(screen.queryByText('The goal for the planner')).toBeNull()
+    now = drafting('```markdown\n# Paginate the search\n\nCursor')
+    h.send('chats', { at: 2, key: 'c1' })
+    const card = (await screen.findByText('The goal for the planner')).closest('[data-slot="goal"]') as HTMLElement
+    expect(card.querySelector('[data-slot="chat-writing"]')).toHaveTextContent(/^Paginate the searchCursor$/)
+    expect(within(card).getByRole('status')).toHaveTextContent('Drafting the goal')
+    now = chat({ messages: [...chat().messages, { n: 3, role: 'assistant', kind: 'goal', text: '# Paginate the search\n\nCursor pagination.\n', at: NOW, model: 'opus:high' }] })
+    h.send('chats', { at: 3, key: 'c1' })
+    await waitFor(() => expect(within(card).getByRole('button', { name: /Plan it/ })).toBeInTheDocument()) // in the same card
+    expect(within(card).queryByRole('status')).toBeNull()
   })
 
   it('drafts the goal with the model picked for the next message', async () => {
@@ -174,6 +210,35 @@ describe('Chat', () => {
     await userEvent.type(await screen.findByRole('textbox', { name: 'Another model' }), 'sol{Enter}')
     await userEvent.click(screen.getByRole('button', { name: 'Draft the goal' }))
     await waitFor(() => expect(posts).toEqual([{ path: 'goal', body: { model: 'sol:medium' } }]))
+  })
+
+  // The key that asked for it is off meanwhile, and a browser then gives the keys to nothing.
+  it('has the keys on Plan it once the goal is there, unless one went to write meanwhile', async () => {
+    let time = NOW - 100
+    let now = chat()
+    const drafts = () => (now = { ...now, state: 'drafting', turn: { n: 2, kind: 'goal', model: 'opus:high', started: ++time, events: [], text: '' } })
+    const { h } = await panel(<ChatPanel />, { routes: { [`GET ${PATH}`]: () => now, 'POST /app/chats/c1/goal': drafts } })
+    const comes = () => {
+      const goal = { n: now.messages.length + 1, role: 'assistant', kind: 'goal', text: 'Cursor pagination.', at: ++time, model: 'opus:high' } as const
+      now = chat({ messages: [...now.messages, goal] })
+      h.event('chats', { at: time, key: 'c1' })
+    }
+    const draft = await screen.findByRole('button', { name: 'Draft the goal' })
+    const press = async () => {
+      draft.focus()
+      await userEvent.keyboard('{Enter}')
+      await waitFor(() => expect(draft).toBeDisabled())
+    }
+    await press()
+    comes()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Plan it' })).toHaveFocus())
+
+    await press()
+    const field = screen.getByRole('textbox', { name: 'Your message' })
+    await userEvent.type(field, 'And')
+    comes()
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Plan it' })).toHaveLength(2))
+    expect(field).toHaveFocus()
   })
 
   it('plans the drafted goal through the confirm dialog, in the chat\'s repository', async () => {
@@ -244,7 +309,7 @@ describe('Chat', () => {
     const { h } = await panel(<ChatPanel />, { routes: { [PATH]: ended({ text: "Claude's usage limit is reached.", failure: { code: 8, cause: 'usage_limit', harness: 'claude', reset_at: NOW + 7230 } }) } })
     const said = (await screen.findByText("Claude's usage limit is reached.")).closest('[data-slot="chat-failed"]') as HTMLElement
     // In the evening it lifts on the next day, and the day is said too: "Dec 24 00:04".
-    expect(said).toHaveTextContent(/It lifts at (\w{3} \d{1,2} )?\d\d:\d\d, in 2h00m\. Another model can answer meanwhile: pick it below\./)
+    expect(said).toHaveTextContent(/It lifts at (\d{1,2} \w{3} )?\d\d:\d\d, in 2h00m\. Another model can answer meanwhile: pick it below\./)
     h.event('status', { read_only: true })
     await waitFor(() => expect(within(said).queryByRole('button', { name: 'Try again' })).toBeNull())
     expect(screen.getByRole('button', { name: 'Draft the goal' })).toBeDisabled()
@@ -281,6 +346,7 @@ describe('Chat', () => {
           made.push(body)
           return chat({ key: 'c2' })
         },
+        '/app/chats/c2?events=40': chat({ key: 'c2' }),
       },
     })
     expect(await screen.findByText('What should the next run do?')).toBeInTheDocument()
@@ -288,6 +354,15 @@ describe('Chat', () => {
     await userEvent.type(screen.getByRole('textbox', { name: 'Your message' }), 'Add rate limits{Enter}')
     await waitFor(() => expect(h.store.selection.getChat()).toBe('c2'))
     expect(made).toEqual([{ repo: '/src/shop', model: 'opus:high', text: 'Add rate limits' }])
+    // One writes on there.
+    await screen.findByRole('button', { name: 'Draft the goal' })
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Your message' })).toHaveFocus())
+  })
+
+  it('has the keys in its field once it is read, for who went to it', async () => {
+    focusPanel('chat') // as its page does, before the panel is drawn
+    await panel(<ChatPanel />)
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Your message' })).toHaveFocus())
   })
 })
 
@@ -336,7 +411,29 @@ describe('Composer', () => {
     resize(600, 62)
     resize(600, 900)
     rerender(composer('many\n'.repeat(60)))
-    expect(box()).toHaveStyle({ height: '240px' })
+    expect(box()).toHaveStyle({ height: '900px' })
+    expect(box()).toHaveClass('max-h-[240px]')
+  })
+
+  it('has the keys in its field once Send was pressed, which turns into the key that stops the answer', async () => {
+    const send = vi.fn()
+    render(<Composer value="Cursor" onChange={() => {}} onSend={send} label="Your message" placeholder="Reply…" />)
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }))
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('textbox', { name: 'Your message' })).toHaveFocus()
+  })
+
+  it('takes a picture that is pasted, and the words where what was copied has some', () => {
+    const took: string[] = []
+    render(<Composer value="" onChange={() => {}} onSend={() => {}} label="What should forge build?" placeholder="" onPictures={(files) => took.push(...files.map((file) => file.name))} />)
+    const paste = (markup: string, words = '') => {
+      const said: Record<string, string> = { 'text/html': markup, 'text/plain': words }
+      return !fireEvent.paste(box(), { clipboardData: { files: [new File(['a'], 'image.png', { type: 'image/png' })], getData: (type: string) => said[type] ?? '' } })
+    }
+    expect([paste('<img src="https://example.com/a.png">'), took]).toEqual([true, ['image.png']]) // copied in a browser
+    expect([paste('', 'shot.png'), took.length]).toEqual([true, 2]) // a file, copied in its folder
+    // The cells of a table bring a picture of themselves along: the browser puts their words into the box.
+    expect([paste('<table><tr><td>Rate</td><td>12</td></tr></table>', 'Rate\t12'), took.length]).toEqual([false, 2])
   })
 })
 

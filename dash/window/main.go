@@ -39,19 +39,20 @@ type options struct {
 	readyFile string
 	smokeFile string
 	start     bool
+	icon      string
 }
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdin, os.Stderr))
+	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 }
 
 // logFile is where the launcher has the window write what it has to say, in the app's state folder (WindowLog in
 // dash/internal/browser/desktop.go).
 const logFile = "window.log"
 
-func run(args []string, stdin io.Reader, stderr io.Writer) int {
+func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if app, ok := ownBundle(); ok && len(args) == 0 {
-		return openFromDock(app)
+		return openByBundle(app)
 	}
 	var o options
 	flags := flag.NewFlagSet("forge-dash-window", flag.ContinueOnError)
@@ -59,7 +60,8 @@ func run(args []string, stdin io.Reader, stderr io.Writer) int {
 	flags.StringVar(&o.stateDir, "state", "", "the app's state folder: the window keeps its size there (required)")
 	flags.StringVar(&o.readyFile, "ready-file", "", "write this file once the app's page is up in the window")
 	flags.StringVar(&o.smokeFile, "smoke", os.Getenv(smokeVariable), "check the window and its buttons, write the result to this file, and close")
-	flags.BoolVar(&o.start, "start", false, "open the app with no link, as its button in a taskbar does")
+	flags.BoolVar(&o.start, "start", false, "open the app with no link, as its icon does")
+	flags.StringVar(&o.icon, "icon", "", "open nothing: add the app's icon to the computer's programs, remove it, or say where it is (add, remove, where)")
 	flags.Usage = func() {
 		fmt.Fprintln(stderr, "usage: forge-dash-window --state DIR [--ready-file FILE] [--smoke FILE] < link")
 		fmt.Fprintln(stderr, "Shows the forge dashboard app in a window of its own; `forge dash open` starts it.")
@@ -84,6 +86,9 @@ func run(args []string, stdin io.Reader, stderr io.Writer) int {
 		return openByIcon(o.stateDir)
 	}
 	s := starterOf(os.Getenv)
+	if o.icon != "" {
+		return runIcon(o.icon, o.stateDir, s, stdout, stderr)
+	}
 	goOnAsApp(o.stateDir, s, stderr) // before the link is read: what goes on reads it
 	link, err := readLink(stdin)
 	if err != nil {

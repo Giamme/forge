@@ -4,12 +4,12 @@
 // one sentence, and Khronos's own checker and a plain three.js viewer open the .glb of it. Files from outside come in, the
 // app's own pages show the models and what a run did to them, and an app that may only look changes nothing.
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import validator from 'gltf-validator'
 import { rolldown } from 'rolldown'
-import { caller, openIn, pageOf, projectAt, serious, shown, until, worksIn } from './asks.mjs'
+import { attachFrom, caller, openIn, pageOf, projectAt, remove, serious, shown, toldInContrast, until, worksIn } from './asks.mjs'
 import { drawn, pressOn, runFacts, still, tabThrough } from './hands.mjs'
 import { pageTabs } from './page-tabs.mjs'
 
@@ -233,7 +233,7 @@ async function begin(given) {
   git('checkout', '-q', '-b', `forge/${id}-integration`)
   write('models/crane/scene.json', crane('#2b7bd9', 2.2))
   write('models/lighthouse/scene.json', lighthouse)
-  rmSync(at('models/old-boat'), { recursive: true })
+  remove(at('models/old-boat'))
   git('add', '-A')
   git('commit', '-q', '-m', 'forge: merge models')
   git('checkout', '-q', 'main')
@@ -646,7 +646,7 @@ async function aFile({ page, step, fail, picture, at, read, frame, studio, wall,
   await keys('Control+KeyZ', 'Control+KeyZ')
   if (!(await until(() => read(buoy) === was))) fail(`and that taken back: ${read(buoy)}`)
   else step('a press on a 3D file of the project shows its parts and plays its movement, and writes nothing; a press more makes a model of them; and in another model it is taken apart where it stands')
-  rmSync(at(old))
+  remove(at(old))
   return undefined
 }
 
@@ -757,7 +757,7 @@ async function besideThePage({ page, step, fail, picture, at, write, frame, stud
   if (packed?.triangles !== 204 || packed.clips !== 'roll' || parts !== 'Bed,Axle,Wheel') fail(`a .glb that is packed with Draco: ${JSON.stringify({ packed, parts })}`)
   if (large && lost && packed) step('a large .obj shows without what has no place in it, and its pane says so; a .glb that was packed with Draco shows its parts and moves')
   await studio(() => window.model.studio.go('wall'))
-  for (const path of [ground, cart]) rmSync(at(path))
+  remove(at(ground), at(cart))
 }
 
 // paints says which of the colours of PAINT a picture of the page has on it, or the view, which can only be read right after
@@ -849,7 +849,7 @@ async function inPieces({ page, step, fail, picture, at, read, write, frame, stu
   if (made?.name !== 'Painted crate' || made.file !== `${own}/parts/painted-crate.glb` || !shows || files !== 'parts,parts/painted-crate.glb,scene.json' || (await key.count())) fail(`a folder with a model in it: ${JSON.stringify({ asked, made, shows: !!shows, files, line: await key.count() })}`)
   else step(`a folder let go of over the first page comes in ${asked}, as a model with one .glb of all that is in it`)
   await studio(() => window.model.studio.go('wall'))
-  for (const path of [own, 'models/parcel', 'assets/painted-crate', 'assets/box']) rmSync(at(path), { recursive: true })
+  remove(...[own, 'models/parcel', 'assets/painted-crate', 'assets/box'].map((path) => at(path)))
 }
 
 // looks has axe read every page, dark and light, and goes through the studio with Tab. Nothing may move while axe reads.
@@ -890,6 +890,14 @@ async function looks({ page, step, fail, app, frame, studio, view, keys, axe }) 
   if (wrong.length) fail(`Model: axe ${wrong.join('; ')}`)
   else step(`Model: axe finds nothing serious on its ${Object.keys(PAGES).length} pages, dark and light`)
   await studio(crane)
+
+  // ---- High contrast takes every fill away: the lights look as they are all the same, and the one that is on is told.
+  await studio(() => window.model.studio.pick([]))
+  await page.emulateMedia({ forcedColors: 'active' })
+  const untold = await toldInContrast(frame, { 'the light that is on': '.skies > [aria-checked="true"]' }, { 'a light': '.skies > button > i' })
+  await page.emulateMedia({ forcedColors: 'none' })
+  if (untold.length) fail(`Model in high contrast: ${untold.join('; ')}`)
+  else step('in high contrast a light looks as it is, and the one that is on is told')
   const passed = await tabThrough(page, await frame.frameElement())
   if (passed.wrong) fail(`Tab through Model's page: ${passed.wrong}`)
   else step(`Tab goes through Model's page and on: from "${passed.before}" into it, out of it to "${passed.after}", and back`)
@@ -943,8 +951,7 @@ async function inTheApp({ page, step, fail, app, picture, read, goTo, runDir, pr
   const goes = newRun.getByRole('list', { name: 'Goes with the message' })
   await newRun.getByRole('button', { name: /^Repository |^Pick a repository$/ }).click()
   await page.getByRole('dialog', { name: 'In the repository' }).getByRole('button', { name: 'dockyard', exact: true }).click()
-  await newRun.locator('[data-piece="model/attach"]').click()
-  const picks = page.frameLocator('iframe[data-piece="model/attach"]')
+  const picks = await attachFrom(newRun, 'model/attach')
   await pressOn(page, picks.getByRole('button', { name: 'Crane', exact: true }))
   await picture('model-attach')
   await pressOn(page, picks.getByRole('button', { name: 'Attach 1 model', exact: true }))

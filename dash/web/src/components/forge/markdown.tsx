@@ -119,7 +119,7 @@ function inline(text: string, key = ''): ReactNode[] {
     const at = match.index ?? 0
     if (at > last) out.push(...breaks(text.slice(last, at), `${key}t${n}`))
     const k = `${key}i${n++}`
-    if (match[1]) out.push(<code key={k} className="rounded-small bg-ink/[0.07] px-1 py-px font-mono text-[0.92em] text-ink">{match[2]}</code>)
+    if (match[1]) out.push(<code key={k} className="rounded-small bg-ink/[0.07] box-decoration-clone px-1 py-px font-mono text-[0.92em] text-ink">{match[2]}</code>)
     else if (match[3] || match[4]) out.push(<strong key={k} className="font-semibold text-ink">{inline(match[3] ?? match[4], k)}</strong>)
     else if (match[5] || match[6]) out.push(<em key={k}>{inline(match[5] ?? match[6], k)}</em>)
     else if (match[7]) {
@@ -175,41 +175,52 @@ function Wide({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
+const LEFTWARD = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/ // Hebrew, Arabic and their like
 const HEADING = ['text-[1.2em]', 'text-[1.1em]', 'text-[1.02em]', 'text-[1em]', 'text-[1em]', 'text-[1em]']
 
 export function Markdown({ text, className }: { text: string; className?: string }) {
   const blocks = parseBlocks(text)
+  // With letters that run from right to left in it, each block runs the way its own first letter does. A list is one.
+  const way = LEFTWARD.test(text) ? 'auto' : undefined
   return (
     <div data-slot="markdown" className={cn('flex min-w-0 flex-col gap-2.5 break-words', className)}>
       {blocks.map((block, i) => (
-        <Fragment key={i}>{render(block, String(i))}</Fragment>
+        <Fragment key={i}>{render(block, String(i), way)}</Fragment>
       ))}
     </div>
   )
 }
 
-function render(block: Block, key: string): ReactNode {
+function render(block: Block, key: string, way?: 'auto'): ReactNode {
   switch (block.kind) {
     case 'heading':
       return (
-        <p role="heading" aria-level={Math.min(6, block.level + 2)} className={cn('m-0 font-semibold text-ink', HEADING[block.level - 1])}>
+        <p dir={way} role="heading" aria-level={Math.min(6, block.level + 2)} className={cn('m-0 font-semibold text-ink', HEADING[block.level - 1])}>
           {inline(block.text, key)}
         </p>
       )
     case 'paragraph':
-      return <p className="m-0">{inline(block.text, key)}</p>
+      return (
+        <p dir={way} className="m-0">
+          {inline(block.text, key)}
+        </p>
+      )
     case 'code':
       return <Code text={block.text} lang={block.lang} />
     case 'quote':
-      return <blockquote className="m-0 border-l-2 border-rule pl-3 text-muted-foreground">{inline(block.text, key)}</blockquote>
+      return (
+        <blockquote dir={way} className="m-0 border-s-2 border-rule ps-3 text-muted-foreground">
+          {inline(block.text, key)}
+        </blockquote>
+      )
     case 'rule':
       return <hr className="my-1 border-rule" />
     case 'list': {
       const List = block.ordered ? 'ol' : 'ul'
       return (
-        <List start={block.ordered && block.start !== 1 ? block.start : undefined} className={cn('m-0 flex flex-col gap-1 pl-5', block.ordered ? 'list-decimal' : 'list-disc')}>
+        <List dir={way} start={block.ordered && block.start !== 1 ? block.start : undefined} className={cn('m-0 flex flex-col gap-1 ps-5', block.ordered ? 'list-decimal' : 'list-disc')}>
           {block.items.map((item, i) => (
-            <li key={i} style={item.depth ? { marginLeft: `${item.depth * 1.1}rem` } : undefined} className="bullet-apart pl-0.5 marker:text-muted-foreground">
+            <li key={i} style={item.depth ? { marginInlineStart: `${item.depth * 1.1}rem` } : undefined} className="bullet-apart ps-0.5 marker:text-muted-foreground">
               <span>{inline(item.text, `${key}.${i}`)}</span>
             </li>
           ))}
@@ -223,7 +234,7 @@ function render(block: Block, key: string): ReactNode {
             <thead>
               <tr>
                 {block.head.map((cell, i) => (
-                  <th key={i} className="border-b border-rule px-2 py-1 text-left font-semibold text-ink">
+                  <th key={i} dir={way} className="border-b border-rule px-2 py-1 text-start font-semibold text-ink">
                     {inline(cell, `${key}h${i}`)}
                   </th>
                 ))}
@@ -233,7 +244,7 @@ function render(block: Block, key: string): ReactNode {
               {block.rows.map((row, r) => (
                 <tr key={r}>
                   {row.map((cell, c) => (
-                    <td key={c} className="border-b border-rule/60 px-2 py-1 align-top">
+                    <td key={c} dir={way} className="border-b border-rule/60 px-2 py-1 align-top">
                       {inline(cell, `${key}r${r}c${c}`)}
                     </td>
                   ))}

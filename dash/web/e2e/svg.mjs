@@ -6,7 +6,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { caller, openIn, pageOf, projectAt, serious, shown, until, worksIn } from './asks.mjs'
+import { attachFrom, caller, openIn, pageOf, projectAt, remove, serious, shown, toldInContrast, until, worksIn } from './asks.mjs'
 import { drawn, pace, pasteOn, pressOn, runFacts, still, tabThrough } from './hands.mjs'
 import { pageTabs } from './page-tabs.mjs'
 
@@ -142,7 +142,7 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   write('src/icons/truck.svg', TRUCK)
   mkdirSync(at('src/icons/ui'))
   renameSync(at('src/icons/clock.svg'), at('src/icons/ui/clock.svg'))
-  rmSync(at('src/icons/pin.svg'))
+  remove(at('src/icons/pin.svg'))
   git('add', '-A')
   git('commit', '-q', '-m', 'forge: merge icons')
   // One of the run's tasks did it, and left its diff in the run's folder.
@@ -312,6 +312,24 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   // of it for a dark ground. All of it goes back.
   write('art/sign.svg', SIGN)
   await frame.getByRole('button', { name: 'All drawings', exact: true }).click()
+  // How many drawings there are is on the wall as a whole, or not at all: half a number says another one.
+  const counts = []
+  for (const width of [size.width, 1120, 1020]) {
+    await page.setViewportSize({ width, height: size.height })
+    await until(() => frame.evaluate((wide) => innerWidth < wide && innerWidth > wide - 200, width))
+    await drawn(frame)
+    counts.push(
+      await gallery.locator('.what > small').first().evaluate((number) => {
+        const [here, row] = [number, number.parentElement].map((one) => one.getBoundingClientRect())
+        return [innerWidth, here.top >= row.bottom ? 'not there' : number.scrollWidth <= number.clientWidth && here.right <= row.right ? 'whole' : 'cut']
+      }),
+    )
+  }
+  await page.setViewportSize(size)
+  await until(() => frame.evaluate((wide) => innerWidth > wide, counts[1][0]))
+  const seenAs = counts.map(([wide, how]) => `${how} in a page of ${wide} pixels`).join(', ')
+  if (counts[0][1] !== 'whole' || counts.some(([, how]) => how === 'cut')) fail(`how many drawings there are: ${seenAs}`)
+  else step(`how many drawings there are: ${seenAs}`)
   await openOne('sign')
   await page.mouse.click(...(await spot(15, 20)))
   await page.keyboard.press('KeyG')
@@ -346,7 +364,7 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   const without = await until(() => !existsSync(night))
   if (!signed || nightly.length !== 1 || !/id="word" fill="#[c-f]/.test(nightly[0]) || !opens || !without) fail(`a sign for a dark ground: back ${!!signed}, ${JSON.stringify(nightly)}, open ${!!opens}, taken back ${!!without}`)
   else step('a gradient turned on the drawing, a word that Escape keeps, and one of the drawing for a dark ground: each a step that goes back')
-  rmSync(at('art'), { recursive: true })
+  remove(at('art'))
   await frame.evaluate(() => window.studio.go('gallery'))
   await until(() => frame.evaluate(() => !window.studio.library.entries.some((one) => one.path.startsWith('art/'))))
   await openOne('kettle')
@@ -435,7 +453,7 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   if (!ready || !over || !wrote) fail(`a drawing from nothing: ready ${!!ready}, three picked ${!!over}: ${existsSync(at(evening)) ? read(evening) : 'no file'}`)
   else step('a drawing from nothing: a form asks what it is, a box goes past the ground that is locked, and a copy goes on in steps')
   await page.keyboard.press('Escape')
-  rmSync(at('art'), { recursive: true, force: true })
+  remove(at('art'))
   await frame.evaluate(() => window.studio.go('gallery'))
 
   // ---- From the clipboard: its text comes with the app's own Paste, from the key in the header and from a menu of this
@@ -540,6 +558,14 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   if (wrong.length) fail(`SVG Studio: axe ${wrong.join('; ')}`)
   else step(`SVG Studio: axe finds nothing serious on its ${Object.keys(PAGES).length} pages, dark and light`)
   await frame.evaluate(() => window.studio.go('gallery'))
+
+  // ---- High contrast takes every fill away: the drawings have their grounds all the same, and what is picked is told.
+  await frame.locator('.tile').first().click()
+  await page.emulateMedia({ forcedColors: 'active' })
+  const untold = await toldInContrast(frame, { 'the drawing that is picked': '.tile[aria-selected="true"]' }, { 'the ground of a drawing': '.tile > .ground' })
+  await page.emulateMedia({ forcedColors: 'none' })
+  if (untold.length) fail(`SVG Studio in high contrast: ${untold.join('; ')}`)
+  else step('in high contrast a drawing has its ground, and the picked one is told')
   const passed = await tabThrough(page, await frame.frameElement())
   if (passed.wrong) fail(`Tab through SVG Studio's page: ${passed.wrong}`)
   else step(`Tab goes through SVG Studio's page and on: from "${passed.before}" into it, out of it to "${passed.after}", and back`)
@@ -600,8 +626,7 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   const goes = newRun.getByRole('list', { name: 'Goes with the message' })
   await newRun.getByRole('button', { name: /^Repository |^Pick a repository$/ }).click()
   await page.getByRole('dialog', { name: 'In the repository' }).getByRole('button', { name: 'kettle', exact: true }).click()
-  await newRun.locator('[data-piece="svg/attach"]').click()
-  const picks = page.frameLocator('iframe[data-piece="svg/attach"]')
+  const picks = await attachFrom(newRun, 'svg/attach')
   await picks.getByRole('searchbox').fill('icons kettle')
   await pressOn(page, picks.getByRole('option', { name: 'kettle', exact: true })) // which closes the list
   const attached = await until(async () => (await goes.count()) && (await goes.textContent()).includes('kettle'))
@@ -640,7 +665,7 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   if (board.status !== 0 || !lies) fail(`a drawing put on a board: ${board.status} ${board.stderr}, there ${!!lies}`)
   else step('the studio opens on the drawing it was left on; from the wall one goes onto the board in Design, in its folder and on its page')
   await app('POST', '/app/extensions/disable', { key: design.key })
-  rmSync(at('design'), { recursive: true, force: true })
+  remove(at('design'))
 
   const out = await left()
   page.off('request', listen)

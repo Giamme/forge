@@ -69,3 +69,19 @@ it('is as wide as where a tile shows it largest, and as the next of its sizes on
   render(looks(studio, { name: 'bar', file: 'components/bar.html', page, node: page.body.children[0] }), document.body)
   expect(drawn).toEqual([390, 800])
 })
+
+it('is placed anew once a picture in it has come', async () => {
+  const { board } = await boardOf({ home: ['<p>Tea</p>'] }, { 'shop/components/photo.html': BAR.replace(/<header.*header>/, '<img src="../assets/a.png" alt="Tea">') })
+  const [photo] = board.page('components/photo.html').body.children
+  let size = { width: 0, height: 0 }
+  FrameView.prototype.box.mockImplementation(() => ({ x: 0, y: 0, ...size }))
+  const el = document.createElement('design-view')
+  el.what = { board, file: 'components/photo.html', width: 390, height: 600, scheme: 'light', key: photo.key }
+  document.body.append(el)
+  expect(el.firstChild.style.transform).toBe('')
+  size = { width: 780, height: 100 }
+  const image = el.view.root.querySelector('img')
+  Object.defineProperty(image, 'offsetHeight', { value: 100 })
+  image.dispatchEvent(new Event('load'))
+  expect(el.firstChild.style.transform).toMatch(/translate\(.*\) scale\(/)
+})

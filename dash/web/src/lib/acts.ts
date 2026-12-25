@@ -3,8 +3,9 @@
 import type { Ask } from './ask'
 import { NO_CHAIN, type Chain } from './chain'
 import type { CommandRequest, GoOn } from './commands'
-import { RunLanding, type RunDetail, type Task } from './forge'
-import { useFollow } from './live'
+import { RunLanding, working, type RunDetail, type Task } from './forge'
+import { useLookAgain } from './fresh'
+import { useFollow, useForgeData } from './live'
 import { atChecks, driverOf, type Act } from './next'
 import { findTask } from './parts'
 import { atWorkOn } from './splits'
@@ -27,6 +28,7 @@ export function actLabel(act: Act, run: RunDetail, landing?: RunLanding | null):
     case 'plan':
     case 'run':
     case 'see':
+    case 'read':
       return act.label
     case 'fix':
       return 'Plan a fix'
@@ -56,6 +58,8 @@ export function actLabel(act: Act, run: RunDetail, landing?: RunLanding | null):
       return landing?.branch ? `Take it into ${landing.branch}` : 'Take it in'
     case 'by-hand':
       return 'Open a terminal'
+    case 'commit':
+      return 'Commit it'
     case 'task':
       return `See ${act.task}`
   }
@@ -173,6 +177,7 @@ export function askOfAct(act: Act, run: RunDetail, landing?: RunLanding | null, 
 // What forge does on a run while none of its tasks is at work, and how one stops it.
 const workOf = (run: RunDetail) => (atChecks(run) ? 'verify' : (run.at_work?.command ?? ''))
 const STOPS: Record<string, { label: string; title: string; text: string }> = {
+  solo: { label: 'Stop it', title: 'Stop this run?', text: 'It is cut off. What it changed so far stays in your files.' },
   run: { label: 'Stop it', title: 'Stop this run?', text: 'It is cut off before its tasks start. You can let it go on at any time.' },
   verify: { label: 'Stop the checks', title: 'Stop the checks?', text: 'They are cut off. You can run them again at any time.' },
   review: { label: 'Stop the review', title: 'Stop the final review?', text: 'Its reviewer is cut off. You can have the run reviewed again at any time.' },
@@ -295,12 +300,19 @@ export function goingOn(run: RunDetail, then: string): { text: string; go: GoOn;
 
 const LANDING_EVERY = 10_000 // ms: the user's own branch changes under a finished run, with a commit or a checkout
 
-// lands: the run is done, so its work has somewhere to go.
-export const lands = (run: RunDetail) => run.kind === 'plan' && !run.parent && !run.at_work && allDone(run)
+// lands: the run is done, so its work has somewhere to go. A run of one task that has ended left something in the user's
+// files, however it went.
+export const lands = (run: RunDetail) => (run.kind === 'solo' ? !run.removed && !working(run) : !run.parent && !run.at_work && allDone(run))
 
-// useLanding is where the work of a run that is done would go; undefined until git was asked, and for any other run.
+// useLanding is where the work of a run that is done would go; undefined until git was asked, and for any other run. A
+// commit made in a terminal of the app shows a moment later.
 export function useLanding(run: RunDetail | undefined): RunLanding | null | undefined {
   const done = !!run && lands(run)
-  const live = useFollow(done ? `/api/runs/${encodeURIComponent(run.key)}/landing` : null, RunLanding, LANDING_EVERY, run?.updated)
+  const path = done ? `/api/runs/${encodeURIComponent(run.key)}/landing` : null
+  const data = useForgeData()
+  const live = useFollow(path, RunLanding, LANDING_EVERY, run?.updated)
+  useLookAgain((since) => {
+    if (path !== null) data.refresh(path, since)
+  }, path)
   return done ? (live.value ?? (live.error ? null : undefined)) : undefined
 }

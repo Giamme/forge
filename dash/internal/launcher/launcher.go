@@ -60,8 +60,11 @@ type Options struct {
 	Browser  bool   // open: open a browser
 	Tab      bool   // open: in a tab of the default browser, not a window of its own
 	NoExt    bool   // open: a window with nothing in it that an extension adds
-	JSON     bool   // status: print JSON
+	JSON     bool   // status, icon: print JSON
 	Force    bool   // open, stop: end the running app even when it has terminals open, or does not answer
+	Keep     bool   // open: a running app that has terminals open stays, also where another would take its place
+	Remove   bool   // icon: take it away
+	Once     bool   // icon: add it only when the app never had one
 	// Patience is how long open, status and stop wait for a running app that does not answer; the
 	// default is silentWait.
 	Patience time.Duration
@@ -332,6 +335,9 @@ func (o *Options) ensure() (*State, int) {
 			}
 		case o.Forge != "" && state.Forge != o.Forge:
 			why = "it reads another forge checkout (" + state.Forge + ")"
+		}
+		if o.Keep && len(health.Terminals)+len(health.Commands) > 0 {
+			return state, ExitOK
 		}
 		if !o.mayEnd(health, "replacing it, as "+why+",") {
 			return nil, ExitInUse

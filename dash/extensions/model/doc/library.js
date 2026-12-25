@@ -1,5 +1,6 @@
 // library.js: what a project has of 3D: its models, each a folder in models/ with a scene.json, and the .glb, .gltf
 // and .obj files it keeps, wherever they are.
+import { fileName } from '../~kit/names.js'
 import { FILE } from './doc.js'
 import { EMPTY, readScene } from './scene.js'
 import { FOLDER, at } from './steps.js'
@@ -13,15 +14,7 @@ export const folderOf = (path) => (path.includes('/') ? path.slice(0, path.lastI
 export const stemOf = (path) => baseOf(path).replace(/\.[^.]+$/, '')
 
 // slugOf is a name as a folder: "Desk lamp!" is desk-lamp.
-export const slugOf = (words) =>
-  String(words)
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 48)
-    .replace(/-+$/, '')
+export const slugOf = (words) => fileName(words)
 
 // wordsOf is a folder's or a file's name as a person would write it: desk-lamp is Desk lamp, and DeskLamp is Desk Lamp.
 export const wordsOf = (name) => {

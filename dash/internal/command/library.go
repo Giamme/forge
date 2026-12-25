@@ -50,6 +50,7 @@ import (
 //	disk.compact      project? or all, dry_run?          forge runs compact --repo ROOT|--all --logs [--dry-run] --json
 //	config.set        key, value, project?               forge config set KEY VALUE [--repo ROOT] --json
 //	config.unset      key, project?                      forge config unset KEY [--repo ROOT] --json
+//	app.icon          remove?                            forge dash icon [--remove]
 //
 // A removal (memory.forget, worktrees.rm, disk.compact) and an install (skills.install) run only after
 // their dry run, with the same choices, ended well. Never --force on a worktree; a skill's --force (to
@@ -148,6 +149,7 @@ var libraryKinds = map[string][]string{
 	"disk.compact":     {"project", "all", "dry_run"},
 	"config.set":       {"project", "key", "value"},
 	"config.unset":     {"project", "key"},
+	"app.icon":         {"remove"},
 }
 
 // LibraryKinds lists the library kinds, for documentation and tests.
@@ -186,6 +188,7 @@ type libraryRequest struct {
 	Branches     bool     `json:"branches"`
 	All          bool     `json:"all"`
 	Value        *string  `json:"value"`
+	Remove       bool     `json:"remove"`
 }
 
 // libraryKind is the kind of a library request, if the body is one.
@@ -281,6 +284,12 @@ func (r *Runner) planLibrary(ctx context.Context, q *libraryRequest) (libraryPla
 		return r.planCompact(ctx, q)
 	case "config":
 		return r.planConfig(ctx, q)
+	case "app":
+		args := []string{"dash", "icon"}
+		if q.Remove {
+			args = append(args, "--remove")
+		}
+		return libraryPlan{steps: [][]string{args}, lock: "icon"}, nil
 	}
 	return libraryPlan{}, invalid("unknown kind %q", q.Kind)
 }

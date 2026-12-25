@@ -1,9 +1,9 @@
 // The bell (board 21): how many notes are unread, and in its list first what waits for the person now, from every run
 // and terminal (lib/waiting.ts), then what else happened, newest first. A press leads to what a note is about. A note
-// that is new while the page looks comes as a toast, which goes once the note is read, unless the page shown is about
-// the same run and says it already: that reads it. While the page is hidden or another window has the focus it comes
-// as a system notification, once the user ticked "Also as system notifications" and the browser allowed them. The
-// tab's title counts the unread. Alt Shift A goes to what waits, one after the other.
+// that is new while the page looks comes as a toast, which goes once the note is read, unless the page says it already,
+// being about the same run, or with the list of what needs you in sight: that reads it. While the page is hidden or
+// another window has the focus it comes as a system notification, once the user ticked "Also as system notifications" and
+// the browser allowed them. The tab's title counts the unread. Alt Shift A goes to what waits, one after the other.
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
@@ -17,6 +17,7 @@ import { askAction } from '@/lib/extension-act'
 import { extensionNotice } from '@/lib/extension-notices'
 import { listedExtension } from '@/lib/extensions'
 import { useRuns, useSocket, useTopic } from '@/lib/live'
+import { useAside, useFailedPlans } from '@/lib/needs'
 import { openPageWith } from './press-piece'
 import { extensionPanelId, isExtensionPanel, registry } from './registry'
 import {
@@ -28,6 +29,7 @@ import {
   since,
   TOPIC,
   useNotifications,
+  waitsOnYou,
   type Note,
 } from '@/lib/notifications'
 import { usePrefsStore } from '@/lib/prefs'
@@ -40,7 +42,7 @@ import { titleUnread } from '@/lib/window-title'
 import type { Address } from './address'
 import { BAR_TILE } from './bar-tile'
 import { useAddress, useWorkbench } from './context'
-import { goToNeed } from './go-to-need'
+import { goToNeed, goToPlan, needAt } from './go-to-need'
 import { shortcut } from './keys'
 import type { WorkbenchStore } from './store'
 import { showWhereItIs } from './terminal-for'
@@ -65,6 +67,8 @@ export function Bell({ bar = false }: { bar?: boolean }) {
   const store = useWorkbench()
   const ask = useAsk()
   const now = useNow(30_000)
+  const [aside] = useAside()
+  const failed = useFailedPlans(now / 1000)
   const [open, setOpen] = useState(false)
   const [all, setAll] = useState(false)
   // What was unread when the list opened keeps its look while it stays open: opening reads them.
@@ -72,7 +76,7 @@ export function Bell({ bar = false }: { bar?: boolean }) {
   const popup = useRef<HTMLDivElement>(null)
   const unread = list?.unread ?? 0
   const notes = list?.notes ?? NONE
-  const waiting = waitingNow({ notes, runs, terminals: terminals?.sessions ?? [], now })
+  const waiting = waitingNow({ notes, runs, terminals: terminals?.sessions ?? [], failed, aside, now })
   const waits = new Set(waiting.map((note) => note.id))
   const others = notes.filter((note) => !waits.has(note.id))
   const more = all ? 0 : Math.max(0, waiting.length - SHOWN)
@@ -103,7 +107,9 @@ export function Bell({ bar = false }: { bar?: boolean }) {
     const note = notes.find((one) => one.id === id)
     if (note && leads(note)) openNote(store, note, ask)
   })
-  const row = (note: Note) => <Row key={note.id} note={note} fresh={unseen.has(note.id) || !note.read} now={now} onPick={leads(note) ? pick : null} />
+  const row = (note: Note) => (
+    <Row key={note.id} note={note} fresh={unseen.has(note.id) || !note.read} aside={!!note.waiting && !waits.has(note.id)} now={now} onPick={leads(note) ? pick : null} />
+  )
   const label = unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'
 
   return (
@@ -246,16 +252,17 @@ function SystemNotifications() {
   )
 }
 
-// Row is a note: a press goes to what it is about, where there is something to go to (onPick).
-function Row({ note, fresh, now, onPick }: { note: Note; fresh: boolean; now: number; onPick: ((note: Note) => void) | null }) {
+// Row is a note: a press goes to what it is about, where there is something to go to (onPick). aside: it waits, and the
+// person took it off the list of what needs them.
+function Row({ note, fresh, aside, now, onPick }: { note: Note; fresh: boolean; aside: boolean; now: number; onPick: ((note: Note) => void) | null }) {
   const settled = cameTo(note)
   const meta = [note.meta, settled].filter(Boolean).join(' · ')
   const body = (
     <>
-      <Lamp state={settled ? 'off' : lampOf(note)} decorative className="mt-[5px]" />
+      <Lamp state={settled || aside ? 'off' : lampOf(note)} decorative className="mt-[5px]" />
       <span className="min-w-0 flex-1">
         {fresh && <span className="sr-only">Unread: </span>}
-        <span className={cn('line-clamp-3 text-row', fresh || note.waiting ? 'text-ink-strong' : 'text-ink-2')}>{note.title}</span>
+        <span className={cn('line-clamp-3 text-row', fresh || (note.waiting && !aside) ? 'text-ink-strong' : 'text-ink-2')}>{note.title}</span>
         {meta && <span className="block truncate mono-meta text-muted-foreground">{meta}</span>}
         {note.offer && <span className="block text-[12px] text-ink">Review the command…</span>}
       </span>
@@ -285,7 +292,8 @@ function openNote(store: WorkbenchStore, note: Note, ask: AskFunction) {
   const run = note.run
   switch (note.kind) {
     case 'plan-ready':
-      if (run) store.openPlan(run)
+      if (run && note.waiting) goToPlan(store, run)
+      else if (run) store.openPlan(run)
       return
     case 'chat':
       if (note.chat) store.openChat(note.chat)
@@ -312,8 +320,7 @@ function openNote(store: WorkbenchStore, note: Note, ask: AskFunction) {
     }
   }
   if (!run) return
-  // A question waits on Home, in Needs you.
-  if (note.kind === 'needs-you' && note.waiting) return goToNeed(store, run, note.task)
+  if (note.waiting) return goToNeed(store, run, note.task)
   const tab = note.kind === 'review' ? 'changes' : note.kind === 'verification' ? 'verification' : undefined
   store.openRun(run, tab, note.task)
 }
@@ -335,12 +342,16 @@ function reviewOffer(ask: AskFunction, note: Note, offer: NonNullable<Note['offe
 }
 
 // useNextWaiting: Alt Shift A goes to what waits, one after the other as the list has it. What was done meanwhile is
-// no longer in the list, which then starts at its head again.
+// no longer in the list, which then starts at its head again. What the page that shows is about comes first, unless the
+// keys are in it already.
 function useNextWaiting(store: WorkbenchStore, waiting: readonly Note[], ask: AskFunction) {
   const last = useRef<string | null>(null)
   useEffect(() => {
     store.goesToWaiting(() => {
-      const next = waiting[(waiting.findIndex((note) => note.id === last.current) + 1) % waiting.length]
+      const there = waiting.find((note) => isAbout(store.address(), note) && needAt(note.run!, note.task))
+      const inIt = there && needAt(there.run!, there.task)!.contains(document.activeElement)
+      if (inIt) last.current = there.id
+      const next = there && !inIt ? there : waiting[(waiting.findIndex((note) => note.id === last.current) + 1) % waiting.length]
       last.current = next?.id ?? null
       if (next) openNote(store, next, ask)
       else toast.add({ id: 'nothing-waits', title: 'Nothing waits for you', data: { lamp: 'off' } })
@@ -349,12 +360,26 @@ function useNextWaiting(store: WorkbenchStore, waiting: readonly Note[], ask: As
   }, [store, waiting, ask])
 }
 
-// saidHere: the page at this address is about the very run, plan or chat of a note, and shows how it stands on every tab.
-function saidHere({ path, query }: Address, note: Note): boolean {
-  if (note.chat) return path[0] === 'new' && query.chat === note.chat
+// isAbout: the page at this address is about the very run or plan of a note.
+const isAbout = ({ path, query }: Address, { run }: Note): boolean => !!run && (path[0] === 'runs' ? path[1] === run : path[0] === 'new' && query.plan === run)
+
+// saidHere: the page at this address is about the very run, plan or chat of a note, and shows how it stands on every
+// tab, or it lists what needs you.
+function saidHere(address: Address, note: Note): boolean {
+  if (note.chat) return address.path[0] === 'new' && address.query.chat === note.chat
   if (!note.run || note.kind === 'extension') return false
-  return path[0] === 'runs' ? path[1] === note.run : path[0] === 'new' && query.plan === note.run
+  return isAbout(address, note) || (waitsOnYou(note) && needsInSight())
 }
+
+// needsInSight: the list of what needs you is on the page, on Home or in its panel, and not scrolled away.
+function needsInSight(): boolean {
+  return [...document.querySelectorAll('[data-slot=needs-you]')].some((list) => {
+    const { top, bottom } = list.getBoundingClientRect()
+    return bottom > 0 && top < window.innerHeight
+  })
+}
+
+const DRAWN = 1500 // ms: a page that has to read something first has drawn it
 
 // useReadHere reads the notes about what the page shows as the person has it in front of them.
 function useReadHere(notes: readonly Note[]) {
@@ -369,9 +394,11 @@ function useReadHere(notes: readonly Note[]) {
       markRead(ids).catch(() => ids.forEach((id) => sent.current.delete(id)))
     }
     read()
+    const later = window.setTimeout(read, DRAWN)
     window.addEventListener('focus', read)
     document.addEventListener('visibilitychange', read)
     return () => {
+      window.clearTimeout(later)
       window.removeEventListener('focus', read)
       document.removeEventListener('visibilitychange', read)
     }

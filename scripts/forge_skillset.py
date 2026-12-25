@@ -45,7 +45,12 @@ could write with one. Each harness, probed offline with a stand-in API, 2026-12-
                        loads; CLAUDE_CODE_DISABLE_FILE_MENTIONS (2.1.299), or @path in a prompt would read
                        that file, wherever it is, with no check
   codex                its read-only sandbox, as every read-only role: a command writes nothing and has no
-                       network, and can read what else is on the computer
+                       network. codex_profile() has it read the project, its git folder, the skills and the
+                       system's programs alone. Probed with codex 0.164 and 0.180 on Linux and 0.180 on
+                       macOS, 2026-12-25: a command and the view_image tool find no other file, a session that
+                       goes on is held as well, and a picture that forge attaches comes in all the same. Where
+                       codex cannot do that (an older one, Windows) it can read what else is on the computer,
+                       and the record says so
   opencode             OPENCODE_CONFIG_CONTENT permission: no shell, no edit, no web, nothing outside
   grok                 --permission-mode dontAsk with rules (GROK_DENIED) and one small program for the
                        tools: a command that no rule names ends the answer. Not on Windows
@@ -59,8 +64,10 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import shlex
 import shutil
+import subprocess
 import sys
 import tempfile
 
@@ -68,11 +75,13 @@ _SCRIPTS = str(Path(__file__).resolve().parent)
 if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
 import forge_agents  # noqa: E402
+import forge_locations  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_skills  # noqa: E402
 
 VERSION = 1
 WINDOWS = os.name == 'nt' or sys.platform in ('cygwin', 'msys')
+MAC = sys.platform == 'darwin'
 TIERS = ('high', 'medium', 'low')
 ROLES = ('dwarf', 'qa')
 # harness: (how skills are added for one run, whether its own skills can be hidden, evidence)
@@ -88,6 +97,9 @@ SUPPORT = {
 # each tool with the server's own command line; None: it cannot have one.
 SERVERS = {'claude': 'mcp', 'openclaude': 'mcp', 'codex': 'mcp', 'opencode': 'mcp', 'grok': 'shell', 'antigravity': None}
 SERVER_NAME = re.compile(r'[a-z][a-z0-9_-]{0,31}')
+CODEX_WAIT = 20             # seconds for one command in codex's sandbox
+# What a program of Homebrew's needs of its folders. Its etc and var hold the settings and the data of others.
+HOMEBREW = ('bin', 'Cellar', 'lib', 'opt')
 SERVER_WAIT = 1200          # seconds one tool call may take: a change waits for the user's answer
 INLINE_MAX_DEFAULT = 48 << 10
 # What grok is told to deny to an agent that only reads. It runs its own list of reading commands without
@@ -663,6 +675,78 @@ def opencode_reads(run_dir: str) -> dict:
             'external_directory': {'*': 'deny', f'{forge_posix.host_path(run_dir).rstrip("/")}/**': 'allow'}}
 
 
+def codex_says(profile: str, folder: str, script: str, env) -> str | None:
+    """What a shell says in codex's sandbox under this profile (codex_rules). None when it does not come to run. Refused
+    when it takes too long: a slow computer is no reason to let an agent read more."""
+    argv = ['codex', 'sandbox', '-P', profile.split('.')[1], '-c', profile, '-C', folder, '--', '/bin/sh', '-c', script]
+    try:
+        done = subprocess.run(argv, env=dict(env), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL, timeout=CODEX_WAIT)
+    except subprocess.TimeoutExpired:
+        raise Refused(f'codex did not say within {CODEX_WAIT} seconds what its sandbox can do; try again')
+    except (OSError, ValueError):
+        return None
+    return done.stdout.decode('utf-8', 'surrogateescape') if done.returncode == 0 else None
+
+
+def codex_rules(name: str, places: list) -> str:
+    """A permissions profile of codex that reads these places, and writes to the temporary folder it is given."""
+    entries = [f'{_toml_string(place)}="read"' for place in places] + ['":tmpdir"="write"']
+    return f'permissions.{name}.filesystem={{{", ".join(entries)}}}'
+
+
+def program_places(program: str) -> list:
+    """What an agent must be able to read to run this program: itself, and the libraries and commands that came with it.
+    Not the settings and the data beside them."""
+    real = os.path.realpath(program)
+    prefix, brewed, _rest = real.partition('/Cellar/')
+    folders = HOMEBREW
+    if not brewed:
+        prefix, folder = os.path.split(os.path.dirname(real))
+        own = folder == 'bin' and prefix != os.path.realpath(os.path.expanduser('~'))
+        folders = ('lib', 'libexec') if own else ()
+    return [program] + [os.path.join(prefix, folder) for folder in folders]
+
+
+def mac_places() -> list:
+    """Where a Mac has Apple's own developer tools, git among them, and the note by which they find themselves: without it
+    each command takes them some nine seconds."""
+    places = ['/Library/Developer/CommandLineTools', '/var/db/xcode_select_link']
+    try:
+        places.append(os.path.join(os.confstr(65537), 'xcrun_db'))       # in the user's own temporary folder
+    except (AttributeError, OSError, TypeError, ValueError):
+        pass
+    return places
+
+
+def codex_profile(repo: str, folders: list, stage: str, env) -> list:
+    """The arguments that let an agent of codex read the project, its git folder, `folders` and the programs of this
+    computer, and nothing else. Empty where codex cannot do that. Codex is asked with two commands in its sandbox,
+    outside the project, so that nothing in there has a say in it."""
+    name = f'forge-reads-{secrets.token_hex(4)}'   # a project's .codex/config.toml adds to a profile whose name it knows
+    programs = codex_says(codex_rules(name, ['/']), stage, 'readlink /proc/1/exe; command -v rg; command -v git; true', env)
+    if programs is None:
+        return []
+    places = [':minimal', ':workspace_roots']
+    needs = [place for program in programs.splitlines() for place in program_places(program)]
+    for named in (repo, forge_locations.repository(repo)[0], *folders, *needs, *(mac_places() if MAC else ())):
+        for place in (named, os.path.realpath(named)) if named else ():
+            # Codex takes one with these marks for a pattern, and one it cannot spell for a mistake. The project itself
+            # is among the workspace roots, whatever its name.
+            plain = place.isprintable() and not re.search(r'[][*?{}]', place)
+            if plain and os.path.isabs(place) and os.path.exists(place) and place not in places:
+                places.append(place)
+    rules = codex_rules(name, places)
+    if codex_says(rules, stage, 'true', env) is None:
+        return []
+    args = ['-c', f'default_permissions="{name}"', '-c', rules]
+    if MAC:
+        # The sandbox of a Mac refuses git the user's settings, which git takes for a fault and ends. It does without them.
+        for key, value in (('GIT_CONFIG_GLOBAL', '/dev/null'), ('GIT_CONFIG_NOSYSTEM', '1')):
+            args += ['-c', f'shell_environment_policy.set.{key}={_toml_string(value)}']
+    return args
+
+
 def native_view(harness: str, repo: str | None, env=None) -> list:
     """What `harness` loads on its own here: [(entry, its name for it)]."""
     catalogue = forge_skills.scan(repo=repo, env=env, only=[harness])
@@ -823,6 +907,12 @@ def prepare(spec_data: dict, harness: str, role: str, run_dir: str, repo: str | 
             if mode == 'isolated':
                 args += ['-c', 'skills.bundled.enabled=false']
             hidden = names_off + (['bundled skills'] if mode == 'isolated' else [])
+        if reads:
+            own = [] if mode == 'isolated' else [path for hit in native if hit not in to_hide for path in hit[0]['paths']]
+            profile = [] if WINDOWS else codex_profile(repo or run_dir, [s['path'] for s in skills] + own, str(stage), env)
+            args += profile
+            if not profile:
+                notes.append('codex cannot be held to the project here: its commands can read the other files of this computer')
     else:
         if to_hide:
             raise Refused(f'{harness} cannot hide {", ".join(sorted(n for _e, n in to_hide))}')

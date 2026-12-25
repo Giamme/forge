@@ -72,6 +72,27 @@ export function put(el, text) {
   if (at) mark(el, Math.min(at.from, text.length), Math.min(at.to, text.length))
 }
 
+// letterAt is the letter of a text at a point of the page, or null where it has none.
+export function letterAt(el, { clientX, clientY }) {
+  const { node, offset } = spotAt(clientX, clientY)
+  if (!node || !el.contains(node)) return null
+  const before = document.createRange()
+  before.selectNodeContents(el)
+  before.setEnd(node, offset)
+  return before.toString().length
+}
+
+// spotAt is the place between two letters at a point: {node, offset}. The WebKit of macOS 15 knows it only by the older of
+// the two names that browsers have for it.
+function spotAt(x, y) {
+  if (document.caretPositionFromPoint) {
+    const spot = document.caretPositionFromPoint(x, y)
+    return { node: spot?.offsetNode, offset: spot?.offset }
+  }
+  const range = document.caretRangeFromPoint(x, y)
+  return { node: range?.startContainer, offset: range?.startOffset }
+}
+
 // rowsAt says whether the caret is in the first row of a text that has several, and in its last one, and how far along.
 export function rowsAt(el) {
   const box = el.getBoundingClientRect()
@@ -87,13 +108,9 @@ export function rowsAt(el) {
 export function markNear(el, x, last) {
   const box = el.getBoundingClientRect()
   const high = parseFloat(getComputedStyle(el).lineHeight)
-  const y = last ? box.bottom - high / 2 : box.top + high / 2
-  const found = document.caretPositionFromPoint?.(Math.max(box.left + 1, Math.min(x, box.right - 1)), y)
-  if (!found || !el.contains(found.offsetNode)) return mark(el, last ? el.textContent.length : 0)
-  const range = document.createRange()
-  range.selectNodeContents(el)
-  range.setEnd(found.offsetNode, found.offset)
-  return mark(el, range.toString().length)
+  const clientX = Math.max(box.left + 1, Math.min(x, box.right - 1))
+  const clientY = last ? box.bottom - high / 2 : box.top + high / 2
+  return mark(el, letterAt(el, { clientX, clientY }) ?? (last ? el.textContent.length : 0))
 }
 
 // light has words stand out: those that are said now ("said"), or whose sound the voices guessed ("guessed").

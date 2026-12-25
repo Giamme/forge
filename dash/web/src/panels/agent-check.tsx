@@ -151,7 +151,7 @@ function Saved({
           )}
         </Part>
         <Part title="Instructions">
-          {draft.instructions.trim() ? <p className="m-0 text-body break-words whitespace-pre-wrap text-ink">{draft.instructions.trim()}</p> : <span className="text-[12px] text-muted-foreground">None.</span>}
+          {draft.instructions.trim() ? <p className="m-0 text-body as-written text-ink">{draft.instructions.trim()}</p> : <span className="text-[12px] text-muted-foreground">None.</span>}
         </Part>
       </div>
       <div className="flex flex-none flex-wrap gap-2 border-t border-rule px-3 py-2.5">

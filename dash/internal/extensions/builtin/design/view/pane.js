@@ -12,15 +12,15 @@ import { spareView } from './spare.js'
 const MOST = 40 // problems and steps shown
 
 const count = (n, one, more) => `${n} ${n === 1 ? one : more}`
-const day = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
-const hour = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' })
+const day = new Intl.DateTimeFormat('en-GB', { month: 'short', day: 'numeric' })
+const hour = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' })
 const when = (at) => (Date.now() - at < 20 * 3600_000 ? hour : day).format(at)
 
 export class Pane {
   constructor(studio) {
     this.studio = studio
-    this.checked = new Map() // frame id -> {said, found}
-    this.looked = null // the view of the frame that is looked at, and what it was drawn from
+    this.checked = new Map() // frame id -> {said, view, came, found}
+    this.looked = null // the view of the frame that is looked at, what it was drawn from and what had come of it
     this.shown = false // every problem, not only the first
   }
 
@@ -38,7 +38,8 @@ export class Pane {
     const said = this.says(frame)
     const view = this.studio.canvas.viewOf(frame.id)
     if (!view) return
-    this.looked = { view, drawn: view.drawn }
+    const { drawn, came } = view
+    this.looked = { view, drawn, came }
     let found = []
     try {
       found = yield* checking(board, frame, view)
@@ -46,7 +47,13 @@ export class Pane {
     } catch (error) {
       reportError(error) // no more is said of this one until it changes, and the others have their turn
     }
-    this.checked.set(frame.id, { said, found })
+    this.checked.set(frame.id, { said, view, came, found })
+  }
+
+  // isDone says that a frame was looked at as it is, with all its pictures and typefaces that have come.
+  isDone(frame) {
+    const at = this.checked.get(frame.id)
+    return !!at && at.said === this.says(frame) && at.came === at.view.came
   }
 
   // says is all that a frame shows itself by.
@@ -67,11 +74,12 @@ export class Pane {
       this.rest()
     }
     for (const id of checked.keys()) if (!board.frame(id)) checked.delete(id)
-    const next = () => board.frames.find((frame) => checked.get(frame.id)?.said !== this.says(frame))
+    const next = () => board.frames.find((frame) => !this.isDone(frame))
     const isQuiet = () => studio.board === board && !studio.gesture && !board.over
     // It is asked for once, not anew with each drawing of the pane: while something moves it would never come. What changes
     // the frame while it is looked at has it looked at from the start.
-    const isWanted = () => isQuiet() && (this.looked ? this.looked.view.drawn === this.looked.drawn : !!next())
+    const isSame = ({ view, drawn, came }) => view.drawn === drawn && view.came === came
+    const isWanted = () => isQuiet() && (this.looked ? isSame(this.looked) : !!next())
     if (!this.callOff && isQuiet() && next()) {
       this.callOff = bitByBit(this.look(board, next), () => {
         this.rest()
@@ -109,7 +117,7 @@ export class Pane {
       </div>
       <div class="fd-scroll">
         <section class="fd-section">
-          <textarea class="note" rows="3" maxlength="2000" aria-label="What the board is about" placeholder="What it designs, and for whom. Your AI reads this first." ?readonly=${readOnly} .value=${typing(board.data.about, board.name)} @change=${set('about', 'Say what the board is about')}></textarea>
+          <textarea class="note fd-words" rows="2" maxlength="2000" aria-label="What the board is about" placeholder="What it designs, and for whom. Your AI reads this first." ?readonly=${readOnly} .value=${typing(board.data.about, board.name)} @change=${set('about', 'Say what the board is about')}></textarea>
           <p class="fd-caption">${[count(board.frames.length, 'frame', 'frames'), count(componentsOf(board).length, 'component', 'components'), count(studio.tokens.list.length, 'token', 'tokens'), ...(notes ? [count(notes, 'open note', 'open notes')] : [])].join(', ')}</p>
           <div class="ways">
             <button type="button" class="fd-key" ?disabled=${readOnly || !board.frames.length} @click=${() => this.run()}><fd-icon name="rocket" size="14"></fd-icon>Start a run from it</button>

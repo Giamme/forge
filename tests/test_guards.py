@@ -165,6 +165,16 @@ class SessionTests(unittest.TestCase):
                                 input='from stdin', stdout=subprocess.PIPE, text=True, timeout=30)
         self.assertEqual(result.stdout, "['--odd', 'a b', '-'] from stdin\n")
 
+    @unittest.skipIf(os.name == 'nt', 'no signals to inherit there')
+    def test_the_command_starts_with_the_usual_signals(self):
+        # A job of a script ignores Ctrl-C, and so would the project's tests that a model runs in it.
+        probe = 'import signal; print(signal.getsignal(signal.SIGINT) == signal.default_int_handler, ' \
+                'signal.getsignal(signal.SIGQUIT) == signal.SIG_DFL)'
+        ignoring = lambda: [signal.signal(one, signal.SIG_IGN) for one in (signal.SIGINT, signal.SIGQUIT)]
+        result = subprocess.run([sys.executable, str(GUARD), 'session', '--', sys.executable, '-c', probe],
+                                stdout=subprocess.PIPE, text=True, timeout=30, preexec_fn=ignoring)
+        self.assertEqual(result.stdout.strip(), 'True True')
+
     def test_exit_status_passes_through_and_missing_command_is_127(self):
         self.assertEqual(run('session', '--', sys.executable, '-c', 'import sys; sys.exit(7)').returncode, 7)
         missing = run('session', '--', 'definitely-not-a-command-forge')

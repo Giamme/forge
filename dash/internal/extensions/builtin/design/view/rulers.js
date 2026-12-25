@@ -96,6 +96,7 @@ function pull(canvas, event, axis, was = null) {
   const { studio, stage } = canvas
   if (event.button !== 0 || studio.readOnly) return
   event.stopPropagation()
+  canvas.pressed = { guide: true }
   const mine = new Map(studio.board.frames.map((frame) => [frame.id, guidesOf(frame)]))
   if (was) mine.get(was.frame)[axis] = mine.get(was.frame)[axis].filter((at) => at !== was.at)
   const near = new Map()

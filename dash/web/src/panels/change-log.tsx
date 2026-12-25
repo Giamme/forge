@@ -4,7 +4,7 @@
 import { Say } from '@/components/say'
 import { ScrollBox } from '@/components/scroll-pre'
 import { changesOf, useControls } from '@/lib/controls'
-import { clock, useNow } from '@/lib/time'
+import { clock, moment, useNow } from '@/lib/time'
 import { usePickToDraw } from '@/workbench/context'
 import { ControlsGate } from './controls-parts'
 
@@ -28,7 +28,7 @@ export default function ChangeLogPanel() {
                     {line.change && <span className="text-ink-2"> {line.change}</span>}
                   </p>
                   {line.refused && <p className="m-0 [overflow-wrap:anywhere] text-body text-alert-ink">forge refused: {line.refused}</p>}
-                  <p className="m-0 mono-meta text-muted-foreground" title={line.at ? new Date(line.at * 1000).toLocaleString() : undefined}>
+                  <p className="m-0 mono-meta text-muted-foreground" title={line.at ? moment(line.at * 1000) : undefined}>
                     {line.who}, {clock(line.at, now)}
                   </p>
                 </li>

@@ -51,6 +51,9 @@ describe('what happened to a task', () => {
       'It changed nothing new on the last of its 3 tries. Its model said: “The rounding is right as it is.”',
     )
     expect(storyOf(task({ status: 'FAIL', attempts_total: 1, attempt: 1, stopped: { why: 'empty' } }), NOW).text).toBe('It ended without changing anything. Its work may be in the code already.')
+    expect(storyOf(task({ status: 'FAIL', attempts_total: 1, attempt: 1, stopped: { why: 'empty', said: 'I can do it in two ways.', asks: 'Round each line, or once?' } }), NOW).text).toBe(
+      'It ended without changing anything. Its model said: “I can do it in two ways.” It asked: “Round each line, or once?”',
+    )
     expect(storyOf(task({ status: 'CONFLICT', stopped: { why: 'conflict', files: ['a.py'] } }), NOW).text).toBe('It is ready, but work merged before it changed the same lines. In a.py.')
     expect(storyOf(task({ status: 'MERGED', attempt: 1, attempts_total: 1 }), NOW).text).toBe('It passed its review and is merged.')
     expect(storyOf(task({ status: 'MERGED', attempt: 3, attempts_total: 3 }), NOW).text).toBe('It passed its review on try 3, and is merged.')
@@ -83,6 +86,18 @@ describe('what happened to a task that nothing of its own stopped', () => {
     expect(stopped({ reset_at: NOW - 60 })).toBe("It was stopped by the provider. Claude's usage limit stopped the run. It has lifted since.")
     expect(stopped({ cause: 'auth', needs_you: true, hint: 'log in to claude again', reset_at: null })).toBe('It was stopped by the provider. Claude is not signed in. Log in to Claude again.')
     expect(storyOf(task({ status: 'INFRA', waiting: null }), NOW).text).toBe('It was stopped by the provider.')
+  })
+})
+
+describe('what happened to the task of a run of one', () => {
+  const says = (over: Parameters<typeof task>[0]) => storyOf(task({ merged_at: null, ...over }), NOW, [], true).text
+  it('is not that forge merges it, or takes it up again', () => {
+    expect(says({ status: 'PASS' })).toBe('It passed its review.')
+    expect(says({ status: 'INTERRUPTED' })).toBe('It was cut off.')
+    expect(says({ status: 'INVALIDATED', executions: [step('dwarf', 1, 90), step('qa', 1, 20)] })).toBe('Files changed while the review read them, so it does not count.')
+    expect(says({ status: 'INVALIDATED', executions: [step('dwarf', 1, 90)] })).toBe('Files changed before the review began, so there was none.')
+    expect(says({ status: 'NOCHANGES' })).toBe('It changed nothing.')
+    expect(says({ status: 'NOCHANGES', stopped: { why: 'empty', said: 'There are two lists.', asks: 'Which one?' } })).toBe('It changed nothing. It said: “There are two lists.” It asked: “Which one?”')
   })
 })
 
@@ -193,10 +208,17 @@ describe('the tries of a task', () => {
     expect([tried[2].dwarf, tried[2].qa, tried[0].qa]).toEqual(['dwarf-1', 'qa-1', null])
   })
 
+  it('do not say of the last one that it passed when its review does not count any more', () => {
+    const tried = triesOf(task({ status: 'INVALIDATED', trail: [trail(1, 'FAIL'), trail(2, 'PASS')], executions: [step('dwarf', 1, 90), step('qa', 1, 80), step('dwarf', 2, 40), step('qa', 2, 20)] }), NOW)
+    expect(tried.map((t) => [t.lamp, t.words])).toEqual([['hollow-amber', 'has no review that counts'], ['red', 'failed its review']])
+  })
+
   it('say of one that changed nothing whether there was anything of it before', () => {
     const last = (over: Partial<Task>) => triesOf(task({ status: 'FAIL', trail: [trail(2, null)], executions: [step('dwarf', 2, 90)], ...over }), NOW)[0]
     expect(last({ stopped: { why: 'empty' } })).toMatchObject({ lamp: 'red', words: 'changed nothing' })
     expect(last({ stopped: { why: 'same' } })).toMatchObject({ lamp: 'red', words: 'changed nothing new' })
+    // The one try of a run of one task: such a run has not failed.
+    expect(last({ status: 'NOCHANGES', stopped: { why: 'empty' }, attempts: [{ attempt: 2, status: 'NOCHANGES', infra: null }] })).toMatchObject({ lamp: 'hollow-green', words: 'changed nothing' })
     // Taken as done, it is no fault any more.
     expect(last({ status: 'MERGED', accepted: true, unchanged: true })).toMatchObject({ lamp: 'off', words: 'changed nothing' })
   })
@@ -260,9 +282,19 @@ describe('what the last review found', () => {
   const detail = (...reviews: ReturnType<typeof review>[]) => ({ reviews }) as unknown as TaskDetail
 
   it('is the newest review with a verdict, whatever came after it', () => {
-    expect(lastReview(detail(review(1, 'FAIL', 4), review(2, 'FAIL', 3), review(3, null, 0)))).toMatchObject({ title: 'What its last review found', review: { attempt: 2 } })
-    expect(lastReview(detail(review(1, 'FAIL', 4), review(2, 'PASS', 1), review(2, 'FAIL', 5, 'shadow')))).toMatchObject({ title: 'What its review noted' })
-    expect(lastReview(detail(review(1, 'FAIL', 4), review(2, 'PASS', 0)))).toBeNull()
-    expect(lastReview(undefined)).toBeNull()
+    const of = task({ status: 'FAIL' })
+    expect(lastReview(detail(review(1, 'FAIL', 4), review(2, 'FAIL', 3), review(3, null, 0)), of)).toMatchObject({ title: 'What its last review found', review: { attempt: 2 } })
+    expect(lastReview(detail(review(1, 'FAIL', 4), review(2, 'PASS', 1), review(2, 'FAIL', 5, 'shadow')), of)).toMatchObject({ title: 'What its review noted' })
+    expect(lastReview(detail(review(1, 'FAIL', 4), review(2, 'PASS', 0)), of)).toBeNull()
+    expect(lastReview(undefined, of)).toBeNull()
+  })
+
+  it('comes with the result of its try, and until then the one before it is the last', () => {
+    const both = detail(review(1, 'FAIL', 4), review(2, 'FAIL', 3))
+    const inReview = task({ status: 'RUNNING', attempt: 2, trail: [trail(1, 'FAIL'), trail(2, null)] })
+    expect(lastReview(both, inReview)).toMatchObject({ review: { attempt: 1 } })
+    expect(lastReview(detail(review(2, 'FAIL', 3)), inReview)).toBeNull()
+    expect(lastReview(both, { ...inReview, trail: [trail(1, 'FAIL'), trail(2, 'FAIL')] })).toMatchObject({ review: { attempt: 2 } })
+    expect(lastReview(both, { ...inReview, attempt: 3 })).toMatchObject({ review: { attempt: 2 } })
   })
 })

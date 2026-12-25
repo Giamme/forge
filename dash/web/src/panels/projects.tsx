@@ -25,6 +25,7 @@ import { ago, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { AreaEmpty } from '@/workbench/AreaEmpty'
 import { useCommands } from '@/workbench/context'
+import { BELOW_PIECES } from '@/workbench/mark-room'
 import { takeOff } from '@/workbench/open-folder'
 import { projectHref } from '@/workbench/pages'
 import { RowPieces } from '@/workbench/Pieces'
@@ -115,14 +116,12 @@ function NameCell({ project }: { project: Row }) {
   const cell = useRef<HTMLDivElement>(null)
   const placed = useRowSlot('project.row', aboutProject(project.root), cell)
   return (
-    <div ref={cell} className="@container relative min-w-0">
-      <div className="flex min-w-0 items-center gap-2">
-        <AddressLink href={projectHref(project.id)} className="min-w-0 truncate text-[14px] font-semibold text-ink-strong">
-          {project.name}
-        </AddressLink>
-        <RowPieces placed={placed} beside={NAME} className="ml-auto" />
-      </div>
-      <div className="truncate mono-code text-muted-foreground" title={project.root}>
+    <div ref={cell} className="group/cell @container relative grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center">
+      <AddressLink href={projectHref(project.id)} className="max-w-full justify-self-start truncate text-[14px] font-semibold text-ink-strong">
+        {project.name}
+      </AddressLink>
+      <RowPieces placed={placed} beside={NAME} className="ml-2" />
+      <div className={cn('truncate mono-code text-muted-foreground', BELOW_PIECES)} title={project.root}>
         {shortPath(project.root)}
       </div>
     </div>

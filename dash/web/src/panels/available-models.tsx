@@ -117,7 +117,7 @@ export function AvailableModels({ models, compact, picked, onPick }: { models: M
               <TableBody key={f.family} aria-label={f.family}>
                 {/* A family of one row needs no heading: the model's id says it. */}
                 {f.rows.length > 1 && (
-                  <TableRow className="hover:bg-transparent">
+                  <TableRow>
                     <TableHead scope="rowgroup" colSpan={compact ? 4 : 6} className="pt-3.5 pb-[5px] text-body font-semibold text-ink-strong">
                       {f.family}
                     </TableHead>
@@ -154,7 +154,7 @@ function ModelRow({ row, compact, older, picked, onPick }: { row: CatalogRow; co
   const note = noteOf(row)
   const efforts = row.efforts.length > 1 ? `${row.efforts[0]} to ${row.efforts[row.efforts.length - 1]}` : row.efforts[0] ?? '—'
   return (
-    <TableRow className={cn('relative', note && 'text-muted-foreground')} aria-selected={picked || undefined} title={note ?? undefined}>
+    <TableRow presses={!!onPick} className={cn('relative', note && 'text-muted-foreground')} aria-selected={picked || undefined} title={note ?? undefined}>
       <TableCell className="max-w-0 min-w-48">
         <span className="flex min-w-0 items-center gap-2">
           {onPick ? (

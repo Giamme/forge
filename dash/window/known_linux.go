@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"image/png"
+	"path/filepath"
 	"unsafe"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -14,7 +15,11 @@ func (d *desktop) goByName() {
 	if d.starter.Program == "" {
 		return // nobody said how the app is started
 	}
-	if err := d.writeEntry(); err != nil {
+	err := writeJSON(filepath.Join(d.o.stateDir, startFile), d.starter)
+	if err == nil {
+		err = writeEntry(d.o.stateDir, iconAt(d.o.stateDir) != "")
+	}
+	if err != nil {
 		fmt.Fprintf(d.stderr, "forge-dash-window: the desktop has the window without its name: %v\n", err)
 	}
 }

@@ -281,7 +281,7 @@ export interface Forge {
     changed(params?: Params, options?: CallOptions): Promise<any>
     /** In a panel a composer opened to pick something in (hello.piece.kind is provider): what the user picked, as chips on that composer that go with the next message: {items: [{id, title, icon, text, image}]}, as chat.context takes them. It closes the panel. */
     pick(params?: Params, options?: CallOptions): Promise<any>
-    /** In a section: how high its page is, in its pixels: {height}; the section follows, up to 320. The kit says it by itself when the manifest gives the section no height. */
+    /** In a section: how high its page is, in its pixels: {height, busy}; the section follows, up to 320. With busy the page still waits for what it shows, and the section keeps the room that it had the last time; a height of 0 with it: there is nothing in the page yet, and the app says that it loads. The kit says it by itself when the manifest gives the section no height, and is busy while the page opens, asks for its files or the runs, or has something with aria-busy. */
     resize(params?: Params, options?: CallOptions): Promise<any>
     /** On the background page: what a mark says, or a key or menu entry with a state, one answer per row it is given (null shows nothing there). */
     handle(id: string, handler: (rows: Row[], call: PieceCall) => (Mark | null)[] | Promise<(Mark | null)[]>): void

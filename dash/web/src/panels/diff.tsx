@@ -749,7 +749,7 @@ function FileHead({ file, authors, count, current, first, folded, onFold }: { fi
             type="button"
             aria-expanded={!folded}
             onClick={() => onFold(!folded)}
-            className="flex min-w-0 cursor-pointer items-start gap-1 rounded-small border-0 bg-transparent p-0 text-left outline-none focus-visible:ring-2 focus-visible:ring-route"
+            className="-ml-1 flex min-w-0 cursor-pointer items-start gap-1 rounded-small border-0 bg-transparent px-1 py-0 text-left outline-none hover:bg-key-hover focus-visible:ring-2 focus-visible:ring-route"
           >
             <Icon name={folded ? 'chev-r' : 'chev-d'} size={13} className="mt-[3px] flex-none text-muted-foreground" />
             {name}

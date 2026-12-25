@@ -32,6 +32,7 @@ import (
 	"github.com/Giamme/forge/dash/internal/extensions"
 	"github.com/Giamme/forge/dash/internal/forgefind"
 	"github.com/Giamme/forge/dash/internal/harness"
+	"github.com/Giamme/forge/dash/internal/launcher"
 	"github.com/Giamme/forge/dash/internal/layouts"
 	"github.com/Giamme/forge/dash/internal/live"
 	"github.com/Giamme/forge/dash/internal/notify"
@@ -338,6 +339,7 @@ func Run(ctx context.Context, cfg Config) error {
 		CommandLog: commandLog,
 		Harnesses:  harnesses,
 		Setup:      setupReader(found),
+		Icon:       iconFinder(stateDir),
 		Models:     modelsReader(found),
 		Config:     configReader(found, forgeLibrary{fetch: fetch}),
 		Plans:      planned,
@@ -445,6 +447,17 @@ func openPrefs(path string, logger *log.Logger) (*prefs.Store, error) {
 		logger.Print(note)
 	}
 	return store, nil
+}
+
+// iconFinder answers where the app's icon is among the computer's programs.
+func iconFinder(stateDir string) func(context.Context) (any, error) {
+	return func(ctx context.Context) (any, error) {
+		self, err := os.Executable()
+		if err != nil {
+			return nil, err
+		}
+		return launcher.FindIcon(ctx, launcher.Options{StateDir: stateDir, Self: self})
+	}
 }
 
 // stateFolder is where the app keeps what it remembers: the flag's folder, else the user's.

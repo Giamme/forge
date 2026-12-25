@@ -340,24 +340,27 @@ fd-icon > svg,
   flex: none;
 }
 
-/* ---- the tooltip */
+/* ---- the tooltip: the app's own has the same look (web/src/components/ui/tooltip.tsx) */
 .fd-tip {
   position: fixed;
   inset: auto;
   z-index: 60;
   display: none;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   width: max-content;
-  max-width: 280px;
+  max-width: 320px;
   margin: 0;
-  padding: 5px 8px;
+  padding: 4px 8px;
   border: 1px solid var(--fd-rule-2);
   border-radius: var(--fd-radius-small);
-  background: var(--fd-glass);
-  color: var(--fd-glass-ink);
+  background: var(--fd-module-2);
+  color: var(--fd-ink-strong);
   box-shadow: var(--fd-shadow-toast);
-  font: 12px / 1.35 var(--fd-font-sans);
+  font: 12px / 1.395 var(--fd-font-sans);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
   pointer-events: none;
 }
 .fd-tip:popover-open {
@@ -370,13 +373,17 @@ fd-icon > svg,
   }
 }
 .fd-tip kbd {
-  min-width: 18px;
-  padding: 1px 5px;
-  border-radius: 3px;
-  background: var(--fd-glass-off);
-  color: var(--fd-glass-ink);
-  font: 11px / 1.4 var(--fd-font-mono);
-  text-align: center;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 18px;
+  padding: 0 5px;
+  border: 1px solid var(--fd-rule);
+  border-radius: var(--fd-radius-small);
+  background: var(--fd-field);
+  color: var(--fd-muted);
+  font: 11px / 1 var(--fd-font-sans);
+  white-space: nowrap;
 }
 
 /* ---- fields of one value */
@@ -422,6 +429,21 @@ fd-color {
   caret-color: var(--fd-lamp-amber);
   font: 12px / normal var(--fd-font-sans);
   font-variant-numeric: tabular-nums;
+}
+/* A plain field in the same rows is as these are. */
+.fd-input[data-size="small"] {
+  height: var(--fd-size-key-small);
+  min-height: 0;
+  padding: 0 7px;
+  border-color: var(--fd-rule);
+  border-radius: var(--fd-radius-small);
+  font-size: 12px;
+}
+.fd-input[data-size="small"]:hover {
+  border-color: var(--fd-rule-2);
+}
+.fd-input[data-size="small"]:focus-visible {
+  border-color: var(--fd-route);
 }
 /* A colour is code: ff5f53. */
 fd-color > input {
@@ -895,7 +917,7 @@ fd-ramp[disabled] > div > button {
   display: none;
 }
 .fd-swatches[data-named] > button:hover {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
 }
 .fd-swatches[data-named] > button[aria-current="true"] {
   background: var(--fd-key);
@@ -1032,7 +1054,7 @@ fd-tree > .fd-tree-space {
   color: var(--fd-muted);
 }
 .fd-row:is(:hover, [data-hovered]) {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
 }
 .fd-row[aria-selected="true"] {
   border-color: var(--fd-tile-line);
@@ -1067,6 +1089,7 @@ fd-tree:focus-visible:has(.fd-row[aria-selected="true"]) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  unicode-bidi: plaintext;
 }
 .fd-row > .fd-note {
   flex: 0 1 auto;
@@ -1169,9 +1192,11 @@ fd-tree:focus-visible:has(.fd-row[aria-selected="true"]) {
 .fd-checker {
   background: repeating-conic-gradient(var(--fd-module-2) 0% 25%, var(--fd-key) 0% 50%) 50% / 16px 16px;
 }
-/* High contrast (a setting of Windows) takes a page's fills, rings and shadows away: what is on has an outline there, and
-   what speaks by its colour alone keeps it. */
+/* High contrast (a setting of Windows) takes a page's fills, rings, shadows and gradients away. What is on has an outline
+   there, whatever a page is made of: by what it says of itself, and a rule of the page's own comes first. What speaks by
+   its colour alone keeps it. */
 @media (forced-colors: active) {
+  :where([aria-selected="true"], [aria-pressed="true"], [aria-current]:not([aria-current="false"]), [role="radio"][aria-checked="true"]),
   .fd-tool:is([aria-pressed="true"], [aria-checked="true"], [data-on]),
   .fd-row[aria-selected="true"],
   .fd-card:is([aria-selected="true"], [aria-pressed="true"], [data-on]),
@@ -1180,9 +1205,19 @@ fd-tree:focus-visible:has(.fd-row[aria-selected="true"]) {
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }
+  /* An edge that is not seen would be: a box around each row of a tree. */
+  .fd-row:not([aria-selected="true"], :hover, [data-hovered]) {
+    border-color: Canvas;
+  }
   fd-lamp,
   fd-progress,
-  fd-switch > button {
+  fd-switch > button,
+  fd-color > .fd-chip::before,
+  .fd-swatches > button::before,
+  .fd-shade,
+  .fd-bars,
+  .fd-checker,
+  fd-ramp {
     forced-color-adjust: none;
   }
 }

@@ -48,7 +48,7 @@ type desktop struct {
 
 	opens    area          // where the window opens; nothing where the desktop decides it
 	grows    atomic.Bool   // it is made as large as its screen once it is there (placed)
-	trims    bool          // WebView2 has a menu looked over before it opens (webmenu_windows.go)
+	trims    atomic.Bool   // the webview has its menu looked over before it opens (trimMenu)
 	framed   atomic.Bool   // the system draws an edge beside the window that resizes it (drawFrame)
 	leaving  atomic.Bool   // the program ends: nothing is asked any more
 	asking   atomic.Bool   // the page is asked whether it may (mayQuit)

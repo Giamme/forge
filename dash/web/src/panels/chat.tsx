@@ -18,10 +18,12 @@ import { useChatPick, useCommands } from '@/workbench/context'
 import { ChatComposer } from './chat-composer'
 import { Messages } from './chat-messages'
 import { ModelChip, RepoChip } from './chat-parts'
+import { useGoesOn, useKeysInField, useKeysInNext } from './keys-in-field'
 import { useNextRun } from './use-next-run'
 
 export default function ChatPanel() {
   const [key] = useChatPick()
+  useKeysInNext(key)
   return key ? <ChatView key={key} chatKey={key} /> : <NewChat />
 }
 
@@ -36,8 +38,10 @@ function NewChat() {
   const chats = useChats()
   const now = useNow(60_000)
   const readOnly = status?.read_only ?? false
+  const off = readOnly || !!desk.sending || !model
+  const field = useKeysInField('chat', !off)
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-auto">
+    <div ref={field} className="flex h-full min-h-0 flex-col overflow-auto">
       <div className="mx-auto flex w-full max-w-[720px] flex-1 flex-col justify-center gap-4 px-5 py-8">
         <div className="flex flex-col gap-1">
           <h2 className="m-0 text-[22px] leading-tight font-semibold text-ink-strong">What should the next run do?</h2>
@@ -51,7 +55,7 @@ function NewChat() {
           value={draft.goal}
           onChange={(goal) => change({ goal })}
           onSend={() => void talk()}
-          disabled={readOnly || !!desk.sending || !model}
+          disabled={off}
           autoFocus
           minRows={3}
           chips={
@@ -126,6 +130,8 @@ function Talk({ chat }: { chat: Chat }) {
   const readOnly = status?.read_only ?? false
   const shown = desk.model ?? chat.model ?? ''
   const spoke = chat.messages.some((m) => m.role === 'user')
+  const field = useKeysInField('chat', !readOnly)
+  const { asks } = useGoesOn(field, busy, chat.messages.at(-1)?.n ?? 0)
   const changedModel = shown === chat.model ? undefined : shown
 
   const send = () => void sendFrom(place, { text: desk.text, to: chat, model: shown, project: chat.repo ?? '' })
@@ -134,7 +140,7 @@ function Talk({ chat }: { chat: Chat }) {
   const stop = () => void actIn(place, () => chatApi.stop(chat.key), 'It could not be stopped', 'stop')
 
   return (
-    <div data-slot="chat" className="flex h-full min-h-0 flex-col">
+    <div ref={field} data-slot="chat" className="flex h-full min-h-0 flex-col">
       <div className="flex min-h-9 items-center gap-2 border-b border-rule px-3 py-1.5">
         <span className="min-w-0 truncate text-[13px] font-medium text-ink-strong">{chatTitle(chat)}</span>
         {chat.repo && <span className="mono-meta shrink-0 text-muted-foreground" title={chat.repo}>{repoName(chat.repo)}</span>}
@@ -143,7 +149,10 @@ function Talk({ chat }: { chat: Chat }) {
           size="sm"
           variant="outline"
           disabled={!spoke || busy || readOnly}
-          onClick={draftGoal}
+          onClick={(event) => {
+            asks(event.currentTarget)
+            draftGoal()
+          }}
           title="The model writes the goal for forge's planner from this talk"
         >
           <Icon name="sparkle" size={12} />

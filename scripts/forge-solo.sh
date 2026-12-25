@@ -31,7 +31,8 @@
 # Reads  <run-dir>/prompt.md   the implementation instruction (required)
 #        <run-dir>/goal.txt    one line, what the user asked for (optional)
 # Writes <run-dir>/dwarf.{input,last,log,resolved}
-#        <run-dir>/changes.diff
+#        <run-dir>/changes.diff the change that was reviewed; of a run that ended before its review, what the
+#                               dwarf had changed until then
 #        <run-dir>/qa.{input,last,log,resolved}
 #        <run-dir>/verdict      PASS | FAIL | UNKNOWN, when qa emitted one (after the severity gate)
 #        <run-dir>/qa.gate, known_issues.md   the gate's decision and the tolerated findings
@@ -40,11 +41,14 @@
 #        <run-dir>/failfirst.json  with --fail-first: do the change's tests fail without it?
 #        <run-dir>/status       RUNNING, then this invocation's outcome
 #        <run-dir>/dwarf.spec, qa.spec and attempts.tsv
+#        <run-dir>/pipeline.lock, pipeline.holder   held while it runs, and by which process
+#        <run-dir>/solo.out     why it stopped, when an error of its own ended it
 #
 # Exit codes: 0 ok | 2 usage | 3 precondition | 4 a dispatch failed
 #             5 the dwarf produced no changes | 7 a dispatch timed out
 #             8 a dispatch hit an infrastructure failure (quota, auth, rate limit, network,
 #               empty output): nothing about the work was judged, fix the cause and re-run
+#             129 | 130 | 143 a signal stopped it (HUP, INT, TERM), and what it had started with it
 set -uo pipefail
 
 SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -62,14 +66,17 @@ JEV_OPTS=0
 [ -f "$SKILL_DIR/scripts/forge-jev-options.sh" ] \
   && source "$SKILL_DIR/scripts/forge-jev-options.sh" 2>/dev/null && JEV_OPTS=1
 ORIGINAL_ARGS=("$@")
+START="" END=""      # the trees before and after the dwarf
 
-die()  { printf 'forge: %s\n' "$1" >&2; exit "${2:-2}"; }
+solo_out=""          # where a run that has begun writes down why it stopped
+die()  { printf 'forge: %s\n' "$1" >&2; [ -z "$solo_out" ] || printf 'forge: %s\n' "$1" > "$solo_out"; exit "${2:-2}"; }
 note() { printf 'forge: %s\n' "$*" >&2; }
 
 # forge_metric_begin's EXIT trap calls this, before runtime finish reads status.
 # Only this script defines it. It must not change the exit code.
 forge_metric_on_exit() {
   local rc="${1:-}" status="" word="" cls="" n=0 pick=""
+  trap '' HUP INT TERM      # a second signal must not cut the record short
   [ -n "${RUN:-}" ] || return 0
   if [ -f "$RUN/verdict" ]; then
     word=$(awk 'NF { print $1; exit }' "$RUN/verdict" 2>/dev/null || true)
@@ -81,7 +88,7 @@ forge_metric_on_exit() {
     case "$rc" in
       7) status=TIMEOUT ;;
       8) status=INFRA ;;
-      130|143) status=INTERRUPTED ;;
+      129|130|143) status=INTERRUPTED ;;
       *) status=ERROR ;;
     esac
   fi
@@ -102,11 +109,46 @@ forge_metric_on_exit() {
   fi
   n=$(( ${n:-0} + 1 ))
   printf '%s\t%s\t%s\t%s\t%s\n' "$(date +%s)" "$n" "$status" "$cls" "${DWARF:-}" >> "$RUN/attempts.tsv" 2>/dev/null || true
+  # The dwarf works in the user's own files, and what it changed stays there whatever ended the run. A run
+  # that ended before its change was captured says what there is of it.
+  if [ -n "$START" ] && [ -z "$END" ]; then
+    if git -C "$REPO" diff --binary "$START" "$(forge_tree "$REPO" 2>/dev/null)" -- . ':(exclude).forge' \
+        > "$RUN/.changes.diff.tmp" 2>/dev/null; then mv -f "$RUN/.changes.diff.tmp" "$RUN/changes.diff"
+    else rm -f "$RUN/.changes.diff.tmp"; fi
+  fi
+  # In a subshell: whoever stopped the run may have closed what this writes to.
+  [ "$status" != INTERRUPTED ] || ( solo_stopped ) || true
   return 0
+}
+# What a stopped run leaves behind, in a line.
+solo_stopped() {
+  if [ -z "$START" ]; then note "stopped before the dwarf began; nothing was changed"
+  elif [ -s "$RUN/changes.diff" ]; then note "stopped; what the dwarf changed so far stays in $REPO, not reviewed ($RUN/changes.diff)"
+  else note "stopped; the dwarf had changed nothing yet"; fi
+}
+
+# A signal ends what this run has started, and then the run. What takes long is a job (forge-lib-task.sh says
+# why); a signal between two jobs ends the script where it is.
+solo_job="" solo_busy=0 solo_signal=""
+solo_signalled() { # solo_signalled <exit code>
+  trap '' HUP INT TERM      # one is enough: Ctrl-C twice must not cut the stop short
+  solo_signal="$1"
+  [ "$solo_busy" = 1 ] || exit "$1"
+  [ -z "$solo_job" ] || forge_stop_tree "$solo_job" "$RUN"
+}
+solo_step() { # solo_step <command...>: runs it as a job; its exit code
+  solo_busy=1
+  ( "$@" ) <&0 &      # a subshell: a plain job, and all it starts, would ignore Ctrl-C from then on
+  solo_job=$!
+  [ -z "$solo_signal" ] || forge_stop_tree "$solo_job" "$RUN"
+  run_wait "$solo_job"
+  solo_busy=0 solo_job=""
+  [ -z "$solo_signal" ] || exit "$solo_signal"
+  return "$run_rc"
 }
 
 if [ "${1:-}" = --help ] || [ "${1:-}" = -h ]; then
-  sed -n '18,47s/^# *//p' "$0"
+  sed -n '18,51s/^# *//p' "$0"
   exit 0
 fi
 RUN="${1:-}"; [ -n "$RUN" ] || die "usage: forge-solo.sh <run-dir> --repo <dir> --dwarf <spec> [--qa <spec>]"
@@ -256,11 +298,15 @@ ft_qa="$(forge_fast_tier "$RUN" qa)"
 # Recorded before any dispatch: forge-ui opens this dir immediately, and a re-run
 # that dies early must not keep showing the previous invocation's verdict.
 if [ "$DRY" != 1 ]; then
+  trap 'solo_signalled 129' HUP
+  trap 'solo_signalled 130' INT
+  trap 'solo_signalled 143' TERM
   forge_metric_begin "$RUN" solo
+  solo_out="$RUN/solo.out"
   printf '%s\n' RUNNING > "$RUN/status"
   printf '%s\n' "$DWARF" > "$RUN/dwarf.spec"
   printf '%s\n' "$QA" > "$RUN/qa.spec"
-  rm -f "$RUN/verdict" "$RUN/dwarf.infra" "$RUN/qa.infra"
+  rm -f "$RUN/verdict" "$RUN/dwarf.infra" "$RUN/qa.infra" "$solo_out"
 fi
 
 # --- dwarf --------------------------------------------------------------------
@@ -293,19 +339,27 @@ if [ "$DRY" = 1 ]; then
 fi
 
 forge_metric_phase preflight
-/bin/bash "$DISPATCH" doctor --spec "$DWARF" --role dwarf $YD $TFLAG $ft_dwarf || exit $?
-/bin/bash "$DISPATCH" doctor --spec "$QA" --role qa $YQ $NATIVE $TFLAG $ft_qa || exit $?
+solo_doctor() { # solo_doctor <doctor arguments...>: ends the run when that model cannot be started
+  local rc=0
+  /bin/bash "$DISPATCH" doctor "$@" 2> "$solo_out" || rc=$?
+  cat "$solo_out" >&2
+  [ "$rc" = 0 ] || exit "$rc"
+  rm -f "$solo_out"
+}
+solo_doctor --spec "$DWARF" --role dwarf $YD $TFLAG $ft_dwarf
+solo_doctor --spec "$QA" --role qa $YQ $NATIVE $TFLAG $ft_qa
 /bin/bash "$SKILL_DIR/scripts/forge-install-ripwire.sh" || true
 # After the lock re-exec, so it runs once per run.
 forge_ui_launch "$RUN"
 forge_metric_phase snapshot
+rm -f "$RUN/changes.diff" "$RUN/reviewed.tree"      # an earlier invocation's
 START="$(forge_tree "$REPO")" || die "cannot record starting snapshot" 3
 echo "$START" > "$RUN/start.tree"
 git -C "$REPO" diff --binary HEAD "$START" -- . ':(exclude).forge' > "$RUN/existing.diff"
 forge_metric_phase dispatch
 note "dwarf $DWARF in $REPO"
 guard_before_dwarf "$REPO" "$RUN"
-/bin/bash "$DISPATCH" dwarf "$DWARF" --repo "$REPO" --run-dir "$RUN" \
+solo_step /bin/bash "$DISPATCH" dwarf "$DWARF" --repo "$REPO" --run-dir "$RUN" \
   --ripwire-query-file "$RUN/prompt.md" --prompt-file "$RUN/dwarf.input" $YD $TFLAG $ft_dwarf --output "$OUTPUT"
 rc=$?
 dur_dwarf="$(sed -n 's/^duration_s=//p' "$RUN/dwarf.resolved" 2>/dev/null | tail -1)"
@@ -356,7 +410,7 @@ rm -f "$RUN/qa.gate" "$RUN/known_issues.md"
 rm -f "$RUN/failfirst.json" "$RUN/failfirst.txt"
 if [ "$FAIL_FIRST" = 1 ]; then
   # Opt-in and advisory: the reviewer reads the evidence; nothing here changes a verdict.
-  forge_fail_first "$REVIEW" "$RUN" "$REPO"
+  solo_step forge_fail_first "$REVIEW" "$RUN" "$REPO"
   note "fail-first evidence for the reviewer: $RUN/failfirst.json"
 fi
 /bin/bash "$MEMORY" inject "$REPO" qa --run-dir "$RUN" > "$RUN/qa.memory"
@@ -383,11 +437,11 @@ fi
 
 forge_metric_phase dispatch
 note "qa $QA on $(wc -l < "$RUN/changes.diff" | tr -d ' ') diff lines"
-/bin/bash "$DISPATCH" qa "$QA" --repo "$REVIEW" --review-base "$(cat "$RUN/review.base")" --run-dir "$RUN" \
+solo_step /bin/bash "$DISPATCH" qa "$QA" --repo "$REVIEW" --review-base "$(cat "$RUN/review.base")" --run-dir "$RUN" \
   --ripwire-query-file "$RUN/prompt.md" --prompt-file "$RUN/qa.input" $YQ $NATIVE $TFLAG $ft_qa --output "$OUTPUT"
 rc=$?
 forge_metric_phase verification
-verdict="$(forge_verdict "$RUN/qa.last")"
+verdict="$(forge_verdict "$RUN/qa.last" 2>/dev/null)"      # a review that never came left no such file
 [ -n "$NATIVE" ] && verdict=UNKNOWN
 if [ "$(forge_fingerprint "$REPO")" != "$SOURCE_FP" ] || [ "$(forge_fingerprint "$REVIEW" --tracked)" != "$REVIEW_FP" ]; then
   echo INVALIDATED > "$RUN/verdict"

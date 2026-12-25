@@ -93,6 +93,21 @@ func (d *desktop) listen() (stop func(), err error) {
 	}, nil
 }
 
+// isOpen says whether the app has a window already, which listens where its word says.
+func isOpen(stateDir string) bool {
+	var live Live
+	data, err := os.ReadFile(filepath.Join(stateDir, liveFile))
+	if err != nil || json.Unmarshal(data, &live) != nil {
+		return false
+	}
+	conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", live.Port), time.Second)
+	if err != nil {
+		return false
+	}
+	_ = conn.Close()
+	return true
+}
+
 // proof is what a window answers to nonce: HMAC-SHA256 keyed by its token, in hex.
 func proof(token, nonce string) string {
 	mac := hmac.New(sha256.New, []byte(token))

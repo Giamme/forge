@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { crumbs, folderURL, holds, startAt, type FolderListing } from '@/lib/folders'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
+import { runSummary } from '@/test/runs'
 import { RepoChip } from '@/panels/chat-parts'
 
 afterEach(() => {
@@ -40,6 +41,10 @@ const src: FolderListing = {
   roots: ROOTS,
 }
 
+const at = (path: string, top: string): FolderListing => ({ ...home, path, top, folders: [] })
+const runs = (many: number) => ({ runs: Array.from({ length: many }, (_, i) => runSummary({ key: `k${i}`, repo: `/src/r${i}`, repo_root: `/src/r${i}`, updated: 100 - i })) })
+const options = () => within(screen.getByRole('listbox', { name: 'Repositories' })).getAllByRole('option').map((o) => o.textContent)
+
 describe('Folder picker', () => {
   it('browses from home to a repository and picks it', async () => {
     const picked: string[] = []
@@ -63,9 +68,52 @@ describe('Folder picker', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
+  it('finds one of many repositories by its name or its folder, with the keys alone', async () => {
+    const picked: string[] = []
+    const h = await renderPanel(<RepoChip repo="/src/r3" onPick={(path) => picked.push(path)} />)
+    h.send('runs', runs(8))
+    await userEvent.click(screen.getByRole('button', { name: /Repository/ }))
+    // A few are read at a glance: a key each, and no field to find one.
+    expect(await screen.findByRole('button', { name: 'r7' })).toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Find a repository' })).not.toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    h.send('runs', runs(30))
+    await userEvent.click(screen.getByRole('button', { name: /Repository/ }))
+    const find = await screen.findByRole('combobox', { name: 'Find a repository' })
+    await waitFor(() => expect(find).toHaveFocus())
+    expect(options()).toHaveLength(30)
+    expect(options()[3]).toBe('r3, picked now')
+    // Enter takes nothing before a word is written or a key moved.
+    await userEvent.keyboard('{Enter}')
+    expect(picked).toEqual([])
+    await userEvent.keyboard('src r2')
+    expect(options()).toEqual(['r2', ...Array.from({ length: 10 }, (_, i) => `r2${i}`)])
+    await userEvent.keyboard('nothing')
+    expect(screen.getByText('No repository here is called that. The whole path of a folder works too.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Browse folders/ })).toBeInTheDocument()
+    await userEvent.clear(find)
+    await userEvent.keyboard('r2{ArrowDown}{Enter}')
+    expect(picked).toEqual(['/src/r20'])
+  })
+
+  it('has the one that is called so first, and stays where it is while the list gets shorter', async () => {
+    const h = await renderPanel(<RepoChip repo="" onPick={() => {}} />)
+    const names = ['n-none', 'one', 'onerous', 's-none', 'two', 'three', 'four', 'five', 'six']
+    h.send('runs', { runs: names.map((name, i) => runSummary({ key: name, repo: `/src/${name}`, repo_root: `/src/${name}`, updated: 100 - i })) })
+    await userEvent.click(screen.getByRole('button', { name: 'Pick a repository' }))
+    const find = await screen.findByRole('combobox', { name: 'Find a repository' })
+    const height = () => document.querySelector<HTMLElement>('[data-slot=found]')!.style.height
+    const all = height()
+    await userEvent.type(find, 'one')
+    expect(options()).toEqual(['one', 'onerous', 'n-none', 's-none'])
+    expect(height()).toBe(all)
+    await userEvent.type(find, 'zz')
+    expect(screen.getByText(/^No repository here is called that/)).toBeInTheDocument()
+    expect(height()).toBe(all)
+  })
+
   it('looks at a typed folder before it takes it: the repository it is in, or what is wrong', async () => {
     const picked: string[] = []
-    const at = (path: string, top: string) => ({ ...home, path, top, folders: [] })
     let slow: (listing: object) => void = () => {}
     await renderPanel(<RepoChip repo="" onPick={(path) => picked.push(path)} />, {
       routes: {
@@ -92,6 +140,39 @@ describe('Folder picker', () => {
     await userEvent.type(field, '/home/me/src/shop/api{Enter}')
     await waitFor(() => expect(picked).toEqual(['/home/me/src/shop']))
     expect(screen.queryByRole('textbox', { name: 'Another folder' })).not.toBeInTheDocument()
+  })
+
+  it('takes the path of any other folder in the field that finds one of many', async () => {
+    const picked: string[] = []
+    const h = await renderPanel(<RepoChip repo="/src/r3" onPick={(path) => picked.push(path)} />, {
+      routes: {
+        [folderURL('/home/me/notes', false)]: at('/home/me/notes', ''),
+        [folderURL('/home/me/src/shop/api', false)]: at('/home/me/src/shop/api', '/home/me/src/shop'),
+      },
+    })
+    h.send('runs', runs(12))
+    const open = async () => {
+      await userEvent.click(screen.getByRole('button', { name: /^Repository/ }))
+      return screen.findByRole('combobox', { name: 'Find a repository' })
+    }
+    // The folder that is written stands before what else has its letters in it.
+    await userEvent.type(await open(), '/src/r1')
+    expect(options()).toEqual(['Use this folder', 'r10', 'r11'])
+    // It is gone the next time, but for a folder that could not be used: it may be a repository by then.
+    await userEvent.keyboard('{Escape}')
+    const find = await open()
+    expect(find).toHaveValue('')
+    await userEvent.type(find, '/home/me/notes{Enter}')
+    expect(await screen.findByRole('alert')).toHaveTextContent('notes is not a git repository, and a run needs one. Run git init in it first.')
+    expect(find).toHaveAttribute('aria-invalid', 'true')
+    await userEvent.keyboard('{Escape}')
+    const again = await open()
+    expect(again).toHaveValue('/home/me/notes')
+    await userEvent.clear(again)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await userEvent.type(again, '/home/me/src/shop/api{Enter}')
+    await waitFor(() => expect(picked).toEqual(['/home/me/src/shop']))
+    expect(screen.queryByRole('combobox', { name: 'Find a repository' })).not.toBeInTheDocument()
   })
 
   it('goes up with Backspace and says when a folder is not a repository', async () => {

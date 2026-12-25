@@ -5,12 +5,16 @@
 // the app opens, the setup's steps come before the desk (workbench/Setup.tsx).
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { CommandDialogProvider } from '@/components/command-dialog'
+import { TitleTip } from '@/components/title-tip'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Toaster } from '@/components/ui/toast'
+import { keepComposing } from '@/lib/composing'
 import { mendDrags } from '@/lib/drags'
 import { working as isWorking } from '@/lib/forge'
 import { LiveProvider, useAppStatus, useRuns, useSocketState } from '@/lib/live'
 import { inAll, needsOf, useAside, useFailedPlans } from '@/lib/needs'
+import { readOn } from '@/lib/page-keys'
+import { mendPastes } from '@/lib/pastes'
 import { PrefsProvider, PrefsStore, usePref, usePrefsLoaded, usePrefsStore } from '@/lib/prefs'
 import { heedPresses } from '@/lib/pressed'
 import { newestFirst, useProjects } from '@/lib/projects'
@@ -19,6 +23,7 @@ import type { Socket } from '@/lib/socket'
 import { runState } from '@/lib/status'
 import { nameTab } from '@/lib/tab-key'
 import { useNow } from '@/lib/time'
+import { watchTitles } from '@/lib/tips'
 import { api } from '@/lib/api'
 import { useAppGone, type Gone } from '@/lib/app-gone'
 import { useAsk } from '@/lib/ask'
@@ -93,6 +98,7 @@ export function App({ socket, prefs }: { socket: Socket; prefs: PrefsStore }) {
             </Toaster>
             <QuitDialog />
             <WindowControls />
+            <TitleTip />
           </TooltipProvider>
         </PrefsProvider>
       </LiveProvider>
@@ -184,7 +190,7 @@ function LoadedDesk({ layouts, gone }: { layouts: LayoutsStore; gone: Gone | nul
     const onPointer = () => delete root.dataset.keyboard
     // A panel in a window of its own has the same keys.
     const hear = (win: Window) => {
-      const stops = [mendDrags(win), nameTab(win), heedPresses(win), markWithin(win)]
+      const stops = [keepComposing(win), mendDrags(win), mendPastes(win), nameTab(win), heedPresses(win), markWithin(win), watchTitles(win), readOn(win)]
       win.addEventListener('keydown', onKey)
       win.addEventListener('pointerdown', onPointer, true)
       return () => {

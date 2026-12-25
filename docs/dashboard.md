@@ -154,6 +154,11 @@ it (in its menu, **Pin to taskbar**) to open the app without a terminal: a press
 options of your last `forge dash open`, or brings its window forward. On Windows and Linux a right click on the
 header brings the window's own menu, as on any title bar.
 
+The window behaves like a program and not like a web page. The pointer is an arrow, and a text cursor only over sentences,
+code and what a machine says. A right click brings a menu where words can be cut, copied or pasted: in a field, and on
+words that you marked (on a Mac also on a word of a sentence, to look it up); a row has its own menu there. A middle click
+on a row, or one with Ctrl or Cmd held, goes there in the same window.
+
 On Linux the window has round corners and a soft shadow, as GNOME's own programs have them; a desktop that cannot draw
 them gets plain corners. Forge goes dark and light with the desktop, also while it is open, unless you chose one of the
 two in Settings.
@@ -341,6 +346,7 @@ Option that of Alt, and a terminal leaves the Cmd ones to the app.
 | Alt Shift ← → ↑ ↓ | go to the next panel that way, the detail pane and the drawer too, and past the last one on the left to the sidebar; the cursor comes back to the field it left. With Ctrl, move the active panel that way |
 | Alt Shift M / F / O / W | maximise, float, open in a window of its own, or close the active panel (in the app's own window on a Mac, Cmd W ends the terminal in front, then hides the drawer, or closes the window when there is neither, and Cmd Shift W always the window) |
 | Alt Shift Page Up / Page Down | the tab before, the tab after |
+| Space / Shift Space, or Page Down / Page Up | read on and back in the page you went to, with no press in it first; Page Down and Page Up also from the field of a chat, through what was said. Home and End go to its start and its end, ↑ ↓ line by line |
 | Ctrl Z / Ctrl Shift Z, or Alt Shift Z / Y | undo the last change of the page's arrangement, or do it again |
 | Ctrl A | mark the words of the panel you are in, to copy them |
 | Alt Shift N | start a run (on a Mac also Cmd N, in the app's own window) |
@@ -390,7 +396,7 @@ a mark for each task, how it ended and how long ago.
 
 Under its stages, a run's page says in one sentence where the run stands and why, with the one key that
 moves it on. What waits for you stands on Home too, under **Needs you**, with the same words and keys. **Not
-now** puts a run aside there until something changes in it.
+now** puts a run aside there until something changes in it, and a plan for good: it stays in **Runs**.
 
 | The run | The app says | and offers |
 |---|---|---|
@@ -421,9 +427,9 @@ the next stage are new runs that start from the work of this one, and each of th
 waits, or how it ended), its models, tries and findings. The counts above keep the tasks of one state, and a
 plan that has groups shows each under its heading. **Task**, beside it, has the picked one: what happened,
 the ways on (**Try again**, **Another way** with a word to it or another model, **Split it into parts**, **Take
-it as it is**), what its last review found, each try with its session and its review to read, what it was asked
-to do, and how forge runs it (the model of its next try, its retries, which findings send it back, its agents
-and skills).
+it as it is**), what its last review found, each try with its session and its review to read (and what it asked,
+with your answer), what it was asked to do, and how forge runs it (the model of its next try, its retries, which
+findings send it back, its agents and skills).
 **Inspector** has the numbers: each try with its models, times, tokens and verdict, the checks its criteria
 name, the run's goal, totals and critical path, and the exact prompt of each step, to copy. **Change log**
 lists the run's changes as sentences, each with who made it: you, a terminal, or forge.
@@ -468,6 +474,20 @@ work, and steps to the next. The line under it talks to the task: a word while i
 its question, or what to do differently on its next try. A message to a task that is in review waits for its
 next try, and the app says so when there was none.
 
+### A run of one task
+
+`/forge` in an agent's session runs a single task without a plan
+([a solo run](commands.md#scriptsforge-solosh)). Its dwarf works in your own files, not in a worktree, one review
+reads what it changed, and forge commits nothing: the change is yours to look at and to commit. So its page has four
+stages, Goal, Work, Review and Shipped, which is your commit.
+
+While it works, leave those files as they are. **Stop it** ends its dwarf or its reviewer with all they started, and
+what was changed so far stays in your files. Once it has ended, the page says how, whether anybody reviewed the change,
+and where that is now: in your files, committed, or not there any more. **Commit it** opens a terminal with the line
+typed for you, and leaves Enter to you. It takes the run's own files alone when you have changed others too.
+
+Such a run is not taken up again: to go on, start it again where you started it.
+
 ### Needs you
 
 **Needs you**, on Home and as a panel, collects what waits for a person: a question to answer, a decision on
@@ -477,12 +497,12 @@ last days that stopped or whose tasks, checks or final review failed. Each is an
 ### New run
 
 Home and the **New run** page start a run with no agent session. Write the goal, pick the repository
-(from the ones runs worked in, or **Browse folders**, which marks the folders that are a git repository and
-takes a path you type) and press **Plan it**: the app runs `forge run plan` there. A folder without git is
-said where you type it, and a repository without a commit is refused before a model is called. New run also
-lists the goals of earlier runs, to start from one. **Plan settings** beside it has the profile, the
-planner, how far to split the work, the tasks at once and the time limit, and sends only what you change. A
-model is picked from those this machine has, with its effort.
+(from the ones runs worked in, with a field that finds one when there are many; by the whole path of any other
+folder; or with **Browse folders**, which marks the folders that are a git repository) and press **Plan it**: the app
+runs `forge run plan` there. A folder without git is said where you type it, and a repository without a commit is
+refused before a model is called. New run also lists the goals of earlier runs, to start from one. **Plan settings**
+beside it has the profile, the planner, how far to split the work, the tasks at once and the time limit, and sends only
+what you change. A model is picked from those this machine has, with its effort.
 
 While forge plans, the page shows what the planner reads and says. Then it shows the plan, wave by wave,
 as a list or as a map with the lines between the tasks. Pick a task to read what its agent will be told,
@@ -492,7 +512,7 @@ checked against. Plan settings then has **The models of this plan**: change
 them by difficulty before anything runs, those of the parts too (`forge control models`). **Approve and run**
 shows the exact `forge run start` and runs it, **Edit the goal** puts the goal back to change it, **Plan again** plans the same
 goal with the settings beside it, and **Discard** drops the plan. A plan waits as long as you like, and the
-sidebar lists it.
+sidebar lists it with its size. Once you approve one plan of a goal, its other plans no longer ask for you.
 
 When no plan comes of a goal, the page says why in a sentence: a usage limit and when it lifts, a harness
 that is not signed in, a question the planner asks, a goal it had nothing to do for. What the planner said
@@ -686,7 +706,8 @@ reads what the bell has about it.
 
 Each kind has a switch in Settings (a failed task is off by default, since forge often retries it). A new one
 also shows for some seconds on the middle of the status bar, where it covers nothing you may want to press. What is
-about the run, the plan or the chat in front of you shows there alone. The app tells each thing once.
+about the run, the plan or the chat in front of you shows there alone, and what comes into **Needs you** while you look
+at that list shows in it. The app tells each thing once.
 
 **Also as system notifications**, in Settings and at the foot of the bell's list, has your system show them too, while
 no window of the app is in front, and with them that an AI waits for you to confirm a change. It is off until you turn

@@ -5,10 +5,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { reviewersOf } from '@/lib/acts'
 import type { CommandState } from '@/lib/commands'
 import type { RunDetail, Task } from '@/lib/forge'
+import { RAN } from '@/lib/fresh'
 import { draftNow } from '@/lib/plans'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
-import { finding, runDetail, runSummary, task } from '@/test/runs'
+import { finding, runDetail, runSummary, soloRun, task } from '@/test/runs'
 import { RunNext } from './run-next'
 
 afterEach(() => {
@@ -92,6 +93,20 @@ describe('what comes next, on the run page', () => {
     await act(async () => tell(LANDING))
     expect(await key('Take it into main')).toBeInTheDocument()
     expect(document.querySelector('[data-slot=next-to-come]')).toBeNull()
+  })
+
+  it('keeps the line for what git says as a run ends before your eyes', async () => {
+    let tell = (_: unknown) => {}
+    const told = new Promise((resolve) => (tell = resolve))
+    const { h } = await next(done({ verification_status: null, at_work: { command: 'verify', at: 1 } }), LANDING, { 'GET /api/runs/k1/landing': () => told })
+    const lines = () => [...place()!.querySelectorAll('p')].map((line) => line.textContent)
+    expect(lines()).toEqual([expect.stringContaining('The checks run on the whole run.')])
+    h.send('run:k1', done())
+    await waitFor(() => expect(lines()).toEqual(['Both tasks are in and the checks pass.', '\u00a0']))
+    expect(screen.queryByRole('button', { name: /Take it/ })).toBeNull() // it names the branch
+    await act(async () => tell(LANDING))
+    await waitFor(() => expect(lines()).toEqual(['Both tasks are in and the checks pass.', expect.stringContaining('3 files')]))
+    expect(await key('Take it into main')).toBeInTheDocument()
   })
 
   it('says what to do first when the branch cannot take it', async () => {
@@ -293,6 +308,66 @@ describe('going on from a finished run', () => {
     act(() => h.store.openRun('k1', 'verification'))
     await waitFor(() => expect(screen.queryByRole('button', { name: 'See what failed' })).toBeNull())
     expect(await key('Plan a fix')).toBeInTheDocument()
+  })
+})
+
+describe('what comes next on a run of one task', () => {
+  const CHANGE = { ...LANDING, dirty: { paths: ['shop/prices.py'], total: 1 }, others: 0, alone: true, change: { files: 1, added: 30, removed: 0 } }
+
+  it('opens a terminal with the line typed that commits what it left in your files', async () => {
+    const asked: unknown[] = []
+    const { bodies } = await next(soloRun('PASS'), CHANGE, {
+      'POST /app/terminals': (body: unknown) => {
+        asked.push(body)
+        return { id: 't1', title: 'Commit', command: ['sh'], dir: '/r', opener: 'you', cols: 80, rows: 24, pid: 1, started: '', running: true, attached: 0 }
+      },
+    })
+    expect(await screen.findByText('The change passed its review. It is in your files, not committed yet.')).toBeInTheDocument()
+    expect(place()).toHaveTextContent('1 file, 30 lines added. A terminal opens with the line typed for you.')
+    await userEvent.click(await key('Commit it'))
+    await waitFor(() => expect(asked).toEqual([{ dir: runDetail().repo, typed: 'git add -A; git commit -m "A module that adds up prices"', title: 'Commit' }]))
+    expect(bodies).toEqual([]) // forge itself commits nothing
+  })
+
+  it('sees the commit a moment after Enter in a terminal, not at its next look', async () => {
+    let told: unknown = CHANGE
+    await next(soloRun('PASS'), CHANGE, { 'GET /api/runs/k1/landing': () => told })
+    await key('Commit it')
+    told = { ...CHANGE, has: true, dirty: { paths: [], total: 0 } }
+    const terminal = document.body.appendChild(document.createElement('div'))
+    terminal.className = 'xterm'
+    fireEvent.keyDown(terminal, { key: 'Enter' })
+    expect(await screen.findByText('The change passed its review. It is in main.', undefined, { timeout: 3 * RAN })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Commit it' })).toBeNull()
+    terminal.remove()
+  })
+
+  it('shows its change, which only its task has', async () => {
+    const { h } = await next(soloRun('PASS'), CHANGE)
+    const pick = vi.spyOn(h.store.selection, 'pickDiff')
+    await userEvent.click(await key('See the changes'))
+    expect(pick).toHaveBeenCalledWith({ run: 'k1', url: '/api/runs/k1/tasks/solo/diff', finding: null })
+    await waitFor(() => expect(window.location.hash).toBe('#/runs/k1/changes'))
+  })
+
+  it('leads to all that its dwarf said, and has no key to it there', async () => {
+    const { h } = await next(soloRun('NOCHANGES', { steps: [{}], task: { stopped: { why: 'empty', said: 'Which prices?' } } }), { ...CHANGE, dirty: { paths: [], total: 0 }, change: { files: 0, added: 0, removed: 0 } })
+    const pick = vi.spyOn(h.store.selection, 'pickConvo')
+    await userEvent.click(await key('Read all it said'))
+    expect(pick).toHaveBeenCalledWith({ run: 'k1', task: 'solo', execution: 'dwarf-1', event: null })
+    await waitFor(() => expect(window.location.hash).toContain('#/runs/k1/conversation'))
+    expect(place()).toHaveTextContent('It said: “Which prices?”')
+    expect(screen.queryByRole('button', { name: 'Read all it said' })).toBeNull()
+  })
+
+  it('is stopped while it works, and says what stays', async () => {
+    const steps = [{ state: 'running', exit_code: null, ended: null } as const]
+    const { bodies } = await next(soloRun('RUNNING', { steps, at_work: { command: 'solo', at: 1 } }), {})
+    expect(await screen.findByText('Its dwarf works in your own files.')).toBeInTheDocument()
+    await userEvent.click(await key('Stop it'))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Stop this run?' })
+    expect(dialog).toHaveTextContent('It is cut off. What it changed so far stays in your files.')
+    expect(bodies).toEqual([{ kind: 'control.stop', run: 'k1', now: true }])
   })
 })
 

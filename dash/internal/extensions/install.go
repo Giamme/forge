@@ -26,6 +26,9 @@ func Why(err error, problems []Problem) string {
 	if !errors.Is(err, ErrHasProblems) || len(problems) == 0 {
 		return err.Error()
 	}
+	if problems[0].Newer {
+		return problems[0].Problem + ". Update forge first (forge update)"
+	}
 	if more := len(problems) - 1; more > 0 {
 		return fmt.Sprintf("it has %d problems, so it cannot run. The first: %s", more+1, problems[0])
 	}

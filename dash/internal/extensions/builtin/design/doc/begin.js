@@ -1,8 +1,9 @@
 // begin.js: a new board, a copy of one, and one that goes. A page of the extension and the AI's tools do it
 // through here.
 import { inCss, leads } from './addresses.js'
-import { at, Draft, FOLDER, slug, stepsKey, unique } from './board.js'
+import { at, Draft, FOLDER, slug, unique } from './board.js'
 import { addFrame, within } from './edit.js'
+import { stepsKey } from './steps.js'
 
 // starter is a sheet that a board starts with, also one that `forge dash board new` makes.
 const here = import.meta.url
@@ -56,12 +57,15 @@ export async function newBoard(bridge, { title, about = '', tokens, files = new 
   return name
 }
 
-// copyBoard copies a board's files to one of another name; read(path) answers the bytes of a file.
+// copyBoard copies a board's files to one of another name; read(path) answers the bytes of a file. All of them are read
+// before one is written: where one cannot be, no part of a board stays behind.
 export async function copyBoard(bridge, from, title, read) {
   const name = await freeName(bridge, title)
   const { entries } = await bridge.files.list({ ...at(from), deep: true })
   const paths = entries.filter((entry) => !entry.dir).map((entry) => entry.path.slice(from.length + 1))
-  for (const path of paths.filter((p) => p !== 'board.json')) await bridge.files.put({ ...at(name, path), data: await read(path) })
+  const files = []
+  for (const path of paths.filter((p) => p !== 'board.json')) files.push([path, await read(path)])
+  for (const [path, data] of files) await bridge.files.put({ ...at(name, path), data })
   const data = JSON.parse((await bridge.files.read(at(from, 'board.json'))).text)
   await bridge.files.write({ ...at(name, 'board.json'), text: `${JSON.stringify({ ...data, name: title }, null, 2)}\n` })
   return name

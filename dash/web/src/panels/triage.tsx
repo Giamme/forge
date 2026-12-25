@@ -122,7 +122,7 @@ function StateLine({ state, left, children }: { state: TriageState; left: number
   return (
     <section aria-label="The last triage" className="flex flex-col gap-1.5 border-b border-rule px-3 py-2.5">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <Lamp state={TONE[state.state]} decorative pulse={state.state === 'running'} />
+        <Lamp state={state.state === 'done' && left ? 'hollow-red' : TONE[state.state]} decorative pulse={state.state === 'running'} />
         <span className="text-body font-semibold text-ink-strong">
           {state.state === 'running' ? 'A triage runs' : state.state === 'failed' ? 'The triage failed' : left ? `${left} to decide` : state.proposals ? 'All decided' : 'Done'}
         </span>

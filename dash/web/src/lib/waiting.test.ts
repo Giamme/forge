@@ -5,6 +5,7 @@ import { partsIn, runSummary } from '@/test/runs'
 import type { RunSummary } from './forge'
 import { inAll, needsOf } from './needs'
 import type { Note } from './notifications'
+import type { Plan } from './plans'
 import type { TerminalInfo } from './terminals'
 import { waitingNow } from './waiting'
 
@@ -19,6 +20,8 @@ const run = (key: string, over: Partial<RunSummary> = {}): RunSummary => {
   for (const task of task_statuses) counts[task.status] = (counts[task.status] ?? 0) + 1
   return runSummary({ key, goal: `Goal of ${key}`, repo: '/src/shop', repo_root: '/src/shop', created: ago(600) / 1000, updated: ago(60) / 1000, counts, task_count: task_statuses.length, ...over, task_statuses })
 }
+
+const plan = (key: string, over: Partial<Plan> = {}): Plan => ({ key, plan_dir: `/plans/${key}`, goal: `Goal of ${key}`, repo: '/src/shop', state: 'failed', ...over }) as Plan
 
 const note = (id: string, over: Partial<Note>): Note => ({ id, kind: 'needs-you', title: id, lamp: 'hollow-red', at: ago(5), read: false, waiting: true, ...over })
 
@@ -60,6 +63,8 @@ describe('what waits now', () => {
     expect(waiting.map((n) => n.lamp)).toEqual(Array(4).fill('hollow-red'))
     // Nobody knows since when a task waits that no note told of: it has no time.
     expect(waiting.map((n) => n.at)).toEqual([ago(5), ago(41), 0, 0])
+    // Nor does a plan wait that the person took off the list.
+    expect(waitingNow({ notes, runs, terminals: [], aside: { k3: ago(41) / 1000 }, now: NOW })).toHaveLength(3)
   })
 
   it('has a part of a task that waits, by its path', () => {
@@ -69,6 +74,34 @@ describe('what waits now', () => {
     expect(waiting[0]).toMatchObject({ run: 'k1', task: 'cart/cart-code' })
     const told = note('n1', { title: 'Keep the items sorted?', meta: 'shop · The module', run: 'k1', task: 'cart/cart-code' })
     expect(lines(waitingNow({ notes: [told], runs, terminals: [], now: NOW }))).toEqual(['Keep the items sorted? | shop · The module'])
+  })
+
+  it('has the runs that stopped and the goals that came to no plan, as many as Home counts, each with its own lamp', () => {
+    const done = { task_statuses: [status('T1', 'MERGED'), status('T2', 'FAIL')] }
+    const runs = [
+      run('k1', { ...done, updated: ago(30) / 1000 }),
+      run('k2', { task_statuses: [status('T1', 'MERGED'), status('T2', 'PENDING')], updated: ago(20) / 1000 }),
+      run('k3', { ...done, updated: ago(60 * 24 * 9) / 1000 }), // too long ago
+      run('k4', { ...done, updated: ago(70) / 1000 }), // taken off the list
+      run('p1', { ...done, updated: ago(10) / 1000 }), // a planning that had tasks: it is listed as that
+    ]
+    const failed = [plan('p1', { made: ago(12) / 1000 }), plan('p2', { state: 'stopped', made: ago(50) / 1000 })]
+    const aside = { k4: ago(70) / 1000 }
+    const waiting = waitingNow({ notes: [], runs, terminals: [], failed, aside, now: NOW })
+    expect(waiting.map(({ title, meta, lamp }) => `${lamp} | ${title} | ${meta}`)).toEqual([
+      'red | No plan: Goal of p1 | shop',
+      'hollow-amber | Stopped: Goal of k2 | shop · 1 of 2 done',
+      'red | Failed: Goal of k1 | shop · 1 of 2 done',
+      'hollow-amber | No plan: Goal of p2 | shop',
+    ])
+    expect(waiting).toHaveLength(inAll(needsOf(runs, NOW / 1000, aside, failed)))
+    expect(waiting.every((n) => n.waiting)).toBe(true)
+    // The notes that told of them say why.
+    const notes = [
+      note('n1', { kind: 'verification', title: 'The checks fail: Goal of k1', meta: 'shop · npm test', lamp: 'red', run: 'k1', waiting: undefined }),
+      note('n2', { kind: 'plan-ready', title: 'No plan: Goal of p2', meta: 'shop · the usage limit is reached', lamp: 'red', run: 'p2', waiting: undefined }),
+    ]
+    expect(lines(waitingNow({ notes, runs, terminals: [], failed, aside, now: NOW }).filter(({ id }) => id.startsWith('n')))).toEqual(['The checks fail: Goal of k1 | shop · npm test', 'No plan: Goal of p2 | shop · the usage limit is reached'])
   })
 
   it('has the terminals that wait for the person, and not one they were in since', () => {

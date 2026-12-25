@@ -22,10 +22,12 @@ const LOADS = { src: /^(img|input|source|video|audio|track|image)$/, poster: /^v
 
 // The frame's box is its window: nothing comes in from the page around it but its size, what is fixed stands
 // in it, and what moves is shown where it ends. Every element can be pointed at, one the page lets clicks
-// through as well.
+// through as well. A page that names no colours has those of the browser, for the scheme that it says, and
+// keeps them in high contrast.
 const BASE = `
 .design-view {
   all: initial;
+  forced-color-adjust: none;
   direction: ltr;
   display: block;
   position: relative;
@@ -39,9 +41,11 @@ const BASE = `
   z-index: -2147483648;
   overflow: hidden;
   background-color: Canvas;
+  forced-color-adjust: none;
 }
 .design-ground > div {
   all: initial;
+  forced-color-adjust: none;
   position: absolute;
   inset: 0 0 auto;
   box-sizing: border-box;
@@ -52,7 +56,11 @@ const BASE = `
   overflow: visible;
   contain: size layout style;
 }
-html { display: flow-root }
+html { display: flow-root; color: CanvasText }
+@media (forced-colors: active) {
+  .design-ground { background-color: light-dark(#ffffff, #121212) }
+  html { color: light-dark(#000000, #ffffff) }
+}
 /* What is chosen of the words shows on any page, a light or a dark one, and in the colour that the words have. */
 ::selection { background: color-mix(in srgb, var(--pick, Highlight) 38%, transparent); color: currentcolor }
 `
@@ -148,7 +156,10 @@ function useFonts(view, list) {
   // Said again, a font would be loaded again.
   if (text === fontText) return
   fontText = text
-  if (!fontSheet) document.adoptedStyleSheets = [...document.adoptedStyleSheets, (fontSheet = new CSSStyleSheet())]
+  if (!fontSheet) {
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, (fontSheet = new CSSStyleSheet())]
+    document.fonts?.addEventListener('loadingdone', () => [...fonts.keys()].forEach((one) => one.arrived()))
+  }
   fontSheet.replaceSync(text)
 }
 
@@ -158,6 +169,8 @@ const NEW = globalThis.CSS?.supports?.('align-items', 'flow-start')
 const old = (value) => (typeof value === 'string' && value.includes('flow-') ? value.replace(/\bflow-(start|end)\b/, 'flex-$1') : value)
 export const inOldWords = (style, isNew = NEW) =>
   isNew ? new Proxy(style, { get: (of, name) => (typeof of[name] === 'function' ? (...said) => old(of[name](...said)) : old(of[name])) }) : style
+
+const sizeOf = (el) => `${el.offsetWidth} ${el.offsetHeight}`
 
 export class FrameView {
   // host is the element the frame is drawn in.
@@ -179,6 +192,11 @@ export class FrameView {
     this.rem = 16
     this.page = null
     this.reaches = null // answers how far a change on this frame goes (doc/reach.js), set where frames are changed by hand
+    this.onTheWay = new WeakMap() // a picture that is not there yet -> the size it has until then
+    this.came = 0 // how often something came that the page was drawn without, and moved what is around it
+    this.moves = null // is told of that, set by who draws something over the page
+    const comes = ({ target }) => this.onTheWay.has(target) && this.onTheWay.get(target) !== sizeOf(target) && this.arrived()
+    for (const name of ['load', 'error']) this.root.addEventListener(name, comes, true) // these do not go up by themselves
   }
 
   get reach() {
@@ -232,6 +250,15 @@ export class FrameView {
     if (page !== this.page || board !== this.board || this.stamp !== board.assets || dark !== this.dark || guise !== this.guise) this.build(board, page, file, { ...env2, guise }, dark)
     Object.assign(this, { board, file, page, dark, guise, stamp: board.assets, drawn: { size, uses: this.uses } })
     this.settle()
+    for (const image of this.view.querySelectorAll('img')) if (!image.complete || !image.naturalWidth) this.onTheWay.set(image, sizeOf(image))
+  }
+
+  // arrived is once a picture or a typeface has come late: whoever measured the page before does so again.
+  arrived() {
+    if (!this.drawn) return
+    this.came += 1
+    this.settle()
+    this.moves?.()
   }
 
   scoped(board, sheet, env) {

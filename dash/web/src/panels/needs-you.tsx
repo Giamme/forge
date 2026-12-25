@@ -22,7 +22,7 @@ import { planHref, planTitle, usePlans, type Plan } from '@/lib/plans'
 import { runTitle } from '@/lib/runview'
 import { useSettled } from '@/lib/settled'
 import { RUN_STATES, runState, statusesOf } from '@/lib/status'
-import { span, useNow } from '@/lib/time'
+import { useNow, waited } from '@/lib/time'
 import { useCommands } from '@/workbench/context'
 import { PieceKeys } from '@/workbench/Pieces'
 import { runHref } from '@/workbench/pages'
@@ -66,7 +66,7 @@ export default function NeedsYouPanel() {
           <NeedKinds counts={needs.counts} value={only} onChange={setOnly} />
         </div>
       )}
-      <div className="flex min-h-0 flex-1 flex-col overflow-auto">
+      <div data-slot="needs-you" className="flex min-h-0 flex-1 flex-col overflow-auto">
         <NeedsYouList needs={needs} only={only} />
       </div>
     </div>
@@ -96,7 +96,7 @@ export function NeedsYouList({ needs, only: asked = null }: { needs: Needs; only
         <RunItems key={run.key} summary={run} only={only} />
       ))}
       {stopped.slice(0, STOPPED).map((run) => (
-        <StoppedItem key={run.key} run={run} onAside={() => putAside(run, list)} />
+        <StoppedItem key={run.key} run={run} onAside={() => putAside([run], list)} />
       ))}
       {stopped.length > STOPPED && (
         <li className="border-b border-rule px-3 py-2 mono-meta text-muted-foreground">
@@ -106,7 +106,7 @@ export function NeedsYouList({ needs, only: asked = null }: { needs: Needs; only
       {failed.map((plan) => (
         <NoPlanItem key={plan.key} plan={plan} />
       ))}
-      {plans.length > 0 && <Approvals runs={plans} />}
+      {plans.length > 0 && <Approvals runs={plans} onAside={(run) => putAside([run], list)} />}
     </ul>
   )
 }
@@ -144,13 +144,13 @@ function NoPlanItem({ plan }: { plan: Plan }) {
 
 // Plans at their approval table. Review plan opens one in New run, where its table is; a plan the app
 // planned (`forge run plan`) can be discarded here too, which forge refuses for any other.
-function Approvals({ runs }: { runs: RunSummary[] }) {
+function Approvals({ runs, onAside }: { runs: RunSummary[]; onAside: (run: RunSummary) => void }) {
   const plans = usePlans()
   const mine = new Map((plans.value ?? []).filter((plan) => plan.made !== null && plan.made !== undefined).map((plan) => [plan.key, plan]))
-  return runs.map((run) => <ApprovalItem key={run.key} run={run} mine={mine.get(run.key)} />)
+  return runs.map((run) => <ApprovalItem key={run.key} run={run} mine={mine.get(run.key)} onAside={() => onAside(run)} />)
 }
 
-function ApprovalItem({ run, mine }: { run: RunSummary; mine?: Plan }) {
+function ApprovalItem({ run, mine, onAside }: { run: RunSummary; mine?: Plan; onAside: () => void }) {
   const discard = useDiscardPlan()
   const store = useCommands()
   const tasks = run.task_count
@@ -168,6 +168,9 @@ function ApprovalItem({ run, mine }: { run: RunSummary; mine?: Plan }) {
       <div className="flex flex-wrap gap-1.5 pl-[19px]">
         <Button size="sm" variant="outline" onClick={() => store.openPlan(run.key)}>
           Review plan
+        </Button>
+        <Button size="sm" variant="ghost" onClick={onAside} title="Take it off this list: Runs still has it">
+          Not now
         </Button>
         {mine && (
           <Button size="sm" variant="ghost" onClick={() => discard(mine)}>
@@ -187,7 +190,7 @@ function StoppedItem({ run: summary, onAside }: { run: RunSummary; onAside: () =
   const next = live.value ? nextOf(live.value, now, null) : null
   const state = RUN_STATES[runState(summary)]
   return (
-    <li className={ITEM} data-stopped={summary.key} aria-busy={(!live.value && live.loading) || undefined}>
+    <li className={ITEM} data-needs={summary.key} aria-busy={(!live.value && live.loading) || undefined}>
       <NextWords
         next={next ?? { lamp: state.lamp, text: runTitle(summary), also: [] }}
         now={now}
@@ -235,7 +238,7 @@ function RunItems({ summary, only }: { summary: RunSummary; only: Need | null })
   }
   const tasks = withParts(run.tasks).filter((t) => waitsOnYou(t.status, only) && !sent.has(askKey(run, t)))
   return tasks.map((task) => (
-    <li key={task.id} className={ITEM} data-task={task.id} data-needs={`${run.key}:${task.id}`}>
+    <li key={task.id} className={ITEM} data-task={task.id}>
       <TaskAsk
         run={run}
         task={task}
@@ -268,7 +271,7 @@ function From({ kind, since, about, children }: { kind: string; since?: number |
       <span className={SMALL}>{children}</span>
       {since ? (
         <span className="flex-none" title="How long it has waited">
-          {span(now / 1000 - since)}
+          {waited(now / 1000 - since)}
         </span>
       ) : null}
       <span className="flex-1" />

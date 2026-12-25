@@ -113,7 +113,11 @@ export function IndexBrowser({ extensions, readOnly, onClose, onInstalled }: { e
 const short = (commit: string) => commit.slice(0, 7)
 
 // standing says how the extension of this name that is installed stands to the index's.
-const standing = (entry: IndexEntry) => (entry.current ? 'Installed' : entry.elsewhere ? 'Installed from elsewhere' : 'Installed, and the index has an update')
+function standing(entry: IndexEntry): string {
+  if (entry.current) return 'Installed'
+  if (entry.elsewhere) return 'Installed from elsewhere'
+  return entry.newer ? 'Installed. Its update needs a newer forge' : 'Installed, and the index has an update'
+}
 
 const isExample = (entry: IndexEntry) => entry.tags?.includes('example') ?? false
 
@@ -157,6 +161,10 @@ function Entry({ entry, here, busy, error, off, onInstall, onGo }: EntryProps) {
                 </Button>
               )}
             </>
+          ) : entry.newer ? (
+            <span className="text-body text-muted-foreground">
+              Needs a newer forge: <span className="mono-code text-ink-2">forge update</span>
+            </span>
           ) : (
             <Button size="sm" variant="outline" disabled={!!busy || !!off} title={off} onClick={onInstall}>
               {busy === entry.id ? 'Installing…' : 'Install…'}

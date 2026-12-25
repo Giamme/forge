@@ -3,7 +3,7 @@
 // keeps the rest in its More menu; every piece can be hidden from its own menu (use-own-menu.tsx). In a list
 // the keys stand over the right end of the row the pointer is on, and the keyboard reaches the same through
 // the row's menu (RowMenu.tsx).
-import { useCallback, useEffect, useState, type CSSProperties, type MouseEvent, type SyntheticEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type SyntheticEvent } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
@@ -22,8 +22,10 @@ const stop = (event: SyntheticEvent) => event.stopPropagation()
 const MARK = 'inline-flex h-[18px] max-w-[200px] min-w-0 flex-none items-center rounded-full border border-rule-2 bg-module-2 px-1.5 text-[11px] leading-none text-ink-2'
 
 // A mark's words while the row, the closest @container, is at least --room wide, and nothing below that: the
-// factor makes a step of what would be a slope.
-const WHERE_ROOM = 'ml-[clamp(0px,(100cqi_-_var(--room))*999,4px)] max-w-[clamp(0px,(100cqi_-_var(--room))*999,200px)]'
+// factor makes a step of what would be a slope. --fd-cqi is for a browser that takes the row's width another way
+// (lib/container-rules.ts).
+const WHERE_ROOM =
+  'ml-[clamp(0px,(100cqi*var(--fd-cqi,1)_-_var(--room))*999,4px)] max-w-[clamp(0px,(100cqi*var(--fd-cqi,1)_-_var(--room))*999,200px)]'
 
 interface MarksProps {
   placed: Placed
@@ -153,14 +155,15 @@ export function PieceKey({ shown, words, onPress, onMenu, ...props }: { shown: S
 }
 
 // RowPieces are what the extensions add at the right end of a row in a table: their marks, and their keys while
-// the pointer is on the row. The keys stand just before the marks, over the end of the title: a mark takes a
-// press too, so none is covered. They are in the middle of the cell's height, the closest box that is
+// the pointer is on the row. The keys stand just before the marks, and the title beside them gives way: whoever
+// reads it has the pointer on the row. They are in the middle of the cell's height, the closest box that is
 // `relative`, so that the cell cuts none of them.
 export function RowPieces({ placed, beside, className }: { placed: Placed; beside: number; className?: string }) {
+  const [keys, setKeys] = useState(0)
   if (!placed.marks.length && !placed.keys.length && !placed.more.length) return null
   return (
-    <span data-slot="row-pieces" className={cn('flex-none', className)}>
-      <RowKeys placed={placed} className="top-1/2 -translate-x-full -translate-y-1/2 pr-1" />
+    <span data-slot="row-pieces" className={cn('flex-none', className)} style={{ paddingLeft: keys && keys + 4 }}>
+      <RowKeys placed={placed} onWide={setKeys} className="top-1/2 -translate-x-full -translate-y-1/2 pr-1" />
       <PieceMarks placed={placed} plain beside={beside} />
     </span>
   )
@@ -169,11 +172,14 @@ export function RowPieces({ placed, beside, className }: { placed: Placed; besid
 // RowKeys are the keys of a list's row, over its right end while the pointer is on the row (the closest
 // element with data-row, which is the one they are placed in). className places them, off the row's marks,
 // which take a press too. They are for the pointer alone: the row's menu has the same for the keyboard, and
-// an option of a list holds no control.
-export function RowKeys({ placed, className }: { placed: Placed; className?: string }) {
+// an option of a list holds no control. onWide hears how wide they are, which is 0 while they do not show.
+export function RowKeys({ placed, onWide, className }: { placed: Placed; onWide?: (wide: number) => void; className?: string }) {
   const [over, setOver] = useState(false)
   const [held, setHeld] = useState(false)
+  const keys = useRef<HTMLSpanElement>(null)
   const any = placed.keys.length > 0 || placed.more.length > 0
+  // Each time they are drawn: an extension can change its keys while the pointer rests on the row.
+  useLayoutEffect(() => onWide?.(keys.current?.offsetWidth ?? 0))
   const attach = useCallback((place: HTMLSpanElement | null) => {
     const row = place?.closest('[data-row]')
     if (!row) return
@@ -192,7 +198,7 @@ export function RowKeys({ placed, className }: { placed: Placed; className?: str
   return (
     <span ref={attach} aria-hidden="true" onClick={stop} onDoubleClick={stop} className={cn('absolute z-[1] flex', className)}>
       {(over || held) && (
-        <span data-slot="row-keys" className="inline-flex items-center gap-0.5 rounded-key border border-rule-2 bg-module-2 p-0.5 shadow-key">
+        <span ref={keys} data-slot="row-keys" className="inline-flex items-center gap-0.5 rounded-key border border-rule-2 bg-module-2 shadow-key">
           <KeysOf placed={placed} quiet onHeld={setHeld} />
         </span>
       )}

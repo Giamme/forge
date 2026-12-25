@@ -1,7 +1,7 @@
 // Runs, the first tab of a project's page (Z14): how its runs ended over the last weeks beside the project's
 // numbers, then the runs themselves, the ones at work first, and below them what the extensions say of the
 // project. A press on a day keeps that day's runs in the table.
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, type CSSProperties } from 'react'
 import { GridColumnsMenu } from '@/components/data-grid/columns-menu'
 import { Icon } from '@/components/icons'
 import { Reading } from '@/components/say'
@@ -42,6 +42,9 @@ export default function ProjectRunsPanel() {
   return <ProjectRuns key={project.id} project={project} />
 }
 
+// listRoom is how high the list of so many runs is, in pixels: its head, a row with its line for each, and some air below.
+const listRoom = (runs: number) => 33 + 35 * runs + 20
+
 // firstRun is what a project without runs needs for one.
 function firstRun({ exists, git }: ProjectRow) {
   if (!exists) return 'It was moved, renamed or deleted. Once it is back, a run can start here.'
@@ -75,21 +78,7 @@ function ProjectRuns({ project }: { project: ProjectRow }) {
 
   return (
     <div data-slot="project-runs" className="@container/runs flex h-full min-h-0 flex-col">
-      {runs.length === 0 ? (
-        // Its key stays where it is while the sections come in below it, one by one.
-        <Empty className={sections ? 'h-[min(58%,20rem)] flex-none' : 'min-h-0 flex-1'}>
-          <EmptyIcon name={project.exists ? 'pulse' : 'folder'} />
-          <EmptyTitle>{project.exists ? `No run in ${project.name} yet` : `The folder of ${project.name} is gone`}</EmptyTitle>
-          <EmptyDescription>{firstRun(project)}</EmptyDescription>
-          {onlyOpened(project) && (
-            <EmptyContent>
-              <Button size="sm" variant="ghost" onClick={() => void takeOff(commands, data, project)}>
-                Take it off the list
-              </Button>
-            </EmptyContent>
-          )}
-        </Empty>
-      ) : (
+      {runs.length > 0 && (
         <>
           <div className="grid flex-none grid-cols-1 border-b border-rule @[720px]/runs:grid-cols-[minmax(0,1fr)_300px]">
             <RunActivity runs={runs} now={now} height={56} day={day} onDay={(key) => setDay(key === day ? null : key)} />
@@ -109,6 +98,26 @@ function ProjectRuns({ project }: { project: ProjectRow }) {
             </span>
             <GridColumnsMenu table={table} id={GRID} />
           </div>
+        </>
+      )}
+      {/* The sections get half of what is left, and what a short list of runs does not need. The list counts every run, not
+          those that were found: nothing moves while somebody types. */}
+      <div className="flex min-h-0 flex-1 flex-col" style={{ '--runs-room': `${listRoom(runs.length)}px` } as CSSProperties}>
+        {runs.length === 0 ? (
+          // Its key stays where it is while the sections come in below it, one by one.
+          <Empty className={sections ? 'h-[min(58%,320px)] flex-none' : 'min-h-0 flex-1'}>
+            <EmptyIcon name={project.exists ? 'pulse' : 'folder'} />
+            <EmptyTitle>{project.exists ? `No run in ${project.name} yet` : `The folder of ${project.name} is gone`}</EmptyTitle>
+            <EmptyDescription>{firstRun(project)}</EmptyDescription>
+            {onlyOpened(project) && (
+              <EmptyContent>
+                <Button size="sm" variant="ghost" onClick={() => void takeOff(commands, data, project)}>
+                  Take it off the list
+                </Button>
+              </EmptyContent>
+            )}
+          </Empty>
+        ) : (
           <div className="flex min-h-[140px] flex-1 flex-col">
             {shown.length === 0 ? (
               <Empty>
@@ -122,10 +131,10 @@ function ProjectRuns({ project }: { project: ProjectRow }) {
               <RunTable table={table} runs={shown} group="none" label={`Runs in ${project.name}`} picked={picked} onPick={pick} onOpen={open} onContextMenu={row.onContextMenu} />
             )}
           </div>
-        </>
-      )}
+        )}
+        <PieceSections slot="project.sections" context={about} className={cn('overflow-auto', runs.length ? 'max-h-[max(50%,calc(100%-var(--runs-room)))] flex-none' : 'min-h-0 flex-1')} />
+      </div>
       {row.menu}
-      <PieceSections slot="project.sections" context={about} className={cn('overflow-auto', runs.length ? 'max-h-[42%] flex-none' : 'min-h-0 flex-1')} />
     </div>
   )
 }

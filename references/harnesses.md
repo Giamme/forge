@@ -125,7 +125,8 @@ allows no write at all, so a read-only role is passed as config overrides:
 -c 'permissions.forge-read-only.filesystem={"/"="read", "<temp dir>"="write"}'`. The profile reads
 everything and writes only the temp dir, so the repository and its fingerprint stay as they were
 (probed with `codex sandbox -P` and `codex debug prompt-input` on 0.164). A codex without permission
-profiles keeps the plain read-only sandbox from the first override. Claude, openclaude and grok
+profiles keeps the plain read-only sandbox from the first override. An agent that only reads gets a narrower
+profile ([below](#an-agent-that-only-reads)). Claude, openclaude and grok
 reviewers write through Bash anyway, and the variable is what they need.
 
 **Native review** (`codex exec review`) has two constraints worth knowing:
@@ -428,7 +429,7 @@ real CLIs against a stand-in API, 2026-12-23:
 | Harness | How it is held to reading | What is left |
 |---|---|---|
 | claude, openclaude | `--permission-mode default` and no `Bash` rule: with nobody to ask, the CLI refuses all but its own list of commands that read (`git log`, `grep`, `ls`), and a file outside the repository. `disableSkillShellExecution`, or a skill's `` !`command` `` runs as the skill loads (openclaude is not given it: there such a skill does not load, unless its command only reads). `CLAUDE_CODE_DISABLE_FILE_MENTIONS`, or `@path` anywhere in the prompt reads that file unasked, wherever it is | a skill with `allowed-tools` or `hooks` does not load |
-| codex | the read-only sandbox, as every read-only role | its commands change nothing and have no network, but can read any file you can |
+| codex | the read-only sandbox, as every read-only role, but on macOS and Linux with a permissions profile that reads the project alone: `forge-reads-<8 hex digits>`, a new name each time, since the `.codex/config.toml` of a project you trust in codex can add to a profile whose name it knows. It reads the project, its git folder, the agent's skills, and the programs that codex and git are with their libraries (`:minimal` has the system's), and writes its temp dir. On a Mac git goes without your settings there: it ends when it may not read them. `forge_skillset.py` asks codex first, with two short commands in `codex sandbox` | no network. A codex that knows no such profiles, and codex on Windows, can read any file you can, and `<role>.skills` says so |
 | opencode | `permission` in `OPENCODE_CONFIG_CONTENT`: no `bash`, `edit`, `webfetch` or `websearch`, and nothing outside the repository | no `git log`: it reads files and searches in them |
 | grok | `--permission-mode dontAsk`, with rules that allow its tools' small program and deny by name what a model is likely to try. A denied command is told to the model; one that no rule names ends the answer | it can read any file you can. On Windows it is not held at all, and `<role>.skills` says so |
 | antigravity | its plan mode, as every read-only role | |

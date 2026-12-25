@@ -121,6 +121,12 @@ describe('another place', () => {
     await change((d) => shift(d, held('both'), { x: 5, y: 0 }))
     expect(text()).toContain('.both { position: absolute; left: 15px; right: 15px; top: 4px; }')
   })
+  it('is whole where only a browser counts in parts of a pixel: Firefox in sixtieths, Chrome in 64ths', async () => {
+    await change((d) => shift(d, held('pinned'), { x: 5 + 1 / 60, y: -3 - 1 / 64 }))
+    expect(text()).toContain('.pinned { position: absolute; right: 15px; bottom: 13px; }')
+    await change((d) => shift(d, held('both'), { x: 0.25, y: 0 }))
+    expect(text()).toContain('.both { position: absolute; left: 10.25px; right: 19.75px; top: 4px; }')
+  })
   it('is one element’s alone where others share the rule', async () => {
     await change((d) => shift(d, held('s1'), { x: 8, y: 0 }))
     expect(tagOf('s1')).toContain('style="left: 20px"')

@@ -1,6 +1,13 @@
 // What the app puts at the head of each page of an extension (watch.go). The app's page cannot see into the frame:
 // neither that its page did not come, nor that a script or a stylesheet of it did not. So the page tells it.
 ;(() => {
+  // The comment before this script holds its word. Both take themselves out of the page before any script of the page runs,
+  // and where no script may run, neither a rule of a stylesheet nor a font can tell what stands in a comment.
+  let before = document.currentScript
+  while (!before.previousSibling) before = before.parentNode
+  before = before.previousSibling
+  const word = before.data
+  before.remove()
   document.currentScript.remove()
   // A call to another browser reaches any address, and the page's policy cannot say otherwise in each browser (ext.go).
   delete window.RTCPeerConnection
@@ -73,6 +80,54 @@
     addEventListener('auxclick', (event) => event.button === 2 && event.preventDefault())
   }
   const tell = (forge, more) => parent.postMessage({ forge, ...more }, '*')
+  // Chrome says of what a page tells whether somebody just pressed something in it, and lets no page take the keys by itself.
+  // Firefox and WebKit do neither: there the app hears it from here (web/src/lib/frame-heads.ts), and the word shows that it
+  // is not the page that says so. A page may put its own in place of anything of the browser's, so this takes what it needs
+  // before any script of the page runs, and is the first to hear.
+  if (word && navigator.userActivation && parent === top && !('userActivation' in MessageEvent.prototype)) {
+    const { apply } = Reflect
+    const reads = (type, name) => {
+      const { get } = Object.getOwnPropertyDescriptor(type.prototype, name)
+      return (of) => apply(get, of, [])
+    }
+    const targetOf = reads(Event, 'target')
+    const prevented = reads(Event, 'defaultPrevented')
+    const dataOf = reads(MessageEvent, 'data')
+    const keyOf = reads(KeyboardEvent, 'key')
+    const codeOf = reads(KeyboardEvent, 'code')
+    const tagOf = reads(Element, 'tagName')
+    const focused = reads(Document, 'activeElement')
+    const isActive = reads(UserActivation, 'isActive')
+    const { hasFocus } = Document.prototype
+    const [app, page, activation, soon] = [parent, document, navigator.userActivation, setTimeout]
+    const say = (what) => app.postMessage({ forge: 'head', word, what }, '*')
+    const hear = (type, what) => addEventListener(type, (event) => event.isTrusted && what(event), true)
+    hear('pointerdown', () => say('press'))
+    // A click that neither a pointer nor a key makes is that of a screen reader, whose own keys hold these four.
+    let key = false
+    let tab = null // the last key, a Tab that led nowhere yet
+    hear('click', () => key || say('press'))
+    hear('keydown', (event) => {
+      const name = keyOf(event)
+      if (name !== 'Alt' && name !== 'Control' && name !== 'Meta' && name !== 'Shift') key = true
+      tab = name === 'Tab' || (name === 'Unidentified' && codeOf(event) === 'Tab') ? event : null // WebKit on Linux, with Shift
+      say('key')
+    })
+    hear('keyup', () => soon(() => (key = false)))
+    hear('focus', (event) => (targetOf(event) === window ? say('focus') : (tab = null)))
+    // The browser goes on from the last control of a page to the next frame by itself.
+    hear('blur', (event) => targetOf(event) === window && say(tab && !prevented(tab) ? 'tabbed' : 'blur'))
+    // Nothing tells of a press in a page inside this one. But it gets the keys, and for some seconds the browser knows of it.
+    const inside = () => {
+      const at = focused(page)
+      return !!at && tagOf(at) === 'IFRAME' && isActive(activation)
+    }
+    hear('message', (event) => {
+      if (dataOf(event)?.forge !== 'pressed?') return
+      say(!apply(hasFocus, page, []) ? 'away' : inside() ? 'active' : 'idle')
+      event.stopImmediatePropagation()
+    })
+  }
   // A script is lost with any script it imports. The browser may say which one the app does not have.
   const refused = () => performance.getEntriesByType('resource').find((one) => one.responseStatus >= 400 && /\.m?js$/.test(one.name))?.name
   const lost = ({ target }) => {
@@ -88,91 +143,4 @@
     tell('there')
   })
   tell('here')
-})()
-
-// ---- a throwaway probe: does what the trial asks, and tells what the page heard (in the app's page and in an extension's)
-;(() => {
-  const inFrame = window !== window.top
-  let lines = []
-  let pointer = null
-  let frameSaid = null
-  const tell = (line) => (inFrame ? parent.postMessage({ probe: { line } }, '*') : lines.push(line))
-  const short = (el) => {
-    if (!el || el.nodeType !== 1) return String(el && el.nodeName)
-    const role = el.getAttribute('data-slot') || el.getAttribute('role') || el.getAttribute('type') || ''
-    return `<${el.tagName.toLowerCase()}${role ? ' ' + role : ''}>`
-  }
-  const marked = () => String(getSelection() || '').replace(/\s+/g, ' ').trim()
-  const cut = (text) => (text.length > 44 ? text.slice(0, 44) + '...' : text)
-  for (const type of ['mousedown', 'selectstart', 'contextmenu', 'mouseup', 'click', 'auxclick', 'dragstart']) {
-    addEventListener(type, (e) => {
-      const at = short(e.composedPath()[0])
-      setTimeout(() => tell(`${inFrame ? 'frame: ' : ''}${type}${e.button ? ' ' + e.button : ''} on ${at}${e.defaultPrevented ? ', refused' : ''}${marked() ? `, marked "${cut(marked())}"` : ''}`))
-    }, true)
-  }
-  addEventListener('mousemove', (e) => {
-    pointer = { x: e.clientX, y: e.clientY }
-    if (inFrame) parent.postMessage({ probe: { pointer } }, '*')
-  }, true)
-  // where NAME: SELECTOR: the first of these that is to be seen, by the first line of its words
-  const where = (asked) => Object.fromEntries(Object.entries(asked).map(([name, selector]) => {
-    const [these, said] = selector.split('@') // SELECTOR@WORDS: the one that has these words
-    for (const el of document.querySelectorAll(these)) {
-      if (said && !(el.innerText || el.value || el.placeholder || '').includes(said)) continue
-      const words = document.createRange()
-      words.selectNodeContents(el)
-      const rect = el.matches('input, textarea, button') ? el.getBoundingClientRect() : [...words.getClientRects()].find((r) => r.width > 8) || el.getBoundingClientRect()
-      const x = rect.left + Math.min(rect.width / 2, 30), y = rect.top + rect.height / 2
-      if (rect.width < 4 || rect.height < 4 || x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue
-      const hit = document.elementFromPoint(x, y)
-      if (!hit || !(el.contains(hit) || hit.contains(el))) continue
-      const line = getComputedStyle(hit)
-      return [name, { x, y, w: rect.width, h: rect.height, text: cut((el.innerText || el.value || el.placeholder || '').replace(/\s+/g, ' ')), cursor: line.cursor, what: short(el) }]
-    }
-    return [name, null]
-  }))
-  const about = () => ({
-    marked: marked(), pointer, wide: innerWidth, high: innerHeight,
-    webview: !!(window.chrome && window.chrome.webview), webkit: !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.external),
-    desktop: document.documentElement.dataset.desktop ?? null, ground: getComputedStyle(document.documentElement).cursor,
-  })
-  const frame = () => [...document.querySelectorAll('iframe')].find((f) => f.getBoundingClientRect().width > 100 && document.elementFromPoint(f.getBoundingClientRect().left + 40, f.getBoundingClientRect().top + f.getBoundingClientRect().height / 2) === f)
-  if (inFrame) {
-    addEventListener('message', (e) => {
-      const ask = e.data && e.data.probeAsk
-      if (!ask) return
-      if (ask.unmark) getSelection().removeAllRanges()
-      parent.postMessage({ probe: { said: { id: ask.id, where: where(ask.where || {}), ...about() } } }, '*')
-    })
-    return
-  }
-  addEventListener('message', (e) => {
-    const said = e.data && e.data.probe
-    if (!said) return
-    if (said.line) lines.push(said.line)
-    if (said.pointer && frameSaid) frameSaid.pointer = said.pointer
-    if (said.said) frameSaid = said.said
-  })
-  let last = null
-  const loop = async () => {
-    const prefs = await (await fetch('/app/prefs')).json()
-    const ask = prefs['probe.ask']
-    if (ask && ask.id !== last) {
-      const first = last === null && ask.stale
-      last = ask.id
-      if (first) return
-      if (ask.hash) window.location.hash = ask.hash
-      if (ask.unmark) getSelection().removeAllRanges()
-      await new Promise((done) => setTimeout(done, ask.wait || 60))
-      const f = frame()
-      if (ask.frame) f && f.contentWindow.postMessage({ probeAsk: ask }, '*')
-      await new Promise((done) => setTimeout(done, 90))
-      const box = f && f.getBoundingClientRect()
-      const answer = { id: ask.id, hash: window.location.hash, lines, where: where(ask.frame ? {} : ask.where || {}), ...about(), title: document.title, frame: ask.frame ? frameSaid : null, box: box ? [box.left, box.top, box.width, box.height] : null, focus: document.hasFocus() }
-      lines = []
-      await fetch('/app/prefs/probe.said', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(answer) })
-    }
-  }
-  const go = () => loop().catch((error) => lines.push('probe: ' + error)).finally(() => setTimeout(go, 120))
-  addEventListener('DOMContentLoaded', go)
 })()

@@ -5,11 +5,12 @@ import { cutOff, type Execution, type Review, type RunDetail, type Task, type Ta
 import { whatBroke, whatHolds } from './next'
 import { findTask, ownName, partsLeft, partsOf, triesOn, workedOn } from './parts'
 import { splittingText } from './splits'
+import { movedUnder } from './solo'
 import { isBroken, isDone, taskThatStopped } from './status'
-import { hintText, liftsAt, providerOf, stopText } from './stops'
+import { hintText, liftsAt, providerOf, stopText, toldBy } from './stops'
 import { nowText, partsNow, taskTime } from './tasknow'
 import { atWork, ofTheWhole, sessionSteps, startsAgain, stepEnd, tryName } from './transcript'
-import { listed, quoted } from './words'
+import { joined, listed, quoted } from './words'
 
 // taskToShow is the task, or the part of one, that a run's page is about while the user has picked none: one that asks
 // something, one that broke, one that a planner splits, else the first at work or about to start again, or the one you had
@@ -27,13 +28,13 @@ export interface Story {
   words?: string // the last words of what broke, as it said them
 }
 
-function howItWasDone(task: Task): string {
+function howItWasDone(task: Task, solo: boolean): string {
   const tries = triesOn(task)
   const parts = partsOf(task).length
   if (task.unchanged) return 'It had nothing to change, and was taken as done.'
   if (task.accepted) return 'It is merged as it was, over what its review found.'
-  if (task.status === 'NOCHANGES') return 'It found nothing to change.'
-  if (task.status === 'PASS') return 'It passed its review, and forge merges it next.'
+  if (task.status === 'NOCHANGES') return joined('It changed nothing.', toldBy('It', task.stopped ?? {}))!
+  if (task.status === 'PASS') return solo ? 'It passed its review.' : 'It passed its review, and forge merges it next.'
   if (parts) return `It was split into ${parts} parts. ${parts === 2 ? 'Both' : 'All'} are in, and the whole passed its review${tries > 1 ? ` on try ${tries}` : ''}.`
   return tries > 1 ? `It passed its review on try ${tries}, and is merged.` : 'It passed its review and is merged.'
 }
@@ -46,21 +47,23 @@ function neverRead({ steer_waiting: kept = [] }: Task): string {
 }
 
 // whatOff says of a task that was stopped by no fault of its own what stopped it, and when it goes on.
-function whatOff({ status, infra }: Task, now: number): string {
-  if (status === 'INTERRUPTED') return 'It was cut off, and is taken up again when the run goes on.'
+function whatOff({ status, infra }: Task, now: number, solo: boolean): string {
+  if (status === 'INTERRUPTED') return solo ? 'It was cut off.' : 'It was cut off, and is taken up again when the run goes on.'
   if (!infra) return 'It was stopped by the provider.'
   const { cause, reset_at: lifts, needs_you, hint, harness } = infra
   const over = !!lifts && lifts <= now
   return ['It was stopped by the provider.', stopText(cause, providerOf(infra), over), needs_you ? hintText(hint, harness) : !!lifts && !over && liftsAt(lifts, now)].filter(Boolean).join(' ')
 }
 
-// storyOf says where a task is, in sentences: what it does, what it waits for, or how it ended.
-export function storyOf(task: Task, now: number, all: readonly Task[] = []): Story {
+// storyOf says where a task is, in sentences: what it does, what it waits for, or how it ended. solo: it is the one of a run
+// of one task, which forge neither merges nor takes up again.
+export function storyOf(task: Task, now: number, all: readonly Task[] = [], solo = false): Story {
+  if (solo && task.status === 'INVALIDATED') return { text: movedUnder(task) }
   if (isBroken(task.status) || task.status === 'UNKNOWN' || task.status === 'INVALIDATED') {
     const { what, why, words } = whatBroke(task)
     return { text: [`It ${what}.`, why].filter(Boolean).join(' '), words }
   }
-  if (isDone(task.status)) return { text: [howItWasDone(task), neverRead(task)].filter(Boolean).join(' ') }
+  if (isDone(task.status)) return { text: [howItWasDone(task, solo), neverRead(task)].filter(Boolean).join(' ') }
   if (task.splitting) return { text: splittingText(task.splitting, now) }
   const parts = partsNow(task)
   if (parts) {
@@ -70,7 +73,7 @@ export function storyOf(task: Task, now: number, all: readonly Task[] = []): Sto
     const are = (some: readonly Task[], what: string) => some.length > 0 && `${listed(some.map((part) => ownName(part.id)))} ${some.length === 1 ? 'is' : 'are'} ${what}.`
     return { text: [split, are(busy, 'at work'), are(cut, 'being split in turn')].filter(Boolean).join(' ') }
   }
-  if (task.status === 'INTERRUPTED' || (task.status === 'INFRA' && !task.waiting)) return { text: whatOff(task, now) }
+  if (task.status === 'INTERRUPTED' || (task.status === 'INFRA' && !task.waiting)) return { text: whatOff(task, now, solo) }
   const { text, code, detail, quiet, tasks, tone } = nowText(task, now, all)
   if (tasks?.length) {
     const broken = tasks.filter((t) => t.stopped).map((t) => ownName(t.id))
@@ -104,7 +107,8 @@ const ENDED: Record<string, { lamp: LampState; words: string }> = {
   BOUNCED: { lamp: 'red', words: 'was sent back before a review' },
   INCOMPLETE: { lamp: 'red', words: 'left it unfinished' },
   CUTOFF: { lamp: 'red', words: 'ran out of room to finish' },
-  NOCHANGES: { lamp: 'green', words: 'found nothing to change' },
+  NOCHANGES: { lamp: 'hollow-green', words: 'changed nothing' },
+  INVALIDATED: { lamp: 'hollow-amber', words: 'has no review that counts' },
 }
 
 const WENT_IN = ['PASS', 'ACCEPTED', 'MERGED']
@@ -118,7 +122,7 @@ function howItEnded(task: Task, n: number, last: boolean, steps: Execution[]): {
   // It failed and no reviewer read it: there was nothing new to read.
   const empty = task.stopped?.why === 'empty' || task.unchanged
   if (last && task.stopped?.why === 'same') return { lamp: 'red', words: 'changed nothing new' }
-  if (status === 'FAIL' || (last && empty)) {
+  if (status === 'FAIL' || (last && empty && status !== 'NOCHANGES')) {
     const more = task.trail.some((one) => one.attempt < n && one.verdict)
     return { lamp: last && !task.unchanged ? 'red' : 'off', words: more ? 'changed nothing new' : 'changed nothing' }
   }
@@ -149,11 +153,13 @@ export function triesOf(task: Task, now: number): Try[] {
     const running = mine.some((step) => step.state === 'running')
     const end: { lamp: LampState; words: string } = running
       ? { lamp: 'amber', words: latest('qa')?.state === 'running' ? 'is in review' : 'is at work' }
-      : trail?.verdict === 'PASS'
-        ? { lamp: 'green', words: 'passed its review' }
-        : trail?.verdict === 'FAIL'
-          ? { lamp: 'red', words: 'failed its review' }
-          : howItEnded(task, n, n === numbers[0], mine)
+      : task.status === 'INVALIDATED' && n === numbers[0]
+        ? ENDED.INVALIDATED
+        : trail?.verdict === 'PASS'
+          ? { lamp: 'green', words: 'passed its review' }
+          : trail?.verdict === 'FAIL'
+            ? { lamp: 'red', words: 'failed its review' }
+            : howItEnded(task, n, n === numbers[0], mine)
     return {
       key: String(n),
       n,
@@ -222,9 +228,11 @@ export interface LastReview {
 }
 
 // lastReview is the newest review of a task that found something, and what that means: what it asks for, or what it only
-// noted on the way in.
-export function lastReview(detail: TaskDetail | undefined): LastReview | null {
-  const reviews = (detail?.reviews ?? []).filter((review) => review.kind !== 'shadow' && review.verdict)
+// noted on the way in. forge writes a review down a moment before the run says how its try went: until then the try is in
+// review, and the one before it is the last.
+export function lastReview(detail: TaskDetail | undefined, task: Task): LastReview | null {
+  const isTold = (attempt: number | null) => !atWork(task) || attempt !== task.attempt || task.trail.some((entry) => entry.attempt === attempt && entry.verdict)
+  const reviews = (detail?.reviews ?? []).filter((review) => review.kind !== 'shadow' && review.verdict && isTold(review.attempt))
   const review = reviews.reduce<Review | null>((last, one) => (!last || (one.attempt ?? 0) >= (last.attempt ?? 0) ? one : last), null)
   if (!review?.findings?.length) return null
   return { review, title: review.verdict === 'PASS' ? 'What its review noted' : 'What its last review found' }

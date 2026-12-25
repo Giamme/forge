@@ -68,6 +68,7 @@ _TEXT_KEYS = frozenset(('prompt', 'last', 'request', 'log_tail', 'dwarf_tail', '
 # object under `tasks` (its `text` is already in _TEXT_KEYS); it is not this string.
 # A brief question's why, the choices in options, its default and the answer a person typed are private
 # only under `questions` and `parked` (`text` is already in _TEXT_KEYS). `scope`, `state` and `id` stay.
+# So are the questions of a task and what the user answered, under its `answers`.
 # A proposal's summary, diff and refusal reason are the model's prose and the patch. pid, state, scope,
 # group, hash and the truncation flag stay. `reason` under `affected` is a short machine word and stays.
 _TEXT_KEYS_UNDER = {'decisions': frozenset(('reason',)), 'adoptions': frozenset(('reason',)),
@@ -75,6 +76,7 @@ _TEXT_KEYS_UNDER = {'decisions': frozenset(('reason',)), 'adoptions': frozenset(
                     'groups': frozenset(('goal', 'decision', 'asks')),
                     'questions': frozenset(('why', 'options', 'default', 'answer')),
                     'parked': frozenset(('why', 'options', 'default', 'answer')),
+                    'answers': frozenset(('question', 'answer')),
                     'proposals': frozenset(('summary', 'diff', 'reason'))}
 
 

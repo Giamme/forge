@@ -1,9 +1,10 @@
 // What waits for you, by kind: a task's question, a task forge stopped for your decision, a step outside
 // forge, a run that stopped before its work was done, and a plan: at its approval, or one that did not come.
 import { useCallback, useMemo } from 'react'
-import { waitsForApproval, type RunSummary } from './forge'
+import { repoOf, waitsForApproval, type RunSummary } from './forge'
 import { usePlans, type Plan } from './plans'
 import { usePref } from './prefs'
+import { sameFolder } from './projects'
 import { runState, statusesOf } from './status'
 
 export type Need = 'question' | 'decision' | 'step' | 'stopped' | 'plan'
@@ -50,6 +51,19 @@ export function stoppedOnYou(run: RunSummary, now: number, aside: Aside = {}): b
   return now - at <= STOPPED_DAYS * 86_400 && (aside[run.key] ?? 0) < at
 }
 
+// planOnYou: a plan waits for your approval, and you did not take it off the list. There it stays off, also when forge
+// writes the last of it a moment later. now is in epoch seconds.
+export function planOnYou(run: RunSummary, now: number, aside: Aside = {}): boolean {
+  return waitsForApproval(run, now) && !(run.key in aside)
+}
+
+// plansBeside are the other plans of a plan's goal that wait for a yes: a goal can be planned more than once, and with one
+// of them approved nobody has to look at the others.
+export function plansBeside(runs: readonly RunSummary[], { key, goal, repo }: Pick<Plan, 'key' | 'goal' | 'repo'>): RunSummary[] {
+  const title = goal?.trim()
+  return title ? runs.filter((run) => run.key !== key && run.approval === 'waiting' && run.goal?.trim() === title && sameFolder(repoOf(run), repo)) : []
+}
+
 // failedPlans are the plannings the app started that came to no plan, in the last days: each stays until its goal is
 // planned again or it is thrown away. now is in epoch seconds.
 export function failedPlans(plans: readonly Plan[] | undefined, now: number): Plan[] {
@@ -67,7 +81,7 @@ export function needsOf(runs: readonly RunSummary[], now: number, aside: Aside =
   const counts: Record<Need, number> = { question: 0, decision: 0, step: 0, stopped: 0, plan: failed.length }
   for (const run of runs) {
     for (const task of statusesOf(run)) if (waitsOnYou(task.status)) counts[NEED_OF[task.status]]++
-    if (waitsForApproval(run, now)) counts.plan++
+    if (planOnYou(run, now, aside)) counts.plan++
     else if (stoppedOnYou(run, now, aside) && !failed.some((plan) => plan.key === run.key)) counts.stopped++
   }
   return counts
@@ -89,7 +103,7 @@ export function itemsOf(runs: readonly RunSummary[], now: number, aside: Aside, 
     waiting: runs.filter((run) => statusesOf(run).some((t) => waitsOnYou(t.status, only))),
     stopped: has('stopped') ? runs.filter((run) => stoppedOnYou(run, now, aside) && !isPlan.has(run.key)).sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0)) : [],
     failed: has('plan') ? [...failed] : [],
-    plans: has('plan') ? runs.filter((run) => waitsForApproval(run, now)) : [],
+    plans: has('plan') ? runs.filter((run) => planOnYou(run, now, aside)) : [],
   }
 }
 
@@ -100,15 +114,25 @@ export function inAll(counts: Record<Need, number>): number {
 
 const NONE: Aside = {}
 
-// useAside is the runs taken off the list, and the way to take one off. A run that is gone, or that changed since, is
-// forgotten as another one is added.
-export function useAside(): [Aside, (run: RunSummary, all: readonly RunSummary[]) => void] {
+const changedAt = (run: RunSummary) => run.updated ?? run.created ?? 0
+
+// putOff is what was taken off the list with some more: without the runs that are gone or that changed since, and the
+// plans that wait no more.
+export function putOff(aside: Aside, off: readonly RunSummary[], all: readonly RunSummary[]): Aside {
+  const byKey = new Map(all.map((run) => [run.key, run]))
+  const still = Object.entries(aside).filter(([key, at]) => {
+    const run = byKey.get(key)
+    return run && (run.approval === 'waiting' || changedAt(run) <= at)
+  })
+  return Object.fromEntries([...still, ...off.map((run) => [run.key, changedAt(run)] as const)])
+}
+
+// useAside is the runs and plans taken off the list, and the way to take some off.
+export function useAside(): [Aside, (off: readonly RunSummary[], all: readonly RunSummary[]) => void] {
   const [aside, setAside] = usePref<Aside>(ASIDE_KEY, NONE, isAside)
   const put = useCallback(
-    (run: RunSummary, all: readonly RunSummary[]) => {
-      const changed = new Map(all.map((r) => [r.key, r.updated ?? r.created ?? 0]))
-      const still = Object.entries(aside).filter(([key, at]) => (changed.get(key) ?? Infinity) <= at)
-      setAside({ ...Object.fromEntries(still), [run.key]: run.updated ?? run.created ?? 0 })
+    (off: readonly RunSummary[], all: readonly RunSummary[]) => {
+      if (off.length) setAside(putOff(aside, off, all))
     },
     [aside, setAside],
   )

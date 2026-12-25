@@ -14,6 +14,8 @@ import { placesOf } from '../../../internal/extensions/builtin/svg/doc/places.js
 import { Source } from '../../../internal/extensions/builtin/svg/doc/tile.js'
 import { Steps } from '../../../internal/extensions/kit/steps.js'
 import { AppIcons } from '../../../internal/extensions/builtin/svg/view/pack.js'
+import '../../../internal/extensions/kit/controls.js'
+import { render } from '../../../internal/extensions/kit/html.js'
 import { fakeBridge } from './fake-bridge.js'
 import { studioOn } from './svg-studio.js'
 
@@ -351,7 +353,7 @@ describe('icons made in the project', () => {
     expect(told).toContain('<link rel="icon" href="/favicon.svg" type="image/svg+xml">')
     expect(told).toContain('"purpose": "maskable"')
     expect(lab.text('public/icon-192.png')).toBe('tile 192 on #1d4ed8')
-    expect(lab.told.at(-1).data).toMatchObject({ by: 'Claude Code', title: 'Make the app’s icons of bell', icons: 'src/bell.svg' })
+    expect(lab.told.at(-1).data).toMatchObject({ by: 'Claude Code', title: 'Make the app’s icons from bell', icons: 'src/bell.svg' })
     await lab.undo()
     expect(lab.paths()).toEqual(['public/favicon.ico', 'src/bell.svg'])
     expect(lab.text('public/favicon.ico')).toBe('\u0007')
@@ -402,6 +404,105 @@ describe('the page that makes them', () => {
     expect(icons.of).toMatchObject({ path: null, name: 'sun' })
   })
 
+  it('has its colours to pick from in the picker of the ground, and white and black', async () => {
+    // jsdom draws no picture, reads no colour and opens no popover.
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:look', revokeObjectURL: () => {} }))
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ clearRect() {}, fillRect() {}, getImageData: () => ({ data: [204, 51, 51, 255] }) })
+    Object.assign(HTMLElement.prototype, { showPopover() {}, hidePopover() {} })
+    await icons.begin({ path: 'src/disc.svg' })
+    const left = document.body.appendChild(document.createElement('div'))
+    render(icons.left(), left)
+    left.querySelector('fd-color[label^="Ground"] button').click()
+    const offered = [...document.querySelectorAll('.fd-swatches > button')]
+    expect(offered.map((el) => el.getAttribute('aria-label'))).toEqual(['#cc3333', '#ffffff', '#16181d'])
+    offered[1].click()
+    expect(icons.plan.ground).toBe('#ffffff')
+    document.body.replaceChildren()
+  })
+
+  // late has what the store keeps come only once the test says so, as on a computer that has much to do.
+  const late = () => {
+    const { store } = studio.bridge
+    let answer
+    const then = new Promise((done) => (answer = done))
+    studio.bridge.store = { ...store, get: async (what) => (await then, store.get(what)) }
+    return answer
+  }
+  const pick = (path) => icons.pick(studio.library.entry(path))
+  const aim = (target) => (icons.on.add(target), icons.touch())
+
+  it('leaves a person what they said when the list of what was made last comes late', async () => {
+    const answer = late()
+    const begun = icons.begin()
+    await pick('src/disc.svg')
+    aim('iphone')
+    answer()
+    await begun
+    expect([icons.of.path, ...icons.on]).toEqual(['src/disc.svg', 'web', 'install', 'iphone'])
+  })
+
+  it('has them as they were made last, also when it learns of that late, unless a person said something since', async () => {
+    await icons.begin({ path: 'src/bell.svg' })
+    icons.set({ ground: '#1d4ed8' })
+    await icons.put()
+    for (const [said, ground] of [[null, '#1d4ed8'], [{ ground: '#c33' }, '#c33']]) {
+      icons = new AppIcons(studio)
+      const answer = late()
+      const begun = icons.begin()
+      await pick('src/bell.svg')
+      if (said) icons.set(said)
+      answer()
+      await begun
+      expect(icons.plan.ground).toBe(ground)
+    }
+  })
+
+  it('is as a person left it when they come back to it, and takes in what they drew meanwhile', async () => {
+    await icons.begin()
+    await pick('src/disc.svg')
+    icons.set({ room: 0.1 })
+    aim('android')
+    studio.place = 'gallery'
+    await icons.begin()
+    expect([icons.plan.room, icons.on.has('android')]).toEqual([0.1, true])
+    await icons.begin({ drawing: new Drawing(page('<circle cx="12" cy="12" r="9" fill="#2f7de1"/>')), path: 'src/disc.svg' })
+    expect([icons.plan.room, icons.on.has('android'), icons.of.drawing.text.includes('#2f7de1'), icons.source.whole.text.includes('#2f7de1')]).toEqual([0.1, true, true, true])
+    // Another drawing begins anew, and the first one is as it was left still.
+    await icons.begin({ path: 'src/bell.svg' })
+    expect([icons.plan.room, icons.on.has('android')]).toEqual([0.18, false])
+    studio.mark(['src/disc.svg'])
+    await icons.begin()
+    expect([icons.plan.room, icons.on.has('android')]).toEqual([0.1, true])
+  })
+
+  it('goes on with the drawing that was asked for last, whichever is read first', async () => {
+    const { library } = studio
+    const read = library.drawing.bind(library)
+    let slow
+    library.drawing = async (entry) => (entry.path === 'src/bell.svg' && (await new Promise((done) => (slow = done))), read(entry))
+    const first = icons.begin({ path: 'src/bell.svg' })
+    await icons.begin({ path: 'src/disc.svg' })
+    slow()
+    await first
+    expect(icons.of.path).toBe('src/disc.svg')
+  })
+
+  it('keeps with a drawing how its own were made, when a person goes on to another one meanwhile', async () => {
+    await icons.begin({ path: 'src/bell.svg' })
+    icons.set({ ground: '#1d4ed8' })
+    const { act } = studio
+    let write
+    studio.act = async (run) => (await new Promise((done) => (write = done)), act.call(studio, run))
+    const made = icons.put()
+    await vi.waitFor(() => expect(write).toBeTruthy())
+    await icons.begin({ path: 'src/disc.svg' })
+    icons.set({ room: 0.1 })
+    write()
+    await made
+    expect((await remembered(studio.bridge)).map(({ path, said }) => [path, said])).toEqual([['src/bell.svg', { ground: '#1d4ed8' }]])
+    expect([icons.of.path, icons.plan.room, icons.done, icons.touched]).toEqual(['src/disc.svg', 0.1, null, true])
+  })
+
   it('puts them into the project and knows that they are there, until something is another', async () => {
     await icons.begin({ path: 'src/bell.svg' })
     icons.set({ ground: '#1d4ed8' })
@@ -431,5 +532,8 @@ describe('the page that makes them', () => {
     await make({ ground: '#c33' })
     await icons.load()
     expect([icons.plan.ground, icons.plan.room]).toEqual(['#1d4ed8', 0.3])
+    // Whoever asks to see them has them as the AI made them.
+    await icons.begin({ path: 'src/bell.svg', anew: true })
+    expect([icons.plan.ground, icons.plan.room, icons.done === icons.key]).toEqual(['#cc3333', 0.18, true])
   })
 })

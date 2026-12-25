@@ -53,6 +53,9 @@ What holds it together:
   `steps.nowNamed`). Of several pages the one that the person came to last says what is open (`cameLast`).
 - **What takes long is not done on the page.** Checks, tidying and the tracer have workers of their own (`aside.js`,
   `tracing.js`), and an answer that comes too late is thrown away.
+- **A page can be used while it reads.** What a person takes or says by then stays. So whoever waits for an answer looks
+  whether it is still wanted (`studio.went`, `asked` in `pack.js` and `make-picture.js`), and words that go to the AI are
+  taken from their field before the first wait, not after the last one.
 - **What an engine drew is a result first** (`takes.js`), with what it was made from. It becomes a file when a person or
   an AI puts it somewhere. A value of the store holds 1 MB and all of them 5 MB, for every project together: so the list of
   the results is one value, the text and the picture of each are values of their own, and the oldest make room.

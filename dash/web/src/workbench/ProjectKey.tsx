@@ -25,13 +25,13 @@ export function ProjectKey() {
   const project = usePickedRow()
   if (!project) return null
   return (
-    <span data-slot="page-project" className="-mr-1 flex min-w-14 items-center gap-0.5">
+    <span data-slot="page-project" data-goes="words" className="-mr-1 flex min-w-14 items-center gap-0.5">
       <CrumbMark />
       <DropdownMenu>
         <Tip label="Work in another project">
           <DropdownMenuTrigger render={<Button variant="ghost" size="sm" aria-label={`Project: ${project.name}`} className="relative min-w-0 shrink gap-1 px-1.5 text-[13px]" />}>
-            <Icon name="folder" size={14} className="hidden in-[[data-short~=main]]:block in-[[data-short~=rows]]:block" />
-            <span className="truncate in-[[data-short~=main]]:sr-only in-[[data-short~=rows]]:sr-only">{project.name}</span>
+            <Icon name="folder" size={14} className="hidden in-[[data-short~=main]]:block in-data-[gone=words]:block" />
+            <span className="truncate in-[[data-short~=main]]:sr-only in-data-[gone=words]:sr-only">{project.name}</span>
             <Icon name="chev-d" size={11} className="flex-none text-muted-foreground" />
           </DropdownMenuTrigger>
         </Tip>

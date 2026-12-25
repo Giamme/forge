@@ -193,6 +193,7 @@ describe('an id', () => {
   it('is made of words, and is the only one', () => {
     expect(idFor('Starting a rün!', [])).toBe('starting-a-run')
     expect(idFor('Buy', [{ id: 'buy' }, { id: 'buy-2' }])).toBe('buy-3')
+    expect(idFor('Приём заказа', [])).toBe('приём-заказа')
     expect(idFor('…', [])).toBe('one')
   })
 })

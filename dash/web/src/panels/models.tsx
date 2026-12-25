@@ -172,7 +172,7 @@ function implementerColumns(facts: ModelFacts | null, tiers: Leaderboard['byDiff
       accessorFn: (row) => row.medianModelS ?? -1,
       size: 106,
       meta: { align: 'end', drop: 5, title: 'The median time a try spent in the model' },
-      cell: ({ row }) => <Num title={`median wall time of a try ${duration(row.original.medianDurationS)}`}>{duration(row.original.medianModelS)}</Num>,
+      cell: ({ row }) => <Num title={`Median wall time of a try ${duration(row.original.medianDurationS)}`}>{duration(row.original.medianModelS)}</Num>,
     },
     {
       id: 'tokens',
@@ -185,7 +185,7 @@ function implementerColumns(facts: ModelFacts | null, tiers: Leaderboard['byDiff
         if (!tk.attempts) return <Num muted>—</Num>
         return (
           <Num
-            title={`input ${tk.input.toLocaleString()} (cached ${tk.cached.toLocaleString()}) · output ${tk.output.toLocaleString()} · recorded by ${tk.attempts} of ${row.original.attempts.total} ${row.original.attempts.total === 1 ? 'try' : 'tries'}`}
+            title={`Input ${tk.input.toLocaleString('en')} (cached ${tk.cached.toLocaleString('en')}) · output ${tk.output.toLocaleString('en')} · recorded by ${tk.attempts} of ${row.original.attempts.total} ${row.original.attempts.total === 1 ? 'try' : 'tries'}`}
           >
             {compact(tk.input + tk.output)}
           </Num>

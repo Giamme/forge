@@ -2,7 +2,10 @@ import { afterEach, expect, it } from 'vitest'
 import { heedPresses, keysAgain } from './pressed'
 
 let stop: (() => void) | undefined
-afterEach(() => stop?.())
+afterEach(() => {
+  stop?.()
+  delete document.documentElement.dataset.pressed
+})
 
 const pressed = () => 'pressed' in document.documentElement.dataset
 const press = () => document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
@@ -33,11 +36,14 @@ it('hears of it before what moves the focus for it, and of a key from elsewhere'
   document.body.removeEventListener('keydown', see)
 })
 
-it('leaves no mark behind when it stops', () => {
+// The page has it from its start on (index.html). In development React undoes and does each effect again.
+it('leaves the mark as it is when it stops, for who listens next', () => {
+  document.documentElement.dataset.pressed = ''
+  heedPresses(window)()
+  expect(pressed()).toBe(true)
+  key() // nobody hears of it
+  expect(pressed()).toBe(true)
   stop = heedPresses(window)
-  press()
-  stop()
-  expect(pressed()).toBe(false)
-  press()
+  key()
   expect(pressed()).toBe(false)
 })

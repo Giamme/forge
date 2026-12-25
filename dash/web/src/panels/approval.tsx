@@ -14,9 +14,10 @@ import { Reading } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { useAsk } from '@/lib/ask'
-import { beyondGoal, repoName, type RunDetail } from '@/lib/forge'
+import { beyondGoal, repoName, type RunDetail, type RunSummary } from '@/lib/forge'
 import { useAppStatus, useRun, useRuns } from '@/lib/live'
 import { messageBox } from '@/lib/message-boxes'
+import { plansBeside, useAside } from '@/lib/needs'
 import { workedOn } from '@/lib/parts'
 import { afterOf, dwarvesOf, goalOf, PLAN_LOOKS, plannerOf, planTitle, useDraft, usePlan, usePlans, type Plan } from '@/lib/plans'
 import { usePrefsStore } from '@/lib/prefs'
@@ -99,7 +100,7 @@ function Head({ plan, run }: { plan: Plan; run?: RunDetail }) {
     <div className="flex flex-col gap-2.5 border-b border-rule px-3.5 py-3">
       <div className="flex flex-wrap items-start gap-x-5 gap-y-2">
         <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-1">
-          <h2 className="m-0 line-clamp-2 text-[18px] leading-6 font-semibold text-ink-strong">{planTitle(plan)}</h2>
+          <h2 className="m-0 line-clamp-2 own-way text-[18px] leading-6 font-semibold text-ink-strong">{planTitle(plan)}</h2>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mono-meta text-muted-foreground">
             <span className="inline-flex items-center gap-1.5 font-sans text-[12px] text-ink-2">
               <Lamp state={head.lamp} decorative />
@@ -158,10 +159,10 @@ function WholeGoal({ text }: { text: string }) {
 }
 
 // Foot is the row of keys under a plan: on the left what they do in words, and under it a note, or what
-// forge itself said or would run. A notice does not come over it.
-function Foot({ children, title, note, line }: { children: React.ReactNode; title: string; note?: string; line?: string }) {
+// forge itself said or would run. A notice does not come over it. needs is the plan that waits for one of its keys.
+function Foot({ children, title, note, line, needs }: { children: React.ReactNode; title: string; note?: string; line?: string; needs?: string }) {
   return (
-    <div ref={messageBox} className="flex flex-wrap items-center gap-x-3 gap-y-2.5 border-t border-rule bg-module-2 px-3.5 py-2.5">
+    <div ref={messageBox} data-needs={needs} className="flex flex-wrap items-center gap-x-3 gap-y-2.5 border-t border-rule bg-module-2 px-3.5 py-2.5">
       <div className="min-w-0 flex-[1_1_260px]">
         <div className="text-[13px] font-semibold text-ink-strong">{title}</div>
         {note && <div className="mt-0.5 text-[12px] text-muted-foreground">{note}</div>}
@@ -196,29 +197,46 @@ function maxParallel(plan: Plan): number {
   return Number.isInteger(n) && n > 0 ? n : 3
 }
 
+const NONE: RunSummary[] = []
+
+// beside says what becomes of the other plans of a goal once one of them is approved.
+function beside(others: number): string {
+  if (!others) return ''
+  return others === 1 ? ' The other plan of this goal no longer asks for you, and stays in Runs until you discard it.' : ` The ${others} other plans of this goal no longer ask for you, and stay in Runs until you discard them.`
+}
+
 function Waiting({ plan, run }: { plan: Plan; run?: RunDetail }) {
   const ask = useAsk()
   const store = useCommands()
+  const runs = useRuns().value?.runs ?? NONE
+  const [, putAside] = useAside()
+  const others = plansBeside(runs, plan)
   const [draft, change] = useDraft()
   const readOnly = useAppStatus()?.read_only ?? false
   const tasks = plan.tasks ?? []
+  const all = (run ? workedOn(run.tasks) : tasks).length
   const dwarves = dwarvesOf(tasks, maxParallel(plan), run)
   const crew = many(dwarves, 'dwarf').replace('dwarfs', 'dwarves')
-  const alone = (run ? workedOn(run.tasks) : tasks).length === 1
+  const alone = all === 1
+  // How it goes on after its first tasks. One that comes after another waits, so all of them are never at work at once.
+  const most = Math.min(maxParallel(plan), all - 1)
+  const then = plan.waves === all && tasks.length === all ? ', one after the other' : most > dwarves ? `, then up to ${most} at once` : ''
+  const begins = dwarves < all ? `Starts with ${dwarves} of ${all} tasks${then}` : `Starts ${crew} in ${many(dwarves, 'worktree')}`
   const work = alone
     ? 'one dwarf in a worktree of its own, and a reviewer reads what it did before it merges'
     : `${dwarves === 1 ? 'one dwarf' : `up to ${crew}`} at first, each task in its own worktree and reviewed before it merges`
   const approve = () =>
     ask({
       title: `Approve and run ${many(tasks.length, 'task')}?`,
-      text: `forge starts the run in the background: ${work}. The run shows in Runs.`,
+      text: `forge starts the run in the background: ${work}. The run shows in Runs.${beside(others.length)}`,
       action: 'Approve and run',
       closeOnDone: true,
       request: { kind: 'run.start', plan: plan.key },
       // The composer keeps what it holds, unless that is this plan's own goal.
       onDone: () => {
         if (plan.goal && draft.goal.trim().startsWith(plan.goal)) change({ goal: '', after: null })
-        store.planOver(plan.key)
+        putAside(others, runs)
+        for (const { key } of [plan, ...others]) store.planOver(key)
       },
       // What starts is seen in its tasks, whatever was looked at last of another run.
       goOn: () => store.openRun(plan.key, 'tasks'),
@@ -226,9 +244,9 @@ function Waiting({ plan, run }: { plan: Plan; run?: RunDetail }) {
   return (
     <>
       <PlanRead plan={plan} run={run} />
-      <Foot title={`Starts ${crew} in ${many(dwarves, 'worktree')}`} line={plan.run_command?.line}>
+      <Foot title={begins} line={plan.run_command?.line} needs={plan.key}>
         <DiscardKey plan={plan} />
-        <Button size="lg" onClick={approve} disabled={readOnly || tasks.length === 0}>
+        <Button size="lg" onClick={approve} disabled={readOnly || tasks.length === 0} data-goes-on>
           Approve and run
           <Icon name="arrow" size={14} />
         </Button>

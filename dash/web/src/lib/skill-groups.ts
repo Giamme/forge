@@ -106,6 +106,13 @@ export function needsLook(entry: Skill, view: SkillsView, here: string[]): Look 
   return skipped.length ? { kind: 'skipped', why: `${listed(skipped)} ${skipped.length === 1 ? 'skips' : 'skip'} it.` } : null
 }
 
+// whySkipped is why a harness leaves a skill out, said of it: forge's reason often names the harness itself ("codex skips a
+// frontmatter that is not valid YAML").
+export function whySkipped(title: string, harness: string): string {
+  const why = title.replace(`${harness} skips it: `, '')
+  return why.startsWith(`${harness} `) ? why.slice(harness.length + 1) : `skips it: ${why}`
+}
+
 // brokenLinks: the links in a skills folder whose target is gone, worded for the panel's foot.
 export function brokenLinks(catalogue: Catalogue, view: SkillsView): { path: string; target: string; readers: string[] }[] {
   const home = catalogue.home ?? null

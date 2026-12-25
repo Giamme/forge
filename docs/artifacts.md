@@ -33,6 +33,8 @@ A solo run also records, for forge-ui and for you:
   status              RUNNING, then PASS|FAIL|UNKNOWN|NOCHANGES|INVALIDATED|TIMEOUT|INFRA|INTERRUPTED|ERROR
   dwarf.spec, qa.spec the specs the run was given
   attempts.tsv        epoch, attempt number, status, infrastructure class, dwarf spec; one row per invocation
+  pipeline.holder     the process of the run while it holds pipeline.lock: {pid, command, at, id}
+  solo.out            why it stopped, when an error of its own ended it
   qa.gate, known_issues.md  the gate's decision (accept, fail or keep) and the findings the threshold tolerated
   qa_threshold        only with --qa-threshold: P0-P3 or none; without it the default P2 applies
 ```
@@ -101,6 +103,7 @@ A decomposed run adds:
   tasks/<id>/<role>.agent.json         the agent spec of the task's current attempt (forge-dispatch.sh --agent-spec)
   tasks/<id>/escalation.pin            a human's one-shot model for the next full retry: one dwarf spec on one line
   tasks/<id>/escalation.pin.applying   the pin while a retry has claimed it; removed once the retry is recorded
+  tasks/<id>/answers.jsonl             one JSON line per question the user answered: at, attempt (the one that asked), question, answer
   tasks/<id>/retry_findings.commit     commit the carried review judged
   tasks/<id>/retry_findings.session    session id of that review, when it recorded one
   tasks/<id>/retry_findings.resolved   that review's resolution (harness=, model=, effort=)

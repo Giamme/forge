@@ -193,7 +193,12 @@ case "${1:-}" in
     # The dashboard app is optional: a Go program, built from dash/ or downloaded from forge's release
     # (`forge dash install`, scripts/forge-dash-install.py). The one FORGE_DASH_BIN names, else this
     # checkout's build, else the copy in forge's data home, else PATH. It is told which forge it belongs
-    # to, so it never runs another one's.
+    # to, so it never runs another one's; install and build tell it to the icon that they add.
+    if [ -z "${FORGE_DASH_FORGE:-}" ]; then
+      FORGE_DASH_FORGE="$ROOT"
+      if command -v cygpath >/dev/null 2>&1; then FORGE_DASH_FORGE="$(cygpath -w "$ROOT")"; fi
+      export FORGE_DASH_FORGE
+    fi
     if [ "${1:-}" = install ]; then
       shift
       exec python3 "$ROOT/scripts/forge-dash-install.py" install "$@"
@@ -222,7 +227,7 @@ case "${1:-}" in
           # Help works without the app, like every command's (tests/test_skill.py asks each one).
           printf '%s\n' 'usage: forge dash <command> [options]' '' \
             'The dashboard app: forge'"'"'s runs, terminals and harnesses in one local workbench. It is optional;' \
-            'forge works the same without it. Its commands: open [DIR], status, stop, theme, ext; install fetches it, build builds it.' '' \
+            'forge works the same without it. Its commands: open [DIR], icon, status, stop, theme, ext; install fetches it, build builds it.' '' \
             "It is not installed${FORGE_DASH_BIN:+ (no program at $FORGE_DASH_BIN)}: $dash_how."
           exit 0
           ;;
@@ -241,11 +246,6 @@ case "${1:-}" in
     case "$dash_bin" in
       "$dash_data/forge/dash/"*) if [ "${1:-}" = open ] && [ -z "${FORGE_DASH_BIN:-}" ]; then python3 "$ROOT/scripts/forge-dash-install.py" check || true; fi ;;
     esac
-    if [ -z "${FORGE_DASH_FORGE:-}" ]; then
-      FORGE_DASH_FORGE="$ROOT"
-      if command -v cygpath >/dev/null 2>&1; then FORGE_DASH_FORGE="$(cygpath -w "$ROOT")"; fi
-      export FORGE_DASH_FORGE
-    fi
     help_if_bare $# "$dash_bin"
     exec "$dash_bin" "$@"
     ;;

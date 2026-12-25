@@ -110,6 +110,7 @@ export type LibraryRequest =
   | { kind: 'disk.compact'; project?: string; all?: boolean; dry_run?: boolean }
   | { kind: 'config.set'; project?: string; key: string; value: string }
   | { kind: 'config.unset'; project?: string; key: string }
+  | { kind: 'app.icon'; remove?: boolean }
 
 export interface AgentFields {
   project?: string // a repository's agent: the project whose repository keeps it
@@ -225,6 +226,37 @@ export function lastLines(state: CommandState, n = 6): string[] {
   return lines.slice(-n)
 }
 
+// Where an answer in JSON begins in what a command printed: "[1/3] …" and "{name}" are words.
+const ANSWER = /^[ \t]*(?:\{\s*(?:["}]|(?![^]))|\[\s*(?:[{"\]]|(?![^])))/m
+
+// wordsOf is what a command printed for a person to read. An answer in JSON is for the app: it is left out from where it
+// begins, and with it the line of a step that says nothing else.
+export function wordsOf({ output }: Pick<CommandState, 'output'>): OutputSegment[] {
+  const words: OutputSegment[] = []
+  let mark: OutputSegment | undefined
+  let step: OutputSegment[] = []
+  const close = () => {
+    const out = step.map(({ stream, text }) => (stream === 'out' ? text : '')).join('')
+    let left = ANSWER.exec(out)?.index ?? out.length
+    const said = step.flatMap((segment) => {
+      if (segment.stream !== 'out') return [segment]
+      const text = segment.text.slice(0, left)
+      left -= text.length
+      return text ? [{ ...segment, text }] : []
+    })
+    if (said.some(({ text }) => text.trim())) words.push(...(mark ? [mark] : []), ...said)
+    step = []
+  }
+  for (const segment of output) {
+    if (segment.stream === 'step') {
+      close()
+      mark = segment
+    } else step.push(segment)
+  }
+  close()
+  return words
+}
+
 // outputJSON is what a command printed on its standard output as JSON (forge's --json), one value per
 // step: undefined for a step whose output is not JSON (it failed early, or printed text).
 export function outputJSON(state: CommandState | undefined): unknown[] {
@@ -269,7 +301,7 @@ export function outcome(state: CommandState): string {
     case 'running':
       return state.steps && state.steps.length > 1 ? `Running: step ${(state.step ?? 0) + 1} of ${state.steps.length}` : 'Running'
     case 'waiting':
-      return 'Waiting: it runs once nothing uses it'
+      return 'Waiting'
   }
   return 'Not run yet'
 }

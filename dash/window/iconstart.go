@@ -8,10 +8,10 @@ import (
 	"strings"
 )
 
-// A window that was opened by its icon, in the Dock or in a taskbar, has no terminal to say something in.
+// A window that was opened by its icon has no terminal to say something in.
 
-// openByIcon opens Forge for whoever pressed its button in a taskbar, as `forge dash open` does: that finds the app or starts it,
-// and brings a window forward that is open already. (A Mac starts the bundle: openFromDock.)
+// openByIcon opens Forge for whoever pressed its icon, among their programs or in a taskbar, as `forge dash open` does: that finds
+// the app or starts it, and brings a window forward that is open already. (A Mac starts the bundle: openByBundle.)
 func openByIcon(stateDir string) int {
 	stderr, done := ownLog(stateDir)
 	defer done()

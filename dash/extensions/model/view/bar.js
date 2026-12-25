@@ -25,6 +25,8 @@ export class Bar {
     const { studio, on } = this
     const { stage, readOnly, mode } = studio
     const { menu } = studio.bridge
+    const from = this.from()
+    const where = ['From where you look', from].filter(Boolean).join(': ')
     const turned = (id, title) => {
       const one = command(id)
       return html`<button type="button" class="fd-tool" aria-pressed=${!!one.check(studio)} aria-label=${title ?? one.title} data-tip=${title ?? one.title} data-keys=${one.keys} @click=${() => studio.attempt(() => one.run(studio))}><fd-icon name=${one.icon} size="16"></fd-icon></button>`
@@ -41,7 +43,7 @@ export class Bar {
             ${turned('snaps')}${turned('own', studio.own ? 'Along its own sides' : 'Along the scene')}`}
       <span class="fd-spacer"></span>
       <button type="button" class="fd-tool wide" aria-haspopup="menu" aria-label=${`Drawn as ${MODES[mode].label}`} data-tip="How it is drawn" data-keys="Z" @click=${(event) => menu(event.currentTarget, modesMenu(studio, MODES))}><fd-icon name=${SIGNS[mode]} size="16"></fd-icon><fd-icon name="chevron-down" size="11"></fd-icon></button>
-      <button type="button" class="fd-tool wide" aria-haspopup="menu" aria-label=${['From where you look', this.from()].filter(Boolean).join(': ')} data-tip="From where you look" @click=${(event) => menu(event.currentTarget, viewsMenu(studio))}><fd-icon name=${stage.through ? 'video' : 'scan-eye'} size="16"></fd-icon><span>${this.from()}</span><fd-icon name="chevron-down" size="11"></fd-icon></button>`
+      <button type="button" class="fd-tool wide" aria-haspopup="menu" aria-label=${where} data-tip=${where} @click=${(event) => menu(event.currentTarget, viewsMenu(studio))}><fd-icon name=${stage.through ? 'video' : 'scan-eye'} size="16"></fd-icon><span ?data-long=${from.length > 8}>${from}</span><fd-icon name="chevron-down" size="11"></fd-icon></button>`
   }
 
   // from says how the view stands, where that has a name.
