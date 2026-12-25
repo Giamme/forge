@@ -185,6 +185,11 @@ jobs:
           path: ${{ runner.temp }}/ext-failures
           retention-days: 7
           if-no-files-found: ignore
+      - name: Draw as on the Macs that people have
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        # On a Mac with four cores or more, WebKit puts a page's layers together in the program that shows it. GitHub's have three,
+        # where the page's own process still does so, and that looks another way: a white moment between two pages on macOS 15.
+        run: defaults write -g WebKit2UseRemoteLayerTreeDrawingArea -bool YES
       - name: The app in WebKit, through Safari
         if: ${{ !cancelled() && steps.binary.outcome == 'success' && runner.os == 'macOS' }}
         working-directory: dash/web
