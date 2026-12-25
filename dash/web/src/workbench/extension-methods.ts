@@ -64,7 +64,7 @@ export interface FramePiece {
   context: () => SlotContext // what the slot is about now
   // onContext calls listener when the slot is about something else; it answers the unsubscribe.
   onContext: (listener: () => void) => () => void
-  resize?: (height: number) => void
+  resize?: (height: number, busy: boolean) => void // busy while the page waits for what it shows
   pick?: (items: ContextItem[]) => void
 }
 

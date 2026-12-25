@@ -431,19 +431,26 @@ const ready = connect().then(({ hello, port: given }) => {
 // What a page opens with, where the app has it at hand. A program, the network, a model or the person takes a while: the
 // page shows meanwhile, and says what it waits for.
 const AT_HAND = /^(runs\.(list|get)|(project|selection|scope|state|settings)\.get|store\.(get|keys)|files\.(list|read))$/
-comeIn(() => !port || [...pending.values()].some(({ method }) => AT_HAND.test(method)))
+const opens = () => !port || [...pending.values()].some(({ method }) => AT_HAND.test(method))
+comeIn(opens)
 
 // fitSection keeps a section of one of the app's panels as high as its page: the app follows the height
-// told, up to a section's most, and past it the page scrolls.
+// told, up to a section's most, and past it the page scrolls. While the page opens, or something in it has aria-busy, the
+// section keeps its room: what is below it would move for as long as the page reads, and back again.
 function fitSection() {
-  document.documentElement.dataset.fdFit = ''
-  let told = 0
+  const root = document.documentElement
+  root.dataset.fdFit = ''
+  let told = ''
+  let later
   const tell = () => {
+    clearTimeout(later)
+    const busy = !('fdThere' in root.dataset) || opens() || !!document.querySelector('[aria-busy="true"]')
+    if (busy) later = setTimeout(tell, 250) // its end may leave the page as high as it is
     const style = getComputedStyle(document.body)
     const height = Math.ceil(document.body.getBoundingClientRect().height + parseFloat(style.marginTop) + parseFloat(style.marginBottom))
-    if (height === told || !height) return
-    told = height
-    call('pieces.resize', { height }).catch(() => {})
+    if (!height || told === `${height} ${busy}`) return
+    told = `${height} ${busy}`
+    call('pieces.resize', busy ? { height, busy } : { height }).catch(() => {})
   }
   new ResizeObserver(tell).observe(document.body)
   tell()

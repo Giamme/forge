@@ -175,13 +175,23 @@ describe('the state of a piece', () => {
     act(() => page.changed())
     await pass(40)
     expect([page.asked.length, result.current[0]?.text]).toEqual([2, 'live'])
-    await pass(1_100)
+    await pass(400)
     expect([page.asked.length, result.current[0]?.text]).toEqual([3, 'live'])
     page.says('out', () => ({ text: 'gone' }))
-    await pass(3_100)
+    await pass(1_100)
     expect([page.asked.length, result.current[0]?.text]).toEqual([4, 'gone'])
     await pass(29_000) // an answer is kept as long as any
     expect(page.asked).toHaveLength(4)
+  })
+
+  it('is not known yet while the page is only starting, which is not the same as nothing to show', async () => {
+    const { page, out } = setUp({ out: () => { throw new Error('it is only starting') } })
+    const { result } = row([out], run('k1'))
+    await pass(40)
+    expect([page.asked.length, result.current[0]]).toEqual([1, undefined])
+    page.says('out', () => null)
+    await pass(400)
+    expect([page.asked.length, result.current[0]]).toEqual([2, null])
   })
 
   it('shows nothing once the page says no each time, and is asked for as often as any then', async () => {
@@ -192,14 +202,14 @@ describe('the state of a piece', () => {
       throw new Error('it is broken')
     })
     act(() => page.changed())
-    await pass(4_300) // at once, after one second, and after three
-    expect([page.asked.length, result.current[0]?.text]).toEqual([4, 'live'])
+    await pass(4_600) // at once, after a third of a second, one second, and three
+    expect([page.asked.length, result.current[0]?.text]).toEqual([5, 'live'])
     await pass(9_100)
-    expect([page.asked.length, result.current[0]]).toEqual([5, null])
+    expect([page.asked.length, result.current[0]]).toEqual([6, null])
     await pass(29_000)
-    expect(page.asked).toHaveLength(5)
-    await pass(1_200)
     expect(page.asked).toHaveLength(6)
+    await pass(1_200)
+    expect(page.asked).toHaveLength(7)
   })
 
   it('shows nothing when the page says null, says no, or says what no mark can show', async () => {
