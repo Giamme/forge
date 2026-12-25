@@ -143,7 +143,7 @@ forge_kill() { # forge_kill <pid> [TERM|KILL]
   local pid="${1:-}" win=""
   [ -n "$pid" ] || return 0
   ! forge_runs_native "$pid" || win="$(forge_winpid "$pid")"
-  [ -z "$win" ] || ! python3 "$_FORGE_ENV_DIR/forge-guard.py" stop-tree "$win" --wait 2 >/dev/null 2>&1 || return 0
+  [ -z "$win" ] || ! python3 "$_FORGE_ENV_DIR/forge-guard.py" stop-tree "$win" --wait 2 </dev/null >/dev/null 2>&1 || return 0
   kill -s "${2:-TERM}" "$pid" 2>/dev/null
 }
 
@@ -154,15 +154,15 @@ forge_kill_children() {
     pkill "-$sig" -P "$pid" 2>/dev/null || true
     return 0
   fi
-  # Git Bash / MSYS2 has no pkill: signal MSYS children via ps -ef and native children via forge-guard.py (see forge_kill).
-  if [ -r "/proc/$pid/winpid" ]; then
-    while read -r cpid; do
-      [ -z "$cpid" ] || forge_runs_native "$cpid" || kill "-$sig" "$cpid" 2>/dev/null || true
-    done < <(ps -ef 2>/dev/null | awk -v p="$pid" '$3 == p { print $2 }')
+  # Git Bash has no pkill. What a native program started only Windows knows. What a shell started only the shell's own list
+  # says: a program that takes another's place there (exec, as in forge's own python3) is a new process to Windows.
+  [ -r "/proc/$pid/winpid" ] || return 0
+  if forge_runs_native "$pid"; then
     winpid="$(forge_winpid "$pid")"
-    if [ -r "$_FORGE_ENV_DIR/forge-guard.py" ] && [ -n "$winpid" ]; then
-      python3 "$_FORGE_ENV_DIR/forge-guard.py" kill-children "$winpid" "$sig" 2>/dev/null || true
-    fi
+    [ -z "$winpid" ] || python3 "$_FORGE_ENV_DIR/forge-guard.py" kill-children "$winpid" "$sig" 2>/dev/null || true
+  else
+    while read -r cpid; do forge_kill "$cpid" "$sig" || true; done \
+      < <(ps -ef 2>/dev/null | awk -v p="$pid" '$3 == p { print $2 }')
   fi
 }
 
