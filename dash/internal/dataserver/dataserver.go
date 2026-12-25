@@ -159,6 +159,18 @@ func (s *Supervisor) Status() Status {
 	return s.status
 }
 
+// Started waits for a data server that is being started, for as long as ctx lets it. Whoever starts the app with something to
+// do in it, such as a folder to open, asks before forge's data is there.
+func (s *Supervisor) Started(ctx context.Context) {
+	for s.Status().State == Starting {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+}
+
 // Token is what every request to the data server carries in TokenHeader; empty when there is none.
 func (s *Supervisor) Token() string {
 	return s.cfg.Token

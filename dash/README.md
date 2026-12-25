@@ -17,6 +17,7 @@ and on Linux the window's GTK 4 and WebKitGTK 6.0, then builds what `make` build
 forge dash build             # what the build needs (asks first), then the same build as make -C dash
 make -C dash                 # the page (web/dist), bin/forge-dash, stamped with forge's version, and bin/forge-dash-window
 forge dash open              # start it, or reuse the running one, and open it in a window of its own
+forge dash open .            # and with a folder, open that one as a project
 forge dash status            # exit 0 when it runs (also when it does not answer), 1 when not; --json for the details
 forge dash stop              # stop it and everything it started; exit 0 when nothing ran
 forge dash icon              # put it among the computer's programs; --remove takes it away, --json says where it is
@@ -68,7 +69,10 @@ get it and exits 127.
   state folder says that it was there once, for `--once`. Its press runs the window with `--start`, or the bundle, and that
   runs `forge dash open --keep` with what `start.json` kept of the last `open`. The window is there before the app is: it
   opens on a page of its own (`window/opening.html`) with Forge's mark, which the app's page goes on with, from where it was,
-  until the desk is drawn (`web/index.html`; `web/src/theme/opening.test.ts` holds the two to each other).
+  until the desk is drawn (`web/index.html`; `web/src/theme/opening.test.ts` holds the two to each other). Folders that are
+  let go of on it come after `--start` on Windows and Linux, and as an event on a Mac: the window has `forge dash open FOLDER`
+  open each (`window/start.go`, `openFolders`), and goes to the last one. On a Mac it also lists the projects of late
+  (`window/recent.go`): the system has them for the menu of the icon in the Dock, and the menu bar for File, Open Recent.
 - **A Chrome window** (`internal/browser`). Without the desktop window, `open` gives a Chromium-family browser `--app` and a
   profile of the app's own (`<state home>/forge/dash/window`), so the window has no tabs and no
   address bar; with no such browser, or `--tab`, it opens a tab of the default browser. Either way the

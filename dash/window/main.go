@@ -40,6 +40,7 @@ type options struct {
 	smokeFile string
 	start     bool
 	icon      string
+	folders   []string // with start: what was let go of on the icon
 }
 
 func main() {
@@ -60,7 +61,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	flags.StringVar(&o.stateDir, "state", "", "the app's state folder: the window keeps its size there (required)")
 	flags.StringVar(&o.readyFile, "ready-file", "", "write this file once the app's page is up in the window")
 	flags.StringVar(&o.smokeFile, "smoke", os.Getenv(smokeVariable), "check the window and its buttons, write the result to this file, and close")
-	flags.BoolVar(&o.start, "start", false, "open the app with no link, as its icon does")
+	flags.BoolVar(&o.start, "start", false, "open the app with no link, as its icon does, and the folders named after it")
 	flags.StringVar(&o.icon, "icon", "", "open nothing: add the app's icon to the computer's programs, remove it, or say where it is (add, remove, where)")
 	flags.Usage = func() {
 		fmt.Fprintln(stderr, "usage: forge-dash-window --state DIR [--ready-file FILE] [--smoke FILE] < link")
@@ -71,9 +72,14 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if err := flags.Parse(args); err != nil {
 		return exitUsage
 	}
-	if o.stateDir == "" || flags.NArg() > 0 {
+	if o.stateDir == "" || flags.NArg() > 0 && !o.start {
 		flags.Usage()
 		return exitUsage
+	}
+	for _, folder := range flags.Args() {
+		if abs, err := filepath.Abs(folder); err == nil {
+			o.folders = append(o.folders, abs)
+		}
 	}
 	if abs, err := filepath.Abs(o.stateDir); err == nil {
 		o.stateDir = abs
@@ -83,7 +89,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 	if o.start {
-		return openByIcon(o.stateDir)
+		return openByIcon(o.stateDir, o.folders)
 	}
 	s := starterOf(os.Getenv)
 	if o.icon != "" {

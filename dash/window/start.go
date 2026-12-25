@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -150,8 +151,18 @@ func (s starter) throughShell(shell string) []string {
 	return []string{shell, "-l", "-i", "-c", "'" + s.Program + "' open --no-browser --keep"}
 }
 
+// openFolder has the app open a folder, and answers its page: a project's, or that of the run whose folder it is. It goes by
+// no shell, which would read the folder's name.
+func (s starter) openFolder(folder string) (*url.URL, error) {
+	env, err := s.environ()
+	if err != nil {
+		return nil, err
+	}
+	return runOpen([]string{s.Program, "open", "--no-browser", "--keep", folder}, env, startWait)
+}
+
 // linkIn finds the app's link in what `forge dash open` prints, among what a shell may say as it starts.
-var linkIn = regexp.MustCompile(`http://127\.0\.0\.1:\d+/\?token=[\w-]+`)
+var linkIn = regexp.MustCompile(`http://127\.0\.0\.1:\d+/\?token=[\w-]+(?:#[\w/-]+)?`)
 
 // runOpen runs argv and answers the link that it prints. The link opens the app, so it goes into no log, and neither does
 // anything else that was printed beside it. Its errors are read after "It did not start: ".
@@ -188,18 +199,45 @@ func lastLine(said string) string {
 }
 
 // startAgain has the app started and brings its page into this window: for whoever opened the window by its icon, and when an app
-// that has stopped is wanted back. The page that is there hears why when it does not work.
+// that has stopped is wanted back. While it is being started already, that is enough.
 func (d *desktop) startAgain() {
-	if d.starter.Program == "" || !d.starting.CompareAndSwap(false, true) {
+	if d.starting.TryLock() {
+		defer d.starting.Unlock()
+		d.startNow()
+	}
+}
+
+// openFolders opens the folders that were let go of on Forge's icon, or opened with Forge in another way. They wait for an app
+// that is being started.
+func (d *desktop) openFolders(folders []string) {
+	d.mu.Lock()
+	d.folders = append(d.folders, folders...)
+	d.mu.Unlock()
+	d.starting.Lock()
+	defer d.starting.Unlock()
+	d.startNow()
+	d.wantRecent()
+}
+
+// startNow brings the app's page, where a folder waits that folder's. The page that is there hears why when the app does not
+// start, and the folder goes on waiting. An app that runs has its page here already, or back in it by itself: a new link would
+// only load the page anew.
+func (d *desktop) startNow() {
+	if d.starter.Program == "" {
 		return
 	}
-	defer d.starting.Store(false)
 	before := d.current()
 	if answers(before) {
-		return // it is back already, and the page sees it: a new link would only load the page anew
+		if at := d.openWaiting(); at != nil {
+			d.goTo(at)
+		}
+		return
 	}
 	d.sayNotStarted("")
 	link, err := d.starter.open(d.stderr)
+	if err == nil {
+		link = cmp.Or(d.openWaiting(), link)
+	}
 	if err != nil || d.goos != "linux" {
 		<-d.up // its page hears what went wrong, and only on Linux is the window on the screen before it has one
 	}
@@ -210,6 +248,25 @@ func (d *desktop) startAgain() {
 	case d.current() == before: // else a second open has brought it
 		d.load(link)
 	}
+}
+
+// openWaiting has the app open the folders that wait, and answers the page of the last one. It is nil when there was none, or
+// none that the app takes, of which the person hears.
+func (d *desktop) openWaiting() (at *url.URL) {
+	d.mu.Lock()
+	folders := d.folders
+	d.folders = nil
+	d.mu.Unlock()
+	for _, folder := range folders {
+		link, err := d.starter.openFolder(folder)
+		if err != nil {
+			fmt.Fprintf(d.stderr, "forge-dash-window: a folder was not opened: %v\n", err)
+			d.warn("The folder was not opened", upperFirst(err.Error())+".")
+			continue
+		}
+		at = link
+	}
+	return at
 }
 
 // answers says whether the app runs and takes link's sign-in.

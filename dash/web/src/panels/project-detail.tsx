@@ -25,6 +25,8 @@ export default function ProjectDetailPanel() {
     case 'worktrees':
       return <WorktreePeek key={project.id} project={project} />
     default:
-      return runs.length ? <RunPeek run={shown} /> : <Say>No run in {project.name} yet. The one you pick shows here.</Say>
+      if (runs.length) return <RunPeek run={shown} />
+      // On the project's page the list beside this pane says already that there is none.
+      return <Say>{own ? 'The run you pick shows here.' : `No run in ${project.name} yet. The one you pick shows here.`}</Say>
   }
 }

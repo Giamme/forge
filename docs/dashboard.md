@@ -76,6 +76,7 @@ the downloaded one, then `forge-dash` on `PATH`. To remove the app, run `forge d
 
 ```sh
 forge dash open                       # start the app, or reuse the running one, and open it
+forge dash open FOLDER                # open a folder as a project, such as . in a repository
 forge dash open RUN_DIR               # open one run, by its run directory
 forge dash status                     # exit 0 when it runs, 1 when it does not; --json for the details
 forge dash stop                       # stop it and everything it started
@@ -114,7 +115,7 @@ terminals are open in it. `status` says so too.
 | `FORGE_DASH_WINDOW` | the desktop window's program, when it is not the `forge-dash-window` beside `forge-dash` (a build of your own) |
 | `FORGE_DASH_APPLICATIONS` | the folder for `Forge.app`, when your Mac's programs are not in Applications |
 
-Exit codes: 0 done, 1 not running (`status`), 2 a usage error, 3 the directory is not a run, 4 the
+Exit codes: 0 done, 1 not running (`status`), 2 a usage error, 3 the folder cannot be opened, 4 the
 app's state folder or its start failed (the message names `server.log`), 6 the running app has
 terminals open, or does not answer, and was left running (answered no, or nothing to ask on: `--force`
 ends it).
@@ -157,6 +158,14 @@ it as soon as it has started; when it does not start, the window says why, and c
 comes forward as you left it, and so it does for `forge dash open` in a terminal. The icon never ends anything: an app
 from before an update that still has terminals open is opened as it is. The icon opens the app's own window
 ([below](#the-window)), so it needs that one: a browser's window has none.
+
+A folder that you let go of on the icon opens as a [project](#projects-the-library-and-settings), and a run's folder
+opens the run: on the icon in the Dock or in Applications, on the shortcut in Windows, and where your Linux desktop lets
+you drop files on a program. You can let go of several, and the last one shows. On a Mac the Finder's **Open With** has
+Forge for folders too. A double click on a folder does what it always did: Forge never takes that over.
+
+On a Mac the projects that you worked in last are in the menu of Forge's icon in the Dock, also while Forge is not open,
+and in the menu bar under **File, Open Recent**.
 
 ### The window
 
@@ -650,8 +659,9 @@ changed.
 ## Projects, the Library and Settings
 
 A project is a repository that a run worked in, or any folder that you opened as one: **Open a folder** is on the Projects
-page, in its sidebar, in Ctrl K, and in the menu behind the project's name in the header of an extension. A folder inside
-a repository opens the repository. One that is no repository is a project for extensions and terminals, and a run can
+page, in its sidebar, in Ctrl K, and in the menu behind the project's name in the header of an extension. In the app's own
+window you can also drop folders on that page. Without going there, let go of one on [Forge's icon](#by-its-icon), or run
+`forge dash open FOLDER`. A folder inside a repository opens the repository. One that is no repository is a project for extensions and terminals, and a run can
 start there once you ran `git init`. The home folder and those above it are refused: they hold everything of yours. While
 no run was in a project, **Take it off the list** in its menu takes it away again, and nothing in the folder changes.
 

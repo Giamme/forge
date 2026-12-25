@@ -347,7 +347,7 @@ func Run(ctx context.Context, cfg Config) error {
 		Program:    program(),
 		ProgramEnv: programEnv(),
 		Layouts:    saved,
-		Projects: projectFolders{library: forgeLibrary{fetch: fetch}, kept: opened.New(folders), home: home,
+		Projects: projectFolders{started: supervisor.Started, library: forgeLibrary{fetch: fetch}, kept: opened.New(folders), home: home,
 			changed: func() { hub.Publish("projects", map[string]int64{"at": time.Now().UnixMilli()}) }},
 		Notes:      center,
 		OpenURL:    browser.This(runtime.GOOS).OpenURL,
