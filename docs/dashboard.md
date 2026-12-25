@@ -872,7 +872,9 @@ from another host. It has no account and sends no telemetry. What leaves your ma
 - **The Chrome window's browser** keeps its own habits (its updates, Safe Browsing); the app's
   profile signs in to nothing. The desktop window loads only the app.
 
-forge itself, and the harnesses your runs call, reach the network as they always do.
+Without a network the app itself works as always. A list that comes from GitHub then says that GitHub cannot be reached and
+has a key to try again, or shows the copy kept from earlier and says so. forge itself, and the harnesses your runs call,
+reach the network as they always do.
 
 ## Files
 

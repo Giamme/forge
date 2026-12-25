@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/Giamme/forge/dash/internal/reach"
 )
 
 // IndexURL is the index of known extensions: a section of the skills marketplace's repository,
@@ -134,7 +136,7 @@ func fetchIndex(ctx context.Context, address string) ([]byte, error) {
 	req.Header.Set("User-Agent", "forge-dash")
 	resp, err := indexHTTPClient.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, reach.Words(req.URL.Hostname(), urlError(err))
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {

@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,6 +23,13 @@ func indexLab(t *testing.T, entries ...map[string]any) (*repoLab, string) {
 	writeIndex(t, file, entries...)
 	t.Setenv(IndexVariable, file)
 	return r, file
+}
+
+// noName is a computer without a network: it cannot even look a name up.
+type noName struct{}
+
+func (noName) RoundTrip(r *http.Request) (*http.Response, error) {
+	return nil, &net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Err: "no such host", Name: r.URL.Hostname(), IsNotFound: true}}
 }
 
 func writeIndex(t *testing.T, file string, entries ...map[string]any) {
@@ -67,6 +76,16 @@ func TestTheIndexListsWhatCanBeInstalledAndKeepsACopy(t *testing.T) {
 	if _, err := l.m.Index(context.Background(), false); !errors.Is(err, ErrNoIndex) {
 		t.Fatalf("no index: %v", err)
 	}
+	// Without a network it says so in words, and not in Go's.
+	t.Setenv(IndexVariable, "https://index.invalid/extensions.json")
+	real := indexHTTPClient
+	indexHTTPClient = &http.Client{Transport: noName{}}
+	_, err = l.m.Index(context.Background(), false)
+	indexHTTPClient = real
+	if want := "the index of extensions could not be read: index.invalid cannot be reached. This computer seems to be offline, or index.invalid is down (no such host)"; err == nil || err.Error() != want {
+		t.Fatalf("without a network: %v, want %s", err, want)
+	}
+	t.Setenv(IndexVariable, file)
 	if err := os.WriteFile(file, []byte(`{"version": 2, "extensions": []}`), 0o600); err != nil {
 		t.Fatal(err)
 	}

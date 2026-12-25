@@ -130,6 +130,9 @@ export function withoutRepo(catalogue: Catalogue): Catalogue {
   return { ...catalogue, skills: catalogue.skills.filter(({ installs }) => !installs?.length || !installs.every(inRepo)) }
 }
 
+// whyUnread is why the marketplace could not be read: what forge said, without its name and what it was about in front.
+export const whyUnread = (error: string) => error.replace(/^forge skills: (could not read the marketplace index: )?/, '')
+
 export function useMarket(version: unknown) {
   return useFresh('/api/skills/market', Market, version)
 }

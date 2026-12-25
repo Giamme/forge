@@ -286,9 +286,10 @@ func TestAnExtensionInAFolderOfARepositoryIsFound(t *testing.T) {
 	for said, want := range map[string]string{
 		"fatal: could not read Username for 'https://github.com': terminal prompts disabled": "there is no public repository acme/tides",
 		"remote: Repository not found.\nfatal: repository 'https://github.com/x/' not found": "there is no public repository acme/tides",
-		"fatal: unable to access 'https://x/': Could not resolve host: github.com":           "acme/tides could not be reached",
+		"fatal: unable to access 'https://x/': Could not resolve host: github.com":           "acme/tides could not be fetched: GitHub cannot be reached. This computer seems to be offline, or GitHub is down (could not resolve host)",
+		"fatal: unable to access 'https://x/': Failed to connect to github.com port 443":     "GitHub is down (failed to connect)",
 	} {
-		if err := notFetched(Origin{Repo: "acme/tides"}, errors.New(said)); !strings.Contains(err.Error(), want) {
+		if err := notFetched(Origin{Repo: "acme/tides", URL: "https://github.com/acme/tides"}, errors.New(said)); !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v", said, err)
 		}
 	}

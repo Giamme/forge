@@ -22,6 +22,7 @@ Standard library only.
 """
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import os
@@ -126,13 +127,27 @@ def _url(location: str) -> str:
     return Path(location).expanduser().resolve().as_uri()
 
 
+def _unreached(host: str, reason) -> str | None:
+    """What to say when nothing answered at `host`, as the app says it (dash/internal/reach): no network, no such
+    name, nothing at the address, no answer in time. None when `reason` is something else."""
+    import socket
+    slow = isinstance(reason, (TimeoutError, socket.timeout))   # two classes before Python 3.10
+    if not slow and not isinstance(reason, (socket.gaierror, ConnectionError)) \
+            and getattr(reason, 'errno', None) not in (errno.ENETDOWN, errno.ENETUNREACH, errno.EHOSTDOWN, errno.EHOSTUNREACH):
+        return None
+    name = 'GitHub' if re.search(r'(^|\.)github(usercontent)?\.com$', host) else host
+    why = 'no answer in time' if slow else getattr(reason, 'strerror', None) or str(reason)
+    return f'{name} cannot be reached. This computer seems to be offline, or {name} is down ({why})'
+
+
 def fetch(location: str, timeout: float = TIMEOUT_S, limit: int = INDEX_MAX) -> bytes:
     """The bytes at an https URL or a file, at most `limit` of them."""
+    import http.client
     import urllib.error   # here, not above: they take 20 ms, and the check at a run's end mostly fetches nothing
     import urllib.request
     url = _url(location)
-    scheme = urllib.parse.urlsplit(url).scheme.lower()
-    if scheme not in ('https', 'file'):
+    asked = urllib.parse.urlsplit(url)
+    if asked.scheme.lower() not in ('https', 'file'):
         raise MarketError(f'{location}: forge reads the marketplace only over https (or from a file)')
     request = urllib.request.Request(url, headers={'User-Agent': 'forge-skills', 'Accept': '*/*'})
     try:
@@ -140,8 +155,9 @@ def fetch(location: str, timeout: float = TIMEOUT_S, limit: int = INDEX_MAX) -> 
             data = reply.read(limit + 1)
     except urllib.error.HTTPError as exc:
         raise MarketError(f'{location}: HTTP {exc.code} {exc.reason}') from None
-    except (urllib.error.URLError, OSError, ValueError) as exc:
-        raise MarketError(f'{location}: {getattr(exc, "reason", None) or exc}') from None
+    except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as exc:
+        reason = getattr(exc, 'reason', None) or exc
+        raise MarketError(_unreached(asked.hostname or '', reason) or f'{location}: {reason}') from None
     if len(data) > limit:
         raise MarketError(f'{location}: larger than {limit} bytes')
     return data
@@ -270,7 +286,7 @@ def load_index(env=None, refresh: bool = False, max_age: float = INDEX_FRESH_S, 
             when, from_cache = now, False
         except MarketError as exc:
             if not cached:
-                raise MarketError(f'could not read the marketplace index ({exc})') from None
+                raise MarketError(f'could not read the marketplace index: {exc}') from None
             raw, when, from_cache, error = cached['index'].encode('utf-8'), fetched, True, str(exc)
     entries, problems = parse_index(raw, url)
     if not from_cache:
@@ -345,9 +361,10 @@ def download(entry: dict, dest: Path, env=None, timeout: float = 30) -> None:
             if os.name != 'nt':
                 os.chmod(target, 0o755 if item.get('exec') else 0o644)
     if failed:
-        more = f' (and {len(failed) - 3} more)' if len(failed) > 3 else ''
+        why = list(dict.fromkeys(failed))   # without a network each file fails for the one reason
+        more = f' (and {len(why) - 3} more)' if len(why) > 3 else ''
         raise MarketError(f'{entry["name"]}: {len(failed)} of {len(files)} files could not be fetched or '
-                          f'failed their check: ' + '; '.join(failed[:3]) + more)
+                          f'failed their check: ' + '; '.join(why[:3]) + more)
 
 
 def _files_on_disk(folder: Path) -> dict:

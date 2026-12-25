@@ -6,12 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Giamme/forge/dash/internal/reach"
 )
 
 // The states of an update check.
@@ -71,7 +72,7 @@ func (c *Checker) Newest(ctx context.Context, f Found, entry *Entry, goos string
 	switch {
 	case errors.Is(err, errNotListed):
 		out.State, out.Detail = NoFeed, about+" does not list it"
-	case offline(err):
+	case reach.Failed(err):
 		out.State, out.Detail = Offline, about+" could not be reached"
 	case err != nil:
 		out.State, out.Detail = CheckFailed, about+": "+firstLine(err.Error())
@@ -207,18 +208,6 @@ func (c *Checker) get(ctx context.Context, link string, into any) error {
 		return fmt.Errorf("its answer is not the JSON expected: %w", err)
 	}
 	return nil
-}
-
-// offline: the request did not reach the channel (no network, no name, refused, timed out).
-func offline(err error) bool {
-	if err == nil {
-		return false
-	}
-	var netErr net.Error
-	var dnsErr *net.DNSError
-	var opErr *net.OpError
-	return errors.As(err, &dnsErr) || errors.As(err, &opErr) || (errors.As(err, &netErr) && netErr.Timeout()) ||
-		errors.Is(err, context.DeadlineExceeded)
 }
 
 // compare orders two versions: 1 when a is newer, -1 when b is, 0 when equal, 2 when either is not a
