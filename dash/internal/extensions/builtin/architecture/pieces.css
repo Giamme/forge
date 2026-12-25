@@ -1,7 +1,7 @@
 /* Architecture in the app's own pages (view/pieces.js): a run's changes, a project's map, and the parts to attach to a
    message. */
 body:not(.fd-app) {
-  padding: 0 var(--fd-space-3) var(--fd-space-3);
+  padding: 2px var(--fd-space-3) var(--fd-space-3);
 }
 #app {
   color: var(--fd-ink);
@@ -32,14 +32,35 @@ p {
   display: block;
   width: 100%;
 }
+/* While it is read the section has the room it had the last time. The frame of the picture to come goes by that room, and
+   where it would be a strip the words below it stand there alone. */
 .shot[aria-busy] {
+  max-height: calc(100vh - 2px - var(--fd-space-3));
   cursor: default;
+}
+.shot[aria-busy]:has(+ .lead) {
+  max-height: calc(100vh - 2px - var(--fd-space-3) - 31px);
+}
+@media (max-height: 110px) {
+  .shot[aria-busy]:has(+ .lead) {
+    display: none;
+  }
+  .shot[aria-busy] + .lead {
+    margin-top: 0;
+  }
 }
 
 .lead {
   margin: 8px 0 4px;
   color: var(--fd-ink-strong);
   font-weight: 600;
+}
+.lead:first-child {
+  margin-top: 0;
+}
+.lead.quiet {
+  color: var(--fd-muted);
+  font-weight: 400;
 }
 .rows {
   margin: 0 -6px;
@@ -98,9 +119,6 @@ p {
   .beside {
     grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
   }
-}
-.beside .lead {
-  margin-top: 0;
 }
 
 /* The parts to attach fill the panel a text box opened. */

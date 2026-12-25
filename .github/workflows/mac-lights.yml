@@ -1,5 +1,5 @@
-# A throwaway probe: whether a press on "Search or go to" opens the palette in Safari, with a change and without it.
-name: Safari trial, the palette
+# A throwaway probe: whether an early press in an extension's page opens its link in a tab before the app's, in Safari.
+name: Safari trial, the early press
 on:
   push:
     branches: [ci/mac-lights]
@@ -10,13 +10,9 @@ concurrency:
   cancel-in-progress: true
 jobs:
   probe:
-    name: The palette in Safari on ${{ matrix.on }}
-    strategy:
-      fail-fast: false
-      matrix:
-        on: [macos-latest]
-    runs-on: ${{ matrix.on }}
-    timeout-minutes: 25
+    name: The early press in Safari on macos-latest
+    runs-on: macos-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -30,29 +26,24 @@ jobs:
           cache-dependency-path: dash/go.sum
       - name: Build
         run: |
-          (cd dash/web && npm ci --no-audit --no-fund > /dev/null) || exit 1
-          ln -s "$PWD/dash/web/node_modules" base-dash/web/node_modules
-          build() {
-            (cd "$1/web" && npm run -s build > /dev/null) || return 1
-            (cd "$1" && go build -trimpath -o bin/forge-dash .)
-          }
-          build dash & new=$!; build base-dash & old=$!
-          wait $new && wait $old
-          ls -la dash/bin base-dash/bin
+          cd dash/web && npm ci --no-audit --no-fund > /dev/null && npm run -s build > /dev/null
+          cd .. && go build -trimpath -o bin/forge-dash .
       - name: Try
         run: |
           sw_vers | tail -2
           sudo safaridriver --enable
           cd dash/web
-          for kind in new base new; do
-            echo "== $kind"
-            BIN="$PWD/../../$([ $kind = new ] && echo dash || echo base-dash)/bin/forge-dash"
-            SECONDS=100 FORGE_DASH_E2E_SHOTS="$RUNNER_TEMP/$kind" FORGE_DASH_E2E_BIN="$BIN" node e2e/webkit-pair.mjs 2>&1 | grep -v 'key that is off\|its machine' | cut -c1-900
-          done
-          for one in $(ls "$RUNNER_TEMP"/new/none-*.png "$RUNNER_TEMP"/base/none-*.png 2>/dev/null | head -4); do
-            name="$(basename "$(dirname "$one")")-$(basename "$one" .png)"
+          mkdir -p "$RUNNER_TEMP/early"
+          echo "== early"
+          FORGE_DASH_E2E_SHOTS="$RUNNER_TEMP/shots" SECONDS=40 SCREEN="$RUNNER_TEMP/early/screen.png" node e2e/early.mjs 2>&1 | grep -v 'its machine' | cut -c1-900
+          echo "== mended"
+          FORGE_DASH_E2E_SHOTS="$RUNNER_TEMP/shots" SECONDS=45 SCREEN="$RUNNER_TEMP/early/mended.png" node e2e/mended.mjs 2>&1 | grep -v 'its machine' | cut -c1-900
+          echo "== the pass"
+          npm run -s e2e:webkit 2>&1 | cut -c1-600
+          for one in "$RUNNER_TEMP"/early/*.png; do
+            [ -e "$one" ] || continue
             sips -Z 1100 -s format jpeg "$one" --out "$RUNNER_TEMP/small.jpg" > /dev/null
-            base64 -i "$RUNNER_TEMP/small.jpg" | fold -w 4000 | sed "s/^/P:$name:/"
-            echo "P:$name:end"
+            base64 -i "$RUNNER_TEMP/small.jpg" | fold -w 4000 | sed "s/^/P:$(basename "$one" .png):/"
+            echo "P:$(basename "$one" .png):end"
           done
           exit 0

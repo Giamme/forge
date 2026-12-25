@@ -131,6 +131,7 @@ async function openWebKit() {
     open: (url) => call('POST', `${at}/url`, { url }),
     size: (width, height) => call('POST', `${at}/window/rect`, { width, height }),
     into: (frame) => call('POST', `${at}/frame`, { id: frame }),
+    windows: async () => (await call('GET', `${at}/window/handles`)).length,
     move: (x, y) => pointer(to(x, y)),
     click: (x, y, button = 0) => pointer(to(x, y), { type: 'pointerDown', button }, { type: 'pause', duration: 30 }, { type: 'pointerUp', button }),
     pull: (x, y, toX, toY) => pointer(to(x, y), { type: 'pointerDown', button: 0 }, to(toX, toY), { type: 'pointerUp', button: 0 }),
@@ -322,12 +323,13 @@ try {
   }
 
   const command = async (words, by) => {
+    const instead = async () => `${await webkit.script(INSTEAD)}; windows: ${await webkit.windows()}`
     await press('[data-slot=page-header] button', 'Search or go to')
     const opened = await until(() => webkit.script(`return document.activeElement?.matches('input')`))
-    if (!opened) throw new Error(`"${words}" had no palette to be typed in: ${await webkit.script(INSTEAD)}`)
+    if (!opened) throw new Error(`"${words}" had no palette to be typed in: ${await instead()}`)
     await webkit.type(words)
     const marked = await until(() => webkit.script(`return document.querySelector('[role=option][data-highlighted]')?.textContent.includes(arguments[0])`, by))
-    if (!marked) throw new Error(`the palette does not offer "${words}" of ${by}: ${await webkit.script(INSTEAD)}`)
+    if (!marked) throw new Error(`the palette does not offer "${words}" of ${by}: ${await instead()}`)
     await webkit.type('\uE007')
     // Its scrim takes every press until it has faded, which is a sixth of a second. Nobody presses that soon, but this pass may.
     await until(() => webkit.script(`return !document.querySelector('[data-scrim]')`))
@@ -395,9 +397,10 @@ try {
   else if (tries.every(heldBack)) step(`the hostile extension: ${tries.length} tries, and each came to what it should`)
 
   // --- The first press in a page that was just opened counts at once, though the app gave it the keys. Only Chrome's word goes
-  // with what a page tells of a press; without it the app knew after five seconds (web/src/lib/frame-input.ts). ---
+  // with what a page tells of a press; without it the app knew after five seconds (web/src/lib/frame-input.ts). By then the page
+  // has tried what needs a press: right after one its link opens, in a window before this one, and no press comes here any more. ---
   await go('#/home')
-  await toTheProbe(`return 'hello' in (window.probe ?? {})`)
+  await toTheProbe(`return 'a menu with no click' in (window.probe ?? {})`)
   const copies = await inside('hostile', () => webkit.script(`const key = document.getElementById('copy')
     key.addEventListener('click', async () => {
       const at = performance.now()

@@ -74,6 +74,17 @@ describe('Tasks', () => {
     expect(rowIds()).toEqual(['token-model', 'tests', 'docs'])
   })
 
+  it('keeps the key of a state that no task is in for a moment, until all are done', async () => {
+    const m = await renderPanel(<TasksPanel />, { values: PICKED })
+    m.send('run:k1', threeTasks())
+    const keys = () => within(screen.getByRole('group', { name: 'Which tasks' })).getAllByRole('button').map((key) => key.textContent)
+    m.event('run:k1', { seq: 2, at: Date.now(), ops: [{ op: 'replace', path: '/tasks/1/status', value: 'MERGED' }, { op: 'replace', path: '/tasks/1/now', value: null }] })
+    expect(keys()).toEqual(['All 3', 'At work 0', 'Waiting 1', 'Done 2'])
+    m.event('run:k1', { seq: 3, at: Date.now(), ops: [{ op: 'replace', path: '/tasks/2/status', value: 'MERGED' }, { op: 'replace', path: '/tasks/2/waiting', value: null }] })
+    expect(screen.queryByRole('group', { name: 'Which tasks' })).toBeNull()
+    expect(screen.getByText('3 tasks')).toBeInTheDocument()
+  })
+
   it('stands the tasks under what their planner calls their groups, which fold', async () => {
     const m = await renderPanel(<TasksPanel />, { values: PICKED })
     const detail = threeTasks()

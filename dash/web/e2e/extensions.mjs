@@ -142,8 +142,8 @@ if (!link) throw new Error(`forge-dash open printed no link:\n${opened.stdout}\n
 const origin = new URL(link).origin
 const token = new URL(link).searchParams.get('token')
 
-// Run in an ask dialog, then wait for the dialog to take it: its Run key goes (or greys while the change
-// waits its turn). On a macOS runner a click on Run has been lost twice (the dialog still showed Run,
+// Run in an ask dialog, then wait for the dialog to take it: its Run key goes, or stays and is off while the command
+// runs. On a macOS runner a click on Run has been lost twice (the dialog still showed Run,
 // enabled, and nothing ran). A second click is safe (the dialog runs a command once) and is told, so
 // a lost click stays in the log.
 async function runIn(dialog, what) {
@@ -151,7 +151,7 @@ async function runIn(dialog, what) {
   await run.click({ timeout: 10_000 })
   for (let i = 0; i < 30; i++) {
     // One look that never waits: isDisabled() waits up to 30 s for a button that went between two looks.
-    if (await run.evaluateAll((buttons) => buttons.every((button) => button.disabled))) return
+    if (await run.evaluateAll((buttons) => buttons.every((button) => button.disabled || button.ariaDisabled === 'true'))) return
     await new Promise((done) => setTimeout(done, 100))
   }
   step(`  note: ${what}: the first click on Run did not take; clicked again`)

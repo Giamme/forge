@@ -4,7 +4,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CommandState } from '@/lib/commands'
-import type { Controls, RunDetail } from '@/lib/forge'
+import type { Controls, RunDetail, Task } from '@/lib/forge'
 import { forgetSharedScan } from '@/lib/model-scan'
 import { FakeWebSocket } from '@/test/fakes'
 import { SCAN } from '@/test/models'
@@ -143,6 +143,20 @@ describe('Task', () => {
     expect(within(await screen.findByRole('region', { name: 'Its one try' })).getByText('Try 1 failed its review')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Its review, try 1' }))
     expect(h.store.selection.getConvo()).toMatchObject({ task: 'tests', execution: 'qa-1' })
+  })
+
+  it('keeps the place of the keys of a try from its first moment: its agent comes later, and its model after that', async () => {
+    const at = (over: Partial<Task>) => with_(task({ id: 'tests', status: 'RUNNING', executions: [execution({ id: 'task-1', role: 'task', attempt: 1, state: 'running' })], ...over }))
+    const { h } = await panel('tests', controlsAnswer(), at({}))
+    const kept = within(await screen.findByRole('region', { name: 'Its one try' })).getByText('Its session')
+    expect(kept).toHaveAttribute('aria-hidden')
+    expect(screen.queryByRole('button', { name: 'Its session, try 1' })).toBeNull()
+    const dwarf = execution({ id: 'dwarf-1', role: 'dwarf', attempt: 1, state: 'running' })
+    const trail = [{ attempt: 1, dwarf: 'sonnet:high', verdict: null, findings: null, worst: null, reason: 'first', executions: [] }]
+    h.send('run:k1', at({ executions: [dwarf], trail }))
+    const key = await screen.findByRole('button', { name: 'Its session, try 1' })
+    expect(key.parentElement!.textContent).toMatch(/^Its session.*high$/i) // the model at its end
+    expect(screen.getAllByText('Its session')).toEqual([key])
   })
 
   it('says under a try what it asked, and what the person answered', async () => {

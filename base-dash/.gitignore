@@ -1,4 +1,0 @@
-# `make` puts the binary here (`forge dash` finds it).
-bin/
-# `make release` puts the programs a release carries here.
-release/

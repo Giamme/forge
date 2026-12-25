@@ -16,18 +16,19 @@ export interface CarryProps {
   lead?: ReactNode // a chip before the others: the run a goal goes on from
   project: string // what an extension is asked about
   items?: readonly ContextItem[] // what the message is about already (an extension's page says so)
+  room?: boolean // the page has not said it yet, and what it said the last time stood here
   frame?: string // where the icons of those are served from
   onItem?: (item: ContextItem) => void // takes one of those off
 }
 
-export function ChatComposer({ place, project, lead, items = [], frame, onItem, ...props }: CarryProps & Omit<ComponentProps<typeof Composer>, 'above' | 'attach' | 'onPictures' | 'focus'>) {
+export function ChatComposer({ place, project, lead, items = [], room, frame, onItem, ...props }: CarryProps & Omit<ComponentProps<typeof Composer>, 'above' | 'attach' | 'onPictures' | 'focus'>) {
   const { focus } = useDesk(place)
   return (
     <Composer
       {...props}
       focus={focus}
       onPictures={(files) => void addPictures(place, files)}
-      above={<Carried place={place} lead={lead} items={items} frame={frame} onItem={onItem} className="px-2 pt-2 pb-0.5" />}
+      above={<Carried place={place} lead={lead} items={items} room={room} frame={frame} onItem={onItem} className="px-2 pt-2 pb-0.5" />}
       attach={<AttachFrom project={project} disabled={props.disabled} onPick={(picked) => attachTo(place, picked, items)} />}
     />
   )
@@ -46,10 +47,12 @@ export function CarriedChip({ name, about, onOff, children }: { name: string; ab
 }
 
 // Carried is what goes with the next message; each part can be left out.
-export function Carried({ place, lead, items = [], frame, onItem, className }: Omit<CarryProps, 'project'> & { className?: string }) {
+export function Carried({ place, lead, items = [], room, frame, onItem, className }: Omit<CarryProps, 'project'> & { className?: string }) {
   const { attached, pictures } = useDesk(place)
   const looks = [...items, ...attached].filter((i) => i.image).length
-  if (!lead && !items.length && !attached.length && !pictures.length) return null
+  if (!lead && !items.length && !attached.length && !pictures.length) {
+    return room ? <div data-slot="carried-room" aria-hidden="true" className={cn('box-content h-6.5', className)} /> : null // of one line
+  }
   const detach = (item: ContextItem) => changeDesk(place, { attached: attached.filter((a) => a.id !== item.id) })
   const drop = (picture: Picture) => changeDesk(place, { pictures: pictures.filter((p) => p.id !== picture.id) })
   const chip = (item: ContextItem, off: (item: ContextItem) => void, from?: string) => (
