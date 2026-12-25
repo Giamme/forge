@@ -274,6 +274,12 @@ def build(strict: bool = False) -> int:
     fonts = OUT / "assets" / "fonts"
     fonts.mkdir(exist_ok=True)
     shutil.copy(REPO / "ui" / "forge_ui" / "static" / "D-DINCondensed-Bold.woff2", fonts / "D-DINCondensed-Bold.woff2")
+    # The pictures of the app are its guide's own, so there is one of each: those that a page names.
+    pictures = OUT / "assets" / "app"
+    pictures.mkdir(exist_ok=True)
+    for name in sorted({name for page in OUT.rglob("*.html") for name in re.findall(r'assets/app/([\w-]+\.webp)', page.read_text(encoding="utf-8"))}):
+        if (REPO / "dash" / "docs" / "media" / name).is_file():     # else check_links says so
+            shutil.copy(REPO / "dash" / "docs" / "media" / name, pictures / name)
     (OUT / "assets" / "registry.json").write_text(json.dumps(registry_json(), indent=0), encoding="utf-8")
     # GitHub Pages: serve files as they are, without Jekyll.
     (OUT / ".nojekyll").write_text("", encoding="utf-8")
