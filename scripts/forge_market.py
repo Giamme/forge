@@ -22,7 +22,6 @@ Standard library only.
 """
 from __future__ import annotations
 
-import concurrent.futures
 import hashlib
 import json
 import os
@@ -32,9 +31,7 @@ import shutil
 import sys
 import tempfile
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 
 _SCRIPTS = str(Path(__file__).resolve().parent)
 if _SCRIPTS not in sys.path:
@@ -130,6 +127,8 @@ def _url(location: str) -> str:
 
 def fetch(location: str, timeout: float = TIMEOUT_S, limit: int = INDEX_MAX) -> bytes:
     """The bytes at an https URL or a file, at most `limit` of them."""
+    import urllib.error   # here, not above: they take 20 ms, and the check at a run's end mostly fetches nothing
+    import urllib.request
     url = _url(location)
     scheme = urllib.parse.urlsplit(url).scheme.lower()
     if scheme not in ('https', 'file'):
@@ -331,6 +330,7 @@ def download(entry: dict, dest: Path, env=None, timeout: float = 30) -> None:
         return item, data
 
     failed = []
+    import concurrent.futures
     with concurrent.futures.ThreadPoolExecutor(max_workers=min(WORKERS, len(files))) as pool:
         for future in [pool.submit(one, item) for item in files]:
             try:

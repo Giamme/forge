@@ -41,7 +41,7 @@ TEXT_LINES = 8
 
 _CONTRACT = None
 _BULLET = re.compile(r'^(?:[-*+]|[0-9]{1,3}[.)])\s+')
-_TAG = re.compile(r'\b(?:P[0-3]|CONFIRMED|PLAUSIBLE|UNSTATED)\b')
+_TAG = re.compile(r'\b(?:P[0-3]|CONFIRMED|PLAUSIBLE|UNSTATED|DECISION)\b')
 _LOCATION = re.compile(r'[\w./\\-]+\.\w+:\d+(?:[-:]\d+)?')
 _MARKUP = re.compile(r'[*_`\[\]]+')
 

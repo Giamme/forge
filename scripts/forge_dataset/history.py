@@ -89,7 +89,7 @@ def load() -> dict:
                         continue
                     sev = f.get('severity')
                     items.append(dict(head=f['head'][:_HEAD_MAX], severity=sev if type(sev) is int and 0 <= sev <= 3 else None,
-                                      status=f.get('status') if f.get('status') in ('CONFIRMED', 'PLAUSIBLE', 'UNSTATED') else None,
+                                      status=f.get('status') if f.get('status') in ('CONFIRMED', 'PLAUSIBLE', 'UNSTATED', 'DECISION') else None,
                                       line=f.get('line') if type(f.get('line')) is int else None))
                 if items:
                     out['findings'].append(dict(run=run, run_id=run_id, task=task, attempt=attempt, role=role,

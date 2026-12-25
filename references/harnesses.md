@@ -140,8 +140,9 @@ reviewers write through Bash anyway, and the variable is what they need.
 ## claude / openclaude
 
 ```
-<harness> -p --model <model> --add-dir <run-dir> --output-format stream-json --verbose --effort <effort> \
-  (--permission-mode acceptEdits --allowedTools Bash | --dangerously-skip-permissions)
+<harness> -p --model <model> --add-dir <run-dir> --tools "Bash,Read,Edit,Write,Glob,Grep,NotebookEdit,ToolSearch" \
+  --output-format stream-json --verbose --effort <effort> \
+  (--permission-mode acceptEdits --allowedTools Bash Read | --dangerously-skip-permissions)
   [--disallowed-tools "Edit,Write,NotebookEdit"]
 ```
 with the prompt delivered on **stdin**.
@@ -151,6 +152,16 @@ writes one JSON message per line: the session, every assistant message and tool 
 result, and a closing `result` line with the final answer and the token counts, which is what
 forge reads into `<role>.last` and the metrics. The rest is the run's conversation, which forge-ui
 shows. Hook and rate-limit events in the stream are ignored.
+
+**Only the tools a worker uses.** The CLI sends every built-in tool's description, and with the Skill
+tool the list of installed skills, on every turn. Its whole set opened a session at about 27,000
+tokens on a machine with 65 skills; the list above opens it at 8,500, for every turn of every
+session. In 2,155 implementer and reviewer sessions of the benches, workers used Bash, Read, Edit
+and Write, and any other tool fewer than 45 times. ToolSearch stays, so MCP tools configured for the
+user are still found, and `CLAUDE.md` is read as before. Where the repository keeps skills of its own
+(`.claude/skills`, or `.openclaude/skills` for openclaude) the Skill tool stays too. `FORGE_SESSION_TOOLS=full` gives the whole
+set back (web, sub-agents, skills); a role with an agent or forced skills always gets it, and so does
+a CLI whose help does not list `--tools`. `session_tools=lean` in `<role>.resolved` records it.
 
 **The prompt must not go on argv when a variadic flag precedes it.** `--disallowed-tools`,
 `--allowed-tools` and friends are variadic, so a following positional is consumed as
@@ -180,8 +191,10 @@ Both single-mode choices fail, and both fail *silently*:
 Beware that `acceptEdits` auto-approves *some* shell — `echo` goes through — so a smoke test
 using a trivial command will wrongly suggest shell access works.
 
-Forge therefore uses **`--permission-mode acceptEdits` plus `--allowedTools "Bash"`** for
-non-yolo roles, which gives both. QA additionally gets
+Forge therefore uses **`--permission-mode acceptEdits` plus `--allowedTools "Bash" "Read"`** for
+non-yolo roles, which gives both. `Read` is there for images: the shell can print any file, but
+only `Read` shows a picture, and without the allowance it is refused outside the worktree, so an
+agent could not look at the screenshot it had just put in `/tmp`. QA additionally gets
 `--disallowed-tools "Edit,Write,NotebookEdit"`, which still overrides the mode's edit
 permission for those tools. Bash can still write files. The solo and parallel runners use
 disposable review repositories and fingerprint checks to invalidate changed artifacts.

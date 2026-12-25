@@ -34,7 +34,7 @@ station: build,review
 /forge "add CRUD endpoints for projects, users and teams" --decompose-level medium --profile balanced</pre>
 
 <h2>When the dwarf needs out of its sandbox</h2>
-<p>A dwarf can edit files and run tests, but not install packages, write outside the repo or use the network. If the goal needs that, say so with <code>--yolo-dwarf</code>. It frees the builder only; the reviewer stays sandboxed and still can't edit what it's judging.</p>
+<p>A dwarf can edit files and run tests, but not install packages, write outside the repo or use the network. If the goal needs that, say so with <code>--yolo-dwarf</code>. It frees the builder only; the reviewer stays sandboxed and still can't edit what it's judging, unless a profile lets it <a href="reviews.html#repairs">repair small findings</a>.</p>
 <pre>/forge "add integration tests against a real Postgres container" --dwarf sol:xhigh --yolo-dwarf</pre>
 
 <h2>Bigger goals</h2>

@@ -229,7 +229,7 @@ The user's own branch and working tree are untouched for the whole run.
 | `.forge/` appears in a task's diff | the capture is missing `':(exclude).forge'` — see `memory.md` |
 | dwarves build incompatible interfaces | no `approach.md`; the seam was never agreed. Plan it, or use `--planner` |
 | "scope drift" in the summary | the task touched files it did not declare. Not a failure — but if a later task conflicts on one of those files, this is why |
-| `retry` says "produced no new changes" | the dwarf returned a byte-identical diff. It has nothing to add; escalate with `--dwarf` or fix the prompt |
+| `retry` says "produced no new changes" | the dwarf returned a byte-identical diff again, after a reviewer had judged its answer to the findings. It has nothing to add; escalate with `--dwarf` or fix the prompt |
 | a task will not re-run: "already exists" | a worktree directory was deleted by hand. `run`/`retry` prune stale registrations first, so re-run rather than deleting the branch |
 
 A run where several tasks report "produced no changes" usually means the decomposition

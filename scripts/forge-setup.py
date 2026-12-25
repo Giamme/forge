@@ -663,7 +663,8 @@ def describe_profile(body: dict, rows: list) -> str:
     for role in ROLES:
         pools = routing.get(role) or {}
         parts.append('%s %s' % (role, '/'.join(','.join(pools.get(t) or ['-']) for t in TIERS)))
-    return '; '.join(parts) + ' (low/medium/high)'
+    repairs = '; the reviewer repairs small findings' if (body.get('policy') or {}).get('review_fixes') is True else ''
+    return '; '.join(parts) + ' (low/medium/high)' + repairs
 
 
 # ----------------------------------------------------------------------------------- output

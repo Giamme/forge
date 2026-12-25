@@ -145,7 +145,7 @@ plans_make_integration() { # plans_make_integration <repo> <branch> <commit> <wt
 
 # Per-plan option files carried to a derived plan. The cost-bearing choices a user made
 # for this plan apply to the plan made from it; `planner` does not (nothing plans again).
-PLANS_OPTION_FILES="no_ripwire no_memory yolo_dwarf yolo_qa reviewer_session reviewer_session_rate reviewer_session_tasks implementer_session fast pre_review_tests pre_review_parallel qa_threshold qa_test_minutes timeout verify_retries verify_cmd verify_parallel setup_cmd setup_before_verify final_qa shadow_qa shadow_rate explore escalate_after retry_per_model dwarf-routing.json fractal-routing.json jev-selection.json profile.json routed.json retro_mode brief brief_scope brief_model summaries summaries_model groups.tsv groups.frozen group_max_tasks group_max_diff_kb after agents.json"
+PLANS_OPTION_FILES="no_ripwire no_memory yolo_dwarf yolo_qa reviewer_session reviewer_session_rate reviewer_session_tasks implementer_session fast pre_review_tests pre_review_parallel review_fixes qa_threshold qa_test_minutes timeout verify_retries verify_cmd verify_parallel setup_cmd setup_before_verify final_qa shadow_qa shadow_rate explore escalate_after retry_per_model dwarf-routing.json fractal-routing.json jev-selection.json profile.json routed.json retro_mode brief brief_scope brief_model summaries summaries_model groups.tsv groups.frozen group_max_tasks group_max_diff_kb after agents.json"
 
 # --- plan --after: a plan that starts from another plan's integration branch (#143) -------
 # $PLAN/after holds the previous plan's absolute path; $PLAN/integration.base the commit its work
@@ -700,10 +700,11 @@ do_accept() {
 # no retry left) when nobody is there to decide. Its last reviewed attempt is accepted as `accept`
 # would, with the reviewer's findings as known issues, and marked PASS for the caller to merge (the
 # scheduler, or `retry`, merges a PASS the way it merges any). Refused, leaving the task as it was,
-# unless the policy accepts, a reviewer judged the attempt (a verdict in qa.last), the reviewed work is
-# exactly what is on disk, and the tests it affects (.forge/verify-subset) do not fail. 0 when accepted.
+# unless the policy accepts, a reviewer judged the attempt (a verdict in qa.last, or in the findings that
+# a retry was sent and changed nothing for), the reviewed work is exactly what is on disk, and the tests
+# it affects (.forge/verify-subset) do not fail. 0 when accepted.
 forge_policy_accept() { # forge_policy_accept <plan> <id>
-  local PLAN="$1" id="$2" tdir="$1/tasks/$2" st why REPO run_id wt br sha attempt when body n
+  local PLAN="$1" id="$2" tdir="$1/tasks/$2" st why REPO run_id wt br sha attempt when body n review
   forge_on_decision_has "$PLAN" accept || return 1
   [ ! -s "$tdir/sub.waiting" ] || return 1
   st="$(task_status "$PLAN" "$id")"
@@ -714,7 +715,10 @@ forge_policy_accept() { # forge_policy_accept <plan> <id>
     FAIL) why="it failed review with no automatic retry left" ;;
     *) return 1 ;;
   esac
-  case "$(forge_verdict "$tdir/qa.last" 2>/dev/null)" in PASS|FAIL) ;; *)
+  review="$tdir/qa.last"
+  if [ -e "$tdir/noretry" ] && [ "$(cat "$tdir/retry_findings.source" 2>/dev/null)" = review ] \
+     && cmp -s "$tdir/retry_findings.commit" "$tdir/reviewed.commit"; then review="$tdir/retry_findings.md"; fi
+  case "$(forge_verdict "$review" 2>/dev/null)" in PASS|FAIL) ;; *)
     note "$id: --on-decision accept: no reviewer verdict on its last attempt to accept; it stays $st"; return 1 ;;
   esac
   [ -s "$PLAN/wt_root" ] && [ -s "$PLAN/run_id" ] && [ -s "$PLAN/repo" ] || return 1
@@ -1030,7 +1034,7 @@ Retry or accept them (or split them off into their own plan) first." 3
   [ "$ok" = 1 ] || { plans_undo; trap - INT TERM; die "could not write the combined plan" 3; }
 
   # Options: a plan-wide choice carries over when every source made it identically; the
-  # permission flags, session continuation and pre-review tests only when every source chose them.
+  # permission flags, session continuation, pre-review tests and review fixes only when every source chose them.
   local goals="" g
   for p in "${SRC[@]}"; do
     if [ -s "$p/goal.txt" ]; then g="$(tr '\n' ' ' < "$p/goal.txt" | sed 's/  *$//')"; else g="$(basename "$p")"; fi
@@ -1051,8 +1055,10 @@ Retry or accept them (or split them off into their own plan) first." 3
     all=1; for p in "${SRC[@]}"; do [ -f "$p/$f" ] || all=0; done
     [ "$all" = 1 ] && printf '%s\n' on > "$NEW/$f"
   done
-  all=1; for p in "${SRC[@]}"; do [ -f "$p/pre_review_tests" ] || all=0; done
-  [ "$all" = 1 ] && : > "$NEW/pre_review_tests"
+  for f in pre_review_tests review_fixes; do
+    all=1; for p in "${SRC[@]}"; do [ -f "$p/$f" ] || all=0; done
+    [ "$all" = 1 ] && : > "$NEW/$f"
+  done
   all=1; for p in "${SRC[@]}"; do [ -f "$p/setup_before_verify" ] || all=0; done
   [ "$all" = 1 ] && printf '%s\n' on > "$NEW/setup_before_verify"
   for f in qa_threshold qa_test_minutes timeout verify_retries verify_parallel pre_review_parallel fast retry_per_model; do

@@ -180,7 +180,8 @@ class NodeTests(Case):
                        '<<<TASK\nBuild the whole of it.\nTASK>>>', 'Stopped on split: two concerns in one task.',
                        'The docs half is missing.', 'Keeping it whole is a valid answer', 'A split is never required',
                        "owns paths inside this task's files** (src/, docs/)", 'the subtasks build on it',
-                       'At most 6 subtasks.', 'a list of 1 to 6 objects (one means: keep it whole)', '```forge-plan'):
+                       'At most 6 subtasks.', 'a list of 1 to 6 objects (one means: keep it whole)', '```forge-plan',
+                       'Say what a subtask must do', 'use native controls that hold the value themselves'):
             self.assertIn(needle, text)
         self.assertNotIn('set aside', text)
 

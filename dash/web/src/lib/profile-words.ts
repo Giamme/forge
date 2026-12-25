@@ -32,12 +32,17 @@ function byHardness(pool: Pool, does: string): string {
   return listed(parts.map(({ who, tiers }, n) => `${who} ${n === 0 ? `${does} ` : ''}the ${listed(tiers.map((tier) => HARD[tier]))} ${n === 0 ? 'tasks' : 'ones'}`))
 }
 
+// repairsFindings says whether the reviewer of a profile repairs the small findings it confirms.
+export function repairsFindings(profile: Pick<Profile, 'body'> | undefined): boolean {
+  return profile?.body?.policy?.review_fixes === true
+}
+
 // profileWords are a profile's roles in words: who writes on its own, then who checks, plans and reads the whole run.
 export function profileWords(profile: Profile): { writes: string; rest: string } {
   const routing = profile.body?.routing
   const [writes, checks] = [poolOf(routing?.dwarf), poolOf(routing?.qa)]
   const planner = routing?.planner ? modelName(routing.planner) : ''
-  const last = routing?.final_reviewer ? `${modelName(routing.final_reviewer)} reads the whole run at its end` : ''
+  const last = [repairsFindings(profile) && 'the reviewer repairs small findings itself', routing?.final_reviewer && `${modelName(routing.final_reviewer)} reads the whole run at its end`].filter(Boolean).join('; ')
   const checker = alone(checks)
   if (checker && checker === planner && alone(writes) === checker) return { writes: `${checker} does everything: it writes, checks and plans`, rest: last }
   const others = checker && checker === planner ? [`${checker} checks every task and plans`] : [byHardness(checks, 'checks'), planner && `${planner} plans`]

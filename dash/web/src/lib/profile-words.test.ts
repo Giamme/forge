@@ -26,6 +26,12 @@ describe('a profile in words', () => {
     expect(profileWords(profile({ ...one, planner: undefined, final_reviewer: 'opus:max' }))).toEqual({ writes: 'sol writes every task', rest: 'sol checks every task; opus reads the whole run at its end' })
   })
 
+  it('says when the reviewer repairs what it finds', () => {
+    const body = { routing: { qa: { any: ['sonnet:low'] }, planner: 'sonnet:high' }, policy: { review_fixes: true } }
+    expect(profileWords({ name: 'p', level: 'builtin', default: false, body }).rest).toBe('sonnet checks every task and plans; the reviewer repairs small findings itself')
+    expect(profileWords({ name: 'p', level: 'user', default: false, body: { ...body, policy: { review_fixes: false } } }).rest).toBe('sonnet checks every task and plans')
+  })
+
   it('names two models that share the tasks, and an id by its end', () => {
     expect(profileWords(profile({ dwarf: { low: ['sol:low', 'github-copilot/gpt-7-sol:medium:opencode'] } }))).toEqual({ writes: 'sol or gpt-7-sol writes the easy tasks', rest: '' })
   })

@@ -83,6 +83,14 @@ class BuiltinNoteTests(Case):
             with self.subTest(spec=spec):
                 self.assertIsNone(slow_note(spec))
 
+    def test_a_spec_nothing_is_known_about_costs_no_dispatch_call(self):
+        # One forge-dispatch.sh start per spec, in every preflight and under every plan table.
+        with patch('forge_dataset.efforts._efforts', return_value=['low', 'high', 'xhigh', 'max']) as asked:
+            self.assertIsNone(slow_note('sonnet:high'))
+            asked.assert_not_called()
+            self.assertEqual(slow_note('haiku:max'), BUILTIN)
+            asked.assert_called_once()
+
     def test_a_store_or_registry_error_returns_none(self):
         with patch('forge_dataset.efforts.registry_models', side_effect=OSError('down')):
             self.assertIsNone(slow_note('haiku:max'))

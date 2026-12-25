@@ -1,27 +1,66 @@
 # Solo runs
 
-Create a run directory outside the repository, write the full implementation requirements to
-`prompt.md`, and optionally add `goal.txt` and an approach file. State the selected models,
-efforts, harnesses and any explicit bypass flags before dispatch.
+One implementer builds the request, one reviewer checks the change, and forge prints both reports.
+Hand the request over as it was given: forge keeps it as `request.md` in the run directory, and both
+roles read it word for word, with the acceptance criterion `auto` gives a one-task plan.
 
 ```bash
-bash <skill_dir>/scripts/forge-solo.sh "$FORGE_RUN" --repo "$REPO" \
-  --dwarf <spec> [--qa <spec>] [--approach <file>] \
-  [--yolo-dwarf] [--yolo-qa] [--timeout <seconds>] [--no-memory] [--dry-run] \
-  [--ui | --no-ui]
+bash <skill_dir>/scripts/forge-solo.sh [<run dir>] [--repo <dir>] \
+  --profile <name> | --dwarf <spec> [--qa <spec>] \
+  --request <file> | --request - <<'FORGE_REQUEST'
 ```
+
+Without a run directory forge makes one beside its plans and prints it; one you name must be outside
+the repository. `--repo` is the current directory unless you say otherwise. A request that is already in a
+file needs no copying: pass its path. Writing a pasted one out again takes a session about two seconds per
+1,000 characters. Useful flags:
+
+| Flag | What it does |
+|---|---|
+| `--approach <file>` | an approach the user agreed to; both roles read it beside the request |
+| `--review-fixes`, `--no-review-fixes` | the reviewer repairs small findings itself ([below](#what-the-reviewer-repairs)); a profile may turn it on |
+| `--qa-threshold P0..P3` | the least severe finding that fails the run (default `P2`) |
+| `--yolo-dwarf`, `--yolo-qa` | remove that role's fence; only on the user's word |
+| `--timeout <seconds>`, `--no-memory`, `--dry-run`, `--ui`, `--no-ui` | as in a decomposed run |
+
+A profile routes the run by the size of the request, as it does a one-task plan: its medium tier builds
+up to 3,000 characters (code blocks not counted), its high tier anything larger. In a repository that
+holds no program yet a request goes to the high tier at any size, and the implementer is told to build a
+whole program and to work out what the request leaves open, unless the request brings the description of
+a service (OpenAPI, AsyncAPI, a GraphQL schema or gRPC).
+
+The older form still works: write the implementation instruction to `prompt.md` and one line about the
+goal to `goal.txt` in a run directory of yours, and leave `--request` out.
+
+## What the reviewer repairs
+
+With `--review-fixes`, or a profile with `policy.review_fixes` (`balanced` and `lite` have it), the
+reviewer may repair a small finding it confirmed in its own copy, and reports it as `[P2][FIXED]`. forge
+takes the repair into the working tree, uncommitted like the rest of the change, under the rules of a
+[decomposed run](decompose-review.md#fixes-in-review-opt-in): at most 200 changed lines, only what
+the findings report. `review.fixes` says `taken`, `refused` with the reason, or `left`, and
+`review.fixes.diff` holds the repair. A refused repair leaves the tree as the implementer left it, and its
+findings are open again.
+
+## After a FAIL
+
+The change stays in the working tree. List what is still open and ask the user what to do. For another
+round, commit or keep the change as they prefer, then run the same command in a new run directory with
+the open findings added below the request: the implementer sees the current tree, and `existing.diff`
+keeps the earlier change apart from the new one.
 
 `--ui` opens the run in [forge-ui](ui.md) before the first dispatch and prints a
 `forge-ui: <url>` line to relay. It is fail-open (a UI that cannot start never changes the
 exit code), is not remembered, and is ignored with `--dry-run`. Ask once for a new run; do
 not ask on a re-run or `--retry`.
 
-Besides the artifacts above, the runner writes these for forge-ui and for you:
+The run directory also holds these, for forge-ui and for you:
 
 | File | Meaning |
 |---|---|
 | `status` | `RUNNING` while it works, then this invocation's outcome: a verdict word (`PASS`, `FAIL`, `UNKNOWN`, `NOCHANGES`, `INVALIDATED`) or `TIMEOUT`, `INFRA`, `INTERRUPTED`, `ERROR` |
 | `dwarf.spec`, `qa.spec` | the specs this run was given, one line each |
+| `new_program` | `--new-program` when the request asked for a whole program (above), else an empty line |
 | `attempts.tsv` | one row per invocation: epoch, attempt number, status, infrastructure class, dwarf spec |
 | `solo.out` | the reason, when an error of its own ended the run |
 | `pipeline.holder` | the process of the run that holds `pipeline.lock`: `{pid, command, at, id}` |
@@ -39,7 +78,8 @@ QA receives the full implementation input, approach and actual diff in a disposa
 repository. Source and review fingerprints are checked afterwards; mutations invalidate QA.
 This detects mutations; it is not an operating-system security sandbox for unrestricted Bash.
 
-Read `dwarf.last`, `qa.last`, `changes.diff` and `verdict`. Preserve CONFIRMED/PLAUSIBLE labels
+The run prints `dwarf.last`, `qa.last` and the verdict when it ends, each report up to 12,000
+characters (the rest is in the file it names). Preserve CONFIRMED/PLAUSIBLE labels
 when relaying findings. Report scope drift and unsupported implementation claims. Do not
 automatically retry. A solo run is one implementation followed by one review.
 
@@ -79,8 +119,8 @@ first and gives the reviewer the result (`failfirst.json`); see
 
 Changes remain in the source working tree. Forge does not commit or integrate solo work.
 
-Solo defaults to `--output summary`; `--output full` includes raw CLI output. Read the two
-`.last` files once, then inspect logs only as needed. `forge-dispatch.sh report <run-dir>`
+Solo defaults to `--output summary`; `--output full` includes raw CLI output. Inspect the
+logs only as needed. `forge-dispatch.sh report <run-dir>`
 reports immutable attempt metrics and native usage independently of project memory. Shared
 context is assembled from original requirements and approach; QA does not embed dwarf
 execution instructions. Review snapshots use self-contained object packs and one checkout, with

@@ -168,11 +168,11 @@ their quota. The explicit value `script` is reserved for a command, and it is no
 pool. See [Scripted tasks](#scripted-tasks).
 
 QA has no tier rules by default and falls back to `opus` at `high`, matching single-task forge.
-When the user names no reviewers, offer reviewers sized to the task's difficulty, which is what
-the `--qa-<tier>` rules key on (a task's [risk](#the-two-axes-decompose-level-and-difficulty) is
-recorded but routes nothing yet; never add them unprompted): `--qa-low sonnet:medium --qa-medium sonnet:high --qa-high opus:high`. In the
-SWE-bench Pro benchmark (#89) Sonnet reviewers gave no false PASS at about a seventh of an
-`opus:xhigh` review's cost.
+When the user names no reviewers, offer `--qa sonnet:low --review-fixes`, the reviewer of the built-in
+profiles, which also repairs the small findings it confirms; never add it unprompted. In the
+[benchmark loop](../docs/bench-loop.md#what-the-review-earns) such a review cost $0.14 against $0.32 for
+`opus:low`, for half a finding less. The `--qa-<tier>` rules size reviewers to a task's difficulty (its
+[risk](#the-two-axes-decompose-level-and-difficulty) is recorded but routes nothing yet).
 
 ### Exploratory routing (on by default)
 
@@ -192,7 +192,7 @@ needs some randomized picks, so `plan` makes a few: `--explore E`, with E betwee
   `--dwarf-low luna,haiku --dwarf-medium sol,sonnet` pairs luna with sol and haiku with
   sonnet. A different effort is a different candidate, so pools that differ only in
   effort (`--dwarf-low sol --dwarf-high sol:xhigh`) compare the two efforts. A row whose
-  tier has no neighbour is not explored.
+  tier has no neighbour is not explored, and neither is one whose next tier runs the same spec.
 - **How often:** with probability E the row is drawn uniformly between the two, so it
   actually changes model with probability E/2 (10% at the default).
 - **Never a model you did not name.**
@@ -482,6 +482,16 @@ So:
   verification runs the suite once at the end of the run after the tasks merge (a failure is not
   attributed to a task; run `forge-parallel.sh attribute <plan-dir>` or pass `--attribute` on
   `run` to search the merge order), and naming it here makes every attempt run it.
+- Every implementer also gets forge's own rules (`forge-contract.py dwarf` prints them) and follows
+  its prompt where the two differ. Say what a task must do and leave how to its implementer, unless
+  the request or a seam decides it: "a hidden field that holds the score" in a prompt gets built,
+  over the rule that a control holds its value itself. `forge-planner.py` tells its planners the same.
+- In a repository that holds no program yet, the implementer of a task that owns all of it (`files`
+  `.`) is told to build a whole program and to work out what the task leaves open (`forge-contract.py
+  dwarf --new-program`), unless its prompt brings the description of a service (OpenAPI, AsyncAPI, a
+  GraphQL schema or gRPC). The commit that the task starts from counts, not your checkout. With several
+  tasks each implementer builds what its prompt says and no more, so write there what the people who will
+  use the program need. `forge-planner.py prompt --repo` tells its planners the same.
 - When a task has edges a reviewer could probe forever (timeouts, parsing, input formats), add
   an `## Out of scope` section to its `prompt.md`, one list item per case the task need not
   handle ("a `fetch` that ignores the abort signal beyond the race above", "how code spans
@@ -581,15 +591,16 @@ reply is [Planning](planning.md).
 job is mechanical, so a small model can drive it. `auto` copies the goal verbatim to
 `request.md` and writes `auto` to `orchestrator`, then:
 
-1. **The gate** (`--plan`, default `auto`). `forge-planner.py gate` prints `one-task` when
-   the request is at most 1500 characters and at most 6 requirements, otherwise `plan`, and
-   records `plan-gate.json` (`decision`, `signals`, `thresholds`, `rule` `size`). `always`
-   plans; `never` is one task. The gate is conservative: on the 16 plans of benchmark #86,
-   size did not predict shape.
+1. **The gate** (`--plan`, default `auto`, or `always` with `--decompose-level`). `forge-planner.py gate` prints `one-task` when
+   the request is at most 30,000 characters, otherwise `plan`, and records `plan-gate.json`
+   (`decision`, `signals`, `thresholds`, `rule` `size`). `always` plans; `never` is one task.
+   One task did at least as well as a plan on every benchmark that ran both, up to 12,400 characters
+   ([One task or a plan](../docs/bench-loop.md#one-task-or-a-plan)).
 2. **One task** writes a single row, id `task`, files `.`, difficulty from
-   `--one-task-difficulty` (default `medium`), and does not dispatch a planner. Its
-   criterion is that every requirement of the request is met and the tests for the files
-   changed pass.
+   `--one-task-difficulty` (default: `medium` for a request of at most 3,000 characters outside
+   its code blocks, `high` for a larger one and for one that asks for a whole program), and
+   does not dispatch a planner. Its criterion is that every requirement of the request is met and
+   the tests for the files changed pass.
 3. **Planning** uses `--planner`, or else `routing.planner` of the profile the plan flags
    select. With neither, exit 2. A doctor preflight runs before any model call. The planner
    is dispatched into the plan dir, with the fast tier when `planner` is a fast role, and

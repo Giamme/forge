@@ -16,8 +16,6 @@ from pathlib import Path
 import sys
 import threading
 import time
-import urllib.error
-import urllib.request
 import uuid
 
 from . import (CLOUDFLARE_CONTEXT, CLOUDFLARE_MAX_QUESTIONS, CLOUDFLARE_MODEL, _gate, _resolved, acting,
@@ -196,6 +194,8 @@ def _headers(key: str | None) -> dict:
 
 def _cloudflare_post(url: str, body: bytes, token: str | None, deadline_at: float, hidden: list) -> tuple:
     """One request to Workers AI: (result dict, None) or (None, reason)."""
+    import urllib.error   # here, not above: they take 20 ms, and most commands that load this module ask nothing
+    import urllib.request
     backoffs = iter(_BACKOFFS)
     reason = 'timeout'
     while True:
@@ -301,6 +301,8 @@ def _transport(spec: dict, state, questions: dict, canonical: bytes, deadline_at
     else:
         if spec['context'] and _tokens(canonical.decode()) > spec['context'] * 0.9:
             return None, 'too-large', None
+        import urllib.error
+        import urllib.request
         url = spec['url']
         backoffs = iter(_BACKOFFS)
         reason = 'timeout'

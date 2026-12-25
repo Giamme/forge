@@ -340,8 +340,8 @@ class ModelsTests(unittest.TestCase):
     def test_recommended_from_the_builtin_profiles(self):
         self.assertEqual(models.collect([])['recommended'], {
             'profile': 'balanced',
-            'source': '#86 SWE-bench Pro decomposed runs, 2026-10-28; docs/models.md',
-            'dwarf': {'low': 'haiku:xhigh', 'medium': 'sonnet:medium', 'high': 'opus:high'},
+            'source': 'the benchmark loop, 2026-12-22; docs/bench-loop.md',
+            'dwarf': {'low': 'haiku:xhigh', 'medium': 'sonnet:low', 'high': 'opus:low'},
         })
 
     def test_recommended_is_the_first_spec_of_each_pool(self):
