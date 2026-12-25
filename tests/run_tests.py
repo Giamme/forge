@@ -171,11 +171,14 @@ class Runner:
 
     def run_one(self, suite: str, unit: str) -> dict:
         where, extra = next((w, e) for n, w, e in SUITES if n == suite)
+        # A test reads what forge writes, which is UTF-8 on every system. By a flag and not by the environment:
+        # what the test itself starts has the encoding a person's Python has on Windows.
+        utf8 = ['-X', 'utf8'] if forge_proc.IS_WINDOWS else []
         fd, report = tempfile.mkstemp(prefix='forge-test-report-')
         os.close(fd)
         started = time.monotonic()
         with tempfile.TemporaryFile() as out:
-            proc = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), '--child', unit, report],
+            proc = subprocess.Popen([sys.executable, *utf8, str(Path(__file__).resolve()), '--child', unit, report],
                                     cwd=where, env=env_for(extra), stdin=subprocess.DEVNULL,
                                     stdout=out, stderr=subprocess.STDOUT, **forge_proc.popen_group_kwargs())
             with self.lock:
