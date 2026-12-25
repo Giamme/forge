@@ -7,8 +7,8 @@
 # unless every check passed. On macOS it does so once more from the Dock, on Windows as a button that
 # is pinned to the taskbar does, and on Linux by the entry that the window wrote for the desktop, with
 # nothing of the app running. On Linux it then takes the pointer, as a person does, and drags the window
-# by its header and by its edges. Everything it makes goes in OUT: the reports, the window's log, the
-# screenshot, and the app's state.
+# by its header and by its edges, and within a page. Everything it makes goes in OUT: the reports, the
+# window's log, the screenshot, and the app's state.
 #
 #   dash/window/smoke.sh OUT        (from the checkout's root; Linux: under a display)
 set -u
@@ -110,28 +110,39 @@ console.log("the window opened, its title bar works and it has the colour of the
 ' "$1"
 }
 
+# find_window looks for the window on the screen: id, and with look also X, Y, WIDTH and HEIGHT.
+find_window() {
+  id=$(xdotool search --onlyvisible --name '^Forge$' | tail -1)
+  [ -n "$id" ] || { echo "no window"; return 1; }
+  look
+}
+look() { eval "$(xdotool getwindowgeometry --shell "$id")"; }
+
+# drag X Y BY_X BY_Y: presses at X, Y, goes on by BY_X, BY_Y and lets go
+drag() {
+  local x=$1 y=$2 by_x=$3 by_y=$4 step
+  xdotool mousemove "$x" "$y" sleep 0.3 mousedown 1 sleep 0.1
+  for step in 1 2 3 4 5; do xdotool mousemove $((x + by_x * step / 5)) $((y + by_y * step / 5)) sleep 0.05; done
+  # One more small move, for a machine that is slow to take the drag on.
+  xdotool sleep 0.4 mousemove_relative 1 1 mousemove $((x + by_x)) $((y + by_y)) sleep 0.4 mouseup 1 sleep 0.4
+}
+
 # by_hand: opens the app as a person has it, and pulls at its window with the pointer. Twice at the header, for the desktop
 # keeps the end of a drag to itself, and the next one has to begin where it is pressed all the same. Then it closes the window
 # by its key, and opens it again: it has to stand where it was.
 by_hand() {
   local id left wrong=0
-  look() { eval "$(xdotool getwindowgeometry --shell "$id")"; } # X, Y, WIDTH and HEIGHT
   # opened opens the app and looks at its window
   opened() {
     until_well ended
     env -u FORGE_DASH_WINDOW_SMOKE "$app" open >/dev/null 2>&1
     sleep 1
-    id=$(xdotool search --onlyvisible --name '^Forge$' | tail -1)
-    [ -n "$id" ] || { echo "no window"; return 1; }
-    look
+    find_window
   }
-  # pull WHAT X Y BY_X BY_Y WANTED: presses at X, Y, goes on by BY_X, BY_Y and lets go; WANTED is how far the window then moved, and grew
+  # pull WHAT X Y BY_X BY_Y WANTED: drags from X, Y by BY_X, BY_Y; WANTED is how far the window then moved, and grew
   pull() {
-    local what=$1 x=$2 y=$3 by_x=$4 by_y=$5 wanted=$6 was=("$X" "$Y" "$WIDTH" "$HEIGHT") step got
-    xdotool mousemove "$x" "$y" sleep 0.3 mousedown 1 sleep 0.1
-    for step in 1 2 3 4 5; do xdotool mousemove $((x + by_x * step / 5)) $((y + by_y * step / 5)) sleep 0.05; done
-    # One more small move, for a machine that is slow to take the drag on.
-    xdotool sleep 0.4 mousemove_relative 1 1 mousemove $((x + by_x)) $((y + by_y)) sleep 0.4 mouseup 1 sleep 0.4
+    local what=$1 wanted=$6 was=("$X" "$Y" "$WIDTH" "$HEIGHT") got
+    drag "$2" "$3" "$4" "$5"
     look
     got="$((X - was[0])),$((Y - was[1])) $((WIDTH - was[2])),$((HEIGHT - was[3]))"
     [ "$got" = "$wanted" ] && echo "$what: $got" || { echo "failed: $what: moved and grew by $got, not by $wanted"; wrong=1; }
@@ -151,8 +162,30 @@ by_hand() {
   return $wrong
 }
 
+# within_a_page: opens a page in the app's place that writes an address into each of its own drags (smoke-drags.mjs), that of a
+# file and that of a web page, and drags both to its ground. Only the second may arrive (files_linux.go).
+within_a_page() {
+  local id got folder=$out/drags server window
+  node "$root/dash/window/smoke-drags.mjs" "$folder" & server=$!
+  until_well [ -s "$folder/link" ]
+  env -u FORGE_DASH_WINDOW_SMOKE "$root/dash/bin/forge-dash-window" --state "$folder" --ready-file "$folder/ready" < "$folder/link" 2>> "$log" & window=$!
+  until_well [ -s "$folder/ready" ]
+  sleep 1
+  if find_window; then
+    drag $((X + 200)) $((Y + 50)) 0 300
+    drag $((X + 200)) $((Y + 150)) 0 200
+  fi
+  kill $window $server
+  got=$(cat "$folder/dropped")
+  [ "$got" = https://example.org/ ] && echo "the address of a web page arrived, and that of a file did not" ||
+    { echo "failed: a page's own drags brought: ${got:-nothing}"; return 1; }
+}
+
 failed=0
-if [ "$os" = linux ]; then echo "--- by hand, how far the window moved, and grew"; by_hand || failed=1; fi
+if [ "$os" = linux ]; then
+  echo "--- by hand, how far the window moved, and grew"; by_hand || failed=1
+  echo "--- what a page's own drags bring"; within_a_page || failed=1
+fi
 echo "--- the window's log"
 cat "$log" 2>/dev/null
 for report in "${reports[@]}"; do check "$report" || failed=1; done

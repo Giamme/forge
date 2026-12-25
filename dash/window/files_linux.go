@@ -1,6 +1,7 @@
 package main
 
 import (
+	"regexp"
 	"strings"
 	"unsafe"
 
@@ -15,45 +16,73 @@ func (d *desktop) dropped() []string {
 	return d.dragged
 }
 
-// watchDrags reads which files a drag has as it comes over the window. What becomes of them is the page's: this only looks on.
-// Once they are let go of it would be too late, as the program that they come from takes them back when the page is done.
+// addressList is what a drag calls the addresses that it brings, one a line: those of the files, or of a link.
+const addressList = "text/uri-list"
+
+// watchDrags looks at each drag that comes over the window, before the page has it.
+//
+// Of one from another program it reads the files. What becomes of them is the page's: this only looks on. Once they are let go
+// of it would be too late, as the program that they come from takes them back when the page is done.
+//
+// One that began in the window never brings a file. A page writes into a drag of its own what it likes, the address of any file
+// of the person's too, and there were WebKits that handed it the file when the person let go (CVE-2025-13947). So the window
+// keeps such a drop from the page, whichever WebKit there is.
 func (d *desktop) watchDrags() {
 	d.keepPage()
 	var (
-		newWatch  func() uintptr
-		setPhase  func(controller uintptr, phase int32)
-		add       func(widget, controller uintptr)
-		connect   func(object uintptr, signal string, call, data, free uintptr, flags int32) uint64
-		dragOf    func(controller uintptr) uintptr
-		formats   func(drop uintptr) uintptr
-		has       func(formats uintptr, kind string) int32
-		filesType func() uintptr
-		read      func(drop, kind uintptr, priority int32, cancel, call, data uintptr)
-		finish    func(drop, result uintptr, wrong *uintptr) uintptr
-		freeError func(wrong uintptr)
-		boxed     func(value uintptr) uintptr
-		filesOf   func(files uintptr) uintptr
-		length    func(list uintptr) uint32
-		nth       func(list uintptr, n uint32) uintptr
-		freeList  func(list uintptr)
-		pathOf    func(file uintptr) *byte
-		freeText  func(text *byte)
+		newTarget  func(formats uintptr, actions int32) uintptr
+		setPhase   func(controller uintptr, phase int32)
+		add        func(widget, controller uintptr)
+		connect    func(object uintptr, signal string, call, data, free uintptr, flags int32) uint64
+		ownDrag    func(drop uintptr) uintptr
+		formats    func(drop uintptr) uintptr
+		has        func(formats uintptr, kind string) int32
+		filesType  func() uintptr
+		read       func(drop, kind uintptr, priority int32, cancel, call, data uintptr)
+		finish     func(drop, result uintptr, wrong *uintptr) uintptr
+		freeError  func(wrong uintptr)
+		boxed      func(value uintptr) uintptr
+		filesOf    func(files uintptr) uintptr
+		length     func(list uintptr) uint32
+		nth        func(list uintptr, n uint32) uintptr
+		freeList   func(list uintptr)
+		pathOf     func(file uintptr) *byte
+		freeText   func(text *byte)
+		open       func(drop uintptr, kinds **byte, priority int32, cancel, call, data uintptr)
+		opened     func(drop, result uintptr, kind, wrong *uintptr) uintptr
+		newMemory  func() uintptr
+		pour       func(memory, stream uintptr, flags, priority int32, cancel, call, data uintptr)
+		poured     func(memory, result uintptr, wrong *uintptr) int
+		memoryAt   func(memory uintptr) *byte
+		memorySize func(memory uintptr) uint
+		letGo      func(object uintptr)
+		end        func(drop uintptr, action int32)
 	)
 	window := uintptr(d.win.NativeWindow())
-	if window == 0 || !fromGTK(map[any]string{&newWatch: "gtk_drop_controller_motion_new",
+	if window == 0 || !fromGTK(map[any]string{&newTarget: "gtk_drop_target_async_new",
 		&setPhase: "gtk_event_controller_set_propagation_phase", &add: "gtk_widget_add_controller", &connect: "g_signal_connect_data",
-		&dragOf: "gtk_drop_controller_motion_get_drop", &formats: "gdk_drop_get_formats",
-		&has: "gdk_content_formats_contain_mime_type", &filesType: "gdk_file_list_get_type", &read: "gdk_drop_read_value_async",
-		&finish: "gdk_drop_read_value_finish", &freeError: "g_error_free", &boxed: "g_value_get_boxed",
-		&filesOf: "gdk_file_list_get_files", &length: "g_slist_length", &nth: "g_slist_nth_data", &freeList: "g_slist_free",
-		&pathOf: "g_file_get_path", &freeText: "g_free"}) {
+		&ownDrag: "gdk_drop_get_drag", &formats: "gdk_drop_get_formats", &has: "gdk_content_formats_contain_mime_type",
+		&filesType: "gdk_file_list_get_type", &read: "gdk_drop_read_value_async", &finish: "gdk_drop_read_value_finish",
+		&freeError: "g_error_free", &boxed: "g_value_get_boxed", &filesOf: "gdk_file_list_get_files", &length: "g_slist_length",
+		&nth: "g_slist_nth_data", &freeList: "g_slist_free", &pathOf: "g_file_get_path", &freeText: "g_free",
+		&open: "gdk_drop_read_async", &opened: "gdk_drop_read_finish", &newMemory: "g_memory_output_stream_new_resizable",
+		&pour: "g_output_stream_splice_async", &poured: "g_output_stream_splice_finish", &memoryAt: "g_memory_output_stream_get_data",
+		&memorySize: "g_memory_output_stream_get_data_size", &letGo: "g_object_unref", &end: "gdk_drop_finish"}) {
 		return
 	}
 	const (
-		capture  = 1 // GTK_PHASE_CAPTURE: before the page has it
-		ordinary = 0 // G_PRIORITY_DEFAULT
+		capture    = 1     // GTK_PHASE_CAPTURE: before the page has it
+		ordinary   = 0     // G_PRIORITY_DEFAULT
+		allKinds   = 0     // no formats: whatever a drag has
+		noAction   = 0     // the window does nothing with it. What the page would do, the page says.
+		closesBoth = 1 | 2 // G_OUTPUT_STREAM_SPLICE_CLOSE_SOURCE and …_TARGET
+		no, yes    = 0, 1
 	)
-	come := purego.NewCallback(func(drop, result, _ uintptr) uintptr {
+	var (
+		visit uintptr // counts the drags that came over the window
+		clean uintptr // the last of them that began here and is known to have the address of no file
+	)
+	readFiles := purego.NewCallback(func(drop, result, _ uintptr) uintptr {
 		var wrong uintptr
 		value := finish(drop, result, &wrong)
 		if value == 0 {
@@ -76,22 +105,64 @@ func (d *desktop) watchDrags() {
 		d.mu.Unlock()
 		return 0
 	})
-	enters := purego.NewCallback(func(watch uintptr, _, _ float64, _ uintptr) uintptr {
-		d.mu.Lock()
-		d.dragged = nil
-		d.mu.Unlock()
-		if drop := dragOf(watch); drop != 0 && has(formats(drop), "text/uri-list") != 0 {
-			read(drop, filesType(), ordinary, 0, come, 0)
+	// What the page's own drag has is looked at as it is written, and not as GTK reads it: WebKit reads it in a way of its own.
+	readAddresses := purego.NewCallback(func(memory, result, of uintptr) uintptr {
+		if poured(memory, result, nil) >= 0 {
+			if size := memorySize(memory); size == 0 || !namesFile(unsafe.Slice(memoryAt(memory), size)) {
+				clean = of
+			}
+		}
+		letGo(memory)
+		return 0
+	})
+	openAddresses := purego.NewCallback(func(drop, result, of uintptr) uintptr {
+		if stream := opened(drop, result, nil, nil); stream != 0 {
+			pour(newMemory(), stream, closesBoth, ordinary, 0, readAddresses, of)
+			letGo(stream)
 		}
 		return 0
 	})
+	kinds := []*byte{&append([]byte(addressList), 0)[0], nil}
+	each := purego.NewCallback(func(_, _, _ uintptr) uintptr { return yes })
+	enters := purego.NewCallback(func(_, drop uintptr, _, _ float64, _ uintptr) uintptr {
+		visit++
+		d.mu.Lock()
+		d.dragged = nil
+		d.mu.Unlock()
+		switch {
+		case has(formats(drop), addressList) == 0:
+		case ownDrag(drop) != 0:
+			open(drop, &kinds[0], ordinary, 0, openAddresses, visit)
+		default:
+			read(drop, filesType(), ordinary, 0, readFiles, 0)
+		}
+		return noAction
+	})
+	moves := purego.NewCallback(func(_, _ uintptr, _, _ float64, _ uintptr) uintptr { return noAction })
+	drops := purego.NewCallback(func(_, drop uintptr, _, _ float64, _ uintptr) uintptr {
+		if ownDrag(drop) == 0 || has(formats(drop), addressList) == 0 || clean == visit {
+			return no // it is not taken here, and goes on to the page
+		}
+		end(drop, noAction)
+		return yes
+	})
 	application.InvokeSync(func() {
-		watch := newWatch()
-		setPhase(watch, capture)
-		connect(watch, "enter", enters, 0, 0, 0)
-		add(window, watch)
+		target := newTarget(allKinds, noAction)
+		setPhase(target, capture)
+		connect(target, "accept", each, 0, 0, 0)
+		connect(target, "drag-enter", enters, 0, 0, 0)
+		connect(target, "drag-motion", moves, 0, 0, 0)
+		connect(target, "drop", drops, 0, 0, 0)
+		add(window, target)
 	})
 }
+
+// fileAddress is the address of a file at the head of a line. What stands before its letters may be anything: which of it is
+// blank, and so left out, is for each program to say.
+var fileAddress = regexp.MustCompile(`(?im)^[^a-z\n]*file:`)
+
+// namesFile is whether a list of addresses has one of a file.
+func namesFile(list []byte) bool { return fileAddress.Match(list) }
 
 // keepPage has the window open no file in the app's place. The page refuses one that is let go of where nothing takes it
 // (dropped-files.ts), but WebKit does not hear it at the moment that a drag goes from an extension's page to the app's: the app

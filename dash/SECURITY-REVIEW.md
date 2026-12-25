@@ -165,6 +165,11 @@ else of its own:
   in a file's name runs by itself (`terminal-parts.test.ts`). A file or a link that nothing takes opens
   nowhere: each page refuses it (`dropped-files.test.tsx`, `kit.test.ts`), and on Linux, where WebKit
   can miss that, the window opens no file in the app's place.
+- A drag that begins in the window never brings a file. A page may write any address into a drag of its
+  own, and on Linux WebKit took that of a file for the file (CVE-2025-13947, **finding 19**). So the
+  window looks at each such drag before the page has it, and drops none that has the address of a file,
+  or that it could not look at in time (`window/files_linux.go`,
+  `TestADragOfThePagesOwnIsLookedAtForTheAddressOfAFile`, and by hand in `window/smoke.sh`).
 - On macOS the program in `Forge.app` has a signature that the window writes (`window/sign.go`), as the
   system notifies in the name of no other. It is ad hoc, like the one that Go's linker writes: it says
   that the program is as it was written, not who wrote it, and gives it no entitlement. The program
@@ -473,3 +478,7 @@ user's repositories at once), and somebody other than the user who opens one.
 | Which folder | A folder of this computer, named by its whole path. The home folder and every one above it are refused, and so is a folder whose project would be one of them, as with a home folder that is a repository. The dialog has that said on its key before the press. | `TestAFolderIsOpenedAsTheProjectItIsIn` (app), `test_a_folder_in_a_home_that_is_a_repository_or_beside_a_bare_one_is_its_own`, `folder-picker.test.tsx` |
 | What it changes | A line in the app's own list, `projects.json` (0600). Nothing in the folder, and nothing of forge's, so an app that runs read-only does it too. forge-ui, which lists the projects, only reads that file, and takes no more than a megabyte of it. | `opened_test.go`, `test_projects.py` |
 | No project, or a folder that is gone | The app says so itself, over the page of the extension, which hears of no other folder meanwhile. What needs a project fails in the broker, whatever the page tries. | `WithoutProject.test.tsx`, `files_test.go` |
+
+| # | Finding | Severity | Status | Tests |
+|---|---|---|---|---|
+| 19 | On Linux a page could get at any file of the person's in forge's own window, once they dragged something within it: it had written the file's address into the drag (CVE-2025-13947). | Medium (it takes that drag) | **Fixed** ("The desktop window" above) | `window/files_linux_test.go`, `window/smoke.sh` |
