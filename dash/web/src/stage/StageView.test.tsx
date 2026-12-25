@@ -105,6 +105,7 @@ describe('StageView', () => {
     const host = vi.mocked(createStage).mock.calls[0][0]
     expect(host).toHaveClass('forge-stage')
     expect(view.container.querySelector('[data-slot=stage]')).toContainElement(host)
+    expect(callbacks.alone).toBe(true) // nothing in the panel scrolls: the wheel is the stage's before a press in it
     await act(async () => resolve(stage))
     expect(stage.setMode).toHaveBeenCalledWith('plan')
     expect(stage.showRun).toHaveBeenLastCalledWith(run, { mode: 'plan', sel: null })
