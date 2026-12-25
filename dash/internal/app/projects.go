@@ -15,6 +15,7 @@ import (
 // projectFolders makes a folder one of the projects before any run was in it. forge-ui says which project a folder is in,
 // and lists those that are kept.
 type projectFolders struct {
+	started func(context.Context) // waits for forge's data as the app starts
 	library forgeLibrary
 	kept    *opened.Store
 	home    string
@@ -29,6 +30,7 @@ func (p projectFolders) Open(ctx context.Context, folder string) (server.OpenedP
 	if p.holdsHome(folder) {
 		return server.OpenedProject{}, &command.Invalid{Detail: folder + " holds all that is yours. Pick the folder of one project: its extensions read what is in it"}
 	}
+	p.started(ctx)
 	var project server.OpenedProject
 	if err := p.library.read(ctx, "/api/projects/of?folder="+url.QueryEscape(folder), &project); err != nil {
 		if errors.Is(err, command.ErrNoProject) {

@@ -41,7 +41,12 @@ func tryDesktop(goos string) *tried {
 	w := &tried{desktop: &desktop{goos: goos, link: gone, stderr: io.Discard, took: make(chan struct{}, 1), up: make(chan struct{})},
 		screen: view{width: 1200, height: 800}}
 	close(w.up)
-	w.load = func(link *url.URL) { w.note("load " + link.Host) }
+	w.load = func(link *url.URL) {
+		at := *link
+		at.Scheme, at.Path, at.RawQuery = "", "", "" // the token is in no word of a test
+		w.note("load " + strings.TrimPrefix(at.String(), "//"))
+	}
+	w.warn = func(what, why string) { w.note(what + ": " + why) }
 	w.forward = func() {
 		w.note("forward")
 		w.desktop.mu.Lock()

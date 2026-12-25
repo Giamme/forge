@@ -297,7 +297,8 @@ func TestThePropertyListReads(t *testing.T) {
 		t.Error("a dict is left open")
 	}
 	for name, want := range map[string]string{"CFBundleName": "Forge", "CFBundleExecutable": "Forge", "CFBundleIdentifier": bundleID,
-		"CFBundleIconFile": "Forge.icns", "CFBundleShortVersionString": "0.24 <&>", "CFBundlePackageType": "APPL"} {
+		"CFBundleIconFile": "Forge.icns", "CFBundleShortVersionString": "0.24 <&>", "CFBundlePackageType": "APPL",
+		"LSItemContentTypes": "public.folder", "LSHandlerRank": "Alternate"} {
 		if values[name] != want {
 			t.Errorf("%s is %q, want %q", name, values[name], want)
 		}

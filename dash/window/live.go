@@ -35,8 +35,8 @@ type Live struct {
 
 // listen starts the window's loopback listener and writes liveFile. Two routes, both with the token in
 // X-Forge-Window-Token: POST /hello {"nonce"} answers HMAC-SHA256(token, nonce), so a launcher knows it
-// talks to this window before it sends a link; POST /show {"link", "startup"} is another open, which
-// this window takes (takeOpen). stop removes liveFile.
+// talks to this window before it sends a link; POST /show {"link", "startup", "folders"} is another open,
+// which this window takes (takeOpen). stop removes liveFile.
 func (d *desktop) listen() (stop func(), err error) {
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
@@ -61,11 +61,12 @@ func (d *desktop) listen() (stop func(), err error) {
 	})
 	mux.HandleFunc("POST /show", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
-			Link    string `json:"link"`
-			Startup string `json:"startup"`
+			Link    string   `json:"link"`
+			Startup string   `json:"startup"`
+			Folders []string `json:"folders"`
 		}
 		if !hmac.Equal([]byte(r.Header.Get("X-Forge-Window-Token")), []byte(token)) ||
-			json.NewDecoder(io.LimitReader(r.Body, 2*maxLink)).Decode(&body) != nil {
+			json.NewDecoder(io.LimitReader(r.Body, maxOpen)).Decode(&body) != nil {
 			http.Error(w, "refused", http.StatusForbidden)
 			return
 		}
@@ -76,7 +77,7 @@ func (d *desktop) listen() (stop func(), err error) {
 				return
 			}
 		}
-		d.takeOpen(link, body.Startup)
+		d.takeOpen(link, body.Startup, body.Folders)
 		writeAnswer(w, map[string]int{"pid": os.Getpid()})
 	})
 	server := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
@@ -97,6 +98,9 @@ func (d *desktop) listen() (stop func(), err error) {
 	}, nil
 }
 
+// maxOpen is far more than another open has to say, with as many folders as a command line holds.
+const maxOpen = 1 << 20
+
 // opensFile is locked while a window is about to open, until liveFile says that it is there.
 const opensFile = "window.lock"
 
@@ -113,7 +117,7 @@ func alone(stateDir string) (letIn func()) {
 
 // openInOther has the window that is open already take this open, and says whether there is one. As the launcher does before it
 // starts this program (browser.ShowOpen), it sends the link only to the window that proves it has the token of liveFile.
-func openInOther(stateDir string, link *url.URL) bool {
+func openInOther(stateDir string, link *url.URL, folders []string) bool {
 	var live Live
 	data, err := os.ReadFile(filepath.Join(stateDir, liveFile))
 	if err != nil || json.Unmarshal(data, &live) != nil || live.Token == "" {
@@ -126,7 +130,7 @@ func openInOther(stateDir string, link *url.URL) bool {
 	if !live.ask("/hello", map[string]string{"nonce": nonce}, &hello) || !hmac.Equal([]byte(hello.Proof), []byte(proof(live.Token, nonce))) {
 		return false
 	}
-	open := map[string]string{"startup": cmp.Or(os.Getenv(activationVariable), os.Getenv(startupVariable))}
+	open := map[string]any{"startup": cmp.Or(os.Getenv(activationVariable), os.Getenv(startupVariable)), "folders": folders}
 	if link != nil {
 		open["link"] = link.String()
 	}
@@ -165,11 +169,15 @@ const (
 )
 
 // takeOpen is what another open does in this window. With a link it wants the app's page there. With none somebody pressed the
-// icon, and an app that has stopped starts again. startup is the word of a Linux desktop that lets the window come (letForward).
-func (d *desktop) takeOpen(link *url.URL, startup string) {
-	if link != nil {
+// icon, or let go of folders on it, and an app that has stopped starts again. startup is the word of a Linux desktop that lets
+// the window come (letForward).
+func (d *desktop) takeOpen(link *url.URL, startup string, folders []string) {
+	switch {
+	case link != nil:
 		d.goTo(link)
-	} else {
+	case len(folders) > 0:
+		go d.openFolders(folders)
+	default:
 		go d.startAgain()
 	}
 	select {
