@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Asks, messageOf } from '../../../internal/extensions/builtin/svg/doc/asks.js'
 import { Takes } from '../../../internal/extensions/builtin/svg/doc/takes.js'
+import { Details } from '../../../internal/extensions/builtin/svg/view/details.js'
 import { keep, openTake } from '../../../internal/extensions/builtin/svg/view/files.js'
 import { Make } from '../../../internal/extensions/builtin/svg/view/make.js'
 import { FromWords } from '../../../internal/extensions/builtin/svg/view/make-words.js'
@@ -92,6 +93,76 @@ describe('the page that draws from words', () => {
     expect(kinds()).toEqual(['waits asked', 'waits asked', 'take asked', 'take asked'])
     say(false)
     expect(kinds()).toEqual(['take asked', 'take asked'])
+  })
+
+  it('asks once for a key that is pressed twice, and leaves what is typed next', async () => {
+    page.words = 'a van'
+    const asked = [page.ask(), page.ask()]
+    page.words = 'a truck'
+    await Promise.all(asked)
+    expect(chat.send).toHaveBeenCalledOnce()
+    expect(studio.asks.list.map((ask) => ask.words)).toEqual(['a van'])
+    expect(page.words).toBe('a truck')
+  })
+
+  it('has the words back when they did not get to the agent', async () => {
+    chat.send.mockRejectedValue(new Error('No AI is set up'))
+    page.words = 'a van'
+    await page.ask()
+    expect([page.words, studio.asks.list]).toEqual(['a van', []])
+    const asked = page.ask()
+    page.words = 'a truck'
+    await asked
+    expect(page.words).toBe('a truck')
+  })
+
+  it('leaves the folder and the drawings of a project behind when the next one comes', async () => {
+    serveFiles()
+    const making = new Make(studio, { left: document.getElementById('ways'), middle: document.getElementById('make'), right: document.getElementById('right') }, on)
+    await making.open('pack', { path: 'src/icons/0.svg' })
+    const { pack, words, icons, picture } = making.ways
+    for (const { where } of [words, icons, picture]) where.to = 'src/icons'
+    words.words = 'a van'
+    await making.open('words')
+    await making.open('pack')
+    expect([pack.of.path, words.where.folder]).toEqual(['src/icons/0.svg', 'src/icons'])
+    await studio.start({ id: 'q', name: 'Garden', root: '/' })
+    await making.open('pack')
+    expect(pack.of).toBeNull()
+    for (const { where } of [words, icons, picture]) expect(where.to).toBeNull()
+    expect(words.words).toBe('a van') // what one typed goes along
+  })
+
+  it('keeps what should be different about a result until somebody is told, once', async () => {
+    serveFiles()
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:look', revokeObjectURL: () => {} }))
+    const again = vi.fn(async () => {})
+    const [van, truck] = await draws(null, 'van', 'truck')
+    const details = new Details(studio, document.getElementById('right'), { again })
+    studio.draw = () => details.draw()
+    Object.assign(studio, { place: 'gallery', shelf: { kind: 'takes' } })
+    const field = () => document.querySelector('#right textarea')
+    const type = (words) => {
+      field().value = words
+      field().dispatchEvent(new Event('input'))
+    }
+    const enter = () => field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }))
+    studio.mark([van.id])
+    type('rounder')
+    studio.mark([truck.id])
+    expect(field().value).toBe('')
+    studio.mark([van.id])
+    expect(field().value).toBe('rounder')
+    enter()
+    enter()
+    type('and red')
+    await vi.waitFor(() => expect(again).toHaveBeenCalled())
+    expect(again.mock.calls.map(([take, words]) => [take.id, words])).toEqual([[van.id, 'rounder']])
+    expect(field().value).toBe('and red')
+    again.mockRejectedValue(new Error('The Illustrator is still answering'))
+    enter()
+    expect(field().value).toBe('')
+    await vi.waitFor(() => expect(field().value).toBe('and red'))
   })
 
   it('says that nothing came of a request, and asks again', async () => {

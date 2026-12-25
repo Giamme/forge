@@ -165,14 +165,27 @@ export class FromWords {
     })
   }
 
+  // leave forgets what belongs to a project, when the page is for another. The words may go along.
+  leave() {
+    this.sent = null
+    this.where.leave()
+  }
+
+  // ask gives the agent the words in the field, which is empty at once: a key that is pressed twice asks once, and what is
+  // typed next stays. They come back when they did not get there.
   ask = () =>
     this.studio.attempt(async () => {
-      const { studio } = this
-      const asked = await this.asked()
-      if (!asked.words) return
-      studio.mark([])
-      await this.give(asked)
+      const { studio, words } = this
+      if (!words.trim()) return
+      this.must()
       this.words = ''
+      studio.mark([])
+      try {
+        await this.give({ ...(await this.asked()), words: words.trim() })
+      } catch (error) {
+        this.words ||= words
+        throw error
+      }
       studio.draw()
     })
 
