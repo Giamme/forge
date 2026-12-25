@@ -44,7 +44,7 @@ export interface PieceFrameProps {
   piece: Piece
   context: SlotContext
   face: string // what the page's title, badge and keys are kept under (lib/panel-face.ts)
-  onHeight?: (height: number) => void // a section with no height of its own
+  onHeight?: (height: number, busy?: boolean) => void // a section with no height of its own; busy while it waits for what it shows
   onPick?: (items: ContextItem[]) => void // a composer's
 }
 
@@ -76,9 +76,9 @@ export function PieceFrame({ piece, context, face, onHeight, onPick }: PieceFram
       context: about.get,
       onContext: about.subscribe,
       resize: fit
-        ? (height) => {
+        ? (height, busy) => {
             setDrawn(true)
-            told.current.onHeight?.(height)
+            told.current.onHeight?.(height, busy)
           }
         : undefined,
       pick: picks ? (items) => told.current.onPick?.(items) : undefined,

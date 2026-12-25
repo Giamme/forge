@@ -349,9 +349,10 @@ agent's file says how it works, its skills load for that chat only, and it is gi
 there but through those tools, so each change shows on the page at once and can be taken back there. It may
 run commands that only read (`git log`, a search); any other is refused by the harness, whatever the agent's
 file or a skill says. What you have allowed Claude Code to run without asking, in its own settings, runs here
-too. With Claude Code, OpenClaude and OpenCode it reads the project's files alone. Codex and Grok can also
-read other files on your computer, and Codex has no network. Grok on Windows knows no such limit yet. So a skill there needs no `allowed-tools` or `hooks` (Claude Code then leaves it out), and a
-command in its text (`` !`git diff` ``) does not run: `ext check` points at both.
+too. With Claude Code, OpenClaude, OpenCode and, on macOS and Linux, Codex it reads the project's files alone.
+Grok, and Codex on Windows, can also read other files on your computer; Codex has no network. Grok on Windows
+knows no such limit yet. So a skill there needs no `allowed-tools` or `hooks` (Claude Code then leaves it out),
+and a command in its text (`` !`git diff` ``) does not run: `ext check` points at both.
 
 What goes with your next message stands over the text box as chips, each with a key to leave it out: what
 the page says it is about (`forge.chat.context`, such as the selected frame and its picture), pictures
@@ -390,7 +391,8 @@ as an issue" on a finding, a Checks section on a run's page.
 everywhere.
 
 What a mark says comes from the background page. So does what a key, a menu entry or a section shows, when it
-has `state: true`: a section then shows only on the runs or projects it has something for.
+has `state: true`: a section then shows only on the runs or projects it has something for. Put `aria-busy="true"`
+on what stands in a section while it still reads: until then it keeps the room that it had the last time.
 
 ```js
 forge.pieces.handle('pr', async (rows) =>
@@ -1722,7 +1724,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `chat.context` | none | the page | What one of its chats is about now, such as what is selected, as chips on the composer that go with each message: {chat, items: [{id, title, icon, text, image}]}, 8 at most, 8,000 characters in all, 4 with an image (a Blob); in place of the last ones. Answers {running}, and chat.changed tells when its agent starts and ends |
 | `pieces.changed` | none | the page | What the extension's marks, keys and menu entries in the app's own panels say has changed: the app asks piece.state again for the rows it shows. {piece} names one; without it, all of them |
 | `pieces.pick` | none | the page | In a panel a composer opened to pick something in (hello.piece.kind is provider): what the user picked, as chips on that composer that go with the next message: {items: [{id, title, icon, text, image}]}, as chat.context takes them. It closes the panel |
-| `pieces.resize` | none | the page | In a section: how high its page is, in its pixels: {height}; the section follows, up to 320. The kit says it by itself when the manifest gives the section no height |
+| `pieces.resize` | none | the page | In a section: how high its page is, in its pixels: {height, busy}; the section follows, up to 320. With busy the page still waits for what it shows, and the section keeps the room that it had the last time. The kit says it by itself when the manifest gives the section no height, and is busy while the page opens, asks for its files or the runs, or has something with aria-busy |
 
 ### The bridge's events
 
