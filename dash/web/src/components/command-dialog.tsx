@@ -120,7 +120,7 @@ function Watcher({ id, ask, onEnd }: { id: string; ask: Ask; onEnd: (id: string)
     if (!state || !ended(state)) return
     const { goOn } = ask
     toast.add({
-      title: `${ask.action}: ${outcome(state)}`,
+      title: `${ask.title.replace(/\?$/, '')}: ${outcome(state)}`, // the question names what "Send" or "Apply" was about
       description: upper(whyFailed(state) ?? '') || linesOf(state)[0],
       data: { lamp: lampOf(state) },
       actionProps: goOn && succeeded(state) ? { children: 'Show', onClick: () => goOn(state) } : undefined,

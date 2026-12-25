@@ -125,6 +125,21 @@ describe('a drawing from a picture', () => {
     await tracer.begin()
   })
 
+  it('is of the picture that was asked for last, also when one before it is read later', async () => {
+    const reads = new Map()
+    const closed = []
+    vi.stubGlobal('createImageBitmap', (blob) => new Promise((done) => reads.set(blob.name, () => done({ width: 1, height: 1, close: () => closed.push(blob.name) }))))
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:it', revokeObjectURL: () => {} }))
+    tracer.begin = async () => {}
+    way.picture = null
+    const [large, small] = ['large.png', 'small.png'].map((name) => way.begin(new File(['x'], name)))
+    reads.get('small.png')()
+    await small
+    reads.get('large.png')()
+    await large
+    expect([way.picture.name, way.name, closed]).toEqual(['small.png', 'small', ['large.png']])
+  })
+
   it('is what the tracer makes of it, in other colours when a person gives it some', async () => {
     expect(way.text).toMatch(/fill="#dc2828"/)
     tracer.swaps.set('#dc2828', '#111111')

@@ -27,11 +27,16 @@ export function span(seconds: number | null | undefined): string {
   return long(s)
 }
 
-// ago: how long ago, in the words a list uses: now, 40 s ago, 12 min ago, 3 h ago, 5 d ago.
+// waited: how long something has stood there: now, 54m, 1h31m, 3d04h. Lists count by the minute, so the first one is "now":
+// seconds would stand still in them.
+export function waited(seconds: number): string {
+  return seconds < 60 ? 'now' : span(seconds)
+}
+
+// ago: how long ago, in the words a list uses: now, 12 min ago, 3 h ago, 5 d ago.
 export function ago(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000))
-  if (seconds < 1) return 'now'
-  if (seconds < 60) return `${seconds} s ago`
+  if (seconds < 60) return 'now'
   if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`
   if (seconds < 86400) return `${Math.floor(seconds / 3600)} h ago`
   return `${Math.floor(seconds / 86400)} d ago`

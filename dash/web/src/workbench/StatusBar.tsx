@@ -225,7 +225,7 @@ function ExtensionItems() {
 
 // Freshness is when the app last read forge's run list, once that is a while ago: it is read every few seconds, and a
 // clock that counts them would only tick.
-const STALE = 30_000
+const STALE = 60_000
 
 function Freshness() {
   const data = useForgeData()

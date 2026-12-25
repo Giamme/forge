@@ -103,6 +103,7 @@ A decomposed run adds:
   tasks/<id>/<role>.agent.json         the agent spec of the task's current attempt (forge-dispatch.sh --agent-spec)
   tasks/<id>/escalation.pin            a human's one-shot model for the next full retry: one dwarf spec on one line
   tasks/<id>/escalation.pin.applying   the pin while a retry has claimed it; removed once the retry is recorded
+  tasks/<id>/answers.jsonl             one JSON line per question the user answered: at, attempt (the one that asked), question, answer
   tasks/<id>/retry_findings.commit     commit the carried review judged
   tasks/<id>/retry_findings.session    session id of that review, when it recorded one
   tasks/<id>/retry_findings.resolved   that review's resolution (harness=, model=, effort=)

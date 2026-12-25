@@ -38,6 +38,7 @@ export class FromPicture {
     this.where = new Where(studio)
     this.compared = new Compared(studio, MODES, 'wipe')
     this.picture = null
+    this.asked = 0 // how often there was to be another picture
     this.drawers = { tracer: new ByTracer(this), model: new ByModel(this), ai: new ByAi(this, on.give) }
     this.clear()
   }
@@ -50,6 +51,12 @@ export class FromPicture {
     this.fitted = null // the same as it goes into the project: {seen, as, text}
     this.compared.under.take(null)
     for (const drawer of Object.values(this.drawers)) drawer.clear()
+  }
+
+  // leave forgets a project, when the page is for another.
+  leave() {
+    this.clear()
+    this.where.leave()
   }
 
   // drawer is the one of the three that draws the picture.
@@ -72,7 +79,9 @@ export class FromPicture {
   async begin(from, take = null) {
     const { studio, drawers } = this
     if (!from) return
+    const mine = ++this.asked
     const picture = await read(from.take ? { name: from.name, address: await studio.takes.picture(from.take) } : from)
+    if (mine !== this.asked) return forget(picture) // a large one is read when a person has gone on to another
     this.clear()
     Object.assign(this, { picture, name: take?.title ?? stem(picture.name) })
     if (take && drawers[take.engine]) studio.by = take.engine
