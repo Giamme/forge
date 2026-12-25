@@ -116,7 +116,13 @@ export async function pressOn(page, target, times = 1, meanwhile = null, button 
     }
     // A page that went away with the press heard it.
     const all = { presses: times, ends: times }
-    const heard = ears ? await Promise.race([ears.evaluate((so) => so).catch(() => all), new Promise((done) => setTimeout(done, 1000, all))]) : all
+    const ask = () => (ears ? Promise.race([ears.evaluate((so) => so).catch(() => all), new Promise((done) => setTimeout(done, 1000, all))]) : all)
+    let heard = await ask()
+    // The app hands on to the page what the browser gave it in the page's place (workbench/stray-press.ts), a moment later.
+    for (let wait = 0; !heard.presses && wait < 10; wait++) {
+      await new Promise((done) => setTimeout(done, 50))
+      heard = await ask()
+    }
     if (heard.presses && !heard.ends && !meanwhile) console.log(`  note: the way up of a press on ${target} came to something else`)
     if (heard.presses) return
     console.log(`  note: the browser lost a press on ${target}: pressed again`)
