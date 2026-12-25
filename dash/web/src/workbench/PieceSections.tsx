@@ -85,6 +85,7 @@ const LONG = 4000 // ms a page is busy before its section takes more room for th
 function Section({ shown, about, context, open, onOpen }: { shown: Shown; about: string; context: SlotContext; open: boolean; onOpen: (open: boolean) => void }) {
   const { piece, state } = shown
   const title = titleOf(shown)
+  const Heading = piece.slot === 'project.sections' ? 'h2' : 'h3' // there right below the project's name, else in a run's part
   const id = useId()
   const face = `${piece.id}:${id}`
   const place = useRef<HTMLElement>(null)
@@ -128,7 +129,7 @@ function Section({ shown, about, context, open, onOpen }: { shown: Shown; about:
   return (
     <section ref={place} data-slot="piece-section" data-piece={piece.id} aria-label={title} className="group/section border-t border-rule">
       <div className="flex min-h-9 items-center gap-1 pr-2">
-        <h3 className="m-0 flex min-w-0 flex-1">
+        <Heading className="m-0 flex min-w-0 flex-1">
           <button
             type="button"
             aria-expanded={open}
@@ -143,7 +144,7 @@ function Section({ shown, about, context, open, onOpen }: { shown: Shown; about:
             {state.text && <span className="flex-none mono-meta text-[11px] text-ink-2">{state.text}</span>}
             <PanelMarks panel={face} />
           </button>
-        </h3>
+        </Heading>
         <DropdownMenu>
           <DropdownMenuTrigger
             render={

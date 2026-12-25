@@ -148,7 +148,7 @@ function Hello({ def, project, onStart }: { def: ChatDef; project: string; onSta
           <Icon name={def.icon} size={20} />
         </span>
         <div className="flex flex-col gap-1">
-          <h3 className="m-0 text-[16px] leading-tight font-semibold text-ink-strong">{agent}</h3>
+          <h2 className="m-0 text-[16px] leading-tight font-semibold text-ink-strong">{agent}</h2>
           {hello && <p className="m-0 text-body text-pretty text-ink-2">{hello}</p>}
         </div>
         {starters.length > 0 && (

@@ -3,7 +3,7 @@
 // move, Enter or a double click opens a folder, Backspace goes up; "Use" picks the folder picked in the
 // list, or the one open when none is. Where any folder will do (a session's), "any" says what for, and a
 // folder that is no repository is as good as one that is; its "one" says why the home folder is not, nor one above it.
-import { useEffect, useId, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Icon } from '@/components/icons'
 import { Problem } from '@/components/problem'
 import { Button } from '@/components/ui/button'
@@ -207,8 +207,8 @@ function Browser({
             {folder.repo && <span className="mono-meta text-route">Repository</span>}
           </div>
         ))}
-        {listing && !folders.length && <p className="m-0 px-2.5 py-2 text-[13px] text-muted-foreground">No folders in here.</p>}
-        {listing?.more && <p className="m-0 px-2.5 py-1.5 text-[12px] text-muted-foreground">More folders than the app lists: type the path above.</p>}
+        {listing && !folders.length && <Remark className="py-2 text-[13px]">No folders in here.</Remark>}
+        {listing?.more && <Remark className="py-1.5 text-[12px]">More folders than the app lists: type the path above.</Remark>}
       </div>
       <Problem small text={error} className="border-t border-rule px-4 py-2" />
       <DialogFooter>
@@ -227,5 +227,15 @@ function Browser({
         </label>
       </DialogFooter>
     </>
+  )
+}
+
+// Remark is something said in the list of folders. A list of choices holds nothing else, and a screen reader goes through
+// those alone: so it is one, which cannot be picked.
+function Remark({ className, children }: { className?: string; children: ReactNode }) {
+  return (
+    <div role="option" aria-disabled="true" aria-selected="false" className={cn('px-2.5 text-muted-foreground', className)}>
+      {children}
+    </div>
   )
 }
