@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 )
 
@@ -36,14 +37,16 @@ const (
 
 // loadScript runs in every page the window finishes loading. A page of another site (a link that got
 // past the page's own handling, which opens those in the user's browser) asks for the app back: the
-// window has no address bar and no back button to leave it by. A page of the app's server that is not
+// window has no address bar and no back button to leave it by. So does the window's own page (opening.html), when somebody comes
+// back to it after the app's was there. A page of the app's server that is not
 // the app (a refusal, which a link from an old launch can bring) gets a strip to drag the window by
 // and, where the system draws no buttons of its own, a close button.
-func loadScript(appOrigin, goos string) string {
-	return strings.NewReplacer("__APP__", jsString(appOrigin), "__OS__", jsString(goos)).Replace(`(function () {
+func loadScript(appOrigin string, was bool, goos string) string {
+	return strings.NewReplacer("__APP__", jsString(appOrigin), "__WAS__", strconv.FormatBool(was), "__OWN__", jsString(ownAddress(goos)),
+		"__OS__", jsString(goos)).Replace(`(function () {
   var invoke = function (message) { if (window._wails && window._wails.invoke) window._wails.invoke(message); };
   if (location.origin !== __APP__) {
-    if (location.protocol !== "about:") invoke("wails:event:emit:` + eventHome + `");
+    if (location.protocol !== "about:" && (__WAS__ || !location.href.startsWith(__OWN__))) invoke("wails:event:emit:` + eventHome + `");
     return;
   }
   // The app's page draws its own title bar; a page of the server that is not the app (no #root) gets
@@ -82,11 +85,16 @@ type windowState struct {
 	Key        string `json:"key,omitempty"`        // what the page says with a word that no extension may say (keyed)
 }
 
-// stateScript tells the app's page the window's state. A page of another site, which the window leaves again (loadScript),
-// does not get it: the key would let it speak for the app.
-func stateScript(state windowState, appOrigin string) string {
+// stateScript tells the page the window's state, where its address begins as ours do. A page of another site, which the window
+// leaves again (loadScript), does not get it: the key would let it speak for the app.
+func stateScript(state windowState, ours string) string {
 	data, _ := json.Marshal(state)
-	return "location.origin === " + jsString(appOrigin) + " && window.__forgeWindowState && window.__forgeWindowState(" + string(data) + ");"
+	return "location.href.startsWith(" + jsString(ours) + ") && window.__forgeWindowState && window.__forgeWindowState(" + string(data) + ");"
+}
+
+// goScript has the page, where its address begins as ours do, go to another one within it: what stands after the #.
+func goScript(ours, to string) string {
+	return "location.href.startsWith(" + jsString(ours) + ") && (location.hash = " + jsString(to) + ");"
 }
 
 // commandScript has the page run a command as one of its keys does. command is JSON of the window's own (menu.json).

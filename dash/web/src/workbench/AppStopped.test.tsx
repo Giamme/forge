@@ -78,6 +78,33 @@ describe('a window in which the app stopped', () => {
   })
 })
 
+describe('a window whose page ended by itself', () => {
+  const load = (ended: number) => {
+    window.history.replaceState(null, '', '/#/library/skills')
+    stubFetch({ '/app/prefs': { 'setup.done': true }, '/app/layouts': { layouts: [], read_only: false }, '/api/projects': { projects: [] } })
+    render(<App socket={fakeSocket()} prefs={new PrefsStore()} ended={ended} />)
+  }
+
+  it('has the app again, and says why it is not as it was left', async () => {
+    load(1)
+    expect(await screen.findByText('This window was loaded again')).toBeInTheDocument()
+    await waitFor(() => expect(document.querySelector('[data-slot=page-header]')).not.toBeNull())
+  })
+
+  it('does not open the app for a third time, and has the ways on', async () => {
+    load(2)
+    const page = screen.getByRole('alert')
+    expect(page).toHaveTextContent('Its page ended by itself, twice in a row.')
+    expect(document.querySelector('[data-slot=page-header]')).toBeNull()
+    fireEvent.click(within(page).getByRole('button', { name: 'Start without extensions' }))
+    expect(start).toHaveBeenCalledWith({ extensions: false, page: '#/extensions/manage' })
+    fireEvent.click(within(page).getByRole('button', { name: 'Copy the details' }))
+    expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument()
+    expect(copied.mock.calls[0][0]).toContain('Page: #/library/skills')
+    expect(copied.mock.calls[0][0]).toContain('Its page ended by itself')
+  })
+})
+
 describe('a window started without extensions', () => {
   it('has an address of its own, which keeps the rest', () => {
     window.history.replaceState(null, '', '/?a=1#/home')

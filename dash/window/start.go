@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -86,7 +87,12 @@ func (s starter) environ() ([]string, error) {
 	if _, err := os.Stat(s.Program); err != nil {
 		return nil, errors.New("it is no longer at " + s.Program)
 	}
-	env := os.Environ()
+	// The word that a Linux desktop gave this program is for its window alone (openInOther). A program that the person starts in a
+	// terminal of the app would take it for its own, and its window would come up behind the others.
+	env := slices.DeleteFunc(os.Environ(), func(set string) bool {
+		name, _, _ := strings.Cut(set, "=")
+		return name == activationVariable || name == startupVariable
+	})
 	for name, value := range s.Env {
 		env = append(env, name+"="+value)
 	}
@@ -181,27 +187,36 @@ func lastLine(said string) string {
 	return strings.TrimPrefix(line, "error: ")
 }
 
-// startAgain brings an app that has stopped back in this window. The page asks for it, and hears why when it does not work.
+// startAgain has the app started and brings its page into this window: for whoever opened the window by its icon, and when an app
+// that has stopped is wanted back. The page that is there hears why when it does not work.
 func (d *desktop) startAgain() {
 	if d.starter.Program == "" || !d.starting.CompareAndSwap(false, true) {
 		return
 	}
 	defer d.starting.Store(false)
-	if answers(d.current()) {
+	before := d.current()
+	if answers(before) {
 		return // it is back already, and the page sees it: a new link would only load the page anew
 	}
 	d.sayNotStarted("")
 	link, err := d.starter.open(d.stderr)
-	if err != nil {
+	if err != nil || d.goos != "linux" {
+		<-d.up // its page hears what went wrong, and only on Linux is the window on the screen before it has one
+	}
+	switch {
+	case err != nil:
 		fmt.Fprintf(d.stderr, "forge-dash-window: %v\n", err)
 		d.sayNotStarted(err.Error())
-		return
+	case d.current() == before: // else a second open has brought it
+		d.load(link)
 	}
-	d.forward(link)
 }
 
 // answers says whether the app runs and takes link's sign-in.
 func answers(link *url.URL) bool {
+	if link == nil {
+		return false
+	}
 	req, err := http.NewRequest(http.MethodGet, origin(link)+"/app/health", nil)
 	if err != nil {
 		return false
@@ -215,11 +230,16 @@ func answers(link *url.URL) bool {
 	return res.StatusCode == http.StatusOK
 }
 
+// sayNotStarted tells the page why, or takes back what it was told.
 func (d *desktop) sayNotStarted(why string) {
 	d.mu.Lock()
+	was := d.notStarted
 	d.notStarted = why
 	d.mu.Unlock()
-	d.track()
+	if was != why {
+		d.since.Store(time.Now().UnixMilli()) // the window's own page begins anew with that word
+		d.track()
+	}
 }
 
 // versionOf asks forge-dash for its version: "forge-dash 0.24 (commit 0dc45de3)".

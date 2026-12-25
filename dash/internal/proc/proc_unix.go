@@ -22,6 +22,9 @@ func DetachWindowed(cmd *exec.Cmd) {
 	Detach(cmd)
 }
 
+// GiveFront is for Windows, where a program needs leave to bring its window to the front.
+func GiveFront(int) {}
+
 // MSYSQuoting is for Windows, where Git Bash reads its command line by MSYS2's rules.
 func MSYSQuoting(*exec.Cmd) {}
 

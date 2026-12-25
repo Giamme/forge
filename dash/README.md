@@ -56,7 +56,9 @@ get it and exits 127.
   bare events (`forge:window:minimise` and the rest); the window tells the page it is maximised through
   `window.__forgeWindowState`. A page of another site that gets into the window is sent back to the
   app. What the web view lacks, the app does: exports go through `POST /app/save-file` to Downloads,
-  and outside links through `POST /app/open-url`. `FORGE_DASH_WINDOW_SMOKE=FILE` makes the window check
+  and outside links through `POST /app/open-url`. A page whose process ends by itself is loaded again:
+  Wails does so on macOS and Windows, `window/files_linux.go` on Linux, and the page counts how often
+  (`web/src/lib/page-ended.ts`). `FORGE_DASH_WINDOW_SMOKE=FILE` makes the window check
   its title bar and buttons, write the result and close (`window/smoke.sh`, in CI).
 - **An icon** (`window/programs.go`, `internal/launcher/icon.go`). The window knows how each system wants a program among
   the others, and `forge dash icon` has it do so: `--icon add`, `remove` or `where`. On a Mac it is `Forge.app`, the bundle
@@ -64,7 +66,9 @@ get it and exits 127.
   (`startmenu_windows.go`); on Linux the entry that is there already, listed now (`entry_linux.go`). Nothing keeps whether
   it is there but the computer itself, which is asked each time, as people take programs away by hand; `icon.json` in the
   state folder says that it was there once, for `--once`. Its press runs the window with `--start`, or the bundle, and that
-  runs `forge dash open --keep` with what `start.json` kept of the last `open`.
+  runs `forge dash open --keep` with what `start.json` kept of the last `open`. The window is there before the app is: it
+  opens on a page of its own (`window/opening.html`) with Forge's mark, which the app's page goes on with, from where it was,
+  until the desk is drawn (`web/index.html`; `web/src/theme/opening.test.ts` holds the two to each other).
 - **A Chrome window** (`internal/browser`). Without the desktop window, `open` gives a Chromium-family browser `--app` and a
   profile of the app's own (`<state home>/forge/dash/window`), so the window has no tabs and no
   address bar; with no such browser, or `--tab`, it opens a tab of the default browser. Either way the

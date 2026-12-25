@@ -101,7 +101,8 @@ func bundleFor(stateDir string) string {
 
 // putBundle has the bundle stand in the first of folders that takes it, and answers where it is.
 func putBundle(stateDir string, folders []string, s starter) (string, error) {
-	// The one of the state folder goes there itself: its icon may be kept in the Dock, which follows it.
+	// The one of the state folder goes there itself: its icon may be kept in the Dock, which follows it. It does so until an
+	// update brings another bundle, and then looks at the place from before again: a link leads on from there.
 	own := filepath.Join(stateDir, bundleName)
 	if _, err := writeBundle(own, stateDir, s); err != nil {
 		return "", err
@@ -119,12 +120,14 @@ func putBundle(stateDir string, folders []string, s starter) (string, error) {
 		if why = os.MkdirAll(folder, 0o700); why != nil {
 			continue
 		}
-		if why = os.Rename(own, app); why == nil {
-			return app, nil
+		if why = os.Rename(own, app); why != nil {
+			if _, err := writeBundle(app, stateDir, s); err != nil {
+				continue
+			}
+			_ = os.RemoveAll(own) // the folder is on another disk
 		}
-		if _, err := writeBundle(app, stateDir, s); err == nil { // the folder is on another disk
-			return app, os.RemoveAll(own)
-		}
+		_ = os.Symlink(app, own)
+		return app, nil
 	}
 	return "", why
 }
@@ -141,7 +144,11 @@ func leadsNowhere(app string) bool {
 
 // takeBundle takes the bundle out of the person's programs. It goes back to the state folder, as a window may be open from it.
 func takeBundle(app, stateDir string) error {
-	if os.Rename(app, filepath.Join(stateDir, bundleName)) == nil {
+	own := filepath.Join(stateDir, bundleName)
+	if _, err := os.Readlink(own); err == nil {
+		_ = os.Remove(own) // the link that putBundle left there
+	}
+	if os.Rename(app, own) == nil {
 		return nil
 	}
 	return os.RemoveAll(app)

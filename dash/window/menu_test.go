@@ -38,14 +38,12 @@ func (w *tried) done() string {
 
 func tryDesktop(goos string) *tried {
 	gone := &url.URL{Scheme: "http", Host: "127.0.0.1:1", RawQuery: "token=old"} // nothing answers there
-	w := &tried{desktop: &desktop{goos: goos, link: gone, stderr: io.Discard, took: make(chan struct{}, 1)},
+	w := &tried{desktop: &desktop{goos: goos, link: gone, stderr: io.Discard, took: make(chan struct{}, 1), up: make(chan struct{})},
 		screen: view{width: 1200, height: 800}}
-	w.forward = func(link *url.URL) {
-		if link == nil {
-			w.note("forward")
-		} else {
-			w.note("forward to " + link.Host)
-		}
+	close(w.up)
+	w.load = func(link *url.URL) { w.note("load " + link.Host) }
+	w.forward = func() {
+		w.note("forward")
 		w.desktop.mu.Lock()
 		w.closed = false
 		w.desktop.mu.Unlock()
@@ -72,7 +70,7 @@ func tryDesktop(goos string) *tried {
 const (
 	pageState = `forge:menu:{"can":["app","page","sidebar"],"shown":["sidebar"],"waiting":2}`
 	askedQuit = `window.__forgeCommand && window.__forgeCommand({"kind":"quit"});`
-	tellsPage = `location.origin === "http://127.0.0.1:1" && window.__forgeWindowState && window.__forgeWindowState(`
+	tellsPage = `location.href.startsWith("http://127.0.0.1:1/") && window.__forgeWindowState && window.__forgeWindowState(`
 )
 
 var pageItself = &application.OriginInfo{Origin: "http://127.0.0.1:8766/", IsMainFrame: true}

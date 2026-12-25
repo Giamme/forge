@@ -142,8 +142,11 @@ else of its own:
   in the frame of an extension too. On macOS, where the system says who speaks, only the page is
   heard on the menu bar and on Quit; elsewhere the most that a frame can do is close the window,
   which leaves the app and its runs as they are, or put a wrong number on its button in the
-  taskbar. The window binds no Go method for the page to call and serves no page of its own (its
-  asset server answers 404). A page of another site that gets into the window (a link the page's
+  taskbar. The window binds no Go method for the page to call. It serves one page of its own, which
+  it has while the app starts (`window/opening.html`): that has everything it needs in itself, its
+  policy lets it ask for nothing, and any other address is answered with 404
+  (`TestTheWindowsOwnPageKeepsToItself`). The app's page then hears in its address since when that one
+  was there, a time and nothing else. A page of another site that gets into the window (a link the page's
   own handling missed) is sent back to the app's address; outside links go to the user's browser
   through `POST /app/open-url` as they do from the Chrome window.
 - It can start the app itself: when the app has stopped, and by its icon, in Applications or the Dock
@@ -213,10 +216,13 @@ else of its own:
   renamed): its pid, the port, and a random token of its own. A second `forge dash open` reads the
   file, checks that the pid is alive, sends a random nonce to `POST /hello` and checks the answer is
   HMAC-SHA256(token, nonce), then sends the new link to `POST /show`. Both routes want the token in
-  `X-Forge-Window-Token`; `/show` loads only a link `launcher.Link` makes, as the window's standard
-  input does, and brings the window forward. Another process that took the port answers no proof and
-  is told nothing; the window removes the file when it closes, and only its own. Tests:
-  `window/live_test.go`, `browser/reuse_test.go`.
+  `X-Forge-Window-Token`; `/show` takes only a link `launcher.Link` makes, as the window's standard
+  input does, and brings the window forward. It loads the link when it leads to another start of the app
+  than the page has, and else only goes to the run it names. A press on the icon does the same with no
+  link, and has an app that stopped start again. Another process that took the port answers no proof and
+  is told nothing; the window removes the file when it closes, and only its own. Two that open at the
+  same moment wait for each other at `window.lock`. Tests: `window/live_test.go`,
+  `browser/reuse_test.go`.
 
 ### Dependencies
 
