@@ -3,12 +3,14 @@ package main
 import (
 	"bytes"
 	"encoding/binary"
+	"encoding/json"
 	"encoding/xml"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -29,33 +31,36 @@ func TestABundleIsKnownByItsProgram(t *testing.T) {
 	}
 }
 
-func TestTheBundleIsWrittenOnceAndKeptUpToDate(t *testing.T) {
-	installed, folder := filepath.Join(t.TempDir(), "forge-dash-window"), t.TempDir()
-	install := func(program string) {
-		if err := os.WriteFile(installed, []byte(program), 0o755); err != nil {
-			t.Fatal(err)
-		}
+// windowToInstall is a window's program as `forge dash install` leaves it, and a starter that names it.
+func windowToInstall(t *testing.T, program string) starter {
+	t.Helper()
+	at := filepath.Join(t.TempDir(), "forge-dash-window")
+	if err := os.WriteFile(at, []byte(program), 0o755); err != nil {
+		t.Fatal(err)
 	}
-	install("the window of 0.24")
-	s := starter{Program: "/f/forge-dash", Window: installed, Version: "0.24", Env: map[string]string{"PATH": "/usr/bin"}}
-	run, err := writeBundle(folder, s)
+	return starter{Program: "/f/forge-dash", Window: at, Version: "0.24"}
+}
+
+func TestTheBundleIsWrittenOnceAndKeptUpToDate(t *testing.T) {
+	state, folder := t.TempDir(), t.TempDir()
+	s := windowToInstall(t, "the window of 0.24")
+	app := filepath.Join(folder, bundleName)
+	run, err := writeBundle(app, state, s)
 	if err != nil {
 		t.Fatal(err)
 	}
-	app, ok := bundleOf(run)
-	if !ok || filepath.Dir(app) != folder {
+	if of, ok := bundleOf(run); !ok || of != app {
 		t.Fatalf("it runs %s", run)
 	}
 	// The program itself and not a link to it: from the Dock a Mac starts what a link leads to, outside of the bundle.
-	if in, err := os.Lstat(run); err != nil || !in.Mode().IsRegular() || runtime.GOOS != "windows" && in.Mode().Perm() != 0o700 {
+	if in, err := os.Lstat(run); err != nil || !in.Mode().IsRegular() || runtime.GOOS != "windows" && in.Mode().Perm() != 0o755 {
 		t.Errorf("the program in it: %v, %v", in.Mode(), err)
 	}
 	if data, _ := os.ReadFile(run); string(data) != "the window of 0.24" {
 		t.Errorf("the program in it is %q", data)
 	}
-	got, err := readStarter(filepath.Join(app, "Contents", "Resources", startFile))
-	if err != nil || got.Program != s.Program || got.Window != installed || got.Env["PATH"] != "/usr/bin" || !got.bare {
-		t.Errorf("it kept %+v, %v", got, err)
+	if got := stateOf(app); got != state {
+		t.Errorf("it opens the app of %q", got)
 	}
 
 	// The same again writes nothing: the system reads a bundle anew when it changes.
@@ -67,18 +72,20 @@ func TestTheBundleIsWrittenOnceAndKeptUpToDate(t *testing.T) {
 		}
 		return info
 	}
-	plistBefore, runBefore := of(plist), of(run)
-	if _, err := writeBundle(folder, s); err != nil {
+	before, runBefore := of(app), of(run)
+	if _, err := writeBundle(app, state, s); err != nil {
 		t.Fatal(err)
 	}
-	if !os.SameFile(plistBefore, of(plist)) || !os.SameFile(runBefore, of(run)) {
+	if !os.SameFile(before, of(app)) || !os.SameFile(runBefore, of(run)) {
 		t.Error("the same bundle was written twice")
 	}
 
-	// An update brings another program of the same length: a new file, as a window may be running from the one there.
+	// An update brings another program of the same length: a new bundle, as a window may be running from the one there.
 	s.Version = "0.25"
-	install("the window of 0.25")
-	if _, err := writeBundle(folder, s); err != nil {
+	if err := os.WriteFile(s.Window, []byte("the window of 0.25"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := writeBundle(app, state, s); err != nil {
 		t.Fatal(err)
 	}
 	if data, _ := os.ReadFile(plist); !bytes.Contains(data, []byte("<string>0.25</string>")) {
@@ -90,22 +97,147 @@ func TestTheBundleIsWrittenOnceAndKeptUpToDate(t *testing.T) {
 
 	// A window that is there no longer leaves the bundle as it is.
 	s.Window += "-gone"
-	if _, err := writeBundle(folder, s); err == nil {
+	if _, err := writeBundle(app, state, s); err == nil {
 		t.Error("a bundle was made of a window that is not there")
 	}
-	if got, _ := readStarter(filepath.Join(app, "Contents", "Resources", startFile)); got.Window != installed {
-		t.Errorf("it names %s", got.Window)
+	if got := within(folder); got != "Forge.app/Contents/Info.plist Forge.app/Contents/MacOS/Forge "+
+		"Forge.app/Contents/Resources/Forge.icns Forge.app/Contents/Resources/start.json" {
+		t.Errorf("there is: %s", got)
 	}
+}
+
+// within are the files in folder, and in those inside it.
+func within(folder string) string {
 	var files []string
 	_ = filepath.WalkDir(folder, func(path string, entry os.DirEntry, _ error) error {
 		if !entry.IsDir() {
-			rel, _ := filepath.Rel(app, path)
+			rel, _ := filepath.Rel(folder, path)
 			files = append(files, filepath.ToSlash(rel))
 		}
 		return nil
 	})
-	if got := strings.Join(files, " "); got != "Contents/Info.plist Contents/MacOS/Forge Contents/Resources/Forge.icns Contents/Resources/start.json" {
-		t.Errorf("in it: %s", got)
+	return strings.Join(files, " ")
+}
+
+func TestTheBundleGoesAmongThePrograms(t *testing.T) {
+	root := t.TempDir()
+	state, shared, own := filepath.Join(root, "state"), filepath.Join(root, "Applications"), filepath.Join(root, "ada", "Applications")
+	folders := []string{shared, own}
+	if err := os.MkdirAll(state, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	asked := 0
+	known := func() []string { asked++; return nil }
+	s := windowToInstall(t, "the window")
+
+	// A window ran from the one of the state folder. That one goes, so that its icon in the Dock still leads to it.
+	if _, err := writeBundle(filepath.Join(state, bundleName), state, s); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := os.Stat(filepath.Join(state, bundleName))
+	app, err := putBundle(state, folders, s)
+	if err != nil || app != filepath.Join(shared, bundleName) {
+		t.Fatalf("it is at %s, %v", app, err)
+	}
+	if after, _ := os.Stat(app); !os.SameFile(before, after) {
+		t.Error("it is a copy")
+	}
+	if left := within(state); left != "" {
+		t.Errorf("the state folder still has %s", left)
+	}
+	if got := iconBundle(state, folders, known); got != app || asked > 0 {
+		t.Errorf("it is found at %q, by asking the system %d times", got, asked)
+	}
+
+	// Taken out, it goes back.
+	if err := takeBundle(app, state); err != nil {
+		t.Fatal(err)
+	}
+	if got := iconBundle(state, folders, known); got != "" || within(shared) != "" {
+		t.Errorf("it is still at %q", got)
+	}
+
+	// The program of somebody else that has the name stays, and so does the Forge of another person.
+	for what, text := range map[string]string{"another program": "", "another person's": `{"state":` + quoted(t, root) + `}`} {
+		_ = os.RemoveAll(shared)
+		other := filepath.Join(shared, bundleName, "Contents", "Resources", startFile)
+		_ = os.MkdirAll(filepath.Dir(other), 0o755)
+		if err := os.WriteFile(other, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		app, err := putBundle(state, folders, s)
+		if err != nil || app != filepath.Join(own, bundleName) {
+			t.Errorf("beside %s it is at %s, %v", what, app, err)
+		}
+		if now, _ := os.ReadFile(other); string(now) != text {
+			t.Errorf("%s was changed", what)
+		}
+		if _, err := putBundle(state, folders[:1], s); err == nil {
+			t.Errorf("%s made room", what)
+		}
+		_ = takeBundle(app, state)
+	}
+
+	// One that is left of an app which is gone makes room.
+	_ = os.WriteFile(filepath.Join(shared, bundleName, "Contents", "Resources", startFile), []byte(`{"state":`+quoted(t, filepath.Join(root, "gone"))+`}`), 0o644)
+	if app, err := putBundle(state, folders, s); err != nil || app != filepath.Join(shared, bundleName) {
+		t.Errorf("beside one that opens nothing it is at %s, %v", app, err)
+	}
+
+	// Where nobody may write, the next folder has it.
+	closed := filepath.Join(root, "closed")
+	if err := os.WriteFile(closed, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if app, err := putBundle(state, []string{filepath.Join(closed, "Applications"), own}, s); err != nil || app != filepath.Join(own, bundleName) {
+		t.Errorf("it is at %s, %v", app, err)
+	}
+}
+
+func quoted(t *testing.T, text string) string {
+	t.Helper()
+	data, err := json.Marshal(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+func TestTheBundleIsFoundWhereThePersonPutIt(t *testing.T) {
+	root := t.TempDir()
+	state, tools, trash := filepath.Join(root, "state"), filepath.Join(root, "Tools"), filepath.Join(root, ".Trash")
+	for _, folder := range []string{state, tools, trash} {
+		if err := os.MkdirAll(folder, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := windowToInstall(t, "the window")
+	var known []string
+	for _, folder := range []string{state, trash, tools} {
+		app := filepath.Join(folder, bundleName)
+		if _, err := writeBundle(app, state, s); err != nil {
+			t.Fatal(err)
+		}
+		known = append(known, app)
+	}
+	// Neither the one that a window without an icon runs from, nor the one that was thrown away.
+	if got := iconBundle(state, nil, func() []string { return known }); got != filepath.Join(tools, bundleName) {
+		t.Errorf("found %q", got)
+	}
+	if got := iconBundle(state, nil, func() []string { return known[:2] }); got != "" {
+		t.Errorf("found %q", got)
+	}
+}
+
+func TestTheFoldersForTheBundle(t *testing.T) {
+	env := map[string]string{"HOME": "/Users/ada"}
+	getenv := func(name string) string { return env[name] }
+	if got := applicationFolders(getenv); !slices.Equal(got, []string{"/Applications", filepath.Join("/Users/ada", "Applications")}) {
+		t.Errorf("%q", got)
+	}
+	env[applicationsVariable] = t.TempDir()
+	if got := applicationFolders(getenv); !slices.Equal(got, []string{env[applicationsVariable]}) {
+		t.Errorf("%q", got)
 	}
 }
 

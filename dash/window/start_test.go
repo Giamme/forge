@@ -127,7 +127,7 @@ func TestTheShellStartsTheAppFromTheDock(t *testing.T) {
 		zsh, app = `C:\zsh.exe`, "C:/forge-dash"
 	}
 	got := starter{Program: app, bare: true}.throughShell(zsh)
-	if want := []string{zsh, "-l", "-i", "-c", "'" + app + "' open --no-browser"}; !reflect.DeepEqual(got, want) {
+	if want := []string{zsh, "-l", "-i", "-c", "'" + app + "' open --no-browser --keep"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("got %q", got)
 	}
 	for name, got := range map[string][]string{

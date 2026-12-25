@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -55,15 +56,24 @@ func goOnAsApp(stateDir string, s starter, stderr io.Writer) {
 		return
 	}
 	s.Window = program
-	run, err := writeBundle(stateDir, s)
-	if err == nil {
-		err = goOn(run)
+	if err = writeJSON(filepath.Join(stateDir, startFile), s); err == nil {
+		err = goOnFrom(bundleFor(stateDir), stateDir, s, stderr)
 	}
 	fmt.Fprintf(stderr, "forge-dash-window: the window goes without a bundle: %v\n", err)
 }
 
-// goOnAsNew goes on as the window that an update brought, when the bundle still has a copy of the one before.
-func goOnAsNew(stateDir string, s starter, stderr io.Writer) {
+// goOnFrom brings the bundle app up to date and goes on from it. One that cannot be written is gone on from as it is.
+func goOnFrom(app, stateDir string, s starter, stderr io.Writer) error {
+	run, err := writeBundle(app, stateDir, s)
+	if err != nil {
+		fmt.Fprintf(stderr, "forge-dash-window: %s stays as it was: %v\n", app, err)
+		run = filepath.Join(app, "Contents", "MacOS", title)
+	}
+	return goOn(run)
+}
+
+// goOnAsNew goes on as the window that an update brought, when the bundle app still has a copy of the one before.
+func goOnAsNew(app, stateDir string, s starter, stderr io.Writer) {
 	self, err := os.Executable()
 	if err != nil || wentOn() {
 		return
@@ -72,7 +82,7 @@ func goOnAsNew(stateDir string, s starter, stderr io.Writer) {
 	if err != nil {
 		return
 	}
-	run, err := writeBundle(stateDir, s)
+	run, err := writeBundle(app, stateDir, s)
 	if err == nil {
 		if after, statErr := os.Stat(run); statErr != nil || os.SameFile(before, after) {
 			return
@@ -80,6 +90,45 @@ func goOnAsNew(stateDir string, s starter, stderr io.Writer) {
 		err = goOn(run)
 	}
 	fmt.Fprintf(stderr, "forge-dash-window: the window stays as it was before the update: %v\n", err)
+}
+
+// knownBundles are the bundles of ours that the system knows of, wherever the person put them.
+func knownBundles() (apps []string) {
+	_, _ = purego.Dlopen("/System/Library/Frameworks/AppKit.framework/AppKit", purego.RTLD_LAZY|purego.RTLD_GLOBAL)
+	list := send(send(class("NSWorkspace"), "sharedWorkspace"), "URLsForApplicationsWithBundleIdentifier:", nsString(bundleID))
+	for i := range objc.Send[int](list, objc.RegisterName("count")) {
+		apps = append(apps, goString(send(send(list, "objectAtIndex:", i), "path")))
+	}
+	return apps
+}
+
+// iconAt is where the bundle stands among the person's programs, "" when it does not.
+func iconAt(stateDir string) string {
+	return iconBundle(stateDir, applicationFolders(os.Getenv), knownBundles)
+}
+
+func addIcon(stateDir string, s starter) (err error) {
+	if s.Window, err = os.Executable(); err != nil {
+		return err
+	}
+	app := iconAt(stateDir)
+	if app != "" {
+		_, err = writeBundle(app, stateDir, s)
+	} else {
+		app, err = putBundle(stateDir, applicationFolders(os.Getenv), s)
+	}
+	if err == nil {
+		makeKnown(app)
+	}
+	return err
+}
+
+func removeIcon(stateDir string) error {
+	app := iconAt(stateDir)
+	if app == "" {
+		return nil
+	}
+	return takeBundle(app, stateDir)
 }
 
 // starts says whether the system lets the window's program run: it is asked for its usage, which opens nothing. One that the
@@ -105,21 +154,37 @@ func alert(what, why string) {
 		"-e", "display alert (item 1 of said) message (item 2 of said) as critical", "-e", "end run", what, why).Run()
 }
 
-// openFromDock opens the window for whoever pressed the icon of the bundle: it has the app started, as `forge dash open` does,
-// and shows it.
-func openFromDock(app string) int {
-	o := options{stateDir: filepath.Dir(app), smokeFile: os.Getenv(smokeVariable)}
+// openByBundle opens the window for whoever pressed the icon of the bundle app: it has the app started, as `forge dash open`
+// does, and shows it.
+func openByBundle(app string) int {
+	o := options{stateDir: stateOf(app), smokeFile: os.Getenv(smokeVariable)}
+	if o.stateDir == "" {
+		didNotStart(io.Discard, errors.New("this "+bundleName+" is not whole any more"))
+		return exitWindow
+	}
 	stderr, done := ownLog(o.stateDir)
 	defer done()
-	s, err := readStarter(filepath.Join(app, "Contents", "Resources", startFile))
+	s, err := readStarter(filepath.Join(o.stateDir, startFile))
+	switch {
+	case errors.Is(err, os.ErrPermission):
+		err = errors.New("this one is somebody else’s on this computer")
+	case errors.Is(err, os.ErrNotExist):
+		err = errors.New("what it kept of itself is gone from " + o.stateDir)
+	}
 	if err == nil {
 		s.Version = versionOf(s.Program)
-		goOnAsNew(o.stateDir, s, stderr)
-		link, openErr := s.open(stderr)
-		if openErr == nil {
-			return show(o, link, s, stderr)
+		goOnAsNew(app, o.stateDir, s, stderr)
+		if isOpen(o.stateDir) {
+			// The window that is there was opened from somewhere else: the system would have brought it forward itself.
+			if err = s.openWindow(stderr); err == nil {
+				return exitOK
+			}
+		} else {
+			var link *url.URL
+			if link, err = s.open(stderr); err == nil {
+				return show(o, link, s, stderr)
+			}
 		}
-		err = openErr
 	}
 	didNotStart(stderr, err)
 	return exitWindow

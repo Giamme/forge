@@ -14,12 +14,12 @@ func TestTheSystemTakesTheSignature(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	folder := t.TempDir()
-	run, err := writeBundle(folder, starter{Program: "/usr/local/bin/forge-dash", Window: self, Version: "0.24"})
+	app := filepath.Join(t.TempDir(), bundleName)
+	run, err := writeBundle(app, t.TempDir(), starter{Program: "/usr/local/bin/forge-dash", Window: self, Version: "0.24"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	said, err := exec.Command("/usr/bin/codesign", "--display", "--verbose=4", filepath.Join(folder, bundleName)).CombinedOutput()
+	said, err := exec.Command("/usr/bin/codesign", "--display", "--verbose=4", app).CombinedOutput()
 	if err != nil {
 		t.Fatalf("%v\n%s", err, said)
 	}
