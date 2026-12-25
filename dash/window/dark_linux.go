@@ -58,12 +58,28 @@ func systemDark() (dark, known bool) {
 // followDark has the page go with the desktop when the person changes it, and once more now: the portal may have taken
 // longer to start than the window waited.
 func (d *desktop) followDark() {
-	look := func() {
-		dark := desktopDark(10 * portalWait)
-		application.InvokeSync(func() { preferDark(dark) })
+	d.app.Event.OnApplicationEvent(events.Linux.SystemThemeChanged, func(*application.ApplicationEvent) { d.askDark() })
+	go d.askDark()
+}
+
+// askDark has the page find what the desktop says of itself, for a theme that goes with it.
+func (d *desktop) askDark() {
+	dark := desktopDark(10 * portalWait)
+	application.InvokeSync(func() {
+		if d.goesWithSystem() {
+			preferDark(dark)
+		}
+	})
+}
+
+// turnSide has GTK draw its own parts of the window, such as the menu over a text, in the light or the dark of the page. To be
+// called from the main thread.
+func (d *desktop) turnSide(g ground) {
+	if g.System {
+		go d.askDark()
+	} else {
+		preferDark(g.dark())
 	}
-	d.app.Event.OnApplicationEvent(events.Linux.SystemThemeChanged, func(*application.ApplicationEvent) { look() })
-	go look()
 }
 
 // preferDark tells GTK whether the window prefers a dark theme, and answers whether a page in it is dark now: it is too where

@@ -47,6 +47,7 @@ type desktop struct {
 	dragged    []string     // the files that were dragged over the window last (watchDrags)
 	folders    []string     // the folders that were let go of on the icon and are not open yet (openFolders)
 	folderFor  string       // the question of the page that the open dialog answers (askFolder); empty while there is none
+	side       ground       // the page that the system's own parts of the window were last drawn beside (takeSide)
 
 	opens    area          // where the window opens; nothing where the desktop decides it
 	grows    atomic.Bool   // it is made as large as its screen once it is there (placed)
@@ -77,6 +78,9 @@ type desktop struct {
 	onMain  func(func())    // runs something on the main thread
 	warn    func(what, why string)
 	pick    func(folderWanted) (string, error) // asks the person for a folder (pickFolder)
+	point   func(string) error                 // has the system show a file where it lies (pointAt)
+	paint   func(ground)                       // gives the window itself the colour of the page (paintWindow)
+	turn    func(ground)                       // has the system draw its own parts of the window light or dark (turnSide)
 
 	ready     sync.Once
 	loaded    sync.Once
@@ -123,7 +127,8 @@ func show(o options, link *url.URL, s starter, stderr io.Writer) int {
 	d.load, d.forward, d.hide, d.end = d.loadApp, d.bringForward, d.closeAlone, d.finish
 	d.allow = func(token string) { letForward(d.win, token) }
 	d.tell = func(script string) { d.win.ExecJS(script) }
-	d.look, d.onMain, d.files, d.pick = d.lookAtWindow, application.InvokeSync, d.dropped, d.pickFolder
+	d.look, d.onMain, d.files, d.pick, d.point = d.lookAtWindow, application.InvokeSync, d.dropped, d.pickFolder, d.pointAt
+	d.paint, d.turn = d.paintWindow, d.turnSide
 	d.warn = func(what, why string) { go alert(what, why) } // its box waits for the person
 	var err error
 	if d.unlisten, err = d.listen(); err != nil {
@@ -214,6 +219,7 @@ func (d *desktop) make() {
 		},
 		// What shows until the page has painted, and beside it while the window is made larger.
 		BackgroundColour: d.size.Ground.rgba(),
+		Windows:          application.WindowsWindow{Theme: d.size.Ground.edge()},
 		Hidden:           showSelf,
 		// The page sends the window its button presses as bare events (eventMinimise and the rest).
 		AllowSimpleEventEmit: true,
@@ -445,10 +451,11 @@ func (d *desktop) lookAtWindow() view {
 
 // hear takes the words of the page, each in a goroutine of its own: the colour of its ground, as it loads and each time its
 // theme changes, what the menu bar of a Mac and the icon show of it, what the system is to notify, where the files are that
-// were dropped on it, which folder the person picks, and what becomes of the program. An extension's frame has the bridge too. Of
-// the colour it may speak; on the rest only the page is heard, where the system says who speaks: on a Mac, the one that has the
-// menu bar and asks before it ends. Elsewhere the most a frame can do with them is close the window, as with eventClose, or put a
-// wrong number on its button in the taskbar: for a notification or a path it lacks the key (keyed).
+// were dropped on it, which folder the person picks, which file they want to see where it lies, and what becomes of the program.
+// An extension's frame has the bridge too. Of the colour it may speak; on the rest only the page is heard, where the system says
+// who speaks: on a Mac, the one that has the menu bar and asks before it ends. Elsewhere the most a frame can do with them is close
+// the window, as with eventClose, or put a wrong number on its button in the taskbar: for a notification or a path it lacks the key
+// (keyed).
 func (d *desktop) hear(message string, from *application.OriginInfo) {
 	if g, ok := readGround(message); ok {
 		d.setGround(g)
@@ -467,6 +474,10 @@ func (d *desktop) hear(message string, from *application.OriginInfo) {
 	}
 	if words, ok := keyed(message, folderMessage, d.key); ok {
 		d.askFolder(words)
+		return
+	}
+	if words, ok := keyed(message, showMessage, d.key); ok {
+		d.showFile(words)
 		return
 	}
 	switch message {
@@ -493,10 +504,36 @@ func (d *desktop) setGround(g ground) {
 	changed := d.size.Ground.Colour != g.Colour
 	d.size.Ground, d.ground = g, g.Colour
 	d.mu.Unlock()
+	d.onMain(d.takeSide)
 	if changed {
-		d.win.SetBackgroundColour(g.rgba())
-		application.InvokeSync(func() { paintGround(g) })
+		d.paint(g)
 	}
+}
+
+func (d *desktop) paintWindow(g ground) {
+	d.win.SetBackgroundColour(g.rgba())
+	application.InvokeSync(func() { paintGround(g) })
+}
+
+// takeSide has the system's own parts of the window go with the page: a dark theme on a light system would have a light dialog, and
+// on a Mac a black button to close it by. Only from the page's own word on, not as the window opens: a page finds the system as
+// the window has it (prefers-color-scheme), and the theme may go with the system since the window was closed. It is called on the
+// main thread.
+func (d *desktop) takeSide() {
+	d.mu.Lock()
+	now, was := d.size.Ground, d.side
+	d.side = now
+	d.mu.Unlock()
+	if !now.sameSide(was) {
+		d.turn(now)
+	}
+}
+
+// goesWithSystem says whether the page's theme is light or dark as the system is.
+func (d *desktop) goesWithSystem() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.size.Ground.System
 }
 
 // heard is the colour the page said its ground has, or empty when it has said none.

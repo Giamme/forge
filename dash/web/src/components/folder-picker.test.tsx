@@ -111,7 +111,9 @@ describe('Folder picker', () => {
     await act(async () => own.asks({ kind: 'folder', id: question(own).id, paths: ['/home/me/notes'] }))
     const popover = await screen.findByRole('dialog', { name: 'The folder of your repository' })
     expect(within(popover).getByRole('alert')).toHaveTextContent('notes is not a git repository, and a run needs one. Run git init in it first.')
-    expect(within(popover).getByRole('textbox', { name: 'Another folder' })).toHaveValue('/home/me/notes')
+    const field = within(popover).getByRole('textbox', { name: 'Another folder' })
+    expect(field).toHaveValue('/home/me/notes')
+    await waitFor(() => expect(field).toHaveFocus())
     expect(picked).toEqual([])
   })
 
@@ -238,6 +240,20 @@ describe('Folder picker', () => {
     await userEvent.type(again, '/home/me/src/shop/api{Enter}')
     await waitFor(() => expect(picked).toEqual(['/home/me/src/shop']))
     expect(screen.queryByRole('combobox', { name: 'Find a repository' })).not.toBeInTheDocument()
+  })
+
+  it('names the repository that a folder is in, and takes that one', async () => {
+    const shop = { ...at('/home/me/src/shop', '/home/me/src/shop'), repo: true, folders: [{ name: 'api', path: '/home/me/src/shop/api', repo: false }] }
+    const { picked } = await browse('', {
+      '/app/folders': shop,
+      [folderURL('/home/me/src/shop/api', false)]: at('/home/me/src/shop/api', '/home/me/src/shop'),
+    })
+    const dialog = await screen.findByRole('dialog', { name: "Pick the repository's folder" })
+    expect(await within(dialog).findByText('/home/me/src/shop')).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('option', { name: 'api' }))
+    expect(within(dialog).getByText('/home/me/src/shop/api: in the repository shop')).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Use this folder' }))
+    await waitFor(() => expect(picked).toEqual(['/home/me/src/shop']))
   })
 
   it('goes up with Backspace and says when a folder is not a repository', async () => {

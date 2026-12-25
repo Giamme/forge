@@ -9,10 +9,12 @@
 // wails:resize:<edge>, wails:drag:doubleclick), the window's events, bare names (forge:window:...), and
 // words: the colour under everything (forge:ground:#rrggbb), what the menu bar of a Mac shows
 // (forge:menu:{...}), what becomes of the program (forge:quit...), what the system is to notify (forge:notes:<key>:{...}),
-// which files were dropped (forge:files:<key>:...) and that the person is to pick a folder (forge:folder:<key>:{...}).
+// which files were dropped (forge:files:<key>:...), that the person is to pick a folder (forge:folder:<key>:{...}) and which
+// file they want to see where it lies (forge:show:<key>:...).
 // The window tells the page its state through window.__forgeWindowState, and asks something of it, or answers it, through
 // window.__forgeCommand. The window's side is dash/window/page.go.
 import { useSyncExternalStore } from 'react'
+import { goesWithSystem } from '@/theme/theme'
 import { watchTheme } from './bridge-theme'
 import { returnFocus } from './frame-focus'
 import { watchMouse } from './own-mouse'
@@ -28,17 +30,18 @@ export interface WindowState {
   canStart?: boolean // it can start an app that has stopped again (workbench/AppGone.tsx)
   notStarted?: string // why it did not, the last time
   notes?: NotificationPermission // what the system lets it notify; not there where the window shows none itself
-  folders?: boolean // it has the person pick a folder, as every other program does (askForFolder)
+  folders?: boolean // it knows the system's dialog for a folder (askForFolder) and its file manager (showPlace)
 }
 
 // What the window asks of the page: an item of the menu bar, in the words of the page's keys (workbench/window-menu.ts),
 // Quit (workbench/Quit.tsx), or a notification of the system's that the person pressed (system-notes.ts), by its id. With the
-// kinds files and folder it answers the page (droppedPaths, askForFolder).
+// kinds files, shown and folder it answers the page (droppedPaths, showPlace, askForFolder).
 export interface WindowAsk {
   kind: string
   id?: string
   paths?: string[]
   unasked?: boolean
+  why?: string
 }
 
 // What the page says of the system's notifications: ask the person whether Forge may, show one, take some back, open the
@@ -133,25 +136,39 @@ export function saysPaths(): boolean {
   return current?.os === 'windows' ? !!window.chrome?.webview?.postMessageWithAdditionalObjects : !!current && pageKey !== ''
 }
 
-// droppedPaths are the places of the files that were just dropped: the page itself hears no more of them than their names. On
-// Windows they go to the window with the question, in words of Wails, which takes one number along and brings it back.
-const ANSWERS = 3000 // ms
-const questions = new Map<number, (paths: string[]) => void>()
-export function droppedPaths(files: File[]): Promise<string[]> {
+// A question to the window goes with a number, which its answer brings back.
+const questions = new Map<number, (answer: Pick<WindowAsk, 'paths' | 'why'>) => void>()
+function answerTo(ask: (number: number) => void, within: number): Promise<Pick<WindowAsk, 'paths' | 'why'>> {
   return new Promise((resolve, reject) => {
     const number = crypto.getRandomValues(new Uint32Array(1))[0]! >>> 1
     const late = window.setTimeout(() => {
       questions.delete(number)
       reject(new Error('the window did not answer'))
-    }, ANSWERS)
-    questions.set(number, (paths) => {
+    }, within)
+    questions.set(number, (answer) => {
       window.clearTimeout(late)
       questions.delete(number)
-      resolve(paths)
+      resolve(answer)
     })
+    ask(number)
+  })
+}
+
+// droppedPaths are the places of the files that were just dropped: the page itself hears no more of them than their names. On
+// Windows they go to the window with the question, in words of Wails, which takes one number along and brings it back.
+export async function droppedPaths(files: File[]): Promise<string[]> {
+  const { paths } = await answerTo((number) => {
     if (current?.os === 'windows') window.chrome?.webview?.postMessageWithAdditionalObjects?.(`file:drop:${number}:0`, files)
     else invoke?.(`forge:files:${pageKey}:${number}`)
-  })
+  }, 3_000)
+  return paths ?? []
+}
+
+// showPlace has the system's file manager come forward and show the file or the folder at path, picked in the folder that it is
+// in. It answers why it does not show: it is gone, or no file manager is there, which may take a while to start.
+export async function showPlace(path: string): Promise<'gone' | 'none' | null> {
+  const { why } = await answerTo((number) => invoke?.(`forge:show:${pageKey}:${number}:${path}`), 30_000).catch(() => ({ why: 'none' }))
+  return why === 'gone' || why === 'none' ? why : null
 }
 
 // What the system's dialog for a folder says: what is asked for, what becomes of the folder, and the word on the key that takes
@@ -227,29 +244,34 @@ export function watchDesktop(): () => void {
 }
 
 // The colour of the page's ground (--fd-desk) as the window was last told it. The window opens in that colour next time,
-// before the page is there, and shows it beside the page while it is made larger. ":system" says that the theme is light
-// or dark as the system is, which can change while the app is closed.
+// before the page is there, and shows it beside the page while it is made larger. The system's own parts of the window, such as
+// its dialogs, are light or dark with it.
 let ground = ''
+// Comes after the colour of a page that is light or dark as the system is, which can change while the app is closed.
+const SYSTEM = ':system'
+
 function tellGround() {
   // A browser says every colour a theme can have this way; one that is not there at all has a 0 at its end.
   const parts = /^rgba?\((\d+), (\d+), (\d+)(?:, 0\.\d+)?\)$/.exec(getComputedStyle(document.body).backgroundColor)?.slice(1, 4)
   if (!parts) return
   const hex = parts.map((part) => Number(part).toString(16).padStart(2, '0')).join('')
-  const said = `forge:ground:#${hex}${document.documentElement.dataset.theme ? '' : ':system'}`
+  const said = `forge:ground:#${hex}${goesWithSystem() ? SYSTEM : ''}`
   if (said === ground) return
   ground = said
   invoke?.(said)
 }
 
 // watchGround tells it once the theme has stood still for a moment: a colour that somebody slides in the theme's editor
-// changes a hundred times, and the window takes what comes close together in any order.
+// changes a hundred times, and the window takes what comes close together in any order. That the theme goes with the system from
+// now on it tells at once: until then the window has the page find the system as light or as dark as the theme was.
 function watchGround(): () => void {
   let soon = 0
   ground = ''
   tellGround()
   const unwatch = watchTheme(() => {
     window.clearTimeout(soon)
-    soon = window.setTimeout(tellGround, SETTLED)
+    if (goesWithSystem() && !ground.endsWith(SYSTEM)) tellGround()
+    else soon = window.setTimeout(tellGround, SETTLED)
   })
   return () => {
     window.clearTimeout(soon)
@@ -282,12 +304,12 @@ function attach(os: DesktopOS): () => void {
     notify()
   }
   window.__forgeCommand = (ask) => {
-    if (ask.kind === 'files') questions.get(Number(ask.id))?.(ask.paths ?? [])
+    if (ask.kind === 'files' || ask.kind === 'shown') questions.get(Number(ask.id))?.(ask)
     else if (ask.kind !== 'folder') for (const hear of [...hearers]) hear(ask)
     else if (ask.id === folderAsked?.id) folderAsked?.hear(ask)
   }
   const bridge = window._wails
-  if (os === 'windows' && bridge) bridge.handlePlatformFileDrop = (paths, number) => questions.get(number)?.(paths)
+  if (os === 'windows' && bridge) bridge.handlePlatformFileDrop = (paths, number) => questions.get(number)?.({ paths })
   menu = ''
   const options = { capture: true }
   window.addEventListener('mousedown', onMouseDown, options)

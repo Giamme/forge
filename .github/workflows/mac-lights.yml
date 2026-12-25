@@ -1,5 +1,5 @@
-# A throwaway probe: the system's dialog for a folder over Forge's own window, on a Mac.
-name: Folder trial on a Mac
+# A throwaway probe: a file shown where it lies and the theme's side of the system's parts, on a Mac.
+name: Show trial on a Mac
 on:
   push:
     branches: [ci/mac-lights]
@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   probe:
-    name: The folder's dialog on ${{ matrix.on }}
+    name: Shown where it lies, on ${{ matrix.on }}
     strategy:
       fail-fast: false
       matrix:
@@ -43,6 +43,6 @@ jobs:
           defaults write -g WebKit2UseRemoteLayerTreeDrawingArea -bool YES
           clang -fobjc-arc -framework AppKit -framework ApplicationServices -Wno-everything -o "$RUNNER_TEMP/hand" probe/hand.m || exit 1
           export HAND="$RUNNER_TEMP/hand"
-          "$RUNNER_TEMP/py/bin/python" probe/folder.py "$PWD/dash/bin/forge-dash" "$RUNNER_TEMP/window" "$PWD" "$RUNNER_TEMP/out" 2>&1
+          "$RUNNER_TEMP/py/bin/python" probe/show.py "$PWD/dash/bin/forge-dash" "$RUNNER_TEMP/window" "$PWD" "$RUNNER_TEMP/out" 2>&1
           pkill -x hand || true
           exit 0

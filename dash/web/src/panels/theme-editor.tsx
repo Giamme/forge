@@ -15,7 +15,7 @@ import { lowPairs, readable } from '@/theme/contrast'
 import { BUILT_IN, COLOUR_TOKENS, colours, setPreview, SHARED_TOKENS, sharedValue, type SharedToken, validValue, type Mode, type ThemeDef } from '@/theme/palettes'
 import { changed, undone, type Draft } from '@/theme/draft'
 import { sameTheme } from '@/theme/quick'
-import { applyTheme, shownMode, useTheme } from '@/theme/theme'
+import { applyTheme, useShownMode, useTheme } from '@/theme/theme'
 import { ThemeQuick } from './theme-quick'
 
 // The editor's groups of colours, in the order a person looks for them; a token no group names lands in
@@ -78,18 +78,19 @@ export function ThemeEditor({
 }) {
   const { theme, from } = draft
   const [choice] = useTheme()
-  const [mode, setMode] = useState<Mode>(() => shownMode(choice))
+  const shown = useShownMode(choice)
+  const [mode, setMode] = useState<Mode>(shown)
   const [filter, setFilter] = useState('')
   const [part, setPart] = useState<Part>('quick')
   const base = useMemo(() => ({ ...theme, dark: {}, light: {}, shared: {} }), [theme])
   const nameId = useId()
   const section = useRef<HTMLElement>(null)
 
-  // Light or dark picked elsewhere while the editor is open is the mode to edit now.
-  const [seen, setSeen] = useState(choice)
-  if (seen !== choice) {
-    setSeen(choice)
-    setMode(shownMode(choice))
+  // Light or dark picked elsewhere while the editor is open is the mode to edit now, or the system's where that is picked.
+  const [seen, setSeen] = useState({ choice, shown })
+  if (seen.choice !== choice || seen.shown !== shown) {
+    setSeen({ choice, shown })
+    setMode(shown)
   }
 
   // The draft shows on the whole page, in the mode being edited; both go back as they were on close.

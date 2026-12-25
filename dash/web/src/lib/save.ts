@@ -1,10 +1,11 @@
 // Files the app hands the user: a layout, the cloud's positions, a run's export. A browser downloads
 // them; the desktop window's webview handles downloads its own way on each system (or not at all), so
-// there the app saves them itself, in the user's Downloads folder (POST /app/save-file), and says where.
+// there the app saves them itself, in the user's Downloads folder (POST /app/save-file), says where, and shows them there.
 import { toast } from '@/components/ui/toast'
 import { api } from './api'
 import type { Bytes } from './bridge-host'
 import { inDesktop } from './desktop'
+import { showIn, showWords } from './show-in'
 import { whyOf } from './words'
 
 interface Saved {
@@ -53,7 +54,8 @@ export function saveDownload(href: string): boolean {
 async function save(ask: () => Promise<Saved>): Promise<string | undefined> {
   try {
     const saved = await ask()
-    toast.add({ title: `Saved ${saved.name}`, description: saved.path, data: { lamp: 'green' } })
+    const words = showWords()
+    toast.add({ title: `Saved ${saved.name}`, description: saved.path, data: { lamp: 'green' }, actionProps: words ? { children: words, onClick: () => void showIn(saved.path) } : undefined })
     return saved.path
   } catch (error) {
     toast.add({ title: 'The file was not saved', description: whyOf(error), data: { lamp: 'red' } })

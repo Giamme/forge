@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } f
 import { Input } from '@/components/ui/input'
 import { askForFolder, useDesktop } from '@/lib/desktop'
 import { crumbs, holds, startAt, useFolders, type FolderEntry } from '@/lib/folders'
+import { repoName } from '@/lib/forge'
 import { cn } from '@/lib/utils'
 import { joined } from '@/lib/words'
 
@@ -103,7 +104,8 @@ function Browser({
   const index = folders.findIndex((f) => f.path === selected)
   const picked: FolderEntry | null = index >= 0 ? folders[index] : null
   const chosen = picked?.path ?? listing?.path ?? ''
-  const chosenRepo = picked ? picked.repo : !!listing?.repo
+  // Of a folder inside a repository a run gets the repository.
+  const top = (picked ? picked.repo : listing?.repo) ? chosen : listing?.top
   const no = any?.one && listing && chosen && holds(chosen, listing.home) ? any.one : null
   const optionId = (n: number) => `${base}-folder-${n}`
 
@@ -251,8 +253,8 @@ function Browser({
         <Button size="sm" variant="outline" onClick={onCancel}>
           Cancel
         </Button>
-        <span className={cn('min-w-0 flex-1 px-1.5 text-[12px]', !no && 'truncate', chosenRepo || any ? 'text-ink-2' : 'text-muted-foreground')} title={no ? undefined : chosen}>
-          {no ?? (chosen ? (chosenRepo || any ? chosen : `${chosen}: no .git here`) : '')}
+        <span className={cn('min-w-0 flex-1 px-1.5 text-[12px]', !no && 'truncate', top || any ? 'text-ink-2' : 'text-muted-foreground')} title={no ? undefined : chosen}>
+          {no ?? (!chosen || any || top === chosen ? chosen : `${chosen}: ${top ? `in the repository ${repoName(top)}` : 'no .git here'}`)}
         </span>
         <label className="flex items-center gap-1.5 text-[12px] text-ink-2">
           <input type="checkbox" checked={hidden} onChange={(event) => setHidden(event.target.checked)} />

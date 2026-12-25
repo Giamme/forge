@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { lookAgain } from '@/lib/fresh'
 import { draftNow } from '@/lib/plans'
 import { projectNow, runsIn, sameFolder } from '@/lib/projects'
+import { appWindow } from '@/test/app-window'
 import { fakeSocket, Providers } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
 import { runSummary } from '@/test/runs'
@@ -187,6 +188,14 @@ describe('the project strip', () => {
     await userEvent.click(within(strip).getByRole('button', { name: 'New run here' }))
     expect(go).toHaveBeenCalledWith('#/new/describe')
     expect(draftNow(h.prefs).repo).toBe('/src/payments-api')
+  })
+
+  it('has the system show the folder, in the app’s own window', async () => {
+    const own = appWindow('linux', { folders: true })
+    const Strip = () => <ProjectStrip store={useWorkbench()} id={PAY} />
+    await renderPanel(<Strip />, { routes: { '/api/projects': PROJECTS } })
+    await userEvent.click(await screen.findByRole('button', { name: 'Show in the file manager: the project’s folder' }))
+    expect(own.said('forge:show:KEY7:')).toEqual([expect.stringMatching(/^forge:show:KEY7:\d+:\/src\/payments-api$/)])
   })
 
   it('says the branch that the folder is on now, after one was checked out in a terminal', async () => {

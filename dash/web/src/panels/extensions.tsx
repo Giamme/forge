@@ -7,6 +7,7 @@ import { useState } from 'react'
 import { Icon, type IconName } from '@/components/icons'
 import { Problem } from '@/components/problem'
 import { Reading } from '@/components/say'
+import { ShowKey } from '@/components/show-key'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { manageAddress, useInstalledExtensions, type Extension } from '@/lib/extensions'
@@ -55,8 +56,11 @@ export default function ExtensionsPanel() {
         )}
       </div>
       <Foot>
-        <span className="min-w-0 flex-1 truncate mono-code" title={list.dir}>
-          {list.dir}
+        <span className="flex min-w-0 flex-1 items-center gap-1">
+          <span className="min-w-0 truncate mono-code" title={list.dir}>
+            {list.dir}
+          </span>
+          <ShowKey path={list.dir} what="the folder of the extensions" className="-my-1 flex-none" />
         </span>
         <code>forge dash ext new NAME</code>
         <Copy command="forge dash ext new NAME" title="Make one">

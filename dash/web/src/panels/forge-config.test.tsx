@@ -135,7 +135,7 @@ describe('forge configuration', () => {
     expect(row('decide.gate.drift')).not.toHaveTextContent('set by')
     expect(group('From the environment').getByText('FORGE_TIMEOUT')).toBeInTheDocument()
     expect(row('registry')).toHaveTextContent('2 rows')
-    expect(within(row('registry')).getByRole('button', { name: 'Copy the registry’s path' })).toBeInTheDocument()
+    expect(within(row('registry')).getByRole('button', { name: 'Copy the path of the registry' })).toBeInTheDocument()
   })
 
   it('shows only what is set, on request', async () => {

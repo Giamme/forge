@@ -1,6 +1,7 @@
 // The stage loader: forge-ui's stage asks about reduced motion as it starts, and the app's own
 // "Less motion" answers yes whatever the system says.
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { systemMode } from '@/test/system-mode'
 import { createStage } from './load'
 
 const asked: boolean[] = []
@@ -50,5 +51,17 @@ describe('createStage', () => {
     } finally {
       window.matchMedia = system
     }
+  })
+
+  it('tells the stage when the system goes light or dark', async () => {
+    const turn = systemMode('dark')
+    vi.resetModules()
+    const { createStage: fresh } = await import('./load')
+    await fresh(document.createElement('div'), {})
+    const told = vi.fn()
+    window.addEventListener('forge-theme', told)
+    turn('light')
+    window.removeEventListener('forge-theme', told)
+    expect(told).toHaveBeenCalledTimes(1)
   })
 })
