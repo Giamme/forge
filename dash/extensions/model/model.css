@@ -45,6 +45,7 @@
   height: 44px;
   /* The keys of the two panes stand in its corners. */
   padding: 0 44px;
+  container: bar / inline-size;
 }
 #bar > hr {
   height: 18px;
@@ -68,6 +69,22 @@
 .fd-tool.wide > b {
   color: var(--fd-ink-strong);
   font-weight: 600;
+}
+/* What the view is called gives way where there is little room. A few letters of a long name say nothing: then its sign is
+   there alone, as with any name where the bar is at its narrowest. */
+#bar > .fd-tool.wide {
+  flex: 0 1 auto;
+  min-width: 45px;
+}
+@container bar (max-width: 440px) {
+  #bar > .fd-tool.wide > span[data-long] {
+    display: none;
+  }
+}
+@container bar (max-width: 400px) {
+  #bar > .fd-tool.wide > span {
+    display: none;
+  }
 }
 .add-key {
   margin-left: 8px;

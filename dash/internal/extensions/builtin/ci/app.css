@@ -1556,6 +1556,21 @@ button.todo:hover {
   color: var(--fd-muted);
   font-size: 12px;
 }
+/* What is told of a workflow, one thing after the other: the last ones are left out where there is no room, whole, since
+   "2 mi…" tells nobody how long it takes. */
+.todo > .words > .said {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.3em;
+  height: 1lh;
+}
+.todo > .words > .said > i {
+  overflow: hidden;
+  max-width: 100%;
+  font-style: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .todo > .bar {
   flex: 0 1 90px;
 }
