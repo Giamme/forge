@@ -123,7 +123,7 @@ class HarnessCase(unittest.TestCase):
         self.env = dict(os.environ, PATH=os.pathsep.join([str(own), *self.path()]), FORGE_DATA_HOME=str(self.root / 'data'),
                         XDG_CONFIG_HOME=str(self.root / 'config'), FORGE_CAPABILITY_CACHE=str(self.root / 'capabilities'),
                         FORGE_MEMORY='off', FORGE_RIPWIRE='off', FORGE_JEV='off', GIT_AUTHOR_NAME='test', GIT_AUTHOR_EMAIL='test@test',
-                        GIT_COMMITTER_NAME='test', GIT_COMMITTER_EMAIL='test@test')
+                        GIT_COMMITTER_NAME='test', GIT_COMMITTER_EMAIL='test@test', PYTHONUTF8='1')     # as `forge` starts its scripts on Windows
         subprocess.run(['git', 'init', '-q'], cwd=self.repo, check=True)
         (self.repo / 'base.txt').write_text('base\n')
         subprocess.run(['git', 'add', '.'], cwd=self.repo, check=True)
