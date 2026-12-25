@@ -368,7 +368,7 @@ async function versions(at) {
 // missing is what the page shows when there is no map: why, and what to do.
 function missing() {
   const { project, problem, work, atlas } = studio
-  const say = (icon, title, text, more = nothing) => html`<div class="say"><fd-icon name=${icon} size="24"></fd-icon><fd-empty heading=${title} description=${text}></fd-empty>${more}</div>`
+  const say = (icon, title, text, more = nothing) => html`<div class="say"><span class="say-icon"><fd-icon name=${icon} size="26"></fd-icon></span><fd-empty heading=${title} description=${text}></fd-empty>${more}</div>`
   const again = (title) => html`<button type="button" class="fd-key" @click=${() => studio.attempt(() => studio.refresh())}>${title}</button>`
   if (!project || project.missing) return nothing
   if (atlas) return atlas.root.parts.length ? nothing : say('waypoints', 'No code to map yet', 'The map reads JavaScript, TypeScript, Go, Python, Rust, Java, C#, Ruby, PHP and twenty more. It shows here with the first files.', again('Scan again'))

@@ -48,7 +48,6 @@ func (d *desktop) opened() {
 	d.told = nil
 	d.mu.Unlock()
 	d.track()
-	d.sayUp()
 }
 
 // address is what the window opens on, or goes on to. The app's first page after the window's own hears since when that was there:

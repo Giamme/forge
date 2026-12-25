@@ -242,6 +242,7 @@ class ResumeTests(ScheduleCase):
         self.assertEqual(self.status(p), 'INTERRUPTED', out)
         self.assertEqual(self.states(p), dict.fromkeys('abc', 'IMPLEMENTED'), out)
         self.assertFalse((p / 'groups' / 'g1' / 'merged').exists())
+        self.assertEqual(list((p / 'groups' / 'g1').glob('review-*')), [])       # the reviewer's copy of the files
         self.scenario({})
         r = self.run_plan(p)
         self.assertEqual(r.returncode, 0, self.told(p, r))

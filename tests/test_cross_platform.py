@@ -123,6 +123,20 @@ class CrossPlatformGuardrailTests(unittest.TestCase):
                     wrong.append(f'{path.relative_to(ROOT).as_posix()}:{number}: {line.strip()}')
         self.assertEqual(wrong, [], '\n'.join(wrong))
 
+    def test_no_exit_trap_needs_a_name_of_its_function(self):
+        """When `exit` ends a function, bash 3.2 has forgotten the function's own names before the EXIT trap runs."""
+        wrong = []
+        for path in (ROOT / 'forge', *sorted(SCRIPTS.rglob('*.sh'))):
+            own: set = set()
+            for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
+                if re.match(r'\s*[\w-]+\(\)\s*[({]', line):
+                    own = set()
+                if said := re.search(r'\blocal\s+([^#;]*)', line):
+                    own |= set(re.findall(r'(?:^|\s)([A-Za-z_]\w*)(?==|\s|$)', said[1]))
+                if re.search(r'\btrap\b.*\bEXIT\b', line) and (its := own & set(re.findall(r'\$\{?([A-Za-z_]\w*)', line))):
+                    wrong.append(f'{path.relative_to(ROOT).as_posix()}:{number}: {", ".join(sorted(its))}')
+        self.assertEqual(wrong, [], '\n'.join(wrong))
+
     def test_open_nofollow_enforces_symlink_and_reparse_protection(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)

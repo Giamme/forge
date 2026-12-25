@@ -39,7 +39,6 @@ import { useCommands, useWorkbench } from '@/workbench/context'
 import { written } from '@/workbench/keys'
 import { KeyboardMap } from '@/workbench/KeysSheet'
 import { tour } from '@/workbench/tour'
-import { ForgeVersion } from './forge-version'
 import { SettingRow, SettingsColumn, SettingsGroup, SwitchRow } from './setting-parts'
 import { LIT, LIT_KEY } from './setting-shown'
 import { ThemeMode } from './theme-mode'
@@ -392,8 +391,8 @@ function Layouts() {
   )
 }
 
-// About: Forge and its updates; where forge was found and where the app keeps what it remembers; the first-launch setup, the
-// tour and what moved again, and Quit.
+// About: forge, where it was found, where the app keeps what it remembers; the first-launch setup, the tour and what
+// moved again, and Quit.
 function About() {
   const status = useAppStatus()
   const icon = useAppIcon()
@@ -402,7 +401,6 @@ function About() {
   const forge = status?.forge
   return (
     <Group id="about">
-      <ForgeVersion />
       {forge && (
         <Fact name="forge" path={forge.root} what="the path of forge" meta={forge.source && upper(FOUND_BY[forge.source] ?? '')}>
           {forge.state === 'missing' ? 'Not found' : `forge ${forge.version}`}

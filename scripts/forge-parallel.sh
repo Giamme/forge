@@ -2322,9 +2322,9 @@ run_script_task() { # run_script_task <plan> <id> <tdir> <wt> <base>
   done
   if [ "$timed_out" = 1 ]; then
     # TERM the group, KILL after 10 s whatever is left of it (timeout(1) is not on macOS).
-    kill -TERM -- "-$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null
+    kill -TERM -- "-$pid" 2>/dev/null || forge_kill "$pid" TERM
     while kill -0 -- "-$pid" 2>/dev/null && [ "$waited" -lt 50 ]; do sleep 0.2; waited=$(( waited + 1 )); done
-    kill -KILL -- "-$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null
+    kill -KILL -- "-$pid" 2>/dev/null || forge_kill "$pid" KILL
     wait "$pid" 2>/dev/null
   else
     wait "$pid"; rc=$?
@@ -3016,7 +3016,8 @@ for r in json.load(sys.stdin):
     # On every path below, before any status is written: the shadow learns the primary is
     # done (which bounds how much longer it may take), and no shadow outlives its task, so
     # a retry can never start while one is still reviewing. It can delay a task, never change it.
-    kill -USR1 "$shadow_pid" 2>/dev/null || true
+    # On Windows nobody can be told: there the shadow ends now.
+    if forge_is_windows; then forge_kill "$shadow_pid"; else kill -USR1 "$shadow_pid" 2>/dev/null; fi
     wait "$shadow_pid" 2>/dev/null || true
   fi
   if [ "${FORGE_OUTPUT:-summary}" = full ]; then cat "$tdir/qa.out"; fi
@@ -3535,7 +3536,7 @@ verify_group_stop() { # TERM the verify command's group; KILL it after FORGE_VER
   # the timer.
   if forge_is_windows && [ -r "/proc/$group/winpid" ]; then
     forge_kill_group "$group" TERM
-    kill -TERM "$group" 2>/dev/null || true
+    forge_kill "$group" TERM || true
   else
     kill -TERM -- "-$group" 2>/dev/null || { termed=0; kill -TERM "$group" 2>/dev/null; }
   fi
@@ -3549,7 +3550,7 @@ verify_group_stop() { # TERM the verify command's group; KILL it after FORGE_VER
       if [ "$ticks" -le 0 ]; then
         if forge_is_windows && [ -r "/proc/$group/winpid" ]; then
           forge_kill_group "$group" KILL
-          kill -KILL "$group" 2>/dev/null
+          forge_kill "$group" KILL
         elif [ "$termed" = 1 ]; then
           kill -KILL -- "-$group" 2>/dev/null
         else
@@ -4595,13 +4596,15 @@ integrate_record() { # integrate_record <integrate dir> <state> <branch> <parent
 # The last step: the user's branch goes forward to the merged work. A git that holds the repository's index (an editor
 # that looks at it, another run that is taken in) is waited for, up to 5 s; what git says of a failure is added to the log.
 integrate_forward() { # integrate_forward <repo> <commit it is at> <commit it goes to> <log>
-  local lock said n=0
+  local lock said held n=0
   lock="$(git -C "$1" rev-parse --git-path index.lock)"
   case "$lock" in /*|[A-Za-z]:*) ;; *) lock="$1/$lock" ;; esac
   until said="$(git -C "$1" merge --ff-only "$3" 2>&1)"; do
-    if [ ! -e "$lock" ] || [ "$n" -ge 20 ] || [ "$(git -C "$1" rev-parse HEAD)" != "$2" ]; then
+    # git names the file that stopped it, in every language. The file itself may be gone again by now.
+    case "$said" in */index.lock*) held=1 ;; *) held=0 ;; esac
+    if [ "$held" = 0 ] || [ "$n" -ge 20 ] || [ "$(git -C "$1" rev-parse HEAD)" != "$2" ]; then
       printf '%s\n' "$said" | tee -a "$4" >&2
-      [ ! -e "$lock" ] || echo "another git program is at work in $1, or one broke off there: when none runs, remove $lock" | tee -a "$4" >&2
+      [ "$held" = 0 ] || echo "another git program is at work in $1, or one broke off there: when none runs, remove $lock" | tee -a "$4" >&2
       return 1
     fi
     n=$((n + 1)); sleep 0.25

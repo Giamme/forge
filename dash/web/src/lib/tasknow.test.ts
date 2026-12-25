@@ -60,6 +60,10 @@ describe('nowText', () => {
     expect(nowText(running({ ...agent, last_output_at: NOW - 420 }), NOW)).toMatchObject({ text: 'Thinks', detail: undefined }) // once is enough
     expect(nowText(running({ ...agent, last_output_at: NOW - 420 }), NOW).quiet).toBe('quiet for 7 min')
     expect(nowText(running({ ...agent, last_output_at: NOW - 69_000 }), NOW).quiet).toBe('quiet for 19h10m')
+    // So it is with a command that has said nothing since it began, but not with one that fell silent on the way.
+    const tests = (began: number) => ({ kind: 'exec', command: 'pytest -q', tool: null, started: NOW - began, check: 'test' })
+    expect(nowText(running({ ...agent, role: 'qa', call: tests(420), last_output_at: NOW - 418 }), NOW)).toMatchObject({ detail: 'runs the tests', quiet: 'quiet for 6 min' })
+    expect(nowText(running({ ...agent, call: tests(3000), last_output_at: NOW - 420 }), NOW)).toMatchObject({ detail: '50m00s', quiet: 'quiet for 7 min' })
   })
 
   it('counts the time an agent thinks from the last thing that came of it, not from when it began to work', () => {

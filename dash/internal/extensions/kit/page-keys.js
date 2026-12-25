@@ -28,8 +28,9 @@ const goal = {
 }
 
 // readOn has the keys read on in a window until what it returns is called. place(at) is the part of the page that they are
-// for when at has them: a dialog that is open, a panel. taken(event) is told of a key that it used.
-export function readOn(win, { place, taken }) {
+// for when at has them: a dialog that is open, a panel. rowsOf(part) is the table in a part that has nothing else, which one
+// goes through row by row: it takes the keys. taken(event) is told of a key that scrolled.
+export function readOn(win, { place, rowsOf = () => null, taken }) {
   const doc = win.document
   let pressed = null // where the pointer went down last
   let aim = null // where a part is on its way to
@@ -56,11 +57,17 @@ export function readOn(win, { place, taken }) {
   const largest = (within) => {
     let [found, most] = [null, shown(within) * SHARE]
     for (const el of [within, ...within.querySelectorAll('*')]) {
-      if (el.scrollHeight - el.clientHeight <= 1) continue
+      const rows = rowsOf(el)
+      if (!rows && el.scrollHeight - el.clientHeight <= 1) continue
       const size = shown(el)
-      if (size > most && scrolls(el)) [found, most] = [el, size]
+      if (size > most && (rows || scrolls(el))) [found, most] = [el, size]
     }
     return found
+  }
+  // A table takes the keys, and with them the one that was pressed.
+  const goInto = (table, { key, code }) => {
+    table.focus({ preventScroll: true })
+    table.dispatchEvent(new win.KeyboardEvent('keydown', { key, code, bubbles: true, cancelable: true }))
   }
   const isStill = () => win.matchMedia('(prefers-reduced-motion: reduce)').matches || parseFloat(win.getComputedStyle(doc.documentElement).getPropertyValue('--fd-motion-base')) === 0
 
@@ -80,6 +87,8 @@ export function readOn(win, { place, taken }) {
     const part = near ?? largest(within)
     if (!part) return
     event.preventDefault()
+    const table = space ? null : rowsOf(part)
+    if (table) return goInto(table, event)
     taken?.(event)
 
     const now = win.performance.now()

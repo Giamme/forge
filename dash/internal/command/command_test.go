@@ -906,22 +906,6 @@ func TestProgramNamesForgeAsTheShellWouldFindIt(t *testing.T) {
 	if shown != Quote(filepath.ToSlash(script)) {
 		t.Errorf("no forge on PATH: shown %s", shown)
 	}
-	prefix := t.TempDir()
-	npm := filepath.Join(prefix, "node_modules", "@giamme", "forge") // as on Windows, where npm's scripts stand beside its packages
-	if err := os.MkdirAll(filepath.Join(npm, "bin"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{filepath.Join(npm, "forge"), filepath.Join(npm, "bin", "forge.js"), filepath.Join(prefix, "forge.cmd")} {
-		if err := os.WriteFile(name, nil, 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	linked := filepath.Join(npm, "bin", "forge.js") // elsewhere the forge on PATH is a link to this one
-	for _, found := range []string{linked, filepath.Join(prefix, "forge.cmd")} {
-		if _, shown := Program(npm, "linux", func(string) (string, error) { return found, nil }, getenv); shown != "forge" {
-			t.Errorf("npm's forge on PATH, %s: shown %s", found, shown)
-		}
-	}
 	bash := filepath.Join(t.TempDir(), "bash.exe")
 	if err := os.WriteFile(bash, nil, 0o755); err != nil {
 		t.Fatal(err)

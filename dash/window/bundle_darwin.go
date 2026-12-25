@@ -108,6 +108,9 @@ func iconAt(stateDir string) string {
 }
 
 func addIcon(stateDir string, s starter) (err error) {
+	if s.Window, err = os.Executable(); err != nil {
+		return err
+	}
 	app := iconAt(stateDir)
 	if app != "" {
 		_, err = writeBundle(app, stateDir, s)
@@ -152,8 +155,8 @@ func alert(what, why string) {
 }
 
 // openByBundle opens the window for whoever pressed the icon of the bundle app.
-func openByBundle(app string, o options) int {
-	o.stateDir, o.smokeFile = stateOf(app), os.Getenv(smokeVariable)
+func openByBundle(app string) int {
+	o := options{stateDir: stateOf(app), smokeFile: os.Getenv(smokeVariable)}
 	if o.stateDir == "" {
 		didNotStart(io.Discard, errors.New("this "+bundleName+" is not whole any more"))
 		return exitWindow
@@ -176,24 +179,6 @@ func openByBundle(app string, o options) int {
 		goOnAsNew(app, o.stateDir, s, stderr)
 	}
 	return show(o, nil, s, stderr)
-}
-
-// openNew has the program that took the place of this one open its window, in the way that this one was opened. By the icon that
-// is the system, and the new window starts the app: what the system asks for a program in one of Forge's terminals (asks), it asks
-// in the name of the program that everything there comes from, as long as that runs. A window that ends would leave the app with
-// nobody to speak for it.
-func (d *desktop) openNew() error {
-	if _, ok := ownBundle(); !ok || !d.starter.bare {
-		return d.starter.openWindow(d.stderr)
-	}
-	return comesUp(d.o.stateDir, windowWait, func(ready string) error {
-		said, err := exec.Command("/usr/bin/open", "-n", bundleFor(d.o.stateDir), "--args",
-			"--state", d.o.stateDir, "--start", "--ready-file", ready).CombinedOutput()
-		if why := lastLine(string(said)); err != nil && why != "" {
-			return errors.New(why)
-		}
-		return err
-	})
 }
 
 // changedSince says whether one of files is newer than the program run of the bundle, which an update has not reached then. It

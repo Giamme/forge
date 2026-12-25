@@ -14,14 +14,13 @@ import { DEFAULT_UI_SCALE, isUIScale, stepScale, UI_SCALE_KEY, zoomNow } from '@
 import { toast } from '@/components/ui/toast'
 import { windowCommand } from '@/lib/desktop'
 import { guardDroppedFiles } from '@/lib/dropped-files'
-import { checkHarnesses } from '@/lib/harnesses'
 import { own } from '@/lib/own'
 import type { PrefsStore } from '@/lib/prefs'
 import { HIDDEN_KEY, isHiddenPieces, piece, withPiece } from '@/lib/extension-hidden'
 import { isFrame } from '@/lib/elements'
 import { isListed, manifestScope } from '@/lib/extensions'
 import { sameFolder } from '@/lib/projects'
-import { SECTIONS, showSection, showSetting, UPDATES_ADDRESS, type SectionId } from '@/lib/settings'
+import { SECTIONS, showSection, showSetting, type SectionId } from '@/lib/settings'
 import type { RunState } from '@/lib/status'
 import { inSight } from '@/lib/frame-input'
 import { byKey } from '@/lib/keys-home'
@@ -3418,9 +3417,6 @@ export class WorkbenchStore {
         return this.redo()
       case 'settings':
         return byKey(() => this.goArea('settings'))
-      case 'updates':
-        void checkHarnesses().catch(() => {}) // the page it goes to has what is known, and the key once more
-        return this.go(UPDATES_ADDRESS)
       case 'close-front':
         return this.closeFront()
       case 'find':

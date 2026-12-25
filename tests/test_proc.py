@@ -1,8 +1,11 @@
 """Cross-platform process/signal tests for forge_proc and forge-guard.py."""
 from __future__ import annotations
 
+import contextlib
 import errno
 import gc
+import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -327,11 +330,23 @@ class EndedNumberTests(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         return done.stdout.strip()
 
+    def ask_here(self, *words) -> str:
+        """`ask`, in this process. Another program soon has a number that is free, and only a guard that is older than that
+        program can tell that it is not the one that was named: one that starts now would end it."""
+        spec = importlib.util.spec_from_file_location('forge_guard', self.guard)
+        guard = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(guard)
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            self.assertEqual(guard.main([str(word) for word in words]), 0)
+        return said.getvalue().strip()
+
     def test_it_is_the_launchers_only_while_the_number_is(self) -> None:
-        self.assertEqual(forge_proc.win_descendants(forge_proc.win_ps_table(), {self.launcher.pid}), {self.app})
+        table = forge_proc.win_ps_table()       # of now, when nobody else can have the number
+        self.assertEqual(forge_proc.win_descendants(table, {self.launcher.pid}), {self.app})
         number = self.forget()
-        self.assertEqual(forge_proc.win_descendants(forge_proc.win_ps_table(), {number}), set())
-        forge_proc.kill_tree(number, force=True)
+        self.assertEqual(forge_proc.win_descendants(table, {number}), set())
+        with patch.object(forge_proc, 'win_ps_table', lambda: table):
+            forge_proc.kill_tree(number, force=True)
         self.assertTrue(self.there())
 
     def test_the_guard_ends_nothing_by_an_ended_number(self) -> None:
@@ -346,9 +361,38 @@ class EndedNumberTests(unittest.TestCase):
                             (('stop-tree', number, '--wait', '0.2'), '0'), (('kill-children', number, 'KILL'), ''),
                             (('stop', record), '0')):
             with self.subTest(words[0]):
-                self.assertEqual(self.ask(*words), said)
+                self.assertEqual(self.ask_here(*words), said)
                 self.assertTrue(self.there(), 'forge ended a program that is not its own')
         self.assertFalse((self.root / 'dwarf.orphans').exists())
+
+    def test_a_tracker_ends_with_its_harness(self) -> None:
+        harness = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(3)'])
+        (self.root / 'dwarf.harness').write_text(f'{harness.pid}\t{forge_proc.process_start_time(harness.pid)}\n')
+        tracker = subprocess.Popen([sys.executable, str(self.guard), 'track', str(harness.pid), str(self.root / 'dwarf.tracked'),
+                                    '--interval', '100'])
+        self.addCleanup(lambda: tracker.poll() is None and tracker.kill())
+        harness.wait(timeout=30)
+        self.assertEqual(tracker.wait(timeout=30), 0)
+
+    def test_a_shell_ends_a_native_program_by_forges_own_hand(self) -> None:
+        """Git Bash's own kill (it says 143) ends with it all that names its number as the parent's, whoever started that, so
+        now and then a program like this one. A shell of forge's still gets the signal, and may answer it."""
+        script = self.root / 'ends.sh'
+        script.write_bytes(b'''. "$1"
+"$2" -c 'import time; time.sleep(100)' &
+until forge_runs_native $!; do sleep 0.1; done
+forge_kill $!; wait $!; echo "native $?"
+( trap 'exit 7' TERM; : > "$3"; while :; do sleep 0.1; done ) &
+until [ -e "$3" ]; do sleep 0.1; done
+forge_kill $!; wait $!; echo "shell $?"
+# A program behind a script that gives its place to it, as forge's own python3 often is: Windows knows no parent of it.
+( bash -c 'exec "$0" -c "import time; time.sleep(100)"' "$2"; echo "child $?" ) &
+until forge_runs_native "$(ps -ef | awk -v p=$! '$3 == p { print $2 }')"; do sleep 0.1; done
+forge_kill_children $!; wait $!
+''')
+        done = subprocess.run(forge_proc.bash_cmd(script, (SCRIPTS / 'forge-lib-env.sh').as_posix(), Path(sys.executable).as_posix(),
+                                                  (self.root / 'ready').as_posix()), capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.stdout.splitlines(), ['native 15', 'shell 7', 'child 15'], done.stderr)
 
     def test_a_session_names_itself_and_ends_what_its_command_left(self) -> None:
         record, orphans, left = self.root / 'dwarf.harness', self.root / 'dwarf.orphans', self.root / 'left'

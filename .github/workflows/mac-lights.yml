@@ -1,5 +1,5 @@
-# A throwaway probe: Forge is updated from its own window, on a Mac.
-name: Rights trial on a Mac
+# A throwaway probe: the system's dialog for a folder over Forge's own window, on a Mac.
+name: Folder trial on a Mac
 on:
   push:
     branches: [ci/mac-lights]
@@ -10,13 +10,13 @@ concurrency:
   cancel-in-progress: true
 jobs:
   probe:
-    name: Forge's update on ${{ matrix.on }}
+    name: The folder's dialog on ${{ matrix.on }}
     strategy:
       fail-fast: false
       matrix:
         on: [macos-26, macos-15]
     runs-on: ${{ matrix.on }}
-    timeout-minutes: 30
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -31,26 +31,18 @@ jobs:
       - name: Build
         run: |
           (cd dash/web && npm ci --no-audit --no-fund > /dev/null && npm run -s build > /dev/null) || exit 1
-          mkdir -p "$RUNNER_TEMP/work"
-          sed -i.bak 's#https://registry.npmjs.org"#http://127.0.0.1:9911"#; s#"https://api.github.com"#"http://127.0.0.1:9911/gh"#' dash/internal/harness/check.go
-          grep -c 9911 dash/internal/harness/check.go
+          (cd dash && go build -trimpath -ldflags "-s -w -X github.com/Giamme/forge/dash/internal/buildinfo.ForgeVersion=$(cat ../VERSION)" -o bin/forge-dash .) || exit 1
           python3 probe/trace.py dash/window "$RUNNER_TEMP/traced" || exit 1
-          for v in 0.24 0.25 0.26; do
-            (cd dash && go build -trimpath -ldflags "-s -w -X github.com/Giamme/forge/dash/internal/buildinfo.ForgeVersion=$v" -o "$RUNNER_TEMP/work/forge-dash-$v" .) || exit 1
-            (cd "$RUNNER_TEMP/traced" && CGO_ENABLED=0 go build -trimpath -tags 'purego production' -ldflags "-s -w -macsdk=26.6.0 -buildid=build$v" -o "$RUNNER_TEMP/work/window-$v" .) || exit 1
-          done
-          ls -la "$RUNNER_TEMP/work"
+          (cd "$RUNNER_TEMP/traced" && CGO_ENABLED=0 go build -trimpath -tags 'purego production' -ldflags "-s -w -macsdk=26.6.0" -o "$RUNNER_TEMP/window" .) || exit 1
+          ls -la dash/bin "$RUNNER_TEMP/window"
       - name: Try
         run: |
           sw_vers | tail -2
-          python3 -m venv "$RUNNER_TEMP/py" && "$RUNNER_TEMP/py/bin/pip" install -q --disable-pip-version-check pillow
-          sysctl hw.model hw.physicalcpu
+          python3 -m venv "$RUNNER_TEMP/py" && "$RUNNER_TEMP/py/bin/pip" install -q pillow
           # WebKit draws in the program itself on a Mac with four cores or more, and as it used to on one with fewer, as these are.
           defaults write -g WebKit2UseRemoteLayerTreeDrawingArea -bool YES
           clang -fobjc-arc -framework AppKit -framework ApplicationServices -Wno-everything -o "$RUNNER_TEMP/hand" probe/hand.m || exit 1
-          clang -fobjc-arc -framework AVFoundation -framework Foundation -Wno-everything -o "$RUNNER_TEMP/mic" probe/mic.m || exit 1
-          csrutil status
           export HAND="$RUNNER_TEMP/hand"
-          "$RUNNER_TEMP/py/bin/python" probe/update.py "$RUNNER_TEMP/work" "$PWD" "$RUNNER_TEMP/out" 2>&1
+          "$RUNNER_TEMP/py/bin/python" probe/folder.py "$PWD/dash/bin/forge-dash" "$RUNNER_TEMP/window" "$PWD" "$RUNNER_TEMP/out" 2>&1
           pkill -x hand || true
           exit 0

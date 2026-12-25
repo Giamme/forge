@@ -1,5 +1,5 @@
 // hand.m: a real pointer on a Mac. Reads one order a line, does it, and answers "ok" (after what it found):
-//   move X Y | down BUTTON [cmd] | up BUTTON [cmd] | key CODE | windows | cursor
+//   move X Y | down BUTTON [cmd] | up BUTTON [cmd] | key CODE [^][c] | windows | cursor
 #import <AppKit/AppKit.h>
 #include <dlfcn.h>
 #include <sys/time.h>
@@ -68,9 +68,10 @@ int main(int argc, char **argv) {
       } else if (sscanf(line, "up %d %19s", &n, more) >= 1) {
         held = 0;
         post(n == 1 ? kCGEventLeftMouseUp : n == 3 ? kCGEventRightMouseUp : kCGEventOtherMouseUp, n, more[0] == 'c');
-      } else if (sscanf(line, "key %d", &n) == 1) {
+      } else if (sscanf(line, "key %d %19s", &n, more) >= 1) {
         for (int down = 1; down >= 0; down--) {
           CGEventRef e = CGEventCreateKeyboardEvent(NULL, (CGKeyCode)n, down);
+          CGEventSetFlags(e, (strchr(more, '^') ? kCGEventFlagMaskControl : 0) | (strchr(more, 'c') ? kCGEventFlagMaskCommand : 0));
           CGEventPost(kCGHIDEventTap, e);
           CFRelease(e);
           usleep(30000);

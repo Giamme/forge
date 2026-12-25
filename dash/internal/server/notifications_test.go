@@ -16,7 +16,7 @@ func TestNotificationsAreReadAndClearedForEveryTab(t *testing.T) {
 	center, _ := notify.Open(notify.Options{Path: filepath.Join(t.TempDir(), "notifications.json"),
 		Publish: func(retained, change any) { f.hub.PublishStream(notify.Topic, retained, change) }})
 	f = newFixture(t, nil, func(o *Options) { o.Notes = center; o.ReadOnly = true })
-	center.Updates([]notify.Update{{Harness: "codex", Version: "0.165.0"}, {Harness: "claude", Version: "2.3.0"}}, nil)
+	center.Updates([]notify.Update{{Harness: "codex", Version: "0.165.0"}, {Harness: "claude", Version: "2.3.0"}})
 
 	conn, _, err := dial(t, f, http.Header{"Origin": {"http://127.0.0.1:" + strconv.Itoa(f.port)}, "Cookie": {f.cookie()}})
 	if err != nil {

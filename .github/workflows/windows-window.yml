@@ -1,5 +1,5 @@
-# A throwaway probe: Forge is updated from its own window, on Windows.
-name: Update trial on Windows
+# A throwaway probe: the system's dialog for a folder over Forge's own window, on Windows.
+name: Folder trial on Windows
 on:
   push:
     branches: [ci/windows-window]
@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   probe:
-    name: Forge's update on Windows
+    name: The folder's dialog on Windows
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -28,20 +28,16 @@ jobs:
         shell: bash
         run: |
           (cd dash/web && npm ci --no-audit --no-fund > /dev/null && npm run -s build > /dev/null) || exit 1
-          W="$(cygpath -m "$RUNNER_TEMP")"; mkdir -p "$W/work"
-          sed -i.bak 's#https://registry.npmjs.org"#http://127.0.0.1:9911"#; s#"https://api.github.com"#"http://127.0.0.1:9911/gh"#' dash/internal/harness/check.go
-          grep -c 9911 dash/internal/harness/check.go
+          W="$(cygpath -m "$RUNNER_TEMP")"
+          (cd dash && go build -trimpath -ldflags "-s -w -X github.com/Giamme/forge/dash/internal/buildinfo.ForgeVersion=$(cat ../VERSION)" -o bin/forge-dash.exe .) || exit 1
           python probe/trace.py dash/window "$W/traced" || exit 1
-          for v in 0.24 0.25 0.26; do
-            (cd dash && go build -trimpath -ldflags "-s -w -X github.com/Giamme/forge/dash/internal/buildinfo.ForgeVersion=$v" -o "$W/work/forge-dash-$v.exe" .) || exit 1
-            (cd "$W/traced" && CGO_ENABLED=0 go build -trimpath -tags production -ldflags "-s -w -H windowsgui -buildid=build$v" -o "$W/work/window-$v.exe" .) || exit 1
-          done
-          ls -la "$W/work"
+          (cd "$W/traced" && CGO_ENABLED=0 go build -trimpath -tags production -ldflags "-s -w -H windowsgui" -o "$W/window.exe" .) || exit 1
+          ls -la dash/bin "$W/window.exe"
       - name: Try
         shell: powershell
         run: |
           python -m pip install -q --disable-pip-version-check pillow 2>&1 | Out-Null
           $env:PYTHONIOENCODING = 'utf-8'; $env:PYTHONUTF8 = '1'
           "system: $((Get-CimInstance Win32_OperatingSystem).Caption)"
-          python probe/update.py "$env:RUNNER_TEMP\work" "$env:GITHUB_WORKSPACE" "$env:RUNNER_TEMP\out"
+          python probe/folder.py "$env:GITHUB_WORKSPACE\dash\bin\forge-dash.exe" "$env:RUNNER_TEMP\window.exe" "$env:GITHUB_WORKSPACE" "$env:RUNNER_TEMP\out"
           exit 0

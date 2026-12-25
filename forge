@@ -221,7 +221,7 @@ case "${1:-}" in
     if [ -n "${FORGE_DASH_BIN:-}" ]; then dash_bin="$FORGE_DASH_BIN"; else dash_find; fi
     if [ -z "$dash_bin" ] || [ ! -f "$dash_bin" ] || [ ! -x "$dash_bin" ]; then
       if [ -d "$ROOT/dash" ]; then dash_how="\`forge dash build\` builds it from this checkout (it offers what the build needs, Go and Node), or \`forge dash install\` downloads it from forge's release"
-      else dash_how="\`forge dash install\` downloads it from forge's release (about 15 MB; it asks first)"; fi
+      else dash_how="\`forge dash install\` downloads it from forge's release (about 40 MB; it asks first)"; fi
       case "${1:-}" in
         -h|--help|help)
           # Help works without the app, like every command's (tests/test_skill.py asks each one).

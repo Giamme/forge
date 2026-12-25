@@ -57,7 +57,9 @@ forge_record_setup_generated() { # checkout, before_file, [out_file] (#198)
 # (a test run's __pycache__/ in a repository with no .gitignore) cannot reach what merges.
 forge_tree() (
   cd "$1" || exit 1
-  local idx tree actual_index f add=-A
+  # What an EXIT trap needs is never `local`: when `exit` ends the function, the bash of a Mac (3.2) has forgotten its
+  # own names before the trap runs. This is a subshell, so they stay in here all the same.
+  local tree actual_index f add=-A
   [ "${2:-}" = --tracked ] && add=-u
   idx="$(mktemp "${TMPDIR:-/tmp}/forge-index.XXXXXX")" || exit 1
   trap 'rm -f "$idx" "$idx.lock"' EXIT
@@ -89,7 +91,6 @@ forge_verdict() {
 }
 
 forge_export_tree() ( # source repository, tree, destination; no archive attributes
-  local idx
   idx="$(mktemp "${TMPDIR:-/tmp}/forge-export.XXXXXX")" || exit 1
   rm -f "$idx"; trap 'rm -f "$idx"' EXIT
   export GIT_INDEX_FILE="$idx"
@@ -101,7 +102,7 @@ forge_export_tree() ( # source repository, tree, destination; no archive attribu
 # packed. The packed ones go over as one pack, with the deltas they have (--window=0: no search for better ones).
 _forge_copy_objects() (
   set -o pipefail
-  local src="$1" dest="$2" store list tree
+  local src="$1" dest="$2" store tree     # not `list`, which the trap needs (see forge_tree)
   shift 2
   store="$(cd "$src" && cd "$(git rev-parse --git-path objects)" && pwd)" || exit 1
   list="$(mktemp -d "${TMPDIR:-/tmp}/forge-objects.XXXXXX")" || exit 1

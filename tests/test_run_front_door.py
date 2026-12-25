@@ -6,14 +6,19 @@ planner was the only model called. A started run is followed to its end through 
 leaves a run working in a folder it removes.
 """
 import dataset_isolation  # noqa: F401  keeps forge's dataset and config out of the developer's home
+import importlib.util
 import json
 import os
+import shlex
+import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import test_auto as auto
 from test_auto import reply, task
@@ -25,6 +30,10 @@ PLAN_FLAGS = ('--planner', 'sol', '--plan', 'always', '--dwarf', 'sol', '--qa', 
 sys.path.insert(0, str(ROOT / 'scripts'))
 
 import forge_registry  # noqa: E402
+
+_spec = importlib.util.spec_from_file_location('forge_run', FRONT)
+front = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(front)
 
 
 class FrontDoorCase(auto.AutoCase):
@@ -287,6 +296,33 @@ class PlanTests(FrontDoorCase):
         self.assertEqual(self.calls(), [])
 
 
+class StandTests(unittest.TestCase):
+    """What is told of a process that ends just while it is looked at."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.plan = Path(tmp.name)
+        self.done = self.plan / 'plan.done'
+
+    def test_a_planning_did_not_fail(self):
+        front.write_state(self.plan, dict(plan=dict(pid=os.getpid(), done=str(self.done), log=str(self.plan / 'plan.log'))))
+
+        def ends(*_):
+            (self.plan / 'tasks.tsv').write_text('a\t-\ta.txt\tsol\topus\n')
+            self.done.write_text('0\n')
+        with mock.patch.object(front, 'follows', ends):
+            self.assertEqual(front.describe(self.plan)['state'], 'waiting')
+
+    def test_a_command_has_its_exit_code(self):
+        def ends(*_):
+            self.done.write_text('5\n')
+            return False
+        with mock.patch.object(front, 'alive', ends):
+            told = front.launched(dict(pid=os.getpid(), done=str(self.done)))
+        self.assertEqual((told['exit'], told['alive']), (5, False))
+
+
 class StartTests(FrontDoorCase):
     def test_start_runs_the_approved_plan_detached_and_only_once(self):
         plan, _ = self.planned(task('a'), task('b'))
@@ -430,6 +466,19 @@ class AfterTests(FrontDoorCase):
             lock.unlink()
 
         threading.Thread(target=frees, daemon=True).start()
+        self.assertEqual(self.front('integrate', plan, '--approved').returncode, 0)
+        code, log = self.after(plan, 'integrate')
+        self.assertEqual(code, 0, log)
+        self.assertNotEqual(self.head(), before)
+
+    def test_a_git_that_lets_go_as_forge_is_turned_away_is_waited_for_too(self):
+        plan, before = self.over(), self.head()
+        lock, git = self.repo / '.git/index.lock', self.bin / 'git'
+        lock.touch()
+        git.unlink()                                            # a link to the real one
+        git.write_text('#!/bin/sh\n%s "$@"; code=$?\ncase " $* " in *" merge --ff-only "*) rm -f %s ;; esac\nexit $code\n'
+                       % (shlex.quote(shutil.which('git')), shlex.quote(str(lock))))
+        git.chmod(0o755)
         self.assertEqual(self.front('integrate', plan, '--approved').returncode, 0)
         code, log = self.after(plan, 'integrate')
         self.assertEqual(code, 0, log)

@@ -51,15 +51,6 @@ func DataDir() (string, error) {
 	return filepath.Join(base, "forge", "dash"), nil
 }
 
-// SetupFile is where `forge setup` keeps its answers, <config home>/forge/setup.json (scripts/forge_prefs.py).
-func SetupFile() (string, error) {
-	base, err := xdg("XDG_CONFIG_HOME", ".config")
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(base, "forge", "setup.json"), nil
-}
-
 // ConfigDir is where the app keeps the user's settings (theme, layouts): <config home>/forge/dash.
 func ConfigDir() (string, error) {
 	base, err := xdg("XDG_CONFIG_HOME", ".config")

@@ -444,20 +444,8 @@ func few(names []string) string {
 	return strings.Join(names, ", ")
 }
 
-// clearAside takes away the app's programs that made room for newer ones while they ran, as they do on Windows when the app is
-// updated (_put, scripts/forge-dash-install.py). One that still runs stays until the app starts the next time.
-func clearAside(folder string) {
-	entries, _ := os.ReadDir(folder)
-	for _, entry := range entries {
-		if name := entry.Name(); strings.HasPrefix(name, "forge-dash") && strings.Contains(name, ".exe.old-") {
-			_ = os.Remove(filepath.Join(folder, name))
-		}
-	}
-}
-
 // start spawns `<self> serve` detached and waits for it to listen.
 func (o *Options) start() (*State, error) {
-	clearAside(filepath.Dir(o.Self))
 	token, err := NewToken()
 	if err != nil {
 		return nil, err

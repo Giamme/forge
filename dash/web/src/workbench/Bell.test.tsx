@@ -225,21 +225,6 @@ describe('the bell', () => {
     await waitFor(() => expect(posted(h, '/app/notifications/read')).toContainEqual({ ids: ['n2'] }))
   })
 
-  it('leads from a harness’s update to the harnesses, and from Forge’s own to where it is brought', async () => {
-    const h = await renderBell()
-    const go = vi.spyOn(h.store, 'go').mockImplementation(() => {})
-    const open = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
-    const update = (id: string, harness: string) => note(id, { kind: 'harness-update', title: `${harness} 9.9 is ready`, meta: 'You have 9.8', lamp: 'hollow-green', harness, run: undefined })
-    h.event('notifications', listOf([update('n6', 'forge'), update('n7', 'codex')]))
-    fireEvent.click(within(await openBell()).getByRole('button', { name: /codex 9\.9 is ready/ }))
-    expect(open).toHaveBeenLastCalledWith('harnesses')
-    expect(go).not.toHaveBeenCalled()
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Notifications' })).toBeNull())
-    fireEvent.click(within(await openBell()).getByRole('button', { name: /forge 9\.9 is ready/ }))
-    expect(go).toHaveBeenLastCalledWith('#/settings/about?setting=updates-of-forge')
-    expect(open).toHaveBeenCalledTimes(1)
-  })
-
   it("opens the confirm dialog with a trigger's offered command, and runs nothing before", async () => {
     const prepared = { id: 'c1', kind: 'extension.act', extension: 'github', trigger: 'run.ended #12', line: 'gh pr create --head fix/login', copy: 'gh pr create --head fix/login', state: 'prepared', output: [], prepared: 1, timeout: 30 }
     const h = await renderPanel(

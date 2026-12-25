@@ -43,7 +43,7 @@ class InterruptTests(unittest.TestCase):
     def kill_group(pgid):
         try:
             os.killpg(pgid, signal.SIGKILL)
-        except ProcessLookupError:
+        except (ProcessLookupError, PermissionError):    # macOS: "not permitted" when all of it has ended and waits for its parent
             pass
 
     def wait_for(self, condition, seconds=120, what='the condition'):   # a ceiling: a busy machine is slow to get there

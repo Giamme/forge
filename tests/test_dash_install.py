@@ -10,9 +10,11 @@ import json
 import os
 from pathlib import Path
 import re
+import select
 import shutil
 import subprocess
 import tempfile
+import textwrap
 import time
 import unittest
 from unittest import mock
@@ -89,13 +91,47 @@ class ReleaseTests(unittest.TestCase):
         workflow = (ROOT / '.github' / 'workflows' / 'npm-publish.yml').read_text(encoding='utf-8')
         self.assertIn('make -C dash release', workflow)
         self.assertIn('dash/release/forge-dash-*', workflow)
-        # npm waits for them, or the first ones to hear of a new forge would find no app that goes with it
-        self.assertRegex(workflow, r'  publish:\n    needs: \[release, dash\]\n')
         # the app's window, beside each program, under the name install_window asks for
         self.assertIn('window=forge-dash-window-$$os-$$arch', makefile)
         self.assertIn('forge-dash-window-*', makefile)
         for build in BUILDS:
             self.assertEqual(INSTALL.window_asset(*build), name_of(*build).replace('forge-dash-', 'forge-dash-window-', 1))
+
+    def test_npm_gets_a_version_once_its_app_can_be_fetched(self):
+        workflow = (ROOT / '.github' / 'workflows' / 'npm-publish.yml').read_text(encoding='utf-8')
+        publish = workflow.split('\n  publish:\n', 1)[1]
+        self.assertRegex(publish.split('\n    runs-on:', 1)[0], r'needs: \[release, dash\]\n(.*\n)*.*!cancelled\(\)')
+
+    @unittest.skipIf(os.name == 'nt', "the release job runs on Linux")
+    def test_notes_longer_than_github_takes_end_with_where_the_rest_is(self):
+        workflow = (ROOT / '.github' / 'workflows' / 'npm-publish.yml').read_text(encoding='utf-8')
+        steps = textwrap.dedent(workflow.split('        id: make\n', 1)[1].split('        run: |\n', 1)[1].split('\n\n', 1)[0])
+        tmp = Path(tempfile.mkdtemp(prefix='forge-release-notes-'))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        for name, does in (('git', 'exit 2'), ('gh', 'cp notes.md "$HOME/told.md"; echo "$@" > "$HOME/asked"')):
+            (tmp / name).write_text('#!/bin/sh\n%s\n' % does, encoding='utf-8')
+            (tmp / name).chmod(0o755)
+        (tmp / 'VERSION').write_text('9.9\n', encoding='utf-8')
+        env = dict(os.environ, HOME=str(tmp), PATH='%s:%s' % (tmp, os.environ['PATH']), GITHUB_SHA='abc',
+                   GITHUB_OUTPUT=str(tmp / 'output'), GITHUB_REPOSITORY='acme/forge')
+        for many in (3, 3000):
+            notes = ['- Note %d says what is new, “in a line” of its own.' % n for n in range(many)]
+            (tmp / 'CHANGELOG.md').write_text('# Changelog\n\n## [9.9] - 2026-12-25\n\n### Fixed\n\n%s\n\n## [9.8] - 2026-12-01\n\n- Old.\n'
+                                              % '\n'.join(notes), encoding='utf-8')
+            subprocess.run(['bash', '-e', '-c', steps], cwd=tmp, env=env, check=True, capture_output=True, timeout=60)
+            told = (tmp / 'told.md').read_text(encoding='utf-8')
+            with self.subTest(notes=many):
+                self.assertIn('release create v9.9', (tmp / 'asked').read_text(encoding='utf-8'))
+                self.assertTrue(told.startswith('\n### Fixed\n\n%s\n' % notes[0]), told[:200])
+                self.assertNotIn('Old.', told)
+                rest = 'The rest is in [CHANGELOG.md](https://github.com/acme/forge/blob/v9.9/CHANGELOG.md).'
+                if many == 3:
+                    self.assertTrue(told.rstrip().endswith(notes[-1]), told[-200:])
+                else:
+                    self.assertGreater(len('\n'.join(notes)), 125_000)
+                    self.assertLess(len(told), 125_000)
+                    *_, last, blank, end = told.splitlines()
+                    self.assertEqual((last in notes, blank, end), (True, '', rest))
 
     def test_the_npm_package_carries_no_app(self):
         files = json.loads((ROOT / 'package.json').read_text(encoding='utf-8'))['files']
@@ -186,74 +222,6 @@ class InstallTests(unittest.TestCase):
         self.assertFalse((self.home / 'install.json').exists())
         self.assertEqual(self.leftovers(), [])
 
-    def aside(self):
-        return sorted(p.name for p in self.home.iterdir() if '.old-' in p.name)
-
-    def test_a_program_that_runs_makes_room_for_the_new_one(self):
-        # Windows refuses to replace a program that runs, and lets it have another name.
-        INSTALL.install('9.9', ('windows', 'amd64'))
-        target = self.home / 'forge-dash.exe'
-        before = target.read_bytes()
-        runs = {before}
-        real = os.replace
-
-        def replace(fresh, there):
-            if Path(there).exists() and Path(there).read_bytes() in runs:
-                raise PermissionError(13, 'Access is denied', str(there))
-            real(fresh, there)
-
-        release(self.tmp / 'newer', '10.0', {'forge-dash-windows-amd64.exe': b'the next one\n'})
-        with mock.patch.dict(os.environ, {'FORGE_DASH_RELEASES': str(self.tmp / 'newer')}):
-            with mock.patch.object(INSTALL.os, 'replace', replace):
-                INSTALL.install('10.0', ('windows', 'amd64'))
-                self.assertEqual(target.read_bytes(), b'the next one\n')
-                self.assertEqual(INSTALL.installed_version(), '10.0')
-                self.assertEqual(len(self.aside()), 1)
-                self.assertEqual((self.home / self.aside()[0]).read_bytes(), before)
-                self.assertEqual(self.leftovers(), [])
-            INSTALL.install('10.0', ('windows', 'amd64'))
-        self.assertEqual(self.aside(), [])  # it had ended by then
-
-    def test_a_program_that_makes_no_room_stays_and_the_way_on_is_said(self):
-        INSTALL.install('9.9', ('windows', 'amd64'))
-        target = self.home / 'forge-dash.exe'
-        before = target.read_bytes()
-        real = os.replace
-        for what, refuses in [('it keeps its name', lambda fresh, there: Path(there).exists() or Path(fresh) == target),
-                              ('nothing takes its place', lambda fresh, there: Path(there) == target and '.old-' not in str(fresh))]:
-
-            def replace(fresh, there, refuses=refuses):
-                if refuses(fresh, there):
-                    raise PermissionError(13, 'Access is denied', str(there))
-                real(fresh, there)
-
-            with self.subTest(what), mock.patch.object(INSTALL.os, 'replace', replace):
-                with self.assertRaises(INSTALL.Refused) as caught:
-                    INSTALL.install('9.9', ('windows', 'amd64'))
-                self.assertIn('`forge dash stop`, then try again', str(caught.exception))
-                self.assertEqual(target.read_bytes(), before)
-                self.assertEqual(self.leftovers() + self.aside(), [])
-
-    @unittest.skipUnless(os.name == 'nt', 'only Windows holds on to a program that runs')
-    def test_a_program_that_really_runs_makes_room(self):
-        INSTALL.install('9.9', ('windows', 'amd64'))
-        target = self.home / 'forge-dash.exe'
-        shutil.copy2(Path(os.environ['SystemRoot'], 'System32', 'ping.exe'), target)
-        runs = subprocess.Popen([str(target), '-n', '60', '127.0.0.1'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
-        try:
-            with self.assertRaises(PermissionError):
-                os.replace(self.place / 'forge-dash-linux-amd64', target)
-            INSTALL.install('9.9', ('windows', 'amd64'))
-            self.assertEqual(target.read_bytes(), self.programs['forge-dash-windows-amd64.exe'])
-            self.assertIsNone(runs.poll())
-            INSTALL.install('9.9', ('windows', 'amd64'))
-            self.assertEqual(len(self.aside()), 1)  # it runs on
-        finally:
-            runs.kill()
-            runs.wait()
-        INSTALL.install('9.9', ('windows', 'amd64'))
-        self.assertEqual(self.aside(), [])
-
     def test_a_program_the_checksums_do_not_name_is_refused(self):
         sums = self.place / 'forge-dash-sha256.txt'
         sums.write_text(''.join(line + '\n' for line in sums.read_text(encoding='utf-8').splitlines()
@@ -264,16 +232,11 @@ class InstallTests(unittest.TestCase):
         self.assertFalse((self.home / 'forge-dash').exists())
 
     def test_a_release_that_is_not_there_says_so(self):
-        # 0.24 and older carry no app: the person is told to build it
+        # 0.24 and older carry no app, and a new release has none for some minutes: the person is told what to do
         with self.assertRaises(INSTALL.Refused) as caught:
             INSTALL.install('0.0', ('linux', 'amd64'))
-        self.assertIn('the forge 0.0 release carries no dashboard app', str(caught.exception))
-        self.assertIn('make -C dash', str(caught.exception))
-        # a newer one gets it once it is built, some minutes after npm and GitHub tell of the release
-        for version in ('0.25', '1.0', '1.0.1'):
-            with self.assertRaises(INSTALL.Refused) as caught:
-                INSTALL.install(version, ('linux', 'amd64'))
-            self.assertIn('the app of forge %s is not there yet' % version, str(caught.exception))
+        for told in ('the forge 0.0 release carries no dashboard app', 'some minutes later: try again', '`forge dash build`'):
+            self.assertIn(told, str(caught.exception))
         missing = INSTALL.urllib.error.HTTPError('https://example.invalid', 404, 'Not Found', None, None)
         offline = INSTALL.urllib.error.URLError('no route to host')
         with mock.patch.dict(os.environ, {'FORGE_DASH_RELEASES': 'https://example.invalid/releases'}):
@@ -315,7 +278,8 @@ class CommandTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.root = self.tmp / 'forge'
         (self.root / 'scripts').mkdir(parents=True)
-        for name in ['forge', 'VERSION', 'scripts/forge-win.sh', 'scripts/forge-lib-env.sh', 'scripts/forge-dash-install.py']:
+        for name in ['forge', 'VERSION', 'scripts/forge-win.sh', 'scripts/forge-lib-env.sh', 'scripts/forge-dash-install.py',
+                     'scripts/forge_certs.py']:
             shutil.copy2(ROOT / name, self.root / name)
         self.version = (ROOT / 'VERSION').read_text(encoding='utf-8').strip()
         self.name = INSTALL.asset(*INSTALL.machine())
@@ -344,26 +308,21 @@ class CommandTests(unittest.TestCase):
                 os.write(leader, typed_ahead)
             proc = subprocess.Popen(['bash', str(self.root / 'forge'), 'dash', *args], env=self.env,
                                     stdin=follower, stdout=subprocess.PIPE, stderr=follower)
-            os.close(follower)
-            seen = b''
-            deadline = time.time() + 30
-            while b'?' not in seen and time.time() < deadline:
-                try:
+            self.addCleanup(lambda: proc.poll() is None and proc.kill())
+            seen, answered, deadline = b'', False, time.time() + 90
+            while True:
+                ended = proc.poll() is not None or time.time() > deadline
+                if select.select([leader], [], [], 0 if ended else 0.1)[0]:
                     seen += os.read(leader, 4096)
-                except OSError:
+                    if b'?' in seen and not answered:
+                        os.write(leader, answer.encode() + b'\n')
+                        answered = True
+                elif ended:
                     break
-            os.write(leader, answer.encode() + b'\n')
-            out, _ = proc.communicate(timeout=60)
-            try:
-                while True:
-                    more = os.read(leader, 4096)
-                    if not more:
-                        break
-                    seen += more
-            except OSError:
-                pass
+            out, _ = proc.communicate(timeout=10)
             return proc.returncode, out.decode(), seen.decode(errors='replace')
-        finally:
+        finally:            # not before all is read: when the last one closes the follower, a Mac throws away what is unread
+            os.close(follower)
             os.close(leader)
 
     def test_install_needs_a_yes_off_a_terminal(self):

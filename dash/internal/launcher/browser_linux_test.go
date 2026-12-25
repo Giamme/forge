@@ -93,6 +93,41 @@ func TestOpenShowsTheAppInATab(t *testing.T) {
 	}
 }
 
+// A browser that gives up at once, for want of a display or of a browser that the system knows, is told of, and the next way is
+// tried. What $BROWSER names may end with any code: explorer.exe on WSL always ends with 1.
+func TestOpenSaysWhenABrowserGivesUp(t *testing.T) {
+	gives := func(name, code string) string {
+		path := filepath.Join(t.TempDir(), name)
+		if err := os.WriteFile(path, []byte("#!/bin/sh\nexit "+code+"\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	noTab := "could not open a browser (xdg-open: exit status 3): use the link above"
+	for _, c := range []struct {
+		name, chrome, browser string
+		tab                   bool
+		said                  string
+	}{
+		{"a tab", "", "", true, noTab},
+		{"a window, then a tab", gives("chrome", "1"), "", false, "could not open a window of chrome (chrome: exit status 1): opening a browser tab instead\n" + noTab},
+		{"the one of $BROWSER", "", gives("explorer.exe", "1"), true, ""},
+		{"a window that opened", gives("chrome", "0"), "", false, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Setenv("PATH", filepath.Dir(gives("xdg-open", "3"))+string(os.PathListSeparator)+os.Getenv("PATH"))
+			t.Setenv("BROWSER", c.browser)
+			t.Setenv("FORGE_DASH_CHROME", c.chrome)
+			var said strings.Builder
+			o := Options{StateDir: t.TempDir(), Stderr: &said, Tab: c.tab}
+			o.show(link)
+			if got := strings.ReplaceAll(strings.TrimSpace(said.String()), "forge dash: ", ""); got != c.said {
+				t.Errorf("said %q, want %q", got, c.said)
+			}
+		})
+	}
+}
+
 func TestTheTabIsWantedByTheFlagOrTheVariable(t *testing.T) {
 	t.Setenv("FORGE_DASH_BROWSER", "")
 	if TabWanted(false) || !TabWanted(true) {

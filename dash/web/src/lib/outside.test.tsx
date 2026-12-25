@@ -2,7 +2,9 @@
 // --app window, on the app's own profile) they open in the user's browser, through the app.
 import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Toaster } from '@/components/ui/toast'
 import { Source } from '@/panels/harness-parts'
+import { appWindow } from '@/test/app-window'
 import { inAppWindow, openOutside, outsideAddress } from './outside'
 
 function displayMode(standalone: boolean) {
@@ -60,6 +62,24 @@ describe('links to other sites', () => {
     displayMode(true)
     openOutside('https://github.com/Giamme/forge')
     await vi.waitFor(() => expect(open).toHaveBeenCalledWith('https://github.com/Giamme/forge', '_blank', 'noopener,noreferrer'))
+  })
+
+  it('hands the address over in the desktop window, which has no tabs', async () => {
+    const copied: unknown[] = []
+    vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+      if (path === '/app/open-url') return new Response('{"error": "not opened", "detail": "xdg-open: exit status 3"}', { status: 500 })
+      copied.push(JSON.parse(String(init.body)))
+      return new Response('{}', { status: 200 })
+    })
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    appWindow('linux')
+    render(<Toaster />)
+    openOutside('https://github.com/Giamme/forge')
+    expect(await screen.findByText('No browser opened', {}, { timeout: 2000 })).toBeVisible()
+    expect(screen.getByText('https://github.com/Giamme/forge')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Copy the address' }))
+    await vi.waitFor(() => expect(copied).toEqual([{ text: 'https://github.com/Giamme/forge' }]))
+    expect(open).not.toHaveBeenCalled()
   })
 
   it("follows a source link in the app window to the user's browser, and leaves it to the browser in a tab", async () => {

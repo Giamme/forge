@@ -70,7 +70,7 @@ const run = (program, args, options) => {
   return stdout
 }
 step('making its machine')
-const runDirs = run(python, ['-I', join(root, 'ui', 'tools', 'demo_runs.py'), dirs.runs, '--runs', '3']).split('\n').filter(Boolean)
+const runDirs = run(python, ['-X', 'utf8', '-I', join(root, 'ui', 'tools', 'demo_runs.py'), dirs.runs, '--runs', '3']).split('\n').filter(Boolean)
 mkdirSync(join(dirs.config, 'forge', 'runs'), { recursive: true })
 writeFileSync(join(dirs.config, 'forge', 'runs', 'e2e.txt'), `# the WebKit pass's demo runs\n${runDirs.join('\n')}\n`)
 writeFileSync(join(runDirs[0], 'repo'), `${dirs.shop}\n`)

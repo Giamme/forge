@@ -10,8 +10,7 @@ import type { ManifestPiece } from '@/lib/extensions'
 import { PrefsStore } from '@/lib/prefs'
 import type { TerminalInfo } from '@/lib/terminals'
 import { FakeWebSocket, fakeSocket, stubFetch } from '@/test/fakes'
-import { appWindow } from '@/test/app-window'
-import { report, withForge } from '@/test/harnesses'
+import { report } from '@/test/harnesses'
 import { harbor } from '@/test/pieces'
 import { runDetail, runSummary, task, whole } from '@/test/runs'
 import { fakeWindows } from '@/test/workbench'
@@ -314,35 +313,6 @@ describe('the command palette', () => {
     fireEvent.click(option)
     await waitFor(() => expect(window.location.hash).toMatch(/^#\/library\/harnesses/))
     await waitFor(() => expect(document.querySelector('[data-harness=opencode]')).toHaveAttribute('aria-selected', 'true'))
-  })
-
-  it('has what there is to do about a newer Forge: look for one, fetch it, start it', async () => {
-    const prepared = { id: 'c1', kind: 'harness.update', line: 'npm install -g @giamme/forge@latest', state: 'prepared', output: [], prepared: 1, timeout: 900 }
-    const { asked, event } = await renderApp({}, { 'POST /app/commands': prepared })
-    const own = appWindow('darwin')
-    // pick chooses what the palette has for the words: one command, by the name it has now.
-    const pick = async (name: string) => {
-      const { dialog, input } = await openPalette()
-      type(input, 'update forge version')
-      fireEvent.click(await within(dialog).findByRole('option', { name }))
-    }
-    event('harnesses', withForge({}, { version: '0.24', state: 'current' }))
-    await pick('Look for a newer Forge')
-    await waitFor(() => expect(asked.mock.calls.some(([path, init]) => path === '/app/harnesses/check' && init?.method === 'POST')).toBe(true))
-    await waitFor(() => expect(window.location.hash).toMatch(/^#\/settings\/about/))
-
-    event('harnesses', withForge())
-    await pick('Update Forge to 0.25')
-    const update = await screen.findByRole('alertdialog', { name: 'Update Forge to 0.25?' })
-    fireEvent.click(within(update).getByRole('button', { name: 'Cancel' }))
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
-
-    event('harnesses', withForge({ version: '0.25', next: '0.25' }))
-    own.tells({ canStart: true })
-    await pick('Start Forge 0.25')
-    const start = await screen.findByRole('alertdialog', { name: 'Forge 0.25 is here' })
-    fireEvent.click(within(start).getByRole('button', { name: 'Later' }))
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   })
 
   it('asks for a name in a dialog of its own, whose field has the keys', async () => {

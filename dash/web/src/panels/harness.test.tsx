@@ -39,13 +39,13 @@ describe('This harness', () => {
     const m = await render('codex')
     expect(screen.getByText('Update ready')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'codex 0.180.0' })).toBeInTheDocument()
-    expect(screen.getByText('Installed 0.178.0 · npm under nvm')).toBeInTheDocument()
+    expect(screen.getByText('Installed 0.178.0')).toBeInTheDocument()
     expect(willRun()).toEqual(['npm install -g @openai/codex@latest', 'codex --version', 'forge doctor'])
     expect(screen.getByText('Through npm under nvm, the way it was installed, into ~/.nvm/…/v24.18.0')).toBeInTheDocument()
     expect(await screen.findByText('In use by 1 session.')).toBeInTheDocument()
     expect(screen.getByText('The update waits for it.')).toBeInTheDocument()
     expect(screen.getByText('~/.local/bin/codex')).toBeInTheDocument()
-    expect(screen.getByText('2: sol, luna')).toBeInTheDocument()
+    expect(screen.getByTitle(/^sol → /)).toHaveTextContent('2: sol, luna')
     // Where forge's skill is, not the same word twice.
     expect(screen.getByTitle('~/.codex/skills/forge')).toHaveTextContent('Linked: ~/.codex/skills/forge')
     fireEvent.click(screen.getByRole('button', { name: 'Update when idle' }))
@@ -70,9 +70,25 @@ describe('This harness', () => {
     expect(screen.queryByRole('button', { name: /^Update/ })).toBeNull()
   })
 
+  it('says once that a harness was installed another way', async () => {
+    const m = await render('claude', [])
+    const rows = () => [...document.querySelectorAll('[data-slot="key-value"] > :first-child')].map((name) => name.textContent)
+    expect(rows()).toContain('Installed')
+    const made = report()
+    const note = 'The app cannot tell how it was installed (~/apps/claude): update it the way you installed it.'
+    m.event('harnesses', {
+      ...made,
+      harnesses: made.harnesses.map((one) => (one.id === 'claude' ? { ...one, channel: { id: 'other', name: 'another way' } } : one)),
+      update: { ...made.update, claude: { harness: 'claude', manual: { note } } },
+    })
+    await waitFor(() => expect(screen.getByText(note)).toBeInTheDocument())
+    expect(rows()).toEqual(['Found at', 'forge skill', 'Models', 'About'])
+    expect(screen.queryByText(/another way/i)).toBeNull()
+  })
+
   it('links forge into a harness that does not have it', async () => {
     const m = await render('openclaude', [])
-    expect(screen.getByText(/Not linked/)).toBeInTheDocument()
+    expect(screen.getByText('Not linked')).toHaveTextContent('Not linked: its link leads nowhere')
     fireEvent.click(screen.getByRole('button', { name: 'Link forge' }))
     await waitFor(() => expect(posted(m)).toEqual([{ kind: 'harness.link' }]))
   })

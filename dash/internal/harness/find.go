@@ -92,11 +92,15 @@ const (
 	InTheWay    = "in-the-way"   // a folder named forge that forge did not put there
 )
 
+// renewed is what to say of a copy of forge, which stays as it is when forge is updated.
+const renewed = "forge install renews it after an update"
+
 // SkillState is whether forge is linked into a harness.
 type SkillState struct {
 	State string `json:"state,omitempty"`
-	Text  string `json:"text,omitempty"`
-	Path  string `json:"path,omitempty"`
+	// Text is what there is to say after the state's own words (SKILL_WORDS in web/src/lib/harnesses.ts), empty when they say it all.
+	Text string `json:"text,omitempty"`
+	Path string `json:"path,omitempty"`
 }
 
 // Model is a registry row: an alias and the model it runs on the harness.
@@ -522,9 +526,9 @@ func skillOf(entry *Entry, sys System) SkillState {
 	case "reads-claude":
 		claude := linkState(filepath.Join(sys.Home, ".claude", "skills"), sys)
 		if claude.State == Linked || claude.State == Copied {
-			return SkillState{State: ReadsClaude, Text: "Reads the claude folder", Path: claude.Path}
+			return SkillState{State: ReadsClaude, Path: claude.Path}
 		}
-		return SkillState{State: NotLinked, Text: "Reads the claude folder, where forge is not linked", Path: claude.Path}
+		return SkillState{State: NotLinked, Text: "it reads the claude folder", Path: claude.Path}
 	case "plugin":
 		return pluginState(sys)
 	}
@@ -537,33 +541,33 @@ func linkState(parent string, sys System) SkillState {
 	info, err := os.Lstat(dest)
 	if err != nil {
 		if _, err := os.Stat(parent); err != nil {
-			return SkillState{State: NoFolder, Text: tilde(parent, sys.Home) + " is not there yet: Link forge makes it", Path: shown}
+			return SkillState{State: NoFolder, Text: "Link forge makes " + tilde(parent, sys.Home), Path: shown}
 		}
-		return SkillState{State: NotLinked, Text: "Not linked", Path: shown}
+		return SkillState{State: NotLinked, Path: shown}
 	}
 	if sys.ForgeRoot != "" && sameFile(dest, sys.ForgeRoot) {
 		if info.Mode()&os.ModeSymlink == 0 && info.IsDir() && isFile(filepath.Join(dest, ".forge-installed")) {
-			return SkillState{State: Copied, Text: "Copied: forge install again after an update", Path: shown}
+			return SkillState{State: Copied, Text: renewed, Path: shown}
 		}
-		return SkillState{State: Linked, Text: "Linked", Path: shown}
+		return SkillState{State: Linked, Path: shown}
 	}
 	if info.IsDir() && info.Mode()&os.ModeSymlink == 0 {
 		if isFile(filepath.Join(dest, ".forge-installed")) {
-			return SkillState{State: Copied, Text: "Copied: forge install again after an update", Path: shown}
+			return SkillState{State: Copied, Text: renewed, Path: shown}
 		}
 		if sys.ForgeRoot == "" {
-			return SkillState{State: Linked, Text: "A forge is there", Path: shown}
+			return SkillState{State: Linked, Path: shown}
 		}
-		return SkillState{State: InTheWay, Text: "A folder named forge is in the way: move it aside, then link", Path: shown}
+		return SkillState{State: InTheWay, Text: "move " + shown + " aside, then Scan", Path: shown}
 	}
 	target, err := filepath.EvalSymlinks(dest)
 	if err != nil {
-		return SkillState{State: NotLinked, Text: "Its link is broken", Path: shown}
+		return SkillState{State: NotLinked, Text: "its link leads nowhere", Path: shown}
 	}
 	if sys.ForgeRoot == "" {
-		return SkillState{State: Linked, Text: "Linked", Path: shown}
+		return SkillState{State: Linked, Path: shown}
 	}
-	return SkillState{State: OtherForge, Text: "Linked to another forge: " + tilde(target, sys.Home), Path: shown}
+	return SkillState{State: OtherForge, Text: tilde(target, sys.Home), Path: shown}
 }
 
 // pluginState is forge in antigravity: `agy plugin install` copies it into ~/.gemini/config/plugins
@@ -572,12 +576,12 @@ func pluginState(sys System) SkillState {
 	plugin := filepath.Join(sys.Home, ".gemini", "config", "plugins", "forge")
 	if sys.GOOS == "windows" {
 		if copied := filepath.Join(sys.Home, ".gemini", "config", "skills", "forge"); isFile(filepath.Join(copied, ".forge-installed")) {
-			return SkillState{State: Copied, Text: "Copied: forge install again after an update", Path: tilde(copied, sys.Home)}
+			return SkillState{State: Copied, Text: renewed, Path: tilde(copied, sys.Home)}
 		}
 	}
 	data, err := os.ReadFile(filepath.Join(plugin, "plugin.json"))
 	if err != nil {
-		return SkillState{State: NotLinked, Text: "Not added as a plugin", Path: tilde(plugin, sys.Home)}
+		return SkillState{State: NotLinked, Path: tilde(plugin, sys.Home)}
 	}
 	var manifest struct {
 		Version string `json:"version"`
@@ -585,9 +589,9 @@ func pluginState(sys System) SkillState {
 	_ = json.Unmarshal(data, &manifest)
 	current := forgeVersion(sys.ForgeRoot)
 	if current != "" && manifest.Version != "" && manifest.Version != current {
-		return SkillState{State: Stale, Text: "A copy of forge " + manifest.Version + ": forge install again", Path: tilde(plugin, sys.Home)}
+		return SkillState{State: Stale, Text: "forge " + manifest.Version, Path: tilde(plugin, sys.Home)}
 	}
-	return SkillState{State: Plugin, Text: "Added as a plugin (a copy)", Path: tilde(plugin, sys.Home)}
+	return SkillState{State: Plugin, Text: renewed, Path: tilde(plugin, sys.Home)}
 }
 
 func forgeVersion(root string) string {

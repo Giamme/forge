@@ -118,6 +118,43 @@ function Heads() {
   )
 }
 
+const RUNS = 'tr'
+const asRuns = oneStop(RUNS)
+
+function Runs({ picked }: { picked?: string }) {
+  return (
+    <table>
+      <tbody ref={asRuns}>
+        {['one', 'two', 'three'].map((name) => (
+          <tr key={name} aria-selected={name === picked}>
+            <td>
+              <button type="button" data-by-arrows tabIndex={-1}>
+                Its parts
+              </button>
+              <input type="checkbox" aria-label={`Tick ${name}`} />
+              <a href={`#/${name}`}>{name}</a>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+describe('rows of which one is picked', () => {
+  it('have what that one holds as stops, but for a key that the arrows stand for', async () => {
+    const m = render(<Runs picked="two" />)
+    await userEvent.tab()
+    expect(screen.getByRole('checkbox', { name: 'Tick two' })).toHaveFocus()
+    await userEvent.tab()
+    expect(focused()).toBe('two')
+    await userEvent.tab()
+    expect(document.activeElement).toBe(document.body)
+    m.rerender(<Runs picked="three" />)
+    await waitFor(() => expect(stops()).toEqual(['three']))
+  })
+})
+
 describe('rows that hold a few keys each', () => {
   it('have those of one row as stops, and the arrows go from row to row', async () => {
     render(<Heads />)

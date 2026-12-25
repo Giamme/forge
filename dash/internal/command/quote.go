@@ -38,7 +38,7 @@ func Line(argv []string) string {
 func Program(root, goos string, look func(file string) (string, error), getenv func(string) string) ([]string, string) {
 	script := filepath.Join(root, "forge")
 	shown := Quote(filepath.ToSlash(script))
-	if found, err := look("forge"); err == nil && (samePath(found, script) || fromNPM(found, root)) {
+	if found, err := look("forge"); err == nil && samePath(found, script) {
 		shown = "forge"
 	}
 	if goos == "windows" {
@@ -78,12 +78,6 @@ func ProgramEnv(env []string, goos string) []string {
 		return out
 	}
 	return append(out, "MSYS="+strings.Join(kept, " "))
-}
-
-// fromNPM says whether found is the program that npm put on PATH for the forge at root: a link to its bin/forge.js, on Windows a
-// small script beside npm's packages.
-func fromNPM(found, root string) bool {
-	return samePath(found, filepath.Join(root, "bin", "forge.js")) || samePath(filepath.Join(filepath.Dir(found), "node_modules", "@giamme", "forge"), root)
 }
 
 func samePath(a, b string) bool {

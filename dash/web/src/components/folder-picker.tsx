@@ -1,38 +1,67 @@
-// FolderPicker: browse this machine's folders to a repository instead of typing its path. The app lists
-// one folder at a time (GET /app/folders); a folder with .git in it is marked as a repository. Arrow keys
-// move, Enter or a double click opens a folder, Backspace goes up, and a folder that is dropped on it opens too.
-// "Use" picks the folder picked in the list, or the one open when none is. Where any folder will do (a session's),
-// "any" says what for, and a folder that is no repository is as good as one that is; its "one" says why the home
-// folder is not, nor one above it.
-import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { FolderDrop } from '@/components/folder-drop'
+// FolderPicker has the person pick a folder. In the app's own window the system asks, with the dialog that every other program
+// has there. In a browser, which has none that says where a folder is, the app shows a list of its own: one folder at a time
+// (GET /app/folders), and one with .git in it is marked as a repository. Arrow keys move, Enter or a double click opens a folder,
+// Backspace goes up. "Use" picks the folder picked in the list, or the one open when none is.
+//
+// Where any folder will do (a session's), "any" says what for, and a folder that is no repository is as good as one that is; its
+// "one" says why the home folder is not, nor one above it.
+import { useEffect, useEffectEvent, useId, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Icon } from '@/components/icons'
 import { Problem } from '@/components/problem'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { askForFolder, useDesktop } from '@/lib/desktop'
 import { crumbs, holds, startAt, useFolders, type FolderEntry } from '@/lib/folders'
 import { cn } from '@/lib/utils'
+import { joined } from '@/lib/words'
 
 interface AnyFolder {
   title: string
   about: string
+  use?: string // the word on the key that takes it, in the system's dialog
+  marks?: true // it helps to know which are repositories
   one?: string
 }
 
-export function FolderPicker({
-  open,
-  onOpenChange,
-  current,
-  any,
-  onPick,
-}: {
+interface Picker {
   open: boolean
   onOpenChange: (open: boolean) => void
   current: string
   any?: AnyFolder
   onPick: (path: string) => void
-}) {
+}
+
+const REPOSITORY = "Pick the repository's folder"
+
+export function FolderPicker(picker: Picker) {
+  return useDesktop()?.folders ? <SystemPicker {...picker} /> : <OwnPicker {...picker} />
+}
+
+// SystemPicker leaves it to the system. Where that shows no dialog, the app's own list comes after all.
+function SystemPicker(picker: Picker) {
+  const { open, onOpenChange, current, any, onPick } = picker
+  const [without, setWithout] = useState(false)
+  const ask = useEffectEvent(() => askForFolder({ title: any?.title ?? REPOSITORY, about: any?.about, use: any?.use ?? 'Choose', from: startAt(current).path }))
+  const take = useEffectEvent((path: string | null) => {
+    if (path) onPick(path)
+    onOpenChange(false)
+  })
+  useEffect(() => {
+    if (!open || without) return
+    let over = false
+    ask().then(
+      (path) => !over && take(path),
+      () => !over && setWithout(true),
+    )
+    return () => {
+      over = true
+    }
+  }, [open, without])
+  return without && <OwnPicker {...picker} />
+}
+
+function OwnPicker({ open, onOpenChange, current, any, onPick }: Picker) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="h-[min(560px,100%)] w-[min(680px,100%)]">
@@ -130,10 +159,12 @@ function Browser({
   }
 
   return (
-    <FolderDrop says="Drop a folder to go there" onFolders={([to]) => go(to!)} className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-col gap-2 border-b border-rule px-4 pt-3.5 pb-3">
-        <DialogTitle>{any?.title ?? "Pick the repository's folder"}</DialogTitle>
-        <DialogDescription>{any?.about ?? 'Folders marked repository hold a .git folder: forge works in one of those.'}</DialogDescription>
+        <DialogTitle>{any?.title ?? REPOSITORY}</DialogTitle>
+        <DialogDescription>
+          {any ? joined(any.about, any.marks && 'Folders marked repository hold a .git folder.') : 'Folders marked repository hold a .git folder: forge works in one of those.'}
+        </DialogDescription>
         <form
           className="flex items-center gap-1.5"
           onSubmit={(event) => {
@@ -228,7 +259,7 @@ function Browser({
           Hidden folders
         </label>
       </DialogFooter>
-    </FolderDrop>
+    </div>
   )
 }
 

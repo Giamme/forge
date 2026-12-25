@@ -2,7 +2,9 @@
 // window (lib/desktop.ts), or a browser's --app window on a browser profile of the app's own, with none
 // of the user's sign-ins. There a link to another site opens in the user's default browser instead,
 // through the app (POST /app/open-url). In a browser tab it opens in a new tab, as any link does.
+import { toast } from '@/components/ui/toast'
 import { api } from './api'
+import { copyText } from './clipboard'
 import { inDesktop } from './desktop'
 
 // The app's own window: the desktop window, or a browser window with no tabs and no address bar.
@@ -21,15 +23,21 @@ export function outsideAddress(href: string): URL | null {
 }
 
 // openOutside opens href in a new tab that cannot reach back into the app; from the app's own window,
-// an address of another site opens where the user browses.
+// an address of another site opens where the user browses. Where no browser comes, a window of a browser's
+// has tabs of its own, and the desktop window hands the address over.
 export function openOutside(href: string) {
   const url = outsideAddress(href)
   const tab = () => window.open(url?.href ?? href, '_blank', 'noopener,noreferrer')
   if (url && inAppWindow()) {
-    api.post('/app/open-url', { url: url.href }).catch(tab)
+    api.post('/app/open-url', { url: url.href }).catch(() => (inDesktop() ? handOver(url.href) : tab()))
     return
   }
   tab()
+}
+
+function handOver(address: string) {
+  const copy = () => void copyText(address).catch(() => undefined)
+  toast.add({ title: 'No browser opened', description: address, data: { lamp: 'red' }, actionProps: { children: 'Copy the address', onClick: copy } })
 }
 
 // followOutside is a link's click (and middle click): in the app's window, a link to another site

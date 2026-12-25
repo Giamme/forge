@@ -68,11 +68,6 @@ func tryDesktop(goos string) *tried {
 	w.end = func() { w.note("end") }
 	w.look = func() view { return w.screen }
 	w.onMain = func(do func()) { do() }
-	w.inDock = func(stands bool) {
-		if w.goos == "darwin" {
-			w.note(map[bool]string{true: "in the Dock", false: "out of the Dock"}[stands])
-		}
-	}
 	w.ready.Do(func() {}) // the launcher knows already that the window is up
 	return w
 }

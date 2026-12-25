@@ -101,7 +101,7 @@ for (const name of ['FORGE_DASH_TOKEN', 'FORGE_UI_TOKEN', 'FORGE_DASH_BROWSER', 
 if (env.USERPROFILE === undefined) delete env.USERPROFILE
 
 step('making three demo runs')
-const runDirs = run(python, ['-I', join(root, 'ui', 'tools', 'demo_runs.py'), dirs.runs, '--runs', '3'], { env })
+const runDirs = run(python, ['-X', 'utf8', '-I', join(root, 'ui', 'tools', 'demo_runs.py'), dirs.runs, '--runs', '3'], { env })
   .split(/\r?\n/)
   .filter(Boolean)
 // Registered as forge registers a run: a file of run folders, one a line, in <config home>/forge/runs
@@ -297,8 +297,8 @@ let focusStops = 0
 // atFocus names the element with the focus, where it is inside `scope`, and says whether it shows the app's ring: an
 // outline of two pixels of the screen, a shadow or an edge in the ring's colour, on it, on the box that draws it for it
 // (data-focus-ring="within", the chat composer: the text and its keys in one box), on the thumb or card around a native
-// control, on the card that a name opens (data-opens), or over the box that a table is seen through. The line and the
-// shadow of a tile that is on are no ring: it shows one as well.
+// control, on the card that a name opens (data-opens), on a table's picked row, or over the box that a table is seen
+// through while it has none. The line and the shadow of a tile that is on are no ring: it shows one as well.
 const atFocus = (scope) =>
   page.evaluate((scope) => {
     const node = document.activeElement
@@ -316,11 +316,16 @@ const atFocus = (scope) =>
       const outline = style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) * zoom > 1.5 && inRoute(style.outlineColor)
       return outline || inRoute(style.boxShadow) || (style.borderTopStyle !== 'none' && parseFloat(style.borderTopWidth) > 0 && inRoute(style.borderTopColor)) || (element.matches('[role=separator]') && inRoute(style.backgroundColor))
     }
-    const around = [node.closest('[data-focus-ring="within"]'), ...(node.matches('input') ? [node.parentElement, node.closest('label')] : []), ...(node.matches('[data-opens]') ? [node.closest('li')] : [])]
-    const grid = node.closest('[data-slot="data-grid"]')
+    const around = [node.closest('[data-focus-ring="within"]'), ...(node.matches('input') ? [node.parentElement, node.closest('label')] : [])]
+    const inTable = () => {
+      const [box, row] = [node.closest('[data-slot="data-grid"]'), node.querySelector('[data-row][aria-selected="true"]')]
+      if (!box || !row) return !!box && shows(box, '::after')
+      const [over, at] = [box.getBoundingClientRect(), row.getBoundingClientRect()]
+      return shows(row) && at.bottom > over.top && at.top < over.bottom
+    }
     const label = node.getAttribute('aria-label') || node.textContent?.trim().slice(0, 40) || node.getAttribute('placeholder') || ''
     const slot = node.closest('[data-slot]')?.getAttribute('data-slot') ?? ''
-    return { name: `<${node.tagName.toLowerCase()}${node.getAttribute('role') ? ` role=${node.getAttribute('role')}` : ''}> “${label}” in ${slot || 'no slot'}`, visible: shows(node) || around.some((box) => box && shows(box)) || (node.matches('table') && !!grid && shows(grid, '::after')) }
+    return { name: `<${node.tagName.toLowerCase()}${node.getAttribute('role') ? ` role=${node.getAttribute('role')}` : ''}> “${label}” in ${slot || 'no slot'}`, visible: shows(node) || around.some((box) => box && shows(box)) || (node.matches('[data-opens]') && shows(node, '::after')) || (node.matches('table') && inTable()) }
   }, scope)
 
 // walkRings presses Tab, or another key, from where the focus is and fails for each stop that shows no ring: a keyboard
@@ -522,6 +527,27 @@ try {
   if (!(await until(() => page.locator('[data-slot=app-settings]').evaluate((el) => el.scrollTop > 200)))) fail(`Page Down did not scroll the settings: the keys are on ${(await withKeys()).what}`)
   else if ((await withKeys()).ring) fail('Page Down brought the ring of the keyboard up')
   else step('the page that opens has the keys, with no ring: Page Down reads on')
+
+  // --- The arrow keys go into a table that is all of a page, to the row that is picked, and Tab leaves it where it is. ---
+  const whole = page.viewportSize()
+  await page.setViewportSize({ ...whole, height: 420 })
+  await go('#/runs/all/table')
+  const table = page.getByRole('grid', { name: 'All runs' })
+  await table.locator('[data-row]').first().waitFor()
+  const far = () => table.evaluate((el) => Math.round(el.parentElement.scrollTop))
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('End')
+  const inIt = await until(async () => (await far()) > 0)
+  await still(page)
+  const [end, stop, passed] = [await far(), await atFocus('main'), []]
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.press('Tab')
+    passed.push(await far())
+  }
+  if (!inIt || !stop?.visible) fail(`Down and End did not go through the table of all runs: the keys are on ${stop?.name}, its last row ${stop?.visible ? 'has' : 'lacks'} the ring`)
+  else if (passed.some((at) => at !== end)) fail(`Tab took the table of all runs from ${end} to ${passed.join(', ')}`)
+  else step('the arrow keys go into a page’s table, and Tab leaves it where it is')
+  await page.setViewportSize(whole)
   await go('#/home')
   await page.getByText(firstLine, { exact: false }).first().waitFor()
 

@@ -61,7 +61,7 @@ export const KIND_LABELS: Record<string, string> = {
   'plan-ready': 'A plan is ready for your approval, or its planning fails',
   chat: 'A chat about a plan has its answer, or gets none, while you are elsewhere',
   'task-failed': 'A task fails (forge often retries it by itself)',
-  'harness-update': 'An update of a harness or of Forge is ready',
+  'harness-update': 'A harness update is ready',
   'data-down': 'The data server stops',
   extension: 'An extension tells you something',
   terminal: 'A terminal waits for you, or a long command ends in one',

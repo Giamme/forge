@@ -296,9 +296,8 @@ func (c Config) Command() []string {
 
 func (s *Supervisor) start(ctx context.Context) (*child, error) {
 	argv := s.cfg.Command()
-	// It stands where the app does (cmd.Dir is empty), and not in forge's folder: on Windows nothing could take the place of a
-	// folder that a program stands in, and so forge could not be updated while the app runs.
 	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.Dir = filepath.Join(s.cfg.Root, "ui")
 	cmd.Env = append(ForgeEnv(s.cfg.Env), "FORGE_UI_TOKEN="+s.cfg.Token, "FORGE_UI_FOLDERS="+s.cfg.Folders)
 	cmd.Stdin = nil
 	stdout, err := cmd.StdoutPipe()

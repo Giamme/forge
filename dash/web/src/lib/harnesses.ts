@@ -89,18 +89,8 @@ export interface Action {
   source?: string
 }
 
-// Self is Forge itself: forge, and this app, which came with one of its releases.
-export interface Self {
-  version?: string // of forge; none where it was not found
-  app: string
-  channel: Install
-  next?: string // the version of the app that took this one's place while it runs
-  comes?: 'install' | 'build' // the command of forge dash that brings the next app; none for one from elsewhere
-}
-
 export interface Report {
   at: number
-  self?: Self // what is out for it stands under forge in newest and update
   looked: string[] // the folders searched besides PATH
   doctor?: string // why forge doctor's answer is missing, when it is
   harnesses: Found[]

@@ -46,6 +46,7 @@ type desktop struct {
 	pressed    []byte       // the command for a note that was pressed before the page was there (notes.go)
 	dragged    []string     // the files that were dragged over the window last (watchDrags)
 	folders    []string     // the folders that were let go of on the icon and are not open yet (openFolders)
+	folderFor  string       // the question of the page that the open dialog answers (askFolder); empty while there is none
 
 	opens    area          // where the window opens; nothing where the desktop decides it
 	grows    atomic.Bool   // it is made as large as its screen once it is there (placed)
@@ -63,9 +64,7 @@ type desktop struct {
 	notes notifier // the system's notifications; nil where the window shows none
 	key   string   // what the page alone knows, to say in whose name it speaks
 
-	own      installed  // the file of this program (successor.go)
-	moving   sync.Mutex // the new program is on its way to take the place of this one
-	unlisten func()     // removes liveFile; nil where the window takes no other open
+	unlisten func() // removes liveFile; nil where the window takes no other open
 	// What the parts above do to the window, and ask of it; tests stand in for them.
 	load    func(*url.URL)  // brings the app's page into the window (loadApp)
 	forward func()          // bringForward
@@ -76,11 +75,10 @@ type desktop struct {
 	look    func() view     // how the window stands on the screen
 	files   func() []string // the files that were dropped on the page (dropped)
 	onMain  func(func())    // runs something on the main thread
-	inDock  func(bool)      // has the program in the Dock of a Mac, or takes it out of there
 	warn    func(what, why string)
+	pick    func(folderWanted) (string, error) // asks the person for a folder (pickFolder)
 
 	ready     sync.Once
-	saidUp    sync.Once
 	loaded    sync.Once
 	up        chan struct{} // closed once the window has its first page
 	pageCheck chan string   // the smoke run's questions to the page, each answered by one of its events
@@ -125,11 +123,12 @@ func show(o options, link *url.URL, s starter, stderr io.Writer) int {
 	d.load, d.forward, d.hide, d.end = d.loadApp, d.bringForward, d.closeAlone, d.finish
 	d.allow = func(token string) { letForward(d.win, token) }
 	d.tell = func(script string) { d.win.ExecJS(script) }
-	d.look, d.onMain, d.files = d.lookAtWindow, application.InvokeSync, d.dropped
+	d.look, d.onMain, d.files, d.pick = d.lookAtWindow, application.InvokeSync, d.dropped, d.pickFolder
 	d.warn = func(what, why string) { go alert(what, why) } // its box waits for the person
-	d.inDock = func(stands bool) { standInDock(d.win, stands) }
-	d.own = installedAt(ownFile(o.stateDir))
-	d.startListening()
+	var err error
+	if d.unlisten, err = d.listen(); err != nil {
+		fmt.Fprintf(stderr, "forge-dash-window: a second open will open a second window: %v\n", err)
+	}
 	letIn()
 	keepPlain()
 	d.goByName()
@@ -176,7 +175,7 @@ func show(o options, link *url.URL, s starter, stderr io.Writer) int {
 		go d.followRecent()
 	}
 	paintGround(d.size.Ground)
-	err := d.app.Run()
+	err = d.app.Run()
 	over() // Windows ends the program with its last window, and then Wails has no word for it (OnShutdown)
 	if err != nil {
 		fmt.Fprintf(stderr, "forge-dash-window: %v\n", err)
@@ -188,7 +187,9 @@ func show(o options, link *url.URL, s starter, stderr io.Writer) int {
 // over is the last that the window does: it keeps its size, and takes back its word that it is open.
 func (d *desktop) over() {
 	d.saveSize()
-	d.stopListening()
+	if d.unlisten != nil {
+		d.unlisten()
+	}
 }
 
 // make has Wails make the window, and connects it.
@@ -294,7 +295,13 @@ func (d *desktop) wire() {
 			d.showMenu()
 		}
 	})
-	d.app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) { go d.reopened() })
+	// A press on the icon in the Dock while no window is there.
+	d.app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) {
+		if d.isClosed() {
+			d.forward()
+			go d.startAgain() // the app may have stopped meanwhile
+		}
+	})
 	// A folder is let go of on the icon, in the Dock or among the programs, or opened with Forge from the Finder: each of
 	// several by itself.
 	d.app.Event.OnApplicationEvent(events.Common.ApplicationOpenedWithFile, func(event *application.ApplicationEvent) {
@@ -312,15 +319,6 @@ func (d *desktop) setBehind(behind bool) {
 		d.lookAtNotes()
 		d.wantRecent()
 	}
-}
-
-// reopened is a press on the icon, in a Mac's Dock or among its programs, while this one runs. The system has brought the window
-// forward, where there is one. The app may have stopped meanwhile.
-func (d *desktop) reopened() {
-	if d.isClosed() {
-		d.forward()
-	}
-	d.startAgain()
 }
 
 func (d *desktop) isClosed() bool {
@@ -376,18 +374,14 @@ func (d *desktop) pageReady() {
 	d.wantRecent()
 	d.ready.Do(func() {
 		fmt.Fprintf(d.stderr, "forge-dash-window: the app is up at %s\n", origin(d.current()))
-		d.sayUp()
+		d.o.sayUp(d.stderr)
 		if d.o.smokeFile != "" {
 			go d.smoke()
 		}
 	})
 }
 
-// sayUp does so once: the window's own page comes before the app's.
-func (d *desktop) sayUp() { d.saidUp.Do(func() { d.o.sayUp(d.stderr) }) }
-
-// sayUp tells whoever started this program that the person has a window before them: the launcher, which hands over a link and
-// waits for the app's page, or the window that makes room for this one (successor.go).
+// sayUp tells the launcher that the person has the app before them.
 func (o options) sayUp(stderr io.Writer) {
 	if o.readyFile == "" {
 		return
@@ -401,7 +395,8 @@ func (o options) sayUp(stderr io.Writer) {
 // had before it was maximised), and what the page is told.
 func (d *desktop) track() {
 	now := d.look()
-	state := windowState{Maximised: now.maximised, Fullscreen: now.fullscreen, Framed: d.framed.Load(), CanStart: d.starter.Program != "", Key: d.key}
+	state := windowState{Maximised: now.maximised, Fullscreen: now.fullscreen, Framed: d.framed.Load(), CanStart: d.starter.Program != "",
+		Folders: d.key != "", Key: d.key}
 	d.mu.Lock()
 	state.NotStarted, state.Behind, state.Notes = d.notStarted, d.behind, d.notesMay
 	if !now.minimised && !now.fullscreen {
@@ -450,10 +445,10 @@ func (d *desktop) lookAtWindow() view {
 
 // hear takes the words of the page, each in a goroutine of its own: the colour of its ground, as it loads and each time its
 // theme changes, what the menu bar of a Mac and the icon show of it, what the system is to notify, where the files are that
-// were dropped on it, and what becomes of the program. An extension's frame has the bridge too. Of the colour it may speak; on
-// the rest only the page is heard, where the system says who speaks: on a Mac, the one that has the menu bar and asks before it
-// ends. Elsewhere the most a frame can do with them is close the window, as with eventClose, or put a wrong number on its button
-// in the taskbar: for a notification or a path it lacks the key (keyed).
+// were dropped on it, which folder the person picks, and what becomes of the program. An extension's frame has the bridge too. Of
+// the colour it may speak; on the rest only the page is heard, where the system says who speaks: on a Mac, the one that has the
+// menu bar and asks before it ends. Elsewhere the most a frame can do with them is close the window, as with eventClose, or put a
+// wrong number on its button in the taskbar: for a notification or a path it lacks the key (keyed).
 func (d *desktop) hear(message string, from *application.OriginInfo) {
 	if g, ok := readGround(message); ok {
 		d.setGround(g)
@@ -470,6 +465,10 @@ func (d *desktop) hear(message string, from *application.OriginInfo) {
 		d.tellFiles(number)
 		return
 	}
+	if words, ok := keyed(message, folderMessage, d.key); ok {
+		d.askFolder(words)
+		return
+	}
 	switch message {
 	case wordTook:
 		select {
@@ -482,8 +481,6 @@ func (d *desktop) hear(message string, from *application.OriginInfo) {
 		d.end()
 	case wordStart:
 		d.startAgain()
-	case wordProjects:
-		d.wantRecent()
 	default:
 		if s, ok := readMenu(message); ok && d.goos != "linux" {
 			d.setMenu(s)

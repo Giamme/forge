@@ -16,7 +16,6 @@ import { useAsk, type AskFunction } from '@/lib/ask'
 import { askAction } from '@/lib/extension-act'
 import { extensionNotice } from '@/lib/extension-notices'
 import { listedExtension } from '@/lib/extensions'
-import { FORGE_ID } from '@/lib/forge-update'
 import { useRuns, useSocket, useTopic } from '@/lib/live'
 import { useAside, useFailedPlans } from '@/lib/needs'
 import { openPageWith } from './press-piece'
@@ -34,7 +33,6 @@ import {
   type Note,
 } from '@/lib/notifications'
 import { usePrefsStore } from '@/lib/prefs'
-import { UPDATES_ADDRESS } from '@/lib/settings'
 import { inFront, tellSystem, useSystemNotes, useSystemPress } from '@/lib/system-notes'
 import { sessionOf, type TerminalList } from '@/lib/terminals'
 import { useNow } from '@/lib/time'
@@ -287,7 +285,7 @@ function Row({ note, fresh, aside, now, onPick }: { note: Note; fresh: boolean; 
   )
 }
 
-// openNote shows what a note is about: the task that waits (in Needs you), the run, its plan, the harness, Forge's update, the
+// openNote shows what a note is about: the task that waits (in Needs you), the run, its plan, the harness, the
 // terminal; an extension's offer opens the confirm dialog with its command. Opening it reads it.
 function openNote(store: WorkbenchStore, note: Note, ask: AskFunction) {
   if (!note.read) void markRead([note.id]).catch(() => {})
@@ -301,8 +299,7 @@ function openNote(store: WorkbenchStore, note: Note, ask: AskFunction) {
       if (note.chat) store.openChat(note.chat)
       return
     case 'harness-update':
-      if (note.harness === FORGE_ID) store.go(UPDATES_ADDRESS)
-      else store.openPanel('harnesses')
+      store.openPanel('harnesses')
       return
     case 'terminal':
       if (note.terminal) showWhereItIs(store, note.terminal)
