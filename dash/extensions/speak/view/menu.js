@@ -88,7 +88,15 @@ export function soundMenu(studio, sound, { hear }) {
   return [
     { title: studio.tape.id === sound.path ? 'Stop' : 'Play', icon: studio.tape.id === sound.path ? 'pause' : 'play', run: () => hear(sound) },
     { title: 'Copy its path', icon: 'copy', run: () => studio.bridge.ui.copy({ text: sound.path }) },
-    { title: 'Save a copy', icon: 'download', run: async () => studio.bridge.ui.save({ name: sound.name, data: await (await fetch(sound.href)).blob() }) },
+    {
+      title: 'Save a copy',
+      icon: 'download',
+      run: async () => {
+        const got = await fetch(sound.href)
+        if (!got.ok) throw new Error(`${sound.name} is not there any more`)
+        return studio.bridge.ui.save({ name: sound.name, data: await got.blob() })
+      },
+    },
     null,
     { title: 'Delete', icon: 'trash', danger: true, disabled: studio.locked || !MADE.test(sound.path), run: () => studio.throwAway(sound) },
   ]

@@ -590,26 +590,34 @@ class ReadsTests(ServersHome):
     @unittest.skipIf(ss.WINDOWS, 'codex is not held to the project there')
     def test_codex_reads_the_project_its_skills_and_the_programs_and_nothing_else(self):
         program, search = self.root / 'codex pkg' / 'codex', self.root / 'codex pkg' / 'rg'
+        apple = self.root / 'CommandLineTools'          # what git is made of on a Mac, and only there
         program.parent.mkdir()
-        for file in (program, search):
+        for file in (program, search, apple):
             file.write_text('')
         env = self.codex(says=f'{program}\n{search}\ngit\n{self.root}/gone')
-        record = self.held('codex', env=env)
-        name, places = self.profile(record)
         common, loose = (os.path.realpath(place) for place in (self.repo / '.git', self.home / '.gemini' / 'skills' / 'loose'))
-        self.assertEqual(places.pop(':tmpdir'), 'write')
-        self.assertEqual(places, dict.fromkeys(
-            {':minimal', ':workspace_roots', *(form(p) for p in (str(self.repo), common, loose, str(program), str(search))
-                                               for form in (str, os.path.realpath))}, 'read'))
-        self.assertFalse([note for note in record['notes'] if 'held' in note])
-        # It was asked outside the project, whose own settings for codex could have a say, under a name that these cannot know.
-        asked = (self.root / 'asked').read_text().splitlines()
-        self.assertEqual(len(asked), 2)
-        for line in asked:
-            self.assertIn(f'-P {name} -c permissions.{name}.filesystem=', line)
-            self.assertIn(f' -C {self.stage()} -- /bin/sh -c ', line)
-        self.assertRegex(name, r'^forge-reads-[0-9a-f]{8}$')
-        self.assertNotEqual(self.profile(self.held('codex', env=env))[0], name)
+        names = set()
+        for mac, brings in ((True, [str(apple)]), (False, [])):
+            with self.subTest(mac=mac), mock.patch.object(ss, 'MAC', mac), \
+                    mock.patch.object(ss, 'mac_places', return_value=[str(apple), f'{self.root}/gone']):
+                record = self.held('codex', env=env)
+                name, places = self.profile(record)
+                self.assertEqual(places.pop(':tmpdir'), 'write')
+                self.assertEqual(places, dict.fromkeys(
+                    {':minimal', ':workspace_roots',
+                     *(form(p) for p in (str(self.repo), common, loose, str(program), str(search), *brings)
+                       for form in (str, os.path.realpath))}, 'read'))
+                self.assertFalse([note for note in record['notes'] if 'held' in note])
+                # It was asked outside the project, whose own settings for codex could have a say, under a name that these
+                # cannot know.
+                asked = (self.root / 'asked').read_text().splitlines()[-2:]
+                for line in asked:
+                    self.assertIn(f'-P {name} -c permissions.{name}.filesystem=', line)
+                    self.assertIn(f' -C {self.stage()} -- /bin/sh -c ', line)
+                self.assertRegex(name, r'^forge-reads-[0-9a-f]{8}$')
+                names.add(name)
+        self.assertEqual(len((self.root / 'asked').read_text().splitlines()), 4)     # twice each time
+        self.assertEqual(len(names), 2)
 
     @unittest.skipIf(ss.WINDOWS, 'codex is not held to the project there')
     def test_a_worktree_brings_its_git_folder_and_a_name_that_reads_as_a_pattern_is_left_out(self):

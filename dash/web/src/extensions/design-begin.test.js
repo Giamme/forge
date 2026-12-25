@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { copyBoard, dropBoard, looksOf, newBoard } from '../../../internal/extensions/builtin/design/doc/begin.js'
 import { Board, boardsOf } from '../../../internal/extensions/builtin/design/doc/board.js'
 import { goalOf } from '../../../internal/extensions/builtin/design/doc/goal.js'
+import { bytesIn } from '../../../internal/extensions/builtin/design/view/files.js'
 import { fakeBridge, serveFiles } from './fake-bridge.js'
 
 let project
@@ -42,6 +43,13 @@ it('copies a board with all its files under another name', async () => {
   expect((await boardsOf(project.bridge)).map((one) => one.title).sort()).toEqual(['Coffee', 'Tea'])
   expect(project.has('coffee/assets/cup.png')).toBe(true)
   expect(project.text('coffee/tokens.css')).toBe(project.text('tea/tokens.css'))
+
+  // Where one of them cannot be read there is no copy, and no part of one.
+  const before = project.paths()
+  vi.stubGlobal('fetch', async (address) => new Response('not here', { status: address.endsWith('.png') ? 404 : 200 }))
+  const read = bytesIn({ address: (path) => `~project/design/boards/tea/${path}` })
+  await expect(copyBoard(project.bridge, name, 'Cocoa', read)).rejects.toThrow('assets/cup.png cannot be read')
+  expect(project.paths()).toEqual(before)
 })
 
 it('looks like another board from the start: its tokens, and the typefaces they name', async () => {

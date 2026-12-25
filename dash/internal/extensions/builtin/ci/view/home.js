@@ -141,6 +141,6 @@ function flowRow(page, flow) {
   const runs = desk.ofFlow(flow.id)
   const { good, all, again } = rateOf(runs)
   const ms = usual(runs)
-  const says = [all && `${Math.round((good / all) * 100)}% of ${all} passed`, ms && about(ms), again && `${again} tried twice`].filter(Boolean).join(' · ')
-  return html`<div class="todo flow"><button type="button" class="words" @click=${() => page.open({ kind: 'flow', id: flow.id })} @contextmenu=${(event) => page.flowMenu(event, flow)}><b>${flow.name}</b><span>${says || runs[0]?.state.word || 'did not run of late'}</span></button>${runs.length > 1 ? bars(page, runs.slice(0, 24), { small: true, ms }) : nothing}</div>`
+  const says = [all && `${Math.round((good / all) * 100)}% of ${all} passed`, ms && about(ms), again && `${again} tried twice`].filter(Boolean)
+  return html`<div class="todo flow"><button type="button" class="words" @click=${() => page.open({ kind: 'flow', id: flow.id })} @contextmenu=${(event) => page.flowMenu(event, flow)}><b>${flow.name}</b>${says.length ? html`<span class="said">${says.map((one, i) => html`<i>${i ? '· ' : ''}${one}</i> `)}</span>` : html`<span>${runs[0]?.state.word || 'did not run of late'}</span>`}</button>${runs.length > 1 ? bars(page, runs.slice(0, 24), { small: true, ms }) : nothing}</div>`
 }

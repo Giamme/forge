@@ -1,6 +1,10 @@
 // A press on the canvas of Design: what it picks, alone or with Shift and Ctrl, as designers know it from Figma.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nameOf } from '../../../internal/extensions/builtin/design/doc/edit.js'
+import { setGuides } from '../../../internal/extensions/builtin/design/doc/guides.js'
+import { bring, link } from '../../../internal/extensions/builtin/design/view/gestures.js'
+import { guides } from '../../../internal/extensions/builtin/design/view/rulers.js'
+import { render } from '../../../internal/extensions/kit/html.js'
 import { handsOn, studioOf } from './drawn-frame.js'
 
 const HOME = `<main>
@@ -95,5 +99,40 @@ describe('a press', () => {
     expect(picked()).toEqual(['Shop', 'Open all day.'])
     press('tea', { button: 2 })
     expect(picked()).toEqual(['Tea'])
+  })
+})
+
+describe('a double click', () => {
+  // twice presses two times in one place, as a quick hand does. The canvas has the pointer by then, so it is told of the double
+  // click wherever that was.
+  const twice = (at, begin) => {
+    const { canvas, event } = on
+    for (const n of [1, 2]) {
+      begin(event('pointerdown', ...at, { detail: n }))
+      canvas.el.dispatchEvent(event('pointerup', ...at))
+    }
+    canvas.el.dispatchEvent(event('dblclick', ...at))
+  }
+
+  it('goes into what is picked, but from a tile of the assets, a guide or the handle of a link it is two presses', () => {
+    const { canvas, studio } = on
+    canvas.el.addEventListener('dblclick', (event) => canvas.twice(event))
+    const into = vi.spyOn(canvas, 'into').mockImplementation(() => {})
+    twice(middle('words'), (event) => canvas.down(event))
+    expect(into.mock.calls.map(([item]) => nameOf(item.page, item.node))).toEqual(['Open all day.'])
+
+    const put = vi.fn()
+    twice([5, 5], (event) => bring(canvas, event, { title: 'Text' }, put))
+    expect(put).toHaveBeenCalledTimes(2)
+    twice([220, 92], (event) => link(canvas, event, studio.one))
+    studio.act('Set a guide', (draft) => setGuides(draft, 'home', { x: [24], y: [] }))
+    const layer = document.body.appendChild(document.createElement('div'))
+    render(guides(canvas, [on.board.frame('home')]), layer)
+    twice([24, 300], (event) => layer.querySelector('.rule').dispatchEvent(event))
+    expect(into).toHaveBeenCalledTimes(1)
+
+    // The next one on the canvas is one of its own again.
+    twice(middle('name'), (event) => canvas.down(event))
+    expect(into).toHaveBeenCalledTimes(2)
   })
 })

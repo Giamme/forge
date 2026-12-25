@@ -59,17 +59,10 @@ export function shopBridge(id, { project = { id: 'p1', name: 'shop', root: '/wor
     const [program, ...rest] = args
     return taken(world.run(program, rest, stdin))
   })
-  // As in the app, there is no project's store while no project is picked.
-  const kept = (does) => async (params) => {
-    if (params.scope === 'project' && !fake.project) throw Object.assign(new Error('no project is picked, so there is no project store'), { kind: 'invalid' })
-    return does(params)
-  }
-  const { get, set } = bridge.store
-  Object.assign(bridge.store, { get: kept(get), set: kept(set) })
+  bridge.project = { get: async () => fake.project }
   fake.bridge = {
     ...bridge,
     act,
-    project: { get: async () => fake.project },
     runs: { list: async () => ({ runs: fake.runs }), follow: async () => ({}) },
     bus: { send: vi.fn(async () => {}) },
     ui: Object.fromEntries(['toast', 'open', 'openUrl', 'copy', 'startRun', 'confirm', 'prompt', 'save'].map((name) => [name, vi.fn(async () => (name === 'confirm' ? { confirmed: true } : {}))])),

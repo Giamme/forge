@@ -1,6 +1,9 @@
 // The small pictures of Model's wall that are kept: what a new model can begin as is drawn once for all projects, for the
 // ground of each theme and each version of Model, and the page is never held up by it. And how a picture is written.
+import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { poseAt } from '../../../extensions/model/anim/clip.js'
+import { readScene } from '../../../extensions/model/doc/scene.js'
 import { STARTERS } from '../../../extensions/model/starter/list.js'
 import { asImage } from '../../../extensions/model/view/album.js'
 import { Starters } from '../../../extensions/model/view/starters.js'
@@ -115,6 +118,12 @@ it('goes on with the next where one cannot be drawn, and keeps nothing where a b
   await later()
   expect(none.shown()).toEqual([])
   expect((await lab.bridge.store.get({ key: 'starters', scope: 'global' })).value).toBeUndefined()
+})
+
+it('leaves nothing of the smoke on the ground when the rocket is gone', () => {
+  const { clips } = readScene(readFileSync('../extensions/model/starter/rocket.json', 'utf8')).scene
+  const end = poseAt(clips.launch, clips.launch.length)
+  for (const name of ['Puff', 'Low puff', 'Middle puff']) expect(Math.max(...end[name].scale), name).toBeLessThan(0.01)
 })
 
 it('writes a picture as WebP, and as JPEG where the browser would make a large PNG of it', () => {

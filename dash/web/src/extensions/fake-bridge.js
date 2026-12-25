@@ -32,6 +32,14 @@ export function fakeBridge(files = {}, { rooted = false, now = null, base64 = fa
   const refuse = (what, there, version) => {
     if (version !== undefined && version !== versionOf(there)) throw Object.assign(new Error(`somebody else changed ${what} meanwhile: read it again`), { kind: 'changed' })
   }
+  // kept is a call of the store. As in the app, a project has none while none is picked or its folder is gone.
+  const kept = (does) => async (place) => {
+    if (place.scope === 'project') {
+      const project = await bridge.project.get()
+      if (!project || project.missing) throw Object.assign(new Error('no project is picked, so there is no project store'), { kind: 'invalid' })
+    }
+    return does(place)
+  }
   // updating is what the kit's update does with a read and a write of this bridge.
   const updating = (read, write) => async (place, change) => {
     for (;;) {
@@ -128,15 +136,15 @@ export function fakeBridge(files = {}, { rooted = false, now = null, base64 = fa
       },
     },
     store: {
-      get: async ({ key, scope = 'global' }) => {
+      get: kept(({ key, scope = 'global' }) => {
         const value = store.get(`${scope} ${key}`)
         return value === undefined ? { found: false, version: '' } : { found: true, value: JSON.parse(value), version: versionOf(value) }
-      },
-      set: async ({ key, scope = 'global', value, version }) => {
+      }),
+      set: kept(({ key, scope = 'global', value, version }) => {
         refuse(key, store.get(`${scope} ${key}`), version)
         store.set(`${scope} ${key}`, JSON.stringify(value))
         return { version: versionOf(JSON.stringify(value)) }
-      },
+      }),
       update: updating(
         async (place) => {
           const { value, version } = await bridge.store.get(place)
@@ -144,8 +152,8 @@ export function fakeBridge(files = {}, { rooted = false, now = null, base64 = fa
         },
         (place, value, version) => bridge.store.set({ ...place, value, version }),
       ),
-      remove: async ({ key, scope = 'global' }) => void store.delete(`${scope} ${key}`),
-      keys: async ({ scope = 'global', prefix = '' }) => ({ keys: [...store.keys()].filter((k) => k.startsWith(`${scope} ${prefix}`)).map((k) => k.slice(scope.length + 1)) }),
+      remove: kept(({ key, scope = 'global' }) => void store.delete(`${scope} ${key}`)),
+      keys: kept(({ scope = 'global', prefix = '' }) => ({ keys: [...store.keys()].filter((k) => k.startsWith(`${scope} ${prefix}`)).map((k) => k.slice(scope.length + 1)) })),
     },
     project: { get: async () => ({ id: 'shop', name: 'Shop', root: '/home/ada/shop' }) },
     bus: { send: async (message) => void told.push(message) },

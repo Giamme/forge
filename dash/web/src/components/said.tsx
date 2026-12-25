@@ -10,7 +10,7 @@ export function Said({ text }: { text: string }) {
     <bdi>
       {whole.split(/(`[^`\n]+`)/).map((part, i) =>
         i % 2 ? (
-          <code key={i} className="rounded-small bg-ink/[0.07] px-1 py-px font-mono text-[0.92em] wrap-anywhere text-ink">
+          <code key={i} className="rounded-small bg-ink/[0.07] box-decoration-clone px-1 py-px font-mono text-[0.92em] wrap-anywhere text-ink">
             {part.slice(1, -1)}
           </code>
         ) : (

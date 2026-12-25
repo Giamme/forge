@@ -63,6 +63,9 @@ describe('the overview', () => {
     await until(() => expect(words($('.stand-why b'))).toBe('1 price differs from the shop that is live'))
     expect($$('.stand .cell b').map(words)).toEqual(['Release', 'Browser', 'Tests'])
     expect($$('.home h2').map(words)).toEqual(['Waits for somebody1', 'Runs now1', 'Broken branches1', 'Workflows4'])
+    // Each thing told of a workflow is one of its own: in a narrow place the last ones go, whole.
+    const [browser] = $$('.home .flow .said')
+    expect([words(browser), [...browser.children].map(words)]).toEqual(['93% of 15 passed · 2 min · 3 tried twice', ['93% of 15 passed', '· 2 min', '· 3 tried twice']])
     await until(() => expect(words($('.home'))).toContain('Tests #296 · A test failed: the arrow keys move over what was found'))
     await until(() => expect([app.title, app.badge]).toEqual([null, '1']))
     expect(app.actions.map(({ id }) => id)).toEqual(['home', 'chat', 'start'])
