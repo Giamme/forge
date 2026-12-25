@@ -396,7 +396,8 @@ keep one meaning everywhere (amber running, green merged or passed, red failed, 
 - **Keys on the stage:** with the stage focused, ← → move between tasks (on the map, between
   runs; ↑ ↓ between repos, Enter opens the run), Esc closes, `e` switches plan and execution.
   Anywhere on the page while the stage shows: `F`, `+` `−`, `V`, `0`, `L`, `I`, Shift+F (full
-  screen) and `?`. Drag to orbit, right-drag to pan, scroll to zoom once the stage is clicked.
+  screen) and `?`. Drag to orbit, drag with the right or the middle button to pan, scroll to zoom once
+  the stage is clicked, or pinch with two fingers.
 
 URLs such as `http://127.0.0.1:8765/#/runs/<key>/tasks/<id>` are shareable within the
 machine while this server is running and discovering that run dir. *Live refresh* pauses
