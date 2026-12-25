@@ -288,6 +288,8 @@ try {
     await webkit.type(words)
     await until(() => webkit.script(`return document.querySelector('[role=option][data-highlighted]')?.textContent.includes(arguments[0])`, by))
     await webkit.type('\uE007')
+    // Its scrim takes every press until it has faded, which is a sixth of a second. Nobody presses that soon, but this pass may.
+    await until(() => webkit.script(`return !document.querySelector('[data-scrim]')`))
   }
 
   // --- The keys go where they should, though in this engine a page in a frame can give the focus to nothing before somebody
