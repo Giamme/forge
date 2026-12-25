@@ -182,9 +182,12 @@ terminals with it: on Linux and Windows the first close says so once, with Quit 
 
 The window opens as you closed it: as large, where it stood, and in the colour of your theme. The first time, and
 when the screen it stood on is not there, it opens in the middle of your first screen, no larger than fits there. On
-a Linux desktop with Wayland the desktop itself says where a window opens. What the system draws in it, such as its
-dialogs, the menu over a text and a Mac's three buttons, is dark or light as your theme is, also when the rest of your
-desktop is not.
+a Linux desktop with Wayland the desktop itself says where a window opens. What the system draws in it, such as the menu
+over a text and a Mac's three buttons, is dark or light as your theme is, also when the rest of your desktop is not. So
+are the system's dialogs, but for those of Windows, which have the colours of Windows in every program.
+
+Two fingers that pinch, on a trackpad or on a screen, go nearer and farther on what is a canvas: a run's 3D map, the
+Architecture map, a board, a drawing or a model. Everywhere else they leave the window as it is.
 
 On a Mac the window is a program like any other, **Forge**, with its icon in the Dock and a menu bar that has
 the app's commands with their keys. Closing the window leaves Forge in the Dock, with the number of what waits
@@ -504,7 +507,8 @@ each part of the 3D drawing, sizes the blocks by duration, tokens or tries, colo
 model, duration or tokens, and lays the critical path, review marks and projected tasks over the plate.
 **Replay** plays the run from its start, faster for a long run than for a short one until you pick a
 speed (ten, sixty or six hundred times its own); the slider jumps to any moment, and **Live** goes back to
-the run as it is now.
+the run as it is now. Drag to turn the 3D plate, with the right or the middle button to move it; the wheel, or two
+fingers that pinch, go nearer and farther.
 
 **Changes** has the whole of what the run changed, or one task, one try, or what a reviewer read, with the
 changed files beside the diff. Each finding stands under its line, keys go from file to file and from
