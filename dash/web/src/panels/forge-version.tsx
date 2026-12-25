@@ -1,7 +1,6 @@
 // Forge itself at the top of About, where every program says which one it is: its version, whether a newer one is out, and the
 // keys that bring that one and start it (lib/forge-update.ts).
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { CommandLine } from '@/components/command-line'
 import { Mark } from '@/components/forge/mark'
 import { Problem } from '@/components/problem'
 import { Button } from '@/components/ui/button'
@@ -14,7 +13,7 @@ import { FORGE_UPDATES, settingId } from '@/lib/settings'
 import { agoSaid, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { sentence, upper } from '@/lib/words'
-import { Source } from './harness-parts'
+import { ByHandKey, ManualNote, Source } from './harness-parts'
 import { LIT } from './setting-shown'
 
 export function ForgeVersion() {
@@ -59,6 +58,7 @@ export function ForgeVersion() {
               Update…
             </Button>
           )}
+          <ByHandKey manual={manual} title="Update Forge" size="sm" />
           {skip && (
             <Button size="sm" variant="outline" title="Not offered again until a newer version is out" onClick={skip}>
               Skip
@@ -76,12 +76,7 @@ export function ForgeVersion() {
           )}
         </div>
       </div>
-      {manual && (
-        <div className="flex flex-col gap-2 text-body text-ink-2">
-          <p className="m-0">{sentence(manual.note)}</p>
-          {manual.copy && <CommandLine command={manual.copy} />}
-        </div>
-      )}
+      {manual && <ManualNote manual={manual} />}
       <Problem text={failed && `It could not look: ${failed}`} />
     </div>
   )

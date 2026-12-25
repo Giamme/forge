@@ -70,6 +70,25 @@ describe('This harness', () => {
     expect(screen.queryByRole('button', { name: /^Update/ })).toBeNull()
   })
 
+  it('opens a terminal with the update that only an administrator may do, while there is one', async () => {
+    const m = await render('codex', [])
+    const manual = { copy: 'sudo npm install -g @openai/codex@latest', runs: true, note: 'npm keeps @openai/codex in /usr/local/lib/node_modules, which only an administrator may change.' }
+    const here = report()
+    const admins = { ...here, update: { ...here.update, codex: { manual } } }
+    m.event('harnesses', admins)
+    expect(screen.getByText('Update by hand')).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Command' })).toHaveTextContent(manual.copy)
+    expect(screen.queryByRole('button', { name: /^Update/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Open a terminal' }))
+    await waitFor(() => {
+      const opened = m.fetch.mock.calls.find(([path, init]) => path === '/app/terminals' && init?.method === 'POST')
+      expect(JSON.parse(String(opened?.[1]?.body))).toEqual({ typed: manual.copy, title: 'Update codex' })
+    })
+    m.event('harnesses', { ...admins, newest: { ...here.newest, codex: { ...here.newest.codex, state: 'current' } } })
+    expect(screen.queryByText('Update by hand')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Open a terminal' })).toBeNull()
+  })
+
   it('links forge into a harness that does not have it', async () => {
     const m = await render('openclaude', [])
     expect(screen.getByText(/Not linked/)).toBeInTheDocument()

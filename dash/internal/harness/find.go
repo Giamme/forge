@@ -44,7 +44,9 @@ type System struct {
 	Doctor func(ctx context.Context) (string, error)
 	// Version runs `<binary> --version` and answers what it printed. Nil: it runs, with VersionTimeout.
 	Version func(ctx context.Context, path string) (string, error)
-	Now     func() time.Time
+	// MayChange says whether this person may put something else into a folder. Nil: the system is asked.
+	MayChange func(dir string) bool
+	Now       func() time.Time
 }
 
 // VersionTimeout bounds a harness's version flag: one that hangs is shown as not starting.

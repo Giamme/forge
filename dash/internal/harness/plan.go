@@ -20,6 +20,7 @@ const (
 // Manual is a harness command the app shows to copy and does not run, and why.
 type Manual struct {
 	Copy string `json:"copy,omitempty"` // the line to run in a terminal, when there is one
+	Runs bool   `json:"runs,omitempty"` // it runs here as it is, so the page can open a terminal with it
 	Note string `json:"note"`
 }
 
@@ -61,11 +62,15 @@ func (p planner) updateSteps(entry *Entry, f Found) ([]command.Step, *Manual, er
 	switch f.Channel.ID {
 	case "npm":
 		npm := p.npm(f.Channel.Prefix)
+		steps := []command.Step{npm.step("install", "-g", f.Channel.Package+"@latest")}
 		if f.Channel.MovedTo != "" {
 			// The harness's own instructions: remove the old package, then install the one that replaced it.
-			return []command.Step{npm.step("uninstall", "-g", f.Channel.Package), npm.step("install", "-g", f.Channel.MovedTo+"@latest")}, nil, nil
+			steps = []command.Step{npm.step("uninstall", "-g", f.Channel.Package), npm.step("install", "-g", f.Channel.MovedTo+"@latest")}
 		}
-		return []command.Step{npm.step("install", "-g", f.Channel.Package+"@latest")}, nil, nil
+		if manual := p.byAdmin(f.Channel, steps); manual != nil {
+			return nil, manual, nil
+		}
+		return steps, nil, nil
 	case "brew":
 		args := []string{"upgrade"}
 		if f.Channel.Brew.Kind == "cask" {
@@ -73,7 +78,7 @@ func (p planner) updateSteps(entry *Entry, f Found) ([]command.Step, *Manual, er
 		}
 		return []command.Step{p.brew(f.Channel.Prefix).step(append(args, f.Channel.Brew.Name)...)}, nil, nil
 	case "other":
-		what := "It was installed " + f.Channel.Name + ": update it the same way."
+		what := "It was installed with " + f.Channel.Name + ": update it the same way."
 		if f.Channel.Name == "another way" {
 			what = "The app cannot tell how it was installed (" + tilde(f.Real, p.sys.Home) + "): update it the way you installed it."
 		}
@@ -88,7 +93,7 @@ func (p planner) updateSteps(entry *Entry, f Found) ([]command.Step, *Manual, er
 	case update.ByHand != "":
 		manual := &Manual{Note: update.ByHand}
 		if ch.Install != nil {
-			manual.Copy = installLine(*ch.Install)
+			manual.Copy, manual.Runs = installLine(*ch.Install), ch.Install.Sh != "" && p.sys.GOOS != "windows"
 		}
 		return nil, manual, nil
 	case len(update.Self) > 0:
@@ -241,6 +246,30 @@ func (p planner) npm(prefix string) tool {
 		t.shown = own
 	}
 	return t
+}
+
+// byAdmin is what to do instead of steps where npm keeps the package in a folder that only an administrator may change, as Node's
+// own installer for a Mac has it, and the Node of many a Linux. npm would fail there, and the app asks nobody for a password.
+func (p planner) byAdmin(from Install, steps []command.Step) *Manual {
+	may := p.sys.MayChange
+	if may == nil {
+		may = mayChange
+	}
+	folder := filepath.Join(from.Prefix, "lib", "node_modules")
+	if from.Prefix == "" || p.sys.GOOS == "windows" || may(filepath.Dir(filepath.Join(folder, filepath.FromSlash(from.Package)))) {
+		return nil
+	}
+	lines, npm := p.lines(command.Plan{Steps: steps}), false
+	for i, step := range steps {
+		if !step.Forge { // what forge does is in the person's own folders
+			lines[i], npm = "sudo "+lines[i], true
+		}
+	}
+	if !npm {
+		return nil
+	}
+	return &Manual{Copy: strings.Join(lines, " && "), Runs: true, Note: "npm keeps " + from.Package + " in " + folder +
+		", which only an administrator may change. Run this in a terminal, which asks for your password."}
 }
 
 // brew is the Homebrew of a prefix (/opt/homebrew, /usr/local, Linuxbrew's), else brew on PATH.

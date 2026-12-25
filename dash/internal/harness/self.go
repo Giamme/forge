@@ -216,9 +216,12 @@ func (p planner) self(s Self, newest Newest) (command.Plan, *Manual) {
 	case "build": // without --yes: what the build would have to fetch or install first is not on the person's list
 		steps = append(steps, command.Step{Argv: []string{"dash", "build"}, Forge: true})
 	}
+	if manual := p.byAdmin(s.Channel, steps); manual != nil {
+		return command.Plan{}, manual
+	}
 	plan := command.Plan{Steps: steps, Lock: linkLock, WaitIdle: true, Timeout: SelfTimeout}
 	if !p.forge { // it is too old for this app to run it
-		return command.Plan{}, &Manual{Copy: strings.Join(p.lines(plan), " && "), Note: "Run it in a terminal, then start the app again."}
+		return command.Plan{}, &Manual{Copy: strings.Join(p.lines(plan), " && "), Runs: true, Note: "Run it in a terminal, then start the app again."}
 	}
 	return plan, nil
 }

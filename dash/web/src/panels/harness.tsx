@@ -37,7 +37,7 @@ import { agoSaid, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import type { PanelProps } from '@/workbench/panels'
 import { harnessLamp, installAsk, linkAsk, updateAsk, useInstall, usePicked, usesText } from './harness-logic'
-import { ManualNote, Source, Steps, WillRun } from './harness-parts'
+import { ByHandKey, ManualNote, Source, Steps, WillRun } from './harness-parts'
 import { OpenSession } from './open-session'
 
 export default function HarnessPanel(_props: PanelProps) {
@@ -113,6 +113,7 @@ function InstalledView({ found, report, entry, uses }: { found: Found; report: R
   const ready = newest?.state === 'ready'
   const lamp = harnessLamp(found)
   const canUpdate = !!update?.lines?.length && !update.manual && newest?.state !== 'current'
+  const manual = update?.manual?.runs && newest?.state === 'current' ? undefined : update?.manual
   const label = ready ? 'Update ready' : newest?.state === 'current' ? 'Up to date' : lamp.word === 'found' ? 'Installed' : lamp.word
   const models = found.models ?? []
   return (
@@ -135,10 +136,10 @@ function InstalledView({ found, report, entry, uses }: { found: Found; report: R
             {canUpdate ? `The update waits for ${uses.length === 1 ? 'it' : 'them'}.` : ''}
           </Banner>
         )}
-        {update?.manual ? (
+        {manual ? (
           <div className="flex flex-col gap-1">
             <span className="label-small text-muted-foreground">Update by hand</span>
-            <ManualNote manual={update.manual} />
+            <ManualNote manual={manual} />
           </div>
         ) : canUpdate ? (
           <>
@@ -197,13 +198,14 @@ function InstalledView({ found, report, entry, uses }: { found: Found; report: R
             {uses.length ? 'Update when idle' : 'Update'}
           </Button>
         )}
+        <ByHandKey manual={manual} title={`Update ${found.id}`} />
         {ready && newest?.version && (
           <Button variant="outline" onClick={() => prefs.set(skipKey(found.id), newest.version!)} title="Not offered again until a newer version is out">
             Skip {newest.version}
           </Button>
         )}
         {skillNeedsLink(found.skill) && report.link && (
-          <Button variant={canUpdate ? 'outline' : 'default'} onClick={() => ask(linkAsk())}>
+          <Button variant={canUpdate || manual?.runs ? 'outline' : 'default'} onClick={() => ask(linkAsk())}>
             Link forge
           </Button>
         )}
@@ -284,6 +286,7 @@ function InstallView({ found, report, entry }: { found: Found; report: Report; e
         {action && !action.manual && (
           <Button onClick={() => ask(installAsk(found.id, action))}>Install</Button>
         )}
+        <ByHandKey manual={action?.manual} title={`Install ${found.id}`} />
       </Keys>
     </>
   )
