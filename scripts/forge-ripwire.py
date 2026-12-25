@@ -31,6 +31,7 @@ import sys
 _SCRIPTS = str(Path(__file__).resolve().parent)
 if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
+import forge_certs  # noqa: E402
 import forge_proc  # noqa: E402
 
 
@@ -112,7 +113,7 @@ def latest_tag(timeout=5):
     request = urllib.request.Request(api + '/repos/%s/releases/latest' % REPO,
                                      headers={'Accept': 'application/vnd.github+json'})
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as reply:
+        with urllib.request.urlopen(request, timeout=timeout, context=forge_certs.context()) as reply:
             tag = json.loads(reply.read().decode('utf-8')).get('tag_name')
     except Exception as error:  # offline, an HTTP error, a proxy page: no answer
         raise RuntimeError('could not read the latest Ripwire release: %s' % error)

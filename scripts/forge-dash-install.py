@@ -38,6 +38,11 @@ import sys
 import tempfile
 import urllib.request
 
+_SCRIPTS = str(Path(__file__).resolve().parent)
+if _SCRIPTS not in sys.path:
+    sys.path.insert(0, _SCRIPTS)
+import forge_certs  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 RELEASES = 'https://github.com/Giamme/forge/releases/download'
 PAGE = 'https://github.com/Giamme/forge/releases/tag/'
@@ -138,7 +143,7 @@ def _open(place: str, version: str, name: str):
             raise Refused('%s is not an https:// address or a folder' % place)
         url = '%s/v%s/%s' % (place.rstrip('/'), version, name)
         return urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'forge-dash-install'}),
-                                      timeout=TIMEOUT_S)
+                                      timeout=TIMEOUT_S, context=forge_certs.context())
     return open(Path(place) / ('v' + version) / name, 'rb')
 
 

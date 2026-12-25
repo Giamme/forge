@@ -5,6 +5,7 @@ None of test_forge's fixtures, so that this runs on native Windows too, where a 
 it started: its number is given out again, and forge must not end a program that is not its own.
 """
 import dataset_isolation  # noqa: F401  keeps forge's dataset and config out of the developer's home
+import ctypes
 import json
 import os
 from pathlib import Path
@@ -78,6 +79,30 @@ def until(check, seconds=60):
     while not (said := check()) and time.monotonic() < late:
         time.sleep(0.05)
     return said
+
+
+class UsersProgram:
+    """A program whose launcher has ended, as most of a user's are."""
+
+    def __init__(self):
+        self.pid = int(subprocess.run([sys.executable, '-c', LAUNCHER], stdout=subprocess.PIPE, timeout=60, check=True).stdout)
+        self.identity = forge_proc.process_identity(self.pid)
+        # Its exit code says who ended it, and only a handle still tells that afterwards: 143 is Git Bash's kill, 15 and 1 are forge's.
+        self.held = forge_proc._kernel32.OpenProcess(forge_proc._PROCESS_QUERY_LIMITED_INFORMATION, False, self.pid) if forge_proc.IS_WINDOWS else None
+
+    def state(self) -> str:
+        if self.identity and forge_proc.still_running(self.pid, self.identity):
+            return 'runs'
+        code = ctypes.c_ulong()
+        if self.held:
+            forge_proc._kernel32.GetExitCodeProcess(self.held, ctypes.byref(code))
+        return f'ended with {code.value} ({code.value:#x})'
+
+    def end(self):
+        if self.state() == 'runs':
+            forge_proc.signal_pid(self.pid, force=True)
+        if self.held:
+            forge_proc._kernel32.CloseHandle(self.held)
 
 
 class HarnessCase(unittest.TestCase):
@@ -199,22 +224,32 @@ class HarnessTests(HarnessCase):
         dispatch.stdout.close()
 
     def test_what_a_model_leaves_running_ends_and_is_listed_and_no_other_program_does(self):
-        users = int(subprocess.run([sys.executable, '-c', LAUNCHER], stdout=subprocess.PIPE, timeout=60, check=True).stdout)
-        users = self.ends(users, forge_proc.process_identity(users))
+        users = UsersProgram()
+        self.addCleanup(users.end)
+        self.assertEqual(users.state(), 'runs')
         self.does(leaves=LAUNCHER, sleep=2.5)
         run, said = self.dispatch()
         left = self.told_of('left')
         self.assertTrue(self.gone(left), 'what the model left running still runs')
         self.assertEqual([str(left[0])], [line.split('\t')[0] for line in (run / 'dwarf.orphans').read_text().splitlines()])
         self.assertIn('left 1 process(es) running after it exited; killed', said)
-        self.assertTrue(forge_proc.still_running(*users), 'forge ended a program of the user')
+        self.assertEqual(users.state(), 'runs', 'forge ended a program of the user')
         self.assertFalse((run / 'dwarf.harness').exists())
+
+    def moves(self) -> bool:
+        try:
+            self.repo.rename(self.root / 'moved')
+            return True
+        except PermissionError:
+            return False
 
     def test_a_model_that_leaves_nothing_is_said_to_leave_nothing(self):
         self.does()
         run, said = self.dispatch()
         self.assertNotIn('running after it exited', said)
         self.assertFalse((run / 'dwarf.orphans').exists(), said)
+        if forge_proc.IS_WINDOWS:       # nor is one of forge's own helpers left: no folder can be moved there while a process is in it
+            self.assertTrue(until(self.moves, 1), 'a process is still in the repository')
 
     def test_a_model_that_stays_open_after_its_answer_is_ended_and_the_answer_stands(self):
         self.does(stay=100)

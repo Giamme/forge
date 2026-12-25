@@ -50,7 +50,7 @@ export class Boards {
       return html`<div class="first">
         <div class="drawing" aria-hidden="true"><i></i><i></i><i></i></div>
         <h1>Draw what ${project.name} should be</h1>
-        <p>A board holds the screens of a flow side by side. Each is a plain HTML page in ${FOLDER}, so what you draw here your AI reads and changes too, and git keeps its history.</p>
+        <p>A board holds the screens of a flow side by side. Each is a plain HTML page in ${FOLDER}: your AI reads and changes it too, and git can keep it like your code.</p>
         <div class="ways">${make}<button type="button" class="fd-key" ?disabled=${readOnly} @click=${() => studio.attempt(() => studio.bridge.chat.open({ chat: 'designer' }))}><fd-icon name="sparkles" size="14"></fd-icon>Talk it over with the Designer</button></div>
       </div>`
     }
