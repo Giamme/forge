@@ -44,7 +44,8 @@ PAGE = 'https://github.com/Giamme/forge/releases/tag/'
 CHECKSUMS = 'forge-dash-sha256.txt'
 RECORD = 'install.json'
 TIMEOUT_S = 60
-MAX_PROGRAM = 256 * 1024 * 1024  # far above the app's ~15 MB: a reply this big is not the program
+SIZE = 'about 40 MB'  # the program and its window; `forge dash --help` and docs/commands.md say it too
+MAX_PROGRAM = 256 * 1024 * 1024  # far above the program's ~25 MB: a reply this big is not the program
 MAX_CHECKSUMS = 64 * 1024
 CHUNK = 1024 * 1024
 
@@ -150,9 +151,10 @@ def expected_digest(place: str, version: str, name: str) -> str:
         raise
     except Exception as error:  # noqa: BLE001 - no release, offline, a proxy's refusal: said in words
         if getattr(error, 'code', None) == 404 or isinstance(error, FileNotFoundError):
-            # a release from before the app: 0.24 and older carry none
-            raise Refused('the forge %s release carries no dashboard app: build it in a checkout of forge with '
-                          '`make -C dash`, or update forge' % version) from None
+            # 0.24 and older carry none, and a release has its programs some minutes after it is made
+            raise Refused('the forge %s release carries no dashboard app. A release that has just come out gets it some '
+                          'minutes later: try again then. Otherwise update forge, or build the app in a checkout of forge '
+                          'with `forge dash build`' % version) from None
         raise Refused('cannot read the checksums of forge %s (%s)' % (version, _short(error))) from None
     if len(text) > MAX_CHECKSUMS:
         raise Refused('the checksums file of forge %s is too large to be one' % version)
@@ -339,8 +341,9 @@ def run_install(yes: bool) -> int:
 def _what(version: str, name: str) -> str:
     """What a yes gets, for the question."""
     place = icon_place()
-    return '%s (%s and its window, about 25 MB) from %s into %s%s?' % (
-        describe(version), name, where(version), _tilde(program_path().parent), ', and put Forge %s' % place if place else '')
+    return '%s (%s and its window, %s) from %s into %s%s?' % (
+        describe(version), name, SIZE, where(version), _tilde(program_path().parent),
+        ', and put Forge %s' % place if place else '')
 
 
 def _do_install(version: str) -> int:
