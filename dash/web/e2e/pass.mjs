@@ -21,7 +21,7 @@ import axe from 'axe-core'
 import { chromium } from 'playwright-core'
 import { appLog } from './app-log.mjs'
 import { desk as deskPart } from './desk.mjs'
-import { closing, oneStepBehind, soonOver, still, tipOver, uneven, until } from './hands.mjs'
+import { closing, oneStepBehind, soonOver, still, tipOver, uneven, until, wordsUnder } from './hands.mjs'
 
 const windows = process.platform === 'win32'
 const linux = process.platform === 'linux'
@@ -506,6 +506,12 @@ try {
   const firstLine = (picked.goal ?? '').split('\n')[0].trim()
   await page.getByText(firstLine, { exact: false }).first().waitFor()
 
+  // --- The key that a result has for its changes comes in the place of its age, and lies over none of its other words. ---
+  const changes = page.getByRole('link', { name: /^Changes of / }).first()
+  const under = await wordsUnder(page.locator('[data-slot=home] li').filter({ has: changes }).first(), changes)
+  if (under) fail(`on Home the key for the changes of a run lies over ${under}`)
+  else step('on Home the key for the changes of a run has a place of its own')
+
   // --- What a thing has only as its title shows in a tip of the app's (lib/tips.ts): the folder of a project, and the key for
   // Back, which is off as nobody has been anywhere yet, with its chord. ---
   const folder = page.locator('[data-slot=home] a[title*="/code/"]').first()
@@ -566,16 +572,8 @@ try {
   // --- A column's own key, which shows with the pointer on its head, leaves its name to be read. ---
   const heads = await page.locator('th[role=columnheader]').filter({ visible: true }).all()
   for (const head of heads) {
-    await head.hover({ position: { x: 14, y: 12 } })
-    const covered = await head.evaluate((th) => {
-      const [key, name] = ['[aria-haspopup]', '.label-small'].map((one) => th.querySelector(one))
-      const words = document.createRange()
-      words.selectNodeContents(name)
-      const boxes = [key, name, words].map((one) => one.getBoundingClientRect())
-      const over = Math.min(...boxes.map((box) => box.right)) - Math.max(...boxes.map((box) => box.left))
-      return getComputedStyle(key).opacity !== '1' ? 'does not show its key' : over > 1 ? `has its key ${Math.round(over)} px over its name` : ''
-    })
-    if (covered) fail(`the column ${await head.textContent()} ${covered}`)
+    const under = await wordsUnder(head, head.locator('[aria-haspopup]'))
+    if (under) fail(`the key of the column ${await head.textContent()} lies over ${under}`)
   }
   step(`${heads.length} columns of the tasks: the key of each stands beside its name`)
   step('opening a confirm dialog')

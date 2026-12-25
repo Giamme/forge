@@ -117,6 +117,31 @@ async function isOver(page, target, how) {
   if (!on) throw new Error(`the pointer never came to ${target}`)
 }
 
+// wordsUnder gives the words in a row that a key lies over which only shows as the pointer comes: whoever reads the row has
+// the pointer on it.
+export async function wordsUnder(row, key) {
+  await row.hover({ position: { x: 14, y: 12 } })
+  return row.evaluate((el, over) => {
+    const { left, right, top, bottom } = over.getBoundingClientRect()
+    if (getComputedStyle(over).opacity !== '1') return 'nothing, as it does not show'
+    const under = []
+    const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+    for (let text = texts.nextNode(); text; text = texts.nextNode()) {
+      const home = text.parentElement
+      if (over.contains(text) || !home.checkVisibility({ visibilityProperty: true })) continue
+      const cut = home.getBoundingClientRect()
+      const words = document.createRange()
+      words.selectNodeContents(text)
+      for (const box of words.getClientRects()) {
+        const wide = Math.min(box.right, cut.right, right) - Math.max(box.left, cut.left, left)
+        const high = Math.min(box.bottom, bottom) - Math.max(box.top, top)
+        if (wide > 1 && high > 3) under.push(text.data.trim())
+      }
+    }
+    return under.join(', ')
+  }, await key.elementHandle())
+}
+
 // tipOver rests the pointer on something, in the app or in an extension's page, and gives what its tip says and what is wrong
 // with it. A browser shows a title in a tip of its own: it must find none meanwhile, and the thing has its title back afterwards.
 export async function tipOver(page, target) {
