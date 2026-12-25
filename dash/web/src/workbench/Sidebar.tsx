@@ -330,6 +330,7 @@ export function SideRow({ href, label, about, current, lamp, lampLabel, icon, me
       className={cn(
         'flex min-h-[30px] scroll-my-8 items-center gap-2 rounded-small px-2 text-[13px] text-ink-2 no-underline hover:bg-key-hover hover:text-ink-strong focus-visible:-outline-offset-1',
         'data-current:tile-raised',
+        !lamp && !icon && 'pl-6', // the words stand under those of the group's head, as they do behind a lamp
         indent && 'pl-[30px]',
         about && 'py-1',
       )}
