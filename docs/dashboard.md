@@ -181,7 +181,9 @@ terminals with it: on Linux and Windows the first close says so once, with Quit 
 
 The window opens as you closed it: as large, where it stood, and in the colour of your theme. The first time, and
 when the screen it stood on is not there, it opens in the middle of your first screen, no larger than fits there. On
-a Linux desktop with Wayland the desktop itself says where a window opens.
+a Linux desktop with Wayland the desktop itself says where a window opens. What the system draws in it, such as its
+dialogs, the menu over a text and a Mac's three buttons, is dark or light as your theme is, also when the rest of your
+desktop is not.
 
 On a Mac the window is a program like any other, **Forge**, with its icon in the Dock and a menu bar that has
 the app's commands with their keys. Closing the window leaves Forge in the Dock, with the number of what waits
@@ -197,8 +199,14 @@ click on the header brings the window's own menu, as on any title bar.
 
 The window behaves like a program and not like a web page. The pointer is an arrow, and a text cursor only over sentences,
 code and what a machine says. A right click brings a menu where words can be cut, copied or pasted: in a field, and on
-words that you marked (on a Mac also on a word of a sentence, to look it up); a row has its own menu there. A middle click
-on a row, or one with Ctrl or Cmd held, goes there in the same window.
+words that you marked (on a Mac also on a word of a sentence, to look it up); a row has its own menu there, which the menu
+key or Shift F10 opens too, and on a Mac Control Return. A middle click on a row, or one with Ctrl or Cmd held, goes there
+in the same window.
+
+**Show in Finder** brings your file manager to the front with a file or a folder picked where it lies: on Windows it is
+**Show in File Explorer**, on Linux **Show in the file manager**. It is on the notice about a file that Forge saved, in the
+menu of a project and beside its folder, and as a key with a folder on it beside the other files and folders of this
+computer that a page names. It opens nothing itself.
 
 On Linux the window has round corners and a soft shadow, as GNOME's own programs have them; a desktop that cannot draw
 them gets plain corners. Forge goes dark and light with the desktop, also while it is open, unless you chose one of the
@@ -214,7 +222,7 @@ What a browser does that this window does not:
 - **Panels in a window of their own** (Alt Shift O): the desktop window opens no second window, so
   the command is left out there. A panel can still float inside the window.
 - **Downloads**: an export (a workspace, a run's report) is saved in your Downloads folder, and the app
-  says where.
+  says where and shows it there.
 
 If the desktop window cannot open (on Linux without GTK 4 and WebKitGTK 6.0, or with no display),
 `open` says why and opens a Chrome window instead: a browser's app window, with no tabs and no address
