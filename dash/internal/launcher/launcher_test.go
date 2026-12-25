@@ -79,6 +79,15 @@ func fakeServe() {
 		w.Write([]byte(`{"stopping":true}`))
 		once.Do(func() { close(done) })
 	})
+	mux.HandleFunc("POST /app/projects/open", func(w http.ResponseWriter, r *http.Request) {
+		var body struct{ Path string }
+		if json.NewDecoder(r.Body).Decode(&body); filepath.Base(body.Path) == "home" {
+			w.WriteHeader(http.StatusBadRequest)
+			json.NewEncoder(w).Encode(map[string]string{"error": "invalid", "detail": body.Path + " holds all that is yours"})
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]string{"id": "0a1b2c3d", "root": body.Path, "name": filepath.Base(body.Path)})
+	})
 	go http.Serve(listener, mux)
 	fmt.Printf("forge-dash on http://127.0.0.1:%d/ (test)\n", listener.Addr().(*net.TCPAddr).Port)
 	<-done
@@ -270,17 +279,17 @@ func TestOpenStartsOneServerAndASecondOpenReusesIt(t *testing.T) {
 func TestLinkOfAWindowWithoutExtensions(t *testing.T) {
 	state := &State{Port: 8766, Token: "tok"}
 	for _, c := range []struct {
-		key          string
+		page         string
 		noExtensions bool
 		want         string
 	}{
 		{"", false, "http://127.0.0.1:8766/?token=tok"},
-		{"ab12", false, "http://127.0.0.1:8766/?token=tok#/runs/ab12"},
+		{"#/runs/ab12", false, "http://127.0.0.1:8766/?token=tok#/runs/ab12"},
 		{"", true, "http://127.0.0.1:8766/?token=tok&extensions=off#/extensions/manage"},
-		{"ab12", true, "http://127.0.0.1:8766/?token=tok&extensions=off#/runs/ab12"},
+		{"#/runs/ab12", true, "http://127.0.0.1:8766/?token=tok&extensions=off#/runs/ab12"},
 	} {
-		if got := Link(state, c.key, c.noExtensions); got != c.want {
-			t.Errorf("Link(%q, %v) = %s, want %s", c.key, c.noExtensions, got, c.want)
+		if got := Link(state, c.page, c.noExtensions); got != c.want {
+			t.Errorf("Link(%q, %v) = %s, want %s", c.page, c.noExtensions, got, c.want)
 		}
 	}
 }
@@ -554,17 +563,42 @@ func TestARecordWhosePidIsNotTheAppIsNeverSignalled(t *testing.T) {
 	}
 }
 
-func TestOpenRefusesADirThatIsNotARun(t *testing.T) {
+func TestOpenRefusesWhatIsNeitherARunNorAFolder(t *testing.T) {
 	o, _, stderr := testOptions(t, "build-1")
-	o.Dir = t.TempDir()
-	if code := Open(o); code != ExitNotARun {
-		t.Fatalf("open of an empty dir: exit %d, want %d", code, ExitNotARun)
+	file := filepath.Join(t.TempDir(), "notes.md")
+	if err := os.WriteFile(file, []byte("notes\n"), 0o644); err != nil {
+		t.Fatal(err)
 	}
-	if !strings.Contains(stderr.String(), "not a forge run") {
-		t.Fatalf("stderr %q does not say why", stderr)
+	for dir, why := range map[string]string{file: "neither a folder nor a run", filepath.Join(file, "..", "gone"): "gone"} {
+		o.Dir = dir
+		stderr.Reset()
+		if code := Open(o); code != ExitNotARun || !strings.Contains(stderr.String(), why) {
+			t.Errorf("open of %s: exit %d, %q", dir, code, stderr)
+		}
 	}
 	if ReadState(o.StateDir) != nil {
 		t.Fatal("a refused open started a server")
+	}
+}
+
+func TestOpenOfAnyOtherFolderIsOnItsProject(t *testing.T) {
+	o, stdout, stderr := testOptions(t, "build-1")
+	o.Dir = filepath.Join(t.TempDir(), "shop")
+	if err := os.Mkdir(o.Dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if code := Open(o); code != ExitOK || !strings.HasSuffix(strings.TrimSpace(stdout.String()), "#/projects/0a1b2c3d") {
+		t.Fatalf("exit %d, printed %q, %s", code, stdout, stderr)
+	}
+
+	// The app says which folders are none, and why.
+	stdout.Reset()
+	o.Dir = filepath.Join(filepath.Dir(o.Dir), "home")
+	if err := os.Mkdir(o.Dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if code := Open(o); code != ExitNotARun || stdout.Len() > 0 || !strings.Contains(stderr.String(), "holds all that is yours") {
+		t.Fatalf("exit %d, printed %q, %s", code, stdout, stderr)
 	}
 }
 

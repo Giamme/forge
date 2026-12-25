@@ -2,6 +2,7 @@ package launcher
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
@@ -29,7 +30,7 @@ const (
 	ExitOK         = 0
 	ExitNotRunning = 1 // status: nothing is running
 	ExitUsage      = 2
-	ExitNotARun    = 3 // open DIR: DIR is not a forge run
+	ExitNotARun    = 3 // open DIR: DIR is no forge run, nor a folder that can be a project
 	ExitState      = 4 // the state folder, its lock or the server's start failed
 	ExitInUse      = 6 // open, stop: the running app has terminals open, and nobody said to end them
 )
@@ -56,7 +57,7 @@ type Options struct {
 	ReadOnly bool   // a server that changes nothing
 	Forge    string // the forge checkout `forge dash` passed; may be empty
 	Python   []string
-	Dir      string // open: a run dir to open in the app; may be empty
+	Dir      string // open: what to open in the app, a run dir or the folder of a project; may be empty
 	Browser  bool   // open: open a browser
 	Tab      bool   // open: in a tab of the default browser, not a window of its own
 	NoExt    bool   // open: a window with nothing in it that an extension adds
@@ -257,28 +258,40 @@ func end(pid int) bool {
 }
 
 // Link is the address that opens the app: the token goes in the query, and the server swaps it for a
-// cookie on the first request. key, when set, opens that run. A window without extensions says so in its
-// address (web/src/lib/extensions-off.ts), and opens where one of them can be turned off.
-func Link(state *State, key string, noExtensions bool) string {
+// cookie on the first request. page, when set, is the one that opens ("#/runs/KEY"). A window without extensions says so in
+// its address (web/src/lib/extensions-off.ts), and opens where one of them can be turned off.
+func Link(state *State, page string, noExtensions bool) string {
 	link := "http://127.0.0.1:" + strconv.Itoa(state.Port) + "/?token=" + state.Token
 	if noExtensions {
 		link += "&extensions=off"
 	}
-	switch {
-	case key != "":
-		link += "#/runs/" + key
-	case noExtensions:
-		link += "#/extensions/manage"
+	if page == "" && noExtensions {
+		page = "#/extensions/manage"
 	}
-	return link
+	return link + page
+}
+
+// openProject has the app take a folder as a project, and returns that one's page.
+func openProject(state *State, folder string) (page string, err error) {
+	var project struct {
+		ID     string `json:"id"`
+		Detail string `json:"detail"` // why not
+	}
+	switch code, err := Request(state, http.MethodPost, "/app/projects/open", map[string]string{"path": folder}, &project); {
+	case err != nil:
+		return "", err
+	case code != http.StatusOK || project.ID == "":
+		return "", errors.New(cmp.Or(project.Detail, fmt.Sprintf("the app answered %d", code)))
+	}
+	return "#/projects/" + project.ID, nil
 }
 
 // Open starts the app, or reuses the running one, prints its link and opens it.
 func Open(o Options) int {
-	key := ""
+	page, folder := "", ""
 	if o.Dir != "" {
-		_, runKey, err := RunInfo(o.Dir)
-		if err != nil {
+		_, key, err := RunInfo(o.Dir)
+		if err != nil && !errors.Is(err, errNoRun) {
 			o.say("error: %s: %v", o.Dir, err)
 			return ExitNotARun
 		}
@@ -286,8 +299,15 @@ func Open(o Options) int {
 		if abs, err := filepath.Abs(real); err == nil {
 			real = abs
 		}
-		Register(o.Python, o.Forge, real)
-		key = runKey
+		if err == nil {
+			Register(o.Python, o.Forge, real)
+			page = "#/runs/" + key
+		} else if info, statErr := os.Stat(real); statErr == nil && info.IsDir() {
+			folder = real
+		} else {
+			o.say("error: %s is neither a folder nor a run", o.Dir)
+			return ExitNotARun
+		}
 	}
 	if err := os.MkdirAll(o.StateDir, 0o700); err != nil {
 		o.say("error: cannot use %s: %v", o.StateDir, err)
@@ -303,7 +323,13 @@ func Open(o Options) int {
 	if state == nil {
 		return code
 	}
-	link := Link(state, key, o.NoExt)
+	if folder != "" {
+		if page, err = openProject(state, folder); err != nil {
+			o.say("error: %v", err)
+			return ExitNotARun
+		}
+	}
+	link := Link(state, page, o.NoExt)
 	fmt.Fprintf(o.Stdout, "forge dash: %s\n", link)
 	if o.Browser {
 		o.show(link)
