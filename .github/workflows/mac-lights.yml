@@ -1,5 +1,5 @@
-# A throwaway probe: two fingers that pinch and the menu key, on a Mac.
-name: Pinch trial on a Mac
+# A throwaway probe: what the window takes of the processor while nobody touches it, on a Mac.
+name: What the window costs on a Mac
 on:
   push:
     branches: [ci/mac-lights]
@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   probe:
-    name: Two fingers, on ${{ matrix.on }}
+    name: Cost, on ${{ matrix.on }}
     strategy:
       fail-fast: false
       matrix:

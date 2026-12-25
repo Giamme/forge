@@ -9,7 +9,6 @@ import (
 // them for the middle one, so the window has them first, and the page hears nothing of them.
 func (d *desktop) takeMouse() {
 	d.trimMenu()
-	d.passMenuKey()
 	const (
 		down     = 25 // NSEventTypeOtherMouseDown
 		downOrUp = 1<<down | 1<<(down+1)

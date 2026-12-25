@@ -436,161 +436,62 @@ def begins():
         if one['id'] in ('architecture', 'design'): say(one['id'], app_says('app/extensions/allow', {'key': one['key'], 'digest': one['digest']}).get('state'))
 
 
-SEEN = """if (!window.__heard) { window.__heard = []; for (const type of ['wheel', 'gesturestart', 'gesturechange', 'gestureend', 'scroll']) window.addEventListener(type, (event) => { const one = [type, event.ctrlKey, event.deltaY?.toFixed(1), event.scale?.toFixed(2), event.target.localName ?? 'page']; one.push(event.isTrusted ? 'real' : 'made'); window.__heard.push(one); setTimeout(() => one.push(event.defaultPrevented ? 'taken' : 'free'), 0) }, { capture: true, passive: true }) } """
-HEARD = SEEN + """await new Promise((done) => setTimeout(done, 60)); const heard = window.__heard.splice(0); const kinds = {}; for (const one of heard) kinds[one[0]] = (kinds[one[0]] ?? 0) + 1; say({ kinds, heard: heard.slice(0, 7).concat(heard.slice(-2)).map((one) => one.join(' ')), scale: visualViewport.scale, wide: [innerWidth, document.documentElement.clientWidth], touch: [navigator.maxTouchPoints, document.documentElement.style.touchAction] })"""
+def ours_now():
+    """our processes, and the one that puts the screen together, by what they do"""
+    got = {}
+    for line in run('ps', '-axo', 'pid=,comm=', quiet=True).stdout.splitlines():
+        pid, what = line.split(None, 1); what = what.strip()
+        kind = ('the window' if 'Forge.app/Contents/MacOS' in what or what.endswith('forge-dash-window') else 'the page' if what.endswith('com.apple.WebKit.WebContent') else 'its drawing' if what.endswith('com.apple.WebKit.GPU')
+                else 'the app' if what.endswith('/forge-dash') else 'the screen' if what.endswith('/WindowServer') else None)
+        if kind: got[pid] = kind
+    return got
 
 
-def middle(of, across=0.5):
-    """where the thing's middle is on the screen, or so far across it"""
-    x, y, w, h = windows()[0]
-    got = ask_page(f"""const box = document.querySelector({json.dumps(of)})?.getBoundingClientRect(); say(box ? [box.x + box.width * {across}, box.y + box.height / 2, innerWidth, innerHeight] : null)""")
-    if not isinstance(got, list): say('nothing like', of, got); return x + w // 2, y + h // 2
-    return int(x + got[0] * w / got[2]), int(y + got[1] * h / got[3])
+def used(pids):
+    """the processor's time that they have taken so far, in s"""
+    got = {}
+    for line in run('ps', '-axo', 'pid=,time=', quiet=True).stdout.splitlines():
+        pid, spent = line.split()
+        if pid in pids: got[pid] = sum(float(piece) * 60 ** i for i, piece in enumerate(reversed(spent.split(':'))))
+    return got
 
 
-if mac:
-    FIELD = """const field = [...document.querySelectorAll('input')].find((one) => one.placeholder === 'Find by name or folder'); field?.focus(); """
-    LISTEN = """if (!window.__said) {
-      window.__said = []
-      const prevent = Event.prototype.preventDefault
-      Event.prototype.preventDefault = function () { if (/key|input|menu/i.test(this.type)) window.__said.push('PREVENTED ' + this.type + ' ' + (this.key ?? '') + ' by ' + (new Error().stack ?? '').split('\\n').slice(1, 4).join(' < ').replace(/http:[^ ]*[/]/g, '')); return prevent.call(this) }
-      for (const type of ['keydown', 'keypress', 'keyup', 'beforeinput', 'textInput', 'contextmenu'])
-        window.addEventListener(type, (event) => { const line = [type, event.key ?? event.inputType ?? event.button, event.keyCode, event.ctrlKey ? 'ctrl' : '', event.target.localName + (event.target.id ? '#' + event.target.id : ''), event.isTrusted ? 'real' : 'made']; window.__said.push(line); setTimeout(() => line.push(event.defaultPrevented ? 'taken' : 'free'), 0) }, true)
-    } """
+def cost(name, seconds=9, pids=None):
+    pids = pids or ours_now()
+    time.sleep(1.2)
+    meter = subprocess.Popen(['sudo', '-n', 'powermetrics', '-n', '1', '-i', str(seconds * 1000 - 600), '--samplers', 'tasks', '--show-process-gpu', '--show-process-energy'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    before, begun = used(pids), time.time(); time.sleep(seconds); after, took = used(pids), time.time() - begun
+    sums = {}
+    for pid, kind in pids.items(): sums[kind] = sums.get(kind, 0) + (after.get(pid, 0) - before.get(pid, 0)) * 100 / took
+    say(f'{name}:', ', '.join(f'{kind} {percent:.1f}%' for kind, percent in sorted(sums.items())))
+    try: words = meter.communicate(timeout=12)[0]
+    except subprocess.TimeoutExpired: meter.kill(); words = ''
+    for line in words.splitlines():
+        if line.startswith('Name ') or any(what in line for what in ('forge', 'Forge', 'WebContent', 'WebKit.GPU', 'WindowServer')): say('      ', line[:170])
 
-    def heard(): return ask_page("await new Promise((done) => setTimeout(done, 50)); say(window.__said.splice(0).map((one) => (typeof one === 'string' ? one : one.join(' '))))")
 
-    def with_the_key(name, focus):
-        """focuses a field, marks what is in it, presses Control Return, and tells what came of it"""
-        say(f'{name}:', ask_page(LISTEN + focus + "; const at = document.activeElement; say([at.localName, at.type, at.value])"))
-        words('shop'); time.sleep(0.4); tell('key 0 c'); time.sleep(0.3); heard()
-        since = grown(traced); menu_key(); time.sleep(1.0); there = [line for line in on_screen() if not line.startswith('Forge 0 ')]; picture(name); key(ESCAPE); time.sleep(0.6)
-        say('    windows:', there, 'to the window:', [line.split('] ', 1)[-1] for line in since().splitlines() if ' key ' in line], 'heard:', heard()); say('    after it:', ask_page("const at = document.activeElement; say([at.localName, at.value, location.hash])"))
+RULE = """let rule = null; for (const sheet of document.styleSheets) { let all = []; try { all = [...sheet.cssRules] } catch {} for (const one of all) if (one.type === 7 && one.name === 'fd-halo') rule = one } const keys = [...rule.cssRules]; """
+LAMP = """document.querySelector('#beats')?.remove(); const lamp = document.createElement('span'); lamp.id = 'beats'; lamp.className = 'lamp-live inline-block size-lamp shrink-0 rounded-full bg-lamp-amber text-lamp-amber'; (document.querySelector('[data-main] h1, [data-main] h2, .dv-content-container h2, .dv-content-container h1') ?? document.querySelector('h1, h2')).append(lamp); """
+TELL = """await new Promise((done) => setTimeout(done, 300)); const at = document.querySelector('#beats'); const box = at?.getBoundingClientRect(); say({ at: box && [Math.round(box.x), Math.round(box.y), box.width], moves: document.getAnimations().map((one) => one.animationName + ' ' + one.playState), steps: keys.map((one) => one.keyText + ' ' + one.style.animationTimingFunction), view: [innerWidth, innerHeight, devicePixelRatio] })"""
 
-    OWN = """const own = document.createElement('%s'); own.id = 'own'; %s; own.style.cssText = 'position:fixed;left:500px;top:300px;z-index:99999;background:white;color:black'; document.querySelector('#own')?.remove(); document.body.append(own); own.focus()"""
 
-    @part
-    def the_ways():
-        go('#/projects/all')
-        with_the_key('the-field', FIELD)
-        with_the_key('own-input', OWN % ('input', ''))
-        with_the_key('own-input-unspelled', OWN % ('input', 'own.spellcheck = false'))
-        with_the_key('own-search', OWN % ('input', "own.type = 'search'"))
-        with_the_key('own-textarea', OWN % ('textarea', ''))
-        ask_page("document.querySelector('#own')?.remove(); say(1)")
-        with_the_key('the-field-once-more', FIELD)
-        go('#/new/chat'); time.sleep(1); with_the_key('the-chat', "[...document.querySelectorAll('textarea')].at(-1)?.focus()")
-        go(f"#/projects/{opened['shop']}/runs"); time.sleep(1); go('#/extensions/architecture/map'); time.sleep(8); with_the_key('beside-a-frame', "[...document.querySelectorAll('textarea')].at(-1)?.focus()")
-
-    @part
-    def in_safari():
-        """the same key in the system's own browser, over a page that has nothing of ours"""
-        import http.server, threading
-        heard = []
-        PAGE = b"""<!doctype html><title>Plain</title><body style="font:24px sans-serif;padding:90px"><input value="shop" style="font:24px sans-serif"><p tabindex="0">A paragraph<script>
-        const field = document.querySelector('input'); field.focus(); field.select()
-        for (const type of ['keydown', 'contextmenu']) addEventListener(type, (e) => fetch('/said?' + [type, e.key ?? e.button, e.ctrlKey, e.target.localName]), true)</script>"""
-
-        class Plain(http.server.BaseHTTPRequestHandler):
-            def do_GET(self):
-                if self.path.startswith('/said'): heard.append(self.path[6:])
-                self.send_response(200); self.send_header('Content-Type', 'text/html'); self.end_headers(); self.wfile.write(PAGE)
-
-            def log_message(self, *_): pass
-        server = http.server.ThreadingHTTPServer(('127.0.0.1', 9911), Plain); threading.Thread(target=server.serve_forever, daemon=True).start()
-        run('open', '-a', 'Safari', 'http://127.0.0.1:9911/', quiet=True); time.sleep(8); picture('safari-0'); say('in front:', front())
-        menu_key(); time.sleep(1.1); picture('safari-field'); say('Safari, windows:', [line for line in on_screen() if 'Forge' not in line], heard); key(ESCAPE); time.sleep(0.5)
-        heard.clear(); key(110); time.sleep(1.1); picture('safari-menu-key'); say('Safari by the menu key, windows:', [line for line in on_screen() if 'Forge' not in line], heard); key(ESCAPE); time.sleep(0.5)
-        run('pkill', '-x', 'Safari', quiet=True); time.sleep(1); forward()
-else:
-    def cdp(*words):
-        got = run('node', root / 'probe/pinch.mjs', *words, quiet=True, wait=90)
-        return (got.stdout.strip() or got.stderr.strip()[-700:])
-
-    def wheel(x, y, notches, held=True):
-        u.SetCursorPos(x, y); time.sleep(0.2)
-        if held: press(0x11, False)
-        for _ in range(abs(notches)): u.mouse_event(0x800, 0, 0, ctypes.c_ulong(120 if notches > 0 else -120 & 0xFFFFFFFF), 0); time.sleep(0.08)
-        if held: press(0x11, True)
-        time.sleep(0.5)
-
-    class PointerInfo(ctypes.Structure): _fields_ = [('kind', t.DWORD), ('id', t.UINT), ('frame', t.UINT), ('flags', t.DWORD), ('device', t.HANDLE), ('window', t.HWND), ('at', t.POINT), ('fine', t.POINT), ('raw', t.POINT), ('fineraw', t.POINT), ('time', t.DWORD), ('history', t.UINT), ('data', ctypes.c_int32), ('keys', t.DWORD), ('count', ctypes.c_uint64), ('button', t.DWORD)]
-    class TouchInfo(ctypes.Structure): _fields_ = [('info', PointerInfo), ('flags', t.DWORD), ('mask', t.DWORD), ('contact', t.RECT), ('raw', t.RECT), ('turned', t.UINT), ('pressure', t.UINT)]
-
-    def fingers(x, y, begins, ends, steps=14):
-        """two fingers on the glass, begins px apart, and at the end ends px"""
-        def put(apart, flags):
-            both = (TouchInfo * 2)()
-            for i, side in enumerate((-1, 1)):
-                one, at = both[i], (x + side * apart // 2, y)
-                one.info.kind, one.info.id, one.info.flags, one.info.at = 2, i, flags, t.POINT(*at)
-                one.mask, one.contact, one.turned, one.pressure = 7, t.RECT(at[0] - 4, at[1] - 4, at[0] + 4, at[1] + 4), 90, 32000
-            return u.InjectTouchInput(2, both) or k.GetLastError()
-        said = [put(begins, 0x10006)]
-        for i in range(1, steps + 1): time.sleep(0.03); said.append(put(begins + (ends - begins) * i // steps, 0x20006))
-        time.sleep(0.03); said.append(put(ends, 0x40000)); time.sleep(0.8)
-        return sorted(set(said))
-
-    @part
-    def first_time():
-        """a folder that the File Explorer has never shown: what is picked in it, moment by moment"""
-        import pythoncom, win32com.client
-        pythoncom.CoInitialize()
-        shell, ole = ctypes.windll.shell32, ctypes.windll.ole32
-        shell.SHParseDisplayName.argtypes = [t.LPCWSTR, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p), t.ULONG, ctypes.c_void_p]
-        shell.SHOpenFolderAndSelectItems.argtypes = [ctypes.c_void_p, t.UINT, ctypes.c_void_p, t.DWORD]
-
-        def point(path):
-            item = ctypes.c_void_p(); shell.SHParseDisplayName(str(path), None, ctypes.byref(item), 0, None)
-            got = shell.SHOpenFolderAndSelectItems(item, 0, None, 0); ole.CoTaskMemFree(item); return got & 0xFFFFFFFF
-
-        def seen():
-            got = []
-            for one in win32com.client.Dispatch('Shell.Application').Windows():
-                try: got.append((one.LocationName, [item.Name for item in one.Document.SelectedItems()], one.Document.CurrentViewMode))
-                except Exception as error: got.append(('?', type(error).__name__, 0))
-            return got
-
-        def folder(n, files=4):
-            at = home / f'never/{n}/inside'; at.mkdir(parents=True)
-            for i in range(files): (at / f'file {i}.txt').write_text('x')
-            return at / f'file {files * 2 // 3}.txt'
-        no_manager(); time.sleep(1)
-        n = iter(range(100))
-        def child(path):
-            """the other way to ask: the folder, and beside it the thing in it"""
-            folder, item = ctypes.c_void_p(), ctypes.c_void_p()
-            shell.SHParseDisplayName(str(path.parent), None, ctypes.byref(folder), 0, None); shell.SHParseDisplayName(str(path), None, ctypes.byref(item), 0, None)
-            shell.ILFindLastID.restype, shell.ILFindLastID.argtypes = ctypes.c_void_p, [ctypes.c_void_p]
-            last = ctypes.c_void_p(shell.ILFindLastID(item))
-            return shell.SHOpenFolderAndSelectItems(folder, 1, ctypes.byref(last), 0) & 0xFFFFFFFF
-
-        def picked(path, waits, seconds=2.5, point=point):
-            """asks for it, and once more after each of waits (ms after the first call's end): what is picked then, moment by moment"""
-            begun = time.time(); point(path); took = int((time.time() - begun) * 1000); told, last = [], None
-            for wait in waits:
-                while (time.time() - begun) * 1000 < took + wait: time.sleep(0.002)
-                before = int((time.time() - begun) * 1000); point(path); told.append(f'once more at {before}, for {int((time.time() - begun) * 1000) - before} ms')
-            while (now := time.time() - begun) < seconds:
-                if (got := [(one[0], one[1]) for one in seen()]) != last: told.append(f'{int(now * 1000)}: {got}'); last = got
-                time.sleep(0.02)
-            return took, told
-        def look(begun, seconds):
-            told, last = [], None
-            while (now := time.time() - begun) < seconds:
-                if (got := [(one[0], one[1]) for one in seen()]) != last: told.append(f'{int(now * 1000)}: {got}'); last = got
-                time.sleep(0.02)
-            return told
-        say("asked by Forge's own window, each time a folder that was never shown")
-        for i in range(6):
-            name = f'thing {i}'; (home / f'new/{i}' / name).mkdir(parents=True)
-            for j in range(3 if i < 4 else 2000): (home / f'new/{i}/file {j}.txt').write_text('x')
-            at = app_says('app/projects/open', {'path': str(home / f'new/{i}' / name)})['id']
-            go(f'#/projects/{at}/runs'); forward(); begun = time.time(); pressed()(); say(i, look(begun, 4)); say('   in front:', front(), 'told:', told())
-            if i in (0, 5): picture(f'shown-{i}'); say(manager_has())
-            no_manager(); time.sleep(0.8)
+@part
+def what_it_costs():
+    go('#/home'); time.sleep(3); picture('home')
+    cost('nothing beats')
+    say(ask_page(RULE + LAMP + TELL)); picture('one-beat'); cost('one lamp beats, as now')
+    say(ask_page(RULE + "keys.at(-1).style.animationTimingFunction = 'steps(1)'; " + TELL)); cost('it rests between two beats')
+    say(ask_page(RULE + "[2, 3, 4, 4].forEach((n, i) => { keys[i].style.animationTimingFunction = `steps(${n})` }); " + TELL)); cost('half the steps')
+    say(ask_page(RULE + "for (const one of keys) one.style.animationTimingFunction = 'linear'; " + TELL)); cost('smooth')
+    say(ask_page(RULE + "const own = document.querySelector('#beats'); own.style.display = 'none'; " + TELL)); cost('nothing beats, again')
+    say(ask_page(RULE + "const own = document.querySelector('#beats'); own.style.display = ''; [4, 5, 7, 8, ''].forEach((n, i) => { keys[i].style.animationTimingFunction = n ? `steps(${n})` : '' }); " + TELL)); cost('as now, again')
+    mine = ours_now()
+    run('open', '-a', 'Safari', 'about:blank', quiet=True); time.sleep(5)
+    script('tell application "Safari" to set bounds of window 1 to {0, 0, 1024, 768}'); time.sleep(1); picture('behind'); cost('as now, behind another window', pids=mine)
+    run('pkill', '-x', 'Safari', quiet=True); time.sleep(1); forward()
+    tell('key 13 c'); time.sleep(1.5); say('windows:', windows()); cost('as now, the window closed', pids=mine)
 
 
 words_of_log = (state / 'window.log').read_text(errors='replace')
-say('the log\n' + '\n'.join(line for line in words_of_log.splitlines() if 'token' not in line)[-2500:])
+say('the log\n' + '\n'.join(line for line in words_of_log.splitlines() if 'token' not in line)[-1500:])
 run(program, 'stop', quiet=True); run(program, 'icon', '--remove', quiet=True)

@@ -33,7 +33,8 @@ export function mendMenuKey(win, pressed) {
   // Some lists hear the key itself, as those of the kit do (controls.js).
   const askByKey = (holder) => holder.dispatchEvent(new win.KeyboardEvent('keydown', { ...KEY, ...all })) && ask(holder)
 
-  // Before anybody takes it for Return: a message would be sent that way before it is written.
+  // Before anybody takes it for Return: a message would be sent that way before it is written. In a text it is left to the system,
+  // which brings its menu there. (Not in a field of one line in the app's own window: WebKit itself takes it for Return in one.)
   const onReturn = (event) => {
     const { key, ctrlKey, shiftKey, altKey, metaKey } = event
     if (!mac || key !== 'Enter' || !ctrlKey || shiftKey || altKey || metaKey) return
