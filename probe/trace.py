@@ -47,3 +47,48 @@ for old, new in (('RawMessageHandler: func(_ application.Window, message string,
     assert text.count(old) == 1, old
     text = text.replace(old, new)
 name.write_text(text)
+
+# The trial's own ways of what the window does with Control Return on a Mac.
+(to / 'way_darwin.go').write_text('''package main
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"github.com/ebitengine/purego"
+	"github.com/ebitengine/purego/objc"
+)
+
+func way() string {
+	home, _ := os.UserHomeDir()
+	got, _ := os.ReadFile(filepath.Join(home, "forge-way"))
+	return string(got)
+}
+
+// passed is the key that came to the window itself: way says who has it.
+func passed(window objc.ID, name objc.SEL, event objc.ID) bool {
+	code, flags := objc.Send[uint16](event, objc.RegisterName("keyCode")), objc.Send[uint](event, objc.RegisterName("modifierFlags"))
+	how := way()
+	trace(fmt.Sprintf("key %d %#x to the window, by %q", code, flags, how))
+	switch how {
+	case "appkit":
+		var found func(of objc.Class, name objc.SEL) objc.IMP
+		lib, _ := purego.Dlopen("/usr/lib/libobjc.A.dylib", purego.RTLD_LAZY|purego.RTLD_GLOBAL)
+		purego.RegisterLibFunc(&found, lib, "class_getMethodImplementation")
+		_, _, _ = purego.SyscallN(uintptr(found(objc.GetClass("NSWindow"), name)), uintptr(window), uintptr(name), uintptr(event))
+		trace("AppKit had it")
+		return true
+	case "action":
+		took := objc.Send[bool](nsApp(), objc.RegisterName("sendAction:to:from:"), objc.RegisterName("showContextMenuForSelection:"), objc.ID(0), window)
+		trace(fmt.Sprintf("the action was taken: %v", took))
+		return true
+	}
+	return false
+}
+''')
+hook = to / 'menukey_darwin.go'
+text = hook.read_text()
+old = '			switch {\n'
+assert text.count(old) == 1
+hook.write_text(text.replace(old, '			switch {\n			case passed(window, name, event):\n'))
