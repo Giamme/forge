@@ -130,11 +130,12 @@ _forge_copy_objects() (
 # their diff was taken for the review, and one that lives in the repository may be one the task has just written; a
 # signature says that the user made the commit, and can ask for a passphrase while nobody is there; a resolution that
 # git remembers (rerere) is one that nobody reviewed. What a person allows for merges of their own (merge.ff = only, or signed
-# commits alone) would refuse these. FORGE_COMMIT_HOOKS=on leaves the hooks and the signatures to git.
+# commits alone) would refuse these. FORGE_COMMIT_HOOKS=on leaves the hooks and the signatures to git. Why git made none is
+# read out of its English words (_GIT_ASIDE in ui/forge_ui/reader.py).
 forge_git() { # forge_git <git arguments>: git for a commit or a merge of forge's own
   local own=(-c rerere.enabled=false -c merge.ff=true)
   [ "${FORGE_COMMIT_HOOKS:-off}" = on ] || own+=(-c core.hooksPath=/dev/null -c commit.gpgsign=false -c merge.verifySignatures=false)
-  git "${own[@]}" "$@"
+  LANGUAGE=en git "${own[@]}" "$@"
 }
 
 # forge_merge <worktree> <git merge arguments>: a merge in the user's name, or in forge's where git knows no name for
