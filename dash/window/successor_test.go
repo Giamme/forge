@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -73,13 +74,37 @@ func TestAnOpenWindowMakesRoomForTheNewProgram(t *testing.T) {
 
 		w = window("opens")
 		put(t, w.own.path, "the new one")
-		w.goos = "darwin"
+		w.goos, w.size = "darwin", windowSize{Width: 1111, Height: 777}
 		one.open(w)
 		w.waitFor(t, "out of the Dock", "end")
 		if openInOther(w.o.stateDir, nil, nil) {
 			t.Errorf("%s: the next open comes to the window that ends", name)
 		}
+		if size := loadSize(w.o.stateDir); size.Width != 1111 || size.Height != 777 {
+			t.Errorf("%s: the new one opens at %+v", name, size)
+		}
 	}
+}
+
+// What was let go of on the icon of an app that had ended is opened by the new window, which starts the app.
+func TestTheNewWindowOpensTheFoldersThatWait(t *testing.T) {
+	w := tryDesktop("darwin")
+	w.o.stateDir, w.starter = t.TempDir(), fakeStarter(t, "opens")
+	put(t, filepath.Join(w.o.stateDir, "window"), "the old one")
+	w.own = installedAt(filepath.Join(w.o.stateDir, "window"))
+	put(t, w.own.path, "the new one")
+
+	next := tryDesktop("darwin")
+	next.o.stateDir, next.starter = w.o.stateDir, w.starter
+	t.Cleanup(next.stopListening)
+	w.inDock = func(stands bool) {
+		if !stands {
+			next.startListening()
+		}
+	}
+	w.openFolders([]string{"/work/shop"})
+	w.waitFor(t, "end")
+	next.waitFor(t, "forward", "load 127.0.0.1:8766#/projects/shop")
 }
 
 // Where the new window does not come, the old one shows the app, and takes the next open.
@@ -96,9 +121,41 @@ func TestAWindowGoesOnWithoutTheNewOne(t *testing.T) {
 	w.goos = "darwin"
 	w.goTo(link)
 	w.waitFor(t, "out of the Dock", "in the Dock", "load 127.0.0.1:8766")
+	w.goTo(link) // it is not asked again, until yet another one comes
+	w.waitFor(t, "load 127.0.0.1:8766")
+	put(t, path, "a better one")
+	w.goTo(link)
+	w.waitFor(t, "out of the Dock", "in the Dock", "load 127.0.0.1:8766")
 	w.starter = starter{}
 	if !openInOther(w.o.stateDir, nil, nil) {
 		t.Error("the next open does not find it")
 	}
 	w.waitFor(t, "forward")
+}
+
+func TestAnotherWindowIsWaitedFor(t *testing.T) {
+	dir := t.TempDir()
+	var asked string
+	for name, one := range map[string]struct {
+		start func(ready string) error
+		want  string
+	}{
+		"it comes": {func(ready string) error {
+			go func() { time.Sleep(50 * time.Millisecond); options{readyFile: ready}.sayUp(os.Stderr) }()
+			return nil
+		}, ""},
+		"it does not":       {func(string) error { return nil }, "its window did not come for 200ms"},
+		"it does not start": {func(string) error { return errors.New("the bundle is gone") }, "the bundle is gone"},
+	} {
+		why := ""
+		if err := comesUp(dir, 200*time.Millisecond, func(ready string) error { asked = ready; return one.start(ready) }); err != nil {
+			why = err.Error()
+		}
+		if why != one.want {
+			t.Errorf("%s: %q", name, why)
+		}
+		if _, err := os.Stat(asked); filepath.Dir(asked) != dir || !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s: %s is still there, %v", name, asked, err)
+		}
+	}
 }

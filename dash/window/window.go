@@ -80,6 +80,7 @@ type desktop struct {
 	warn    func(what, why string)
 
 	ready     sync.Once
+	saidUp    sync.Once
 	loaded    sync.Once
 	up        chan struct{} // closed once the window has its first page
 	pageCheck chan string   // the smoke run's questions to the page, each answered by one of its events
@@ -375,14 +376,18 @@ func (d *desktop) pageReady() {
 	d.wantRecent()
 	d.ready.Do(func() {
 		fmt.Fprintf(d.stderr, "forge-dash-window: the app is up at %s\n", origin(d.current()))
-		d.o.sayUp(d.stderr)
+		d.sayUp()
 		if d.o.smokeFile != "" {
 			go d.smoke()
 		}
 	})
 }
 
-// sayUp tells the launcher that the person has the app before them.
+// sayUp does so once: the window's own page comes before the app's.
+func (d *desktop) sayUp() { d.saidUp.Do(func() { d.o.sayUp(d.stderr) }) }
+
+// sayUp tells whoever started this program that the person has a window before them: the launcher, which hands over a link and
+// waits for the app's page, or the window that makes room for this one (successor.go).
 func (o options) sayUp(stderr io.Writer) {
 	if o.readyFile == "" {
 		return
