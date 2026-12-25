@@ -2,7 +2,8 @@
 // opened to pick something in. The same sandboxed frame as a panel's, through the same bridge
 // (frame-bridge.ts), in the place where it shows. It is about what its slot is about, and works in that
 // project, which need not be the picked one; it hears when the slot is about something else. It shows once it has
-// something to show: when the page said how high it is, or was there for a moment without a word of that.
+// something to show: when the page said how high it is, or was there for a moment without a word of that. A page that says
+// that there is nothing in it yet has its time.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAsk } from '@/lib/ask'
 import { allowOf, sandboxOf } from '@/lib/bridge'
@@ -60,12 +61,13 @@ export function PieceFrame({ piece, context, face, onHeight, onPick }: PieceFram
   const fit = !!onHeight
   const picks = !!onPick
   const [drawn, setDrawn] = useState(false)
+  const [waits, setWaits] = useState(false)
   const [loaded, setLoaded] = useState(false)
   useEffect(() => {
-    if (!loaded) return
+    if (!loaded || waits) return
     const timer = setTimeout(() => setDrawn(true), fit ? DRAWN : 0)
     return () => clearTimeout(timer)
-  }, [loaded, fit])
+  }, [loaded, waits, fit])
   const mine = useMemo<FramePiece>(
     () => ({
       id,
@@ -77,7 +79,9 @@ export function PieceFrame({ piece, context, face, onHeight, onPick }: PieceFram
       onContext: about.subscribe,
       resize: fit
         ? (height, busy) => {
-            setDrawn(true)
+            const empty = !height && !!busy
+            setWaits(empty)
+            if (!empty) setDrawn(true)
             told.current.onHeight?.(height, busy)
           }
         : undefined,

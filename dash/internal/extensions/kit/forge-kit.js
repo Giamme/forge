@@ -434,25 +434,37 @@ const AT_HAND = /^(runs\.(list|get)|(project|selection|scope|state|settings)\.ge
 const opens = () => !port || [...pending.values()].some(({ method }) => AT_HAND.test(method))
 comeIn(opens)
 
+const EMPTY = 4000 // ms after which a section's page with nothing in it is not one that still reads
+
 // fitSection keeps a section of one of the app's panels as high as its page: the app follows the height
-// told, up to a section's most, and past it the page scrolls. While the page opens, or something in it has aria-busy, the
-// section keeps its room: what is below it would move for as long as the page reads, and back again.
+// told, up to a section's most, and past it the page scrolls. While the page opens, has nothing in it yet, or something in
+// it has aria-busy, the section keeps its room: what is below it would move for as long as the page reads, and back again.
+// One with nothing in it yet tells no height: the app says that it loads.
 function fitSection() {
   const root = document.documentElement
   root.dataset.fdFit = ''
   let told = ''
-  let later
+  let later = 0
+  let empty = 0 // since when there is nothing in the page
   const tell = () => {
     clearTimeout(later)
-    const busy = !('fdThere' in root.dataset) || opens() || !!document.querySelector('[aria-busy="true"]')
-    if (busy) later = setTimeout(tell, 250) // its end may leave the page as high as it is
+    later = 0
+    const box = document.body.getBoundingClientRect()
+    if (!box.width) return // out of sight, where nothing has a size: this is told again when it shows
     const style = getComputedStyle(document.body)
-    const height = Math.ceil(document.body.getBoundingClientRect().height + parseFloat(style.marginTop) + parseFloat(style.marginBottom))
-    if (!height || told === `${height} ${busy}`) return
+    const [margin, padding] = ['margin', 'padding'].map((side) => parseFloat(style[`${side}Top`]) + parseFloat(style[`${side}Bottom`]))
+    empty = box.height > padding ? 0 : empty || performance.now()
+    const waits = empty > 0 && performance.now() - empty < EMPTY
+    const busy = waits || !('fdThere' in root.dataset) || opens() || !!document.querySelector('[aria-busy="true"]')
+    if (busy) later = setTimeout(tell, 250)
+    const height = waits ? 0 : Math.ceil(box.height + margin)
+    if (told === `${height} ${busy}`) return
     told = `${height} ${busy}`
     call('pieces.resize', busy ? { height, busy } : { height }).catch(() => {})
   }
   new ResizeObserver(tell).observe(document.body)
+  // The end of what is busy may leave the page as high as it is, and with it the section takes the room for what is there now.
+  new MutationObserver(() => later && tell()).observe(document.body, { subtree: true, childList: true, attributeFilter: ['aria-busy'] })
   tell()
 }
 

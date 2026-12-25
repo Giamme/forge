@@ -441,6 +441,22 @@ describe('sections', () => {
     expect(frame).not.toHaveClass('opacity-0')
   })
 
+  it('say that they load for as long as their page says that there is nothing in it yet', async () => {
+    await draw(<Sections />, [CHECKS])
+    const frame = screen.getByTitle('Deploys, Harbor') as HTMLIFrameElement
+    const { call } = joins(frame)
+    call(1, 'pieces.resize', { height: 0, busy: true })
+    fireEvent.load(frame)
+    await new Promise((done) => setTimeout(done, 700)) // longer than a page has that says nothing
+    expect(screen.getByText('Loading.')).toBeInTheDocument()
+    expect(frame).toHaveClass('opacity-0')
+    expect(frame.parentElement).toHaveStyle({ height: '72px' })
+    call(2, 'pieces.resize', { height: 96 })
+    await waitFor(() => expect(frame).not.toHaveClass('opacity-0'))
+    expect(screen.queryByText('Loading.')).toBeNull()
+    expect(frame.parentElement).toHaveStyle({ height: '96px' })
+  })
+
   it('come back as high as they were', async () => {
     const h = await draw(<Sections />, [CHECKS])
     joins(screen.getByTitle('Deploys, Harbor')).call(1, 'pieces.resize', { height: 222 })
