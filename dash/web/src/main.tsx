@@ -10,8 +10,10 @@ import { watchOutsideLinks } from './lib/outside'
 import { pagesEnded } from './lib/page-ended'
 import { PrefsStore } from './lib/prefs'
 import { appSocketURL, Socket } from './lib/socket'
+import { letIn } from './lib/token'
 import { zoomNow } from './theme/theme'
 import { keptExtensions } from './workbench/kept-extensions'
+import { NeedsLink } from './workbench/NeedsLink'
 import './index.css'
 
 const ended = pagesEnded()
@@ -33,12 +35,8 @@ standIn(keptExtensions())
 const socket = new Socket(appSocketURL())
 const prefs = new PrefsStore()
 
-void Promise.race([faces, soon])
-  .catch(() => undefined)
-  .then(() =>
-    createRoot(document.getElementById('root')!).render(
-      <StrictMode>
-        <App socket={socket} prefs={prefs} ended={ended} />
-      </StrictMode>,
-    ),
-  )
+void Promise.all([letIn(), Promise.race([faces, soon]).catch(() => undefined)]).then(([taken]) =>
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>{taken ? <App socket={socket} prefs={prefs} ended={ended} /> : <NeedsLink />}</StrictMode>,
+  ),
+)

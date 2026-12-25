@@ -89,7 +89,7 @@ func (f *fixture) longCall(t *testing.T, call string) (*websocket.Conn, context.
 	t.Cleanup(cancel)
 	self := "http://127.0.0.1:" + strconv.Itoa(f.port)
 	conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(self, "http")+"/app/extensions/call",
-		&websocket.DialOptions{HTTPHeader: http.Header{"Cookie": {f.cookie()}, "Origin": {self}}})
+		&websocket.DialOptions{HTTPHeader: http.Header{TokenHeader: {token}, "Origin": {self}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,7 @@ func TestALongCallIsAnsweredAsTheRequestIs(t *testing.T) {
 	}
 	// The server's own guards are before all of it: the token, and the page's own address.
 	self := "http://127.0.0.1:" + strconv.Itoa(f.port)
-	for _, headers := range []http.Header{{"Origin": {self}}, {"Origin": {"https://evil.example"}, "Cookie": {f.cookie()}}, {"Origin": {"null"}, "Cookie": {f.cookie()}}} {
+	for _, headers := range []http.Header{{"Origin": {self}}, {"Origin": {"https://evil.example"}, TokenHeader: {token}}, {"Origin": {"null"}, TokenHeader: {token}}} {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		if conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(self, "http")+"/app/extensions/call", &websocket.DialOptions{HTTPHeader: headers}); err == nil {
 			_ = conn.CloseNow()
