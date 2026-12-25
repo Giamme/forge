@@ -46,6 +46,8 @@ type System struct {
 	Version func(ctx context.Context, path string) (string, error)
 	// MayChange says whether this person may put something else into a folder. Nil: the system is asked.
 	MayChange func(dir string) bool
+	// NPMFolder is where npm puts a harness, when only an administrator may change that folder, else "". Nil: npm is asked.
+	NPMFolder func(ctx context.Context) string
 	Now       func() time.Time
 }
 
@@ -115,10 +117,12 @@ type Scan struct {
 	// Doctor is empty when forge doctor answered, else why its answer is missing.
 	Doctor    string  `json:"doctor,omitempty"`
 	Harnesses []Found `json:"harnesses"`
+	// NPM is the folder that npm puts a harness into, when only an administrator may change it.
+	NPM string `json:"npm,omitempty"`
 }
 
-// Discover looks for forge's six harnesses. It reads files and runs each harness's version flag and
-// forge doctor; it calls no model and sends nothing anywhere.
+// Discover looks for forge's six harnesses. It reads files, runs each harness's version flag and forge doctor, and may ask npm where
+// it installs; it calls no model and sends nothing anywhere.
 func Discover(ctx context.Context, sys System, cat *Catalogue) Scan {
 	if sys.Getenv == nil {
 		sys.Getenv = func(string) string { return "" }
@@ -128,6 +132,9 @@ func Discover(ctx context.Context, sys System, cat *Catalogue) Scan {
 	}
 	if sys.Version == nil {
 		sys.Version = runVersion
+	}
+	if sys.NPMFolder == nil {
+		sys.NPMFolder = sys.askNPM
 	}
 	scan := Scan{At: sys.Now().UnixMilli(), Looked: []string{}}
 	known := knownFolders(sys)
@@ -149,6 +156,7 @@ func Discover(ctx context.Context, sys System, cat *Catalogue) Scan {
 
 	scan.Harnesses = make([]Found, len(cat.Harnesses))
 	var wg sync.WaitGroup
+	wg.Go(func() { scan.NPM = sys.NPMFolder(ctx) })
 	for i := range cat.Harnesses {
 		entry := &cat.Harnesses[i]
 		found := Found{ID: entry.ID, Binary: entry.Binary, State: Missing, Models: models[entry.ID]}
@@ -173,11 +181,8 @@ func Discover(ctx context.Context, sys System, cat *Catalogue) Scan {
 			found.Doctor = line.detail
 		}
 		if found.State == Missing {
-			for _, dir := range known {
-				if path := lookIn(dir.path, entry.Binary, sys); path != "" {
-					found.State, found.Path = OffPath, path
-					break
-				}
+			if path := lookInAll(known, entry.Binary, sys); path != "" {
+				found.State, found.Path = OffPath, path
 			}
 		}
 		if found.State != Missing {
@@ -329,6 +334,16 @@ func isFile(path string) bool {
 type folder struct {
 	path  string
 	shown string
+}
+
+// lookInAll is lookIn for the first of the folders that has the program.
+func lookInAll(folders []folder, name string, sys System) string {
+	for _, dir := range folders {
+		if path := lookIn(dir.path, name, sys); path != "" {
+			return path
+		}
+	}
+	return ""
 }
 
 // knownFolders are where harnesses are installed besides PATH, that exist here: each installer's own
@@ -690,11 +705,55 @@ func firstLine(text string) string {
 	return text
 }
 
-// runVersion runs `<path> --version` with no input and a time limit, and keeps what it printed.
+// runVersion runs `<path> --version`.
 func runVersion(ctx context.Context, path string) (string, error) {
+	return runShort(ctx, nil, path, "--version")
+}
+
+// askNPM asks npm where it puts what it installs for the whole machine, and answers that folder when only an administrator may change
+// it. The person's settings of npm can name another one than the folder that npm lies in itself. Where that one is the person's own,
+// as with nvm or Homebrew, npm is not asked.
+func (sys System) askNPM(ctx context.Context) string {
+	npm, here := planner{sys: sys}.manager("npm")
+	if !here || sys.mayChange(filepath.Dir(realPath(npm.path))) {
+		return ""
+	}
+	// Without that option npm would now and then look on the network for a newer npm.
+	out, _ := runShort(ctx, npm.env, npm.path, "root", "-g", "--no-update-notifier")
+	for line := range strings.Lines(out) { // npm's own remarks can stand around it
+		if folder := strings.TrimSpace(line); filepath.IsAbs(folder) && !sys.mayChange(folder) {
+			return folder
+		}
+	}
+	return ""
+}
+
+// mayChange says whether this person may put something else into the folder dir. For one that is not there yet, that is asked of the
+// last folder on the way to it that is.
+func (sys System) mayChange(dir string) bool {
+	if sys.GOOS == "windows" {
+		return true // where npm keeps its packages there is the person's own
+	}
+	for !isDir(dir) && dir != filepath.Dir(dir) {
+		dir = filepath.Dir(dir)
+	}
+	if sys.MayChange != nil {
+		return sys.MayChange(dir)
+	}
+	return mayChange(dir)
+}
+
+func isDir(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
+}
+
+// runShort runs a program that only says something, with no input and a time limit, and keeps what it printed.
+func runShort(ctx context.Context, env []string, path string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, VersionTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, path, "--version")
+	cmd := exec.CommandContext(ctx, path, args...)
+	cmd.Env = append(os.Environ(), env...)
 	var out bytes.Buffer
 	cmd.Stdout = &limited{buf: &out, max: 4 << 10}
 	cmd.Stderr = cmd.Stdout

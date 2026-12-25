@@ -48,14 +48,14 @@ type Options struct {
 	ForgeUnasked func() bool
 	// Working names what the app has forge do now besides its runs, such as a plan that is being made.
 	Working func() []string
-	// Updating says that the app is updating Forge now.
-	Updating func() bool
+	// Changing says whether the app itself is installing or updating a harness, or Forge, now.
+	Changing func(id string) bool
 	ReadOnly bool
 	// Locked, when set, is the read-only setting, which can change while the app runs.
 	Locked func() bool
 	Now    func() time.Time
 	// CheckEvery is how old the last update check may get before the next one (a day); Tick how often
-	// that is looked at (30 minutes); Look how often whether another Forge has come (5 seconds).
+	// that is looked at (30 minutes); Look how often whether another Forge or harness has come (5 seconds).
 	CheckEvery time.Duration
 	Tick       time.Duration
 	Look       time.Duration
@@ -74,6 +74,7 @@ type Manager struct {
 
 	mu        sync.Mutex
 	scan      Scan
+	looked    string // the places of the harnesses as that scan began (look.go)
 	self      Self
 	newest    map[string]Newest
 	lastCheck int64
@@ -119,6 +120,9 @@ func NewManager(opts Options) *Manager {
 	}
 	if opts.Now == nil {
 		opts.Now = time.Now
+	}
+	if opts.System.Getenv == nil {
+		opts.System.Getenv = func(string) string { return "" }
 	}
 	if opts.CheckEvery <= 0 {
 		opts.CheckEvery = 24 * time.Hour
@@ -239,9 +243,10 @@ func (m *Manager) Scan(ctx context.Context) {
 	m.mu.Unlock()
 	m.publish()
 	for {
+		places := m.places()
 		scan, self := Discover(ctx, m.opts.System, m.opts.Catalogue), m.lookAtSelf(ctx)
 		m.mu.Lock()
-		m.scan, m.self = scan, self
+		m.scan, m.looked, m.self = scan, places, self
 		again := m.again
 		m.again = false
 		if !again {
@@ -355,6 +360,13 @@ func (m *Manager) publish() {
 	m.opts.Publish(Topic, m.Report())
 }
 
+// planner plans by what the last scan found. m.mu is held.
+func (m *Manager) planner() planner {
+	p := m.plan
+	p.npmFolder = m.scan.NPM
+	return p
+}
+
 // Report is the harnesses as the panel shows them.
 func (m *Manager) Report() Report {
 	m.mu.Lock()
@@ -368,12 +380,13 @@ func (m *Manager) Report() Report {
 		r.Harnesses = []Found{}
 		r.Looked = []string{}
 	}
+	plan := m.planner()
 	for _, f := range r.Harnesses {
 		if f.State == Missing {
-			_, r.Install[f.ID] = m.plan.actions(f)
+			_, r.Install[f.ID] = plan.actions(f)
 			continue
 		}
-		r.Update[f.ID], _ = m.plan.actions(f)
+		r.Update[f.ID], _ = plan.actions(f)
 		if newest, ok := m.newest[f.ID]; ok {
 			// The state follows the version installed now: an update done makes it current.
 			if newest.Version != "" && (newest.State == UpdateReady || newest.State == Current) {
@@ -435,7 +448,10 @@ func (m *Manager) Plan(kind, id, channel string) (command.Plan, error) {
 		if f, _ := m.found(id); f.State != Missing && f.State != "" {
 			return command.Plan{}, &command.Invalid{Detail: id + " is installed already (" + f.Path + ")"}
 		}
-		plan, manual, err = m.plan.install(entry, channel)
+		m.mu.Lock()
+		p := m.planner()
+		m.mu.Unlock()
+		plan, manual, err = p.install(entry, channel)
 	default:
 		return command.Plan{}, &command.Invalid{Detail: "unknown kind " + kind}
 	}

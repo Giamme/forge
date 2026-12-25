@@ -73,34 +73,6 @@ func (f files) sameProgram(other files) bool {
 
 func (f files) same(other files) bool { return f.version == other.version && f.sameProgram(other) }
 
-// lookOut tells of a Forge that comes while the app runs, as by npm in a terminal. The app's own update tells of its Forge once it
-// is over (Ended).
-func (m *Manager) lookOut(ctx context.Context) {
-	ticker := time.NewTicker(m.opts.Look)
-	defer ticker.Stop()
-	last, since := m.files(), m.opts.Now()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-		}
-		now, known := m.files(), m.ownSelf().seen
-		switch {
-		case !now.same(last): // it may still be on its way
-			last, since = now, m.opts.Now()
-		case now.same(known), m.opts.Updating != nil && m.opts.Updating():
-		case now.sameProgram(known) && m.opts.Now().Sub(since) < appFollows:
-		default:
-			self := m.lookAtSelf(ctx)
-			m.mu.Lock()
-			m.self = self
-			m.mu.Unlock()
-			m.publish()
-		}
-	}
-}
-
 // lookAtSelf is Forge as it is now.
 func (m *Manager) lookAtSelf(ctx context.Context) Self {
 	app, sys := m.opts.App, m.opts.System
@@ -216,7 +188,7 @@ func (p planner) self(s Self, newest Newest) (command.Plan, *Manual) {
 	case "build": // without --yes: what the build would have to fetch or install first is not on the person's list
 		steps = append(steps, command.Step{Argv: []string{"dash", "build"}, Forge: true})
 	}
-	if manual := p.byAdmin(s.Channel, steps); manual != nil {
+	if manual := p.byAdmin(s.Channel.npmFolder(), s.Channel.Package, steps); manual != nil {
 		return command.Plan{}, manual
 	}
 	plan := command.Plan{Steps: steps, Lock: linkLock, WaitIdle: true, Timeout: SelfTimeout}

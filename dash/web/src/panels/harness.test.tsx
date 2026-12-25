@@ -32,6 +32,17 @@ function posted(m: PanelHarness): unknown[] {
   return m.fetch.mock.calls.filter(([p, init]) => p === '/app/commands' && init?.method === 'POST').map(([, init]) => JSON.parse(String(init?.body)))
 }
 
+// typed is what was typed into a terminal that the panel opened, and not run.
+function typed(m: PanelHarness): unknown[] {
+  return m.fetch.mock.calls.filter(([p, init]) => p === '/app/terminals' && init?.method === 'POST').map(([, init]) => JSON.parse(String(init?.body)))
+}
+
+const byAdmin = (copy: string) => ({
+  copy,
+  runs: true,
+  note: 'npm keeps its packages in /usr/local/lib/node_modules, which only an administrator may change. Run this in a terminal, which asks for your password.',
+})
+
 const willRun = () => [...document.querySelectorAll('[data-slot="will-run"] code')].map((code) => code.textContent)
 
 describe('This harness', () => {
@@ -72,7 +83,7 @@ describe('This harness', () => {
 
   it('opens a terminal with the update that only an administrator may do, while there is one', async () => {
     const m = await render('codex', [])
-    const manual = { copy: 'sudo npm install -g @openai/codex@latest', runs: true, note: 'npm keeps @openai/codex in /usr/local/lib/node_modules, which only an administrator may change.' }
+    const manual = byAdmin('sudo npm install -g @openai/codex@latest')
     const here = report()
     const admins = { ...here, update: { ...here.update, codex: { manual } } }
     m.event('harnesses', admins)
@@ -80,13 +91,21 @@ describe('This harness', () => {
     expect(screen.getByRole('group', { name: 'Command' })).toHaveTextContent(manual.copy)
     expect(screen.queryByRole('button', { name: /^Update/ })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Open a terminal' }))
-    await waitFor(() => {
-      const opened = m.fetch.mock.calls.find(([path, init]) => path === '/app/terminals' && init?.method === 'POST')
-      expect(JSON.parse(String(opened?.[1]?.body))).toEqual({ typed: manual.copy, title: 'Update codex' })
-    })
+    await waitFor(() => expect(typed(m)).toEqual([{ typed: manual.copy, title: 'Update codex' }]))
     m.event('harnesses', { ...admins, newest: { ...here.newest, codex: { ...here.newest.codex, state: 'current' } } })
     expect(screen.queryByText('Update by hand')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Open a terminal' })).toBeNull()
+  })
+
+  it('opens a terminal with the install that only an administrator may do', async () => {
+    const m = await render('antigravity', [])
+    const manual = byAdmin('sudo npm install -g antigravity')
+    m.event('harnesses', { ...report(), install: { antigravity: [{ channel: 'npm', name: 'npm', manual }] } })
+    expect(screen.getByText('Install by hand')).toBeInTheDocument()
+    expect(screen.getByText(manual.note)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Install' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Open a terminal' }))
+    await waitFor(() => expect(typed(m)).toEqual([{ typed: manual.copy, title: 'Install antigravity' }]))
   })
 
   it('links forge into a harness that does not have it', async () => {

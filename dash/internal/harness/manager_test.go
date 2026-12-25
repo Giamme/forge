@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -314,6 +315,23 @@ func TestPlansAreMadeForTheRunner(t *testing.T) {
 	if !errors.As(err, &invalid) || !strings.Contains(err.Error(), "the app does not run this one: Antigravity documents no update command") ||
 		!strings.Contains(err.Error(), "install.sh") {
 		t.Errorf("antigravity's update: %v", err)
+	}
+}
+
+// TestAnInstallThatNeedsAnAdministratorIsLeftToThePerson: the scan learns where npm puts a harness.
+func TestAnInstallThatNeedsAnAdministratorIsLeftToThePerson(t *testing.T) {
+	r := newRig(t, func(o *Options) {
+		o.System.NPMFolder = func(context.Context) string { return "/usr/local/lib/node_modules" }
+		o.System.MayChange = func(dir string) bool { return !strings.HasPrefix(dir, "/usr") }
+	})
+	r.m.Scan(context.Background())
+	installs := r.m.Report().Install["openclaude"]
+	i := slices.IndexFunc(installs, func(a Action) bool { return a.Channel == "npm" })
+	if i < 0 || installs[i].Manual == nil || !installs[i].Manual.Runs || !strings.HasPrefix(installs[i].Manual.Copy, "sudo npm install -g ") {
+		t.Fatalf("its installs: %+v", installs)
+	}
+	if _, err := r.m.Plan("harness.install", "openclaude", "npm"); err == nil || !strings.Contains(err.Error(), "the app does not run this one: npm keeps its packages in /usr/local/lib/node_modules") {
+		t.Errorf("the app runs it: %v", err)
 	}
 }
 

@@ -686,10 +686,10 @@ The app checks for new versions once a day (Settings, Harness defaults), and upd
 the channel it was installed with (npm, Homebrew, the vendor's installer), showing each command first;
 `forge doctor` runs after. By default it updates when you say so; it can also update by itself once
 no session and no run uses the harness. A command that wants an administrator's password is typed into a
-terminal for you to run (**Open a terminal**). **Skip** passes over one version. **Marketplace** compares the
-harnesses, each claim with its source, and installs one; **In use** shows the terminal sessions and
-forge's dwarves and reviewers running on each (an update waits for them), and **History** what
-changed.
+terminal for you to run (**Open a terminal**). What you install, update or remove in a terminal shows here
+within seconds. **Skip** passes over one version. **Marketplace** compares the harnesses, each claim with
+its source, and installs one; **In use** shows the terminal sessions and forge's dwarves and reviewers
+running on each (an update waits for them), and **History** what the app changed.
 
 ## Projects, the Library and Settings
 

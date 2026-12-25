@@ -142,7 +142,7 @@ func TestAForgeThatComesByATerminalIsSeen(t *testing.T) {
 	var updating atomic.Bool
 	f := newForgeRig(t, npmRoot, downloaded, func(o *Options) {
 		o.Look = 5 * time.Millisecond
-		o.Updating = updating.Load
+		o.Changing = func(id string) bool { return id == ForgeID && updating.Load() }
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	over := make(chan struct{})

@@ -38,6 +38,8 @@ type planner struct {
 	sys   System
 	cat   *Catalogue
 	forge bool // forge was found: its steps (forge doctor, forge install) can run
+	// npmFolder is where npm puts what it installs, when only an administrator may change it (Scan.NPM).
+	npmFolder string
 }
 
 // update is the plan that updates a found harness through the channel it was installed with, then
@@ -67,7 +69,7 @@ func (p planner) updateSteps(entry *Entry, f Found) ([]command.Step, *Manual, er
 			// The harness's own instructions: remove the old package, then install the one that replaced it.
 			steps = []command.Step{npm.step("uninstall", "-g", f.Channel.Package), npm.step("install", "-g", f.Channel.MovedTo+"@latest")}
 		}
-		if manual := p.byAdmin(f.Channel, steps); manual != nil {
+		if manual := p.byAdmin(f.Channel.npmFolder(), f.Channel.Package, steps); manual != nil {
 			return nil, manual, nil
 		}
 		return steps, nil, nil
@@ -119,6 +121,9 @@ func (p planner) install(entry *Entry, channelID string) (command.Plan, *Manual,
 		step = npm.step("install", "-g", ch.Packages[0].Name)
 		if !here {
 			return command.Plan{}, &Manual{Copy: step.Line, Note: "npm is not on this machine. It comes with Node.js: install that, then scan again."}, nil
+		}
+		if manual := p.byAdmin(p.npmFolder, ch.Packages[0].Name, []command.Step{step}); manual != nil {
+			return command.Plan{}, manual, nil
 		}
 	case "brew":
 		args := []string{"install"}
@@ -248,15 +253,18 @@ func (p planner) npm(prefix string) tool {
 	return t
 }
 
-// byAdmin is what to do instead of steps where npm keeps the package in a folder that only an administrator may change, as Node's
-// own installer for a Mac has it, and the Node of many a Linux. npm would fail there, and the app asks nobody for a password.
-func (p planner) byAdmin(from Install, steps []command.Step) *Manual {
-	may := p.sys.MayChange
-	if may == nil {
-		may = mayChange
+// npmFolder is where npm keeps the packages of the prefix that a program was installed in.
+func (i Install) npmFolder() string {
+	if i.Prefix == "" {
+		return ""
 	}
-	folder := filepath.Join(from.Prefix, "lib", "node_modules")
-	if from.Prefix == "" || p.sys.GOOS == "windows" || may(filepath.Dir(filepath.Join(folder, filepath.FromSlash(from.Package)))) {
+	return filepath.Join(i.Prefix, "lib", "node_modules")
+}
+
+// byAdmin is what to do instead of steps where npm keeps the package name in a folder that only an administrator may change, as Node's
+// own installer for a Mac has it, and the Node of many a Linux. npm would fail there, and the app asks nobody for a password.
+func (p planner) byAdmin(folder, name string, steps []command.Step) *Manual {
+	if folder == "" || p.sys.mayChange(filepath.Dir(filepath.Join(folder, filepath.FromSlash(name)))) {
 		return nil
 	}
 	lines, npm := p.lines(command.Plan{Steps: steps}), false
@@ -268,7 +276,7 @@ func (p planner) byAdmin(from Install, steps []command.Step) *Manual {
 	if !npm {
 		return nil
 	}
-	return &Manual{Copy: strings.Join(lines, " && "), Runs: true, Note: "npm keeps " + from.Package + " in " + folder +
+	return &Manual{Copy: strings.Join(lines, " && "), Runs: true, Note: "npm keeps its packages in " + folder +
 		", which only an administrator may change. Run this in a terminal, which asks for your password."}
 }
 
