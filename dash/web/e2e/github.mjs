@@ -5,7 +5,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { asker, attachFrom, caller, pageOf, serious, shown, toldInContrast, until, worksIn } from './asks.mjs'
+import { asker, attachFrom, caller, pageOf, remove, serious, shown, toldInContrast, until, worksIn } from './asks.mjs'
 import { comesTo, pressOn, runFacts, tabThrough } from './hands.mjs'
 
 const KEY = 'built-in:github'
@@ -303,6 +303,5 @@ export async function github({ page, app, step, fail, shots, bin, env, projectDi
   // The project is a plain folder again, and its third run is where it was.
   await app('POST', '/app/extensions/disable', { key: KEY })
   for (const [path, text] of own) text === null ? rmSync(path) : writeFileSync(path, text)
-  for (const name of ['.git', 'src']) rmSync(join(projectDir, name), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
-  rmSync(origin, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+  remove(join(projectDir, '.git'), join(projectDir, 'src'), origin)
 }

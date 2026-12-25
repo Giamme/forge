@@ -25,7 +25,7 @@ import axe from 'axe-core'
 import { chromium } from 'playwright-core'
 import { appLog } from './app-log.mjs'
 import { architecture, architectureAgain } from './architecture.mjs'
-import { heldBack, pageOf, projectAt, until, worksIn } from './asks.mjs'
+import { heldBack, mine, pageOf, projectAt, remove, until, worksIn } from './asks.mjs'
 import { ci } from './ci.mjs'
 import { design, designAgain } from './design.mjs'
 import { designHands } from './design-hands.mjs'
@@ -272,6 +272,17 @@ try {
   const copied = await frame.waitForFunction(() => window.copied, null, { timeout: 5_000 }).then((h) => h.jsonValue()).catch(() => 'no answer')
   if (copied !== 'open') fail(`a copy after a click: ${copied}`)
   else step('a copy after a click in the frame: open')
+  // Five seconds after it the page can take the keys no more while somebody types elsewhere: Chrome keeps it from that.
+  await page.evaluate(mine)
+  await frame.evaluate(() => void setTimeout(window.grab, 5500))
+  await page.locator('#mine').click()
+  await page.waitForTimeout(5000)
+  const words = 'somebody goes on to write elsewhere'
+  await page.locator('#mine').pressSequentially(words, { delay: 100 })
+  const wrote = await page.locator('#mine').evaluate((field) => (field.remove(), field.value))
+  const grabbed = await frame.evaluate(() => window.grabbed)
+  if (wrote !== words || grabbed?.length !== 3 || grabbed.some((one) => one !== 'blocked')) fail(`a page that takes the keys by itself: its copies came to ${grabbed}, and what was typed elsewhere to ${wrote}`)
+  else step('a page that takes the keys by itself while somebody types elsewhere gets nothing by it')
 
   await waysOut({ page, frame, step, fail })
 
@@ -709,7 +720,7 @@ try {
       const { forge } = await import('./~kit/forge-kit.js')
       return forge.files.read({ folder: 'notes', path: 'log.md' }).then((file) => file.text.length, (error) => error.message)
     })
-    rmSync(join(notesDir, 'log.md'))
+    remove(join(notesDir, 'log.md'))
     if (came !== log.length) fail(`a file of ${log.length} letters reaches the frame: ${came}`)
     else step('a file of almost 2 MB reaches the frame whole')
     if (shots) await page.screenshot({ path: join(shots, 'project-files.png') })

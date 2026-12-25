@@ -17,7 +17,10 @@ const HELD = `position display float direction boxSizing width height minWidth m
   paddingLeft paddingRight paddingTop paddingBottom borderLeftWidth borderRightWidth borderTopWidth borderBottomWidth
   rotate scale transform transformOrigin lineHeight backgroundColor`.split(/\s+/)
 
-const px = (n) => `${Math.round(n * 100) / 100}px`
+// fine is a length to a hundredth of a pixel. A rest of a sixtieth is only how the browser counts, Firefox in such parts and
+// Chrome in 64ths: nobody put the thing there, so it is whole.
+const fine = (n) => (Math.abs(n - Math.round(n)) < 0.02 ? Math.round(n) : Math.round(n * 100) / 100)
+export const px = (n) => `${fine(n)}px`
 const num = (text) => parseFloat(text) || 0
 
 // moved is a place so many pixels on, in the words it was said in: a share of the box around stays one.
@@ -25,7 +28,7 @@ const SHARE = /^(?:calc\(\s*)?(-?[\d.]+)%(?:\s*([+-])\s*([\d.]+)px\s*\))?$/
 function moved(says, now, by) {
   const [, share, sign, more] = SHARE.exec(says ?? '') ?? []
   if (!share) return px(num(now) + by)
-  const n = Math.round((Number(`${sign ?? ''}${more ?? 0}`) + by) * 100) / 100
+  const n = fine(Number(`${sign ?? ''}${more ?? 0}`) + by)
   return n ? `calc(${share}% ${n < 0 ? '-' : '+'} ${Math.abs(n)}px)` : `${share}%`
 }
 

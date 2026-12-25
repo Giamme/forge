@@ -426,9 +426,6 @@ fail with their fix taken out.
 - Safari, Firefox and forge's own window on macOS and Linux do not know `Connection-Allowlist`. There a
   page inside an extension's page has `RTCPeerConnection` where the browser has it (WebKitGTK has none),
   and a page can still have the browser connect ahead. Nothing in the app's reach closes that.
-- There the browser does not say either whether a page was pressed in. The app's script says it, but not for a page
-  that comes a second time in its frame or is in a window of its own: a press there shows by the time, up to five
-  seconds late.
 - Codex and Grok read any file the user can, so words from outside can have their agent look for one and
   put it into its answer. Codex has no network. Grok on Windows is not held to commands that only read: the
   rules that hold it elsewhere do not work there.
@@ -462,7 +459,7 @@ has an extension open what its author chose, and a page that takes the person, t
 | An address names what is open | `?doc=` is a hash of the project and the document. It brings a tab that is there to the front and opens none: a link cannot have an extension read what the link names. | `documents.test.tsx` |
 | Whose project it is about (**finding 18**) | A document's page stays with the project it was opened in, which has to be one of the app's. While the page is in use that project is the picked one, so all that stands beside it is about the same. A layout from a file or from an extension comes without the project of such a tab, which is then about the picked one, and an export leaves the folder out. | `documents.test.tsx`, `saved-layouts.test.ts` |
 | What an AI shows | The background page asks the pages of its own extension over their bus, which no other extension hears. One in sight brings it up inside its own panel. Where none does, the tool opens it as above, and the project the AI works in is picked only once the person presses **Show**. | `kit-show.test.js`, `extension-app-methods.test.tsx` |
-| Which page is in use | The kit tells the app of a press in its page, and its panel becomes the one in use: its address, the chat beside it, the app's keys for panels. That takes a frame in sight that has the keyboard, and is not what a copy, a link or a terminal needs: for those the browser is asked. | `ExtensionFrame.test.tsx`, `frame-input.test.ts` |
+| Which page is in use | The kit tells the app of a press in its page, and its panel becomes the one in use: its address, the chat beside it, the app's keys for panels. That takes a frame in sight that has the keyboard, and is not what a copy, a link or a terminal needs: for those the browser is asked, or the app's own script where the browser does not say (the last addendum). | `ExtensionFrame.test.tsx`, `frame-input.test.ts` |
 | What lies over a page keeps the keyboard | For some seconds after a press in it a browser lets a page take the keys by itself, also beneath a question, a menu or the palette of the app: the rest of a name or a secret would be typed into it. The app gives them back to what had them, and that counts as no press. | `over-frames.test.ts`, `e2e/ci.mjs` |
 
 | # | Finding | Severity | Status | Tests |
@@ -485,3 +482,36 @@ user's repositories at once), and somebody other than the user who opens one.
 | # | Finding | Severity | Status | Tests |
 |---|---|---|---|---|
 | 19 | On Linux a page could get at any file of the person's in forge's own window, once they dragged something within it: it had written the file's address into the drag (CVE-2025-13947). | Medium (it takes that drag) | **Fixed** ("The desktop window" above) | `window/files_linux_test.go`, `window/smoke.sh` |
+
+## Addendum: the keyboard outside Chrome
+
+Chrome lets a page in a frame take the keyboard by itself only for some seconds after a press in it, and says of every
+message whether somebody pressed in the page that sent it. Firefox, and WebKit, which draws forge's own window on macOS
+and Linux, do neither. The threat is a page of an extension that takes the keyboard while the person types elsewhere:
+it reads what they type, and their next letter is a key pressed in it, which is all that a copy, a link and a terminal
+wait for. Tried in Firefox 162, WebKitGTK 2.52 and Chrome 159 with an extension made for it, which took it every time.
+
+| Check | How it holds | Tests |
+|---|---|---|
+| A page that takes the keyboard gets nothing by it (**finding 20**) | The app's own script at the head of each page says what happens there: a press, a key, that the page got the keyboard or lost it. A press is told before the keyboard that it brings. So a page that has it without a press, and without the app having given it, took it by itself. What it asks for then is refused, the keyboard goes back to what had it (a field of the app, or the page of another extension), and the app ends a page that does so five times, one soon after the other. A page that does not answer the app within a fifth of a second is taken for one that took it. | `frame-heads.test.ts`, `ExtensionFrame.test.tsx`, `e2e/webkit.mjs`, `e2e/extensions.mjs` |
+| No page can say it in that script's place | What the script says goes with a word that is new at each start of the app. The word stands in a comment before the script, and the script takes both out of the page before anything of the page's own runs. Only a frame that loads gets it: a page that asks for its own address gets the page without it, which the browser tells apart (`Sec-Fetch-Dest`, which no script can set). The script takes what it needs of the browser before a page can put something of its own there, hears of each event first, and heeds only what a person did. | `head-words.test.ts`, `watch_test.go`, `first-picture.test.ts` |
+| The app's script is the first of a page (**finding 21**) | It stands before all that a page holds but its doctype, comments and the tags of `<html>` and `<head>`, and those are read as a browser reads them. What browsers might read in another way comes after it. | `live_test.go`, the hostile extension in `e2e/extensions.mjs` and `e2e/webkit.mjs` |
+| Which page has the keyboard | WebKit goes on naming the frame that the app gave it to, wherever it went from there. So the app keeps an account of its own, by what its window and that script hear. A press in one page is never one in another, and one on the app's ground ends what was pressed before. | `frame-heads.test.ts`, `frame-focus.test.ts`, `e2e/webkit.mjs` |
+
+| # | Finding | Severity | Status | Tests |
+|---|---|---|---|---|
+| 20 | In Firefox, and in forge's own window on macOS and Linux, a page of an extension that the user had allowed could take the keyboard while they typed elsewhere. It read what they typed until they saw it, and could write to the clipboard, open a link or a terminal as if they had pressed something in it. | Medium (code that the user allowed, and nothing runs in a terminal without them) | **Fixed** (above) | `frame-heads.test.ts`, `head-words.test.ts` |
+| 21 | A page that began with a tag or a comment written in an odd way (`<html a">`, `<!-->`) had a script of its own run before the app's: it could keep the calls to other browsers that the app's takes away (finding 11), and hear the word above. | Medium (as finding 11) | **Fixed** (above) | `TestAPageInAFrameStartsWithItsScript` |
+
+**Known limits.**
+- What is typed until the keyboard is back is lost: a few thousandths of a second, or a fifth of one with a page that did
+  away with the app's script.
+- A screen reader takes its user into a page without a press or a key that the page hears. So where nobody did anything
+  for five seconds, and no hand moved a mouse over the app for ten minutes, a page that takes the keyboard keeps it, and
+  what is typed there counts once somebody typed there for more than five seconds. Holding Ctrl, Shift or Alt is not
+  doing something, since the screen reader's own keys begin so.
+- For a second after a Tab that led nowhere, a page that takes the keyboard is taken for the one that it led to.
+- A page without the app's script says nothing: a drawing opened as a page, or one that opened itself anew. It keeps no
+  keyboard, and nothing of it counts as pressed.
+- In Chrome, and in every browser for a page inside an extension's page, the browser's own rule holds: for five seconds
+  after a press in it a page may take the keyboard.

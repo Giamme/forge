@@ -1014,9 +1014,11 @@ roots as well, and passes over what only a screen reader hears, a field's text, 
 page that has more than it draws, a canvas or an `fd-tree` say, does better with a search of its own: listen for
 Ctrl F, open yours and call `preventDefault()`, and the app's stays closed.
 
-What somebody types belongs where they are. So `focus()` does nothing while your panel is behind another tab, and a field
-that wants the focus back as soon as the page has lost it gets it when the page has the keyboard again. A page that
-takes the keys all the same while nobody sees it is ended by the app, which says so in the panel and among the problems.
+What somebody types belongs where they are. So `focus()` does nothing while your panel is behind another tab, and while
+they are elsewhere in the app, what you give the focus to has it once the page has the keyboard again: a question that
+opens by itself, or a field that wants the focus back. A page that takes the keyboard all the same, by a way round the
+kit, gives it back and gets nothing by it. The app ends one that goes on so, and says it in the panel and among the
+problems.
 
 A press with the middle button is yours too (`auxclick`), as to move a canvas or to open a document in a tab. On Linux the
 browser pastes with it what was selected last, in whatever program: with the kit it does so in a field alone.
