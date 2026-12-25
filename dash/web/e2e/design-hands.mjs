@@ -4,6 +4,7 @@
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { remove } from './asks.mjs'
 import { canvasOf, changed, designOf } from './design.mjs'
 import { drawn, pressOn, until } from './hands.mjs'
 
@@ -77,7 +78,7 @@ export async function designHands({ page, app, step, fail, shots, bin, env, proj
   writeFileSync(at('frames/tea.html'), TEA)
   writeFileSync(at('frames/loose.html'), LOOSE)
   writeFileSync(at('board.json'), `${JSON.stringify({ ...JSON.parse(read('board.json')), start: 'shop', frames }, null, 2)}\n`)
-  rmSync(at('frames/home.html'), { force: true })
+  remove(at('frames/home.html'))
   mkdirSync(join(projectDir, 'brand'), { recursive: true })
   writeFileSync(join(projectDir, 'brand', 'logo.svg'), LOGO)
   writeFileSync(join(projectDir, 'brand', 'leaf.svg'), LEAF)
@@ -925,6 +926,5 @@ export async function designHands({ page, app, step, fail, shots, bin, env, proj
     await page.waitForTimeout(400)
   }
   await app('POST', '/app/extensions/disable', { key })
-  rmSync(dir, { recursive: true, force: true })
-  rmSync(join(projectDir, 'brand'), { recursive: true, force: true })
+  remove(dir, join(projectDir, 'brand'))
 }

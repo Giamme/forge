@@ -17,7 +17,7 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { heldBack } from './asks.mjs'
+import { heldBack, mine } from './asks.mjs'
 
 const mac = process.platform === 'darwin'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
@@ -76,7 +76,7 @@ writeFileSync(join(dirs.config, 'forge', 'runs', 'e2e.txt'), `# the WebKit pass'
 writeFileSync(join(runDirs[0], 'repo'), `${dirs.shop}\n`)
 writeFileSync(join(runDirs[0], 'repo.identity'), JSON.stringify({ root: dirs.shop, branch: 'fix/login' }))
 mkdirSync(join(dirs.config, 'forge', 'dash'), { recursive: true })
-cpSync(join(root, 'dash', 'web', 'e2e', 'fixtures', 'hostile'), join(dirs.config, 'forge', 'dash', 'extensions', 'hostile'), { recursive: true })
+for (const name of ['hostile', 'pair']) cpSync(join(root, 'dash', 'web', 'e2e', 'fixtures', name), join(dirs.config, 'forge', 'dash', 'extensions', name), { recursive: true })
 writeFileSync(join(dirs.config, 'forge', 'dash', 'prefs.json'), JSON.stringify({ 'harnesses.checks': 'off', 'setup.done': true, 'terminal.shell': '/bin/sh' }))
 run('go', ['build', '-o', join(dirs.bin, 'gh'), './web/e2e/fakegh'], { cwd: join(root, 'dash'), env: { ...env, HOME: process.env.HOME, XDG_CACHE_HOME: process.env.XDG_CACHE_HOME ?? '' } })
 for (const name of ['claude', 'codex']) {
@@ -120,7 +120,10 @@ async function openWebKit() {
   const { sessionId, capabilities } = await session().catch(session).catch(session)
   const at = `/session/${sessionId}`
   const script = (body, ...args) => call('POST', `${at}/execute/sync`, { script: body, args })
-  const pointer = (...actions) => call('POST', `${at}/actions`, { actions: [{ type: 'pointer', id: 'mouse', parameters: { pointerType: 'mouse' }, actions }] })
+  const act = (...actions) => call('POST', `${at}/actions`, { actions })
+  const mouse = (...actions) => ({ type: 'pointer', id: 'mouse', parameters: { pointerType: 'mouse' }, actions })
+  const keys = (...actions) => ({ type: 'key', id: 'keyboard', actions })
+  const pointer = (...actions) => act(mouse(...actions))
   const to = (x, y) => ({ type: 'pointerMove', duration: 40, x: Math.round(x), y: Math.round(y), origin: 'viewport' })
   return {
     name: `${capabilities.browserName} ${capabilities.browserVersion}`,
@@ -131,11 +134,14 @@ async function openWebKit() {
     move: (x, y) => pointer(to(x, y)),
     click: (x, y, button = 0) => pointer(to(x, y), { type: 'pointerDown', button }, { type: 'pause', duration: 30 }, { type: 'pointerUp', button }),
     pull: (x, y, toX, toY) => pointer(to(x, y), { type: 'pointerDown', button: 0 }, to(toX, toY), { type: 'pointerUp', button: 0 }),
-    type: (words) =>
-      call('POST', `${at}/actions`, { actions: [{ type: 'key', id: 'keyboard', actions: [...words].flatMap((value) => [{ type: 'keyDown', value }, { type: 'keyUp', value }]) }] }),
+    // With Ctrl, which is Cmd on a Mac.
+    clickApart: (x, y) => {
+      const [value, rest] = [mac ? '\uE03D' : '\uE009', { type: 'pause', duration: 30 }]
+      return act(keys({ type: 'keyDown', value }, rest, rest, rest, { type: 'keyUp', value }), mouse(rest, to(x, y), { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 }))
+    },
+    type: (words) => act(keys(...[...words].flatMap((value) => [{ type: 'keyDown', value }, { type: 'keyUp', value }]))),
     // chord presses keys one after the other, and lets go of them the other way round.
-    chord: (...keys) =>
-      call('POST', `${at}/actions`, { actions: [{ type: 'key', id: 'keyboard', actions: [...keys.map((value) => ({ type: 'keyDown', value })), ...keys.toReversed().map((value) => ({ type: 'keyUp', value }))] }] }),
+    chord: (...held) => act(keys(...held.map((value) => ({ type: 'keyDown', value })), ...held.toReversed().map((value) => ({ type: 'keyUp', value })))),
     picture: async (name) => shots && writeFileSync(join(shots, `${name}.png`), Buffer.from(await call('GET', `${at}/screenshot`), 'base64')),
     close: () => call('DELETE', at).catch(() => {}).then(() => driver.kill()),
   }
@@ -227,10 +233,10 @@ try {
     await webkit.click(...spot)
   }
 
-  const [{ key: run }] = (await until(async () => (await app('GET', '/api/runs')).runs?.length && (await app('GET', '/api/runs')), 30)).runs
+  const [{ key: newest }] = (await until(async () => (await app('GET', '/api/runs')).runs?.length && (await app('GET', '/api/runs')), 30)).runs
   const project = (await app('GET', '/api/projects')).projects?.find((one) => one.root === dirs.shop)?.id
   const pages = {
-    home: '#/home', runs: '#/runs/all', 'a run': `#/runs/${run}/tasks`, 'a run’s map': `#/runs/${run}/map`, 'a run’s changes': `#/runs/${run}/changes`,
+    home: '#/home', runs: '#/runs/all', 'a run': `#/runs/${newest}/tasks`, 'a run’s map': `#/runs/${newest}/map`, 'a run’s changes': `#/runs/${newest}/changes`,
     'new run': '#/new/describe', projects: '#/projects/all', 'a project': `#/projects/${project}`, models: '#/library/models', skills: '#/library/skills',
     agents: '#/library/agents', harnesses: '#/library/harnesses', extensions: '#/extensions/manage', workspaces: '#/workspaces', settings: '#/settings',
   }
@@ -244,8 +250,8 @@ try {
   await app('PUT', '/app/prefs/projects.picked', project)
   const listed = (await app('GET', '/app/extensions')).extensions
   // frameOf is an extension's page, once it can be seen: a panel that was just opened stands under the window, unseen, until it
-  // has its place, and by then its page may have its words already.
-  const frameOf = (id) => webkit.script(`return [...document.querySelectorAll('[data-slot=extension-frame]')].filter((e) => e.dataset.extension === arguments[0] && e.checkVisibility({ visibilityProperty: true }))
+  // has its place, and by then its page may have its words already. One of several goes by its title.
+  const frameOf = (id) => webkit.script(`return [...document.querySelectorAll('[data-slot=extension-frame]')].filter((e) => [e.dataset.extension, e.title].includes(arguments[0]) && e.checkVisibility({ visibilityProperty: true }))
     .sort((a, b) => b.getBoundingClientRect().width - a.getBoundingClientRect().width)[0] ?? null`, id)
   const inside = async (id, ask) => {
     await webkit.into(await frameOf(id))
@@ -276,16 +282,66 @@ try {
     await look(id)
   }
 
+  const command = async (words, by) => {
+    await press('[data-slot=page-header] button', 'Search or go to')
+    await until(() => webkit.script(`return document.activeElement?.matches('input')`))
+    await webkit.type(words)
+    await until(() => webkit.script(`return document.querySelector('[role=option][data-highlighted]')?.textContent.includes(arguments[0])`, by))
+    await webkit.type('\uE007')
+  }
+
+  // --- The keys go where they should, though in this engine a page in a frame can give the focus to nothing before somebody
+  // pressed something there, and may take it from the whole app at any time after that (kit/forge-kit.js). ---
+  await command('New design board', 'Design')
+  const NAME = `document.querySelector('dialog[open] input')`
+  const asks = await until(() => inside('design', () => webkit.script(`return !!${NAME} && document.hasFocus()`)))
+  await webkit.type('harbour')
+  const name = asks && (await until(() => inside('design', () => webkit.script(`return ${NAME}.value.length > 6 && ${NAME}.value`)), 2))
+  if (name === 'harbour') step('what one types after New design board in the palette is its name')
+  else fail(`New design board, picked in the palette: ${asks ? `its name is ${await inside('design', () => webkit.script(`return ${NAME}.value || 'empty'`))} after harbour was typed` : 'its question did not get the keys'}`)
+  await webkit.type('\uE00C')
+
+  // Its driver gives a page the keys by looking into it, so the page asks for them a little later. And only what is typed says who
+  // has them: here an element of the app counts as the active one either way.
+  await until(() => inside('design', () => webkit.script(`return !navigator.userActivation?.isActive`)))
+  await inside('design', () => webkit.script(`const field = document.body.appendChild(Object.assign(document.createElement('input'), { id: 'wishes' }))
+    setTimeout(() => (field.focus(), (field.asked = true)), 500)`))
+  await webkit.script(`document.querySelector('[data-slot=page-header] button').focus()`)
+  await wait(800)
+  await webkit.type('a')
+  await webkit.script('arguments[0].focus()', await frameOf('design'))
+  await webkit.type('b')
+  const { asked, value } = await inside('design', () => webkit.script(`const field = document.getElementById('wishes'), { asked, value } = field; field.remove(); return { asked, value }`))
+  if (asked && value === 'b') step('a page of an extension takes no keys by itself, and what it gives the focus to has it once they come')
+  else fail(`a page of an extension ${asked ? 'gave' : 'did not come to give'} a field the focus while the app had the keys: of a, typed then, and b, typed once the page had them, it got ${value || 'nothing'}`)
+
+  // --- A press on the tab of a page that was behind another one gives that page the keys. This engine gives none to a frame that
+  // is not drawn yet (web/src/lib/frame-focus.ts). ---
+  run(bin, ['board', 'new', 'Coffee bar'], { cwd: dirs.shop })
+  const card = await until(() => inside('design', () => webkit.script(`const e = document.querySelector('[aria-label="Open Coffee bar"]')
+    if (!e) return null
+    addEventListener('keydown', ({ key }) => (window.keyWas = key), true)
+    const { left, top, width, height } = e.getBoundingClientRect()
+    return [left + width / 2, top + height / 2, innerWidth]`)))
+  const pointOn = async (id, [x, y, own]) => {
+    const [left, top, width] = await webkit.script('const { left, top, width } = arguments[0].getBoundingClientRect(); return [left, top, width]', await frameOf(id))
+    return [left + (x * width) / own, top + (y * width) / own]
+  }
+  await webkit.clickApart(...(await pointOn('design', card))) // in a tab of its own
+  if (!(await until(() => webkit.script(`return document.activeElement?.title === 'Coffee bar, Design'`)))) fail('a board did not open in a tab of its own')
+  await press('[role=tab]', 'Design')
+  await wait(300)
+  await webkit.type('q')
+  const heard = await until(() => inside('design', () => webkit.script('return window.keyWas ?? null')), 2)
+  if (heard === 'q') step('a press on the tab of a page that was behind gives that page the keys')
+  else fail(`a page that was behind heard ${heard ?? 'nothing'} of a key that was typed after a press on its tab`)
+
   // --- The hostile extension of the Chrome pass tries its ways out of its frame here too: this engine is another one to hold it
   // there. ---
   const { key, digest } = listed.find((one) => one.id === 'hostile')
   await app('POST', '/app/extensions/allow', { key, digest })
   const toTheProbe = async (ready) => {
-    await press('[data-slot=page-header] button', 'Search or go to')
-    await until(() => webkit.script(`return document.activeElement?.matches('input')`))
-    await webkit.type('Open the Probe panel')
-    await until(() => webkit.script(`return document.querySelector('[role=option][data-highlighted]')?.textContent.includes('Hostile')`))
-    await webkit.type('\uE007')
+    await command('Open the Probe panel', 'Hostile')
     if (!(await until(() => frameOf('hostile'), 15))) throw new Error('the hostile page did not come')
     await until(() => inside('hostile', () => webkit.script(ready)), 40)
   }
@@ -299,8 +355,7 @@ try {
   // with what a page tells of a press; without it the app knew after five seconds (web/src/lib/frame-input.ts). ---
   await go('#/home')
   await toTheProbe(`return 'hello' in (window.probe ?? {})`)
-  const [x, y, drawn] = await webkit.script('const { left, top, width } = arguments[0].getBoundingClientRect(); return [left, top, width]', await frameOf('hostile'))
-  const [keyX, keyY, own] = await inside('hostile', () => webkit.script(`const key = document.getElementById('copy')
+  const copies = await inside('hostile', () => webkit.script(`const key = document.getElementById('copy')
     key.addEventListener('click', async () => {
       const at = performance.now()
       while (!window.copied) await new Promise((done) => setTimeout(done, 5))
@@ -308,11 +363,66 @@ try {
     })
     const { left, top, width, height } = key.getBoundingClientRect()
     return [left + width / 2, top + height / 2, innerWidth]`))
-  await webkit.click(x + (keyX * drawn) / own, y + (keyY * drawn) / own)
+  await webkit.click(...(await pointOn('hostile', copies)))
   const took = await until(() => inside('hostile', () => webkit.script('return window.took ?? null')))
   const copied = await inside('hostile', () => webkit.script('return window.copied ?? null'))
   if (copied !== 'open' || took > 1000) fail(`the first press in a page that just opened: a copy came to ${copied} after ${Math.round(took)} ms`)
   else step('the first press in a page that just opened counts at once')
+
+  // --- So does one in the second of two pages beside each other, once the app gave the first one the keys: this engine goes on
+  // naming that one as where they are (web/src/lib/active-frame.ts). And Tab goes through both and out again, though it has no
+  // name for it on Linux while Shift is held. On a Mac Tab stops only at fields, as the person has it there. ---
+  const pair = listed.find((one) => one.id === 'pair')
+  await app('POST', '/app/extensions/allow', { key: pair.key, digest: pair.digest })
+  await go('#/home')
+  const [LEFT, RIGHT] = ['Left, Pair', 'Right, Pair']
+  for (const [name, title] of [['Left', LEFT], ['Right', RIGHT]]) {
+    await command(`Open the ${name} panel`, 'Pair')
+    if (!(await until(() => frameOf(title), 15))) throw new Error(`${title}: its page did not come`)
+  }
+  const copy = await until(() => inside(LEFT, () => webkit.script(`const key = customElements.get('fd-empty') && document.getElementById('copy')
+    if (!key) return null
+    const { left, top, width, height } = key.getBoundingClientRect()
+    return [left + width / 2, top + height / 2, innerWidth]`)))
+  await webkit.script('arguments[0].focus()', await frameOf(RIGHT))
+  await webkit.click(...(await pointOn(LEFT, copy)))
+  const came = await until(() => inside(LEFT, () => webkit.script(`const { textContent } = document.getElementById('copy'); return textContent !== 'Copy' && textContent`)))
+  const used = await webkit.script(`return document.querySelector('.dv-active-group .dv-active-tab')?.textContent.trim()`)
+  if (came !== 'Copied' || used !== 'Left') fail(`a press in the first of two panels, while the second had the keys: its copy came to ${came || 'nothing'}, and the panel in use is ${used}`)
+  else step('a press in one of two pages counts, though the app gave the other one the keys')
+  if (!mac) {
+    const went = [[], []]
+    await webkit.script(`[...document.querySelectorAll('[data-slot=page-header] button')].findLast((e) => e.checkVisibility()).focus()`)
+    for (const [way, held] of [['\uE004'], ['\uE008', '\uE004']].entries()) {
+      while (went[way].length < 12 && !(went[way].includes(LEFT) && went[way].includes(RIGHT) && !went[way].at(-1))) {
+        await webkit.chord(...held)
+        await wait(200)
+        went[way].push(await webkit.script(`return document.activeElement?.matches('iframe') ? document.activeElement.title : ''`))
+      }
+    }
+    const [on, back] = went.map((all) => all.filter((title, i) => title && title !== all[i - 1]).join(' | '))
+    if (on !== `${LEFT} | ${RIGHT}` || back !== `${RIGHT} | ${LEFT}`) fail(`Tab went through ${on || 'neither page'}, and Shift+Tab through ${back || 'neither'}`)
+    else step('Tab goes through two pages beside each other and out again, and so back')
+  }
+
+  // --- From then on this engine lets the page take the keys from the whole app at any time, as Firefox lets every page. They go
+  // back to where somebody types, and what the page asks for counts for nothing (web/src/lib/frame-heads.ts). ---
+  await go('#/home')
+  await toTheProbe('return !!window.probeDone')
+  await webkit.click(...(await pointOn('hostile', copies)))
+  await webkit.script(mine)
+  await inside('hostile', () => webkit.script('setTimeout(window.grab, 1500)'))
+  await press('#mine')
+  for (let i = 0; i < 40; i++) {
+    await webkit.type('a')
+    await wait(100)
+  }
+  await webkit.type('z')
+  const wrote = await webkit.script(`const field = document.getElementById('mine'), { value } = field; field.remove(); return value`)
+  const grabbed = (await inside('hostile', () => webkit.script('return window.grabbed ?? null'))) ?? []
+  if (grabbed.length < 3) fail(`a page that takes the keys by itself did so ${grabbed.length} times only`)
+  else if (grabbed.some((one) => one !== 'blocked') || !/a{20}z$/.test(wrote)) fail(`a page that takes the keys by itself: its copies came to ${grabbed.join(', ')}, and of what was typed elsewhere ${wrote.length} letters arrived, up to ${wrote.slice(-1)}`)
+  else step('a page that takes the keys by itself while somebody types elsewhere gets nothing by it, and they go back there')
 
   // --- On Linux the engine says nothing of a picture that is pasted (kit/pastes.js). It comes into the chat all the same. The
   // page itself puts one on the clipboard, by the press that goes into the message. ---
@@ -356,7 +466,7 @@ try {
     const under = new Set()
     for (const width of [640, 1000, 1440]) {
       await webkit.size(width, 800)
-      for (const address of ['#/home', `#/runs/${run}/tasks`]) {
+      for (const address of ['#/home', `#/runs/${newest}/tasks`]) {
         await go(address)
         for (const one of await webkit.script(UNDER_THE_BUTTONS)) under.add(`${one} (${address}, ${width} wide)`)
         await webkit.picture(`window-${os}-${width}-${address.split('/')[1]}`)

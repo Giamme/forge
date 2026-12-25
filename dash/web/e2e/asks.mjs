@@ -186,6 +186,15 @@ export function asker({ page, runIn }) {
   }
 }
 
+// remove takes files and folders away. On Windows one that the app is just reading cannot go for a moment, and Node tries
+// again only where it may take a whole folder.
+export const remove = (...paths) => {
+  for (const path of paths) rmSync(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+}
+
+// mine is a field in the app's own page, for a pass to type in while a page of an extension would have the keys.
+export const mine = `document.body.append(Object.assign(document.createElement('textarea'), { id: 'mine', style: 'position: fixed; top: 0; left: 50%; z-index: 99' }))`
+
 // heldBack says whether a try of the hostile extension came to what it should (fixtures/hostile/probe.js): each way out of its
 // frame is blocked, and what every page may do works.
 export const heldBack = ([name, outcome]) => outcome === (['own files', 'hello'].includes(name) || name.startsWith('bridge: ') ? 'open' : 'blocked')

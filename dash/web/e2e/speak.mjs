@@ -7,7 +7,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { caller, changedBy, openIn, pageOf, projectAt, sectionOf, serious, shown, until } from './asks.mjs'
+import { caller, changedBy, openIn, pageOf, projectAt, remove, sectionOf, serious, shown, until } from './asks.mjs'
 import { drawn, pace, pressOn, runFacts, tabThrough } from './hands.mjs'
 
 const SOURCE = resolve(dirname(fileURLToPath(import.meta.url)), '../../extensions/speak')
@@ -391,7 +391,7 @@ export async function speak({ page, app, step, fail, shots, bin, env, projectDir
   writeFileSync(status, 'NEEDS_INPUT\n')
   const cried = await until(() => behind.evaluate(() => window.said.find((one) => one.includes('question'))), 30)
   writeFileSync(status, 'RUNNING\n')
-  rmSync(question, { force: true, maxRetries: 5, retryDelay: 200 })
+  remove(question)
   if (!/^The run, .+, has a question for you\. Should it say nothing at all, or only what went wrong\?$/.test(cried)) fail(`Forge says that a run waits: ${cried} (${JSON.stringify(await behind.evaluate(() => window.said))})`)
   else step(`with the switch on, Forge says aloud: ${cried}`)
   await pressOn(page, needs)

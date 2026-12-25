@@ -142,8 +142,10 @@ export async function imagine({ page, app, step, fail, shots, bin, env, projectD
   const second = await pageOf(other, 'imagine', 'Imagine', ready)
   await second.evaluate(() => window.studio.go('made'))
   const there = second.getByRole('textbox', { name: 'What should be on the picture' })
-  await there.fill('A blue cup')
-  await there.press('Enter')
+  await pressOn(other, there)
+  await other.keyboard.press('ControlOrMeta+a')
+  await other.keyboard.type('A blue cup')
+  await other.keyboard.press('Enter')
   const has = (one) => until(() => one.evaluate(() => !window.studio.orders.length && window.studio.library.drawings[0]?.words === 'A blue cup'), 30)
   const [inOther, inFirst] = [await has(second), await has(frame)]
   const once = program.asked.filter(({ graph }) => Object.values(graph).some(({ inputs }) => /^A blue cup/.test(inputs.text))).length
