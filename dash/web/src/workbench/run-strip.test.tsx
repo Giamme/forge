@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RunSummary } from '@/lib/forge'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
-import { partTask, runDetail, runSummary, splitTask, task } from '@/test/runs'
+import { partTask, runDetail, runSummary, soloRun, splitTask, task } from '@/test/runs'
 import { RunStrip } from './RunStrip'
 
 afterEach(() => {
@@ -163,6 +163,25 @@ describe('RunStrip', () => {
     h.send('runs', { runs: [runSummary(run)] })
     h.send('run:k1', runDetail({ ...run, tasks: [task({ status: 'NOCHANGES' })] }))
     await waitFor(() => expect(within(screen.getByRole('list', { name: 'Stages of this run' })).getAllByRole('listitem')[4]).toHaveTextContent('Reviewchanged nothing'))
+  })
+
+  it('has no plan and no approval on the way of a run of one task, and ends it with your commit', async () => {
+    const run = soloRun('PASS')
+    const { final_review: _, ...summary } = run
+    const landing = { run: 'k1', gone: false, branch: 'main', has: false, dirty: { paths: ['a.py'], total: 1 }, others: 0, alone: true, change: { files: 1, added: 3, removed: 0 } }
+    let now: object = landing
+    const h = await renderPanel(<RunStrip runKey="k1" />, { routes: { 'GET /api/runs/k1/landing': () => now } })
+    h.send('runs', { runs: [runSummary(summary as Partial<RunSummary>)] })
+    h.send('run:k1', run)
+    const said = () => within(screen.getByRole('list', { name: 'Stages of this run' })).getAllByRole('listitem').map((item) => item.textContent)
+    await waitFor(() => expect(said()).toEqual(['Goal, done', 'Work, done', 'Review, done', 'Shippedto commit']))
+    expect(screen.queryByRole('button', { name: /Follow in Terminals/ })).toBeNull() // nobody takes it up again
+    now = { ...landing, has: true, dirty: { paths: [], total: 0 } }
+    cleanup()
+    const later = await renderPanel(<RunStrip runKey="k1" />, { routes: { 'GET /api/runs/k1/landing': () => now } })
+    later.send('runs', { runs: [runSummary(summary as Partial<RunSummary>)] })
+    later.send('run:k1', run)
+    await waitFor(() => expect(said().at(-1)).toBe('Shipped, done'))
   })
 
   it('finds the work a person took in by hand, which only git knows', async () => {

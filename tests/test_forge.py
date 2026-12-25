@@ -72,6 +72,8 @@ if sc.get('detached'):
  import subprocess; dp = os.environ['SCENARIO']+'.detpid'
  q = subprocess.Popen(['/bin/sh','-c','sleep 60 & echo $! > "$0.child"; wait', dp], start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
  pathlib.Path(dp).write_text(str(q.pid))
+# 'half': what the implementer has written by then, as one that is stopped in the middle of its work.
+if sc.get('half') and not qa: pathlib.Path(name).write_text(sc['half']+'\\n')
 if sc.get('sleep'): time.sleep(sc['sleep'])
 # 'continue_fails': the harness cannot continue the session it was asked to (exit 1, as claude does).
 if cont is not None and sc.get('continue_fails'):

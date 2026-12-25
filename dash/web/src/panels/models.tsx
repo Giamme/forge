@@ -185,7 +185,7 @@ function implementerColumns(facts: ModelFacts | null, tiers: Leaderboard['byDiff
         if (!tk.attempts) return <Num muted>—</Num>
         return (
           <Num
-            title={`input ${tk.input.toLocaleString()} (cached ${tk.cached.toLocaleString()}) · output ${tk.output.toLocaleString()} · recorded by ${tk.attempts} of ${row.original.attempts.total} ${row.original.attempts.total === 1 ? 'try' : 'tries'}`}
+            title={`input ${tk.input.toLocaleString('en')} (cached ${tk.cached.toLocaleString('en')}) · output ${tk.output.toLocaleString('en')} · recorded by ${tk.attempts} of ${row.original.attempts.total} ${row.original.attempts.total === 1 ? 'try' : 'tries'}`}
           >
             {compact(tk.input + tk.output)}
           </Num>

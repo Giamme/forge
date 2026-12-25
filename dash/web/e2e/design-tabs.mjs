@@ -2,9 +2,9 @@
 // design-hands.mjs). Two are open side by side, an AI shows something on one of them, both are there again when the page
 // loads anew, and one whose folder goes is put back.
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { caller, pageOf } from './asks.mjs'
+import { caller, pageOf, projectAt, remove, sectionOf } from './asks.mjs'
 import { pressOn, still, until } from './hands.mjs'
 import { pageTabs } from './page-tabs.mjs'
 
@@ -87,6 +87,14 @@ export async function designTabs({ page, app, step, fail, shots, bin, env, proje
   check('what the key leads to', !!(await until(() => page.evaluate(() => document.activeElement?.title === 'Coffee bar, Design'))), true)
   await shows('what else is in front there', 'Design,Tea house*')
 
+  // So does its picture on the page of its project.
+  await goTo(`#/projects/${encodeURIComponent((await projectAt(app, projectDir)).id)}/runs`)
+  const boards = await sectionOf(page, 'design/boards', () => !!document.querySelector('.fd-card .face'))
+  await pressOn(page, boards.getByRole('button', { name: `Open ${COFFEE.title} in Design` }))
+  coffee = await its(COFFEE)
+  check('what its picture leads to', !!(await until(() => page.evaluate(() => document.activeElement?.title === 'Coffee bar, Design'))), true)
+  await shows('what else is in front then', 'Design,Tea house*')
+
   // Both are there when the app's page loads anew.
   await page.reload()
   ;[coffee, tea] = [await its(COFFEE), await its(TEA)]
@@ -96,7 +104,7 @@ export async function designTabs({ page, app, step, fail, shots, bin, env, proje
   // The folder of one goes, as with another branch. Its tab says so, and has it back.
   const file = join(folder(COFFEE), 'frames', 'home.html')
   const was = readFileSync(file, 'utf8')
-  rmSync(folder(COFFEE), { recursive: true })
+  remove(folder(COFFEE))
   await coffee.getByText('Coffee bar is not there any more', { exact: true }).waitFor({ timeout: 20_000 })
   await picture('design-tabs-gone')
   await pressOn(page, coffee.getByRole('button', { name: 'Put it back', exact: true }))
@@ -116,7 +124,7 @@ export async function designTabs({ page, app, step, fail, shots, bin, env, proje
   await close('Coffee bar')
   await gone()
   if (wrong.length) fail(`boards in tabs of their own: ${wrong.join('; ')}`)
-  else step('two boards are open side by side, each in a tab with its name: an AI shows something on one, both are there after a reload, and one whose folder went is put back')
+  else step('two boards are open side by side, each in a tab with its name: an AI shows something on one, its picture on the project’s page leads there, both are there after a reload, and one whose folder went is put back')
 
   // The board that was open before is the one that opens next.
   if (before) {
@@ -126,6 +134,6 @@ export async function designTabs({ page, app, step, fail, shots, bin, env, proje
     await page.waitForTimeout(400)
   }
   await app('POST', '/app/extensions/disable', { key })
-  for (const one of [COFFEE, TEA]) rmSync(folder(one), { recursive: true, force: true })
+  remove(folder(COFFEE), folder(TEA))
   return undefined
 }

@@ -36,6 +36,9 @@ export class Make {
   // open shows one of the ways; with is what it begins with.
   async open(way, ...with_) {
     const { studio } = this
+    // What a person said for one project does not hold in another: neither its drawings nor its folders are there.
+    if (this.project !== studio.project?.id) for (const one of Object.values(this.ways)) one.leave?.()
+    this.project = studio.project?.id
     this.way = way
     studio.went++
     studio.go('make')

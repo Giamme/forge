@@ -4,10 +4,12 @@
 // is. Where a browser cannot move a frame without loading its page again, the page ends at once.
 import type { BridgeHost, PageMethods } from '@/lib/bridge-host'
 import { someUnsaved } from '@/lib/panel-face'
+import { inSteps } from '@/lib/patience'
 import { staysOut } from './out-of-sight'
 
-const WORD = 300 // ms for the page's first word: one that is stuck says none
-const MOMENT = 5_000 // ms for what it writes
+// ms for the page's first word, and then for what it writes. A page runs beside the app: one that is busy with work of its own,
+// as with drawing a large board, does not hear before the end of it that it was left.
+const MOMENT = 5_000
 const UNSAVED = 600_000 // ms for one that says itself that it is not saved: it may try again
 
 const unsaved = new Set<HTMLIFrameElement>() // the frames of those
@@ -25,22 +27,22 @@ export function lastMoment(frame: HTMLIFrameElement, host: BridgeHost, late: () 
 
   const end = () => {
     keysFree()
-    for (const timer of [soon, told, most]) clearTimeout(timer)
+    for (const stop of [soon, told, most]) stop()
     unsaved.delete(frame)
     host.close()
     frame.remove()
   }
   const keysFree = staysOut(frame, () => end()) // moved like this, it would keep the keys
-  let soon = setTimeout(end, WORD)
-  const told = setTimeout(() => unsaved.has(frame) && late(), MOMENT)
-  const most = setTimeout(end, UNSAVED)
+  let soon = inSteps(MOMENT, end)
+  const told = inSteps(MOMENT, () => unsaved.has(frame) && late())
+  const most = inSteps(UNSAVED, end)
   host.leave((how) => {
-    clearTimeout(soon)
+    soon()
     if (!how.more) return end()
     if (how.unsaved) unsaved.add(frame)
     else {
       unsaved.delete(frame)
-      soon = setTimeout(end, MOMENT)
+      soon = inSteps(MOMENT, end)
     }
   }, methods)
   return true

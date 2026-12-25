@@ -74,6 +74,21 @@ export async function sectionOf(page, piece, ready) {
   return frame
 }
 
+// attachFrom opens what an extension offers for a message, as a person does: by its key over the message, or in the menu
+// of the one key that more than a few of them are. It answers the list to pick from.
+export async function attachFrom(composer, piece) {
+  const page = composer.page()
+  const key = composer.locator(`[data-piece="${piece}"]`)
+  const all = composer.getByRole('button', { name: 'Attach from an extension', exact: true })
+  if (!(await until(async () => (await key.isVisible()) || all.isVisible()))) throw new Error(`nothing over the message offers ${piece}`)
+  if (await key.isVisible()) await key.click()
+  else {
+    await all.click()
+    await page.getByRole('menu').locator(`[data-piece="${piece}"]`).click()
+  }
+  return page.frameLocator(`iframe[data-piece="${piece}"]`)
+}
+
 // pageOf is the page of an extension's panel in the app, once it is there and ready says so. The panel can be laid
 // out anew, with a new frame: ask again after each way there.
 export async function pageOf(page, extension, title, ready) {
@@ -170,3 +185,16 @@ export function asker({ page, runIn }) {
     },
   }
 }
+
+// remove takes files and folders away. On Windows one that the app is just reading cannot go for a moment, and Node tries
+// again only where it may take a whole folder.
+export const remove = (...paths) => {
+  for (const path of paths) rmSync(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+}
+
+// mine is a field in the app's own page, for a pass to type in while a page of an extension would have the keys.
+export const mine = `document.body.append(Object.assign(document.createElement('textarea'), { id: 'mine', style: 'position: fixed; top: 0; left: 50%; z-index: 99' }))`
+
+// heldBack says whether a try of the hostile extension came to what it should (fixtures/hostile/probe.js): each way out of its
+// frame is blocked, and what every page may do works.
+export const heldBack = ([name, outcome]) => outcome === (['own files', 'hello'].includes(name) || name.startsWith('bridge: ') ? 'open' : 'blocked')

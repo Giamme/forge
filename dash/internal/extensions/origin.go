@@ -547,6 +547,9 @@ func (m *Manager) Update(ctx context.Context, key, ref string, look bool) (Updat
 		if !ok {
 			return UpdateResult{}, nil, fmt.Errorf("%w: the index no longer lists %s", ErrNotInIndex, e.Origin.Index)
 		}
+		if entry.Newer && entry.Commit != e.Origin.Commit {
+			return UpdateResult{}, nil, fmt.Errorf("there is an update, but %w. What is here stays as it is", ErrNewer)
+		}
 		ref = entry.Commit
 	}
 	r, problems, err := Update(ctx, e.Dir, ref, look, m.opts.Now())

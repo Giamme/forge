@@ -126,6 +126,7 @@
 
 .dockview-theme-forge .dv-tab {
   padding: 0 2px;
+  cursor: var(--fd-hand); /* index.css */
   min-width: 0; /* a short name has a small tab: dockview's smallest leaves half of the tile empty */
 }
 
@@ -134,10 +135,7 @@
 .dockview-theme-forge .dv-tabs-container {
   overflow: auto hidden;
   overscroll-behavior-x: contain;
-  scrollbar-width: none;
-}
-.dockview-theme-forge .dv-tabs-container::-webkit-scrollbar {
-  display: none;
+  @apply no-scrollbar;
 }
 .dockview-theme-forge .dv-tabs-container[data-more='start'] {
   mask-image: linear-gradient(to left, black calc(100% - 28px), transparent);
@@ -164,7 +162,7 @@
 .dv-tab-ghost-drag {
   /* dockview gives its copy of the tab the tab's own width, and a hair less than its words need cuts them. */
   width: max-content !important;
-  max-width: 20rem !important;
+  max-width: 320px !important;
   background: var(--fd-module) !important;
   border-radius: var(--fd-radius-key) !important;
 }

@@ -3,6 +3,7 @@ package server
 import (
 	"crypto/sha256"
 	"encoding/base64"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -16,7 +17,7 @@ func TestAPageOfAnExtensionTellsWhatOfItDidNotCome(t *testing.T) {
 	l := newExtLab(t)
 	_, headers, body := raw(t, l.f, "GET "+l.hello.Frame+"index.html")
 	// The kit's watch.js comes after it, which says why a page that came does not run.
-	found := regexp.MustCompile(`(?s)^<!doctype html><script>(.*?)</script><script src="[^"]+/~kit/watch\.js"></script><title>hello</title>`).FindStringSubmatch(body)
+	found := regexp.MustCompile(`(?s)^<!doctype html><!----><script>(.*?)</script><script src="[^"]+/~kit/watch\.js"></script><title>hello</title>`).FindStringSubmatch(body)
 	if found == nil || !strings.Contains(found[1], "tell('here')") {
 		t.Fatalf("the page: %s", body)
 	}
@@ -33,6 +34,29 @@ func TestAPageOfAnExtensionTellsWhatOfItDidNotCome(t *testing.T) {
 	}
 }
 
+// What the app's script tells of the person it tells with a word, or the page could say it too. So no page may read the
+// word: it is in what a frame loads, and in no answer to a request of the page's own, which the browser says of each.
+func TestOnlyWhatAFrameLoadsHasTheWordOfItsScript(t *testing.T) {
+	l := newExtLab(t)
+	word := l.manager.HeadWord()
+	if len(word) < 32 {
+		t.Fatalf("the word is %q", word)
+	}
+	page := "GET " + l.hello.Frame + "index.html"
+	if _, _, body := raw(t, l.f, page, "Sec-Fetch-Dest: iframe"); !strings.Contains(body, "<!doctype html><!--"+word+"--><script>") {
+		t.Errorf("a frame's page has no word: %.90s", body)
+	}
+	for _, dest := range []string{"", "empty", "document", "script", "object"} {
+		if _, _, body := raw(t, l.f, page, "Sec-Fetch-Dest: "+dest); strings.Contains(body, word) {
+			t.Errorf("a request for %q may read the word", dest)
+		}
+	}
+	list, _ := io.ReadAll(l.f.do(t, "GET", "/app/extensions", map[string]string{"X-Forge-Dash-Token": token}, "").Body)
+	if !strings.Contains(string(list), `"heads":"`+word+`"`) {
+		t.Error("the app's page does not have the word")
+	}
+}
+
 // The app takes a page that never answers its question for gone, so each page has what answers it, a heavy one too: an
 // extension may hold its models and pictures in its one page.
 func TestAHeavyPageOfAnExtensionAnswersTheAppToo(t *testing.T) {
@@ -42,7 +66,7 @@ func TestAHeavyPageOfAnExtensionAnswersTheAppToo(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, _, body := raw(t, l.f, "GET "+l.hello.Frame+"heavy.html")
-	if !strings.HasPrefix(body, "<!doctype html><script>"+watchScript+"</script>") || !strings.HasSuffix(body, "x-->") {
+	if !strings.HasPrefix(body, "<!doctype html><!----><script>"+watchScript+"</script>") || !strings.HasSuffix(body, "x-->") {
 		t.Errorf("the page of %d bytes came as %d bytes that begin with %.80q", len(heavy), len(body), body)
 	}
 	if !strings.Contains(watchScript, "tell('there')") {

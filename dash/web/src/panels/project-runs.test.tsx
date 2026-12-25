@@ -91,9 +91,13 @@ describe('the Runs tab', () => {
     // The newest first. Which repository each is in goes without saying here.
     expect(rowsOf(table)).toEqual(['k3', 'k1'])
     expect(within(table).queryByRole('columnheader', { name: /Repository/ })).toBeNull()
+    // What the list has no use for is the extensions' sections': as much while somebody looks for a run.
+    const room = () => table.closest<HTMLElement>('[style*="--runs-room"]')!.style.getPropertyValue('--runs-room')
+    const whole = room()
     fireEvent.change(screen.getByRole('searchbox', { name: 'Find a run' }), { target: { value: 'payout' } })
     expect(rowsOf(table)).toEqual(['k3'])
     expect(screen.getByText('1 of 2 runs')).toBeInTheDocument()
+    expect(room()).toBe(whole)
   })
 
   it('puts the project’s numbers over them, each a way to its tab', async () => {
@@ -137,6 +141,23 @@ describe('a project that no run was in yet', () => {
     list = [{ ...NOTES, runs: 1, git: true }]
     h.event('projects', { at: 2 })
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Take it off the list' })).toBeNull())
+  })
+
+  it('offers no run in a folder that is gone', async () => {
+    const Both = () => (
+      <>
+        <ProjectStrip store={useWorkbench()} id={PAY} />
+        <ProjectRunsPanel />
+      </>
+    )
+    const h = await renderPanel(<Both />, { values: { 'projects.picked': PAY }, routes: { '/api/projects': { projects: [{ ...NOTES, exists: false, git: null }] } } })
+    h.send('runs', { runs: [] })
+    expect(await screen.findByText('The folder of notes is gone')).toBeInTheDocument()
+    expect(screen.getByText('It was moved, renamed or deleted. Once it is back, a run can start here.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Take it off the list' })).toBeEnabled()
+    const strip = screen.getByRole('region', { name: 'This project' })
+    expect(within(strip).getByText('This folder is gone.')).toBeInTheDocument()
+    expect(within(strip).queryByRole('button')).toBeNull()
   })
 
   it('has no run started in a folder without a repository, and says why', async () => {

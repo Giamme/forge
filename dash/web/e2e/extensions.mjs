@@ -25,13 +25,13 @@ import axe from 'axe-core'
 import { chromium } from 'playwright-core'
 import { appLog } from './app-log.mjs'
 import { architecture, architectureAgain } from './architecture.mjs'
-import { pageOf, projectAt, until, worksIn } from './asks.mjs'
+import { heldBack, mine, pageOf, projectAt, remove, until, worksIn } from './asks.mjs'
 import { ci } from './ci.mjs'
 import { design, designAgain } from './design.mjs'
 import { designHands } from './design-hands.mjs'
 import { designTabs } from './design-tabs.mjs'
 import { github } from './github.mjs'
-import { astray, closing, drawn as frameDrawn, oneStepBehind, onScreen, pressOn, runFacts, soonOver, steadyHands, still } from './hands.mjs'
+import { astray, closing, contentsOf, drawn as frameDrawn, oneStepBehind, onScreen, pressOn, runFacts, soonOver, steadyHands, still } from './hands.mjs'
 import { imagine, imagineLocked } from './imagine.mjs'
 import { local } from './local.mjs'
 import { apart, lostOnTheWay } from './lost.mjs'
@@ -243,10 +243,9 @@ try {
     await frame?.waitForFunction(() => window.probeDone, null, { timeout: 60_000 })
     return (await frame?.evaluate(() => window.probe)) ?? {}
   }
-  const wrong = ([name, outcome]) => outcome !== (['own files', 'hello'].includes(name) || name.startsWith('bridge: ') ? 'open' : 'blocked')
   const probe = await probed(() => frame, 'probe ran')
   for (const [name, outcome] of Object.entries(probe)) {
-    if (wrong([name, outcome])) fail(`${name}: ${outcome}`)
+    if (!heldBack([name, outcome])) fail(`${name}: ${outcome}`)
     else step(`${name}: ${outcome}`)
   }
   for (const name of ['fetch /app/health', 'the websocket', 'read the parent', 'navigate the top window', 'open a window', 'a form post', 'hello',
@@ -273,6 +272,17 @@ try {
   const copied = await frame.waitForFunction(() => window.copied, null, { timeout: 5_000 }).then((h) => h.jsonValue()).catch(() => 'no answer')
   if (copied !== 'open') fail(`a copy after a click: ${copied}`)
   else step('a copy after a click in the frame: open')
+  // Five seconds after it the page can take the keys no more while somebody types elsewhere: Chrome keeps it from that.
+  await page.evaluate(mine)
+  await frame.evaluate(() => void setTimeout(window.grab, 5500))
+  await page.locator('#mine').click()
+  await page.waitForTimeout(5000)
+  const words = 'somebody goes on to write elsewhere'
+  await page.locator('#mine').pressSequentially(words, { delay: 100 })
+  const wrote = await page.locator('#mine').evaluate((field) => (field.remove(), field.value))
+  const grabbed = await frame.evaluate(() => window.grabbed)
+  if (wrote !== words || grabbed?.length !== 3 || grabbed.some((one) => one !== 'blocked')) fail(`a page that takes the keys by itself: its copies came to ${grabbed}, and what was typed elsewhere to ${wrote}`)
+  else step('a page that takes the keys by itself while somebody types elsewhere gets nothing by it')
 
   await waysOut({ page, frame, step, fail })
 
@@ -318,7 +328,7 @@ try {
       const inner = await window2.waitForSelector('iframe[data-slot=extension-frame]', { timeout: 15_000 }).catch(() => null)
       return (innerFrame = await inner?.contentFrame())
     }, 'probe ran again')
-    const bad = Object.entries(again).filter(wrong)
+    const bad = Object.entries(again).filter((tried) => !heldBack(tried))
     if (again.hello !== 'open' || bad.length) fail(`after popping out: the hello ${again.hello}, ${bad.map((one) => one.join(': ')).join('; ')}`)
     else step(`popped out, connected again, and each of its ${Object.keys(again).length} tries came out as before`)
     if (innerFrame) {
@@ -710,7 +720,7 @@ try {
       const { forge } = await import('./~kit/forge-kit.js')
       return forge.files.read({ folder: 'notes', path: 'log.md' }).then((file) => file.text.length, (error) => error.message)
     })
-    rmSync(join(notesDir, 'log.md'))
+    remove(join(notesDir, 'log.md'))
     if (came !== log.length) fail(`a file of ${log.length} letters reaches the frame: ${came}`)
     else step('a file of almost 2 MB reaches the frame whole')
     if (shots) await page.screenshot({ path: join(shots, 'project-files.png') })
@@ -1366,7 +1376,7 @@ try {
   // Its page never ends its work: that is its own trouble, and it is over once it is turned off.
   await page.evaluate((to) => (window.location.hash = to), '#/extensions/hostile/probe')
   const looping = await (await page.waitForSelector('iframe[data-slot=extension-frame][data-extension=hostile]')).contentFrame()
-  for (const [name, outcome] of Object.entries(await probed(() => looping, 'probe ran again'))) if (wrong([name, outcome])) fail(`opened again, ${name}: ${outcome}`)
+  for (const [name, outcome] of Object.entries(await probed(() => looping, 'probe ran again'))) if (!heldBack([name, outcome])) fail(`opened again, ${name}: ${outcome}`)
   await apart(page, looping, { step, fail })
 
   // Turned off in the Extensions panel, its address answers nothing; removed there, it is gone.
@@ -1480,7 +1490,7 @@ async function appStarter(page, axeIn, shots) {
   const file = (name) => join(projectDir, 'notes', `${name}.md`)
   const holds = async (name, want) => {
     for (let i = 0; i < 100; i++) {
-      const now = existsSync(file(name)) ? readFileSync(file(name), 'utf8') : null
+      const now = contentsOf(file(name))
       if (now === want || (want instanceof RegExp && now !== null && want.test(now))) return true
       await page.waitForTimeout(100)
     }

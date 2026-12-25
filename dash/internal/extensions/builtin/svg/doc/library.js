@@ -1,5 +1,6 @@
 // library.js: a project's drawings: every .svg that git knows or would take in, in the folders the project keeps them,
 // and the pictures that one could be drawn from. Texts are read once, and again when their file changes.
+import { fileName as named } from '../~kit/names.js'
 import { Aside } from './aside.js'
 import { told } from './check.js'
 import { Drawing } from './drawing.js'
@@ -14,17 +15,8 @@ export const nameOf = (path) => path.slice(path.lastIndexOf('/') + 1).replace(/\
 export const folderOf = (path) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '')
 export const pathOf = (folder, name) => `${folder ? `${folder}/` : ''}${name}.svg`
 
-// fileName is a name for a file from what a person or an AI calls a drawing: arrow-left of Arrow (left).
-export const fileName = (words, most = 60) =>
-  String(words)
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/\.svg$/i, '')
-    .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .slice(0, most)
-    .replace(/^-+|-+$/g, '') || 'drawing'
+// fileName is a name for a file from what a person or an AI calls a drawing: arrow-left of Arrow (left) and of ArrowLeft.
+export const fileName = (words, most = 60) => named(String(words).replace(/\.svg$/i, '').replace(/([\p{Ll}\p{N}])(?=\p{Lu})/gu, '$1-'), most) || 'drawing'
 
 // FOR is the end of a name that says which ground a drawing is for, such as that of logo-on-dark, mark_light and SignWhite.
 const FOR = /(?:[-_ .](?:on[-_ ])?(?:light|dark|white|black|inverse|inverted)|(?:On)?(?:Light|Dark|White|Black|Inverse|Inverted))$/
@@ -32,11 +24,13 @@ export const plainName = (name) => name.replace(FOR, '') || name
 
 // The ways names are written: how one looks, and how a word goes on it.
 const upper = (word) => word[0].toUpperCase() + word.slice(1)
+const small = '[\\p{Ll}\\p{Lo}\\p{M}\\p{N}]'
+const looks = (pattern) => new RegExp(`^${pattern}$`, 'u')
 const SPELLINGS = [
-  { is: /^[a-z\d]+(-[a-z\d]+)+$/, after: (name, word) => `${name}-${word}` },
-  { is: /^[a-z\d]+(_[a-z\d]+)+$/, after: (name, word) => `${name}_${word}` },
-  { is: /^([A-Z][a-z\d]*)+$/, first: upper, after: (name, word) => name + upper(word) },
-  { is: /^[a-z\d]+([A-Z][a-z\d]*)+$/, after: (name, word) => name + upper(word) },
+  { is: looks(`${small}+(-${small}+)+`), after: (name, word) => `${name}-${word}` },
+  { is: looks(`${small}+(_${small}+)+`), after: (name, word) => `${name}_${word}` },
+  { is: looks(`(\\p{Lu}${small}*)+`), first: upper, after: (name, word) => name + upper(word) },
+  { is: looks(`${small}+(\\p{Lu}${small}*)+`), after: (name, word) => name + upper(word) },
 ]
 
 // spelling is how names are written in a folder, by most of those there: write(words) makes one of what a person or an

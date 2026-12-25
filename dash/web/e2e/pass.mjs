@@ -904,6 +904,29 @@ try {
     await pause(300)
   }
 
+  // --- Dragged from another program: words and a link go into a field that stands in a panel, and a file let go of beside
+  // the fields changes nothing. ---
+  step('words, a link and a file dragged onto Home from another program')
+  await go('#/home')
+  const goal = page.locator('[data-slot=composer] textarea').first()
+  await goal.waitFor()
+  const hand = await page.context().newCDPSession(page)
+  const letGo = async (over, data) => {
+    const { x, y, width, height } = await over.boundingBox()
+    for (const type of ['dragEnter', 'dragOver', 'drop']) await hand.send('Input.dispatchDragEvent', { type, x: x + width / 2, y: y + height / 2, data: { items: [], dragOperationsMask: 1, ...data } })
+    await pause(150)
+  }
+  const link = 'https://example.com/a'
+  for (const [what, types] of [['Add a filter', ['text/plain']], [link, ['text/uri-list', 'text/plain']]]) {
+    await letGo(goal, { items: types.map((mimeType) => ({ mimeType, data: what })) })
+    if ((await goal.inputValue()) !== what) fail(`“${what}” let go of in the message box is “${await goal.inputValue()}” there`)
+    await goal.fill(what === link ? 'Not saved yet' : '')
+  }
+  await letGo(page.locator('[data-slot=page-header] h1').first(), { files: [fileURLToPath(import.meta.url)] })
+  if ((await goal.inputValue()) !== 'Not saved yet') fail(`a file let go of beside the message box left “${await goal.inputValue()}” in it`)
+  await goal.fill('')
+  await hand.detach()
+
   // --- A panel scrolled: another tab, another run and another page later, it is where the user left it. ---
   step('a diff scrolled, then another tab, another run and Home: back at its place; a log is at its end')
   const diffAt = `#/runs/${picked.key}/changes${task ? `?task=${task}` : ''}`

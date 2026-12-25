@@ -14,11 +14,11 @@ import { useKept } from '@/lib/kept'
 import { cn } from '@/lib/utils'
 
 // ControlsGate draws its children once the run and its controls are read, and says why when they cannot
-// be: a solo run has none, and a plan of a kind forge removed cannot change.
+// be: a run of one task has none, and a plan of a kind forge removed cannot change.
 export function ControlsGate({ data, children }: { data: ControlsData; children: (controls: Controls, run: RunDetail) => ReactNode }) {
   const run = data.run.value
   if (!run) return <Reading what="the run" error={data.run.error} />
-  if (run.kind !== 'plan') return <Say>A solo run has no controls: forge changes only a plan while it runs.</Say>
+  if (run.kind !== 'plan') return <Say>A run of one task has nothing to set: it goes as it was started. Stop it, above, ends one that is at work.</Say>
   const controls = data.controls.value
   if (!controls) return <Reading what="the controls" error={data.controls.error} />
   if (controls.removed) return <Say>This plan was made by {controls.removed}, which forge no longer runs: its controls cannot change.</Say>
@@ -130,12 +130,11 @@ export function SetValue({ id, label, value, unit, placeholder, width = 'w-16', 
         <Input
           id={id}
           size="sm"
-          className={cn('font-mono', width)}
+          code
+          className={width}
           value={draft ?? value}
           placeholder={placeholder}
           disabled={disabled}
-          autoComplete="off"
-          spellCheck={false}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? wrong : undefined}
           onChange={(event) => {

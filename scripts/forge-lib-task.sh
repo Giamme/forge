@@ -4,7 +4,35 @@
 # report blocks printed under the results table.
 #
 # Sourced by forge-parallel.sh, which provides die/note/field/all_ids/task_status and
-# SKILL_DIR. Functions only; nothing runs at source time.
+# SKILL_DIR. Functions only; nothing runs at source time. forge-solo.sh sources it too, for
+# the severity gate, the guards and the two below.
+
+# --- a job that a signal can end --------------------------------------------------
+# bash runs a trap only between commands. A script that runs a dispatch in the foreground ends alone
+# when it gets a TERM, and leaves the dispatch, its harness and the tools they started at work (#129).
+# So a dispatch is started as a job and waited for, and the trap ends the job with all it started.
+
+# Waits for a background job and, when a trapped signal ends the wait early, waits again
+# until the job is gone; its exit code is left in run_rc.
+run_wait() { # run_wait <pid>
+  run_rc=0
+  wait "$1" || run_rc=$?
+  while kill -0 "$1" 2>/dev/null; do run_rc=0; wait "$1" || run_rc=$?; done
+}
+
+# TERM to the job and everything below it (forge-guard.py stop-tree, which reads ps itself), then a
+# bounded wait while each dispatch's EXIT trap stops its harness and reaps what it started: about 1 s
+# plus its ~6 s reap. What still runs then is killed, and the guard's backstop runs on any harness
+# record a dispatch left behind in the task's or the run's directory, as the scheduler's does.
+forge_stop_tree() { # forge_stop_tree <job pid> [task or run dir]
+  local record
+  python3 "$SKILL_DIR/scripts/forge-guard.py" stop-tree "$(forge_winpid "$1")" --wait 20 >/dev/null 2>&1 \
+    || kill -TERM "$1" 2>/dev/null
+  [ -n "${2:-}" ] || return 0
+  for record in "$2/dwarf.harness" "$2/qa.harness"; do
+    [ ! -e "$record" ] || python3 "$SKILL_DIR/scripts/forge-guard.py" stop "$record" >/dev/null 2>&1
+  done
+}
 
 # --- attempt log ----------------------------------------------------------------
 # One row per do_task entry: epoch, attempt number, resulting status, infra class, and the
@@ -665,6 +693,26 @@ compose_answer_findings() { # compose_answer_findings <tdir>
   } > "$tmp" && mv "$tmp" "$tdir/retry_findings.next" || { rm -f "$tmp"; return 1; }
 }
 
+# answers.jsonl keeps every question of a task with what the user answered: {at, attempt, question, answer},
+# attempt the one that asked. The findings above go with the next review; this stays, for reading back.
+keep_answer() { # keep_answer <tdir>
+  python3 - "$1" <<'PY'
+import json, sys, time
+from pathlib import Path
+tdir = Path(sys.argv[1])
+def text(name):
+    try:
+        return (tdir / name).read_text(encoding='utf-8', errors='replace').strip()
+    except OSError:
+        return ''
+attempt = text('attempt')
+row = dict(at=int(time.time()), attempt=int(attempt) if attempt.isdigit() else None,
+           question=text('needs_input.md'), answer=text('answer.md'))
+with open(tdir / 'answers.jsonl', 'ab') as out:
+    out.write((json.dumps(row) + '\n').encode('utf-8'))
+PY
+}
+
 # The retry goes ahead: the composed findings replace the old ones, their source is the answer,
 # retry_findings.commit stays as it was, and the question and answer are consumed. The reviewer
 # and implementer sessions kept beside the old findings stay with them.
@@ -672,6 +720,7 @@ commit_answer_findings() { # commit_answer_findings <tdir>
   local tdir="$1"
   printf 'answer\n' > "$tdir/.retry_findings.source.tmp" && mv "$tdir/.retry_findings.source.tmp" "$tdir/retry_findings.source" \
     && mv "$tdir/retry_findings.next" "$tdir/retry_findings.md" || return 1
+  keep_answer "$tdir" || note "$(basename "$tdir"): the answer goes to the next attempt, but could not be kept in answers.jsonl"
   rm -f "$tdir/needs_input.md" "$tdir/answer.md"
 }
 

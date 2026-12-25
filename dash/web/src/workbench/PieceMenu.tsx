@@ -41,23 +41,33 @@ function byExtension(shown: readonly Shown[]): Shown[][] {
   return [...groups.values()]
 }
 
-// PieceEntries are pieces as entries of a menu, under their extensions' names.
+// PieceEntries are pieces as entries of a menu: several of one extension under its name, a single one beside it.
 export function PieceEntries({ shown, press }: { shown: readonly Shown[]; press: (piece: Piece) => void }) {
   const store = useCommands()
+  const entry = (one: Shown, of?: string) => (
+    <DropdownMenuItem key={one.piece.id} data-piece={one.piece.id} disabled={one.state.disabled} onClick={() => press(one.piece)}>
+      <Icon name={one.piece.icon ?? 'puzzle'} size={14} className="text-ink-2" />
+      <span className="min-w-0 truncate">{titleOf(one)}</span>
+      {(one.state.lamp || of) && (
+        <span className="ml-auto flex flex-none items-center gap-2 pl-4 mono-meta text-muted-foreground">
+          {one.state.lamp && <Lamp state={one.state.lamp} />}
+          {of}
+        </span>
+      )}
+    </DropdownMenuItem>
+  )
   return (
     <>
-      {byExtension(shown).map((group) => (
-        <DropdownMenuGroup key={group[0].piece.extension}>
-          <DropdownMenuLabel>{group[0].piece.extensionName}</DropdownMenuLabel>
-          {group.map((one) => (
-            <DropdownMenuItem key={one.piece.id} disabled={one.state.disabled} onClick={() => press(one.piece)}>
-              <Icon name={one.piece.icon ?? 'puzzle'} size={14} className="text-ink-2" />
-              <span className="min-w-0 truncate">{titleOf(one)}</span>
-              {one.state.lamp && <Lamp state={one.state.lamp} className="ml-auto" />}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuGroup>
-      ))}
+      {byExtension(shown).map((group) =>
+        group.length === 1 ? (
+          entry(group[0], group[0].piece.extensionName)
+        ) : (
+          <DropdownMenuGroup key={group[0].piece.extension}>
+            <DropdownMenuLabel>{group[0].piece.extensionName}</DropdownMenuLabel>
+            {group.map((one) => entry(one))}
+          </DropdownMenuGroup>
+        ),
+      )}
       <DropdownMenuSeparator />
       <DropdownMenuItem onClick={() => store.go(addressOf())}>What extensions add…</DropdownMenuItem>
     </>

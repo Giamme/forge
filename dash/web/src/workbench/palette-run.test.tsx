@@ -6,7 +6,7 @@ import { toast } from '@/components/ui/toast'
 import type { RunDetail, Task } from '@/lib/forge'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
-import { partTask, runDetail, splitTask, task } from '@/test/runs'
+import { partTask, runDetail, soloRun, splitTask, task } from '@/test/runs'
 import { useRunCommands } from './palette-run'
 
 afterEach(() => {
@@ -172,6 +172,14 @@ describe('what the palette can do with the run picked', () => {
   it('still lets a paused run go on while a task of it asks', async () => {
     await commands(run({ prices: { status: 'NEEDS_INPUT' }, cart: { status: 'RUNNING' } }, { at_work: AT_WORK, scheduler: { ...LIVE, drained: true } }))
     expect(names()[0]).toBe('Let the run go on')
+  })
+
+  it('commits what a run of one task changed, or stops it, and offers no try again', async () => {
+    const landing = { ...LANDING, dirty: { paths: ['shop/prices.py'], total: 1 }, others: 0, alone: true }
+    const { h } = await commands(soloRun('FAIL'), { picked: 'solo', landing })
+    await waitFor(() => expect(names()).toEqual(['Commit what this run changed']))
+    h.send('run:k1', soloRun('RUNNING', { steps: [{ state: 'running', exit_code: null }], at_work: { command: 'solo', at: 1 } }))
+    await waitFor(() => expect(names()).toEqual(['Stop this run']))
   })
 
   it('leaves the plan of a task’s parts, and a run that is gone, to their owner', async () => {

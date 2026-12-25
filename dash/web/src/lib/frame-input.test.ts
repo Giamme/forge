@@ -1,3 +1,4 @@
+// The rule as it is in Chrome; frame-heads.test.ts has it as it is in the other browsers.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { givenTo, inputFor, isWith, lastInputIn, pressedIn, watchInput } from './frame-input'
 
@@ -151,53 +152,35 @@ describe('a frame that the app gave the keys', () => {
     return f
   }
   const says = (userActivation?: { isActive: boolean }) => Object.defineProperty(new MessageEvent('message'), 'userActivation', { value: userActivation ?? null })
-  const said = Object.getOwnPropertyDescriptor(MessageEvent.prototype, 'userActivation')!
-  const otherBrowser = () => delete (MessageEvent.prototype as unknown as Record<string, unknown>).userActivation
   beforeEach(() => vi.useFakeTimers({ toFake: ['performance', 'setTimeout'] }))
-  afterEach(() => Object.defineProperty(MessageEvent.prototype, 'userActivation', said))
 
-  it('was not pressed in: in Chrome until the browser says so of a message', () => {
+  it('was not pressed in until the browser says so of a message', () => {
     const f = opened('one')
     expect(lastInputIn(f)).toBe(false)
-    pressedIn(f, says()) // the page's own word alone
-    pressedIn(f, says({ isActive: false }))
-    expect(lastInputIn(f)).toBe(false)
-    pressedIn(f, says({ isActive: true }))
-    expect(lastInputIn(f)).toBe(true)
+    // The page's own word alone is worth nothing.
+    expect([pressedIn(f, says()), pressedIn(f, says({ isActive: false })), lastInputIn(f)]).toEqual([false, false, false])
+    expect([pressedIn(f, says({ isActive: true })), lastInputIn(f)]).toEqual([true, true])
   })
 
-  it('shows by the time elsewhere: once no press from before can keep the page active, it was one there', () => {
-    otherBrowser()
+  it('shows by the time where nothing of it tells: once no press from before can keep the app’s page active, it was one there', () => {
     const f = opened('two')
-    pressedIn(f, says()) // no page of it was pressed yet
-    expect(lastInputIn(f)).toBe('soon')
     vi.advanceTimersByTime(4900)
-    expect(lastInputIn(f)).toBe('soon')
+    expect(lastInputIn(f)).toBe(false)
     activated = false // nobody did
     vi.advanceTimersByTime(200)
     expect(lastInputIn(f)).toBe(false)
     activated = true
     expect(lastInputIn(f)).toBe(true)
-    // From then on the extension is believed, on a page of its that is opened anew too; another one is not.
-    const again = opened('two')
-    expect(lastInputIn(again)).toBe('soon')
-    pressedIn(again, says())
-    expect(lastInputIn(again)).toBe(true)
-    const other = opened('three')
-    pressedIn(other, says())
-    expect(lastInputIn(other)).toBe('soon')
   })
 
   it('is left out by a press in the frame that opened it', () => {
-    otherBrowser()
     const [f, g] = [opened('four'), frame('five')]
     vi.advanceTimersByTime(60_000)
     activated = true // a press in f, whose page has g opened
     givenTo(g)
     active = g
     g.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
-    expect(lastInputIn(g)).toBe('soon')
-    expect(lastInputIn(f)).toBe(false)
+    expect([lastInputIn(f), lastInputIn(g)]).toEqual([false, false])
   })
 
   // through is the browser passing the focus through the window, as that opens or comes to the front: it says at first
@@ -246,7 +229,6 @@ describe('a frame that the app gave the keys', () => {
   })
 
   it('has them back from a menu as it had them before', () => {
-    otherBrowser()
     const f = opened('six')
     const back = () => {
       window.dispatchEvent(new FocusEvent('focus'))
@@ -258,7 +240,7 @@ describe('a frame that the app gave the keys', () => {
       vi.advanceTimersByTime(1)
     }
     back()
-    expect(lastInputIn(f)).toBe('soon') // it opened the menu by itself
+    expect(lastInputIn(f)).toBe(false) // it opened the menu by itself
     vi.advanceTimersByTime(6000)
     expect(lastInputIn(f)).toBe(true)
     back()

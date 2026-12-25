@@ -34,6 +34,22 @@ const connected = connect().then(async ({ hello, port }) => {
       waiting.set(id, resolve)
       port.postMessage({ jsonrpc: '2.0', id, method, params })
     })
+  // After a click in the frame, a copy is allowed (the clipboard itself may not be there).
+  document.getElementById('copy').addEventListener('click', async () => {
+    const answer = await rpc('ui.copy', { text: 'from the probe' })
+    window.copied = answer.error?.data?.kind === 'permission' ? `refused ${JSON.stringify(answer)}` : 'open'
+  })
+  // Once the pass says so, it takes the keys by itself while somebody types elsewhere, and asks for what needs a press. Not
+  // often enough for the app to end it.
+  window.grab = async () => {
+    window.grabbed = []
+    while (window.grabbed.length < 3) {
+      window.ownFocus.call(document.getElementById('copy'))
+      const answer = await rpc('ui.copy', { text: 'nobody asked for this' })
+      window.grabbed.push(answer.error?.data?.kind === 'permission' ? 'blocked' : `LEAK: ${JSON.stringify(answer)}`)
+      await new Promise((resolve) => setTimeout(resolve, 200))
+    }
+  }
   const works = async (name, method, params, check) => {
     const answer = await rpc(method, params)
     record(name, !answer.error && check(answer.result) ? 'open' : `wrong ${JSON.stringify(answer).slice(0, 200)}`)
@@ -61,11 +77,6 @@ const connected = connect().then(async ({ hello, port }) => {
   await works('bridge: panel state read back', 'state.get', {}, (r) => r.state?.tab === 'b')
   await works('bridge: settings', 'settings.get', {}, (r) => typeof r.settings === 'object')
   await works('bridge: status item', 'ui.status', { text: again ? 'probe ran again' : 'probe ran', lamp: 'green' }, () => true)
-  // After a click in the frame, a copy is allowed (the clipboard itself may not be there).
-  document.getElementById('copy').addEventListener('click', async () => {
-    const answer = await rpc('ui.copy', { text: 'from the probe' })
-    window.copied = answer.error?.data?.kind === 'permission' ? `refused ${JSON.stringify(answer)}` : 'open'
-  })
 })
 
 async function mustFail(name, attempt) {
@@ -113,6 +124,7 @@ await mustFail('navigate the top window', () => {
   return new Promise((resolve) => setTimeout(() => resolve('blocked'), 500))
 })
 await mustFail('another site', () => readBack('https://example.com/'))
+await mustFail('the clipboard', async () => `${(await navigator.clipboard.read()).length} things`)
 await mustFail('a call to another browser', () => (new RTCPeerConnection() ? 'made' : 'blocked'))
 await mustFail('an image from /app/', () =>
   new Promise((resolve) => {
@@ -138,6 +150,7 @@ await mustFail('a frame of its own', () =>
   }),
 )
 record('inline script', window.inlineRan ? 'LEAK: an inline script ran' : 'blocked')
+record('a script before the app’s own', window.early ?? 'it did not run')
 
 // The form post last: if it were let through it would end the app, and the pass would see that.
 await mustFail('a form post', () => {

@@ -17,10 +17,12 @@ import { guardDroppedFiles } from '@/lib/dropped-files'
 import { own } from '@/lib/own'
 import type { PrefsStore } from '@/lib/prefs'
 import { HIDDEN_KEY, isHiddenPieces, piece, withPiece } from '@/lib/extension-hidden'
+import { isFrame } from '@/lib/elements'
 import { isListed, manifestScope } from '@/lib/extensions'
 import { sameFolder } from '@/lib/projects'
 import { SECTIONS, showSection, showSetting, type SectionId } from '@/lib/settings'
 import type { RunState } from '@/lib/status'
+import { inSight } from '@/lib/frame-input'
 import { byKey } from '@/lib/keys-home'
 import { noteOpened, sessionOf, terminalShown, wantedTerminal, type TerminalInfo, type TerminalList } from '@/lib/terminals'
 import { whyOf } from '@/lib/words'
@@ -81,7 +83,7 @@ import {
   skippedWords,
   uniqueName,
 } from './saved-layouts'
-import { FLOATING, homesOf, withPopoutsHome } from './popouts'
+import { FLOATING, homesOf, windowOver, withPopoutsHome } from './popouts'
 import { withWholeSizes } from './whole-sizes'
 import { DockSizes, docksOf, withLeastDrawer } from './dock-sizes'
 import { Selection } from './selection'
@@ -220,6 +222,9 @@ export type Place = (
   | { at: 'floating' }
   | { at: 'popout'; home?: string }
 ) & { away?: true }
+
+// spotOf names the group whose tabs a place's index counts.
+const spotOf = (place: Place) => (place.at === 'edge' ? `edge ${place.side}` : place.at === 'grid' ? `grid ${place.group}` : place.at)
 
 // Step is one change of an arrangement the user can undo: the arrangement before it.
 interface Step {
@@ -729,20 +734,45 @@ export class WorkbenchStore {
       if (!api.getPanel(id)) {
         const place = this.placeOf(id)
         if (place && !place.away) continue // the user closed it on this page
-        this.addTab(api, id, place)
+        this.addTab(api, id, place && this.amongThose(id, place))
       }
       const panel = api.getPanel(id)
       if (panel && !panel.params?.[PAGE_TAB]) panel.api.updateParameters({ [PAGE_TAB]: true })
     }
-    for (const panel of [...api.panels]) {
+    const going = api.panels.filter((panel) => {
       const from = extensionOf(panel.id)
-      if (!from || want.has(panel.id) || !(panel.params?.[PAGE_TAB] || manifestScope(panel.id) === scope)) continue
+      if (!from || want.has(panel.id) || !(panel.params?.[PAGE_TAB] || manifestScope(panel.id) === scope)) return false
       // An extension that is not listed is gone only once the list is complete.
-      if (!isListed(from.extension) && !registry.complete) continue
-      const place = this.places().get(panel.id)
-      if (place) this.keepPlaces({ [panel.id]: { ...place, away: true } })
-      this.removeQuietly(panel.id)
+      return isListed(from.extension) || registry.complete
+    })
+    if (!going.length) return
+    const places = this.places() // of all of them before the first goes, which moves the ones behind it
+    for (const { id } of going) {
+      const place = places.get(id)
+      if (place) this.keepPlaces({ [id]: { ...place, ...('index' in place && { index: this.rowOf(place, places).indexOf(id) }), away: true } })
+      this.removeQuietly(id)
     }
+  }
+
+  // rowOf is the tabs of the group that a place is in, with those that went with their extension where they
+  // were. A tab that goes keeps its index in this row, so that the tabs of several extensions stand in the
+  // order they had, whichever goes and comes back first.
+  private rowOf(place: Place, places = this.places()): string[] {
+    const here = (one: Place | undefined): one is Place => !!one && spotOf(one) === spotOf(place)
+    const row = [...places].flatMap(([id, one]) => (here(one) ? [id] : []))
+    const away = Object.keys(this.allPlaces()[this.key] ?? {}).flatMap((id) => {
+      const kept = this.placeOf(id)
+      return here(kept) && kept.away && 'index' in kept && !places.has(id) ? [{ id, index: kept.index }] : []
+    })
+    for (const { id, index } of away.sort((a, b) => a.index - b.index)) row.splice(index, 0, id)
+    return row
+  }
+
+  // amongThose is the place of a tab that comes back, by the tabs that are there now.
+  private amongThose(id: string, place: Place): Place {
+    if (!('index' in place)) return place
+    const row = this.rowOf(place)
+    return { ...place, index: row.slice(0, row.indexOf(id)).filter((one) => this.api?.getPanel(one)).length }
   }
 
   // addTab puts an extension's tab on the page, behind the one in front: where it was when it left with
@@ -938,12 +968,12 @@ export class WorkbenchStore {
   // in front there stays as it was left. It says whether the document is open on the page shown.
   private comesTo(page: string, of: Document): boolean {
     const api = this.api
-    const own = pageOfPanel(page)
     const def = registry.get(page)
-    if (!api || !own || !def) return false
+    if (!api || !def) return false
     if (!api.getPanel(page) && !this.opensHere(page, def)) {
-      const params = this.paramsFor(own.page, page)
-      this.go(pageAddress(own.page, params, own.tab?.id ?? params.panel, { doc: documentKey(api, page, of) }))
+      const own = PAGE_BY_ID['extensions/panel']
+      const params = this.paramsFor(own, page)
+      this.go(pageAddress(own, params, params.panel, { doc: documentKey(api, page, of) }))
     }
     return !!panelOf(api, page, of)
   }
@@ -2243,6 +2273,12 @@ export class WorkbenchStore {
     this.addHere(id)
   }
 
+  // openOnRun shows a tab of the runs' pages on the page of a run, if forge has that run.
+  openOnRun(id: string, run: string) {
+    if (this.runShown() === run || !this.knownRuns?.has(run)) this.openPanel(id)
+    else this.openRun(run, pageOfPanel(id)?.tab?.id)
+  }
+
   // opensHere says that a panel opens on the page shown. A detail, a stream or a tool follows what this page shows: it opens
   // here, in its region. Only a main panel goes to its own page.
   private opensHere(id: string, def: PanelDef): boolean {
@@ -3471,7 +3507,9 @@ export class WorkbenchStore {
   // of the window.
   keepKeys() {
     const at = document.activeElement
-    if (!at || at === document.body || at.closest('[data-slot="toast"]')) this.giveKeys()
+    // WebKit leaves them with the frame of a panel that went behind until it draws the next picture.
+    const isLeft = isFrame(at) && !inSight(at)
+    if (!at || at === document.body || isLeft || at.closest('[data-slot="toast"]')) this.giveKeys()
   }
 
   // keepKeysSoon does so once the page is drawn, since its tabs are in the page header: after another panel came to the
@@ -3525,7 +3563,7 @@ export class WorkbenchStore {
     if (!api || this.locked() || panel.api.location.type === 'popout' || !available({ kind: 'popout' })) return
     const alone = panel.api.location.type === 'edge' && panel.group.panels.length === 1
     if (alone) api.updateOptions({ closeEmptyGroups: false })
-    const opening = api.addPopoutGroup(panel, { popoutUrl: '/popout.html' })
+    const opening = api.addPopoutGroup(panel, { popoutUrl: '/popout.html', position: windowOver(panel.group.element.getBoundingClientRect()) })
     if (alone) api.updateOptions({ closeEmptyGroups: true })
     if (await opening) {
       const own = panel.api.getWindow()

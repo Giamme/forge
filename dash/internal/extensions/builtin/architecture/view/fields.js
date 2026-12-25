@@ -55,7 +55,7 @@ export class Fields {
     const unkept = failed.has(of)
     const tip = unkept ? 'Not kept yet: go into it and out again to try once more' : (title ?? nothing)
     return rows
-      ? html`<textarea class=${`plain ${kind}`} rows=${rows} data-field=${of} ?data-unkept=${unkept} aria-label=${label} placeholder=${hint} title=${tip} .value=${value} ?readonly=${readOnly} @input=${type} @change=${done} @blur=${left}></textarea>`
+      ? html`<textarea class=${`plain fd-words ${kind}`} rows=${rows} data-field=${of} ?data-unkept=${unkept} aria-label=${label} placeholder=${hint} title=${tip} .value=${value} ?readonly=${readOnly} @input=${type} @change=${done} @blur=${left}></textarea>`
       : html`<input class=${`plain ${kind}`} data-field=${of} ?data-unkept=${unkept} aria-label=${label} placeholder=${hint} title=${tip} .value=${value} ?readonly=${readOnly} @input=${type} @change=${done} @blur=${left} />`
   }
 }

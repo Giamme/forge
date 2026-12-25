@@ -17,7 +17,7 @@ import (
 )
 
 // starter is what the window knows of how the app is started: enough to bring it back when it has stopped (startAgain), and to
-// open it by its icon, in the Dock of a Mac (bundle.go) or in the taskbar of Windows (known_windows.go). The launcher says the
+// open it by its icon, in the Dock of a Mac (bundle.go) or in the taskbar of Windows or Linux (known_windows.go, entry_linux.go). The launcher says the
 // program and its version in the window's environment (windowEnv in dash/internal/launcher/browser.go).
 type starter struct {
 	Program string            `json:"program"`          // forge-dash
@@ -110,11 +110,18 @@ func (s starter) open(stderr io.Writer) (*url.URL, error) {
 }
 
 // openWindow opens the app in a window as `forge dash open` does, which brings one forward that is open already.
-func (s starter) openWindow() error {
+func (s starter) openWindow(stderr io.Writer) error {
 	env, err := s.environ()
-	if err == nil {
-		_, err = runOpen([]string{s.Program, "open"}, env, startWait+windowWait)
+	if err != nil {
+		return err
 	}
+	if s.throughShell(os.Getenv("SHELL")) != nil {
+		// The app has what the person's shell says. Its window needs none of that.
+		if _, err := s.open(stderr); err != nil {
+			return err
+		}
+	}
+	_, err = runOpen([]string{s.Program, "open"}, env, startWait+windowWait)
 	return err
 }
 

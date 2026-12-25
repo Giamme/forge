@@ -102,6 +102,11 @@ describe('addresses (Z1)', () => {
     expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'There is nothing at that address', description: 'Showing Skills instead.' }))
     m.store.go('#/nowhere')
     expect(hash()).toBe('#/home')
+    // No address at all is Home, and nothing is said.
+    const told = add.mock.calls.length
+    m.store.go('#/')
+    expect(hash()).toBe('#/home')
+    expect(add.mock.calls).toHaveLength(told)
     // The run is there, but not that page of it.
     m.store.go('#/runs/k9/no-such-page')
     expect(hash()).toBe('#/runs/k9')

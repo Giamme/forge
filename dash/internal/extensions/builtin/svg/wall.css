@@ -98,7 +98,7 @@ svg-look > img,
   color: var(--fd-ink-2);
   font: 12px / 1.3 var(--fd-font-sans);
   white-space: nowrap;
-  cursor: pointer;
+  cursor: var(--fd-hand, pointer);
 }
 .wall .head > button:hover {
   background: var(--fd-key);
@@ -223,4 +223,14 @@ svg-look > img,
   border-top: 1px solid var(--fd-rule);
   color: var(--fd-muted);
   font-size: 12px;
+}
+
+/* High contrast (a setting of Windows): a drawing keeps the ground it stands on, and what is picked has its line around it. */
+@media (forced-colors: active) {
+  .tile > .ground {
+    forced-color-adjust: none;
+  }
+  .tile[aria-selected="true"] {
+    outline-offset: 2px;
+  }
 }

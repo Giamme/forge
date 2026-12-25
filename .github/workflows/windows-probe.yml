@@ -9,20 +9,15 @@ concurrency:
   cancel-in-progress: true
 jobs:
   probe:
-    name: How long a look at a project's files takes
-    runs-on: windows-latest
-    timeout-minutes: 10
-    defaults:
-      run:
-        shell: bash
+    name: What Codex's sandbox reads on a Mac
+    runs-on: macos-latest
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
         with:
-          go-version-file: dash/go.mod
-          cache-dependency-path: |
-            dash/go.sum
-            dash/window/go.sum
-      - name: Look
-        working-directory: dash
-        run: go test ./internal/extensions -run 'TestZZLook|TestALook|TestADotFile|TestFilesStay' -v 2>&1 | grep -v "^=== "
+          sparse-checkout: probe
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: sw_vers; npm i -g @openai/codex@0.180.0 2>&1 | tail -2
+      - run: bash probe/codex.sh 2>&1

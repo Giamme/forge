@@ -28,7 +28,7 @@ var (
 )
 
 // goByName has the taskbar take the window's button for Forge's from the moment that it is there.
-func goByName() {
+func (d *desktop) goByName() {
 	id := utf16Of(appID)
 	_, _, _ = setProcessID.Call(uintptr(unsafe.Pointer(id)))
 }
@@ -59,22 +59,6 @@ func (d *desktop) introduce() {
 // takeLeave takes back what the window said before it closes. Windows keeps it for good otherwise.
 func (d *desktop) takeLeave() {
 	_ = d.say(map[property]string{opensWith: "", hasIcon: "", goesBy: "", belongsTo: ""})
-}
-
-// openFromTaskbar opens Forge for whoever pressed its pinned button, as `forge dash open` does: that finds the app or starts it,
-// and brings a window forward that is open already.
-func openFromTaskbar(stateDir string) int {
-	stderr, done := ownLog(stateDir)
-	defer done()
-	s, err := readStarter(filepath.Join(stateDir, startFile))
-	if err == nil {
-		err = s.openWindow()
-	}
-	if err != nil {
-		didNotStart(stderr, err)
-		return exitWindow
-	}
-	return exitOK
 }
 
 // alert says something in a box of the system's.

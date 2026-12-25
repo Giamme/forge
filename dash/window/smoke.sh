@@ -4,9 +4,11 @@
 # (FORGE_DASH_WINDOW_SMOKE: it checks the page's title bar, looks for a word in the page, maximises,
 # restores and minimises through the page's buttons, on macOS also its name, its menu bar and its
 # place in the Dock, writes what it found and closes), takes a screenshot while it is up, and fails
-# unless every check passed. On macOS it does so once more from the Dock, and on Windows as a button
-# that is pinned to the taskbar does, with nothing of the app running. Everything it makes goes in
-# OUT: the reports, the window's log, the screenshot, and the app's state.
+# unless every check passed. On macOS it does so once more from the Dock, on Windows as a button that
+# is pinned to the taskbar does, and on Linux by the entry that the window wrote for the desktop, with
+# nothing of the app running. On Linux it then takes the pointer, as a person does, and drags the window
+# by its header and by its edges, then within a page, and a file from one window to another. Everything it
+# makes goes in OUT: the reports, the window's log, the screenshot, and the app's state.
 #
 #   dash/window/smoke.sh OUT        (from the checkout's root; Linux: under a display)
 set -u
@@ -25,8 +27,8 @@ if [ "$os" = darwin ]; then ldflags='-s -w -macsdk=26.6.0'; fi # MAC_SDK in dash
 
 export XDG_STATE_HOME=$out/state XDG_CONFIG_HOME=$out/config XDG_DATA_HOME=$out/data XDG_CACHE_HOME=$out/cache
 export FORGE_DASH_FORGE=$root FORGE_DASH_WINDOW_SMOKE=$out/smoke.json
-# the workbench, which the menu bar is for, and not the steps of a first launch
-mkdir -p "$XDG_CONFIG_HOME/forge/dash" && echo '{"setup.done":true}' > "$XDG_CONFIG_HOME/forge/dash/prefs.json"
+# the workbench, which the menu bar is for, and not the steps of a first launch, nor what the first close says
+mkdir -p "$XDG_CONFIG_HOME/forge/dash" && echo '{"setup.done":true,"app.close-noticed":true}' > "$XDG_CONFIG_HOME/forge/dash/prefs.json"
 # no Chrome to fall back to: a window that does not open fails here rather than open Chrome
 export FORGE_DASH_CHROME=$out/no-chrome FORGE_DASH_BROWSER=
 app=$root/dash/bin/forge-dash$exe
@@ -63,16 +65,21 @@ if [ "$os" = darwin ]; then
   until_well [ -s "$out/dock.json" ]
   "$app" stop >/dev/null 2>&1
   reports+=("$out/dock.json")
-elif [ "$os" = windows ]; then
-  # The command that the taskbar has for a pinned button starts the app too, with none of a terminal's settings. The window
-  # before stays for some seconds after its report, and as long as it is there the app would come up in it.
+else
+  # So does the command that a taskbar has for a pinned button, and the one of the entry of a Linux desktop, which GNOME's
+  # own library reads and starts here. Both come with none of a terminal's settings. The window before stays for some seconds
+  # after its report, and as long as it is there the app would come up in it.
   ended() { [ ! -e "$XDG_STATE_HOME/forge/dash/window.json" ]; }
   until_well ended
-  env -u XDG_STATE_HOME -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME -u FORGE_DASH_FORGE FORGE_DASH_WINDOW_SMOKE="$out/pinned.json" \
-    node -e 'require("child_process").execSync(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).taskbar.opens, { stdio: "inherit" })' "$out/smoke.json"
-  until_well [ -s "$out/pinned.json" ]
+  bare=(env -u XDG_STATE_HOME -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME -u FORGE_DASH_FORGE FORGE_DASH_WINDOW_SMOKE="$out/icon.json")
+  if [ "$os" = windows ]; then
+    "${bare[@]}" node -e 'require("child_process").execSync(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).taskbar.opens, { stdio: "inherit" })' "$out/smoke.json"
+  else
+    "${bare[@]}" gio launch "$XDG_DATA_HOME/applications/io.github.giamme.forge.desktop"
+  fi
+  until_well [ -s "$out/icon.json" ]
   "$app" stop >/dev/null 2>&1
-  reports+=("$out/pinned.json")
+  reports+=("$out/icon.json")
 fi
 
 # check REPORT: prints what a smoke run found, and does well when that is all it should be
@@ -82,7 +89,7 @@ check() {
   echo
   node -e '
 const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))
-const checks = ["page", "popovers", "search", "maximise", "restore"].concat(r.os === "darwin" ? [] : ["minimise"])
+const checks = ["page", "popovers", "search", "size", "maximise", "restore"].concat(r.os === "darwin" ? [] : ["minimise"], r.os === "linux" ? [] : ["trims"])
 const failed = checks.filter((c) => r[c] !== true)
 if (!/^#[0-9a-f]{6}$/.test(r.ground)) failed.push("ground")
 if (r.os === "darwin") {
@@ -92,7 +99,7 @@ if (r.os === "darwin") {
   if (!(mac.corner && mac.corner.right > 20 && mac.corner.right <= 72 && mac.corner.bottom <= 28)) failed.push("corner " + JSON.stringify(mac.corner))
   if (mac.name !== "Forge") failed.push("name " + JSON.stringify(mac.name))
   if (String(mac.menus) !== "Forge,File,Edit,View,Go,Window,Help") failed.push("menus " + JSON.stringify(mac.menus))
-  failed.push(...["picked", "closed", "back"].filter((c) => mac[c] !== true))
+  failed.push(...["known", "picked", "closed", "back"].filter((c) => mac[c] !== true))
 }
 if (r.os === "windows") {
   const { name, icon, opens, id } = r.taskbar || {}
@@ -103,8 +110,102 @@ console.log("the window opened, its title bar works and it has the colour of the
 ' "$1"
 }
 
+# find_window looks for the window on the screen: id, and with look also X, Y, WIDTH and HEIGHT.
+find_window() {
+  id=$(xdotool search --onlyvisible --name '^Forge$' | tail -1)
+  [ -n "$id" ] || { echo "no window"; return 1; }
+  look
+}
+look() { eval "$(xdotool getwindowgeometry --shell "$id")"; }
+
+# drag X Y BY_X BY_Y: presses at X, Y, goes on by BY_X, BY_Y and lets go
+drag() {
+  local x=$1 y=$2 by_x=$3 by_y=$4 step
+  xdotool mousemove "$x" "$y" sleep 0.3 mousedown 1 sleep 0.1
+  for step in 1 2 3 4 5; do xdotool mousemove $((x + by_x * step / 5)) $((y + by_y * step / 5)) sleep 0.05; done
+  # One more small move, for a machine that is slow to take the drag on.
+  xdotool sleep 0.4 mousemove_relative 1 1 mousemove $((x + by_x)) $((y + by_y)) sleep 0.4 mouseup 1 sleep 0.4
+}
+
+# by_hand: opens the app as a person has it, and pulls at its window with the pointer. Twice at the header, for the desktop
+# keeps the end of a drag to itself, and the next one has to begin where it is pressed all the same. Then it closes the window
+# by its key, and opens it again: it has to stand where it was.
+by_hand() {
+  local id left wrong=0
+  # opened opens the app and looks at its window
+  opened() {
+    until_well ended
+    env -u FORGE_DASH_WINDOW_SMOKE "$app" open >/dev/null 2>&1
+    sleep 1
+    find_window
+  }
+  # pull WHAT X Y BY_X BY_Y WANTED: drags from X, Y by BY_X, BY_Y; WANTED is how far the window then moved, and grew
+  pull() {
+    local what=$1 wanted=$6 was=("$X" "$Y" "$WIDTH" "$HEIGHT") got
+    drag "$2" "$3" "$4" "$5"
+    look
+    got="$((X - was[0])),$((Y - was[1])) $((WIDTH - was[2])),$((HEIGHT - was[3]))"
+    [ "$got" = "$wanted" ] && echo "$what: $got" || { echo "failed: $what: moved and grew by $got, not by $wanted"; wrong=1; }
+  }
+  opened || return 1
+  pull "dragged by its header" $((X + 300)) $((Y + 20)) 60 40 "60,40 0,0"
+  pull "and again, from another place" $((X + 420)) $((Y + 16)) -90 -70 "-90,-70 0,0"
+  pull "by its right edge" $((X + WIDTH - 2)) $((Y + HEIGHT / 2)) -80 0 "0,0 -80,0"
+  pull "by its lower left corner" $((X + 1)) $((Y + HEIGHT - 2)) -40 -30 "-40,0 40,-30"
+  left="$X,$Y $WIDTH,$HEIGHT"
+  xdotool mousemove $((X + WIDTH - 20)) $((Y + 20)) sleep 0.3 click 1
+  opened || return 1
+  [ "$X,$Y $WIDTH,$HEIGHT" = "$left" ] && echo "closed, and opened again: at $left" ||
+    { echo "failed: closed at $left, and opened again at $X,$Y $WIDTH,$HEIGHT"; wrong=1; }
+  kill "$(xdotool getwindowpid "$id")"
+  "$app" stop >/dev/null 2>&1
+  return $wrong
+}
+
+# drags: opens a page in the app's place that writes an address into each of its own drags (smoke-drags.mjs), that of a file and
+# that of a web page, and drags both to its ground. Only the second may arrive (files_linux.go). Then it drags the file to a
+# second window, for which it comes from elsewhere, and does it again: the page there has to get it, and the first one to hear
+# that it did. Where that is not said, the picture of the file stays on the screen, and in the way of the next one.
+drags() {
+  local id from started=() wrong=0
+  # page_in FOLDER LEFT: opens the page in a window of its own, which stands at LEFT, and looks at it
+  page_in() {
+    node "$root/dash/window/smoke-drags.mjs" "$1" & started+=($!)
+    until_well [ -s "$1/link" ]
+    env -u FORGE_DASH_WINDOW_SMOKE "$root/dash/bin/forge-dash-window" --state "$1" --ready-file "$1/ready" < "$1/link" 2>> "$log" & started+=($!)
+    until_well [ -s "$1/ready" ]
+    sleep 1
+    id=$(xdotool search --all --onlyvisible --pid $! --name '^Forge$' | tail -1)
+    xdotool windowsize "$id" 800 700 windowmove "$id" "$2" 100 sleep 0.5
+    look
+  }
+  # brought WHAT FOLDER/FILE LINE…: whether the page wrote those lines
+  brought() {
+    local what=$1 file=$2 got
+    shift 2
+    got=$(cat "$out/$file")
+    [ "$got" = "$(printf '%s\n' "$@")" ] && echo "$what" || { echo "failed: $what: $file has: ${got:-nothing}"; wrong=1; }
+  }
+  page_in "$out/drags" 40
+  drag $((X + 200)) $((Y + 50)) 0 300
+  drag $((X + 200)) $((Y + 150)) 0 200
+  brought "within a page the address of a web page arrived, and that of a file did not" drags/dropped https://example.org/
+  from=("$X" "$Y")
+  : > "$out/drags/ended"
+  page_in "$out/drags-2" 1000
+  for _ in 1 2; do drag $((from[0] + 200)) $((from[1] + 50)) $((X - from[0])) $((Y - from[1] + 300)); done
+  brought "in another window the file arrived, each time" drags-2/dropped "dropped: https://example.org/" "dropped: https://example.org/"
+  brought "and the page that it came from heard so" drags/ended copy copy
+  kill "${started[@]}"
+  return $wrong
+}
+
+failed=0
+if [ "$os" = linux ]; then
+  echo "--- by hand, how far the window moved, and grew"; by_hand || failed=1
+  echo "--- what a page's drags bring"; drags || failed=1
+fi
 echo "--- the window's log"
 cat "$log" 2>/dev/null
-failed=0
 for report in "${reports[@]}"; do check "$report" || failed=1; done
 exit $failed

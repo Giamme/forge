@@ -1,9 +1,9 @@
 // The bell (board 21): how many notes are unread, and in its list first what waits for the person now, from every run
 // and terminal (lib/waiting.ts), then what else happened, newest first. A press leads to what a note is about. A note
-// that is new while the page looks comes as a toast, which goes once the note is read, unless the page shown is about
-// the same run and says it already: that reads it. While the page is hidden or another window has the focus it comes
-// as a system notification, once the user ticked "Also as system notifications" and the browser allowed them. The
-// tab's title counts the unread. Alt Shift A goes to what waits, one after the other.
+// that is new while the page looks comes as a toast, which goes once the note is read, unless the page says it already,
+// being about the same run, or with the list of what needs you in sight: that reads it. While the page is hidden or
+// another window has the focus it comes as a system notification, once the user ticked "Also as system notifications" and
+// the browser allowed them. The tab's title counts the unread. Alt Shift A goes to what waits, one after the other.
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
@@ -17,6 +17,7 @@ import { askAction } from '@/lib/extension-act'
 import { extensionNotice } from '@/lib/extension-notices'
 import { listedExtension } from '@/lib/extensions'
 import { useRuns, useSocket, useTopic } from '@/lib/live'
+import { useAside } from '@/lib/needs'
 import { openPageWith } from './press-piece'
 import { extensionPanelId, isExtensionPanel, registry } from './registry'
 import {
@@ -28,10 +29,11 @@ import {
   since,
   TOPIC,
   useNotifications,
+  waitsOnYou,
   type Note,
 } from '@/lib/notifications'
 import { usePrefsStore } from '@/lib/prefs'
-import { inFront, tellSystem, useSystemNotes } from '@/lib/system-notes'
+import { inFront, tellSystem, useSystemNotes, useSystemPress } from '@/lib/system-notes'
 import { sessionOf, type TerminalList } from '@/lib/terminals'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
@@ -65,6 +67,7 @@ export function Bell({ bar = false }: { bar?: boolean }) {
   const store = useWorkbench()
   const ask = useAsk()
   const now = useNow(30_000)
+  const [aside] = useAside()
   const [open, setOpen] = useState(false)
   const [all, setAll] = useState(false)
   // What was unread when the list opened keeps its look while it stays open: opening reads them.
@@ -72,7 +75,7 @@ export function Bell({ bar = false }: { bar?: boolean }) {
   const popup = useRef<HTMLDivElement>(null)
   const unread = list?.unread ?? 0
   const notes = list?.notes ?? NONE
-  const waiting = waitingNow({ notes, runs, terminals: terminals?.sessions ?? [], now })
+  const waiting = waitingNow({ notes, runs, terminals: terminals?.sessions ?? [], aside, now })
   const waits = new Set(waiting.map((note) => note.id))
   const others = notes.filter((note) => !waits.has(note.id))
   const more = all ? 0 : Math.max(0, waiting.length - SHOWN)
@@ -99,7 +102,13 @@ export function Bell({ bar = false }: { bar?: boolean }) {
   }
   // Only a data server that stopped and a terminal that is closed have nowhere to go.
   const leads = (note: Note) => note.kind !== 'data-down' && !(note.terminal && terminals && !sessionOf(terminals, note.terminal))
-  const row = (note: Note) => <Row key={note.id} note={note} fresh={unseen.has(note.id) || !note.read} now={now} onPick={leads(note) ? pick : null} />
+  useSystemPress(list !== undefined, (id) => {
+    const note = notes.find((one) => one.id === id)
+    if (note && leads(note)) openNote(store, note, ask)
+  })
+  const row = (note: Note) => (
+    <Row key={note.id} note={note} fresh={unseen.has(note.id) || !note.read} aside={!!note.waiting && !waits.has(note.id)} now={now} onPick={leads(note) ? pick : null} />
+  )
   const label = unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'
 
   return (
@@ -232,26 +241,27 @@ function throughRows(event: KeyboardEvent<HTMLElement>) {
 // SystemNotifications is the choice to show them as the system's too, where that can be chosen: Settings has it as
 // well, and says why it cannot be.
 function SystemNotifications() {
-  const { on, off, choose } = useSystemNotes()
+  const { on, off, asks, says, choose } = useSystemNotes()
   if (off) return null
   return (
     <label className="flex min-h-9 flex-none items-center gap-2 border-t border-rule px-4 text-[12px] text-ink-2">
       <input type="checkbox" className="m-0 accent-route" checked={on} onChange={(event) => void choose(event.target.checked)} />
-      Also as system notifications
+      {asks ? says : 'Also as system notifications'}
     </label>
   )
 }
 
-// Row is a note: a press goes to what it is about, where there is something to go to (onPick).
-function Row({ note, fresh, now, onPick }: { note: Note; fresh: boolean; now: number; onPick: ((note: Note) => void) | null }) {
+// Row is a note: a press goes to what it is about, where there is something to go to (onPick). aside: it waits, and the
+// person took it off the list of what needs them.
+function Row({ note, fresh, aside, now, onPick }: { note: Note; fresh: boolean; aside: boolean; now: number; onPick: ((note: Note) => void) | null }) {
   const settled = cameTo(note)
   const meta = [note.meta, settled].filter(Boolean).join(' · ')
   const body = (
     <>
-      <Lamp state={settled ? 'off' : lampOf(note)} decorative className="mt-[5px]" />
+      <Lamp state={settled || aside ? 'off' : lampOf(note)} decorative className="mt-[5px]" />
       <span className="min-w-0 flex-1">
         {fresh && <span className="sr-only">Unread: </span>}
-        <span className={cn('line-clamp-3 text-row', fresh || note.waiting ? 'text-ink-strong' : 'text-ink-2')}>{note.title}</span>
+        <span className={cn('line-clamp-3 text-row', fresh || (note.waiting && !aside) ? 'text-ink-strong' : 'text-ink-2')}>{note.title}</span>
         {meta && <span className="block truncate mono-meta text-muted-foreground">{meta}</span>}
         {note.offer && <span className="block text-[12px] text-ink">Review the command…</span>}
       </span>
@@ -345,12 +355,24 @@ function useNextWaiting(store: WorkbenchStore, waiting: readonly Note[], ask: As
   }, [store, waiting, ask])
 }
 
-// saidHere: the page at this address is about the very run, plan or chat of a note, and shows how it stands on every tab.
+// saidHere: the page at this address is about the very run, plan or chat of a note, and shows how it stands on every
+// tab, or it lists what needs you.
 function saidHere({ path, query }: Address, note: Note): boolean {
   if (note.chat) return path[0] === 'new' && query.chat === note.chat
   if (!note.run || note.kind === 'extension') return false
-  return path[0] === 'runs' ? path[1] === note.run : path[0] === 'new' && query.plan === note.run
+  if (path[0] === 'runs' ? path[1] === note.run : path[0] === 'new' && query.plan === note.run) return true
+  return waitsOnYou(note) && needsInSight()
 }
+
+// needsInSight: the list of what needs you is on the page, on Home or in its panel, and not scrolled away.
+function needsInSight(): boolean {
+  return [...document.querySelectorAll('[data-slot=needs-you]')].some((list) => {
+    const { top, bottom } = list.getBoundingClientRect()
+    return bottom > 0 && top < window.innerHeight
+  })
+}
+
+const DRAWN = 1500 // ms: a page that has to read something first has drawn it
 
 // useReadHere reads the notes about what the page shows as the person has it in front of them.
 function useReadHere(notes: readonly Note[]) {
@@ -365,9 +387,11 @@ function useReadHere(notes: readonly Note[]) {
       markRead(ids).catch(() => ids.forEach((id) => sent.current.delete(id)))
     }
     read()
+    const later = window.setTimeout(read, DRAWN)
     window.addEventListener('focus', read)
     document.addEventListener('visibilitychange', read)
     return () => {
+      window.clearTimeout(later)
       window.removeEventListener('focus', read)
       document.removeEventListener('visibilitychange', read)
     }
@@ -379,8 +403,12 @@ function useReadHere(notes: readonly Note[]) {
 const noticeOf = (note: Note) => (note.terminal ? `terminal:${note.terminal}` : `note:${note.id}`)
 const noticed = new Map<string, string>()
 
+// The notes that the system shows, by id: whether each waited, and how to take it back.
+const inSystem = new Map<string, { waited: boolean; back: () => void }>()
+
 // useAnnounce tells each fresh note once: a toast while the page is in front, a system notification
-// while it is not (when the user chose them and the browser allows them).
+// while it is not (when the user chose them and the browser allows them). The system's goes once the note is read, or what
+// waited is answered.
 function useAnnounce(store: WorkbenchStore, ask: AskFunction) {
   const socket = useSocket()
   const prefs = usePrefsStore()
@@ -395,10 +423,19 @@ function useAnnounce(store: WorkbenchStore, ask: AskFunction) {
           noticed.delete(notice)
           toast.close(notice)
         }
+        for (const [id, { waited, back }] of inSystem) {
+          const note = event.notes.find((one) => one.id === id)
+          if (note && !note.read && (note.waiting || !waited)) continue
+          inSystem.delete(id)
+          back()
+        }
         if (fresh.length === 0) return
         for (const note of fresh) told.add(note.id)
         if (!inFront()) {
-          for (const note of fresh) tellSystem(prefs, { id: note.id, title: note.title, body: note.meta }, () => openNote(store, note, ask))
+          for (const note of fresh) {
+            const back = tellSystem(prefs, { id: note.id, title: note.title, body: note.meta })
+            if (back) inSystem.set(note.id, { waited: note.waiting === true, back })
+          }
         }
         if (document.visibilityState === 'visible') {
           const news = inFront() ? fresh.filter((note) => !saidHere(store.address(), note)) : fresh

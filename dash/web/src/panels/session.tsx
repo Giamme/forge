@@ -125,7 +125,7 @@ function Session({ run, task, name, steps, others, named = false }: { run: RunDe
 
 function NoSession({ run, task }: { run: RunDetail; task: Task }) {
   if (isDone(task.status)) return `${task.id} kept no session of its dwarf.`
-  const story = storyOf(task, Date.now() / 1000, run.tasks).text
+  const story = storyOf(task, Date.now() / 1000, run.tasks, run.kind === 'solo').text
   return `No dwarf has started on ${task.id} yet.${story.startsWith('It ') ? ` ${story}` : ''}`
 }
 

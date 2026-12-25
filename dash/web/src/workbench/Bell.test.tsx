@@ -6,8 +6,9 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Toaster } from '@/components/ui/toast'
 import { syncPanels } from '@/lib/extensions'
-import type { Note, NoteList } from '@/lib/notifications'
+import { SYSTEM_KEY, type Note, type NoteList } from '@/lib/notifications'
 import { wantedTerminal, terminalShown, type TerminalInfo } from '@/lib/terminals'
+import { appWindow, noteWord } from '@/test/app-window'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel, type PanelHarness } from '@/test/panel'
 import { runSummary } from '@/test/runs'
@@ -56,12 +57,12 @@ const question = (id: string, over: Partial<Note> = {}) =>
     ...over,
   })
 
-async function renderBell(): Promise<PanelHarness> {
+async function renderBell(values: Record<string, unknown> = {}): Promise<PanelHarness> {
   return renderPanel(
     <Toaster>
       <Bell />
     </Toaster>,
-    { routes: { 'POST /app/notifications/read': listOf([]), 'POST /app/notifications/clear': listOf([]) } },
+    { values, routes: { 'POST /app/notifications/read': listOf([]), 'POST /app/notifications/clear': listOf([]) } },
   )
 }
 
@@ -363,6 +364,39 @@ describe('the bell', () => {
     await waitFor(() => expect(posted(h, '/app/notifications/read')).toContainEqual({ ids: ['n43'] }))
   })
 
+  it('shows no toast for what waits while the list of what needs you is in sight, on Home or elsewhere', async () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    const list = document.body.appendChild(document.createElement('div'))
+    list.dataset.slot = 'needs-you'
+    let top = 200
+    list.getBoundingClientRect = () => ({ top, bottom: top + 300 }) as DOMRect
+    try {
+      const h = await renderBell()
+      const titles = () => [...document.querySelectorAll('[data-slot=toast]:not([data-ending-style])')].map((toast) => toast.textContent)
+      act(() => h.store.go('#/home'))
+      const news = [question('n60', { at: NOW, title: 'Which key signs it?' }), note('n61', { kind: 'plan-ready', title: 'Plan ready: Refunds', at: NOW, run: 'k3', waiting: true }), note('n62', { title: 'Finished: Prices', at: NOW, run: 'k2' })]
+      h.event('notifications', listOf(news, news.map((n) => n.id)))
+      await waitFor(() => expect(posted(h, '/app/notifications/read')).toEqual([{ ids: ['n60', 'n61'] }]))
+      expect(titles()).toEqual([expect.stringContaining('Finished: Prices')]) // the list does not have that one
+      // Scrolled away, it says nothing.
+      top = -400
+      h.event('notifications', listOf([question('n63', { at: NOW, title: 'Which date counts?' })], ['n63']))
+      await waitFor(() => expect(titles().join()).toContain('Which date counts?'))
+      expect(posted(h, '/app/notifications/read')).toHaveLength(1)
+    } finally {
+      list.remove()
+    }
+  })
+
+  it('leaves a plan that was taken off the list among what happened', async () => {
+    const h = await renderBell({ 'needs.aside': { k3: NOW / 1000 } })
+    h.send('runs', { runs: [runSummary({ key: 'k3', goal: 'Refunds', approval: 'waiting', updated: NOW / 1000, counts: { PENDING: 1 }, task_statuses: [] })] })
+    h.event('notifications', listOf([note('n70', { kind: 'plan-ready', title: 'Plan ready: Refunds', meta: '1 task · shop', lamp: 'hollow-red', run: 'k3', waiting: true, read: true })]))
+    const pop = await openBell()
+    expect(within(pop).queryByRole('list', { name: 'Needs you' })).toBeNull()
+    expect(rowsOf(pop, 'What happened')).toEqual(['Plan ready: Refunds1 task · shop1h'])
+  })
+
   it('has one toast for a terminal, with what it says now, which goes once the person looked', async () => {
     const h = await renderBell()
     const said = (id: string, over: Partial<Note>) => note(id, { kind: 'terminal', terminal: 't5', run: undefined, meta: 'shop', at: NOW, waiting: true, ...over })
@@ -415,6 +449,30 @@ describe('the bell', () => {
     h.event('notifications', listOf([note('n21', { title: 'Finished: Paginate the product search', meta: 'catalog-service', at: NOW })], ['n21']))
     await waitFor(() => expect(shown).toHaveLength(1))
     expect(shown[0]).toEqual({ title: 'Finished: Paginate the product search', options: { body: 'catalog-service', tag: 'n21', icon: '/favicon.svg' } })
+  })
+
+  it('has the app’s own window show them, take each back once it is read or answered, and hears of a press', async () => {
+    const own = appWindow('darwin', { notes: 'granted' })
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    const h = await renderBell({ [SYSTEM_KEY]: true })
+    const done = note('n51', { title: 'Finished: Paginate the product search', meta: 'catalog-service', at: NOW })
+    h.event('notifications', listOf([done, question('n50')], ['n50', 'n51']))
+    expect(own.said('forge:notes:')).toEqual([
+      noteWord({ show: { id: 'n51', title: 'Finished: Paginate the product search', body: 'catalog-service' } }),
+      noteWord({ show: { id: 'n50', title: 'Which date column decides the payout day?', body: 'ledger-import · Reconcile payouts' } }),
+    ])
+
+    const openRun = vi.spyOn(h.store, 'openRun').mockImplementation(() => {})
+    own.asks({ kind: 'note', id: 'n51' })
+    expect(openRun).toHaveBeenCalledWith('k1', undefined, undefined)
+    expect(posted(h, '/app/notifications/read')).toEqual([{ ids: ['n51'] }])
+    own.asks({ kind: 'note', id: 'n49' }) // one that the app has forgotten
+    expect(openRun).toHaveBeenCalledTimes(1)
+
+    h.event('notifications', listOf([{ ...done, read: true }, question('n50')]))
+    expect(own.said('forge:notes:')).toEqual([noteWord({ gone: ['n51'] })])
+    h.event('notifications', listOf([{ ...done, read: true }, question('n50', { waiting: false })])) // unread, and answered elsewhere
+    expect(own.said('forge:notes:')).toEqual([noteWord({ gone: ['n50'] })])
   })
 
   it('does not offer system notifications where the browser blocks them: Settings says why', async () => {

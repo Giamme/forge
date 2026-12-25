@@ -134,25 +134,58 @@ else of its own:
 - It loads only a link of the shape `launcher.Link` makes: `http` on `127.0.0.1`, path `/`, a token.
   Anything else, from its standard input, is refused (`TestReadLinkRefusesAnyOtherAddress`).
 - The page reaches the window only through Wails' bridge: with Wails' own window messages (move,
-  resize), with bare events (`window/page.go`: minimise, maximise, close, the window's menu, "back to
-  the app"), and with a few words that the window reads strictly (`hear` in `window/window.go`): the
-  colour of the page's ground, what the menu bar and the icon show of it, and what becomes of the
-  program. The bridge is in the frame of an extension too. On macOS, where the system says who
-  speaks, only the page is heard on the menu bar and on Quit; elsewhere the most that a frame can do
-  is close the window, which leaves the app and its runs as they are, or put a wrong number on its
-  button in the taskbar. The window binds no Go method for the page to call and serves no page of its
-  own (its asset server answers 404). A page of another site that gets into the window (a link the
-  page's own handling missed) is sent back to the app's address; outside links go to the user's
-  browser through `POST /app/open-url` as they do from the Chrome window.
+  resize), with bare events (`window/page.go`: minimise, maximise, close, the window's menu, a drag
+  and a pull at an edge on Linux, "back to the app"), and with a few words that the window reads
+  strictly (`hear` in `window/window.go`): the colour of the page's ground, what the menu bar and
+  the icon show of it, what the system is to notify, where the files are that were dropped on it,
+  and what becomes of the program. The bridge is
+  in the frame of an extension too. On macOS, where the system says who speaks, only the page is
+  heard on the menu bar and on Quit; elsewhere the most that a frame can do is close the window,
+  which leaves the app and its runs as they are, or put a wrong number on its button in the
+  taskbar. The window binds no Go method for the page to call and serves no page of its own (its
+  asset server answers 404). A page of another site that gets into the window (a link the page's
+  own handling missed) is sent back to the app's address; outside links go to the user's browser
+  through `POST /app/open-url` as they do from the Chrome window.
 - It can start the app itself: when the app has stopped, from the Dock of a Mac, and from a button
-  that is pinned to the Windows taskbar (`--start`). It runs the `forge-dash` that the last `forge
-  dash open` named, with that launch's settings, which it keeps in `start.json` (0600, in the state
-  folder, or in `Forge.app` there): paths, a port and the locale, no token and no key
-  (`TestTheStarterIsWhatTheLauncherSays`).
+  that is pinned to the Windows taskbar or by the entry of a Linux desktop (`--start`). It runs the
+  `forge-dash` that the last `forge dash open` named, with that launch's settings, which it keeps in
+  `start.json` (0600, in the state folder, or in `Forge.app` there): paths, a port and the locale, no
+  token and no key (`TestTheStarterIsWhatTheLauncherSays`).
+- Notifications of the system stand in Forge's name, so only the page may have the window show one: it
+  says each with a random key of 128 bits that the window tells the page of the app's own address
+  alone, and no frame in it (`window/notes.go`, `TestOnlyWhoHasTheKeyNotifies`). They are off until
+  the person turns them on, carry the titles that the bell has, and stay on this computer. Where a
+  Linux desktop reads them as markup, their words are escaped (`TestTheWordsOfANoteAreNoMarkup`).
+- A page hears no more of a dropped file than its name and what is in it, an extension's page too. On
+  Linux WebKit keeps both from a page, but for a field for files. So such a field lies over the page as
+  long as files are held there, unseen, and the page has what is let go of over it, no other
+  (`extensions/kit/drops.js`, `kit-drops.test.js`, and by hand in `window/smoke.sh`). The
+  app's own page may ask the window where the files of the last drag are, for a terminal they were
+  dropped on, and says the same key as for a notification (`window/files.go`,
+  `TestThePageHearsWhereDroppedFilesAre`). On Windows the page hands the window the files themselves,
+  and the answer goes to the app's page, which takes it only for a question of its own. The terminal
+  writes the paths quoted for its shell, without a line break in them or after them, so that nothing
+  in a file's name runs by itself (`terminal-parts.test.ts`). A file or a link that nothing takes opens
+  nowhere: each page refuses it (`dropped-files.test.tsx`, `kit.test.ts`), and on Linux, where WebKit
+  can miss that, the window opens no file in the app's place.
+- A drag that begins in the window never brings a file. A page may write any address into a drag of its
+  own, and on Linux WebKit took that of a file for the file (CVE-2025-13947, **finding 19**). So the
+  window looks at each such drag before the page has it, and drops none that has the address of a file,
+  or that it could not look at in time (`window/files_linux.go`,
+  `TestADragOfThePagesOwnIsLookedAtForTheAddressOfAFile`, and by hand in `window/smoke.sh`).
+- On macOS the program in `Forge.app` has a signature that the window writes (`window/sign.go`), as the
+  system notifies in the name of no other. It is ad hoc, like the one that Go's linker writes: it says
+  that the program is as it was written, not who wrote it, and gives it no entitlement. The program
+  itself is the one of the release, whose file was checked as below. The window also puts the bundle
+  on the system's list of programs, where one that is opened by its icon comes by itself.
+- On Linux the window writes one file outside the app's folders:
+  `applications/io.github.giamme.forge.desktop` in the person's data folder, which names Forge, its
+  icon and `forge-dash-window --start` for the desktop (`TestTheEntryNamesTheProgramAndHowItStarts`).
+  Over the session's bus it notifies, and reads one setting of the desktop: light or dark
+  (`window/dark_linux.go`).
 - Built with `-tags production`: no web inspector. The web view's own sandbox stays on: the variable
   that turns WebKitGTK's off is used only in this review's container, which runs as root.
-- It grants the page no microphone, camera or location. System notifications only where the web view
-  can show them.
+- It grants the page no microphone, camera or location.
 - `POST /app/save-file` (exports, as the web view does not download): a name and text from the page,
   or an `/api/` address of the data server, whose answer the app fetches with its own token. The file
   goes in the user's Downloads folder only, under a name stripped of folders and of characters the
@@ -187,7 +220,8 @@ else of its own:
 - 307 packages since the end-to-end pass added two development tools (`playwright-core`, `axe-core`);
   neither ships in the page.
 - The desktop window links Wails 3.1.0, purego, go-ole, godbus and `golang.org/x/sys`; CI runs
-  `govulncheck` on it too.
+  `govulncheck` on it too. Its `go.mod` also names go-toast, which Wails has for notifications on
+  Windows: the window uses those on macOS alone, so it is in no binary.
 
 ### The downloaded program
 
@@ -260,7 +294,7 @@ outside its folders, or turn itself on. The guide is [docs/extensions.md](../doc
 | The token | An extension's pages are served from `/ext/<id>/<key>/`, where the key is 32 random bytes, made anew each time the extension comes on: with that, no page of the time before goes on. That address opens only the extension's own files (no dot file, no link) and no `/app/` or `/api/` route, and wants no token, since a sandboxed frame sends no cookie. Every call goes through one `MessagePort` to the page, which posts it to the server with the token itself. | `TestAnExtensionsKeyOpensOnlyItsOwnFiles`, `TestAnExtensionThatIsOffAnswersNothing`, `TestAnExtensionThatIsBackOnHasAnotherAddress` |
 | The frame | `sandbox="allow-scripts allow-forms"` (opaque origin: no cookie, no storage of the app's), and the answer's own `Content-Security-Policy`: `sandbox`, `default-src 'none'`, scripts, styles, pictures and fetches from its own address only (the kit is served under it), `frame-ancestors` the app, no workers (but for the capability), objects, forms or base. The one script written in a page is the app's (`watch.js`, allowed by its hash): it posts to the page around it that the page came, and which of its files did not. The app asks for such a file again only when it is in the extension's own folder. The kit's `~kit/watch.js` comes after it, an ordinary file of the page: it posts what kept the page from running, which the app shows as text. | `TestTheExtensionRoutesHaveTheirOwnHeaders`, `TestAPageOfAnExtensionTellsWhatOfItDidNotCome`, `whole-page.test.ts`, `watch.test.ts` |
 | A name for each | Where the browser holds sites apart, an extension's pages come from `http://x-<id>-<mark>.localhost:<port>`: a site, and so a process, of their own. Under such a name only the `/ext/` routes answer, with an extension's files only under its own, and no token opens anything. The app's policy lets its page frame `*.localhost` at its own port, and ask one address there, `forge.localhost`, for a word that the server makes at each start: no name is used until that came, so not one that leads elsewhere (through a tunnel, or in a browser that asks a name server). Only the app's own page is told the word. | `TestAnExtensionsPageHasANameOfItsOwn`, `TestANameOpensNothingElse`, `TestTheAppsPageCanSeeThatANameLeadsHere` |
-| A click in the frame | What needs one (a copy, a link, a saved file, a terminal, a message to a chat, the box for a secret) asks the browser whether somebody pressed something in that very frame a moment ago. The app gives the keyboard to a page as it opens, and that is no press. What a person picks of the page's on the app's own, an entry of its menu, a key of its in the header, a command of its or the Yes to a question that came after a press, counts as one in it; a Yes to a question that came by itself does not. The kit tells the app of each press in the page; Chrome says itself whether such a message comes from a frame somebody pressed in, and elsewhere its word counts only once the browser showed a press in a page of that extension. | `frame-input.test.ts`, `bridge-host.test.ts`, the hostile extension below |
+| A click in the frame | What needs one (a copy, a link, a saved file, a terminal, a message to a chat, the box for a secret) asks the browser whether somebody pressed something in that very frame a moment ago. The app gives the keyboard to a page as it opens, and that is no press. What a person picks of the page's on the app's own, an entry of its menu, a key of its in the header, a command of its or the Yes to a question that came after a press, counts as one in it; a Yes to a question that came by itself does not. The kit tells the app of each press in the page, and Chrome says itself whether such a message comes from a frame somebody pressed in. Elsewhere that word counts for nothing: the app's own script at the head of the page tells of each press, on a channel that it hands over with its first word, before any script of the page runs, and that none of them can reach. | `frame-input.test.ts`, `first-picture.test.ts`, `bridge-host.test.ts`, the hostile extension below |
 | The broker | The server checks every call: the extension is on, the method is known, the manifest grants it. A refusal is answered as an error, listed on the extension with its field and fix, and never reaches the program, host or file. | `TestACallWithoutItsPermissionIsRefusedAndListed`, `TestEveryRefusalIsAProblemWithAFix` |
 | Actions | Only declared command lines run, as an argument list with no shell. The program is a bare name in `permissions.programs`; shells, interpreters, `env`, `xargs`, `sudo`, `ssh` and the like are refused. A field fills one whole argument, matches its pattern and never starts with `-`; `git -c`, `--exec` and aliases are refused. A command that prints a sign-in token (`gh auth token`, `gh auth status -t`, `git credential`, a token from `glab config`) is never run. The environment is a short list, without `SSH_AUTH_SOCK` or anything of the app's. A changing verb of `git`, `gh` or `glab` must be declared `changes: true`. | `TestAnActCallIsCheckedAgainstItsAction`, `TestTheCheckSaysWhatIsWrongAndHowToFixIt`, `TestTheAppTellsWhichCommandsChangeSomething`, `TestAReadEndsWithItsTimeAndItsOutputIsCapped` |
 | Changes ask first | A changing action, a non-GET fetch, a run control and a trigger's changing action go to the page's confirm dialog with the exact command line, and into the command log with the extension's id. Read-only mode refuses each of them in the server. | `TestAChangeIsLeftToTheConfirmDialog`, `TestAChangeIsAskedForAndReadOnlyRefusesIt`, `TestARunControlOnTheListIsLeftToTheConfirmDialog` |
@@ -359,9 +393,9 @@ Grok 1.0.116 and Codex against a stand-in for their model. OpenCode was asked fo
 
 | Check | How it holds | Tests |
 |---|---|---|
-| Capabilities | What a frame may use beyond drawing is a list on the card: `wasm`, `workers`, `threads`, `fullscreen`, `pointer-lock`, `clipboard`, `large-files`, `own-files`, `sound`. Each opens one limit: a word of the page's policy (`'wasm-unsafe-eval'`, `worker-src blob:`), of its sandbox (`allow-pointer-lock`) or of the frame's `allow`. None gives it an origin, a pop-up, the top window or another host. Memory that threads share (`threads`) makes a clock fine enough to read what lies beside it in the same process: Chrome gives it only to a page with a process of its own, which the answer asks for (`Document-Isolation-Policy`), and no other browser gives it at all. A new one turns the extension off until its card is accepted. | `TestACapabilityOpensOneLimitOfTheSandbox`, `TestAnAppsPartsAreInTheDigestOnlyWhenUsed`, `TestLargeFilesNeedsAFolder`, `extension-app-methods.test.tsx` |
+| Capabilities | What a frame may use beyond drawing is a list on the card: `wasm`, `workers`, `threads`, `fullscreen`, `pointer-lock`, `clipboard`, `large-files`, `own-files`, `sound`. Each opens one limit: a word of the page's policy (`'wasm-unsafe-eval'`, `worker-src blob:` and its own files), of its sandbox (`allow-pointer-lock`) or of the frame's `allow`. None gives it an origin, a pop-up, the top window or another host. Memory that threads share (`threads`) makes a clock fine enough to read what lies beside it in the same process: Chrome gives it only to a page with a process of its own, which the answer asks for (`Document-Isolation-Policy`), and no other browser gives it at all. A new one turns the extension off until its card is accepted. | `TestACapabilityOpensOneLimitOfTheSandbox`, `TestAnAppsPartsAreInTheDigestOnlyWhenUsed`, `TestLargeFilesNeedsAFolder`, `extension-app-methods.test.tsx` |
 | Ways out that the policy says nothing of (**finding 11**) | A `Content-Security-Policy` holds fetches, not a call to another browser (WebRTC), a connection made ahead or a name looked up. Pages of extensions and of the project's files carry `Connection-Allowlist` with their own address alone, and Chrome, from 152 on, holds all of these to it; a page inside such a page has the list of the one around it. `RTCPeerConnection` is taken out of every page of an extension too, for the browsers that do not know the header. | `TestTheExtensionRoutesHaveTheirOwnHeaders`, `e2e/ways-out.mjs` |
-| The clipboard (**finding 17**) | No frame may read it: `clipboard` gives a frame `clipboard-write` alone, which the browser holds to a press. A page has what the person pastes: the browser's own `paste` event, or the app's **Paste** in a menu, which the app draws and names whatever the extension calls it. That entry takes no press that can be the second one of a double click over which the page opened its menu. | `extension-app-methods.test.tsx` (the app's own Paste), `kit.test.ts`, `e2e/svg.mjs` |
+| The clipboard (**finding 17**) | No frame may read it: `clipboard` gives a frame `clipboard-write` alone, which the browser holds to a press. A page has what the person pastes: the browser's own `paste` event, or the app's **Paste** in a menu, which the app draws and names whatever the extension calls it. That entry takes no press that can be the second one of a double click over which the page opened its menu. WebKit on Linux says nothing of a pasted picture in its event, but lets a page read the clipboard as long as the person's own paste is handled, and the kit asks for the picture then (`extensions/kit/pastes.js`). At any other time, by a click too, it would ask for a permission, which forge's own window gives to no page. | `extension-app-methods.test.tsx` (the app's own Paste), `kit.test.ts`, `kit-pastes.test.js`, `e2e/svg.mjs`, and the hostile extension in `e2e/extensions.mjs` and `e2e/webkit.mjs` |
 | Only who is there is taken away (**findings 13 and 14**) | A page takes the person to another page, opens a menu, or asks something of its own only while they are at it: they pressed something in it last, and nothing else since. Otherwise `ui.open`, `ui.start_run` and `chat.open` leave a notice with a **Show** key, and a menu is refused. A dialog that nobody asked for waits until the person stops typing, has the focus on none of its keys and takes no key or press of the first half second. Three questions in a row that were answered no make the extension wait a minute, or for a press in its page. Words for a goal or a message that somebody is writing go in with an **Undo**. | `extension-app-methods.test.tsx`, `ExtensionFrame.test.tsx`, `extension-methods.test.ts`, `frame-input.test.ts` |
 | What the app shows is what happens (**findings 15 and 16**) | A command line, a request with its body and what goes with a message are drawn with each letter that does not show by its number, and letters that only look like others underlined; a terminal takes no line with such letters. The words an extension gives for the app's dialogs, notices, menus, tabs and keys lose the letters that turn what stands around them, and `ext check` refuses them in a manifest. A press on what goes with a message shows all of it that the model will read. | `shown.test.tsx`, `hidden.test.ts`, `command-dialog.test.tsx`, `ExtensionFrame.test.tsx`, `context-key.test.tsx`, `TestTheCheckSaysWhatIsWrongAndHowToFixIt` |
 | The agent of an extension's chat (**finding 10**) | It starts read-only: it changes nothing by itself, and changes the project through the extension's tools, each as its card says. Claude Code and OpenClaude get `--permission-mode default` with the writing tools shut out, Grok `dontAsk` with rules, Codex its read-only sandbox, OpenCode deny rules, Antigravity its plan mode. A command inside a skill does not run, and with Claude Code an `@path` in a message brings no file. The mode that the user has set for the program does not count; what they allowed it to run without asking does (below). | `TestAChatsAgentComesWithItsInstructionsSkillsAndTools`, `TestTheBriefNamesTheAppItsToolsAndTheProject`, `TestAnExtensionsChatIsAnsweredByItsOwnAgent`, `TestWarningsNameWhatASkillDoesNotGetInAChat`, `TestAMessageHandsForgeItsSetupContextAndPictures`, `TestAChatsPictureIsReadOnlyByItsOwnName`, `ExtensionChat.test.tsx`, `tests/test_skillsets.py`, `tests/test_agent_runs.py`, `tests/test_run_chat.py` |
@@ -392,8 +426,6 @@ fail with their fix taken out.
 - Safari, Firefox and forge's own window on macOS and Linux do not know `Connection-Allowlist`. There a
   page inside an extension's page has `RTCPeerConnection` where the browser has it (WebKitGTK has none),
   and a page can still have the browser connect ahead. Nothing in the app's reach closes that.
-- There the browser does not say either whether a page was pressed in: the kit's word for it counts once
-  the browser showed a press in a page of that extension.
 - Codex and Grok read any file the user can, so words from outside can have their agent look for one and
   put it into its answer. Codex has no network. Grok on Windows is not held to commands that only read: the
   rules that hold it elsewhere do not work there.
@@ -427,7 +459,7 @@ has an extension open what its author chose, and a page that takes the person, t
 | An address names what is open | `?doc=` is a hash of the project and the document. It brings a tab that is there to the front and opens none: a link cannot have an extension read what the link names. | `documents.test.tsx` |
 | Whose project it is about (**finding 18**) | A document's page stays with the project it was opened in, which has to be one of the app's. While the page is in use that project is the picked one, so all that stands beside it is about the same. A layout from a file or from an extension comes without the project of such a tab, which is then about the picked one, and an export leaves the folder out. | `documents.test.tsx`, `saved-layouts.test.ts` |
 | What an AI shows | The background page asks the pages of its own extension over their bus, which no other extension hears. One in sight brings it up inside its own panel. Where none does, the tool opens it as above, and the project the AI works in is picked only once the person presses **Show**. | `kit-show.test.js`, `extension-app-methods.test.tsx` |
-| Which page is in use | The kit tells the app of a press in its page, and its panel becomes the one in use: its address, the chat beside it, the app's keys for panels. That takes a frame in sight that has the keyboard, and is not what a copy, a link or a terminal needs: for those the browser is asked. | `ExtensionFrame.test.tsx`, `frame-input.test.ts` |
+| Which page is in use | The kit tells the app of a press in its page, and its panel becomes the one in use: its address, the chat beside it, the app's keys for panels. That takes a frame in sight that has the keyboard, and is not what a copy, a link or a terminal needs: for those the browser is asked, or the app's own script where the browser does not say (the last addendum). | `ExtensionFrame.test.tsx`, `frame-input.test.ts` |
 | What lies over a page keeps the keyboard | For some seconds after a press in it a browser lets a page take the keys by itself, also beneath a question, a menu or the palette of the app: the rest of a name or a secret would be typed into it. The app gives them back to what had them, and that counts as no press. | `over-frames.test.ts`, `e2e/ci.mjs` |
 
 | # | Finding | Severity | Status | Tests |
@@ -446,3 +478,40 @@ user's repositories at once), and somebody other than the user who opens one.
 | Which folder | A folder of this computer, named by its whole path. The home folder and every one above it are refused, and so is a folder whose project would be one of them, as with a home folder that is a repository. The dialog has that said on its key before the press. | `TestAFolderIsOpenedAsTheProjectItIsIn` (app), `test_a_folder_in_a_home_that_is_a_repository_or_beside_a_bare_one_is_its_own`, `folder-picker.test.tsx` |
 | What it changes | A line in the app's own list, `projects.json` (0600). Nothing in the folder, and nothing of forge's, so an app that runs read-only does it too. forge-ui, which lists the projects, only reads that file, and takes no more than a megabyte of it. | `opened_test.go`, `test_projects.py` |
 | No project, or a folder that is gone | The app says so itself, over the page of the extension, which hears of no other folder meanwhile. What needs a project fails in the broker, whatever the page tries. | `WithoutProject.test.tsx`, `files_test.go` |
+
+| # | Finding | Severity | Status | Tests |
+|---|---|---|---|---|
+| 19 | On Linux a page could get at any file of the person's in forge's own window, once they dragged something within it: it had written the file's address into the drag (CVE-2025-13947). | Medium (it takes that drag) | **Fixed** ("The desktop window" above) | `window/files_linux_test.go`, `window/smoke.sh` |
+
+## Addendum: the keyboard outside Chrome
+
+Chrome lets a page in a frame take the keyboard by itself only for some seconds after a press in it, and says of every
+message whether somebody pressed in the page that sent it. Firefox, and WebKit, which draws forge's own window on macOS
+and Linux, do neither. The threat is a page of an extension that takes the keyboard while the person types elsewhere:
+it reads what they type, and their next letter is a key pressed in it, which is all that a copy, a link and a terminal
+wait for. Tried in Firefox 162, WebKitGTK 2.52 and Chrome 159 with an extension made for it, which took it every time.
+
+| Check | How it holds | Tests |
+|---|---|---|
+| A page that takes the keyboard gets nothing by it (**finding 20**) | The app's own script at the head of each page says what happens there: a press, a key, that the page got the keyboard or lost it. A press is told before the keyboard that it brings. So a page that has it without a press, and without the app having given it, took it by itself. What it asks for then is refused, the keyboard goes back to what had it (a field of the app, or the page of another extension), and the app ends a page that does so five times, one soon after the other. A page that does not answer the app within a fifth of a second is taken for one that took it. | `frame-heads.test.ts`, `ExtensionFrame.test.tsx`, `e2e/webkit.mjs`, `e2e/extensions.mjs` |
+| No page can say it in that script's place | What the script says goes with a word that is new at each start of the app. The word stands in a comment before the script, and the script takes both out of the page before anything of the page's own runs. Only a frame that loads gets it: a page that asks for its own address gets the page without it, which the browser tells apart (`Sec-Fetch-Dest`, which no script can set). The script takes what it needs of the browser before a page can put something of its own there, hears of each event first, and heeds only what a person did. | `head-words.test.ts`, `watch_test.go`, `first-picture.test.ts` |
+| The app's script is the first of a page (**finding 21**) | It stands before all that a page holds but its doctype, comments and the tags of `<html>` and `<head>`, and those are read as a browser reads them. What browsers might read in another way comes after it. | `live_test.go`, the hostile extension in `e2e/extensions.mjs` and `e2e/webkit.mjs` |
+| Which page has the keyboard | WebKit goes on naming the frame that the app gave it to, wherever it went from there. So the app keeps an account of its own, by what its window and that script hear. A press in one page is never one in another, and one on the app's ground ends what was pressed before. | `frame-heads.test.ts`, `frame-focus.test.ts`, `e2e/webkit.mjs` |
+
+| # | Finding | Severity | Status | Tests |
+|---|---|---|---|---|
+| 20 | In Firefox, and in forge's own window on macOS and Linux, a page of an extension that the user had allowed could take the keyboard while they typed elsewhere. It read what they typed until they saw it, and could write to the clipboard, open a link or a terminal as if they had pressed something in it. | Medium (code that the user allowed, and nothing runs in a terminal without them) | **Fixed** (above) | `frame-heads.test.ts`, `head-words.test.ts` |
+| 21 | A page that began with a tag or a comment written in an odd way (`<html a">`, `<!-->`) had a script of its own run before the app's: it could keep the calls to other browsers that the app's takes away (finding 11), and hear the word above. | Medium (as finding 11) | **Fixed** (above) | `TestAPageInAFrameStartsWithItsScript` |
+
+**Known limits.**
+- What is typed until the keyboard is back is lost: a few thousandths of a second, or a fifth of one with a page that did
+  away with the app's script.
+- A screen reader takes its user into a page without a press or a key that the page hears. So where nobody did anything
+  for five seconds, and no hand moved a mouse over the app for ten minutes, a page that takes the keyboard keeps it, and
+  what is typed there counts once somebody typed there for more than five seconds. Holding Ctrl, Shift or Alt is not
+  doing something, since the screen reader's own keys begin so.
+- For a second after a Tab that led nowhere, a page that takes the keyboard is taken for the one that it led to.
+- A page without the app's script says nothing: a drawing opened as a page, or one that opened itself anew. It keeps no
+  keyboard, and nothing of it counts as pressed.
+- In Chrome, and in every browser for a page inside an extension's page, the browser's own rule holds: for five seconds
+  after a press in it a page may take the keyboard.

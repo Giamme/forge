@@ -5,7 +5,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { asker, caller, pageOf, serious, shown, toldInContrast, until, worksIn } from './asks.mjs'
+import { asker, attachFrom, caller, pageOf, remove, serious, shown, toldInContrast, until, worksIn } from './asks.mjs'
 import { comesTo, pressOn, runFacts, tabThrough } from './hands.mjs'
 
 const KEY = 'built-in:github'
@@ -228,8 +228,7 @@ export async function github({ page, app, step, fail, shots, bin, env, projectDi
   // The chip's title is the project's folder as forge keeps it: on Windows perhaps in its short form.
   const folders = await page.locator('[title]').evaluateAll((all) => all.map((el) => el.getAttribute('title')))
   const inShop = folders.some((folder) => existsSync(folder) && realpathSync.native(folder).toLowerCase() === projectDir.toLowerCase())
-  await newRun.locator('[data-piece="github/attach"]').click()
-  const picker = page.frameLocator('iframe[data-piece="github/attach"]')
+  const picker = await attachFrom(newRun, 'github/attach')
   await picker.getByRole('searchbox').fill('mails')
   await picture('attach')
   await pressOn(page, picker.getByRole('button', { name: /Order mails arrive twice/ }).first()) // which closes the list
@@ -304,6 +303,5 @@ export async function github({ page, app, step, fail, shots, bin, env, projectDi
   // The project is a plain folder again, and its third run is where it was.
   await app('POST', '/app/extensions/disable', { key: KEY })
   for (const [path, text] of own) text === null ? rmSync(path) : writeFileSync(path, text)
-  for (const name of ['.git', 'src']) rmSync(join(projectDir, name), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
-  rmSync(origin, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+  remove(join(projectDir, '.git'), join(projectDir, 'src'), origin)
 }

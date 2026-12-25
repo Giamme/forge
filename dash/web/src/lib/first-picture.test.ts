@@ -14,10 +14,11 @@ afterEach(() => {
   delete root.dataset.palette
 })
 
-// begins runs it in a frame of that name, and says what the name is after it, and what the page told the app.
+// begins has it in a frame of that name: what the name is after it, and what the page told the app.
 function begins(name: string) {
   const said: unknown[] = []
-  const frame = { name, document: { currentScript: { remove() {} }, documentElement: root }, parent: { postMessage: (data: unknown) => said.push(data) }, window: {}, addEventListener() {} }
+  const currentScript = { remove() {}, previousSibling: new Comment() }
+  const frame = { name, document: { currentScript, documentElement: root }, parent: { postMessage: (data: unknown) => said.push(data) }, window: {}, addEventListener() {} }
   new Function('frame', `with (frame) { ${code} }`)(frame)
   return { name: frame.name, said }
 }

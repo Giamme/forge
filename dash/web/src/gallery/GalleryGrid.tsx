@@ -86,7 +86,7 @@ export function GalleryGrid({ theme }: { theme: 'dark' | 'light' }) {
   return (
     <div data-slot="gallery-grid" className="flex h-[360px] flex-col overflow-hidden rounded-panel border border-rule bg-module">
       <div className="flex items-center gap-2 border-b border-rule px-2.5 py-1.5">
-        <span className="mono-meta text-muted-foreground">{table.getRowModel().rows.length.toLocaleString()} rows</span>
+        <span className="mono-meta text-muted-foreground">{table.getRowModel().rows.length.toLocaleString('en')} rows</span>
         <span className="flex-1" />
         <Toggle size="sm" pressed={filters} onPressedChange={setFilters} aria-label="Filter row">
           Filter

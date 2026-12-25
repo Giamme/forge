@@ -1,19 +1,21 @@
 // The app's desktop window (dash/window: `forge dash open` starts it): a window of the system's own
 // webview with no title bar, where the header is the title bar. The header drags the window and a double
 // click on it maximises the window; on Linux and Windows the window's buttons stand at its end
-// (WindowControls) and the window's edges resize it, while macOS keeps its own buttons, inset in the
-// header, and its own edges.
+// (WindowControls) and the page's edges resize it, but where a Linux desktop draws an edge beside the window,
+// while macOS keeps its own buttons, inset in the header, and its own edges.
 //
 // The window puts a bridge in the page once it has loaded, window._wails.invoke(message), and says so
 // with the event wails:runtime-config-ready. The page sends it Wails' own messages (wails:drag,
 // wails:resize:<edge>, wails:drag:doubleclick), the window's events, bare names (forge:window:...), and
 // words: the colour under everything (forge:ground:#rrggbb), what the menu bar of a Mac shows
-// (forge:menu:{...}) and what becomes of the program (forge:quit...). The window tells the page its state through
-// window.__forgeWindowState, and asks something of it through window.__forgeCommand. The window's side is
+// (forge:menu:{...}), what becomes of the program (forge:quit...), what the system is to notify (forge:notes:<key>:{...})
+// and which files were dropped (forge:files:<key>:...). The window tells the page its state through
+// window.__forgeWindowState, and asks something of it, or answers it, through window.__forgeCommand. The window's side is
 // dash/window/page.go.
 import { useSyncExternalStore } from 'react'
 import { watchTheme } from './bridge-theme'
 import { returnFocus } from './frame-focus'
+import { watchMouse } from './own-mouse'
 
 export type DesktopOS = 'darwin' | 'linux' | 'windows'
 
@@ -21,15 +23,29 @@ export type DesktopOS = 'darwin' | 'linux' | 'windows'
 export interface WindowState {
   maximised: boolean
   fullscreen: boolean
+  framed?: boolean // the system draws an edge beside the window that resizes it, so the page needs none (Linux)
   behind?: boolean // another window is in front: index.css
   canStart?: boolean // it can start an app that has stopped again (workbench/AppGone.tsx)
   notStarted?: string // why it did not, the last time
+  notes?: NotificationPermission // what the system lets it notify; not there where the window shows none itself
 }
 
-// What the window asks of the page: an item of the menu bar, in the words of the page's keys (workbench/window-menu.ts), or
-// Quit (workbench/Quit.tsx). On a Mac alone.
+// What the window asks of the page: an item of the menu bar, in the words of the page's keys (workbench/window-menu.ts),
+// Quit (workbench/Quit.tsx), or a notification of the system's that the person pressed (system-notes.ts), by its id. With the
+// kind files it answers the page (droppedPaths).
 export interface WindowAsk {
   kind: string
+  id?: string
+  paths?: string[]
+}
+
+// What the page says of the system's notifications: ask the person whether Forge may, show one, take some back, open the
+// place where the person can change what they said.
+export interface NotesWord {
+  ask?: true
+  show?: { id: string; title: string; body?: string }
+  gone?: string[]
+  settings?: true
 }
 
 // What the menu bar and the Dock of a Mac show of the page.
@@ -48,10 +64,10 @@ type Invoke = (message: string) => void
 
 declare global {
   interface Window {
-    _wails?: { invoke?: Invoke; environment?: { OS?: string } }
+    _wails?: { invoke?: Invoke; environment?: { OS?: string }; handlePlatformFileDrop?: (paths: string[], number: number) => void }
     webkit?: { messageHandlers?: { external?: unknown } }
-    chrome?: { webview?: unknown }
-    __forgeWindowState?: (state: Partial<WindowState>) => void
+    chrome?: { webview?: { postMessageWithAdditionalObjects?: (message: string, files: File[]) => void } }
+    __forgeWindowState?: (state: Partial<WindowState> & { key?: string }) => void
     __forgeCommand?: (ask: WindowAsk) => void
   }
 }
@@ -100,6 +116,40 @@ export function windowCommand(command: WindowCommand) {
 
 export function tellWindow(word: WindowWord) {
   invoke?.(`forge:${word}`)
+}
+
+// pageKey goes with what only the page may say. The window gives it to no extension, whose frame has the bridge too.
+let pageKey = ''
+
+// tellNotes says something of the system's notifications: what stands under Forge's name comes from Forge.
+export function tellNotes(word: NotesWord) {
+  if (pageKey) invoke?.(`forge:notes:${pageKey}:${JSON.stringify(word)}`)
+}
+
+// saysPaths says whether anybody here knows where a file is that a person drops on the page. A browser does not tell.
+export function saysPaths(): boolean {
+  return current?.os === 'windows' ? !!window.chrome?.webview?.postMessageWithAdditionalObjects : !!current && pageKey !== ''
+}
+
+// droppedPaths are the places of the files that were just dropped: the page itself hears no more of them than their names. On
+// Windows they go to the window with the question, in words of Wails, which takes one number along and brings it back.
+const ANSWERS = 3000 // ms
+const questions = new Map<number, (paths: string[]) => void>()
+export function droppedPaths(files: File[]): Promise<string[]> {
+  return new Promise((resolve, reject) => {
+    const number = crypto.getRandomValues(new Uint32Array(1))[0]! >>> 1
+    const late = window.setTimeout(() => {
+      questions.delete(number)
+      reject(new Error('the window did not answer'))
+    }, ANSWERS)
+    questions.set(number, (paths) => {
+      window.clearTimeout(late)
+      questions.delete(number)
+      resolve(paths)
+    })
+    if (current?.os === 'windows') window.chrome?.webview?.postMessageWithAdditionalObjects?.(`file:drop:${number}:0`, files)
+    else invoke?.(`forge:files:${pageKey}:${number}`)
+  })
 }
 
 const hearers = new Set<(ask: WindowAsk) => void>()
@@ -191,7 +241,16 @@ function attach(os: DesktopOS): () => void {
   root.dataset.desktop = os
   window.__forgeWindowState = (state) => {
     if (!current) return
-    current = { os: current.os, maximised: state.maximised === true, fullscreen: state.fullscreen === true, canStart: state.canStart === true, notStarted: state.notStarted }
+    current = {
+      os: current.os,
+      maximised: state.maximised === true,
+      fullscreen: state.fullscreen === true,
+      framed: state.framed === true,
+      canStart: state.canStart === true,
+      notStarted: state.notStarted,
+      notes: state.notes,
+    }
+    pageKey = state.key ?? ''
     if (current.fullscreen) root.dataset.windowFullscreen = ''
     else delete root.dataset.windowFullscreen
     if (state.behind) root.dataset.windowBehind = ''
@@ -200,8 +259,11 @@ function attach(os: DesktopOS): () => void {
     notify()
   }
   window.__forgeCommand = (ask) => {
-    for (const hear of [...hearers]) hear(ask)
+    if (ask.kind === 'files') questions.get(Number(ask.id))?.(ask.paths ?? [])
+    else for (const hear of [...hearers]) hear(ask)
   }
+  const bridge = window._wails
+  if (os === 'windows' && bridge) bridge.handlePlatformFileDrop = (paths, number) => questions.get(number)?.(paths)
   menu = ''
   const options = { capture: true }
   window.addEventListener('mousedown', onMouseDown, options)
@@ -210,6 +272,7 @@ function attach(os: DesktopOS): () => void {
   window.addEventListener('click', onClick, options)
   window.addEventListener('dblclick', onDoubleClick)
   window.addEventListener('contextmenu', onContextMenu)
+  const unwatchMouse = watchMouse() // after the title bar's own menu
   const unwatchGround = watchGround()
   notify()
   invoke?.('wails:event:emit:forge:window:ready')
@@ -221,14 +284,17 @@ function attach(os: DesktopOS): () => void {
     window.removeEventListener('click', onClick, options)
     window.removeEventListener('dblclick', onDoubleClick)
     window.removeEventListener('contextmenu', onContextMenu)
+    unwatchMouse()
     window.clearTimeout(menuSoon)
     delete window.__forgeWindowState
     delete window.__forgeCommand
+    if (bridge) delete bridge.handlePlatformFileDrop
     delete root.dataset.desktop
     delete root.dataset.windowFullscreen
     delete root.dataset.windowBehind
     setEdge(null)
     current = null
+    pageKey = ''
     notify()
   }
 }
@@ -278,8 +344,8 @@ export function titleBar({ target, clientX: x, clientY: y }: Pick<MouseEvent, 't
   return !control || !bar.contains(control)
 }
 
-// The edges a window with no frame resizes by, on Linux and Windows: 5px, and 15px along each side
-// from a corner for the corner.
+// The edges that a window with nothing around it resizes by, on Windows and on some Linux desktops: 5px, and 15px along each
+// side from a corner for the corner.
 const EDGE = 5
 const CORNER = 15
 
@@ -304,7 +370,7 @@ export function edgeAt(x: number, y: number, width: number, height: number): Edg
 }
 
 function edgeOf(event: MouseEvent): Edge | null {
-  if (!current || current.os === 'darwin' || current.maximised || current.fullscreen) return null
+  if (!current || current.os === 'darwin' || current.framed || current.maximised || current.fullscreen) return null
   // The window's own buttons keep their corner: a press on Close closes.
   if (event.target instanceof Element && event.target.closest('[data-window-control]')) return null
   return edgeAt(event.clientX, event.clientY, window.innerWidth, window.innerHeight)
@@ -347,7 +413,9 @@ function onMouseMove(event: MouseEvent) {
   if (armed && event.buttons & 1) {
     // A press beside a field takes the keyboard from it. Moving the window is no reason to: one writes on afterwards.
     if (writing?.isConnected && document.activeElement === document.body && returnFocus(writing)) (writing as HTMLElement).focus({ preventScroll: true })
-    invoke?.(armed === 'move' ? 'wails:drag' : `wails:resize:${armed}-resize`)
+    // On Linux the window takes both words itself: dash/window/mouse_linux.go says why.
+    if (current?.os === 'linux') invoke?.(`wails:event:emit:forge:window:${armed === 'move' ? 'move' : `resize:${armed}`}`)
+    else invoke?.(armed === 'move' ? 'wails:drag' : `wails:resize:${armed}-resize`)
     armed = null
     moving = true
     setEdge(null)
@@ -380,18 +448,10 @@ function onDoubleClick(event: MouseEvent) {
   invoke?.(current.os === 'darwin' ? 'wails:drag:doubleclick' : 'wails:event:emit:forge:window:maximise')
 }
 
-// The webview's own right-click menu (Back, Reload) has no place in the app; it stays where it can cut,
-// copy or paste. A menu of the app's own has taken the event already. (Windows' window has none.) On the title bar the
-// window shows its own (Move, Minimise, Close), as every window does on Linux and Windows.
+// A right click on the title bar brings the window's own menu (Move, Minimise, Close), as on every window on Linux and
+// Windows. What it brings elsewhere: own-mouse.ts.
 function onContextMenu(event: MouseEvent) {
-  if (event.defaultPrevented) return
-  if (current && current.os !== 'darwin' && titleBar(event)) {
-    event.preventDefault()
-    invoke?.('wails:event:emit:forge:window:menu')
-    return
-  }
-  const target = event.target instanceof Element ? event.target : null
-  const editable = target?.closest('input, textarea, [contenteditable=""], [contenteditable="true"]')
-  const selected = (window.getSelection()?.toString() ?? '') !== ''
-  if (!editable && !selected) event.preventDefault()
+  if (event.defaultPrevented || !current || current.os === 'darwin' || !titleBar(event)) return
+  event.preventDefault()
+  invoke?.('wails:event:emit:forge:window:menu')
 }

@@ -1,6 +1,7 @@
 // The run page's strip (Z12, the Run board): the run's name and state, where it works, and the stage strip Goal,
-// Plan, Approval, Work, Review, Shipped. It stands over the page's tabs, so it stays on screen whichever tab
-// shows. A light passes along the bar of the stage that is at work, and the clock stands on a tile while the run works.
+// Plan, Approval, Work, Review, Shipped, of which a run of one task has four. It stands over the page's tabs, so it stays
+// on screen whichever tab shows. A light passes along the bar of the stage that is at work, and the clock stands on a tile
+// while the run works.
 // Follow in Terminals shows the Terminals view that follows the run (Z22).
 import { useEffect, type CSSProperties } from 'react'
 import { Icon } from '@/components/icons'
@@ -15,7 +16,8 @@ import { repoName, repoOf, working, type RunSummary } from '@/lib/forge'
 import { useRun, useRuns, useSteady } from '@/lib/live'
 import { findTask } from '@/lib/parts'
 import { runAge, runTitle } from '@/lib/runview'
-import { STAGE_TITLES, STAGES, stageOf, type StageOf } from '@/lib/stage'
+import { SOLO_STAGES, soloStage } from '@/lib/solo'
+import { STAGE_TITLES, STAGES, stageOf, type Stage, type StageOf } from '@/lib/stage'
 import { mayWork, RUN_STATES, runState } from '@/lib/status'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
@@ -69,7 +71,8 @@ export function RunStrip({ runKey: picked }: { runKey: string }) {
   const look = RUN_STATES[state]
   // Work a person took in by hand is found when git is asked, which the page does while it shows (RunNext).
   const taken = landing?.has && landing.branch && !summary.landed ? { ...summary, landed: { branch: landing.branch, at: null } } : summary
-  const at = stageOf(taken, landing?.change?.files)
+  const solo = summary.kind === 'solo'
+  const at = solo ? soloStage(summary, detail?.tasks[0], landing) : stageOf(taken, landing?.change?.files)
   const branch = summary.repo_branch
   const atWork = working(summary)
   // A run held by a person is still up. What they asked for stands in place of its state.
@@ -113,32 +116,33 @@ export function RunStrip({ runKey: picked }: { runKey: string }) {
           </Tip>
         )}
       </div>
-      <Stages key={runKey} run={runKey} at={at} atWork={atWork && !paused} />
+      <Stages key={runKey} run={runKey} stages={solo ? SOLO_STAGES : STAGES} at={at} atWork={atWork && !paused} />
       {/* A screen reader says it when the run asks something, stops or ends. */}
       <div aria-live="polite" className="empty:-mt-3">
-        <RunNext key={runKey} runKey={runKey} expected={!atWork && summary.kind === 'plan' && !summary.parent} />
+        <RunNext key={runKey} runKey={runKey} expected={solo ? !summary.removed : !atWork && !summary.parent} />
       </div>
     </section>
   )
 }
 
-// Stages is the way of a run in six steps, each with its bar: what is done, where it stands and what it says there. With
+// Stages is the way of a run in its steps, each with its bar: what is done, where it stands and what it says there. With
 // no stage known the bars are there, unlit. Amber is for work alone: the bar of a stage where nothing is at work, since it
 // waits, only says that the run is there. While one looks on, the bar of the stage it comes to fills, and once its work is
-// in your branch a light passes along them all.
-function Stages({ run, at, atWork = false }: { run?: string; at?: StageOf; atWork?: boolean }) {
-  const here = at ? STAGES.indexOf(at.stage) : -1
+// in your branch a light passes along them all. They are equally wide, but where a run stands is always said whole: the
+// others leave it the room, and in a narrow panel they do without their ticks, since a green bar says done.
+function Stages({ run, stages = STAGES, at, atWork = false }: { run?: string; stages?: readonly Stage[]; at?: StageOf; atWork?: boolean }) {
+  const here = at ? stages.indexOf(at.stage) : -1
   // Shipped is the end of the way: with nothing left to say of it, it is done.
   const whole = at?.stage === 'shipped' && !at.note
   const arrives = useChanges(run, whole ? 'whole' : 'under way') > 0 && whole
   return (
-    <ol aria-label="Stages of this run" className="m-0 flex list-none gap-1.5 p-0">
-      {STAGES.map((stage, i) => {
+    <ol aria-label="Stages of this run" className="@container m-0 flex list-none gap-1.5 p-0">
+      {stages.map((stage, i) => {
         const done = i < here || whole
         const current = i === here
         const color = done ? 'bg-lamp-green' : at?.alert ? 'bg-lamp-red' : atWork ? 'bg-lamp-amber' : 'bg-ink-2'
         return (
-          <li key={stage} aria-current={current ? 'step' : undefined} className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <li key={stage} aria-current={current ? 'step' : undefined} className={cn('flex flex-1 flex-col gap-1.5', current ? 'min-w-max' : 'min-w-0')}>
             <span aria-hidden="true" className="h-1 overflow-hidden rounded-full bg-rule-2 forced-colors:border">
               <span
                 style={{ '--nth': i } as CSSProperties}
@@ -150,9 +154,9 @@ function Stages({ run, at, atWork = false }: { run?: string; at?: StageOf; atWor
                 )}
               />
             </span>
-            <span className={cn('flex items-center gap-1.5 overflow-hidden mono-meta whitespace-nowrap', current ? 'font-medium text-ink-strong' : done ? 'text-ink-2' : 'text-muted-foreground')}>
-              {STAGE_TITLES[stage]}
-              {done && <Icon name="check" size={12} className="text-lamp-green" />}
+            <span className={cn('flex items-center gap-1.5 mono-meta whitespace-nowrap', current ? 'font-medium text-ink-strong' : done ? 'text-ink-2' : 'text-muted-foreground')}>
+              <span className={current ? undefined : 'truncate'}>{STAGE_TITLES[stage]}</span>
+              {done && <Icon name="check" size={12} className="text-lamp-green @max-[560px]:hidden" />}
               {current && at?.note && <span className={cn('font-normal', at.alert ? 'text-alert-ink' : 'text-muted-foreground')}>{at.note}</span>}
               {done && <span className="sr-only">, done</span>}
             </span>

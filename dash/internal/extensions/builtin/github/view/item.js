@@ -96,7 +96,7 @@ function tabsOf(page, pull) {
   ]
 }
 
-const tablist = (page, tabs, current) => html`<div class="tabs" role="tablist" aria-label="Of the pull request" @keydown=${(event) => {
+const tablist = (page, tabs, current) => html`<div class="tabs fd-no-scrollbar" role="tablist" aria-label="Of the pull request" @keydown=${(event) => {
   const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key]
   if (!step) return
   event.preventDefault()

@@ -183,7 +183,7 @@ export class Inspector {
     for (let up = node.parent; up && up !== page.body && up !== page.root && up.tag !== 'html'; up = up.parent) path.unshift(up)
     const { studio } = this
     const to = (key, name) => html`<button type="button" @click=${() => studio.pick([{ frame: frame.id, key }])} @pointerenter=${() => ((studio.over = { frame: frame.id, key }), studio.draw('canvas'))} @pointerleave=${() => ((studio.over = null), studio.draw('canvas'))}>${name}</button>`
-    return html`<nav class="crumbs" aria-label="What it stands in">${to(null, frame.title || frame.id)}${path.map((up) => html`<fd-icon name="chevron-right" size="11"></fd-icon>${to(up.key, nameOf(page, up))}`)}</nav>`
+    return html`<nav class="crumbs fd-no-scrollbar" aria-label="What it stands in">${to(null, frame.title || frame.id)}${path.map((up) => html`<fd-icon name="chevron-right" size="11"></fd-icon>${to(up.key, nameOf(page, up))}`)}</nav>`
   }
 
   // where says what a change of style is for: this element, or all that a rule dresses; in which state, and at which sizes.
@@ -707,7 +707,7 @@ export class Inspector {
         ${sizes.map((f) => html`<button type="button" class="chip" @click=${() => studio.pick([{ frame: f.id }], { show: true })}><fd-icon name=${frameIcon(f)} size="13"></fd-icon>${f.width} × ${f.height}</button>`)}
         ${nameIn(one.file) ? nothing : others([one, ...sizes]).map((p) => html`<button type="button" class="chip" data-new ?disabled=${readOnly} @click=${() => studio.attempt(() => atSize(studio, one, p))}><fd-icon name="plus" size="12"></fd-icon>${p.title}</button>`)}
       </div>`)}
-      ${this.part('What it is for', () => html`<textarea class="note" rows="3" aria-label="What the frame is for" placeholder="A line for who opens it next, and for your AI" ?readonly=${readOnly} maxlength="600" .value=${typing(one.note, this.about)} @change=${(event) => studio.attempt(() => studio.act('Say what the frame is for', (draft) => draft.set(one.id, { note: event.target.value.trim() || undefined })))}></textarea>
+      ${this.part('What it is for', () => html`<textarea class="note fd-words" rows="2" aria-label="What the frame is for" placeholder="A line for who opens it next, and for your AI" ?readonly=${readOnly} maxlength="600" .value=${typing(one.note, this.about)} @change=${(event) => studio.attempt(() => studio.act('Say what the frame is for', (draft) => draft.set(one.id, { note: event.target.value.trim() || undefined })))}></textarea>
         <p class="fd-caption file"><fd-icon name="file-code" size="12"></fd-icon>${one.file}</p>`)}
     `
   }

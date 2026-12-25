@@ -193,12 +193,6 @@ class Landing(unittest.TestCase):
         F.write(self.plan / 'accepted.integration', 'c' * 40 + '\n')
         self.assertEqual(landed(), [None, taken, taken])
 
-    def test_a_solo_run_has_neither(self):
-        solo = F.make_solo(self.plan.parent)
-        catalog = reader.Catalog(plans=[solo], registry=False)
-        for path in ('landing', 'diff'):
-            self.assertIsNone(server.api_get(catalog, f'/api/runs/{reader.run_key(solo)}/{path}'))
-
 
 if __name__ == '__main__':
     unittest.main()

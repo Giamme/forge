@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import contextlib
 import ctypes
+import errno
 import os
 from pathlib import Path
 import shutil
@@ -546,15 +547,19 @@ def end_group(pid: int, identity: str | None = None, wait: float = 5) -> None:
 
 
 def remove_tree(path: str | os.PathLike[str], wait: float = 5) -> None:
-    """Removes a folder with all in it, or a file; of a link only the link. Windows deletes no file that is open, and a
-    process that was ended lets go of its files a moment later: there it is tried again for ``wait`` seconds."""
+    """Removes a folder with all in it, or a file; of a link only the link. A process that was ended a moment ago may still
+    write into the folder, and Windows deletes no file that is open: it is tried again for ``wait`` seconds."""
     remove = shutil.rmtree if os.path.isdir(path) and not os.path.islink(path) else os.unlink
     deadline = time.monotonic() + wait
     while True:
         try:
             return remove(path)
-        except PermissionError:
-            if not IS_WINDOWS or time.monotonic() >= deadline:
+        except OSError as error:
+            missing = isinstance(error, FileNotFoundError)
+            if missing and not os.path.lexists(path):
+                return      # somebody else was quicker
+            passes = missing or error.errno == errno.ENOTEMPTY or IS_WINDOWS and isinstance(error, PermissionError)
+            if not passes or time.monotonic() >= deadline:
                 raise
         time.sleep(0.1)
 

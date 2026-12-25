@@ -36,7 +36,7 @@ export function runExtensionCommand(store: WorkbenchStore, command: ExtensionCom
   }
   if (command.open) {
     if (command.begin) openedWith(command.extensionKey, command.begin.panel, command.begin.context, 'command')
-    return goInto(store, command.open, beside)
+    return goInto(store, command.open, { beside })
   }
   if (!command.act) return
   void runAction({ title: command.title, extension: command.extension, extensionKey: command.extensionKey, ...command.act }, place)

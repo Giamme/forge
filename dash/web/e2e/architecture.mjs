@@ -6,7 +6,7 @@
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { asGit, projectAt, worksIn } from './asks.mjs'
+import { asGit, attachFrom, projectAt, worksIn } from './asks.mjs'
 import { pace, pressOn, runFacts, still, tabThrough, until } from './hands.mjs'
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
@@ -339,8 +339,8 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
   await page.keyboard.press('KeyG')
   await rest()
   const since = await frame.evaluate(() => !window.studio.film.on && window.studio.atlas.root.files)
-  const early = ['Jan 12, 20265 files, 15 lines: apps,packages/client/src,tools', 'Apr 7, 20269 files, 35 lines: apps,packages/client/src,services/api/src,tools,system:postgres']
-  if (stops.slice(0, 2).join() !== early.join() || !stops[2].startsWith(`Sep 21, 2026${drawn.files} files`) || since !== drawn.files) fail(`how it grew: ${JSON.stringify({ stops, since })}`)
+  const early = ['12 Jan 20265 files, 15 lines: apps,packages/client/src,tools', '7 Apr 20269 files, 35 lines: apps,packages/client/src,services/api/src,tools,system:postgres']
+  if (stops.slice(0, 2).join() !== early.join() || !stops[2].startsWith(`21 Sept 2026${drawn.files} files`) || since !== drawn.files) fail(`how it grew: ${JSON.stringify({ stops, since })}`)
   else step('its life plays at the foot of the map: at each stop the map is as the project was then')
 
   // ---- What it is for, written by hand, stands in one file of the project; each word is a step to take back. The page
@@ -634,8 +634,7 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
 
   // ---- A part goes with a message: what it is, what it holds and what it uses.
   const goes = newRun.getByRole('list', { name: 'Goes with the message' })
-  await newRun.locator('[data-piece="architecture/attach"]').click()
-  const picks = page.frameLocator('iframe[data-piece="architecture/attach"]')
+  const picks = await attachFrom(newRun, 'architecture/attach')
   await picks.getByRole('searchbox').fill('order desk')
   await pressOn(page, picks.getByRole('button', { name: /Order desk/ }).first()) // which closes the list
   const attached = await until(async () => (await goes.count()) && (await goes.textContent()).includes('Order desk'))

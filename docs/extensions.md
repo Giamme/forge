@@ -151,9 +151,11 @@ own page, `#/extensions/<id>/<panel>`; `#/extensions/<id>` leads to its first), 
 detail pane, `stream` in the drawer and `tool` in the detail pane beside the page. A main panel with a
 `scope` of `project` or `run` is also a tab on every project page or run page, after the app's own tabs;
 `forge.scope.get()` gives it the project or run that page shows, and `scope.changed` tells it when the
-page shows another. Role and scope are on the consent card. The older `home` still works and is read as a
-role; `ext check` warns about it. Under Extensions, Manage, an extension's page lists each of its panels,
-commands and workspaces with where it shows, and a switch hides any one of them.
+page shows another. Opened from elsewhere, such a tab comes up on the page of the project that is picked,
+or of the run that its `context` names: `forge.ui.open({ panel: 'checks', context: { run } })`. Role and
+scope are on the consent card. The older `home` still works and is read as a role; `ext check` warns
+about it. Under Extensions, Manage, an extension's page lists each of its panels, commands and workspaces
+with where it shows, and a switch hides any one of them.
 
 A panel that is about a project says so with `"needs": "project"`. While there is none to work in, the app says that in
 its place, with **Open a folder**; when the project's folder was moved away, it says so too, with **Look again** and a
@@ -381,7 +383,7 @@ as an issue" on a finding, a Checks section on a run's page.
 | `menu` | an entry of the row's right-click menu, doing the same |
 | `mark` | a lamp, up to 24 characters, or both |
 | `section` | a small page of the extension, up to 320 pixels high, with a heading that folds it |
-| `provider` | a key of a text box (New run, a chat): it opens a panel to pick something in, which goes with the message |
+| `provider` | a key of a text box (New run, a chat), or an entry of its one key for them where there are more than three: it opens a panel to pick something in, which goes with the message |
 
 [The slots](#the-slots) lists the twelve places, the kinds each takes, and what each tells the extension.
 `when` shows a piece only where those values hold. An action that changes something asks first, as
@@ -580,7 +582,7 @@ opens in, WebGPU [not in all](#models-on-your-computer).
 | `workers` | background threads from its own files, with `forge.worker(path)`. A library that starts workers itself runs in such a thread, and its own start there too |
 | `threads` | memory that a page and its workers share, for WebAssembly on several cores of the processor at once. Chrome and Edge give it, Safari and Firefox do not: ask `forge.models.device()` how many `threads` there are, and go on with one |
 | `fullscreen`, `pointer-lock` | taking the screen, holding the pointer |
-| `clipboard` | writing to the clipboard on a click or a key (`navigator.clipboard.write`), and the app's own **Paste** in its menus: `{ paste: true, run: (text) => … }`. No page can read the clipboard by itself: a browser that once let the app do so would let every page do it at any time. What the user pastes with the keys comes to a page as a `paste` event, with no capability |
+| `clipboard` | writing to the clipboard on a click or a key (`navigator.clipboard.write`), and the app's own **Paste** in its menus: `{ paste: true, run: (text) => … }`. No page can read the clipboard by itself: a browser that once let the app do so would let every page do it at any time. What the user pastes with the keys comes to a page as a `paste` event, with no capability: words, or a picture (`clipboardData.files`) |
 | `large-files` | files of up to 512 MB, written as bytes with `forge.files.put`; 2 MB without it |
 | `own-files` | files that it keeps for itself on this computer, 2 GB in all: `files.*` takes them in the folder `~own` |
 | `sound` | being heard with no click in the frame, also as the background page. Without it a page plays sound only after a click or a key in it |
@@ -590,9 +592,11 @@ wait: an `AudioContext` is `suspended` then. Safari, and forge's own window on L
 page, and an `<audio>` element that was loaded at the click. `~kit/sound.js` has such elements ready. Nobody can click in
 a background page, so there the app's own page plays the sound: `new AppPlayers(forge)` of the same module.
 
-Files that a user lets go of over your page come as in any page (`drop`, with `dataTransfer.files`). A whole folder does
-not: Chrome gives an entry there that cannot be read, and `getAsFileSystemHandle()` ends the page. Offer a field for it,
-`<input type="file" webkitdirectory>`, which works in every window.
+Files that a user lets go of over your page come as in any page (`drop`, with `dataTransfer.files`). In forge's own window
+on Linux WebKit keeps them from a page, and a pasted picture too. There the kit brings both, in events that it makes itself,
+so do not ask whether these are `isTrusted`. A whole folder does not come: Chrome gives an entry there that cannot be read,
+and `getAsFileSystemHandle()` ends the page. Offer a field for it, `<input type="file" webkitdirectory>`, which works in
+every window.
 
 A frame never has storage or cookies of the browser's: `forge.store` keeps 5 MB of values for the extension,
 `forge.state` 64 KB with each panel, and `own-files` whole files. Nor does it have `RTCPeerConnection`: a call to another
@@ -619,6 +623,10 @@ pinned to the commit its ref named at the install; `ext update` (or **Look for a
 page) puts in a newer commit when you ask. An update that asks for nothing new stays on; one that
 asks for more is off until you accept the difference; one that has a problem is not put in, and the
 app says which. One from the index follows the commit the index pins, never a newer one upstream.
+
+One that is made for a newer forge than yours is not put in either: the index says **Needs a newer
+forge** where it would offer the install, and the one that you have goes on as it is until you update
+forge.
 
 The fetch runs `git` with no history, no hooks, no credential helper and only the https protocol.
 The app keeps where it came from in a `.forge-origin.json` beside the manifest; dot files are never
@@ -721,6 +729,26 @@ await shop.files.update({ folder: 'notes', path: 'todo.md' }, add)
 ```
 
 What it asks still goes there for ten minutes after another project was picked, and is refused as `cancelled` later.
+
+**Answers take their time, and come in any order.** On a busy computer each may take half a second, and git takes longer
+in a large repository than in a small one. Your page is used meanwhile, and what comes late must not undo what somebody
+did since. Give each reading a number, and drop the answer once there is a newer one:
+
+```js
+let reading = 0
+
+async function open(path) {
+  const mine = ++reading
+  const { text } = await forge.files.read({ folder: 'notes', path })
+  if (mine !== reading) return // another one was opened, or another project picked
+  show(path, text)
+}
+
+forge.on('project.changed', () => reading++)
+```
+
+Take words out of their field when they are sent, before the first `await`, and put them back if that fails. Then what is
+typed next is not lost, and Enter pressed twice sends them once.
 
 **Your page may be left at any moment**, such as right after the last letter was typed. Nobody sees it any more, but it
 lives on until it has written: the field in use loses the focus, what you begin to write within a second after the last
@@ -892,7 +920,7 @@ stands: the kit holds it back while it still asks for what the app has at hand (
 while it draws, 400 ms at the most, so nobody sees it built up. A program, the network or a model takes longer: say in
 the page what it waits for.
 
-Beside it are nineteen modules, for a page that needs them:
+Beside it are twenty modules, for a page that needs them:
 
 | Module | What it gives |
 |---|---|
@@ -902,6 +930,7 @@ Beside it are nineteen modules, for a page that needs them:
 | `~kit/markdown.js` | a text in Markdown as elements, which is what `fd-markdown` shows, and the boxes of its task lists |
 | `~kit/steps.js` | undo and redo over a project's files, one list for a page and the AI's tools, with who did each step |
 | `~kit/run-files.js` | [what a run changed](#what-a-run-changed): the files that are others, as they were and as they are |
+| `~kit/names.js` | what somebody calls a thing, as a file is called, in any script |
 | `~kit/tabs.js` | [a document in a tab of its own](#several-documents-at-once): opening one, what its page needs, and which page the person came to last |
 | `~kit/show.js` | [what an AI shows a user](#what-an-ai-shows-a-user): in a page that they look at, or by a key of the app |
 | `~kit/desk.js` | a project as the AI's live tools work on it: one call after the other, with what was read kept at hand, and paths as an AI says them |
@@ -936,7 +965,18 @@ side pane give way there, and lie over the middle when a person asks for it.
 A few classes give a text the app's looks: `mono-code` for a path, a command or an id, `mono-value` for one that stands
 alone, and `mono-meta` for the quiet detail beside a name, such as an age or a count. What moves takes as long as things
 in the app do: `var(--fd-motion-fast)` for an answer to the pointer, `--fd-motion-base` for what opens and
-`--fd-motion-slow` for a pane that comes in.
+`--fd-motion-slow` for a pane that comes in. In a list of your own, a row under the pointer has `var(--fd-row-hover)`,
+and the one that is picked `var(--fd-module-2)` with an edge in `var(--fd-tile-line)`, as in the kit's and the app's.
+
+In high contrast, a setting of Windows, the browser takes a page's fills, rings, shadows and gradients away. What says of
+itself that it is on (`aria-selected`, `aria-pressed`, `aria-current`) has an outline there by the kit. What means nothing
+without its own colours, such as a canvas or a swatch, keeps them with `forced-color-adjust: none`. Chrome's developer
+tools show a page so: Rendering, "forced-colors".
+
+The app's own window is a program and no web page, and the app sees to it on your page too: a right click brings the web
+view's menu only in a field and on marked words, and a marking begins only on words. What can be pressed has an arrow
+there, and a hand in a browser, where a page has one: write `cursor: var(--fd-hand, pointer)`, as the kit's elements do.
+A menu of your own still opens with `contextmenu` and `preventDefault()`.
 
 A page is often drawn anew while somebody types in it: an AI's tool has just changed the same document. The
 kit's number and colour fields keep what is being typed. A field of your own does with `typing`, which takes
@@ -946,7 +986,16 @@ its value and what the field is about, so that words typed for one thing are nev
 html`<input .value=${typing(note.title, note.id)} @change=${({ target }) => rename(note, target.value)}>`
 ```
 
-Enter keeps the words, Escape takes them back, and leaving the field keeps them too.
+Enter keeps the words, Escape takes them back, and leaving the field keeps them too. An Enter or an Escape that somebody
+composes a word with, as in Japanese, Chinese or Korean, is for that word: with the kit no listener of your page hears
+of it.
+
+Arabic and Hebrew run from the right in the fields of a page and in `<fd-markdown>`, each line the way its own letters
+do. Words of somebody's that you show in an element of your own do with `unicode-bidi: plaintext`. A field for code, a path
+or an id says `spellcheck="false"`, and runs from the left.
+
+Name the language of your page's words where it writes a date or a number, as in `new Intl.DateTimeFormat('en-GB', …)`.
+Without one the browser's own is taken, which may be another.
 
 A page has the keyboard as soon as somebody opens it with a click, from Ctrl K or from the bell, so your keys
 work with no click in it first. `opened` and `command.run` reach the page once it has it: put the focus on a
@@ -965,9 +1014,11 @@ roots as well, and passes over what only a screen reader hears, a field's text, 
 page that has more than it draws, a canvas or an `fd-tree` say, does better with a search of its own: listen for
 Ctrl F, open yours and call `preventDefault()`, and the app's stays closed.
 
-What somebody types belongs where they are. So `focus()` does nothing while your panel is behind another tab, and a field
-that wants the focus back as soon as the page has lost it gets it when the page has the keyboard again. A page that
-takes the keys all the same while nobody sees it is ended by the app, which says so in the panel and among the problems.
+What somebody types belongs where they are. So `focus()` does nothing while your panel is behind another tab, and while
+they are elsewhere in the app, what you give the focus to has it once the page has the keyboard again: a question that
+opens by itself, or a field that wants the focus back. A page that takes the keyboard all the same, by a way round the
+kit, gives it back and gets nothing by it. The app ends one that goes on so, and says it in the panel and among the
+problems.
 
 A press with the middle button is yours too (`auxclick`), as to move a canvas or to open a document in a tab. On Linux the
 browser pastes with it what was selected last, in whatever program: with the kit it does so in a field alone.
@@ -975,6 +1026,19 @@ browser pastes with it what was selected last, in whatever program: with the kit
 The ring around what has the focus stays away after a click, also after the one that opened your page, and comes
 with the next key. Where you draw one of your own, on a canvas say, begin its rule with
 `:root:not([data-fd-pressed])`: `:root:not([data-fd-pressed]) #canvas:focus-visible { … }`.
+
+The app's own window is the system's own web view: as old as macOS itself on a Mac, and as WebKitGTK on Linux. An older
+one lacks some of what a browser of today has. The WebKit of macOS 15 does not know:
+
+| What it lacks | What to write |
+|---|---|
+| `field-sizing: content` | `<textarea class="fd-words">`: the kit measures the box, in every browser alike |
+| `text-decoration` with more than one word, as `underline dotted` | `text-decoration-line`, `-style` and `-color`, each for itself |
+| `scrollbar-color`, and `scrollbar-width: none` beside a mouse | `color-scheme: dark` on what is dark in a light theme too, and `.fd-no-scrollbar` on what has no bar |
+| `document.caretPositionFromPoint()` | `document.caretRangeFromPoint()`, which sees nothing in a shadow root |
+
+None of them says that it failed: the box stays one line high, the line is not there. So look at your page once in the
+window of an older system, or ask with `CSS.supports()`.
 
 ## GitHub
 
@@ -1729,7 +1793,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `fd-empty` | What a panel shows when it has nothing to show, and what to do about it. | `description`: what to do next; `heading`: the one line |  |  |
 | `fd-log` | A log that follows its end and keeps its last 2,000 lines. |  | `append(...texts)`: add text, split into lines; `clear()`: empty it |  |
 | `fd-diff` | A unified diff, with added, removed, hunk and file lines marked. |  | `text`: the diff |  |
-| `fd-markdown` | Markdown as safe text: headings, lists in lists, tasks, tables, quotes, alerts, code with a copy key, notes, pictures and links, which open in the user's browser through the app. Never HTML of its own, no matter who wrote the text. | `comment`: present for a comment as on GitHub: a new line is a new line, and the tags people write there (details, img, table, kbd ...) are drawn; without it a tag is text; `tasks`: present when the boxes of a task list can be ticked | `link`: (address) => an address that is not whole, made whole, or null; `picture`: (address) => where a picture of another host is loaded from, such as a blob: address of what forge.net.fetch answered, or a promise of it; null shows a link; `reference`: ({kind, login, number, repo, sha, address}) => {href, title, text, ref} for what @ada (person), #12 (issue), a commit's number or a bare address stands for, or null for plain words; `text`: the markdown; set the rest first | `picture`: detail {address, src, alt}: a picture was pressed; `reference`: detail: what was pressed, as reference named it, with its href; preventDefault() keeps the browser from opening it; `task`: detail {line, on, text}: a box was pressed, and the text with it changed; the box changes when the page sets text |
+| `fd-markdown` | Markdown as safe text: headings, lists in lists, tasks, tables, quotes, alerts, code with a copy key, notes, pictures and links, which open in the user's browser through the app. Never HTML of its own, no matter who wrote the text. | `comment`: present for a comment as on GitHub: a new line is a new line, and the tags people write there (details, img, table, kbd ...) are drawn; without it a tag is text; `tasks`: present when the boxes of a task list can be ticked | `link`: (address) => an address that is not whole, made whole, or null; `picture`: (address) => where a picture of another host is loaded from, such as a blob: address of what forge.net.fetch answered, or a promise of it; null shows a link; `reference`: ({kind, login, number, repo, sha, address}) => {href, title, text, ref} for what @ada (person), #12 (issue), a commit's number or a bare address stands for, or null for plain words; `text`: the markdown; set the rest first | `picture`: detail {address, src, alt}: a picture was pressed; `reference`: detail: what was pressed, as reference named it, with its href; preventDefault() keeps the browser from opening it. The middle button, Ctrl and ⌘ open it there without asking; `task`: detail {line, on, text}: a box was pressed, and the text with it changed; the box changes when the page sets text |
 | `fd-icon` | An icon of the kit (icons.js, about 400 of them) in the text colour. The manifest names icons from the same set. | `name`: the icon, such as layers, pencil, git-branch; `size`: its size in pixels (default 16) |  |  |
 | `fd-number` | A number field as design tools have it: type a number or a sum (24*2), step with the arrows (Shift for 10, Alt for a tenth), or drag its label. | `clearable`: present when it may be empty (the value is then null); `digits`: decimals kept; `disabled`: present when it cannot be changed; `icon`: an icon in place of the label; `label`: the letter or word before it, which drags; `max`: the most; `min`: the least; `placeholder`: shown when there is no value, such as Mixed; `step`: one step (default 1); `tip`: its accessible name and tooltip; `unit`: the unit shown after it; `units`: other units a value may be typed in, such as % rem: the value is then a text with its unit, 50%; `value`: the number; `words`: words it also takes, such as auto | `disabled`: true or false; `value`: the number, one of the words, a text with another unit, or null | `change`: detail {value}: once, when it is done; `input`: detail {value}: while it moves |
 | `fd-slider` | A slider. | `disabled`: present when it cannot be changed; `label`: its accessible name; `max`: the most (100); `min`: the least (0); `step`: one step (1); `value`: the value | `disabled`: true or false; `value`: the value | `change`: detail {value}: once, when it is done; `input`: detail {value}: while it moves |
@@ -1765,6 +1829,8 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `.fd-status` | The thin line of facts along the bottom. |
 | `.fd-reading` | A line that says what is being read, such as a &lt;p>. It shows after a moment, with three blocks before it that light in turn. |
 | `.fd-float` | A small panel over a canvas. |
+| `.fd-words` | For a &lt;textarea>: as high as the words in it, from its rows up to its max-height. The kit measures it, so it is so in every browser. |
+| `.fd-no-scrollbar` | On what scrolls: with no bar, for a row of tabs or a small bar of tools. |
 | `.fd-card` | A thing in a gallery, often a &lt;button>; aria-pressed="true" (or aria-selected in a listbox) when it is picked. .fd-checker is the ground under a picture that lets something through. |
 
 | Module | What it has |
@@ -1780,6 +1846,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `~kit/patch.js` | diff(before, after): what a change did to a text, small enough to keep; patch(text, hunks, back): does it again, or takes it back, on a text that has changed since in other places; merge(base, mine, theirs, {wins}): two changes of one text in one, undefined where both changed the same place, and null is a file that is not there; Changes: those that a file does not have yet, which go on with what others write in it: add({from, now}), onto(was, mine, there), written(change), undone(). |
 | `~kit/steps.js` | Steps: what was done to a project's files, kept in the extension's store, for undo and redo that a page and the AI's tools share: Steps.open(forge, {folder}), run({title, by, join}, async (work) => work.write(path, text, from) \| create \| remove \| move), undo(touches(path)), redo(…). A path may be a folder. For files in two places, {at: (path) => ({folder, path})} says which one is where. With from, the text that was read, a write keeps what others wrote meanwhile. create and move answer the path; as a function, (taken) => path, it is asked for another name while a file has that one, also one that came after your last look at the project. An undo takes back what the step did, not what others wrote since. Owed: what the file of an open document did not get, as on a full disk, which is tried again until the file has it: new Owed(doc, again, tell), is(error or null). nowNamed(path, find): the name by which find(name) finds something, once a file has another or its folder has; names(path): all that the steps tell of. |
 | `~kit/run-files.js` | The files that a run changed, or one task of it, at their commits: changesOf(forge, {run, task}, as) answers {goal, list: [{path, was, how, from, to}]}, how being changed, new, moved or gone, and as(files) makes the extension's own things of them, as sameThings does, to which door.wav that became door.ogg is one that changed; bothOf(list, async (commit, path) => …, came) gives each what it was and what it is, before and after; read(forge, action, fields, {base64}) runs a read and answers what it printed, or null. For pictures and sounds, nameAt(one, 'before' or 'after') is what git calls it, weigh(forge, names) a Map of how many bytes each has, and blobAt(forge, action, name, {type, weights}) the file itself, a Blob. The manifest declares the actions commit and changed, one that reads a file, and weights for weigh: the guide has them under What a run changed. |
+| `~kit/names.js` | fileName(text, most): what somebody calls a thing, as a file is called: Arrow (left) is arrow-left, Łódź is lodz, and other scripts keep their letters. '' when it has no letter and no number. latin(text): the Latin letters of a text without their accents. |
 | `~kit/tabs.js` | A document in a tab of its own: openTab(forge, {panel, title(name)}, name, look, more) opens one, which finds look in hello.context.look, and more beside it. new Tab(forge, hello.document, {panel, title, all, find, open, names, why, look, draw}) is what a page needs that is open for one: show(more) opens it, page(reads, more) is what stands there while there is nothing to see, with other keys in more, is(name), other(name) opens another in a tab of its own, home(context) goes to the page without a document, own(step) goes by which steps are about it. cameLast(forge, hello, (last) => …): whether this is the page that the person came to last, which answers when an AI asks what is open. |
 | `~kit/show.js` | What an AI's tool shows a person, in a page that they look at: const shown = showing(forge) on the background page, then await shown(call, what) says whether a page brought it before them; if none did, ui.open leaves them a key. shows(forge, hello, {has(what), takes(what), show(what)}) on every other page: has says that it is open there and takes that the page would open it, both no while the person is at work in it. |
 | `~kit/background.js` | Background: what a page asks of the extension's background page, which runs in one window of the app only and may start later than the page: new Background(forge, {told, opened}) and await background.ask(what, data), on every other page; answers(forge, {what: async (data) => answer}) on the background page, which gives tell(data) for every page to hear. |

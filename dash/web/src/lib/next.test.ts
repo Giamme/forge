@@ -25,7 +25,6 @@ const LIVE = { live: true, drained: false, stopping: null, max_parallel: 4, paus
 describe('what comes next on a run', () => {
   it('is nothing while its work goes on, nor on a run its owner looks after', () => {
     expect(nextOf(runDetail({ at_work: { command: 'run', at: NOW }, scheduler: LIVE }), NOW)).toBeNull()
-    expect(nextOf(run([failed('a')], { kind: 'solo' }), NOW)).toBeNull()
     expect(nextOf(run([failed('a')], { parent: { key: 'p', task: 't', run_id: null, path: '/p' } }), NOW)).toBeNull()
     expect(nextOf(run([failed('a')], { removed: { name: 'Fractal', since: '0.23', note: 'gone' } }), NOW)).toBeNull()
     expect(nextOf(run([]), NOW)).toBeNull()

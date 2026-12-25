@@ -143,7 +143,7 @@ function Line({ name, note, title, of, size, end }: { name: ReactNode; note?: Re
         <span className="truncate text-[13px] text-ink-strong">{name}</span>
         {note && <span className="truncate text-[12px] text-muted-foreground">{note}</span>}
       </span>
-      <span aria-hidden="true" className="h-1.5 w-[clamp(48px,22cqw,190px)] flex-none overflow-hidden rounded-full bg-groove">
+      <span aria-hidden="true" className="h-1.5 w-[clamp(48px,22%,190px)] flex-none overflow-hidden rounded-full bg-groove">
         <span className="block h-full min-w-1 rounded-full bg-muted-foreground" style={{ width: `${100 * of}%` }} />
       </span>
       <span className="w-[62px] flex-none text-right text-[13px] text-ink-strong tabular-nums">{size}</span>

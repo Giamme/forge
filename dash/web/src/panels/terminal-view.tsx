@@ -6,7 +6,7 @@
 // Keys go to the terminal, except the app's global ones (workbench/keys.ts), and copy, paste, find and the text
 // size: Cmd C, Cmd V, Cmd F and Cmd + − 0 on a Mac; elsewhere Ctrl Shift C (or Ctrl C with text selected), Ctrl
 // Shift V (Ctrl V too on Windows), Ctrl Shift F and Ctrl + − 0. In a harness Shift Enter starts a new line. A link
-// opens with Ctrl or Cmd and a click; a right click opens the terminal's menu.
+// opens with Ctrl or Cmd and a click; a right click opens the terminal's menu. A file dropped on it is typed as its path.
 import { FitAddon } from '@xterm/addon-fit'
 import { SearchAddon } from '@xterm/addon-search'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
@@ -18,9 +18,11 @@ import { Lamp } from '@/components/forge/lamp'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut } from '@/components/ui/dropdown-menu'
 import { copyFromProgram, copyText, pastedText } from '@/lib/clipboard'
+import { tellWindow } from '@/lib/desktop'
 import { openOutside } from '@/lib/outside'
 import { turns } from '@/lib/terminal-turns'
 import { TerminalStream, type StreamState, type TerminalInfo } from '@/lib/terminals'
+import { useDroppedPaths } from '@/lib/use-dropped-paths'
 import { platform } from '@/workbench/keys'
 import { PointMenu } from '@/workbench/PieceMenu'
 import { takesTyped } from '@/workbench/type-ahead'
@@ -39,6 +41,7 @@ import {
   openLink,
   readTheme,
   searchDecorations,
+  typedPaths,
   wordIn,
   type Matches,
   type Search,
@@ -360,8 +363,20 @@ export function TerminalView({
 
   const code = exit ?? session.exit_code ?? null
   const ended = !session.running || exit !== null
+  const { over, place } = useDroppedPaths(
+    (paths) => {
+      const { text, left } = typedPaths(paths, session.command[0])
+      if (text) parts.current?.term.paste(text)
+      parts.current?.term.focus()
+      tellWindow('front') // the files came from another program's window, and what is typed next is for this one
+      if (left) setNotice('A name with a line break in it was left out')
+      else if (!text) setNotice('That is no file on this computer yet: save it, then drop it here')
+    },
+    () => setNotice('Where the file is could not be read: drop it again'),
+    ended || gone,
+  )
   return (
-    <div data-slot="terminal-view" className="relative flex h-full min-h-0 flex-col bg-glass">
+    <div data-slot="terminal-view" className="relative flex h-full min-h-0 flex-col bg-glass" {...place}>
       {searching && (
         <TerminalSearch
           field={field}
@@ -418,6 +433,8 @@ export function TerminalView({
           {menu}
         </PointMenu>
       )}
+      {/* Over everything, so that a drag stays on one thing while the lines under it are drawn anew. */}
+      {over && <div data-slot="terminal-drop" className="absolute inset-1 z-10 rounded-key bg-glass-ink/5 ring-2 ring-glass-ink/70 ring-inset" />}
       {connection !== 'open' && !ended && !gone && (
         <span data-slot="terminal-connection" className="absolute top-2 right-3 mono-meta text-glass-dim">
           {connection === 'closed' ? 'reconnecting…' : 'connecting…'}

@@ -201,6 +201,7 @@ function ModelList({ choices, onPick }: { choices: Choice[]; onPick: (choice: Ch
         <Input
           autoFocus
           size="sm"
+          spellCheck={false}
           aria-label="Filter models"
           placeholder="Name, family or harness"
           value={text}

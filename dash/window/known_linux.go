@@ -2,18 +2,27 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"image/png"
 	"unsafe"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-// introduce gives the window its title and its icon for the system's lists of windows (a task bar, the overview). Wails leaves
-// one with no frame untitled on Linux. And GTK 4 knows an icon by the entry of a program among those installed, which this one
-// has not: but the surface under the window takes pictures.
+// goByName has the desktop know the window from the moment that it is there (entry_linux.go).
+func (d *desktop) goByName() {
+	if d.starter.Program == "" {
+		return // nobody said how the app is started
+	}
+	if err := d.writeEntry(); err != nil {
+		fmt.Fprintf(d.stderr, "forge-dash-window: the desktop has the window without its name: %v\n", err)
+	}
+}
+
+// introduce gives the window its icon for lists of windows that know nothing of entries: GTK 4 sets none on a window, but the
+// surface under it takes pictures.
 func (d *desktop) introduce() {
 	var (
-		setTitle func(window uintptr, title string)
 		surface  func(window uintptr) uintptr
 		setIcons func(surface, list uintptr)
 		newBytes func(data unsafe.Pointer, size uint64) uintptr
@@ -23,7 +32,7 @@ func (d *desktop) introduce() {
 		add      func(list, item uintptr) uintptr
 		free     func(list uintptr)
 	)
-	if !fromGTK(map[any]string{&setTitle: "gtk_window_set_title", &surface: "gtk_native_get_surface",
+	if !fromGTK(map[any]string{&surface: "gtk_native_get_surface",
 		&setIcons: "gdk_toplevel_set_icon_list", &newBytes: "g_bytes_new", &oldBytes: "g_bytes_unref",
 		&texture: "gdk_texture_new_from_bytes", &release: "g_object_unref", &add: "g_list_append", &free: "g_list_free"}) {
 		return
@@ -34,7 +43,6 @@ func (d *desktop) introduce() {
 		if window == 0 {
 			return
 		}
-		setTitle(window, title)
 		var list uintptr
 		for _, one := range icons {
 			data := newBytes(unsafe.Pointer(&one[0]), uint64(len(one)))
@@ -66,7 +74,5 @@ func iconsForLists() (all [][]byte) {
 }
 
 func (d *desktop) inTaskbar() *taskbarReport { return nil }
-func goByName()                              {}
 func (d *desktop) takeLeave()                {}
 func badge(*application.WebviewWindow, int)  {}
-func openFromTaskbar(string) int             { return exitUsage } // it is for Windows

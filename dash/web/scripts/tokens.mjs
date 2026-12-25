@@ -253,8 +253,9 @@ export function renderKit(tokens) {
   return out.join('\n') + '\n'
 }
 
-// KIT_COUNTS are the variables, without --fd-, that a frame's page counts by itself (dotVars): the app sends none of them.
-export const KIT_COUNTS = ['dot', 'line-less']
+// KIT_COUNTS are the variables, without --fd-, that a frame's page counts by itself (dotVars, and a row under the pointer in
+// forge-kit.css): the app sends none of them.
+export const KIT_COUNTS = ['dot', 'line-less', 'row-hover']
 
 // kitTokenNames are the variables of the theme that the kit's stylesheet defines, without --fd-.
 export function kitTokenNames(tokens) {

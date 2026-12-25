@@ -163,8 +163,8 @@ function NotVerified({ run }: { run: RunDetail }) {
     return (
       <Empty>
         <EmptyIcon name="check" />
-        <EmptyTitle>No verification of its own</EmptyTitle>
-        <EmptyDescription>A solo run is verified by its reviews.</EmptyDescription>
+        <EmptyTitle>No checks of its own</EmptyTitle>
+        <EmptyDescription>A run of one task ends with its review. Its session has the tests that its dwarf ran.</EmptyDescription>
       </Empty>
     )
   }

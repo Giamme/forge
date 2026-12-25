@@ -51,7 +51,9 @@ export default function HomePanel() {
   const workRead = useRunsRead(working.slice(0, DETAILED).map((run) => run.key))
   const settled = useSettled(needs.ready && workRead && !projects.loading)
   return (
-    <div data-slot="home" className="@container/home h-full min-h-0 overflow-auto">
+    // The pixel at the right is for WebKit: it cuts what scrolls at a whole dot of the screen, and at some widths of the
+    // window that took the line at the right edge of each sheet with it.
+    <div data-slot="home" className="@container/home h-full min-h-0 overflow-auto pe-px">
       <div className="grid grid-cols-1 items-start gap-1.5 @[900px]/home:grid-cols-[minmax(0,1fr)_minmax(340px,400px)]">
         <div className="flex min-w-0 flex-col gap-1.5">
           <section aria-label="Start a run" className="flex-none">
@@ -103,7 +105,9 @@ function NeedsYou({ needs }: { needs: Needs }) {
   const [only, setOnly] = useState<Need | null>(null)
   return (
     <Section title="Needs you" count={needs.runs ? inAll(needs.counts) : undefined} action={<NeedKinds counts={needs.counts} value={only} onChange={setOnly} />}>
-      <NeedsYouList needs={needs} only={only} />
+      <div data-slot="needs-you">
+        <NeedsYouList needs={needs} only={only} />
+      </div>
     </Section>
   )
 }

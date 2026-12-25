@@ -1,7 +1,7 @@
 // A chat's parts: the composer (a box that grows as you write, Enter sends, Shift+Enter starts a new line;
 // a picture is pasted, dropped or picked where the chat takes them, a text file too where its words are
 // the message), and the chips in it that pick the repository, the profile and the model to talk with.
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { Spec } from '@/components/forge/spec'
 import { FolderPicker } from '@/components/folder-picker'
 import { Icon } from '@/components/icons'
@@ -11,29 +11,23 @@ import { fieldVariants, Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { WordKey } from '@/components/word-key'
 import { MAX_MESSAGE, validSpec } from '@/lib/chats'
-import { repoAt } from '@/lib/folders'
+import { repoAt, wholePath } from '@/lib/folders'
 import { repoName } from '@/lib/forge'
+import { useGrows } from '@/lib/grows'
 import { bare, named, unseen } from '@/lib/hidden'
 import { messageBox } from '@/lib/message-boxes'
+import { useOptionKeys } from '@/lib/option-keys'
 import { specWords, useProfiles } from '@/lib/plans'
 import { sameFolder } from '@/lib/projects'
 import { useRepos } from '@/lib/repos'
+import { useFileDrop } from '@/lib/use-file-drop'
 import { cn } from '@/lib/utils'
 
-const MAX_HEIGHT = 240 // px: past this the box scrolls
-const NO_ROOM = 24 // px: its own padding, which is all that a closed pane leaves of it
 const PICTURES = 'image/png,image/jpeg,image/webp,image/gif'
 const TEXTS = '.md,.markdown,.txt,text/plain,text/markdown'
 
-const picturesIn = (files: FileList | null | undefined) => [...(files ?? [])].filter((f) => PICTURES.split(',').includes(f.type))
-const textIn = (files: FileList | null | undefined) => [...(files ?? [])].find((f) => /^text\/(plain|markdown)$/.test(f.type) || /\.(md|markdown|txt)$/i.test(f.name))
-
-// fit gives the box the height of its text. A box in a tab behind another, or in a closed pane, has no width to
-// measure at: it keeps the height of its rows until it is shown.
-function fit(element: HTMLTextAreaElement) {
-  element.style.height = 'auto'
-  if (element.clientWidth > NO_ROOM) element.style.height = `${Math.min(MAX_HEIGHT, element.scrollHeight)}px`
-}
+const picturesIn = (files: Iterable<File> | null) => [...(files ?? [])].filter((f) => PICTURES.split(',').includes(f.type))
+const textIn = (files: Iterable<File> | null) => [...(files ?? [])].find((f) => /^text\/(plain|markdown)$/.test(f.type) || /\.(md|markdown|txt)$/i.test(f.name))
 
 export function Composer({
   value,
@@ -78,29 +72,12 @@ export function Composer({
   onText?: (file: File) => void // a text file's words are the message: a spec written elsewhere
   focus?: number // the box takes the keys each time this counts up
 }) {
-  const box = useRef<HTMLTextAreaElement>(null)
+  const box = useGrows(value)
   const file = useRef<HTMLInputElement>(null)
   const words = useRef<HTMLInputElement>(null)
-  const [over, setOver] = useState(false)
   useEffect(() => {
     if (focus > 0) box.current?.focus()
-  }, [focus])
-  useLayoutEffect(() => {
-    if (box.current) fit(box.current)
-  }, [value])
-  // Its width comes when its tab is first shown, and changes with the panel: the text wraps anew.
-  useEffect(() => {
-    const element = box.current
-    if (!element || typeof ResizeObserver === 'undefined') return
-    let width = element.clientWidth
-    const observer = new ResizeObserver(() => {
-      if (element.clientWidth === width) return
-      width = element.clientWidth
-      fit(element)
-    })
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [])
+  }, [box, focus])
   const ready = value.trim() !== '' && value.length <= MAX_MESSAGE && !disabled && !busy
   const hidden = useMemo(() => unseen(value), [value])
   const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -117,27 +94,21 @@ export function Composer({
     event.preventDefault()
     onPictures?.(files)
   }
-  const drop = (event: DragEvent) => {
-    setOver(false)
-    if (!takes || !event.dataTransfer.types.includes('Files')) return
-    event.preventDefault()
-    const files = onPictures ? picturesIn(event.dataTransfer.files) : []
-    const text = files.length ? undefined : textIn(event.dataTransfer.files)
-    if (files.length) onPictures?.(files)
-    else if (text) onText?.(text)
-  }
+  const { over, place } = useFileDrop(
+    (types) => takes && types.includes('Files'),
+    (dropped) => {
+      const files = onPictures ? picturesIn(dropped) : []
+      const text = files.length ? undefined : textIn(dropped)
+      if (files.length) onPictures?.(files)
+      else if (text) onText?.(text)
+    },
+  )
   return (
     <div
       ref={messageBox}
       data-slot="composer"
       data-focus-ring="within"
-      onDragOver={(event) => {
-        if (!takes || !event.dataTransfer.types.includes('Files')) return
-        event.preventDefault()
-        setOver(true)
-      }}
-      onDragLeave={() => setOver(false)}
-      onDrop={drop}
+      {...place}
       className={cn(
         '@container/composer flex flex-col rounded-panel border border-rule-2 bg-field has-[textarea:disabled]:opacity-70 has-[textarea:focus-visible]:border-route has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-route/30',
         over && 'border-route bg-key-hover',
@@ -346,7 +317,7 @@ function SpecChoices({ picked, models, none, onPick }: { picked: string; models:
         <label htmlFor={`${id}-spec`} className="sr-only">
           Another model
         </label>
-        <Input id={`${id}-spec`} size="sm" className="flex-1 font-mono" placeholder="alias:effort:harness" value={typed} onChange={(event) => setTyped(event.target.value)} />
+        <Input id={`${id}-spec`} code size="sm" className="flex-1" placeholder="alias:effort:harness" value={typed} onChange={(event) => setTyped(event.target.value)} />
         <Button type="submit" size="sm" variant="outline" disabled={!validSpec(typed)}>
           Use
         </Button>
@@ -450,6 +421,98 @@ export function SpecField({
   )
 }
 
+const FIND_FROM = 9 // repositories: fewer are read at a glance
+const CHOICE = 'flex min-h-7 flex-none cursor-pointer items-center gap-2 rounded-small px-1.5 py-1 text-left text-[13px] text-ink hover:bg-key-hover'
+
+function RepoName({ path, label, repo }: ReturnType<typeof useRepos>[number] & { repo: string }) {
+  return (
+    <>
+      <span className="truncate">{label}</span>
+      <span className="flex-1" />
+      {sameFolder(path, repo) && <Icon name="check" size={12} />}
+    </>
+  )
+}
+
+// RepoFinder is what many repositories are picked from: a field that finds one by its name or its folder, and takes the
+// path of any other folder too. The list scrolls on its own, so that the way to browse stays in sight under it.
+function RepoFinder({
+  repos,
+  repo,
+  text,
+  problem,
+  onText,
+  onPick,
+  onFolder,
+}: {
+  repos: ReturnType<typeof useRepos>
+  repo: string
+  text: string
+  problem: string // what is wrong with the folder that was written
+  onText: (text: string) => void
+  onPick: (path: string) => void
+  onFolder: () => void // take the folder that is written
+}) {
+  const id = useId()
+  const written = text.trim()
+  const folder = wholePath(written)
+  const words = written.toLowerCase().split(/\s+/).filter(Boolean)
+  // One that is called what is written comes first, then those whose name begins like it, then all others that have it.
+  const rank = (path: string) => {
+    const name = repoName(path).toLowerCase()
+    return name === written.toLowerCase() ? 0 : name.startsWith(written.toLowerCase()) ? 1 : 2
+  }
+  const shown = repos
+    .filter(({ path }) => words.every((word) => path.toLowerCase().includes(word)) && !(folder && sameFolder(path, written)))
+    .sort((a, b) => rank(a.path) - rank(b.path))
+  const lead = folder ? 1 : 0 // the option of the folder itself comes before what else has these letters
+  const keys = useOptionKeys({ count: lead + shown.length, first: words.length > 0, onPick: (at) => (at < lead ? onFolder() : onPick(shown[at - lead].path)) })
+  return (
+    <>
+      <div className="relative flex flex-none items-center">
+        <Icon name="search" size={13} className="pointer-events-none absolute left-2 text-muted-foreground" />
+        <Input
+          size="sm"
+          spellCheck={false}
+          aria-label="Find a repository"
+          aria-invalid={problem ? true : undefined}
+          aria-describedby={problem ? `${id}-problem` : undefined}
+          placeholder="Find by name, or write a path"
+          value={text}
+          onChange={(event) => {
+            onText(event.target.value)
+            keys.again()
+          }}
+          className="w-full pl-7"
+          {...keys.field}
+        />
+      </div>
+      {/* As high as with all of them in it: a list that got shorter would move the field away from under the keys. */}
+      <div data-slot="found" className="flex flex-col gap-1" style={{ height: `min(288px, ${7 * repos.length} * var(--spacing))` }}>
+        {lead + shown.length > 0 ? (
+          <div {...keys.list} aria-label="Repositories" className="flex min-h-0 flex-col overflow-y-auto">
+            {folder && (
+              <div {...keys.option(0)} title={written} className={cn(CHOICE, 'aria-selected:bg-key-hover')}>
+                <Icon name="folder" size={12} className="flex-none" />
+                Use this folder
+              </div>
+            )}
+            {shown.map((r, n) => (
+              <div key={r.path} {...keys.option(lead + n)} title={r.path} className={cn(CHOICE, 'aria-selected:bg-key-hover')}>
+                <RepoName {...r} repo={repo} />
+                {sameFolder(r.path, repo) && <span className="sr-only">, picked now</span>}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="m-0 px-1.5 py-1 text-[12px] text-muted-foreground">No repository here is called that. The whole path of a folder works too.</p>
+        )}
+        <Problem small id={`${id}-problem`} text={problem} className="flex-none px-1.5 leading-[1.4]" />
+      </div>
+    </>
+  )
+}
+
 // RepoChip shows the repository the chat is about, and picks another: one a run worked in, or any folder.
 export function RepoChip({ repo, onPick, fixed = false }: { repo: string; onPick?: (path: string) => void; fixed?: boolean }) {
   const [open, setOpen] = useState(false)
@@ -493,6 +556,8 @@ export function RepoChip({ repo, onPick, fixed = false }: { repo: string; onPick
       open={open}
       onOpenChange={(to) => {
         asked.current = ''
+        // A folder that could not be used stays with the words on it, to be tried again once it is a repository.
+        if (to && !problem) type('')
         setOpen(to)
       }}
     >
@@ -503,46 +568,44 @@ export function RepoChip({ repo, onPick, fixed = false }: { repo: string; onPick
         <Icon name="chev-d" size={11} />
       </PopoverTrigger>
       <PopoverContent align="start" side="top" className="w-72 gap-1 p-2">
-        <PopoverTitle className="px-1 pb-1">In the repository</PopoverTitle>
-        {repos.map((r) => (
-          <button
-            key={r.path}
-            type="button"
-            aria-pressed={sameFolder(r.path, repo)}
-            onClick={() => pick(r.path)}
-            title={r.path}
-            className="flex min-h-7 items-center gap-2 rounded-small px-1.5 py-1 text-left text-[13px] text-ink hover:bg-key-hover aria-pressed:bg-key-hover"
-          >
-            <span className="truncate">{r.label}</span>
-            <span className="flex-1" />
-            {sameFolder(r.path, repo) && <Icon name="check" size={12} />}
-          </button>
-        ))}
-        <form
-          className="mt-1 flex items-center gap-1.5 border-t border-rule pt-2"
-          onSubmit={(event) => {
-            event.preventDefault()
-            void use()
-          }}
-        >
-          <label htmlFor={`${id}-folder`} className="sr-only">
-            Another folder
-          </label>
-          <Input
-            id={`${id}-folder`}
-            size="sm"
-            className="flex-1 font-mono"
-            placeholder="/home/you/src/shop"
-            value={typed}
-            aria-invalid={problem ? true : undefined}
-            aria-describedby={problem ? `${id}-problem` : undefined}
-            onChange={(event) => type(event.target.value)}
-          />
-          <Button type="submit" size="sm" variant="outline" disabled={!typed.trim()}>
-            Use
-          </Button>
-        </form>
-        <Problem small id={`${id}-problem`} text={problem} className="px-1 leading-[1.4]" />
+        <PopoverTitle className="px-1 pb-1">{repos.length ? 'In the repository' : 'The folder of your repository'}</PopoverTitle>
+        {repos.length < FIND_FROM ? (
+          <>
+            {repos.map((r) => (
+              <button key={r.path} type="button" aria-pressed={sameFolder(r.path, repo)} onClick={() => pick(r.path)} title={r.path} className={cn(CHOICE, 'aria-pressed:bg-key-hover')}>
+                <RepoName {...r} repo={repo} />
+              </button>
+            ))}
+            <form
+              className={cn('flex items-center gap-1.5', repos.length > 0 && 'mt-1 border-t border-rule pt-2')}
+              onSubmit={(event) => {
+                event.preventDefault()
+                void use()
+              }}
+            >
+              <label htmlFor={`${id}-folder`} className="sr-only">
+                Another folder
+              </label>
+              <Input
+                id={`${id}-folder`}
+                code
+                size="sm"
+                className="flex-1"
+                placeholder="/home/you/src/shop"
+                value={typed}
+                aria-invalid={problem ? true : undefined}
+                aria-describedby={problem ? `${id}-problem` : undefined}
+                onChange={(event) => type(event.target.value)}
+              />
+              <Button type="submit" size="sm" variant="outline" disabled={!typed.trim()}>
+                Use
+              </Button>
+            </form>
+            <Problem small id={`${id}-problem`} text={problem} className="px-1 leading-[1.4]" />
+          </>
+        ) : (
+          <RepoFinder repos={repos} repo={repo} text={typed} problem={problem} onText={type} onPick={pick} onFolder={() => void use()} />
+        )}
         <Button
           type="button"
           size="sm"

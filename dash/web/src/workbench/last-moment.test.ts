@@ -56,12 +56,15 @@ it('takes no keys with it, and ends when it goes on taking them', () => {
   expect([frame.isConnected, host.close.mock.calls.length]).toEqual([false, 1])
 })
 
-it('goes soon when its page says nothing, and after some seconds when it does not come to an end', () => {
+it('goes after some seconds when its page says nothing or does not come to an end, and not while it is busy', () => {
   const stuck = leave()
-  vi.advanceTimersByTime(299)
-  expect(stuck.frame.isConnected).toBe(true)
-  vi.advanceTimersByTime(1)
+  const busy = leave()
+  vi.advanceTimersByTime(4900)
+  expect([stuck, busy].map(({ frame }) => frame.isConnected)).toEqual([true, true])
+  busy.says(true)
+  vi.advanceTimersByTime(100)
   expect([stuck.frame.isConnected, stuck.host.close.mock.calls.length]).toEqual([false, 1])
+  expect(busy.frame.isConnected).toBe(true)
   const endless = leave()
   endless.says(true)
   vi.advanceTimersByTime(5000)

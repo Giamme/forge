@@ -1,20 +1,19 @@
 // names.js: what a picture is called: by the first words that say what is on it.
+import { fileName as named } from '../~kit/names.js'
+
 const SMALL = new Set('a an the of on in at by to for and with from is its his her their this that some as into over under near very un una il lo la i gli le di da del della con su per e ed'.split(' '))
 const LONG = 40
 
-const plain = (words) => words.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
-
-// fileName is a name for a file: "A red enamel kettle on a wooden table" is red-enamel-kettle-wooden. Words that are in no
-// Latin script stay as they are.
+// fileName is a name for a file: "A red enamel kettle on a wooden table" is red-enamel-kettle-wooden.
 export function fileName(words) {
-  const all = plain(words.split(/[.,;:!?\n]/)[0]).match(/[\p{L}\p{N}]+/gu) ?? []
+  const all = named(words.split(/[.,;:!?\n。、！？，；：]/)[0], Infinity).split('-')
   const some = all.filter((word) => !SMALL.has(word))
   let name = ''
   for (const word of (some.length ? some : all).slice(0, 4)) {
     if (name && name.length + word.length + 1 > LONG) break
     name += `${name && '-'}${word}`
   }
-  return name.slice(0, LONG) || 'picture'
+  return named(name, LONG) || 'picture'
 }
 
 // titleOf is a line that says which picture it is.

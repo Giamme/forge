@@ -26,13 +26,13 @@ function prepared(body: { kind: string }): CommandState {
 const review = (over: object = {}) => ({ kind: 'primary', execution: 'qa-1', attempt: 1, spec: 'sol:high', verdict: 'FAIL', state: 'done', findings: [], tests: null, ...over })
 const finding = (severity: string, summary: string, location: string) => ({ severity, status: 'CONFIRMED', location, line: 4, summary: `- [${severity}][CONFIRMED] ${location} — ${summary}`, facts: null, text: summary })
 
-async function panel(pick: string | null, controls: Controls = controlsAnswer(), run: RunDetail = runDetail(), { reviews = [] as object[] } = {}) {
+async function panel(pick: string | null, controls: Controls = controlsAnswer(), run: RunDetail = runDetail(), { reviews = [] as object[], answers = [] as object[] } = {}) {
   const bodies: unknown[] = []
   const h = await renderPanel(<TaskControlsPanel />, {
     values: { selection: { run: 'k1', task: pick } },
     routes: {
       '/api/runs/k1/controls': controls,
-      ...Object.fromEntries(run.tasks.map((t) => [`/api/runs/k1/tasks/${t.id}`, { run: 'k1', id: t.id, texts: TEXTS, reviews, truncated: [], warnings: [] }])),
+      ...Object.fromEntries(run.tasks.map((t) => [`/api/runs/k1/tasks/${t.id}`, { run: 'k1', id: t.id, texts: TEXTS, reviews, answers, truncated: [], warnings: [] }])),
       '/api/agents?run=k1': { agents: [{ name: 'backend', roles: ['dwarf'] }, { name: 'strict', roles: ['qa'] }] },
       '/api/skills': { skills: [{ name: 'pdf' }, { name: 'tdd' }] },
       '/app/models': SCAN,
@@ -61,6 +61,18 @@ describe('Task', () => {
     expect(await screen.findByText('and keep the tests')).toBeInTheDocument()
     expect(screen.getByText('Pick a task to see what happened to it.')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Tidy up' })).toBeNull() // the page has the run's name already
+  })
+
+  it('has the whole of what was asked where the name of the run is too long for the header', async () => {
+    const goal = 'Rebuild the shop around a cart: prices in cents, a coupon per order, totals by country, and a receipt as a file.'
+    const { h } = await panel(null, controlsAnswer(), runDetail({ goal, request: `${goal}\n\nKeep the old helpers.`, tasks: [task(), task({ id: 'tests' })] }))
+    const asked = await screen.findByRole('region', { name: 'What was asked' })
+    expect(within(asked).getByText(goal)).toBeInTheDocument()
+    expect(within(asked).getByText('Keep the old helpers.')).toBeInTheDocument()
+    h.send('run:k1', runDetail({ goal, request: null, tasks: [task(), task({ id: 'tests' })] }))
+    expect(within(await screen.findByRole('region', { name: 'What was asked' })).getByText(goal)).toBeInTheDocument()
+    h.send('run:k1', runDetail({ goal: 'Tidy up', request: null, tasks: [task(), task({ id: 'tests' })] }))
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'What was asked' })).toBeNull())
   })
 
   it('is about the only task of a run of one, at work and done, with what came of the run below it', async () => {
@@ -110,7 +122,7 @@ describe('Task', () => {
     // Taken as done, it has none either.
     h.send('run:k1', with_(task({ id: 'tests', status: 'MERGED', accepted: true, unchanged: true })))
     expect(await screen.findByText('It had nothing to change, and was taken as done.')).toBeInTheDocument()
-    expect(screen.getByRole('img', { name: 'no changes needed' })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'nothing changed' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'See its changes' })).toBeNull()
   })
 
@@ -131,6 +143,27 @@ describe('Task', () => {
     expect(within(await screen.findByRole('region', { name: 'Its one try' })).getByText('Try 1 failed its review')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Its review, try 1' }))
     expect(h.store.selection.getConvo()).toMatchObject({ task: 'tests', execution: 'qa-1' })
+  })
+
+  it('says under a try what it asked, and what the person answered', async () => {
+    const trail = [1, 2, 3].map((attempt) => ({ attempt, dwarf: 'sonnet:high', verdict: attempt === 3 ? 'PASS' : null, findings: null, worst: null, reason: attempt > 1 ? 'answer' : 'first', executions: [] }))
+    const attempts = [
+      { attempt: 1, status: 'NEEDS_INPUT', infra: null },
+      { attempt: 2, status: 'NEEDS_INPUT', infra: null },
+    ]
+    const answers = [
+      { at: 5, attempt: 1, question: 'The implementer asked:\n\nI read the shop.\n\nRound each line, or the order? I cannot go on without it.', answer: 'Once for\nthe whole order.' },
+      { at: 9, attempt: 2, question: 'The implementer asked:\nWhich currency? And which locale?', answer: 'EUR, it.' },
+    ]
+    await panel('tests', controlsAnswer(), with_(task({ id: 'tests', attempt: 3, attempts_total: 3, trail, attempts })), { answers })
+    const [last, second, first] = within(await screen.findByRole('region', { name: 'Its tries' })).getAllByRole('listitem')
+    expect(within(first).getByText('Try 1 asked a question')).toBeInTheDocument()
+    expect(within(first).getByText('Round each line, or the order?')).toBeInTheDocument()
+    expect(first).toHaveTextContent('You answered: Once for the whole order.')
+    expect(first).not.toHaveTextContent('I read the shop')
+    expect(within(second).getByText('Which currency? And which locale?')).toBeInTheDocument() // two of them: as they were asked
+    expect(second).toHaveTextContent('You answered: EUR, it.')
+    expect(last).not.toHaveTextContent('You answered')
   })
 
   describe('the ways on for a task that stopped', () => {

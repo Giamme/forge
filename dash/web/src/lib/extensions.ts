@@ -30,6 +30,7 @@ export interface ExtensionProblem {
   method?: string
   count?: number
   at?: number
+  newer?: boolean // nothing is wrong with the extension itself: it is made for a newer forge
 }
 
 export interface ManifestPanel {
@@ -300,6 +301,7 @@ export interface IndexEntry {
   tools?: number // how many tools it has for AIs
   models?: IndexModel[]
   local?: IndexProgram[]
+  newer?: boolean // it is made for a newer forge than this one
   installed?: string // the key of the installed extension with this id
   current?: boolean // that one is the index's, at the commit the index pins now
   elsewhere?: boolean // that one did not come from the index
@@ -401,6 +403,7 @@ export interface ExtensionList {
   project?: string
   extensions: Extension[]
   names?: string // there when their pages may have names of their own: the word to look for first (lib/frame-names.ts)
+  heads?: string // what the app's own script at the head of a page shows (lib/frame-heads.ts): no page may see it
 }
 
 // roleOf is what a panel of an extension is: its role, else the one its home is read as.

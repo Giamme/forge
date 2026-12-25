@@ -110,7 +110,7 @@ export function AreaBar({ waiting = 0, working = 0 }: { waiting?: number; workin
         </a>
       </Tip>
       {/* Its ends reach 4 px further than its tiles, for the ring of one that has the keyboard. */}
-      <div ref={middle} className="-my-1 flex min-h-0 w-full flex-1 flex-col items-center gap-0.5 overflow-y-auto py-1 fades-on [scroll-padding-block:28px] [scrollbar-width:none]">
+      <div ref={middle} className="-my-1 flex min-h-0 w-full flex-1 flex-col items-center gap-0.5 overflow-y-auto py-1 fades-on no-scrollbar [scroll-padding-block:28px]">
         {BAR_AREAS.map((def, index) => tile(def, index))}
         <AppTiles labels={labels} />
         <div className={cn('flex flex-none flex-col items-center gap-0.5', !listed && 'stands-by')}>

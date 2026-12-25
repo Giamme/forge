@@ -839,16 +839,22 @@ describe("the kit's client", () => {
     box.remove()
   })
 
-  it('keeps the browser from opening a file that is let go of where nothing takes it', () => {
-    const box = make('<p>Here</p><input type="file"><div>Not here</div>')
-    const drop = (selector: string, types = ['Files']) => {
-      const event = Object.assign(new Event('drop', { bubbles: true, cancelable: true }), { dataTransfer: { types, dropEffect: 'copy' } })
+  it('keeps the browser from opening a file or a link that is let go of where nothing takes it', () => {
+    const box = make('<p>Here</p><input type="file"><textarea></textarea><div>Not here</div>')
+    const drop = (selector: string, types = ['Files'], name = 'drop') => {
+      const event = Object.assign(new Event(name, { bubbles: true, cancelable: true }), { dataTransfer: { types, dropEffect: 'copy' } })
       box.querySelector(selector)!.dispatchEvent(event)
       return [event.defaultPrevented, event.dataTransfer.dropEffect]
     }
     expect(drop('p')).toEqual([true, 'none'])
+    expect(drop('p', ['Files'], 'dragover')).toEqual([true, 'none'])
+    expect(drop('p', ['Files'], 'dragenter')).toEqual([true, 'copy']) // what takes it is not refused what is let go of right then
     expect(drop('p', ['text/plain'])).toEqual([false, 'copy'])
     expect(drop('input')).toEqual([false, 'copy'])
+    expect(drop('p', ['text/uri-list', 'text/html'])).toEqual([true, 'none']) // a file in WebKit on Linux
+    for (const link of [['text/plain', 'text/uri-list'], ['text/uri-list']]) {
+      expect([drop('p', link), drop('input', link), drop('textarea', link)]).toEqual([[true, 'none'], [true, 'none'], [false, 'copy']])
+    }
     box.querySelector('div')!.addEventListener('drop', (event) => event.preventDefault())
     expect(drop('div')).toEqual([true, 'copy'])
     box.remove()
@@ -934,6 +940,52 @@ describe('the keyboard in a page', () => {
     expect(goes('own')).toBe('own')
   })
 
+  // Chrome lets no page do so that nobody pressed in, whatever it asks for.
+  it('does not take it in any browser while the person writes elsewhere: what asked for it has it once it comes', () => {
+    page('<input id="own"><input id="other">')
+    const has = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    let pressed = false
+    Object.defineProperty(navigator, 'userActivation', { configurable: true, get: () => ({ isActive: pressed }) })
+    const said = Object.getOwnPropertyDescriptor(MessageEvent.prototype, 'userActivation')!
+    Reflect.deleteProperty(MessageEvent.prototype, 'userActivation') // only Chrome has it
+    onTestFinished(() => {
+      has.mockRestore()
+      Reflect.deleteProperty(navigator, 'userActivation')
+      Object.defineProperty(MessageEvent.prototype, 'userActivation', said)
+    })
+    const goes = (id: string) => (el(id).focus(), here())
+    const comes = () => {
+      has.mockReturnValue(true)
+      return again()
+    }
+    const goesOn = () => {
+      away()
+      has.mockReturnValue(false)
+      window.dispatchEvent(new Event('blur'))
+    }
+    // A board comes up as the app starts, and another one that an AI made.
+    expect([goes('own'), goes('other')]).toEqual(['nothing', 'nothing'])
+    expect(comes()).toBe('other')
+    // It counts once, and the page may do as it likes while it has the keyboard, or somebody just pressed in it.
+    expect(goes('own')).toBe('own')
+    goesOn()
+    expect(comes()).toBe('own')
+    goesOn()
+    pressed = true
+    expect(goes('other')).toBe('other')
+    // What is not there any more gets nothing, and neither does what waits when the person presses something else.
+    goesOn()
+    pressed = false
+    expect(goes('own')).toBe('nothing')
+    el('own').remove()
+    expect(comes()).toBe('other')
+    goesOn()
+    box.append(Object.assign(document.createElement('input'), { id: 'late' }))
+    expect(goes('late')).toBe('nothing')
+    box.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    expect(comes()).toBe('nothing')
+  })
+
   // The app takes the keyboard out of the page for a menu of its own, and gives it back to the page's window.
   const away = () => (document.activeElement as HTMLElement).blur()
   const again = () => {
@@ -953,6 +1005,23 @@ describe('the keyboard in a page', () => {
     expect([await back('beside'), await back('last'), await back('first')]).toEqual(['the browser', 'the browser', 'the app ["ui.key",true]'])
     // WebKit on Linux has no name for Shift and Tab.
     expect(await tab('first', true, 'Unidentified')).toBe('the app ["ui.key",true]')
+  })
+
+  it('is the field’s alone while a word is composed: the Enter that takes it sends nothing', () => {
+    page('<input id="own">')
+    const heard = vi.fn()
+    window.addEventListener('keydown', heard, true)
+    box.addEventListener('keydown', heard)
+    onTestFinished(() => window.removeEventListener('keydown', heard, true))
+    const press = (key: string, more: KeyboardEventInit) => {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...more })
+      el('own').dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    expect([press('Enter', { isComposing: true }), press('Escape', { isComposing: true }), press('Enter', { keyCode: 229 })]).toEqual([false, false, false])
+    expect(heard).not.toHaveBeenCalled()
+    press('Enter', { keyCode: 13 })
+    expect(heard).toHaveBeenCalledTimes(2)
   })
 
   it('stops where one writes too, though its tabIndex does not say so', async () => {
@@ -1049,6 +1118,37 @@ describe("the kit's elements", () => {
     tabs[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
     expect(panels.map((p) => p.hidden)).toEqual([true, false])
     expect(changed).toHaveBeenCalledWith('Closed')
+    box.remove()
+  })
+
+  it('open the links of a text in the browser: with the middle button, Ctrl or ⌘ also what the page would show itself', async () => {
+    const box = make('<fd-markdown></fd-markdown>')
+    const text = box.querySelector('fd-markdown') as HTMLElement & { text: string; reference: unknown }
+    text.reference = ({ number }: { number: number }) => ({ href: `https://example.com/issues/${number}` })
+    text.text = 'See #12 and [the guide](https://example.com/guide)'
+    const itself = vi.fn((event: Event) => event.preventDefault())
+    text.addEventListener('reference', itself)
+    const [issue, guide] = box.querySelectorAll('a')
+    const aside = (link: Element, button = 1) => link.dispatchEvent(new MouseEvent('auxclick', { bubbles: true, cancelable: true, button }))
+    const held = (init: MouseEventInit) => issue!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...init }))
+    const from = calls.length
+    const opened = () => calls.slice(from).map(({ params }) => (params as { url: string }).url)
+    guide!.click()
+    issue!.click()
+    await vi.waitFor(() => expect(opened()).toEqual(['https://example.com/guide']))
+    expect(itself).toHaveBeenCalledOnce()
+    aside(issue!)
+    held({ ctrlKey: true })
+    held({ metaKey: true })
+    const twelve = 'https://example.com/issues/12'
+    await vi.waitFor(() => expect(opened()).toEqual(['https://example.com/guide', twelve, twelve, twelve]))
+    aside(guide!, 2) // the right button's menu is no press on it
+    aside(text)
+    aside(guide!)
+    await vi.waitFor(() => expect(opened()).toHaveLength(5))
+    await heard()
+    expect(opened().slice(4)).toEqual(['https://example.com/guide'])
+    expect(itself).toHaveBeenCalledOnce()
     box.remove()
   })
 

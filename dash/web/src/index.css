@@ -58,6 +58,12 @@
     border-color: var(--fd-rule);
   }
 
+  /* What somebody writes runs the way its own letters do, each line by itself: Arabic and Hebrew from the right. Code, a
+     path and an id, whose spelling nobody checks, run from the left. */
+  :is(input, textarea):not([spellcheck="false"]) {
+    unicode-bidi: plaintext;
+  }
+
   /* The bars a mouse brings, where the system does not lay them over the page: thin, with no ground of their own, and
      quiet until the pointer is over what they scroll. Glass, which is dark in both themes, has its own two shades. */
   :root {
@@ -65,6 +71,7 @@
     --bar-over: color-mix(in oklab, var(--fd-ink-2) 45%, transparent);
   }
   [data-glass] {
+    color-scheme: dark; /* for a WebKit that takes no colour for its bars: they show on glass in a light theme too */
     --bar: var(--fd-glass-off);
     --bar-over: color-mix(in oklab, var(--fd-glass-dim) 70%, transparent);
   }
@@ -148,11 +155,34 @@
     margin: 0;
   }
 
+  /* What can be pressed has a hand over it in a browser, as on every page there. The app's own window has the arrow, as every
+     program on the desktop, and a text cursor only over what one reads or copies: sentences, code, and what a machine says.
+     An extension's page does the same (forge-kit.css). A link that leads out of the app keeps its hand. */
+  :root {
+    --fd-hand: pointer;
+  }
+  :root[data-desktop] {
+    --fd-hand: default;
+    cursor: default;
+  }
+  :where(:root[data-desktop]) :where(p, pre, code, .mono-code, [data-glass], [data-slot='markdown'], [data-slot='diff'], [contenteditable]):not(:where(a, button, label, summary, .cursor-pointer, .cursor-default) *) {
+    cursor: auto;
+  }
+  :where(a:any-link:not([target='_blank'])) {
+    cursor: var(--fd-hand);
+  }
+
+  /* None of the app's own links is pulled away from its window as a web address: a press by a hand that is not quite still
+     would take the row along and open nothing. */
+  :root[data-desktop] :is(a:not([target='_blank']), :is(a, button) img):not([draggable='true']) {
+    -webkit-user-drag: none;
+  }
+
   /* What folds away has the app's own chevron before its words, pointing down while it is open: the
      browser's triangle is a shape of its own on each system. */
   summary {
     list-style: none;
-    cursor: pointer;
+    cursor: var(--fd-hand);
   }
   summary::-webkit-details-marker {
     display: none;
@@ -173,6 +203,14 @@
   }
   details[open] > summary::before {
     transform: translateY(-1px) rotate(45deg);
+  }
+
+  /* The hint of an empty text box is as wide as the box. WebKitGTK 2.54 sets that width without the interface size (its
+     RenderTextControlMultiLine.cpp): at 125% the hint ran out of the box, with a scroll bar below it, and at 90% it took a
+     line more than it needs. A part of the box is right in every browser. */
+  textarea::placeholder {
+    min-width: 100%;
+    max-width: 100%;
   }
 
   /* Glass (readouts and terminals) is dark in both themes, and lamps on it take the glass colours. */
@@ -301,6 +339,10 @@
   cursor: nwse-resize !important;
 }
 
+@utility cursor-pointer {
+  cursor: var(--fd-hand);
+}
+
 /* Less motion as numbers too, for what reads the times itself: an extension's page gets them with the theme
    (lib/bridge-theme.ts), and so stands still as the app does. */
 :root[data-motion='less'] {
@@ -394,6 +436,19 @@ p[aria-busy='true']::before {
     mask-image: linear-gradient(transparent, black var(--fade-head), black calc(100% - var(--fade-foot)), transparent);
     animation: fd-goes-on linear both;
     animation-timeline: scroll(self);
+  }
+}
+
+/* What scrolls with no bar: a row of tabs, the bar of areas. The WebKit of macOS 15 gives even a bar without a width a grip,
+   beside a mouse. Its own older way takes that away too, and is heard only where the newer one says nothing. */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  @supports selector(::-webkit-scrollbar) {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+    &::-webkit-scrollbar {
+      display: none;
+    }
   }
 }
 
@@ -630,10 +685,11 @@ p[aria-busy='true']::before {
 }
 
 /* What is on has one look everywhere: a filled tile with a 1px ring. On a sheet the tile is a shade off it; on the
-   app's ground, and in the groove of a bank, it stands up. The line and the shadow go through Tailwind's own variables,
-   so that the ring of the keyboard (ring-2) still shows on a tile that is on. */
+   app's ground, and in the groove of a bank, it stands up. A dialog or a menu has the tile's own colour, so it names a
+   shade for the tiles in it (--tile-fill). The line and the shadow go through Tailwind's own variables, so that the ring
+   of the keyboard (ring-2) still shows on a tile that is on. */
 @utility tile-on {
-  background: var(--fd-module-2);
+  background: var(--tile-fill, var(--fd-module-2));
   color: var(--fd-ink-strong);
   --tw-inset-ring-shadow: inset 0 0 0 1px var(--fd-tile-line);
   box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
@@ -643,7 +699,7 @@ p[aria-busy='true']::before {
 /* The same for a part that has an edge of its own, a push button: that edge is the ring, or there would be two. */
 @utility tile-on-edge {
   border-color: var(--fd-tile-line);
-  background: var(--fd-module-2);
+  background: var(--tile-fill, var(--fd-module-2));
   color: var(--fd-ink-strong);
   @apply on-in-contrast;
 }
@@ -667,6 +723,20 @@ p[aria-busy='true']::before {
     background-color: var(--fd-module-2);
     @apply on-in-contrast;
   }
+}
+
+/* What a person or a model wrote runs the way its own letters do, and so does a name that is cut where its line ends
+   (`truncate`, beside what Tailwind says of it). as-written keeps the lines it has, each by itself. */
+@utility own-way {
+  unicode-bidi: plaintext;
+}
+@utility truncate {
+  @apply own-way;
+}
+@utility as-written {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  @apply own-way;
 }
 
 /* A row of a list whose bullet or number stays as it is when its words are marked, which are in a part of their own.

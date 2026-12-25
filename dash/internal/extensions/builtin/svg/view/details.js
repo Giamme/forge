@@ -1,7 +1,7 @@
 // details.js: the pane at the right of the gallery: the drawing that is marked, on light and on dark and as large as it
 // will be used, with what it says of itself, what is wrong with it and what it can become; many marked as one set; or,
 // with nothing marked, the folder.
-import { createRef, html, keyed, nothing, ref, render, typing } from '../~kit/html.js'
+import { createRef, html, keyed, live, nothing, ref, render, typing } from '../~kit/html.js'
 import { colorsOf } from '../doc/colors.js'
 import { sprite } from '../doc/export.js'
 import { Drawing } from '../doc/drawing.js'
@@ -29,6 +29,7 @@ export class Details {
     this.on = on
     this.smaller = new WeakMap() // a drawing -> what a tidy-up of it comes to: {saved, did}, null until it is known
     this.all = false // whether every colour shows
+    this.wishes = new Map() // the id of a result -> what a person wrote that should be different and did not say yet
   }
 
   draw() {
@@ -256,13 +257,21 @@ export class Details {
     const folder = take.folder ?? studio.home
     const { locked } = studio
     const drawing = new Drawing(take.text)
-    const words = createRef()
+    const { wishes } = this
+    const field = createRef()
+    // The words go with the press: a second one asks nothing, and what is typed next stays.
     const again = () =>
       studio.attempt(async () => {
-        const field = words.value
-        if (!field.value.trim()) return field.focus()
-        await on.again(take, field.value.trim())
-        field.value = ''
+        const words = wishes.get(take.id) ?? ''
+        if (!words.trim()) return field.value.focus()
+        wishes.delete(take.id)
+        studio.draw()
+        try {
+          await on.again(take, words.trim())
+        } catch (error) {
+          if (!wishes.has(take.id)) wishes.set(take.id, words)
+          throw error
+        }
         return undefined
       })
     return html`<div class="fd-pane-head">
@@ -280,7 +289,7 @@ export class Details {
         </div>
         <section class="fd-section">
           <h3>What should be different?</h3>
-          ${keyed(take.id, html`<div class="rows-of"><textarea class="source" rows="2" maxlength="2000" aria-label="What should be different?" placeholder="Rounder, and with a thicker line" ?disabled=${locked} ${ref(words)} @keydown=${(event) => event.key === 'Enter' && !event.shiftKey && !event.isComposing && (event.preventDefault(), again())}></textarea></div>`)}
+          ${keyed(take.id, html`<div class="rows-of"><textarea class="source" rows="2" maxlength="2000" aria-label="What should be different?" placeholder="Rounder, and with a thicker line" ?disabled=${locked} ${ref(field)} .value=${live(wishes.get(take.id) ?? '')} @input=${({ target }) => wishes.set(take.id, target.value)} @keydown=${(event) => event.key === 'Enter' && !event.shiftKey && !event.isComposing && (event.preventDefault(), again())}></textarea></div>`)}
           <div class="acts">
             <button type="button" class="fd-key" data-size="small" data-keys="Enter" data-tip=${studio.running ? 'The Illustrator is still answering' : 'By the Illustrator, in the chat'} ?disabled=${locked || studio.running} @click=${again}><fd-icon name="sparkles" size="13"></fd-icon>Have it drawn again</button>
             ${studio.pictureOf(take) ? html`<button type="button" class="fd-key" data-size="small" data-tip="Go on with the picture that it was drawn from" @click=${() => on.work(take)}><fd-icon name="image" size="13"></fd-icon>To its picture</button>` : nothing}

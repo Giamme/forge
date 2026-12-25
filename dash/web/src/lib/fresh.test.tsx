@@ -104,6 +104,15 @@ describe('what other programs change too', () => {
     expect(h.asked()).toBe(2)
   })
 
+  it('is read again after a line in a terminal also where it was read just before that', async () => {
+    const h = await render()
+    h.says('new')
+    h.later(YOUNG / 2)
+    fireEvent.keyDown(screen.getByLabelText('Terminal'), { key: 'Enter' })
+    expect(await screen.findByText('new', undefined, { timeout: RAN + 1000 })).toBeInTheDocument()
+    expect(h.asked()).toBe(2)
+  })
+
   it('is read again after a change of the app, however new it is', async () => {
     const h = await render()
     h.says('new')

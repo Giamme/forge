@@ -24,7 +24,7 @@ import { useExtensionProblems } from '@/lib/extension-problems'
 import { listedAddress, refreshExtensions, type Extension, type ExtensionUpdate } from '@/lib/extensions'
 import { extensionsOff } from '@/lib/extensions-off'
 import { showTerminal, type TerminalInfo } from '@/lib/terminals'
-import { begun } from '@/lib/words'
+import { begun, whyOf } from '@/lib/words'
 import { useCommands } from '@/workbench/context'
 import { fromHere } from '@/workbench/from-here'
 import { useApps, usePanels } from '@/workbench/registry'
@@ -185,6 +185,7 @@ function stateLine(e: Extension, app: boolean): string {
     case 'changed':
       return 'It asks for something new, and stays off until you allow it.'
     case 'problems':
+      if (e.problems.some((p) => p.newer)) return 'It is made for a newer forge than this one. It can run once you have updated forge (forge update).'
       return 'It has problems, so it cannot run. Fix them in its folder; the app reads it again on its own.'
     case 'replaced':
       return 'It stands back while a copy of it is being written: that one runs in its place.'
@@ -260,7 +261,7 @@ function Origin({ extension: e, off }: { extension: Extension; off?: string }) {
         refreshExtensions()
       }
     } catch (error) {
-      setSaid(message(error))
+      setSaid(whyOf(error))
     } finally {
       setBusy(false)
     }

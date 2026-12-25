@@ -7,7 +7,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statS
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { caller, changedBy, openIn, pageOf, projectAt, sectionOf, serious, shown, until } from './asks.mjs'
+import { attachFrom, caller, changedBy, openIn, pageOf, projectAt, sectionOf, serious, shown, until } from './asks.mjs'
 import { comfy, png } from './comfy.mjs'
 import { drawn, pressOn, runFacts, tabThrough } from './hands.mjs'
 
@@ -142,8 +142,10 @@ export async function imagine({ page, app, step, fail, shots, bin, env, projectD
   const second = await pageOf(other, 'imagine', 'Imagine', ready)
   await second.evaluate(() => window.studio.go('made'))
   const there = second.getByRole('textbox', { name: 'What should be on the picture' })
-  await there.fill('A blue cup')
-  await there.press('Enter')
+  await pressOn(other, there)
+  await other.keyboard.press('ControlOrMeta+a')
+  await other.keyboard.type('A blue cup')
+  await other.keyboard.press('Enter')
   const has = (one) => until(() => one.evaluate(() => !window.studio.orders.length && window.studio.library.drawings[0]?.words === 'A blue cup'), 30)
   const [inOther, inFirst] = [await has(second), await has(frame)]
   const once = program.asked.filter(({ graph }) => Object.values(graph).some(({ inputs }) => /^A blue cup/.test(inputs.text))).length
@@ -292,8 +294,7 @@ async function inTheApp({ page, app, step, fail, picture, env, projectDir, runDi
   const goes = newRun.getByRole('list', { name: 'Goes with the message' })
   await newRun.getByRole('button', { name: /^Repository |^Pick a repository$/ }).click()
   await page.getByRole('dialog', { name: 'In the repository' }).getByRole('button', { name: 'gallery', exact: true }).click()
-  await newRun.locator('[data-piece="imagine/attach"]').click()
-  const picks = page.frameLocator('iframe[data-piece="imagine/attach"]')
+  const picks = await attachFrom(newRun, 'imagine/attach')
   await pressOn(page, picks.getByRole('button', { name: /^kiln\.png/ }))
   await pressOn(page, picks.getByRole('button', { name: /^A red kettle on a wooden table/ }).first())
   await picture('imagine-attach')
