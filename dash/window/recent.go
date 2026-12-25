@@ -148,6 +148,45 @@ func (d *desktop) setRecent(now []project) {
 			item.SetHidden(i >= len(titles))
 		}
 		d.recent.menu.SetEnabled(len(titles) > 0)
-		keepRecent(roots)
 	})
+	if keepsRecent {
+		d.keepRecent(roots)
+	}
+}
+
+// recentPause is the moment that the system gets for each thing it is told. On macOS 15 it loses what it hears in the turn of the
+// main thread in which its list is emptied.
+const recentPause = 50 * time.Millisecond
+
+// keepRecent tells the system of the folders that Forge had open last, the one of now first. The Dock lists them in the menu of
+// Forge's icon from the bottom up, as it does for every program: the one of now is the nearest to the icon.
+func (d *desktop) keepRecent(roots []string) {
+	var known []string
+	d.onMain(func() { known = knownRecent() })
+	empty, note := recentSteps(known, roots)
+	if empty {
+		d.onMain(forgetRecent)
+		time.Sleep(recentPause)
+	}
+	for _, root := range note {
+		d.onMain(func() { noteRecent(root) })
+		time.Sleep(recentPause)
+	}
+}
+
+// recentSteps is how a list that has had comes to have want: what is noted, one after the other, and whether the list is emptied
+// before. What is noted goes to the front of it.
+func recentSteps(had, want []string) (empty bool, note []string) {
+	if slices.Equal(had, want) {
+		return false, nil
+	}
+	if len(want) > 0 {
+		next := append([]string{want[0]}, slices.DeleteFunc(slices.Clone(had), func(root string) bool { return root == want[0] })...)
+		if slices.Equal(next[:min(len(next), mostRecent)], want) {
+			return false, want[:1]
+		}
+	}
+	note = slices.Clone(want)
+	slices.Reverse(note)
+	return len(had) > 0, note // one that was taken off the list in the app goes only with all
 }
