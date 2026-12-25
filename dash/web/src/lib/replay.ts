@@ -21,7 +21,7 @@ export interface Replay {
 
 const now = () => Date.now() / 1000
 
-export function useReplay(run: RunDetail | null, model: RunModel | null, speed: number, stageRef: RefObject<Stage | null>): Replay {
+export function useReplay(run: RunDetail | null, model: RunModel, speed: number, stageRef: RefObject<Stage | null>): Replay {
   const [at, setAt] = useState<number | null>(null)
   const [playing, setPlaying] = useState(false)
   const frame = useRef<number | null>(null)
@@ -52,7 +52,7 @@ export function useReplay(run: RunDetail | null, model: RunModel | null, speed: 
 
   useEffect(() => stop, [stop])
 
-  const range = run && model ? model.timeRange(run, now()) : null
+  const range = run ? model.timeRange(run, now()) : null
 
   const toggle = useCallback(() => {
     if (frame.current !== null) {
@@ -62,8 +62,8 @@ export function useReplay(run: RunDetail | null, model: RunModel | null, speed: 
       return
     }
     const { run: shown, model: rm } = current.current
-    const span = shown && rm ? rm.timeRange(shown, now()) : null
-    if (!span || !rm) return
+    const span = shown ? rm.timeRange(shown, now()) : null
+    if (!span) return
     const playedKey = shown!.key
     let t = time.current === null || time.current >= span.end ? span.start : time.current
     let last = performance.now()
@@ -100,7 +100,7 @@ export function useReplay(run: RunDetail | null, model: RunModel | null, speed: 
   const scrub = useCallback(
     (share: number) => {
       const { run: shown, model: rm } = current.current
-      const span = shown && rm ? rm.timeRange(shown, now()) : null
+      const span = shown ? rm.timeRange(shown, now()) : null
       if (!span) return
       stop()
       const t = span.start + (span.end - span.start) * Math.min(1, Math.max(0, share))

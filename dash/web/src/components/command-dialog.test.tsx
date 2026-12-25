@@ -62,6 +62,17 @@ async function open(ask: Ask, routes: Record<string, unknown>, status?: unknown)
 }
 
 describe('the confirm dialog', () => {
+  it('stands where the command will be until the server prepared it, and shows no command before', async () => {
+    let answer: (prepared: Response) => void = () => {}
+    await open(threshold, { 'POST /app/commands': () => new Promise<Response>((resolve) => (answer = resolve)) })
+    const dialog = screen.getByRole('alertdialog')
+    expect(within(dialog).getByText('Preparing the command.')).toBeInTheDocument()
+    expect(dialog.querySelector('[data-slot=command-line]')).toBeNull()
+    answer(Response.json(command()))
+    expect((await within(dialog).findByText(inFull('forge control set /runs/p1 qa-threshold P1 --actor ui'))).closest('[data-slot=command-line]')).not.toBeNull()
+    expect(within(dialog).queryByText('Preparing the command.')).toBeNull()
+  })
+
   it('shows the exact command, runs it once on confirm and follows its output', async () => {
     const onDone = vi.fn()
     const onEnd = vi.fn()
@@ -78,9 +89,13 @@ describe('the confirm dialog', () => {
     await waitFor(() => expect(runs(h)).toEqual(['/app/commands/c1/run']))
     h.event('command:c1', command({ state: 'running', started: 2, output: [{ stream: 'out', text: 'set qa-threshold = P1' }] }))
     expect(await screen.findByText('set qa-threshold = P1')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull()
+    expect(screen.getByRole('status')).toHaveTextContent('Running')
+    expect(screen.getByRole('button', { name: 'Apply' })).toBe(apply) // it keeps its place, off
+    expect(apply).toHaveAttribute('aria-disabled', 'true')
     h.event('command:c1', command({ state: 'done', exit: 0, started: 2, ended: 3, output: [{ stream: 'out', text: 'set qa-threshold = P1 (was P2)' }] }))
     expect(await screen.findByText('Done')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Done')
+    expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull()
     expect(onDone).toHaveBeenCalledTimes(1)
     expect(onEnd).toHaveBeenCalledTimes(1)
     expect(onEnd.mock.calls[0][0]).toMatchObject({ state: 'done', exit: 0 })
@@ -122,6 +137,61 @@ describe('the confirm dialog', () => {
     await change(3000) // nothing comes
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), { timeout: 2000 })
     expect(onDone).toHaveBeenCalledTimes(1)
+  })
+
+  // The answer of `forge run start --json` made the box twice as high for the half second before it went.
+  it('stands still while a command runs that ends it: what is printed shows once it takes longer', async () => {
+    const h = await open({ ...threshold, closeOnDone: true }, {
+      'POST /app/commands': command({ input: 'the value date' }),
+      'POST /app/commands/c1/run': command({ state: 'running', started: 2 }),
+    })
+    await press('Apply')
+    const output: CommandState['output'] = [
+      { stream: 'out', text: 'the run took it\n{\n  "key": "k1"\n}\n' },
+      { stream: 'err', text: 'note: it is a copy\n' },
+    ]
+    h.event('command:c1', command({ input: 'the value date', state: 'running', started: 2, output }))
+    await screen.findByText('Running')
+    expect(screen.queryByLabelText('Output')).toBeNull()
+    expect(screen.getByLabelText('Its input')).toHaveTextContent('the value date')
+    expect(await screen.findByLabelText('Output', undefined, { timeout: 3000 })).toHaveTextContent(/^the run took it note: it is a copy$/)
+    expect(screen.queryByLabelText('Its input')).toBeNull()
+  })
+
+  it('folds away an answer in JSON, which is for the app', async () => {
+    const h = await open(threshold, { 'POST /app/commands': command(), 'POST /app/commands/c1/run': command({ state: 'running', started: 2 }) })
+    await press('Apply')
+    const output: CommandState['output'] = [{ stream: 'out', text: '{"set": "P1"}\n' }]
+    h.event('command:c1', command({ state: 'running', started: 2, output }))
+    await screen.findByText('Running')
+    expect(screen.queryByLabelText('Output')).toBeNull()
+    h.event('command:c1', command({ state: 'done', exit: 0, started: 2, ended: 3, output }))
+    const printed = (await screen.findByText('What it printed')).closest('details')!
+    expect(printed).not.toHaveAttribute('open')
+    expect(within(printed).getByText(/"set": "P1"/)).toBeInTheDocument()
+    expect(screen.getAllByLabelText('Output')).toHaveLength(1)
+  })
+
+  it('leaves the second click of a double one alone', async () => {
+    const dry = command({ id: 'd1', kind: 'runs.rm', line: 'forge runs rm /runs/p1 --dry-run', copy: 'x', dry_run: true })
+    const real = command({ id: 'r1', kind: 'runs.rm', line: 'forge runs rm /runs/p1 --yes', copy: 'y', destructive: true })
+    const h = await open(
+      { title: 'Delete this run?', action: 'Delete', destructive: true, dryRun: true, request: { kind: 'runs.rm', run: 'k1' } },
+      { 'POST /app/commands': (body: { dry_run?: boolean }) => (body.dry_run ? dry : real), 'POST /app/commands/d1/run': { ...dry, state: 'running' }, 'POST /app/commands/r1/run': { ...real, state: 'running' } },
+    )
+    const key = await screen.findByRole('button', { name: 'Dry run' })
+    await waitFor(() => expect(key).toBeEnabled())
+    fireEvent.click(key, { detail: 2 }) // of the double click that opened the dialog
+    expect(runs(h)).toEqual([])
+    fireEvent.click(key, { detail: 1 })
+    await waitFor(() => expect(runs(h)).toEqual(['/app/commands/d1/run']))
+    h.event('command:d1', { ...dry, state: 'done', exit: 0, output: [] })
+    const remove = await screen.findByRole('button', { name: 'Delete' })
+    await waitFor(() => expect(remove).toBeEnabled())
+    fireEvent.click(remove, { detail: 2 })
+    expect(runs(h)).toHaveLength(1)
+    fireEvent.click(remove, { detail: 1 })
+    await waitFor(() => expect(runs(h)).toHaveLength(2))
   })
 
   it('says in a toast how a command ended when its dialog was closed while it ran', async () => {
@@ -241,7 +311,7 @@ describe('the confirm dialog', () => {
       await waitFor(() => expect(runs(h)).toHaveLength(1))
       h.event('command:d1', { ...dry, state: 'running' })
       const close = await screen.findByRole('button', { name: 'Close' })
-      expect(close).not.toHaveFocus()
+      expect(key).toHaveFocus() // and next it is the key that deletes
       return { h, close }
     }
     const well = await dryRun()
@@ -404,7 +474,7 @@ describe('the confirm dialog', () => {
       ],
     }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Failed: qa-threshold: P9 is not a level')
-    const printed = screen.getByText('What forge printed, exit 3').closest('details')!
+    const printed = screen.getByText('What it printed, exit 3').closest('details')!
     expect(printed).not.toHaveAttribute('open')
     expect(within(printed).getByText(/forge control: qa-threshold: P9 is not a level/)).toHaveClass('text-glass-red')
     expect(screen.getByRole('alertdialog')).toBeInTheDocument()
@@ -417,7 +487,7 @@ describe('the confirm dialog', () => {
     h.event('command:c1', command({ state: 'failed', exit: 1, output: [{ stream: 'err', text: 'forge control: it is asked\nTraceback: no such file\n' }] }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Failed: exit 1')
     expect(screen.getByText(/no such file/)).toHaveClass('text-glass-red')
-    expect(screen.queryByText(/What forge printed/)).toBeNull()
+    expect(screen.queryByText(/What it printed/)).toBeNull()
   })
 
   it('says why the server refused, and lets the user try again', async () => {
@@ -500,7 +570,7 @@ describe('the confirm dialog', () => {
     h.event('command:u1', waiting)
     expect(await screen.findByText('Waits for 2 uses to end.')).toBeInTheDocument()
     expect(screen.getByText('the session codex · forge · sol')).toBeInTheDocument()
-    expect(screen.getByText('Waiting: it runs once nothing uses it')).toBeInTheDocument()
+    expect(screen.getByText('Waiting')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Stop waiting' }))
     await waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === '/app/commands/u1/cancel')).toBe(true))
     h.event('command:u1', { ...update, state: 'stopped', detail: 'cancelled before it ran', ended: 3 })

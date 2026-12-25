@@ -48,12 +48,13 @@ export function RunNext({ runKey, expected = false }: { runKey: string; expected
       </Place>
     )
   }
-  // Which branch it goes into is on the key: it waits for git's answer.
-  const known = next.act?.do === 'take-in' && landing === undefined ? { ...next, act: undefined, also: [] } : next
+  // Until git says where the work goes, the key that takes it there waits, for it names the branch; and what git says goes
+  // under the sentence, so that line has its place already.
+  const known = lands(run) && landing === undefined ? { ...next, why: next.why ?? '\u00a0', ...(next.act?.do === 'take-in' && { act: undefined, also: [] }) } : next
   return (
     <Place>
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
-        <NextWords next={next} now={now} className="flex-[1_1_360px]" />
+        <NextWords next={known} now={now} className="flex-[1_1_360px]" />
         <ActKeys run={run} next={known} landing={landing} chain={chain} />
       </div>
     </Place>

@@ -15,7 +15,7 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { useAsk } from '@/lib/ask'
-import { brokenLinks, groupSkills, harnessesHere, needsLook, skillKey } from '@/lib/skill-groups'
+import { brokenLinks, groupSkills, harnessesHere, needsLook, skillKey, whySkipped } from '@/lib/skill-groups'
 import { doctorLines, rescan, useCatalogue, useInstalledPick, useMarket, useSkillsVersion, useSkillsView, type Market, type Skill, type SkillsView } from '@/lib/skills'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
@@ -347,13 +347,13 @@ function Loads({ harness, entry, view, home, wide }: { harness: string; entry: S
   const cell = view.cellOf(entry, harness, home)
   if (cell.state === 'none')
     return (
-      <span title={cell.title} className={cn('text-[12px] text-muted-foreground', wide.wideOnly)}>
+      <span title={upper(cell.title)} className={cn('text-[12px] text-muted-foreground', wide.wideOnly)}>
         <span className="sr-only">{harness} </span>No
       </span>
     )
   const skips = cell.state === 'skip'
   return (
-    <span title={cell.title} className={cn('inline-flex items-center gap-1.5 text-[12px]', skips ? 'text-warn-ink' : 'text-ink-2')}>
+    <span title={skips ? `${harness} ${whySkipped(cell.title, harness)}` : cell.title} className={cn('inline-flex items-center gap-1.5 text-[12px]', skips ? 'text-warn-ink' : 'text-ink-2')}>
       <Lamp state={skips || cell.clash ? 'hollow-amber' : 'green'} decorative />
       <span className={wide.wideHidden}>{harness} </span>
       <span className={cn(wide.wideBegins, !skips && wide.wideOnly)}>{skips ? 'skips' : 'loads'}</span>

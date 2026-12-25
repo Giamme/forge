@@ -29,5 +29,5 @@ it('keys have the signs of a Mac there, in a tooltip too', () => {
   key.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }))
   vi.runAllTimers()
   vi.useRealTimers()
-  expect([...document.querySelectorAll('.fd-tip kbd')].map((one) => one.textContent)).toEqual(['⌘', 'G'])
+  expect([...document.querySelectorAll('.fd-tip kbd')].map((one) => one.textContent)).toEqual(['⌘G']) // as the app's tips have it
 })

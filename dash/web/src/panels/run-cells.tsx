@@ -32,7 +32,8 @@ export function RunCell({ run }: { run: RunSummary }) {
 export function VerdictCell({ verdict }: { verdict: Verdict | null }) {
   if (!verdict) return null
   return (
-    <span className={cn('block truncate text-[13px]', verdict.alert ? 'text-alert-ink' : 'text-ink-2')} title={verdict.text}>
+    // "Checks fail" is the heading over it and its word.
+    <span className={cn('block truncate text-[13px]', verdict.alert ? 'text-alert-ink' : 'text-ink-2')} title={verdict.text.split(' ').length > 2 ? verdict.text : verdict.word}>
       {verdict.word}
     </span>
   )

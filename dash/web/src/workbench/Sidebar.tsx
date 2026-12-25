@@ -281,7 +281,7 @@ interface RowProps {
   label: string
   about?: string // a second line, in quieter ink
   current?: boolean
-  lamp?: LampState
+  lamp?: LampState // in the place of the icon, if the row has one
   lampLabel?: string
   icon?: IconName
   meta?: string
@@ -330,12 +330,19 @@ export function SideRow({ href, label, about, current, lamp, lampLabel, icon, me
       className={cn(
         'flex min-h-[30px] scroll-my-8 items-center gap-2 rounded-small px-2 text-[13px] text-ink-2 no-underline hover:bg-key-hover hover:text-ink-strong focus-visible:-outline-offset-1',
         'data-current:tile-raised',
+        !lamp && !icon && 'pl-6', // the words stand under those of the group's head, as they do behind a lamp
         indent && 'pl-[30px]',
         about && 'py-1',
       )}
     >
       {/* The spaces are for a screen reader: a row's name is its lamp, its label and its number in words. */}
-      {lamp ? <Lamp state={lamp} label={lampSays} decorative={!lampSays} /> : icon ? <Icon name={icon} size={15} className="flex-none" /> : null}{' '}
+      {lamp ? (
+        <span className={cn('grid flex-none place-items-center', icon && 'size-[15px]')}>
+          <Lamp state={lamp} label={lampSays} decorative={!lampSays} />
+        </span>
+      ) : icon ? (
+        <Icon name={icon} size={15} className="flex-none" />
+      ) : null}{' '}
       {about ? (
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate">{label}</span> <span className="truncate text-[12px] leading-4 text-muted-foreground">{about}</span>
@@ -517,7 +524,8 @@ function NewList({ store, filter }: { store: WorkbenchStore; filter: string }) {
               key={c.key}
               href={`#/new/chat?chat=${encodeURIComponent(c.key)}`}
               label={chatTitle(c)}
-              {...(c.state === 'idle' ? { icon: 'chat' } : { lamp: 'amber', lampLabel: 'The model is answering' })}
+              icon="chat"
+              {...(c.state !== 'idle' && { lamp: 'amber', lampLabel: 'The model is answering' })}
               current={a.query.chat === c.key}
               onOpen={() => store.openChat(c.key)}
             />
@@ -818,13 +826,12 @@ function ExtensionManage({ store, filter }: { store: WorkbenchStore; filter: str
   const building = extensions.filter((e) => e.draft || e.source === 'dev')
   const installed = extensions.filter((e) => !building.includes(e))
   const workspaces = store.workspaces().filter((w) => !w.user)
-  const row = (e: Extension, lamp?: LampState) => (
+  const row = (e: Extension) => (
     <SideRow
       key={e.key}
       href={manageAddress(e, all)}
       label={e.name}
-      icon={lamp ? undefined : extensionIcon(e)}
-      lamp={lamp}
+      icon={extensionIcon(e)}
       meta={e.draft ? 'Draft' : EXT_STATE[e.state]}
       alert={e.state === 'problems' || e.state === 'consent' || e.state === 'changed'}
       current={slug !== undefined && extensionBySlug(all, slug)?.key === e.key}
@@ -843,7 +850,7 @@ function ExtensionManage({ store, filter }: { store: WorkbenchStore; filter: str
       </SideGroup>
       {building.length > 0 && (
         <SideGroup id="extensions.building" title="Being built" count={building.length}>
-          {building.map((e) => row(e, e.state === 'problems' ? 'hollow-red' : 'amber'))}
+          {building.map(row)}
         </SideGroup>
       )}
       <SideGroup id="extensions.more" title="Get more">

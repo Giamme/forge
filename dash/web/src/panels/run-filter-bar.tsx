@@ -7,6 +7,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import type { RunSummary } from '@/lib/forge'
 import { filterWords, matches, type RunFilter } from '@/lib/runfilter'
 import { STATE_ORDER } from '@/lib/rungroups'
+import { useSeen } from '@/lib/settled'
 import { RUN_STATES, runState, type RunState } from '@/lib/status'
 
 interface FilterBarProps {
@@ -14,11 +15,13 @@ interface FilterBarProps {
   onChange: (filter: RunFilter) => void
 }
 
-// StateBank shows the runs of one state, or all of them; the count is of the runs the other filters keep.
+// StateBank shows the runs of one state, or all of them; the count is of the runs the other filters keep. A state that had
+// runs keeps its key, as runs begin and end and as one sets the other filters.
 export function StateBank({ runs, now, filter, onChange }: FilterBarProps & { runs: RunSummary[]; now: number }) {
   const others = runs.filter((run) => matches(run, { ...filter, hiddenStates: [] }, now))
   const counts = new Map<RunState, number>()
   for (const run of others) counts.set(runState(run), (counts.get(runState(run)) ?? 0) + 1)
+  const seen = useSeen([...counts.keys()])
   const left = STATE_ORDER.filter((state) => !filter.hiddenStates.includes(state))
   const value = !filter.hiddenStates.length ? 'all' : left.length === 1 ? left[0] : ''
   const show = (state: string) => onChange({ ...filter, hiddenStates: state === 'all' ? [] : STATE_ORDER.filter((s) => s !== state) })
@@ -27,7 +30,7 @@ export function StateBank({ runs, now, filter, onChange }: FilterBarProps & { ru
       <ToggleGroupItem value="all">
         All <Count n={others.length} />
       </ToggleGroupItem>
-      {STATE_ORDER.filter((state) => counts.has(state) || value === state).map((state) => (
+      {STATE_ORDER.filter((state) => seen.has(state) || value === state).map((state) => (
         <ToggleGroupItem key={state} value={state}>
           <Lamp state={RUN_STATES[state].lamp} decorative pulse={false} />
           {RUN_STATES[state].word} <Count n={counts.get(state) ?? 0} />

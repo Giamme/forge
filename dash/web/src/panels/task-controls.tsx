@@ -171,7 +171,7 @@ function TaskPage({ run, task }: { run: RunDetail; task: Task }) {
   const state = taskLook(task)
   const tries = triesOf(task, now)
   const time = taskTime(task, now)
-  const found = lastReview(detail)
+  const found = lastReview(detail, task)
   const done = isDone(task.status)
   // forge keeps what a try changed as it goes to its review. One with nothing to change left nothing to see.
   const changed = done ? task.status !== 'NOCHANGES' && !task.unchanged : task.trail.some((entry) => entry.verdict) || tries.some((one) => one.qa)
@@ -349,6 +349,8 @@ function Findings({ findings, onOpen }: { findings: Finding[]; onOpen: (index: n
   )
 }
 
+const SESSION = 'Its session'
+
 function Tries({ run, task, tries, answers }: { run: string; task: string; tries: Try[]; answers: Answered[] }) {
   const open = useOpenConversation(run)
   const read = (name: string, id: string | null, label: string) =>
@@ -371,10 +373,15 @@ function Tries({ run, task, tries, answers }: { run: string; task: string; tries
               <span className="ml-auto flex-none mono-meta text-muted-foreground">{one.time ? duration(one.time) : ''}</span>
             </div>
             {answers.map((answered, i) => answered.attempt === one.n && <Reply key={i} task={task} of={answered} />)}
+            {/* Its model is known a moment after the try began: the keys stand still before it. */}
             <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
-              {one.spec && <Spec spec={one.spec} />}
-              {read('Its session', one.dwarf, `Its session, ${one.name}`)}
+              {read(SESSION, one.dwarf, `Its session, ${one.name}`) || (one.lamp === 'amber' && <span aria-hidden className="invisible mono-meta">{SESSION}</span>)}
               {read('Its review', one.qa, `Its review, ${one.name}`)}
+              {one.spec && (
+                <span className="ml-auto flex">
+                  <Spec spec={one.spec} />
+                </span>
+              )}
             </div>
           </div>
         </li>

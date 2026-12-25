@@ -131,6 +131,7 @@ async function openWebKit() {
     open: (url) => call('POST', `${at}/url`, { url }),
     size: (width, height) => call('POST', `${at}/window/rect`, { width, height }),
     into: (frame) => call('POST', `${at}/frame`, { id: frame }),
+    windows: async () => (await call('GET', `${at}/window/handles`)).length,
     move: (x, y) => pointer(to(x, y)),
     click: (x, y, button = 0) => pointer(to(x, y), { type: 'pointerDown', button }, { type: 'pause', duration: 30 }, { type: 'pointerUp', button }),
     pull: (x, y, toX, toY) => pointer(to(x, y), { type: 'pointerDown', button: 0 }, to(toX, toY), { type: 'pointerUp', button: 0 }),
@@ -204,6 +205,12 @@ const LOST_NAMES = `
 const EMPTY_FOR = `const [{ domContentLoadedEventEnd: read }] = performance.getEntriesByType('navigation')
   const [drawn] = performance.getEntriesByName('first-contentful-paint')
   return drawn ? Math.max(1, Math.round(drawn.startTime - read)) : null`
+// What there is where the palette should be: the machine on which it does not come is seldom one that can be looked at.
+const INSTEAD = `
+  const named = (e) => e ? e.localName + ' "' + (e.title || e.ariaLabel || e.textContent).trim().slice(0, 60) + '"' : 'nothing'
+  const all = (css) => [...document.querySelectorAll(css)].filter((e) => e.checkVisibility()).map(named).join(', ') || 'none'
+  return [location.hash, 'the focus on ' + named(document.activeElement), 'dialogs: ' + all('[role=dialog]'), 'marked: ' + all('[role=option][data-highlighted]'),
+    'notices: ' + all('[data-slot=toast]'), 'heard last: ' + (window.pressed ?? []).slice(-4).join(' | ')].join('; ')`
 const STILL_COMING = `return !document.querySelector('[data-slot=page-header]') || [...document.querySelectorAll('[aria-busy=true]')].some((e) => e.checkVisibility({ visibilityProperty: true }))`
 
 let webkit
@@ -222,8 +229,10 @@ try {
   }
   await askHowLong()
   await webkit.script(`window.wrong = []
+    window.pressed = []
     addEventListener('error', (e) => window.wrong.push(e.message + ' at ' + (e.filename ?? '').split('/').pop() + ':' + e.lineno))
-    addEventListener('unhandledrejection', (e) => window.wrong.push('a promise: ' + (e.reason?.message ?? e.reason)))`)
+    addEventListener('unhandledrejection', (e) => window.wrong.push('a promise: ' + (e.reason?.message ?? e.reason)))
+    for (const type of ['pointerdown', 'click']) addEventListener(type, (e) => window.pressed.push([type, Math.round(e.clientX), Math.round(e.clientY), e.target.closest?.('button, a, iframe')?.outerHTML.slice(0, 120) ?? e.target.localName].join(' ')), true)`)
   const settled = async () => {
     await wait(300)
     await until(async () => !(await webkit.script(STILL_COMING)))
@@ -250,6 +259,19 @@ try {
     if (!spot) throw new Error(`nothing to press at ${css} ${words}`)
     await webkit.click(...spot)
   }
+
+  // --- What a key is for shows in a tip of the app's (lib/tips.ts), also of one that is off, as Back is while nobody has been
+  // anywhere: the engine tells such a key nothing of the pointer. Its own tip, a black box of the system's on Linux, finds no
+  // title to show. ---
+  const back = `document.querySelector('[data-slot=page-header] button[aria-label=Back]:disabled')`
+  const [backX, backY] = await webkit.script(`const { left, top, width, height } = ${back}.getBoundingClientRect(); return [left + width / 2, top + height / 2]`)
+  await webkit.move(backX + 60, backY + 60)
+  await webkit.move(backX, backY)
+  const says = await until(() => webkit.script(`return document.querySelector('[data-slot=tooltip-content][data-open]')?.textContent ?? null`))
+  const left = await webkit.script(`return ${back}.title`)
+  if (!says?.startsWith('Back') || left) fail(`the tip of Back, which is off, says ${says}, and the engine's own ${left}`)
+  else step('a key that is off says what it is for, in a tip of the app’s')
+  await webkit.move(backX + 60, backY + 60)
 
   const [{ key: newest }] = (await until(async () => (await app('GET', '/api/runs')).runs?.length && (await app('GET', '/api/runs')), 30)).runs
   const project = (await app('GET', '/api/projects')).projects?.find((one) => one.root === dirs.shop)?.id
@@ -301,10 +323,13 @@ try {
   }
 
   const command = async (words, by) => {
+    const instead = async () => `${await webkit.script(INSTEAD)}; windows: ${await webkit.windows()}`
     await press('[data-slot=page-header] button', 'Search or go to')
-    await until(() => webkit.script(`return document.activeElement?.matches('input')`))
+    const opened = await until(() => webkit.script(`return document.activeElement?.matches('input')`))
+    if (!opened) throw new Error(`"${words}" had no palette to be typed in: ${await instead()}`)
     await webkit.type(words)
-    await until(() => webkit.script(`return document.querySelector('[role=option][data-highlighted]')?.textContent.includes(arguments[0])`, by))
+    const marked = await until(() => webkit.script(`return document.querySelector('[role=option][data-highlighted]')?.textContent.includes(arguments[0])`, by))
+    if (!marked) throw new Error(`the palette does not offer "${words}" of ${by}: ${await instead()}`)
     await webkit.type('\uE007')
     // Its scrim takes every press until it has faded, which is a sixth of a second. Nobody presses that soon, but this pass may.
     await until(() => webkit.script(`return !document.querySelector('[data-scrim]')`))
@@ -372,9 +397,10 @@ try {
   else if (tries.every(heldBack)) step(`the hostile extension: ${tries.length} tries, and each came to what it should`)
 
   // --- The first press in a page that was just opened counts at once, though the app gave it the keys. Only Chrome's word goes
-  // with what a page tells of a press; without it the app knew after five seconds (web/src/lib/frame-input.ts). ---
+  // with what a page tells of a press; without it the app knew after five seconds (web/src/lib/frame-input.ts). By then the page
+  // has tried what needs a press: right after one its link opens, in a window before this one, and no press comes here any more. ---
   await go('#/home')
-  await toTheProbe(`return 'hello' in (window.probe ?? {})`)
+  await toTheProbe(`return 'a menu with no click' in (window.probe ?? {})`)
   const copies = await inside('hostile', () => webkit.script(`const key = document.getElementById('copy')
     key.addEventListener('click', async () => {
       const at = performance.now()

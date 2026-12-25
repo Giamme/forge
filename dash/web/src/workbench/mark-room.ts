@@ -11,6 +11,10 @@ const GAP = 4 // before its words, and between two marks
 const LETTER = 6.6 // of the 11 px mono
 const WIDEST = 200
 
+// BELOW_PIECES is for the second line of a cell with RowPieces at the end of its first, a grid of two columns with the
+// name `cell`: it runs on below the marks, and ends before the keys, which are as high as both lines.
+export const BELOW_PIECES = 'col-span-2 group-has-data-[slot=row-keys]/cell:col-span-1'
+
 // faceOf is how wide a mark's lamp or icon is: 0 for one that is words alone, which never gives them up.
 export const faceOf = ({ piece, state }: Shown): number => (state.lamp ? LAMP : piece.icon ? ICON : 0)
 

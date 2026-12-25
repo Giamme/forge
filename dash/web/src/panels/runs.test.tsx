@@ -187,6 +187,10 @@ describe('the table of All runs', () => {
     expect(m.saved.get('runs.filter.home')).toMatchObject({ hiddenRepos: [], kind: 'plan' })
     await userEvent.click(within(bank).getByRole('button', { name: /^All/ }))
     expect(lines()).toEqual(['# payments-api', 'work', 'ask', 'old', '# site', 'web'])
+    // A state that had runs keeps its key.
+    expect(within(bank).getAllByRole('button').map((b) => b.textContent)).toEqual(['All 4', 'Running 1', 'Needs you 1', 'Failed 1', 'Finished 1'])
+    m.send('runs', { runs: RUNS().filter((run) => run.key !== 'web') })
+    expect(within(bank).getAllByRole('button').map((b) => b.textContent)).toEqual(['All 3', 'Running 1', 'Needs you 1', 'Failed 0', 'Finished 1'])
   })
 
   it('picks a run with a click or the arrows and opens it with Enter', async () => {

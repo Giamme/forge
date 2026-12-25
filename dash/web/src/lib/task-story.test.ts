@@ -282,9 +282,19 @@ describe('what the last review found', () => {
   const detail = (...reviews: ReturnType<typeof review>[]) => ({ reviews }) as unknown as TaskDetail
 
   it('is the newest review with a verdict, whatever came after it', () => {
-    expect(lastReview(detail(review(1, 'FAIL', 4), review(2, 'FAIL', 3), review(3, null, 0)))).toMatchObject({ title: 'What its last review found', review: { attempt: 2 } })
-    expect(lastReview(detail(review(1, 'FAIL', 4), review(2, 'PASS', 1), review(2, 'FAIL', 5, 'shadow')))).toMatchObject({ title: 'What its review noted' })
-    expect(lastReview(detail(review(1, 'FAIL', 4), review(2, 'PASS', 0)))).toBeNull()
-    expect(lastReview(undefined)).toBeNull()
+    const of = task({ status: 'FAIL' })
+    expect(lastReview(detail(review(1, 'FAIL', 4), review(2, 'FAIL', 3), review(3, null, 0)), of)).toMatchObject({ title: 'What its last review found', review: { attempt: 2 } })
+    expect(lastReview(detail(review(1, 'FAIL', 4), review(2, 'PASS', 1), review(2, 'FAIL', 5, 'shadow')), of)).toMatchObject({ title: 'What its review noted' })
+    expect(lastReview(detail(review(1, 'FAIL', 4), review(2, 'PASS', 0)), of)).toBeNull()
+    expect(lastReview(undefined, of)).toBeNull()
+  })
+
+  it('comes with the result of its try, and until then the one before it is the last', () => {
+    const both = detail(review(1, 'FAIL', 4), review(2, 'FAIL', 3))
+    const inReview = task({ status: 'RUNNING', attempt: 2, trail: [trail(1, 'FAIL'), trail(2, null)] })
+    expect(lastReview(both, inReview)).toMatchObject({ review: { attempt: 1 } })
+    expect(lastReview(detail(review(2, 'FAIL', 3)), inReview)).toBeNull()
+    expect(lastReview(both, { ...inReview, trail: [trail(1, 'FAIL'), trail(2, 'FAIL')] })).toMatchObject({ review: { attempt: 2 } })
+    expect(lastReview(both, { ...inReview, attempt: 3 })).toMatchObject({ review: { attempt: 2 } })
   })
 })

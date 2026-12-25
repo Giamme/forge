@@ -228,9 +228,11 @@ export interface LastReview {
 }
 
 // lastReview is the newest review of a task that found something, and what that means: what it asks for, or what it only
-// noted on the way in.
-export function lastReview(detail: TaskDetail | undefined): LastReview | null {
-  const reviews = (detail?.reviews ?? []).filter((review) => review.kind !== 'shadow' && review.verdict)
+// noted on the way in. forge writes a review down a moment before the run says how its try went: until then the try is in
+// review, and the one before it is the last.
+export function lastReview(detail: TaskDetail | undefined, task: Task): LastReview | null {
+  const isTold = (attempt: number | null) => !atWork(task) || attempt !== task.attempt || task.trail.some((entry) => entry.attempt === attempt && entry.verdict)
+  const reviews = (detail?.reviews ?? []).filter((review) => review.kind !== 'shadow' && review.verdict && isTold(review.attempt))
   const review = reviews.reduce<Review | null>((last, one) => (!last || (one.attempt ?? 0) >= (last.attempt ?? 0) ? one : last), null)
   if (!review?.findings?.length) return null
   return { review, title: review.verdict === 'PASS' ? 'What its review noted' : 'What its last review found' }

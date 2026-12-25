@@ -14,7 +14,6 @@ import { MessageLine } from '@/components/message-line'
 import { Reading, Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useAsk } from '@/lib/ask'
 import { useFollowEnd } from '@/lib/follow-end'
 import { Transcript, type Execution, type RunDetail, type Task } from '@/lib/forge'
@@ -27,7 +26,7 @@ import { answerAsk, retryAsk, sayAsk, sayLine, STEER_MAX, STEER_QUEUE } from '@/
 import { isDone } from '@/lib/status'
 import { stepLook, storyOf } from '@/lib/task-story'
 import { duration, useNow } from '@/lib/time'
-import { atWork, atWorkIn, currentStep, readFor, reviewsToRead, sessionSteps, stepOption, stepWords, taskToRead, transcriptLines } from '@/lib/transcript'
+import { atWorkIn, currentStep, readFor, reviewsToRead, sessionSteps, stepOption, stepWords, taskToRead, transcriptLines } from '@/lib/transcript'
 import { cn } from '@/lib/utils'
 import { useCommands, usePickToDraw } from '@/workbench/context'
 import { PickTask } from '@/workbench/PickInPlace'
@@ -56,26 +55,26 @@ export default function SessionPanel() {
       key={`${run.key}:${task.id}`}
       run={run}
       task={task}
-      others={busy.some((t) => t.id !== task.id) && <AtWork tasks={busy} shown={task.id} onPick={(id) => selection.pickTask(id, run.key)} />}
+      others={<OthersAtWork tasks={busy.filter((one) => one.id !== task.id)} onPick={(id) => selection.pickTask(id, run.key)} />}
     />
   )
 }
 
-const MOST_AT_WORK = 5
+const MOST_OTHERS = 4
 
-// AtWork is the tasks at work now, one press from one session to another.
-function AtWork({ tasks, shown, onPick }: { tasks: Task[]; shown: string; onPick: (task: string) => void }) {
-  const listed = tasks.slice(0, MOST_AT_WORK)
+// OthersAtWork are the other tasks at work now, one press from one session to another. They stand at the end of the head:
+// they come and go with the run, and what is said of this task stays where it is.
+function OthersAtWork({ tasks, onPick }: { tasks: Task[]; onPick: (task: string) => void }) {
+  if (!tasks.length) return null
+  const listed = tasks.slice(0, MOST_OTHERS)
   return (
-    <span className="flex min-w-0 flex-wrap items-center gap-2">
-      <ToggleGroup size="sm" aria-label="Tasks at work" value={[shown]} onValueChange={(v) => v[0] && onPick(v[0])}>
-        {listed.map((task) => (
-          <ToggleGroupItem key={task.id} value={task.id} title={task.title} className="font-mono">
-            <Lamp state="amber" decorative />
-            {task.id}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
+    <span role="group" aria-label="Also at work" className="flex min-w-0 flex-wrap items-center gap-1">
+      {listed.map((task) => (
+        <Button key={task.id} size="sm" variant="outline" title={task.title} onClick={() => onPick(task.id)} className="font-mono">
+          <Lamp state="amber" decorative />
+          {task.id}
+        </Button>
+      ))}
       {tasks.length > listed.length && <span className="mono-meta text-muted-foreground">and {tasks.length - listed.length} more</span>}
     </span>
   )
@@ -94,10 +93,8 @@ function Session({ run, task, name, steps, others, named = false }: { run: RunDe
   return (
     <div data-slot="session" className="flex h-full min-h-0 flex-col">
       <div className={named && !step ? 'sr-only' : 'flex min-h-9 flex-wrap items-center gap-x-2.5 gap-y-1 px-3 py-1'}>
-        {others}
         {step && !named && <Lamp {...stepLook(step, task)} />}
-        {/* The key of a task at work says its name already, and so does the tab of a tile. */}
-        <h2 className={named || (others && task && atWork(task)) ? 'sr-only' : `m-0 text-row text-ink-strong ${task ? 'font-mono' : ''}`}>{name}</h2>
+        <h2 className={named ? 'sr-only' : `m-0 text-row text-ink-strong ${task ? 'font-mono' : ''}`}>{name}</h2>
         {step && steps.length > 1 && (
           <NativeSelect aria-label="Step" size="sm" value={step.id} onChange={(event) => setChosen(event.target.value)}>
             {steps.map((s) => (
@@ -109,7 +106,10 @@ function Session({ run, task, name, steps, others, named = false }: { run: RunDe
         )}
         {step && steps.length === 1 && task && <span className="mono-meta text-muted-foreground">{stepOption(step, task)}</span>}
         {step?.model?.alias && <ModelPlate model={step.model.alias} effort={step.model.effort ?? undefined} />}
-        {step && <StepTime step={step} />}
+        <span className="ml-auto flex min-w-0 items-center gap-2.5">
+          {step && <StepTime step={step} />}
+          {others}
+        </span>
       </div>
       {step ? (
         <SessionLog key={step.id} run={run.key} home={task ? homeOf(run, task).run : run.key} name={name} task={task} step={step} />
@@ -134,7 +134,7 @@ function StepTime({ step }: { step: Execution }) {
   const now = useNow(running ? 1000 : 3_600_000) / 1000
   const time = step.duration_s ?? (running && step.started ? now - step.started : null)
   if (time === null) return null
-  return running ? <Clock className="ml-auto">{duration(time)}</Clock> : <span className="ml-auto mono-meta text-muted-foreground">{duration(time)}</span>
+  return running ? <Clock>{duration(time)}</Clock> : <span className="flex-none mono-meta text-muted-foreground">{duration(time)}</span>
 }
 
 // Sent is a message forge gave to a dwarf at work, until its log has it: the dwarf reads it at its next step, which can be

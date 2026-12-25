@@ -391,8 +391,9 @@ as an issue" on a finding, a Checks section on a run's page.
 everywhere.
 
 What a mark says comes from the background page. So does what a key, a menu entry or a section shows, when it
-has `state: true`: a section then shows only on the runs or projects it has something for. Put `aria-busy="true"`
-on what stands in a section while it still reads: until then it keeps the room that it had the last time.
+has `state: true`: a section then shows only on the runs or projects it has something for. While its page reads, a
+section keeps the room that it had the last time: for as long as something in the page has `aria-busy="true"`, so put
+that on what stands there meanwhile, and for up to four seconds while there is nothing in it at all.
 
 ```js
 forge.pieces.handle('pr', async (rows) =>
@@ -1724,7 +1725,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `chat.context` | none | the page | What one of its chats is about now, such as what is selected, as chips on the composer that go with each message: {chat, items: [{id, title, icon, text, image}]}, 8 at most, 8,000 characters in all, 4 with an image (a Blob); in place of the last ones. Answers {running}, and chat.changed tells when its agent starts and ends |
 | `pieces.changed` | none | the page | What the extension's marks, keys and menu entries in the app's own panels say has changed: the app asks piece.state again for the rows it shows. {piece} names one; without it, all of them |
 | `pieces.pick` | none | the page | In a panel a composer opened to pick something in (hello.piece.kind is provider): what the user picked, as chips on that composer that go with the next message: {items: [{id, title, icon, text, image}]}, as chat.context takes them. It closes the panel |
-| `pieces.resize` | none | the page | In a section: how high its page is, in its pixels: {height, busy}; the section follows, up to 320. With busy the page still waits for what it shows, and the section keeps the room that it had the last time. The kit says it by itself when the manifest gives the section no height, and is busy while the page opens, asks for its files or the runs, or has something with aria-busy |
+| `pieces.resize` | none | the page | In a section: how high its page is, in its pixels: {height, busy}; the section follows, up to 320. With busy the page still waits for what it shows, and the section keeps the room that it had the last time; a height of 0 with it: there is nothing in the page yet, and the app says that it loads. The kit says it by itself when the manifest gives the section no height, and is busy while the page opens, asks for its files or the runs, or has something with aria-busy |
 
 ### The bridge's events
 
@@ -1814,7 +1815,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | On any element | What it does |
 |---|---|
 | `data-keys` | beside data-tip: the keys that do the same, separated by spaces: Ctrl Shift G, which a Mac shows as ⇧ ⌘ G |
-| `data-tip` | on any element: its tooltip, left out where the element says the same in full |
+| `data-tip` | on any element: its tooltip, left out where the element says the same in full. A plain title shows as one too |
 | `data-tip-side` | top, bottom, left or right |
 
 ### The kit's classes and modules

@@ -6,7 +6,7 @@ import { troubleIn } from '../hub/gh.js'
 import { due, inOne } from '../hub/words.js'
 import { icon, key, label, mark, tool, who } from './bits.js'
 
-const VERDICT = { approved: ['green', 'approved'], changes: ['red', 'asked for changes'], comment: ['off', 'commented'], dismissed: ['off', 'was set aside'], pending: ['hollow-amber', 'is writing'] }
+const VERDICT = { approved: ['green', 'Approved'], changes: ['red', 'Asked for changes'], comment: ['off', 'Commented'], dismissed: ['off', 'Was set aside'], pending: ['hollow-amber', 'Is writing'] }
 
 // PENS are what can be changed of it, each with its key and the picker for it.
 const PENS = {
@@ -70,7 +70,7 @@ function reviewers(page, pull) {
   for (const { who: login, state } of pull.verdicts) if (!all.has(login)) all.set(login, state)
   if (!all.size) return html`<p class="fd-caption">Nobody was asked.</p>`
   return few(page, pull, 'reviewers', [...all], FEW, ([login, state]) => {
-    const [lamp, word] = VERDICT[state] ?? ['hollow-amber', 'was asked']
+    const [lamp, word] = VERDICT[state] ?? ['hollow-amber', 'Was asked']
     return html`<div class="fact">${who(login, { name: true, small: true })}<fd-lamp state=${lamp} label=${word} title=${word}></fd-lamp></div>`
   })
 }

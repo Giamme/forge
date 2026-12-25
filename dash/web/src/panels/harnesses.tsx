@@ -191,7 +191,7 @@ function Body({ report, narrow, usage }: { report: Report; narrow: boolean; usag
                     key={f.id}
                     aria-selected={selected}
                     data-harness={f.id}
-                    className="cursor-pointer"
+                    presses
                     onClick={() => pick(f.id)}
                   >
                     <TableHead scope="row" className="pl-3.5">
@@ -259,7 +259,7 @@ function Version({ found, report, skipped }: { found: Found; report: Report; ski
   const newest = newestOf(report, found.id, skipped)
   return (
     <span className="flex flex-wrap items-center gap-1.5 text-[13px] text-ink">
-      {found.version ? <span>{found.version}</span> : <span className="text-muted-foreground" title={found.broken}>no version</span>}
+      {found.version ? <span>{found.version}</span> : <span className="relative text-muted-foreground" title={found.broken}>no version</span>}
       {newest?.state === 'ready' && newest.version && <Badge variant="warn">{newest.version} ready</Badge>}
       {found.state === 'off-path' && <span className="text-muted-foreground">not on PATH</span>}
     </span>
@@ -285,20 +285,20 @@ function ShortRow({
   return (
     <li
       data-harness={found.id}
-      className={cn('flex min-h-9 items-center gap-2 border-b border-rule px-3', picked && 'tile-on')}
+      className={cn('relative flex min-h-9 items-center gap-2 border-b border-rule px-3', picked ? 'tile-on' : 'hover:bg-module-2/60')}
     >
       <HarnessLamp found={found} />
       <button
         type="button"
         aria-pressed={picked}
-        className={cn('min-w-0 flex-1 cursor-pointer truncate text-left font-semibold outline-none focus-visible:ring-2 focus-visible:ring-route', found.state === 'missing' ? 'text-ink-2' : 'text-ink-strong')}
+        className={cn('min-w-0 flex-1 cursor-pointer truncate text-left font-semibold outline-none after:absolute after:inset-0 focus-visible:ring-2 focus-visible:ring-route', found.state === 'missing' ? 'text-ink-2' : 'text-ink-strong')}
         onClick={onPick}
       >
         {found.id}
       </button>
       <Version found={found} report={report} skipped={skipped} />
       {next && (
-        <Button size="sm" variant={next.primary ? 'default' : 'outline'} aria-label={`${next.label} ${found.id}`} onClick={next.act}>
+        <Button size="sm" variant={next.primary ? 'default' : 'outline'} aria-label={`${next.label} ${found.id}`} onClick={next.act} className="relative">
           {next.label}
         </Button>
       )}

@@ -94,7 +94,7 @@ export default function HarnessUsePanel(_props: PanelProps) {
                             {use.detail}
                           </span>{' '}
                           <span className="hidden truncate font-mono text-[12px] text-ink-2 @min-[640px]:block">{use.model}</span>{' '}
-                          <span className="text-right mono-meta text-muted-foreground" title={use.since ? `since ${moment(use.since)}` : undefined}>
+                          <span className="text-right mono-meta text-muted-foreground" title={use.since ? `Since ${moment(use.since)}` : undefined}>
                             {use.since ? span((now - use.since) / 1000) : use.kind === 'agent' ? 'Running' : 'Open'}
                           </span>
                         </button>

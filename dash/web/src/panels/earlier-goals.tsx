@@ -48,7 +48,7 @@ export function EarlierGoals() {
               <li key={run.key}>
                 <button
                   type="button"
-                  title={`Write this goal again: ${runTitle(run)}`}
+                  title={`${runTitle(run)}\nWrite this goal again`}
                   onClick={() => void start(run)}
                   className="flex w-full cursor-pointer items-center gap-2.5 rounded-small border-0 bg-transparent px-2 py-[7px] text-left hover:bg-key-hover"
                 >

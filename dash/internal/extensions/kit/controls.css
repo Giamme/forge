@@ -340,24 +340,27 @@ fd-icon > svg,
   flex: none;
 }
 
-/* ---- the tooltip */
+/* ---- the tooltip: the app's own has the same look (web/src/components/ui/tooltip.tsx) */
 .fd-tip {
   position: fixed;
   inset: auto;
   z-index: 60;
   display: none;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   width: max-content;
-  max-width: 280px;
+  max-width: 320px;
   margin: 0;
-  padding: 5px 8px;
+  padding: 4px 8px;
   border: 1px solid var(--fd-rule-2);
   border-radius: var(--fd-radius-small);
-  background: var(--fd-glass);
-  color: var(--fd-glass-ink);
+  background: var(--fd-module-2);
+  color: var(--fd-ink-strong);
   box-shadow: var(--fd-shadow-toast);
-  font: 12px / 1.35 var(--fd-font-sans);
+  font: 12px / 1.395 var(--fd-font-sans);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
   pointer-events: none;
 }
 .fd-tip:popover-open {
@@ -370,13 +373,17 @@ fd-icon > svg,
   }
 }
 .fd-tip kbd {
-  min-width: 18px;
-  padding: 1px 5px;
-  border-radius: 3px;
-  background: var(--fd-glass-off);
-  color: var(--fd-glass-ink);
-  font: 11px / 1.4 var(--fd-font-mono);
-  text-align: center;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 18px;
+  padding: 0 5px;
+  border: 1px solid var(--fd-rule);
+  border-radius: var(--fd-radius-small);
+  background: var(--fd-field);
+  color: var(--fd-muted);
+  font: 11px / 1 var(--fd-font-sans);
+  white-space: nowrap;
 }
 
 /* ---- fields of one value */
