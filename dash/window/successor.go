@@ -5,10 +5,11 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 // A window that is open while Forge is updated, or built anew, goes on as the program from before, and on a Mac that has its
-// window in the Dock it does so for weeks. It makes room for the new one as soon as the app has started again: the app's page is
+// window in the Dock it does so for weeks. It makes room for the new one as soon as the app starts again: the app's page is
 // loaded anew then anyway, so what the person was at loses nothing by coming up in another window.
 
 // installed is the file that the window's program came from, as it was when the window opened.
@@ -47,39 +48,78 @@ func (i installed) changed() bool {
 // bring loads the app's page at link, in this window or in that of the program which has taken the place of this one. That one
 // takes a moment, and whoever asked is not kept waiting (listen).
 func (d *desktop) bring(link *url.URL) {
-	if !d.own.changed() {
+	if !d.superseded() {
 		d.load(link)
 		return
 	}
 	go func() {
-		if !d.moving.TryLock() {
-			return // it is on its way, and the app with it
-		}
-		defer d.moving.Unlock()
-		if !d.makeRoom(link) {
+		if !d.handOver(link) {
 			d.load(link)
 		}
 	}()
 }
 
-// makeRoom has the new program open the app at link, and ends this one once that has its page. When it does not come, this window
-// goes on, and makeRoom says so.
+func (d *desktop) superseded() bool {
+	d.mu.Lock()
+	own := d.own
+	d.mu.Unlock()
+	return own.changed()
+}
+
+// handOver leaves the app, at link or wherever it was, to the program that has taken the place of this one, and says whether there
+// is one and it came. An app that has ended is started by that one, and not by a window that is about to end itself.
+func (d *desktop) handOver(link *url.URL) bool {
+	if !d.superseded() {
+		return false
+	}
+	if !d.moving.TryLock() {
+		return true // it is on its way, and the app with it
+	}
+	defer d.moving.Unlock()
+	return d.makeRoom(link)
+}
+
+// makeRoom has the new program open its window, and ends this one once that is there. When it does not come this window goes on,
+// until yet another program takes its place.
 func (d *desktop) makeRoom(link *url.URL) bool {
 	d.stopListening() // the new window would leave the page to this one (openInOther)
+	d.saveSize()      // and it comes up where this one stands
 	// A Mac's Dock has an icon for each program that runs, and keeps the one of a program that has ended beside those of late: with
 	// both of them there at once, Forge would stand in it twice from now on.
 	d.onMain(func() { d.inDock(false) })
-	if err := d.starter.openWindow(d.stderr); err != nil {
+	if err := d.openNew(); err != nil {
 		fmt.Fprintf(d.stderr, "forge-dash-window: the window stays as it was before the update: %v\n", err)
+		d.mu.Lock()
+		d.own = installedAt(d.own.path)
+		d.mu.Unlock()
 		d.onMain(func() { d.inDock(true) })
 		d.startListening()
 		return false
 	}
-	if link.Fragment != "" {
+	if folders := d.takeFolders(); len(folders) > 0 {
+		openInOther(d.o.stateDir, nil, folders)
+	}
+	if link != nil && link.Fragment != "" {
 		openInOther(d.o.stateDir, link, nil)
 	}
 	d.end()
 	return true
+}
+
+// comesUp has start open another window of the app, which is to write the file ready once it is on the screen, and waits for that.
+func comesUp(stateDir string, wait time.Duration, start func(ready string) error) error {
+	ready := filepath.Join(stateDir, fmt.Sprintf("window-%d.ready", os.Getpid()))
+	_ = os.Remove(ready)
+	defer os.Remove(ready)
+	if err := start(ready); err != nil {
+		return err
+	}
+	for end := time.Now().Add(wait); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		if _, err := os.Stat(ready); err == nil {
+			return nil
+		}
+	}
+	return fmt.Errorf("its window did not come for %s", wait)
 }
 
 // startListening has the window take every other open, and stopListening leaves them to the next window.

@@ -20,7 +20,9 @@ func heard(message string) {
 }
 
 func (d *desktop) asks() {
-	at := filepath.Join(os.TempDir(), "forge-ask.js")
+	<-d.up
+	home, _ := os.UserHomeDir()
+	at := filepath.Join(home, "forge-ask.js")
 	for ; ; time.Sleep(50 * time.Millisecond) {
 		if script, err := os.ReadFile(at); err == nil {
 			os.Remove(at)
@@ -30,7 +32,8 @@ func (d *desktop) asks() {
 }
 
 func trace(what string) {
-	f, err := os.OpenFile(filepath.Join(os.TempDir(), "forge-trace.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	home, _ := os.UserHomeDir()
+	f, err := os.OpenFile(filepath.Join(home, "forge-trace.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err == nil {
 		fmt.Fprintf(f, "%d [%d] %s\\n", time.Now().UnixMilli(), os.Getpid(), what)
 		f.Close()

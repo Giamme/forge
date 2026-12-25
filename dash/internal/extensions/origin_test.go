@@ -62,8 +62,8 @@ func newRepo(t *testing.T) *repoLab {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	allowLocal = true
-	t.Cleanup(func() { allowLocal = false })
+	allowLocal.Store(true)
+	t.Cleanup(func() { allowLocal.Store(false) })
 	r := &repoLab{t: t, dir: t.TempDir()}
 	r.git("init", "--quiet", "--initial-branch=main")
 	return r
