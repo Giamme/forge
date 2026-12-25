@@ -21,7 +21,7 @@ export function OpenSession({ harness, disabled = false, onPick, children, ...pr
       <PopoverTrigger disabled={disabled} title={disabled ? 'Read-only: no terminal opens' : undefined} onClick={(event) => event.stopPropagation()} render={<Button {...props} />}>
         {children}
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-64" onClick={(event) => event.stopPropagation()}>
+      <PopoverContent aria-label={`Open a ${harness} session`} align="end" className="w-64" onClick={(event) => event.stopPropagation()}>
         <Launcher
           disabled={disabled}
           only={harness}

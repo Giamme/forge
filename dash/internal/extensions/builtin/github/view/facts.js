@@ -63,7 +63,7 @@ function few(page, item, name, all, most, draw) {
   return html`${all.slice(0, most).map(draw)}<button type="button" class="words more" @click=${(event) => page.unfold(event, id)}>and ${all.length - most} more</button>`
 }
 
-const part = (title, body, pen = nothing) => html`<section><h3>${title}</h3>${pen}<div>${body}</div></section>`
+const part = (title, body, pen = nothing) => html`<section><h2>${title}</h2>${pen}<div>${body}</div></section>`
 
 function reviewers(page, pull) {
   const all = new Map(pull.asked.map((login) => [login, null]))

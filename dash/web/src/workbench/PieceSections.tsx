@@ -67,6 +67,13 @@ export function PieceSections({ slot, context, className }: { slot: SlotName; co
 // placeIn is where a section stands in that order: at its end while it is not in it.
 const placeIn = (order: readonly string[], { piece }: Shown) => (order.includes(piece.id) ? order.indexOf(piece.id) : order.length)
 
+// onceLeft does something once the pointer is not on an element, and answers what calls it off.
+function onceLeft(element: HTMLElement | null | undefined, then: () => void) {
+  if (!element?.matches(':hover')) return void then()
+  element.addEventListener('pointerleave', then, { once: true })
+  return () => element.removeEventListener('pointerleave', then)
+}
+
 const NOT_SAID = {}
 const TOGETHER = 1000 // ms for the extensions to answer in, before those that did come in without the others
 const LEAST = 24
@@ -78,6 +85,7 @@ const LONG = 4000 // ms a page is busy before its section takes more room for th
 function Section({ shown, about, context, open, onOpen }: { shown: Shown; about: string; context: SlotContext; open: boolean; onOpen: (open: boolean) => void }) {
   const { piece, state } = shown
   const title = titleOf(shown)
+  const Heading = piece.slot === 'project.sections' ? 'h2' : 'h3' // there right below the project's name, else in a run's part
   const id = useId()
   const face = `${piece.id}:${id}`
   const place = useRef<HTMLElement>(null)
@@ -96,23 +104,32 @@ function Section({ shown, about, context, open, onOpen }: { shown: Shown; about:
   }, [piece.id, about, said])
   // More room at once, less only when the page stays lower: one that turns to another run is almost empty before it
   // draws that one. A page that says it is busy still waits for what it shows, so it keeps the room that this took last.
-  const soon = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(() => () => clearTimeout(soon.current), [about])
+  // Less room moves the other sections, so it waits for the pointer to leave them: it may be about to press.
+  const callOff = useRef<() => void>(undefined)
+  useEffect(() => () => callOff.current?.(), [about])
   const fitted = (now: number, busy = false) => {
     const next = Math.round(Math.min(MOST, Math.max(LEAST, now)))
     const take = () => {
       if (!busy) keepLast(piece.id, about, { height: next })
       setHeight(next)
     }
-    clearTimeout(soon.current)
+    const takeLess = () => {
+      keepLast(piece.id, about, { height: next })
+      callOff.current = onceLeft(place.current?.parentElement, take)
+    }
+    const wait = (ms: number, then: () => void) => {
+      const timer = setTimeout(then, ms)
+      callOff.current = () => clearTimeout(timer)
+    }
+    callOff.current?.()
     if (next === height || (next > height && !(busy && lastOf(piece.id, about).height))) take()
-    else if (next > height) soon.current = setTimeout(take, LONG)
-    else if (!busy) soon.current = setTimeout(take, SETTLED)
+    else if (next > height) wait(LONG, take)
+    else if (!busy) wait(SETTLED, takeLess)
   }
   return (
     <section ref={place} data-slot="piece-section" data-piece={piece.id} aria-label={title} className="group/section border-t border-rule">
       <div className="flex min-h-9 items-center gap-1 pr-2">
-        <h3 className="m-0 flex min-w-0 flex-1">
+        <Heading className="m-0 flex min-w-0 flex-1">
           <button
             type="button"
             aria-expanded={open}
@@ -127,7 +144,7 @@ function Section({ shown, about, context, open, onOpen }: { shown: Shown; about:
             {state.text && <span className="flex-none mono-meta text-[11px] text-ink-2">{state.text}</span>}
             <PanelMarks panel={face} />
           </button>
-        </h3>
+        </Heading>
         <DropdownMenu>
           <DropdownMenuTrigger
             render={

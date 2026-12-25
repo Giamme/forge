@@ -1,6 +1,7 @@
 """Tests for cross-platform shell helpers, Windows entrypoints/shims, and MSYS path preservation."""
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -335,6 +336,42 @@ class WindowsEnvTests(unittest.TestCase):
             with self.assertRaises(PermissionError):
                 forge_posix.open_read(kept, wait=5)
             self.assertLess(time.monotonic() - began, 2)
+
+    def test_a_control_that_is_just_being_taken_away_counts_as_gone(self) -> None:
+        """`forge control stop --now` reads all controls again once the stop is made, while the scheduler ends and takes its
+        own away: it failed with "Permission denied" then."""
+        spec = importlib.util.spec_from_file_location('forge_control_on_windows', SCRIPTS / 'forge-control.py')
+        control = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(control)
+        budget = self.tmp / 'infra_budget'
+        budget.write_text('3', encoding='utf-8')
+        real, tried = os.open, []
+
+        def going(path, flags, *more, **how):
+            if os.fspath(path) != str(budget):
+                return real(path, flags, *more, **how)
+            tried.append(flags)
+            if len(tried) < 3:
+                raise PermissionError(13, 'Permission denied', str(path))
+            if budget.exists():
+                budget.unlink()
+            return real(path, flags, *more, **how)
+
+        with mock.patch('os.open', going), mock.patch.object(forge_posix, 'IS_WINDOWS', True), \
+                mock.patch.object(forge_posix, 'SUPPORTS_DIR_FD', False):
+            self.assertIsNone(control.read_file(str(self.tmp), 'infra_budget'))
+            self.assertEqual(len(tried), 3)
+            # What is to be written is not waited for here: who writes has a way of their own (replace).
+            tried.clear()
+            with self.assertRaises(PermissionError):
+                forge_posix.open_nofollow(budget, os.O_WRONLY | os.O_CREAT)
+            self.assertEqual(len(tried), 1)
+        with mock.patch('os.open', going), mock.patch.object(forge_posix, 'IS_WINDOWS', False), \
+                mock.patch.object(forge_posix, 'SUPPORTS_DIR_FD', False):
+            tried.clear()
+            with self.assertRaises(PermissionError):
+                control.read_file(str(self.tmp), 'infra_budget')
+            self.assertEqual(len(tried), 1)
 
     @unittest.skipUnless(os.name == 'nt', 'only Windows has short names')
     def test_a_path_is_found_by_its_short_names_too(self) -> None:

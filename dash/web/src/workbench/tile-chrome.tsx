@@ -115,7 +115,7 @@ export function NewTerminalKey() {
           <Icon name="plus" size={15} />
         </PopoverTrigger>
       </Tip>
-      <PopoverContent align="start" className="w-64">
+      <PopoverContent aria-label="New terminal" align="start" className="w-64">
         <Launcher
           disabled={readOnly}
           onOpen={(choice) => {

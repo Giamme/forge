@@ -189,7 +189,7 @@ export default function TerminalsPanel({ api }: PanelProps) {
                 <Icon name="chev-d" size={12} />
               </PopoverTrigger>
             </Tip>
-            <PopoverContent align="end" className="w-64">
+            <PopoverContent aria-label="Open a harness or a shell in a folder" align="end" className="w-64">
               <Launcher
                 disabled={readOnly}
                 onOpen={(choice) => {

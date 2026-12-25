@@ -67,13 +67,31 @@ def _reject_symlink(path: os.PathLike | str) -> None:
         raise OSError(errno.ELOOP, 'Too many levels of symbolic links', os.fspath(path))
 
 
-def open_nofollow(path: os.PathLike | str, flags: int, mode: int = 0o777) -> int:
-    """Open ``path`` without following symlinks or junctions."""
-    if O_NOFOLLOW != 0:
-        flags |= O_NOFOLLOW
-    else:
-        _reject_symlink(path)
-    return os.open(path, flags, mode)
+def _when_free(path: os.PathLike | str, opened, wait: float):
+    """What ``opened`` gives. On Windows nobody can open a file in the moment in which another process replaces it or takes
+    it away: there it is tried again for ``wait`` seconds, so that a file of a run is not taken for one that is missing,
+    nor one that has just gone for one that may not be read."""
+    deadline = time.monotonic() + wait
+    while True:
+        try:
+            return opened()
+        except PermissionError:
+            if not IS_WINDOWS or time.monotonic() >= deadline or os.path.isdir(path):   # a folder is never opened there
+                raise
+        time.sleep(0.005)
+
+
+def open_nofollow(path: os.PathLike | str, flags: int, mode: int = 0o777, *, wait: float = 0.3) -> int:
+    """Open ``path`` without following symlinks or junctions. One that is only read is waited for, as in open_read."""
+    flags |= O_NOFOLLOW
+
+    def opened() -> int:
+        if O_NOFOLLOW == 0:
+            _reject_symlink(path)
+        return os.open(path, flags, mode)
+
+    changes = flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC)
+    return opened() if changes else _when_free(path, opened, wait)
 
 
 def open_dir(path: os.PathLike | str, *, nofollow: bool = True) -> int | str:
@@ -134,16 +152,8 @@ def replace(src: os.PathLike | str, dst: os.PathLike | str, wait: float = 2) -> 
 
 
 def open_read(path: os.PathLike | str, mode: str = 'r', *, wait: float = 0.3, **how):
-    """open, to read. On Windows nobody can open a file in the moment in which another process replaces it: there it is
-    tried again for ``wait`` seconds, so that a file of a run is not taken for one that is missing."""
-    deadline = time.monotonic() + wait
-    while True:
-        try:
-            return open(path, mode, **how)
-        except PermissionError:
-            if not IS_WINDOWS or time.monotonic() >= deadline:
-                raise
-        time.sleep(0.005)
+    """open, to read: on Windows a file that is just being replaced or taken away is waited for (_when_free)."""
+    return _when_free(path, lambda: open(path, mode, **how), wait)
 
 
 def replace_at(handle: int | str, src: str, dst: str) -> None:

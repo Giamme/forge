@@ -1,7 +1,7 @@
 // menu.js: what the app's own menu offers at a line, at a script and at a sound.
 import { block, people, sayBy, someone } from '../doc/cast.js'
 import { itemOf, speaker } from '../doc/edit.js'
-import { line, other, PAUSE, tidyText } from '../doc/script.js'
+import { copied, line, other, PAUSE } from '../doc/script.js'
 
 const PAUSES = [
   ['None', 0],
@@ -28,6 +28,7 @@ export function pauseMenu(studio, ids) {
 export function lineMenu(studio, ids, word, { page, another, save }) {
   const { script, readOnly, model } = studio
   const items = ids.map((id) => itemOf(script, id))
+  const words = copied(items)
   const [first] = items
   const some = items.filter(({ kind }) => kind === 'line')
   const [whole, one] = [ids.length > 1, ids[0]]
@@ -54,7 +55,7 @@ export function lineMenu(studio, ids, word, { page, another, save }) {
     { title: 'Move up', icon: 'arrow-up', keys: 'Alt ↑', disabled: readOnly || first === script.items[0], run: () => page.shift(ids, -1) },
     { title: 'Move down', icon: 'arrow-down', keys: 'Alt ↓', disabled: readOnly || items.at(-1) === script.items.at(-1), run: () => page.shift(ids, 1) },
     null,
-    { title: 'Copy', icon: 'copy', keys: 'Ctrl C', run: () => studio.bridge.ui.copy({ text: items.map(({ text }) => tidyText(text)).join('\n\n') }) },
+    { title: 'Copy', icon: 'copy', keys: 'Ctrl C', disabled: !words, run: () => studio.bridge.ui.copy({ text: words }) },
     model.ready && some.length && { title: whole ? 'Save these as sounds' : 'Save this as a sound', icon: 'download', disabled: readOnly, run: () => save(some.map(({ id }) => id)) },
     null,
     { title: 'Delete', icon: 'trash', keys: 'Delete', danger: true, disabled: readOnly, run: () => page.remove(ids) },

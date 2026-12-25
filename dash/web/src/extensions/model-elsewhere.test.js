@@ -50,6 +50,22 @@ it('is one of the project’s, or none', async () => {
   expect(titles(await bare.lines())).toEqual(['✓ None', null, 'No .png, .jpg or .webp in the project'])
 })
 
+it('takes the colour that a hand drags for a thing without a material, and keeps what shows as the hand leaves it', async () => {
+  const { el, studio, scene } = await opened({ object: 'Lid' })
+  studio.now()
+  const to = (kind, value) => el.querySelector('fd-color').dispatchEvent(new CustomEvent(kind, { detail: { value } }))
+  for (const color of ['#223344', '#556677', '#8899aa']) {
+    to('input', color)
+    studio.now()
+    expect(studio.scene.materials['Lid material']).toEqual({ color })
+  }
+  expect(Object.keys(scene('crate').materials)).toEqual(['Old oak'])
+  to('change', '#8899aa')
+  await vi.waitFor(() => expect(scene('crate').materials).toEqual({ ...CRATE.materials, 'Lid material': { color: '#8899aa' } }))
+  expect(scene('crate').objects[1].material).toBe('Lid material')
+  expect(studio.doc.undoes.title).toBe('Material of Lid')
+})
+
 it('shows on the small ball of its material as soon as it is there, before all others, and so does another one', async () => {
   const drawn = []
   const oak = { color: '#ffffff', map: 'art/oak.png' }

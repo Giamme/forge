@@ -193,6 +193,7 @@ function NotVerified({ run }: { run: RunDetail }) {
 
 function FailingTestRow({ lane, entry, open, onOpen }: { lane: string; entry: FailingEntry; open: boolean; onOpen: (on: boolean) => void }) {
   const known = entry.badge === 'known'
+  const log = entry.log_line !== null ? `log, line ${entry.log_line}` : 'lane output'
   return (
     <div className="flex items-start gap-2">
       <Lamp state={known ? 'hollow-amber' : 'red'} label={known ? 'known' : 'new'} className="mt-1" />
@@ -204,13 +205,8 @@ function FailingTestRow({ lane, entry, open, onOpen }: { lane: string; entry: Fa
           <span>· {lane}</span>
           {entry.file && <span>· {entry.file}</span>}
           <span>·</span>
-          <WordKey
-            aria-expanded={open}
-            onClick={() => onOpen(!open)}
-            className="mono-meta"
-            aria-label={entry.log_line !== null ? `Log of ${entry.name} at line ${entry.log_line}` : `Output of lane ${lane}`}
-          >
-            {entry.log_line !== null ? `log, line ${entry.log_line}` : 'lane output'}
+          <WordKey aria-expanded={open} onClick={() => onOpen(!open)} className="mono-meta" aria-label={`${log}: ${entry.name}`}>
+            {log}
           </WordKey>
         </span>
         {entry.excerpt && (

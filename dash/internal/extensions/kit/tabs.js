@@ -85,8 +85,9 @@ const CAME = 'kit.came'
 
 // cameLast tells a page whether it is the one of the extension's that the person came to last. What an AI's tools are told
 // is open, or picked, is that page's to say, and no other's: there may be one for each document. here(true) says that the
-// person came to this one, and here(false) that they are at another. hello is what forge.hello answered.
-export function cameLast(bridge, hello, here) {
+// person came to this one, and here(false) that they are at another. hello is what forge.hello answered, and key what the
+// extension's store has it under. A page may still write there as they leave it: this one then hears here(true) once more.
+export function cameLast(bridge, hello, here, key) {
   let last
   const turn = (to) => here((last = to))
   const came = () => {
@@ -95,6 +96,7 @@ export function cameLast(bridge, hello, here) {
   }
   bridge.on('bus.message', ({ topic }) => topic === CAME && turn(false))
   bridge.on('visible.changed', ({ visible }) => visible && came())
+  bridge.on('store.changed', (value) => last && key && value.key === key && came())
   window.addEventListener('focus', came)
   // It may have had the keyboard all along, while another one came into sight beside it.
   for (const press of ['pointerdown', 'keydown']) window.addEventListener(press, () => last || came(), { capture: true })

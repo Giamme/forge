@@ -539,7 +539,7 @@ button.branch:hover {
   grid-column: 1 / -1;
   min-width: 0;
 }
-.facts h3 {
+.facts h2 {
   margin: 0;
   color: var(--fd-ink-2);
   font: 600 12px / 28px var(--fd-font-sans);
@@ -621,7 +621,7 @@ button.fact:hover {
   .facts > section + section {
     margin-top: 0;
   }
-  .facts h3 {
+  .facts h2 {
     color: var(--fd-muted);
     font-weight: 400;
   }
