@@ -55,9 +55,11 @@ What it says:
 - **More effort did not help sonnet.** `sonnet:medium` cost more than `sonnet:low` and scored −5.9 ± 3.4 against `opus:low`.
 - **Nor does it pay in a task's reviewer.** On ten lost security runs `sonnet:high` cost 3.7 times as much as `sonnet:low`, and
   `opus:high` 2.7 times as much as `opus:low`. Each won [one run more at most](bench-loop.md#what-the-review-earns).
-- **On tasks that forge was not tuned on, the lead on security holds.** The 20 tasks above are ones that forge's rules were
-  made on. On [129 others](bench-loop.md#the-third-verdict) `balanced` ships 60 of 100 security features working and safe,
-  where plain ships 43. On web projects, small servers, whole programs and large changes the two score level. `balanced`
+- **On tasks that forge was not tuned on, the lead on security holds, in projects it had seen.** The 20 tasks above are
+  ones that forge's rules were made on. On [129 others](bench-loop.md#the-third-verdict) `balanced` ships 60 of 100
+  security features working and safe, where plain ships 43. The lead comes from projects whose other tasks the loop
+  learned from. On the 12 tasks from projects new to it, `balanced` ships 18 of 36 and plain 17, so do not count on it for
+  a project of yours. On web projects, small servers, whole programs and large changes the two score level. `balanced`
   takes 0.67× plain's money and 0.82× its time over all of them.
 - **`lite` takes 0.32× the money and 0.60× the time there.** Its lead on security is not proven, and on whole programs it is
   7.6 points behind plain, so give an open request for a whole page or program to `balanced`.

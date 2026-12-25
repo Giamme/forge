@@ -8,7 +8,8 @@ a forge setup that **scores higher than plain at a similar cost and time**: a pa
 task sets, at no more than about 1.1× plain's cost and wall time. The loop settled after 29 iterations, on 23 December 2026:
 on 129 tasks that it was not tuned on, `balanced` scores higher than plain on the security tasks and level on web
 projects, small servers, whole programs and large changes, for 0.67× the cost and 0.82× the time ([the last
-verdict](#the-third-verdict)).
+verdict](#the-third-verdict)). The lead on security shows in projects whose other tasks the loop learned from. In
+[projects new to it](#the-third-verdict) it is not shown: 12 tasks, +2.8 ± 6.4 points.
 
 - [How it is measured](#how-it-is-measured)
 - [Where forge starts](#where-forge-starts)
@@ -1651,6 +1652,12 @@ standard error, and cost and time as multiples of plain's.
 - **It shows in every round**, 60.5 to 41.9, 62.8 to 39.5, 58.1 to 46.5, and on 12 tasks against 1. About two thirds
   of it come from the 18 tasks about Django, where it is +27.8 ± 9.4 points. On the 25 about other projects it is
   +10.7 ± 5.3, which would not count by itself. `lite` leads on Django alone, +27.8 ± 9.8 against 0.0 ± 4.4 elsewhere.
+- **In projects new to the loop the lead is not shown.** None of the 43 tasks had been read, but 31 of them come from
+  projects that the sets to learn from had too: Django, bleach, jinja, langchain, lxml, namedfile, oauthenticator, salt,
+  waitress and home-assistant's core. There `balanced` leads by +23.7 ± 6.4 points. On the 12 tasks from six other projects
+  (airflow, flask, neutron, pysaml2, streamlit and urllib3) it is +2.8 ± 6.4, 18 of 36 runs against plain's 17, and `lite` is
+  at −8.3 ± 7.6, with 14. This split was made after the results, and 12 tasks are few: it leaves the lead open for a project
+  that forge has not seen, and does not disprove it.
 - **All three held-out sets point the same way**: +10.0 ± 18.0, +9.7 ± 6.7 and now +17.8 ± 5.2. Together they give
   +14.5 ± 4.0.
 - **The small servers are the part to watch.** 24 of 36 against plain's 27 is level by the rule. But both profiles
