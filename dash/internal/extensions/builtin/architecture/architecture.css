@@ -159,17 +159,33 @@ kbd {
 }
 .say {
   display: grid;
-  gap: var(--fd-space-3);
-  justify-items: start;
-  width: min(380px, 84%);
-  color: var(--fd-muted);
+  gap: 14px;
+  justify-items: center;
+  width: min(420px, 84%);
+  text-align: center;
+}
+.say-icon {
+  display: grid;
+  width: 56px;
+  height: 56px;
+  place-items: center;
+  border: 1px solid var(--fd-rule);
+  border-radius: 14px;
+  background: var(--fd-module-2);
+  color: var(--fd-ink-2);
 }
 .say > fd-empty {
+  align-items: center;
   padding: 0;
 }
+.say > fd-empty > .fd-title {
+  font: 600 18px / 1.3 var(--fd-font-sans);
+}
+.say > fd-empty > .fd-description {
+  text-wrap: balance;
+}
 .say > fd-progress {
-  width: 100%;
-  margin-top: 4px;
+  width: min(280px, 100%);
 }
 
 /* ---- over the map */
