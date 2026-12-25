@@ -17,6 +17,7 @@ export const CLOSE_NOTICED_KEY = 'app.close-noticed'
 export type Asked = 'quit' | 'close' | 'start-again' | null
 let asked: Asked = null
 let commands: readonly string[] = [] // that the app ran for the person as it was asked
+let brought = '' // the version of the Forge that is to start, by the update that has just ended
 const listeners = new Set<() => void>()
 export function setAsked(next: Asked, atWork: readonly string[] = []) {
   asked = next
@@ -29,8 +30,10 @@ export async function askQuit() {
   setAsked('quit', await commandsAtWork())
 }
 
-// askStartAgain opens the question of whether the app may start again, for the Forge that came while it ran.
-export async function askStartAgain() {
+// askStartAgain opens the question of whether the app may start again, for the Forge that came while it ran. Which one that is the
+// app says itself, a moment after an update that brought it.
+export async function askStartAgain(version = '') {
+  brought = version
   setAsked('start-again', await commandsAtWork())
 }
 
@@ -111,6 +114,11 @@ function subscribe(listener: () => void) {
 // useAsked is which question is open, if any.
 export function useAsked(): Asked {
   return useSyncExternalStore(subscribe, () => asked)
+}
+
+// useBrought is the version that the update before the question brought, or ''.
+export function useBrought(): string {
+  return useSyncExternalStore(subscribe, () => brought)
 }
 
 // useCommandsAtWork are the commands that ran as Quit was asked.

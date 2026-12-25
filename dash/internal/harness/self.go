@@ -22,6 +22,10 @@ const ForgeID = "forge"
 // SelfTimeout bounds an update of Forge, which may build the app.
 const SelfTimeout = 30 * time.Minute
 
+// appFollows is how long a forge that came without its app is left alone. Who updates forge in a terminal may have the app follow at
+// once, and is told of nothing then that they are about to do.
+const appFollows = time.Minute
+
 // forgeEntry says where the newest version is read of a forge that did not come with npm.
 var forgeEntry = &Entry{ID: ForgeID, Channels: []Channel{{ID: "git", Name: "a git checkout",
 	Platforms: []string{"darwin", "linux", "windows"}, Check: Check{Kind: "github", Repo: "Giamme/forge"}}}}
@@ -44,14 +48,65 @@ type Self struct {
 	// Comes is the command of `forge dash` that brings the app's next program, by how this one came here. It is empty for a
 	// program from elsewhere, which an update leaves alone.
 	Comes string `json:"comes,omitempty"`
+
+	seen files // what it was read from
+}
+
+// files are the files that say which Forge is here: what forge's own one of them says, and the app's program.
+type files struct {
+	version string
+	program os.FileInfo
+}
+
+func (m *Manager) files() files {
+	var now files
+	if root := m.opts.System.ForgeRoot; root != "" {
+		now.version, _ = forgefind.ReadVersion(root)
+	}
+	now.program, _ = os.Stat(m.opts.App.Program)
+	return now
+}
+
+func (f files) sameProgram(other files) bool {
+	return f.program == nil && other.program == nil || f.program != nil && other.program != nil && sameProgram(f.program, other.program)
+}
+
+func (f files) same(other files) bool { return f.version == other.version && f.sameProgram(other) }
+
+// lookOut tells of a Forge that comes while the app runs, as by npm in a terminal. The app's own update tells of its Forge once it
+// is over (Ended).
+func (m *Manager) lookOut(ctx context.Context) {
+	ticker := time.NewTicker(m.opts.Look)
+	defer ticker.Stop()
+	last, since := m.files(), m.opts.Now()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+		now, known := m.files(), m.ownSelf().seen
+		switch {
+		case !now.same(last): // it may still be on its way
+			last, since = now, m.opts.Now()
+		case now.same(known), m.opts.Updating != nil && m.opts.Updating():
+		case now.sameProgram(known) && m.opts.Now().Sub(since) < appFollows:
+		default:
+			self := m.lookAtSelf(ctx)
+			m.mu.Lock()
+			m.self = self
+			m.mu.Unlock()
+			m.publish()
+		}
+	}
 }
 
 // lookAtSelf is Forge as it is now.
 func (m *Manager) lookAtSelf(ctx context.Context) Self {
 	app, sys := m.opts.App, m.opts.System
-	self := Self{App: app.Version}
+	self := Self{App: app.Version, seen: m.files()}
 	if root := sys.ForgeRoot; root != "" {
-		self.Version, _ = forgefind.ReadVersion(root)
+		self.Version = self.seen.version
 		self.Channel = forgeChannel(root, sys)
 		if within(app.Program, filepath.Join(root, "dash", "bin")) {
 			self.Comes = "build"
@@ -60,7 +115,7 @@ func (m *Manager) lookAtSelf(ctx context.Context) Self {
 	if within(app.Program, app.Downloads) {
 		self.Comes = "install"
 	}
-	if now, err := os.Stat(app.Program); err == nil && m.program != nil && !sameProgram(now, m.program) {
+	if now := self.seen.program; now != nil && m.program != nil && !sameProgram(now, m.program) {
 		ask := sys.Version
 		if ask == nil {
 			ask = runVersion

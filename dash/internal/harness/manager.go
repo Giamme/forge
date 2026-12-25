@@ -47,15 +47,18 @@ type Options struct {
 	// ForgeUnasked says that the person wants no daily look for a newer forge (FORGE_UPDATE_CHECK, forge setup).
 	ForgeUnasked func() bool
 	// Working names what the app has forge do now besides its runs, such as a plan that is being made.
-	Working  func() []string
+	Working func() []string
+	// Updating says that the app is updating Forge now.
+	Updating func() bool
 	ReadOnly bool
 	// Locked, when set, is the read-only setting, which can change while the app runs.
 	Locked func() bool
 	Now    func() time.Time
 	// CheckEvery is how old the last update check may get before the next one (a day); Tick how often
-	// that is looked at (30 minutes).
+	// that is looked at (30 minutes); Look how often whether another Forge has come (5 seconds).
 	CheckEvery time.Duration
 	Tick       time.Duration
+	Look       time.Duration
 	// AutoUpdate starts the update of a harness, to run once nothing uses it, when the updates setting
 	// says "idle". Nil: never.
 	AutoUpdate func(harness string) error
@@ -123,6 +126,9 @@ func NewManager(opts Options) *Manager {
 	if opts.Tick <= 0 {
 		opts.Tick = 30 * time.Minute
 	}
+	if opts.Look <= 0 {
+		opts.Look = 5 * time.Second
+	}
 	m := &Manager{opts: opts, newest: map[string]Newest{}, autoTried: map[string]string{},
 		plan: planner{sys: opts.System, cat: opts.Catalogue, forge: opts.Forge}}
 	m.program, _ = os.Stat(opts.App.Program)
@@ -163,6 +169,7 @@ func (m *Manager) Run(ctx context.Context) {
 	m.ctx = ctx
 	m.mu.Unlock()
 	m.Scan(ctx)
+	go m.lookOut(ctx)
 	ticker := time.NewTicker(m.opts.Tick)
 	defer ticker.Stop()
 	for {
