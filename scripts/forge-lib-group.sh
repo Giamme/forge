@@ -180,7 +180,8 @@ do_group() (
   fi
 
   # 5. The review snapshot, removed on every way out.
-  local snap="$G/review-$round-$$" stale cand_fp snap_fp thr
+  local stale cand_fp snap_fp thr
+  snap="$G/review-$round-$$"     # not `local`: the trap needs it (see forge_tree)
   for stale in "$G"/review-*; do forge_drop_snapshot "$stale"; done
   trap 'forge_drop_snapshot "$snap"' EXIT
   trap 'exit 143' TERM INT
