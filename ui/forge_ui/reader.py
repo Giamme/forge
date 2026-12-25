@@ -646,6 +646,8 @@ def _split(reader):
     state = forge_split.state_of(told)
     if state is None:
         return None
+    if state == 'stopped' and (again := forge_split.read(reader.path)):    # what came of it may be there by now
+        told, state = again, again['state']
     if state == 'working':
         _unsettled()
     texts = {key: _str(told.get(key)) for key in ('planner', 'waits', 'text', 'words')}

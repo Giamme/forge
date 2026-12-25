@@ -1,8 +1,11 @@
 """Cross-platform process/signal tests for forge_proc and forge-guard.py."""
 from __future__ import annotations
 
+import contextlib
 import errno
 import gc
+import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -327,11 +330,23 @@ class EndedNumberTests(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         return done.stdout.strip()
 
+    def ask_here(self, *words) -> str:
+        """`ask`, in this process. Another program soon has a number that is free, and only a guard that is older than that
+        program can tell that it is not the one that was named: one that starts now would end it."""
+        spec = importlib.util.spec_from_file_location('forge_guard', self.guard)
+        guard = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(guard)
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            self.assertEqual(guard.main([str(word) for word in words]), 0)
+        return said.getvalue().strip()
+
     def test_it_is_the_launchers_only_while_the_number_is(self) -> None:
-        self.assertEqual(forge_proc.win_descendants(forge_proc.win_ps_table(), {self.launcher.pid}), {self.app})
+        table = forge_proc.win_ps_table()       # of now, when nobody else can have the number
+        self.assertEqual(forge_proc.win_descendants(table, {self.launcher.pid}), {self.app})
         number = self.forget()
-        self.assertEqual(forge_proc.win_descendants(forge_proc.win_ps_table(), {number}), set())
-        forge_proc.kill_tree(number, force=True)
+        self.assertEqual(forge_proc.win_descendants(table, {number}), set())
+        with patch.object(forge_proc, 'win_ps_table', lambda: table):
+            forge_proc.kill_tree(number, force=True)
         self.assertTrue(self.there())
 
     def test_the_guard_ends_nothing_by_an_ended_number(self) -> None:
@@ -346,7 +361,7 @@ class EndedNumberTests(unittest.TestCase):
                             (('stop-tree', number, '--wait', '0.2'), '0'), (('kill-children', number, 'KILL'), ''),
                             (('stop', record), '0')):
             with self.subTest(words[0]):
-                self.assertEqual(self.ask(*words), said)
+                self.assertEqual(self.ask_here(*words), said)
                 self.assertTrue(self.there(), 'forge ended a program that is not its own')
         self.assertFalse((self.root / 'dwarf.orphans').exists())
 

@@ -16,6 +16,15 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / 'scripts/forge-verify.py'
 
 
+def alive(pgid):
+    """As forge-verify.py asks it: macOS says "not permitted" of a group in which all have ended and wait for their parent."""
+    try:
+        os.killpg(pgid, 0)
+    except (ProcessLookupError, PermissionError):
+        return False
+    return True
+
+
 class VerifyLanesCase(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
@@ -355,8 +364,7 @@ class InterruptTests(VerifyLanesCase):
         proc.communicate(timeout=30)
         self.assertEqual(proc.returncode, 130)
         for pid in pids:
-            with self.assertRaises(ProcessLookupError):
-                os.killpg(pid, 0)
+            self.assertFalse(alive(pid))
         doc = self.doc()
         self.assertEqual(doc['state'], 'interrupted')
         self.assertEqual([l['state'] for l in doc['lanes']], ['interrupted'] * 3)
@@ -377,8 +385,7 @@ class InterruptTests(VerifyLanesCase):
         proc.communicate(timeout=30)
         self.assertLess(time.monotonic() - started, 8)
         self.assertEqual(proc.returncode, 130)
-        with self.assertRaises(ProcessLookupError):
-            os.killpg(pid, 0)
+        self.assertFalse(alive(pid))
         self.assertEqual((self.doc()['state'], self.lane_doc('unit')['state']), ('interrupted', 'interrupted'))
         self.assertFalse((self.marks / 'never').exists())
 
@@ -444,14 +451,6 @@ class InterruptTests(VerifyLanesCase):
         flood = self.lane_doc('a_flood')
         self.assertLess(flood['ended'] - float(written.read_text()), 1.5)
         self.assertEqual(flood['last_line'], 'x' * 49)   # head cuts the last line: 400000000 % 81
-
-
-def alive(pgid):
-    try:
-        os.killpg(pgid, 0)
-    except ProcessLookupError:
-        return False
-    return True
 
 
 class CleanupTests(VerifyLanesCase):

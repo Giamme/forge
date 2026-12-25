@@ -67,14 +67,22 @@ def state_of(told) -> str | None:
     return 'working' if forge_proc.still_running(told['pid'], told.get('id')) else 'stopped'
 
 
-def read(run) -> dict | None:
-    """What split.json tells, with `state`."""
+def _told(run):
     try:
         with forge_posix.open_read(Path(run) / FILE, encoding='utf-8') as kept:
-            told = json.loads(kept.read())
+            return json.loads(kept.read())
     except (OSError, ValueError):
         return None
+
+
+def read(run) -> dict | None:
+    """What split.json tells, with `state`. The process writes down what came of it and ends, maybe between the two looks:
+    one that seems to have stopped is read once more."""
+    told = _told(run)
     state = state_of(told)
+    if state == 'stopped':
+        told = _told(run) or told
+        state = state_of(told)
     return dict(told, state=state) if state else None
 
 
