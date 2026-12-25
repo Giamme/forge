@@ -44,9 +44,9 @@ export function ProjectFacts({ project, runs, now, className }: { project: Proje
         <Fact name="Models" title={`The models that worked in most runs of the last ${WEEKS} weeks`}>
           <span className="flex flex-wrap justify-end gap-x-2.5 gap-y-1">
             {models.slice(0, MODELS).map(([model, n]) => (
-              <AddressLink key={model} href={modelRunsAddress(model)} title={`${model} worked in ${n} ${n === 1 ? 'run' : 'runs'}: show them`} className="inline-flex items-center gap-1.5 hover:no-underline">
+              <AddressLink key={model} href={modelRunsAddress(model)} title={`${model} worked in ${n} ${n === 1 ? 'run' : 'runs'}: show them`} className="group/model inline-flex items-center gap-1.5 hover:no-underline">
                 <ModelPlate model={model} />
-                <span className="mono-meta text-muted-foreground">{n}</span>
+                <span className="mono-meta text-muted-foreground group-hover/model:text-ink-strong group-hover/model:underline">{n}</span>
               </AddressLink>
             ))}
           </span>
