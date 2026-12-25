@@ -9,7 +9,8 @@ let asked: string[] = []
 function drawnBy(vendor: 'WebKit' | 'Google Inc.', platform: 'MacIntel' | 'Linux x86_64' | 'Win32') {
   vi.spyOn(navigator, 'vendor', 'get').mockReturnValue(vendor === 'WebKit' ? 'Apple Computer, Inc.' : vendor)
   vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform)
-  document.body.innerHTML = '<div id="list" tabindex="0"><p id="row">A row</p></div><p id="below">Below it</p><input id="field">'
+  document.body.innerHTML =
+    '<div id="list" tabindex="0"><p id="row">A row</p></div><p id="below">Below it</p><input id="field"><div class="xterm"><textarea id="terminal"></textarea></div>'
   const stops = [heedPresses(window), heedMenuKey(window)]
   onTestFinished(() => stops.forEach((stop) => stop()))
 }
@@ -90,13 +91,21 @@ describe('the same on a Mac', () => {
     expect(fireEvent.keyDown(at('list'), { ...RETURN, repeat: true })).toBe(false)
     expect(asked).toEqual(['list'])
     expect(opened).not.toHaveBeenCalled()
-    // Return with nothing or with something else is as it was, and so is all of it in a text.
+    // Return with nothing or with something else is as it was.
     fireEvent.keyDown(at('list'), { key: 'Enter' })
     fireEvent.keyDown(at('list'), { ...RETURN, shiftKey: true })
     expect(opened).toHaveBeenCalledTimes(2)
-    at('field').focus()
-    expect(fireEvent.keyDown(at('field'), RETURN)).toBe(true)
-    expect(asked).toEqual(['list'])
+  })
+
+  it('leaves Control Return in a text to the system, and in a terminal to its program', () => {
+    const sent = vi.fn()
+    for (const id of ['field', 'terminal']) {
+      at(id).addEventListener('keydown', () => sent(id))
+      at(id).focus()
+      expect(fireEvent.keyDown(at(id), RETURN)).toBe(true)
+    }
+    expect(sent.mock.calls).toEqual([['terminal']])
+    expect(asked).toEqual([])
   })
 
   it('comes as the menu key to a list that hears the key itself, as those of the extensions do', () => {
