@@ -376,6 +376,52 @@ describe('sections', () => {
     await waitFor(() => expect(box).toHaveStyle({ height: '120px' }))
   })
 
+  it('keep the room that they had while the page still waits for what it shows', async () => {
+    const h = await draw(<Sections />, [CHECKS])
+    const heightOf = () => screen.getByTitle('Deploys, Harbor').parentElement!.style.height
+    const first = joins(screen.getByTitle('Deploys, Harbor'))
+    first.call(1, 'pieces.resize', { height: 90, busy: true }) // the first time all that is known
+    await waitFor(() => expect(heightOf()).toBe('90px'))
+    first.call(2, 'pieces.resize', { height: 200 })
+    await waitFor(() => expect(heightOf()).toBe('200px'))
+    h.comeBack()
+    const { call } = joins(screen.getByTitle('Deploys, Harbor'))
+    const { setTimeout: real } = globalThis
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((run: () => void, ms = 0) => real(run, ms > 1000 ? ms / 10 : ms)) as typeof setTimeout)
+    const after = (ms: number) => new Promise((done) => real(done, ms))
+    call(1, 'pieces.resize', { height: 40, busy: true })
+    await after(350)
+    expect(heightOf()).toBe('200px')
+    call(2, 'pieces.resize', { height: 230, busy: true })
+    await after(200)
+    expect(heightOf()).toBe('200px')
+    await waitFor(() => expect(heightOf()).toBe('230px')) // it waits for long, which is a tenth of it here
+    call(3, 'pieces.resize', { height: 40 })
+    await waitFor(() => expect(heightOf()).toBe('40px'))
+  })
+
+  const names = () => screen.queryAllByRole('region').map((section) => section.getAttribute('aria-label'))
+  const TWO: ManifestPiece[] = [{ ...CHECKS, state: true }, { ...CHECKS, id: 'sounds', title: 'Sounds' }]
+
+  it('come in together, in the order of their extensions', async () => {
+    const { page } = await draw(<Sections />, TWO, { checks: () => ({ text: '4' }) })
+    const answer = page.hold()
+    await waitFor(() => expect(page.asked).toHaveLength(1))
+    expect(names()).toEqual([])
+    await act(async () => answer())
+    await waitFor(() => expect(names()).toEqual(['Deploys', 'Sounds']))
+  })
+
+  it('stay where they are when another comes later, which has its own place the next time', async () => {
+    const h = await draw(<Sections />, TWO, { checks: () => ({ text: '4' }) })
+    const answer = h.page.hold()
+    await waitFor(() => expect(names()).toEqual(['Sounds']), { timeout: 3000 })
+    await act(async () => answer())
+    await waitFor(() => expect(names()).toEqual(['Sounds', 'Deploys']))
+    h.comeBack()
+    expect(names()).toEqual(['Deploys', 'Sounds'])
+  })
+
   it('show a page that never says how high it is a moment after it loaded', async () => {
     await draw(<Sections />, [CHECKS])
     const frame = screen.getByTitle('Deploys, Harbor')
@@ -454,6 +500,36 @@ describe('sections with a state', () => {
       </>
     )
   }
+
+  it('have the room for a run at once that they had there the last time, and none where there was nothing', async () => {
+    const { page } = await draw(<Runs />, [STATED], { checks: ({ run }) => (run === 'k3' ? null : { text: '1' }) })
+    const goes = (run: string) => fireEvent.click(screen.getByRole('button', { name: run }))
+    const box = () => screen.queryByTitle('Deploys, Harbor')?.parentElement?.style.height
+    await waitFor(() => expect(box()).toBe('72px'))
+    const target = (screen.getByTitle('Deploys, Harbor') as HTMLIFrameElement).contentWindow!
+    const posted = vi.spyOn(target, 'postMessage').mockImplementation(() => {})
+    act(() => void window.dispatchEvent(new MessageEvent('message', { data: { forge: 'ready', nonce: 's1' }, source: target })))
+    const [, , [port]] = posted.mock.calls[0] as unknown as [unknown, string, MessagePort[]]
+    onTestFinished(() => port.close())
+    const tells = (id: number, height: number) => port.postMessage({ jsonrpc: '2.0', id, method: 'pieces.resize', params: { height } })
+    tells(1, 140)
+    await waitFor(() => expect(box()).toBe('140px'))
+    goes('k2')
+    expect(box()).toBe('140px') // nothing is known of this one: as for the last
+    tells(2, 210)
+    await waitFor(() => expect(box()).toBe('210px'))
+    goes('k1')
+    expect(box()).toBe('140px')
+    goes('k3')
+    await waitFor(() => expect(box()).toBeUndefined())
+    goes('k2')
+    await waitFor(() => expect(box()).toBe('210px'))
+    page.hold()
+    goes('k3')
+    expect(box()).toBeUndefined()
+    goes('k1')
+    expect(box()).toBe('140px')
+  })
 
   it('stay as they are, without the words, until the extension answered for another run', async () => {
     const says: Record<string, unknown> = { k1: { lamp: 'red', text: '2 failed' }, k2: { lamp: 'green', text: 'all live' }, k3: null, k4: { text: 'one' } }

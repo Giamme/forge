@@ -84,8 +84,8 @@ class SkillHome(unittest.TestCase):
         return {'version': 1, 'task': 'a', 'role': 'dwarf', 'agent': frozen, 'agent_from': 'role' if agent else None,
                 'force': forced, 'force_missing': [], 'block': list(block)}
 
-    def prepare(self, spec, harness, env=None):
-        return ss.prepare(spec, harness, 'dwarf', str(self.run_dir), str(self.repo), str(self.prompt),
+    def prepare(self, spec, harness, env=None, repo=None):
+        return ss.prepare(spec, harness, 'dwarf', str(self.run_dir), repo or str(self.repo), str(self.prompt),
                           env=self.env if env is None else env)
 
     def stage(self):
@@ -565,8 +565,123 @@ class ReadsTests(ServersHome):
             self.assertIn(rule, rules['--deny'])
         self.assertIn('only commands that read run here', self.prompt.read_text())
 
-    def test_codex_has_its_sandbox(self):
-        self.assertEqual(self.held('codex')['args'], self.prepare(self.with_servers(), 'codex')['args'])
+    def codex(self, says='', narrow=0):
+        """An environment whose codex has a sandbox: it notes what it is asked, says `says` where it may read everything,
+        and ends with `narrow` where it may not."""
+        folder = self.root / 'codex bin'
+        folder.mkdir(exist_ok=True)
+        (folder / 'codex').write_text('#!/bin/sh\n[ "$1" = sandbox ] || exit 9\nprintf \'%s\\n\' "$*" >> "$ASKED"\n'
+                                      'case "$*" in *\'"/"="read"\'*) printf \'%s\\n\' "$SAYS";; *) exit "$NARROW";; esac\n')
+        (folder / 'codex').chmod(0o755)
+        return dict(self.env, PATH=f'{folder}{os.pathsep}{self.env["PATH"]}', ASKED=str(self.root / 'asked'), SAYS=says,
+                    NARROW=str(narrow))
+
+    def profile(self, record):
+        """(the name, the places) of the one profile among the arguments, or None."""
+        given = record['args']
+        if not any(a.startswith(('default_permissions', 'permissions')) for a in given):
+            return None
+        [name] = [json.loads(a.split('=', 1)[1]) for a in given if a.startswith('default_permissions=')]
+        [table] = [a.split('=', 1)[1] for a in given if a.startswith(f'permissions.{name}.filesystem=')]
+        self.assertEqual((table[0], table[-1]), ('{', '}'))
+        entries = [entry.rsplit('=', 1) for entry in table[1:-1].split(', ')]
+        return name, {json.loads(place): json.loads(may) for place, may in entries}
+
+    @unittest.skipIf(ss.WINDOWS, 'codex is not held to the project there')
+    def test_codex_reads_the_project_its_skills_and_the_programs_and_nothing_else(self):
+        program, search = self.root / 'codex pkg' / 'codex', self.root / 'codex pkg' / 'rg'
+        program.parent.mkdir()
+        for file in (program, search):
+            file.write_text('')
+        env = self.codex(says=f'{program}\n{search}\ngit\n{self.root}/gone')
+        record = self.held('codex', env=env)
+        name, places = self.profile(record)
+        common, loose = (os.path.realpath(place) for place in (self.repo / '.git', self.home / '.gemini' / 'skills' / 'loose'))
+        self.assertEqual(places.pop(':tmpdir'), 'write')
+        self.assertEqual(places, dict.fromkeys(
+            {':minimal', ':workspace_roots', *(form(p) for p in (str(self.repo), common, loose, str(program), str(search))
+                                               for form in (str, os.path.realpath))}, 'read'))
+        self.assertFalse([note for note in record['notes'] if 'held' in note])
+        # It was asked outside the project, whose own settings for codex could have a say, under a name that these cannot know.
+        asked = (self.root / 'asked').read_text().splitlines()
+        self.assertEqual(len(asked), 2)
+        for line in asked:
+            self.assertIn(f'-P {name} -c permissions.{name}.filesystem=', line)
+            self.assertIn(f' -C {self.stage()} -- /bin/sh -c ', line)
+        self.assertRegex(name, r'^forge-reads-[0-9a-f]{8}$')
+        self.assertNotEqual(self.profile(self.held('codex', env=env))[0], name)
+
+    @unittest.skipIf(ss.WINDOWS, 'codex is not held to the project there')
+    def test_a_worktree_brings_its_git_folder_and_a_name_that_reads_as_a_pattern_is_left_out(self):
+        git = ['git', '-C', str(self.repo), '-c', 'user.name=a', '-c', 'user.email=a@example.invalid']
+        subprocess.run([*git, 'commit', '-q', '--allow-empty', '-m', 'one'], check=True)
+        tree = self.root / 'tree [1]'
+        subprocess.run([*git, 'worktree', 'add', '-q', '-b', 'tree', str(tree)], check=True)
+        _name, places = self.profile(self.prepare(self.with_servers(commands='read'), 'codex', env=self.codex(), repo=str(tree)))
+        self.assertIn(os.path.realpath(self.repo / '.git'), places)
+        self.assertFalse([place for place in places if '[' in place])
+        self.assertIn(':workspace_roots', places)       # which is the project all the same
+
+    @unittest.skipIf(ss.WINDOWS, 'codex is not held to the project there')
+    def test_git_runs_where_homebrew_brought_it_and_where_the_sandbox_refuses_its_settings(self):
+        brew = self.root / 'homebrew'
+        program = brew / 'Cellar' / 'git' / '2.56.1' / 'bin' / 'git'
+        for folder in (program.parent, brew / 'bin', brew / 'opt', brew / 'etc', brew / 'var'):
+            folder.mkdir(parents=True)
+        program.write_text('')
+        (brew / 'bin' / 'git').symlink_to(program)
+        alone = ['shell_environment_policy.set.GIT_CONFIG_GLOBAL="/dev/null"', 'shell_environment_policy.set.GIT_CONFIG_NOSYSTEM="1"']
+        note = self.root / 'xcrun_db'                   # by which Apple's git finds itself
+        note.write_text('')
+        for mac in (True, False):
+            with self.subTest(mac=mac), mock.patch.object(ss, 'MAC', mac), mock.patch.object(ss.os, 'confstr', return_value=f'{self.root}/', create=True):
+                record = self.held('codex', env=self.codex(says=str(brew / 'bin' / 'git')))
+                _name, places = self.profile(record)
+                named = {os.path.relpath(place, form(brew)) for place in places for form in (str, os.path.realpath)}
+                self.assertLessEqual({'bin', 'opt', 'Cellar'}, named)
+                self.assertFalse(named & {'.', 'etc', 'var'})
+                self.assertEqual(str(note) in places, mac)
+                self.assertEqual([a for a in record['args'] if a.startswith('shell_environment')], alone if mac else [])
+
+    @unittest.skipIf(ss.WINDOWS, 'codex is not held to the project there')
+    def test_a_program_comes_with_its_libraries_and_not_with_what_lies_beside_them(self):
+        own, home = self.root / 'conda', self.root / 'a home'
+        for place in (own, home):
+            for folder in ('bin', 'lib', 'libexec', 'share', 'etc'):
+                (place / folder).mkdir(parents=True)
+            (place / 'bin' / 'git').write_text('')
+        with mock.patch.dict(os.environ, HOME=str(home)):
+            for place, brings in ((own, {'bin/git', 'lib', 'libexec'}), (home, {'bin/git'})):
+                with self.subTest(place=place.name):
+                    _name, places = self.profile(self.held('codex', env=self.codex(says=str(place / 'bin' / 'git'))))
+                    named = {os.path.relpath(one, form(place)) for one in places for form in (str, os.path.realpath)}
+                    self.assertEqual({one for one in named if one[0] not in ':.'}, brings)
+
+    def test_an_additive_agent_of_codex_reads_the_skills_that_codex_loads_itself(self):
+        spec = dict(self.spec(skills=['loose'], mode='additive'), commands='read')
+        with mock.patch.object(ss, 'WINDOWS', False), mock.patch.object(ss, 'codex_profile', return_value=['-c', 'x']) as asked:
+            self.assertEqual(self.prepare(spec, 'codex')['args'][-2:], ['-c', 'x'])
+        loose, own = (os.path.realpath(self.home / tool / 'skills' / name) for tool, name in (('.gemini', 'loose'), ('.codex', 'pdf')))
+        self.assertLessEqual({loose, own}, set(asked.call_args.args[1]))
+        with mock.patch.object(ss, 'WINDOWS', False), mock.patch.object(ss, 'codex_profile', return_value=[]) as asked:
+            self.held('codex')
+        self.assertEqual(asked.call_args.args[1], [loose])
+
+    def test_where_codex_cannot_be_held_to_the_project_the_record_says_so(self):
+        without = dict(self.env, PATH=str(self.root))
+        for env in ([self.codex(narrow=1), without] if not ss.WINDOWS else [self.env]):
+            record = self.held('codex', env=env)
+            self.assertIsNone(self.profile(record))
+            self.assertEqual(record['args'], self.prepare(self.with_servers(), 'codex')['args'])
+            self.assertIn('cannot be held to the project here', ' '.join(record['notes']))
+            self.assertEqual(record['commands'], 'read')
+
+    @unittest.skipIf(ss.WINDOWS, 'codex is not held to the project there')
+    def test_a_codex_that_does_not_say_what_it_can_starts_nothing(self):
+        env = self.codex()
+        (self.root / 'codex bin' / 'codex').write_text('#!/bin/sh\nexec sleep 30\n')
+        with mock.patch.object(ss, 'CODEX_WAIT', 0.2), self.assertRaisesRegex(ss.Refused, 'did not say'):
+            self.held('codex', env=env)
 
 
 if __name__ == '__main__':

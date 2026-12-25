@@ -10,13 +10,14 @@ import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/
 import { usePanelFace, type PanelFace } from '@/lib/panel-face'
 import { useWorkbench } from './context'
 import { documentOf } from './documents'
-import { HeaderKeys, KeysWithoutRoom, PanelMarks } from './HeaderKeys'
+import { HeaderKeys, KeysWithoutRoom } from './HeaderKeys'
 import { InItsWindow } from './InItsWindow'
 import { shortcut } from './keys'
 import { PanelEntries } from './PanelEntries'
 import { registry } from './registry'
 import { useFrontTabInSight } from './tab-in-sight'
 import { useTabName } from './tab-name'
+import { TabMarks } from './TabMarks'
 import { terminalFor } from './terminal-for'
 import { TerminalsHome } from './TerminalsHome'
 import { SplitKey, TaskTileTitle, TileFolder, TileTitle } from './tile-chrome'
@@ -55,7 +56,7 @@ export function Tab({ api, params }: IDockviewPanelHeaderProps<{ count?: number;
       {task && <TaskTileTitle api={api} {...task} className={TITLE} />}
       {!tile && <span className={TITLE}>{title}</span>}
       {typeof params?.count === 'number' && <span className="mono-meta text-muted-foreground">{params.count}</span>}
-      <PanelMarks panel={api.id} />
+      <TabMarks panel={api.id} />
     </span>
   )
 }
