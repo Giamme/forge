@@ -108,10 +108,10 @@ export function edgesOf({ data, width, height }) {
   return { x: left, y: top, width: right - left + 1, height: bottom - top + 1 }
 }
 function trim(canvas, ctx, least, scale) {
-  const box = edgesOf(ctx.getImageData(0, 0, canvas.width, canvas.height))
+  const all = ctx.getImageData(0, 0, canvas.width, canvas.height)
+  const box = edgesOf(all)
   if (!box) return
   const [width, height] = ['width', 'height'].map((side) => Math.min(canvas[side], Math.ceil(Math.max(least[side], box[side] / scale + EDGE * 2) * scale)))
-  const kept = ctx.getImageData(box.x, box.y, box.width, box.height)
   Object.assign(canvas, { width, height })
-  ctx.putImageData(kept, Math.round((width - box.width) / 2), Math.round((height - box.height) / 2))
+  ctx.putImageData(all, Math.round((width - box.width) / 2) - box.x, Math.round((height - box.height) / 2) - box.y, box.x, box.y, box.width, box.height)
 }

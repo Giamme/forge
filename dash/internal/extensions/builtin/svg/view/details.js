@@ -244,7 +244,7 @@ export class Details {
       <h3>One set</h3>
       <dl class="facts">${Object.entries(set.shared).map(([name, { value, n }]) => {
         const others = odd(name, value)
-        return html`<dt>${WORDS[name]}</dt><dd>${/^#/.test(value) ? html`<i class="dot" style=${`background: ${value}`}></i>` : nothing}${WORDS[value] ?? value}${others.length ? html`<button type="button" class="more" @click=${() => studio.mark(others.map((entry) => entry.path))}>${others.length === 1 ? 'but one' : `but ${others.length}`}</button>` : html`<small>all ${n}</small>`}</dd>`
+        return html`<dt>${WORDS[name]}</dt><dd>${/^#/.test(value) ? html`<i class="dot" style=${`background: ${value}`}></i>` : nothing}${WORDS[value] ?? value}${others.length ? html`<button type="button" class="more" @click=${() => studio.mark(others.map((entry) => entry.path))}>${others.length === 1 ? 'all but one' : `all but ${others.length}`}</button>` : html`<small>all ${n}</small>`}</dd>`
       })}</dl>
     </section>`
   }

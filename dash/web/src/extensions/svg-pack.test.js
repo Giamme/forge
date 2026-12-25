@@ -351,7 +351,7 @@ describe('icons made in the project', () => {
     expect(told).toContain('<link rel="icon" href="/favicon.svg" type="image/svg+xml">')
     expect(told).toContain('"purpose": "maskable"')
     expect(lab.text('public/icon-192.png')).toBe('tile 192 on #1d4ed8')
-    expect(lab.told.at(-1).data).toMatchObject({ by: 'Claude Code', title: 'Make the app’s icons of bell', icons: 'src/bell.svg' })
+    expect(lab.told.at(-1).data).toMatchObject({ by: 'Claude Code', title: 'Make the app’s icons from bell', icons: 'src/bell.svg' })
     await lab.undo()
     expect(lab.paths()).toEqual(['public/favicon.ico', 'src/bell.svg'])
     expect(lab.text('public/favicon.ico')).toBe('\u0007')
