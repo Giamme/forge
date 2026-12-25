@@ -49,7 +49,7 @@ export function StageView({ run, mode, task, onPickTask, onMode, onFail, layers,
     if (!panel) return
     const release = hostStage(
       panel,
-      { onSelect: (selection) => picked(selection), onMode: (next) => switched(next) },
+      { alone: true, onSelect: (selection) => picked(selection), onMode: (next) => switched(next) },
       { started: (made) => setStage(made), failed: (reason) => failed(reason) },
     )
     return () => {

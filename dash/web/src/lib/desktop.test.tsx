@@ -191,6 +191,24 @@ describe('the desktop window', () => {
     expect(sent).toHaveLength(1)
   })
 
+  it('hands two fingers that pinch, where the web view says nothing of them, to what lies under the pointer', () => {
+    open('linux')
+    const heard = vi.fn()
+    const quiet = hearWindow(heard)
+    const canvas = document.body.appendChild(document.createElement('canvas'))
+    const turned = vi.fn()
+    canvas.addEventListener('wheel', ({ ctrlKey, deltaY }) => turned(ctrlKey, Math.exp(-deltaY / 100)))
+    document.elementFromPoint = (x, y) => (x === innerWidth / 4 && y === innerHeight / 2 ? canvas : null)
+    window.__forgeCommand!({ kind: 'pinch', times: 1.5, x: 0.25, y: 0.5 })
+    expect(turned).toHaveBeenCalledExactlyOnceWith(true, expect.closeTo(1.5))
+    window.__forgeCommand!({ kind: 'pinch' }) // a window that says no more
+    expect(turned).toHaveBeenCalledTimes(1)
+    expect(heard).not.toHaveBeenCalled()
+    quiet()
+    canvas.remove()
+    Reflect.deleteProperty(document, 'elementFromPoint')
+  })
+
   it('says where dropped files are, which the page asks with the key that no extension has', async () => {
     expect(saysPaths()).toBe(false) // a browser
     open('darwin')

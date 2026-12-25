@@ -18,6 +18,7 @@ import { goesWithSystem } from '@/theme/theme'
 import { watchTheme } from './bridge-theme'
 import { returnFocus } from './frame-focus'
 import { watchMouse } from './own-mouse'
+import { pinchAt, type Pinch } from './pinches'
 
 export type DesktopOS = 'darwin' | 'linux' | 'windows'
 
@@ -35,8 +36,9 @@ export interface WindowState {
 
 // What the window asks of the page: an item of the menu bar, in the words of the page's keys (workbench/window-menu.ts),
 // Quit (workbench/Quit.tsx), or a notification of the system's that the person pressed (system-notes.ts), by its id. With the
-// kinds files, shown and folder it answers the page (droppedPaths, showPlace, askForFolder).
-export interface WindowAsk {
+// kinds files, shown and folder it answers the page (droppedPaths, showPlace, askForFolder). With pinch it tells of two fingers on
+// a trackpad, where the webview does not.
+export interface WindowAsk extends Partial<Pinch> {
   kind: string
   id?: string
   paths?: string[]
@@ -304,8 +306,10 @@ function attach(os: DesktopOS): () => void {
     notify()
   }
   window.__forgeCommand = (ask) => {
-    if (ask.kind === 'files' || ask.kind === 'shown') questions.get(Number(ask.id))?.(ask)
-    else if (ask.kind !== 'folder') for (const hear of [...hearers]) hear(ask)
+    const { kind, times = 1, x = 0, y = 0 } = ask
+    if (kind === 'files' || kind === 'shown') questions.get(Number(ask.id))?.(ask)
+    else if (kind === 'pinch') pinchAt(window, { times, x, y })
+    else if (kind !== 'folder') for (const hear of [...hearers]) hear(ask)
     else if (ask.id === folderAsked?.id) folderAsked?.hear(ask)
   }
   const bridge = window._wails
