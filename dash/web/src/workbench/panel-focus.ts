@@ -126,3 +126,8 @@ export function keepFocus<T>(change: () => T): T {
 export function takesFocus(panel: string): boolean {
   return handlers.has(panel)
 }
+
+// The app's panels that one goes to in order to write there. They say how they take the keys once they have read what they show.
+const WRITTEN_IN = ['terminals', 'chat', 'start-run']
+
+export const writtenIn = (panel: string): boolean => WRITTEN_IN.includes(panel)

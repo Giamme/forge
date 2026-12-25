@@ -10,6 +10,7 @@ import type { Chat } from '@/lib/chats'
 import type { CommandState } from '@/lib/commands'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
+import { focusPanel } from '@/workbench/panel-focus'
 import ChatPanel from './chat'
 import { Composer } from './chat-parts'
 import ChatsPanel from './chats'
@@ -211,6 +212,35 @@ describe('Chat', () => {
     await waitFor(() => expect(posts).toEqual([{ path: 'goal', body: { model: 'sol:medium' } }]))
   })
 
+  // The key that asked for it is off meanwhile, and a browser then gives the keys to nothing.
+  it('has the keys on Plan it once the goal is there, unless one went to write meanwhile', async () => {
+    let time = NOW - 100
+    let now = chat()
+    const drafts = () => (now = { ...now, state: 'drafting', turn: { n: 2, kind: 'goal', model: 'opus:high', started: ++time, events: [], text: '' } })
+    const { h } = await panel(<ChatPanel />, { routes: { [`GET ${PATH}`]: () => now, 'POST /app/chats/c1/goal': drafts } })
+    const comes = () => {
+      const goal = { n: now.messages.length + 1, role: 'assistant', kind: 'goal', text: 'Cursor pagination.', at: ++time, model: 'opus:high' } as const
+      now = chat({ messages: [...now.messages, goal] })
+      h.event('chats', { at: time, key: 'c1' })
+    }
+    const draft = await screen.findByRole('button', { name: 'Draft the goal' })
+    const press = async () => {
+      draft.focus()
+      await userEvent.keyboard('{Enter}')
+      await waitFor(() => expect(draft).toBeDisabled())
+    }
+    await press()
+    comes()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Plan it' })).toHaveFocus())
+
+    await press()
+    const field = screen.getByRole('textbox', { name: 'Your message' })
+    await userEvent.type(field, 'And')
+    comes()
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Plan it' })).toHaveLength(2))
+    expect(field).toHaveFocus()
+  })
+
   it('plans the drafted goal through the confirm dialog, in the chat\'s repository', async () => {
     const goal = '# Paginate the search\n\nCursor pagination in `api/search.py`.\n'
     const talk = chat({ messages: [...chat().messages, { n: 3, role: 'assistant', kind: 'goal', text: goal, at: NOW, model: 'opus:high' }] })
@@ -316,6 +346,7 @@ describe('Chat', () => {
           made.push(body)
           return chat({ key: 'c2' })
         },
+        '/app/chats/c2?events=40': chat({ key: 'c2' }),
       },
     })
     expect(await screen.findByText('What should the next run do?')).toBeInTheDocument()
@@ -323,6 +354,15 @@ describe('Chat', () => {
     await userEvent.type(screen.getByRole('textbox', { name: 'Your message' }), 'Add rate limits{Enter}')
     await waitFor(() => expect(h.store.selection.getChat()).toBe('c2'))
     expect(made).toEqual([{ repo: '/src/shop', model: 'opus:high', text: 'Add rate limits' }])
+    // One writes on there.
+    await screen.findByRole('button', { name: 'Draft the goal' })
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Your message' })).toHaveFocus())
+  })
+
+  it('has the keys in its field once it is read, for who went to it', async () => {
+    focusPanel('chat') // as its page does, before the panel is drawn
+    await panel(<ChatPanel />)
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Your message' })).toHaveFocus())
   })
 })
 
@@ -373,6 +413,14 @@ describe('Composer', () => {
     rerender(composer('many\n'.repeat(60)))
     expect(box()).toHaveStyle({ height: '900px' })
     expect(box()).toHaveClass('max-h-[240px]')
+  })
+
+  it('has the keys in its field once Send was pressed, which turns into the key that stops the answer', async () => {
+    const send = vi.fn()
+    render(<Composer value="Cursor" onChange={() => {}} onSend={send} label="Your message" placeholder="Reply…" />)
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }))
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('textbox', { name: 'Your message' })).toHaveFocus()
   })
 
   it('takes a picture that is pasted, and the words where what was copied has some', () => {

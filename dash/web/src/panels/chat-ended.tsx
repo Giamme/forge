@@ -12,7 +12,7 @@ export function Failed({ message, name, onRetry }: { message: ChatMessage; name:
     <div data-slot="chat-failed">
       <WhyNot failure={failureOf(message, useNow(30_000) / 1000)} name={`chat-log:${name}:${message.n}`} log="What it said">
         {onRetry && (
-          <Button size="sm" variant="outline" className="mt-1.5" onClick={onRetry}>
+          <Button size="sm" variant="outline" className="mt-1.5" onClick={onRetry} data-goes-on>
             Try again
           </Button>
         )}
@@ -28,7 +28,7 @@ export function Stopped({ message, onRetry }: { message: ChatMessage; onRetry?: 
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
         <span className="text-body text-muted-foreground">{message.wrote ? 'You stopped it here.' : 'You stopped it before it answered.'}</span>
         {onRetry && (
-          <Button size="sm" variant="outline" onClick={onRetry}>
+          <Button size="sm" variant="outline" onClick={onRetry} data-goes-on>
             Try again
           </Button>
         )}

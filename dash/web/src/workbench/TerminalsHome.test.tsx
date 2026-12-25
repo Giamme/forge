@@ -196,6 +196,7 @@ describe('a view that follows a run, with no tile', () => {
     expect(screen.queryByRole('region', { name: 'Open a session' })).not.toBeInTheDocument()
     h.send('run:k1', whole(run(['auth', 'PENDING'])))
     expect(screen.getByText('No task is at work')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Open the run' })).toHaveFocus() // who came by a key goes on by one
     expect(screen.getByText('The next task of Add auth that starts joins this view as a tile.')).toBeInTheDocument()
     h.send('runs', whole({ runs: [runSummary({ key: 'k1', goal: 'Add auth', counts: { MERGED: 2 } })] }, 2))
     expect(screen.getByText('This run has ended')).toBeInTheDocument()
@@ -207,6 +208,7 @@ describe('a view that follows a run, with no tile', () => {
     const h = await follow({ seen: ['auth', 'docs'], hidden: ['docs'], hideEnded: true })
     h.send('run:k1', whole(run(['auth', 'RUNNING'], ['docs', 'MERGED'])))
     expect(screen.getByText('You closed its tiles')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Show the tasks at work' })).toHaveFocus()
     await userEvent.click(screen.getByRole('button', { name: 'Show 1 ended task' }))
     h.store.syncFollow('auth', 'k1', [{ id: 'auth', atWork: true }, { id: 'docs', atWork: false }])
     expect(h.api.panels.map((p) => p.id)).toEqual([taskTileId('k1', 'docs')])

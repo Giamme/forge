@@ -273,6 +273,13 @@ export function toNoPanel(command: Command): boolean {
   return ['palette', 'keys', 'zoom', 'open-folder'].includes(command.kind) || finds(command)
 }
 
+// ON_PAGE are the keys that read on, for the keys sheet (lib/page-keys.ts).
+export const ON_PAGE: [string, string][] = [
+  ['Space or PgDn', 'Read on'],
+  ['Shift Space or PgUp', 'Read back'],
+  ['Home End', 'Go to its start or its end'],
+]
+
 // IN_PALETTE are the palette's own keys, for the keys sheet.
 export const IN_PALETTE: [string, string][] = [
   ['↑ ↓', 'Move through the results'],

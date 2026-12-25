@@ -214,7 +214,18 @@ export function Composer({
             <span aria-hidden="true" className="size-2.5 rounded-[2px] bg-ink" />
           </Button>
         ) : (
-          <Button size="icon" aria-label="Send" title="Send (Enter)" disabled={!ready} onClick={onSend} className="rounded-full">
+          <Button
+            size="icon"
+            aria-label="Send"
+            title="Send (Enter)"
+            disabled={!ready}
+            onClick={() => {
+              // And to Stop, which one press too many must not reach.
+              box.current?.focus()
+              onSend()
+            }}
+            className="rounded-full"
+          >
             <Icon name="arrow" size={14} className="-rotate-90" />
           </Button>
         ))}
