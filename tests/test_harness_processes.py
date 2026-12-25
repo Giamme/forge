@@ -342,7 +342,8 @@ class WholeRunTests(HarnessCase):
         self.assertEqual(self.front('show', plan)['after'][verb]['exit'], 0, self.log())
 
     def test_a_run_goes_from_its_goal_into_main_and_is_deleted(self):
-        """With a saved profile: its answers come to bash in several lines."""
+        """With a saved profile: its answers come to bash in several lines. And with the prefixes that many people have git write."""
+        self.git('config', 'diff.mnemonicPrefix', 'true')
         settings = self.root / 'config' / 'forge'
         settings.mkdir(parents=True)
         tiers = ('low', 'medium', 'high')
