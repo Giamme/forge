@@ -45,6 +45,18 @@ it('asks nothing about what is in, or after, an element that is only drawn where
   }
 })
 
+// A text stands on a sheet, in a note, in a quote. In the colour of one of them its code cannot be told from the words
+// around it there, and the room at its sides looks like a space before the comma.
+it('draws code in a sentence as the app does: on a tint, which is seen on any ground', () => {
+  const rule = kit.rules.find(({ selector }) => selector === 'fd-markdown :not(pre) > code')
+  const [, share] = /^color-mix\(in srgb, var\(--fd-ink\) (\d+)%, transparent\)$/.exec(declOf(rule, 'background').value)
+  for (const file of ['said.tsx', 'forge/markdown.tsx']) {
+    const [, classes] = /<code key=\{\w+\} className="([^"]+)"/.exec(readFileSync(join('src/components', file), 'utf8'))
+    expect(classes.split(' '), file).toEqual(expect.arrayContaining([`bg-ink/[${share / 100}]`, 'box-decoration-clone']))
+  }
+  for (const name of ['box-decoration-break', '-webkit-box-decoration-break']) expect(declOf(rule, name)?.value).toBe('clone')
+})
+
 // WebKit, which draws the app's own window on a Mac and on Linux, knows this rule under its own name alone. Without it a
 // drag over a canvas or a wall of cards marks the words around it there.
 it('says in the words of WebKit too what a drag may mark', () => {

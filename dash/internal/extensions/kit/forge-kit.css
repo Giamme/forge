@@ -823,10 +823,14 @@ fd-markdown .fd-task > input + p {
 fd-markdown code {
   color: var(--fd-ink);
 }
+/* Code in a sentence stands on a tint, as in the app: it is seen on any ground, in a note and in a quote too. In a name that
+   goes on in the next line each part is whole. */
 fd-markdown :not(pre) > code {
-  padding: 1px 5px;
+  padding: 1px 4px;
   border-radius: var(--fd-radius-small);
-  background: var(--fd-module-2);
+  background: color-mix(in srgb, var(--fd-ink) 7%, transparent);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 fd-markdown pre {
   overflow: auto;
