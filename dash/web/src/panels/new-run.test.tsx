@@ -271,7 +271,7 @@ describe('Earlier goals', () => {
   it('lists each goal of the repository once, and writes the whole goal of the one pressed', async () => {
     const { h } = await panel(<StartRunPanel />, { routes: { '/api/runs/k1': { request: 'Paginate the product search\n\nCursor, not offset.' } } })
     h.send('runs', { runs })
-    expect(list().getAllByRole('button').map((b) => b.title)).toEqual(['Write this goal again: Paginate the product search'])
+    expect(list().getAllByRole('button').map((b) => b.title)).toEqual(['Paginate the product search\nWrite this goal again'])
     await userEvent.click(list().getByRole('button'))
     await waitFor(() => expect(screen.getByRole('textbox', { name: GOAL })).toHaveValue('Paginate the product search\n\nCursor, not offset.'))
   })
@@ -280,7 +280,7 @@ describe('Earlier goals', () => {
     const { h } = await panel(<StartRunPanel />)
     h.send('runs', { runs: runs.map((run) => ({ ...run, repo_branch: null })) }) // forge finds none of them now
     expect(screen.getByRole('button', { name: 'Pick a repository' })).toBeInTheDocument()
-    expect(list().getAllByRole('button').map((b) => b.title)).toEqual(['Write this goal again: Paginate the product search', 'Write this goal again: Dark mode for the blog'])
+    expect(list().getAllByRole('button').map((b) => b.title)).toEqual(['Paginate the product search\nWrite this goal again', 'Dark mode for the blog\nWrite this goal again'])
     await userEvent.click(list().getByRole('button', { name: /Dark mode/ }))
     expect(await screen.findByRole('button', { name: /^Repository\s*blog/ })).toBeInTheDocument()
     expect(list().getAllByRole('button')).toHaveLength(1)

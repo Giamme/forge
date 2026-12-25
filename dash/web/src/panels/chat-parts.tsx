@@ -391,7 +391,7 @@ export function SpecField({
       <PopoverTrigger
         id={id}
         aria-label={`${label}: ${value ? specWords(value) : standard ? `${specWords(standard)}, ${whose}` : nothing}`}
-        title={value || !standard ? undefined : Whose}
+        title={value || !standard ? undefined : `${Whose}, until you pick another`}
         className={cn(fieldVariants(), 'flex w-full min-w-0 cursor-pointer items-center gap-2 pr-2 text-left transition-[border-color,box-shadow,background-color] not-disabled:hover:bg-key-hover data-popup-open:bg-key-hover')}
       >
         {value || standard ? <Spec spec={value || standard} /> : <span className="text-muted-foreground">{nothing}</span>}

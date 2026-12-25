@@ -96,7 +96,6 @@ function HarnessLink({ found, update, uses }: { found: Found; update?: string; u
         store.go('#/library/harnesses/installed')
       }}
       className={cn(ROW, 'flex min-w-0 items-center gap-2 px-2 py-1.5 text-[13px]')}
-      title={uses.length ? `In use: ${usesText(uses)}` : undefined}
     >
       <Lamp state={look.state} label={look.word} decorative={!well} />
       <span className="font-semibold text-ink-strong">{found.id}</span>

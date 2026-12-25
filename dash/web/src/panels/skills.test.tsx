@@ -142,7 +142,7 @@ describe('Skills', () => {
     const tdd = option(/^test-driven-development/)
     // a cell for each harness on PATH: grok is not, so what it would do is not here
     expect(within(tdd).getByTitle(/codex loads it/)).toHaveTextContent('codex loads')
-    expect(within(tdd).getByTitle(/opencode skips it: .*3 folders deep/)).toHaveTextContent('opencode skips')
+    expect(within(tdd).getByTitle(/^opencode reads only .*3 folders deep$/)).toHaveTextContent('opencode skips')
     expect(within(tdd).queryByText(/grok/)).toBeNull()
     expect(within(tdd).getByText('Update')).toBeInTheDocument()
     expect(within(option(/^db-migrations/)).getByText('Clash')).toBeInTheDocument()

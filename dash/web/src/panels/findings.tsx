@@ -32,6 +32,7 @@ import {
 } from '@/lib/projects'
 import { runTitle } from '@/lib/runview'
 import { ago, useNow } from '@/lib/time'
+import { upper } from '@/lib/words'
 import { useCommands } from '@/workbench/context'
 import { openFinding } from '@/workbench/open-finding'
 import { NoProject, ProjectPick } from '@/workbench/PickInPlace'
@@ -197,8 +198,8 @@ function Findings({ project, projects }: { project: ProjectRow; projects: Projec
             {shown.length} of {counts.all} shown
           </span>
           {(findings.value.notes ?? []).map((note) => (
-            <span key={note} className="min-w-0 truncate" title={note}>
-              {note.charAt(0).toUpperCase() + note.slice(1)}
+            <span key={note} className="min-w-0 truncate" title={upper(note)}>
+              {upper(note)}
             </span>
           ))}
           <span className="flex-1" />
