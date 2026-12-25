@@ -478,6 +478,25 @@ describe('what comes from the app', () => {
     expect(studio.files).toBe(files)
   })
 
+  it('takes a project whose folder is gone for one that keeps no look', async () => {
+    const attic = { id: 'attic', name: 'Attic', root: '/home/ada/attic' }
+    const goes = async (project) => {
+      world.project = project
+      await world.emit('project.changed', project)
+      await drawn()
+    }
+    const said = world.toasts.length
+    await goes({ ...attic, missing: true })
+    await world.emit('store.changed', { key: 'looks' })
+    press($$('.pill')[0])
+    await drawn()
+    expect($$('.looks-pop [role="radio"]').length).toBeGreaterThan(10)
+    expect($('.looks-pop fd-switch')).toBeNull() // "In all of Attic"
+    await goes(attic)
+    await until(() => expect($('.looks-pop fd-switch')).not.toBeNull())
+    expect(world.toasts.slice(said)).toEqual([])
+  })
+
   it('leaves everything as it is while the app is started to look only', async () => {
     studio.go('made')
     studio.locked = true

@@ -292,7 +292,7 @@ forge.on('models.changed', ({ models }) => studio.model.took(models))
 forge.on('local.changed', () => studio.attempt(() => studio.ask()))
 forge.on('store.changed', ({ key }) => {
   if (key === 'steps') studio.files?.steps.load().then(() => studio.draw(), () => {}) // the panel is closing
-  else if (key === 'looks' || key === 'look') studio.looks.load({ project: !!studio.project }).then(() => studio.draw(), () => {})
+  else if (key === 'looks' || key === 'look') studio.looks.load({ project: !!studio.there }).then(() => studio.draw(), () => {})
 })
 
 await Promise.all([studio.attempt(() => studio.model.load()), studio.attempt(async () => begin(await forge.project.get(), hello.context)), studio.attempt(() => studio.load())])
