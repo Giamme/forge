@@ -284,7 +284,9 @@ else:
             u.EnumChildWindows(h, ctypes.WINFUNCTYPE(t.BOOL, t.HWND, t.LPARAM)(each), 0)
         return got
 
-    def pick(path): words(str(path)); time.sleep(1.0); picture('typed'); key(ENTER)
+    def pick(path):
+        """a whole path and Enter leads there, and the next Enter takes it"""
+        words(str(path)); time.sleep(0.8); key(ENTER); time.sleep(1.2); picture('typed'); key(ENTER)
     ESCAPE = 0x1B
 
     def night(on):

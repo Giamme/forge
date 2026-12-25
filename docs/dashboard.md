@@ -540,8 +540,8 @@ last days that stopped or whose tasks, checks or final review failed. Each is an
 
 Home and the **New run** page start a run with no agent session. Write the goal, pick the repository
 (from the ones runs worked in, with a field that finds one when there are many; by the whole path of any other
-folder; or with **Browse folders**, which marks the folders that are a git repository) and press **Plan it**: the app
-runs `forge run plan` there. A folder without git is said where you type it, and a repository without a commit is
+folder; or with **Browse folders**: a folder inside a repository will do) and press **Plan it**: the app
+runs `forge run plan` there. A folder without git is said there at once, and a repository without a commit is
 refused before a model is called. New run also lists the goals of earlier runs, to start from one. **Plan settings**
 beside it has the profile, the planner, how far to split the work, the tasks at once and the time limit, and sends only
 what you change. forge takes any goal of up to 30,000 characters for one task: pick a **Split**, or **Make a plan: Always**,
@@ -659,8 +659,9 @@ changed.
 ## Projects, the Library and Settings
 
 A project is a repository that a run worked in, or any folder that you opened as one: **Open a folder** is on the Projects
-page, in its sidebar, in Ctrl K, and in the menu behind the project's name in the header of an extension. In the app's own
-window you can also drop folders on that page. Without going there, let go of one on [Forge's icon](#by-its-icon), or run
+page, in its sidebar, in Ctrl K, and in the menu behind the project's name in the header of an extension. A browser shows a
+list of your folders to pick from. In the app's own window the system asks, with the dialog of your other programs, and you
+can also drop folders on that page. Without going there, let go of one on [Forge's icon](#by-its-icon), or run
 `forge dash open FOLDER`. A folder inside a repository opens the repository. One that is no repository is a project for extensions and terminals, and a run can
 start there once you ran `git init`. The home folder and those above it are refused: they hold everything of yours. While
 no run was in a project, **Take it off the list** in its menu takes it away again, and nothing in the folder changes.

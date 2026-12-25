@@ -240,6 +240,20 @@ describe('Folder picker', () => {
     expect(screen.queryByRole('combobox', { name: 'Find a repository' })).not.toBeInTheDocument()
   })
 
+  it('names the repository that a folder is in, and takes that one', async () => {
+    const shop = { ...at('/home/me/src/shop', '/home/me/src/shop'), repo: true, folders: [{ name: 'api', path: '/home/me/src/shop/api', repo: false }] }
+    const { picked } = await browse('', {
+      '/app/folders': shop,
+      [folderURL('/home/me/src/shop/api', false)]: at('/home/me/src/shop/api', '/home/me/src/shop'),
+    })
+    const dialog = await screen.findByRole('dialog', { name: "Pick the repository's folder" })
+    expect(await within(dialog).findByText('/home/me/src/shop')).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('option', { name: 'api' }))
+    expect(within(dialog).getByText('/home/me/src/shop/api: in the repository shop')).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Use this folder' }))
+    await waitFor(() => expect(picked).toEqual(['/home/me/src/shop']))
+  })
+
   it('goes up with Backspace and says when a folder is not a repository', async () => {
     await renderPanel(<RepoChip repo="/home/me/src/gone" onPick={() => {}} />, {
       routes: { '/app/folders': home, [folderURL('/home/me', false)]: home },
