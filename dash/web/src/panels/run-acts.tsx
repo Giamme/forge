@@ -18,7 +18,7 @@ export function ActKeys({ run, next, landing, chain, main = 'default' }: { run: 
   const also = next.also.filter(leads)
   if (!first && !also.length) return null
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
+    <div data-slot="act-keys" className="flex flex-wrap items-center gap-1.5">
       {first && (
         <Button size="sm" variant={main} disabled={next.held} onClick={() => press(first, run, landing, chain)} className="max-w-[280px]">
           <span className="truncate">{actLabel(first, run, landing)}</span>

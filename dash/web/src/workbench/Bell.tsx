@@ -17,7 +17,7 @@ import { askAction } from '@/lib/extension-act'
 import { extensionNotice } from '@/lib/extension-notices'
 import { listedExtension } from '@/lib/extensions'
 import { useRuns, useSocket, useTopic } from '@/lib/live'
-import { useAside } from '@/lib/needs'
+import { useAside, useFailedPlans } from '@/lib/needs'
 import { openPageWith } from './press-piece'
 import { extensionPanelId, isExtensionPanel, registry } from './registry'
 import {
@@ -68,6 +68,7 @@ export function Bell({ bar = false }: { bar?: boolean }) {
   const ask = useAsk()
   const now = useNow(30_000)
   const [aside] = useAside()
+  const failed = useFailedPlans(now / 1000)
   const [open, setOpen] = useState(false)
   const [all, setAll] = useState(false)
   // What was unread when the list opened keeps its look while it stays open: opening reads them.
@@ -75,7 +76,7 @@ export function Bell({ bar = false }: { bar?: boolean }) {
   const popup = useRef<HTMLDivElement>(null)
   const unread = list?.unread ?? 0
   const notes = list?.notes ?? NONE
-  const waiting = waitingNow({ notes, runs, terminals: terminals?.sessions ?? [], aside, now })
+  const waiting = waitingNow({ notes, runs, terminals: terminals?.sessions ?? [], failed, aside, now })
   const waits = new Set(waiting.map((note) => note.id))
   const others = notes.filter((note) => !waits.has(note.id))
   const more = all ? 0 : Math.max(0, waiting.length - SHOWN)
@@ -318,8 +319,8 @@ function openNote(store: WorkbenchStore, note: Note, ask: AskFunction) {
     }
   }
   if (!run) return
-  // A question waits on Home, in Needs you.
-  if (note.kind === 'needs-you' && note.waiting) return goToNeed(store, run, note.task)
+  // What waits, a question or a run that stopped, is on Home, in Needs you.
+  if (note.waiting) return goToNeed(store, run, note.task)
   const tab = note.kind === 'review' ? 'changes' : note.kind === 'verification' ? 'verification' : undefined
   store.openRun(run, tab, note.task)
 }
