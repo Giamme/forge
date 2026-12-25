@@ -26,7 +26,7 @@ export function HeaderKeys({ panel, quiet = false }: { panel: string | undefined
       role="group"
       aria-label={`Keys of ${face.extension}`}
       data-slot="header-keys"
-      className="flex flex-none items-center gap-1 in-[[data-short~=rows]]:order-1 in-[[data-short~=rows]]:shrink in-[[data-short~=rows]]:basis-full in-[[data-short~=rows]]:flex-wrap"
+      className="flex flex-none items-center gap-1 in-[[data-short~=rows]]:order-1 in-[[data-short~=rows]]:min-w-0 in-[[data-short~=rows]]:flex-1 in-[[data-short~=rows]]:flex-wrap"
     >
       {face.keys.map((key) => (
         <Key key={key.id} def={key} quiet={quiet} press={(item, pasted) => face.press(key.id, item, pasted)} focus={face.focus} />

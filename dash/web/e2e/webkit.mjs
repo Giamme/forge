@@ -187,6 +187,13 @@ const UNDER_THE_BUTTONS = `
     const box = e.getBoundingClientRect()
     return box.width > 1 && box.left < right && box.right > left && box.top < bottom && box.bottom > top
   }).map((e) => (e.getAttribute('aria-label') ?? e.textContent.trim().slice(0, 30)) || e.tagName)`
+// What nobody can read of where one is, at the top: a name of which nothing is left, or all of them, where they run on under
+// the keys beside them.
+const LOST_NAMES = `
+  const trail = document.querySelector('[data-slot=page-header] nav')
+  const isCut = (e) => e.scrollWidth > e.clientWidth + 1
+  const lost = [...trail.querySelectorAll('.truncate')].filter((name) => isCut(name) && name.clientWidth < 40 && getComputedStyle(name).position !== 'absolute')
+  return isCut(trail) ? ['the whole path'] : lost.map((name) => name.textContent)`
 const STILL_COMING = `return !document.querySelector('[data-slot=page-header]') || [...document.querySelectorAll('[aria-busy=true]')].some((e) => e.checkVisibility({ visibilityProperty: true }))`
 
 let webkit
@@ -377,16 +384,19 @@ try {
     await until(() => webkit.script(`return !!document.querySelector('[data-slot=page-header]')`), 30)
     await webkit.script(`window._wails = { invoke() {}, environment: { OS: arguments[0] } }; dispatchEvent(new Event('wails:runtime-config-ready'))`, os)
     const under = new Set()
+    const lost = new Set()
     for (const width of [640, 1000, 1440]) {
       await webkit.size(width, 800)
-      for (const address of ['#/home', `#/runs/${run}/tasks`]) {
+      for (const address of ['#/home', `#/runs/${run}/tasks`, '#/library/harnesses/marketplace']) {
         await go(address)
         for (const one of await webkit.script(UNDER_THE_BUTTONS)) under.add(`${one} (${address}, ${width} wide)`)
+        for (const one of await webkit.script(LOST_NAMES)) lost.add(`${one} (${address}, ${width} wide)`)
         await webkit.picture(`window-${os}-${width}-${address.split('/')[1]}`)
       }
     }
     if (under.size) fail(`in the app's own window on ${os} this lies under the window's buttons: ${[...under].join(', ')}`)
     else step(`the app's own window, as on ${os}: nothing lies under its buttons`)
+    if (lost.size) fail(`in the app's own window on ${os} these names of where one is cannot be read: ${[...lost].join(', ')}`)
 
     // The mouse there is a program's and no web page's (lib/own-mouse.ts). Whether the engine may show its menu is asked last of
     // all, and none opens here: it would hold the driver.

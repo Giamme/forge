@@ -128,20 +128,21 @@ export function RunStrip({ runKey: picked }: { runKey: string }) {
 // Stages is the way of a run in its steps, each with its bar: what is done, where it stands and what it says there. With
 // no stage known the bars are there, unlit. Amber is for work alone: the bar of a stage where nothing is at work, since it
 // waits, only says that the run is there. While one looks on, the bar of the stage it comes to fills, and once its work is
-// in your branch a light passes along them all.
+// in your branch a light passes along them all. They are equally wide, but where a run stands is always said whole: the
+// others leave it the room, and in a narrow panel they do without their ticks, since a green bar says done.
 function Stages({ run, stages = STAGES, at, atWork = false }: { run?: string; stages?: readonly Stage[]; at?: StageOf; atWork?: boolean }) {
   const here = at ? stages.indexOf(at.stage) : -1
   // Shipped is the end of the way: with nothing left to say of it, it is done.
   const whole = at?.stage === 'shipped' && !at.note
   const arrives = useChanges(run, whole ? 'whole' : 'under way') > 0 && whole
   return (
-    <ol aria-label="Stages of this run" className="m-0 flex list-none gap-1.5 p-0">
+    <ol aria-label="Stages of this run" className="@container m-0 flex list-none gap-1.5 p-0">
       {stages.map((stage, i) => {
         const done = i < here || whole
         const current = i === here
         const color = done ? 'bg-lamp-green' : at?.alert ? 'bg-lamp-red' : atWork ? 'bg-lamp-amber' : 'bg-ink-2'
         return (
-          <li key={stage} aria-current={current ? 'step' : undefined} className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <li key={stage} aria-current={current ? 'step' : undefined} className={cn('flex flex-1 flex-col gap-1.5', current ? 'min-w-max' : 'min-w-0')}>
             <span aria-hidden="true" className="h-1 overflow-hidden rounded-full bg-rule-2 forced-colors:border">
               <span
                 style={{ '--nth': i } as CSSProperties}
@@ -153,9 +154,9 @@ function Stages({ run, stages = STAGES, at, atWork = false }: { run?: string; st
                 )}
               />
             </span>
-            <span className={cn('flex items-center gap-1.5 overflow-hidden mono-meta whitespace-nowrap', current ? 'font-medium text-ink-strong' : done ? 'text-ink-2' : 'text-muted-foreground')}>
-              {STAGE_TITLES[stage]}
-              {done && <Icon name="check" size={12} className="text-lamp-green" />}
+            <span className={cn('flex items-center gap-1.5 mono-meta whitespace-nowrap', current ? 'font-medium text-ink-strong' : done ? 'text-ink-2' : 'text-muted-foreground')}>
+              <span className={current ? undefined : 'truncate'}>{STAGE_TITLES[stage]}</span>
+              {done && <Icon name="check" size={12} className="text-lamp-green @max-[560px]:hidden" />}
               {current && at?.note && <span className={cn('font-normal', at.alert ? 'text-alert-ink' : 'text-muted-foreground')}>{at.note}</span>}
               {done && <span className="sr-only">, done</span>}
             </span>
