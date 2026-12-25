@@ -3016,7 +3016,8 @@ for r in json.load(sys.stdin):
     # On every path below, before any status is written: the shadow learns the primary is
     # done (which bounds how much longer it may take), and no shadow outlives its task, so
     # a retry can never start while one is still reviewing. It can delay a task, never change it.
-    kill -USR1 "$shadow_pid" 2>/dev/null || true
+    # On Windows nobody can be told: there the shadow ends now.
+    if forge_is_windows; then forge_kill "$shadow_pid"; else kill -USR1 "$shadow_pid" 2>/dev/null; fi
     wait "$shadow_pid" 2>/dev/null || true
   fi
   if [ "${FORGE_OUTPUT:-summary}" = full ]; then cat "$tdir/qa.out"; fi

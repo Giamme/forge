@@ -27,4 +27,15 @@ jobs:
         run: python .github/windows-kill.py children
       - name: Programs whose parents have ended
         if: always()
-        run: python .github/windows-kill.py numbers 250
+        run: python .github/windows-kill.py numbers 240
+
+  tests:
+    name: The mended way, in the tests that end processes
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.x"
+      - run: python tests/run_tests.py forge:test_proc. forge:test_harness_processes. forge:test_guards. forge:test_windows_env.

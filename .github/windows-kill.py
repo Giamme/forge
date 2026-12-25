@@ -10,7 +10,6 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -81,56 +80,48 @@ def children():
         print(f'  what the program had started, after {how}:', 'still runs' if code_of(child) is None else f'ended with {code_of(child)}')
 
 
-def numbers(count):
-    began = time.monotonic()
-    parents = {}
-    for _ in range(count):
-        parent = subprocess.Popen(['cmd', '/c', 'start', '/b', '', *PING], creationflags=NO_WINDOW, **quiet)
-        parent.wait()
-        number = parent.pid
-        del parent
-        parents[number] = None
-    table = forge_proc.win_ps_table()
-    for pid, (ppid, start, exe) in table.items():
-        if exe.lower() == 'ping.exe' and ppid in parents:
-            parents[ppid] = (pid, handle_of(pid))
-    parents = {number: program for number, program in parents.items() if program}
-    print(f'{len(parents)} programs of somebody else run, their parents have ended ({time.monotonic() - began:.0f} s)')
-    # The coming and going of a computer in use: numbers are given out in turn, so an ended one's comes round again.
-    over, made = threading.Event(), [0]
+LAUNCHER = ('import subprocess; print(subprocess.Popen(%r, creationflags=0x208, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, '
+            'stderr=subprocess.DEVNULL).pid)' % PING)
 
-    def busy():
-        while not over.is_set():
-            subprocess.run(['cmd', '/c', 'exit'], creationflags=NO_WINDOW, **quiet)
-            made[0] += 1
-    lanes = [threading.Thread(target=busy) for _ in range(3)]
-    for lane in lanes:
-        lane.start()
-    shell, hits, tried, seen = Shell(), 0, 0, set()
-    while time.monotonic() - began < 330 and hits < 12:
-        shell('start 25')
-        time.sleep(0.7)
-        tried += 25
-        for pid, number in (line.split() for line in shell('numbers')):
-            if pid in seen or int(number) not in parents:
+
+def numbers(seconds):
+    """A launcher starts a program and ends, the shell starts programs at once, and one of them may get the launcher's number."""
+    began = time.monotonic()
+    parents, shell, hits, tried, seen, came = {}, Shell(), 0, 0, set(), []
+    while time.monotonic() - began < seconds and hits < 14:
+        launcher = subprocess.Popen([sys.executable, '-S', '-E', '-c', LAUNCHER], stdout=subprocess.PIPE)
+        program = int(launcher.communicate()[0])
+        number, handle = launcher.pid, handle_of(program)
+        del launcher
+        if number in parents:       # the launcher itself got one of an earlier launcher
+            came.append(('launcher', len(parents) - list(parents).index(number)))
+        parents[number] = (program, handle, time.monotonic())
+        shell('start 10')
+        time.sleep(0.4)
+        tried += 10
+        for pid, winpid in (line.split() for line in shell('numbers')):
+            if (pid, winpid) in seen:
                 continue
-            seen.add(pid)
-            program, handle = parents[int(number)]
+            seen.add((pid, winpid))
+            if int(winpid) not in parents:
+                continue
+            program, handle, ended = parents[int(winpid)]
+            came.append(('the shell', round(time.monotonic() - ended, 1)))
             if code_of(handle) is not None:
                 continue
-            before = {n for n, (_, h) in parents.items() if code_of(h) is None}
+            before = {n for n, (_, h, _) in parents.items() if code_of(h) is None}
             how = 'kill' if hits % 2 == 0 else 'forge'
             hits += 1
             said = shell(f'{how} {pid}')
-            time.sleep(1)
-            gone = {n: code_of(h) for n, (_, h) in parents.items() if n in before and code_of(h) is not None}
-            print(f'{how}: a program of the shell had the number {number}, once that of the parent of {program}; it says {said}. '
-                  f'Programs of somebody else that ended with it: {[(parents[n][0], code) for n, code in gone.items()] or "none"}', flush=True)
-    over.set()
-    print(f'{tried} programs started by the shell, {hits} of them with such a number ({time.monotonic() - began:.0f} s), '
-          f'beside {made[0]} others that came and went')
+            time.sleep(0.5)
+            gone = {parents[n][0]: code_of(parents[n][1]) for n in before if code_of(parents[n][1]) is not None}
+            print(f'{how}: a program of the shell had the number {winpid}, {time.monotonic() - ended:.0f} s before that of the launcher '
+                  f'of {program}; it says {said}. Ended with it: {gone or "none"} of {len(before)}', flush=True)
+    left = sum(bool(kernel.OpenProcess(0x1000, False, n)) for n in parents)
+    print(f'{len(parents)} programs whose launchers have ended, {tried} programs started by the shell, numbers that came again: {came}; '
+          f'{left} of the launchers\' numbers belong to somebody now ({time.monotonic() - began:.0f} s)')
 
 
 if __name__ == '__main__':
-    {'children': children, 'numbers': lambda: numbers(int((sys.argv[2:] or [250])[0]))}[sys.argv[1]]()
+    {'children': children, 'numbers': lambda: numbers(int((sys.argv[2:] or [200])[0]))}[sys.argv[1]]()
     subprocess.run(['taskkill', '/F', '/IM', 'ping.exe'], **quiet)
