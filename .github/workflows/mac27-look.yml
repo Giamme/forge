@@ -1,0 +1,49 @@
+# What macOS 27 paints of the app's window. Not for a merge.
+name: What macOS 27 shows
+
+on:
+  push:
+    branches: [ci/release-dry-run]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: mac27-look
+  cancel-in-progress: true
+
+jobs:
+  look:
+    name: What it shows (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [xcode-27]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: programs
+          run-id: 51818121538
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/programs
+      - run: |
+          mkdir -p dash/bin; arch=$(uname -m); [ "$arch" = x86_64 ] && arch=amd64
+          cp "$RUNNER_TEMP/programs/forge-dash-darwin-$arch" dash/bin/forge-dash; cp "$RUNNER_TEMP/programs/forge-dash-window-darwin-$arch" dash/bin/forge-dash-window; chmod +x dash/bin/*
+          bash .github/mac27/look.sh "$RUNNER_TEMP/look"
+      - name: The pictures, for one who reads only this
+        if: ${{ !cancelled() }}
+        working-directory: ${{ runner.temp }}/look
+        run: |
+          for one in *.png; do
+            [ -s "$one" ] || continue
+            sips -s format jpeg -s formatOptions 45 -Z 760 "$one" --out shot.jpg > /dev/null
+            echo "=== picture $one"; base64 -i shot.jpg | tr -d '\n' | fold -w 4000; echo; echo "=== end"
+          done
