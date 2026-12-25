@@ -129,6 +129,21 @@ it('copies what lines say, each with who says it, and nothing of one that says n
   expect([entry(host).disabled, entry(silent).disabled]).toEqual([false, true])
 })
 
+it('cuts a line that says nothing without touching the clipboard', async () => {
+  studio.edit('Add a line', (script) => void script.items.push(lineOf('', 'Kenzie')))
+  const setData = vi.fn()
+  const cut = async (n) => {
+    document.activeElement.blur()
+    getSelection().removeAllRanges()
+    studio.picked = new Set([studio.script.items[n].id])
+    document.dispatchEvent(Object.assign(new Event('cut', { bubbles: true, cancelable: true }), { clipboardData: { setData } }))
+    await new Promise((done) => setTimeout(done, 20))
+    return studio.script.items.length
+  }
+  expect([await cut(2), setData.mock.calls]).toEqual([2, []])
+  expect([await cut(1), setData.mock.calls]).toEqual([1, [['text/plain', 'Amy: And hello to you.']]])
+})
+
 it('saves a copy of a sound, and none of one that is not there any more', async () => {
   const save = vi.fn(async () => ({ path: 'welcome.wav' }))
   const { run } = soundMenu({ tape: {}, bridge: { ui: { save } } }, { name: 'welcome.wav', path: 'voice/welcome.wav', href: '~project/voice/welcome.wav' }, {}).find((one) => one?.title === 'Save a copy')

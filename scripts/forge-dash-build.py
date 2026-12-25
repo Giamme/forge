@@ -50,6 +50,11 @@ import time
 import urllib.request
 import zipfile
 
+_SCRIPTS = str(Path(__file__).resolve().parent)
+if _SCRIPTS not in sys.path:
+    sys.path.insert(0, _SCRIPTS)
+import forge_certs  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 DASH = ROOT / 'dash'
 GO_SITE = 'https://go.dev/dl'
@@ -218,15 +223,12 @@ class _HttpsHandler(urllib.request.HTTPSHandler):
         return self.do_open(_Https, req, context=self._context)
 
 
-_OPENER = urllib.request.build_opener(_HttpsHandler())  # a proxy from the environment still applies
-
-
 def _open(url: str):
     if re.match(r'^[A-Za-z][A-Za-z0-9+.-]*://', url):
         if not url.startswith('https://'):
             raise Refused('%s is not an https:// address or a folder' % url)
-        return _OPENER.open(urllib.request.Request(url, headers={'User-Agent': 'forge-dash-build'}),
-                            timeout=TIMEOUT_S)
+        opener = urllib.request.build_opener(_HttpsHandler(context=forge_certs.context()))  # a proxy from the environment still applies
+        return opener.open(urllib.request.Request(url, headers={'User-Agent': 'forge-dash-build'}), timeout=TIMEOUT_S)
     return open(url, 'rb')
 
 

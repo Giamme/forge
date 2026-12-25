@@ -990,7 +990,7 @@ function recordNow({ flow, last, steps }, atlas) {
 function problemOf(error) {
   if (error?.kind === 'gone') return { icon: 'git-branch', title: 'The commits of this run are not here', text: 'Its branch was deleted, and git has cleaned up after it, or it ran in another copy of the project.' }
   if (error?.kind === 'early') return { icon: 'rocket', title: 'Nothing is committed yet', text: 'What this run does to the architecture shows here with the first task that is merged.' }
-  if (error?.kind === 'none') return { icon: 'git-branch', title: 'This project is not a git repository', text: 'The map reads a project through git, so that it can show any branch or commit. Make it one with git init and a first commit.' }
+  if (error?.kind === 'none') return { icon: 'git-branch', title: 'This folder is not a git repository', text: 'The map reads a project through git, so that it can show any branch or commit. Make it one with git init and a first commit.' }
   if (error?.kind === 'foreign') return { icon: 'lock', title: 'git does not read this folder', text: error.message, mend: true }
   if (error?.kind === 'empty') return { icon: 'git-commit-horizontal', title: 'Nothing is committed yet', text: 'The map reads the project through git. It shows here after the first commit.' }
   if (error?.kind === 'unavailable' && /git/.test(error.message)) return { icon: 'git-branch', title: 'git was not found', text: 'The map reads a project through git. Install it, then scan again.', mend: true }

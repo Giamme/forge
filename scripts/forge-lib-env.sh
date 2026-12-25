@@ -125,6 +125,25 @@ forge_winpid() {
   printf '%s\n' "${win%$'\r'}"
 }
 
+# Whether a process of this shell stands for a native Windows program: python, node, and git, but not a shell or sleep.
+forge_runs_native() { # forge_runs_native <pid>
+  local program=""
+  forge_is_windows || return 1
+  read -r program 2>/dev/null < "/proc/${1:-0}/exename" || true
+  case "$program" in ''|/usr/bin/*|/bin/*) return 1 ;; esac
+}
+
+# Ends one process of this shell. With a native program Git Bash's own kill ends every process that names its number as its
+# parent, and those can be the user's: most of their programs name a parent that ended long ago, and Windows gives numbers
+# out again. So forge ends it itself, with what it started: forge-guard.py goes by the start times too.
+forge_kill() { # forge_kill <pid> [TERM|KILL]
+  local pid="${1:-}" win=""
+  [ -n "$pid" ] || return 0
+  ! forge_runs_native "$pid" || win="$(forge_winpid "$pid")"
+  [ -z "$win" ] || ! python3 "$_FORGE_ENV_DIR/forge-guard.py" stop-tree "$win" --wait 2 </dev/null >/dev/null 2>&1 || return 0
+  kill -s "${2:-TERM}" "$pid" 2>/dev/null
+}
+
 forge_kill_children() {
   local pid="${1:-}" sig="${2:-TERM}" cpid winpid
   [ -n "$pid" ] || return 0
@@ -132,15 +151,15 @@ forge_kill_children() {
     pkill "-$sig" -P "$pid" 2>/dev/null || true
     return 0
   fi
-  # Git Bash / MSYS2 has no pkill: signal MSYS children via ps -ef and native children via forge-guard.py.
-  if [ -r "/proc/$pid/winpid" ]; then
-    while read -r cpid; do
-      [ -n "$cpid" ] && kill "-$sig" "$cpid" 2>/dev/null || true
-    done < <(ps -ef 2>/dev/null | awk -v p="$pid" '$3 == p { print $2 }')
+  # Git Bash has no pkill. What a native program started only Windows knows. What a shell started only the shell's own list
+  # says: a program that takes another's place there (exec, as in forge's own python3) is a new process to Windows.
+  [ -r "/proc/$pid/winpid" ] || return 0
+  if forge_runs_native "$pid"; then
     winpid="$(forge_winpid "$pid")"
-    if [ -r "$_FORGE_ENV_DIR/forge-guard.py" ] && [ -n "$winpid" ]; then
-      python3 "$_FORGE_ENV_DIR/forge-guard.py" kill-children "$winpid" "$sig" 2>/dev/null || true
-    fi
+    [ -z "$winpid" ] || python3 "$_FORGE_ENV_DIR/forge-guard.py" kill-children "$winpid" "$sig" 2>/dev/null || true
+  else
+    while read -r cpid; do forge_kill "$cpid" "$sig" || true; done \
+      < <(ps -ef 2>/dev/null | awk -v p="$pid" '$3 == p { print $2 }')
   fi
 }
 

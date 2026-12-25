@@ -130,6 +130,19 @@ class ShowTests(HandoffCase):
         self.assertTrue(Path(commands[0].split()[0]).is_absolute())
         self.assertIn("user's word", data['next'][0]['why'])
 
+    def test_a_run_that_landed_is_not_to_be_integrated_again(self):
+        plan = self.make([('a', 'MERGED'), ('b', 'MERGED')])
+        (plan / 'accepted.integration').write_text('1111\n')
+        (plan / 'integrated').write_text('state=merged\nbranch=main\nparent=0000\ntarget=1111\ncommit=2222\nat=1798213548\n')
+        data = self.data(plan)
+        self.assertEqual((data['run']['landed'], data['next']), ({'branch': 'main', 'commit': '2222'}, []))
+        text = self.run_cli(str(plan)).stdout
+        self.assertIn('landed in    main, commit 2222', text)
+        self.assertIn('(nothing to run)', text)
+        (plan / 'accepted.integration').write_text('3333\n')           # a retried task merged since
+        data = self.data(plan)
+        self.assertEqual((data['run']['landed'], len(data['next'])), (None, 1))
+
     def test_unfinished_run_offers_resume(self):
         plan = self.make([('a', 'MERGED'), ('b', 'FAIL')])
         commands = [step['command'] for step in self.data(plan)['next']]

@@ -222,7 +222,7 @@ for (const type of ['copy', 'cut']) {
     const words = copied(some)
     if (!(words || (some.length && type === 'cut')) || !getSelection().isCollapsed) return
     event.preventDefault()
-    event.clipboardData.setData('text/plain', words)
+    if (words) event.clipboardData.setData('text/plain', words) // a line that says nothing leaves what was there
     if (type === 'cut' && !studio.readOnly) page.remove(some.map(({ id }) => id))
   })
 }
