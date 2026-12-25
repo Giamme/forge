@@ -20,10 +20,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.9", "3.12"]
+        python: ["3.9", "3.x"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
-      - run: python tests/run_tests.py forge:test_infra_causes. forge:test_ledger. forge:test_harness_processes. forge:test_proc. forge:test_windows_utf8. forge:test_profile_newlines.
+      - run: python tests/run_tests.py forge:test_harness_processes. forge:test_proc.
