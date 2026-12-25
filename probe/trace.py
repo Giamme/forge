@@ -42,7 +42,8 @@ func trace(what string) {
 name = to / 'window.go'
 text = name.read_text()
 for old, new in (('RawMessageHandler: func(_ application.Window, message string, from *application.OriginInfo) { d.hear(message, from) },', 'RawMessageHandler: func(_ application.Window, message string, from *application.OriginInfo) { heard(message); d.hear(message, from) },'),
-                 ('	paintGround(d.size.Ground)\n', '	go d.asks()\n	paintGround(d.size.Ground)\n')):
+                 ('	paintGround(d.size.Ground)\n', '	go d.asks()\n	paintGround(d.size.Ground)\n'),
+                 ('application.WindowsOptions{', 'application.WindowsOptions{AdditionalBrowserArgs: []string{"--remote-debugging-port=9333"}, ')):
     assert text.count(old) == 1, old
     text = text.replace(old, new)
 name.write_text(text)

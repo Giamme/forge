@@ -11,9 +11,6 @@ out.mkdir(parents=True, exist_ok=True)
 env = {**{k: v for k, v in os.environ.items() if k != 'CI'}, 'FORGE_DASH_FORGE': str(root), 'FORGE_DASH_CHROME': str(out / 'no-chrome'), 'FORGE_DASH_BROWSER': '', 'FORGE_UPDATE_CHECK': 'off'}
 
 
-if not mac: env['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] = '--remote-debugging-port=9333'
-
-
 def say(*words): print('[icon]', *words, flush=True)
 
 
@@ -432,33 +429,15 @@ def told(): return where()['told']
 
 
 @part
-def the_menu_key():
+def begins():
     global opened
     opened = {name: app_says('app/projects/open', {'path': str(code / name)})['id'] for name in ('shop', 'my notes', "it's 100% mine")}
-    go('#/projects/all'); key(DOWN); time.sleep(0.4); say(where())
-    menu_key(); time.sleep(1.0); say('the menu by the key:', ask_page(MENU)); picture('row-menu')
-    key(ESCAPE); time.sleep(0.6); say('after Escape:', where())
-    # A key that has the keyboard has no menu: nothing is pressed by the key.
-    say('on a key:', ask_page("""const key = [...document.querySelectorAll('button')].find((one) => one.textContent.trim() === 'Open a folder'); key?.focus(); say(key?.textContent ?? 'none')"""))
-    menu_key(); time.sleep(1.0); say('dialogs:', dialogs(), where())
-    if dialogs(): goes_back()
+    for one in app_says('app/extensions')['extensions']:
+        if one['id'] in ('architecture', 'design'): say(one['id'], app_says('app/extensions/allow', {'key': one['key'], 'digest': one['digest']}).get('state'))
 
 
-@part
-def over_a_text():
-    """the menu of the system's over a field, by the key and by the pointer"""
-    go('#/projects/all')
-    FIELD = """const field = [...document.querySelectorAll('input')].find((one) => one.placeholder === 'Find by name or folder'); field?.focus(); """
-    for system, app in ((False, 'dark'), (True, 'light')):
-        night(system); theme(app); say('in:', ask_page(FIELD + """say(field?.placeholder ?? 'no field')"""))
-        words('shop'); time.sleep(0.3); chord('a') if not mac else tell('key 0 c'); time.sleep(0.2)
-        menu_key(); time.sleep(1.2); picture(f'text-menu-{app}'); key(ESCAPE); time.sleep(0.6); say('after it:', where())
-        ask_page(FIELD + """field?.select(); document.execCommand('delete'); say(1)""")
-    night(False); theme('dark')
-
-
-SEEN = """if (!window.__heard) { window.__heard = []; for (const type of ['wheel', 'gesturestart', 'gesturechange', 'gestureend', 'scroll']) window.addEventListener(type, (event) => { const one = [type, event.ctrlKey, event.deltaY?.toFixed(1), event.scale?.toFixed(2), event.target.localName ?? 'page']; window.__heard.push(one); setTimeout(() => one.push(event.defaultPrevented ? 'taken' : 'free'), 0) }, { capture: true, passive: true }) } """
-HEARD = SEEN + """await new Promise((done) => setTimeout(done, 60)); const heard = window.__heard.splice(0); const kinds = {}; for (const one of heard) kinds[one[0]] = (kinds[one[0]] ?? 0) + 1; say({ kinds, first: heard[0], last: heard.at(-1), scale: visualViewport.scale, wide: [innerWidth, document.documentElement.clientWidth], touch: [navigator.maxTouchPoints, document.documentElement.style.touchAction] })"""
+SEEN = """if (!window.__heard) { window.__heard = []; for (const type of ['wheel', 'gesturestart', 'gesturechange', 'gestureend', 'scroll']) window.addEventListener(type, (event) => { const one = [type, event.ctrlKey, event.deltaY?.toFixed(1), event.scale?.toFixed(2), event.target.localName ?? 'page']; one.push(event.isTrusted ? 'real' : 'made'); window.__heard.push(one); setTimeout(() => one.push(event.defaultPrevented ? 'taken' : 'free'), 0) }, { capture: true, passive: true }) } """
+HEARD = SEEN + """await new Promise((done) => setTimeout(done, 60)); const heard = window.__heard.splice(0); const kinds = {}; for (const one of heard) kinds[one[0]] = (kinds[one[0]] ?? 0) + 1; say({ kinds, heard: heard.slice(0, 7).concat(heard.slice(-2)).map((one) => one.join(' ')), scale: visualViewport.scale, wide: [innerWidth, document.documentElement.clientWidth], touch: [navigator.maxTouchPoints, document.documentElement.style.touchAction] })"""
 
 
 def middle(of):
@@ -483,9 +462,23 @@ if mac:
         for one in app_says('app/terminals')['sessions']: app_says('app/terminals/' + one['id'], method='DELETE')
 
     @part
-    def the_icon():
-        run(program, 'icon'); go('#/settings/about'); ask_page("window.dispatchEvent(new Event('focus')); say(1)"); time.sleep(2); picture('about')
-        shown('the icon, which is a program', pressed('the icon'), 'the-icon'); say('and what runs of Forge:', ours())
+    def a_plain_page():
+        """what the web view tells a page that has nothing of ours"""
+        import http.server, threading
+        PAGE = b'''<!doctype html><title>Forge</title><body style="height:3000px;font:30px sans-serif">A plain page<script>
+        const heard = []; for (const type of ['wheel', 'gesturestart', 'gesturechange', 'gestureend', 'scroll']) addEventListener(type, (e) => { heard.push([type, e.ctrlKey, e.deltaY?.toFixed(1), e.scale?.toFixed(2), e.isTrusted].join(' ')); if (location.hash === '#kept' && type.startsWith('gesture')) e.preventDefault() }, { capture: true, passive: false })
+        setInterval(() => { if (heard.length) webkit.messageHandlers.external.postMessage('trial:' + JSON.stringify([location.hash, visualViewport.scale, heard.length, ...heard.splice(0)])) }, 1500)</script>'''
+
+        class Plain(http.server.BaseHTTPRequestHandler):
+            def do_GET(self): self.send_response(200); self.send_header('Content-Type', 'text/html'); self.end_headers(); self.wfile.write(PAGE)
+
+            def log_message(self, *_): pass
+        server = http.server.ThreadingHTTPServer(('127.0.0.1', 9911), Plain); threading.Thread(target=server.serve_forever, daemon=True).start()
+        x, y, w, h = windows()[0]; tell(f'move {x + w // 2} {y + h // 2}')
+        for hash in ('', '#kept'):
+            said = grown(traced); ask_page(f"say(1); location.href = 'http://127.0.0.1:9911/{hash}'; if ({json.dumps(hash)}) location.reload()"); time.sleep(3)
+            tell('pinch 2 12'); time.sleep(2.5); say('a plain page', hash, [line.split(' trial:', 1)[1] for line in said().splitlines() if ' trial:' in line][-2:]); picture('plain' + hash.replace('#', '-'))
+
 else:
     def cdp(*words):
         got = run('node', root / 'probe/pinch.mjs', *words, quiet=True, wait=90)
@@ -533,7 +526,7 @@ else:
         go('#/projects/all')
         for system, app in ((False, 'dark'), (True, 'light')):
             night(system); theme(app); x, y, w, h = windows()[0]
-            u.SetCursorPos(x + w // 2, y + 14); time.sleep(0.2); u.mouse_event(8, 0, 0, 0, 0); u.mouse_event(0x10, 0, 0, 0, 0); time.sleep(1.2)
+            u.SetCursorPos(x + w * 34 // 100, y + 14); time.sleep(0.2); u.mouse_event(8, 0, 0, 0, 0); u.mouse_event(0x10, 0, 0, 0, 0); time.sleep(1.2)
             picture(f'own-menu-{app}'); key(ESCAPE); time.sleep(0.5)
         night(False); theme('dark')
 
@@ -572,14 +565,18 @@ else:
             return at / 'file 2.txt'
         no_manager(); time.sleep(1)
         n = iter(range(100))
-        for name, again in (('one call', None), ('once more after 300 ms', 300), ('once more after 700 ms', 700), ('once more after 1500 ms', 1500)):
-            at = folder(next(n)); watched(name, lambda: point(at), again=again and (again, lambda: point(at)))
-            if name != 'once more after 300 ms': picture('first-' + name.replace(' ', '-'))
-            no_manager(); time.sleep(1)
-        at = folder(next(n)); watched('explorer /select', lambda: subprocess.Popen(f'explorer.exe /select,"{at}"') and 0); no_manager(); time.sleep(1)
-        at = folder(next(n)); watched('the same folder twice: the first', lambda: point(at)); no_manager(); time.sleep(1)
-        watched('the same folder twice: the second', lambda: point(at)); no_manager(); time.sleep(1)
-        at = folder(next(n)); os.startfile(at.parent); time.sleep(3); watched('while the folder is open', lambda: point(at)); no_manager()
+        def picked(path, waits, seconds=2.5):
+            """asks for it, and once more after each of waits (ms after the first call's end): what is picked then, moment by moment"""
+            begun = time.time(); point(path); took = int((time.time() - begun) * 1000); told, last = [], None
+            for wait in waits:
+                while (time.time() - begun) * 1000 < took + wait: time.sleep(0.002)
+                before = int((time.time() - begun) * 1000); point(path); told.append(f'once more at {before}, for {int((time.time() - begun) * 1000) - before} ms')
+            while (now := time.time() - begun) < seconds:
+                if (got := [(one[0], one[1]) for one in seen()]) != last: told.append(f'{int(now * 1000)}: {got}'); last = got
+                time.sleep(0.02)
+            return took, told
+        for waits in ((), (0,), (0,), (50,), (50,), (100,), (100,), (200,), (200,), (400,), (400,), (0, 100, 300)):
+            at = folder(next(n)); say('once more after', waits, picked(at, waits)); no_manager(); time.sleep(0.8)
 
 
 words_of_log = (state / 'window.log').read_text(errors='replace')
