@@ -4,7 +4,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { IDockviewPanelProps } from 'dockview-react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { toast } from '@/components/ui/toast'
 import type { Chat, ChatSummary } from '@/lib/chats'
 import { changeDesk } from '@/lib/chat-desk'
@@ -17,6 +17,7 @@ import { ExtensionPanel } from './ExtensionPanel'
 import { joined } from './extension-frames'
 import { AtWork } from './HeaderKeys'
 import { registry } from './registry'
+import { keepLast } from './section-last'
 
 const NOW = Math.floor(Date.now() / 1000)
 const KEY = 'built-in:design'
@@ -178,6 +179,24 @@ describe("an extension's chat", () => {
     })
     expect(box()).toHaveValue('')
     expect(within(screen.getByRole('log')).getByText('Draw a login page')).toBeInTheDocument()
+  })
+
+  it('has room from the start for what a message is about, where the page said something the last time', async () => {
+    const page = { id: 'p1', title: 'Page: Shop', text: 'id=p1' }
+    const row = () => (screen.queryByRole('list', { name: 'Goes with the message' }) ? 'there' : document.querySelector('[data-slot=carried-room]') ? 'to come' : 'none')
+    onTestFinished(() => localStorage.clear())
+    await open()
+    await screen.findByRole('heading', { name: 'Designer' })
+    expect(row()).toBe('none') // never opened before
+    cleanup()
+    keepLast('ext.design.designer', '/src/shop', { shown: true })
+    await open()
+    await screen.findByRole('heading', { name: 'Designer' })
+    expect(row()).toBe('to come')
+    act(() => setAbout('design', 'designer', [page]))
+    expect(row()).toBe('there')
+    await userEvent.click(screen.getByRole('button', { name: 'Leave out Page: Shop' }))
+    expect(row()).toBe('none') // who takes it off gets its room at once
   })
 
   it('says what its agent may change: with the tools it names, all of them when it names none, or nothing', async () => {

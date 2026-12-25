@@ -1,8 +1,9 @@
 // How each section of an extension showed last (PieceSections.tsx), for each run or project that it was about: how high
 // its page was, and whether there was something to show in it. A section that comes back takes that room at once, so that
 // what is below it does not move when its page has drawn. For a run or a project it never was about it takes the room of
-// the last one. The badge of a tab is kept the same way (TabMarks.tsx), but for its own run or project alone. Kept by this
-// browser, not with the settings: nobody chose it.
+// the last one. What else a page tells late is kept the same way (use-last.ts): the badge of its tab, but for its own run or
+// project alone, and whether its chat had something to go with a message. Kept by this browser, not with the settings:
+// nobody chose it.
 const KEY = 'fd.sections'
 const MOST = 400 // of them, the ones seen last
 
