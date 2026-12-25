@@ -173,6 +173,44 @@ describe('the room of the page header', () => {
     expect(reads()).toEqual(['Every last page of the marketplace', 'Installed'])
   })
 
+  it('shows what comes and goes by itself only where there is room to spare, and moves nothing for it', async () => {
+    // It takes 180 with all its words, and 110 without the last of them. The name takes 200.
+    const TAKEN: Record<string, number> = { '': 180, words: 110, whole: 0 }
+    laidOut()
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      if (this.hasAttribute('data-spare')) return TAKEN[this.dataset.gone!]
+      return this.tagName === 'NAV' ? 0 : width // the line is as long as the row
+    })
+    const said = () => screen.queryByTestId('said')?.dataset.gone
+    const taken = () => TAKEN[said() ?? 'whole']
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(function (this: Element) {
+      if (this === row()) return width
+      return this.className === 'truncate' ? Math.max(0, left() - taken()) : 0
+    })
+    const Working = ({ on = true }) => (
+      <Row names={260}>
+        <span className="truncate">Release plan</span>
+        {on && <i data-spare="" data-testid="said" />}
+      </Row>
+    )
+    width = 1080
+    const { rerender } = render(<Working />)
+    expect([row().dataset.short, said()]).toEqual(['', ''])
+    expect([at(1079), said()]).toEqual(['', '']) // a pixel is rounding's
+    expect([at(1070), said()]).toEqual(['', 'words'])
+    expect([at(1000), said()]).toEqual(['', 'whole'])
+    // Whatever gives way in a narrower one does so without it too.
+    for (const narrow of [899, 890, 650, 600, 450, 370]) {
+      const step = at(narrow)
+      rerender(<Working on={false} />)
+      await act(async () => {})
+      expect(row().dataset.short).toBe(step)
+      rerender(<Working />)
+      await act(async () => {})
+      expect(row().dataset.short).toBe(step)
+    }
+  })
+
   it('looks again as what stands in it changes', async () => {
     laidOut()
     width = 1000

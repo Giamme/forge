@@ -5,6 +5,8 @@
 // parts read it: nothing is drawn again for it, and no frame shows a header that is too wide.
 // The names of where one is give way to the keys by themselves: they are shortened, and where nothing would be left to read
 // of one, they go from the front (data-gone). The area goes first, since the bar says it too.
+// What comes and goes by itself, as the word of an AI that is at work does, shows only where there is room to spare
+// (data-spare). So nothing else moves for it, and the bar has a lamp for that too.
 import { useLayoutEffect, useRef } from 'react'
 
 // search: the field to search is its icon. keys: the header's own keys are theirs. guests: an extension's quiet keys are.
@@ -61,6 +63,20 @@ function isLost(trail: HTMLElement): boolean {
   return !!own && isCut(own) && own.clientWidth < ENOUGH.way
 }
 
+// What needs room to spare has all its words, or is without the last of them, or is there only for a screen reader. In two
+// rows it could push what stands after it into a third.
+function spare(guest: HTMLElement, row: HTMLElement, line: HTMLElement, trail: HTMLElement) {
+  const height = row.offsetHeight
+  const short = () => row.offsetHeight > height || tooWide(row, line) || [...trail.querySelectorAll('.truncate')].some(isCut)
+  if (!trail.querySelector('[data-gone]')) {
+    for (const gone of ['', 'words']) {
+      guest.dataset.gone = gone
+      if (!short()) return
+    }
+  }
+  guest.dataset.gone = 'whole'
+}
+
 export function useHeadRoom(names: number) {
   const row = useRef<HTMLDivElement>(null)
   const width = useRef<HTMLSpanElement>(null) // a line of no height across the row's room, which the second row does not change
@@ -76,12 +92,15 @@ export function useHeadRoom(names: number) {
       return !tooWide(head, line) && !isLost(trail)
     }
     const settle = () => {
+      const guest = head.querySelector<HTMLElement>('[data-spare]')
+      if (guest) guest.dataset.gone = 'whole'
       for (const step of STEPS) {
         head.dataset.short = step
         lengthen(trail)
         if (hasRoom(step)) break
       }
       shorten(trail)
+      if (guest) spare(guest, head, line, trail)
     }
     settle()
     void document.fonts?.ready.then(settle)
