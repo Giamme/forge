@@ -1011,6 +1011,11 @@ Option or Control. Tab goes through a panel's page where the panel shows: from i
 past its last one to the rest of the app. What stands in an `<fd-popover>` comes right after the key that opened it, and
 in a dialog Tab goes round. When a menu or a question of the app is closed, the focus is back where it was.
 
+Page Down and Page Up, the space bar, Home, End and ↑ ↓ scroll your page as soon as somebody is on it, though only a
+part of it scrolls and none has the focus: they go to the part that was pressed in last, else to the largest one that
+shows. Page Down and Page Up do so from a field too, unless it scrolls itself. Where one of these keys means something
+else on your page, call `preventDefault()`, and it is yours alone.
+
 In the app's own window, which is no browser, Ctrl F (Cmd F on a Mac) opens a search of the app's. It goes through your
 page too, and lights what it finds where that stands: you have nothing to do for it. It reads what shows, in shadow
 roots as well, and passes over what only a screen reader hears, a field's text, and an element with `data-unfound`. A

@@ -20,6 +20,7 @@ import { mendDrags } from './drags.js'
 import { bringsFiles, mendDrops } from './drops.js'
 import { unfit } from './fit.js'
 import { growBoxes } from './grows.js'
+import { readOn } from './page-keys.js'
 import { mendPastes } from './pastes.js'
 import { toBlob } from './picture.js'
 
@@ -1029,9 +1030,23 @@ window.addEventListener(
 )
 // From a press until the next key the ring of the keyboard stays away (forge-kit.css), and from the start on too: the app
 // gives a page the keys as somebody goes to it, mostly with a press.
-document.documentElement.dataset.fdPressed = ''
-window.addEventListener('pointerdown', () => (document.documentElement.dataset.fdPressed = ''), { capture: true })
-window.addEventListener('keydown', () => delete document.documentElement.dataset.fdPressed, { capture: true })
+const pressed = document.documentElement.dataset
+let wasPressed = false
+pressed.fdPressed = ''
+window.addEventListener('pointerdown', () => (pressed.fdPressed = ''), { capture: true })
+window.addEventListener(
+  'keydown',
+  () => {
+    wasPressed = 'fdPressed' in pressed
+    delete pressed.fdPressed
+  },
+  { capture: true },
+)
+// A key that only scrolls the page asks nothing about where the keys are.
+readOn(window, {
+  place: (at) => at.closest('[popover]') ?? modal() ?? document.body,
+  taken: () => wasPressed && (pressed.fdPressed = ''),
+})
 document.addEventListener('focusout', () =>
   setTimeout(() => {
     if (document.hasFocus() && nothingHasIt()) had = null

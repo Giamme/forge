@@ -3,9 +3,20 @@
 // that opens, WebKit takes that for the keyboard's doing and draws its ring there. So <html> has a mark from a press until
 // the next key, and the ring stays away meanwhile (index.css), but for a field to write in.
 
+// The pages that lost the mark by the last key.
+const lost = new WeakSet<Document>()
+
 // keysAgain says that a key was pressed: also one that the page heard of in another way than from the browser.
 export function keysAgain(doc: Document) {
+  if (doc.documentElement.dataset.pressed === undefined) lost.delete(doc)
+  else lost.add(doc)
   delete doc.documentElement.dataset.pressed
+}
+
+// onlyRead says that the last key scrolled the page (lib/page-keys.ts): it asks nothing about where the keys are, so the
+// mark is there again before the page is drawn.
+export function onlyRead(doc: Document) {
+  if (lost.has(doc)) doc.documentElement.dataset.pressed = ''
 }
 
 // heedPresses keeps the mark of a window. It hears of a press or a key before anything that moves the focus for it.
