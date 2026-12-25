@@ -29,7 +29,7 @@ export function ContextKey({ icon, title, text, image, className }: ContextKeyPr
   return (
     <Popover>
       <PopoverTrigger className={cn(look, 'cursor-pointer hover:text-ink-strong data-popup-open:text-ink-strong')}>{name}</PopoverTrigger>
-      <PopoverContent side="top" align="start" className="w-96 max-w-[calc(100vw-24px)] gap-2 p-3">
+      <PopoverContent side="top" align="start" className="w-96 gap-2 p-3">
         <All title={title} text={text} image={image} />
       </PopoverContent>
     </Popover>

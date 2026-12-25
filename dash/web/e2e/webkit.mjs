@@ -332,6 +332,29 @@ try {
     await look('a pasted picture')
   }
 
+  // --- A part of the page fits its room by its own pixels at every interface size, though the engine may take the room as it
+  // is drawn (web/src/lib/container-rules.ts): the eighth key in a panel's head shows from 476 pixels (dock.css). ---
+  const fits = () =>
+    webkit.script(`const at = document.createElement('div')
+      at.className = 'dockview-theme-forge'
+      at.style.cssText = 'position: absolute; width: 300px'
+      at.innerHTML = '<div class="dv-tabs-and-actions-container" style="display: block"><div data-slot="header-keys">' + '<i></i>'.repeat(8) + '</div></div>'
+      document.getElementById('root').append(at)
+      const [room, key] = [at.firstChild, at.querySelector('i:last-child')]
+      while (at.offsetWidth < 900 && getComputedStyle(key).display === 'none') at.style.width = at.offsetWidth + 1 + 'px'
+      const from = room.clientWidth - 2 * parseFloat(getComputedStyle(room).paddingLeft)
+      at.remove()
+      return Math.round(from)`)
+  const from = {}
+  for (const size of [90, 125]) {
+    await app('PUT', '/app/prefs/app.ui-scale', size)
+    await until(() => webkit.script(`return document.documentElement.style.getPropertyValue('--fd-zoom') === arguments[0]`, String(size / 100)))
+    from[size] = await fits()
+  }
+  await app('PUT', '/app/prefs/app.ui-scale', 90)
+  if (Object.values(from).every((width) => Math.abs(width - 476) < 3)) step('a panel fits its keys to the room it has, at 90% and at 125%')
+  else fail(`the eighth key of a panel's head is to show from 476 pixels: it does from ${from[90]} at 90% and from ${from[125]} at 125%`)
+
   // --- A terminal draws and answers. ---
   await go('#/terminals')
   await look('terminals')

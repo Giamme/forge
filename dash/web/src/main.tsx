@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
+import { tellContainers } from './lib/container-rules'
 import { watchDesktop } from './lib/desktop'
 import { sayWhereDrawn } from './lib/drawn-rects'
 import { guardDroppedFiles } from './lib/dropped-files'
@@ -8,6 +9,7 @@ import { standIn } from './lib/extensions'
 import { watchOutsideLinks } from './lib/outside'
 import { PrefsStore } from './lib/prefs'
 import { appSocketURL, Socket } from './lib/socket'
+import { zoomNow } from './theme/theme'
 import { keptExtensions } from './workbench/kept-extensions'
 import './index.css'
 
@@ -17,6 +19,7 @@ const faces = Promise.all(['400 13px Inter', '400 13px "JetBrains Mono"', '700 1
 const soon = new Promise((done) => setTimeout(done, 1500))
 
 sayWhereDrawn()
+tellContainers(zoomNow())
 watchDesktop()
 watchOutsideLinks()
 guardDroppedFiles()

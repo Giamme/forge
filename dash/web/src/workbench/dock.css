@@ -162,7 +162,7 @@
 .dv-tab-ghost-drag {
   /* dockview gives its copy of the tab the tab's own width, and a hair less than its words need cuts them. */
   width: max-content !important;
-  max-width: 20rem !important;
+  max-width: 320px !important;
   background: var(--fd-module) !important;
   border-radius: var(--fd-radius-key) !important;
 }

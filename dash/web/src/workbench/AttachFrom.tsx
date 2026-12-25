@@ -82,7 +82,7 @@ export function AttachFrom({ project, disabled = false, onPick }: { project: str
       )}
       {menu}
       <Popover open={!!open} onOpenChange={(now) => !now && setOpen(null)}>
-        <PopoverContent anchor={keys} align="start" side="top" className="h-[460px] w-[440px] max-w-[92vw] overflow-hidden">
+        <PopoverContent anchor={keys} align="start" side="top" className="h-[460px] w-[440px] overflow-hidden">
           {open && (
             <>
               <div className="flex min-h-10 flex-none items-center gap-2 border-b border-rule pr-1.5 pl-3">
