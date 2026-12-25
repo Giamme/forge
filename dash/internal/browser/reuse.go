@@ -2,6 +2,7 @@ package browser
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -29,10 +30,11 @@ type liveWindow struct {
 
 var windowClient = &http.Client{Timeout: 3 * time.Second, Transport: &http.Transport{Proxy: nil, DisableKeepAlives: true}}
 
-// ShowOpen asks the app's window that is already open, if there is one, to come forward and load link
-// (the app may have started again with a new token, or link opens a run): true when it did, and then no
-// second window is opened. The window first proves it holds the token of its file (an HMAC of a fresh
-// nonce), so the link, which opens the app, goes to no other program that took its port.
+// ShowOpen asks the app's window that is already open, if there is one, to come forward on link: true
+// when it did, and then no second window is opened. It loads the app only when it does not have it (the
+// app may have started again, with a new token); its page goes to the run that link opens. The window
+// first proves it holds the token of its file (an HMAC of a fresh nonce), so the link, which opens the
+// app, goes to no other program that took its port.
 func ShowOpen(stateDir, link string) bool {
 	data, err := os.ReadFile(filepath.Join(stateDir, LiveWindow))
 	if err != nil {
@@ -60,10 +62,14 @@ func ShowOpen(stateDir, link string) bool {
 	if !hmac.Equal([]byte(hello.Proof), []byte(hex.EncodeToString(mac.Sum(nil)))) {
 		return false
 	}
+	// What lets the window come to the front: a word of the Linux desktop's for whoever it starts, on
+	// Wayland the first and on X11 the second, and leave from the program in front on Windows.
+	startup := cmp.Or(os.Getenv("XDG_ACTIVATION_TOKEN"), os.Getenv("DESKTOP_STARTUP_ID"))
+	proc.GiveFront(live.PID)
 	var shown struct {
 		PID int `json:"pid"`
 	}
-	return windowPost(base+"/show", live.Token, map[string]string{"link": link}, &shown) && shown.PID == live.PID
+	return windowPost(base+"/show", live.Token, map[string]string{"link": link, "startup": startup}, &shown) && shown.PID == live.PID
 }
 
 func windowPost(address, token string, body, answer any) bool {

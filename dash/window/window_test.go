@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -104,7 +105,7 @@ func TestSizeOutOfReachGivesWayToTheFirstSize(t *testing.T) {
 }
 
 func TestLoadScriptKnowsTheAppsOrigin(t *testing.T) {
-	script := loadScript(`http://127.0.0.1:8766`, "linux")
+	script := loadScript(`http://127.0.0.1:8766`, true, "linux")
 	for _, want := range []string{`location.origin !== "http://127.0.0.1:8766"`, `"linux" !== "darwin"`,
 		"wails:event:emit:" + eventHome, "wails:event:emit:" + eventClose, "getElementById(\"root\")"} {
 		if !strings.Contains(script, want) {
@@ -118,14 +119,14 @@ func TestLoadScriptKnowsTheAppsOrigin(t *testing.T) {
 		t.Errorf("a placeholder is left:\n%s", script)
 	}
 	// A value is a string literal, whatever it holds.
-	if odd := loadScript(`http://x"</script>`, "linux"); !strings.Contains(odd, `"http://x\"\u003c/script\u003e"`) {
+	if odd := loadScript(`http://x"</script>`, true, "linux"); !strings.Contains(odd, `"http://x\"\u003c/script\u003e"`) {
 		t.Errorf("not escaped:\n%s", odd)
 	}
 }
 
 func TestStateScriptTellsThePage(t *testing.T) {
-	got := stateScript(windowState{Maximised: true}, "http://127.0.0.1:8765")
-	if got != `location.origin === "http://127.0.0.1:8765" && window.__forgeWindowState && window.__forgeWindowState({"maximised":true,"fullscreen":false});` {
+	got := stateScript(windowState{Maximised: true}, "http://127.0.0.1:8765/")
+	if got != `location.href.startsWith("http://127.0.0.1:8765/") && window.__forgeWindowState && window.__forgeWindowState({"maximised":true,"fullscreen":false});` {
 		t.Errorf("got %s", got)
 	}
 }
@@ -179,13 +180,13 @@ func TestSmokeScriptsUseThePagesButtons(t *testing.T) {
 
 func TestUsage(t *testing.T) {
 	var stderr bytes.Buffer
-	if code := run([]string{}, strings.NewReader(""), &stderr); code != exitUsage {
+	if code := run([]string{}, strings.NewReader(""), io.Discard, &stderr); code != exitUsage {
 		t.Errorf("no --state: exit %d", code)
 	}
 	stderr.Reset()
 	dir := t.TempDir()
 	t.Setenv(bundledVariable, "1") // on a Mac this program would go on from a bundle, and it is the tests
-	if code := run([]string{"--state", dir}, strings.NewReader("http://example.com/\n"), &stderr); code != exitUsage {
+	if code := run([]string{"--state", dir}, strings.NewReader("http://example.com/\n"), io.Discard, &stderr); code != exitUsage {
 		t.Errorf("another site's link: exit %d", code)
 	}
 	if !strings.Contains(stderr.String(), "not one forge-dash makes") {

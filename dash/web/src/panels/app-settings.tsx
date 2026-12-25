@@ -9,6 +9,7 @@ import { Icon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { useAppIcon } from '@/lib/app-icon'
 import { useAppStatus } from '@/lib/live'
 import { KIND_LABELS, kindKey, SYSTEM_KEY, useNotifications } from '@/lib/notifications'
 import { usePref, usePrefState } from '@/lib/prefs'
@@ -394,6 +395,7 @@ function Layouts() {
 // moved again, and Quit.
 function About() {
   const status = useAppStatus()
+  const icon = useAppIcon()
   const [, setSetupDone] = usePref(SETUP_DONE_KEY, false)
   const commands = useCommands()
   const forge = status?.forge
@@ -408,6 +410,11 @@ function About() {
       {status && (
         <Fact name="This app" path={status.state} what="the path of the app’s folder" meta="What it remembers: notes, commands, extensions’ data">
           forge-dash {status.version}
+        </Fact>
+      )}
+      {icon && (
+        <Fact name="Icon" path={icon.path} what="the icon’s path" action={icon.there ? 'Take it out…' : 'Put it there…'} onAction={icon.ask}>
+          {icon.there ? upper(icon.place) : `Not ${icon.place}`}
         </Fact>
       )}
       {status?.settings && (
@@ -434,8 +441,8 @@ function About() {
   )
 }
 
-// Fact is a line of About: what it is, its version, and where it is.
-function Fact({ name, path, what = '', meta, children }: { name: string; path?: string; what?: string; meta?: string; children: ReactNode }) {
+// Fact is a line of About: what it is, its version, and where it is, with a key at its end for what can be done with it.
+function Fact({ name, path, what = '', meta, action, onAction, children }: { name: string; path?: string; what?: string; meta?: string; action?: string; onAction?: () => void; children: ReactNode }) {
   return (
     <div data-setting-name={settingId(name)} className={cn('flex min-h-11 flex-wrap items-center gap-x-4 gap-y-0.5 border-b border-rule py-2.5 text-[13px]', LIT)}>
       <span className="w-24 flex-none text-muted-foreground">{name}</span>
@@ -447,6 +454,11 @@ function Fact({ name, path, what = '', meta, children }: { name: string; path?: 
         </span>
       )}
       {meta && <span className="text-[12px] text-muted-foreground">{meta}</span>}
+      {action && (
+        <Button variant="outline" size="sm" className="ml-auto" onClick={onAction}>
+          {action}
+        </Button>
+      )}
     </div>
   )
 }

@@ -5,6 +5,7 @@ checked against the release's checksums file before anything is installed.
 import dataset_isolation  # noqa: F401  keeps forge's dataset and config out of the developer's home
 import hashlib
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -246,9 +247,11 @@ class CommandTests(unittest.TestCase):
         self.stand_in = b'#!/bin/sh\nprintf "%s\\n" "$FORGE_DASH_FORGE" "$@"\n'
         self.place = release(self.tmp / 'releases', self.version, {self.name: self.stand_in})
         self.data = self.tmp / 'data'
+        self.state = self.tmp / 'state' / 'forge' / 'dash'
         self.env = dict(os.environ, XDG_DATA_HOME=str(self.data), FORGE_DASH_RELEASES=str(self.tmp / 'releases'),
-                        HOME=str(self.tmp / 'home'), PATH=os.environ.get('PATH', ''))
-        for name in ['FORGE_DASH_BIN', 'FORGE_DASH_FORGE', 'CI']:
+                        XDG_STATE_HOME=str(self.tmp / 'state'), HOME=str(self.tmp / 'home'),
+                        PATH=os.environ.get('PATH', ''))
+        for name in ['FORGE_DASH_BIN', 'FORGE_DASH_FORGE', 'CI', 'DISPLAY', 'WAYLAND_DISPLAY']:
             self.env.pop(name, None)
         self.program = self.data / 'forge' / 'dash' / 'forge-dash'
 
@@ -298,11 +301,47 @@ class CommandTests(unittest.TestCase):
         result = self.forge('install', '--yes')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('Installed the dashboard app of forge %s' % self.version, result.stderr)
+        self.assertNotIn('--once', result.stderr)  # an icon opens the app's own window, and this release has none
         self.assertEqual(self.program.read_bytes(), self.stand_in)
         opened = self.forge('open', '--no-browser')
         self.assertEqual(opened.returncode, 0, opened.stderr)
         self.assertEqual(opened.stdout.splitlines()[1:], ['open', '--no-browser'])
         self.assertEqual(opened.stderr, '')
+
+    def test_with_its_window_the_app_gets_an_icon_once_and_the_question_says_where(self):
+        release(self.tmp / 'whole', self.version, {
+            self.name: self.stand_in, INSTALL.window_asset(*INSTALL.machine()): b'#!/bin/sh\n'})
+        self.env.update(FORGE_DASH_RELEASES=str(self.tmp / 'whole'), DISPLAY=':0')
+        asks = 'into %s, and put Forge %s? [y/N]' % (self.data / 'forge' / 'dash', INSTALL.ICON_WORDS[INSTALL.machine()[0]])
+        code, _, said = self.on_a_terminal('install', answer='y')
+        self.assertEqual(code, 0, said)
+        self.assertIn(asks, said)
+        lines = said.splitlines()
+        self.assertEqual(lines[-2:], ['icon', '--once'])  # what the program was asked for,
+        self.assertIn('forge', lines[-3])  # and which forge's app the icon is to open
+        # Later it only brings up to date what is there, so nothing is said of it: the program keeps the note.
+        self.state.mkdir(parents=True)
+        (self.state / 'icon.json').write_text('{"added":"2026-12-25T10:00:00Z"}\n', encoding='utf-8')
+        code, _, said = self.on_a_terminal('install', answer='y')
+        self.assertEqual(code, 0, said)
+        self.assertNotIn('and put Forge', said)
+        self.assertEqual(said.splitlines()[-2:], ['icon', '--once'])
+
+    def test_an_icon_that_could_not_be_added_does_not_break_the_install(self):
+        with mock.patch.object(INSTALL.subprocess, 'run', side_effect=OSError('Exec format error')), \
+                mock.patch('sys.stderr', new_callable=io.StringIO) as said:
+            INSTALL.add_icon(self.program)
+        self.assertIn('Exec format error', said.getvalue())
+        self.assertIn('`forge dash icon` adds it', said.getvalue())
+
+    def test_a_linux_without_a_desktop_is_promised_no_icon(self):
+        with mock.patch.dict(os.environ, {'XDG_STATE_HOME': str(self.tmp / 'state')}), \
+                mock.patch.object(INSTALL, 'machine', return_value=('linux', 'amd64')):
+            for name in ['DISPLAY', 'WAYLAND_DISPLAY']:
+                os.environ.pop(name, None)
+            self.assertEqual(INSTALL.icon_place(), '')
+            os.environ['WAYLAND_DISPLAY'] = 'wayland-0'
+            self.assertEqual(INSTALL.icon_place(), 'among your programs')
 
     def test_install_refuses_a_wrong_checksum(self):
         (self.place / self.name).write_bytes(b'#!/bin/sh\necho tampered\n')

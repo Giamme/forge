@@ -127,7 +127,7 @@ func TestTheShellStartsTheAppFromTheDock(t *testing.T) {
 		zsh, app = `C:\zsh.exe`, "C:/forge-dash"
 	}
 	got := starter{Program: app, bare: true}.throughShell(zsh)
-	if want := []string{zsh, "-l", "-i", "-c", "'" + app + "' open --no-browser"}; !reflect.DeepEqual(got, want) {
+	if want := []string{zsh, "-l", "-i", "-c", "'" + app + "' open --no-browser --keep"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("got %q", got)
 	}
 	for name, got := range map[string][]string{
@@ -162,8 +162,7 @@ func TestTheWindowStartsTheAppAgain(t *testing.T) {
 	}
 	w.starter = fakeStarter(t, "opens")
 	w.startAgain()
-	const canStart = tellsPage + `{"maximised":false,"fullscreen":false,"canStart":true});`
-	if got := w.done(); got != canStart+" | forward to 127.0.0.1:8766" {
+	if got := w.done(); got != "load 127.0.0.1:8766" {
 		t.Errorf("did %q", got)
 	}
 	for range 2 { // the second time says it again: the page waits for a word
@@ -186,7 +185,7 @@ func TestTheWindowStartsTheAppAgain(t *testing.T) {
 	for token, does := range map[string]bool{"new": false, "old": true} {
 		w.link, _ = url.Parse(app.URL + "/?token=" + token)
 		w.startAgain()
-		if got := w.done(); strings.Contains(got, "forward to") != does {
+		if got := w.done(); strings.Contains(got, "load ") != does {
 			t.Errorf("an app that runs, asked with the %s token: did %q", token, got)
 		}
 	}

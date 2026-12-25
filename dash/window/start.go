@@ -12,20 +12,21 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
 
 // starter is what the window knows of how the app is started: enough to bring it back when it has stopped (startAgain), and to
-// open it by its icon, in the Dock of a Mac (bundle.go) or in the taskbar of Windows or Linux (known_windows.go, entry_linux.go). The launcher says the
-// program and its version in the window's environment (windowEnv in dash/internal/launcher/browser.go).
+// open it by its icon (programs.go). The launcher says the program and its version in the window's environment (windowEnv in
+// dash/internal/launcher/browser.go).
 type starter struct {
 	Program string            `json:"program"`          // forge-dash
-	Window  string            `json:"window,omitempty"` // this program, as it was installed: a Mac's bundle has a copy of it
+	Window  string            `json:"window,omitempty"` // this program as it was installed: a Mac's bundle has a copy of it
 	Env     map[string]string `json:"env,omitempty"`    // the settings of keptEnv that were set
 	Version string            `json:"-"`                // Forge's
-	// The window has the environment that the system gives a program from the Dock, in which `claude` and `codex` are not on
-	// the PATH.
+	// The window has the environment that the system gives a program that is opened by its icon, in which `claude` and `codex`
+	// are not on the PATH.
 	bare bool
 }
 
@@ -86,7 +87,12 @@ func (s starter) environ() ([]string, error) {
 	if _, err := os.Stat(s.Program); err != nil {
 		return nil, errors.New("it is no longer at " + s.Program)
 	}
-	env := os.Environ()
+	// The word that a Linux desktop gave this program is for its window alone (openInOther). A program that the person starts in a
+	// terminal of the app would take it for its own, and its window would come up behind the others.
+	env := slices.DeleteFunc(os.Environ(), func(set string) bool {
+		name, _, _ := strings.Cut(set, "=")
+		return name == activationVariable || name == startupVariable
+	})
 	for name, value := range s.Env {
 		env = append(env, name+"="+value)
 	}
@@ -99,14 +105,23 @@ func (s starter) open(stderr io.Writer) (*url.URL, error) {
 	if err != nil {
 		return nil, err
 	}
-	if argv := s.throughShell(os.Getenv("SHELL")); argv != nil {
+	if argv := s.throughShell(os.Getenv("SHELL")); argv != nil && !s.runs(env) {
 		link, err := runOpen(argv, env, shellWait)
 		if err == nil {
 			return link, nil
 		}
 		fmt.Fprintf(stderr, "forge-dash-window: starting the app without the shell's settings: %v\n", err)
 	}
-	return runOpen([]string{s.Program, "open", "--no-browser"}, env, startWait)
+	return runOpen([]string{s.Program, "open", "--no-browser", "--keep"}, env, startWait)
+}
+
+// runs says whether the app is at work. What the person's shell says is wanted by an app that starts, and only by that: the
+// shell alone can take seconds.
+func (s starter) runs(env []string) bool {
+	cmd := exec.Command(s.Program, "status")
+	cmd.Env = env
+	hideConsole(cmd)
+	return cmd.Run() == nil
 }
 
 // openWindow opens the app in a window as `forge dash open` does, which brings one forward that is open already.
@@ -121,7 +136,7 @@ func (s starter) openWindow(stderr io.Writer) error {
 			return err
 		}
 	}
-	_, err = runOpen([]string{s.Program, "open"}, env, startWait+windowWait)
+	_, err = runOpen([]string{s.Program, "open", "--keep"}, env, startWait+windowWait)
 	return err
 }
 
@@ -132,7 +147,7 @@ func (s starter) throughShell(shell string) []string {
 		return nil
 	}
 	// zsh, bash and fish read these the same way.
-	return []string{shell, "-l", "-i", "-c", "'" + s.Program + "' open --no-browser"}
+	return []string{shell, "-l", "-i", "-c", "'" + s.Program + "' open --no-browser --keep"}
 }
 
 // linkIn finds the app's link in what `forge dash open` prints, among what a shell may say as it starts.
@@ -172,27 +187,36 @@ func lastLine(said string) string {
 	return strings.TrimPrefix(line, "error: ")
 }
 
-// startAgain brings an app that has stopped back in this window. The page asks for it, and hears why when it does not work.
+// startAgain has the app started and brings its page into this window: for whoever opened the window by its icon, and when an app
+// that has stopped is wanted back. The page that is there hears why when it does not work.
 func (d *desktop) startAgain() {
 	if d.starter.Program == "" || !d.starting.CompareAndSwap(false, true) {
 		return
 	}
 	defer d.starting.Store(false)
-	if answers(d.current()) {
+	before := d.current()
+	if answers(before) {
 		return // it is back already, and the page sees it: a new link would only load the page anew
 	}
 	d.sayNotStarted("")
 	link, err := d.starter.open(d.stderr)
-	if err != nil {
+	if err != nil || d.goos != "linux" {
+		<-d.up // its page hears what went wrong, and only on Linux is the window on the screen before it has one
+	}
+	switch {
+	case err != nil:
 		fmt.Fprintf(d.stderr, "forge-dash-window: %v\n", err)
 		d.sayNotStarted(err.Error())
-		return
+	case d.current() == before: // else a second open has brought it
+		d.load(link)
 	}
-	d.forward(link)
 }
 
 // answers says whether the app runs and takes link's sign-in.
 func answers(link *url.URL) bool {
+	if link == nil {
+		return false
+	}
 	req, err := http.NewRequest(http.MethodGet, origin(link)+"/app/health", nil)
 	if err != nil {
 		return false
@@ -206,11 +230,16 @@ func answers(link *url.URL) bool {
 	return res.StatusCode == http.StatusOK
 }
 
+// sayNotStarted tells the page why, or takes back what it was told.
 func (d *desktop) sayNotStarted(why string) {
 	d.mu.Lock()
+	was := d.notStarted
 	d.notStarted = why
 	d.mu.Unlock()
-	d.track()
+	if was != why {
+		d.since.Store(time.Now().UnixMilli()) // the window's own page begins anew with that word
+		d.track()
+	}
 }
 
 // versionOf asks forge-dash for its version: "forge-dash 0.24 (commit 0dc45de3)".

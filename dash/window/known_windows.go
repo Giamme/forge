@@ -44,8 +44,11 @@ func (d *desktop) introduce() {
 		err = writeJSON(filepath.Join(d.o.stateDir, startFile), d.starter)
 	}
 	if err == nil {
+		err = keepIcon(d.o.stateDir, d.starter)
+	}
+	if err == nil {
 		err = d.say(map[property]string{
-			opensWith: syscall.EscapeArg(program) + " --state " + syscall.EscapeArg(d.o.stateDir) + " --start",
+			opensWith: syscall.EscapeArg(program) + " " + startArguments(d.o.stateDir),
 			hasIcon:   program + ",-" + strconv.Itoa(iconID),
 			goesBy:    title,
 			belongsTo: appID,
@@ -92,6 +95,8 @@ type propertyText struct {
 
 const aText = 31 // VT_LPWSTR
 
+var asPropertyStore = syscall.GUID{Data1: 0x886D8EEB, Data2: 0x8CF2, Data3: 0x4446, Data4: [8]byte{0x8D, 0x02, 0xCD, 0xBA, 0x1D, 0xBD, 0xCF, 0x99}}
+
 // propertyStore is an IPropertyStore.
 type propertyStore struct {
 	calls *struct {
@@ -99,17 +104,25 @@ type propertyStore struct {
 	}
 }
 
-// say says all to the taskbar. An empty text takes back what was said before.
+// set says text of p. An empty one takes back what was said before.
+func (store *propertyStore) set(p property, text string) error {
+	var v propertyText
+	if text != "" {
+		v = propertyText{kind: aText, text: utf16Of(text)}
+	}
+	failed, _, _ := syscall.SyscallN(store.calls.setValue, uintptr(unsafe.Pointer(store)), uintptr(unsafe.Pointer(&p)), uintptr(unsafe.Pointer(&v)))
+	if failed != 0 {
+		return syscall.Errno(failed)
+	}
+	return nil
+}
+
+// say says all to the taskbar.
 func (d *desktop) say(all map[property]string) error {
 	return d.withProperties(func(store *propertyStore) error {
 		for p, text := range all {
-			var v propertyText
-			if text != "" {
-				v = propertyText{kind: aText, text: utf16Of(text)}
-			}
-			failed, _, _ := syscall.SyscallN(store.calls.setValue, uintptr(unsafe.Pointer(store)), uintptr(unsafe.Pointer(&p)), uintptr(unsafe.Pointer(&v)))
-			if failed != 0 {
-				return syscall.Errno(failed)
+			if err := store.set(p, text); err != nil {
+				return err
 			}
 		}
 		return nil
@@ -141,10 +154,9 @@ func (d *desktop) withProperties(do func(*propertyStore) error) error {
 	if window == nil {
 		return errors.New("there is no window")
 	}
-	kind := syscall.GUID{Data1: 0x886D8EEB, Data2: 0x8CF2, Data3: 0x4446, Data4: [8]byte{0x8D, 0x02, 0xCD, 0xBA, 0x1D, 0xBD, 0xCF, 0x99}}
 	return application.InvokeSyncWithError(func() error {
 		var store *propertyStore
-		failed, _, _ := propertiesOfWindow.Call(uintptr(window), uintptr(unsafe.Pointer(&kind)), uintptr(unsafe.Pointer(&store)))
+		failed, _, _ := propertiesOfWindow.Call(uintptr(window), uintptr(unsafe.Pointer(&asPropertyStore)), uintptr(unsafe.Pointer(&store)))
 		if failed != 0 {
 			return syscall.Errno(failed)
 		}

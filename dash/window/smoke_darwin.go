@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"os/exec"
+	"slices"
 
 	"github.com/ebitengine/purego/objc"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -59,13 +60,7 @@ func systemName() string {
 // systemKnows says whether this bundle is on the system's list of programs (makeKnown), by which it knows who notifies.
 func systemKnows() bool {
 	own, _ := ownBundle()
-	here, err := os.Stat(own)
-	if err != nil {
-		return false
-	}
-	listed := send(send(class("NSWorkspace"), "sharedWorkspace"), "URLForApplicationWithBundleIdentifier:", nsString(bundleID))
-	there, err := os.Stat(goString(send(listed, "path")))
-	return err == nil && os.SameFile(here, there)
+	return slices.ContainsFunc(knownBundles(), func(app string) bool { return samePlace(app, own) })
 }
 
 // systemCorner asks the window for the place of its three buttons.

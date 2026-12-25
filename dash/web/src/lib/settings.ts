@@ -40,6 +40,7 @@ export const SECTIONS = [
     settings: [
       named('forge', 'version where it is'),
       named('This app', 'version folder state'),
+      named('Icon', 'applications dock spotlight launchpad finder start menu programs desktop shortcut launch'),
       named('Settings file', 'prefs.json layouts.json'),
       named('The first-launch setup', 'onboarding welcome'),
       named('Take the tour', 'help'),

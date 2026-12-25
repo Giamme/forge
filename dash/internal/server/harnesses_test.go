@@ -282,3 +282,25 @@ func TestTheFirstLaunchReadsForgesSetup(t *testing.T) {
 		t.Errorf("refused %+v", refused)
 	}
 }
+
+func TestTheSettingsReadWhereTheIconIs(t *testing.T) {
+	f := newFixture(t, nil, func(opts *Options) {
+		opts.Icon = func(context.Context) (any, error) {
+			return map[string]string{"at": "/Applications/Forge.app", "os": "darwin"}, nil
+		}
+	})
+	var got map[string]string
+	f.json(t, "GET", "/app/icon", nil, 200, &got)
+	if got["at"] != "/Applications/Forge.app" || got["os"] != "darwin" {
+		t.Fatalf("answered %v", got)
+	}
+
+	without := newFixture(t, nil, func(opts *Options) {
+		opts.Icon = func(context.Context) (any, error) { return nil, errors.New("the window is damaged") }
+	})
+	var refused map[string]string
+	without.json(t, "GET", "/app/icon", nil, 503, &refused)
+	if refused["detail"] != "the window is damaged" {
+		t.Fatalf("answered %v", refused)
+	}
+}

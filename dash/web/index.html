@@ -13,6 +13,18 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- Forge's mark until the desk is drawn (index.css). The app's own window has it at the same place while the app starts:
+         dash/window/opening.html. -->
+    <div id="opening" aria-hidden="true">
+      <div>
+        <svg width="60" height="60" viewBox="0 0 24 24">
+          <path d="M12 11.9v9.6l-8.5-4.7V7.2z" fill="color-mix(in oklab, var(--fd-mark) 80%, black)" />
+          <path d="M12 2.5l8.5 4.7-8.5 4.7-8.5-4.7z" fill="color-mix(in oklab, var(--fd-mark) 50%, white)" />
+          <path d="M12 11.9l8.5-4.7v9.6L12 21.5z" fill="var(--fd-mark)" />
+        </svg>
+      </div>
+      <p>Starting Forge</p>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

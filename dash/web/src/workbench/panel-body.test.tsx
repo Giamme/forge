@@ -1,5 +1,4 @@
 // A panel whose code did not come says so, and shows once the app is back.
-import { Suspense } from 'react'
 import { act, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { LiveProvider } from '@/lib/live'
@@ -20,15 +19,24 @@ async function show(load: () => Promise<{ default: () => React.JSX.Element }>) {
   const socket = fakeSocket()
   render(
     <LiveProvider socket={socket}>
-      <Suspense fallback={<p>loading</p>}>
-        <Body def={PANEL_BY_ID['run-map']} />
-      </Suspense>
+      <Body def={PANEL_BY_ID['run-map']} waits={<p>loading</p>} />
     </LiveProvider>,
   )
   await wait(0)
+  return Body
 }
 const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
 const Map = () => <p>The map</p>
+
+it('a panel shows as soon as its code is there, and at once the next time', async () => {
+  const load = vi.fn(() => Promise.resolve({ default: Map }))
+  const Body = await show(load)
+  expect(screen.getByText('The map')).toBeInTheDocument()
+  render(<Body def={PANEL_BY_ID['run-map']} waits={<p>loading</p>} />)
+  expect(screen.queryByText('loading')).toBeNull()
+  expect(screen.getAllByText('The map')).toHaveLength(2)
+  expect(load).toHaveBeenCalledTimes(1)
+})
 
 it('a panel shows although its code got lost at first', async () => {
   const load = vi.fn<() => Promise<{ default: typeof Map }>>().mockRejectedValueOnce(LOST).mockResolvedValue({ default: Map })

@@ -7,7 +7,9 @@ release's checksums file, and puts it in forge's data home, beside a note of its
 <XDG_DATA_HOME, or ~/.local/share>/forge/dash/forge-dash (forge-dash.exe on Windows), where
 `forge dash` looks for it. A wrong checksum installs nothing. The app's own window,
 forge-dash-window, comes the same way and goes beside it; a release without it (or a window that
-does not install) leaves the app opening in a Chrome window, and says so.
+does not install) leaves the app opening in a Chrome window, and says so. With its window the app is
+also put among the computer's programs, once (`forge dash icon --once`): in Applications on a Mac, in
+the Start menu on Windows, in the desktop's list on Linux.
 
 Nothing is downloaded unless an answer says so, as with `forge setup`:
 
@@ -49,6 +51,7 @@ CHUNK = 1024 * 1024
 # The release's builds (.github/workflows/npm-publish.yml), by Go's names for the system and the processor.
 BUILDS = {('darwin', 'arm64'), ('darwin', 'amd64'), ('linux', 'amd64'), ('linux', 'arm64'), ('windows', 'amd64')}
 SYSTEM_WORDS = {'darwin': 'macOS', 'linux': 'Linux', 'windows': 'Windows'}
+ICON_WORDS = {'darwin': 'in Applications', 'linux': 'among your programs', 'windows': 'in the Start menu'}
 ARCH_WORDS = {'amd64': 'x86_64', 'arm64': 'arm64'}
 
 
@@ -98,9 +101,12 @@ def window_asset(system: str, arch: str) -> str:
 def data_dir() -> Path:
     """<XDG_DATA_HOME, or ~/.local/share>/forge/dash: where the app's Go code and `forge dash` look too
     (dash/internal/paths). A relative XDG_DATA_HOME is ignored, as the XDG spec says."""
-    base = os.environ.get('XDG_DATA_HOME', '')
-    root = Path(base) if base and os.path.isabs(base) else Path.home() / '.local' / 'share'
-    return root / 'forge' / 'dash'
+    return _xdg('XDG_DATA_HOME', 'share') / 'forge' / 'dash'
+
+
+def _xdg(name: str, folder: str) -> Path:
+    base = os.environ.get(name, '')
+    return Path(base) if base and os.path.isabs(base) else Path.home() / '.local' / folder
 
 
 def program_path(system: str | None = None) -> Path:
@@ -233,6 +239,26 @@ def _fetch(place: str, version: str, name: str, want: str, target: Path) -> None
             os.remove(partial)
 
 
+def icon_place() -> str:
+    """Where add_icon will put the app's icon, in words; '' when it will not: the app had one already
+    (dash/internal/launcher/icon.go keeps a note of it), or this Linux has no desktop."""
+    system = machine()[0]
+    if (_xdg('XDG_STATE_HOME', 'state') / 'forge' / 'dash' / 'icon.json').exists():
+        return ''
+    if system == 'linux' and not (os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY')):
+        return ''
+    return ICON_WORDS.get(system, '')
+
+
+def add_icon(program: Path) -> None:
+    """Have the program put the app among the computer's programs, the first time only: someone who took it
+    away does not find it back after an update. It says where it is; that it could not breaks nothing."""
+    try:
+        subprocess.run([str(program), 'icon', '--once'], stdin=subprocess.DEVNULL, stdout=sys.stderr, timeout=120)
+    except (OSError, subprocess.SubprocessError) as error:
+        print('forge dash install: the app has no icon yet (%s): `forge dash icon` adds it' % _short(error), file=sys.stderr)
+
+
 def installed_version() -> str | None:
     """The forge version the downloaded program came with, from the note beside it; None without one."""
     try:
@@ -299,17 +325,22 @@ def run_install(yes: bool) -> int:
     except Refused as error:
         print('forge dash install: %s' % error, file=sys.stderr)
         return 1
-    target = program_path()
     if not yes:
         if not interactive():
             print('forge dash install: not on a terminal, so nothing is asked: add --yes to download %s'
                   % describe(version), file=sys.stderr)
             return 2
-        if not ask('Download %s (%s and its window, about 25 MB) from %s into %s?'
-                   % (describe(version), name, where(version), _tilde(target.parent)), default=False):
+        if not ask('Download %s' % _what(version, name), default=False):
             print('Nothing was downloaded.', file=sys.stderr)
             return 1
     return _do_install(version)
+
+
+def _what(version: str, name: str) -> str:
+    """What a yes gets, for the question."""
+    place = icon_place()
+    return '%s (%s and its window, about 25 MB) from %s into %s%s?' % (
+        describe(version), name, where(version), _tilde(program_path().parent), ', and put Forge %s' % place if place else '')
 
 
 def _do_install(version: str) -> int:
@@ -322,6 +353,8 @@ def _do_install(version: str) -> int:
     note = install_window(version)
     if note:
         print('forge dash install: %s' % note, file=sys.stderr)
+    else:
+        add_icon(target)
     return 0
 
 
@@ -335,10 +368,7 @@ def run_offer() -> int:
     except Refused as error:
         print('forge dash: %s' % error, file=sys.stderr)
         return 1
-    question = ('The dashboard app is not installed. Download %s (%s and its window, about 25 MB) '
-                'from %s into %s?'
-                % (describe(version), name, where(version), _tilde(program_path().parent)))
-    if not ask(question, default=False):
+    if not ask('The dashboard app is not installed. Download %s' % _what(version, name), default=False):
         return 1
     return _do_install(version)
 

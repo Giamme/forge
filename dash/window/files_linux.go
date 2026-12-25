@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"unsafe"
@@ -181,9 +182,15 @@ var fileAddress = regexp.MustCompile(`(?im)^[^a-z\n]*file:`)
 // namesFile is whether a list of addresses has one of a file.
 func namesFile(list []byte) bool { return fileAddress.Match(list) }
 
-// keepPage has the window open no file in the app's place. The page refuses one that is let go of where nothing takes it
-// (dropped-files.ts), but WebKit does not hear it at the moment that a drag goes from an extension's page to the app's: the app
-// was loaded anew then, and what was being written was gone.
+// keepPage has the app's page stay in the window.
+//
+// The window opens no file in its place. The page refuses one that is let go of where nothing takes it (dropped-files.ts), but
+// WebKit does not hear it at the moment that a drag goes from an extension's page to the app's: the app was loaded anew then,
+// and what was being written was gone.
+//
+// And a page whose process has ended, as when an extension took all the memory there was, is loaded again. Without that it
+// stands there as it was drawn last, and answers nothing, not even the button that closes the window. On a Mac and on Windows
+// Wails sees to it. When it ends again and again, the page itself knows (dash/web/src/lib/page-ended.ts).
 func (d *desktop) keepPage() {
 	var (
 		first     func(widget uintptr) uintptr
@@ -195,6 +202,7 @@ func (d *desktop) keepPage() {
 		requestOf func(action uintptr) uintptr
 		addressOf func(request uintptr) string
 		ignore    func(decision uintptr)
+		loadAgain func(view uintptr)
 	)
 	window := uintptr(d.win.NativeWindow())
 	if window == 0 || !fromGTK(map[any]string{&first: "gtk_widget_get_first_child", &next: "gtk_widget_get_next_sibling",
@@ -202,7 +210,7 @@ func (d *desktop) keepPage() {
 		!fromWebKit(map[any]string{&viewType: "webkit_web_view_get_type",
 			&actionOf:  "webkit_navigation_policy_decision_get_navigation_action",
 			&requestOf: "webkit_navigation_action_get_request", &addressOf: "webkit_uri_request_get_uri",
-			&ignore: "webkit_policy_decision_ignore"}) {
+			&ignore: "webkit_policy_decision_ignore", &loadAgain: "webkit_web_view_reload"}) {
 		return
 	}
 	decide := purego.NewCallback(func(_, decision, kind, _ uintptr) uintptr {
@@ -213,10 +221,16 @@ func (d *desktop) keepPage() {
 		ignore(decision)
 		return 1
 	})
+	ended := purego.NewCallback(func(view, reason, _ uintptr) uintptr {
+		fmt.Fprintf(d.stderr, "forge-dash-window: the page ended by itself (%d): loading it again\n", uint32(reason))
+		loadAgain(view)
+		return 0
+	})
 	var look func(widget uintptr)
 	look = func(widget uintptr) {
 		if isA(widget, viewType()) != 0 {
 			connect(widget, "decide-policy", decide, 0, 0, 0)
+			connect(widget, "web-process-terminated", ended, 0, 0, 0)
 			return
 		}
 		for child := first(widget); child != 0; child = next(child) {

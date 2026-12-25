@@ -18,6 +18,9 @@ import (
 // writes the arguments and the line it was given to FORGE_DASH_FAKE_WINDOW_SAW, then, by mode, says it
 // is up (ready), fails with a word of its own (fail), or says nothing (hang).
 func fakeWindow(mode string) int {
+	if mode == "icon" {
+		return fakeIcon()
+	}
 	line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
 	saw := map[string]any{"args": os.Args[1:], "stdin": strings.TrimRight(line, "\n")}
 	for _, name := range []string{"PROGRAM", "VERSION", "FORGE", "PORT", "READONLY"} {

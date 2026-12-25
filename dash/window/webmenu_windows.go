@@ -18,8 +18,8 @@ var ofWords = map[string]bool{
 	"emoji": true, "spellCheck": true,
 }
 
-// comObject is an object of WebView2's: its first word points to the functions that it is called by, in the order of
-// WebView2.idl.
+// comObject is an object of COM's, as WebView2 has them: its first word points to the functions that it is called by, in the order
+// of WebView2.idl.
 type comObject struct{ calls *[200]uintptr }
 
 //go:uintptrescapes

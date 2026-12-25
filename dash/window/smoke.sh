@@ -4,11 +4,11 @@
 # (FORGE_DASH_WINDOW_SMOKE: it checks the page's title bar, looks for a word in the page, maximises,
 # restores and minimises through the page's buttons, on macOS also its name, its menu bar and its
 # place in the Dock, writes what it found and closes), takes a screenshot while it is up, and fails
-# unless every check passed. On macOS it does so once more from the Dock, on Windows as a button that
-# is pinned to the taskbar does, and on Linux by the entry that the window wrote for the desktop, with
-# nothing of the app running. On Linux it then takes the pointer, as a person does, and drags the window
-# by its header and by its edges, then within a page, and a file from one window to another. Everything it
-# makes goes in OUT: the reports, the window's log, the screenshot, and the app's state.
+# unless every check passed. Then `forge dash icon` puts the app among the computer's programs, and it
+# does so once more by its icon there, with nothing of the app running. On Linux it then takes the
+# pointer, as a person does, and drags the window by its header and by its edges, then within a page, and
+# a file from one window to another. Everything it makes goes in OUT: the reports, the window's log, the
+# screenshot, and the app's state. (On Windows the icon goes into the real Start menu, and out again.)
 #
 #   dash/window/smoke.sh OUT        (from the checkout's root; Linux: under a display)
 set -u
@@ -31,6 +31,7 @@ export FORGE_DASH_FORGE=$root FORGE_DASH_WINDOW_SMOKE=$out/smoke.json
 mkdir -p "$XDG_CONFIG_HOME/forge/dash" && echo '{"setup.done":true,"app.close-noticed":true}' > "$XDG_CONFIG_HOME/forge/dash/prefs.json"
 # no Chrome to fall back to: a window that does not open fails here rather than open Chrome
 export FORGE_DASH_CHROME=$out/no-chrome FORGE_DASH_BROWSER=
+export FORGE_DASH_APPLICATIONS=$out/Applications # a Mac's programs, for this
 app=$root/dash/bin/forge-dash$exe
 log=$XDG_STATE_HOME/forge/dash/window.log
 
@@ -55,32 +56,27 @@ case "$os" in
 esac || echo "no screenshot"
 "$app" stop >/dev/null 2>&1
 
-reports=("$out/smoke.json")
+# The window before stays for some seconds after its report, and as long as it is there the app would come up in it. A Mac would
+# only bring it forward, until its program is over.
 if [ "$os" = darwin ]; then
-  # The bundle that the window went on from has its icon in the Dock, and starts the app by itself.
-  bundle=$XDG_STATE_HOME/forge/dash/Forge.app
-  ended() { ! pgrep -qf "$bundle/Contents/MacOS/"; }
-  until_well ended
-  open --env "FORGE_DASH_WINDOW_SMOKE=$out/dock.json" "$bundle"
-  until_well [ -s "$out/dock.json" ]
-  "$app" stop >/dev/null 2>&1
-  reports+=("$out/dock.json")
+  ended() { ! pgrep -qf "$out/.*/Forge.app/Contents/MacOS/"; }
 else
-  # So does the command that a taskbar has for a pinned button, and the one of the entry of a Linux desktop, which GNOME's
-  # own library reads and starts here. Both come with none of a terminal's settings. The window before stays for some seconds
-  # after its report, and as long as it is there the app would come up in it.
   ended() { [ ! -e "$XDG_STATE_HOME/forge/dash/window.json" ]; }
-  until_well ended
-  bare=(env -u XDG_STATE_HOME -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME -u FORGE_DASH_FORGE FORGE_DASH_WINDOW_SMOKE="$out/icon.json")
-  if [ "$os" = windows ]; then
-    "${bare[@]}" node -e 'require("child_process").execSync(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).taskbar.opens, { stdio: "inherit" })' "$out/smoke.json"
-  else
-    "${bare[@]}" gio launch "$XDG_DATA_HOME/applications/io.github.giamme.forge.desktop"
-  fi
-  until_well [ -s "$out/icon.json" ]
-  "$app" stop >/dev/null 2>&1
-  reports+=("$out/icon.json")
 fi
+until_well ended
+
+# The icon is pressed as a person does it: what it opens gets none of a terminal's settings.
+icon=$("$app" icon --json | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).at')
+bare=(env -u XDG_STATE_HOME -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME -u FORGE_DASH_FORGE FORGE_DASH_WINDOW_SMOKE="$out/icon.json")
+case "$os" in
+  linux) "${bare[@]}" gio launch "$icon" ;; # GNOME's own library reads the entry and starts it
+  darwin) open --env "FORGE_DASH_WINDOW_SMOKE=$out/icon.json" "$icon" ;;
+  windows) "${bare[@]}" powershell -NoProfile -Command "Start-Process '$icon'" ;;
+esac
+until_well [ -s "$out/icon.json" ]
+"$app" stop >/dev/null 2>&1
+"$app" icon --remove
+reports=("$out/smoke.json" "$out/icon.json")
 
 # check REPORT: prints what a smoke run found, and does well when that is all it should be
 check() {
@@ -129,15 +125,17 @@ drag() {
 
 # by_hand: opens the app as a person has it, and pulls at its window with the pointer. Twice at the header, for the desktop
 # keeps the end of a drag to itself, and the next one has to begin where it is pressed all the same. Then it closes the window
-# by its key, and opens it again: it has to stand where it was.
+# by its key, and presses the icon twice, as some do: there has to be one window, where it was. At last the process that draws
+# the page is ended, and once the page is back the window closes by its key again.
 by_hand() {
   local id left wrong=0
-  # opened opens the app and looks at its window
-  opened() {
-    until_well ended
-    env -u FORGE_DASH_WINDOW_SMOKE "$app" open >/dev/null 2>&1
-    sleep 1
-    find_window
+  # is WHAT TEST…: whether that is so
+  is() { "${@:2}" && echo "$1" || { echo "failed: not $1"; wrong=1; }; }
+  one_window() { [ "$(xdotool search --onlyvisible --name '^Forge$' | wc -l)" = 1 ]; }
+  # closes presses the key that closes the window, which the page draws, and looks whether it does
+  closes() {
+    xdotool mousemove $((X + WIDTH - 20)) $((Y + 20)) sleep 0.3 click 1 sleep 0.5
+    ended
   }
   # pull WHAT X Y BY_X BY_Y WANTED: drags from X, Y by BY_X, BY_Y; WANTED is how far the window then moved, and grew
   pull() {
@@ -147,17 +145,28 @@ by_hand() {
     got="$((X - was[0])),$((Y - was[1])) $((WIDTH - was[2])),$((HEIGHT - was[3]))"
     [ "$got" = "$wanted" ] && echo "$what: $got" || { echo "failed: $what: moved and grew by $got, not by $wanted"; wrong=1; }
   }
-  opened || return 1
+  until_well ended
+  env -u FORGE_DASH_WINDOW_SMOKE "$app" open >/dev/null 2>&1
+  sleep 1
+  find_window || return 1
   pull "dragged by its header" $((X + 300)) $((Y + 20)) 60 40 "60,40 0,0"
   pull "and again, from another place" $((X + 420)) $((Y + 16)) -90 -70 "-90,-70 0,0"
   pull "by its right edge" $((X + WIDTH - 2)) $((Y + HEIGHT / 2)) -80 0 "0,0 -80,0"
   pull "by its lower left corner" $((X + 1)) $((Y + HEIGHT - 2)) -40 -30 "-40,0 40,-30"
   left="$X,$Y $WIDTH,$HEIGHT"
-  xdotool mousemove $((X + WIDTH - 20)) $((Y + 20)) sleep 0.3 click 1
-  opened || return 1
-  [ "$X,$Y $WIDTH,$HEIGHT" = "$left" ] && echo "closed, and opened again: at $left" ||
-    { echo "failed: closed at $left, and opened again at $X,$Y $WIDTH,$HEIGHT"; wrong=1; }
-  kill "$(xdotool getwindowpid "$id")"
+  is "closed by its key" until_well closes
+  "$app" stop >/dev/null 2>&1
+  for _ in 1 2; do
+    env -u FORGE_DASH_WINDOW_SMOKE "$root/dash/bin/forge-dash-window" --state "$XDG_STATE_HOME/forge/dash" --start >/dev/null 2>&1 &
+    sleep 0.1
+  done
+  until_well one_window
+  sleep 3
+  is "one window for two presses on the icon" one_window
+  find_window || return 1
+  is "opened where it was closed, at $left" [ "$X,$Y $WIDTH,$HEIGHT" = "$left" ]
+  kill -KILL $(pgrep -P "$(xdotool getwindowpid "$id")" -f WebKitWebProcess)
+  is "there again after its page ended, and closed by its key" until_well closes
   "$app" stop >/dev/null 2>&1
   return $wrong
 }
@@ -205,6 +214,7 @@ if [ "$os" = linux ]; then
   echo "--- by hand, how far the window moved, and grew"; by_hand || failed=1
   echo "--- what a page's drags bring"; drags || failed=1
 fi
+echo "--- the icon: $icon"
 echo "--- the window's log"
 cat "$log" 2>/dev/null
 for report in "${reports[@]}"; do check "$report" || failed=1; done
