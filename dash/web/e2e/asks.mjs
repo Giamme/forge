@@ -65,12 +65,19 @@ export async function changedBy(runDir, { app, env, dir, begins, makes }) {
   return { project, run: key, back: () => own.forEach(([path, file]) => (file ? writeFileSync(path, file) : rmSync(path, { force: true }))) }
 }
 
-// sectionOf is what an extension shows in a page of the app's own, once it is there and ready says so.
+// sectionOf is what an extension shows in a page of the app's own, once it is there and ready says so. The section grows
+// as its page draws, and a picture is read only once one sees its place: so this goes on scrolling to it.
 export async function sectionOf(page, piece, ready) {
   const section = page.locator(`[data-slot=piece-section][data-piece="${piece}"]`)
-  await section.scrollIntoViewIfNeeded({ timeout: 15_000 })
+  const inSight = () => section.scrollIntoViewIfNeeded({ timeout: 15_000 })
+  await inSight()
   const frame = await (await section.locator('iframe').elementHandle()).contentFrame()
-  await frame.waitForFunction(ready, null, { timeout: 30_000, polling: 100 })
+  const isReady = () => frame.waitForFunction(ready, null, { timeout: 1000, polling: 100 })
+  for (let tries = 1; tries < 30; tries++) {
+    if (await isReady().catch(() => null)) return frame
+    await inSight()
+  }
+  await isReady()
   return frame
 }
 
