@@ -1,7 +1,7 @@
 // What stands around every panel's body (panel-body.tsx): its code loading the first time it opens, an error
 // that stops one panel and not the page, the place it was scrolled to, and, for the panels that show the
 // selected run, the run itself.
-import { Component, Suspense, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ComponentType, type ErrorInfo, type ReactNode } from 'react'
+import { Component, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ComponentType, type ErrorInfo, type ReactNode } from 'react'
 import type { DockviewPanelApi } from 'dockview-react'
 import { Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
@@ -10,34 +10,27 @@ import { useRun } from '@/lib/live'
 import { useCommands, useSelection } from './context'
 import { keepScroll, type ScrollKeeper } from './kept-scroll'
 import { PickRun } from './PickInPlace'
-import type { PanelDef, PanelProps } from './panels'
+import type { BodyProps } from './panel-body'
+import type { PanelDef } from './panels'
 import { instanceOf } from './registry'
 
-export function PanelFrame({ def, Body, api, params }: { def: PanelDef; Body: ComponentType<PanelProps>; api?: DockviewPanelApi; params?: Record<string, unknown> }) {
+export function PanelFrame({ def, Body, api, params }: { def: PanelDef; Body: ComponentType<BodyProps>; api?: DockviewPanelApi; params?: Record<string, unknown> }) {
   useLeastHeight(def, api)
   // What is said in the panel's place calls it what its tab does: on a run's page Map, not Run map.
   const named = { ...def, title: useCommands().nameOf(api?.id ?? def.id) }
   // An instance (Z19) is told its own key and parameters.
   const key = def.instances && api ? instanceOf(api.id)?.key : undefined
   const instance = key && api ? { id: api.id, key, params: params ?? {} } : undefined
+  const waits = (
+    <Say data-slot="panel-loading" aria-busy="true">
+      Opening {named.title}.
+    </Say>
+  )
+  const body = <Body def={def} instance={instance} api={api} waits={waits} />
   return (
     <PanelBoundary def={named}>
       <KeptScroll panel={api?.id ?? def.id}>
-        <Suspense
-          fallback={
-            <Say data-slot="panel-loading" aria-busy="true">
-              Opening {named.title}.
-            </Say>
-          }
-        >
-          {def.needsRun ? (
-            <RunGate def={named}>
-              <Body def={def} instance={instance} api={api} />
-            </RunGate>
-          ) : (
-            <Body def={def} instance={instance} api={api} />
-          )}
-        </Suspense>
+        {def.needsRun ? <RunGate def={named}>{body}</RunGate> : body}
       </KeptScroll>
     </PanelBoundary>
   )
