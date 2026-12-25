@@ -246,7 +246,7 @@ func (d *desktop) startNow() {
 		fmt.Fprintf(d.stderr, "forge-dash-window: %v\n", err)
 		d.sayNotStarted(err.Error())
 	case d.current() == before: // else a second open has brought it
-		d.bring(link)
+		d.goTo(link) // which leaves the page of an app that was only slow to answer
 	}
 }
 

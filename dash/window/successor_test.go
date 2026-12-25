@@ -73,8 +73,9 @@ func TestAnOpenWindowMakesRoomForTheNewProgram(t *testing.T) {
 
 		w = window("opens")
 		put(t, w.own.path, "the new one")
+		w.goos = "darwin"
 		one.open(w)
-		w.waitFor(t, "end")
+		w.waitFor(t, "out of the Dock", "end")
 		if openInOther(w.o.stateDir, nil, nil) {
 			t.Errorf("%s: the next open comes to the window that ends", name)
 		}
@@ -92,8 +93,9 @@ func TestAWindowGoesOnWithoutTheNewOne(t *testing.T) {
 	w.own = installedAt(path)
 	put(t, path, "one that does not open")
 	link, _ := url.Parse("http://127.0.0.1:8766/?token=new")
+	w.goos = "darwin"
 	w.goTo(link)
-	w.waitFor(t, "load 127.0.0.1:8766")
+	w.waitFor(t, "out of the Dock", "in the Dock", "load 127.0.0.1:8766")
 	w.starter = starter{}
 	if !openInOther(w.o.stateDir, nil, nil) {
 		t.Error("the next open does not find it")

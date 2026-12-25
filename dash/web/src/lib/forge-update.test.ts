@@ -33,6 +33,9 @@ describe('the news of Forge', () => {
     expect(newForge(withForge({ next: '0.24' }).self)).toBe('a newer build of Forge') // built again from the same version
     expect(newForge(withForge({ app: 'dev', next: 'dev' }).self)).toBe('a newer build of Forge')
     expect(newForge(undefined)).toBe('a newer build of Forge')
+    // Right after an update the app does not say yet what came. What it says then counts.
+    expect(newForge(withForge().self, '0.25')).toBe('Forge 0.25')
+    expect(newForge(withForge({ next: '0.24' }).self, '0.25')).toBe('a newer build of Forge')
   })
 
   it('leads to what is new in a released version only', () => {

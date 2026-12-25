@@ -87,6 +87,9 @@ int main(int argc, char **argv) {
         NSURL *url = [NSURL fileURLWithPath:path];
         printf("by itself in %s\n", [NSWorkspace.sharedWorkspace URLForApplicationToOpenURL:url].path.UTF8String);
         for (NSURL *one in [NSWorkspace.sharedWorkspace URLsForApplicationsToOpenURL:url]) printf("with %s\n", one.path.UTF8String);
+      } else if (sscanf(line, "answers %d", &n) == 1) {
+        int (*responsible)(int) = dlsym(RTLD_DEFAULT, "responsibility_get_pid_responsible_for_pid");
+        printf("%d\n", responsible ? responsible(n) : -1);
       } else if (!strncmp(line, "cursor", 6)) {
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"

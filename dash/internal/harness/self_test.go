@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -133,6 +134,58 @@ func TestAnAppOfAnotherVersionThanForgeIsReplacedAlone(t *testing.T) {
 	if newest := dev.look(true).Newest[ForgeID]; newest.State != Current {
 		t.Errorf("a build of 0.24 that does not say so: %+v, want nothing to get", newest)
 	}
+}
+
+// Somebody brings a newer Forge in a terminal while the app is open. It says so by itself, but not while they are still at it, and
+// not in the middle of its own update.
+func TestAForgeThatComesByATerminalIsSeen(t *testing.T) {
+	var updating atomic.Bool
+	f := newForgeRig(t, npmRoot, downloaded, func(o *Options) {
+		o.Look = 5 * time.Millisecond
+		o.Updating = updating.Load
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	over := make(chan struct{})
+	go func() { f.m.Run(ctx); close(over) }()
+	defer func() { cancel(); <-over }()
+	sees := func(want string) {
+		t.Helper()
+		said := ""
+		for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+			self := f.m.Report().Self
+			if said = self.Version + " with " + self.App + ", next " + self.Next; said == want {
+				return
+			}
+		}
+		t.Fatalf("the app says %q, want %q", said, want)
+	}
+	still := func(want string) { // for some looks
+		t.Helper()
+		time.Sleep(100 * time.Millisecond)
+		sees(want)
+	}
+	for end := time.Now().Add(5 * time.Second); time.Now().Before(end) && f.m.Report().LastCheck == 0; {
+		time.Sleep(5 * time.Millisecond)
+	}
+	sees("0.24 with 0.24, next ")
+
+	file(t, filepath.Join(f.root, "VERSION"), "0.25\n") // npm brought forge, and its app may follow
+	still("0.24 with 0.24, next ")
+	f.advance(2 * appFollows)
+	sees("0.25 with 0.24, next ")
+	told := f.count(Topic)
+	still("0.25 with 0.24, next ")
+	if now := f.count(Topic); now != told {
+		t.Errorf("nothing changed, and it was told %d times", now-told)
+	}
+	f.build("0.25")
+	sees("0.25 with 0.24, next 0.25")
+
+	updating.Store(true)
+	f.build("0.26")
+	still("0.25 with 0.24, next 0.25")
+	updating.Store(false)
+	sees("0.25 with 0.24, next 0.26")
 }
 
 func TestForgeIsAskedAboutWithTheHarnessesUnlessThePersonSaysNo(t *testing.T) {

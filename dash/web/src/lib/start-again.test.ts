@@ -7,9 +7,12 @@ import { stubFetch } from '@/test/fakes'
 import { forgetStart, startAgain, useStartingAgain } from './start-again'
 
 afterEach(() => {
+  vi.useRealTimers()
   act(forgetStart)
   vi.unstubAllGlobals()
 })
+
+const answers = () => new Response('{}', { headers: { 'Content-Type': 'application/json' } })
 
 describe('the start of the app again', () => {
   it('has the window start it once the old one has ended', async () => {
@@ -17,7 +20,7 @@ describe('the start of the app again', () => {
     let ended = false
     const looks = vi.fn(() => {
       if (ended) throw new TypeError('Failed to fetch')
-      return new Response('{}', { headers: { 'Content-Type': 'application/json' } })
+      return answers()
     })
     const fetch = stubFetch({ 'GET /app/health': looks, 'POST /app/shutdown': { stopping: true } })
     const { result } = renderHook(() => useStartingAgain())
@@ -41,5 +44,26 @@ describe('the start of the app again', () => {
     await expect(startAgain('Forge 0.25')).rejects.toThrow('the app is busy')
     expect(result.current).toBe('')
     expect(own.said('forge:start')).toEqual([])
+  })
+
+  it('gives up on one that goes on after it said that it ends', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const own = appWindow('darwin', { canStart: true })
+    stubFetch({ 'GET /app/health': answers, 'POST /app/shutdown': { stopping: true } })
+    const { result } = renderHook(() => useStartingAgain())
+    const started = expect(startAgain('Forge 0.25')).rejects.toThrow('it still answers')
+    await act(() => vi.advanceTimersByTimeAsync(2_000))
+    expect(result.current).toBe('Forge 0.25')
+    await act(() => vi.advanceTimersByTimeAsync(20_000))
+    await started
+    expect(result.current).toBe('') // the question comes back with that word
+    expect(own.said('forge:start')).toEqual([])
+  })
+
+  it('goes on with one that somebody else has started meanwhile', async () => {
+    const own = appWindow('darwin', { canStart: true })
+    stubFetch({ 'GET /app/health': () => new Response('{"error":"no"}', { status: 401 }), 'POST /app/shutdown': { stopping: true } })
+    await startAgain('Forge 0.25')
+    expect(own.said('forge:start')).toEqual(['forge:start']) // the window finds it, with its new sign-in
   })
 })

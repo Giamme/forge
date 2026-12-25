@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/Giamme/forge/dash/internal/forgefind"
@@ -41,15 +42,26 @@ func TestTheBellTellsOfANewerForge(t *testing.T) {
 	}
 }
 
-func TestForgeIsHereOnceItsAppIs(t *testing.T) {
-	report := harness.Report{Self: harness.Self{Version: "0.25", App: "0.24"}, Newest: map[string]harness.Newest{harness.ForgeID: {Version: "0.25", State: harness.UpdateReady}}}
-	report.Harnesses = []harness.Found{{ID: "codex", Version: "0.165.0"}}
-	if got, want := versionsHere(report), map[string]string{"codex": "0.165.0"}; !reflect.DeepEqual(got, want) {
-		t.Errorf("with an app of the version before: %v, want %v", got, want)
+func TestAnUpdateIsSettledOnceItIsHereOrSkipped(t *testing.T) {
+	report := harness.Report{Newest: map[string]harness.Newest{
+		"codex":         {Version: "0.180.0", State: harness.Current},
+		"claude":        {Version: "2.2.0", State: harness.UpdateReady},
+		"opencode":      {Version: "1.20.0", State: harness.UpdateReady},
+		"grok":          {State: harness.Offline},
+		harness.ForgeID: {Version: "0.25", State: harness.UpdateReady}, // for as long as the app does not go with it, too
+	}}
+	skipped := map[string]string{"harness.skip.claude": "2.2.0", "harness.skip.opencode": "1.19.0", "harness.skip.grok": "0.4.0"}
+	settled := func() []string {
+		got := settledUpdates(report, func(key string) string { return skipped[key] })
+		slices.Sort(got)
+		return got
 	}
-	report.Newest[harness.ForgeID] = harness.Newest{Version: "0.25", State: harness.Current}
-	if got := versionsHere(report)[harness.ForgeID]; got != "0.25" {
-		t.Errorf("with both of them: %q, want 0.25", got)
+	if got, want := settled(), []string{"claude", "codex"}; !slices.Equal(got, want) {
+		t.Errorf("settled %v, want %v", got, want)
+	}
+	skipped["harness.skip.forge"] = "0.25"
+	if got, want := settled(), []string{"claude", "codex", "forge"}; !slices.Equal(got, want) {
+		t.Errorf("with Forge's skipped: %v, want %v", got, want)
 	}
 }
 
