@@ -33,6 +33,7 @@ if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
 import forge_certs  # noqa: E402
 import forge_proc  # noqa: E402
+import forge_reach  # noqa: E402
 
 
 REPO = 'redhat-et/ripwire'
@@ -116,7 +117,7 @@ def latest_tag(timeout=5):
         with urllib.request.urlopen(request, timeout=timeout, context=forge_certs.context()) as reply:
             tag = json.loads(reply.read().decode('utf-8')).get('tag_name')
     except Exception as error:  # offline, an HTTP error, a proxy page: no answer
-        raise RuntimeError('could not read the latest Ripwire release: %s' % error)
+        raise RuntimeError('the latest Ripwire release could not be read: %s' % forge_reach.words(api, error))
     if not isinstance(tag, str) or parse_version(tag) is None:
         raise RuntimeError('the latest Ripwire release has no usable tag')
     if intel_mac() and parse_version(tag) > parse_version(INTEL_MAC_LAST):

@@ -18,7 +18,6 @@ import {
   usePickedSkill,
   useSkillsVersion,
   useSkillsView,
-  whyUnread,
   type MarketEntry,
   type SkillsView,
 } from '@/lib/skills'
@@ -59,7 +58,7 @@ export default function SkillMarketPanel() {
   if (view && !market.value && market.error)
     return (
       <div data-slot="skill-market" className="flex h-full min-h-0 flex-col">
-        <Unread title="The marketplace could not be read" why={whyUnread(market.error)} onAgain={tryAgain} />
+        <Unread title="The marketplace could not be read" why={view.whyUnread(market.error)} onAgain={tryAgain} />
       </div>
     )
   if (!view || !market.value) return <Reading what="the marketplace" failure={failure} />
@@ -91,7 +90,7 @@ export default function SkillMarketPanel() {
       </Bar>
       {failed && (
         <p role="alert" className="m-0 border-b border-rule px-3 py-2 text-body text-warn-ink">
-          The index could not be read just now, so this is the copy from earlier: {sentence(whyUnread(failed))}
+          The index could not be read just now, so this is the copy from earlier: {sentence(view.whyUnread(failed))}
         </p>
       )}
       <div className="min-h-0 flex-1 overflow-auto">

@@ -96,6 +96,10 @@
       return words.every(w => hay.includes(w));
     });
   }
+  // Why the marketplace could not be read: what forge said, without its name and what it was about in front.
+  function whyUnread(error) {
+    return String(error || '').replace(/^forge skills: (could not read the marketplace index: )?/, '');
+  }
   // A marketplace entry here: {state: none | installed | outdated, text}.
   function marketState(entry) {
     const e = obj(entry), copies = list(e.installed).filter(c => c && typeof c === 'object');
@@ -401,7 +405,7 @@
     function drawMarketNow() {
       const m = s.market, notes = [];
       reread.disabled = s.marketLoading;
-      if (s.marketError) notes.push(line(`Could not read the marketplace (${s.marketError}).`, 'warn'));
+      if (s.marketError) notes.push(line(`The marketplace could not be read: ${whyUnread(s.marketError)}`, 'warn'));
       if (!m) { mk.stamp.textContent = s.marketLoading ? 'Reading the marketplace index…' : ''; mk.notes.replaceChildren(...notes); mk.list.replaceChildren(); return; }
       const read = ago(m.fetched, now());
       mk.stamp.textContent = `${list(m.skills).length} skill${list(m.skills).length === 1 ? '' : 's'} in ${String(m.index || 'the index')}${read ? `, read ${read}` : ''}${m.cached ? ' (kept for an hour)' : ''}`;
@@ -510,6 +514,6 @@
     };
   }
 
-  return { render, HARNESSES, short, sourceText, cellOf, clashes, updateOf, marketName, filterSkills, filterMarket, marketState, humanBytes, ago,
+  return { render, HARNESSES, short, sourceText, cellOf, clashes, updateOf, marketName, filterSkills, filterMarket, whyUnread, marketState, humanBytes, ago,
     startHarnesses, targetLines, needsForce, installLines, removeLines, updateLines, confirmInstall, confirmRemove };
 });

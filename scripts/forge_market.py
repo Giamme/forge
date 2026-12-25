@@ -22,7 +22,6 @@ Standard library only.
 """
 from __future__ import annotations
 
-import errno
 import hashlib
 import json
 import os
@@ -38,6 +37,7 @@ _SCRIPTS = str(Path(__file__).resolve().parent)
 if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
 import forge_certs  # noqa: E402
+import forge_reach  # noqa: E402
 import forge_skills  # noqa: E402
 
 MARKET = 'Giamme/forge-skills'
@@ -127,27 +127,13 @@ def _url(location: str) -> str:
     return Path(location).expanduser().resolve().as_uri()
 
 
-def _unreached(host: str, reason) -> str | None:
-    """What to say when nothing answered at `host`, as the app says it (dash/internal/reach): no network, no such
-    name, nothing at the address, no answer in time. None when `reason` is something else."""
-    import socket
-    slow = isinstance(reason, (TimeoutError, socket.timeout))   # two classes before Python 3.10
-    if not slow and not isinstance(reason, (socket.gaierror, ConnectionError)) \
-            and getattr(reason, 'errno', None) not in (errno.ENETDOWN, errno.ENETUNREACH, errno.EHOSTDOWN, errno.EHOSTUNREACH):
-        return None
-    name = 'GitHub' if re.search(r'(^|\.)github(usercontent)?\.com$', host) else host
-    why = 'no answer in time' if slow else getattr(reason, 'strerror', None) or str(reason)
-    return f'{name} cannot be reached. This computer seems to be offline, or {name} is down ({why})'
-
-
 def fetch(location: str, timeout: float = TIMEOUT_S, limit: int = INDEX_MAX) -> bytes:
     """The bytes at an https URL or a file, at most `limit` of them."""
     import http.client
     import urllib.error   # here, not above: they take 20 ms, and the check at a run's end mostly fetches nothing
     import urllib.request
     url = _url(location)
-    asked = urllib.parse.urlsplit(url)
-    if asked.scheme.lower() not in ('https', 'file'):
+    if urllib.parse.urlsplit(url).scheme.lower() not in ('https', 'file'):
         raise MarketError(f'{location}: forge reads the marketplace only over https (or from a file)')
     request = urllib.request.Request(url, headers={'User-Agent': 'forge-skills', 'Accept': '*/*'})
     try:
@@ -156,8 +142,7 @@ def fetch(location: str, timeout: float = TIMEOUT_S, limit: int = INDEX_MAX) -> 
     except urllib.error.HTTPError as exc:
         raise MarketError(f'{location}: HTTP {exc.code} {exc.reason}') from None
     except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as exc:
-        reason = getattr(exc, 'reason', None) or exc
-        raise MarketError(_unreached(asked.hostname or '', reason) or f'{location}: {reason}') from None
+        raise MarketError(forge_reach.unreached(url, exc) or f'{location}: {getattr(exc, "reason", None) or exc}') from None
     if len(data) > limit:
         raise MarketError(f'{location}: larger than {limit} bytes')
     return data

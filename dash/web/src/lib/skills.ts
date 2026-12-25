@@ -100,6 +100,7 @@ export interface SkillsView {
   marketName(entry: Skill): string | null
   filterSkills(skills: Skill[], filter: { text?: string; harness?: string; source?: string }): Skill[]
   filterMarket(entries: MarketEntry[], text: string): MarketEntry[]
+  whyUnread(error: string): string
   marketState(entry: MarketEntry): { state: 'none' | 'installed' | 'outdated'; text: string }
   humanBytes(n: unknown): string
   targetLines(plan: unknown, home?: string | null): TargetLine[]
@@ -129,9 +130,6 @@ const inRepo = (install: unknown) => {
 export function withoutRepo(catalogue: Catalogue): Catalogue {
   return { ...catalogue, skills: catalogue.skills.filter(({ installs }) => !installs?.length || !installs.every(inRepo)) }
 }
-
-// whyUnread is why the marketplace could not be read: what forge said, without its name and what it was about in front.
-export const whyUnread = (error: string) => error.replace(/^forge skills: (could not read the marketplace index: )?/, '')
 
 export function useMarket(version: unknown) {
   return useFresh('/api/skills/market', Market, version)
