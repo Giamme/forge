@@ -46,10 +46,11 @@ could write with one. Each harness, probed offline with a stand-in API, 2026-12-
                        that file, wherever it is, with no check
   codex                its read-only sandbox, as every read-only role: a command writes nothing and has no
                        network. codex_profile() has it read the project, its git folder, the skills and the
-                       system's programs alone. Probed with codex 0.164 and 0.180, 2026-12-25: a command and
-                       the view_image tool find no other file, a session that goes on is held as well, and a
-                       picture that forge attaches comes in all the same. Where codex cannot do that (an older
-                       one, Windows) it can read what else is on the computer, and the record says so
+                       system's programs alone. Probed with codex 0.164 and 0.180 on Linux and 0.180 on
+                       macOS, 2026-12-25: a command and the view_image tool find no other file, a session that
+                       goes on is held as well, and a picture that forge attaches comes in all the same. Where
+                       codex cannot do that (an older one, Windows) it can read what else is on the computer,
+                       and the record says so
   opencode             OPENCODE_CONFIG_CONTENT permission: no shell, no edit, no web, nothing outside
   grok                 --permission-mode dontAsk with rules (GROK_DENIED) and one small program for the
                        tools: a command that no rule names ends the answer. Not on Windows
