@@ -17,10 +17,12 @@ import { guardDroppedFiles } from '@/lib/dropped-files'
 import { own } from '@/lib/own'
 import type { PrefsStore } from '@/lib/prefs'
 import { HIDDEN_KEY, isHiddenPieces, piece, withPiece } from '@/lib/extension-hidden'
+import { isFrame } from '@/lib/elements'
 import { isListed, manifestScope } from '@/lib/extensions'
 import { sameFolder } from '@/lib/projects'
 import { SECTIONS, showSection, showSetting, type SectionId } from '@/lib/settings'
 import type { RunState } from '@/lib/status'
+import { inSight } from '@/lib/frame-input'
 import { byKey } from '@/lib/keys-home'
 import { noteOpened, sessionOf, terminalShown, wantedTerminal, type TerminalInfo, type TerminalList } from '@/lib/terminals'
 import { whyOf } from '@/lib/words'
@@ -3505,7 +3507,9 @@ export class WorkbenchStore {
   // of the window.
   keepKeys() {
     const at = document.activeElement
-    if (!at || at === document.body || at.closest('[data-slot="toast"]')) this.giveKeys()
+    // WebKit leaves them with the frame of a panel that went behind until it draws the next picture.
+    const isLeft = isFrame(at) && !inSight(at)
+    if (!at || at === document.body || isLeft || at.closest('[data-slot="toast"]')) this.giveKeys()
   }
 
   // keepKeysSoon does so once the page is drawn, since its tabs are in the page header: after another panel came to the

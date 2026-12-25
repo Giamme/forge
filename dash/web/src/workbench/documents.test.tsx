@@ -2,7 +2,7 @@
 // its address is, and how it stays about its project.
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { watchDesktop } from '@/lib/desktop'
 import { syncPanels, type Extension, type Manifest } from '@/lib/extensions'
 import { clearFace, setFace } from '@/lib/panel-face'
@@ -13,6 +13,7 @@ import { WorkbenchProvider } from './context'
 import { documentOf, frameName, MOST_DOCUMENTS } from './documents'
 import { contextOf } from './extension-frames'
 import { PageHeader } from './PageHeader'
+import { onPanelFocus } from './panel-focus'
 import { openFileWith } from './press-piece'
 import { extensionOf, instanceOf, isExtensionPanelId, registry } from './registry'
 
@@ -82,6 +83,22 @@ describe('the panel of a document', () => {
 })
 
 describe('a document', () => {
+  // WebKit leaves them with the page that went behind until it draws the next picture.
+  it.each([
+    [false, 1],
+    [true, 0],
+  ])('has the keys of the page it opened from, unless that is still in sight: %s', async (stays, given) => {
+    const m = start()
+    const page = document.body.appendChild(document.createElement('iframe'))
+    onTestFinished(() => page.remove())
+    page.focus()
+    page.checkVisibility = () => stays
+    const take = vi.fn()
+    onTestFinished(onPanelFocus(m.store.openDocument(PAGE, kettle, { title: 'Kettle', beside: PAGE })!, take))
+    await later()
+    expect(take).toHaveBeenCalledTimes(given)
+  })
+
   it('opens in a tab with its name, and each time in the same one', async () => {
     const m = start()
     const id = m.store.openDocument(PAGE, kettle, { title: 'Kettle', beside: PAGE })!
