@@ -4,6 +4,7 @@
 import { again, NO_ANSWER, unanswered } from './again'
 import { methodDef } from './bridge-api'
 import { BridgeError, type BrokerAnswer, type Bytes } from './bridge-host'
+import { ask, openSocket } from './token'
 
 export interface BrokerOptions {
   signal?: AbortSignal
@@ -28,15 +29,15 @@ export async function brokerCall(key: string, project: string, method: string, p
   const call = JSON.stringify({ key, project, method, params, ...(confirmed ? { confirmed } : {}), ...(tool ? { tool } : {}) })
   const { long, answers } = methodDef(method) ?? {}
   const twice = answers === 'page' || TWICE.test(method)
-  const ask = () => ((long && answers === 'broker') || (requests >= REQUESTS && ASKS.test(method)) ? onSocket(call, signal) : request(call, signal))
-  return again(ask, (error) => isLost(error, twice)).catch(noAnswer)
+  const send = () => ((long && answers === 'broker') || (requests >= REQUESTS && ASKS.test(method)) ? onSocket(call, signal) : request(call, signal))
+  return again(send, (error) => isLost(error, twice)).catch(noAnswer)
 }
 
 async function request(call: string, signal?: AbortSignal): Promise<BrokerAnswer> {
   requests++
   try {
     const headers = { 'Content-Type': 'application/json', Accept: 'application/json' }
-    return await answerOf(await fetch('/app/extensions/call', { method: 'POST', headers, body: call, signal }))
+    return await answerOf(await ask('/app/extensions/call', { method: 'POST', headers, body: call, signal }))
   } finally {
     requests--
   }
@@ -94,7 +95,7 @@ function onSocket(call: string, signal?: AbortSignal): Promise<BrokerAnswer> {
     let gone: BridgeError = new NotMade('unavailable', NO_ANSWER)
     const through = comeIn(() => {
       const { protocol, host } = window.location
-      const mine = (socket = new WebSocket(`${protocol === 'https:' ? 'wss' : 'ws'}://${host}/app/extensions/call`))
+      const mine = (socket = openSocket(`${protocol === 'https:' ? 'wss' : 'ws'}://${host}/app/extensions/call`))
       mine.onopen = () => {
         gone = new BrokeOff('unavailable', `${NO_ANSWER}: the call broke off`)
         mine.send(call)
@@ -112,7 +113,7 @@ function onSocket(call: string, signal?: AbortSignal): Promise<BrokerAnswer> {
 // brokerPut sends a file's bytes as they are (files.put): they need no base64 and no room in a message.
 export async function brokerPut(key: string, project: string, folder: string, path: string, data: Bytes, { signal, tool }: BrokerOptions = {}): Promise<BrokerAnswer> {
   const query = new URLSearchParams({ key, project, folder, path, ...(tool ? { tool: '1' } : {}) })
-  const response = await fetch(`/app/extensions/file?${query}`, {
+  const response = await ask(`/app/extensions/file?${query}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/octet-stream', Accept: 'application/json' },
     body: data as BodyInit,

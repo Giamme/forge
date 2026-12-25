@@ -7,6 +7,7 @@
 // input, so one page answers: the app says which. A page that draws output again (a reload, another
 // window) does not answer the questions in it: a page drew them before, and answered.
 import { api } from './api'
+import { openSocket } from './token'
 
 export interface TerminalInfo {
   id: string
@@ -239,7 +240,7 @@ export class TerminalStream {
   private pendingBytes = 0
   private readonly encoder = new TextEncoder()
 
-  constructor(id: string, sink: StreamSink, open: (url: string) => WebSocket = (url) => new WebSocket(url), delays = DELAYS) {
+  constructor(id: string, sink: StreamSink, open: (url: string) => WebSocket = openSocket, delays = DELAYS) {
     this.id = id
     this.sink = sink
     this.open = open

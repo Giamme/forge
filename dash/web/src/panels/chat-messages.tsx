@@ -8,6 +8,7 @@ import { Spec } from '@/components/forge/spec'
 import { Icon, type IconName } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { useAppPicture } from '@/lib/app-picture'
 import type { Doing } from '@/lib/chat-desk'
 import { lastGoal, pictureUrl, saidIn, type Chat, type ChatItem, type ChatMessage, type ChatStep, type Sending } from '@/lib/chats'
 import { copyText } from '@/lib/clipboard'
@@ -261,21 +262,23 @@ function Said({ text, context = [], pictures = [] }: { text: string; context?: C
 // Picture is a small one, that opens whole.
 function Picture({ address, name }: { address: string; name: string }) {
   const [open, setOpen] = useState(false)
+  const picture = useAppPicture(address)
   return (
     <>
       <button
         type="button"
         aria-label={`Show ${name.toLowerCase()}`}
+        disabled={!picture}
         onClick={() => setOpen(true)}
         className="size-16 flex-none overflow-hidden rounded-small border border-rule bg-field p-0 hover:border-rule-2 focus-visible:ring-2 focus-visible:ring-route"
       >
-        <img src={address} alt={name} className="size-full object-contain" />
+        {picture && <img src={picture} alt={name} className="size-full object-contain" />}
       </button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="w-auto max-w-full p-2">
           <DialogTitle className="sr-only">{name}</DialogTitle>
           {/* The interface size makes 80vh more of the window than that in one engine and not in another: the lesser fits in both. */}
-          <img src={address} alt={name} className="max-h-[min(80vh,calc(80vh/var(--fd-zoom,0.9)))] max-w-full rounded-small object-contain" />
+          <img src={picture} alt={name} className="max-h-[min(80vh,calc(80vh/var(--fd-zoom,0.9)))] max-w-full rounded-small object-contain" />
         </DialogContent>
       </Dialog>
     </>

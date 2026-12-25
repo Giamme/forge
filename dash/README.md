@@ -80,9 +80,10 @@ get it and exits 127.
   token on a command line. A snap browser (Ubuntu) reads no hidden folder of the home folder, so its
   page and profile go in `~/snap/<name>/common/forge-dash`. In the window, a link to another site
   goes to `POST /app/open-url`, which opens it in the default browser, where the user is signed in.
-- **Local only.** The server listens on `127.0.0.1` and `[::1]`. The link carries a per-launch token that becomes
-  a cookie; every request needs it, writes must be JSON from the same origin, and the page loads
-  nothing from another host (a Content-Security-Policy says so, and `npm run build` checks it). The
+- **Local only.** The server listens on `127.0.0.1` and `[::1]`. The link carries a per-launch token, which the page
+  keeps in its own storage and sends in a header (`internal/server/enter.go`, `web/src/lib/token.ts`); no cookie holds it,
+  since a browser sends those to every port of a host. Every request but those for the page's own files needs it,
+  writes must be JSON from the same origin, and the page loads nothing from another host (a Content-Security-Policy says so, and `npm run build` checks it). The
   data server takes no write and answers only the app, with a token of its own. See
   [SECURITY-REVIEW.md](SECURITY-REVIEW.md).
 - **forge's data comes from forge.** The app finds forge (the checkout that ran `forge dash`, else

@@ -31,6 +31,7 @@ import { clearFace } from '@/lib/panel-face'
 import { usePrefsStore } from '@/lib/prefs'
 import { sameFolder, usePickedProject, useProjects } from '@/lib/projects'
 import { hearPresses, pressedInFrame } from '@/lib/sounds'
+import { ask } from '@/lib/token'
 import { typedIn } from '@/lib/unasked'
 import { useCommands } from './context'
 import { frameName } from './documents'
@@ -59,7 +60,7 @@ function report(key: string, method: string, kind: ErrorKind | 'script' | 'stopp
     if ((reported.get(at) ?? 0) > now - 5000) return
     reported.set(at, now)
   }
-  void fetch('/app/extensions/report', {
+  void ask('/app/extensions/report', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({ key, method, kind, problem }),
