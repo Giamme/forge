@@ -1,6 +1,6 @@
 // What the run panels share: a run's title, lamp, strip and the words beside them, and the keyboard of
 // a list of runs.
-import { memo, useRef } from 'react'
+import { memo, useRef, useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Clock } from '@/components/forge/readout'
 import { Strip } from '@/components/forge/strip'
@@ -37,13 +37,15 @@ const STRIP_ROOM = 104 // px: eight tasks at their full width; more get narrower
 const REST = 355 // px of the row for its strip, its repository, its tag and its age
 
 // RunRow is one run in a list: its lamp and title, then its strip, repository, tag and age, with what the
-// extensions say of it. Their keys stand beside the option, which holds no control.
+// extensions say of it. Their keys stand beside the option, which holds no control, at the end of its first line: the
+// title gives way to them.
 export const RunRow = memo(function RunRow({ run, id, selected, now, onPick, onOpen, onClick }: RunRowProps) {
   const state = runState(run)
   const look = RUN_STATES[state]
   const tag = runTag(run, { counted: true })
   const row = useRef<HTMLLIElement>(null)
   const placed = useRowSlot('runs.row', aboutRun(run), row)
+  const [keys, setKeys] = useState(0)
   return (
     <li ref={row} role="presentation" data-row={run.key} className="@container relative">
       <div
@@ -58,7 +60,7 @@ export const RunRow = memo(function RunRow({ run, id, selected, now, onPick, onO
           selected ? 'tile-on' : 'hover:bg-module-2/60',
         )}
       >
-        <span className="flex min-w-0 items-center gap-2">
+        <span className="flex min-w-0 items-center gap-2" style={{ paddingRight: keys && keys + 8 }}>
           <Lamp of={run.key} state={look.lamp} label={look.word} />
           <span className={cn('min-w-0 flex-1 truncate text-[15px] leading-5 font-semibold', selected ? 'text-ink-strong' : 'text-ink')}>
             {runTitle(run)}
@@ -75,7 +77,7 @@ export const RunRow = memo(function RunRow({ run, id, selected, now, onPick, onO
           {state !== 'running' && <span className="mono-meta whitespace-nowrap text-muted-foreground">{runAge(run, false, now)}</span>}
         </span>
       </div>
-      <RowKeys placed={placed} className="top-0.5 right-2" />
+      <RowKeys placed={placed} onWide={setKeys} className="top-1 right-3" />
     </li>
   )
 })

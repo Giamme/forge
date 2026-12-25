@@ -32,8 +32,10 @@ import {
 } from '@/lib/projects'
 import { runTitle } from '@/lib/runview'
 import { ago, useNow } from '@/lib/time'
+import { cn } from '@/lib/utils'
 import { upper } from '@/lib/words'
 import { useCommands } from '@/workbench/context'
+import { BELOW_PIECES } from '@/workbench/mark-room'
 import { openFinding } from '@/workbench/open-finding'
 import { NoProject, ProjectPick } from '@/workbench/PickInPlace'
 import { RowPieces } from '@/workbench/Pieces'
@@ -220,7 +222,7 @@ function FindingCell({ finding: f, project }: { finding: Finding; project: strin
   return (
     <div ref={cell} className="@container relative flex min-w-0 items-start gap-2">
       <Severity p={p} className="flex-none" />
-      <div className="min-w-0 flex-1">
+      <div className="group/cell grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center">
         <div className="flex min-w-0 items-center gap-2">
           <span className="min-w-0 truncate text-body font-semibold text-ink-strong" title={summaryOf(f)}>
             {summaryOf(f)}
@@ -230,9 +232,9 @@ function FindingCell({ finding: f, project }: { finding: Finding; project: strin
               {times}×
             </span>
           )}
-          <RowPieces placed={placed} beside={SUMMARY} className="ml-auto" />
         </div>
-        <div className="truncate mono-code text-muted-foreground">{f.location ?? ''}</div>
+        <RowPieces placed={placed} beside={SUMMARY} className="ml-2" />
+        <div className={cn('truncate mono-code text-muted-foreground', BELOW_PIECES)}>{f.location ?? ''}</div>
       </div>
     </div>
   )

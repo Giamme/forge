@@ -255,11 +255,18 @@ describe('the rows of a list', () => {
   }
 
   it('show their keys before their marks in a table, where a mark says its words only beside a whole title', async () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(34)
     await draw(<End />, PIECES, says)
     const words = await screen.findByText('live')
-    fireEvent.pointerEnter(words.closest('[data-row]')!)
+    const row = words.closest<HTMLElement>('[data-row]')!
+    const pieces = row.querySelector('[data-slot="row-pieces"]')
+    fireEvent.pointerEnter(row)
     const keys = document.querySelector<HTMLElement>('[data-slot="row-keys"]')!
     expect(keys.compareDocumentPosition(words) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // The title gives way to them, for as long as they show.
+    expect(pieces).toHaveStyle({ paddingLeft: '38px' })
+    fireEvent.pointerLeave(row)
+    expect(pieces).toHaveStyle({ paddingLeft: '0px' })
     // How wide the row must be for them; a reader has them at any width.
     expect(words.closest<HTMLElement>('[data-piece]')!.style.getPropertyValue('--room')).toBe('237px')
   })
