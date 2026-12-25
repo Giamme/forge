@@ -572,7 +572,8 @@ when you moved it, a switch that shuts the way to it, and the last 20 calls.
 A frame draws with HTML, canvas, WebGL and WebGPU without asking. A canvas is sharp when it has as many pixels as the
 screen has dots there: `canvas.width = Math.round(canvas.clientWidth * dots())`, with `dots` of `~kit/forge-kit.js`. Do
 not take `devicePixelRatio` for it: WebKit, which draws the app's own window on a Mac, leaves the interface size out of
-that one. Set it again on `theme.changed`, which comes with another interface size too.
+that one. Set it again on `theme.changed`, which comes with another interface size too, and when the window is carried to a
+screen with more dots or fewer.
 
 For 3D bring the library in the extension's folder, as Model does with three.js (`dash/extensions/model/vendor/`). The
 kit has none, so each extension keeps the version that it was written for. WebGL 2 is there in every window that the app
@@ -1737,7 +1738,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 
 | Event | Permission | What it carries |
 |---|---|---|
-| `theme.changed` | none | The theme again, after the user changed it or the system went dark or light |
+| `theme.changed` | none | The theme again, after the user changed it or the system went dark or light. The kit sends the same one once more when the window comes to a screen with other dots |
 | `keys.changed` | none | The app's keys, after an extension with keys of its own came or went: {keys}, each {code, letter, ctrl, alt, shift}, as hello.keys. The kit hands the app these, and leaves every other to the browser |
 | `openers.changed` | none | Another extension was turned on or off, or one of its pages came or went: ask ui.openers again |
 | `visible.changed` | none | The panel was shown or hidden: {visible} |
