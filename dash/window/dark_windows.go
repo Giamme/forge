@@ -26,19 +26,20 @@ const (
 // ICoreWebView2_13
 var withProfile = syscall.GUID{Data1: 0xf75f09a8, Data2: 0x667e, Data3: 0x4983, Data4: [8]byte{0x88, 0xd6, 0xc8, 0x77, 0x3f, 0x31, 0x5e, 0x84}}
 
-// turnSide has Windows draw its dialogs and the edge of the window in the light or the dark of the page, and the webview its menus.
-// A theme that goes with the system leaves them to it. To be called from the main thread.
+// turnSide has Windows draw the window's edge and its own menu in the light or the dark of the page, and the webview the menu over
+// a text. A theme that goes with the system leaves them to it. Windows' dialogs hear of no program: they stay as Windows is. To be
+// called from the main thread.
 func (d *desktop) turnSide(g ground) {
-	dialogs, scheme := w32.PreferredAppModeAllowDark, uintptr(schemeAsSystem)
+	menus, scheme := w32.PreferredAppModeAllowDark, uintptr(schemeAsSystem)
 	switch {
 	case g.System:
 	case g.dark():
-		dialogs, scheme = w32.PreferredAppModeForceDark, schemeDark
+		menus, scheme = w32.PreferredAppModeForceDark, schemeDark
 	default:
-		dialogs, scheme = w32.PreferredAppModeForceLight, schemeLight
+		menus, scheme = w32.PreferredAppModeForceLight, schemeLight
 	}
 	if w32.SetPreferredAppMode != nil { // a Windows from before 2018 has no dark side
-		w32.SetPreferredAppMode(dialogs)
+		w32.SetPreferredAppMode(menus)
 	}
 	if !w32.IsCurrentlyHighContrastMode() {
 		w32.SetTheme(uintptr(d.win.NativeWindow()), g.dark())

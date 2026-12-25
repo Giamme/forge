@@ -24,7 +24,7 @@ const (
 
 // messageGround begins the page's word on its ground: the colour comes after it, and ":system" where the
 // theme goes with the system's. An extension's frame could say it too, for the bridge is in every frame:
-// a colour is all it can change by it, and whether a dialog is light or dark, until the page says its own again.
+// a colour is all it can change by it, and whether the system's menus are light or dark, until the page says its own again.
 const messageGround = "forge:ground:"
 
 var hexColour = regexp.MustCompile(`^#[0-9a-f]{6}$`)
