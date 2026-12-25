@@ -26,8 +26,16 @@ func TestMain(m *testing.M) {
 			fmt.Println("forge-dash 0.24 (commit 0dc45de3)")
 			return
 		}
+		link := "http://127.0.0.1:8766/?token=abc_DEF-123"
+		if folder := filepath.Base(os.Args[len(os.Args)-1]); len(os.Args) == 5 {
+			if folder == "ada" {
+				fmt.Fprintln(os.Stderr, "forge dash: error: /home/ada holds all that is yours")
+				os.Exit(3)
+			}
+			link += "#/projects/" + strings.ReplaceAll(folder, " ", "-")
+		}
 		fmt.Println("Welcome to this shell")
-		fmt.Println("forge dash: http://127.0.0.1:8766/?token=abc_DEF-123")
+		fmt.Println("forge dash: " + link)
 	case "refuses":
 		fmt.Fprintln(os.Stderr, "forge dash: something before it")
 		fmt.Fprintln(os.Stderr, "forge dash: error: the running app has 2 terminals open")
@@ -105,6 +113,45 @@ func TestTheStarterIsKept(t *testing.T) {
 		if s, err := readStarter(path); err == nil {
 			t.Errorf("%s: read as %+v", kept, s)
 		}
+	}
+}
+
+// What is let go of on the icon opens in the app: as it starts, in one that runs, and of several the last one shows. One that
+// the app does not take is told of, and the app opens all the same.
+func TestFoldersAreOpenedWithTheApp(t *testing.T) {
+	refused := "The folder was not opened: /home/ada holds all that is yours. | "
+	app := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer app.Close()
+	for _, one := range []struct {
+		folders       []string
+		starts, there string
+	}{
+		{[]string{"/work/shop"}, "load 127.0.0.1:8766#/projects/shop", "load 127.0.0.1:8766#/projects/shop"},
+		{[]string{"/work/shop", "/home/ada", "/work/my notes"}, refused + "load 127.0.0.1:8766#/projects/my-notes", refused + "load 127.0.0.1:8766#/projects/my-notes"},
+		{[]string{"/home/ada"}, refused + "load 127.0.0.1:8766", strings.TrimSuffix(refused, " | ")},
+	} {
+		w := tryDesktop("linux")
+		w.starter = fakeStarter(t, "opens")
+		w.openFolders(one.folders)
+		if got := w.done(); got != one.starts {
+			t.Errorf("%q, with no app: did %q", one.folders, got)
+		}
+		w.link, _ = url.Parse(app.URL + "/?token=new")
+		w.openFolders(one.folders)
+		if got := w.done(); got != one.there {
+			t.Errorf("%q, with an app that runs: did %q", one.folders, got)
+		}
+	}
+
+	// They wait for an app that does not start until it does.
+	w := tryDesktop("linux")
+	w.starter = fakeStarter(t, "refuses")
+	w.openFolders([]string{"/work/shop"})
+	w.done()
+	w.starter = fakeStarter(t, "opens")
+	w.startAgain()
+	if got := w.done(); !strings.HasSuffix(got, "load 127.0.0.1:8766#/projects/shop") {
+		t.Errorf("once it starts: did %q", got)
 	}
 }
 

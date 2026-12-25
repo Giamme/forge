@@ -19,6 +19,19 @@ export async function openHere(store: WorkbenchStore, data: ForgeData, path: str
   }
 }
 
+// openDropped opens the folders that were let go of on the list of projects: one as openHere does, and several while the list
+// stays, where they stand first.
+export async function openDropped(store: WorkbenchStore, data: ForgeData, paths: string[]) {
+  if (paths.length === 1) return openHere(store, data, paths[0]!)
+  for (const path of paths) {
+    try {
+      await openFolder(data, path)
+    } catch (error) {
+      toast.add({ title: 'The folder was not opened', description: whyOf(error), data: { lamp: 'red' } })
+    }
+  }
+}
+
 // takeOff takes a project that no run was in off the list. Nothing in its folder changes. Undo puts it back, and goes back to
 // its page if that was the page left by it.
 export async function takeOff(store: WorkbenchStore, data: ForgeData, { id, root, name }: ProjectRow) {

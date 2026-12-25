@@ -29,7 +29,8 @@ forge works the same without it.
 
 commands:
   open [DIR]   start the app, or reuse the running one, print its link and open it in its desktop
-               window (else a Chrome window, else a tab); DIR (a run dir) opens that run
+               window (else a Chrome window, else a tab); DIR, a run dir, opens that run, and any other
+               folder (such as .) opens as a project
   status       whether the app is running: exit 0 when it is, 1 when not
   stop         stop the app and everything it started (exit 0 when nothing was running)
   icon         put Forge among the computer's programs, where it opens by its icon with no terminal:
@@ -120,7 +121,7 @@ options of ext:
 options of board:
   --json        every board command prints its answer as JSON
 
-Exit codes: 0 done, 1 not running (status, ext dev), 2 usage, 3 DIR is not a run, 4 the app's state or start
+Exit codes: 0 done, 1 not running (status, ext dev), 2 usage, 3 DIR cannot be opened, 4 the app's state or start
 failed, or an ext or board command could not be done, 5 a theme file or an extension has problems (theme check,
 theme add, ext check, ext add, ext enable, board check), 6 the app has terminals open, or does not answer, and was left
 running (open, stop: answer no, or no terminal to ask on; --force ends it).
@@ -300,7 +301,7 @@ func open(args []string, stdout, stderr io.Writer) int {
 		return usageError(stderr, "--force ends what is open in the app, and --keep keeps it")
 	}
 	if len(positional) > 1 {
-		return usageError(stderr, "open takes one run dir at most")
+		return usageError(stderr, "open takes one folder at most")
 	}
 	o, err := base(stdout, stderr)
 	if err != nil {

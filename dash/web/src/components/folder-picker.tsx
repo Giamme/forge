@@ -1,9 +1,11 @@
 // FolderPicker: browse this machine's folders to a repository instead of typing its path. The app lists
 // one folder at a time (GET /app/folders); a folder with .git in it is marked as a repository. Arrow keys
-// move, Enter or a double click opens a folder, Backspace goes up; "Use" picks the folder picked in the
-// list, or the one open when none is. Where any folder will do (a session's), "any" says what for, and a
-// folder that is no repository is as good as one that is; its "one" says why the home folder is not, nor one above it.
+// move, Enter or a double click opens a folder, Backspace goes up, and a folder that is dropped on it opens too.
+// "Use" picks the folder picked in the list, or the one open when none is. Where any folder will do (a session's),
+// "any" says what for, and a folder that is no repository is as good as one that is; its "one" says why the home
+// folder is not, nor one above it.
 import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { FolderDrop } from '@/components/folder-drop'
 import { Icon } from '@/components/icons'
 import { Problem } from '@/components/problem'
 import { Button } from '@/components/ui/button'
@@ -128,7 +130,7 @@ function Browser({
   }
 
   return (
-    <>
+    <FolderDrop says="Drop a folder to go there" onFolders={([to]) => go(to!)} className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-col gap-2 border-b border-rule px-4 pt-3.5 pb-3">
         <DialogTitle>{any?.title ?? "Pick the repository's folder"}</DialogTitle>
         <DialogDescription>{any?.about ?? 'Folders marked repository hold a .git folder: forge works in one of those.'}</DialogDescription>
@@ -226,7 +228,7 @@ function Browser({
           Hidden folders
         </label>
       </DialogFooter>
-    </>
+    </FolderDrop>
   )
 }
 

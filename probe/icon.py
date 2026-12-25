@@ -297,71 +297,140 @@ def film(name, *argv, seconds=3.0, shows=12):
     shutil.rmtree(folder)
 
 
+def link():
+    """the app's address with its token, which is never said"""
+    return re.search(r'http://127\.0\.0\.1:\d+/\?token=[\w-]+', run(program, 'open', '--no-browser', env=env, quiet=True).stdout).group(0)
+
+
+def ask(url, data=None, **heads):
+    import urllib.request
+    want = urllib.request.Request(url, json.dumps(data).encode() if data is not None else None, {**heads, 'Content-Type': 'application/json'})
+    return json.loads(urllib.request.urlopen(want, timeout=20).read() or b'null')
+
+
+def go(address, wait=3.0):
+    """another page in the window that is open"""
+    live = json.loads((state / 'window.json').read_text())
+    ask(f"http://127.0.0.1:{live['port']}/show", {'link': link() + address}, **{'X-Forge-Window-Token': live['token']})
+    time.sleep(wait)
+
+
+def projects():
+    """the folders that are projects now"""
+    whole = link()
+    found = ask(whole.split('?')[0] + 'api/projects', **{'X-Forge-Dash-Token': whole.split('token=')[1]})
+    return [one['root'].replace(str(home), '~') for one in found['projects'] if one['opened']]
+
+
+code = home / 'code'
+for name in ('shop', 'blog', 'my notes', "it's 100% mine", 'closed one'): (code / name).mkdir(parents=True, exist_ok=True)
+run('git', 'init', '-q', code / 'shop', quiet=True)
+
 run(program, 'open', env=env, quiet=True)
 time.sleep(2)
-app = pathlib.Path('/Applications/Forge.app')
-pressed = ['open', app]
-run(program, 'icon', env=env)
-run('defaults', 'read', '-g', 'AppleInterfaceStyle')
+if mac:
+    app = pathlib.Path('/Applications/Forge.app')
+    pressed = ['open', app]
+    run(program, 'icon', env=env)
+    run('defaults', 'read', '-g', 'WebKit2UseRemoteLayerTreeDrawingArea')
 
+    @part
+    def the_times():
+        stop(); press('nothing runs', *pressed)
+        stop(); press('nothing runs, again', *pressed)
+        leave(); press('the app runs, its window is closed', *pressed)
 
-@part
-def the_times():
-    stop(); press('nothing runs', *pressed)
-    stop(); press('nothing runs, again', *pressed)
-    leave(); press('the app runs, its window is closed', *pressed)
-    stop(); press('pressed twice, 0.1 s apart', *pressed, twice=100)
+    @part
+    def traces():
+        stop(); update(third); press('an update came, traced from there on', *pressed); stop()
+        for n in range(3): press(f'traced {n}', *pressed); stop()
+        press('traced, the app runs', *pressed); leave(); press('traced, the app runs, again', *pressed); leave()
+        stop(); update(first); press('traced, an update came', *pressed); stop()
 
+    @part
+    def films():
+        for theme in ('dark', 'light'):
+            stop(); prefs(theme=theme)
+            run(*pressed); time.sleep(5); stop()  # it knows the theme's colour from now on
+            film(f'{theme}', *pressed); stop()
+            film(f'{theme}-again', *pressed); leave()
+            film(f'{theme}-app-runs', *pressed); stop()
+            size = state / 'window-size.json'
+            kept = json.loads(size.read_text()); size.write_text(json.dumps({**kept, 'maximised': True}))
+            film(f'{theme}-maximised', *pressed); say('   it is at', windows()); leave()
+            size.write_text(json.dumps(kept))
+        prefs(theme='dark')
 
-@part
-def traces():
-    stop(); update(third); press('an update came, traced from there on', *pressed); stop()
-    for n in range(4): press(f'traced {n}', *pressed); stop()
-    press('traced, the app runs', *pressed); leave(); press('traced, the app runs, again', *pressed); leave()
-    stop(); update(first); press('traced, an update came', *pressed); stop()
+    @part
+    def folders():
+        """folders that are opened with Forge, as the Finder and the Dock do it"""
+        for line in tell(f'opens {code / "shop"}'): say('a folder opens', line)
+        stop(); press('nothing runs, with a folder', 'open', '-a', app, code / 'shop'); time.sleep(1); picture('folder-start'); say('projects:', projects())
+        stop(); film('folder', 'open', '-a', app, code / 'shop')
+        run('open', '-a', app, code / 'blog'); time.sleep(2); picture('folder-there'); say('windows:', len(windows()), 'programs:', *ours())
+        run('osascript', '-e', 'tell application "System Events" to tell process "Forge" to click (first button of window 1 whose subrole is "AXCloseButton")', quiet=True)
+        time.sleep(1.5); say('closed by its red button. windows:', len(windows()))
+        run('open', '-a', app, code / 'closed one'); time.sleep(2.5); picture('folder-closed'); say('windows:', len(windows()))
+        run('open', '-a', app, code / 'my notes', code / "it's 100% mine"); time.sleep(2.5); picture('folder-two'); say('projects:', projects())
+        run('open', '-a', app, home, code / 'shop'); time.sleep(4); picture('folder-refused'); say('in front:', front()); key(ENTER); time.sleep(1.5); picture('folder-refused-after')
+        run('open', code / 'shop'); time.sleep(2); say('a folder, opened as always. In front:', front())
+        run('osascript', '-e', 'tell application "Finder" to close every window', quiet=True)
 
+    @part
+    def dropped():
+        """a folder from the desk, let go of on Forge in the Dock by a real pointer"""
+        desk = home / 'Desktop' / 'garden'; desk.mkdir(parents=True, exist_ok=True); time.sleep(3)
+        run('osascript', '-e', 'tell application "System Events" to tell process "Forge" to click (first button of window 1 whose subrole is "AXCloseButton")', quiet=True); time.sleep(1.5)
+        run('osascript', '-e', 'tell application "Finder" to activate', quiet=True); time.sleep(1)
+        at = run('osascript', '-e', 'tell application "Finder" to get desktop position of item "garden" of desktop').stdout
+        tile = run('osascript', '-e', 'tell application "System Events" to tell process "Dock" to get {position, size} of (first UI element of list 1 whose name is "Forge")').stdout
+        x, y = (int(n) for n in re.findall(r'-?\d+', at)[:2])
+        left, top, w, h = (int(n) for n in re.findall(r'-?\d+', tile)[:4])
+        to = (left + w // 2, top + h // 2)
+        picture('dock-before')
+        for order in (f'move {x} {y}', 'down 1'): tell(order); time.sleep(0.4)
+        for n in range(1, 31): tell(f'move {x + (to[0] - x) * n // 30} {y + (to[1] - y) * n // 30}'); time.sleep(0.02)
+        for n in range(8): tell(f'move {to[0] + n % 2} {to[1]}'); time.sleep(0.1)
+        picture('dock-over'); tell('up 1'); time.sleep(4); picture('dock-dropped')
+        say('windows:', len(windows()), 'in front:', front(), 'projects:', projects())
 
-@part
-def films():
-    for theme in ('dark', 'light'):
-        stop(); prefs(theme=theme)
-        run(*pressed); time.sleep(5); stop()  # it knows the theme's colour from now on
-        film(f'{theme}', *pressed); stop()
-        film(f'{theme}-again', *pressed); leave()
-        film(f'{theme}-app-runs', *pressed); stop()
-        size = state / 'window-size.json'
-        kept = json.loads(size.read_text()); size.write_text(json.dumps({**kept, 'maximised': True}))
-        film(f'{theme}-maximised', *pressed); say('   it is at', windows()); leave()
-        size.write_text(json.dumps(kept))
-    prefs(theme='dark')
+    @part
+    def pages():
+        """what WebKit draws on the graphics card, on the screen"""
+        whole = link()
+        found = ask(whole.split('?')[0] + 'api/runs', **{'X-Forge-Dash-Token': whole.split('token=')[1]})
+        runs = [one.get('key') or one.get('id') for one in (found if isinstance(found, list) else found.get('runs', []))]
+        say('runs:', runs)
+        for name, address, wait in (('home', '#/home', 3), ('run', f'#/runs/{runs[0]}/tasks', 3), ('map', f'#/runs/{runs[0]}/map', 9), ('design', '#/extensions/design/files', 7), ('terminals', '#/terminals', 4), ('settings', '#/settings/about', 3)):
+            go(address, wait); picture(f'page-{name}')
 
-
-@part
-def closed():
-    """a window that the person closed stays closed when its page's process ends"""
-    stop(); run(*pressed); time.sleep(3)
-    said = run('osascript', '-e', 'tell application "System Events" to tell process "Forge" to click (first button of window 1 whose subrole is "AXCloseButton")', quiet=True)
-    time.sleep(1.5); say('closed by its red button:', (said.stdout + said.stderr).strip()[:200], '| windows:', len(windows()), 'programs:', *ours())
-    say('the page\'s process is ended:', end_page()); time.sleep(4); say('windows:', len(windows()))
-    press('pressed after that', *pressed); time.sleep(1); picture('closed-ended')
-
-
-@part
-def in_front():
-    run('open', '-a', 'TextEdit'); time.sleep(3); say('in front:', front())
-    stop(); press('from the start, over TextEdit', *pressed); say('in front:', front())
-    run('open', '-a', 'TextEdit'); time.sleep(1.5); say('in front:', front())
-    run(*pressed); time.sleep(1.2); say('pressed while its window is open. In front:', front(), 'windows:', len(windows()))
-    leave(); run('open', '-a', 'TextEdit'); time.sleep(1.5); say('in front:', front())
-    run(program, 'open', env=env, quiet=True); time.sleep(1.5); say('forge dash open. In front:', front(), 'windows:', len(windows()))
-
-
-@part
-def the_page():
-    page_ends()
-
-
-@part
-def no_app():
-    stop(); no_program()
     end, words = log(0); say('the log\n' + words[-3000:])
+    stop()
+else:
+    pressed = []
+    at = json.loads(run(program, 'icon', '--json', env=env).stdout)['at']
+    shell = ctypes.windll.shell32
+    shell.ShellExecuteW.argtypes = [t.HWND, t.LPCWSTR, t.LPCWSTR, t.LPCWSTR, t.LPCWSTR, ctypes.c_int]
+
+    def let_go(*paths):
+        """what the Explorer does with files that are let go of on a shortcut"""
+        begun = time.time()
+        said = shell.ShellExecuteW(None, None, at, ' '.join(f'"{path}"' for path in paths), None, 1)
+        say('let go of on the shortcut:', *(p.name for p in paths), '->', said, f'{int((time.time() - begun) * 1000)} ms')
+
+    @part
+    def the_times():
+        stop(); press('nothing runs')
+        stop(); press('nothing runs, again')
+
+    @part
+    def folders():
+        stop(); begun = time.time(); let_go(code / 'shop')
+        while not windows() and time.time() - begun < 20: time.sleep(0.02)
+        say(f'a window after {int((time.time() - begun) * 1000)} ms'); time.sleep(3); picture('folder-start'); say('projects:', projects())
+        let_go(code / 'blog'); time.sleep(3); picture('folder-there'); say('windows:', len(windows()), 'programs:', *ours())
+        let_go(code / 'my notes', code / "it's 100% mine"); time.sleep(3); picture('folder-two'); say('windows:', len(windows()), 'projects:', projects())
+        let_go(home, code / 'shop'); time.sleep(4); picture('folder-refused'); say('in front:', front()); key(ENTER); time.sleep(1.5); picture('folder-refused-after')
+
+    end, words = log(0); say('the log\n' + words[-3000:])
+    stop()

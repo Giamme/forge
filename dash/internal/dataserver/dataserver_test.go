@@ -164,7 +164,7 @@ func startCount(root string) int {
 func TestStartHealthAndStop(t *testing.T) {
 	root := fakeRoot(t)
 	s, _, cancel, done := supervise(t, root)
-	waitFor(t, "up", func() bool { return s.Status().State == Up })
+	s.Started(context.Background())
 	status := s.Status()
 	port, up := s.Target()
 	if !up || port != status.Port || status.PID == 0 || status.Version != "0.24" {
@@ -283,6 +283,20 @@ func TestAServerThatIsEndingSaysHowItEnded(t *testing.T) {
 		}
 	}
 	t.Fatalf("no down state was reported: %+v", rec.states)
+}
+
+func TestWhoeverWaitsForAStartMayGiveUp(t *testing.T) {
+	root := fakeRoot(t)
+	if err := os.WriteFile(filepath.Join(root, "mode"), []byte("silent"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, _, _, _ := supervise(t, root)
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	s.Started(ctx)
+	if state := s.Status().State; state != Starting {
+		t.Errorf("it waited until it was %s", state)
+	}
 }
 
 func TestAStartThatNeverListensTimesOut(t *testing.T) {

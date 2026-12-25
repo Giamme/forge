@@ -6,7 +6,7 @@
 //
 // The dialog stands still while its command runs, for most are over in less than a second: "Will run" becomes "Running" and
 // then how it ended, and the action key stays where it is, off. What the command answers the app in JSON never shows
-// meanwhile, and its words wait a moment where nobody could read them (QUICK_MS).
+// meanwhile, and its words wait a moment where nobody could read them (QUICK_MS, GOES_MS).
 //
 // Panels ask with useAsk()(…) (lib/ask.ts), and so do AIs and extensions, whenever they like (unasked): theirs come
 // one at a time, once the person does not type, and none takes the place of a question that is open.
@@ -167,17 +167,19 @@ function lampOf(state: CommandState): LampState {
   return 'off'
 }
 
-// How long a command runs, in ms, before what it prints shows in a dialog that has better words for it, or goes with its end.
+// How long a command runs, in ms, before what it prints shows: in a dialog that has better words for it at its end, and in one
+// that goes with its end, which would grow for its last moment.
 const QUICK_MS = 1000
+const GOES_MS = 3000
 
 // useSlow is whether it has run for longer than that. It stays so once it ended.
-function useSlow(runs: boolean): boolean {
+function useSlow(runs: boolean, after: number): boolean {
   const [slow, setSlow] = useState(false)
   useEffect(() => {
     if (!runs) return
-    const timer = setTimeout(() => setSlow(true), QUICK_MS)
+    const timer = setTimeout(() => setSlow(true), after)
     return () => clearTimeout(timer)
-  }, [runs])
+  }, [runs, after])
   return slow
 }
 
@@ -276,8 +278,8 @@ function CommandDialog({
   const waiting = realState?.state === 'waiting' ? realState : undefined
   const canRun = !readOnly && step?.state === 'prepared' && confirming !== step.id
   const atWork = !!step && !canRun && (step.state === 'running' || (step.state === 'prepared' && confirming === step.id))
-  const dryIsSlow = useSlow(dryState?.state === 'running')
-  const isSlow = useSlow(ran?.state === 'running')
+  const dryIsSlow = useSlow(dryState?.state === 'running', QUICK_MS)
+  const isSlow = useSlow(ran?.state === 'running', ask.closeOnDone ? GOES_MS : QUICK_MS)
 
   const confirm = () => {
     if (!step || !canRun) return

@@ -32,7 +32,8 @@ func TestAFolderIsOpenedAsTheProjectItIsIn(t *testing.T) {
 	answer := map[string]any{"id": "0a1b2c3d", "root": root, "name": "shop & co", "git": true}
 	failure := error(nil)
 	var asked string
-	folders := projectFolders{kept: opened.New(list), home: home, changed: func() { told++ },
+	waited := 0
+	folders := projectFolders{kept: opened.New(list), home: home, changed: func() { told++ }, started: func(context.Context) { waited++ },
 		library: forgeLibrary{fetch: func(_ context.Context, path string) ([]byte, error) {
 			asked = path
 			if failure != nil {
@@ -45,6 +46,9 @@ func TestAFolderIsOpenedAsTheProjectItIsIn(t *testing.T) {
 	project, err := folders.Open(ctx, inside+string(filepath.Separator))
 	if err != nil || project != (server.OpenedProject{ID: "0a1b2c3d", Root: root, Name: "shop & co"}) || told != 1 {
 		t.Fatalf("opened %+v, %v, told %d times", project, err, told)
+	}
+	if waited != 1 {
+		t.Errorf("waited %d times for forge's data to be there", waited)
 	}
 	if want := "/api/projects/of?folder=" + url.QueryEscape(inside); asked != want {
 		t.Fatalf("asked %s, want %s", asked, want)

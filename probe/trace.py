@@ -34,8 +34,8 @@ put('bundle_darwin.go', ('	if changedSince(', '	trace("knows its app")\n	if chan
     ('		goOnAsNew(app, o.stateDir, s, stderr)\n	}\n', '		goOnAsNew(app, o.stateDir, s, stderr)\n		trace("compared itself with the app")\n	}\n'))
 put('first_darwin.go', ('	application.InvokeSync(func() {\n', '	trace("there is a window")\n	application.InvokeSync(func() {\n'),
     ('	d.win.Show()\n', '	trace("shows it")\n	d.win.Show()\n	trace("has shown it")\n'))
-put('start.go', ('	link, err := d.starter.open(d.stderr)\n	if err != nil || d.goos', '	trace("asks for the app")\n	link, err := d.starter.open(d.stderr)\n	trace("has the app")\n	if err != nil || d.goos'),
-    ('		d.load(link)\n	}\n}\n', '		trace("loads the app\'s page")\n		d.load(link)\n	}\n}\n'))
+put('start.go', ('	link, err := d.starter.open(d.stderr)\n	if err == nil {\n', '	trace("asks for the app")\n	link, err := d.starter.open(d.stderr)\n	trace("has the app")\n	if err == nil {\n'),
+    ('	case d.current() == before: // else a second open has brought it\n', '	case d.current() == before: // else a second open has brought it\n		trace("loads the app\'s page")\n'))
 put('window.go', ('	letIn := alone(o.stateDir)\n', '	trace("show")\n	letIn := alone(o.stateDir)\n'),
     ('	d.size.Ground = d.size.Ground.opening(systemDark())\n', '	trace("asks whether it is dark")\n	d.size.Ground = d.size.Ground.opening(systemDark())\n	trace("knows whether it is dark")\n'),
     ('	letIn()\n	keepPlain()\n', '	trace("listens")\n	letIn()\n	keepPlain()\n	trace("kept it plain")\n'),

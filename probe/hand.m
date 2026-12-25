@@ -82,6 +82,11 @@ int main(int argc, char **argv) {
           CGRectMakeWithDictionaryRepresentation((CFDictionaryRef)one[(id)kCGWindowBounds], &r);
           printf("%s %d %d %d %d %d\n", [one[(id)kCGWindowOwnerName] UTF8String], [one[(id)kCGWindowLayer] intValue], (int)r.origin.x, (int)r.origin.y, (int)r.size.width, (int)r.size.height);
         }
+      } else if (!strncmp(line, "opens ", 6)) {
+        NSString *path = [@(line + 6) stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet];
+        NSURL *url = [NSURL fileURLWithPath:path];
+        printf("by itself in %s\n", [NSWorkspace.sharedWorkspace URLForApplicationToOpenURL:url].path.UTF8String);
+        for (NSURL *one in [NSWorkspace.sharedWorkspace URLsForApplicationsToOpenURL:url]) printf("with %s\n", one.path.UTF8String);
       } else if (!strncmp(line, "cursor", 6)) {
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
