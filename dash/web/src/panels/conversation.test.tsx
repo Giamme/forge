@@ -162,7 +162,7 @@ describe('Conversation', () => {
     expect(within(edit).getByText('+2')).toBeInTheDocument()
     expect(within(edit).getByText('−1')).toBeInTheDocument()
     const openPanel = vi.spyOn(h.store, 'openPanel')
-    await userEvent.click(within(edit).getByRole('button', { name: 'Open tests/auth/test_tokens.py in the diff' }))
+    await userEvent.click(within(edit).getByRole('button', { name: 'Open in diff: tests/auth/test_tokens.py' }))
     expect(h.store.selection.getDiff()).toMatchObject({ run: 'k1', url: '/api/runs/k1/executions/tests-dwarf-2/diff', file: 'tests/auth/test_tokens.py' })
     expect(openPanel).toHaveBeenCalledWith('diff')
   })

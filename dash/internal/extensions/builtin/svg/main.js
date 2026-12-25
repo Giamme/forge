@@ -500,7 +500,7 @@ forge.on('visible.changed', (now) => {
   ;({ visible } = now)
   if (visible) studio.attempt(() => studio.reload())
 })
-cameLast(forge, hello, (last) => studio.here(last))
+cameLast(forge, hello, (last) => studio.here(last), 'picked')
 forge.on('openers.changed', () => findDesign(studio)) // the user turned an extension on or off
 forge.on('bus.message', ({ topic, data }) => topic === 'done' && !waits() && studio.attempt(() => theirs.take(data)))
 const mayShow = ({ project }) => project === studio.project?.id && studio.loaded && !theirs.busy

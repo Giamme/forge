@@ -56,6 +56,15 @@ it('is drawn wider until what is in it has room, once, and is a strip then', asy
   expect(el.hasAttribute('data-strip')).toBe(false)
 })
 
+it('is a picture: a screen reader finds none of the links and keys that are drawn in it', async () => {
+  const { board } = await boardOf({ home: ['<button>Buy</button>'] })
+  const el = document.createElement('design-view')
+  el.what = { board, file: 'screens/home.html', width: 390, height: 600, scheme: 'light' }
+  document.body.append(el)
+  expect(drawn).toEqual([390])
+  expect(el.inert).toBe(true)
+})
+
 it('is as wide as where a tile shows it largest, and as the next of its sizes on the board where it has no room there', async () => {
   const [{ render }, { looks }] = await Promise.all([
     import('../../../internal/extensions/kit/html.js'),

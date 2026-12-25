@@ -663,7 +663,7 @@ function draw(kind: string, { event, final, role, repo, base, onDiff }: RowProps
                 <span key={file} className="inline-flex flex-wrap items-center gap-2">
                   <span className="font-mono text-[12px] wrap-anywhere text-ink"><PathWords text={file} /></span>
                   {onDiff && (
-                    <WordKey onClick={() => onDiff(file)} aria-label={`Open ${file} in the diff`} className="mono-meta">
+                    <WordKey onClick={() => onDiff(file)} aria-label={`Open in diff: ${file}`} className="mono-meta">
                       Open in diff
                     </WordKey>
                   )}

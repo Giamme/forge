@@ -1,7 +1,7 @@
 // What the toolbar of All runs says of its filter: the states as a bank with their counts, one press for
 // one state, and under it each other filter that is on, each with a key that takes it off. The Filters
 // panel sets them all (run-filters.tsx).
-import { Icon } from '@/components/icons'
+import { ChipOff } from '@/components/chip-off'
 import { Lamp } from '@/components/forge/lamp'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import type { RunSummary } from '@/lib/forge'
@@ -49,16 +49,9 @@ export function FilterChips({ filter, onChange }: FilterBarProps) {
   return (
     <ul aria-label="Filters that are on" className="m-0 flex list-none flex-wrap items-center gap-1.5 p-0">
       {words.map(({ text, off }) => (
-        <li key={text} className="inline-flex h-6 items-center gap-0.5 rounded-full border border-rule-2 bg-module-2 pl-2.5 text-[12px] text-ink">
+        <li key={text} className="inline-flex h-7 items-center gap-0.5 rounded-full border border-rule-2 bg-module-2 pl-2.5 text-[12px] text-ink">
           {text}
-          <button
-            type="button"
-            aria-label={`Take off: ${text}`}
-            onClick={() => onChange({ ...filter, ...off })}
-            className="grid size-6 flex-none place-items-center rounded-full text-muted-foreground hover:bg-key-hover hover:text-ink"
-          >
-            <Icon name="close" size={9} />
-          </button>
+          <ChipOff label={`Take off: ${text}`} onPress={() => onChange({ ...filter, ...off })} />
         </li>
       ))}
     </ul>

@@ -51,6 +51,10 @@ export const cleanName = (name) => name.replace(/[:=,\n]+/g, ' ').replace(/\s+/g
 // tidyText is a line's text as a file can hold it: no empty row in it, which would end it.
 export const tidyText = (text) => text.replace(/\r\n?/g, '\n').replace(/[^\S\n]+\n/g, '\n').replace(/\n{2,}/g, '\n').trim()
 
+// copied is what somebody takes along of some items: each that says something, with who says it, so that it comes into a
+// script as it was.
+export const copied = (items) => items.filter(({ text }) => tidyText(text)).map(({ text, who }) => `${who ? `${who}: ` : ''}${tidyText(text)}`).join('\n\n')
+
 const HEAD = /^---\n([\s\S]*?)\n---(?:\n|$)/
 const PAUSES = /^\[pause\s+(\d+(?:\.\d+)?)\s*(ms|s|seconds?)?\]$/i
 

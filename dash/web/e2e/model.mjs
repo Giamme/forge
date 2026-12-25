@@ -389,6 +389,16 @@ async function byHand({ page, step, fail, picture, at, read, frame, studio, view
   await view.focus()
   await keys('Escape', 'Shift+KeyA', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'Enter')
   const two = await settled((got) => got.objects.length === 2 && got.objects[1].shape === 'sphere')
+  // Its colour from the picker, with the pointer: it has no material yet, and gets the one that shows under the hand.
+  await pressOn(page, frame.locator('#right fd-color > .fd-chip').first())
+  const hue = await frame.getByRole('slider', { name: 'Hue', exact: true }).boundingBox()
+  await drag([hue.x + 6, hue.y + hue.height / 2], [hue.width * 0.6, 0])
+  const colour = (it) => it.materials[it.objects[1].material]?.color
+  const kept = await settled(colour)
+  const shown = await studio(() => window.model.studio.scene).then(colour)
+  if (!kept || colour(kept) !== shown) fail(`a colour from the picker for a thing without a material: ${shown} shows, ${kept && colour(kept)} is kept`)
+  await page.keyboard.press('Escape')
+  await view.focus()
   await keys('Control+KeyA', 'Control+KeyG') // one right after the other: the second goes on from what the first left
   const grouped = await settled((got) => got.objects.length === 1 && got.objects[0].children?.length === 2)
   await keys('F2')
@@ -429,8 +439,8 @@ async function byHand({ page, step, fail, picture, at, read, frame, studio, view
     await keys('Control+Shift+KeyZ')
     await until(() => read(mine) !== text, 3)
   }
-  if (!cleared || back !== 10 || read(mine) !== last) fail(`undo by hand: ${back} steps back, ${cleared ? 'empty again' : 'something is left'}, then again: ${read(mine) === last ? 'the same' : 'something else'}`)
-  else step(`by hand: ${name} is added, moved with the keys, turned and sized by its handles, made of brass, grouped with a sphere, named, and it bobs; undo takes all ${back} steps back, to the byte, and brings them again`)
+  if (!cleared || back !== 11 || read(mine) !== last) fail(`undo by hand: ${back} steps back, ${cleared ? 'empty again' : 'something is left'}, then again: ${read(mine) === last ? 'the same' : 'something else'}`)
+  else step(`by hand: ${name} is added, moved with the keys, turned and sized by its handles, made of brass, grouped with a sphere of another colour, named, and it bobs; undo takes all ${back} steps back, to the byte, and brings them again`)
 }
 
 // fromWords has an AI build a lamp that nods: the person says it in one sentence on the wall, the app's chat has their AI
