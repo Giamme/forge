@@ -444,6 +444,18 @@ describe('a block of a run', () => {
   })
 })
 
+describe('the names over the blocks of a run', () => {
+  const wide = (many) => runDetail({ tasks: Array.from({ length: many }, (_, i) => task({ id: `t${i}`, deps: i % 3 ? [] : [`t${i - 3}`].filter(() => i > 2) })) })
+
+  it('are there once a new stage shows it, with nobody moving anything', async () => {
+    const stage = await createStage(host, {})
+    stage.showRun(wide(9), { mode: 'plan', sel: null })
+    nextFrames()
+    expect(stage.debug().named()).toContain('t:t0')
+    stage.dispose()
+  })
+})
+
 describe("a run's time axis", () => {
   const T0 = 1_765_900_000
   const attempts = (...ends) => ends.map((ended, i) => execution({ id: `task-${i}`, role: 'task', attempt: i + 1, started: ended - 100, ended }))

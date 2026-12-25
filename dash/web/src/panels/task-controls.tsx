@@ -19,7 +19,7 @@ import { FieldError } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useAsk } from '@/lib/ask'
-import { askKey, askOf } from '@/lib/asks'
+import { askKey, askOf, questionOf } from '@/lib/asks'
 import type { CommandRequest } from '@/lib/commands'
 import {
   blocking,
@@ -41,13 +41,14 @@ import {
 } from '@/lib/controls'
 import { diffURL } from '@/lib/diff'
 import { aboutRun, aboutTask } from '@/lib/extension-pieces'
-import { beyondGoal, filesText, repoOf, SkillNames, TaskDetail, type Controls, type Finding, type RunDetail, type Task } from '@/lib/forge'
+import { beyondGoal, filesText, repoOf, SkillNames, TaskDetail, type Answered, type Controls, type Finding, type RunDetail, type Task } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
 import { useRead, useRun } from '@/lib/live'
 import { nextOf } from '@/lib/next'
 import { findTask, homeOf, ownName, partsOf, wholeOf } from '@/lib/parts'
 import { said } from '@/lib/results'
 import { totalsOf } from '@/lib/runtotals'
+import { runTitle } from '@/lib/runview'
 import { useSettled } from '@/lib/settled'
 import { isDone, taskLook } from '@/lib/status'
 import { lastReview, storyOf, taskToShow, triesOf, type Try } from '@/lib/task-story'
@@ -104,20 +105,24 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
+const NAME = 72 // characters: the page's header may cut a longer name of a run
+
 // RunPage is the run itself: what was asked for, its numbers and what came of it, and what extensions say of it.
 function RunPage({ run }: { run: RunDetail }) {
   const now = useNow(60_000) / 1000
   const totals = totalsOf(run, now)
-  const more = beyondGoal(run)
+  const long = runTitle(run).length > NAME
+  const more = long ? run.request?.trim() || runTitle(run) : beyondGoal(run)
+  const said = more && (
+    <Clamp lines={8} className="text-body">
+      <Markdown text={more} className="gap-1.5 leading-[1.55] text-ink-2" />
+    </Clamp>
+  )
   if (!run.tasks.length) return <Say>This run has no task yet: they come with its plan.</Say>
   return (
     <div data-slot="details-run">
       <div className="flex flex-col gap-3 p-3">
-        {more && (
-          <Clamp lines={8} className="text-body">
-            <Markdown text={more} className="gap-1.5 leading-[1.55] text-ink-2" />
-          </Clamp>
-        )}
+        {long ? <Part title="What was asked">{said}</Part> : said}
         <RunStats totals={totals} />
         <div>
           <RunChain run={run} />
@@ -161,8 +166,8 @@ function TaskPage({ run, task }: { run: RunDetail; task: Task }) {
   const controls = settings.value
   const whole = wholeOf(task.id)
   const parts = partsOf(task)
-  // What its review found stands over its tries: the two come together, so that neither moves the other.
-  const settled = useSettled(!task.trail.some((entry) => entry.verdict) || !!detail || !!read.error)
+  // What its review found stands over its tries, and an answer in them: all of it comes together, so that nothing moves.
+  const settled = useSettled(!(task.trail.some((entry) => entry.verdict) || task.attempts?.some((one) => one.status === 'NEEDS_INPUT')) || !!detail || !!read.error)
   const state = taskLook(task)
   const tries = triesOf(task, now)
   const time = taskTime(task, now)
@@ -240,7 +245,7 @@ function TaskPage({ run, task }: { run: RunDetail; task: Task }) {
           )}
           {tries.length > 0 && (
             <Part title={tries.filter((t) => t.n !== null).length !== 1 ? 'Its tries' : parts.length ? 'Its parts together' : 'Its one try'}>
-              <Tries run={run.key} task={task.id} tries={tries} />
+              <Tries run={run.key} task={task.id} tries={tries} answers={detail?.answers ?? []} />
             </Part>
           )}
           <div className="flex flex-col gap-1">
@@ -344,7 +349,7 @@ function Findings({ findings, onOpen }: { findings: Finding[]; onOpen: (index: n
   )
 }
 
-function Tries({ run, task, tries }: { run: string; task: string; tries: Try[] }) {
+function Tries({ run, task, tries, answers }: { run: string; task: string; tries: Try[]; answers: Answered[] }) {
   const open = useOpenConversation(run)
   const read = (name: string, id: string | null, label: string) =>
     id && (
@@ -365,6 +370,7 @@ function Tries({ run, task, tries }: { run: string; task: string; tries: Try[] }
               </span>
               <span className="ml-auto flex-none mono-meta text-muted-foreground">{one.time ? duration(one.time) : ''}</span>
             </div>
+            {answers.map((answered, i) => answered.attempt === one.n && <Reply key={i} task={task} of={answered} />)}
             <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
               {one.spec && <Spec spec={one.spec} />}
               {read('Its session', one.dwarf, `Its session, ${one.name}`)}
@@ -374,6 +380,22 @@ function Tries({ run, task, tries }: { run: string; task: string; tries: Try[] }
         </li>
       ))}
     </ol>
+  )
+}
+
+// Reply is what a try asked and what the person answered. Of one question its sentence is enough: the rest of the message
+// is in the try's session.
+function Reply({ task, of }: { task: string; of: Answered }) {
+  const { title, body } = questionOf({ id: task, needs_input: of.question })
+  const one = /\?\W*$/.test(title)
+  return (
+    <Clamp lines={6} className="text-body">
+      {one || !body ? <p className="m-0 text-pretty text-ink-2">{title}</p> : <Markdown text={body} className="gap-1.5 text-ink-2" />}
+      <p className="m-0 text-pretty wrap-anywhere whitespace-pre-wrap text-ink">
+        <span className="text-muted-foreground">You answered: </span>
+        {of.answer}
+      </p>
+    </Clamp>
   )
 }
 
