@@ -28,7 +28,14 @@ function subscribe(listener: () => void) {
 export async function startAgain(forge: string) {
   await stopApp()
   say(forge)
-  for (const until = Date.now() + PATIENCE; Date.now() < until && (await whyGone()) !== 'stopped';) await new Promise((next) => setTimeout(next, LOOK))
+  const until = Date.now() + PATIENCE
+  while (!(await whyGone())) {
+    if (Date.now() > until) {
+      say('')
+      throw new Error('it still answers')
+    }
+    await new Promise((next) => setTimeout(next, LOOK))
+  }
   tellWindow('start')
 }
 
