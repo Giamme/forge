@@ -185,8 +185,9 @@ An app that is behind its forge, such as after an update of forge in a terminal,
 agents of forge at work, plans and chats among them, and ends nothing: the app that is open goes on as it was. Then a
 question offers to start again, and lists what would end with that: the terminals with something at work in them and
 what is not saved yet. **Start again** brings the new Forge in the same place, on the page where you were. With
-**Later** it comes the next time the app starts, and About has **Start again…** until then. In a browser, quit the app
-and open it again.
+**Later** it comes the next time the app starts, and About has **Start again…** until then. So it has when you updated
+forge and the app in a terminal, which the app that is open notices within seconds. In a browser, quit the app and open
+it again.
 
 **Skip** passes over one version. No update of Forge comes by itself, whatever Settings say for the harnesses. The
 daily look is part of the one for [the harnesses](#harnesses) and goes off with it. It also heeds what turns forge's
