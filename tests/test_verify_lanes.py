@@ -69,6 +69,15 @@ class VerifyLanesCase(unittest.TestCase):
     def index_hash(self):
         return hashlib.sha256((self.checkout / '.git/index').read_bytes()).hexdigest()
 
+    def gone(self, pgid, timeout=10):
+        """Has everybody in that group ended? One that has stays listed until the computer's first process has looked, two seconds in some
+        containers."""
+        self.addCleanup(lambda: alive(pgid) and os.killpg(pgid, signal.SIGKILL))
+        deadline = time.monotonic() + timeout
+        while alive(pgid) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        return not alive(pgid)
+
 
 class SchedulingTests(VerifyLanesCase):
     def test_independent_lanes_overlap(self):
@@ -364,7 +373,7 @@ class InterruptTests(VerifyLanesCase):
         proc.communicate(timeout=30)
         self.assertEqual(proc.returncode, 130)
         for pid in pids:
-            self.assertFalse(alive(pid))
+            self.assertTrue(self.gone(pid))
         doc = self.doc()
         self.assertEqual(doc['state'], 'interrupted')
         self.assertEqual([l['state'] for l in doc['lanes']], ['interrupted'] * 3)
@@ -385,7 +394,7 @@ class InterruptTests(VerifyLanesCase):
         proc.communicate(timeout=30)
         self.assertLess(time.monotonic() - started, 8)
         self.assertEqual(proc.returncode, 130)
-        self.assertFalse(alive(pid))
+        self.assertTrue(self.gone(pid))
         self.assertEqual((self.doc()['state'], self.lane_doc('unit')['state']), ('interrupted', 'interrupted'))
         self.assertFalse((self.marks / 'never').exists())
 
@@ -454,13 +463,6 @@ class InterruptTests(VerifyLanesCase):
 
 
 class CleanupTests(VerifyLanesCase):
-    def gone(self, pgid, timeout=3):
-        self.addCleanup(lambda: alive(pgid) and os.killpg(pgid, signal.SIGKILL))
-        deadline = time.monotonic() + timeout
-        while alive(pgid) and time.monotonic() < deadline:
-            time.sleep(0.05)
-        return not alive(pgid)
-
     def test_background_process_of_a_finished_lane_does_not_outlive_the_script(self):
         self.lane('bg', f'echo $$ > {self.marks}/pid; sleep 300 & echo started')
         done = self.run_verify()
