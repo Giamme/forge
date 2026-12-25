@@ -554,14 +554,15 @@ export function RepoChip({ repo, onPick, fixed = false }: { repo: string; onPick
     setOpen(false)
     type('')
   }
-  const use = async () => {
-    const path = typed.trim()
+  const use = async (path = typed.trim()) => {
     if (!path) return
     asked.current = path
     const found = await repoAt(path)
     if (asked.current !== path) return
-    if ('repo' in found) pick(found.repo)
-    else setProblem(found.problem)
+    if ('repo' in found) return pick(found.repo)
+    setTyped(path)
+    setProblem(found.problem)
+    setOpen(true)
   }
   return (
     <>
@@ -634,7 +635,7 @@ export function RepoChip({ repo, onPick, fixed = false }: { repo: string; onPick
         </Button>
       </PopoverContent>
     </Popover>
-    <FolderPicker open={browsing} onOpenChange={setBrowsing} current={repo} onPick={pick} />
+    <FolderPicker open={browsing} onOpenChange={setBrowsing} current={repo} onPick={(path) => void use(path)} />
     </>
   )
 }

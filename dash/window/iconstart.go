@@ -12,15 +12,15 @@ import (
 
 // openByIcon opens Forge for whoever pressed its icon, among their programs or in a taskbar, or let go of folders on it. (A Mac
 // starts the bundle: openByBundle.)
-func openByIcon(o options) int {
-	stderr, done := ownLog(o.stateDir)
+func openByIcon(stateDir string, folders []string) int {
+	stderr, done := ownLog(stateDir)
 	defer done()
-	s, err := readStarter(filepath.Join(o.stateDir, startFile))
+	s, err := readStarter(filepath.Join(stateDir, startFile))
 	if err != nil {
 		didNotStart(stderr, err)
 		return exitWindow
 	}
-	return show(o, nil, s, stderr)
+	return show(options{stateDir: stateDir, smokeFile: os.Getenv(smokeVariable), folders: folders}, nil, s, stderr)
 }
 
 // ownLog is the window's log, to be written to until done.

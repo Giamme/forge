@@ -15,7 +15,7 @@ forge dash open .    <span class="c"># open this folder in it, as a project</spa
 forge dash icon      <span class="c"># put it among your computer's programs, as install does once</span>
 forge dash status
 forge dash stop</pre>
-<p><code>install</code> asks first, and checks the program against the SHA-256 the release lists. It also puts Forge among your computer's programs: in Applications on a Mac, in the Start menu on Windows, among your desktop's programs on Linux. From then on its icon opens it, with no terminal, and a folder that you let go of on the icon opens as a project. It tells you when a newer Forge is out, and brings it when you say so. The app has a window of its own, whose title bar is the app's own header; where that window cannot open, it takes one of Chrome, Edge, Brave or Chromium, and a browser tab otherwise (<code>--tab</code> asks for the tab). A link to another site opens in your usual browser. From a checkout of forge, <code>make -C dash</code> builds it instead. forge works the same without it, and forge-ui stays.</p>
+<p><code>install</code> asks first, and checks the program against the SHA-256 the release lists. It also puts Forge among your computer's programs: in Applications on a Mac, in the Start menu on Windows, among your desktop's programs on Linux. From then on its icon opens it, with no terminal, and a folder that you let go of on the icon opens as a project. The app has a window of its own, whose title bar is the app's own header; where that window cannot open, it takes one of Chrome, Edge, Brave or Chromium, and a browser tab otherwise (<code>--tab</code> asks for the tab). A link to another site opens in your usual browser. From a checkout of forge, <code>make -C dash</code> builds it instead. forge works the same without it, and forge-ui stays.</p>
 
 <h2>What it has</h2>
 <dl class="terms">
@@ -36,5 +36,5 @@ forge dash stop</pre>
 <p>Every change is a command you could type yourself, <code>forge</code>'s own or a harness's installer, shown in full before it runs, and run only when you confirm. <code>forge dash open --read-only</code>, or the setting, makes an app that changes nothing: each action shows its command to copy instead.</p>
 
 <h2>Privacy</h2>
-<p>The app listens on <code>127.0.0.1</code> only, loads nothing from another site, and sends no telemetry. What leaves your machine: the daily checks for updates, of the harnesses and of forge (a package name, to npm, Homebrew or GitHub, unless you turn them off), and what you ask for: an update, a skill, the program itself.</p>
+<p>The app listens on <code>127.0.0.1</code> only, loads nothing from another site, and sends no telemetry. What leaves your machine: the daily harness checks (a package name, to npm, Homebrew or GitHub, unless you turn them off), and what you ask for: an update, a skill, the program itself.</p>
 <p>Everything else, from what it has of forge-ui to the files it keeps, is in <a href="https://github.com/Giamme/forge/blob/main/docs/dashboard.md">the dashboard app's reference</a>.</p>

@@ -4,12 +4,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
 	"github.com/Giamme/forge/dash/internal/command"
-	"github.com/Giamme/forge/dash/internal/forgefind"
 )
 
 // The time limits of harness commands: a package manager downloads, and may build.
@@ -22,7 +20,6 @@ const (
 // Manual is a harness command the app shows to copy and does not run, and why.
 type Manual struct {
 	Copy string `json:"copy,omitempty"` // the line to run in a terminal, when there is one
-	Runs bool   `json:"runs,omitempty"` // it runs here as it is, so the page can open a terminal with it
 	Note string `json:"note"`
 }
 
@@ -40,8 +37,6 @@ type planner struct {
 	sys   System
 	cat   *Catalogue
 	forge bool // forge was found: its steps (forge doctor, forge install) can run
-	// npmFolder is where npm puts what it installs, when only an administrator may change it (Scan.NPM).
-	npmFolder string
 }
 
 // update is the plan that updates a found harness through the channel it was installed with, then
@@ -66,15 +61,11 @@ func (p planner) updateSteps(entry *Entry, f Found) ([]command.Step, *Manual, er
 	switch f.Channel.ID {
 	case "npm":
 		npm := p.npm(f.Channel.Prefix)
-		steps := []command.Step{npm.step("install", "-g", f.Channel.Package+"@latest")}
 		if f.Channel.MovedTo != "" {
 			// The harness's own instructions: remove the old package, then install the one that replaced it.
-			steps = []command.Step{npm.step("uninstall", "-g", f.Channel.Package), npm.step("install", "-g", f.Channel.MovedTo+"@latest")}
+			return []command.Step{npm.step("uninstall", "-g", f.Channel.Package), npm.step("install", "-g", f.Channel.MovedTo+"@latest")}, nil, nil
 		}
-		if manual := p.byAdmin(f.Channel.npmFolder(), f.Channel.Package, steps); manual != nil {
-			return nil, manual, nil
-		}
-		return steps, nil, nil
+		return []command.Step{npm.step("install", "-g", f.Channel.Package+"@latest")}, nil, nil
 	case "brew":
 		args := []string{"upgrade"}
 		if f.Channel.Brew.Kind == "cask" {
@@ -82,7 +73,7 @@ func (p planner) updateSteps(entry *Entry, f Found) ([]command.Step, *Manual, er
 		}
 		return []command.Step{p.brew(f.Channel.Prefix).step(append(args, f.Channel.Brew.Name)...)}, nil, nil
 	case "other":
-		what := "It was installed with " + f.Channel.Name + ": update it the same way."
+		what := "It was installed " + f.Channel.Name + ": update it the same way."
 		if f.Channel.Name == "another way" {
 			what = "The app cannot tell how it was installed (" + tilde(f.Real, p.sys.Home) + "): update it the way you installed it."
 		}
@@ -97,7 +88,7 @@ func (p planner) updateSteps(entry *Entry, f Found) ([]command.Step, *Manual, er
 	case update.ByHand != "":
 		manual := &Manual{Note: update.ByHand}
 		if ch.Install != nil {
-			manual.Copy, manual.Runs = installLine(*ch.Install), ch.Install.Sh != "" && p.sys.GOOS != "windows"
+			manual.Copy = installLine(*ch.Install)
 		}
 		return nil, manual, nil
 	case len(update.Self) > 0:
@@ -124,9 +115,6 @@ func (p planner) install(entry *Entry, channelID string) (command.Plan, *Manual,
 		if !here {
 			return command.Plan{}, &Manual{Copy: step.Line, Note: "npm is not on this machine. It comes with Node.js: install that, then scan again."}, nil
 		}
-		if manual := p.byAdmin(p.npmFolder, ch.Packages[0].Name, []command.Step{step}); manual != nil {
-			return command.Plan{}, manual, nil
-		}
 	case "brew":
 		args := []string{"install"}
 		if ch.Brew.Kind == "cask" {
@@ -146,15 +134,12 @@ func (p planner) install(entry *Entry, channelID string) (command.Plan, *Manual,
 	return command.Plan{Steps: []command.Step{step}, Lock: "harness:" + entry.ID, Timeout: InstallTimeout}, nil, nil
 }
 
-// linkLock keeps apart the commands that link forge into the harnesses.
-const linkLock = "forge-install"
-
 // link is forge install: it links forge into every harness it finds (scripts/forge-install.sh).
 func (p planner) link() (command.Plan, *Manual, error) {
 	if !p.forge {
 		return command.Plan{}, nil, &command.Unavailable{Detail: "forge was not found, so it cannot be linked"}
 	}
-	return command.Plan{Steps: []command.Step{{Argv: []string{"install"}, Forge: true}}, Lock: linkLock, Timeout: LinkTimeout}, nil, nil
+	return command.Plan{Steps: []command.Step{{Argv: []string{"install"}, Forge: true}}, Lock: "forge-install", Timeout: LinkTimeout}, nil, nil
 }
 
 // commandStep is a catalogue command as a step: run as it is, through sh -c, or shown to copy.
@@ -253,83 +238,6 @@ func (p planner) npm(prefix string) tool {
 		t.shown = own
 	}
 	return t
-}
-
-// npmFolder is where npm keeps the packages of the prefix that a program was installed in.
-func (i Install) npmFolder() string {
-	if i.Prefix == "" {
-		return ""
-	}
-	return filepath.Join(i.Prefix, "lib", "node_modules")
-}
-
-// byAdmin is what to do instead of steps where npm keeps the package name in a folder that only an administrator may change, as Node's
-// own installer for a Mac has it, and the Node of many a Linux. npm would fail there, and the app asks nobody for a password.
-func (p planner) byAdmin(folder, name string, steps []command.Step) *Manual {
-	if folder == "" || p.sys.mayChange(filepath.Dir(filepath.Join(folder, filepath.FromSlash(name)))) {
-		return nil
-	}
-	if !slices.ContainsFunc(steps, func(step command.Step) bool { return !step.Forge }) {
-		return nil // what forge does is in the person's own folders
-	}
-	return &Manual{Copy: p.oneLine(steps, true), Runs: true, Note: "npm keeps its packages in " + folder +
-		", which only an administrator may change. Run this in a terminal, which asks for your password."}
-}
-
-// oneLine is some steps of npm and of forge as a person runs them in a terminal, npm's with sudo or without. There forge install
-// asks what a first run needs, but not in an update: it is told so as forge update tells it.
-func (p planner) oneLine(steps []command.Step, sudo bool) string {
-	lines := p.lines(command.Plan{Steps: steps})
-	if p.sys.GOOS != "windows" { // where forge has another name, and a variable is set in another way
-		for i, step := range steps {
-			if !step.Forge {
-				lines[i] = p.npmLine(step, sudo)
-				continue
-			}
-			lines[i] = command.Line(append([]string{p.forgeName()}, step.Argv...))
-			if len(step.Argv) == 1 && step.Argv[0] == "install" {
-				lines[i] = "FORGE_SETUP=off " + lines[i]
-			}
-		}
-	}
-	return strings.Join(lines, " && ")
-}
-
-// npmLine is an npm step in a terminal. npm runs on the first node of PATH and installs where that one is, so the line says a PATH
-// that the step has for itself, but where the terminal's leads to the same two. sudo has one of its own on a Linux. On a Mac it
-// keeps the person's home, where npm would leave files that are the administrator's: -H gives it the administrator's.
-func (p planner) npmLine(step command.Step, sudo bool) string {
-	line := command.Line(append([]string{"npm"}, step.Argv[1:]...))
-	dir, path := filepath.Dir(step.Argv[0]), "$PATH"
-	there := func(name string) bool { return filepath.Dir(lookPath(name, p.sys)) == dir }
-	if len(step.Env) > 0 && !(there("npm") && there("node")) {
-		path = inQuotes.Replace(dir) + ":$PATH"
-	}
-	switch {
-	case path == "$PATH" && !sudo:
-		return line
-	case !sudo:
-		return `PATH="` + path + `" ` + line
-	case path == "$PATH" && (p.sys.GOOS == "darwin" || dir == "/usr/bin"):
-		return "sudo -H " + line
-	}
-	return `sudo -H env "PATH=` + path + `" ` + line
-}
-
-// inQuotes has a text stay as it is between a shell's double quotes.
-var inQuotes = strings.NewReplacer(`\`, `\\`, `"`, `\"`, `$`, `\$`, "`", "\\`")
-
-// forgeName is this forge in a terminal: its name where PATH leads to it, else its path, npm's link to it before its own.
-func (p planner) forgeName() string {
-	root := p.sys.ForgeRoot
-	leads := func(path string) bool { return sameFile(forgefind.OnPath(path, p.sys.GOOS), root) }
-	if root == "" || leads(p.sys.Path) {
-		return "forge"
-	}
-	if bin := filepath.Join(forgeChannel(root, p.sys).Prefix, "bin"); leads(bin) {
-		return filepath.Join(bin, "forge")
-	}
-	return filepath.Join(root, "forge")
 }
 
 // brew is the Homebrew of a prefix (/opt/homebrew, /usr/local, Linuxbrew's), else brew on PATH.

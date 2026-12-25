@@ -3,7 +3,6 @@
     "title": "Forge",
     "items": [
       { "title": "About Forge", "role": "about" },
-      { "title": "Check for Updates…", "command": { "kind": "updates" }, "opens": true },
       {},
       { "title": "Settings…", "keys": "Cmd+,", "command": { "kind": "settings" }, "opens": true },
       {},

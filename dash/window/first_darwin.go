@@ -31,7 +31,4 @@ func (d *desktop) showFirst() {
 		d.win.Maximise() // it is at its place by now, and not shown yet
 	}
 	d.win.Show()
-	if d.fills.Swap(false) {
-		d.win.Fullscreen()
-	}
 }

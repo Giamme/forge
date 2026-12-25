@@ -52,15 +52,14 @@ func main() {
 const logFile = "window.log"
 
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	app, bundled := ownBundle()
-	if bundled && len(args) == 0 {
-		return openByBundle(app, options{})
+	if app, ok := ownBundle(); ok && len(args) == 0 {
+		return openByBundle(app)
 	}
 	var o options
 	flags := flag.NewFlagSet("forge-dash-window", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	flags.StringVar(&o.stateDir, "state", "", "the app's state folder: the window keeps its size there (required)")
-	flags.StringVar(&o.readyFile, "ready-file", "", "write this file once the app's page is up in the window, or with --start the window itself")
+	flags.StringVar(&o.readyFile, "ready-file", "", "write this file once the app's page is up in the window")
 	flags.StringVar(&o.smokeFile, "smoke", os.Getenv(smokeVariable), "check the window and its buttons, write the result to this file, and close")
 	flags.BoolVar(&o.start, "start", false, "open the app with no link, as its icon does, and the folders named after it")
 	flags.StringVar(&o.icon, "icon", "", "open nothing: add the app's icon to the computer's programs, remove it, or say where it is (add, remove, where)")
@@ -89,11 +88,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "forge-dash-window: cannot use %s: %v\n", o.stateDir, err)
 		return exitUsage
 	}
-	if o.start && bundled {
-		return openByBundle(app, o)
-	}
 	if o.start {
-		return openByIcon(o)
+		return openByIcon(o.stateDir, o.folders)
 	}
 	s := starterOf(os.Getenv)
 	if o.icon != "" {

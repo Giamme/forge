@@ -29,10 +29,7 @@ func runIcon(what, stateDir string, s starter, stdout, stderr io.Writer) int {
 	var err error
 	switch what {
 	case iconAdd:
-		if s.Window, err = os.Executable(); err == nil {
-			err = keepStarter(stateDir, s)
-		}
-		if err == nil {
+		if err = keepStarter(stateDir, s); err == nil {
 			err = addIcon(stateDir, s)
 		}
 	case iconRemove:
@@ -58,16 +55,12 @@ func keepIcon(stateDir string, s starter) error {
 	return addIcon(stateDir, s)
 }
 
-// keepStarter keeps s for the icon to start the app by. Where the last `forge dash open` left one of the same app, that has its
-// options too, and only hears where the window is.
+// keepStarter keeps s for the icon to start the app by, unless the last `forge dash open` left one of the same app: that has
+// its options too.
 func keepStarter(stateDir string, s starter) error {
 	path := filepath.Join(stateDir, startFile)
 	if kept, err := readStarter(path); err == nil && kept.Program == s.Program {
-		if kept.Window == s.Window {
-			return nil
-		}
-		kept.Window = s.Window
-		s = kept
+		return nil
 	}
 	return writeJSON(path, s)
 }

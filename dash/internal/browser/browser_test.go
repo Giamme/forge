@@ -45,7 +45,7 @@ func (f *fake) machine(goos, home string) Machine {
 			}
 			return "", errors.New("no answer")
 		},
-		Start: func(argv []string) error {
+		Start: func(argv []string, _ bool) error {
 			f.started = append(f.started, argv)
 			return nil
 		},
@@ -221,6 +221,18 @@ func TestASnapGetsItsFilesInItsOwnFolder(t *testing.T) {
 	}
 }
 
+func TestAFolderMayHaveAnyName(t *testing.T) {
+	for _, c := range []struct{ goos, path, want string }{
+		{"linux", "/home/ada/.local/state/forge/dash/open.html", "file:///home/ada/.local/state/forge/dash/open.html"},
+		{"linux", "/home/Zoë Łukasz/C#/50%/open.html", "file:///home/Zo%C3%AB%20%C5%81ukasz/C%23/50%25/open.html"},
+		{"windows", `C:\Users\Zoë\open.html`, "file:///C:/Users/Zo%C3%AB/open.html"},
+	} {
+		if got := fileURL(c.goos, c.path); got != c.want {
+			t.Errorf("%s on %s: %s, want %s", c.path, c.goos, got, c.want)
+		}
+	}
+}
+
 func TestATabOpensThePageInTheDefaultBrowser(t *testing.T) {
 	state := t.TempDir()
 	page := filepath.Join(state, "open.html")
@@ -234,7 +246,7 @@ func TestATabOpensThePageInTheDefaultBrowser(t *testing.T) {
 		{"linux", map[string]string{"BROWSER": "firefox --new-window %s"}, []string{"firefox", "--new-window", fileURL("linux", page)}},
 		{"linux", map[string]string{"BROWSER": list + "/usr/bin/w3m" + list}, []string{"/usr/bin/w3m", fileURL("linux", page)}},
 		{"darwin", nil, []string{"open", fileURL("darwin", page)}},
-		{"windows", nil, []string{"rundll32", "url.dll,FileProtocolHandler", fileURL("windows", page)}},
+		{"windows", nil, []string{"rundll32", "url.dll,FileProtocolHandler", "file:///" + filepath.ToSlash(page)}},
 	}
 	for _, c := range cases {
 		f := fake{vars: c.vars, mime: "firefox.desktop"} // Firefox, no snap

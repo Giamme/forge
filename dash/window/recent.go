@@ -147,8 +147,8 @@ func (d *desktop) setRecent(now []project) {
 			}
 			item.SetHidden(i >= len(titles))
 		}
-		d.recent.menu.SetEnabled(len(titles) > 0)
 	})
+	d.showMenu()
 	if keepsRecent {
 		d.keepRecent(roots)
 	}

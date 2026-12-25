@@ -3,7 +3,6 @@
 // is, or which ones it stands for while they are not there, by their ids with a space between.
 import { useEffect, useEffectEvent, type RefObject } from 'react'
 import { onShowSetting, settingShown, wantedSetting } from '@/lib/settings'
-import { bringIntoView } from '@/lib/stays-in-view'
 
 // LIT is what an element with a data-setting-name wears: a tile behind it that shows while it is lit, and fades.
 export const LIT =
@@ -20,7 +19,6 @@ export function useSettingShown(page: RefObject<HTMLElement | null>, { onMissing
   const shown = useEffectEvent((row: HTMLElement) => onShown?.(row))
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined
-    let stop: (() => void) | undefined
     const look = () => {
       clearTimeout(timer)
       const id = wantedSetting()
@@ -33,18 +31,17 @@ export function useSettingShown(page: RefObject<HTMLElement | null>, { onMissing
         return
       }
       settingShown()
-      stop?.()
-      stop = bringIntoView(row, page.current!, 'center', () => shown(row))
+      row.scrollIntoView?.({ block: 'center' })
       if (row.tabIndex < 0) row.tabIndex = -1
       row.focus({ preventScroll: true })
       row.dataset.lit = ''
       setTimeout(() => delete row.dataset.lit, LIT_FOR)
+      shown(row)
     }
     look()
     const off = onShowSetting(look)
     return () => {
       clearTimeout(timer)
-      stop?.()
       off()
     }
   }, [page])

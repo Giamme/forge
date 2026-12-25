@@ -199,26 +199,6 @@ func TestNoUpdateStartsWhileItsHarnessIsInUse(t *testing.T) {
 	}
 }
 
-func TestTheAppKnowsWhichHarnessItIsChanging(t *testing.T) {
-	fake := &fakeHarnesses{}
-	h := newHarnessRunner(t, fake)
-	fake.plan = Plan{Timeout: time.Minute, Steps: []Step{fakeStep(t, "sleep", "codex update")}}
-	update := h.prepare(`{"kind":"harness.update","harness":"codex"}`)
-	if h.runner.Changing("codex") {
-		t.Error("nobody has said yes to it yet")
-	}
-	if _, err := h.runner.Start(update.ID); err != nil {
-		t.Fatal(err)
-	}
-	if !h.runner.Changing("codex") || h.runner.Changing("claude") {
-		t.Error("codex is being updated, and claude is not")
-	}
-	h.runner.Close()
-	if h.runner.Changing("codex") {
-		t.Error("it is over")
-	}
-}
-
 func TestAWaitingUpdateCanBeCancelledAndStopsWithTheApp(t *testing.T) {
 	fake := &fakeHarnesses{uses: []string{"docs · dwarf"}}
 	h := newHarnessRunner(t, fake)
@@ -244,9 +224,6 @@ func TestAWaitingUpdateCanBeCancelledAndStopsWithTheApp(t *testing.T) {
 	}
 	if at := h.runner.AtWork(); len(at) != 1 || at[0] != second.Line { // not the one that was cancelled
 		t.Errorf("at work are %q", at)
-	}
-	if h.runner.Changing("codex") {
-		t.Error("an update that waits changes the harness")
 	}
 	h.runner.Close()
 	if state, _ := h.runner.Get(second.ID); state.State != Stopped || state.Detail != "the app stopped before it ran" {

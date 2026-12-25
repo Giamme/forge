@@ -236,35 +236,4 @@ func TestTheWindowStartsTheAppAgain(t *testing.T) {
 			t.Errorf("an app that runs, asked with the %s token: did %q", token, got)
 		}
 	}
-	// One that was only slow to answer has the sign-in that it had: its page stays, with what the person is at in it.
-	w.link, _ = url.Parse("http://127.0.0.1:8766/?token=abc_DEF-123")
-	w.startAgain()
-	if got := w.done(); strings.Contains(got, "load ") {
-		t.Errorf("an app that was slow to answer: did %q", got)
-	}
-}
-
-// A press on the icon while the program runs brings the window, and the app where that has stopped, also under a window that is there.
-func TestThePressedIconBringsTheApp(t *testing.T) {
-	app := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	defer app.Close()
-	for _, one := range []struct {
-		closed, stopped bool
-		does            string
-	}{
-		{false, true, "load 127.0.0.1:8766"},
-		{true, true, "forward | load 127.0.0.1:8766"},
-		{true, false, "forward"},
-		{false, false, ""},
-	} {
-		w := tryDesktop("darwin")
-		w.closed, w.starter = one.closed, fakeStarter(t, "opens")
-		if !one.stopped {
-			w.link, _ = url.Parse(app.URL + "/?token=new")
-		}
-		w.reopened()
-		if got := w.done(); got != one.does {
-			t.Errorf("closed %v, stopped %v: did %q", one.closed, one.stopped, got)
-		}
-	}
 }

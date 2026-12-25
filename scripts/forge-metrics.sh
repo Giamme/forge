@@ -70,14 +70,10 @@ forge_outcomes_harvest() { # forge_outcomes_harvest <plan dir>
   python3 "$SKILL_DIR/scripts/forge-dataset.py" outcomes --repo "$repo" --deadline "$limit" --quiet \
     </dev/null >/dev/null 2>&1 &
   pid=$!
-  ( sleep $(( limit + 10 )); kill -KILL "$pid" 2>/dev/null ) >/dev/null 2>&1 &
+  ( sleep $(( limit + 10 )); forge_kill "$pid" KILL ) >/dev/null 2>&1 &
   watcher=$!
   wait "$pid" 2>/dev/null
-  if command -v pkill >/dev/null 2>&1; then
-    pkill -P "$watcher" 2>/dev/null
-  elif declare -F forge_kill_children >/dev/null 2>&1; then
-    forge_kill_children "$watcher"
-  fi
+  forge_kill_children "$watcher"
   kill "$watcher" 2>/dev/null; wait "$watcher" 2>/dev/null
   return 0
 }

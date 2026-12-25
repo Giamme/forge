@@ -30,7 +30,8 @@
       <pid>, and of every process already recorded and still alive, as
       `<pid><TAB><start time><TAB><command>`. A tool that starts a session of its own (a
       test runner's web server) leaves the harness's group, but not its ancestry, so this is
-      how `reap --tracked` finds it. Runs until TERM, or until its parent is gone.
+      how `reap --tracked` finds it. Runs until TERM, or until its parent is gone. On Windows,
+      where nobody can ask a process to end, it runs until the harness has ended.
 
   forge-guard.py stop-tree <pid> [--wait S]
       A controller's interrupt (a standalone retry, #129): TERM the pid and every descendant it
@@ -359,6 +360,8 @@ def track(root: int, path: str, interval: float = TRACK_INTERVAL_S) -> int:
             return 0                                  # the dispatch is gone; its EXIT trap reaps
         deadline = time.monotonic() + interval
         while not stopping and time.monotonic() < deadline:
+            if forge_proc.IS_WINDOWS and not (began and forge_proc.still_running(root, began)):
+                return 0                              # what the harness left has ended with it, see `session`
             time.sleep(0.05)
     return 0
 

@@ -8,10 +8,10 @@
 // with the event wails:runtime-config-ready. The page sends it Wails' own messages (wails:drag,
 // wails:resize:<edge>, wails:drag:doubleclick), the window's events, bare names (forge:window:...), and
 // words: the colour under everything (forge:ground:#rrggbb), what the menu bar of a Mac shows
-// (forge:menu:{...}, forge:projects), what becomes of the program (forge:quit...), what the system is to notify
-// (forge:notes:<key>:{...}) and which files were dropped (forge:files:<key>:...). The window tells the page its state through
-// window.__forgeWindowState, and asks something of it, or answers it, through window.__forgeCommand. The window's side is
-// dash/window/page.go.
+// (forge:menu:{...}), what becomes of the program (forge:quit...), what the system is to notify (forge:notes:<key>:{...}),
+// which files were dropped (forge:files:<key>:...) and that the person is to pick a folder (forge:folder:<key>:{...}).
+// The window tells the page its state through window.__forgeWindowState, and asks something of it, or answers it, through
+// window.__forgeCommand. The window's side is dash/window/page.go.
 import { useSyncExternalStore } from 'react'
 import { watchTheme } from './bridge-theme'
 import { returnFocus } from './frame-focus'
@@ -28,15 +28,17 @@ export interface WindowState {
   canStart?: boolean // it can start an app that has stopped again (workbench/AppGone.tsx)
   notStarted?: string // why it did not, the last time
   notes?: NotificationPermission // what the system lets it notify; not there where the window shows none itself
+  folders?: boolean // it has the person pick a folder, as every other program does (askForFolder)
 }
 
 // What the window asks of the page: an item of the menu bar, in the words of the page's keys (workbench/window-menu.ts),
 // Quit (workbench/Quit.tsx), or a notification of the system's that the person pressed (system-notes.ts), by its id. With the
-// kind files it answers the page (droppedPaths).
+// kinds files and folder it answers the page (droppedPaths, askForFolder).
 export interface WindowAsk {
   kind: string
   id?: string
   paths?: string[]
+  unasked?: boolean
 }
 
 // What the page says of the system's notifications: ask the person whether Forge may, show one, take some back, open the
@@ -75,9 +77,8 @@ declare global {
 export type WindowCommand = 'minimise' | 'maximise' | 'close'
 
 // What becomes of the program: the page takes care of Quit, it asks the person something, so that a closed window comes
-// back, the app has ended and its window goes with it, and a stopped app is wanted back. And that the list of projects is
-// another one, which stands in the menu bar and the Dock of a Mac too.
-export type WindowWord = 'took' | 'front' | 'quit' | 'start' | 'projects'
+// back, the app has ended and its window goes with it, and a stopped app is wanted back.
+export type WindowWord = 'took' | 'front' | 'quit' | 'start'
 
 const SETTLED = 150 // ms
 
@@ -150,6 +151,26 @@ export function droppedPaths(files: File[]): Promise<string[]> {
     })
     if (current?.os === 'windows') window.chrome?.webview?.postMessageWithAdditionalObjects?.(`file:drop:${number}:0`, files)
     else invoke?.(`forge:files:${pageKey}:${number}`)
+  })
+}
+
+// What the system's dialog for a folder says: what is asked for, what becomes of the folder, and the word on the key that takes
+// it. It begins in the folder from, or at home.
+export interface FolderQuestion {
+  title: string
+  about?: string
+  use: string
+  from: string
+}
+
+// askForFolder has the person pick a folder in the system's own dialog. It is null when they went back, and fails where the
+// system showed none. There is one dialog at a time, and its answer is for the last who asked.
+let folderAsked: { id: string; hear: (ask: WindowAsk) => void } | null = null
+export function askForFolder(question: FolderQuestion): Promise<string | null> {
+  return new Promise((resolve, reject) => {
+    const id = String(crypto.getRandomValues(new Uint32Array(1))[0])
+    folderAsked = { id, hear: ({ paths, unasked }) => (unasked ? reject(new Error('the system showed no dialog for a folder')) : resolve(paths?.[0] ?? null)) }
+    invoke?.(`forge:folder:${pageKey}:${JSON.stringify({ id, ...question })}`)
   })
 }
 
@@ -250,6 +271,7 @@ function attach(os: DesktopOS): () => void {
       canStart: state.canStart === true,
       notStarted: state.notStarted,
       notes: state.notes,
+      folders: state.folders === true,
     }
     pageKey = state.key ?? ''
     if (current.fullscreen) root.dataset.windowFullscreen = ''
@@ -261,7 +283,8 @@ function attach(os: DesktopOS): () => void {
   }
   window.__forgeCommand = (ask) => {
     if (ask.kind === 'files') questions.get(Number(ask.id))?.(ask.paths ?? [])
-    else for (const hear of [...hearers]) hear(ask)
+    else if (ask.kind !== 'folder') for (const hear of [...hearers]) hear(ask)
+    else if (ask.id === folderAsked?.id) folderAsked?.hear(ask)
   }
   const bridge = window._wails
   if (os === 'windows' && bridge) bridge.handlePlatformFileDrop = (paths, number) => questions.get(number)?.(paths)

@@ -44,11 +44,7 @@ type System struct {
 	Doctor func(ctx context.Context) (string, error)
 	// Version runs `<binary> --version` and answers what it printed. Nil: it runs, with VersionTimeout.
 	Version func(ctx context.Context, path string) (string, error)
-	// MayChange says whether this person may put something else into a folder. Nil: the system is asked.
-	MayChange func(dir string) bool
-	// NPMFolder is where npm puts a harness, when only an administrator may change that folder, else "". Nil: npm is asked.
-	NPMFolder func(ctx context.Context) string
-	Now       func() time.Time
+	Now     func() time.Time
 }
 
 // VersionTimeout bounds a harness's version flag: one that hangs is shown as not starting.
@@ -96,11 +92,15 @@ const (
 	InTheWay    = "in-the-way"   // a folder named forge that forge did not put there
 )
 
+// renewed is what to say of a copy of forge, which stays as it is when forge is updated.
+const renewed = "forge install renews it after an update"
+
 // SkillState is whether forge is linked into a harness.
 type SkillState struct {
 	State string `json:"state,omitempty"`
-	Text  string `json:"text,omitempty"`
-	Path  string `json:"path,omitempty"`
+	// Text is what there is to say after the state's own words (SKILL_WORDS in web/src/lib/harnesses.ts), empty when they say it all.
+	Text string `json:"text,omitempty"`
+	Path string `json:"path,omitempty"`
 }
 
 // Model is a registry row: an alias and the model it runs on the harness.
@@ -117,12 +117,10 @@ type Scan struct {
 	// Doctor is empty when forge doctor answered, else why its answer is missing.
 	Doctor    string  `json:"doctor,omitempty"`
 	Harnesses []Found `json:"harnesses"`
-	// NPM is the folder that npm puts a harness into, when only an administrator may change it.
-	NPM string `json:"npm,omitempty"`
 }
 
-// Discover looks for forge's six harnesses. It reads files, runs each harness's version flag and forge doctor, and may ask npm where
-// it installs; it calls no model and sends nothing anywhere.
+// Discover looks for forge's six harnesses. It reads files and runs each harness's version flag and
+// forge doctor; it calls no model and sends nothing anywhere.
 func Discover(ctx context.Context, sys System, cat *Catalogue) Scan {
 	if sys.Getenv == nil {
 		sys.Getenv = func(string) string { return "" }
@@ -132,9 +130,6 @@ func Discover(ctx context.Context, sys System, cat *Catalogue) Scan {
 	}
 	if sys.Version == nil {
 		sys.Version = runVersion
-	}
-	if sys.NPMFolder == nil {
-		sys.NPMFolder = sys.askNPM
 	}
 	scan := Scan{At: sys.Now().UnixMilli(), Looked: []string{}}
 	known := knownFolders(sys)
@@ -156,7 +151,6 @@ func Discover(ctx context.Context, sys System, cat *Catalogue) Scan {
 
 	scan.Harnesses = make([]Found, len(cat.Harnesses))
 	var wg sync.WaitGroup
-	wg.Go(func() { scan.NPM = sys.NPMFolder(ctx) })
 	for i := range cat.Harnesses {
 		entry := &cat.Harnesses[i]
 		found := Found{ID: entry.ID, Binary: entry.Binary, State: Missing, Models: models[entry.ID]}
@@ -181,8 +175,11 @@ func Discover(ctx context.Context, sys System, cat *Catalogue) Scan {
 			found.Doctor = line.detail
 		}
 		if found.State == Missing {
-			if path := lookInAll(known, entry.Binary, sys); path != "" {
-				found.State, found.Path = OffPath, path
+			for _, dir := range known {
+				if path := lookIn(dir.path, entry.Binary, sys); path != "" {
+					found.State, found.Path = OffPath, path
+					break
+				}
 			}
 		}
 		if found.State != Missing {
@@ -334,16 +331,6 @@ func isFile(path string) bool {
 type folder struct {
 	path  string
 	shown string
-}
-
-// lookInAll is lookIn for the first of the folders that has the program.
-func lookInAll(folders []folder, name string, sys System) string {
-	for _, dir := range folders {
-		if path := lookIn(dir.path, name, sys); path != "" {
-			return path
-		}
-	}
-	return ""
 }
 
 // knownFolders are where harnesses are installed besides PATH, that exist here: each installer's own
@@ -539,9 +526,9 @@ func skillOf(entry *Entry, sys System) SkillState {
 	case "reads-claude":
 		claude := linkState(filepath.Join(sys.Home, ".claude", "skills"), sys)
 		if claude.State == Linked || claude.State == Copied {
-			return SkillState{State: ReadsClaude, Text: "Reads the claude folder", Path: claude.Path}
+			return SkillState{State: ReadsClaude, Path: claude.Path}
 		}
-		return SkillState{State: NotLinked, Text: "Reads the claude folder, where forge is not linked", Path: claude.Path}
+		return SkillState{State: NotLinked, Text: "it reads the claude folder", Path: claude.Path}
 	case "plugin":
 		return pluginState(sys)
 	}
@@ -554,33 +541,33 @@ func linkState(parent string, sys System) SkillState {
 	info, err := os.Lstat(dest)
 	if err != nil {
 		if _, err := os.Stat(parent); err != nil {
-			return SkillState{State: NoFolder, Text: tilde(parent, sys.Home) + " is not there yet: Link forge makes it", Path: shown}
+			return SkillState{State: NoFolder, Text: "Link forge makes " + tilde(parent, sys.Home), Path: shown}
 		}
-		return SkillState{State: NotLinked, Text: "Not linked", Path: shown}
+		return SkillState{State: NotLinked, Path: shown}
 	}
 	if sys.ForgeRoot != "" && sameFile(dest, sys.ForgeRoot) {
 		if info.Mode()&os.ModeSymlink == 0 && info.IsDir() && isFile(filepath.Join(dest, ".forge-installed")) {
-			return SkillState{State: Copied, Text: "Copied: forge install again after an update", Path: shown}
+			return SkillState{State: Copied, Text: renewed, Path: shown}
 		}
-		return SkillState{State: Linked, Text: "Linked", Path: shown}
+		return SkillState{State: Linked, Path: shown}
 	}
 	if info.IsDir() && info.Mode()&os.ModeSymlink == 0 {
 		if isFile(filepath.Join(dest, ".forge-installed")) {
-			return SkillState{State: Copied, Text: "Copied: forge install again after an update", Path: shown}
+			return SkillState{State: Copied, Text: renewed, Path: shown}
 		}
 		if sys.ForgeRoot == "" {
-			return SkillState{State: Linked, Text: "A forge is there", Path: shown}
+			return SkillState{State: Linked, Path: shown}
 		}
-		return SkillState{State: InTheWay, Text: "A folder named forge is in the way: move it aside, then link", Path: shown}
+		return SkillState{State: InTheWay, Text: "move " + shown + " aside, then Scan", Path: shown}
 	}
 	target, err := filepath.EvalSymlinks(dest)
 	if err != nil {
-		return SkillState{State: NotLinked, Text: "Its link is broken", Path: shown}
+		return SkillState{State: NotLinked, Text: "its link leads nowhere", Path: shown}
 	}
 	if sys.ForgeRoot == "" {
-		return SkillState{State: Linked, Text: "Linked", Path: shown}
+		return SkillState{State: Linked, Path: shown}
 	}
-	return SkillState{State: OtherForge, Text: "Linked to another forge: " + tilde(target, sys.Home), Path: shown}
+	return SkillState{State: OtherForge, Text: tilde(target, sys.Home), Path: shown}
 }
 
 // pluginState is forge in antigravity: `agy plugin install` copies it into ~/.gemini/config/plugins
@@ -589,12 +576,12 @@ func pluginState(sys System) SkillState {
 	plugin := filepath.Join(sys.Home, ".gemini", "config", "plugins", "forge")
 	if sys.GOOS == "windows" {
 		if copied := filepath.Join(sys.Home, ".gemini", "config", "skills", "forge"); isFile(filepath.Join(copied, ".forge-installed")) {
-			return SkillState{State: Copied, Text: "Copied: forge install again after an update", Path: tilde(copied, sys.Home)}
+			return SkillState{State: Copied, Text: renewed, Path: tilde(copied, sys.Home)}
 		}
 	}
 	data, err := os.ReadFile(filepath.Join(plugin, "plugin.json"))
 	if err != nil {
-		return SkillState{State: NotLinked, Text: "Not added as a plugin", Path: tilde(plugin, sys.Home)}
+		return SkillState{State: NotLinked, Path: tilde(plugin, sys.Home)}
 	}
 	var manifest struct {
 		Version string `json:"version"`
@@ -602,9 +589,9 @@ func pluginState(sys System) SkillState {
 	_ = json.Unmarshal(data, &manifest)
 	current := forgeVersion(sys.ForgeRoot)
 	if current != "" && manifest.Version != "" && manifest.Version != current {
-		return SkillState{State: Stale, Text: "A copy of forge " + manifest.Version + ": forge install again", Path: tilde(plugin, sys.Home)}
+		return SkillState{State: Stale, Text: "forge " + manifest.Version, Path: tilde(plugin, sys.Home)}
 	}
-	return SkillState{State: Plugin, Text: "Added as a plugin (a copy)", Path: tilde(plugin, sys.Home)}
+	return SkillState{State: Plugin, Text: renewed, Path: tilde(plugin, sys.Home)}
 }
 
 func forgeVersion(root string) string {
@@ -705,55 +692,11 @@ func firstLine(text string) string {
 	return text
 }
 
-// runVersion runs `<path> --version`.
+// runVersion runs `<path> --version` with no input and a time limit, and keeps what it printed.
 func runVersion(ctx context.Context, path string) (string, error) {
-	return runShort(ctx, nil, path, "--version")
-}
-
-// askNPM asks npm where it puts what it installs for the whole machine, and answers that folder when only an administrator may change
-// it. The person's settings of npm can name another one than the folder that npm lies in itself. Where that one is the person's own,
-// as with nvm or Homebrew, npm is not asked.
-func (sys System) askNPM(ctx context.Context) string {
-	npm, here := planner{sys: sys}.manager("npm")
-	if !here || sys.mayChange(filepath.Dir(realPath(npm.path))) {
-		return ""
-	}
-	// Without that option npm would now and then look on the network for a newer npm.
-	out, _ := runShort(ctx, npm.env, npm.path, "root", "-g", "--no-update-notifier")
-	for line := range strings.Lines(out) { // npm's own remarks can stand around it
-		if folder := strings.TrimSpace(line); filepath.IsAbs(folder) && !sys.mayChange(folder) {
-			return folder
-		}
-	}
-	return ""
-}
-
-// mayChange says whether this person may put something else into the folder dir. For one that is not there yet, that is asked of the
-// last folder on the way to it that is.
-func (sys System) mayChange(dir string) bool {
-	if sys.GOOS == "windows" {
-		return true // where npm keeps its packages there is the person's own
-	}
-	for !isDir(dir) && dir != filepath.Dir(dir) {
-		dir = filepath.Dir(dir)
-	}
-	if sys.MayChange != nil {
-		return sys.MayChange(dir)
-	}
-	return mayChange(dir)
-}
-
-func isDir(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.IsDir()
-}
-
-// runShort runs a program that only says something, with no input and a time limit, and keeps what it printed.
-func runShort(ctx context.Context, env []string, path string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, VersionTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, path, args...)
-	cmd.Env = append(os.Environ(), env...)
+	cmd := exec.CommandContext(ctx, path, "--version")
 	var out bytes.Buffer
 	cmd.Stdout = &limited{buf: &out, max: 4 << 10}
 	cmd.Stderr = cmd.Stdout

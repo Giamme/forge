@@ -96,13 +96,6 @@ func (m *Manager) follow(ctx context.Context) {
 	}
 }
 
-// Waiting is how many chats wait for an answer now.
-func (m *Manager) Waiting() int {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return len(m.waiting)
-}
-
 // await keeps that a chat waits for an answer, and when forge was last asked about it.
 func (m *Manager) await(key string, asked time.Time) {
 	m.mu.Lock()

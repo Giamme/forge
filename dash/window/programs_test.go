@@ -37,9 +37,8 @@ func TestTheIconComesAndGoes(t *testing.T) {
 	if _, err := os.Stat(added); err != nil || !strings.HasPrefix(added, folder) {
 		t.Fatalf("it is at %q, %v", added, err)
 	}
-	// The app that it opens is started as whoever added it says, and an update of this program is seen.
-	self, _ := os.Executable()
-	if s, err := readStarter(filepath.Join(state, startFile)); err != nil || s.Program != "/f/forge-dash" || s.Window != self {
+	// The app that it opens is started as whoever added it says.
+	if s, err := readStarter(filepath.Join(state, startFile)); err != nil || s.Program != "/f/forge-dash" {
 		t.Errorf("it starts %+v, %v", s, err)
 	}
 	for _, what := range []string{iconWhere, iconAdd} {
@@ -70,14 +69,12 @@ func TestTheIconKeepsHowTheAppWasStartedLast(t *testing.T) {
 	if err := writeJSON(path, last); err != nil {
 		t.Fatal(err)
 	}
-	// `forge dash icon` knows less of it than the `forge dash open` before, but where the window is.
-	for _, window := range []string{"", "/f/forge-dash-window"} {
-		if err := keepStarter(state, starter{Program: "/f/forge-dash", Window: window}); err != nil {
-			t.Fatal(err)
-		}
-		if s, err := readStarter(path); err != nil || s.Env["FORGE_DASH_PORT"] != "9000" || s.Window != window {
-			t.Errorf("%+v, %v", s, err)
-		}
+	// `forge dash icon` knows less of it than the `forge dash open` before.
+	if err := keepStarter(state, starter{Program: "/f/forge-dash"}); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := readStarter(path); err != nil || s.Env["FORGE_DASH_PORT"] != "9000" {
+		t.Errorf("%+v, %v", s, err)
 	}
 	if err := keepStarter(state, starter{Program: "/new/forge-dash"}); err != nil {
 		t.Fatal(err)

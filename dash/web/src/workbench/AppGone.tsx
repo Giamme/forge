@@ -3,8 +3,7 @@
 // page would go on showing what it last knew as if it were live. After a few seconds without the app,
 // the page asks the app's health route why (lib/app-gone.ts), and this covers it with one notice that says what happened
 // and how to go on; the page behind is dimmed and out of reach. The app's own window starts it again by a key. In a
-// browser, or when that does not work, a command does. The notice goes when the app answers again. It also stands while
-// the app starts again for another Forge that came, until that one is here (lib/start-again.ts).
+// browser, or when that does not work, a command does. The notice goes when the app answers again.
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { CommandLine } from '@/components/command-line'
@@ -12,12 +11,8 @@ import { Problem } from '@/components/problem'
 import { Button } from '@/components/ui/button'
 import { tellWindow, useDesktop } from '@/lib/desktop'
 import type { Gone } from '@/lib/app-gone'
-import { upper } from '@/lib/words'
 
-export function AppGone({ gone: away, coming = '' }: { gone: Gone | null; coming?: string }) {
-  const why = useDesktop()?.notStarted
-  const starts = coming !== '' && !why // a start that failed leaves an app that has stopped
-  const gone = coming ? 'stopped' : away
+export function AppGone({ gone }: { gone: Gone | null }) {
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!gone) return
@@ -41,16 +36,14 @@ export function AppGone({ gone: away, coming = '' }: { gone: Gone | null; coming
         className="flex w-[min(520px,100%)] flex-col gap-2.5 rounded-panel border border-rule-2 bg-module-2 p-5 text-ink-2 shadow-pop outline-none"
       >
         <h2 id="app-gone-title" className="m-0 text-[17px] leading-tight font-semibold text-ink-strong">
-          {starts ? `${upper(coming)} starts` : stopped ? 'The app stopped' : 'The app started again'}
+          {stopped ? 'The app stopped' : 'The app started again'}
         </h2>
         <p id="app-gone-text" aria-live="polite" className="m-0 text-body">
-          {starts
-            ? 'It is here in a moment.'
-            : stopped
-              ? 'This window shows what was there when it stopped.'
-              : 'This window is from before, and the app no longer takes its sign-in.'}
+          {stopped
+            ? 'This window shows what was there when it stopped.'
+            : 'This window is from before, and the app no longer takes its sign-in.'}
         </p>
-        {!starts && <GoOn stopped={stopped} />}
+        <GoOn stopped={stopped} />
       </div>
     </div>,
     document.body,

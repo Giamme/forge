@@ -15,12 +15,10 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Kbd } from '@/components/ui/kbd'
 import { agentKey, useAgents, useAgentsVersion } from '@/lib/agents'
 import { useAsk } from '@/lib/ask'
-import { useDesktop } from '@/lib/desktop'
 import { aboutProject, aboutRun, aboutTask } from '@/lib/extension-pieces'
 import { manageAddress, useExtensions, type Extension } from '@/lib/extensions'
 import { extensionsOff, start } from '@/lib/extensions-off'
 import { repoOf } from '@/lib/forge'
-import { newForge, useForgeUpdate, type ForgeUpdate } from '@/lib/forge-update'
 import { useHarnesses } from '@/lib/harnesses'
 import { useLaunchDir, useLaunchHarness, useLaunchModels } from '@/lib/launch'
 import { useRuns, useTopic } from '@/lib/live'
@@ -43,7 +41,7 @@ import { takeGoal } from '@/panels/take-goal'
 import { usePalettes } from '@/theme/palettes'
 import { useTheme } from '@/theme/theme'
 import { useSelection, useWorkbench } from './context'
-import { askQuit, askStartAgain } from '@/lib/quit'
+import { askQuit } from '@/lib/quit'
 import { available, describe, KEYMAP, shortcut, words, type Command } from './keys'
 import { extensionOf, isExtensionPanel, registry, useApps, usePanels } from './registry'
 import { usePickedRoot } from '@/lib/extensions'
@@ -247,8 +245,6 @@ function usePaletteItems(store: WorkbenchStore, onAsk: (about: PaletteAsk) => vo
   const [agentsVersion] = useAgentsVersion()
   const [agents] = useAgents('', agentsVersion)
   const harnesses = useHarnesses()
-  const forgeUpdate = useForgeUpdate()
-  const canStart = !!useDesktop()?.canStart
   const { stats } = useModelStats()
   const [facts] = useModelFacts()
   const ask = useAsk()
@@ -468,7 +464,6 @@ function usePaletteItems(store: WorkbenchStore, onAsk: (about: PaletteAsk) => vo
       icon: 'layout',
       act: () => store.setPerProject(!store.perProject()),
     },
-    updateCommand(store, forgeUpdate, canStart),
     { id: 'command:quit', group: 'Do', title: 'Quit the app', icon: 'close', words: 'exit stop close shut down', act: () => askQuit() },
     { id: 'theme:dark', group: 'Do', title: 'Go dark', icon: 'moon', words: 'appearance theme dark mode', act: () => setTheme('dark') },
     { id: 'theme:light', group: 'Do', title: 'Go light', icon: 'sun', words: 'appearance theme light mode', act: () => setTheme('light') },
@@ -552,20 +547,6 @@ function asItStands(command: Command, store: WorkbenchStore, waiting: number): P
       return { offer: OFFER.terminal }
     default:
       return {}
-  }
-}
-
-// updateCommand is what there is to do about a newer Forge: start it, fetch it, or look for one.
-function updateCommand(store: WorkbenchStore, { report, news, update }: ForgeUpdate, canStart: boolean): PaletteItem {
-  const next = news.kind === 'next' && canStart
-  const look: Command = { kind: 'updates' }
-  return {
-    id: 'command:updates',
-    group: 'Do',
-    title: next ? `Start ${newForge(report?.self)}` : update && 'version' in news ? `Update Forge to ${news.version}` : words(look),
-    icon: 'refresh',
-    words: 'check for updates version new upgrade release start again restart',
-    act: () => (next ? void askStartAgain() : update ? update() : store.run(look)),
   }
 }
 

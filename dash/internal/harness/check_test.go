@@ -48,13 +48,6 @@ func (c *channels) checker() *Checker {
 		Brew: c.server.URL + "/brew", GitHub: c.server.URL + "/github", Now: func() time.Time { return time.UnixMilli(1_700_000_000_000) }}
 }
 
-// say changes what a path answers.
-func (c *channels) say(path, body string) {
-	c.mu.Lock()
-	c.answers[path] = body
-	c.mu.Unlock()
-}
-
 func (c *channels) requests() []string {
 	c.mu.Lock()
 	defer c.mu.Unlock()

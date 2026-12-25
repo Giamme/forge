@@ -116,8 +116,8 @@ func TestAnAnswerIsToldOnceItCame(t *testing.T) {
 	for range 10 {
 		k.pass(followEvery)
 	}
-	if k.asked() > 1 || len(k.told) != 0 || k.m.Waiting() != 1 {
-		t.Fatalf("a model that works for 20 s cost %d questions to forge, and told %s; %d wait", k.asked(), k.says(), k.m.Waiting())
+	if k.asked() > 1 || len(k.told) != 0 {
+		t.Fatalf("a model that works for 20 s cost %d questions to forge, and told %s", k.asked(), k.says())
 	}
 	before := k.asked()
 	k.pass(followEvery)
@@ -130,8 +130,8 @@ func TestAnAnswerIsToldOnceItCame(t *testing.T) {
 	for range 40 {
 		k.pass(followEvery)
 	}
-	if k.asked() != before+1 || len(k.told) != 1 || k.m.Waiting() != 0 {
-		t.Fatalf("a chat with its answer is left alone: %d questions, %d told, %d wait", k.asked()-before, len(k.told), k.m.Waiting())
+	if k.asked() != before+1 || len(k.told) != 1 {
+		t.Fatalf("a chat with its answer is left alone: %d questions, %d told", k.asked()-before, len(k.told))
 	}
 }
 

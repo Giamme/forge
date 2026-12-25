@@ -36,7 +36,6 @@ export function HarnessStep({ report, profiles, scan, onAdded }: { report: Repor
     profiles.filter((profile) => profile.level === 'builtin'),
     scan,
   )
-  const column = others.some((found) => runnable(report.install[found.id] ?? []).length > 1)
   const offers = (
     <Rows label={here.length ? 'Others forge works with' : 'Harnesses forge works with'}>
       {others.map((found) => (
@@ -46,7 +45,6 @@ export function HarnessStep({ report, profiles, scan, onAdded }: { report: Repor
           entry={catalogue.value?.harnesses.find((entry) => entry.id === found.id)}
           installs={report.install[found.id] ?? []}
           runsOwn={own === found.id}
-          column={column}
           onAdded={onAdded}
         />
       ))}
@@ -165,26 +163,12 @@ function Looking() {
 
 const NAMED = 4 // how many models of a harness are named
 
-// runnable are the ways to install a harness that the app can go itself.
-function runnable(installs: Action[]): Action[] {
-  return installs.filter((action) => !action.manual)
-}
-
-interface OfferProps {
-  found: Found
-  entry?: CatalogueEntry
-  installs: Action[]
-  runsOwn: boolean
-  column: boolean // a row of the list has a menu beside its key, and the others leave room for one
-  onAdded: (id: string) => void
-}
-
-function Offer({ found, entry, installs, runsOwn, column, onAdded }: OfferProps) {
+function Offer({ found, entry, installs, runsOwn, onAdded }: { found: Found; entry?: CatalogueEntry; installs: Action[]; runsOwn: boolean; onAdded: (id: string) => void }) {
   const ask = useAsk()
   const [byHand, setByHand] = useState(false)
   // The newest of each first: an alias with a version in it keeps an older one.
   const models = (found.models ?? []).map((model) => model.alias).sort((a, b) => Number(/-\d/.test(a)) - Number(/-\d/.test(b)))
-  const runs = runnable(installs)
+  const runs = installs.filter((action) => !action.manual)
   const manual = runs.length ? undefined : installs.find((action) => action.manual)?.manual
   const install = (action: Action) => ask({ ...installAsk(found.id, action, () => onAdded(found.id)), closeOnDone: true })
   const names = models.length > NAMED + 1 ? [...models.slice(0, NAMED), `${models.length - NAMED} more`] : models
@@ -196,33 +180,33 @@ function Offer({ found, entry, installs, runsOwn, column, onAdded }: OfferProps)
       beside={entry && <span className="text-body text-ink-2">{entry.maker.text}</span>}
       detail={`Runs ${listed(names) || 'no model forge knows'}.${runsOwn ? " The profiles forge comes with are made for it." : ''}`}
       action={
-        <>
-          {runs.length ? (
+        runs.length ? (
+          <>
             <Button size="sm" variant="outline" aria-label={`Install ${found.id}`} onClick={() => install(runs[0])}>
               Install
             </Button>
-          ) : manual ? (
-            <Button size="sm" variant="outline" aria-label={`How to install ${found.id}`} aria-expanded={byHand} onClick={() => setByHand(!byHand)}>
-              How to install
-            </Button>
-          ) : (
-            <span className="text-body text-muted-foreground">No way to install it here</span>
-          )}
-          {runs.length > 1 ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger render={<Button size="icon-sm" variant="ghost" aria-label={`Other ways to install ${found.id}`} title="Other ways to install it" />}>
-                <Icon name="more" size={14} />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {runs.map((action) => (
-                  <DropdownMenuItem key={action.channel} onClick={() => install(action)}>{`With ${action.name}`}</DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : (
-            column && <span className="w-key-small flex-none" />
-          )}
-        </>
+            {runs.length > 1 ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger render={<Button size="icon-sm" variant="ghost" aria-label={`Other ways to install ${found.id}`} title="Other ways to install it" />}>
+                  <Icon name="more" size={14} />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {runs.map((action) => (
+                    <DropdownMenuItem key={action.channel} onClick={() => install(action)}>{`With ${action.name}`}</DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : (
+              <span className="w-key-small flex-none" />
+            )}
+          </>
+        ) : manual ? (
+          <Button size="sm" variant="outline" aria-label={`How to install ${found.id}`} aria-expanded={byHand} onClick={() => setByHand(!byHand)}>
+            How to install
+          </Button>
+        ) : (
+          <span className="text-body text-muted-foreground">No way to install it here</span>
+        )
       }
       below={byHand && manual && <ManualNote manual={manual} />}
     />

@@ -217,6 +217,15 @@ def is_fractal(plan):
     return forge_legacy.was_fractal(plan.path)
 
 
+def landed(plan):
+    """{branch, commit} that `integrate` took all the run accepted into, by the record that it leaves in the plan; else
+    None: a run that merged more tasks since is to be integrated again."""
+    told = dict(line.split('=', 1) for line in (plan.read('integrated') or '').splitlines() if '=' in line)
+    if not told.get('target') or told['target'] != plan.line('accepted.integration'):
+        return None
+    return dict(branch=told.get('branch') or None, commit=told.get('commit') or None)
+
+
 def run_section(plan, kind):
     goal = None
     text = plan.read('request.md')
@@ -229,7 +238,7 @@ def run_section(plan, kind):
         worktree_root=plan.line('wt_root') or None,
         integration_branch=f'forge/{run_id}-integration' if run_id else None,
         integration_base=plan.line('integration.base') or None,
-        accepted_integration=plan.line('accepted.integration') or None)
+        accepted_integration=plan.line('accepted.integration') or None, landed=landed(plan))
 
 
 def choices_section(plan):
@@ -471,7 +480,7 @@ def next_section(plan, run, scheduler, tasks, needs, holder=None):
                 steps.append(dict(command=verb + ' --decide split --subtasks FILE --reason "…" --approved',
                                   why=f'{name} stopped on split: split it into subtasks, only on the user\'s word '
                                       '(FILE holds the subtasks; without a live run, --planner SPEC asks a planner instead)'))
-    if tasks and not open_tasks and run['kind'] != 'solo':
+    if tasks and not open_tasks and run['kind'] != 'solo' and not run['landed']:
         steps.append(dict(command=f'{PARALLEL} integrate {q(here)} --approved',
                           why='every task is merged; run this only on the user\'s word'))
     return steps
@@ -534,6 +543,8 @@ def render(data):
                        ('accepted', 'accepted_integration')):
         if run[key]:
             out.append(f'  {label:<12} {run[key]}')
+    if run['landed']:
+        out.append(f'  {"landed in":<12} {run["landed"]["branch"] or "your branch"}, commit {run["landed"]["commit"] or "unknown"}')
     head('Launch choices')
     flags = data['flags'] or {}
 

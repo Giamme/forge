@@ -188,14 +188,6 @@ func onPath(env Env) []string {
 	return unique(roots)
 }
 
-// OnPath is the root of the forge that a terminal with this PATH runs. It is empty where there is none.
-func OnPath(path, goos string) string {
-	if roots := onPath(Env{Path: path, GOOS: goos}); len(roots) > 0 {
-		return roots[0]
-	}
-	return ""
-}
-
 // folders are where forge is usually installed: the git checkout the install guide suggests, and npm's
 // global package folders (Homebrew, the system prefix, a user prefix, every nvm Node, Windows' npm).
 func folders(env Env) []string {

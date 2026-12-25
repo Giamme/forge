@@ -21,9 +21,6 @@ export interface SettingName {
 
 const named = (name: string, also?: string): SettingName => ({ name, also })
 
-// FORGE_UPDATES is the line of About on Forge's own updates (panels/forge-version.tsx).
-export const FORGE_UPDATES = 'Updates of Forge'
-
 // SECTIONS are the sections of the app's own settings, with the settings in each.
 export const SECTIONS = [
   { id: 'appearance', title: 'Appearance', settings: [named('Light or dark', 'theme mode night'), named('Interface size', 'zoom scale larger smaller'), named('Motion', 'animation reduced')] },
@@ -41,7 +38,6 @@ export const SECTIONS = [
     id: 'about',
     title: 'About',
     settings: [
-      named(FORGE_UPDATES, 'check for updates upgrade new version newer release what is new'),
       named('forge', 'version where it is'),
       named('This app', 'version folder state'),
       named('Icon', 'applications dock spotlight launchpad finder start menu programs desktop shortcut launch'),
@@ -81,9 +77,6 @@ export function settingId(name: string): string {
 export function settingAddress(section: string, name: string): string {
   return `#/settings/${section}?setting=${settingId(name)}`
 }
-
-// UPDATES_ADDRESS is that line's, which the bell, the status bar and the menu of a Mac lead to.
-export const UPDATES_ADDRESS = settingAddress('about', FORGE_UPDATES)
 
 // settingsNamed are the settings whose name, or another word for them, has each word of the filter.
 export function settingsNamed(filter: string, settings: readonly SettingName[]): SettingName[] {
