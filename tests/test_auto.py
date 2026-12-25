@@ -25,7 +25,8 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 from forge_dataset import harvest  # noqa: E402
 
 SMALL_GOAL = 'Add a limits section to the config.\n\n- It has a max_items key.\n- Defaults apply.\n'
-LARGE_GOAL = SMALL_GOAL + 'Background paragraph. ' * 100 + '\n'
+MIDDLE_GOAL = SMALL_GOAL + 'Background paragraph. ' * 200 + '\n'   # over the medium tier's limit (forge-planner.py SMALL_CHARS)
+LARGE_GOAL = SMALL_GOAL + 'Background paragraph. ' * 2000 + '\n'   # over the one-task limit (forge-planner.py MAX_CHARS)
 USAGE_LIMIT = {'rc': 1, 'stderr': 'Claude AI usage limit reached|1760000000'}
 CRITERIA = '\n\n## Acceptance criteria\n\n- the file exists'
 
@@ -179,10 +180,30 @@ class RefusalTests(AutoCase):
         result, plan = self.auto('malformed', '--plan', 'always', '--approved')
         self.assertEqual(result.returncode, 4, result.stdout)
         self.assertIn('planner reply refused', result.stdout)
+        self.assertIn("the planner's reply was refused twice", result.stdout)
         self.assertIn(str(plan / 'planner.last'), result.stdout)
         self.assertTrue((plan / 'planner.refused').exists())
         self.assertFalse((plan / 'tasks.tsv').exists())
-        self.assertEqual(self.calls(), ['qa'])
+        self.assertEqual(self.calls(), ['qa', 'qa'])          # asked once more, then stopped
+
+    def test_a_refused_reply_goes_back_once_with_the_reason_and_the_corrected_plan_runs(self):
+        # #452: an example holding a ```game block inside a ``` fence left a block open over the criteria, and
+        # 5 of 7 planned Web-Bench runs ended there with nothing built.
+        nested = 'Implement change. TASK_a\n```\n# Title\n```game\nx\n```\n```\n' + CRITERIA
+        # The second prompt carries the first reply, whose TASK_a makes the fake file it under a.
+        self.scenario({'change.qa.1': {'findings': reply(task('a', prompt=nested)), 'verdict': 'none'},
+                       'a.qa.1': {'findings': reply(task('a')), 'verdict': 'none'}})
+        result, plan = self.auto('again', '--plan', 'always', '--approved')
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(sorted(self.calls()), ['dwarf', 'qa', 'qa', 'qa'])     # planner twice, a's dwarf and review
+        self.assertIn('asking the planner once more with the reason', result.stdout)
+        second = (plan / 'planner.prompt').read_text()
+        self.assertIn('# Your reply was refused', second)
+        self.assertIn('is inside a code block, opened on line 7 of the prompt', second)
+        self.assertIn('```game', second)                                      # its own reply, to correct
+        self.assertIn('```game', (plan / 'planner.first.last').read_text())
+        self.assertNotIn('Your reply was refused', (plan / 'planner.first.prompt').read_text())
+        self.assertFalse((plan / 'planner.refused').exists())                 # a used reply leaves no refusal behind
 
     def test_a_planner_infrastructure_stop_exits_8(self):
         self.scenario({'change.qa.1': USAGE_LIMIT})
@@ -261,6 +282,67 @@ class GateTests(AutoCase):
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual([row[2] for row in data_rows(plan / 'tasks.tsv')], ['high'])
 
+    def test_a_middle_sized_goal_is_one_task_on_the_high_tier(self):
+        result, plan = self.auto('middle', goal=self.goal(MIDDLE_GOAL), planner=None)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(self.calls(), [])
+        self.assertEqual([(row[0], row[2]) for row in data_rows(plan / 'tasks.tsv')], [('task', 'high')])
+        self.assertEqual(json.loads((plan / 'plan-gate.json').read_text())['decision'], 'one-task')
+
+    def test_where_there_is_no_program_yet_the_one_task_builds_a_whole_one(self):
+        self.git('mv', 'base.txt', 'README.md')
+        self.git('commit', '-qm', 'notes')
+        result, plan = self.auto('new', planner=None)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual([(row[0], row[2]) for row in data_rows(plan / 'tasks.tsv')], [('task', 'high')])
+        result = self.run_script('forge-parallel.sh', 'run', plan)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn('- The repository holds no program yet', (plan / 'tasks/task/dwarf.input').read_text())
+        self.assertIn('The repository held no program before', (plan / 'tasks/task/qa.input').read_text())
+        # The description of a service leaves little open.
+        result, plan = self.auto('service', goal=self.goal('Build this server.\n```\nopenapi: 3.0.0\n```\n'), planner=None)
+        self.assertEqual([(row[0], row[2]) for row in data_rows(plan / 'tasks.tsv')], [('task', 'medium')])
+        result = self.run_script('forge-parallel.sh', 'run', plan)
+        for name in ('dwarf.input', 'qa.input'):
+            self.assertNotIn('no program', (plan / 'tasks/task' / name).read_text())
+        # A part of a plan builds that part.
+        self.planner_says(reply(task('a'), task('b')))
+        result, plan = self.auto('parts', '--plan', 'always')
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn('**The repository holds no program yet', (plan / 'planner.prompt').read_text())
+        result = self.run_script('forge-parallel.sh', 'run', plan)
+        for name in ('dwarf.input', 'qa.input'):
+            self.assertNotIn('no program', (plan / 'tasks/a' / name).read_text())
+
+    def test_what_was_built_before_a_task_started_is_the_program(self):
+        # The checkout still holds notes alone, until the user takes the run in.
+        self.git('mv', 'base.txt', 'README.md')
+        self.git('commit', '-qm', 'notes')
+        _, first = self.auto('first', planner=None)
+        result = self.run_script('forge-parallel.sh', 'run', first)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn('- The repository holds no program yet', (first / 'tasks/task/dwarf.input').read_text())
+        self.env['CONTENT'] = 'more'
+        result, plan = self.auto('second', '--after', first, planner=None)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual([(row[0], row[2]) for row in data_rows(plan / 'tasks.tsv')], [('task', 'medium')])
+        result = self.run_script('forge-parallel.sh', 'run', plan)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        for name in ('dwarf.input', 'qa.input'):
+            self.assertNotIn('no program', (plan / 'tasks/task' / name).read_text())
+        self.planner_says(reply(task('a')))
+        result, plan = self.auto('third', '--plan', 'always', '--after', first)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertNotIn('no program', (plan / 'planner.prompt').read_text())
+        # Neither is a later task of one plan told so, when it owns everything.
+        self.planner_says(reply(task('a'), task('b', deps=['a'], files=['.'])))
+        result, plan = self.auto('parts', '--plan', 'always', '--no-collapse')
+        self.assertEqual(result.returncode, 0, result.stdout)
+        result = self.run_script('forge-parallel.sh', 'run', plan)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        for name in ('dwarf.input', 'qa.input'):
+            self.assertNotIn('no program', (plan / 'tasks/b' / name).read_text())
+
     def test_a_large_goal_goes_to_the_planner_with_plan_auto(self):
         self.planner_says(reply(task('a'), task('b')))
         result, plan = self.auto('large', goal=self.goal(LARGE_GOAL))
@@ -280,6 +362,18 @@ class GateTests(AutoCase):
         self.assertEqual(self.calls(), ['qa'])
         self.assertEqual([row[0] for row in data_rows(never / 'tasks.tsv')], ['task'])
 
+    def test_a_level_asks_for_a_split_unless_plan_says_otherwise(self):
+        self.planner_says(reply(task('a'), task('b')))
+        result, split = self.auto('split', '--decompose-level', 'medium')
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(self.calls(), ['qa'])
+        self.assertEqual([row[0] for row in data_rows(split / 'tasks.tsv')], ['a', 'b'])
+        for gate in ('auto', 'never'):
+            result, one = self.auto('one-' + gate, '--plan', gate, '--decompose-level', 'medium')
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertEqual([row[0] for row in data_rows(one / 'tasks.tsv')], ['task'])
+        self.assertEqual(self.calls(), ['qa'])
+
     def test_a_goal_file_that_is_the_plans_request_is_left_alone(self):
         plan = self.root / 'inplace'
         plan.mkdir()
@@ -294,6 +388,21 @@ class GateTests(AutoCase):
         result, plan = self.auto('small-run', '--approved', planner=None)
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual(sorted(self.calls()), ['dwarf', 'qa'])
+        # There are no other tasks, so neither role reads about them, and the prompt opens with the request.
+        for name in ('dwarf.input', 'qa.input'):
+            prompt = (plan / 'tasks' / 'task' / name).read_text()
+            for phrase in ('Ownership and baseline', 'Run status', "other tasks'", 'FORGE_BLOCKED'):
+                self.assertNotIn(phrase, prompt, name)
+            self.assertTrue(prompt.startswith('## Complete implementation requirements\n' + SMALL_GOAL.strip()), prompt[:200])
+        self.assertIn('Implement this task in the repository.', (plan / 'tasks/task/dwarf.input').read_text())
+
+    def test_a_note_about_a_slow_effort_is_said_once_with_or_without_approval(self):
+        slow = ['--one-task-difficulty', 'high', '--dwarf-high', 'haiku:max']
+        for name, approved in (('waits', []), ('runs', ['--approved'])):
+            with self.subTest(name=name):
+                result, plan = self.auto(name, *slow, *approved, planner=None)
+                self.assertEqual(result.returncode, 0, result.stdout)
+                self.assertEqual(result.stdout.count('haiku:max: no measured gain over haiku:xhigh'), 1, result.stdout)
 
 
 class FastTierTests(AutoCase):

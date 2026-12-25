@@ -117,7 +117,7 @@ class ParseTests(PlannerCase):
 
     def test_fenced_heading_is_not_a_heading(self):
         fenced = 'Update this example:\n```md\n## Acceptance criteria\n```\n'
-        self.assert_refused(self.broken(prompt=fenced), 'no "## Acceptance criteria"')
+        self.assert_refused(self.broken(prompt=fenced), '"## Acceptance criteria" heading is inside a code block')
         both = fenced + CRITERIA
         r, _ = self.parse(self.broken(prompt=both))
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -323,27 +323,25 @@ class GateTests(PlannerCase):
         return r.stdout.strip(), json.loads((self.plan / 'plan-gate.json').read_text())
 
     def test_chars_edge(self):
-        text = 'Fix the bug in src/app.py now. ' * 100
-        self.assertGreater(len(text), 1500)
-        decision, record = self.gate(text[:1500])
-        self.assertEqual((decision, record['signals']['chars']), ('one-task', 1500))
-        decision, record = self.gate(text[:1501])
-        self.assertEqual((decision, record['signals']['chars']), ('plan', 1501))
+        text = 'Fix the bug in src/app.py now. ' * 1000
+        self.assertGreater(len(text), 30000)
+        decision, record = self.gate(text[:30000])
+        self.assertEqual((decision, record['signals']['chars']), ('one-task', 30000))
+        decision, record = self.gate(text[:30001])
+        self.assertEqual((decision, record['signals']['chars']), ('plan', 30001))
 
     def test_trailing_newline_counts(self):
-        decision, record = self.gate('x' * 1500 + '\n')
-        self.assertEqual((decision, record['signals']['chars']), ('plan', 1501))
+        decision, record = self.gate('x' * 30000 + '\n')
+        self.assertEqual((decision, record['signals']['chars']), ('plan', 30001))
 
-    def test_requirements_edge(self):
-        decision, record = self.gate(''.join(f'- Requirement number {i} holds\n' for i in range(6)))
-        self.assertEqual((decision, record['signals']['requirements']), ('one-task', 6))
-        decision, record = self.gate(''.join(f'- Requirement number {i} holds\n' for i in range(7)))
-        self.assertEqual((decision, record['signals']['requirements']), ('plan', 7))
+    def test_the_number_of_requirements_is_recorded_and_does_not_decide(self):
+        decision, record = self.gate(''.join(f'- Requirement number {i} holds\n' for i in range(25)))
+        self.assertEqual((decision, record['signals']['requirements']), ('one-task', 25))
 
     def test_record(self):
         _, record = self.gate('Change src/app.py and tests/test_app.py so the cache expires. Done.\n')
         self.assertEqual(record['decision'], 'one-task')
-        self.assertEqual(record['thresholds'], {'chars': 1500, 'requirements': 6})
+        self.assertEqual(record['thresholds'], {'chars': 30000})
         self.assertEqual(record['rule'], 'size')
         self.assertEqual(sorted(record['signals']), ['chars', 'paths', 'requirements'])
         self.assertEqual(record['signals']['paths'], 2)
@@ -385,6 +383,58 @@ class OneTaskTests(PlannerCase):
         self.assertEqual(row[2], 'high')
         self.assertLessEqual(len(row[6]), 80)
         self.assertNotIn('#', row[6])
+
+    def test_without_a_difficulty_the_size_of_the_request_picks_it(self):
+        # docs/bench-loop.md, "Who builds": how many sentences a request has says nothing, and a code block is not counted.
+        code = 'x' * 8000 + '\n'
+        for request, difficulty in ((''.join(f'- Requirement number {i} holds\n' for i in range(40)), 'medium'),
+                                    ('x' * 2999 + '\n', 'medium'), ('x' * 3000 + '\n', 'high'), (code, 'high'),
+                                    (f'Fix it.\n```yaml\n~~~\n{code}````\n', 'medium'), (f'~~~\r\n```\r\n{code}~~~ \r\n', 'medium'),
+                                    (f'```\na\n```\n{code}', 'high'), (f'```a`b```\n{code}', 'high'), (f'```\nnever closed\n{code}', 'medium')):
+            with self.subTest(chars=len(request), difficulty=difficulty):
+                self.goal.write_text(request)
+                r = self.run_planner('one-task', '--plan', self.plan, '--goal-file', self.goal)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual((self.plan / 'tasks.tsv').read_text().splitlines()[1].split('\t')[2], difficulty)
+                (self.plan / 'tasks.tsv').unlink()
+
+    def test_where_there_is_no_program_yet_no_request_is_small(self):
+        repo = self.dir / 'repo'
+        subprocess.run(['git', 'init', '-q', str(repo)], check=True)
+        for name, difficulty in (('README.md', 'high'), ('app.py', 'medium')):
+            (repo / name).write_text('x\n')
+            subprocess.run(['git', '-C', str(repo), 'add', name], check=True)
+            r = self.run_planner('one-task', '--plan', self.plan, '--goal-file', self.goal, '--repo', repo)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual((self.plan / 'tasks.tsv').read_text().splitlines()[1].split('\t')[2], difficulty)
+            (self.plan / 'tasks.tsv').unlink()
+            r = self.run_planner('prompt', '--plan', self.plan, '--goal-file', self.goal, '--repo', repo)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            prompt = (self.plan / 'planner.prompt').read_text()
+            self.assertEqual('The repository holds no program yet' in prompt, difficulty == 'high')
+            self.assertIn('nothing it does not ask for', prompt)     # of several implementers each builds its own part
+        # A plan that follows another one starts from a commit that the checkout doesn't have yet.
+        git = lambda *args: subprocess.run(['git', '-C', str(repo), '-c', 'user.name=t', '-c', 'user.email=t@t', *args], check=True)
+        git('commit', '-qm', 'the program')
+        git('rm', '-q', 'app.py')
+        for at, difficulty in ((['--at', 'HEAD'], 'medium'), ([], 'high')):
+            r = self.run_planner('prompt', '--plan', self.plan, '--goal-file', self.goal, '--repo', repo, *at)
+            self.assertEqual('The repository holds no program yet' in (self.plan / 'planner.prompt').read_text(), difficulty == 'high')
+            r = self.run_planner('one-task', '--plan', self.plan, '--goal-file', self.goal, '--repo', repo, *at)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual((self.plan / 'tasks.tsv').read_text().splitlines()[1].split('\t')[2], difficulty)
+            (self.plan / 'tasks.tsv').unlink()
+
+    def test_a_described_service_is_as_large_as_the_words_around_it(self):
+        repo = self.dir / 'repo'
+        subprocess.run(['git', 'init', '-q', str(repo)], check=True)
+        self.goal.write_text('Build this server.\n```\nopenapi: 3.0.0\n' + '# more\n' * 1000 + '```\n')
+        r = self.run_planner('one-task', '--plan', self.plan, '--goal-file', self.goal, '--repo', repo)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual((self.plan / 'tasks.tsv').read_text().splitlines()[1].split('\t')[2], 'medium')
+        (self.plan / 'tasks.tsv').unlink()
+        r = self.run_planner('prompt', '--plan', self.plan, '--goal-file', self.goal, '--repo', repo)
+        self.assertNotIn('The repository holds no program yet', (self.plan / 'planner.prompt').read_text())
 
     def test_a_long_first_line_is_cut_at_a_word(self):
         for request, title in (
@@ -434,6 +484,16 @@ class PromptTests(PlannerCase):
         self.assertLess(text.index('read-only'), text.index(REQUEST.rstrip('\n')))
         self.assertLess(text.index(REQUEST.rstrip('\n')), text.index('A pure chain'))
         self.assertLess(text.index('A pure chain'), text.index('# Reply format'))
+
+    def test_the_planner_sees_the_rules_its_implementers_get(self):
+        # docs/bench-loop.md, "One task or a plan": it wrote "a visually hidden text input" into the tasks, and they built it.
+        text = self.prompt()
+        told = subprocess.run([sys.executable, str(SCRIPT.parent / 'forge-contract.py'), 'dwarf'], capture_output=True, text=True, check=True).stdout
+        for rule in ('- Build what the task says', '- In a user interface use native controls', '- A value from outside the program'):
+            whole = told[told.index(rule):].split('\n- ', 1)[0]
+            self.assertIn('\n'.join('   ' + line for line in whole.splitlines()), text)
+        self.assertNotIn('Do not run git commit', text)
+        self.assertLess(text.index('never write a design'), text.index('# Reply format'))
 
     def test_request_is_kept_verbatim(self):
         request = 'Do this.\r\n\n\n'

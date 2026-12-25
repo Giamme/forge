@@ -74,6 +74,9 @@ forge_decompose_snapshot() { # forge_decompose_snapshot <plan>
 
 forge_sub_prepare_all() { # forge_sub_prepare_all <plan>: every sub-plan under it that has no waves yet
   local sub rc=0
+  # Most plans have none, and a look at the files says so without a process.
+  for sub in "$1"/tasks/*/sub; do [ -d "$sub" ] && break; sub=""; done
+  [ -n "$sub" ] || return 0
   while IFS= read -r sub; do
     sub="${sub%$'\r'}"   # Python on Windows ends each line but the last with \r\n
     [ -n "$sub" ] || continue
@@ -86,20 +89,28 @@ FORGE_SUBS
 }
 
 # After `plan` routed the table: the planner's proposed splits become sub-plans within the limits,
-# and every other task is recorded as kept whole. DECOMPOSE_LINES is what happened, for the table.
+# and every other task is recorded as kept whole. DECOMPOSE_LINES is what the table says of it: the limits, then
+# what happened.
 forge_decompose_settle() { # forge_decompose_settle <plan>
   local by=default
   DECOMPOSE_LINES=""
   [ ! -s "$1/planner.prompt" ] || by=planner
-  DECOMPOSE_LINES="$(forge_decompose_py settle "$1" --by "$by" 2>/dev/null)" || true
+  DECOMPOSE_LINES="$(forge_decompose_py settle "$1" --by "$by" --limits 2>/dev/null)" || true
   forge_sub_prepare_all "$1" || note "a sub-plan's waves could not be computed; forge-parallel.sh run reports it"
+}
+
+# The stages after this plan, one line each; most plans have none (scripts/forge_decompose.py, `later`).
+forge_stages_later() { # forge_stages_later <plan>
+  [ -e "$1/later.json" ] || [ -e "$1/chain.json" ] || return 0
+  forge_decompose_py later "$1" 2>/dev/null
 }
 
 # Under the task table: the limits (always: they are what the user approves with the plan), what the
 # planner split, and the stages it proposes after this plan.
 forge_decompose_table() { # forge_decompose_table <plan>
-  local plan="$1" tree stages
-  forge_decompose_py limits "$plan" 2>/dev/null || return 0
+  local plan="$1" tree="" stages
+  [ -n "${DECOMPOSE_LINES:-}" ] || DECOMPOSE_LINES="$(forge_decompose_py limits "$plan" 2>/dev/null)" || return 0
+  printf '%s\n' "$DECOMPOSE_LINES" | head -1
   if [ -f "$plan/auto_split" ]; then
     echo "  auto-split is on: a task that stops on \`split\` is split by the planner within these limits"
   elif forge_on_decision_has "$plan" split; then
@@ -108,13 +119,16 @@ forge_decompose_table() { # forge_decompose_table <plan>
     # `plan` prints this before an `auto --approved` stores its unattended default (#263).
     echo "  a task that stops on \`split\` waits for your choice (run --auto-split or --on-decision split lets the planner split it within these limits; auto --approved does by default)"
   fi
-  [ -z "${DECOMPOSE_LINES:-}" ] || printf '%s\n' "$DECOMPOSE_LINES" | sed 's/^/  /'
-  tree="$(forge_decompose_py tree "$plan" --split-only 2>/dev/null)"
+  printf '%s\n' "$DECOMPOSE_LINES" | sed -e 1d -e 's/^/  /'
+  # Most plans split nothing: a look at the file says so without a process.
+  if grep -q '"decision": "\(split\|bounded\)"' "$plan/decomposition.json" 2>/dev/null; then
+    tree="$(forge_decompose_py tree "$plan" --split-only 2>/dev/null)"
+  fi
   if [ -n "$tree" ]; then
     echo "subtasks (a split task runs its subtasks as a plan of its own, on its branch, and is then reviewed on all of it):"
     printf '%s\n' "$tree" | sed 's/^/  /'
   fi
-  stages="$(forge_decompose_py later "$plan" 2>/dev/null)"
+  stages="$(forge_stages_later "$plan")"
   if [ -n "$stages" ]; then
     echo "later stages (the goal is larger than this plan; each is planned when the one before has merged):"
     printf '%s\n' "$stages" | sed 's/^/  /'
@@ -200,7 +214,7 @@ report_subtasks() { # report_subtasks <plan>
 report_later() { # report_later <plan>
   local plan="$1" stages
   forge_is_sub_plan "$plan" && return 0
-  stages="$(forge_decompose_py later "$plan" 2>/dev/null)"
+  stages="$(forge_stages_later "$plan")"
   [ -n "$stages" ] || return 0
   [ "$(awk -F'\t' '$2 != "MERGED" { n++ } END { print n + 0 }' "$plan/results.tsv" 2>/dev/null)" = 0 ] || return 0
   echo "this plan is one stage of a larger goal; the stages that follow:"
@@ -489,7 +503,7 @@ do_next() {
   out="$(forge_decompose_py next "$PLAN" ${NEW:+--dir "$NEW"} 2>&1)" || die "next: ${out#refused: }" 3
   new="$out"
   # What the plan before it was made with applies to this one: options, pools, limits.
-  for f in no_ripwire no_memory yolo_dwarf yolo_qa reviewer_session implementer_session fast pre_review_tests \
+  for f in no_ripwire no_memory yolo_dwarf yolo_qa reviewer_session implementer_session fast pre_review_tests review_fixes \
            pre_review_parallel fail_first qa_threshold qa_test_minutes timeout verify_retries verify_cmd verify_parallel setup_cmd setup_before_verify final_qa \
            explore escalate_after retry_per_model max_attempts profile.json retro_mode summaries summaries_model \
            auto_split split_planner on_decision; do

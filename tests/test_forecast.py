@@ -238,7 +238,7 @@ class ForecastReportTests(unittest.TestCase):
             release.wait(10)
             return replace(path, target)
 
-        args = argparse.Namespace(plan=str(p), run=True, repo=None, json=False)
+        args = argparse.Namespace(plan=str(p), run=True, repo=None, json=False, notes=False, spec=None)
         with patch.object(Path, 'replace', stalled), patch('os._exit', side_effect=SystemExit), \
                 patch.dict(os.environ, {'FORGE_FORECAST_BUDGET_S': '2'}), redirect_stdout(io.StringIO()) as out:
             with self.assertRaises(SystemExit):

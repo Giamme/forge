@@ -84,7 +84,7 @@ NOT_SPLITTABLE = ('MERGED', 'RUNNING', 'PASS', 'IMPLEMENTED')
 # its subtasks too. Not verification (the parent's review and the root's verification judge the
 # result), not groups, not the brief or the summaries, not `after`.
 OPTION_FILES = ('no_ripwire', 'no_memory', 'yolo_dwarf', 'yolo_qa', 'reviewer_session', 'implementer_session',
-                'fast', 'pre_review_tests', 'pre_review_parallel', 'fail_first', 'qa_threshold', 'qa_test_minutes', 'timeout',
+                'fast', 'pre_review_tests', 'pre_review_parallel', 'review_fixes', 'fail_first', 'qa_threshold', 'qa_test_minutes', 'timeout',
                 'setup_cmd', 'escalate_after', 'retry_per_model', 'max_attempts', 'converge_window',
                 'infra_fallback', 'infra_backoff', forge_legacy.POOLS, 'qa-routing.json', 'jev-selection.json',
                 'profile.json', 'repo.identity', 'planner', 'split_planner', 'auto_split', 'on_decision')
@@ -328,6 +328,10 @@ def describe(values: dict) -> str:
         return 'no task is split into subtasks (depth %d, %d subtasks in all)' % (values['depth'], values['nodes'])
     return ('depth %d, at most %d subtasks per split, %d subtasks in the whole run'
             % (values['depth'], values['children'], values['nodes']))
+
+
+def limits_line(plan, values: dict) -> str:
+    return 'decomposition limits: %s%s' % (describe(values), ' (frozen)' if is_frozen(plan) else '')
 
 
 # --- decisions -----------------------------------------------------------------------------
@@ -979,6 +983,7 @@ def main(argv=None) -> int:
     p = sub.add_parser('settle')
     p.add_argument('plan')
     p.add_argument('--by', choices=DECIDERS, default='default')
+    p.add_argument('--limits', action='store_true', help='print the line of `limits` first')
     p = sub.add_parser('tree')
     p.add_argument('plan')
     p.add_argument('--json', action='store_true')
@@ -1011,7 +1016,7 @@ def main(argv=None) -> int:
             if args.json:
                 print(json.dumps(dict(values, frozen=is_frozen(args.plan), used=count_subnodes(root_of(args.plan)))))
             else:
-                print('decomposition limits: %s%s' % (describe(values), ' (frozen)' if is_frozen(args.plan) else ''))
+                print(limits_line(args.plan, values))
             return 0
         if args.cmd == 'freeze':
             freeze(args.plan)
@@ -1036,7 +1041,10 @@ def main(argv=None) -> int:
             ask(args.plan, args.task, args.planner, args.pid)
             return 0
         if args.cmd == 'settle':
-            for line in settle(args.plan, args.by):
+            lines = settle(args.plan, args.by)
+            if args.limits:
+                lines.insert(0, limits_line(args.plan, set_limits(args.plan)))
+            for line in lines:
                 print(line)
             return 0
         if args.cmd == 'tree':

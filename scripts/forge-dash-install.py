@@ -325,7 +325,6 @@ def run_install(yes: bool) -> int:
     except Refused as error:
         print('forge dash install: %s' % error, file=sys.stderr)
         return 1
-    target = program_path()
     if not yes:
         if not interactive():
             print('forge dash install: not on a terminal, so nothing is asked: add --yes to download %s'

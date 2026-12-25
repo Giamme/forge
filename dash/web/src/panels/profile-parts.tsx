@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { poolOf, usableHere, whyNot, type ModelScan } from '@/lib/profile-draft'
+import { repairsFindings } from '@/lib/profile-words'
 import { TIERS, type Profile } from '@/lib/setup'
 import { cn } from '@/lib/utils'
 import type { ProfileActions } from './use-profiles'
@@ -73,6 +74,7 @@ export function ProfilesTable({
                 </TableCell>
                 <TableCell className="py-2.5 align-top">
                   <Tiers routing={routing?.qa} scan={scan} about={about && { ...about, record: () => null }} />
+                  {repairsFindings(profile) && <span className="mt-0.5 block text-[12px] text-muted-foreground">Repairs small findings</span>}
                 </TableCell>
                 <TableCell className="py-2.5 align-top">{routing?.planner ? <Spec spec={routing.planner} scan={scan} about={about} /> : <span className="text-muted-foreground">—</span>}</TableCell>
                 <TableCell className="py-2.5 align-top">

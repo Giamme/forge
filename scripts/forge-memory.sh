@@ -465,27 +465,21 @@ do_note() {
   local role="${1:?note needs a role}"
   memory_off && return 0
   echo "## Before you finish"
-  echo "If — and only if — you learned something about THIS repository that would still be"
+  echo "If you learned something about this repository that will still help with an unrelated task next"
   if [ "$role" = qa ]; then
     # The reviewer's verdict line must stay the very last line of the reply, so a learning
     # goes just above it; asking for "the very end" produced replies the parser rejected.
-    echo "true and useful on an unrelated task next month, add a line for it just above your"
-    echo "final FORGE_VERDICT line (the verdict stays the last line of your reply):"
+    echo "month, add a line for it just above your final FORGE_VERDICT line (the verdict stays last)."
   else
-    echo "true and useful on an unrelated task next month, add a line for it at the very end:"
+    echo "month, end with a line for it."
   fi
-  echo
-  echo "  FORGE_LEARNING: verify | <the command that actually builds or tests this project>"
-  echo "  FORGE_LEARNING: trap | <a landmine: a flaky test, a generated file, a sharp edge>"
+  echo "Usually there is nothing. Repeat a fact listed above in its exact words."
+  echo "  FORGE_LEARNING: verify | <the command that builds or tests this project>"
+  # A path in brackets anchors the fact: forge drops it once the path is gone.
+  echo "  FORGE_LEARNING: trap | <a flaky test, a generated file, a sharp edge> [the/path/it/concerns]"
   if [ "$role" = qa ]; then
     echo "  FORGE_LEARNING: finding | <a mistake pattern likely to recur, not this one bug>"
   fi
-  echo
-  echo "End the text with [path/that/anchors/it] where a path makes sense; forge drops an"
-  echo "entry whose path stops existing, which is how this file stays true as code moves."
-  echo "One short line each, phrased as a fact. Reuse the exact wording of anything already"
-  echo "listed above rather than rephrasing it, so repeats are recognised as repeats."
-  echo "Most runs teach nothing durable. Emitting no line is the normal, correct outcome."
 }
 
 # --- record -------------------------------------------------------------------

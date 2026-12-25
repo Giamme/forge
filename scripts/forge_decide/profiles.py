@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import importlib.util
 import json
 import math
 import os
@@ -50,9 +51,11 @@ ROUTING_KEYS = POOLS + ROUTING_SPECS + ('escalate_after', 'escalate_effort')
 THRESHOLDS = ('P0', 'P1', 'P2', 'P3', 'none')
 FAST_ROLES = ('dwarf', 'qa', 'planner', 'review')
 POLICY_INTS = ('retry_failed', 'infra_retries', 'verify_retries', 'timeout')
+# On or off: `plan` keeps each as an empty file of that name, there while it is on.
+POLICY_SWITCHES = ('review_fixes',)
 # What a decision stop does when nobody is there to decide (#263); run --on-decision takes the same words.
 ON_DECISION = ('stop', 'split', 'accept', 'split,accept')
-POLICY_KEYS = ('qa_threshold', 'explore', 'shadow_qa', 'shadow_rate', 'fast', 'on_decision') + POLICY_INTS
+POLICY_KEYS = ('qa_threshold', 'explore', 'shadow_qa', 'shadow_rate', 'fast', 'on_decision') + POLICY_INTS + POLICY_SWITCHES
 BUDGET_KEYS = ('run_tokens', 'run_usd', 'daily_tokens', 'daily_usd')
 
 BUILTIN_PATH = Path(__file__).with_name('builtin_profiles.json')
@@ -258,6 +261,9 @@ def _validate_policy(policy, out: list, check=check_spec) -> None:
         elif key in POLICY_INTS:
             if not isinstance(value, int) or not _count(value):
                 out.append(f'{path}: not an integer >= 0')
+        elif key in POLICY_SWITCHES:
+            if not isinstance(value, bool):
+                out.append(f'{path}: not true or false')
         elif key == 'explore':
             if not _count(value, 0, 0.5):
                 out.append(f'{path}: not a number in [0, 0.5]')
@@ -436,6 +442,9 @@ def from_plan(plan_dir) -> dict:
     roles = [line.strip() for line in (text or '').splitlines() if line.strip()]
     if roles:
         policy['fast'] = roles
+    for key in POLICY_SWITCHES:
+        if _text(plan, key) is not None:
+            policy[key] = True
     frozen = _text(plan, 'profile.json')
     try:
         frozen = json.loads(frozen) if frozen else None
@@ -601,6 +610,12 @@ def _apply_plan_files(plan: Path, keys: dict) -> None:
     def put(name, text):
         (plan / name).write_text(text)
 
+    def drop(name):
+        try:
+            (plan / name).unlink()
+        except OSError:
+            pass
+
     def markers():
         for task in plan.glob('tasks/*'):
             for marker in ESCALATION_MARKERS:
@@ -619,15 +634,18 @@ def _apply_plan_files(plan: Path, keys: dict) -> None:
             put('escalate_effort', 'on\n')
             markers()
         else:
-            try:
-                (plan / 'escalate_effort').unlink()
-            except OSError:
-                pass
+            drop('escalate_effort')
     if 'policy.qa_threshold' in keys:
         put('qa_threshold', str(keys['policy.qa_threshold']))
     for key in ('timeout', 'verify_retries'):
         if f'policy.{key}' in keys:
             put(key, str(keys[f'policy.{key}']))
+    for key in POLICY_SWITCHES:
+        if f'policy.{key}' in keys:
+            if keys[f'policy.{key}']:
+                put(key, '')
+            else:
+                drop(key)
 
 
 ROUTED = 'routed.json'
@@ -763,22 +781,39 @@ def freeze_plan(plan: Path, repo, name, none, given, check_only=False, validate_
 
 
 SOLO_GIVEN = {'dwarf': None, 'qa': None, 'qa_threshold': 'policy.qa_threshold',
-              'timeout': 'policy.timeout', 'fast': 'policy.fast'}
+              'timeout': 'policy.timeout', 'fast': 'policy.fast', 'review_fixes': 'policy.review_fixes'}
 
 
-def _first(body, pool):
-    """The first spec of `pool` (dwarf or qa) at the medium tier, else the any tier."""
+def _first(body, pool, tier):
+    """The first spec of `pool` (dwarf or qa) at the run's tier, else the any tier, else the medium one."""
     pools = flat(body)
-    for tier in ('medium', 'any'):
-        specs = pools.get(f'routing.{pool}.{tier}')
+    for name in (tier, 'any', 'medium'):
+        specs = pools.get(f'routing.{pool}.{name}')
         if isinstance(specs, list) and specs:
-            return f'routing.{pool}.{tier}', specs[0]
+            return f'routing.{pool}.{name}', specs[0]
     return None, None
+
+
+def _solo_tier(run: Path, repo) -> str:
+    """The tier `auto` gives a one-task plan of the run's request (forge-planner.py): medium for a small change, else
+    high. The request is request.md, else the prompt.md somebody wrote. Medium before there is either: forge-solo.sh
+    asks again once it has written the request. It also keeps in new_program whether the request was for a whole program
+    when the run began, because a second start finds what the first one built."""
+    path = next((run / name for name in ('request.md', 'prompt.md') if (run / name).is_file()), None)
+    if path is None:
+        return 'medium'
+    request = path.read_bytes().decode('utf-8', 'replace')
+    spec = importlib.util.spec_from_file_location('forge_planner', Path(__file__).resolve().parents[1] / 'forge-planner.py')
+    planner = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(planner)
+    first = run / 'new_program'
+    return planner.request_difficulty(request, bool(first.read_text().strip()) if first.is_file() else planner.new_program(repo, request))
 
 
 def solo_profile(run: Path, repo, name, none, given, use_frozen, write, validate_it=True) -> list:
     """The solo run's values from a profile, as `key<TAB>value` lines; writes the frozen copy
-    when `write`. Keys: dwarf, qa, qa_threshold, timeout, fast, line."""
+    when `write`. Keys: dwarf, qa, qa_threshold, timeout, fast, review_fixes, line, decide. The dwarf and the qa
+    come from the tier of the request's size (_solo_tier)."""
     frozen_path = run / FROZEN
     action, chosen = _choose(repo, name, none, frozen_path, use_frozen, validate_it)
     if action == 'remove':
@@ -792,10 +827,11 @@ def solo_profile(run: Path, repo, name, none, given, use_frozen, write, validate
         return []
     body = chosen['body']
     keys = flat(body)
+    tier = _solo_tier(run, repo)
     overridden = []
     for token in given:
         if token in ('dwarf', 'qa'):
-            key, _ = _first(body, token)
+            key, _ = _first(body, token, tier)
             overridden.append(key)
         else:
             overridden.append(SOLO_GIVEN.get(token))
@@ -805,7 +841,7 @@ def solo_profile(run: Path, repo, name, none, given, use_frozen, write, validate
     out = []
     for token in ('dwarf', 'qa'):
         if token not in given:
-            _, spec = _first(body, token)
+            _, spec = _first(body, token, tier)
             if spec:
                 out.append(f'{token}\t{spec}')
     if 'qa_threshold' not in given and 'policy.qa_threshold' in keys:
@@ -814,6 +850,8 @@ def solo_profile(run: Path, repo, name, none, given, use_frozen, write, validate
         out.append(f'timeout\t{keys["policy.timeout"]}')
     if 'fast' not in given and isinstance(keys.get('policy.fast'), list):
         out.append(f'fast\t{_fast_roles(keys["policy.fast"], SOLO_FAST_ROLES)}')
+    if 'review_fixes' not in given and isinstance(keys.get('policy.review_fixes'), bool):
+        out.append(f'review_fixes\t{"on" if keys["policy.review_fixes"] else "off"}')
     out.append(f'line\t{table_line(shown)}')
     out.append(f'decide\t{frozen_decide(json.dumps(record)) or ""}')
     if write and action == 'new':

@@ -15,9 +15,9 @@ built-in row applies, `haiku:max` against `haiku:xhigh` on the claude harness's 
     python3 -m forge_dataset.efforts SPEC
 
 prints the note, or nothing. Run it from `scripts/`. `plan_notes` gives the plan table's
-lines (`forge-dataset.py slow-notes PLAN`, printed by `forge-parallel.sh plan`), kept out
-of forge-plan-check.py: that file builds the planner's send-back prompt, and nothing that
-builds a prompt reads the dataset.
+lines (`forge-dataset.py slow-notes PLAN`, printed by `forge-parallel.sh plan`; a run says
+them from its forecast's process), kept out of forge-plan-check.py: that file builds the
+planner's send-back prompt, and nothing that builds a prompt reads the dataset.
 """
 from __future__ import annotations
 
@@ -162,44 +162,42 @@ def slow_note(spec, *, store=None):
         model_id, effort = resolve(spec, registry)
         if not model_id or not effort:
             return None
+        # The flag gates the dataset, an injected store included. No file yet is not an error:
+        # there is nothing measured, so the built-in table still applies.
+        runs = _runs(store) if enabled() else None
+        records = [] if runs is None else routing_tasks(runs)
+        # Which efforts the harness takes is a forge-dispatch.sh call, and most specs need no answer:
+        # neither the dataset nor the table has anything to say about them.
+        if (_arm(records, model_id, effort)['n'] < MIN_TASKS
+                and not any((alias, effort) == (row['alias'], row['effort']) for row in _TABLE)):
+            return None
         ladder = _efforts(spec)
         if effort not in ladder:
             return None
         lowers = ladder[:ladder.index(effort)]
         if not lowers:
             return None
-        # The flag gates the dataset, an injected store included. No file yet is not an error:
-        # there is nothing measured, so the built-in table still applies.
-        if enabled():
-            runs = _runs(store)
-            if runs is not None:
-                found = _from_dataset(routing_tasks(runs), alias, effort, model_id, lowers)
-                if found is not _SKIP:
-                    return found
+        found = _from_dataset(records, alias, effort, model_id, lowers)
+        if found is not _SKIP:
+            return found
         return _from_table(alias, effort, model_id, lowers, registry)
     except Exception:
         return None
 
 
-def plan_notes(plan) -> list:
-    """`note:` lines for the distinct slow specs in a plan's dwarf and qa columns.
+def plan_notes(plan, more=(), *, store=None) -> list:
+    """`note:` lines for the distinct slow specs in a plan's dwarf and qa columns, and in `more`.
 
     After routing, tasks.tsv holds concrete specs. The same spec twice is one line. A
     missing table prints nothing. A dwarf cell of `script` is a task kind, not a model spec.
     """
     from .harvest import tasks_rows
-    seen, out = set(), []
+    specs = []
     for row in tasks_rows(Path(plan) / 'tasks.tsv').values():
         dwarf = (row.get('dwarf') or '').strip()
-        qa = (row.get('qa') or '').strip()
-        for spec in (('' if dwarf in ('script', 'external') else dwarf), qa):
-            if not spec or spec == '-' or spec in seen:
-                continue
-            seen.add(spec)
-            text = slow_note(spec)
-            if text:
-                out.append('note: ' + text)
-    return out
+        specs += ['' if dwarf in ('script', 'external') else dwarf, (row.get('qa') or '').strip()]
+    notes = [slow_note(spec, store=store) for spec in dict.fromkeys([*specs, *more]) if spec and spec != '-']
+    return ['note: ' + text for text in notes if text]
 
 
 def main(argv=None) -> int:

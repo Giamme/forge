@@ -386,6 +386,8 @@ class RoundTests(unittest.TestCase):
         self.assertEqual((meta['session'], meta['session_reason']), ('continued', 'same-spec'))
         argv = shlex.split((second / 'qa.cmd').read_text())
         self.assertEqual(argv[argv.index('--resume') + 1], SESSION)
+        for review in (first, second):
+            self.assertNotIn('cache_ttl=', (review / 'qa.resolved').read_text())
 
     def test_a_final_review_with_another_spec_is_fresh(self):
         p = self.merged_plan('--reviewer-session')
@@ -403,6 +405,7 @@ class RoundTests(unittest.TestCase):
         second, meta = self.review(p)
         self.assertNotIn('session', meta)
         self.assertFalse(continues(second / 'qa.cmd'))
+        self.assertIn('\ncache_ttl=5m\n', (second / 'qa.resolved').read_text())
 
 
 if __name__ == '__main__':

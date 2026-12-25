@@ -223,7 +223,10 @@ class PlanTests(FrontDoorCase):
             return shown['failure']
         crew = ('--dwarf', 'sol', '--qa', 'opus')
         with self.subTest('a mistake in the plan'):
-            self.planner_says(reply(dict(task('a'), id='Not An Id')))
+            # The planner is asked once more, with its first reply in the prompt: the fake finds TASK_a there and files
+            # the second call under a.
+            wrong = {'findings': reply(dict(task('a'), id='Not An Id')), 'verdict': 'none'}
+            self.scenario({'change.qa.*': wrong, 'a.qa.*': wrong})
             why = failure('--planner', 'sol', *crew)
             self.assertEqual((why['text'], why['cause']), ('forge could not use the plan Codex wrote.', 'refused'))
             self.assertIn("id 'Not An Id' does not match", why['words'])

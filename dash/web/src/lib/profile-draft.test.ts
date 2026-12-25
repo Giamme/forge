@@ -57,6 +57,16 @@ describe('a new profile', () => {
     expect(draftFrom(BALANCED).qa).toEqual({ low: [], medium: [], high: ['opus:high'] })
   })
 
+  it('turns the last try with more effort and the repairs of the reviewer on, off, or leaves them to forge', () => {
+    const base = { ...BALANCED, body: { routing: { planner: 'sonnet:high', escalate_effort: true }, policy: { review_fixes: true } } }
+    const draft = draftFrom(base, 'mine')
+    expect([draft.effort, draft.repairs]).toEqual(['on', 'on'])
+    expect(bodyOf(draft, base)).toEqual(base.body)
+    expect(bodyOf({ ...draft, effort: 'off', repairs: 'off' }, base)).toEqual({ routing: { planner: 'sonnet:high', escalate_effort: false }, policy: { review_fixes: false } })
+    expect(bodyOf({ ...draft, effort: '', repairs: '' }, base)).toEqual({ routing: { planner: 'sonnet:high' } })
+    expect([draftFrom(null).effort, draftFrom(null).repairs]).toEqual(['', ''])
+  })
+
   it('keeps what the profile it starts from has besides what it sets', () => {
     const base = { ...BALANCED, body: { ...BALANCED.body, gates: { drift: 'shadow' }, policy: { retry_failed: 2, timeout: 900 } } }
     const draft = { ...draftFrom(base, 'mine'), planner: 'opus:high', final: 'opus:max', blocks: 'P1', stronger: '0', retries: '' }
