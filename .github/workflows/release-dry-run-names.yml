@@ -1,0 +1,104 @@
+# What the first dry run (51812687098) built, for a person on Windows whose folder is called "Zoë Łukasz 花子": forge from its
+# npm package below that folder, the app, its window, the app's pass and some of the core's tests, all with their folders there.
+# Not for a merge.
+name: Release dry run, other letters
+
+on:
+  push:
+    branches: [ci/release-dry-run]
+
+permissions:
+  contents: read
+  actions: read # for the programs of the first run
+
+concurrency:
+  group: release-dry-run-names
+  cancel-in-progress: true
+
+jobs:
+  names:
+    name: Zoë Łukasz (${{ matrix.what }})
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [the app, the core]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - uses: actions/download-artifact@v4
+        with:
+          name: programs
+          run-id: 51812687098
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/releases/v0.25
+      - uses: actions/download-artifact@v4
+        with:
+          name: package
+          run-id: 51812687098
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/package
+      - name: Her folders, as Windows names them
+        run: |
+          person="$(cygpath -m "$RUNNER_TEMP")/Zoë Łukasz 花子"
+          mkdir -p "$person/AppData/Roaming/npm" "$person/AppData/Local/Temp" "$person/Documents"
+          w="$(cygpath -w "$person")"
+          {
+            echo "PERSON=$person"; echo "USERPROFILE=$w"; echo "HOME=$w"
+            echo "APPDATA=$w\\AppData\\Roaming"; echo "LOCALAPPDATA=$w\\AppData\\Local"
+            echo "TEMP=$w\\AppData\\Local\\Temp"; echo "TMP=$w\\AppData\\Local\\Temp"
+            echo "NPM_CONFIG_PREFIX=$w\\AppData\\Roaming\\npm"
+          } >> "$GITHUB_ENV"
+          echo "$w\\AppData\\Roaming\\npm" >> "$GITHUB_PATH"
+      - name: forge from its npm package, and the app from the release
+        env:
+          FORGE_DASH_RELEASES: ${{ runner.temp }}/releases
+        run: |
+          (cd "$RUNNER_TEMP/package" && npm install -g ./giamme-forge-*.tgz)
+          command -v forge; forge version
+          python -c "import tempfile, pathlib, locale; print(tempfile.gettempdir(), pathlib.Path.home(), locale.getpreferredencoding())"
+          forge dash install --yes
+          ls -l "$PERSON/.local/share/forge/dash"
+      - name: The app answers, and her project opens in it
+        if: matrix.what == 'the app'
+        run: |
+          mkdir -p "$PERSON/Documents/Geschäft & Söhne" && cd "$PERSON/Documents/Geschäft & Söhne"
+          git init -q . && git config user.name Zoë && git config user.email zoe@example.invalid && echo '# Geschäft' > README.md && git add . && git commit -qm "Fürs Erste"
+          forge dash open . > "$RUNNER_TEMP/open.txt" 2>&1 || true
+          sed 's/token=[A-Za-z0-9_-]*/token=…/g' "$RUNNER_TEMP/open.txt"
+          sleep 8
+          forge dash status 2>&1 | sed 's/token=[A-Za-z0-9_-]*/token=…/g'
+          forge dash ext add branches 2>&1 | tail -3 || true
+          forge dash stop
+          sed 's/token=[A-Za-z0-9_-]*/token=…/g' "$PERSON"/.local/state/forge/dash/*.log | tail -30
+      - name: The app's window, both programs as the release has them
+        if: ${{ !cancelled() && matrix.what == 'the app' }}
+        run: |
+          mkdir -p dash/bin && cp "$PERSON/.local/share/forge/dash/"forge-dash* dash/bin/
+          sed '/^(cd dash\/window && CGO_ENABLED=0 go build/d' dash/window/smoke.sh > "$RUNNER_TEMP/smoke.sh"
+          bash "$RUNNER_TEMP/smoke.sh" "$PERSON/window"
+      - name: The app's own pass, with its folders there
+        if: ${{ !cancelled() && matrix.what == 'the app' }}
+        timeout-minutes: 20
+        working-directory: dash/web
+        env:
+          FORGE_DASH_E2E_THEMES: dark
+        run: |
+          # The browser's own profile stays where it was: Playwright cannot take one with such letters away again.
+          box="$TEMP"; export TEMP="$RUNNER_TEMP" TMP="$RUNNER_TEMP" ODD_BOX="$box"
+          npm ci
+          sed "s#mkdtempSync(join(tmpdir(), 'forge-dash-e2e-'))#mkdtempSync(join(process.env.ODD_BOX, 'forge-dash-e2e-'))#" e2e/pass.mjs > e2e/pass-odd.mjs
+          grep -q ODD_BOX e2e/pass-odd.mjs
+          node e2e/pass-odd.mjs
+      - name: The core's tests, with their folders there
+        if: ${{ !cancelled() && matrix.what == 'the core' }}
+        run: python3 tests/run_tests.py
