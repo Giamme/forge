@@ -1,4 +1,5 @@
-// The script that runs before the page paints (public/boot.js): here, what it says when the app's code does not run.
+// The page before the app's code runs (index.html), and the script that runs before it paints (public/boot.js): here, what
+// that says when the app's code does not run.
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -11,6 +12,13 @@ beforeAll(() => {
 beforeEach(() => {
   document.body.innerHTML = '<div id="root"></div>'
   window.sessionStorage.clear()
+})
+
+it('is not for a browser to translate, which would take the words away from under the app', () => {
+  const page = new DOMParser().parseFromString(readFileSync(resolve(process.cwd(), 'index.html'), 'utf8'), 'text/html')
+  expect(page.documentElement.getAttribute('translate')).toBe('no') // the standard's word for it
+  expect(page.querySelector('meta[name=google]')?.getAttribute('content')).toBe('notranslate') // Chrome's: it does not even offer to
+  expect(page.documentElement.lang).toBe('en') // workbench/AppStopped.tsx goes by it
 })
 
 describe('the window of an app whose code does not run', () => {
