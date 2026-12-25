@@ -312,6 +312,24 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   // of it for a dark ground. All of it goes back.
   write('art/sign.svg', SIGN)
   await frame.getByRole('button', { name: 'All drawings', exact: true }).click()
+  // How many drawings there are is on the wall as a whole, or not at all: half a number says another one.
+  const counts = []
+  for (const width of [size.width, 1120, 1020]) {
+    await page.setViewportSize({ width, height: size.height })
+    await until(() => frame.evaluate((wide) => innerWidth < wide && innerWidth > wide - 200, width))
+    await drawn(frame)
+    counts.push(
+      await gallery.locator('.what > small').first().evaluate((number) => {
+        const [here, row] = [number, number.parentElement].map((one) => one.getBoundingClientRect())
+        return [innerWidth, here.top >= row.bottom ? 'not there' : number.scrollWidth <= number.clientWidth && here.right <= row.right ? 'whole' : 'cut']
+      }),
+    )
+  }
+  await page.setViewportSize(size)
+  await until(() => frame.evaluate((wide) => innerWidth > wide, counts[1][0]))
+  const seenAs = counts.map(([wide, how]) => `${how} in a page of ${wide} pixels`).join(', ')
+  if (counts[0][1] !== 'whole' || counts.some(([, how]) => how === 'cut')) fail(`how many drawings there are: ${seenAs}`)
+  else step(`how many drawings there are: ${seenAs}`)
   await openOne('sign')
   await page.mouse.click(...(await spot(15, 20)))
   await page.keyboard.press('KeyG')
