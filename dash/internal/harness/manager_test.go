@@ -327,7 +327,7 @@ func TestAnInstallThatNeedsAnAdministratorIsLeftToThePerson(t *testing.T) {
 	r.m.Scan(context.Background())
 	installs := r.m.Report().Install["openclaude"]
 	i := slices.IndexFunc(installs, func(a Action) bool { return a.Channel == "npm" })
-	if i < 0 || installs[i].Manual == nil || !installs[i].Manual.Runs || !strings.HasPrefix(installs[i].Manual.Copy, "sudo npm install -g ") {
+	if i < 0 || installs[i].Manual == nil || !installs[i].Manual.Runs || !strings.HasPrefix(installs[i].Manual.Copy, "sudo ") {
 		t.Fatalf("its installs: %+v", installs)
 	}
 	if _, err := r.m.Plan("harness.install", "openclaude", "npm"); err == nil || !strings.Contains(err.Error(), "the app does not run this one: npm keeps its packages in /usr/local/lib/node_modules") {

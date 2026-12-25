@@ -275,13 +275,18 @@ func TestTheHistoryKeepsTheUpdatesOfForge(t *testing.T) {
 }
 
 func TestAForgeThatThisAppCannotRunIsUpdatedInATerminal(t *testing.T) {
-	f := newForgeRig(t, npmRoot, downloaded, func(o *Options) { o.Forge = false }) // it is too old
-	update := f.look(true).Update[ForgeID]
 	// There forge install would ask what a first run needs, if it was not told that this is an update.
 	want := "npm install -g @giamme/forge@latest && FORGE_SETUP=off forge install && forge dash install --yes"
-	if runtime.GOOS == "windows" {
-		want = strings.Replace(want, "FORGE_SETUP=off ", "", 1)
-	}
+	f := newForgeRig(t, npmRoot, downloaded, func(o *Options) {
+		o.Forge = false // it is too old
+		if runtime.GOOS == "windows" {
+			want = strings.Replace(want, "FORGE_SETUP=off ", "", 1)
+			return
+		}
+		program(t, filepath.Join(o.System.Home, "npm", "bin", "node"), "v22.24.0")
+		link(t, program(t, filepath.Join(o.System.ForgeRoot, "bin", "forge.js"), ""), filepath.Join(o.System.Home, "npm", "bin", "forge"))
+	})
+	update := f.look(true).Update[ForgeID]
 	if update.Manual == nil || update.Manual.Copy != want {
 		t.Errorf("Update says %+v, want %q", update.Manual, want)
 	}

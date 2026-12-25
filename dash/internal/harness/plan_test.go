@@ -145,9 +145,10 @@ func TestWhatOnlyAnAdministratorMayChangeIsShownWithSudo(t *testing.T) {
 	unixOnly(t)
 	prefix := t.TempDir()
 	program(t, filepath.Join(prefix, "bin", "npm"), "10.9.0")
+	program(t, filepath.Join(prefix, "bin", "node"), "v22.24.0")
 	folder := filepath.Join(prefix, "lib", "node_modules")
 	program(t, filepath.Join(folder, "@openai", "codex", "bin", "codex.js"), "")
-	p := planner{cat: catalogue(t), forge: true, npmFolder: folder, sys: System{GOOS: "linux", Path: filepath.Join(prefix, "bin"),
+	p := planner{cat: catalogue(t), forge: true, npmFolder: folder, sys: System{GOOS: "darwin", Path: filepath.Join(prefix, "bin"),
 		MayChange: func(dir string) bool { return !strings.HasPrefix(dir, folder) }}}
 	from := func(name string) Install { return Install{ID: "npm", Package: name, Prefix: prefix} }
 	byHand := func(line string) Manual {
@@ -157,13 +158,13 @@ func TestWhatOnlyAnAdministratorMayChangeIsShownWithSudo(t *testing.T) {
 
 	codex := Found{ID: "codex", Binary: "codex", State: Ready, Channel: from("@openai/codex")}
 	plan, manual, err := p.update(codex)
-	if want := byHand("sudo npm install -g @openai/codex@latest"); err != nil || manual == nil || *manual != want || len(plan.Steps) != 0 {
+	if want := byHand("sudo -H npm install -g @openai/codex@latest"); err != nil || manual == nil || *manual != want || len(plan.Steps) != 0 {
 		t.Errorf("codex: %+v %+v %v, want %+v", plan, manual, err, want)
 	}
 
 	// One that is new there has no folder yet, so the one that npm would make it in counts.
 	claude, _ := p.cat.Entry("claude")
-	if plan, manual, err = p.install(claude, "npm"); err != nil || manual == nil || *manual != byHand("sudo npm install -g @anthropic-ai/claude-code") || len(plan.Steps) != 0 {
+	if plan, manual, err = p.install(claude, "npm"); err != nil || manual == nil || *manual != byHand("sudo -H npm install -g @anthropic-ai/claude-code") || len(plan.Steps) != 0 {
 		t.Errorf("claude, which is not there yet: %+v %+v %v", plan, manual, err)
 	}
 	mine := p
@@ -174,7 +175,7 @@ func TestWhatOnlyAnAdministratorMayChangeIsShownWithSudo(t *testing.T) {
 
 	forge := Self{Version: "0.24", App: "0.24", Channel: from("@giamme/forge"), Comes: "install"}
 	plan, manual = p.self(forge, Newest{Version: "0.25", State: UpdateReady})
-	want := byHand("sudo npm install -g @giamme/forge@latest && FORGE_SETUP=off forge install && forge dash install --yes")
+	want := byHand("sudo -H npm install -g @giamme/forge@latest && FORGE_SETUP=off forge install && forge dash install --yes")
 	if manual == nil || *manual != want || len(plan.Steps) != 0 {
 		t.Errorf("forge: %+v %+v, want %+v", plan, manual, want)
 	}
@@ -184,6 +185,69 @@ func TestWhatOnlyAnAdministratorMayChangeIsShownWithSudo(t *testing.T) {
 	plan, manual = p.self(forge, Newest{Version: "0.25", State: UpdateReady})
 	if lines := p.lines(plan); manual != nil || !slices.Equal(lines, []string{"forge dash install --yes"}) {
 		t.Errorf("the app of forge: %q %+v, want it to come by itself", lines, manual)
+	}
+}
+
+// TestALineForATerminalMeansTheSameProgramsThere: npm installs beside the node that it runs on, which is the first on PATH, and a
+// computer can have two of them, each with a forge. On a Linux sudo looks in folders of its own.
+func TestALineForATerminalMeansTheSameProgramsThere(t *testing.T) {
+	unixOnly(t)
+	home := resolved(t, t.TempDir())
+	in := func(names ...string) string { return filepath.Join(append([]string{home}, names...)...) }
+	node := func(dir string) (prefix, bin, root string) {
+		prefix, bin, root = in(dir), in(dir, "bin"), in(dir, "lib", "node_modules", "@giamme", "forge")
+		program(t, filepath.Join(bin, "npm"), "10.9.0")
+		program(t, filepath.Join(bin, "node"), "v22.24.0")
+		link(t, program(t, filepath.Join(root, "bin", "forge.js"), "forge 0.24"), filepath.Join(bin, "forge"))
+		return prefix, bin, root
+	}
+	ours, bin, root := node("ours")
+	_, other, _ := node("other")
+	dear, dearBin, dearRoot := node("with $5")
+	own := program(t, in("alone", "node"), "v24.0.0")
+
+	for _, tc := range []struct {
+		name, goos, prefix, root string
+		path                     []string
+		npm, forge               string
+	}{
+		{"one node", "darwin", ours, root, []string{bin}, `npm`, `forge`},
+		{"another node before it", "darwin", ours, root, []string{other, bin}, `PATH="` + bin + `:$PATH" npm`, bin + `/forge`},
+		{"another node before it, without an npm", "darwin", ours, root, []string{filepath.Dir(own), bin}, `PATH="` + bin + `:$PATH" npm`, `forge`},
+		{"another node after it", "darwin", ours, root, []string{bin, other}, `npm`, `forge`},
+		{"none on PATH", "darwin", ours, root, []string{in("empty")}, `PATH="` + bin + `:$PATH" npm`, bin + `/forge`},
+		{"a folder with a sign that a shell reads", "darwin", dear, dearRoot, []string{bin}, `PATH="` + home + `/with \$5/bin:$PATH" npm`,
+			`'` + dearBin + `/forge'`},
+		{"one node on a Linux", "linux", ours, root, []string{bin}, `env "PATH=$PATH" npm`, `forge`},
+		{"another node before it on a Linux", "linux", ours, root, []string{other, bin}, `env "PATH=` + bin + `:$PATH" npm`, bin + `/forge`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := planner{cat: catalogue(t), forge: true, sys: System{GOOS: tc.goos, ForgeRoot: tc.root, Path: pathList(tc.path...),
+				MayChange: func(string) bool { return false }}}
+			self := Self{Version: "0.24", App: "0.24", Comes: "install", Channel: Install{ID: "npm", Package: "@giamme/forge", Prefix: tc.prefix}}
+			line := func() string {
+				_, manual := p.self(self, Newest{Version: "0.25", State: UpdateReady})
+				if manual == nil {
+					return ""
+				}
+				return manual.Copy
+			}
+			rest := " install -g @giamme/forge@latest && FORGE_SETUP=off " + tc.forge + " install && " + tc.forge + " dash install --yes"
+			sudo := "sudo -H " + strings.Replace(tc.npm, "PATH=\"", "env \"PATH=", 1)
+			if tc.goos == "linux" {
+				sudo = "sudo -H " + tc.npm
+			}
+			if got := line(); got != sudo+rest {
+				t.Errorf("with a password the line is\n%s, want\n%s", got, sudo+rest)
+			}
+			if tc.goos == "linux" {
+				return
+			}
+			p.forge, p.sys.MayChange = false, func(string) bool { return true } // a forge that is too old for the app to run it
+			if got := line(); got != tc.npm+rest {
+				t.Errorf("without one the line is\n%s, want\n%s", got, tc.npm+rest)
+			}
+		})
 	}
 }
 

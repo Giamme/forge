@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Giamme/forge/dash/internal/command"
+	"github.com/Giamme/forge/dash/internal/forgefind"
 )
 
 // The time limits of harness commands: a package manager downloads, and may build.
@@ -268,29 +269,67 @@ func (p planner) byAdmin(folder, name string, steps []command.Step) *Manual {
 	if folder == "" || p.sys.mayChange(filepath.Dir(filepath.Join(folder, filepath.FromSlash(name)))) {
 		return nil
 	}
-	lines, npm := p.lines(command.Plan{Steps: steps}), false
-	for i, step := range steps {
-		if !step.Forge { // what forge does is in the person's own folders
-			lines[i], npm = "sudo "+lines[i], true
-		}
+	if !slices.ContainsFunc(steps, func(step command.Step) bool { return !step.Forge }) {
+		return nil // what forge does is in the person's own folders
 	}
-	if !npm {
-		return nil
-	}
-	return &Manual{Copy: p.oneLine(lines), Runs: true, Note: "npm keeps its packages in " + folder +
+	return &Manual{Copy: p.oneLine(steps, true), Runs: true, Note: "npm keeps its packages in " + folder +
 		", which only an administrator may change. Run this in a terminal, which asks for your password."}
 }
 
-// oneLine is what a person runs in a terminal in place of some steps. In a terminal forge install asks what a first run needs, but
-// not in an update: the word that tells it so is the one that forge update has for it.
-func (p planner) oneLine(lines []string) string {
-	lines = slices.Clone(lines)
-	for i, line := range lines {
-		if line == "forge install" && p.sys.GOOS != "windows" { // which has no such way to set a variable
-			lines[i] = "FORGE_SETUP=off " + line
+// oneLine is some steps of npm and of forge as a person runs them in a terminal, npm's with sudo or without. There forge install
+// asks what a first run needs, but not in an update: it is told so as forge update tells it.
+func (p planner) oneLine(steps []command.Step, sudo bool) string {
+	lines := p.lines(command.Plan{Steps: steps})
+	if p.sys.GOOS != "windows" { // where forge has another name, and a variable is set in another way
+		for i, step := range steps {
+			if !step.Forge {
+				lines[i] = p.npmLine(step, sudo)
+				continue
+			}
+			lines[i] = command.Line(append([]string{p.forgeName()}, step.Argv...))
+			if len(step.Argv) == 1 && step.Argv[0] == "install" {
+				lines[i] = "FORGE_SETUP=off " + lines[i]
+			}
 		}
 	}
 	return strings.Join(lines, " && ")
+}
+
+// npmLine is an npm step in a terminal. npm runs on the first node of PATH and installs where that one is, so the line says a PATH
+// that the step has for itself, but where the terminal's leads to the same two. sudo has one of its own on a Linux. On a Mac it
+// keeps the person's home, where npm would leave files that are the administrator's: -H gives it the administrator's.
+func (p planner) npmLine(step command.Step, sudo bool) string {
+	line := command.Line(append([]string{"npm"}, step.Argv[1:]...))
+	dir, path := filepath.Dir(step.Argv[0]), "$PATH"
+	there := func(name string) bool { return filepath.Dir(lookPath(name, p.sys)) == dir }
+	if len(step.Env) > 0 && !(there("npm") && there("node")) {
+		path = inQuotes.Replace(dir) + ":$PATH"
+	}
+	switch {
+	case path == "$PATH" && !sudo:
+		return line
+	case !sudo:
+		return `PATH="` + path + `" ` + line
+	case path == "$PATH" && (p.sys.GOOS == "darwin" || dir == "/usr/bin"):
+		return "sudo -H " + line
+	}
+	return `sudo -H env "PATH=` + path + `" ` + line
+}
+
+// inQuotes has a text stay as it is between a shell's double quotes.
+var inQuotes = strings.NewReplacer(`\`, `\\`, `"`, `\"`, `$`, `\$`, "`", "\\`")
+
+// forgeName is this forge in a terminal: its name where PATH leads to it, else its path, npm's link to it before its own.
+func (p planner) forgeName() string {
+	root := p.sys.ForgeRoot
+	leads := func(path string) bool { return sameFile(forgefind.OnPath(path, p.sys.GOOS), root) }
+	if root == "" || leads(p.sys.Path) {
+		return "forge"
+	}
+	if bin := filepath.Join(forgeChannel(root, p.sys).Prefix, "bin"); leads(bin) {
+		return filepath.Join(bin, "forge")
+	}
+	return filepath.Join(root, "forge")
 }
 
 // brew is the Homebrew of a prefix (/opt/homebrew, /usr/local, Linuxbrew's), else brew on PATH.

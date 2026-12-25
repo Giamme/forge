@@ -193,7 +193,7 @@ func (p planner) self(s Self, newest Newest) (command.Plan, *Manual) {
 	}
 	plan := command.Plan{Steps: steps, Lock: linkLock, WaitIdle: true, Timeout: SelfTimeout}
 	if !p.forge { // it is too old for this app to run it
-		return command.Plan{}, &Manual{Copy: p.oneLine(p.lines(plan)), Runs: true, Note: "Run it in a terminal, then start the app again."}
+		return command.Plan{}, &Manual{Copy: p.oneLine(steps, false), Runs: true, Note: "Run it in a terminal, then start the app again."}
 	}
 	return plan, nil
 }
