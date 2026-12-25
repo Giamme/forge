@@ -1,6 +1,13 @@
 // What is dragged onto the app from elsewhere: files, links and words.
 import { getPanelData } from 'dockview-react'
 import type { DragEvent as ReactDragEvent } from 'react'
+// @ts-expect-error -- plain JavaScript, served to extension pages as it is
+import { bringsFiles as brings, mendDrops as mend } from '../../../internal/extensions/kit/drops.js'
+
+// In the app's own window on Linux WebKit keeps dropped files from a page. The extensions' pages have the same mend, so it
+// stands in their kit.
+export const bringsFiles = brings as (types: readonly string[]) => boolean
+const mendDrops = mend as (win: Window) => () => void
 
 // What is let go of where nothing takes it stays where it was: the browser would open a file or a link in the page's place, and
 // what was being written there would be gone. What takes files says so first (useFileDrop), or is a field for files; a link
@@ -10,12 +17,6 @@ const guarded = new WeakSet<Window>()
 // taken are the drags over what takes their files. That one was answered says nothing: dockview answers for every drag over a
 // panel, and the pointer would promise a place to what goes nowhere.
 const taken = new WeakSet<Event>()
-
-// bringsFiles says whether a drag brings files, by the types that a page is told of it. WebKit on Linux gives no page a dropped
-// file and does not call it one: it tells of its address then, as an address and as a link, and never as words.
-export function bringsFiles(types: readonly string[]): boolean {
-  return types.includes('Files') || (types.includes('text/uri-list') && types.includes('text/html') && !types.includes('text/plain'))
-}
 
 // takeFiles is what a place that takes files does with every event of a drag of them (useFileDrop): the pointer says that they
 // are copied.
@@ -51,6 +52,7 @@ function letIn(event: DragEvent) {
 export function guardDroppedFiles(win: Window = window) {
   if (guarded.has(win)) return
   guarded.add(win)
+  mendDrops(win) // before all others, which then hear of files as in every browser
   for (const type of ['dragover', 'drop'] as const) win.addEventListener(type, letIn, true)
   // WebKit goes by the answer to dragenter until the pointer moves on, and opened a file that was let go of right then.
   for (const type of ['dragenter', 'dragover', 'drop'] as const) win.addEventListener(type, guard)

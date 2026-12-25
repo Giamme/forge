@@ -582,7 +582,7 @@ opens in, WebGPU [not in all](#models-on-your-computer).
 | `workers` | background threads from its own files, with `forge.worker(path)`. A library that starts workers itself runs in such a thread, and its own start there too |
 | `threads` | memory that a page and its workers share, for WebAssembly on several cores of the processor at once. Chrome and Edge give it, Safari and Firefox do not: ask `forge.models.device()` how many `threads` there are, and go on with one |
 | `fullscreen`, `pointer-lock` | taking the screen, holding the pointer |
-| `clipboard` | writing to the clipboard on a click or a key (`navigator.clipboard.write`), and the app's own **Paste** in its menus: `{ paste: true, run: (text) => … }`. No page can read the clipboard by itself: a browser that once let the app do so would let every page do it at any time. What the user pastes with the keys comes to a page as a `paste` event, with no capability |
+| `clipboard` | writing to the clipboard on a click or a key (`navigator.clipboard.write`), and the app's own **Paste** in its menus: `{ paste: true, run: (text) => … }`. No page can read the clipboard by itself: a browser that once let the app do so would let every page do it at any time. What the user pastes with the keys comes to a page as a `paste` event, with no capability: words, or a picture (`clipboardData.files`) |
 | `large-files` | files of up to 512 MB, written as bytes with `forge.files.put`; 2 MB without it |
 | `own-files` | files that it keeps for itself on this computer, 2 GB in all: `files.*` takes them in the folder `~own` |
 | `sound` | being heard with no click in the frame, also as the background page. Without it a page plays sound only after a click or a key in it |
@@ -592,9 +592,11 @@ wait: an `AudioContext` is `suspended` then. Safari, and forge's own window on L
 page, and an `<audio>` element that was loaded at the click. `~kit/sound.js` has such elements ready. Nobody can click in
 a background page, so there the app's own page plays the sound: `new AppPlayers(forge)` of the same module.
 
-Files that a user lets go of over your page come as in any page (`drop`, with `dataTransfer.files`). A whole folder does
-not: Chrome gives an entry there that cannot be read, and `getAsFileSystemHandle()` ends the page. Offer a field for it,
-`<input type="file" webkitdirectory>`, which works in every window.
+Files that a user lets go of over your page come as in any page (`drop`, with `dataTransfer.files`). In forge's own window
+on Linux WebKit keeps them from a page, and a pasted picture too. There the kit brings both, in events that it makes itself,
+so do not ask whether these are `isTrusted`. A whole folder does not come: Chrome gives an entry there that cannot be read,
+and `getAsFileSystemHandle()` ends the page. Offer a field for it, `<input type="file" webkitdirectory>`, which works in
+every window.
 
 A frame never has storage or cookies of the browser's: `forge.store` keeps 5 MB of values for the extension,
 `forge.state` 64 KB with each panel, and `own-files` whole files. Nor does it have `RTCPeerConnection`: a call to another
