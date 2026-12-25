@@ -82,11 +82,11 @@ Each command prints one JSON object on stdout (plan without --detach: once auto 
                     or the run said no) or `stopped`; waits is the forge command that the subtasks wait for
   failure is {text, code, cause?, harness?, model?, reset_at?, hint?, words?, said?, log?}: text says in a sentence why
   there is no plan; code is auto's exit code (null: it wrote none); cause is a cause of forge_infra.py, or `timeout`,
-  `not_installed` (the planner's harness), `unknown_model`, `no_planner` (nothing names one), `not_git`, `no_commit`
-  (the repository has none), `no_plan` (the planner answered without one), `refused` (its plan has a mistake),
-  `sent_back` (the plan gates sent it back twice) or `unassigned` (no model is set for some of its tasks); words is the
-  line that says why, said what the planner answered instead of a plan or what the gates want, log the last lines a
-  person can read.
+  `not_installed` (the planner's harness), `unknown_model`, `no_planner` (nothing names one), `not_git`, `not_yours`
+  (another user's repository: words is the command that allows it), `no_commit` (the repository has none), `no_plan`
+  (the planner answered without one), `refused` (its plan has a mistake), `sent_back` (the plan gates sent it back
+  twice) or `unassigned` (no model is set for some of its tasks); words is the line that says why, said what the planner
+  answered instead of a plan or what the gates want, log the last lines a person can read.
   show also gives request (the whole goal) and log (the last --log-lines lines of plan.log, 40 by default) while
   planning, failed or stopped, and planner_events (the planner's transcript, its last --planner-events events, 30 by
   default, read the way forge-ui reads one) in every state but started. A refusal (exit 3) adds error.

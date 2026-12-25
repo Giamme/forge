@@ -123,6 +123,16 @@ _forge_copy_objects() (
     git -C "$dest" index-pack --stdin >/dev/null
 )
 
+# forge_need_repo <folder> <why it takes one>: ends the script (3) where the folder is no git repository, or is one that git leaves
+# alone, as another user's or on a disk that does not say whose it is; then with the line that allows it.
+forge_need_repo() {
+  local said allow
+  said="$(cd "$1" && LC_ALL=C git rev-parse --git-dir 2>&1)" && return 0
+  allow="$(printf '%s\n' "$said" | sed -n 's/^[[:space:]]*\(git config .*safe\.directory .*\)/\1/p' | head -1)"
+  [ -z "$allow" ] || die "'$1' belongs to another user of this computer, so git leaves it alone. If you trust what is in it, run this and try again: $allow" 3
+  die "'$1' is not a git repository$2" 3
+}
+
 # --- the commits forge makes ---
 # Its commits and merges are the record of a run: made by itself, on forge/ branches, in worktrees of its own, and
 # judged by the task's review and the run's checks. What a repository sets up for the commits of a person stays out of

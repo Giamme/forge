@@ -262,6 +262,10 @@ class PlanTests(FrontDoorCase):
             plain = self.root / 'plain'
             plain.mkdir()
             self.assertEqual(failure('--planner', 'sol', *crew, repo=plain)['text'], 'plain is not a git repository.')
+        with self.subTest('a repository of another user'), mock.patch.dict(self.env, GIT_TEST_ASSUME_DIFFERENT_OWNER='1'):
+            why = failure('--planner', 'sol', *crew)
+            self.assertEqual((why['text'], why['cause']), ('repo belongs to another user of this computer, so git leaves it alone.', 'not_yours'))
+            self.assertRegex(why['words'], r'^git config --global --add safe\.directory \S*/repo$')
         with self.subTest('a repository with no commit'):
             new = self.root / 'new'
             subprocess.run(['git', 'init', '-q', str(new)], check=True)

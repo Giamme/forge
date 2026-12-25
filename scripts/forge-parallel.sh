@@ -1058,8 +1058,7 @@ do_plan() {
   # repo: from flag on first plan, remembered afterwards
   if [ -n "$REPO" ]; then
     [ -d "$REPO" ] || die "--repo '$REPO' is not a directory"
-    (cd "$REPO" && git rev-parse --git-dir >/dev/null 2>&1) \
-      || die "'$REPO' is not a git repository. Decomposed runs need worktrees, and there is no honest fallback without them." 3
+    forge_need_repo "$REPO" ". Decomposed runs need worktrees, and there is no honest fallback without them."
     # As every program of this system reads it: on Windows Git Bash's own /c/Users/... is no folder to Python or to git.
     forge_host_path "$(cd "$REPO" && pwd)" > "$PLAN/repo"
   fi
@@ -4834,8 +4833,7 @@ do_auto() {
   [ -n "$GOAL" ] || die "auto needs --goal-file FILE"
   [ -f "$GOAL" ] && [ -r "$GOAL" ] || die "--goal-file '$GOAL' is not a readable file"
   [ ! -e "$PLAN/tasks.tsv" ] || die "auto starts a new plan; use plan and run on an existing one"
-  (cd "$REPO" && git rev-parse --git-dir >/dev/null 2>&1) \
-    || die "'$REPO' is not a git repository. Decomposed runs need worktrees, and there is no honest fallback without them." 3
+  forge_need_repo "$REPO" ". Decomposed runs need worktrees, and there is no honest fallback without them."
   has_a_commit "$REPO"          # before the planner is paid for
   plans_name_check "$PLAN"
   mkdir -p "$PLAN" || die "could not create plan dir '$PLAN'" 3
