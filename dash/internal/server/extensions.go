@@ -287,7 +287,7 @@ var callTooLarge = map[string]any{"error": extensions.CallError{Kind: extensions
 // sends the call, hears {status, body}, what the request would have answered, and closes it to end the
 // call before.
 func (s *Server) callExtensionLong(w http.ResponseWriter, r *http.Request) {
-	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{CompressionMode: websocket.CompressionDisabled})
+	conn, err := accept(w, r)
 	if err != nil {
 		return // Accept has answered the request
 	}

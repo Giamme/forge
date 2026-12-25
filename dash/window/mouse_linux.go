@@ -19,7 +19,7 @@ var edges = map[string]int32{"nw": 0, "n": 1, "ne": 2, "w": 3, "e": 4, "sw": 5, 
 // takeMouse looks at each press of the mouse before the page has it. The side buttons go back and forward, as in a browser, and
 // what is under the pointer hears nothing of them. The other presses are for the page, which says what one was for: a drag
 // of its header, a pull at an edge, the menu of the title bar. The desktop then does it by itself, from the press on, so the
-// press is kept until then.
+// press is kept until then. Two fingers that pinch on a touchpad come by here too (takePinch).
 //
 // Wails has words for a drag and for an edge, and keeps a press by a gesture of GTK's. That one waits for the button to come up,
 // which the desktop kept to itself for the drag before: it took the place of that press, and the window jumped.
@@ -57,6 +57,8 @@ func (d *desktop) takeMouse() {
 		theRest  = 0 // nobody has taken the event
 		taken    = 1
 	)
+	d.keepSize()
+	isPinch := d.takePinch(window)
 	kept := map[uint32]uintptr{} // the press of each button that the page may speak of, on the main thread alone
 	forget := func(button uint32) {
 		if kept[button] != 0 {
@@ -66,6 +68,9 @@ func (d *desktop) takeMouse() {
 	}
 	look := purego.NewCallback(func(_, event, _ uintptr) uintptr {
 		kind := kindOf(event)
+		if isPinch(event, kind) {
+			return taken
+		}
 		if kind != pressed && kind != released {
 			return theRest
 		}

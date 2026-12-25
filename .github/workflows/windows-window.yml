@@ -1,5 +1,5 @@
-# A throwaway probe: a file shown where it lies and the theme's side of the system's parts, on Windows.
-name: Show trial on Windows
+# A throwaway probe: two fingers that pinch, and a folder that opens for the first time, on Windows.
+name: Pinch trial on Windows
 on:
   push:
     branches: [ci/windows-window]
@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   probe:
-    name: Shown where it lies, on Windows
+    name: Two fingers, on Windows
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -36,7 +36,7 @@ jobs:
       - name: Try
         shell: powershell
         run: |
-          python -m pip install -q --disable-pip-version-check pillow 2>&1 | Out-Null
+          python -m pip install -q --disable-pip-version-check pillow pywin32 2>&1 | Out-Null
           $env:PYTHONIOENCODING = 'utf-8'; $env:PYTHONUTF8 = '1'
           "system: $((Get-CimInstance Win32_OperatingSystem).Caption)"
           python probe/show.py "$env:GITHUB_WORKSPACE\dash\bin\forge-dash.exe" "$env:RUNNER_TEMP\window.exe" "$env:GITHUB_WORKSPACE" "$env:RUNNER_TEMP\out"

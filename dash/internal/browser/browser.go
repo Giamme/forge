@@ -292,7 +292,7 @@ func (m Machine) windowCommand(c *Chromium, target, profile string) []string {
 		args = append(args, "--window-size="+WindowSize)
 	}
 	if m.OS != "darwin" && m.OS != "windows" {
-		// The profile holds the app's cookie only: no keyring for it, and so no prompt to unlock one.
+		// The profile holds nothing but the app's page: no keyring for it, and so no prompt to unlock one.
 		args = append(args, "--password-store=basic")
 	}
 	if m.OS == "darwin" && strings.HasSuffix(c.Path, ".app") {

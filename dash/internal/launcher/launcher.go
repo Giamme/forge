@@ -257,8 +257,8 @@ func end(pid int) bool {
 	return proc.WaitGone(pid, 2*time.Second)
 }
 
-// Link is the address that opens the app: the token goes in the query, and the server swaps it for a
-// cookie on the first request. page, when set, is the one that opens ("#/runs/KEY"). A window without extensions says so in
+// Link is the address that opens the app: the token goes in the query, and the page never shows it there (enter.go in
+// internal/server). page, when set, is the one that opens ("#/runs/KEY"). A window without extensions says so in
 // its address (web/src/lib/extensions-off.ts), and opens where one of them can be turned off.
 func Link(state *State, page string, noExtensions bool) string {
 	link := "http://127.0.0.1:" + strconv.Itoa(state.Port) + "/?token=" + state.Token

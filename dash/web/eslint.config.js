@@ -31,6 +31,16 @@ export default defineConfig([
     extends: [reactRefresh.configs.vite()],
   },
   {
+    // The app wants its token with every question, so the page asks through lib/token.ts. Those left out here ask for an
+    // extension's own files, which go by a key in their address.
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/lib/token.ts', 'src/lib/frame-names.ts', 'src/lib/extension-contributions.ts', 'src/workbench/whole-page.ts', 'src/test/**', 'src/**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-globals': ['error', { name: 'fetch', message: 'Use ask (lib/token.ts), which sends the token along.' }],
+      'no-restricted-syntax': ['error', ...inEnglish, { selector: 'NewExpression[callee.name="WebSocket"]', message: 'Use openSocket (lib/token.ts), which names the token.' }],
+    },
+  },
+  {
     files: ['scripts/**/*.mjs', 'vite.config.ts', 'eslint.*.js'],
     extends: [js.configs.recommended],
     languageOptions: {

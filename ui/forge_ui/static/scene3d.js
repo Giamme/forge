@@ -34,7 +34,7 @@ const KIND_H = { dwarf: 24, qa: 13, shadow: 12 };
 
 export async function createStage(host, cb = {}) {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const E = await createEngine(host, { reduceMotion: reduce });
+  const E = await createEngine(host, { reduceMotion: reduce, alone: cb.alone });
   const { THREE, W, TS } = E;
   const TMP = new THREE.Color(), TMP2 = new THREE.Color();
   const tip = document.createElement('div');
