@@ -1,25 +1,31 @@
-// goToNeed shows what waits for the person where they deal with it, in Home's "Needs you", with the keys in place: in the
-// answer of a task, on its first choice, or on the key that goes on with a run that stopped. The words come with the run,
-// which is read first; the keys go there once they are drawn, unless the person did something else meanwhile.
+// What waits for the person, shown where they deal with it, with the keys in place: in the answer of a task, on its first
+// choice, on the key that goes on with a run that stopped, or on Approve and run. A task and a run are dealt with on the
+// run's own page or, from anywhere else, in Home's "Needs you"; a plan on its page. The words come with the run, which is
+// read first; the keys go there once they are drawn, unless the person did something else meanwhile.
 import type { WorkbenchStore } from './store'
 
 const WAIT = 4000 // ms
 
 let last: (() => void) | null = null // stops the wait before
 
-// placeIn is what has the keys in the item of a task, or of a run that stopped: null while it is still being read.
-function placeIn(item: Element | null, task?: string): HTMLElement | null {
-  if (!item || item.getAttribute('aria-busy') === 'true') return null
-  return task
-    ? item.querySelector<HTMLElement>('input, textarea, [role="group"] button')
-    : (item.querySelector<HTMLElement>('[data-slot="act-keys"] button:enabled') ?? item.querySelector('a'))
+// needAt is what waits as the page that shows has it (data-needs): null where it does not.
+export function needAt(run: string, task?: string): Element | null {
+  const items = document.querySelectorAll(`[data-needs="${CSS.escape(task ? `${run}:${task}` : run)}"]`)
+  return [...items].find((item) => item.checkVisibility?.() ?? true) ?? null
 }
 
-export function goToNeed(store: Pick<WorkbenchStore, 'go' | 'openRun' | 'selection'>, run: string, task?: string) {
+const goesOn = (item: Element | null) => item?.querySelector<HTMLElement>('[data-goes-on]:enabled') ?? null
+
+// placeIn is what has the keys there: null while it is still being read. A run with no key to press leads to its page.
+function placeIn(item: Element | null, task?: string): HTMLElement | null {
+  if (!item || item.getAttribute('aria-busy') === 'true') return null
+  return task ? item.querySelector('input, textarea, [role="group"] button') : (goesOn(item) ?? item.querySelector('a'))
+}
+
+// giveOnce looks for a place until it is there, and gives it the keys. The border of the active panel goes out then, unless
+// they are in it (dock.css).
+function giveOnce(find: () => HTMLElement | null) {
   last?.()
-  store.go('#/home')
-  if (task) store.selection.pickTask(task, run)
-  else store.selection.pickRun(run)
   const until = Date.now() + WAIT
   let timer = 0
   const stop = () => {
@@ -28,16 +34,13 @@ export function goToNeed(store: Pick<WorkbenchStore, 'go' | 'openRun' | 'selecti
     last = null
   }
   const look = () => {
-    const item = document.querySelector(task ? `[data-needs="${CSS.escape(`${run}:${task}`)}"]` : `[data-stopped="${CSS.escape(run)}"]`)
-    const place = placeIn(item, task)
+    const place = find()
     if (place) {
-      item!.scrollIntoView({ block: 'nearest' })
+      place.closest('[data-needs]')!.scrollIntoView({ block: 'nearest' })
       place.focus({ preventScroll: true })
+      document.documentElement.dataset.keyboard &&= 'tab'
     }
-    // Home lists the last runs that stopped: an older one is dealt with on its own page.
-    const older = !task && !item && !!document.querySelector('[data-stopped]')
-    if (older) store.openRun(run)
-    if (place || older || Date.now() > until) return stop()
+    if (place || Date.now() > until) return stop()
     timer = window.setTimeout(look, 50)
   }
   timer = window.setTimeout(() => {
@@ -45,4 +48,25 @@ export function goToNeed(store: Pick<WorkbenchStore, 'go' | 'openRun' | 'selecti
     look()
   })
   last = stop
+}
+
+export function goToNeed(store: Pick<WorkbenchStore, 'go' | 'openRun' | 'selection'>, run: string, task?: string) {
+  let onHome = !needAt(run, task)
+  if (onHome) store.go('#/home')
+  if (task) store.selection.pickTask(task, run)
+  else store.selection.pickRun(run)
+  giveOnce(() => {
+    const item = needAt(run, task)
+    // Home lists the last runs that stopped: an older one is dealt with on its own page.
+    if (onHome && !task && !item && document.querySelector('[data-slot="needs-you"] [data-needs]')) {
+      onHome = false
+      store.openRun(run)
+    }
+    return placeIn(item, task)
+  })
+}
+
+export function goToPlan(store: Pick<WorkbenchStore, 'openPlan'>, plan: string) {
+  store.openPlan(plan)
+  giveOnce(() => goesOn(needAt(plan)))
 }

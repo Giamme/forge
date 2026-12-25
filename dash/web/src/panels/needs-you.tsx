@@ -190,7 +190,7 @@ function StoppedItem({ run: summary, onAside }: { run: RunSummary; onAside: () =
   const next = live.value ? nextOf(live.value, now, null) : null
   const state = RUN_STATES[runState(summary)]
   return (
-    <li className={ITEM} data-stopped={summary.key} aria-busy={(!live.value && live.loading) || undefined}>
+    <li className={ITEM} data-needs={summary.key} aria-busy={(!live.value && live.loading) || undefined}>
       <NextWords
         next={next ?? { lamp: state.lamp, text: runTitle(summary), also: [] }}
         now={now}
@@ -238,7 +238,7 @@ function RunItems({ summary, only }: { summary: RunSummary; only: Need | null })
   }
   const tasks = withParts(run.tasks).filter((t) => waitsOnYou(t.status, only) && !sent.has(askKey(run, t)))
   return tasks.map((task) => (
-    <li key={task.id} className={ITEM} data-task={task.id} data-needs={`${run.key}:${task.id}`}>
+    <li key={task.id} className={ITEM} data-task={task.id}>
       <TaskAsk
         run={run}
         task={task}

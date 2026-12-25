@@ -159,10 +159,10 @@ function WholeGoal({ text }: { text: string }) {
 }
 
 // Foot is the row of keys under a plan: on the left what they do in words, and under it a note, or what
-// forge itself said or would run. A notice does not come over it.
-function Foot({ children, title, note, line }: { children: React.ReactNode; title: string; note?: string; line?: string }) {
+// forge itself said or would run. A notice does not come over it. needs is the plan that waits for one of its keys.
+function Foot({ children, title, note, line, needs }: { children: React.ReactNode; title: string; note?: string; line?: string; needs?: string }) {
   return (
-    <div ref={messageBox} className="flex flex-wrap items-center gap-x-3 gap-y-2.5 border-t border-rule bg-module-2 px-3.5 py-2.5">
+    <div ref={messageBox} data-needs={needs} className="flex flex-wrap items-center gap-x-3 gap-y-2.5 border-t border-rule bg-module-2 px-3.5 py-2.5">
       <div className="min-w-0 flex-[1_1_260px]">
         <div className="text-[13px] font-semibold text-ink-strong">{title}</div>
         {note && <div className="mt-0.5 text-[12px] text-muted-foreground">{note}</div>}
@@ -244,9 +244,9 @@ function Waiting({ plan, run }: { plan: Plan; run?: RunDetail }) {
   return (
     <>
       <PlanRead plan={plan} run={run} />
-      <Foot title={begins} line={plan.run_command?.line}>
+      <Foot title={begins} line={plan.run_command?.line} needs={plan.key}>
         <DiscardKey plan={plan} />
-        <Button size="lg" onClick={approve} disabled={readOnly || tasks.length === 0}>
+        <Button size="lg" onClick={approve} disabled={readOnly || tasks.length === 0} data-goes-on>
           Approve and run
           <Icon name="arrow" size={14} />
         </Button>

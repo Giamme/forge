@@ -51,6 +51,15 @@ const HARNESSES = '#/library/harnesses/installed'
 const baseOf = (path: string) => path.replace(/[/\\]+$/, '').split(/[/\\]/).pop() || path
 const isText = (value: unknown): value is string => typeof value === 'string'
 
+// useMainKey gives the keys to the view's main key (data-main), once it is there and each time that it is another one, while
+// nothing else has them: who comes here by a key goes on by one.
+function useMainKey(main: string | undefined) {
+  useEffect(() => {
+    const at = document.activeElement
+    if (main && (at === document.body || at?.closest('[data-session]'))) focusEmptyView()
+  }, [main])
+}
+
 // OpenOne is a card for each harness of this machine and one for a shell. The folder is one for all of them. The card
 // opened last has the page's main key.
 function OpenOne({ store }: { store: WorkbenchStore }) {
@@ -80,11 +89,7 @@ function OpenOne({ store }: { store: WorkbenchStore }) {
       .catch(didNotStart)
       .finally(() => setStarting(null))
   }
-  // Who comes here by a key goes on by one: the main key has the keys while nothing else has.
-  useEffect(() => {
-    const at = document.activeElement
-    if (at === document.body || at?.closest('[data-session]')) focusEmptyView()
-  }, [main])
+  useMainKey(main)
   const key = (harness: string, words: string, model?: string) => (
     <Button size="sm" variant={harness === main ? 'default' : 'outline'} data-main={harness === main || undefined} disabled={readOnly || locked || starting !== null} aria-busy={starting === harness || undefined} onClick={() => open(harness, model)}>
       {words}
@@ -295,6 +300,7 @@ function NothingAtWork({ store, view, run }: { store: WorkbenchStore; view: Term
   const busy = atWorkIn(detail?.tasks ?? []).length
   const ended = !!summary && endingOf(summary) !== null
   const hidden = view.hidden?.length ?? 0
+  useMainKey(detail && (busy ? 'tasks' : 'run'))
   const [head, text] = !detail
     ? live.error
       ? ['This run cannot be read', 'It may have been cleaned up. The view stays until you delete it, in the menu beside its tab.']
@@ -310,9 +316,13 @@ function NothingAtWork({ store, view, run }: { store: WorkbenchStore; view: Term
       <EmptyTitle>{head}</EmptyTitle>
       <EmptyDescription>{text}</EmptyDescription>
       <EmptyContent>
-        {busy > 0 && <Button onClick={() => store.resetPage()}>Show the tasks at work</Button>}
+        {busy > 0 && (
+          <Button data-main onClick={() => store.resetPage()}>
+            Show the tasks at work
+          </Button>
+        )}
         {detail && (
-          <Button variant={busy ? 'outline' : 'default'} onClick={() => store.openRun(run)}>
+          <Button data-main={!busy || undefined} variant={busy ? 'outline' : 'default'} onClick={() => store.openRun(run)}>
             Open the run
           </Button>
         )}

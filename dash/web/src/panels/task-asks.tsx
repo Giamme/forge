@@ -28,10 +28,11 @@ interface AskProps {
 }
 
 // TaskAsk is the whole of it: what is asked, small under it where it comes from, what was said around it, and the form.
+// By data-needs the key that goes to what waits finds it (workbench/go-to-need.ts).
 export function TaskAsk({ small, ...props }: AskProps & { small: ReactNode }) {
   const { title, body } = askOf(props.task)
   return (
-    <div className="flex min-w-0 items-start gap-2.5">
+    <div data-needs={`${props.run.key}:${props.task.id}`} className="flex min-w-0 items-start gap-2.5">
       <Lamp state="hollow-red" decorative className="mt-[6px]" />
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div className="flex min-w-0 flex-col gap-0.5">
