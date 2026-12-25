@@ -4,7 +4,7 @@
 // harness once, then forge doctor), what uses it now, Update (it waits while anything uses it) and Skip.
 // Not installed: its channels on this system, the lines each runs, and Install. A harness the app
 // cannot update or install itself shows the line to run in a terminal, and why.
-import { useRef } from 'react'
+import { Fragment, useRef } from 'react'
 import { Banner } from '@/components/banner'
 import { Lamp } from '@/components/forge/lamp'
 import { PathWords } from '@/components/forge/path-words'
@@ -39,6 +39,8 @@ import type { PanelProps } from '@/workbench/panels'
 import { harnessLamp, installAsk, linkAsk, updateAsk, useInstall, usePicked, usesText } from './harness-logic'
 import { ManualNote, Source, Steps, WillRun } from './harness-parts'
 import { OpenSession } from './open-session'
+
+const SHOWN_MODELS = 6
 
 export default function HarnessPanel(_props: PanelProps) {
   const report = useHarnesses()
@@ -98,8 +100,7 @@ function newestText(newest: Newest | undefined, now: number): string {
 
 // skillMore is what to say after the word for forge's skill in a harness: what was found, or where the link is.
 function skillMore(skill: SkillState): string {
-  if (skill.text && (!skill.state || skill.text !== SKILL_WORDS[skill.state])) return skill.text
-  return skill.state === 'linked' ? shortPath(skill.path) : ''
+  return skill.text || (skill.state === 'linked' ? shortPath(skill.path) : '')
 }
 
 function InstalledView({ found, report, entry, uses }: { found: Found; report: Report; entry?: CatalogueEntry; uses: Use[] }) {
@@ -122,7 +123,7 @@ function InstalledView({ found, report, entry, uses }: { found: Found; report: R
           label={label[0].toUpperCase() + label.slice(1)}
           tone={ready ? 'warn' : undefined}
           title={`${found.id} ${ready && newest?.version ? newest.version : (found.version ?? '')}`.trim()}
-          meta={ready ? `Installed ${found.version} · ${found.channel.name}` : found.channel.id === 'other' ? 'Installed another way' : `Installed with ${found.channel.name}`}
+          meta={ready ? `Installed ${found.version}` : undefined}
         />
         <Problem text={!found.version && found.broken} />
         {found.state === 'off-path' && (
@@ -154,23 +155,25 @@ function InstalledView({ found, report, entry, uses }: { found: Found; report: R
           </>
         ) : null}
         <div className="flex flex-col">
-          {/* Installed another way, the note above already says why there is no newest version. */}
+          {/* Of one installed another way, the note above says so, and why there is no newest version. */}
           {found.channel.id !== 'other' && (
-            <KeyValue name="Newest">
-              <span className="text-body">{newestText(newest, now)}</span>
-              {newest?.source?.startsWith('https://') && <Source href={newest.source} />}
-            </KeyValue>
+            <>
+              <KeyValue name="Newest">
+                <span className="text-body">{newestText(newest, now)}</span>
+                {newest?.source?.startsWith('https://') && <Source href={newest.source} />}
+              </KeyValue>
+              <KeyValue name="Installed">
+                <span className="text-body">
+                  {found.channel.name}
+                  {found.channel.package ? ` · ${found.channel.package}` : ''}
+                  {found.channel.moved_to ? ` (now ${found.channel.moved_to})` : ''}
+                </span>
+              </KeyValue>
+            </>
           )}
           <KeyValue name="Found at">
             <span className="mono-code [overflow-wrap:anywhere] text-ink" title={found.real && found.real !== found.path ? `links to ${found.real}` : undefined}>
               <PathWords text={shortPath(found.path)} />
-            </span>
-          </KeyValue>
-          <KeyValue name="Installed">
-            <span className="text-body">
-              {found.channel.id === 'other' ? 'Another way' : found.channel.name}
-              {found.channel.package ? ` · ${found.channel.package}` : ''}
-              {found.channel.moved_to ? ` (now ${found.channel.moved_to})` : ''}
             </span>
           </KeyValue>
           <KeyValue name="forge skill">
@@ -181,7 +184,18 @@ function InstalledView({ found, report, entry, uses }: { found: Found; report: R
           </KeyValue>
           <KeyValue name="Models">
             <span className="text-body" title={models.map((m) => `${m.alias} → ${m.model}`).join('\n')}>
-              {models.length === 0 ? 'none in forge\'s registry' : `${models.length}: ${models.slice(0, 6).map((m) => m.alias).join(', ')}${models.length > 6 ? ', …' : ''}`}
+              {models.length === 0 ? 'none in forge’s registry' : `${models.length}: `}
+              {models.slice(0, SHOWN_MODELS).map((m, at) => (
+                <Fragment key={m.alias}>
+                  {at > 0 && ' '}
+                  {/* A name with a hyphen goes to the next line whole. */}
+                  <span className="whitespace-nowrap">
+                    {m.alias}
+                    {at < models.length - 1 && ','}
+                  </span>
+                </Fragment>
+              ))}
+              {models.length > SHOWN_MODELS && ' …'}
             </span>
           </KeyValue>
           {entry && (
