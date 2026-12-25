@@ -94,7 +94,8 @@ describe('Triage', () => {
         ],
       },
     })
-    expect(await screen.findByText('2 to decide')).toBeInTheDocument()
+    const state = await screen.findByText('2 to decide')
+    expect(state.previousElementSibling).toHaveAttribute('data-state', 'hollow-red') // it waits for a person
     expect(screen.getByText('read 2 findings, 2 min ago')).toBeInTheDocument()
     const doubles = within(await screen.findByRole('region', { name: 'Duplicates' })).getAllByRole('listitem').filter((li) => li.hasAttribute('data-proposal'))
     expect(doubles.map((li) => li.getAttribute('data-proposal'))).toEqual(['p2', 'p1'])

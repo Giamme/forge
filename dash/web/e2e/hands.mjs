@@ -1,5 +1,6 @@
 // What a person's hands do, for the end-to-end passes: a press that lands where it should, and Tab through an
-// extension's page. And how a pass waits, and ends.
+// extension's page. And how a pass waits, reads what the app writes, and ends.
+import { readFileSync } from 'node:fs'
 
 // until asks until there is an answer: 6 seconds, unless it is given more.
 export const until = async (look, tries = 60) => {
@@ -9,6 +10,17 @@ export const until = async (look, tries = 60) => {
     await new Promise((done) => setTimeout(done, 100))
   }
   return null
+}
+
+// contentsOf is what a file holds, or null where there is none. That is one question and not two: what is there at one moment
+// can be taken away by an Undo before it is read.
+export function contentsOf(path) {
+  try {
+    return readFileSync(path, 'utf8')
+  } catch (error) {
+    if (error.code === 'ENOENT') return null
+    throw error
+  }
 }
 
 // closing ends the browser, and waits a minute for it at most: one that left a program behind is never told to be closed,
@@ -70,7 +82,8 @@ export function comesTo(target, how = {}) {
 //
 // On a busy computer the browser still gives the app a press now and then that was the page's: the pointer was on a row,
 // and of the press only the way up came. So the page also says whether it heard the press, and one it never heard is
-// made again, as a person would. That is told, for the log.
+// made again, as a person would. That is told, for the log. So is a press of which the page heard only the way down: what
+// was pressed had moved from under the pointer by then, and nothing came of it.
 //
 // A notice of the app that lies over it is put away first, as a person does: it stays for as long as the pointer is on it. One
 // that has the target in it stays: it still moves when it has just come, and the pointer is then beside the target for a moment.
@@ -78,8 +91,9 @@ export async function pressOn(page, target, times = 1, meanwhile = null, button 
   for (let again = 0; again < 3; again++) {
     await isOver(page, target)
     const ears = await target.evaluateHandle((el) => {
-      const heard = { presses: 0 }
+      const heard = { presses: 0, ends: 0 }
       el.ownerDocument.addEventListener('pointerdown', () => heard.presses++, { capture: true })
+      el.ownerDocument.addEventListener('pointerup', () => heard.ends++, { capture: true })
       return heard
     }, null, { timeout: 500 }).catch(() => null)
     for (let clickCount = 1; clickCount <= times; clickCount++) {
@@ -88,7 +102,10 @@ export async function pressOn(page, target, times = 1, meanwhile = null, button 
       await page.mouse.up({ clickCount, button })
     }
     // A page that went away with the press heard it.
-    if (!ears || (await Promise.race([ears.evaluate((heard) => heard.presses).catch(() => times), new Promise((done) => setTimeout(done, 1000, times))]))) return
+    const all = { presses: times, ends: times }
+    const heard = ears ? await Promise.race([ears.evaluate((so) => so).catch(() => all), new Promise((done) => setTimeout(done, 1000, all))]) : all
+    if (heard.presses && !heard.ends && !meanwhile) console.log(`  note: the way up of a press on ${target} came to something else`)
+    if (heard.presses) return
     console.log(`  note: the browser lost a press on ${target}: pressed again`)
   }
 }
@@ -103,6 +120,65 @@ async function isOver(page, target, how) {
     return false
   }, 16)
   if (!on) throw new Error(`the pointer never came to ${target}`)
+}
+
+// wordsUnder gives the words in a row that a key lies over which only shows as the pointer comes: whoever reads the row has
+// the pointer on it.
+export async function wordsUnder(row, key) {
+  await row.hover({ position: { x: 14, y: 12 } })
+  return row.evaluate((el, over) => {
+    const { left, right, top, bottom } = over.getBoundingClientRect()
+    if (getComputedStyle(over).opacity !== '1') return 'nothing, as it does not show'
+    const under = []
+    const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+    for (let text = texts.nextNode(); text; text = texts.nextNode()) {
+      const home = text.parentElement
+      if (over.contains(text) || !home.checkVisibility({ visibilityProperty: true })) continue
+      const cut = home.getBoundingClientRect()
+      const words = document.createRange()
+      words.selectNodeContents(text)
+      for (const box of words.getClientRects()) {
+        const wide = Math.min(box.right, cut.right, right) - Math.max(box.left, cut.left, left)
+        const high = Math.min(box.bottom, bottom) - Math.max(box.top, top)
+        if (wide > 1 && high > 3) under.push(text.data.trim())
+      }
+    }
+    return under.join(', ')
+  }, await key.elementHandle())
+}
+
+// answers says whether something looks another once the pointer is on it, as all that can be pressed does.
+export async function answers(page, target) {
+  await page.mouse.move(1, 1)
+  const atRest = await target.screenshot()
+  await isOver(page, target)
+  const over = await target.screenshot()
+  await page.mouse.move(1, 1)
+  return !atRest.equals(over)
+}
+
+// tipOver rests the pointer on something, in the app or in an extension's page, and gives what its tip says and what is wrong
+// with it. A browser shows a title in a tip of its own: it must find none meanwhile, and the thing has its title back afterwards.
+export async function tipOver(page, target) {
+  const thing = await target.elementHandle({ timeout: 5_000 })
+  const title = await thing.getAttribute('title')
+  const look = () =>
+    thing.evaluate((el) => {
+      const tips = [...el.ownerDocument.querySelectorAll('[data-slot=tooltip-content][data-open], .fd-tip:popover-open')]
+      return { says: tips.map((tip) => [...tip.children].map((part) => part.textContent).join(' ')).join(' and '), left: el.closest('[title]:not([title=""])')?.title, title: el.getAttribute('title') }
+    })
+  await isOver(page, thing)
+  const over = await until(async () => {
+    const now = await look()
+    return now.says && now
+  })
+  await page.mouse.move(0, 0, { steps: 8 }) // a driven browser does not tell a frame of a pointer that jumps out of it
+  const after = await until(async () => {
+    const now = await look()
+    return !now.says && now.title === title
+  })
+  const wrong = [over?.left && `the browser would say "${over.left}" too`, !after && 'it stays, or its title does not come back'].filter(Boolean).join('; ')
+  return { says: over?.says ?? 'nothing', wrong }
 }
 
 // pasteOn presses Paste in the app's menu over an extension's page. The app takes it from a pointer that went some way

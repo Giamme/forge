@@ -349,9 +349,10 @@ agent's file says how it works, its skills load for that chat only, and it is gi
 there but through those tools, so each change shows on the page at once and can be taken back there. It may
 run commands that only read (`git log`, a search); any other is refused by the harness, whatever the agent's
 file or a skill says. What you have allowed Claude Code to run without asking, in its own settings, runs here
-too. With Claude Code, OpenClaude and OpenCode it reads the project's files alone. Codex and Grok can also
-read other files on your computer, and Codex has no network. Grok on Windows knows no such limit yet. So a skill there needs no `allowed-tools` or `hooks` (Claude Code then leaves it out), and a
-command in its text (`` !`git diff` ``) does not run: `ext check` points at both.
+too. With Claude Code, OpenClaude, OpenCode and, on macOS and Linux, Codex it reads the project's files alone.
+Grok, and Codex on Windows, can also read other files on your computer; Codex has no network. Grok on Windows
+knows no such limit yet. So a skill there needs no `allowed-tools` or `hooks` (Claude Code then leaves it out),
+and a command in its text (`` !`git diff` ``) does not run: `ext check` points at both.
 
 What goes with your next message stands over the text box as chips, each with a key to leave it out: what
 the page says it is about (`forge.chat.context`, such as the selected frame and its picture), pictures
@@ -390,7 +391,9 @@ as an issue" on a finding, a Checks section on a run's page.
 everywhere.
 
 What a mark says comes from the background page. So does what a key, a menu entry or a section shows, when it
-has `state: true`: a section then shows only on the runs or projects it has something for.
+has `state: true`: a section then shows only on the runs or projects it has something for. While its page reads, a
+section keeps the room that it had the last time: for as long as something in the page has `aria-busy="true"`, so put
+that on what stands there meanwhile, and for up to four seconds while there is nothing in it at all.
 
 ```js
 forge.pieces.handle('pr', async (rows) =>
@@ -582,7 +585,7 @@ opens in, WebGPU [not in all](#models-on-your-computer).
 | `workers` | background threads from its own files, with `forge.worker(path)`. A library that starts workers itself runs in such a thread, and its own start there too |
 | `threads` | memory that a page and its workers share, for WebAssembly on several cores of the processor at once. Chrome and Edge give it, Safari and Firefox do not: ask `forge.models.device()` how many `threads` there are, and go on with one |
 | `fullscreen`, `pointer-lock` | taking the screen, holding the pointer |
-| `clipboard` | writing to the clipboard on a click or a key (`navigator.clipboard.write`), and the app's own **Paste** in its menus: `{ paste: true, run: (text) => … }`. No page can read the clipboard by itself: a browser that once let the app do so would let every page do it at any time. What the user pastes with the keys comes to a page as a `paste` event, with no capability |
+| `clipboard` | writing to the clipboard on a click or a key (`navigator.clipboard.write`), and the app's own **Paste** in its menus: `{ paste: true, run: (text) => … }`. No page can read the clipboard by itself: a browser that once let the app do so would let every page do it at any time. What the user pastes with the keys comes to a page as a `paste` event, with no capability: words, or a picture (`clipboardData.files`) |
 | `large-files` | files of up to 512 MB, written as bytes with `forge.files.put`; 2 MB without it |
 | `own-files` | files that it keeps for itself on this computer, 2 GB in all: `files.*` takes them in the folder `~own` |
 | `sound` | being heard with no click in the frame, also as the background page. Without it a page plays sound only after a click or a key in it |
@@ -592,9 +595,11 @@ wait: an `AudioContext` is `suspended` then. Safari, and forge's own window on L
 page, and an `<audio>` element that was loaded at the click. `~kit/sound.js` has such elements ready. Nobody can click in
 a background page, so there the app's own page plays the sound: `new AppPlayers(forge)` of the same module.
 
-Files that a user lets go of over your page come as in any page (`drop`, with `dataTransfer.files`). A whole folder does
-not: Chrome gives an entry there that cannot be read, and `getAsFileSystemHandle()` ends the page. Offer a field for it,
-`<input type="file" webkitdirectory>`, which works in every window.
+Files that a user lets go of over your page come as in any page (`drop`, with `dataTransfer.files`). In forge's own window
+on Linux WebKit keeps them from a page, and a pasted picture too. There the kit brings both, in events that it makes itself,
+so do not ask whether these are `isTrusted`. A whole folder does not come: Chrome gives an entry there that cannot be read,
+and `getAsFileSystemHandle()` ends the page. Offer a field for it, `<input type="file" webkitdirectory>`, which works in
+every window.
 
 A frame never has storage or cookies of the browser's: `forge.store` keeps 5 MB of values for the extension,
 `forge.state` 64 KB with each panel, and `own-files` whole files. Nor does it have `RTCPeerConnection`: a call to another
@@ -727,6 +732,26 @@ await shop.files.update({ folder: 'notes', path: 'todo.md' }, add)
 ```
 
 What it asks still goes there for ten minutes after another project was picked, and is refused as `cancelled` later.
+
+**Answers take their time, and come in any order.** On a busy computer each may take half a second, and git takes longer
+in a large repository than in a small one. Your page is used meanwhile, and what comes late must not undo what somebody
+did since. Give each reading a number, and drop the answer once there is a newer one:
+
+```js
+let reading = 0
+
+async function open(path) {
+  const mine = ++reading
+  const { text } = await forge.files.read({ folder: 'notes', path })
+  if (mine !== reading) return // another one was opened, or another project picked
+  show(path, text)
+}
+
+forge.on('project.changed', () => reading++)
+```
+
+Take words out of their field when they are sent, before the first `await`, and put them back if that fails. Then what is
+typed next is not lost, and Enter pressed twice sends them once.
 
 **Your page may be left at any moment**, such as right after the last letter was typed. Nobody sees it any more, but it
 lives on until it has written: the field in use loses the focus, what you begin to write within a second after the last
@@ -898,7 +923,7 @@ stands: the kit holds it back while it still asks for what the app has at hand (
 while it draws, 400 ms at the most, so nobody sees it built up. A program, the network or a model takes longer: say in
 the page what it waits for.
 
-Beside it are nineteen modules, for a page that needs them:
+Beside it are twenty modules, for a page that needs them:
 
 | Module | What it gives |
 |---|---|
@@ -908,6 +933,7 @@ Beside it are nineteen modules, for a page that needs them:
 | `~kit/markdown.js` | a text in Markdown as elements, which is what `fd-markdown` shows, and the boxes of its task lists |
 | `~kit/steps.js` | undo and redo over a project's files, one list for a page and the AI's tools, with who did each step |
 | `~kit/run-files.js` | [what a run changed](#what-a-run-changed): the files that are others, as they were and as they are |
+| `~kit/names.js` | what somebody calls a thing, as a file is called, in any script |
 | `~kit/tabs.js` | [a document in a tab of its own](#several-documents-at-once): opening one, what its page needs, and which page the person came to last |
 | `~kit/show.js` | [what an AI shows a user](#what-an-ai-shows-a-user): in a page that they look at, or by a key of the app |
 | `~kit/desk.js` | a project as the AI's live tools work on it: one call after the other, with what was read kept at hand, and paths as an AI says them |
@@ -945,6 +971,11 @@ in the app do: `var(--fd-motion-fast)` for an answer to the pointer, `--fd-motio
 `--fd-motion-slow` for a pane that comes in. In a list of your own, a row under the pointer has `var(--fd-row-hover)`,
 and the one that is picked `var(--fd-module-2)` with an edge in `var(--fd-tile-line)`, as in the kit's and the app's.
 
+In high contrast, a setting of Windows, the browser takes a page's fills, rings, shadows and gradients away. What says of
+itself that it is on (`aria-selected`, `aria-pressed`, `aria-current`) has an outline there by the kit. What means nothing
+without its own colours, such as a canvas or a swatch, keeps them with `forced-color-adjust: none`. Chrome's developer
+tools show a page so: Rendering, "forced-colors".
+
 The app's own window is a program and no web page, and the app sees to it on your page too: a right click brings the web
 view's menu only in a field and on marked words, and a marking begins only on words. What can be pressed has an arrow
 there, and a hand in a browser, where a page has one: write `cursor: var(--fd-hand, pointer)`, as the kit's elements do.
@@ -958,7 +989,16 @@ its value and what the field is about, so that words typed for one thing are nev
 html`<input .value=${typing(note.title, note.id)} @change=${({ target }) => rename(note, target.value)}>`
 ```
 
-Enter keeps the words, Escape takes them back, and leaving the field keeps them too.
+Enter keeps the words, Escape takes them back, and leaving the field keeps them too. An Enter or an Escape that somebody
+composes a word with, as in Japanese, Chinese or Korean, is for that word: with the kit no listener of your page hears
+of it.
+
+Arabic and Hebrew run from the right in the fields of a page and in `<fd-markdown>`, each line the way its own letters
+do. Words of somebody's that you show in an element of your own do with `unicode-bidi: plaintext`. A field for code, a path
+or an id says `spellcheck="false"`, and runs from the left.
+
+Name the language of your page's words where it writes a date or a number, as in `new Intl.DateTimeFormat('en-GB', …)`.
+Without one the browser's own is taken, which may be another.
 
 A page has the keyboard as soon as somebody opens it with a click, from Ctrl K or from the bell, so your keys
 work with no click in it first. `opened` and `command.run` reach the page once it has it: put the focus on a
@@ -977,9 +1017,11 @@ roots as well, and passes over what only a screen reader hears, a field's text, 
 page that has more than it draws, a canvas or an `fd-tree` say, does better with a search of its own: listen for
 Ctrl F, open yours and call `preventDefault()`, and the app's stays closed.
 
-What somebody types belongs where they are. So `focus()` does nothing while your panel is behind another tab, and a field
-that wants the focus back as soon as the page has lost it gets it when the page has the keyboard again. A page that
-takes the keys all the same while nobody sees it is ended by the app, which says so in the panel and among the problems.
+What somebody types belongs where they are. So `focus()` does nothing while your panel is behind another tab, and while
+they are elsewhere in the app, what you give the focus to has it once the page has the keyboard again: a question that
+opens by itself, or a field that wants the focus back. A page that takes the keyboard all the same, by a way round the
+kit, gives it back and gets nothing by it. The app ends one that goes on so, and says it in the panel and among the
+problems.
 
 A press with the middle button is yours too (`auxclick`), as to move a canvas or to open a document in a tab. On Linux the
 browser pastes with it what was selected last, in whatever program: with the kit it does so in a field alone.
@@ -987,6 +1029,19 @@ browser pastes with it what was selected last, in whatever program: with the kit
 The ring around what has the focus stays away after a click, also after the one that opened your page, and comes
 with the next key. Where you draw one of your own, on a canvas say, begin its rule with
 `:root:not([data-fd-pressed])`: `:root:not([data-fd-pressed]) #canvas:focus-visible { … }`.
+
+The app's own window is the system's own web view: as old as macOS itself on a Mac, and as WebKitGTK on Linux. An older
+one lacks some of what a browser of today has. The WebKit of macOS 15 does not know:
+
+| What it lacks | What to write |
+|---|---|
+| `field-sizing: content` | `<textarea class="fd-words">`: the kit measures the box, in every browser alike |
+| `text-decoration` with more than one word, as `underline dotted` | `text-decoration-line`, `-style` and `-color`, each for itself |
+| `scrollbar-color`, and `scrollbar-width: none` beside a mouse | `color-scheme: dark` on what is dark in a light theme too, and `.fd-no-scrollbar` on what has no bar |
+| `document.caretPositionFromPoint()` | `document.caretRangeFromPoint()`, which sees nothing in a shadow root |
+
+None of them says that it failed: the box stays one line high, the line is not there. So look at your page once in the
+window of an older system, or ask with `CSS.supports()`.
 
 ## GitHub
 
@@ -1670,7 +1725,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `chat.context` | none | the page | What one of its chats is about now, such as what is selected, as chips on the composer that go with each message: {chat, items: [{id, title, icon, text, image}]}, 8 at most, 8,000 characters in all, 4 with an image (a Blob); in place of the last ones. Answers {running}, and chat.changed tells when its agent starts and ends |
 | `pieces.changed` | none | the page | What the extension's marks, keys and menu entries in the app's own panels say has changed: the app asks piece.state again for the rows it shows. {piece} names one; without it, all of them |
 | `pieces.pick` | none | the page | In a panel a composer opened to pick something in (hello.piece.kind is provider): what the user picked, as chips on that composer that go with the next message: {items: [{id, title, icon, text, image}]}, as chat.context takes them. It closes the panel |
-| `pieces.resize` | none | the page | In a section: how high its page is, in its pixels: {height}; the section follows, up to 320. The kit says it by itself when the manifest gives the section no height |
+| `pieces.resize` | none | the page | In a section: how high its page is, in its pixels: {height, busy}; the section follows, up to 320. With busy the page still waits for what it shows, and the section keeps the room that it had the last time; a height of 0 with it: there is nothing in the page yet, and the app says that it loads. The kit says it by itself when the manifest gives the section no height, and is busy while the page opens, asks for its files or the runs, or has something with aria-busy |
 
 ### The bridge's events
 
@@ -1760,7 +1815,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | On any element | What it does |
 |---|---|
 | `data-keys` | beside data-tip: the keys that do the same, separated by spaces: Ctrl Shift G, which a Mac shows as ⇧ ⌘ G |
-| `data-tip` | on any element: its tooltip, left out where the element says the same in full |
+| `data-tip` | on any element: its tooltip, left out where the element says the same in full. A plain title shows as one too |
 | `data-tip-side` | top, bottom, left or right |
 
 ### The kit's classes and modules
@@ -1777,6 +1832,8 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `.fd-status` | The thin line of facts along the bottom. |
 | `.fd-reading` | A line that says what is being read, such as a &lt;p>. It shows after a moment, with three blocks before it that light in turn. |
 | `.fd-float` | A small panel over a canvas. |
+| `.fd-words` | For a &lt;textarea>: as high as the words in it, from its rows up to its max-height. The kit measures it, so it is so in every browser. |
+| `.fd-no-scrollbar` | On what scrolls: with no bar, for a row of tabs or a small bar of tools. |
 | `.fd-card` | A thing in a gallery, often a &lt;button>; aria-pressed="true" (or aria-selected in a listbox) when it is picked. .fd-checker is the ground under a picture that lets something through. |
 
 | Module | What it has |
@@ -1792,6 +1849,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `~kit/patch.js` | diff(before, after): what a change did to a text, small enough to keep; patch(text, hunks, back): does it again, or takes it back, on a text that has changed since in other places; merge(base, mine, theirs, {wins}): two changes of one text in one, undefined where both changed the same place, and null is a file that is not there; Changes: those that a file does not have yet, which go on with what others write in it: add({from, now}), onto(was, mine, there), written(change), undone(). |
 | `~kit/steps.js` | Steps: what was done to a project's files, kept in the extension's store, for undo and redo that a page and the AI's tools share: Steps.open(forge, {folder}), run({title, by, join}, async (work) => work.write(path, text, from) \| create \| remove \| move), undo(touches(path)), redo(…). A path may be a folder. For files in two places, {at: (path) => ({folder, path})} says which one is where. With from, the text that was read, a write keeps what others wrote meanwhile. create and move answer the path; as a function, (taken) => path, it is asked for another name while a file has that one, also one that came after your last look at the project. An undo takes back what the step did, not what others wrote since. Owed: what the file of an open document did not get, as on a full disk, which is tried again until the file has it: new Owed(doc, again, tell), is(error or null). nowNamed(path, find): the name by which find(name) finds something, once a file has another or its folder has; names(path): all that the steps tell of. |
 | `~kit/run-files.js` | The files that a run changed, or one task of it, at their commits: changesOf(forge, {run, task}, as) answers {goal, list: [{path, was, how, from, to}]}, how being changed, new, moved or gone, and as(files) makes the extension's own things of them, as sameThings does, to which door.wav that became door.ogg is one that changed; bothOf(list, async (commit, path) => …, came) gives each what it was and what it is, before and after; read(forge, action, fields, {base64}) runs a read and answers what it printed, or null. For pictures and sounds, nameAt(one, 'before' or 'after') is what git calls it, weigh(forge, names) a Map of how many bytes each has, and blobAt(forge, action, name, {type, weights}) the file itself, a Blob. The manifest declares the actions commit and changed, one that reads a file, and weights for weigh: the guide has them under What a run changed. |
+| `~kit/names.js` | fileName(text, most): what somebody calls a thing, as a file is called: Arrow (left) is arrow-left, Łódź is lodz, and other scripts keep their letters. '' when it has no letter and no number. latin(text): the Latin letters of a text without their accents. |
 | `~kit/tabs.js` | A document in a tab of its own: openTab(forge, {panel, title(name)}, name, look, more) opens one, which finds look in hello.context.look, and more beside it. new Tab(forge, hello.document, {panel, title, all, find, open, names, why, look, draw}) is what a page needs that is open for one: show(more) opens it, page(reads, more) is what stands there while there is nothing to see, with other keys in more, is(name), other(name) opens another in a tab of its own, home(context) goes to the page without a document, own(step) goes by which steps are about it. cameLast(forge, hello, (last) => …): whether this is the page that the person came to last, which answers when an AI asks what is open. |
 | `~kit/show.js` | What an AI's tool shows a person, in a page that they look at: const shown = showing(forge) on the background page, then await shown(call, what) says whether a page brought it before them; if none did, ui.open leaves them a key. shows(forge, hello, {has(what), takes(what), show(what)}) on every other page: has says that it is open there and takes that the page would open it, both no while the person is at work in it. |
 | `~kit/background.js` | Background: what a page asks of the extension's background page, which runs in one window of the app only and may start later than the page: new Background(forge, {told, opened}) and await background.ask(what, data), on every other page; answers(forge, {what: async (data) => answer}) on the background page, which gives tell(data) for every page to hear. |

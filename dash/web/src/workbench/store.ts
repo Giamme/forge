@@ -17,10 +17,12 @@ import { guardDroppedFiles } from '@/lib/dropped-files'
 import { own } from '@/lib/own'
 import type { PrefsStore } from '@/lib/prefs'
 import { HIDDEN_KEY, isHiddenPieces, piece, withPiece } from '@/lib/extension-hidden'
+import { isFrame } from '@/lib/elements'
 import { isListed, manifestScope } from '@/lib/extensions'
 import { sameFolder } from '@/lib/projects'
 import { SECTIONS, showSection, showSetting, type SectionId } from '@/lib/settings'
 import type { RunState } from '@/lib/status'
+import { inSight } from '@/lib/frame-input'
 import { byKey } from '@/lib/keys-home'
 import { noteOpened, sessionOf, terminalShown, wantedTerminal, type TerminalInfo, type TerminalList } from '@/lib/terminals'
 import { whyOf } from '@/lib/words'
@@ -81,7 +83,7 @@ import {
   skippedWords,
   uniqueName,
 } from './saved-layouts'
-import { FLOATING, homesOf, withPopoutsHome } from './popouts'
+import { FLOATING, homesOf, windowOver, withPopoutsHome } from './popouts'
 import { withWholeSizes } from './whole-sizes'
 import { DockSizes, docksOf, withLeastDrawer } from './dock-sizes'
 import { Selection } from './selection'
@@ -3505,7 +3507,9 @@ export class WorkbenchStore {
   // of the window.
   keepKeys() {
     const at = document.activeElement
-    if (!at || at === document.body || at.closest('[data-slot="toast"]')) this.giveKeys()
+    // WebKit leaves them with the frame of a panel that went behind until it draws the next picture.
+    const isLeft = isFrame(at) && !inSight(at)
+    if (!at || at === document.body || isLeft || at.closest('[data-slot="toast"]')) this.giveKeys()
   }
 
   // keepKeysSoon does so once the page is drawn, since its tabs are in the page header: after another panel came to the
@@ -3559,7 +3563,7 @@ export class WorkbenchStore {
     if (!api || this.locked() || panel.api.location.type === 'popout' || !available({ kind: 'popout' })) return
     const alone = panel.api.location.type === 'edge' && panel.group.panels.length === 1
     if (alone) api.updateOptions({ closeEmptyGroups: false })
-    const opening = api.addPopoutGroup(panel, { popoutUrl: '/popout.html' })
+    const opening = api.addPopoutGroup(panel, { popoutUrl: '/popout.html', position: windowOver(panel.group.element.getBoundingClientRect()) })
     if (alone) api.updateOptions({ closeEmptyGroups: true })
     if (await opening) {
       const own = panel.api.getWindow()

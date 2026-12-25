@@ -704,6 +704,26 @@ compose_answer_findings() { # compose_answer_findings <tdir>
   } > "$tmp" && mv "$tmp" "$tdir/retry_findings.next" || { rm -f "$tmp"; return 1; }
 }
 
+# answers.jsonl keeps every question of a task with what the user answered: {at, attempt, question, answer},
+# attempt the one that asked. The findings above go with the next review; this stays, for reading back.
+keep_answer() { # keep_answer <tdir>
+  python3 - "$1" <<'PY'
+import json, sys, time
+from pathlib import Path
+tdir = Path(sys.argv[1])
+def text(name):
+    try:
+        return (tdir / name).read_text(encoding='utf-8', errors='replace').strip()
+    except OSError:
+        return ''
+attempt = text('attempt')
+row = dict(at=int(time.time()), attempt=int(attempt) if attempt.isdigit() else None,
+           question=text('needs_input.md'), answer=text('answer.md'))
+with open(tdir / 'answers.jsonl', 'ab') as out:
+    out.write((json.dumps(row) + '\n').encode('utf-8'))
+PY
+}
+
 # The retry goes ahead: the composed findings replace the old ones, their source is the answer,
 # retry_findings.commit stays as it was, and the question and answer are consumed. The reviewer
 # and implementer sessions kept beside the old findings stay with them.
@@ -711,6 +731,7 @@ commit_answer_findings() { # commit_answer_findings <tdir>
   local tdir="$1"
   printf 'answer\n' > "$tdir/.retry_findings.source.tmp" && mv "$tdir/.retry_findings.source.tmp" "$tdir/retry_findings.source" \
     && mv "$tdir/retry_findings.next" "$tdir/retry_findings.md" || return 1
+  keep_answer "$tdir" || note "$(basename "$tdir"): the answer goes to the next attempt, but could not be kept in answers.jsonl"
   rm -f "$tdir/needs_input.md" "$tdir/answer.md"
 }
 

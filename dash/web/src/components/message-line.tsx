@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
-import { Textarea } from './ui/textarea'
+import { GrowingTextarea } from './ui/textarea'
 
 interface Props {
   label: string // for a screen reader: whom it is for
@@ -34,7 +34,7 @@ export function MessageLine({ label, hint, value, onChange, onSend, action, empt
         send()
       }}
     >
-      <Textarea
+      <GrowingTextarea
         aria-label={label}
         aria-describedby={about}
         placeholder={hint}
@@ -42,10 +42,10 @@ export function MessageLine({ label, hint, value, onChange, onSend, action, empt
         maxLength={max}
         value={value}
         autoComplete="off"
-        // One line of words, the room over and under it and the edge are as high as the key beside it.
+        // One line of words (1.4em, textarea.tsx), the room over and under it and the edge are as high as the key beside it.
         className={cn(
-          'field-sizing-content max-h-32 flex-1 resize-none',
-          size === 'sm' ? 'px-2 py-[calc((var(--spacing-key-small)-1lh)/2-1px)]' : 'py-[calc((var(--spacing-key)-1lh)/2-1px)]',
+          'max-h-32 flex-1',
+          size === 'sm' ? 'px-2 py-[calc((var(--spacing-key-small)-1.4em)/2-1px)]' : 'py-[calc((var(--spacing-key)-1.4em)/2-1px)]',
         )}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={(event) => {

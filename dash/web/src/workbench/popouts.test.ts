@@ -3,8 +3,8 @@
 // copy alike.
 import type { SerializedDockview } from 'dockview-react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { mountWorkbench, where, type Mounted } from '@/test/workbench'
-import { withPopoutsHome } from './popouts'
+import { fakeWindows, mountWorkbench, where, type Mounted } from '@/test/workbench'
+import { windowOver, withPopoutsHome } from './popouts'
 
 type Popout = NonNullable<SerializedDockview['popoutGroups']>[number]
 
@@ -19,6 +19,29 @@ function arrangement(more: object): SerializedDockview {
     ...more,
   } as unknown as SerializedDockview
 }
+
+describe('the window of a panel', () => {
+  it.each([
+    ['as large as the panel was, and over it', [300, 40, 700, 700], [300, 40, 700, 700]],
+    ['with the room of a floating one for what stood in a narrow column', [60, 40, 225, 700], [60, 40, 480, 700]],
+    ['and to the left of it where the app’s window ends', [1055, 640, 225, 160], [800, 440, 480, 360]],
+  ])('opens %s', (_, [x, y, width, height], [left, top, wide, high]) => {
+    vi.stubGlobal('innerWidth', 1280)
+    vi.stubGlobal('innerHeight', 800)
+    vi.stubGlobal('screenX', 100)
+    vi.stubGlobal('screenY', 20)
+    expect(windowOver(new DOMRect(x, y, width, height))).toEqual({ left: 100 + left, top: 20 + top, width: wide, height: high })
+    vi.unstubAllGlobals()
+  })
+
+  it('is asked of the browser with that room', async () => {
+    fakeWindows()
+    const m = mountWorkbench({}, [], '#/runs/k1/tasks')
+    await m.store.popout(m.api.getPanel('inspector')!)
+    expect(vi.mocked(window.open).mock.lastCall![2]).toMatch(/width=480,height=360/)
+    m.unmount()
+  })
+})
 
 describe('the panels of a popped-out window, in an arrangement', () => {
   it('go back to the tabs they came from, in front', () => {

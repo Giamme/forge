@@ -68,6 +68,14 @@ describe('what is done to the project’s drawings', () => {
     expect([has('icons/bell-2.svg'), has('art/logo.svg')]).toEqual([false, false])
   })
 
+  it('calls a file as somebody writes it who writes in other letters', async () => {
+    const { at } = await desk({ 'icons/arrow.svg': page('') })
+    const { paths } = await acts.create(at, 'icons', [{ name: 'Красный дом', text: page('') }], 'You')
+    expect(paths).toEqual(['icons/красный-дом.svg'])
+    expect(await acts.rename(at, 'icons/arrow.svg', 'Стрелка_2', 'You')).toBe('icons/Стрелка_2.svg')
+    expect(await acts.rename(at, 'icons/Стрелка_2.svg', 'Красная стрелка', 'You')).toBe('icons/красная-стрелка.svg')
+  })
+
   it('gives a new file a name nobody has, and takes no other’s', async () => {
     const { at, text } = await desk({ 'icons/arrow.svg': page('<path d="M0 0h4"/>'), 'icons/bell.svg': page('') })
     const { paths } = await acts.create(at, 'icons', [{ name: 'Arrow', text: page('') }, { name: 'arrow', text: page('') }], 'You')
@@ -189,5 +197,11 @@ describe('an element’s name', () => {
     expect(() => rename(draft, eye.key, '2nd')).toThrow('begins with a letter')
     expect(rename(draft, eye.key, '')).toBe('')
     expect(draft.drawing.text).toContain('<circle r="2" fill="url(#dawn)"/>')
+  })
+
+  it('may be in any script, and one that begins with it is another', () => {
+    const draft = new Draft(new Drawing(page('<style>#глаз{opacity:.9}#глаза{opacity:.8}</style><g id="глаза"><circle id="глаз" r="2"/></g>')))
+    expect(rename(draft, draft.drawing.byId('глаз').key, 'हिन्दी नेत्र')).toBe('हिन्दी-नेत्र')
+    expect(draft.drawing.text).toContain('<style>#हिन्दी-नेत्र{opacity:.9}#глаза{opacity:.8}</style>')
   })
 })

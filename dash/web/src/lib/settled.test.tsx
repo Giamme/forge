@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { HOLD, LATE, useHeld, useSettled } from './settled'
+import { HOLD, LATE, useHeld, useMost, useSeen, useSettled } from './settled'
 
 afterEach(() => vi.useRealTimers())
 
@@ -61,6 +61,32 @@ describe('useHeld', () => {
     expect(result.current).toBe(3)
     rerender({ rows: 0 })
     act(() => vi.advanceTimersByTime(HOLD))
+    expect(result.current).toBe(0)
+  })
+})
+
+describe('useSeen', () => {
+  it('holds all that there was, and is the same set while nothing new comes', () => {
+    const { result, rerender } = renderHook(({ there }) => useSeen(there), { initialProps: { there: ['waiting'] } })
+    rerender({ there: ['work', 'waiting'] })
+    const before = result.current
+    expect([...before]).toEqual(['waiting', 'work'])
+    rerender({ there: ['done'] })
+    expect([...result.current]).toEqual(['waiting', 'work', 'done'])
+    const all = result.current
+    rerender({ there: [] })
+    expect(result.current).toBe(all)
+  })
+})
+
+describe('useMost', () => {
+  it('grows and does not shrink, until it is about something else', () => {
+    const { result, rerender } = renderHook(({ of, now }) => useMost(of, now), { initialProps: { of: 'k1', now: 0 } })
+    rerender({ of: 'k1', now: 62 })
+    expect(result.current).toBe(62)
+    rerender({ of: 'k1', now: 31 })
+    expect(result.current).toBe(62)
+    rerender({ of: 'k2', now: 0 })
     expect(result.current).toBe(0)
   })
 })

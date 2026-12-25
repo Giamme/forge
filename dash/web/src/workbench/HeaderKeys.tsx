@@ -26,7 +26,7 @@ export function HeaderKeys({ panel, quiet = false }: { panel: string | undefined
       role="group"
       aria-label={`Keys of ${face.extension}`}
       data-slot="header-keys"
-      className="flex flex-none items-center gap-1 in-[[data-short~=rows]]:order-1 in-[[data-short~=rows]]:shrink in-[[data-short~=rows]]:basis-full in-[[data-short~=rows]]:flex-wrap"
+      className="flex flex-none items-center gap-1 in-[[data-short~=rows]]:order-1 in-[[data-short~=rows]]:min-w-0 in-[[data-short~=rows]]:flex-1 in-[[data-short~=rows]]:flex-wrap"
     >
       {face.keys.map((key) => (
         <Key key={key.id} def={key} quiet={quiet} press={(item, pasted) => face.press(key.id, item, pasted)} focus={face.focus} />
@@ -133,14 +133,20 @@ function Key({ def, quiet, press, focus }: { def: HeaderKey; quiet: boolean; pre
   )
 }
 
-// PanelMarks are a panel's badge and unsaved mark, after its title.
-export function PanelMarks({ panel, className }: { panel: string; className?: string }) {
+// PanelMarks are a panel's badge and unsaved mark, after its title. room is the badge whose room is kept while the page
+// says none (TabMarks.tsx).
+export function PanelMarks({ panel, room, className }: { panel: string; room?: string; className?: string }) {
   const face = usePanelFace(panel)
-  if (!face?.badge && !face?.dirty) return null
+  const badge = face?.badge || room
+  if (!badge && !face?.dirty) return null
   return (
     <span data-slot="panel-marks" className={cn('inline-flex flex-none items-center gap-1.5', className)}>
-      {face.badge && <span className="rounded-small bg-key px-1 mono-meta text-[11px] text-ink-2">{face.badge}</span>}
-      {face.dirty && (
+      {badge && (
+        <span aria-hidden={!face?.badge || undefined} className={cn('rounded-small bg-key px-1 mono-meta text-[11px] text-ink-2', !face?.badge && 'invisible')}>
+          {badge}
+        </span>
+      )}
+      {face?.dirty && (
         <span role="img" aria-label="Not saved" title="Not saved" className="size-[7px] rounded-full bg-ink-2" />
       )}
     </span>
@@ -148,19 +154,21 @@ export function PanelMarks({ panel, className }: { panel: string; className?: st
 }
 
 // AtWork names the AI that works in the extension through its live tools now, and what it does: on for as
-// long as it works, and a moment after. In a narrow window its words give way, not the header's row.
+// long as it works, and a moment after. It comes with every step that the AI takes, so it shows only where the header has
+// room to spare, and moves nothing (head-room.ts).
 export function AtWork({ extension }: { extension: string }) {
   const work = useActivity(extension)
   if (!work) return null
   return (
     <span
       data-slot="at-work"
+      data-spare=""
       title={`${work.by}: ${work.title}`}
-      className={cn('inline-flex max-w-max min-w-0 flex-[1_1_110px] items-center gap-1.5 overflow-hidden rounded-full border border-rule-2 bg-module-2 py-0.5 pr-2.5 pl-2 text-[12px] text-ink-2 transition-opacity', !work.running && 'opacity-70')}
+      className={cn('relative inline-flex flex-none items-center gap-1.5 rounded-full border border-rule-2 bg-module-2 py-0.5 pr-2.5 pl-2 text-[12px] text-ink-2 transition-opacity data-[gone=whole]:sr-only', !work.running && 'opacity-70')}
     >
       <Lamp state={work.running ? 'amber' : 'green'} decorative className="size-[7px]" />
-      <span className="flex-none font-semibold text-ink-strong">{work.by}</span>
-      <span className="max-w-44 min-w-0 truncate">{work.title}</span>
+      <span className="max-w-44 truncate font-semibold text-ink-strong">{work.by}</span>
+      <span className="max-w-44 truncate in-data-[gone=words]:sr-only">{work.title}</span>
     </span>
   )
 }

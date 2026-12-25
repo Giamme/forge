@@ -17,7 +17,10 @@ import './elements.js'
 import './controls.js'
 import { comeIn } from './come-in.js'
 import { mendDrags } from './drags.js'
+import { bringsFiles, mendDrops } from './drops.js'
 import { unfit } from './fit.js'
+import { growBoxes } from './grows.js'
+import { mendPastes } from './pastes.js'
 import { toBlob } from './picture.js'
 
 // The stylesheet, linked once, before anything shows (a page may link it in its <head> itself).
@@ -428,21 +431,40 @@ const ready = connect().then(({ hello, port: given }) => {
 // What a page opens with, where the app has it at hand. A program, the network, a model or the person takes a while: the
 // page shows meanwhile, and says what it waits for.
 const AT_HAND = /^(runs\.(list|get)|(project|selection|scope|state|settings)\.get|store\.(get|keys)|files\.(list|read))$/
-comeIn(() => !port || [...pending.values()].some(({ method }) => AT_HAND.test(method)))
+const opens = () => !port || [...pending.values()].some(({ method }) => AT_HAND.test(method))
+comeIn(opens)
+
+const EMPTY = 4000 // ms after which a section's page with nothing in it is not one that still reads
 
 // fitSection keeps a section of one of the app's panels as high as its page: the app follows the height
-// told, up to a section's most, and past it the page scrolls.
+// told, up to a section's most, and past it the page scrolls. While the page opens, has nothing in it yet, or something in
+// it has aria-busy, the section keeps its room: what is below it would move for as long as the page reads, and back again.
+// One with nothing in it yet tells no height: the app says that it loads.
 function fitSection() {
-  document.documentElement.dataset.fdFit = ''
-  let told = 0
+  const root = document.documentElement
+  root.dataset.fdFit = ''
+  let told = ''
+  let later = 0
+  let empty = 0 // since when there is nothing in the page
   const tell = () => {
+    clearTimeout(later)
+    later = 0
+    const box = document.body.getBoundingClientRect()
+    if (!box.width) return // out of sight, where nothing has a size: this is told again when it shows
     const style = getComputedStyle(document.body)
-    const height = Math.ceil(document.body.getBoundingClientRect().height + parseFloat(style.marginTop) + parseFloat(style.marginBottom))
-    if (height === told || !height) return
-    told = height
-    call('pieces.resize', { height }).catch(() => {})
+    const [margin, padding] = ['margin', 'padding'].map((side) => parseFloat(style[`${side}Top`]) + parseFloat(style[`${side}Bottom`]))
+    empty = box.height > padding ? 0 : empty || performance.now()
+    const waits = empty > 0 && performance.now() - empty < EMPTY
+    const busy = waits || !('fdThere' in root.dataset) || opens() || !!document.querySelector('[aria-busy="true"]')
+    if (busy) later = setTimeout(tell, 250)
+    const height = waits ? 0 : Math.ceil(box.height + margin)
+    if (told === `${height} ${busy}`) return
+    told = `${height} ${busy}`
+    call('pieces.resize', busy ? { height, busy } : { height }).catch(() => {})
   }
   new ResizeObserver(tell).observe(document.body)
+  // The end of what is busy may leave the page as high as it is, and with it the section takes the room for what is there now.
+  new MutationObserver(() => later && tell()).observe(document.body, { subtree: true, childList: true, attributeFilter: ['aria-busy'] })
   tell()
 }
 
@@ -774,6 +796,11 @@ forge.models.device = async () => {
 
 // ---- keys
 
+// A key that somebody composes a word with (Japanese, Chinese, Korean, an accent) is the word's: the Enter that takes it,
+// the Escape that gives it up. The field has it, and nothing of the page hears of it, or it would send or close. Safari
+// says that the word is done before it tells of its key, which has the old number then (webkit.org/b/165004).
+window.addEventListener('keydown', (event) => (event.isComposing || event.keyCode === 229) && event.stopImmediatePropagation(), { capture: true })
+
 // WebKit on Linux, which draws the app's own window there, does not know the name of Tab when Shift is held with it. It
 // has it before anything hears of the key.
 window.addEventListener(
@@ -840,15 +867,13 @@ for (const name of ['pointerup', 'auxclick']) {
 // ---- files
 
 // A file or a link that is let go of where nothing takes it stays where it is: the browser would open it in the page's
-// place, or in the app's. A link goes where words go. WebKit on Linux does not call a file one: it tells of its address
-// then, as an address and as a link, and never as words. It goes by the answer to dragenter until the pointer moves on, so
+// place, or in the app's. A link goes where words go. WebKit goes by the answer to dragenter until the pointer moves on, so
 // that one refuses nothing: a file let go of right then is dropped, on what takes it or here.
 for (const name of ['dragenter', 'dragover', 'drop']) {
   window.addEventListener(name, (event) => {
     const types = event.dataTransfer?.types ?? []
-    const link = types.includes('text/uri-list')
-    const files = types.includes('Files') || (link && types.includes('text/html') && !types.includes('text/plain'))
-    if (event.defaultPrevented || !(files || link)) return
+    const files = bringsFiles(types)
+    if (event.defaultPrevented || !(files || types.includes('text/uri-list'))) return
     if (event.target instanceof Element && event.target.closest(files ? 'input[type=file]' : ':read-write')) return
     event.preventDefault()
     if (name !== 'dragenter') event.dataTransfer.dropEffect = 'none'
@@ -980,13 +1005,28 @@ window.addEventListener('keydown', (event) => {
 })
 
 mendDrags(window)
+mendDrops(window)
+mendPastes(window)
+growBoxes()
 
 // A menu or a question of the app takes the keyboard out of the page, and the browser forgets which element had it.
 // That one has it again once the page does, unless the person let go of it: with Tab, or with a press beside it, which
 // puts the keyboard where it lands.
 let had = null
-document.addEventListener('focusin', ({ target }) => (had = { el: target, ring: target.matches(':focus-visible') }))
-window.addEventListener('pointerdown', ({ target }) => (had = had?.el.contains(target) ? had : null), { capture: true })
+let wish = null // what the page gave the focus to, and what did not get it yet
+const nothingHasIt = () => document.activeElement === document.body
+document.addEventListener('focusin', ({ target }) => {
+  had = { el: target, ring: target.matches(':focus-visible') }
+  wish = null
+})
+window.addEventListener(
+  'pointerdown',
+  ({ target }) => {
+    had = had?.el.contains(target) ? had : null
+    wish = null
+  },
+  { capture: true },
+)
 // From a press until the next key the ring of the keyboard stays away (forge-kit.css), and from the start on too: the app
 // gives a page the keys as somebody goes to it, mostly with a press.
 document.documentElement.dataset.fdPressed = ''
@@ -994,19 +1034,24 @@ window.addEventListener('pointerdown', () => (document.documentElement.dataset.f
 window.addEventListener('keydown', () => delete document.documentElement.dataset.fdPressed, { capture: true })
 document.addEventListener('focusout', () =>
   setTimeout(() => {
-    if (document.hasFocus() && document.activeElement === document.body) had = null
+    if (document.hasFocus() && nothingHasIt()) had = null
   }),
 )
 window.addEventListener('focus', () => {
   lostAt = -Infinity
-  if (document.activeElement === document.body && had?.el.isConnected) had.el.focus({ preventScroll: true, focusVisible: had.ring })
+  const { el, how } = wish ?? {}
+  wish = null
+  el?.focus(...how)
+  if (nothingHasIt() && had?.el.isConnected) had.el.focus({ preventScroll: true, focusVisible: had.ring })
 })
 
-// The page does not take the keyboard back by itself. A browser lets it do so for some seconds after a press in it, and
-// what the person types elsewhere by then would go into it. So a field that wants the focus back as soon as it loses it
-// has it when the page has the keyboard again, and a page that nobody sees gives the focus to nothing. What a frame in
-// the page itself has, it may take back, and a press brings the keyboard here at once.
+// The page does not take the keyboard by itself: what the person types elsewhere by then would go into it. Chrome lets a
+// page do so only for some seconds after a press in it, Firefox at any time, and WebKit once somebody pressed in it: there,
+// what the page gives the focus to while nobody just pressed in it has it once the keyboard comes. A field that wants it
+// back as soon as it loses it has it then too, and a page that nobody sees gives the focus to nothing. What a frame in the
+// page itself has, it may take back, and a press brings the keyboard here at once.
 const AT_ONCE = 300 // ms
+const inChrome = () => 'userActivation' in MessageEvent.prototype
 let lostAt = -Infinity // when the page lost the keyboard
 let behind = false // its panel is behind another one, or it was left
 window.addEventListener('blur', () => (lostAt = performance.now()))
@@ -1022,7 +1067,38 @@ window.addEventListener(
 for (const { prototype } of [HTMLElement, SVGElement]) {
   const { focus } = prototype
   prototype.focus = function (...how) {
-    const wantsItBack = performance.now() < lostAt + AT_ONCE && !document.hasFocus() && (this === had?.el || had?.el.shadowRoot?.contains(this))
-    if (!behind && !wantsItBack) focus.apply(this, how)
+    if (behind) return
+    const elsewhere = !document.hasFocus()
+    const wantsItBack = elsewhere && performance.now() < lostAt + AT_ONCE && (this === had?.el || had?.el.shadowRoot?.contains(this))
+    const byItself = elsewhere && !inChrome() && navigator.userActivation?.isActive === false
+    if (!wantsItBack && !byItself) focus.apply(this, how)
+    if (byItself || (!pressedYet && nothingHasIt())) wish = { el: this, how }
   }
+}
+
+// WebKit, which draws the app's own window on a Mac and on Linux, gives nothing in a page the focus before a key or a press
+// in it, though the page has the keyboard: the name of a new board that was asked for from the palette went nowhere. So the
+// first key takes the focus to what asked for it, or to the first control of a question that has the page to itself. It is
+// often only let go of here, as the Enter of the palette is. A letter is written there, and is no shortcut of the page's;
+// Tab goes no further, for nothing had shown where it was.
+let pressedYet = false
+window.addEventListener('pointerdown', ({ isTrusted }) => (pressedYet ||= isTrusted), { capture: true })
+for (const name of ['keydown', 'keyup']) {
+  window.addEventListener(
+    name,
+    (event) => {
+      if (pressedYet || !event.isTrusted) return
+      pressedYet = true
+      const { el, how = [] } = wish ?? { el: nothingHasIt() && modal() && tabbables()[0] }
+      wish = null
+      if (!el) return
+      el.focus(...how)
+      if (name === 'keyup' || nothingHasIt()) return
+      const { key, code, ctrlKey, metaKey } = event
+      const isTab = code === 'Tab'
+      if (isTab) event.preventDefault()
+      if (isTab || (key.length === 1 && !ctrlKey && !metaKey && (el.isContentEditable || el.matches('input, textarea')))) event.stopImmediatePropagation()
+    },
+    { capture: true },
+  )
 }

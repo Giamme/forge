@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { reviewersOf } from '@/lib/acts'
 import type { CommandState } from '@/lib/commands'
 import type { RunDetail, Task } from '@/lib/forge'
+import { RAN } from '@/lib/fresh'
 import { draftNow } from '@/lib/plans'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
@@ -92,6 +93,20 @@ describe('what comes next, on the run page', () => {
     await act(async () => tell(LANDING))
     expect(await key('Take it into main')).toBeInTheDocument()
     expect(document.querySelector('[data-slot=next-to-come]')).toBeNull()
+  })
+
+  it('keeps the line for what git says as a run ends before your eyes', async () => {
+    let tell = (_: unknown) => {}
+    const told = new Promise((resolve) => (tell = resolve))
+    const { h } = await next(done({ verification_status: null, at_work: { command: 'verify', at: 1 } }), LANDING, { 'GET /api/runs/k1/landing': () => told })
+    const lines = () => [...place()!.querySelectorAll('p')].map((line) => line.textContent)
+    expect(lines()).toEqual([expect.stringContaining('The checks run on the whole run.')])
+    h.send('run:k1', done())
+    await waitFor(() => expect(lines()).toEqual(['Both tasks are in and the checks pass.', '\u00a0']))
+    expect(screen.queryByRole('button', { name: /Take it/ })).toBeNull() // it names the branch
+    await act(async () => tell(LANDING))
+    await waitFor(() => expect(lines()).toEqual(['Both tasks are in and the checks pass.', expect.stringContaining('3 files')]))
+    expect(await key('Take it into main')).toBeInTheDocument()
   })
 
   it('says what to do first when the branch cannot take it', async () => {
@@ -312,6 +327,19 @@ describe('what comes next on a run of one task', () => {
     await userEvent.click(await key('Commit it'))
     await waitFor(() => expect(asked).toEqual([{ dir: runDetail().repo, typed: 'git add -A; git commit -m "A module that adds up prices"', title: 'Commit' }]))
     expect(bodies).toEqual([]) // forge itself commits nothing
+  })
+
+  it('sees the commit a moment after Enter in a terminal, not at its next look', async () => {
+    let told: unknown = CHANGE
+    await next(soloRun('PASS'), CHANGE, { 'GET /api/runs/k1/landing': () => told })
+    await key('Commit it')
+    told = { ...CHANGE, has: true, dirty: { paths: [], total: 0 } }
+    const terminal = document.body.appendChild(document.createElement('div'))
+    terminal.className = 'xterm'
+    fireEvent.keyDown(terminal, { key: 'Enter' })
+    expect(await screen.findByText('The change passed its review. It is in main.', undefined, { timeout: 3 * RAN })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Commit it' })).toBeNull()
+    terminal.remove()
   })
 
   it('shows its change, which only its task has', async () => {

@@ -474,7 +474,6 @@ button.branch:hover {
   padding: 0 16px 8px;
   overflow-x: auto;
   border-bottom: 1px solid var(--fd-rule);
-  scrollbar-width: none;
 }
 .tabs > button {
   display: inline-flex;
@@ -1074,7 +1073,6 @@ input[type="date"] {
   padding: 10px 12px;
   border: 0;
   background: transparent;
-  field-sizing: content;
   resize: vertical;
 }
 .write[data-small] textarea {
@@ -1506,7 +1504,8 @@ b.odd {
   unicode-bidi: isolate;
 }
 u.odd {
-  text-decoration: underline wavy var(--fd-lamp-amber);
+  text-decoration-color: var(--fd-lamp-amber);
+  text-decoration-style: wavy;
   text-underline-offset: 3px;
 }
 code[role="cell"] i[data-tone="remark"] {
@@ -1693,6 +1692,7 @@ code[role="cell"] i[data-tone="word"] {
   font: 12px / 1.5 var(--fd-font-sans);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+  unicode-bidi: plaintext;
 }
 .commit > .sha {
   padding: 4px 0;

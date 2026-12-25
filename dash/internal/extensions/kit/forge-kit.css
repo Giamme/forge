@@ -83,6 +83,20 @@ html[data-fd-fit] body {
 * {
   scrollbar-width: thin;
 }
+/* What scrolls with no bar. The WebKit of macOS 15 gives even a bar without a width a grip, beside a mouse. Its own older
+   way takes that away too, and is heard only where the newer one says nothing. */
+.fd-no-scrollbar {
+  scrollbar-width: none;
+}
+@supports selector(::-webkit-scrollbar) {
+  .fd-no-scrollbar {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+  .fd-no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
 /* What has the keys. A browser rounds an outline down to whole pixels of the screen, and at the app's usual interface
    size (90%) two would come out as one. Bare words that open something have round corners then too. */
 :focus-visible {
@@ -449,6 +463,11 @@ fd-field > label {
   letter-spacing: var(--fd-label-small-tracking);
   text-transform: var(--fd-label-small-case);
 }
+/* What somebody writes runs the way its own letters do, each line by itself: Arabic and Hebrew from the right. Code, a
+   path and an id, whose spelling nobody checks, run from the left. */
+:where(input, textarea):where(:not([spellcheck="false"])) {
+  unicode-bidi: plaintext;
+}
 fd-field input,
 fd-field select,
 fd-field textarea,
@@ -667,6 +686,7 @@ fd-list .fd-title {
   color: var(--fd-ink-strong);
   text-overflow: ellipsis;
   white-space: nowrap;
+  unicode-bidi: plaintext;
   font-size: var(--fd-text-row-size);
   font-weight: var(--fd-text-row-weight);
 }
@@ -716,6 +736,7 @@ fd-diff {
   overflow-wrap: anywhere;
 }
 fd-log {
+  color-scheme: dark; /* so that a bar shows on glass too where a browser takes no colour for it */
   scrollbar-color: var(--fd-glass-off) transparent;
 }
 fd-log:hover {

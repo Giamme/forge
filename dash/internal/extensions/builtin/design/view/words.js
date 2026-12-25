@@ -161,9 +161,32 @@ export function editWords(canvas, item, at = null, { all = !at, chosen = null, s
   const selection = window.getSelection()
   const part = chosen && rangeOf(view.el(key), chosen)
   if (part) return selection.setBaseAndExtent(part.startContainer, part.startOffset, part.endContainer, part.endOffset)
-  const caret = !all && at && document.caretPositionFromPoint?.(at.clientX, at.clientY, { shadowRoots: [host.shadowRoot] })
+  const caret = !all && at && caretAt(el, at, host.shadowRoot)
   if (caret && el.contains(caret.offsetNode)) selection.setBaseAndExtent(caret.offsetNode, caret.offset, caret.offsetNode, caret.offset)
   else selection.selectAllChildren(el)
+}
+
+// caretAt is the place between two letters where a press was: {offsetNode, offset}. The WebKit of macOS 15 cannot say that of
+// words in a shadow root. There it is the nearest side of the nearest letter, in the nearest line.
+function caretAt(el, { clientX: x, clientY: y }, shadowRoot) {
+  if (document.caretPositionFromPoint) return document.caretPositionFromPoint(x, y, { shadowRoots: [shadowRoot] })
+  let caret = null
+  let least = Infinity
+  const letter = document.createRange()
+  const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+  while (texts.nextNode()) {
+    const { currentNode: offsetNode } = texts
+    for (let at = 0; at < offsetNode.length; at++) {
+      letter.setStart(offsetNode, at)
+      letter.setEnd(offsetNode, at + 1)
+      const { left, right, top, bottom } = letter.getBoundingClientRect()
+      const far = Math.max(top - y, y - bottom, 0) * 1e4 + Math.max(left - x, x - right, 0)
+      if (far >= least) continue
+      least = far
+      caret = { offsetNode, offset: x > (left + right) / 2 ? at + 1 : at }
+    }
+  }
+  return caret
 }
 
 const clip = (text) => {

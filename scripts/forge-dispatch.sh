@@ -728,9 +728,14 @@ case "$HARNESS" in opencode|antigravity) PROMPT="$(cat "$PROMPT_FILE")" ;; esac
 # know profiles keeps a plain read-only sandbox. Probed with `codex sandbox -P` and
 # `codex debug prompt-input` (0.164): the profile wins, and the repository stays read-only.
 codex_read_only() {
+  local path item
   CMD+=(-c 'sandbox_mode="read-only"')
+  # An agent held to reading brings a profile of its own, for the project alone (codex_profile in forge_skillset.py).
+  for item in ${AGENT_ARGS[@]+"${AGENT_ARGS[@]}"}; do
+    case "$item" in default_permissions=*) return 0 ;; esac
+  done
   [ -n "$ROLE_TMP" ] || return 0
-  local path="${ROLE_TMP//\\/\\\\}"
+  path="${ROLE_TMP//\\/\\\\}"
   path="${path//\"/\\\"}"
   CMD+=(-c 'default_permissions="forge-read-only"'
         -c "permissions.forge-read-only.filesystem={\"/\"=\"read\", \"$path\"=\"write\"}")
@@ -944,6 +949,9 @@ if scratch_role; then
   else
     ROLE_TMP="$RUN_DIR/.$ROLE-tmp.XXXXXX"
   fi
+  # An agent that only reads may write there and nowhere else, so it does not go without one: its harness would take the
+  # computer's own temporary folder.
+  [ -n "$ROLE_TMP" ] || [ "$AGENT_READS" != 1 ] || die "cannot make the temporary folder of an agent that only reads"
   D_ROLE_TMP="$ROLE_TMP"
   [ -z "$ROLE_TMP" ] || ! forge_is_windows || D_ROLE_TMP="$(forge_host_path "$ROLE_TMP")"
 fi

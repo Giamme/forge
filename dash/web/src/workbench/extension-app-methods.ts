@@ -4,7 +4,7 @@
 // computer it talks to, its long jobs, its sounds and its chats. The rest is extension-methods.ts, which puts
 // the two together.
 import { ERRORS, type ErrorKind } from '@/lib/bridge-api'
-import { BridgeError, isBytes, shownText, text, type BrokerAnswer, type CallContext, type PageMethods, type Params } from '@/lib/bridge-host'
+import { BridgeError, flag, isBytes, shownText, text, type BrokerAnswer, type CallContext, type PageMethods, type Params } from '@/lib/bridge-host'
 import { brokerPut } from '@/lib/extension-broker'
 import { changeDesk, deskAt, MAX_CONTEXT, MAX_ITEMS, MAX_PICTURES, type ContextItem } from '@/lib/chat-desk'
 import { MAX_MESSAGE } from '@/lib/chats'
@@ -524,7 +524,7 @@ export function appMethods(env: FrameEnv): PageMethods {
       if (!env.piece?.resize) throw new BridgeError('unavailable', 'only a section of one of the app’s panels is as high as its page')
       const { height } = params
       if (typeof height !== 'number' || !(height >= 0)) throw new BridgeError('invalid', 'height is a number of pixels')
-      env.piece.resize(height)
+      env.piece.resize(height, flag(params, 'busy', false))
       return {}
     },
 

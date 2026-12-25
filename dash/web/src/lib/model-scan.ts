@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { api, RequestError } from './api'
 import { useLookAgain } from './fresh'
 import { compareRows, type CatalogRow, type ModelScan } from './profile-draft'
-import { ago } from './time'
+import { agoSaid } from './time'
 
 // ---- what is shown
 
@@ -74,7 +74,7 @@ export function noteOf(row: CatalogRow): string | null {
 export function scannedAgo(when: string | null | undefined, now = Date.now()): string | null {
   if (!when) return null
   const then = Date.parse(when)
-  return Number.isNaN(then) ? null : ago(now - then)
+  return Number.isNaN(then) ? null : agoSaid(now - then)
 }
 
 // ---- the newest answer, shared

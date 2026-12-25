@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CommandState } from '@/lib/commands'
 import { forgetSharedScan } from '@/lib/model-scan'
+import type { RunSummary } from '@/lib/forge'
 import type { Plan } from '@/lib/plans'
 import { toast } from '@/components/ui/toast'
 import { FakeWebSocket } from '@/test/fakes'
@@ -270,7 +271,7 @@ describe('Earlier goals', () => {
   it('lists each goal of the repository once, and writes the whole goal of the one pressed', async () => {
     const { h } = await panel(<StartRunPanel />, { routes: { '/api/runs/k1': { request: 'Paginate the product search\n\nCursor, not offset.' } } })
     h.send('runs', { runs })
-    expect(list().getAllByRole('button').map((b) => b.title)).toEqual(['Write this goal again: Paginate the product search'])
+    expect(list().getAllByRole('button').map((b) => b.title)).toEqual(['Paginate the product search\nWrite this goal again'])
     await userEvent.click(list().getByRole('button'))
     await waitFor(() => expect(screen.getByRole('textbox', { name: GOAL })).toHaveValue('Paginate the product search\n\nCursor, not offset.'))
   })
@@ -279,7 +280,7 @@ describe('Earlier goals', () => {
     const { h } = await panel(<StartRunPanel />)
     h.send('runs', { runs: runs.map((run) => ({ ...run, repo_branch: null })) }) // forge finds none of them now
     expect(screen.getByRole('button', { name: 'Pick a repository' })).toBeInTheDocument()
-    expect(list().getAllByRole('button').map((b) => b.title)).toEqual(['Write this goal again: Paginate the product search', 'Write this goal again: Dark mode for the blog'])
+    expect(list().getAllByRole('button').map((b) => b.title)).toEqual(['Paginate the product search\nWrite this goal again', 'Dark mode for the blog\nWrite this goal again'])
     await userEvent.click(list().getByRole('button', { name: /Dark mode/ }))
     expect(await screen.findByRole('button', { name: /^Repository\s*blog/ })).toBeInTheDocument()
     expect(list().getAllByRole('button')).toHaveLength(1)
@@ -491,7 +492,7 @@ describe('Approval', () => {
     expect(wave('Wave 2')).toEqual(['docs'])
     expect(list.getByRole('heading', { name: 'Wave 1 2 side by side' })).toBeInTheDocument()
     expect(list.getByRole('heading', { name: 'Wave 2 after wave 1' })).toBeInTheDocument()
-    expect(screen.getByText('Starts 2 dwarves in 2 worktrees')).toBeInTheDocument()
+    expect(screen.getByText('Starts with 2 of 3 tasks')).toBeInTheDocument()
     expect(screen.getByText(inFull(/forge-parallel\.sh run .* --max-parallel 3/))).toBeInTheDocument()
   })
 
@@ -606,7 +607,7 @@ describe('Approval', () => {
   it('has the parts of a task that is split under it, at every level, and says what the task itself is for', async () => {
     const { h } = await split()
     const list = within(await screen.findByRole('region', { name: "The plan's tasks" }))
-    expect(screen.getByText('Starts 1 dwarf in 1 worktree')).toBeInTheDocument()
+    expect(screen.getByText('Starts with 1 of 2 tasks, one after the other')).toBeInTheDocument()
     h.send('run:p1', inParts())
     const parts = within(list.getByRole('list', { name: 'The parts of cart' }))
     expect(within(parts.getByRole('list', { name: 'The parts of cart-code' })).getAllByRole('button').map((b) => b.dataset.task)).toEqual(['cart/cart-code/lines', 'cart/cart-code/rules'])
@@ -614,7 +615,7 @@ describe('Approval', () => {
     expect(document.querySelector('[data-task="cart"]')).toHaveTextContent('cart A cart in 2 parts')
     expect(document.querySelector('[data-task="cart/cart-tests"]')).toHaveTextContent('cart-tests The cart-tests haiku high')
     // Its first part starts as two.
-    expect(screen.getByText('Starts 2 dwarves in 2 worktrees')).toBeInTheDocument()
+    expect(screen.getByText('Starts with 2 of 4 tasks, then up to 3 at once')).toBeInTheDocument()
     const cart = screen.getByRole('region', { name: 'The task cart' })
     expect(cart).toHaveTextContent('The module and its tests can be written side by side.')
     expect(cart).toHaveTextContent('only if the whole is sent back')
@@ -699,6 +700,29 @@ describe('Approval', () => {
     await userEvent.click(await screen.findByRole('button', { name: /Approve and run/ }))
     expect(await screen.findByText('Approve and run 1 task?')).toBeInTheDocument()
     expect(screen.getByText(/: one dwarf in a worktree of its own, and a reviewer reads what it did before it merges\./)).toBeInTheDocument()
+  })
+
+  it('says how a plan goes on after its first task: one after the other, or several at once', async () => {
+    const planned = (id: string, wave: number) => ({ ...plan().tasks![0], id, wave, deps: wave > 1 ? ['a'] : [] })
+    const chain = [planned('a', 1), planned('b', 2), planned('c', 3)]
+    await panel(<ApprovalPanel />, { values: { 'newrun.plan': 'p1' }, routes: { [PLAN_PATH]: plan({ tasks: chain, waves: 3 }) } })
+    expect(await screen.findByText('Starts with 1 of 3 tasks, one after the other')).toBeInTheDocument()
+    cleanup()
+    const wide = [planned('a', 1), ...['b', 'c', 'd', 'e'].map((id) => planned(id, 2))]
+    await panel(<ApprovalPanel />, { values: { 'newrun.plan': 'p1' }, routes: { [PLAN_PATH]: plan({ tasks: wide, waves: 2 }) } })
+    expect(await screen.findByText('Starts with 1 of 5 tasks, then up to 3 at once')).toBeInTheDocument()
+  })
+
+  it('takes the other plans of the goal off the list of what needs you, and says so before', async () => {
+    const run = (key: string, over: Partial<RunSummary> = {}) => runSummary({ key, goal: 'Paginate the product search', repo: '/src/shop', repo_root: '/src/shop', approval: 'waiting', updated: 50, ...over })
+    const runs = [run('p1'), run('p0'), run('p2', { goal: 'Paginate the orders' }), run('p3', { repo: '/src/other', repo_root: '/src/other' }), run('p4', { approval: undefined })]
+    const { h } = await panel(<ApprovalPanel />, { values: { 'newrun.plan': 'p1' }, routes: { [PLAN_PATH]: plan() } })
+    h.send('runs', { runs })
+    await userEvent.click(await screen.findByRole('button', { name: /Approve and run/ }))
+    expect(await screen.findByText(/The other plan of this goal no longer asks for you, and stays in Runs until you discard it\.$/)).toBeInTheDocument()
+    expect(h.saved.get('needs.aside')).toBeUndefined()
+    await confirm(h, 'Approve and run')
+    await waitFor(() => expect(h.saved.get('needs.aside')).toEqual({ p0: 50 }), { timeout: 2000 })
   })
 
   it('while forge plans: what the planner does, and Stop and discard, which asks first', async () => {

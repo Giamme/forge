@@ -547,6 +547,14 @@ const Review = obj('review', {
 })
 export type Review = Infer<typeof Review>
 
+const Answered = obj('answer', {
+  at: nullable(num),
+  attempt: nullable(int), // the try that asked
+  question: str, // as needs_input was
+  answer: str,
+})
+export type Answered = Infer<typeof Answered>
+
 // TaskDetail: the lazy part of a task, read when its inspector tab opens.
 export const TaskDetail = obj('TaskDetail', {
   run: str,
@@ -561,6 +569,7 @@ export const TaskDetail = obj('TaskDetail', {
     qa_input: nullable(str),
   }),
   reviews: arr(Review),
+  answers: optional(arr(Answered)), // what a person answered to its questions, the oldest first; absent from an older forge
   truncated: arr(str),
   warnings: arr(str),
 })

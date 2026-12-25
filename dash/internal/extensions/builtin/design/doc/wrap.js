@@ -1,13 +1,13 @@
 // wrap.js: a new box around elements that stand side by side on a page, for none of them to move by it: how it
 // stands where they stood, and how it lays them out. A drawn frame (view/frame.js) says how that is now.
-import { flowOf, holderOf, isFree, isTag } from './box.js'
+import { flowOf, holderOf, isFree, isTag, px } from './box.js'
 import { ownOf } from './lean.js'
 import { rulesOf, said } from './style.js'
 
 const SIDES = { x: { size: 'width', near: 'left', far: 'right', gap: 'column-gap' }, y: { size: 'height', near: 'top', far: 'bottom', gap: 'row-gap' } }
 const ACROSS = { x: 'y', y: 'x' }
 
-export const px = (n) => `${Math.round(n * 100) / 100}px`
+export { px }
 const sum = (list) => list.reduce((a, b) => a + b, 0)
 const near = (a, b, by) => Math.abs(a - b) <= by
 // num reads a length of what a browser says of a style, by its name in a stylesheet.

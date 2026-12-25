@@ -30,9 +30,12 @@ export function folderURL(path: string, hidden: boolean): string {
   return text ? `/app/folders?${text}` : '/app/folders'
 }
 
+// wholePath says that a text is written like the whole path of a folder.
+export const wholePath = (text: string): boolean => /^(~|[A-Za-z]:[\\/]|\/|\\\\)/.test(text)
+
 // repoAt is the repository a typed folder is in, or what is wrong with the folder.
 export async function repoAt(typed: string): Promise<{ repo: string } | { problem: string }> {
-  if (!/^(~|[A-Za-z]:[\\/]|\/|\\\\)/.test(typed)) return { problem: 'Write the whole path of the folder, as in /home/you/src/shop.' }
+  if (!wholePath(typed)) return { problem: 'Write the whole path of the folder, as in /home/you/src/shop.' }
   try {
     const { path, top } = await api.get<FolderListing>(folderURL(typed, false))
     return top ? { repo: top } : { problem: `${repoName(path)} is not a git repository, and a run needs one. Run git init in it first.` }

@@ -55,7 +55,6 @@ textarea.plain {
   display: block;
   width: calc(100% + 12px);
   padding: 3px 5px;
-  field-sizing: content;
   min-height: 25px;
   max-height: 220px;
   color: var(--fd-ink-2);
@@ -289,7 +288,6 @@ kbd {
   gap: 2px;
   padding: 4px;
   overflow: auto hidden;
-  scrollbar-width: none;
 }
 #float > .fd-float > * {
   flex: none;
@@ -652,7 +650,9 @@ kbd {
 }
 /* A letter that does not show, by its number, and one that only looks like another; over the lines a word of them. */
 .code .odd {
-  text-decoration: underline wavy var(--fd-lamp-amber);
+  text-decoration-line: underline;
+  text-decoration-color: var(--fd-lamp-amber);
+  text-decoration-style: wavy;
   text-underline-offset: 3px;
 }
 .code abbr.odd {

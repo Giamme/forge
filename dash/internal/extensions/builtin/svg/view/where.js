@@ -20,6 +20,11 @@ export class Where {
     this.likely = false // whether it is one of the set unless somebody says no
   }
 
+  // leave forgets the folder, when the page is for another project.
+  leave() {
+    this.to = null
+  }
+
   get folder() {
     return this.to ?? this.studio.folder
   }

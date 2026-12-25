@@ -183,6 +183,7 @@ ci-log {
   inset: 0;
   overflow: auto;
   outline: 0;
+  color-scheme: dark;
   scrollbar-color: var(--fd-glass-off) transparent;
 }
 .log-scroll:focus-visible {

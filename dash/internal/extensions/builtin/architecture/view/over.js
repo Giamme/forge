@@ -81,7 +81,7 @@ export function tools(studio) {
     return html`<button type="button" class="fd-tool" aria-label=${title} data-tip=${title} data-keys=${keys} aria-pressed=${on ? !!on(studio) : nothing} ?disabled=${more.disabled} @click=${() => studio.attempt(() => run(studio))}><fd-icon name=${more.icon ?? icon} size="16"></fd-icon></button>`
   }
   const lens = LENSES.find((one) => one.value === view.lens) ?? LENSES[0]
-  return html`<div class="fd-float" role="toolbar" aria-label="Tools of the map">
+  return html`<div class="fd-float fd-no-scrollbar" role="toolbar" aria-label="Tools of the map">
     ${tool('find')}
     <button type="button" class="fd-tool" aria-haspopup="menu" aria-label=${`Colours: ${lens.title}`} data-tip=${compare ? 'In a comparison the colours say what is new and gone' : 'What the colours say'} ?data-on=${!!view.lens && !compare} ?disabled=${!!compare} @click=${(event) => studio.forge.menu(event.currentTarget, LENSES.map((one) => ({ title: one.title, checked: one.value === view.lens, run: () => studio.set({ lens: one.value }) })))}><fd-icon name="palette" size="16"></fd-icon></button>
     ${tool('layers')}

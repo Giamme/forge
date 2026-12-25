@@ -5,6 +5,7 @@ puts a task in the state by writing its `status` and `needs_input.md`, as the ga
 cases drive forge-parallel.sh with the fake agent CLI from test_forge.py; the scheduler cases use
 the stand-in worker from test_control_requests.py. Fixtures are borrowed, not inherited."""
 import dataset_isolation  # noqa: F401  keeps forge's dataset and config out of the developer's home
+import json
 import os
 import unittest
 
@@ -127,6 +128,25 @@ class AnswerTests(NeedsInputCase):
         r = self.run_script('forge-parallel.sh', 'retry', p, 'a', '--answer-file', answer)
         self.assertEqual(r.returncode, 0, r.stdout)
         self.assert_answered(p, 'use UTC, always\nand say so', attempt)
+
+    def test_every_answer_is_kept_with_its_question_also_after_the_next_review(self):
+        p = self.waiting_plan()
+        self.scenario({'a.dwarf.2': {'content': 'in UTC'}, 'a.qa.2': {'verdict': 'FAIL', 'findings': FINDING}})
+        r = self.run_script('forge-parallel.sh', 'retry', p, 'a', '--answer', 'use UTC, always: ora è così')
+        self.assertEqual(self.read(p, 'status'), 'FAIL', r.stdout)
+        r = self.run_script('forge-parallel.sh', '_prepare_retry', p, 'a')
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertNotIn('UTC', self.read(p, 'retry_findings.md'))        # the review's findings took its place
+        self.ask(p, 'The implementer asked:\nAnd the seconds?\n')
+        (p / 'tasks/a/attempt').write_text('4\n')
+        (p / 'tasks/a/answer.md').write_text('Leave them out.\n')
+        r = self.run_script('forge-parallel.sh', '_prepare_retry', p, 'a')
+        self.assertEqual(r.returncode, 0, r.stdout)
+        kept = [json.loads(line) for line in (p / 'tasks/a/answers.jsonl').read_text(encoding='utf-8').splitlines()]
+        self.assertEqual([(row['attempt'], row['question'], row['answer']) for row in kept], [
+            (2, QUESTION.strip(), 'use UTC, always: ora è così'),
+            (4, 'The implementer asked:\nAnd the seconds?', 'Leave them out.')])
+        self.assertTrue(all(isinstance(row['at'], int) for row in kept))
 
     def test_an_answer_after_a_reviewed_fail_keeps_the_old_findings_beside_it(self):
         p = self.waiting_plan()

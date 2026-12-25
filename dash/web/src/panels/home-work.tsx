@@ -92,7 +92,7 @@ function WorkingRun({ run, now, detailed }: { run: RunSummary; now: number; deta
       {rows > 0 && (
         <ul
           aria-label={`At work in ${runTitle(run)}`}
-          style={{ minHeight: `calc(${rows} * (1.75rem + 1px) - 1px)` }}
+          style={{ minHeight: `calc(${rows} * (7 * var(--spacing) + 1px) - 1px)` }}
           className="m-0 mb-1 ml-[25px] flex list-none flex-col gap-px border-l border-rule p-0 pl-1.5"
         >
           {busy.slice(0, AGENTS).map((task) => (

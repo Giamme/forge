@@ -94,17 +94,24 @@ describe('Session', () => {
     const { h } = await panel(null, runDetail({ tasks: [task(), testsTask(), docs] }))
     expect(await screen.findByRole('heading', { name: 'tests' })).toBeInTheDocument()
     expect(h.store.selection.get().task).toBeNull() // reading it picks nothing
-    const busy = screen.getByRole('group', { name: 'Tasks at work' })
-    expect(within(busy).getAllByRole('button').map((b) => b.textContent)).toEqual(['tests', 'docs'])
-    await userEvent.click(within(busy).getByRole('button', { name: 'docs' }))
+    const others = () => within(screen.getByRole('group', { name: 'Also at work' })).getAllByRole('button').map((key) => key.textContent)
+    expect(others()).toEqual(['docs'])
+    await userEvent.click(key('docs'))
     expect(await screen.findByRole('heading', { name: 'docs' })).toBeInTheDocument()
     expect(h.store.selection.get().task).toBe('docs')
+    expect(others()).toEqual(['tests'])
   })
 
-  it('says whose session it is when that task is not one of those at work', async () => {
-    await panel('token-model', runDetail({ tasks: [task(), testsTask()] }))
-    expect(await screen.findByRole('heading', { name: 'token-model' })).not.toHaveClass('sr-only')
-    expect(within(screen.getByRole('group', { name: 'Tasks at work' })).getAllByRole('button').map((b) => b.textContent)).toEqual(['tests'])
+  it('offers those at work at the end of its head: what it says of its own task stays where it is as they come and go', async () => {
+    const { h } = await panel('token-model', runDetail({ tasks: [task()] }))
+    const name = await screen.findByRole('heading', { name: 'token-model' })
+    const head = name.parentElement!
+    const before = [...head.children]
+    expect(screen.queryByRole('group', { name: 'Also at work' })).toBeNull()
+    h.send('run:k1', runDetail({ tasks: [task(), testsTask()] }))
+    expect(within(await screen.findByRole('group', { name: 'Also at work' })).getByRole('button', { name: 'tests' })).toBeInTheDocument()
+    expect([...head.children]).toEqual(before)
+    expect(head.lastElementChild).toContainElement(screen.getByRole('group', { name: 'Also at work' }))
   })
 
   it('reads the last agent that worked once nothing runs, and offers the tasks when none ever did', async () => {

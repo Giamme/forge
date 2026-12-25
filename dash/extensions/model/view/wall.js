@@ -113,7 +113,7 @@ export class Wall {
     return html`<section class="begin" ?data-first=${first}>
       ${first ? html`<h1>What should it be?</h1>` : nothing}
       <div class="ask">
-        <textarea rows="1" aria-label="Say what to build" placeholder=${first ? 'A desk lamp that nods' : 'Say what to build'} .value=${live(this.words)} @input=${(event) => {
+        <textarea class="fd-words" rows="1" aria-label="Say what to build" placeholder=${first ? 'A desk lamp that nods' : 'Say what to build'} .value=${live(this.words)} @input=${(event) => {
           this.words = event.target.value
           studio.draw()
         }} @keydown=${(event) => {

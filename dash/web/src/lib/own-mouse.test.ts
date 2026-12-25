@@ -15,7 +15,7 @@ function framed(script: string, own: object) {
   const page = {
     name: '',
     document: {
-      currentScript: { remove() {} },
+      currentScript: { remove() {}, previousSibling: new Comment() },
       documentElement: document.documentElement,
       caretRangeFromPoint: (x: number, y: number) => document.caretRangeFromPoint(x, y),
     },

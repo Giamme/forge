@@ -38,6 +38,7 @@ if (typeof window !== 'undefined') {
   }
   globalThis.ResizeObserver ??= ResizeObserverStub as unknown as typeof ResizeObserver
   document.caretRangeFromPoint = () => null
+  document.caretPositionFromPoint = () => null
   // jsdom draws nothing: a canvas has no context, as in a browser without WebGL (jsdom would also
   // complain on the console each time).
   HTMLCanvasElement.prototype.getContext = (() => null) as typeof HTMLCanvasElement.prototype.getContext

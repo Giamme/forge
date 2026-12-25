@@ -578,13 +578,13 @@ function draw(kind: string, { event, final, role, repo, base, onDiff }: RowProps
         tone: 'muted',
         body: (
           <Fold summary="The task as it got it" peek={firstLine(text)}>
-            <div className="mt-1 text-[13px] break-words whitespace-pre-wrap text-ink">{text}</div>
+            <div className="mt-1 text-[13px] as-written text-ink">{text}</div>
           </Fold>
         ),
       }
     case 'reasoning': {
       const thought = text.trim()
-      const look = 'text-[13px] break-words whitespace-pre-wrap text-ink-2 italic'
+      const look = 'text-[13px] as-written text-ink-2 italic'
       return {
         label: 'Thinking',
         tone: 'muted',
@@ -605,7 +605,7 @@ function draw(kind: string, { event, final, role, repo, base, onDiff }: RowProps
         tone: 'ink',
         body: (
           <>
-            <span className="break-words whitespace-pre-wrap text-ink-strong">{text}</span>
+            <span className="as-written text-ink-strong">{text}</span>
             {final && (
               <span className="ml-2">
                 <Tag>Final answer</Tag>
@@ -621,7 +621,7 @@ function draw(kind: string, { event, final, role, repo, base, onDiff }: RowProps
         tone: 'strong',
         body: (
           <>
-            <span className="break-words whitespace-pre-wrap text-ink-strong">{text}</span>
+            <span className="as-written text-ink-strong">{text}</span>
             <span className="ml-2">
               <Tag>Sent live</Tag>
             </span>
@@ -711,7 +711,7 @@ function draw(kind: string, { event, final, role, repo, base, onDiff }: RowProps
               <span className={cn('text-[12px]', event.error ? 'text-alert-ink' : 'text-ink-2')}>{event.error ? 'Ended with an error' : 'Final answer'}</span>
               {tokens && <span className="mono-meta text-muted-foreground">{tokens}</span>}
             </div>
-            {!event.same && text && <div className="mt-0.5 break-words whitespace-pre-wrap text-ink-strong">{text}</div>}
+            {!event.same && text && <div className="mt-0.5 as-written text-ink-strong">{text}</div>}
           </>
         ),
       }

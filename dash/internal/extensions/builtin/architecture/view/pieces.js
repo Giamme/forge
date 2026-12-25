@@ -108,14 +108,16 @@ async function readProject() {
   return { kind: 'project', sign: `${atlas.after.sign ?? commit} ${desk.book.text}`, atlas, found: findingsOf(atlas).filter((one) => one.level !== 'low') }
 }
 
+const highOf = () => (wide() < 620 ? 180 : 240)
+
 function ofProject() {
-  if (!shown) return coming(180)
+  if (!shown) return html`<div class="beside">${coming(highOf())}</div>`
   if (shown.kind === 'new') return html`<p class="quiet">See how this project is built: its parts, what uses what, and what each run changes of it.</p><p style="margin-top: 8px"><button type="button" class="fd-key" data-size="small" @click=${() => open('map', {})}><fd-icon name="waypoints" size="14"></fd-icon>Draw its map</button></p>`
   const { atlas, found, sign } = shown
   const { root } = atlas
   if (!root.parts.length) return html`<p class="quiet">There is no code to map yet.</p>`
   const { layers, rules } = atlas.book
-  const height = wide() < 620 ? 180 : 240
+  const height = highOf()
   const parts = glanceOf(atlas)
   const pictured = parts.length > 1 // one box alone shows nothing
   const own = root.parts.filter((id) => !atlas.get(id).outside)

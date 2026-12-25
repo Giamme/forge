@@ -394,9 +394,9 @@ describe('the bridge host', () => {
     says(done, false)
     says(leftBefore, false)
     await vi.waitFor(() => expect(before).toHaveBeenCalledTimes(2)) // whoever waited for it still hears it
-    await new Promise((resolve) => setTimeout(resolve, 400)) // stuck is given up
-    expect(over).toBe(false)
     says(writes, false)
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    expect(over).toBe(false) // stuck may be busy
     await all
   })
 

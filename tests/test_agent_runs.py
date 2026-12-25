@@ -152,6 +152,28 @@ class DispatchTests(AgentRunBase):
         self.assertIn('--permission-mode acceptEdits --allow Bash' if forge_skillset.WINDOWS else held, ' '.join(cmd))
         self.assertIs('Bash' in cmd, forge_skillset.WINDOWS)
 
+    @unittest.skipIf(forge_skillset.WINDOWS, 'codex is not held to the project there')
+    def test_codex_holds_an_agent_that_only_reads_to_the_project_where_it_can(self):
+        fake = self.bin / 'codex-of-the-tests'
+        (self.bin / 'codex').rename(fake)
+        for ends, held in ((0, True), (1, False)):      # what a command comes to in a sandbox that reads the project alone
+            with self.subTest(held=held):
+                (self.bin / 'codex').write_text(f'#!/bin/sh\n[ "$1" = sandbox ] || exec "{fake}" "$@"\n'
+                                                f'case "$*" in *\'"/"="read"\'*) exit 0;; *) exit {ends};; esac\n')
+                (self.bin / 'codex').chmod(0o755)
+                done = self.dispatch('side', 'sol', '--dry-run', '--agent-spec', self.reads_file())
+                self.assertEqual(done.returncode, 0, done.stdout)
+                cmd = shlex.split(self.read('side.cmd'))
+                self.assertIn('sandbox_mode="read-only"', cmd)
+                [profile] = [a for a in cmd if a.startswith('default_permissions=')]
+                [table] = [a for a in cmd if a.startswith('permissions.')]
+                self.assertIs(profile.startswith('default_permissions="forge-reads-'), held)
+                self.assertIs('"/"="read"' in table, not held)
+                self.assertIs('":workspace_roots"="read"' in table, held)
+        # A reviewer keeps what it had: it runs the tests, with whatever those read.
+        self.assertEqual(self.dispatch('side', 'sol', '--dry-run').returncode, 0)
+        self.assertIn('default_permissions="forge-read-only"', shlex.split(self.read('side.cmd')))
+
     def test_an_agent_that_only_reads_neither_implements_nor_runs_without_asking(self):
         for role, more in (('dwarf', []), ('side', ['--yolo'])):
             with self.subTest(role=role):

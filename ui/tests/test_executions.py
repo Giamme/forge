@@ -672,6 +672,29 @@ class LazyTests(FixtureCase):
         for bad in ('nope', '', '.', '..', 'reader/x', 'solo'):
             self.assertIsNone(task_detail(self.plan, bad), bad)
 
+    def test_what_a_person_answered_to_a_task(self):
+        tdir = self.plan / 'tasks/reader'
+        self.assertEqual(task_detail(self.plan, 'reader')['answers'], [])
+        self.write(tdir / 'answers.jsonl', '\n'.join([
+            json.dumps(dict(at=900, attempt=1, question='The implementer asked:\nUTC or local?', answer='UTC,\u2028always')),
+            '{"at": 1, "attempt": 2}', 'not json', '',
+            json.dumps(dict(at=None, attempt='x', question='And seconds?', answer='No')), '']))
+        self.assertEqual(task_detail(self.plan, 'reader')['answers'], [
+            dict(at=900, attempt=1, question='The implementer asked:\nUTC or local?', answer='UTC,\u2028always'),
+            dict(at=None, attempt=None, question='And seconds?', answer='No')])
+
+    def test_the_last_answer_of_a_run_by_an_older_forge(self):
+        tdir = self.plan / 'tasks/reader'
+        told = '## The user\'s answer\n\n> The implementer asked:\n> \n> UTC or local?\n\nUTC.\n\nAlways.\n\n'
+        self.write(tdir / 'retry_findings.md', F.QA_READER_1 + '\n\n' + told)
+        self.assertEqual(task_detail(self.plan, 'reader')['answers'], [])       # its source does not say so
+        self.write(tdir / 'retry_findings.source', 'answer\n')
+        self.write(tdir / 'retry_sources.tsv', F.tsv([(2, 'review', 900), (3, 'answer', 950)]))
+        self.assertEqual(task_detail(self.plan, 'reader')['answers'],
+                         [dict(at=None, attempt=2, question='The implementer asked:\n\nUTC or local?', answer='UTC.\n\nAlways.')])
+        self.write(tdir / 'answers.jsonl', '')                                   # a newer forge says it itself
+        self.assertEqual(task_detail(self.plan, 'reader')['answers'], [])
+
     def test_excerpts_cut_the_middle_at_character_boundaries(self):
         for char in ('é', '😀', 'a'):
             with self.subTest(char=char):

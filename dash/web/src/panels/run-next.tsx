@@ -9,7 +9,7 @@ import { useRun } from '@/lib/live'
 import { nextOf, type Next } from '@/lib/next'
 import { findTask } from '@/lib/parts'
 import { useSettled } from '@/lib/settled'
-import { ago, duration, useNow } from '@/lib/time'
+import { agoSaid, duration, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { ActKeys } from './run-acts'
 import { TaskAsk } from './task-asks'
@@ -48,12 +48,13 @@ export function RunNext({ runKey, expected = false }: { runKey: string; expected
       </Place>
     )
   }
-  // Which branch it goes into is on the key: it waits for git's answer.
-  const known = next.act?.do === 'take-in' && landing === undefined ? { ...next, act: undefined, also: [] } : next
+  // Until git says where the work goes, the key that takes it there waits, for it names the branch; and what git says goes
+  // under the sentence, so that line has its place already.
+  const known = lands(run) && landing === undefined ? { ...next, why: next.why ?? '\u00a0', ...(next.act?.do === 'take-in' && { act: undefined, also: [] }) } : next
   return (
     <Place>
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
-        <NextWords next={next} now={now} className="flex-[1_1_360px]" />
+        <NextWords next={known} now={now} className="flex-[1_1_360px]" />
         <ActKeys run={run} next={known} landing={landing} chain={chain} />
       </div>
     </Place>
@@ -96,7 +97,7 @@ export function NextWords({ next, now, small, className }: { next: Next; now: nu
         <p className="m-0 text-panel text-ink-strong">
           {next.text}
           {next.since ? <Since>{duration(now - next.since)}</Since> : null}
-          {next.tried ? <Since>tried {now - next.tried < 5 ? 'just now' : ago((now - next.tried) * 1000)}</Since> : null}
+          {next.tried ? <Since>tried {agoSaid((now - next.tried) * 1000)}</Since> : null}
         </p>
         {small}
         {next.why && <p className="m-0 max-w-[84ch] text-body text-ink-2">{next.why}</p>}

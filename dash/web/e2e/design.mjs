@@ -3,9 +3,9 @@
 // one that runs. What a person does by hand and what an AI does with the tools lands in the same files as small
 // changes; both can be taken back; and the app's own pages show the board where it has to do with them.
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { attachFrom, projectAt } from './asks.mjs'
+import { attachFrom, projectAt, remove, toldInContrast } from './asks.mjs'
 import { pressOn, runFacts, tabThrough, until } from './hands.mjs'
 
 // A font of the app's own, as somebody would drop one on the canvas.
@@ -174,7 +174,7 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
   spawnSync('git', ['init', '-q'], { cwd: projectDir, timeout: 60_000 })
   const board = (list) => `${JSON.stringify({ forge_design_board: 1, name: 'Checkout', about: 'Paying for a bag, from the bag to the thanks.', tokens: 'tokens.css', start: 'f01', frames: list }, null, 2)}\n`
   writeFileSync(at('board.json'), board(frames))
-  rmSync(at('frames/home.html'))
+  remove(at('frames/home.html'))
   const checked = run(['board', 'check', dir])
   const warned = lines(checked.stdout).filter((line) => line.includes('example.invalid/away leaves the board')).length
   if (checked.status !== 0 || warned !== 30) fail(`board check: ${checked.status} ${checked.stdout.slice(0, 400)}`)
@@ -591,6 +591,8 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
   else step('Design: axe finds nothing serious, in each of its tabs')
   page.off('request', listen)
 
+  await inContrast({ page, step, fail, frame, go, projectDir })
+
   // ---- Start a run from the board: the goal names its frames, their links and its tokens. Nothing is sent.
   await page.getByRole('button', { name: 'Start a run from the board' }).click()
   const newRun = page.getByRole('group', { name: 'Start a run' })
@@ -640,6 +642,44 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
   else step("a project's page shows its boards, a run's the frames it builds; a press on one opens it in Design")
   writeFileSync(goalFile, was)
   await app('POST', '/app/extensions/disable', { key: entry.key })
+}
+
+// inContrast looks at the board in high contrast, which takes every fill of Design's page away: a page of the board has its
+// own colours all the same, and what is picked is told. One that names no colours has the browser's, light or dark as it says.
+async function inContrast({ page, step, fail, frame, go, projectDir }) {
+  await frame.locator('#head').getByRole('radio', { name: /^Layers/ }).click()
+  await go('f01')
+  const colours = () => frame.evaluate(() => {
+    const { ground, view } = window.studio.canvas.viewOf('f01')
+    return [ground, ...view.querySelectorAll('*')].map((el) => `${el.localName} ${getComputedStyle(el).color} on ${getComputedStyle(el).backgroundColor}`)
+  })
+  const folder = join(projectDir, 'design', 'boards', 'plain')
+  mkdirSync(join(folder, 'frames'), { recursive: true })
+  writeFileSync(join(folder, 'board.json'), JSON.stringify({ forge_design_board: 1, name: 'Plain', frames: ['light', 'dark'].map((id) => ({ id, title: id, file: `frames/${id}.html`, x: 0, y: 0, width: 320, height: 200 })) }))
+  for (const scheme of ['light', 'dark']) writeFileSync(join(folder, 'frames', `${scheme}.html`), `<!doctype html>\n<html lang="en"><head><meta name="color-scheme" content="${scheme}" /><title>Plain</title></head><body><p>Words</p></body></html>\n`)
+  const plain = () => frame.evaluate(async () => {
+    const [{ Board }, { FrameView }] = await Promise.all([import('./doc/board.js'), import('./view/frame.js')])
+    const board = await Board.open(window.studio.own, 'plain')
+    return board.frames.map(({ file, width, height }) => {
+      const drawn = new FrameView(document.body.appendChild(document.createElement('div')))
+      drawn.draw(board, file, { width, height })
+      const said = `${getComputedStyle(drawn.view.querySelector('p')).color} on ${getComputedStyle(drawn.ground).backgroundColor}`
+      drawn.host.remove()
+      return said
+    }).join(', ')
+  })
+  const usual = await colours()
+  const plains = [await plain()]
+  await page.emulateMedia({ forcedColors: 'active' })
+  const untold = await toldInContrast(frame, { 'the layer that is picked': '.fd-row[aria-selected="true"]', 'the tool that is on': '.fd-tool[aria-pressed="true"]' }, { 'the canvas': '#canvas' })
+  const taken = (await colours()).filter((one, i) => one !== usual[i])
+  plains.push(await plain())
+  await page.emulateMedia({ forcedColors: 'none' })
+  remove(folder)
+  if (plains.some((said) => said !== 'rgb(0, 0, 0) on rgb(255, 255, 255), rgb(255, 255, 255) on rgb(18, 18, 18)')) fail(`pages of a board that name no colours: ${plains.join('; in high contrast ')}`)
+  else step('a page of a board that names no colours has those of the browser, light or dark as it says')
+  if (untold.length || taken.length || usual.length < 5) fail(`Design in high contrast: ${untold.join('; ') || 'all is told'}, ${taken.length} of ${usual.length} colours are others: ${taken.slice(0, 3).join(', ')}`)
+  else step(`in high contrast a page of the board keeps the colours of its ${usual.length} elements, and the picked layer and the tool are told`)
 }
 
 // designAgain is for the end of the pass: the app stops and starts anew, and what was done on the board before
