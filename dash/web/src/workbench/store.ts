@@ -83,7 +83,7 @@ import {
   skippedWords,
   uniqueName,
 } from './saved-layouts'
-import { FLOATING, homesOf, withPopoutsHome } from './popouts'
+import { FLOATING, homesOf, windowOver, withPopoutsHome } from './popouts'
 import { withWholeSizes } from './whole-sizes'
 import { DockSizes, docksOf, withLeastDrawer } from './dock-sizes'
 import { Selection } from './selection'
@@ -3563,7 +3563,7 @@ export class WorkbenchStore {
     if (!api || this.locked() || panel.api.location.type === 'popout' || !available({ kind: 'popout' })) return
     const alone = panel.api.location.type === 'edge' && panel.group.panels.length === 1
     if (alone) api.updateOptions({ closeEmptyGroups: false })
-    const opening = api.addPopoutGroup(panel, { popoutUrl: '/popout.html' })
+    const opening = api.addPopoutGroup(panel, { popoutUrl: '/popout.html', position: windowOver(panel.group.element.getBoundingClientRect()) })
     if (alone) api.updateOptions({ closeEmptyGroups: true })
     if (await opening) {
       const own = panel.api.getWindow()
