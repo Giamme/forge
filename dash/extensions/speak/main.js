@@ -6,7 +6,7 @@ import { forge } from './~kit/forge-kit.js'
 import { html, nothing, render } from './~kit/html.js'
 import { isAloud } from './aloud/settings.js'
 import { FOLDER, nameOf } from './doc/library.js'
-import { empty, tidyText } from './doc/script.js'
+import { copied, empty } from './doc/script.js'
 import { spokenLines, titleOf } from './doc/text.js'
 import { voiceById } from './engine/voices.js'
 import { Aloud } from './view/aloud.js'
@@ -219,9 +219,10 @@ const picked = () => (studio.doc && !isTyping(document.activeElement) ? studio.d
 for (const type of ['copy', 'cut']) {
   document.addEventListener(type, (event) => {
     const some = picked()
-    if (!some.length || !getSelection().isCollapsed) return
+    const words = copied(some)
+    if (!(words || (some.length && type === 'cut')) || !getSelection().isCollapsed) return
     event.preventDefault()
-    event.clipboardData.setData('text/plain', some.map(({ text, who: name }) => `${name ? `${name}: ` : ''}${tidyText(text)}`).join('\n\n'))
+    event.clipboardData.setData('text/plain', words)
     if (type === 'cut' && !studio.readOnly) page.remove(some.map(({ id }) => id))
   })
 }

@@ -117,3 +117,16 @@ it('tells which page the person came to last', () => {
   cameLast(lab.bridge, { visible: false }, behind)
   expect([behind.mock.calls, sent.mock.calls.length]).toEqual([[[false]], 5])
 })
+
+it('has the page that they came to last say again what is open, when the one that they left writes that late', () => {
+  const [here, sent] = [vi.fn(), vi.spyOn(lab.bridge.bus, 'send')]
+  cameLast(lab.bridge, { visible: true }, here, 'picked')
+  const written = (key) => lab.emit('store.changed', { key, scope: 'project' })
+  written('steps')
+  expect(here.mock.calls).toEqual([[true]])
+  written('picked')
+  expect([here.mock.calls, sent.mock.calls.length]).toEqual([[[true], [true]], 2]) // the other one hears once more that it was left
+  lab.emit('bus.message', { topic: 'kit.came' })
+  written('picked')
+  expect(here.mock.calls).toEqual([[true], [true], [false]])
+})

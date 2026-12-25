@@ -3,6 +3,7 @@
 // extension. Describe has a field of its own for the goal, with the same chips below it (Carried). A press on a chip
 // shows all that the model gets of it.
 import type { ComponentProps, ReactNode } from 'react'
+import { ChipOff } from '@/components/chip-off'
 import { Icon } from '@/components/icons'
 import { addPictures, attachTo, changeDesk, useDesk, type ContextItem, type Picture } from '@/lib/chat-desk'
 import { iconOf } from '@/lib/extension-icons'
@@ -37,11 +38,9 @@ export function ChatComposer({ place, project, lead, items = [], room, frame, on
 // CarriedChip is one thing that goes with the message, with the key that takes it off.
 export function CarriedChip({ name, about, onOff, children }: { name: string; about?: string; onOff: () => void; children: ReactNode }) {
   return (
-    <li title={about} className="inline-flex max-w-[min(340px,100%)] items-center gap-1 rounded-full border border-rule-2 bg-module-2 text-[12px] text-ink-2">
+    <li title={about} className="inline-flex h-7 max-w-[min(340px,100%)] items-center gap-1 rounded-full border border-rule-2 bg-module-2 text-[12px] text-ink-2">
       {children}
-      <button type="button" aria-label={`Leave out ${name}`} onClick={onOff} className="grid size-6 flex-none place-items-center rounded-full text-muted-foreground hover:bg-key-hover hover:text-ink">
-        <Icon name="close" size={9} />
-      </button>
+      <ChipOff label={`Leave out ${name}`} onPress={onOff} />
     </li>
   )
 }
@@ -51,13 +50,13 @@ export function Carried({ place, lead, items = [], room, frame, onItem, classNam
   const { attached, pictures } = useDesk(place)
   const looks = [...items, ...attached].filter((i) => i.image).length
   if (!lead && !items.length && !attached.length && !pictures.length) {
-    return room ? <div data-slot="carried-room" aria-hidden="true" className={cn('box-content h-6.5', className)} /> : null // of one line
+    return room ? <div data-slot="carried-room" aria-hidden="true" className={cn('box-content h-7', className)} /> : null // of one line
   }
   const detach = (item: ContextItem) => changeDesk(place, { attached: attached.filter((a) => a.id !== item.id) })
   const drop = (picture: Picture) => changeDesk(place, { pictures: pictures.filter((p) => p.id !== picture.id) })
   const chip = (item: ContextItem, off: (item: ContextItem) => void, from?: string) => (
     <CarriedChip key={item.id} name={item.title} onOff={() => off(item)}>
-      <ContextKey icon={iconOf(item.icon, from) ?? 'target'} title={item.title} text={item.text} image={item.image} className="h-6 rounded-l-full pl-2" />
+      <ContextKey icon={iconOf(item.icon, from) ?? 'target'} title={item.title} text={item.text} image={item.image} className="h-full rounded-l-full pl-2" />
     </CarriedChip>
   )
   return (
@@ -73,7 +72,7 @@ export function Carried({ place, lead, items = [], room, frame, onItem, classNam
             type="button"
             aria-label={`Leave out ${picture.name}`}
             onClick={() => drop(picture)}
-            className="absolute -top-2 -right-2 grid size-6 place-items-center rounded-full text-ink-2 hover:text-ink"
+            className="absolute -top-2.5 -right-2.5 grid size-7 place-items-center rounded-full text-ink-2 hover:text-ink"
           >
             <span className="grid size-4 place-items-center rounded-full border border-rule-2 bg-module-2">
               <Icon name="close" size={8} />

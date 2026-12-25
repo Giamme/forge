@@ -378,6 +378,26 @@ describe('sections', () => {
     await waitFor(() => expect(box).toHaveStyle({ height: '120px' }))
   })
 
+  it('take less room only once the pointer has left them: it may be about to press', async () => {
+    const h = await draw(<Sections />, [CHECKS])
+    const box = () => screen.getByTitle('Deploys, Harbor').parentElement!
+    const all = screen.getByRole('region', { name: 'Deploys' }).parentElement!
+    const over = vi.spyOn(all, 'matches').mockImplementation((selector) => selector === ':hover')
+    joins(screen.getByTitle('Deploys, Harbor')).call(1, 'pieces.resize', { height: 46 })
+    await new Promise((done) => setTimeout(done, 400))
+    expect(box()).toHaveStyle({ height: '72px' })
+    over.mockRestore()
+    act(() => void all.dispatchEvent(new MouseEvent('pointerleave')))
+    expect(box()).toHaveStyle({ height: '46px' })
+    // The next time it has that room at once, also where the pointer never left before the panel went.
+    joins(screen.getByTitle('Deploys, Harbor')).call(1, 'pieces.resize', { height: 40 })
+    vi.spyOn(all, 'matches').mockImplementation((selector) => selector === ':hover')
+    await new Promise((done) => setTimeout(done, 400))
+    expect(box()).toHaveStyle({ height: '46px' })
+    h.comeBack()
+    expect(box()).toHaveStyle({ height: '40px' })
+  })
+
   it('keep the room that they had while the page still waits for what it shows', async () => {
     const h = await draw(<Sections />, [CHECKS])
     const heightOf = () => screen.getByTitle('Deploys, Harbor').parentElement!.style.height

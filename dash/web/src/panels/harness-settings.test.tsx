@@ -53,6 +53,7 @@ describe('Harness defaults', () => {
     expect(sessions().getByRole('combobox', { name: 'Folder' })).toHaveValue('/src/forge')
     await userEvent.click(sessions().getByRole('button', { name: 'Open a codex session' }))
     const form = within(await screen.findByRole('form', { name: 'Open codex' }))
+    expect(screen.getByRole('dialog', { name: 'Open a codex session' })).toBeInTheDocument()
     expect(form.getByRole('combobox', { name: 'In' })).toHaveValue('/src/forge')
     expect(form.getByRole('combobox', { name: 'Model' })).toHaveValue('luna')
     // a model picked in the form is for that session: the setting stays
