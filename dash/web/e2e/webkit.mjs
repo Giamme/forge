@@ -155,9 +155,9 @@ const MISSED = `
     if (!shows(e)) continue
     const box = e.getBoundingClientRect()
     const [x, y] = [box.left + box.width / 2, box.top + box.height / 2]
-    // Scrolled out of its row: the row's own keys lead there.
-    const row = e.closest('.dv-tabs-container, [role=tablist]')?.getBoundingClientRect()
-    if (row && (x < row.left || x > row.right)) continue
+    // Scrolled out of its row: the row's own keys lead there. The middle of the bar scrolls too, in a low window.
+    const row = e.closest('.dv-tabs-container, [role=tablist], [data-slot=area-bar] .overflow-y-auto')?.getBoundingClientRect()
+    if (row && (x < row.left || x > row.right || y < row.top || y > row.bottom)) continue
     const there = document.elementFromPoint(x, y)
     if (box.height < 12 || !there || !(e.contains(there) || there.contains(e))) missed.push('no pointer finds ' + (said(e) || e.outerHTML.slice(0, 80)) + ' (' + [x, y, box.width, box.height].map(Math.round) + ')')
     else found++
