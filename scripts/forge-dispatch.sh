@@ -599,13 +599,13 @@ if [ "$PREFLIGHT" != 1 ] && [ "$DRY" != 1 ]; then
     # A second signal must not cut this short: Ctrl-C twice, or a shadow review's dispatch, which gets one with its
     # task's group and one from forge-shadow.py.
     trap '' TERM INT
-    [ -z "${tpid:-}" ] || kill -TERM "$tpid" 2>/dev/null
+    [ -z "${tpid:-}" ] || forge_kill "$tpid" TERM
     # Live steering: the feeder ends with its harness; its unsent messages go back to the queue.
     [ "${LIVE:-0}" != 1 ] || [ -z "${FEED_STOP:-}" ] || { : > "$FEED_STOP"; } 2>/dev/null
     local _hw="${hwinpid:-${hpid:-}}"
     if [ -n "${hpid:-}" ] && kill -0 "$hpid" 2>/dev/null; then
       [ "${GUARD_ON:-0}" != 1 ] || forge_kill_group "$hpid" TERM
-      forge_kill_children "$hpid" TERM; kill -TERM "$hpid" 2>/dev/null
+      forge_kill_children "$hpid" TERM; forge_kill "$hpid" TERM
       if [ "${GUARD_ON:-0}" = 1 ]; then
         sleep 1; forge_kill_group "$hpid" KILL
         # what it started in sessions of their own (#129)
@@ -616,7 +616,7 @@ if [ "$PREFLIGHT" != 1 ] && [ "$DRY" != 1 ]; then
       python3 "$GUARD" reap "$_hw" "$RUN_DIR/$ROLE.orphans" --tracked "$RUN_DIR/$ROLE.tracked" >/dev/null 2>&1
     fi
     for watcher in ${wpid:-} ${spid:-}; do forge_kill_children "$watcher" TERM; kill "$watcher" 2>/dev/null; done
-    [ -z "${cpid:-}" ] || kill "$cpid" 2>/dev/null
+    [ -z "${cpid:-}" ] || forge_kill "$cpid"
     rm -f "$RUN_DIR/$ROLE.harness" "$RUN_DIR/$ROLE.tracked"
     case "${ROLE_TMP:-}" in "$RUN_DIR"/.*-tmp.*) [ ! -d "$ROLE_TMP" ] || rm -rf -- "$ROLE_TMP" ;; esac
     trap - TERM INT
@@ -1255,11 +1255,11 @@ stop_feeder() {
 stop_harness() {
   [ "$GUARD_ON" != 1 ] || forge_kill_group "$hpid" TERM
   forge_kill_children "$hpid" TERM
-  kill -TERM "$hpid" 2>/dev/null
+  forge_kill "$hpid" TERM
   sleep 5
   [ "$GUARD_ON" != 1 ] || forge_kill_group "$hpid" KILL
   forge_kill_children "$hpid" KILL
-  kill -KILL "$hpid" 2>/dev/null
+  forge_kill "$hpid" KILL
 }
 
 # Watchdog. Only antigravity has a time bound of its own, and `timeout` is not
@@ -1311,7 +1311,7 @@ wait "$hpid"; rc=$?
 # the file cannot be written (the run dir is gone, the disk is full), a TERM it is: the sampler
 # waits for that file or for its parent, and its parent is this `wait` (#100).
 if [ -n "$cpid" ]; then
-  { : > "$RUN_DIR/$ROLE.clock.stop"; } 2>/dev/null || kill -TERM "$cpid" 2>/dev/null
+  { : > "$RUN_DIR/$ROLE.clock.stop"; } 2>/dev/null || forge_kill "$cpid" TERM
   wait "$cpid" 2>/dev/null; cpid=""; rm -f "$RUN_DIR/$ROLE.clock.stop"
 fi
 for watcher in $wpid $spid; do
@@ -1327,7 +1327,8 @@ rm -f "$RUN_DIR/.$ROLE.settle"
 # the harness, not the test servers its tools started (#129). Kill them before reading the
 # tree, and leave the list for the caller. Bounded (~6s) and advisory: a reaper failure
 # changes nothing about the exit code.
-if [ -n "$tpid" ]; then kill -TERM "$tpid" 2>/dev/null; wait "$tpid" 2>/dev/null; tpid=""; fi
+# On Windows the tracker ends by itself with the harness.
+if [ -n "$tpid" ]; then forge_is_windows || kill -TERM "$tpid" 2>/dev/null; wait "$tpid" 2>/dev/null; tpid=""; fi
 # The feeder is forge's, not the harness's: it is stopped (at most ~3s) before the reap below could
 # count it as an orphan, and what it left unsent goes back to the queue for the next attempt.
 [ "$LIVE" != 1 ] || stop_feeder
