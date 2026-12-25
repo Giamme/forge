@@ -4,6 +4,7 @@
 import { useEffect } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
+import { ShowKey } from '@/components/show-key'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -61,8 +62,11 @@ export function ProjectStrip({ store, id }: { store: WorkbenchStore; id: string 
             {now.waits > 0 ? `, ${now.waits} ${now.waits === 1 ? 'needs' : 'need'} you` : ''}
           </span>
           {branch && <span className="mono-code">{branch}</span>}
-          <span className="min-w-0 truncate mono-code" title={row.root}>
-            {shortPath(row.root)}
+          <span className="flex min-w-0 items-baseline gap-1">
+            <span className="min-w-0 truncate mono-code" title={row.root}>
+              {shortPath(row.root)}
+            </span>
+            {row.exists && <ShowKey path={row.root} what="the project’s folder" className="-my-2 flex-none self-center" />}
           </span>
         </div>
       </div>

@@ -9,4 +9,5 @@ import "github.com/wailsapp/wails/v3/pkg/application"
 func keepPlain()                               {}
 func about(string)                             {}
 func closeBox(*application.WebviewWindow) bool { return false }
+func closeSheet(*application.WebviewWindow)    {}
 func systemQuits() bool                        { return false }

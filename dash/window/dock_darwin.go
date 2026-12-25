@@ -76,6 +76,13 @@ func closeBox(win *application.WebviewWindow) bool {
 	return true
 }
 
+// closeSheet closes the dialog of the system's that stands over win, as Cancel in it does. It is called on the main thread.
+func closeSheet(win *application.WebviewWindow) {
+	if sheet := send(objc.ID(uintptr(win.NativeWindow())), "attachedSheet"); sheet != 0 {
+		send(sheet, "cancel:", objc.ID(0))
+	}
+}
+
 // reasonKey is kEventParamReason, 'why?': the system says with it why it asks a program to quit. Nobody else does.
 const reasonKey = uint32('w')<<24 | uint32('h')<<16 | uint32('y')<<8 | uint32('?')
 

@@ -182,7 +182,12 @@ terminals with it: on Linux and Windows the first close says so once, with Quit 
 
 The window opens as you closed it: as large, where it stood, and in the colour of your theme. The first time, and
 when the screen it stood on is not there, it opens in the middle of your first screen, no larger than fits there. On
-a Linux desktop with Wayland the desktop itself says where a window opens.
+a Linux desktop with Wayland the desktop itself says where a window opens. What the system draws in it, such as the menu
+over a text and a Mac's three buttons, is dark or light as your theme is, also when the rest of your desktop is not. So
+are the system's dialogs, but for those of Windows, which have the colours of Windows in every program.
+
+Two fingers that pinch, on a trackpad or on a screen, go nearer and farther on what is a canvas: a run's 3D map, the
+Architecture map, a board, a drawing or a model. Everywhere else they leave the window as it is.
 
 On a Mac the window is a program like any other, **Forge**, with its icon in the Dock and a menu bar that has
 the app's commands with their keys. Closing the window leaves Forge in the Dock, with the number of what waits
@@ -198,8 +203,14 @@ click on the header brings the window's own menu, as on any title bar.
 
 The window behaves like a program and not like a web page. The pointer is an arrow, and a text cursor only over sentences,
 code and what a machine says. A right click brings a menu where words can be cut, copied or pasted: in a field, and on
-words that you marked (on a Mac also on a word of a sentence, to look it up); a row has its own menu there. A middle click
-on a row, or one with Ctrl or Cmd held, goes there in the same window.
+words that you marked (on a Mac also on a word of a sentence, to look it up); a row has its own menu there, which the menu
+key or Shift F10 opens too, and on a Mac Control Return. A middle click on a row, or one with Ctrl or Cmd held, goes there
+in the same window.
+
+**Show in Finder** brings your file manager to the front with a file or a folder picked where it lies: on Windows it is
+**Show in File Explorer**, on Linux **Show in the file manager**. It is on the notice about a file that Forge saved, in the
+menu of a project and beside its folder, and as a key with a folder on it beside the other files and folders of this
+computer that a page names. It opens nothing itself.
 
 On Linux the window has round corners and a soft shadow, as GNOME's own programs have them; a desktop that cannot draw
 them gets plain corners. Forge goes dark and light with the desktop, also while it is open, unless you chose one of the
@@ -215,7 +226,7 @@ What a browser does that this window does not:
 - **Panels in a window of their own** (Alt Shift O): the desktop window opens no second window, so
   the command is left out there. A panel can still float inside the window.
 - **Downloads**: an export (a workspace, a run's report) is saved in your Downloads folder, and the app
-  says where.
+  says where and shows it there.
 
 If the desktop window cannot open (on Linux without GTK 4 and WebKitGTK 6.0, or with no display),
 `open` says why and opens a Chrome window instead: a browser's app window, with no tabs and no address
@@ -496,7 +507,8 @@ each part of the 3D drawing, sizes the blocks by duration, tokens or tries, colo
 model, duration or tokens, and lays the critical path, review marks and projected tasks over the plate.
 **Replay** plays the run from its start, faster for a long run than for a short one until you pick a
 speed (ten, sixty or six hundred times its own); the slider jumps to any moment, and **Live** goes back to
-the run as it is now.
+the run as it is now. Drag to turn the 3D plate, with the right or the middle button to move it; the wheel, or two
+fingers that pinch, go nearer and farther.
 
 **Changes** has the whole of what the run changed, or one task, one try, or what a reviewer read, with the
 changed files beside the diff. Each finding stands under its line, keys go from file to file and from
@@ -541,8 +553,8 @@ last days that stopped or whose tasks, checks or final review failed. Each is an
 
 Home and the **New run** page start a run with no agent session. Write the goal, pick the repository
 (from the ones runs worked in, with a field that finds one when there are many; by the whole path of any other
-folder; or with **Browse folders**, which marks the folders that are a git repository) and press **Plan it**: the app
-runs `forge run plan` there. A folder without git is said where you type it, and a repository without a commit is
+folder; or with **Browse folders**: a folder inside a repository will do) and press **Plan it**: the app
+runs `forge run plan` there. A folder without git is said there at once, and a repository without a commit is
 refused before a model is called. New run also lists the goals of earlier runs, to start from one. **Plan settings**
 beside it has the profile, the planner, how far to split the work, the tasks at once and the time limit, and sends only
 what you change. forge takes any goal of up to 30,000 characters for one task: pick a **Split**, or **Make a plan: Always**,
@@ -660,8 +672,9 @@ changed.
 ## Projects, the Library and Settings
 
 A project is a repository that a run worked in, or any folder that you opened as one: **Open a folder** is on the Projects
-page, in its sidebar, in Ctrl K, and in the menu behind the project's name in the header of an extension. In the app's own
-window you can also drop folders on that page. Without going there, let go of one on [Forge's icon](#by-its-icon), or run
+page, in its sidebar, in Ctrl K, and in the menu behind the project's name in the header of an extension. A browser shows a
+list of your folders to pick from. In the app's own window the system asks, with the dialog of your other programs, and you
+can also drop folders on that page. Without going there, let go of one on [Forge's icon](#by-its-icon), or run
 `forge dash open FOLDER`. A folder inside a repository opens the repository. One that is no repository is a project for extensions and terminals, and a run can
 start there once you ran `git init`. The home folder and those above it are refused: they hold everything of yours. While
 no run was in a project, **Take it off the list** in its menu takes it away again, and nothing in the folder changes.
