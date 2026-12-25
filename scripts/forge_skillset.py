@@ -700,6 +700,15 @@ def program_places(program: str) -> list:
     return [program] + [f'{prefix}/{folder}' for folder in HOMEBREW if brewed]
 
 
+def xcrun_note() -> str | None:
+    """Where a Mac notes which developer tools it has. Apple's git finds itself there, and without it only after some
+    nine seconds, at each command."""
+    try:
+        return os.path.join(os.confstr(65537), 'xcrun_db')       # the user's own temporary folder
+    except (AttributeError, OSError, TypeError, ValueError):
+        return None
+
+
 def codex_profile(repo: str, folders: list, stage: str, env) -> list:
     """The arguments that let an agent of codex read the project, its git folder, `folders` and the programs of this
     computer, and nothing else. Empty where codex cannot do that. Codex is asked with two commands in its sandbox,
@@ -710,7 +719,7 @@ def codex_profile(repo: str, folders: list, stage: str, env) -> list:
         return []
     places = [':minimal', ':workspace_roots']
     needs = [place for program in programs.splitlines() for place in program_places(program)]
-    for named in (repo, forge_locations.repository(repo)[0], *folders, *needs):
+    for named in (repo, forge_locations.repository(repo)[0], *folders, *needs, MAC and xcrun_note()):
         for place in (named, os.path.realpath(named)) if named else ():
             # Codex takes one with these marks for a pattern, and one it cannot spell for a mistake. The project itself
             # is among the workspace roots, whatever its name.

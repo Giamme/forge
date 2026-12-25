@@ -44,27 +44,32 @@ beforeEach(async () => {
 afterEach(() => {
   app.close()
   document.body.innerHTML = ''
+  delete document.documentElement.dataset.fdThere
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 
-it('tells the height when it changes', async () => {
-  await vi.waitFor(() => expect(told).toEqual([{ height: 60 }]))
+const there = () => vi.waitFor(() => expect(told).toEqual([{ height: 60, busy: true }, { height: 60 }]))
+
+it('is busy until the page has come in, and tells the height when it changes from then on', async () => {
+  await there()
   grown()
   high = 84.3
   grown()
-  await vi.waitFor(() => expect(told).toEqual([{ height: 60 }, { height: 85 }]))
+  await vi.waitFor(() => expect(told.slice(2)).toEqual([{ height: 85 }]))
 })
 
 it('says that the page is busy for as long as something in it is, also where that leaves it as high as it was', async () => {
+  await there()
   document.body.innerHTML = '<div aria-busy="true"></div>'
   grown()
   await vi.waitFor(() => expect(told.at(-1)).toEqual({ height: 60, busy: true }))
   document.body.innerHTML = '<p>Nothing ran on its branch.</p>'
-  await vi.waitFor(() => expect(told).toEqual([{ height: 60 }, { height: 60, busy: true }, { height: 60 }]))
+  await vi.waitFor(() => expect(told.slice(2)).toEqual([{ height: 60, busy: true }, { height: 60 }]))
 })
 
 it('is busy too while it reads what it opens with', async () => {
+  await there()
   const list = forge.files.list()
   await vi.waitFor(() => expect(held).toHaveLength(1))
   high = 20

@@ -436,14 +436,15 @@ comeIn(opens)
 
 // fitSection keeps a section of one of the app's panels as high as its page: the app follows the height
 // told, up to a section's most, and past it the page scrolls. While the page opens, or something in it has aria-busy, the
-// section gets no lower: what is below it would move up for as long as the page reads, and down again.
+// section keeps its room: what is below it would move for as long as the page reads, and back again.
 function fitSection() {
-  document.documentElement.dataset.fdFit = ''
+  const root = document.documentElement
+  root.dataset.fdFit = ''
   let told = ''
   let later
   const tell = () => {
     clearTimeout(later)
-    const busy = opens() || !!document.querySelector('[aria-busy="true"]')
+    const busy = !('fdThere' in root.dataset) || opens() || !!document.querySelector('[aria-busy="true"]')
     if (busy) later = setTimeout(tell, 250) // its end may leave the page as high as it is
     const style = getComputedStyle(document.body)
     const height = Math.ceil(document.body.getBoundingClientRect().height + parseFloat(style.marginTop) + parseFloat(style.marginBottom))
