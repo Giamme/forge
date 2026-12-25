@@ -8,7 +8,7 @@ exe = '' if mac else '.exe'
 home = pathlib.Path.home()
 state, config = home / '.local/state/forge/dash', home / '.config/forge/dash'
 data = home / '.local/share/forge/dash'
-traced = pathlib.Path(tempfile.gettempdir()) / 'forge-trace.log'
+traced = home / 'forge-trace.log'
 out.mkdir(parents=True, exist_ok=True)
 os.chdir(tempfile.gettempdir())  # Windows would take the checkout's own forge.cmd for npm's
 env = {**{k: v for k, v in os.environ.items() if k != 'CI'}, 'FORGE_DASH_RELEASES': str(work / 'releases'), 'FORGE_DASH_CHROME': str(out / 'no-chrome'), 'FORGE_DASH_BROWSER': ''}
@@ -52,6 +52,9 @@ if mac:
 
     def key(code): tell(f'key {code}')
     ENTER = 36
+
+    def moved(x, y, w, h):
+        run('osascript', '-e', f'tell application "System Events" to tell process "Forge" to set position of window 1 to {{{x}, {y}}}', '-e', f'tell application "System Events" to tell process "Forge" to set size of window 1 to {{{w}, {h}}}', quiet=True)
 else:
     import ctypes, ctypes.wintypes as t
     u, k = ctypes.windll.user32, ctypes.windll.kernel32
@@ -92,7 +95,13 @@ else:
         """opens it as a person does: the Start menu, its name, Enter"""
         key(0x5B); time.sleep(2)
         for letter in 'FORGE': key(ord(letter)); time.sleep(0.1)
-        time.sleep(2.5); key(ENTER)
+        for _ in range(5):  # the first search of a new machine takes its time
+            time.sleep(2.5); key(ENTER); time.sleep(1.5)
+            if windows() or front() != 'searchhost.exe': return
+            say('the Start menu takes another Enter')
+
+    def moved(x, y, w, h):
+        for one in handles(lambda name, program: program == 'forge-dash-window.exe'): u.SetWindowPos(one, 0, x, y, w, h, 0x14)
 
     def handles(wanted):
         found = []
@@ -438,16 +447,18 @@ def from_its_window():
     press_enter('Update', 'Update')
     got = shows(lambda it: any(word in (it.get('asks') or '') for word in ('is here', 'Failed')), 240); say('it is done:', got); picture('4-done')
     if 'Failed' in (got.get('asks') or ''): return
+    moved(60, 70, 900, 560); time.sleep(0.8); say('it stands at:', *windows())
     places()
     begun = time.time()
     if mac: film('starts', 7, lambda: press_enter('Start again', 'Start again'))
     else: press_enter('Start again', 'Start again'); time.sleep(0.6); picture('5-goes')
-    say('the new one:', shows(lambda it: 'Forge 0.25' in (it.get('row') or '') and 'Live' in (it.get('bar') or ''), 60), f'{time.time() - begun:.1f} s after the press'); time.sleep(2); picture('6-new')
+    say('the new one:', shows(lambda it: 'Forge 0.25' in (it.get('row') or '') and 'Live' in (it.get('bar') or ''), 60), f'{time.time() - begun:.1f} s after the press'); time.sleep(2); picture('6-new'); say('it stands at:', *windows())
     places(); say('in front:', front())
     if not mac: return
     who()
     wants('ls ~/Documents/harbour', 'documents-after-the-update')
-    wants('ls ~/Desktop/harbour', 'desktop-after-the-update')
+    wants(str(work.parent / 'mic'), 'microphone-after-the-update', 5)
+    wants(str(work.parent / 'mic'), 'microphone-again', 5)
 
 
 @part
@@ -476,6 +487,7 @@ def by_its_icon():
     for line in ours(): run('kill', '-KILL', line.split()[0], quiet=True)
     time.sleep(1); who()
     wants('ls ~/Downloads/harbour', 'downloads-without-a-window')
+    wants(str(work.parent / 'mic'), 'microphone-without-a-window', 5)
 
 
 end, words = log(0); say('the log\n' + words[-3000:])
