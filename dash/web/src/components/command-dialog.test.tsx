@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { useEffect } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Toaster } from '@/components/ui/toast'
 import { useAsk, type Ask, type AskFunction } from '@/lib/ask'
 import type { CommandState } from '@/lib/commands'
@@ -62,6 +62,8 @@ async function open(ask: Ask, routes: Record<string, unknown>, status?: unknown)
 }
 
 describe('the confirm dialog', () => {
+  afterEach(() => vi.useRealTimers())
+
   it('stands where the command will be until the server prepared it, and shows no command before', async () => {
     let answer: (prepared: Response) => void = () => {}
     await open(threshold, { 'POST /app/commands': () => new Promise<Response>((resolve) => (answer = resolve)) })
@@ -141,6 +143,7 @@ describe('the confirm dialog', () => {
 
   // The answer of `forge run start --json` made the box twice as high for the half second before it went.
   it('stands still while a command runs that ends it: what is printed shows once it takes longer', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
     const h = await open({ ...threshold, closeOnDone: true }, {
       'POST /app/commands': command({ input: 'the value date' }),
       'POST /app/commands/c1/run': command({ state: 'running', started: 2 }),
@@ -152,9 +155,11 @@ describe('the confirm dialog', () => {
     ]
     h.event('command:c1', command({ input: 'the value date', state: 'running', started: 2, output }))
     await screen.findByText('Running')
+    act(() => vi.advanceTimersByTime(2000))
     expect(screen.queryByLabelText('Output')).toBeNull()
     expect(screen.getByLabelText('Its input')).toHaveTextContent('the value date')
-    expect(await screen.findByLabelText('Output', undefined, { timeout: 3000 })).toHaveTextContent(/^the run took it note: it is a copy$/)
+    act(() => vi.advanceTimersByTime(1000))
+    expect(await screen.findByLabelText('Output')).toHaveTextContent(/^the run took it note: it is a copy$/)
     expect(screen.queryByLabelText('Its input')).toBeNull()
   })
 
