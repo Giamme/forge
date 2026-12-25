@@ -1,6 +1,8 @@
 // hand.m: a real pointer on a Mac. Reads one order a line, does it, and answers "ok" (after what it found):
 //   move X Y | down BUTTON [cmd] | up BUTTON [cmd] | key CODE | windows | cursor
 #import <AppKit/AppKit.h>
+#include <dlfcn.h>
+#include <sys/time.h>
 #include <unistd.h>
 static CGPoint at;
 static int held;
@@ -11,7 +13,44 @@ static void post(CGEventType type, int button, BOOL cmd) {
   CGEventPost(kCGHIDEventTap, e);
   CFRelease(e);
 }
-int main(void) {
+static long long now(void) {
+  struct timeval t;
+  gettimeofday(&t, NULL);
+  return t.tv_sec * 1000LL + t.tv_usec / 1000;
+}
+// film FOLDER SECONDS WIDTH HEIGHT: the screen again and again, each picture that is another than the last into a file of its
+// own, named by its time. It answers how many it took.
+static int film(const char *folder, double seconds, int w, int h) {
+  CGImageRef (*grab)(CGDirectDisplayID) = dlsym(RTLD_DEFAULT, "CGDisplayCreateImage");
+  if (!grab) { printf("no CGDisplayCreateImage\n"); return 1; }
+  CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
+  size_t size = (size_t)w * h * 4;
+  unsigned char *last = calloc(size, 1), *px = calloc(size, 1);
+  long long begun = now();
+  int took = 0, kept = 0;
+  while (now() - begun < seconds * 1000) @autoreleasepool {
+    long long at = now();
+    CGImageRef image = grab(CGMainDisplayID());
+    if (!image) { usleep(5000); continue; }
+    CGContextRef c = CGBitmapContextCreate(px, w, h, 8, w * 4, rgb, kCGImageAlphaNoneSkipLast);
+    CGContextSetInterpolationQuality(c, kCGInterpolationLow);
+    CGContextDrawImage(c, CGRectMake(0, 0, w, h), image);
+    CGContextRelease(c);
+    CGImageRelease(image);
+    took++;
+    if (memcmp(px, last, size)) {
+      char name[600];
+      snprintf(name, sizeof name, "%s/%lld-%lld.raw", folder, at, now());
+      FILE *f = fopen(name, "wb");
+      if (f) { fwrite(px, 1, size, f); fclose(f); kept++; }
+      memcpy(last, px, size);
+    }
+  }
+  printf("%d taken, %d of them another than the one before\n", took, kept);
+  return 0;
+}
+int main(int argc, char **argv) {
+  if (argc == 6 && !strcmp(argv[1], "film")) @autoreleasepool { return film(argv[2], atof(argv[3]), atoi(argv[4]), atoi(argv[5])); }
   @autoreleasepool {
     NSApplicationLoad();
     char line[300], word[20], more[20];

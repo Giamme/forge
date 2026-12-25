@@ -30,14 +30,20 @@ def put(name, *pairs):
 
 
 put('main.go', ('func main() {\n', 'func main() {\n\ttrace("the program runs")\n'))
-put('bundle_darwin.go', ('	s.Version = versionOf(s.Program)\n	goOnAsNew(app, o.stateDir, s, stderr)\n',
-    '	trace("knows its app")\n	s.Version = versionOf(s.Program)\n	trace("knows the version")\n	goOnAsNew(app, o.stateDir, s, stderr)\n	trace("is no older than the app")\n'))
+put('bundle_darwin.go', ('	if changedSince(', '	trace("knows its app")\n	if changedSince('),
+    ('		goOnAsNew(app, o.stateDir, s, stderr)\n	}\n', '		goOnAsNew(app, o.stateDir, s, stderr)\n		trace("compared itself with the app")\n	}\n'))
+put('first_darwin.go', ('	application.InvokeSync(func() {\n', '	trace("there is a window")\n	application.InvokeSync(func() {\n'),
+    ('	d.win.Show()\n', '	trace("shows it")\n	d.win.Show()\n	trace("has shown it")\n'))
 put('start.go', ('	link, err := d.starter.open(d.stderr)\n	if err != nil || d.goos', '	trace("asks for the app")\n	link, err := d.starter.open(d.stderr)\n	trace("has the app")\n	if err != nil || d.goos'),
     ('		d.load(link)\n	}\n}\n', '		trace("loads the app\'s page")\n		d.load(link)\n	}\n}\n'))
 put('window.go', ('	letIn := alone(o.stateDir)\n', '	trace("show")\n	letIn := alone(o.stateDir)\n'),
+    ('	d.size.Ground = d.size.Ground.opening(systemDark())\n', '	trace("asks whether it is dark")\n	d.size.Ground = d.size.Ground.opening(systemDark())\n	trace("knows whether it is dark")\n'),
+    ('	letIn()\n	keepPlain()\n', '	trace("listens")\n	letIn()\n	keepPlain()\n	trace("kept it plain")\n'),
+    ('	if link == nil {\n		go d.startAgain()\n	}\n', '	trace("has the notes")\n	if link == nil {\n		go d.startAgain()\n	}\n'),
+    ('	if d.goos == "darwin" {\n		d.app.Menu.Set(d.menuBar())\n	}\n', '	trace("has an application")\n	if d.goos == "darwin" {\n		d.app.Menu.Set(d.menuBar())\n	}\n	trace("has a menu")\n'),
     ('	over := sync.OnceFunc(d.over)\n', '	trace("is the only one")\n	over := sync.OnceFunc(d.over)\n'),
     ('	at := d.address()\n	win := d.app', '	trace("makes the window")\n	at := d.address()\n	win := d.app'),
-    ('	d.wire()\n}\n', '	d.wire()\n	trace("made the window")\n}\n'),
+    ('	d.wire()\n	go d.showFirst()\n}\n', '	d.wire()\n	trace("made the window")\n	go d.showFirst()\n}\n'),
     ('		opening := d.current() == nil // it is the window\'s own page\n', '		trace("a page is loaded")\n		opening := d.current() == nil // it is the window\'s own page\n'),
     ('	d.was.Store(true)\n', '	d.was.Store(true)\n	trace("the app\'s page is ready")\n'))
 put('opening.go', ('	d.since.Store(time.Now().UnixMilli())\n', '	trace("its first page is asked for")\n	d.since.Store(time.Now().UnixMilli())\n'))

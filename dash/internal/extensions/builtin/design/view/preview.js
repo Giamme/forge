@@ -26,6 +26,7 @@ customElements.define(
       this.draw()
     }
     connectedCallback() {
+      this.inert = true // its links and keys are drawn ones: a screen reader would name them inside of the key that it stands in
       if (this.there) this.draw()
       else seen().observe(this)
     }

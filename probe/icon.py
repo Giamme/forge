@@ -250,141 +250,118 @@ def no_program():
     say(f'Try again, by Enter: the app is there after {int((time.time() - begun) * 1000)} ms, in front: {front()}'); time.sleep(1.5); picture('tried-again')
 
 
-begun = time.time()
+def prefs(**more):
+    (config / 'prefs.json').write_text(json.dumps({'setup.done': True, 'app.close-noticed': True, **more}))
+
+
+def film(name, *argv, seconds=3.0, shows=12):
+    """takes the screen again and again while the icon is pressed, and says what the window showed from its first moment on"""
+    from PIL import Image, ImageDraw, ImageGrab, ImageStat
+    whole = ImageGrab.grab().size
+    wide, high = 960, 960 * whole[1] // whole[0]
+    folder = pathlib.Path(tempfile.mkdtemp(prefix='film-'))
+    taking = subprocess.Popen([os.environ['HAND'], 'film', str(folder), str(seconds), str(wide), str(high)], stdout=subprocess.PIPE, text=True)
+    time.sleep(0.5)
+    begun = int(time.time() * 1000)
+    subprocess.run([str(a) for a in argv])
+    said = taking.communicate()[0].strip()
+    ones = windows()
+    if not ones: say(f'film {name}: no window'); return
+    x, y, w, h = (int(n * wide / whole[0]) for n in ones[0])
+    say(f'film {name}: {said}; the window is at {ones[0]}')
+    frames = sorted((int(f.stem.split('-')[0]) - begun, int(f.stem.split('-')[1]) - begun, f) for f in folder.glob('*.raw'))
+    kept = []
+    for at, after, f in frames:
+        image = Image.frombytes('RGBX', (wide, high), f.read_bytes()).convert('RGB')
+        part = image.crop((x + 4, y + 4, x + w - 4, y + h - 4))
+        pixels = part.width * part.height
+        bands = [band.histogram() for band in part.split()]
+        white = min(sum(band[254:]) for band in bands) * 100 / pixels
+        mean = tuple(int(v) for v in ImageStat.Stat(part).mean)
+        middle = image.getpixel((x + w // 2, y + h * 3 // 4))
+        if at >= -100: say(f'      {at:5} to {after:5} ms: white {white:5.1f} %, the mean {mean}, low in the middle {middle}')
+        kept.append((at, image))
+    kept = [one for one in kept if one[0] >= 0][:40]
+    if len(kept) > shows: kept = kept[:shows]
+    if not kept: return
+    small = (480, 480 * high // wide)
+    sheet = Image.new('RGB', (small[0] * 4, (small[1] + 16) * ((len(kept) + 3) // 4)), (90, 90, 120))
+    draw = ImageDraw.Draw(sheet)
+    for i, (at, image) in enumerate(kept):
+        left, top = small[0] * (i % 4), (small[1] + 16) * (i // 4)
+        draw.text((left + 4, top + 2), f'{at} ms', fill=(255, 255, 255)); sheet.paste(image.resize(small), (left, top + 16))
+    sheet.save(out / f'film-{name}.jpg', quality=80)
+    data = base64.b64encode((out / f'film-{name}.jpg').read_bytes()).decode()
+    for i in range(0, len(data), 4000): print(f'P:film-{name}:{data[i:i + 4000]}')
+    print(f'P:film-{name}:end', flush=True)
+    shutil.rmtree(folder)
+
+
 run(program, 'open', env=env, quiet=True)
-say(f'forge dash open, the first time: {int((time.time() - begun) * 1000)} ms;', 'windows', windows())
 time.sleep(2)
-say('programs:', *ours())
+app = pathlib.Path('/Applications/Forge.app')
+pressed = ['open', app]
+run(program, 'icon', env=env)
+run('defaults', 'read', '-g', 'AppleInterfaceStyle')
 
-if mac:
-    app = pathlib.Path('/Applications/Forge.app')
-    pressed = ['open', app]
 
-    def dock():
-        """where the Dock says that Forge is"""
-        kept = plistlib.loads(subprocess.run(['defaults', 'export', 'com.apple.dock', '-'], capture_output=True).stdout)
-        return [(one['tile-data'].get('file-label'), one['tile-data']['file-data'].get('_CFURLString'), len(one['tile-data'].get('book', b''))) for one in kept.get('persistent-apps', []) if 'Forge' in str(one['tile-data'].get('file-data'))]
+@part
+def the_times():
+    stop(); press('nothing runs', *pressed)
+    stop(); press('nothing runs, again', *pressed)
+    leave(); press('the app runs, its window is closed', *pressed)
+    stop(); press('pressed twice, 0.1 s apart', *pressed, twice=100)
 
-    def shown_in_dock():
-        return run('osascript', '-e', 'tell application "System Events" to tell process "Dock" to get name of every UI element of list 1', quiet=True).stdout.strip()
 
-    def click_dock():
-        begun = time.time()
-        said = run('osascript', '-e', 'tell application "System Events" to tell process "Dock" to click (first UI element of list 1 whose name contains "Forge")', quiet=True)
-        while not windows() and time.time() - begun < 20: time.sleep(0.05)
-        say(f'the Dock, pressed: a window after {int((time.time() - begun) * 1000)} ms', (said.stdout + said.stderr).strip()); time.sleep(2.5)
-        say('   windows:', len(windows()), 'programs:', *ours())
+@part
+def traces():
+    stop(); update(third); press('an update came, traced from there on', *pressed); stop()
+    for n in range(4): press(f'traced {n}', *pressed); stop()
+    press('traced, the app runs', *pressed); leave(); press('traced, the app runs, again', *pressed); leave()
+    stop(); update(first); press('traced, an update came', *pressed); stop()
 
-    @part
-    def the_dock():
-        # The person keeps it in the Dock while it is still in the state folder, and the Dock makes its own mark of it.
-        tile = f'<dict><key>tile-data</key><dict><key>file-data</key><dict><key>_CFURLString</key><string>file://{state}/Forge.app/</string><key>_CFURLStringType</key><integer>15</integer></dict></dict><key>tile-type</key><string>file-tile</string></dict>'
-        run('defaults', 'write', 'com.apple.dock', 'persistent-apps', '-array', tile, quiet=True)
-        run('killall', 'Dock', quiet=True); time.sleep(5)
-        say('the Dock has', dock(), '| it shows', shown_in_dock())
-        run(program, 'icon', env=env)
-        run('ls', '-la', state)
-        time.sleep(2)
-        stop(); run('killall', 'Dock', quiet=True); time.sleep(5)
-        say('Forge has moved, and the Dock began anew. It has', dock(), '| it shows', shown_in_dock()); picture('dock-moved')
-        click_dock(); say('it has', dock(), '| it shows', shown_in_dock()); picture('dock-pressed')
-        stop(); update(second); run(program, 'icon', '--once', env=env, quiet=True)
-        run('killall', 'Dock', quiet=True); time.sleep(5)
-        say('after an update and once more anew. It has', dock(), '| it shows', shown_in_dock())
-        click_dock(); say('it shows', shown_in_dock()); picture('dock-updated')
 
-    @part
-    def the_times():
-        stop(); press('nothing runs', *pressed)
-        stop(); press('nothing runs, again', *pressed)
-        leave(); press('the app runs, its window is closed', *pressed)
-        stop(); press('pressed twice, 0.1 s apart', *pressed, twice=100)
+@part
+def films():
+    for theme in ('dark', 'light'):
+        stop(); prefs(theme=theme)
+        run(*pressed); time.sleep(5); stop()  # it knows the theme's colour from now on
+        film(f'{theme}', *pressed); stop()
+        film(f'{theme}-again', *pressed); leave()
+        film(f'{theme}-app-runs', *pressed); stop()
+        size = state / 'window-size.json'
+        kept = json.loads(size.read_text()); size.write_text(json.dumps({**kept, 'maximised': True}))
+        film(f'{theme}-maximised', *pressed); say('   it is at', windows()); leave()
+        size.write_text(json.dumps(kept))
+    prefs(theme='dark')
 
-    @part
-    def in_front():
-        run('open', '-a', 'TextEdit'); time.sleep(3); say('in front:', front())
-        run(*pressed); time.sleep(1.2); say('pressed while its window is open. In front:', front(), 'windows:', len(windows()))
-        run('open', '-a', 'TextEdit'); time.sleep(1.5); say('in front:', front())
-        run(program, 'open', env=env); time.sleep(1.2); say('forge dash open. In front:', front(), 'windows:', len(windows()))
-        run('osascript', '-e', 'tell application "System Events" to set value of attribute "AXMinimized" of window 1 of process "Forge" to true'); time.sleep(2); say('minimised, windows:', len(windows()))
-        run(*pressed); time.sleep(1.5); say('pressed. windows:', len(windows()), 'in front:', front())
 
-    @part
-    def the_page():
-        page_ends()
-        stop(); press('after that', *pressed)
+@part
+def closed():
+    """a window that the person closed stays closed when its page's process ends"""
+    stop(); run(*pressed); time.sleep(3)
+    said = run('osascript', '-e', 'tell application "System Events" to tell process "Forge" to click (first button of window 1 whose subrole is "AXCloseButton")', quiet=True)
+    time.sleep(1.5); say('closed by its red button:', (said.stdout + said.stderr).strip()[:200], '| windows:', len(windows()), 'programs:', *ours())
+    say('the page\'s process is ended:', end_page()); time.sleep(4); say('windows:', len(windows()))
+    press('pressed after that', *pressed); time.sleep(1); picture('closed-ended')
 
-    @part
-    def a_slow_shell():
-        stop()
-        shell = run('dscl', '.', '-read', f'/Users/{os.environ["USER"]}', 'UserShell', quiet=True).stdout.split()[-1]
-        kept = {}
-        for name in ('.bash_profile', '.zprofile'):
-            path = home / name; kept[path] = path.read_bytes() if path.exists() else None
-            with open(path, 'ab') as file: file.write(b'\nsleep 4\n')
-        say('the shell is', shell, 'and takes 4 s now')
-        begun = time.time(); start_icon(*pressed)
-        while not windows() and time.time() - begun < 20: time.sleep(0.02)
-        say(f'a window after {int((time.time() - begun) * 1000)} ms'); picture('opening-1'); time.sleep(1.6); picture('opening-2'); time.sleep(6); picture('opening-3')
-        for path, had in kept.items(): path.write_bytes(had) if had is not None else path.unlink()
 
-    @part
-    def no_app():
-        stop(); no_program()
-        end, words = log(0); say('the log\n' + words[-3000:])
+@part
+def in_front():
+    run('open', '-a', 'TextEdit'); time.sleep(3); say('in front:', front())
+    stop(); press('from the start, over TextEdit', *pressed); say('in front:', front())
+    run('open', '-a', 'TextEdit'); time.sleep(1.5); say('in front:', front())
+    run(*pressed); time.sleep(1.2); say('pressed while its window is open. In front:', front(), 'windows:', len(windows()))
+    leave(); run('open', '-a', 'TextEdit'); time.sleep(1.5); say('in front:', front())
+    run(program, 'open', env=env, quiet=True); time.sleep(1.5); say('forge dash open. In front:', front(), 'windows:', len(windows()))
 
-    @part
-    def traces():
-        stop(); update(third); run(program, 'icon', '--once', env=env, quiet=True)
-        for n in range(4): press(f'traced {n}', *pressed); stop()
-        press('traced, the app runs', *pressed); leave(); press('traced, the app runs, again', *pressed); leave()
-        stop(); update(first); press('traced, an update came', *pressed)
-        stop()
 
-else:
-    pressed = []
-    at = json.loads(run(program, 'icon', '--json', env=env).stdout)['at']
-    @part
-    def the_times():
-        stop(); press('nothing runs', shot='opening-1')
-        stop(); press('nothing runs, again')
-        leave(); press('the app runs, its window is closed')
-        stop(); press('pressed twice, 0.1 s apart', twice=100)
-        stop(); press('pressed twice, at once', twice=1)
+@part
+def the_page():
+    page_ends()
 
-    @part
-    def in_front():
-        subprocess.Popen(['notepad.exe']); time.sleep(3); say('in front:', front())
-        by_start(); time.sleep(2); say('opened from the Start menu while its window is open. In front:', front(), 'windows:', len(windows())); picture('front')
-        pads = handles(lambda name, of: of == 'notepad.exe')
-        if pads: click_title(pads[0])
-        say('in front:', front())
-        console = subprocess.Popen(f'cmd /c "pause & "{program}" open"', env=env, creationflags=0x10); time.sleep(2)
-        consoles = handles(lambda name, of: name in ('ConsoleWindowClass', 'CASCADIA_HOSTING_WINDOW_CLASS'))
-        say('consoles:', len(consoles), 'in front:', front())
-        if consoles and front() not in ('conhost.exe', 'cmd.exe', 'windowsterminal.exe', 'openconsole.exe'): click_title(consoles[-1]); say('clicked. In front:', front())
-        key(0x20); time.sleep(3); say('forge dash open in a console while the window is open. In front:', front(), 'windows:', len(windows()), 'it ended with', console.poll()); picture('front-console')
-        ones = handles(lambda name, of: of == 'forge-dash-window.exe')
-        if ones: u.ShowWindow(ones[0], 6); time.sleep(1); say('minimised:', bool(u.IsIconic(ones[0])), 'in front:', front())
-        by_start(); time.sleep(2); say('opened from the Start menu. Minimised:', bool(ones and u.IsIconic(ones[0])), 'in front:', front())
 
-    @part
-    def the_page():
-        page_ends()
-        stop(); no_program()
-        end, words = log(0); say('the log\n' + words[-3000:])
-
-    @part
-    def no_webview():
-        stop(); empty = out / 'empty'; empty.mkdir(exist_ok=True)
-        os.environ['WEBVIEW2_BROWSER_EXECUTABLE_FOLDER'] = str(empty)
-        more = grown(state / 'window.log'); start_icon(); time.sleep(12); picture('no-webview'); say('without WebView2. In front:', front(), 'programs:', *ours()); say('the log\n' + more()[-1500:])
-        del os.environ['WEBVIEW2_BROWSER_EXECUTABLE_FOLDER']
-
-    @part
-    def traces():
-        stop(); update(third)
-        for n in range(4): press(f'traced {n}'); stop()
-        press('traced, the app runs'); leave(); press('traced, the app runs, again'); leave()
-        stop(); run(program, 'icon', '--remove', env=env); say('it is there:', os.path.exists(at))
-
+@part
+def no_app():
+    stop(); no_program()
+    end, words = log(0); say('the log\n' + words[-3000:])

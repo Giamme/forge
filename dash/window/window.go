@@ -205,6 +205,7 @@ func (d *desktop) make() {
 		},
 		// What shows until the page has painted, and beside it while the window is made larger.
 		BackgroundColour: d.size.Ground.rgba(),
+		Hidden:           showSelf,
 		// The page sends the window its button presses as bare events (eventMinimise and the rest).
 		AllowSimpleEventEmit: true,
 		// The app asks for system notifications (when its setting is on), and for nothing else.
@@ -222,6 +223,7 @@ func (d *desktop) make() {
 		win.SetURL(now) // the app was there before the window was (loadApp)
 	}
 	d.wire()
+	go d.showFirst()
 }
 
 // wire connects the page's events and the window's own.
@@ -276,9 +278,6 @@ func (d *desktop) wire() {
 	// Another page comes: nothing the last one said of itself holds for it.
 	d.win.OnWindowEvent(events.Mac.WebViewDidCommitNavigation, func(*application.WindowEvent) {
 		d.setMenu(menuState{})
-		if d.grows.Swap(false) {
-			d.win.Maximise() // it is at its place by now, and not shown yet
-		}
 	})
 	// What closeAlone waited for.
 	d.win.OnWindowEvent(events.Mac.WindowDidExitFullScreen, func(*application.WindowEvent) {

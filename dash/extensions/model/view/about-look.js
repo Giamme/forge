@@ -26,10 +26,10 @@ export class AboutLook {
 
   // ---- of the picked objects
 
-  // whose is the name of the material that an object has: its own, or the one of the group it lies in.
-  whose(object) {
+  // whose is the name of the material that an object has in a scene: its own, or the one of the group it lies in.
+  whose(object, scene = this.studio.scene) {
     if (object.material) return { name: object.material, from: null }
-    const over = find(this.studio.scene, object.name)?.path.findLast((one) => one.material)
+    const over = find(scene, object.name)?.path.findLast((one) => one.material)
     return { name: over?.material ?? null, from: over?.name ?? null }
   }
 
@@ -45,11 +45,15 @@ export class AboutLook {
     const holds = objects.every((one) => one.children)
     const brings = objects.every((one) => one.shape === 'file')
     const shown = mixed || ((holds || brings) && !look) ? null : (look ?? PLAIN)
-    // What is changed where there is no material of its own makes one.
+    // What is changed where there is no material of its own makes one. That goes by the model as it is kept: the one that
+    // shows has it already while a hand is on a control.
     const set = (fields, now) => {
+      const kept = studio.doc.scene
+      const { name, from } = this.whose(find(kept, names[0]).object, kept)
+      const look = name && kept.materials[name]
       if (look && !from) return studio.edit(`Material ${name}`, (one) => relook(one, name, fields), { live: now })
       const own = Object.fromEntries(Object.entries({ ...look, ...fields }).filter(([, value]) => value !== null))
-      const called = freshName(new Set(Object.keys(scene.materials)), names.length === 1 ? `${names[0]} material` : 'Material')
+      const called = freshName(new Set(Object.keys(kept.materials)), names.length === 1 ? `${names[0]} material` : 'Material')
       return studio.edit(`Material of ${studio.called(names)}`, (one) => paint(one, names, { ...own, name: called }), { live: now })
     }
     const others = look ? usersOf(scene, name).filter((one) => !names.includes(one)).length : 0

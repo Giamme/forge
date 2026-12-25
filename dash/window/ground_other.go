@@ -2,6 +2,5 @@
 
 package main
 
-// paintGround has nothing to add on Windows and macOS: Wails gives the window itself the colour there, and shows it
-// only once the page has loaded.
+// paintGround has nothing to add on Windows and macOS: Wails gives the window itself the colour there.
 func paintGround(ground) {}

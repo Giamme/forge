@@ -318,6 +318,7 @@ describe('the session sidebar', () => {
     expect(within(side).getByText('No tile yet.')).toBeInTheDocument()
     await userEvent.click(within(side).getByRole('button', { name: 'New terminal' }))
     expect(await screen.findByRole('form', { name: 'Open a terminal' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'New terminal' })).toBeInTheDocument()
   })
 })
 

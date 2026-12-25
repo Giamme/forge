@@ -458,7 +458,7 @@ shows(forge, hello, {
   show: (what) => studio.attempt(() => theirs.show(what)),
 })
 forge.on('chat.changed', ({ chat, running, project }) => chat === CHAT && project === studio.project?.root && answers(running))
-cameLast(forge, hello, (last) => studio.here(last))
+cameLast(forge, hello, (last) => studio.here(last), 'picked')
 forge.on('store.changed', ({ key }) => key === 'steps' && studio.loaded && studio.steps.load().then(() => studio.draw(), () => {}))
 studio.draw()
 await studio.attempt(async () => begin(await forge.project.get(), hello.context, hello.from))

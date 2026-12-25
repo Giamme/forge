@@ -1574,7 +1574,7 @@ dialog::backdrop {
 .also {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px 10px;
+  gap: 6px 10px;
   margin: 0;
 }
 .tile .there {
