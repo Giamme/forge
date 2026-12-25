@@ -32,6 +32,7 @@ import {
   type Shell,
 } from '@/lib/terminals'
 import { SETUP_DONE_KEY } from '@/lib/setup'
+import { bringIntoView } from '@/lib/stays-in-view'
 import { upper } from '@/lib/words'
 import { DEFAULT_UI_SCALE, isMotion, isUIScale, MOTION_KEY, UI_SCALE_KEY, UI_SCALES, useTheme, type Motion, type UIScale } from '@/theme/theme'
 import { FOUND_BY } from '@/workbench/blockers'
@@ -94,13 +95,14 @@ function useSections(page: RefObject<HTMLDivElement | null>) {
   useEffect(() => {
     const box = page.current
     if (!box) return
+    let stop: (() => void) | undefined
     const show = (id: SectionId) => {
       const element = document.getElementById(sectionElementId(id))
       if (!element) return
-      element.scrollIntoView?.({ block: 'start' })
+      stop?.()
+      stop = bringIntoView(element, box.firstElementChild ?? box, 'start', () => arrived(page, place, element))
       element.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true })
       sectionShown(id)
-      arrived(page, place, element)
     }
     const read = () => {
       if (place.current && Math.abs(box.scrollTop - place.current.at) < 2) return
@@ -116,6 +118,7 @@ function useSections(page: RefObject<HTMLDivElement | null>) {
     const sizes = new ResizeObserver(read)
     sizes.observe(box)
     return () => {
+      stop?.()
       sizes.disconnect()
       box.removeEventListener('scroll', read)
       off()
