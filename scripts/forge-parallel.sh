@@ -2322,9 +2322,9 @@ run_script_task() { # run_script_task <plan> <id> <tdir> <wt> <base>
   done
   if [ "$timed_out" = 1 ]; then
     # TERM the group, KILL after 10 s whatever is left of it (timeout(1) is not on macOS).
-    kill -TERM -- "-$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null
+    kill -TERM -- "-$pid" 2>/dev/null || forge_kill "$pid" TERM
     while kill -0 -- "-$pid" 2>/dev/null && [ "$waited" -lt 50 ]; do sleep 0.2; waited=$(( waited + 1 )); done
-    kill -KILL -- "-$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null
+    kill -KILL -- "-$pid" 2>/dev/null || forge_kill "$pid" KILL
     wait "$pid" 2>/dev/null
   else
     wait "$pid"; rc=$?
@@ -3535,7 +3535,7 @@ verify_group_stop() { # TERM the verify command's group; KILL it after FORGE_VER
   # the timer.
   if forge_is_windows && [ -r "/proc/$group/winpid" ]; then
     forge_kill_group "$group" TERM
-    kill -TERM "$group" 2>/dev/null || true
+    forge_kill "$group" TERM || true
   else
     kill -TERM -- "-$group" 2>/dev/null || { termed=0; kill -TERM "$group" 2>/dev/null; }
   fi
@@ -3549,7 +3549,7 @@ verify_group_stop() { # TERM the verify command's group; KILL it after FORGE_VER
       if [ "$ticks" -le 0 ]; then
         if forge_is_windows && [ -r "/proc/$group/winpid" ]; then
           forge_kill_group "$group" KILL
-          kill -KILL "$group" 2>/dev/null
+          forge_kill "$group" KILL
         elif [ "$termed" = 1 ]; then
           kill -KILL -- "-$group" 2>/dev/null
         else
@@ -4716,7 +4716,6 @@ forge_auto_profile() { # forge_auto_profile <plan-dir> <repo> <profile name or e
 import sys
 from pathlib import Path
 from forge_decide import profiles
-sys.stdout.reconfigure(newline='\n')  # read line by line by bash, which keeps a \r
 plan, repo, name, none = Path(sys.argv[1]), sys.argv[2] or None, sys.argv[3] or None, sys.argv[4] == '1'
 try:
     action, chosen = profiles._choose(repo, name, none, plan / profiles.FROZEN, False, False)

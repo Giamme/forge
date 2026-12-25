@@ -10,6 +10,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -24,7 +25,9 @@ quiet = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subproc
 SHELL = r'''
 while read -r what arg how; do
   case "$what" in
-    start) for ((i = 0; i < arg; i++)); do ping -n 1500 127.0.0.1 </dev/null >/dev/null 2>&1 & echo "$!"; done ;;
+    start) for ((i = 0; i < arg; i++)); do ping -n 8 127.0.0.1 </dev/null >/dev/null 2>&1 & echo "$!"; done ;;
+    names) for p in $(jobs -rp); do echo "$p $(cat "/proc/$p/exename")"; done; sleep 9 & echo "$! $(sleep 0.3; cat "/proc/$!/exename")"; ps -ef | tail -4 ;;
+    forge) . "$FORGE_LIB"; forge_kill "$arg"; echo "forge_kill said $?"; wait "$arg"; echo "wait said $?" ;;
     python) "$how" "$arg" </dev/null >/dev/null 2>&1 & echo "$!" ;;
     numbers) for p in $(jobs -rp); do read -r w < "/proc/$p/winpid" && echo "$p ${w%$'\r'}"; done ;;
     kill) kill -TERM "$arg"; echo "kill said $?"; wait "$arg"; echo "wait said $?" ;;
@@ -39,7 +42,8 @@ class Shell:
     def __init__(self):
         self.script = Path(tempfile.mkdtemp()) / 'shell.sh'
         self.script.write_bytes(SHELL.encode())
-        self.bash = subprocess.Popen(forge_proc.bash_cmd(self.script), stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        self.bash = subprocess.Popen(forge_proc.bash_cmd(self.script), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                     env=dict(os.environ, FORGE_LIB=(ROOT / 'scripts/forge-lib-env.sh').as_posix()))
 
     def __call__(self, line):
         self.bash.stdin.write((line + '\n').encode())
@@ -66,13 +70,13 @@ def children():
     starts.write_text('import subprocess, sys, time\n'
                       f'child = subprocess.Popen({PING!r}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, creationflags=0x208)\n'
                       f'open(r"{folder / "child"}", "w").write(str(child.pid))\ntime.sleep(100)\n')
-    for how in ('kill', 'task'):
+    for how in ('kill', 'task', 'forge'):
         shell = Shell()
         (folder / 'child').unlink(missing_ok=True)
         pid = shell(f'python {starts.as_posix()} {Path(sys.executable).as_posix()}')[0]
         time.sleep(3)
         child = handle_of(int((folder / 'child').read_text()))
-        print(how, 'the shell calls it', shell('numbers'), 'and says', shell(f'{how} {pid}'))
+        print(how, 'the shell calls it', shell('numbers'), shell('names'), 'and says', shell(f'{how} {pid}'))
         time.sleep(1)
         print(f'  what the program had started, after {how}:', 'still runs' if code_of(child) is None else f'ended with {code_of(child)}')
 
@@ -92,8 +96,18 @@ def numbers(count):
             parents[ppid] = (pid, handle_of(pid))
     parents = {number: program for number, program in parents.items() if program}
     print(f'{len(parents)} programs of somebody else run, their parents have ended ({time.monotonic() - began:.0f} s)')
+    # The coming and going of a computer in use: numbers are given out in turn, so an ended one's comes round again.
+    over, made = threading.Event(), [0]
+
+    def busy():
+        while not over.is_set():
+            subprocess.run(['cmd', '/c', 'exit'], creationflags=NO_WINDOW, **quiet)
+            made[0] += 1
+    lanes = [threading.Thread(target=busy) for _ in range(3)]
+    for lane in lanes:
+        lane.start()
     shell, hits, tried, seen = Shell(), 0, 0, set()
-    while time.monotonic() - began < 420 and hits < 12:
+    while time.monotonic() - began < 330 and hits < 12:
         shell('start 25')
         time.sleep(0.7)
         tried += 25
@@ -105,14 +119,16 @@ def numbers(count):
             if code_of(handle) is not None:
                 continue
             before = {n for n, (_, h) in parents.items() if code_of(h) is None}
-            how = 'kill' if hits % 2 == 0 else 'task'
+            how = 'kill' if hits % 2 == 0 else 'forge'
             hits += 1
             said = shell(f'{how} {pid}')
             time.sleep(1)
             gone = {n: code_of(h) for n, (_, h) in parents.items() if n in before and code_of(h) is not None}
             print(f'{how}: a program of the shell had the number {number}, once that of the parent of {program}; it says {said}. '
                   f'Programs of somebody else that ended with it: {[(parents[n][0], code) for n, code in gone.items()] or "none"}', flush=True)
-    print(f'{tried} programs started by the shell, {hits} of them with such a number ({time.monotonic() - began:.0f} s)')
+    over.set()
+    print(f'{tried} programs started by the shell, {hits} of them with such a number ({time.monotonic() - began:.0f} s), '
+          f'beside {made[0]} others that came and went')
 
 
 if __name__ == '__main__':
