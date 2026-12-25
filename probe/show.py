@@ -360,9 +360,9 @@ board = code / 'shop/design/boards/shop'
 (board / 'tokens.css').write_text(':root { --accent: #1f7a5c; }\n')
 for name in ('home', 'tea', 'bag'): (board / f'frames/{name}.html').write_text(f'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{name}</title><link rel="stylesheet" href="../tokens.css"><style>body {{ font: 40px sans-serif; padding: 60px }} h1 {{ color: var(--accent) }}</style></head><body><h1>{name}</h1><p>A small tea shop.</p></body></html>')
 (board / 'board.json').write_text(json.dumps({'forge_design_board': 1, 'name': 'Shop', 'about': 'A small tea shop.', 'tokens': 'tokens.css', 'start': 'home', 'frames': [{'id': name, 'title': name, 'file': f'frames/{name}.html', 'x': 1400 * i, 'y': 0, 'width': 1280, 'height': 860} for i, name in enumerate(('home', 'tea', 'bag'))]}, indent=2))
-for part in ('window', 'internal/launcher', 'internal/command', 'internal/term'):
-    (code / 'shop' / part).mkdir(parents=True)
-    for one in (root / 'dash' / part).glob('*.go'): shutil.copy2(one, code / 'shop' / part)
+for piece in ('window', 'internal/launcher', 'internal/command', 'internal/term'):
+    (code / 'shop' / piece).mkdir(parents=True)
+    for one in (root / 'dash' / piece).glob('*.go'): shutil.copy2(one, code / 'shop' / piece)
 run('git', 'init', '-q', code / 'shop', quiet=True); run('git', '-C', code / 'shop', 'add', '-A', quiet=True)
 run('git', '-C', code / 'shop', '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-qm', 'one', quiet=True)
 installed = pathlib.Path(program).with_name('forge-dash-window' + ('' if mac else '.exe'))
