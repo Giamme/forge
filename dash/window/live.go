@@ -120,15 +120,23 @@ func writeAnswer(w http.ResponseWriter, value any) {
 	_ = json.NewEncoder(w).Encode(value)
 }
 
+// loadApp brings the app's page at link into the window, or has the window open on it.
+func (d *desktop) loadApp(link *url.URL) {
+	d.mu.Lock()
+	d.link = link
+	win := d.win
+	d.mu.Unlock()
+	if win != nil {
+		win.SetURL(d.address())
+	}
+}
+
 // bringForward shows the window over the others, out of the Dock or taskbar when it was minimised, and
 // loads link when one is given.
 func (d *desktop) bringForward(link *url.URL) {
 	if link != nil {
-		d.mu.Lock()
-		d.link = link
-		d.mu.Unlock()
 		fmt.Fprintf(d.stderr, "forge-dash-window: another open: loading the app at %s\n", origin(link))
-		d.win.SetURL(link.String())
+		d.load(link)
 	}
 	if d.win.IsMinimised() {
 		d.win.UnMinimise()

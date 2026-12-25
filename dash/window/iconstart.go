@@ -10,16 +10,26 @@ import (
 
 // A window that was opened by its icon has no terminal to say something in.
 
-// openByIcon opens Forge for whoever pressed its icon, among their programs or in a taskbar, as `forge dash open` does: that finds
-// the app or starts it, and brings a window forward that is open already. (A Mac starts the bundle: openByBundle.)
+// openByIcon opens Forge for whoever pressed its icon, among their programs or in a taskbar. (A Mac starts the bundle:
+// openByBundle.)
 func openByIcon(stateDir string) int {
 	stderr, done := ownLog(stateDir)
 	defer done()
 	s, err := readStarter(filepath.Join(stateDir, startFile))
-	if err == nil {
-		err = s.openWindow(stderr)
-	}
 	if err != nil {
+		didNotStart(stderr, err)
+		return exitWindow
+	}
+	return openNow(options{stateDir: stateDir, smokeFile: os.Getenv(smokeVariable)}, s, stderr)
+}
+
+// openNow opens the window at once, with the app starting behind it. A window that is there already comes forward, and where none
+// can be shown `forge dash open` knows another way.
+func openNow(o options, s starter, stderr io.Writer) int {
+	if !isOpen(o.stateDir) && canShow() == nil {
+		return show(o, nil, s, stderr)
+	}
+	if err := s.openWindow(stderr); err != nil {
 		didNotStart(stderr, err)
 		return exitWindow
 	}

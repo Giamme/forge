@@ -64,7 +64,9 @@ get it and exits 127.
   (`startmenu_windows.go`); on Linux the entry that is there already, listed now (`entry_linux.go`). Nothing keeps whether
   it is there but the computer itself, which is asked each time, as people take programs away by hand; `icon.json` in the
   state folder says that it was there once, for `--once`. Its press runs the window with `--start`, or the bundle, and that
-  runs `forge dash open --keep` with what `start.json` kept of the last `open`.
+  runs `forge dash open --keep` with what `start.json` kept of the last `open`. The window is there before the app is: it
+  opens on a page of its own (`window/opening.html`) with Forge's mark, which the app's page goes on with, from where it was,
+  until the desk is drawn (`web/index.html`; `web/src/theme/opening.test.ts` holds the two to each other).
 - **A Chrome window** (`internal/browser`). Without the desktop window, `open` gives a Chromium-family browser `--app` and a
   profile of the app's own (`<state home>/forge/dash/window`), so the window has no tabs and no
   address bar; with no such browser, or `--tab`, it opens a tab of the default browser. Either way the

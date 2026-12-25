@@ -142,8 +142,11 @@ else of its own:
   in the frame of an extension too. On macOS, where the system says who speaks, only the page is
   heard on the menu bar and on Quit; elsewhere the most that a frame can do is close the window,
   which leaves the app and its runs as they are, or put a wrong number on its button in the
-  taskbar. The window binds no Go method for the page to call and serves no page of its own (its
-  asset server answers 404). A page of another site that gets into the window (a link the page's
+  taskbar. The window binds no Go method for the page to call. It serves one page of its own, which
+  it has while the app starts (`window/opening.html`): that has everything it needs in itself, its
+  policy lets it ask for nothing, and any other address is answered with 404
+  (`TestTheWindowsOwnPageKeepsToItself`). The app's page then hears in its address since when that one
+  was there, a time and nothing else. A page of another site that gets into the window (a link the page's
   own handling missed) is sent back to the app's address; outside links go to the user's browser
   through `POST /app/open-url` as they do from the Chrome window.
 - It can start the app itself: when the app has stopped, and by its icon, in Applications or the Dock

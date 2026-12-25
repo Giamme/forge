@@ -388,6 +388,69 @@ p[aria-busy='true']::before {
   }
 }
 
+/* Forge's mark on the ground of the desk, until the desk is drawn: as soon as the root has something that does not wait (Desk
+   in App.tsx). A page that comes quickly does not show it. In the app's own window it stood there while the app started, and
+   goes on from where it was (--since, public/boot.js): dash/window/opening.html has these rules too, from here to the last
+   keyframes, and theme/opening.test.ts says when they differ. */
+:root {
+  --since: 300ms;
+}
+#opening {
+  pointer-events: none;
+  transition:
+    opacity 160ms ease-out,
+    display 160ms allow-discrete;
+}
+#root:not(:empty):not(:has(> [aria-busy='true'])) + #opening {
+  opacity: 0;
+  display: none;
+}
+#opening {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-rows: 1fr auto 1fr;
+  justify-items: center;
+  gap: 18px;
+  color: var(--fd-ink-2);
+  font: 13px/1.5 system-ui, sans-serif;
+}
+#opening > div {
+  grid-row: 2;
+  position: relative;
+  opacity: 0;
+  animation: fd-comes 240ms ease-out var(--since) forwards;
+}
+#opening > div::before {
+  content: '';
+  position: absolute;
+  inset: -46px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--fd-mark) 30%, transparent), transparent);
+  opacity: 0.4;
+  animation: fd-glows 2.4s ease-in-out calc(var(--since) + 1500ms) infinite alternate;
+}
+#opening > div > svg {
+  position: relative;
+  display: block;
+}
+#opening > p {
+  grid-row: 3;
+  margin: 0;
+  opacity: 0;
+  animation: fd-comes 240ms ease-out calc(var(--since) + 1500ms) forwards;
+}
+@keyframes fd-comes {
+  to {
+    opacity: 1;
+  }
+}
+@keyframes fd-glows {
+  to {
+    opacity: 1;
+  }
+}
+
 /* The page of an extension in a browser that does not hand the interface size on to a frame (workbench/frame-size.ts): the
    frame stands outside the zoom, as large as the page's own pixels make it, and is drawn in the interface size. One with a
    size of its own, which nobody sees, only stands outside. */
