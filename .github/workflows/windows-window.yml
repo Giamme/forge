@@ -45,6 +45,6 @@ jobs:
         if: always()
         shell: bash
         run: |
-          (cd dash/window && CGO_ENABLED=0 go test -tags production . 2>&1 | tail -30)
-          dash/window/smoke.sh "$RUNNER_TEMP/smoke" 2>&1 | tail -60
+          (cd dash/window && CGO_ENABLED=0 go test -tags production . 2>&1 | tail -30) || true
+          dash/window/smoke.sh "$RUNNER_TEMP/smoke" 2>&1 | tail -60 || true
           exit 0

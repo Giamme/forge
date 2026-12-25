@@ -146,11 +146,11 @@ else of its own:
   asset server answers 404). A page of another site that gets into the window (a link the page's
   own handling missed) is sent back to the app's address; outside links go to the user's browser
   through `POST /app/open-url` as they do from the Chrome window.
-- It can start the app itself: when the app has stopped, from the Dock of a Mac, and from a button
-  that is pinned to the Windows taskbar or by the entry of a Linux desktop (`--start`). It runs the
-  `forge-dash` that the last `forge dash open` named, with that launch's settings, which it keeps in
-  `start.json` (0600, in the state folder, or in `Forge.app` there): paths, a port and the locale, no
-  token and no key (`TestTheStarterIsWhatTheLauncherSays`).
+- It can start the app itself: when the app has stopped, and by its icon, in Applications or the Dock
+  of a Mac, in the Start menu or the taskbar of Windows, and among the programs of a Linux desktop. It
+  runs the `forge-dash` that the last `forge dash open` named, with that launch's settings, which it
+  keeps in `start.json` (0600, in the state folder): paths, a port and the locale, no token and no key
+  (`TestTheStarterIsWhatTheLauncherSays`).
 - Notifications of the system stand in Forge's name, so only the page may have the window show one: it
   says each with a random key of 128 bits that the window tells the page of the app's own address
   alone, and no frame in it (`window/notes.go`, `TestOnlyWhoHasTheKeyNotifies`). They are off until
@@ -178,11 +178,21 @@ else of its own:
   that the program is as it was written, not who wrote it, and gives it no entitlement. The program
   itself is the one of the release, whose file was checked as below. The window also puts the bundle
   on the system's list of programs, where one that is opened by its icon comes by itself.
-- On Linux the window writes one file outside the app's folders:
-  `applications/io.github.giamme.forge.desktop` in the person's data folder, which names Forge, its
-  icon and `forge-dash-window --start` for the desktop (`TestTheEntryNamesTheProgramAndHowItStarts`).
-  Over the session's bus it notifies, and reads one setting of the desktop: light or dark
-  (`window/dark_linux.go`).
+- The icon is the one thing that the window writes outside the app's folders, and it needs no more
+  rights than the person has. `forge dash icon` puts it there; `forge dash install` names it in its
+  question and does so once, and so does `forge dash build` on a terminal. On a Mac it is `Forge.app`, in
+  `/Applications` or the person's own `~/Applications`, with the path of the app's state folder in it; on
+  Windows a shortcut in the person's own Start menu, and on Linux
+  `applications/io.github.giamme.forge.desktop` in their data folder, which both name
+  `forge-dash-window --start`. None has a token, a port or a setting in it. A program of another maker
+  that has the name, and the Forge of somebody else on the same Mac, are left as they are
+  (`TestTheBundleGoesAmongThePrograms`, `TestTheIconComesAndGoes`), and a person who opens
+  the Forge of another gets a word instead: its `start.json` is not theirs to read. The page asks for the
+  icon as for any other command, by `forge dash icon`, once the person said so.
+- On Linux the window notifies over the session's bus, and reads one setting of the desktop there: light
+  or dark (`window/dark_linux.go`). The entry above is there from the first window on, as GNOME looks up in
+  it who notifies, and in no list of programs until the person wants it there
+  (`TestTheEntryNamesTheProgramAndHowItStarts`).
 - Built with `-tags production`: no web inspector. The web view's own sandbox stays on: the variable
   that turns WebKitGTK's off is used only in this review's container, which runs as root.
 - It grants the page no microphone, camera or location.

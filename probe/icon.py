@@ -63,6 +63,15 @@ else:
         u.EnumWindows(ctypes.WINFUNCTYPE(t.BOOL, t.HWND, t.LPARAM)(each), 0)
         return found
 
+    def close():
+        """what the window's own close button does"""
+        def each(h, _):
+            pid = t.DWORD()
+            u.GetWindowThreadProcessId(h, ctypes.byref(pid))
+            if u.IsWindowVisible(h) and program_of(pid.value) == 'forge-dash-window.exe': u.PostMessageW(h, 0x10, 0, 0)
+            return True
+        u.EnumWindows(ctypes.WINFUNCTYPE(t.BOOL, t.HWND, t.LPARAM)(each), 0)
+
 
 def picture(name, wide=1500):
     from PIL import ImageGrab
@@ -108,11 +117,12 @@ def leave():
     try: pid = json.loads((state / 'window.json').read_text())['pid']
     except (OSError, ValueError): return
     if mac: os.kill(pid, signal.SIGTERM)
-    else: run('taskkill', '/PID', pid, quiet=True)
+    else: close()
     for _ in range(100):
-        if not ours() and not (state / 'window.json').exists(): return
+        if not (state / 'window.json').exists() and not ours(): return
         time.sleep(0.1)
-    say('the window did not end:', *ours())
+    say('the window did not end, or left its place:', *ours())
+    if not ours(): (state / 'window.json').unlink(missing_ok=True)
 
 
 def stop():
