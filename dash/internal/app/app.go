@@ -131,6 +131,7 @@ func Run(ctx context.Context, cfg Config) error {
 	publish := func(data dataserver.Status) {
 		mu.Lock()
 		status.DataServer = data
+		status.Forge = asItStands(status.Forge)
 		snapshot := snapshot()
 		mu.Unlock()
 		hub.Publish("status", snapshot)
@@ -139,6 +140,17 @@ func Run(ctx context.Context, cfg Config) error {
 		}
 		if data.State == dataserver.Up {
 			poller.Back() // read at once what waited while it was down
+		}
+	}
+	// lookAtForge tells the pages when an update has changed forge, sooner than the data server notices it.
+	lookAtForge := func() {
+		mu.Lock()
+		was := status.Forge
+		status.Forge = asItStands(was)
+		changed, snapshot := status.Forge.Version != was.Version, snapshot()
+		mu.Unlock()
+		if changed {
+			hub.Publish("status", snapshot)
 		}
 	}
 
@@ -274,7 +286,11 @@ func Run(ctx context.Context, cfg Config) error {
 	// The agent harnesses on this machine and forge itself, and their updates. Installing, updating and linking one are
 	// commands like forge's: an automatic update (only when the user chose it) waits for its sessions.
 	working := func() []string { return atWork(planned.Planning(), talks.Waiting()) }
-	harnesses := harnessManager(cfg, found, catalogue, stateDir, hub, settings, terminals, fetch, center, working, func(id string) error {
+	told := func(report harness.Report) {
+		center.Updates(readyUpdates(report, settings.String), versionsHere(report))
+		lookAtForge()
+	}
+	harnesses := harnessManager(cfg, found, catalogue, stateDir, hub, settings, terminals, fetch, told, working, func(id string) error {
 		body, _ := json.Marshal(map[string]string{"kind": "harness.update", "harness": id})
 		state, err := commands.Prepare(ctx, body)
 		if err != nil {
@@ -592,11 +608,11 @@ func versionsHere(report harness.Report) map[string]string {
 }
 
 // harnessManager is the app's view of the agent harnesses and of forge itself: discovery, which agrees with forge doctor;
-// update checks through each one's own channel; the plans of the commands that change them. Each
-// report also tells the notifications which updates are ready.
+// update checks through each one's own channel; the plans of the commands that change them. told
+// gets each report too.
 func harnessManager(cfg Config, found forgefind.Result, catalogue *harness.Catalogue, stateDir string, hub *server.Hub,
 	settings *prefs.Store, terminals *term.Manager, fetch func(context.Context, string) ([]byte, error),
-	center *notify.Center, working func() []string, autoUpdate func(string) error) *harness.Manager {
+	told func(harness.Report), working func() []string, autoUpdate func(string) error) *harness.Manager {
 	var doctor func(context.Context) (string, error)
 	if reader, ok := newForgeReader(found); ok {
 		doctor = func(ctx context.Context) (string, error) { return reader.read(ctx, ReadTimeout, "doctor") }
@@ -610,7 +626,7 @@ func harnessManager(cfg Config, found forgefind.Result, catalogue *harness.Catal
 		Publish: func(topic string, value any) {
 			hub.Publish(topic, value)
 			if report, ok := value.(harness.Report); ok {
-				center.Updates(readyUpdates(report, settings.String), versionsHere(report))
+				told(report)
 			}
 		},
 		Setting:      settings.String,

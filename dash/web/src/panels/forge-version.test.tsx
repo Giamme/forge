@@ -84,6 +84,22 @@ describe('Forge in About', () => {
     expect(await within(m.part).findByRole('alert')).toHaveTextContent('It could not look: a check is under way.')
   })
 
+  it('hands the keys of whoever is led to it on to the key there is to press', async () => {
+    const m = await show({ ...withForge({}, { version: '0.24', state: 'current' }), checking: true })
+    const update = () => within(m.part).getByRole('button', { name: 'Update…' })
+    m.part.tabIndex = -1
+    m.part.focus() // as a link to a setting does
+    expect(m.part).toHaveFocus()
+    m.event('harnesses', withForge())
+    expect(update()).toHaveFocus()
+    act(() => m.part.focus()) // and at once where it is known already
+    expect(update()).toHaveFocus()
+    act(() => update().blur())
+    m.event('harnesses', { ...withForge(), checking: true })
+    m.event('harnesses', withForge())
+    expect(document.body).toHaveFocus() // nobody else's keys are taken
+  })
+
   it('waits for the first look with its key at rest', async () => {
     const m = await show()
     expect(m.part).toHaveTextContent('It has not looked for a newer one yet.')

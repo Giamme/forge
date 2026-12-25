@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/Giamme/forge/dash/internal/forgefind"
 	"github.com/Giamme/forge/dash/internal/harness"
 	"github.com/Giamme/forge/dash/internal/notify"
 )
@@ -49,6 +50,32 @@ func TestForgeIsHereOnceItsAppIs(t *testing.T) {
 	report.Newest[harness.ForgeID] = harness.Newest{Version: "0.25", State: harness.Current}
 	if got := versionsHere(report)[harness.ForgeID]; got != "0.25" {
 		t.Errorf("with both of them: %q, want 0.25", got)
+	}
+}
+
+func TestTheStatusSaysTheForgeOfNow(t *testing.T) {
+	root := t.TempDir()
+	stands := func(version string) {
+		if err := os.WriteFile(filepath.Join(root, "VERSION"), []byte(version+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stands("0.25")
+	found := forgefind.Result{State: forgefind.Found, Root: root, Version: "0.24", Source: forgefind.FromLauncher}
+	want := found
+	want.Version = "0.25"
+	if got := asItStands(found); !reflect.DeepEqual(got, want) {
+		t.Errorf("after an update: %+v, want %+v", got, want)
+	}
+	old := forgefind.Result{State: forgefind.TooOld, Root: root, Version: "0.23"} // the app does without it until it starts again
+	if got := asItStands(old); !reflect.DeepEqual(got, old) {
+		t.Errorf("one that the app cannot use: %+v, want %+v", got, old)
+	}
+	if err := os.Remove(filepath.Join(root, "VERSION")); err != nil {
+		t.Fatal(err)
+	}
+	if got := asItStands(found); !reflect.DeepEqual(got, found) {
+		t.Errorf("while npm has it in its hands: %+v, want %+v", got, found)
 	}
 }
 

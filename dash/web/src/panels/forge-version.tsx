@@ -1,6 +1,6 @@
 // Forge itself at the top of About, where every program says which one it is: its version, whether a newer one is out, and the
 // keys that bring that one and start it (lib/forge-update.ts).
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { CommandLine } from '@/components/command-line'
 import { Mark } from '@/components/forge/mark'
 import { Problem } from '@/components/problem'
@@ -23,11 +23,22 @@ export function ForgeVersion() {
   const canStart = !!useDesktop()?.canStart
   const now = useNow(60_000)
   const [failed, setFailed] = useState('')
+  const row = useRef<HTMLDivElement>(null)
+  const known = !!report && !report.checking
+  useEffect(() => {
+    if (known) handOn(row.current)
+  }, [known])
   if (!status) return null
   const check = () => checkHarnesses().then(() => setFailed(''), (error: unknown) => setFailed(error instanceof Error ? error.message : String(error)))
   const notes = notesOf('version' in news ? news.version : status.version)
   return (
-    <div data-slot="forge-version" data-setting-name={settingId(FORGE_UPDATES)} className={cn('flex flex-col gap-2.5 border-b border-rule py-3.5', LIT)}>
+    <div
+      ref={row}
+      data-slot="forge-version"
+      data-setting-name={settingId(FORGE_UPDATES)}
+      className={cn('flex flex-col gap-2.5 border-b border-rule py-3.5', LIT)}
+      onFocus={() => known && handOn(row.current)}
+    >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
         <Mark size={34} />
         <div className="flex min-w-0 flex-1 basis-[240px] flex-col gap-0.5">
@@ -74,6 +85,12 @@ export function ForgeVersion() {
       <Problem text={failed && `It could not look: ${failed}`} />
     </div>
   )
+}
+
+// handOn gives the keys to what there is to press in the row. Whoever is led here, by the search or the menu bar, has them on the
+// row itself, and came for that key.
+function handOn(row: HTMLElement | null) {
+  if (row && row === document.activeElement) row.querySelector('button')?.focus()
 }
 
 // said is what is new, in a sentence.

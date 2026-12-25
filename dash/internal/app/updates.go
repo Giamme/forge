@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"strings"
+
+	"github.com/Giamme/forge/dash/internal/forgefind"
 )
 
 // ownReleases is another place that somebody has the app's releases in (scripts/forge-dash-install.py), for the update that fetches
@@ -46,6 +48,18 @@ func updateCheckOff(env func(string) string, setupFile func() (string, error)) b
 		} `json:"prefs"`
 	}
 	return json.Unmarshal(data, &setup) == nil && setup.Prefs.UpdateCheck == "off"
+}
+
+// asItStands is the forge that was found, with the version that it has now. An update changes it while the app runs, and forge's
+// data server starts again by that.
+func asItStands(found forgefind.Result) forgefind.Result {
+	if found.State != forgefind.Found {
+		return found
+	}
+	if version, err := forgefind.ReadVersion(found.Root); err == nil {
+		found.Version = version
+	}
+	return found
 }
 
 // atWork names what the app has forge do now besides its runs. An update of forge waits for it.
