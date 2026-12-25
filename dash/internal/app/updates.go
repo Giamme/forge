@@ -1,0 +1,56 @@
+package app
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"strings"
+)
+
+// updateCheckOff says whether the person wants no daily look for a newer forge, by what forge itself goes by
+// (scripts/forge-version.py): FORGE_UPDATE_CHECK, a CI machine, and the answer to `forge setup`.
+func updateCheckOff(env func(string) string, setupFile func() (string, error)) bool {
+	off := func(value string) bool {
+		switch strings.ToLower(strings.TrimSpace(value)) {
+		case "off", "0", "false", "no":
+			return true
+		}
+		return false
+	}
+	if off(env("FORGE_UPDATE_CHECK")) {
+		return true
+	}
+	if ci := env("CI"); strings.TrimSpace(ci) != "" && !off(ci) {
+		return true
+	}
+	path, err := setupFile()
+	if err != nil {
+		return false
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	var setup struct {
+		Prefs struct {
+			UpdateCheck string `json:"update_check"`
+		} `json:"prefs"`
+	}
+	return json.Unmarshal(data, &setup) == nil && setup.Prefs.UpdateCheck == "off"
+}
+
+// atWork names what the app has forge do now besides its runs. An update of forge waits for it.
+func atWork(plans, chats int) []string {
+	var names []string
+	add := func(n int, one, more string) {
+		switch {
+		case n == 1:
+			names = append(names, one)
+		case n > 1:
+			names = append(names, fmt.Sprintf(more, n))
+		}
+	}
+	add(plans, "a plan in the making", "%d plans in the making")
+	add(chats, "an answer in a chat", "%d answers in chats")
+	return names
+}

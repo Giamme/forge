@@ -11,6 +11,7 @@
 package notify
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -162,6 +163,7 @@ type List struct {
 // Update is a harness update that is ready, as the harness manager reports it.
 type Update struct {
 	Harness   string // its id: codex
+	Name      string // what the note calls it, where that is not its id
 	Version   string // the newest version
 	Installed string // the version installed
 	Channel   string // how it was installed, as the page names it: npm under nvm
@@ -482,7 +484,7 @@ func (c *Center) Updates(ready []Update) {
 				meta += ", through " + u.Channel
 			}
 		}
-		notes = append(notes, Note{Kind: HarnessUpdate, Title: u.Harness + " " + u.Version + " is ready", Meta: meta,
+		notes = append(notes, Note{Kind: HarnessUpdate, Title: cmp.Or(u.Name, u.Harness) + " " + u.Version + " is ready", Meta: meta,
 			Lamp: "hollow-amber", Harness: u.Harness})
 	}
 	if !dirty {

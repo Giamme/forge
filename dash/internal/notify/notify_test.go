@@ -212,6 +212,10 @@ func TestAHarnessUpdateIsToldOncePerVersion(t *testing.T) {
 	if notes := f.c.List().Notes; len(notes) != 2 || notes[0].Title != "codex 0.166.0 is ready" {
 		t.Fatalf("a newer version is news again: %+v", notes)
 	}
+	f.c.Updates([]Update{{Harness: "forge", Name: "The app of forge", Version: "0.25", Installed: "0.24"}})
+	if note := f.c.List().Notes[0]; note.Title != "The app of forge 0.25 is ready" || note.Meta != "0.24 installed" || note.Harness != "forge" {
+		t.Fatalf("one that has a name is told by it: %+v", note)
+	}
 }
 
 func TestTheDataServerStoppingIsToldOncePerStop(t *testing.T) {
