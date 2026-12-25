@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"runtime"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -16,7 +17,13 @@ var (
 	pointAtOne = shell32.NewProc("SHOpenFolderAndSelectItems")
 )
 
+// untilItListens is how long a new window of the Explorer takes to hear what is to be picked in it.
+const untilItListens = 150 * time.Millisecond
+
 // pointAt has the File Explorer show it. The Explorer may take its time, so this keeps off the window's own thread.
+//
+// It is asked twice: a folder that it has never shown comes with nothing picked, for good, while a window that is there
+// picks the item at once. The same happens to explorer.exe /select.
 func (d *desktop) pointAt(path string) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -33,5 +40,7 @@ func (d *desktop) pointAt(path string) error {
 	if failed, _, _ := pointAtOne.Call(uintptr(item), 0, 0, 0); int32(failed) < 0 {
 		return fmt.Errorf("SHOpenFolderAndSelectItems: %#x", uint32(failed))
 	}
+	time.Sleep(untilItListens)
+	_, _, _ = pointAtOne.Call(uintptr(item), 0, 0, 0)
 	return nil
 }

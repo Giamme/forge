@@ -982,8 +982,8 @@ view's menu only in a field and on marked words, and a marking begins only on wo
 there, and a hand in a browser, where a page has one: write `cursor: var(--fd-hand, pointer)`, as the kit's elements do.
 A menu of your own still opens with `contextmenu` and `preventDefault()`, and by the keyboard too: the menu key, Shift F10
 and Control Return on a Mac bring that event to what has the keys. Two fingers that pinch on a trackpad come as a `wheel`
-with Ctrl held (`event.ctrlKey`), as in Chrome, in Safari and in the app's own window as well: what listens to that zooms
-by both, as `~kit/stage.js` does. Where nobody does, nothing becomes larger in the app's own window.
+with Ctrl held (`event.ctrlKey`), in every browser and in the app's own window: what listens to that zooms by both, as
+`~kit/stage.js` does. Where nobody does, nothing becomes larger in the app's own window.
 
 A page is often drawn anew while somebody types in it: an AI's tool has just changed the same document. The
 kit's number and colour fields keep what is being typed. A field of your own does with `typing`, which takes

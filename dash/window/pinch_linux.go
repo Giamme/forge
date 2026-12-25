@@ -3,8 +3,9 @@ package main
 import "encoding/json"
 
 // takePinch is what looks at each event of the window first, and says whether it was two fingers that pinch on a touchpad.
-// WebKitGTK makes the whole page larger for those, with its title bar, and the page hears nothing of it. The window keeps them
-// from it and tells the page, where a canvas goes nearer or farther by them (web/src/lib/pinches.ts).
+// WebKitGTK makes the whole page larger for those, with its title bar, and the page hears nothing of it, as it does from the
+// web views of the other systems. The window keeps them from it and tells the page, where a canvas goes nearer or farther by
+// them (web/src/lib/pinches.ts).
 func (d *desktop) takePinch(window uintptr) func(event uintptr, kind int32) bool {
 	var (
 		phaseOf  func(event uintptr) int32
