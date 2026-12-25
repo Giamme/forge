@@ -480,7 +480,8 @@ func commandRunner(cfg Config, found forgefind.Result, home, stateDir string, hu
 	}
 	commandLog := command.OpenLog(logPath)
 	opts := command.Options{
-		Env: command.ProgramEnv(dataserver.ForgeEnv(os.Environ()), runtime.GOOS), Dir: home, ReadOnly: cfg.ReadOnly, Locked: locked, Locate: locateRun(fetch),
+		Env: command.ProgramEnv(append(dataserver.ForgeEnv(os.Environ()), ownReleases(os.Getenv)...), runtime.GOOS), Dir: home,
+		ReadOnly: cfg.ReadOnly, Locked: locked, Locate: locateRun(fetch),
 		Publish: hub.Publish, Forget: hub.Forget, Log: commandLog, Harnesses: harnesses, Plans: planned,
 		Library: forgeLibrary{fetch: fetch}, Extensions: acts,
 		Acted: func(end command.ActEnd) { hub.PublishStream(server.ActsTopic, map[string]any{}, end) },
@@ -578,6 +579,18 @@ func readyUpdates(report harness.Report, setting func(string) string) []notify.U
 	return ready
 }
 
+// versionsHere are the versions that the harnesses have, and Forge's once its app goes with it.
+func versionsHere(report harness.Report) map[string]string {
+	here := map[string]string{}
+	for _, f := range report.Harnesses {
+		here[f.ID] = f.Version
+	}
+	if report.Newest[harness.ForgeID].State != harness.UpdateReady {
+		here[harness.ForgeID] = report.Self.Version
+	}
+	return here
+}
+
 // harnessManager is the app's view of the agent harnesses and of forge itself: discovery, which agrees with forge doctor;
 // update checks through each one's own channel; the plans of the commands that change them. Each
 // report also tells the notifications which updates are ready.
@@ -597,7 +610,7 @@ func harnessManager(cfg Config, found forgefind.Result, catalogue *harness.Catal
 		Publish: func(topic string, value any) {
 			hub.Publish(topic, value)
 			if report, ok := value.(harness.Report); ok {
-				center.Updates(readyUpdates(report, settings.String))
+				center.Updates(readyUpdates(report, settings.String), versionsHere(report))
 			}
 		},
 		Setting:      settings.String,

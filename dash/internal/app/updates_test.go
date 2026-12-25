@@ -40,6 +40,30 @@ func TestTheBellTellsOfANewerForge(t *testing.T) {
 	}
 }
 
+func TestForgeIsHereOnceItsAppIs(t *testing.T) {
+	report := harness.Report{Self: harness.Self{Version: "0.25", App: "0.24"}, Newest: map[string]harness.Newest{harness.ForgeID: {Version: "0.25", State: harness.UpdateReady}}}
+	report.Harnesses = []harness.Found{{ID: "codex", Version: "0.165.0"}}
+	if got, want := versionsHere(report), map[string]string{"codex": "0.165.0"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("with an app of the version before: %v, want %v", got, want)
+	}
+	report.Newest[harness.ForgeID] = harness.Newest{Version: "0.25", State: harness.Current}
+	if got := versionsHere(report)[harness.ForgeID]; got != "0.25" {
+		t.Errorf("with both of them: %q, want 0.25", got)
+	}
+}
+
+func TestTheUpdateFetchesTheAppFromWhereSomebodyHasIt(t *testing.T) {
+	env := map[string]string{}
+	get := func(name string) string { return env[name] }
+	if got := ownReleases(get); got != nil {
+		t.Errorf("with none named: %q", got)
+	}
+	env["FORGE_DASH_RELEASES"] = "/srv/forge"
+	if got, want := ownReleases(get), []string{"FORGE_DASH_RELEASES=/srv/forge"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("%q, want %q", got, want)
+	}
+}
+
 func TestForgesUpdateCheckIsOffWhereForgeSaysSo(t *testing.T) {
 	setup := filepath.Join(t.TempDir(), "setup.json")
 	cases := []struct {

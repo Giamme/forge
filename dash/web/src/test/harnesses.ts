@@ -1,6 +1,6 @@
 // Builders for the harness panels' tests: a harness as discovery finds it, the report the "harnesses"
 // topic carries, the catalogue, and what uses a harness.
-import type { Catalogue, CatalogueEntry, Found, Report, Use } from '@/lib/harnesses'
+import type { Catalogue, CatalogueEntry, Found, Newest, Report, Self, Use } from '@/lib/harnesses'
 
 export function found(id: string, over: Partial<Found> = {}): Found {
   return {
@@ -68,6 +68,17 @@ export function report(over: Partial<Report> = {}): Report {
     read_only: false,
     forge: true,
     ...over,
+  }
+}
+
+// withForge is that report with Forge itself in it: 0.24, which came with npm, and 0.25 is out, unless newest says otherwise.
+export function withForge(self: Partial<Self> = {}, newest: Partial<Newest> = { version: '0.25' }, over: Partial<Report> = {}): Report {
+  const here = report(over)
+  return {
+    ...here,
+    self: { version: '0.24', app: '0.24', channel: { id: 'npm', name: 'npm' }, comes: 'install', ...self },
+    newest: { ...here.newest, forge: { state: 'ready', checked: Date.now() - 9 * 60_000, ...newest } },
+    update: { forge: { lines: ['npm install -g @giamme/forge@latest', 'forge install', 'forge dash install --yes'] }, ...here.update },
   }
 }
 

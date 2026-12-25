@@ -199,22 +199,40 @@ func TestKindsTheUserTurnedOffAreNotTold(t *testing.T) {
 
 func TestAHarnessUpdateIsToldOncePerVersion(t *testing.T) {
 	f := newFixture(t)
-	f.c.Updates([]Update{{Harness: "codex", Version: "0.165.0", Installed: "0.164.2", Channel: "npm under nvm"}})
-	f.c.Updates([]Update{{Harness: "codex", Version: "0.165.0", Installed: "0.164.2"}})
+	f.c.Updates([]Update{{Harness: "codex", Version: "0.165.0", Installed: "0.164.2", Channel: "npm under nvm"}}, nil)
+	f.c.Updates([]Update{{Harness: "codex", Version: "0.165.0", Installed: "0.164.2"}}, nil)
 	f.open()
-	f.c.Updates([]Update{{Harness: "codex", Version: "0.165.0", Installed: "0.164.2"}})
+	f.c.Updates([]Update{{Harness: "codex", Version: "0.165.0", Installed: "0.164.2"}}, nil)
 	notes := f.c.List().Notes
 	if len(notes) != 1 || notes[0].Title != "codex 0.165.0 is ready" || notes[0].Meta != "0.164.2 installed, through npm under nvm" ||
 		notes[0].Harness != "codex" || notes[0].Lamp != "hollow-amber" {
 		t.Fatalf("%+v", notes)
 	}
-	f.c.Updates([]Update{{Harness: "codex", Version: "0.166.0", Installed: "0.164.2"}})
+	f.c.Updates([]Update{{Harness: "codex", Version: "0.166.0", Installed: "0.164.2"}}, nil)
 	if notes := f.c.List().Notes; len(notes) != 2 || notes[0].Title != "codex 0.166.0 is ready" {
 		t.Fatalf("a newer version is news again: %+v", notes)
 	}
-	f.c.Updates([]Update{{Harness: "forge", Name: "The app of forge", Version: "0.25", Installed: "0.24"}})
+	f.c.Updates([]Update{{Harness: "forge", Name: "The app of forge", Version: "0.25", Installed: "0.24"}}, nil)
 	if note := f.c.List().Notes[0]; note.Title != "The app of forge 0.25 is ready" || note.Meta != "0.24 installed" || note.Harness != "forge" {
 		t.Fatalf("one that has a name is told by it: %+v", note)
+	}
+}
+
+func TestAnUpdateThatIsHereNeedsNoLook(t *testing.T) {
+	f := newFixture(t)
+	f.c.Updates([]Update{{Harness: "codex", Version: "0.165.0"}, {Harness: "claude", Version: "2.2.0"}}, map[string]string{"codex": "0.164.2", "claude": "2.1.0"})
+	if n := f.c.List().Unread; n != 2 {
+		t.Fatalf("%d unread, want both", n)
+	}
+	f.c.Updates([]Update{{Harness: "claude", Version: "2.2.0"}}, map[string]string{"codex": "0.165.0", "claude": "2.1.0"})
+	for _, note := range f.c.List().Notes {
+		if note.Read != (note.Harness == "codex") {
+			t.Errorf("%s, read: %v", note.Title, note.Read)
+		}
+	}
+	f.c.Updates(nil, map[string]string{"claude": "2.3.0"}) // another version than the one that was told
+	if n := f.c.List().Unread; n != 1 {
+		t.Errorf("%d unread, want the one that never came", n)
 	}
 }
 
@@ -315,7 +333,7 @@ func TestReadingAndClearing(t *testing.T) {
 func TestTheListKeepsTheNewestNotes(t *testing.T) {
 	f := newFixture(t)
 	for i := 0; i < MaxNotes+5; i++ {
-		f.c.Updates([]Update{{Harness: "codex", Version: "0.1." + string(rune('a'+i%26)) + strings.Repeat("x", i/26)}})
+		f.c.Updates([]Update{{Harness: "codex", Version: "0.1." + string(rune('a'+i%26)) + strings.Repeat("x", i/26)}}, nil)
 		f.clock.now = f.clock.now.Add(time.Second)
 	}
 	notes := f.c.List().Notes

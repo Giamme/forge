@@ -33,12 +33,6 @@ type App struct {
 	Downloads string // the folder where `forge dash install` puts it
 }
 
-// The commands of `forge dash` that bring the app's next program, by how this one came here.
-const (
-	appDownloaded = "install"
-	appBuilt      = "build"
-)
-
 // Self is Forge as it is on this computer.
 type Self struct {
 	Version string  `json:"version,omitempty"` // of forge; empty when it was not found
@@ -47,8 +41,9 @@ type Self struct {
 	// Next is the version of the program that took the place of this one, by an update or a build: it comes once the app
 	// starts again.
 	Next string `json:"next,omitempty"`
-
-	app string // how the app came here; empty for a program from elsewhere
+	// Comes is the command of `forge dash` that brings the app's next program, by how this one came here. It is empty for a
+	// program from elsewhere, which an update leaves alone.
+	Comes string `json:"comes,omitempty"`
 }
 
 // lookAtSelf is Forge as it is now.
@@ -59,11 +54,11 @@ func (m *Manager) lookAtSelf(ctx context.Context) Self {
 		self.Version, _ = forgefind.ReadVersion(root)
 		self.Channel = forgeChannel(root, sys)
 		if within(app.Program, filepath.Join(root, "dash", "bin")) {
-			self.app = appBuilt
+			self.Comes = "build"
 		}
 	}
 	if within(app.Program, app.Downloads) {
-		self.app = appDownloaded
+		self.Comes = "install"
 	}
 	if now, err := os.Stat(app.Program); err == nil && m.program != nil && !sameProgram(now, m.program) {
 		ask := sys.Version
@@ -117,6 +112,7 @@ func (s Self) found() Found {
 // newest is the newest Forge that is not on this computer yet, by what the channel said last. Where forge has none to get, an app
 // that is of another version has forge's.
 func (s Self) newest(asked Newest) Newest {
+	asked.Version = asReleased(asked.Version)
 	if asked.Version != "" && (asked.State == UpdateReady || asked.State == Current) {
 		asked.State = Current
 		if compare(asked.Version, s.Version) == 1 {
@@ -129,10 +125,18 @@ func (s Self) newest(asked Newest) Newest {
 	return asked
 }
 
+// asReleased is a version of forge as its releases have it, 0.25, which npm writes as 0.25.0.
+func asReleased(version string) string {
+	if strings.Count(version, ".") == 2 {
+		return strings.TrimSuffix(version, ".0")
+	}
+	return version
+}
+
 // apart says whether the app that comes with the next start is of another version than forge.
 func (s Self) apart() bool {
 	order := compare(cmp.Or(s.Next, s.App), s.Version)
-	return s.app != "" && (order == 1 || order == -1) // a build may not know its version, and then they do not compare
+	return s.Comes != "" && (order == 1 || order == -1) // a build may not know its version, and then they do not compare
 }
 
 // self is the plan that brings Forge to its newest version: forge, linked into the harnesses again, and then the app that goes
@@ -151,8 +155,11 @@ func (p planner) self(s Self, newest Newest) (command.Plan, *Manual) {
 				"): update it the way you installed it."}
 		}
 	}
-	if s.app != "" {
-		steps = append(steps, command.Step{Argv: []string{"dash", s.app, "--yes"}, Forge: true})
+	switch s.Comes {
+	case "install":
+		steps = append(steps, command.Step{Argv: []string{"dash", "install", "--yes"}, Forge: true})
+	case "build": // without --yes: what the build would have to fetch or install first is not on the person's list
+		steps = append(steps, command.Step{Argv: []string{"dash", "build"}, Forge: true})
 	}
 	plan := command.Plan{Steps: steps, Lock: linkLock, WaitIdle: true, Timeout: SelfTimeout}
 	if !p.forge { // it is too old for this app to run it

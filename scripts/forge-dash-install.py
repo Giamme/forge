@@ -26,6 +26,7 @@ FORGE_DASH_RELEASES names another place to fetch from, laid out as GitHub's rele
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import hmac
 import json
@@ -36,6 +37,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,8 +45,9 @@ RELEASES = 'https://github.com/Giamme/forge/releases/download'
 PAGE = 'https://github.com/Giamme/forge/releases/tag/'
 CHECKSUMS = 'forge-dash-sha256.txt'
 RECORD = 'install.json'
+ASIDE = '.old-'  # after the name of a program that made room for a newer one while it ran
 TIMEOUT_S = 60
-MAX_PROGRAM = 256 * 1024 * 1024  # far above the app's ~15 MB: a reply this big is not the program
+MAX_PROGRAM = 256 * 1024 * 1024  # far above the app's ~25 MB: a reply this big is not the program
 MAX_CHECKSUMS = 64 * 1024
 CHUNK = 1024 * 1024
 
@@ -229,14 +232,34 @@ def _fetch(place: str, version: str, name: str, want: str, target: Path) -> None
             raise Refused('%s does not match its checksum (expected %s, got %s): nothing was installed'
                           % (name, want, got))
         os.chmod(partial, 0o755)
-        try:
-            os.replace(partial, target)
-        except PermissionError:
-            raise Refused('cannot replace %s while the app runs from it: `forge dash stop`, then try again'
-                          % target) from None
+        _put(partial, target)
     finally:
         if os.path.exists(partial):
             os.remove(partial)
+
+
+def _put(fresh: str, target: Path) -> None:
+    """Put the file fresh in target's place, also while the app runs from it. Windows does not replace a
+    program that runs, but lets it have another name: it goes aside, where the app clears it away once it
+    has ended (clearAside, dash/internal/launcher/launcher.go), and so does the next install."""
+    for left in target.parent.glob(target.name + ASIDE + '*'):
+        with contextlib.suppress(OSError):  # it still runs
+            left.unlink()
+    try:
+        os.replace(fresh, target)
+        return
+    except PermissionError:
+        aside = target.with_name('%s%s%d' % (target.name, ASIDE, time.time_ns()))
+    try:
+        os.replace(target, aside)
+        try:
+            os.replace(fresh, target)
+        except OSError:
+            os.replace(aside, target)
+            raise
+    except OSError as error:
+        raise Refused('cannot replace %s (%s): nothing was installed. Is the app running from it? `forge dash stop`, then '
+                      'try again' % (target, _short(error))) from None
 
 
 def icon_place() -> str:
@@ -339,7 +362,7 @@ def run_install(yes: bool) -> int:
 def _what(version: str, name: str) -> str:
     """What a yes gets, for the question."""
     place = icon_place()
-    return '%s (%s and its window, about 25 MB) from %s into %s%s?' % (
+    return '%s (%s and its window, about 40 MB) from %s into %s%s?' % (
         describe(version), name, where(version), _tilde(program_path().parent), ', and put Forge %s' % place if place else '')
 
 

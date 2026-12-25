@@ -34,7 +34,7 @@ func newForgeRig(t *testing.T, root, app string, change func(*Options)) *forgeRi
 			change(o)
 		}
 	})
-	f.channels.answers["/npm/@giamme%2Fforge/latest"] = `{"version":"0.25"}`
+	f.channels.answers["/npm/@giamme%2Fforge/latest"] = `{"version":"0.25.0"}`
 	f.channels.answers["/github/repos/Giamme/forge/releases/latest"] = `{"tag_name":"v0.25"}`
 	return f
 }
@@ -72,7 +72,7 @@ func TestForgeIsUpdatedTheWayItCame(t *testing.T) {
 		{"npm, and an app from elsewhere", npmRoot, "elsewhere", false,
 			[]string{"npm install -g @giamme/forge@latest", "forge install"}, ""},
 		{"a checkout that the app was built in", "code/forge", "code/forge/dash/bin", true,
-			[]string{"forge update", "forge dash build --yes"}, ""},
+			[]string{"forge update", "forge dash build"}, ""},
 		{"a checkout, and an app that was downloaded", "code/forge", downloaded, true,
 			[]string{"forge update", "forge dash install --yes"}, ""},
 		{"a folder that somebody copied", "code/forge", downloaded, false, nil, "update it the way you installed it"},

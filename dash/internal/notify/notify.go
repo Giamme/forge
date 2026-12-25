@@ -465,12 +465,18 @@ func (c *Center) save() {
 
 // ---- harness updates and the data server
 
-// Updates tells each harness update that is ready, once per version.
-func (c *Center) Updates(ready []Update) {
+// Updates tells each harness update that is ready, once per version. here is the version that each one has now: what was told of one
+// that is here by now, in whatever way it came, has been seen to.
+func (c *Center) Updates(ready []Update, here map[string]string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	var notes []Note
 	dirty := false
+	for i, n := range c.state.Notes {
+		if n.Kind == HarnessUpdate && !n.Read && here[n.Harness] != "" && here[n.Harness] == c.state.Harness[n.Harness] {
+			c.state.Notes[i].Read, dirty = true, true
+		}
+	}
 	for _, u := range ready {
 		if u.Harness == "" || u.Version == "" || c.state.Harness[u.Harness] == u.Version {
 			continue

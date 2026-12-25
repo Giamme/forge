@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -271,6 +272,26 @@ func TestOpenStartsOneServerAndASecondOpenReusesIt(t *testing.T) {
 	}
 	if got := strings.TrimSpace(stdout.String()); got != link {
 		t.Fatalf("the second open printed %q, want the same link %q", got, link)
+	}
+}
+
+// What an update put aside on Windows, where the app ran, is gone once it starts again.
+func TestTheStartClearsWhatAnUpdatePutAside(t *testing.T) {
+	folder := t.TempDir()
+	for _, name := range []string{"forge-dash.exe", "forge-dash.exe.old-17", "forge-dash-window.exe", "forge-dash-window.exe.old-18", "other.exe.old-19", "install.json"} {
+		if err := os.WriteFile(filepath.Join(folder, name), nil, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	clearAside(folder)
+	clearAside(filepath.Join(folder, "nowhere"))
+	entries, _ := os.ReadDir(folder)
+	var left []string
+	for _, entry := range entries {
+		left = append(left, entry.Name())
+	}
+	if want := []string{"forge-dash-window.exe", "forge-dash.exe", "install.json", "other.exe.old-19"}; !slices.Equal(left, want) {
+		t.Fatalf("left %q, want %q", left, want)
 	}
 }
 

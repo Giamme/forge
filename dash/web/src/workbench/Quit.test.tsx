@@ -5,8 +5,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { watchDesktop } from '@/lib/desktop'
 import { endJob, startJob } from '@/lib/jobs'
 import { clearFace, setFace, type PanelFace } from '@/lib/panel-face'
-import { askQuit, CLOSE_NOTICED_KEY, setAsked, terminalWords } from '@/lib/quit'
+import { askQuit, askStartAgain, CLOSE_NOTICED_KEY, setAsked, terminalWords } from '@/lib/quit'
+import { forgetStart } from '@/lib/start-again'
 import type { TerminalInfo } from '@/lib/terminals'
+import { appWindow } from '@/test/app-window'
+import { withForge } from '@/test/harnesses'
 import { renderPanel } from '@/test/panel'
 import { QuitDialog } from './Quit'
 
@@ -115,6 +118,16 @@ describe('quit', () => {
     await waitFor(() => expect(m.saved.get(CLOSE_NOTICED_KEY)).toBe(true))
   })
 
+  it('names Forge’s icon as the way back where this computer has it', async () => {
+    const m = await renderPanel(<QuitDialog />, { routes: { ...routes(), '/app/icon': { at: 'C:\\Forge.lnk', os: 'windows' } } })
+    m.event('terminals', { sessions: [] })
+    act(() => void askQuit())
+    const dialog = await screen.findByRole('alertdialog')
+    await waitFor(() => expect(dialog).toHaveTextContent('Runs go on without the app. Its icon in the Start menu starts it again.'))
+    act(() => setAsked('close'))
+    await waitFor(() => expect(dialog).toHaveTextContent('Closing the window leaves the app running. Its icon in the Start menu brings the window back. Quit stops the app.'))
+  })
+
   it('shortens a long list of terminals', () => {
     expect(terminalWords(['a', 'b', 'c', 'd', 'e', 'f'].map((t) => term(t)))).toBe('6 terminals (a, b, c, d, 2 more)')
     expect(terminalWords([term('zsh')])).toBe('1 terminal (zsh)')
@@ -161,5 +174,67 @@ describe('Quit from the menu bar of a Mac', () => {
     await screen.findByRole('alertdialog', { name: 'Quit the app?' })
     expect(rows()).toEqual(['npm install -g @openai/codex@latestAt work'])
     expect(ended(m)).toBe(0)
+  })
+})
+
+describe('the start of the app again, for the Forge that came while it ran', () => {
+  afterEach(() => act(forgetStart))
+  const came = withForge({ version: '0.25', next: '0.25' })
+  const asks = async (more: Record<string, unknown> = {}) => {
+    const m = await renderPanel(<QuitDialog />, { routes: { ...routes(), ...more } })
+    m.event('harnesses', came)
+    return m
+  }
+
+  it('is a key of its own window, which starts the new one once this one has ended', async () => {
+    const own = appWindow('darwin', { canStart: true })
+    const m = await asks()
+    m.event('terminals', { sessions: [term('zsh')] })
+    act(() => void askStartAgain())
+    const dialog = await screen.findByRole('alertdialog', { name: 'Forge 0.25 is here' })
+    expect(dialog).toHaveTextContent('It comes once Forge starts again. Nothing is at work in the app, and its terminal closes. Runs go on without the app.Start againLater')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Start again' })).toHaveFocus())
+    own.said()
+    fireEvent.click(screen.getByRole('button', { name: 'Start again' }))
+    await waitFor(() => expect(own.said('forge:')).toEqual(['forge:start'])) // and the window stays
+    expect(ended(m)).toBe(1)
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  })
+
+  it('names what would end with it, and leaves it for later', async () => {
+    const own = appWindow('linux', { canStart: true })
+    const m = await asks()
+    m.event('terminals', { sessions: [claude, term('zsh', { runs: 'npm run dev' })] })
+    act(() => void askStartAgain())
+    const dialog = await screen.findByRole('alertdialog', { name: 'Forge 0.25 is here' })
+    expect(dialog).toHaveTextContent('It comes once Forge starts again. What is at work in the app ends with that:')
+    expect(rows()).toEqual(['claudeFix the login testsAt work', 'npm run devshopOpen'])
+    expect(screen.getByRole('button', { name: 'Start again and end them' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Later' })).toHaveFocus()) // one Enter too many ends nothing
+    fireEvent.click(screen.getByRole('button', { name: 'Later' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(ended(m)).toBe(0)
+    expect(own.said('forge:start')).toEqual([])
+  })
+
+  it('is Quit in a browser, which starts nothing, with the way back', async () => {
+    const m = await asks({ '/app/icon': { at: '/Applications/Forge.app', os: 'darwin' } })
+    m.event('terminals', { sessions: [] })
+    act(() => void askStartAgain())
+    const dialog = await screen.findByRole('alertdialog', { name: 'Forge 0.25 is here' })
+    await waitFor(() => expect(dialog).toHaveTextContent('It comes once you quit this one and open it again. Nothing is at work in the app. Runs go on without the app. Its icon in Applications opens it.'))
+    fireEvent.click(screen.getByRole('button', { name: 'Quit' }))
+    await waitFor(() => expect(ended(m)).toBe(1))
+  })
+
+  it('says why the app did not end, and can be asked once more', async () => {
+    const own = appWindow('darwin', { canStart: true })
+    const m = await asks({ 'POST /app/shutdown': () => new Response('{"error":"busy","detail":"the app is busy"}', { status: 409 }) })
+    m.event('terminals', { sessions: [] })
+    act(() => void askStartAgain())
+    fireEvent.click(await screen.findByRole('button', { name: 'Start again' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('The app did not end: the app is busy.')
+    expect(screen.getByRole('button', { name: 'Start again' })).toBeEnabled()
+    expect(own.said('forge:start')).toEqual([])
   })
 })

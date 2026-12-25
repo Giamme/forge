@@ -7,6 +7,15 @@ import (
 	"strings"
 )
 
+// ownReleases is another place that somebody has the app's releases in (scripts/forge-dash-install.py), for the update that fetches
+// the next one.
+func ownReleases(env func(string) string) []string {
+	if place := env("FORGE_DASH_RELEASES"); place != "" {
+		return []string{"FORGE_DASH_RELEASES=" + place}
+	}
+	return nil
+}
+
 // updateCheckOff says whether the person wants no daily look for a newer forge, by what forge itself goes by
 // (scripts/forge-version.py): FORGE_UPDATE_CHECK, a CI machine, and the answer to `forge setup`.
 func updateCheckOff(env func(string) string, setupFile func() (string, error)) bool {
