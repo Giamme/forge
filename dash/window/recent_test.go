@@ -100,6 +100,29 @@ func TestTheMenuListsTheProjectsOfLate(t *testing.T) {
 	}
 }
 
+func TestTheSystemsListOfThemIsLeftAsItIsWhereItCanBe(t *testing.T) {
+	list := strings.Fields
+	for _, c := range []struct {
+		had, want string
+		empty     bool
+		note      string
+	}{
+		{"", "", false, ""},
+		{"", "a b c", false, "c b a"},
+		{"a b c", "a b c", false, ""},
+		{"a b c", "c a b", false, "c"},
+		{"a b c", "d a b c", false, "d"},
+		{"a b c d e f g h i j", "k a b c d e f g h i", false, "k"}, // the oldest goes by itself
+		{"a b c", "a c", true, "c a"},
+		{"a b c", "c b a", true, "a b c"},
+		{"a", "", true, ""},
+	} {
+		if empty, note := recentSteps(list(c.had), list(c.want)); empty != c.empty || strings.Join(note, " ") != c.note {
+			t.Errorf("from %q to %q: empties it %v, notes %q; want %v, %q", c.had, c.want, empty, note, c.empty, c.note)
+		}
+	}
+}
+
 func TestAProjectOfLateOpensItsFolder(t *testing.T) {
 	w := tryDesktop("darwin") // no program starts the app for it, so the folder goes on waiting
 	w.menuBar()

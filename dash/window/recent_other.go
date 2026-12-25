@@ -2,4 +2,10 @@
 
 package main
 
-func keepRecent([]string) {}
+const keepsRecent = false
+
+func knownRecent() []string { return nil }
+
+func forgetRecent() {}
+
+func noteRecent(string) {}
