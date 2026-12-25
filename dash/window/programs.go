@@ -65,8 +65,8 @@ func keepStarter(stateDir string, s starter) error {
 	return writeJSON(path, s)
 }
 
-// sameFolder says whether two paths lead to one folder that is there.
-func sameFolder(a, b string) bool {
+// samePlace says whether two paths lead to one file or folder that is there.
+func samePlace(a, b string) bool {
 	one, err := os.Stat(a)
 	if err != nil {
 		return false

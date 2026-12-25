@@ -76,7 +76,7 @@ const inTrash = "/.Trash"
 // put it into, by what the system knows of our bundles. It is asked only then, as it takes its time.
 func iconBundle(stateDir string, folders []string, known func() []string) string {
 	ours := func(app string) bool {
-		return sameFolder(stateOf(app), stateDir) && !sameFolder(filepath.Dir(app), stateDir) && !strings.Contains(app, inTrash)
+		return samePlace(stateOf(app), stateDir) && !samePlace(filepath.Dir(app), stateDir) && !strings.Contains(filepath.ToSlash(app), inTrash)
 	}
 	for _, folder := range folders {
 		if app := filepath.Join(folder, bundleName); ours(app) {

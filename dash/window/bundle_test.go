@@ -134,12 +134,14 @@ func TestTheBundleGoesAmongThePrograms(t *testing.T) {
 	if _, err := writeBundle(filepath.Join(state, bundleName), state, s); err != nil {
 		t.Fatal(err)
 	}
-	before, _ := os.Stat(filepath.Join(state, bundleName))
+	if err := os.WriteFile(filepath.Join(state, bundleName, "mark"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	app, err := putBundle(state, folders, s)
 	if err != nil || app != filepath.Join(shared, bundleName) {
 		t.Fatalf("it is at %s, %v", app, err)
 	}
-	if after, _ := os.Stat(app); !os.SameFile(before, after) {
+	if _, err := os.Stat(filepath.Join(app, "mark")); err != nil {
 		t.Error("it is a copy")
 	}
 	if left := within(state); left != "" {
