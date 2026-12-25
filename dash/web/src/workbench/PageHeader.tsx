@@ -65,6 +65,7 @@ import { NAME_MAX } from './saved-layouts'
 import type { WorkbenchStore } from './store'
 import { endTabDrag, startTabDrag, TAB_DRAG_TYPE } from './tab-drag'
 import { useTabCount } from './tab-count'
+import { TabMarks } from './TabMarks'
 import { usePlaced } from './use-pieces'
 
 export function PageHeader() {
@@ -568,7 +569,7 @@ function PageTabKey({ store, panelId, def, current }: { store: WorkbenchStore; p
           <span className="text-[12px] font-normal tabular-nums text-muted-foreground">{count}</span>
         </>
       )}
-      <PanelMarks panel={panelId} />
+      <TabMarks panel={panelId} />
     </a>
   )
 }

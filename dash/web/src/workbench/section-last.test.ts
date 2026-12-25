@@ -22,6 +22,12 @@ describe('how a section showed last', () => {
     expect(lastOf('harbor/checks', '/src/new')).toEqual({ height: 224, shown: false })
   })
 
+  it('keeps the badge of a tab apart, and gives none for a project that it was never told of', () => {
+    keepLast('ext.harbor.dock', 'shop', { badge: '3' })
+    keepLast('ext.harbor.dock', 'kiln', { badge: '' })
+    expect([lastOf('ext.harbor.dock', 'shop').badge, lastOf('ext.harbor.dock', 'kiln').badge, lastOf('ext.harbor.dock', 'new').badge]).toEqual(['3', '', undefined])
+  })
+
   it('is what another window wrote since', () => {
     keepLast('harbor/checks', 'k1', { height: 141 })
     localStorage.setItem('fd.sections', JSON.stringify({ 'harbor/checks k1': { height: 90, shown: true } }))

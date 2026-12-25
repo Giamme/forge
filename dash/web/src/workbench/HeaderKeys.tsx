@@ -133,14 +133,20 @@ function Key({ def, quiet, press, focus }: { def: HeaderKey; quiet: boolean; pre
   )
 }
 
-// PanelMarks are a panel's badge and unsaved mark, after its title.
-export function PanelMarks({ panel, className }: { panel: string; className?: string }) {
+// PanelMarks are a panel's badge and unsaved mark, after its title. room is the badge whose room is kept while the page
+// says none (TabMarks.tsx).
+export function PanelMarks({ panel, room, className }: { panel: string; room?: string; className?: string }) {
   const face = usePanelFace(panel)
-  if (!face?.badge && !face?.dirty) return null
+  const badge = face?.badge || room
+  if (!badge && !face?.dirty) return null
   return (
     <span data-slot="panel-marks" className={cn('inline-flex flex-none items-center gap-1.5', className)}>
-      {face.badge && <span className="rounded-small bg-key px-1 mono-meta text-[11px] text-ink-2">{face.badge}</span>}
-      {face.dirty && (
+      {badge && (
+        <span aria-hidden={!face?.badge || undefined} className={cn('rounded-small bg-key px-1 mono-meta text-[11px] text-ink-2', !face?.badge && 'invisible')}>
+          {badge}
+        </span>
+      )}
+      {face?.dirty && (
         <span role="img" aria-label="Not saved" title="Not saved" className="size-[7px] rounded-full bg-ink-2" />
       )}
     </span>

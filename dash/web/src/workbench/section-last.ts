@@ -1,13 +1,15 @@
 // How each section of an extension showed last (PieceSections.tsx), for each run or project that it was about: how high
 // its page was, and whether there was something to show in it. A section that comes back takes that room at once, so that
 // what is below it does not move when its page has drawn. For a run or a project it never was about it takes the room of
-// the last one. Kept by this browser, not with the settings: nobody chose it.
+// the last one. The badge of a tab is kept the same way (TabMarks.tsx), but for its own run or project alone. Kept by this
+// browser, not with the settings: nobody chose it.
 const KEY = 'fd.sections'
 const MOST = 400 // of them, the ones seen last
 
 export interface Last {
   height?: number // px
   shown?: boolean
+  badge?: string // empty: there was none
 }
 
 let read: { from: string | null; sections: Map<string, Last> } | undefined
@@ -33,8 +35,13 @@ function parse(text: string | null): Map<string, Last> {
   }
   const list = Object.entries((kept ?? {}) as Record<string, unknown>).flatMap(([piece, value]): [string, Last][] => {
     if (!value || typeof value !== 'object') return []
-    const { height, shown } = value as Record<string, unknown>
-    return [[piece, { height: typeof height === 'number' && height > 0 ? height : undefined, shown: typeof shown === 'boolean' ? shown : undefined }]]
+    const { height, shown, badge } = value as Record<string, unknown>
+    const last: Last = {
+      height: typeof height === 'number' && height > 0 ? height : undefined,
+      shown: typeof shown === 'boolean' ? shown : undefined,
+      badge: typeof badge === 'string' ? badge.slice(0, 8) : undefined,
+    }
+    return [[piece, last]]
   })
   return new Map(list)
 }
@@ -45,7 +52,7 @@ const nameOf = (piece: string, about: string) => (about ? `${piece} ${about}` : 
 export function lastOf(piece: string, about: string): Last {
   const all = sections()
   const [there, elsewhere] = [all.get(nameOf(piece, about)), all.get(piece)]
-  return { height: there?.height ?? elsewhere?.height, shown: there?.shown ?? elsewhere?.shown }
+  return { height: there?.height ?? elsewhere?.height, shown: there?.shown ?? elsewhere?.shown, badge: there?.badge }
 }
 
 export function keepLast(piece: string, about: string, now: Last) {
@@ -54,7 +61,7 @@ export function keepLast(piece: string, about: string, now: Last) {
   for (const name of new Set([piece, nameOf(piece, about)])) {
     const before = all.get(name)
     const next = { ...before, ...now }
-    if (before && before.height === next.height && before.shown === next.shown) continue
+    if (before && before.height === next.height && before.shown === next.shown && before.badge === next.badge) continue
     changed = true
     all.delete(name)
     all.set(name, next)
