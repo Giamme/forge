@@ -316,7 +316,7 @@ const atFocus = (scope) =>
       const outline = style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) * zoom > 1.5 && inRoute(style.outlineColor)
       return outline || inRoute(style.boxShadow) || (style.borderTopStyle !== 'none' && parseFloat(style.borderTopWidth) > 0 && inRoute(style.borderTopColor)) || (element.matches('[role=separator]') && inRoute(style.backgroundColor))
     }
-    const around = [node.closest('[data-focus-ring="within"]'), ...(node.matches('input') ? [node.parentElement, node.closest('label')] : []), ...(node.matches('[data-opens]') ? [node.closest('li')] : [])]
+    const around = [node.closest('[data-focus-ring="within"]'), ...(node.matches('input') ? [node.parentElement, node.closest('label')] : [])]
     const inTable = () => {
       const [box, row] = [node.closest('[data-slot="data-grid"]'), node.querySelector('[data-row][aria-selected="true"]')]
       if (!box || !row) return !!box && shows(box, '::after')
@@ -325,7 +325,7 @@ const atFocus = (scope) =>
     }
     const label = node.getAttribute('aria-label') || node.textContent?.trim().slice(0, 40) || node.getAttribute('placeholder') || ''
     const slot = node.closest('[data-slot]')?.getAttribute('data-slot') ?? ''
-    return { name: `<${node.tagName.toLowerCase()}${node.getAttribute('role') ? ` role=${node.getAttribute('role')}` : ''}> “${label}” in ${slot || 'no slot'}`, visible: shows(node) || around.some((box) => box && shows(box)) || (node.matches('table') && inTable()) }
+    return { name: `<${node.tagName.toLowerCase()}${node.getAttribute('role') ? ` role=${node.getAttribute('role')}` : ''}> “${label}” in ${slot || 'no slot'}`, visible: shows(node) || around.some((box) => box && shows(box)) || (node.matches('[data-opens]') && shows(node, '::after')) || (node.matches('table') && inTable()) }
   }, scope)
 
 // walkRings presses Tab, or another key, from where the focus is and fails for each stop that shows no ring: a keyboard

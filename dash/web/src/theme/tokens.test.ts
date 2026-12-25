@@ -104,6 +104,12 @@ describe('one look for one thing', () => {
     expect(offenders(/type="search"/g, (path) => tested(path) || /\/(?:search-field|data-grid)\.tsx$/.test(path))).toEqual([])
   })
 
+  // The ring stays away after a press (lib/pressed.ts). focus-visible: and has-focus-visible: see to that, and a selector of one's
+  // own does not. A box to write in has its ring always.
+  it('no box draws the ring of what it holds by a selector of its own', () => {
+    expect(offenders(/has-\[(?!textarea:)(?:\[[^\]]*\]|[^\]\s])*:focus-visible\]:(?:ring|outline|border|shadow)\S*/g, tested)).toEqual([])
+  })
+
   // On a fine screen a box of one pixel is one dot thick at one place and two at the next. A border is one everywhere.
   it('a line between two things is a border and no box', () => {
     expect(offenders(/(?<![\w-])[hw]-px(?![\w-])/g, tested)).toEqual([])
