@@ -9,6 +9,9 @@ swiftc -O -o minimal "$here/Minimal.swift" 2>&1 | tail -5
 plain=http://127.0.0.1:9100/plain.html
 minimal() { local name=$1 address=$2; shift 2; ./minimal "$address" 7 "$out/$name-snapshot.png" "$@" & sleep 6; shot "$name"; wait $!; }
 
+minimal minimal-plain-old-way "$plain"
+# With fewer than four cores, as here, WebKit draws in an older way that hardly any Mac of people's takes.
+sysctl -n hw.ncpu; defaults write -g WebKit2UseRemoteLayerTreeDrawingArea -bool YES
 minimal minimal-plain "$plain"
 minimal minimal-plain-clear "$plain" clear
 minimal minimal-plain-clear-inset "$plain" clear clearwindow inset
