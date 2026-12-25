@@ -46,6 +46,7 @@ type desktop struct {
 	pressed    []byte       // the command for a note that was pressed before the page was there (notes.go)
 	dragged    []string     // the files that were dragged over the window last (watchDrags)
 	folders    []string     // the folders that were let go of on the icon and are not open yet (openFolders)
+	folderFor  string       // the question of the page that the open dialog answers (askFolder); empty while there is none
 
 	opens    area          // where the window opens; nothing where the desktop decides it
 	grows    atomic.Bool   // it is made as large as its screen once it is there (placed)
@@ -75,6 +76,7 @@ type desktop struct {
 	files   func() []string // the files that were dropped on the page (dropped)
 	onMain  func(func())    // runs something on the main thread
 	warn    func(what, why string)
+	pick    func(folderWanted) (string, error) // asks the person for a folder (pickFolder)
 
 	ready     sync.Once
 	loaded    sync.Once
@@ -121,7 +123,7 @@ func show(o options, link *url.URL, s starter, stderr io.Writer) int {
 	d.load, d.forward, d.hide, d.end = d.loadApp, d.bringForward, d.closeAlone, d.finish
 	d.allow = func(token string) { letForward(d.win, token) }
 	d.tell = func(script string) { d.win.ExecJS(script) }
-	d.look, d.onMain, d.files = d.lookAtWindow, application.InvokeSync, d.dropped
+	d.look, d.onMain, d.files, d.pick = d.lookAtWindow, application.InvokeSync, d.dropped, d.pickFolder
 	d.warn = func(what, why string) { go alert(what, why) } // its box waits for the person
 	var err error
 	if d.unlisten, err = d.listen(); err != nil {
@@ -393,7 +395,8 @@ func (o options) sayUp(stderr io.Writer) {
 // had before it was maximised), and what the page is told.
 func (d *desktop) track() {
 	now := d.look()
-	state := windowState{Maximised: now.maximised, Fullscreen: now.fullscreen, Framed: d.framed.Load(), CanStart: d.starter.Program != "", Key: d.key}
+	state := windowState{Maximised: now.maximised, Fullscreen: now.fullscreen, Framed: d.framed.Load(), CanStart: d.starter.Program != "",
+		Folders: d.key != "", Key: d.key}
 	d.mu.Lock()
 	state.NotStarted, state.Behind, state.Notes = d.notStarted, d.behind, d.notesMay
 	if !now.minimised && !now.fullscreen {
@@ -442,10 +445,10 @@ func (d *desktop) lookAtWindow() view {
 
 // hear takes the words of the page, each in a goroutine of its own: the colour of its ground, as it loads and each time its
 // theme changes, what the menu bar of a Mac and the icon show of it, what the system is to notify, where the files are that
-// were dropped on it, and what becomes of the program. An extension's frame has the bridge too. Of the colour it may speak; on
-// the rest only the page is heard, where the system says who speaks: on a Mac, the one that has the menu bar and asks before it
-// ends. Elsewhere the most a frame can do with them is close the window, as with eventClose, or put a wrong number on its button
-// in the taskbar: for a notification or a path it lacks the key (keyed).
+// were dropped on it, which folder the person picks, and what becomes of the program. An extension's frame has the bridge too. Of
+// the colour it may speak; on the rest only the page is heard, where the system says who speaks: on a Mac, the one that has the
+// menu bar and asks before it ends. Elsewhere the most a frame can do with them is close the window, as with eventClose, or put a
+// wrong number on its button in the taskbar: for a notification or a path it lacks the key (keyed).
 func (d *desktop) hear(message string, from *application.OriginInfo) {
 	if g, ok := readGround(message); ok {
 		d.setGround(g)
@@ -460,6 +463,10 @@ func (d *desktop) hear(message string, from *application.OriginInfo) {
 	}
 	if number, ok := keyed(message, filesMessage, d.key); ok {
 		d.tellFiles(number)
+		return
+	}
+	if words, ok := keyed(message, folderMessage, d.key); ok {
+		d.askFolder(words)
 		return
 	}
 	switch message {

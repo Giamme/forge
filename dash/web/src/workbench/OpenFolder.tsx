@@ -1,4 +1,4 @@
-// "Open a folder": the picker for a folder that is to be a project, wherever it was asked for.
+// "Open a folder": a folder that is to be a project, wherever it was asked for.
 import { FolderPicker } from '@/components/folder-picker'
 import { useForgeData } from '@/lib/live'
 import { usePickedRow } from '@/lib/projects'
@@ -8,6 +8,7 @@ import { openHere } from './open-folder'
 const ONE = {
   title: 'Open a folder',
   about: 'It becomes a project that extensions, terminals and runs work in. A folder inside a repository opens the repository.',
+  use: 'Open',
   one: 'Pick a folder inside this one.',
 }
 
