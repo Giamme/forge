@@ -608,6 +608,15 @@ try {
   const focused = await page.evaluate(() => document.activeElement?.textContent?.trim())
   if (focused !== 'Add note') fail(`after the dialog closed, focus is on “${focused}”, not on Add note`)
 
+  // --- The run as a file: the page asks for it, since a browser that follows a link has no token to show. ---
+  await page.getByRole('button', { name: 'Export', exact: true }).click()
+  const saving = page.waitForEvent('download')
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Export', exact: true }).click()
+  const file = await saving
+  if (!file.suggestedFilename().endsWith('.html') || !readFileSync(await file.path(), 'utf8').includes(firstLine)) fail(`the export of the run is ${file.suggestedFilename()}, without its goal`)
+  else step(`the run is saved as ${file.suggestedFilename()}`)
+  await page.getByRole('alertdialog').waitFor({ state: 'detached' })
+
   // --- Moving between panels with the keyboard: Alt Shift and an arrow, to the detail pane, the drawer and
   // the sidebar too. ---
   await regionsOpen()

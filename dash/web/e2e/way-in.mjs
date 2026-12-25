@@ -6,7 +6,8 @@ import { createServer } from 'node:http'
 export async function wayIn(page, { step, fail, link, axeCheck }) {
   const { origin, searchParams } = new URL(link)
   const token = searchParams.get('token')
-  if (/[?&](token|enter)=/.test(page.url())) fail('the way in is still in the address of the page')
+  const wrong = []
+  if (/[?&](token|enter)=/.test(page.url())) wrong.push('the way in is still in the address of the page')
 
   const asked = []
   const other = createServer((request, response) => {
@@ -17,15 +18,16 @@ export async function wayIn(page, { step, fail, link, axeCheck }) {
   await new Promise((up) => other.listen(0, '127.0.0.1', up))
   const beside = await page.context().newPage()
   await beside.goto(`http://127.0.0.1:${other.address().port}/`, { waitUntil: 'networkidle' })
-  if (asked.length < 2) fail(`the other server was asked for ${asked.length} things`)
-  if (asked.some((all) => all.includes(token))) fail('another server on 127.0.0.1 got the token of the app from the browser')
+  if (asked.length < 2) wrong.push(`the other server was asked for ${asked.length} things`)
+  if (asked.some((all) => all.includes(token))) wrong.push('another server on 127.0.0.1 got the token of the app from the browser')
   const kept = await beside.evaluate(() => [document.cookie, ...Object.values(localStorage)].join())
-  if (kept) fail('a page of another server on 127.0.0.1 reads what the app keeps in the browser')
+  if (kept) wrong.push('a page of another server on 127.0.0.1 reads what the app keeps in the browser')
   await beside.goto(origin)
   await beside.waitForSelector('[data-slot=page-header]')
   await beside.close()
   other.close()
-  step('another server on 127.0.0.1 never sees the token, and the app opens beside its own page')
+  if (wrong.length) fail(wrong.join('; '))
+  else step('another server on 127.0.0.1 never sees the token, and the app opens beside its own page')
 
   const stranger = await page.context().browser().newContext({ viewport: page.viewportSize() })
   const byHand = await stranger.newPage()
@@ -33,11 +35,11 @@ export async function wayIn(page, { step, fail, link, axeCheck }) {
   await byHand.getByRole('heading', { name: 'This page needs Forge’s link' }).waitFor()
   await axeCheck('the page that needs the link', { of: byHand })
   const refused = await byHand.evaluate(async () => (await fetch('/api/runs')).status)
-  if (refused !== 401) fail(`a page without the token got ${refused} for the runs`)
   const opened = await stranger.newPage()
   await opened.goto(link)
   await byHand.waitForSelector('[data-slot=page-header]')
-  if (new URL(byHand.url()).hash !== '#/runs/all') fail(`the page that waited for the link went on at ${byHand.url()}`)
+  const at = new URL(byHand.url()).hash
   await stranger.close()
-  step('a page without the token says how to open the app, and goes on once the link was opened beside it')
+  if (refused !== 401 || at !== '#/runs/all') fail(`a page without the token got ${refused} for the runs, and went on at ${at} once the link was opened`)
+  else step('a page without the token says how to open the app, and goes on once the link was opened beside it')
 }
