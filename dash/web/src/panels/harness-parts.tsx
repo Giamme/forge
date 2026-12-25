@@ -1,13 +1,16 @@
-// Components the Harnesses panels share: a harness's lamp, the lines a key would run, a line to copy and
-// run by hand, short numbered steps, and a claim's source. What is not a component is in harness-logic.
+// Components the Harnesses panels share: a harness's lamp, the lines a key would run, a line to run by hand and the key that
+// opens a terminal with it, short numbered steps, and a claim's source. What is not a component is in harness-logic.
 import type { ReactNode } from 'react'
-import { CommandWords } from '@/components/command-line'
+import { CommandLine, CommandWords } from '@/components/command-line'
 import { Lamp } from '@/components/forge/lamp'
 import { Button } from '@/components/ui/button'
 import type { Found, Manual } from '@/lib/harnesses'
 import { followOutside } from '@/lib/outside'
-import { useCopied } from '@/lib/use-copied'
 import { cn } from '@/lib/utils'
+import { sentence } from '@/lib/words'
+import { runByHand } from '@/workbench/by-hand'
+import { useWorkbench } from '@/workbench/context'
+import { useNoTerminal } from '@/workbench/use-tile'
 import { harnessLamp } from './harness-logic'
 
 // HarnessLamp says how a harness is. Of one that is not installed the words beside its name say so already.
@@ -40,25 +43,22 @@ export function WillRun({ lines, label = 'Will run' }: { lines: string[]; label?
 // ManualNote is a step the app does not run: why, and the line to run in a terminal, to copy.
 export function ManualNote({ manual }: { manual: Manual }) {
   return (
-    <div className="flex flex-col gap-1.5">
-      <p className="m-0 text-body text-ink">{manual.note}</p>
-      {manual.copy && (
-        <div className="flex items-start gap-2">
-          <code data-glass="" className="min-w-0 flex-1 rounded-md px-3 py-2 font-mono text-[12px] [overflow-wrap:anywhere] whitespace-pre-wrap">
-            <CommandWords text={manual.copy} />
-          </code>
-          <CopyButton text={manual.copy} />
-        </div>
-      )}
+    <div className="flex flex-col gap-2 text-body text-ink-2">
+      <p className="m-0">{sentence(manual.note)}</p>
+      {manual.copy && <CommandLine command={manual.copy} />}
     </div>
   )
 }
 
-export function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) {
-  const { copied, copy } = useCopied()
+// ByHandKey opens a terminal with that line typed in it, where the person has only to press Enter.
+export function ByHandKey({ manual, title, size }: { manual?: Manual; title: string; size?: 'sm' }) {
+  const store = useWorkbench()
+  const noTerminal = useNoTerminal()
+  if (!manual?.copy || !manual.runs) return null
+  const line = manual.copy
   return (
-    <Button variant="outline" size="sm" onClick={() => copy(text)}>
-      {copied ? 'Copied' : label}
+    <Button size={size} disabled={noTerminal} onClick={() => void runByHand(store, line, title)}>
+      Open a terminal
     </Button>
   )
 }

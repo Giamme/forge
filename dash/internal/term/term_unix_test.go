@@ -316,6 +316,7 @@ func TestATypedLineWaitsInTheShellUnrun(t *testing.T) {
 	marker := filepath.Join(shortDir(t), "ran")
 	s := open(t, m, OpenRequest{Typed: "touch " + marker})
 	p, _ := attach(t, s, -1)
+	_ = s.Resize(100, 30) // as a page does that shows it
 	p.waitFor("touch " + marker)
 	time.Sleep(300 * time.Millisecond)
 	if _, err := os.Stat(marker); !os.IsNotExist(err) {
@@ -330,6 +331,49 @@ func TestATypedLineWaitsInTheShellUnrun(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	t.Fatal("Enter did not run the typed line")
+}
+
+// TestALineIsTypedOnceItsShellIsAtThePrompt: before, the terminal shows it by itself, and the shell once more after its prompt.
+func TestALineIsTypedOnceItsShellIsAtThePrompt(t *testing.T) {
+	if _, err := os.Stat("/bin/bash"); err != nil {
+		t.Skip("no bash here")
+	}
+	home := t.TempDir()
+	for _, name := range []string{".bashrc", ".bash_profile"} { // it takes longer to start than a page to show it
+		if err := os.WriteFile(filepath.Join(home, name), []byte("printf 'good morning\\n'; sleep 0.8; PS1='here> '\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := newTestManager(t, Options{Shell: func() string { return "/bin/bash" }})
+	s := open(t, m, OpenRequest{Typed: "echo a line for later", Env: map[string]string{"HOME": home}})
+	p, _ := attach(t, s, -1)
+	_ = s.Resize(100, 30)
+	p.waitFor("here> echo a line for later")
+	if n := strings.Count(p.out.String(), "a line for later"); n != 1 {
+		t.Errorf("it shows %d times:\n%s", n, p.out.String())
+	}
+}
+
+// TestALineIsTypedOnceItsTerminalHasItsSize: a shell that hears of another size after draws it again over what stands above it.
+func TestALineIsTypedOnceItsTerminalHasItsSize(t *testing.T) {
+	typedMost = 1200 * time.Millisecond
+	t.Cleanup(func() { typedMost = 6 * time.Second })
+	m := newTestManager(t, Options{Shell: func() string { return "/bin/sh" }})
+	typed := func(s *Session) time.Duration {
+		p, _ := attach(t, s, -1)
+		p.waitFor("echo later")
+		return time.Since(s.started)
+	}
+	s := open(t, m, OpenRequest{Typed: "echo later", Cols: 100, Rows: 30})
+	for i := range 6 { // its panel opens with a movement
+		time.AfterFunc(time.Duration(i)*100*time.Millisecond, func() { _ = s.Resize(100, 10+i) })
+	}
+	if took := typed(s); took < 500*time.Millisecond+typedStill || took > typedMost {
+		t.Errorf("it was typed after %v, before the last size had stood for a moment", took)
+	}
+	if took := typed(open(t, m, OpenRequest{Typed: "echo later"})); took < typedMost {
+		t.Errorf("it was typed after %v into a terminal that no page shows, want after %v", took, typedMost)
+	}
 }
 
 // A harness session's first message (Prompt) and a line typed later (Type) wait in the program unsent.

@@ -26,13 +26,16 @@ const (
 	eventFound    = "forge:window:smoke:found" // the search within the page found a word
 )
 
-// These say what becomes of the program. The bridge is in the frame of an extension too, and an event does not say where it
-// comes from, so they are words: hear takes them from the page alone where the system can tell.
+// These say what becomes of the program, and that the list of projects is another one. The bridge is in the frame of an extension
+// too, and an event does not say where it comes from, so they are words: hear takes them from the page alone where the system can
+// tell.
 const (
 	wordTook  = "forge:took"  // the page takes care of Quit (askQuit)
 	wordFront = "forge:front" // it asks the person something: a closed window comes back for that
 	wordQuit  = "forge:quit"  // the app has ended, and its window goes with it
 	wordStart = "forge:start" // the app has stopped, and the person wants it back in this window (startAgain)
+
+	wordProjects = "forge:projects" // the person opened a folder in it, or took a project off the list (wantRecent)
 )
 
 // loadScript runs in every page the window finishes loading. A page of another site (a link that got

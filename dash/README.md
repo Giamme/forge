@@ -238,7 +238,7 @@ VoiceOver and one with NVDA, are in [ACCESSIBILITY.md](ACCESSIBILITY.md).
 | `internal/forgefind`, `internal/dataserver` | finding forge and Python, supervising forge-ui's JSON server |
 | `internal/live`, `internal/notify` | what changed in the runs, sent to every page; the notifications |
 | `internal/command`, `internal/plans`, `internal/chats` | every change, as a forge command the user saw first; New run's plans and its chats |
-| `internal/harness` | the harnesses on this machine: which, which version, their updates |
+| `internal/harness` | the harnesses on this machine: which, which version, their updates, and Forge's own (`self.go`) |
 | `internal/extensions` | finding extensions, checking them, what the user allowed them |
 | `internal/prefs`, `internal/layouts`, `internal/themes` | the settings file, the saved workspaces, the theme files |
 | `internal/userfile` | reading and replacing the small files kept for the user: links, edits by hand, files that cannot be read |

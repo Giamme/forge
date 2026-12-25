@@ -9,10 +9,12 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -49,6 +51,7 @@ type desktop struct {
 
 	opens    area          // where the window opens; nothing where the desktop decides it
 	grows    atomic.Bool   // it is made as large as its screen once it is there (placed)
+	fills    atomic.Bool   // it is put in full screen then, on a Mac, as the one was whose place it takes (leavePlace)
 	trims    atomic.Bool   // the webview has its menu looked over before it opens (trimMenu)
 	framed   atomic.Bool   // the system draws an edge beside the window that resizes it (drawFrame)
 	leaving  atomic.Bool   // the program ends: nothing is asked any more
@@ -63,7 +66,9 @@ type desktop struct {
 	notes notifier // the system's notifications; nil where the window shows none
 	key   string   // what the page alone knows, to say in whose name it speaks
 
-	unlisten func() // removes liveFile; nil where the window takes no other open
+	own      installed  // the file of this program (successor.go)
+	moving   sync.Mutex // the new program is on its way to take the place of this one
+	unlisten func()     // removes liveFile; nil where the window takes no other open
 	// What the parts above do to the window, and ask of it; tests stand in for them.
 	load    func(*url.URL)  // brings the app's page into the window (loadApp)
 	forward func()          // bringForward
@@ -74,9 +79,11 @@ type desktop struct {
 	look    func() view     // how the window stands on the screen
 	files   func() []string // the files that were dropped on the page (dropped)
 	onMain  func(func())    // runs something on the main thread
+	inDock  func(bool)      // has the program in the Dock of a Mac, or takes it out of there
 	warn    func(what, why string)
 
 	ready     sync.Once
+	saidUp    sync.Once
 	loaded    sync.Once
 	up        chan struct{} // closed once the window has its first page
 	pageCheck chan string   // the smoke run's questions to the page, each answered by one of its events
@@ -114,19 +121,17 @@ func show(o options, link *url.URL, s starter, stderr io.Writer) int {
 		return exitWindow
 	}
 	d := &desktop{o: o, goos: runtime.GOOS, link: link, stderr: stderr, start: time.Now(), starter: s,
-		folders: o.folders, size: loadSize(o.stateDir),
-		took: make(chan struct{}, 1), up: make(chan struct{}), pageCheck: make(chan string, 1)}
+		folders: o.folders, took: make(chan struct{}, 1), up: make(chan struct{}), pageCheck: make(chan string, 1)}
 	d.recent.wanted = make(chan struct{}, 1)
-	d.size.Ground = d.size.Ground.opening(systemDark())
+	d.takeSize()
 	d.load, d.forward, d.hide, d.end = d.loadApp, d.bringForward, d.closeAlone, d.finish
 	d.allow = func(token string) { letForward(d.win, token) }
 	d.tell = func(script string) { d.win.ExecJS(script) }
 	d.look, d.onMain, d.files = d.lookAtWindow, application.InvokeSync, d.dropped
 	d.warn = func(what, why string) { go alert(what, why) } // its box waits for the person
-	var err error
-	if d.unlisten, err = d.listen(); err != nil {
-		fmt.Fprintf(stderr, "forge-dash-window: a second open will open a second window: %v\n", err)
-	}
+	d.inDock = func(stands bool) { standInDock(d.win, stands) }
+	d.own = installedAt(ownFile(o.stateDir))
+	d.startListening()
 	letIn()
 	keepPlain()
 	d.goByName()
@@ -157,9 +162,10 @@ func show(o options, link *url.URL, s starter, stderr io.Writer) int {
 			}
 		},
 		// A Mac's program goes on when its window closes (mayClose), and says itself when it is over (finish).
-		Mac:        application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: false},
-		ShouldQuit: d.mayQuit,
-		Services:   []application.Service{application.NewService(&atStart{d})},
+		Mac:                         application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: false},
+		ShouldQuit:                  d.mayQuit,
+		DisableDefaultSignalHandler: true, // heedSignals does
+		Services:                    []application.Service{application.NewService(&atStart{d})},
 		// What a Linux desktop knows the window by (entry_linux.go): Wayland's app_id, and X11's WM_CLASS. WebKitGTK keeps
 		// the page's storage under the second: ~/.local/share/forge-dash.
 		Linux:             application.LinuxOptions{ApplicationID: bundleID, ProgramName: windowClass},
@@ -173,7 +179,7 @@ func show(o options, link *url.URL, s starter, stderr io.Writer) int {
 		go d.followRecent()
 	}
 	paintGround(d.size.Ground)
-	err = d.app.Run()
+	err := d.app.Run()
 	over() // Windows ends the program with its last window, and then Wails has no word for it (OnShutdown)
 	if err != nil {
 		fmt.Fprintf(stderr, "forge-dash-window: %v\n", err)
@@ -185,9 +191,7 @@ func show(o options, link *url.URL, s starter, stderr io.Writer) int {
 // over is the last that the window does: it keeps its size, and takes back its word that it is open.
 func (d *desktop) over() {
 	d.saveSize()
-	if d.unlisten != nil {
-		d.unlisten()
-	}
+	d.stopListening()
 }
 
 // make has Wails make the window, and connects it.
@@ -231,6 +235,9 @@ func (d *desktop) make() {
 	}
 	d.wire()
 	go d.showFirst()
+	signals := make(chan os.Signal, 2)
+	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+	go d.heedSignals(signals, func() { os.Exit(exitWindow) })
 }
 
 // wire connects the page's events and the window's own.
@@ -286,20 +293,14 @@ func (d *desktop) wire() {
 	d.win.OnWindowEvent(events.Mac.WebViewDidCommitNavigation, func(*application.WindowEvent) {
 		d.setMenu(menuState{})
 	})
-	// What closeAlone waited for.
 	d.win.OnWindowEvent(events.Mac.WindowDidExitFullScreen, func(*application.WindowEvent) {
-		if d.isClosed() {
+		d.win.EnableSizeConstraints() // Wails lifts them on the way in, and brings them back only by the menu bar
+		if d.isClosed() {             // what closeAlone waited for
 			d.win.Hide()
 			d.showMenu()
 		}
 	})
-	// A press on the icon in the Dock while no window is there.
-	d.app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) {
-		if d.isClosed() {
-			d.forward()
-			go d.startAgain() // the app may have stopped meanwhile
-		}
-	})
+	d.app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) { go d.reopened() })
 	// A folder is let go of on the icon, in the Dock or among the programs, or opened with Forge from the Finder: each of
 	// several by itself.
 	d.app.Event.OnApplicationEvent(events.Common.ApplicationOpenedWithFile, func(event *application.ApplicationEvent) {
@@ -317,6 +318,15 @@ func (d *desktop) setBehind(behind bool) {
 		d.lookAtNotes()
 		d.wantRecent()
 	}
+}
+
+// reopened is a press on the icon, in a Mac's Dock or among its programs, while this one runs. The system has brought the window
+// forward, where there is one. The app may have stopped meanwhile.
+func (d *desktop) reopened() {
+	if d.isClosed() {
+		d.forward()
+	}
+	d.startAgain()
 }
 
 func (d *desktop) isClosed() bool {
@@ -349,6 +359,16 @@ func (d *desktop) finish() {
 	d.win.Close()
 }
 
+// heedSignals ends the window when the program is told to end: by kill, by Ctrl C, by a system that ends itself. Whoever does that
+// means this program and waits for no answer, so the page is not asked, as it is for Quit on a Mac, and the app goes on. A second
+// signal ends a window that hangs, at once. Wails would take the first for Quit, and never hear another.
+func (d *desktop) heedSignals(signals <-chan os.Signal, now func()) {
+	<-signals
+	go d.end()
+	<-signals
+	now()
+}
+
 // loadFinished is the event of a page done loading on goos.
 func loadFinished(goos string) events.WindowEventType {
 	switch goos {
@@ -372,14 +392,18 @@ func (d *desktop) pageReady() {
 	d.wantRecent()
 	d.ready.Do(func() {
 		fmt.Fprintf(d.stderr, "forge-dash-window: the app is up at %s\n", origin(d.current()))
-		d.o.sayUp(d.stderr)
+		d.sayUp()
 		if d.o.smokeFile != "" {
 			go d.smoke()
 		}
 	})
 }
 
-// sayUp tells the launcher that the person has the app before them.
+// sayUp does so once: the window's own page comes before the app's.
+func (d *desktop) sayUp() { d.saidUp.Do(func() { d.o.sayUp(d.stderr) }) }
+
+// sayUp tells whoever started this program that the person has a window before them: the launcher, which hands over a link and
+// waits for the app's page, or the window that makes room for this one (successor.go).
 func (o options) sayUp(stderr io.Writer) {
 	if o.readyFile == "" {
 		return
@@ -474,6 +498,8 @@ func (d *desktop) hear(message string, from *application.OriginInfo) {
 		d.end()
 	case wordStart:
 		d.startAgain()
+	case wordProjects:
+		d.wantRecent()
 	default:
 		if s, ok := readMenu(message); ok && d.goos != "linux" {
 			d.setMenu(s)
@@ -507,10 +533,30 @@ func (d *desktop) current() *url.URL {
 	return d.link
 }
 
-func (d *desktop) saveSize() {
+// takeSize has the window open as the last one left it.
+func (d *desktop) takeSize() {
+	d.size = loadSize(d.o.stateDir)
+	d.size.Ground = d.size.Ground.opening(systemDark())
+	d.fills.Store(d.size.Fullscreen)
+	d.size.Fullscreen = false
+}
+
+func (d *desktop) saveSize() { d.keepSize(false) }
+
+// leavePlace keeps for the window that takes the place of this one how large this one is and where it stands, and that it is in
+// full screen.
+func (d *desktop) leavePlace() {
+	d.mu.Lock()
+	full := d.told != nil && d.told.Fullscreen
+	d.mu.Unlock()
+	d.keepSize(full)
+}
+
+func (d *desktop) keepSize(full bool) {
 	d.mu.Lock()
 	size := d.size
 	d.mu.Unlock()
+	size.Fullscreen = full
 	if err := size.save(d.o.stateDir); err != nil {
 		fmt.Fprintf(d.stderr, "forge-dash-window: the window's size was not kept: %v\n", err)
 	}

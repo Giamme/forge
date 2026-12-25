@@ -117,7 +117,7 @@ func (c *Checker) reader(f Found, entry *Entry, goos string) (func(context.Conte
 	case "npm":
 		return c.npm(ch.Check.Package), c.NPM + "/" + ch.Check.Package, "the npm registry"
 	case "github":
-		return c.github(ch.Check.Repo), c.GitHub + "/repos/" + ch.Check.Repo + "/releases/latest", "its GitHub releases"
+		return c.github(ch.Check.Repo), c.GitHub + "/repos/" + ch.Check.Repo + "/releases/latest", "its page of releases on GitHub"
 	}
 	if ch.Update != nil && len(ch.Update.Self) > 0 {
 		return nil, "", entry.ID + " " + strings.Join(ch.Update.Self, " ") + " checks for itself"
