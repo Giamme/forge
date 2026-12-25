@@ -774,7 +774,6 @@ input.title:focus {
   padding: 0 var(--fd-space-3) 6px;
   overflow-x: auto;
   color: var(--fd-muted);
-  scrollbar-width: none;
 }
 .crumbs > button {
   flex: none;
@@ -1230,7 +1229,6 @@ textarea:is(.source, .note) {
 }
 textarea.note {
   max-height: 240px;
-  field-sizing: content;
 }
 textarea.source {
   font: 11px / 1.5 var(--fd-font-mono);

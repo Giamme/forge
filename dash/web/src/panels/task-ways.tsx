@@ -5,7 +5,7 @@
 import type { FormEvent } from 'react'
 import { MessageLine } from '@/components/message-line'
 import { Button } from '@/components/ui/button'
-import { Textarea } from '@/components/ui/textarea'
+import { GrowingTextarea } from '@/components/ui/textarea'
 import { actLabel, askOfAct, goingOn } from '@/lib/acts'
 import { useAsk, type Ask } from '@/lib/ask'
 import type { RunDetail, Task } from '@/lib/forge'
@@ -86,12 +86,12 @@ export function TaskWays({ run, task, onDone }: { run: RunDetail; task: Task; on
       </div>
       {form === 'another' && (
         <form className="flex flex-col gap-1.5" onSubmit={another} noValidate>
-          <Textarea
+          <GrowingTextarea
             aria-label={`What ${task.id} should do differently`}
             placeholder="What to do differently"
             rows={2}
             maxLength={STEER_MAX}
-            className="field-sizing-content max-h-40 min-h-12 resize-none px-2 py-1"
+            className="max-h-40 px-2 py-1"
             value={words}
             onChange={(event) => setWords(event.target.value)}
           />

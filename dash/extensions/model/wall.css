@@ -71,7 +71,6 @@
   color: var(--fd-ink);
   font: 14px / 20px var(--fd-font-sans);
   resize: none;
-  field-sizing: content;
 }
 .ask > textarea::placeholder {
   color: var(--fd-muted);

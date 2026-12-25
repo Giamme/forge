@@ -90,5 +90,5 @@ export function useTabRow<T extends HTMLElement>(of: string) {
       row.removeEventListener('wheel', turn)
     }
   }, [of])
-  return { ref, className: ['relative overflow-x-auto overscroll-x-contain [scrollbar-width:none]', ...FADES].join(' ') }
+  return { ref, className: ['no-scrollbar relative overflow-x-auto overscroll-x-contain', ...FADES].join(' ') }
 }

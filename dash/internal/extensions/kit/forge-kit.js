@@ -18,6 +18,7 @@ import './controls.js'
 import { comeIn } from './come-in.js'
 import { mendDrags } from './drags.js'
 import { unfit } from './fit.js'
+import { growBoxes } from './grows.js'
 import { toBlob } from './picture.js'
 
 // The stylesheet, linked once, before anything shows (a page may link it in its <head> itself).
@@ -985,6 +986,7 @@ window.addEventListener('keydown', (event) => {
 })
 
 mendDrags(window)
+growBoxes()
 
 // A menu or a question of the app takes the keyboard out of the page, and the browser forgets which element had it.
 // That one has it again once the page does, unless the person let go of it: with Tab, or with a press beside it, which

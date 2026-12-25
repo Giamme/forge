@@ -135,10 +135,7 @@
 .dockview-theme-forge .dv-tabs-container {
   overflow: auto hidden;
   overscroll-behavior-x: contain;
-  scrollbar-width: none;
-}
-.dockview-theme-forge .dv-tabs-container::-webkit-scrollbar {
-  display: none;
+  @apply no-scrollbar;
 }
 .dockview-theme-forge .dv-tabs-container[data-more='start'] {
   mask-image: linear-gradient(to left, black calc(100% - 28px), transparent);

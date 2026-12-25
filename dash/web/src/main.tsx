@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { watchDesktop } from './lib/desktop'
+import { sayWhereDrawn } from './lib/drawn-rects'
 import { guardDroppedFiles } from './lib/dropped-files'
 import { standIn } from './lib/extensions'
 import { watchOutsideLinks } from './lib/outside'
@@ -15,6 +16,7 @@ import './index.css'
 const faces = Promise.all(['400 13px Inter', '400 13px "JetBrains Mono"', '700 12px "D-DIN Condensed"'].map((face) => document.fonts.load(face)))
 const soon = new Promise((done) => setTimeout(done, 1500))
 
+sayWhereDrawn()
 watchDesktop()
 watchOutsideLinks()
 guardDroppedFiles()

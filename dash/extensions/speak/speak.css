@@ -361,7 +361,9 @@ speak-wave > .heard {
   color: var(--fd-ink-strong);
 }
 ::highlight(guessed) {
-  text-decoration: underline dotted 1px;
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-thickness: 1px;
   text-underline-offset: 4px;
 }
 
