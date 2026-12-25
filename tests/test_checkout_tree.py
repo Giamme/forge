@@ -5,7 +5,6 @@ must be the one of a full read, whatever state the checkout is in. forge_review_
 files they are and packs the rest: the copy must hold both trees, whole, and nothing else."""
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -148,12 +147,8 @@ class TreeTests(Checkout):
         self.sh('forge_tree "$1"', self.repo)
         self.assertEqual(seen.read_text().split(), ['x'])
 
-
     def test_a_checkout_that_git_cannot_read_leaves_nothing_behind(self):
-        stub = self.root / 'bin'; stub.mkdir()
-        (stub / 'git').write_bytes(f'#!/bin/sh\ncase "$1" in write-tree) exit 128 ;; esac\nexec "{shutil.which("git")}" "$@"\n'.encode())
-        (stub / 'git').chmod(0o755)
-        self.sh('! forge_tree "$1"', self.repo, PATH=f'{stub}{os.pathsep}{os.environ["PATH"]}')
+        self.sh('git() { [ "$1" != write-tree ] || return 128; command git "$@"; }; ! forge_tree "$1"', self.repo)
         self.assertEqual(list(self.root.glob('forge-index.*')), [])
 
 
