@@ -62,6 +62,17 @@ async function open(ask: Ask, routes: Record<string, unknown>, status?: unknown)
 }
 
 describe('the confirm dialog', () => {
+  it('stands where the command will be until the server prepared it, and shows no command before', async () => {
+    let answer: (prepared: Response) => void = () => {}
+    await open(threshold, { 'POST /app/commands': () => new Promise<Response>((resolve) => (answer = resolve)) })
+    const dialog = screen.getByRole('alertdialog')
+    expect(within(dialog).getByText('Preparing the command.')).toBeInTheDocument()
+    expect(dialog.querySelector('[data-slot=command-line]')).toBeNull()
+    answer(Response.json(command()))
+    expect((await within(dialog).findByText(inFull('forge control set /runs/p1 qa-threshold P1 --actor ui'))).closest('[data-slot=command-line]')).not.toBeNull()
+    expect(within(dialog).queryByText('Preparing the command.')).toBeNull()
+  })
+
   it('shows the exact command, runs it once on confirm and follows its output', async () => {
     const onDone = vi.fn()
     const onEnd = vi.fn()

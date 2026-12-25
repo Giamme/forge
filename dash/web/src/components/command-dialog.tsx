@@ -15,7 +15,7 @@
 // how it ended, with a key to what it made. A command of several steps (a harness update: the update, the harness started once,
 // forge doctor) shows one line per step and marks the one running. An update that waits for the sessions
 // and agents using its harness says which, and can stop waiting before it ran.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type MouseEvent, type ReactNode } from 'react'
 import { CommandWords } from '@/components/command-line'
 import { Lamp, type LampState } from '@/components/forge/lamp'
 import { Problem } from '@/components/problem'
@@ -522,17 +522,13 @@ function Command({ state, label, copy = false, summary, held = false }: CommandP
   )
 }
 
-function Glass({ className, children }: { className?: string; children: ReactNode }) {
-  return (
-    <div data-glass="" data-slot="command-line" className={cn('flex gap-2 rounded-md px-3 py-2 font-mono text-[12px] leading-[1.45]', className)}>
-      {children}
-    </div>
-  )
+function Glass({ className, ...props }: ComponentProps<'div'>) {
+  return <div data-glass="" className={cn('flex gap-2 rounded-md px-3 py-2 font-mono text-[12px] leading-[1.45]', className)} {...props} />
 }
 
 function Line({ text }: { text: string }) {
   return (
-    <Glass>
+    <Glass data-slot="command-line">
       <span aria-hidden="true" className="text-glass-dim">
         $
       </span>
