@@ -67,7 +67,7 @@ export default function MarketplacePanel(_props: PanelProps) {
     <div data-slot="marketplace" className="flex h-full min-h-0 flex-col" aria-busy={!catalogue.value || undefined}>
       <div className="flex min-h-9 items-center gap-2 border-b border-rule px-2.5 py-1">
         <span className="min-w-0 flex-1 truncate mono-meta text-muted-foreground" title={catalogue.value?.about}>
-          {catalogue.value ? `forge's ${entries.length} harnesses · read ${catalogue.value.checked}` : 'reading…'}
+          {catalogue.value ? `forge's ${entries.length} harnesses · read ${catalogue.value.checked}` : 'Reading the harnesses.'}
         </span>
         <ToggleGroup size="sm" aria-label="Which harnesses" value={[filter]} onValueChange={(value) => isFilter(value[0]) && setFilter(value[0])}>
           <ToggleGroupItem value="all">All</ToggleGroupItem>
@@ -79,7 +79,7 @@ export default function MarketplacePanel(_props: PanelProps) {
           <Empty className="min-h-full">
             <EmptyIcon name="term" />
             <EmptyTitle>Every harness is installed</EmptyTitle>
-            <EmptyDescription>All six of forge's harnesses are on this machine. All shows them.</EmptyDescription>
+            <EmptyDescription>Press All to see them.</EmptyDescription>
           </Empty>
         ) : (
           <ul aria-label="Harnesses" className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-2.5 p-3">
