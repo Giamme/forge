@@ -30,7 +30,7 @@ jobs:
           cache-dependency-path: dash/go.sum
       - name: Build
         run: |
-          (cd dash/web && npm ci --no-audit --no-fund > /dev/null && npm run -s build > /dev/null) || exit 1
+          (cd dash/web && npm ci --no-audit --no-fund > /dev/null && npm run -s build > "$RUNNER_TEMP/page.log") || { tail -40 "$RUNNER_TEMP/page.log"; exit 1; }
           mkdir -p "$RUNNER_TEMP/work"
           sed -i.bak 's#https://registry.npmjs.org"#http://127.0.0.1:9911"#; s#"https://api.github.com"#"http://127.0.0.1:9911/gh"#' dash/internal/harness/check.go
           grep -c 9911 dash/internal/harness/check.go

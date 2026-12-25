@@ -36,7 +36,7 @@ export function HarnessStep({ report, profiles, scan, onAdded }: { report: Repor
     profiles.filter((profile) => profile.level === 'builtin'),
     scan,
   )
-  const column = others.some((found) => runnable(report.install[found.id]).length > 1)
+  const column = others.some((found) => runnable(report.install[found.id] ?? []).length > 1)
   const offers = (
     <Rows label={here.length ? 'Others forge works with' : 'Harnesses forge works with'}>
       {others.map((found) => (
@@ -166,7 +166,7 @@ function Looking() {
 const NAMED = 4 // how many models of a harness are named
 
 // runnable are the ways to install a harness that the app can go itself.
-function runnable(installs: Action[] = []): Action[] {
+function runnable(installs: Action[]): Action[] {
   return installs.filter((action) => !action.manual)
 }
 
