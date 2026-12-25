@@ -3,6 +3,7 @@
 import { repoName, repoOf, type RunSummary } from './forge'
 import { endedOn } from './results'
 import { RUN_STATES, runState, type RunState } from './status'
+import { weekDay } from './time'
 
 export type Age = 'today' | '7d' | '30d' | 'all'
 export type Review = 'any' | 'pass' | 'fail' | 'none'
@@ -78,7 +79,7 @@ const STATES = Object.keys(RUN_STATES).length
 // dayText is a day in words: "Mon 14 Dec".
 export function dayText(key: string): string {
   const [year, month, day] = key.split('-').map(Number)
-  return new Date(year, month - 1, day).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
+  return weekDay(new Date(year, month - 1, day).getTime())
 }
 
 function startOfDay(now: number): number {

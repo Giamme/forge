@@ -154,6 +154,8 @@ Either may also have these. Read the page before you use one:
 - One primary key at most. An icon alone has a tooltip and a name (`data-tip`, `aria-label`).
 - What is picked is a filled tile with a thin ring around it (`--fd-module-2` and `--fd-tile-line`), and a row under
   the pointer is `--fd-row-hover`. Never mark what is picked with a coloured left edge.
+- What is on says so with `aria-selected`, `aria-pressed` or `aria-current`: in high contrast, where fills are gone, the kit
+  gives it an outline by that. A canvas or a swatch keeps its colours there with `forced-color-adjust: none`.
 - Everything works from the keyboard, with the focus in sight. The page never takes the keyboard from where the user is:
   no field that gives itself the focus back when it loses it, no dialog that opens in a panel nobody sees.
 - It stays usable at 320 pixels wide, unless it is an app's main page.

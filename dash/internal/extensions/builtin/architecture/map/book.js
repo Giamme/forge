@@ -11,6 +11,7 @@
 //     aliases: {start of an import: folder},  hidden: [path],  accepted: {finding: why} }
 //
 // Every change is a list of edits, [[key, key], value], so two who write at once keep both, and a step can be undone.
+import { fileName } from '../~kit/names.js'
 
 export const FOLDER = 'docs/architecture'
 export const FILE = 'map.json'
@@ -252,14 +253,7 @@ export class Book {
 
 // idFor makes an id of some words that no other of a list has: 'Starting a run' -> 'starting-a-run'.
 export function idFor(words, list) {
-  const base =
-    words
-      .toLowerCase()
-      .normalize('NFKD')
-      .replace(/\p{M}/gu, '')
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '')
-      .slice(0, 48) || 'one'
+  const base = fileName(words) || 'one'
   let id = base
   for (let n = 2; list.some((one) => one.id === id); n++) id = `${base}-${n}`
   return id

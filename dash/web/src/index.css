@@ -58,6 +58,12 @@
     border-color: var(--fd-rule);
   }
 
+  /* What somebody writes runs the way its own letters do, each line by itself: Arabic and Hebrew from the right. Code, a
+     path and an id, whose spelling nobody checks, run from the left. */
+  :is(input, textarea):not([spellcheck="false"]) {
+    unicode-bidi: plaintext;
+  }
+
   /* The bars a mouse brings, where the system does not lay them over the page: thin, with no ground of their own, and
      quiet until the pointer is over what they scroll. Glass, which is dark in both themes, has its own two shades. */
   :root {
@@ -695,6 +701,20 @@ p[aria-busy='true']::before {
     background-color: var(--fd-module-2);
     @apply on-in-contrast;
   }
+}
+
+/* What a person or a model wrote runs the way its own letters do, and so does a name that is cut where its line ends
+   (`truncate`, beside what Tailwind says of it). as-written keeps the lines it has, each by itself. */
+@utility own-way {
+  unicode-bidi: plaintext;
+}
+@utility truncate {
+  @apply own-way;
+}
+@utility as-written {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  @apply own-way;
 }
 
 /* A row of a list whose bullet or number stays as it is when its words are marked, which are in a part of their own.

@@ -7,6 +7,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExtern
 import { CommandDialogProvider } from '@/components/command-dialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Toaster } from '@/components/ui/toast'
+import { keepComposing } from '@/lib/composing'
 import { mendDrags } from '@/lib/drags'
 import { working as isWorking } from '@/lib/forge'
 import { LiveProvider, useAppStatus, useRuns, useSocketState } from '@/lib/live'
@@ -184,7 +185,7 @@ function LoadedDesk({ layouts, gone }: { layouts: LayoutsStore; gone: Gone | nul
     const onPointer = () => delete root.dataset.keyboard
     // A panel in a window of its own has the same keys.
     const hear = (win: Window) => {
-      const stops = [mendDrags(win), nameTab(win), heedPresses(win), markWithin(win)]
+      const stops = [keepComposing(win), mendDrags(win), nameTab(win), heedPresses(win), markWithin(win)]
       win.addEventListener('keydown', onKey)
       win.addEventListener('pointerdown', onPointer, true)
       return () => {

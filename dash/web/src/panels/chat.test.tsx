@@ -244,7 +244,7 @@ describe('Chat', () => {
     const { h } = await panel(<ChatPanel />, { routes: { [PATH]: ended({ text: "Claude's usage limit is reached.", failure: { code: 8, cause: 'usage_limit', harness: 'claude', reset_at: NOW + 7230 } }) } })
     const said = (await screen.findByText("Claude's usage limit is reached.")).closest('[data-slot="chat-failed"]') as HTMLElement
     // In the evening it lifts on the next day, and the day is said too: "Dec 24 00:04".
-    expect(said).toHaveTextContent(/It lifts at (\w{3} \d{1,2} )?\d\d:\d\d, in 2h00m\. Another model can answer meanwhile: pick it below\./)
+    expect(said).toHaveTextContent(/It lifts at (\d{1,2} \w{3} )?\d\d:\d\d, in 2h00m\. Another model can answer meanwhile: pick it below\./)
     h.event('status', { read_only: true })
     await waitFor(() => expect(within(said).queryByRole('button', { name: 'Try again' })).toBeNull())
     expect(screen.getByRole('button', { name: 'Draft the goal' })).toBeDisabled()

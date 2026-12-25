@@ -25,7 +25,7 @@ import axe from 'axe-core'
 import { chromium } from 'playwright-core'
 import { appLog } from './app-log.mjs'
 import { architecture, architectureAgain } from './architecture.mjs'
-import { pageOf, projectAt, until, worksIn } from './asks.mjs'
+import { heldBack, pageOf, projectAt, until, worksIn } from './asks.mjs'
 import { ci } from './ci.mjs'
 import { design, designAgain } from './design.mjs'
 import { designHands } from './design-hands.mjs'
@@ -243,10 +243,9 @@ try {
     await frame?.waitForFunction(() => window.probeDone, null, { timeout: 60_000 })
     return (await frame?.evaluate(() => window.probe)) ?? {}
   }
-  const wrong = ([name, outcome]) => outcome !== (['own files', 'hello'].includes(name) || name.startsWith('bridge: ') ? 'open' : 'blocked')
   const probe = await probed(() => frame, 'probe ran')
   for (const [name, outcome] of Object.entries(probe)) {
-    if (wrong([name, outcome])) fail(`${name}: ${outcome}`)
+    if (!heldBack([name, outcome])) fail(`${name}: ${outcome}`)
     else step(`${name}: ${outcome}`)
   }
   for (const name of ['fetch /app/health', 'the websocket', 'read the parent', 'navigate the top window', 'open a window', 'a form post', 'hello',
@@ -318,7 +317,7 @@ try {
       const inner = await window2.waitForSelector('iframe[data-slot=extension-frame]', { timeout: 15_000 }).catch(() => null)
       return (innerFrame = await inner?.contentFrame())
     }, 'probe ran again')
-    const bad = Object.entries(again).filter(wrong)
+    const bad = Object.entries(again).filter((tried) => !heldBack(tried))
     if (again.hello !== 'open' || bad.length) fail(`after popping out: the hello ${again.hello}, ${bad.map((one) => one.join(': ')).join('; ')}`)
     else step(`popped out, connected again, and each of its ${Object.keys(again).length} tries came out as before`)
     if (innerFrame) {
@@ -1366,7 +1365,7 @@ try {
   // Its page never ends its work: that is its own trouble, and it is over once it is turned off.
   await page.evaluate((to) => (window.location.hash = to), '#/extensions/hostile/probe')
   const looping = await (await page.waitForSelector('iframe[data-slot=extension-frame][data-extension=hostile]')).contentFrame()
-  for (const [name, outcome] of Object.entries(await probed(() => looping, 'probe ran again'))) if (wrong([name, outcome])) fail(`opened again, ${name}: ${outcome}`)
+  for (const [name, outcome] of Object.entries(await probed(() => looping, 'probe ran again'))) if (!heldBack([name, outcome])) fail(`opened again, ${name}: ${outcome}`)
   await apart(page, looping, { step, fail })
 
   // Turned off in the Extensions panel, its address answers nothing; removed there, it is gone.

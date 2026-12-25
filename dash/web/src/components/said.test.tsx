@@ -3,7 +3,8 @@ import { render } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { Said } from './said'
 
-const drawn = (text: string) => render(<Said text={text} />).container.innerHTML.replace(/ class="[^"]*"/g, '')
+// What stands in its <bdi>, which lets words of Arabic or Hebrew run from the right.
+const drawn = (text: string) => render(<Said text={text} />).container.querySelector('bdi')!.innerHTML.replace(/ class="[^"]*"/g, '')
 
 describe('Said', () => {
   it('begins with a capital, but for a name of code', () => {

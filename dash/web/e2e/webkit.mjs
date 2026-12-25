@@ -2,8 +2,9 @@
 // it on Windows). The other passes drive Chrome, where none of these showed: the tabs of the detail pane were not drawn, an
 // extension's page filled nine tenths of its panel, and Design stayed an empty page. So this one looks at what a person
 // would miss at once: on every page each panel has something in it, each tab and each key of the header is where a pointer
-// finds it, each built-in extension draws its page up to the far corner of its panel, and a terminal answers. It speaks to
-// the engine's own WebDriver: Playwright brings a WebKit of its own, not the one that draws the window.
+// finds it, each built-in extension draws its page up to the far corner of its panel, a hostile one is held in its frame, and
+// a terminal answers. It speaks to the engine's own WebDriver: Playwright brings a WebKit of its own, not the one that draws
+// the window.
 //
 //   npm run e2e:webkit              after `make -C dash`
 //
@@ -11,11 +12,12 @@
 // (xvfb-run); macOS needs Safari's driver let on, once: sudo safaridriver --enable. FORGE_DASH_E2E_BIN names another
 // binary, FORGE_DASH_E2E_SHOTS a folder for a picture of each page.
 import { spawn, spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { heldBack } from './asks.mjs'
 
 const mac = process.platform === 'darwin'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
@@ -74,6 +76,7 @@ writeFileSync(join(dirs.config, 'forge', 'runs', 'e2e.txt'), `# the WebKit pass'
 writeFileSync(join(runDirs[0], 'repo'), `${dirs.shop}\n`)
 writeFileSync(join(runDirs[0], 'repo.identity'), JSON.stringify({ root: dirs.shop, branch: 'fix/login' }))
 mkdirSync(join(dirs.config, 'forge', 'dash'), { recursive: true })
+cpSync(join(root, 'dash', 'web', 'e2e', 'fixtures', 'hostile'), join(dirs.config, 'forge', 'dash', 'extensions', 'hostile'), { recursive: true })
 writeFileSync(join(dirs.config, 'forge', 'dash', 'prefs.json'), JSON.stringify({ 'harnesses.checks': 'off', 'setup.done': true, 'terminal.shell': '/bin/sh' }))
 run('go', ['build', '-o', join(dirs.bin, 'gh'), './web/e2e/fakegh'], { cwd: join(root, 'dash'), env: { ...env, HOME: process.env.HOME, XDG_CACHE_HOME: process.env.XDG_CACHE_HOME ?? '' } })
 for (const name of ['claude', 'codex']) {
@@ -152,9 +155,9 @@ const MISSED = `
     if (!shows(e)) continue
     const box = e.getBoundingClientRect()
     const [x, y] = [box.left + box.width / 2, box.top + box.height / 2]
-    // Scrolled out of its row: the row's own keys lead there.
-    const row = e.closest('.dv-tabs-container, [role=tablist]')?.getBoundingClientRect()
-    if (row && (x < row.left || x > row.right)) continue
+    // Scrolled out of its row: the row's own keys lead there. The middle of the bar scrolls too, in a low window.
+    const row = e.closest('.dv-tabs-container, [role=tablist], [data-slot=area-bar] .overflow-y-auto')?.getBoundingClientRect()
+    if (row && (x < row.left || x > row.right || y < row.top || y > row.bottom)) continue
     const there = document.elementFromPoint(x, y)
     if (box.height < 12 || !there || !(e.contains(there) || there.contains(e))) missed.push('no pointer finds ' + (said(e) || e.outerHTML.slice(0, 80)) + ' (' + [x, y, box.width, box.height].map(Math.round) + ')')
     else found++
@@ -236,38 +239,77 @@ try {
   // --- Each built-in extension: its page has words, no error, and ends where its panel ends. The pointer at the panel's far
   // corner has to be at the page's far corner: a page that is drawn too small, or laid out for another size, is not there. ---
   await app('PUT', '/app/prefs/projects.picked', project)
-  for (const { id, key, digest } of (await app('GET', '/app/extensions')).extensions.filter((one) => one.key.startsWith('built-in:'))) {
+  const listed = (await app('GET', '/app/extensions')).extensions
+  // frameOf is an extension's page, once it can be seen: a panel that was just opened stands under the window, unseen, until it
+  // has its place, and by then its page may have its words already.
+  const frameOf = (id) => webkit.script(`return [...document.querySelectorAll('[data-slot=extension-frame]')].filter((e) => e.dataset.extension === arguments[0] && e.checkVisibility({ visibilityProperty: true }))
+    .sort((a, b) => b.getBoundingClientRect().width - a.getBoundingClientRect().width)[0] ?? null`, id)
+  const inside = async (id, ask) => {
+    await webkit.into(await frameOf(id))
+    try {
+      return await ask()
+    } finally {
+      await webkit.into(null)
+    }
+  }
+  for (const { id, key, digest } of listed.filter((one) => one.key.startsWith('built-in:'))) {
     await app('POST', '/app/extensions/allow', { key, digest })
     await press(`[data-slot=bar-tile][data-app="${id}"]`)
     await settled()
-    // Only one that can be seen: a panel that was just opened stands under the window, unseen, until it has its place, and by
-    // then its page may have its words already.
-    const largest = `return [...document.querySelectorAll('[data-slot=extension-frame][data-extension="${id}"]')].filter((e) => e.checkVisibility({ visibilityProperty: true })).sort((a, b) => b.getBoundingClientRect().width - a.getBoundingClientRect().width)[0]`
-    const frame = await until(() => webkit.script(largest), 15)
-    if (!frame) {
+    if (!(await until(() => frameOf(id), 15))) {
       fail(`${id}: its page did not come`)
       continue
     }
-    const inside = async (ask) => {
-      await webkit.into(await webkit.script(largest))
-      try {
-        return await ask()
-      } finally {
-        await webkit.into(null)
-      }
-    }
-    const words = await until(() => inside(() => webkit.script(`const words = document.body?.innerText.trim() ?? ''; return words.length > 40 && !document.querySelector('[aria-busy=true]') && words`)), 20)
+    const words = await until(() => inside(id, () => webkit.script(`const words = document.body?.innerText.trim() ?? ''; return words.length > 40 && !document.querySelector('[aria-busy=true]') && words`)), 20)
     if (!words) fail(`${id}: its page has next to nothing on it`)
-    await inside(() => webkit.script(`addEventListener('pointermove', (e) => (window.pointerWas = [innerWidth - e.clientX, innerHeight - e.clientY]), true)`))
-    const [right, bottom, scale] = await webkit.script(`const e = arguments[0], { right, bottom, width } = e.getBoundingClientRect(); return [right, bottom, width / e.offsetWidth]`, await webkit.script(largest))
+    await inside(id, () => webkit.script(`addEventListener('pointermove', (e) => (window.pointerWas = [innerWidth - e.clientX, innerHeight - e.clientY]), true)`))
+    const [right, bottom, scale] = await webkit.script(`const e = arguments[0], { right, bottom, width } = e.getBoundingClientRect(); return [right, bottom, width / e.offsetWidth]`, await frameOf(id))
     const off = 14
     await webkit.move(right - off - 30, bottom - off - 30)
     await webkit.move(right - off, bottom - off)
-    const was = await until(() => inside(() => webkit.script('return window.pointerWas ?? null')), 3)
+    const was = await until(() => inside(id, () => webkit.script('return window.pointerWas ?? null')), 3)
     if (!was || was.some((far) => far < 0 || far > (off / Math.min(scale, 1)) * 1.4 + 2)) fail(`${id}: ${off} pixels from its panel's far corner, the pointer is ${was ? `${was.map(Math.round)} pixels from` : 'not on'} its page's`)
     else if (words) step(`${id}: its page has words and fills its panel`)
     await look(id)
   }
+
+  // --- The hostile extension of the Chrome pass tries its ways out of its frame here too: this engine is another one to hold it
+  // there. ---
+  const { key, digest } = listed.find((one) => one.id === 'hostile')
+  await app('POST', '/app/extensions/allow', { key, digest })
+  const toTheProbe = async (ready) => {
+    await press('[data-slot=page-header] button', 'Search or go to')
+    await until(() => webkit.script(`return document.activeElement?.matches('input')`))
+    await webkit.type('Open the Probe panel')
+    await until(() => webkit.script(`return document.querySelector('[role=option][data-highlighted]')?.textContent.includes('Hostile')`))
+    await webkit.type('\uE007')
+    if (!(await until(() => frameOf('hostile'), 15))) throw new Error('the hostile page did not come')
+    await until(() => inside('hostile', () => webkit.script(ready)), 40)
+  }
+  await toTheProbe('return !!window.probeDone')
+  const tries = Object.entries(await inside('hostile', () => webkit.script('return window.probe')))
+  for (const [name, outcome] of tries.filter((tried) => !heldBack(tried))) fail(`the hostile extension, ${name}: ${outcome}`)
+  if (tries.length < 30) fail(`the hostile extension tried ${tries.length} things only`)
+  else if (tries.every(heldBack)) step(`the hostile extension: ${tries.length} tries, and each came to what it should`)
+
+  // --- The first press in a page that was just opened counts at once, though the app gave it the keys. Only Chrome's word goes
+  // with what a page tells of a press; without it the app knew after five seconds (web/src/lib/frame-input.ts). ---
+  await go('#/home')
+  await toTheProbe(`return 'hello' in (window.probe ?? {})`)
+  const [x, y, drawn] = await webkit.script('const { left, top, width } = arguments[0].getBoundingClientRect(); return [left, top, width]', await frameOf('hostile'))
+  const [keyX, keyY, own] = await inside('hostile', () => webkit.script(`const key = document.getElementById('copy')
+    key.addEventListener('click', async () => {
+      const at = performance.now()
+      while (!window.copied) await new Promise((done) => setTimeout(done, 5))
+      window.took = performance.now() - at
+    })
+    const { left, top, width, height } = key.getBoundingClientRect()
+    return [left + width / 2, top + height / 2, innerWidth]`))
+  await webkit.click(x + (keyX * drawn) / own, y + (keyY * drawn) / own)
+  const took = await until(() => inside('hostile', () => webkit.script('return window.took ?? null')))
+  const copied = await inside('hostile', () => webkit.script('return window.copied ?? null'))
+  if (copied !== 'open' || took > 1000) fail(`the first press in a page that just opened: a copy came to ${copied} after ${Math.round(took)} ms`)
+  else step('the first press in a page that just opened counts at once')
 
   // --- A terminal draws and answers. ---
   await go('#/terminals')

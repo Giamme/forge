@@ -4,7 +4,7 @@ import { html, live, nothing, render, repeat } from '../~kit/html.js'
 import { drop, notesOf, pin, reply, update } from '../doc/notes.js'
 import { nameOf, refOf } from '../doc/edit.js'
 
-const SAID = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto', style: 'short' })
+const SAID = new Intl.RelativeTimeFormat('en-GB', { numeric: 'auto', style: 'short' })
 function ago(at) {
   const by = (new Date(at) - Date.now()) / 1000
   if (!Number.isFinite(by)) return ''

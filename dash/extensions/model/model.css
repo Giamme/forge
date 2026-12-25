@@ -1504,3 +1504,12 @@ dialog h2 {
     transition: none !important;
   }
 }
+
+/* High contrast (a setting of Windows): what looks like a material, a sky or an axis stays as it is. */
+@media (forced-colors: active) {
+  .ball,
+  .skies > button > i,
+  .compass {
+    forced-color-adjust: none;
+  }
+}

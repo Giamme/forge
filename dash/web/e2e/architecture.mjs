@@ -339,8 +339,8 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
   await page.keyboard.press('KeyG')
   await rest()
   const since = await frame.evaluate(() => !window.studio.film.on && window.studio.atlas.root.files)
-  const early = ['Jan 12, 20265 files, 15 lines: apps,packages/client/src,tools', 'Apr 7, 20269 files, 35 lines: apps,packages/client/src,services/api/src,tools,system:postgres']
-  if (stops.slice(0, 2).join() !== early.join() || !stops[2].startsWith(`Sep 21, 2026${drawn.files} files`) || since !== drawn.files) fail(`how it grew: ${JSON.stringify({ stops, since })}`)
+  const early = ['12 Jan 20265 files, 15 lines: apps,packages/client/src,tools', '7 Apr 20269 files, 35 lines: apps,packages/client/src,services/api/src,tools,system:postgres']
+  if (stops.slice(0, 2).join() !== early.join() || !stops[2].startsWith(`21 Sept 2026${drawn.files} files`) || since !== drawn.files) fail(`how it grew: ${JSON.stringify({ stops, since })}`)
   else step('its life plays at the foot of the map: at each stop the map is as the project was then')
 
   // ---- What it is for, written by hand, stands in one file of the project; each word is a step to take back. The page

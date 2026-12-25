@@ -6,7 +6,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { attachFrom, caller, openIn, pageOf, projectAt, serious, shown, until, worksIn } from './asks.mjs'
+import { attachFrom, caller, openIn, pageOf, projectAt, serious, shown, toldInContrast, until, worksIn } from './asks.mjs'
 import { drawn, pace, pasteOn, pressOn, runFacts, still, tabThrough } from './hands.mjs'
 import { pageTabs } from './page-tabs.mjs'
 
@@ -540,6 +540,14 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   if (wrong.length) fail(`SVG Studio: axe ${wrong.join('; ')}`)
   else step(`SVG Studio: axe finds nothing serious on its ${Object.keys(PAGES).length} pages, dark and light`)
   await frame.evaluate(() => window.studio.go('gallery'))
+
+  // ---- High contrast takes every fill away: the drawings have their grounds all the same, and what is picked is told.
+  await frame.locator('.tile').first().click()
+  await page.emulateMedia({ forcedColors: 'active' })
+  const untold = await toldInContrast(frame, { 'the drawing that is picked': '.tile[aria-selected="true"]' }, { 'the ground of a drawing': '.tile > .ground' })
+  await page.emulateMedia({ forcedColors: 'none' })
+  if (untold.length) fail(`SVG Studio in high contrast: ${untold.join('; ')}`)
+  else step('in high contrast a drawing has its ground, and the picked one is told')
   const passed = await tabThrough(page, await frame.frameElement())
   if (passed.wrong) fail(`Tab through SVG Studio's page: ${passed.wrong}`)
   else step(`Tab goes through SVG Studio's page and on: from "${passed.before}" into it, out of it to "${passed.after}", and back`)

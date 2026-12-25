@@ -2329,3 +2329,17 @@ dialog h2 {
   overflow: hidden;
   contain: strict;
 }
+
+/* High contrast (a setting of Windows): a board shows as it is, and what is drawn over it with it. */
+@media (forced-colors: active) {
+  #canvas {
+    background: var(--fd-desk);
+    forced-color-adjust: none;
+  }
+  .swatch,
+  .paint-swatch,
+  .paint-picture > i,
+  .sample {
+    forced-color-adjust: none;
+  }
+}

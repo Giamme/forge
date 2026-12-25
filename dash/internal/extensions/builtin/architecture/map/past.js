@@ -270,7 +270,7 @@ export function countsOf(atlas) {
 }
 
 // dayOf is the day of a time in seconds.
-export const dayOf = (time) => new Date(time * 1000).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' })
+export const dayOf = (time) => new Date(time * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 
 // lasting is how long a stretch of time is, in one word that fits: days, weeks, months or years.
 export function lasting(seconds) {

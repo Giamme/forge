@@ -5,6 +5,7 @@ import { Lamp, type LampState } from '@/components/forge/lamp'
 import { ScrollBox } from '@/components/scroll-pre'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { useHarnessHistory, type HistoryRecord } from '@/lib/harnesses'
+import { moment, shortDay } from '@/lib/time'
 import type { PanelProps } from '@/workbench/panels'
 import { whatText } from './harness-logic'
 
@@ -17,10 +18,6 @@ function lampOf(record: HistoryRecord): LampState {
       return 'red'
   }
   return 'hollow-amber'
-}
-
-function day(at: number): string {
-  return new Date(at).toLocaleDateString(undefined, { month: 'short', day: '2-digit' })
 }
 
 export default function HarnessHistoryPanel(_props: PanelProps) {
@@ -39,9 +36,9 @@ export default function HarnessHistoryPanel(_props: PanelProps) {
             <li
               key={`${record.at}-${index}`}
               className="flex min-h-8 items-center gap-3 border-b border-rule px-3 py-1 mono-meta"
-              title={`${new Date(record.at).toLocaleString()}${record.line ? `\n${record.line}` : ''}`}
+              title={`${moment(record.at)}${record.line ? `\n${record.line}` : ''}`}
             >
-              <span className="w-12 flex-none text-muted-foreground">{day(record.at)}</span>
+              <span className="w-12 flex-none text-muted-foreground">{shortDay(record.at)}</span>
               <Lamp state={lampOf(record)} label={record.result} />
               <span className="w-24 flex-none text-ink">{record.harness}</span>
               <span className="min-w-0 flex-1 text-muted-foreground [overflow-wrap:anywhere]">{whatText(record)}</span>

@@ -351,7 +351,7 @@ func TestACapabilityOpensOneLimitOfTheSandbox(t *testing.T) {
 	maker, _ := l.manager.Find("user:maker", "")
 	_, headers, _ := raw(t, l.f, "GET "+maker.Frame+"index.html")
 	csp, policy := headers.Get("Content-Security-Policy"), headers.Get("Permissions-Policy")
-	for _, want := range []string{"sandbox allow-scripts allow-forms allow-pointer-lock;", " 'wasm-unsafe-eval' blob:;", "worker-src blob:;", "default-src 'none'"} {
+	for _, want := range []string{"sandbox allow-scripts allow-forms allow-pointer-lock;", " 'wasm-unsafe-eval' blob:;", "worker-src blob: http://127.0.0.1:" + strconv.Itoa(l.f.port) + maker.Frame + ";", "default-src 'none'"} {
 		if !strings.Contains(csp, want) {
 			t.Errorf("CSP lacks %q: %s", want, csp)
 		}

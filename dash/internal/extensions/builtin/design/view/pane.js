@@ -12,8 +12,8 @@ import { spareView } from './spare.js'
 const MOST = 40 // problems and steps shown
 
 const count = (n, one, more) => `${n} ${n === 1 ? one : more}`
-const day = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
-const hour = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' })
+const day = new Intl.DateTimeFormat('en-GB', { month: 'short', day: 'numeric' })
+const hour = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' })
 const when = (at) => (Date.now() - at < 20 * 3600_000 ? hour : day).format(at)
 
 export class Pane {

@@ -8,7 +8,7 @@
 // reload or a move to another window, asks with a new nonce and gets a new port, and the old one closes.
 // Nothing secret goes in the hello, and nothing the frame sends on the window is read but that one request, what came of
 // its page (whole-page.ts), what is wrong with a page whose kit does not run ({forge: 'broken'}, the kit's watch.js), and
-// that somebody pressed something in it (lib/sounds.ts), and only from this frame. Calls on the port go to a BridgeHost
+// that somebody pressed something in it (lib/frame-input.ts, lib/sounds.ts), and only from this frame. Calls on the port go to a BridgeHost
 // (lib/bridge-host.ts): the broker decides what needs a permission, the workbench's methods (extension-methods.ts) do
 // the rest. Theme, settings, project and selection changes go to the frame as events, and the frames of an extension
 // reach each other through extension-frames.ts.
@@ -22,7 +22,7 @@ import { BridgeHost } from '@/lib/bridge-host'
 import { onThemeWords, themeWords } from '@/lib/bridge-theme'
 import { brokerCall } from '@/lib/extension-broker'
 import type { Extension } from '@/lib/extensions'
-import { activated, inSight, isPressed, isWith, lastInputIn, pressedIn, watchInput } from '@/lib/frame-input'
+import { activated, hearHead, inSight, isPressed, isWith, lastInputIn, pressedIn, watchInput } from '@/lib/frame-input'
 import { pressedAgain } from '@/lib/keeps-asking'
 import { useAppStatus, useForgeData, useSocket, useSocketState } from '@/lib/live'
 import { clearFace } from '@/lib/panel-face'
@@ -199,13 +199,15 @@ function useHello(
     const receive = (event: MessageEvent) => {
       const target = element.contentWindow
       if (!target || event.source !== target) return
+      const pressed = (typed: boolean) => {
+        pressedAgain(key)
+        if (typed) typedIn(element)
+        inUse(element, env.api)
+      }
+      hearHead(element, pressed)
       if (isPress(event.data)) {
         pressedIn(element, event)
-        if (isPressed(event)) {
-          pressedAgain(key)
-          if (isKey(event.data)) typedIn(element)
-          inUse(element, env.api)
-        }
+        if (isPressed(element, event)) pressed(isKey(event.data))
         return pressedInFrame()
       }
       whole.heard(event.data)

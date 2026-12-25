@@ -152,7 +152,7 @@ describe('a project’s drawings', () => {
     expect(other.home).toBe('web/icons')
     expect(library.pathFor('web/icons', 'A')).toBe('web/icons/a-2.svg')
     expect(library.pathFor('', 'Paper plane.svg')).toBe('paper-plane.svg')
-    expect(['Arrow (left)', 'ArrowLeft', 'Été 2', '★'].map((one) => fileName(one))).toEqual(['arrow-left', 'arrow-left', 'ete-2', 'drawing'])
+    expect(['Arrow (left)', 'ArrowLeft', 'Été 2', 'Логотип', 'ЛоготипЗимой', '★'].map((one) => fileName(one))).toEqual(['arrow-left', 'arrow-left', 'ete-2', 'логотип', 'логотип-зимой', 'drawing'])
     expect(nameOf('a/b.c.SVG')).toBe('b.c')
   })
 
@@ -162,6 +162,8 @@ describe('a project’s drawings', () => {
     [['ChevronDown', 'X'], 'ArrowLeft', 'ArrowLeft2'],
     [['chevronDown', 'userPlus', 'a-b'], 'arrowLeft', 'arrowLeft2'],
     [['ChevronDown', 'user-plus'], 'arrow-left', 'arrow-left-2'],
+    [['красный_дом', 'синий_дом'], 'arrow_left', 'arrow_left_2'],
+    [['ДомЗимой', 'Ёлка'], 'ArrowLeft', 'ArrowLeft2'],
     [[], 'arrow-left', 'arrow-left-2'],
   ])('names a new one as those beside it are: %j', async (names, name, second) => {
     const { bridge, put } = fakeBridge(Object.fromEntries(names.map((one) => [`icons/${one}.svg`, icon()])))

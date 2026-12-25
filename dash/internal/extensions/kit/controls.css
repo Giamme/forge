@@ -1067,6 +1067,7 @@ fd-tree:focus-visible:has(.fd-row[aria-selected="true"]) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  unicode-bidi: plaintext;
 }
 .fd-row > .fd-note {
   flex: 0 1 auto;
@@ -1169,9 +1170,11 @@ fd-tree:focus-visible:has(.fd-row[aria-selected="true"]) {
 .fd-checker {
   background: repeating-conic-gradient(var(--fd-module-2) 0% 25%, var(--fd-key) 0% 50%) 50% / 16px 16px;
 }
-/* High contrast (a setting of Windows) takes a page's fills, rings and shadows away: what is on has an outline there, and
-   what speaks by its colour alone keeps it. */
+/* High contrast (a setting of Windows) takes a page's fills, rings, shadows and gradients away. What is on has an outline
+   there, whatever a page is made of: by what it says of itself, and a rule of the page's own comes first. What speaks by
+   its colour alone keeps it. */
 @media (forced-colors: active) {
+  :where([aria-selected="true"], [aria-pressed="true"], [aria-current]:not([aria-current="false"]), [role="radio"][aria-checked="true"]),
   .fd-tool:is([aria-pressed="true"], [aria-checked="true"], [data-on]),
   .fd-row[aria-selected="true"],
   .fd-card:is([aria-selected="true"], [aria-pressed="true"], [data-on]),
@@ -1180,9 +1183,19 @@ fd-tree:focus-visible:has(.fd-row[aria-selected="true"]) {
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }
+  /* An edge that is not seen would be: a box around each row of a tree. */
+  .fd-row:not([aria-selected="true"], :hover, [data-hovered]) {
+    border-color: Canvas;
+  }
   fd-lamp,
   fd-progress,
-  fd-switch > button {
+  fd-switch > button,
+  fd-color > .fd-chip::before,
+  .fd-swatches > button::before,
+  .fd-shade,
+  .fd-bars,
+  .fd-checker,
+  fd-ramp {
     forced-color-adjust: none;
   }
 }

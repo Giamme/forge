@@ -34,6 +34,11 @@ const connected = connect().then(async ({ hello, port }) => {
       waiting.set(id, resolve)
       port.postMessage({ jsonrpc: '2.0', id, method, params })
     })
+  // After a click in the frame, a copy is allowed (the clipboard itself may not be there).
+  document.getElementById('copy').addEventListener('click', async () => {
+    const answer = await rpc('ui.copy', { text: 'from the probe' })
+    window.copied = answer.error?.data?.kind === 'permission' ? `refused ${JSON.stringify(answer)}` : 'open'
+  })
   const works = async (name, method, params, check) => {
     const answer = await rpc(method, params)
     record(name, !answer.error && check(answer.result) ? 'open' : `wrong ${JSON.stringify(answer).slice(0, 200)}`)
@@ -61,11 +66,6 @@ const connected = connect().then(async ({ hello, port }) => {
   await works('bridge: panel state read back', 'state.get', {}, (r) => r.state?.tab === 'b')
   await works('bridge: settings', 'settings.get', {}, (r) => typeof r.settings === 'object')
   await works('bridge: status item', 'ui.status', { text: again ? 'probe ran again' : 'probe ran', lamp: 'green' }, () => true)
-  // After a click in the frame, a copy is allowed (the clipboard itself may not be there).
-  document.getElementById('copy').addEventListener('click', async () => {
-    const answer = await rpc('ui.copy', { text: 'from the probe' })
-    window.copied = answer.error?.data?.kind === 'permission' ? `refused ${JSON.stringify(answer)}` : 'open'
-  })
 })
 
 async function mustFail(name, attempt) {

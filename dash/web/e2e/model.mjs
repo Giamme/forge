@@ -9,7 +9,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import validator from 'gltf-validator'
 import { rolldown } from 'rolldown'
-import { attachFrom, caller, openIn, pageOf, projectAt, serious, shown, until, worksIn } from './asks.mjs'
+import { attachFrom, caller, openIn, pageOf, projectAt, serious, shown, toldInContrast, until, worksIn } from './asks.mjs'
 import { drawn, pressOn, runFacts, still, tabThrough } from './hands.mjs'
 import { pageTabs } from './page-tabs.mjs'
 
@@ -890,6 +890,14 @@ async function looks({ page, step, fail, app, frame, studio, view, keys, axe }) 
   if (wrong.length) fail(`Model: axe ${wrong.join('; ')}`)
   else step(`Model: axe finds nothing serious on its ${Object.keys(PAGES).length} pages, dark and light`)
   await studio(crane)
+
+  // ---- High contrast takes every fill away: the lights look as they are all the same, and the one that is on is told.
+  await studio(() => window.model.studio.pick([]))
+  await page.emulateMedia({ forcedColors: 'active' })
+  const untold = await toldInContrast(frame, { 'the light that is on': '.skies > [aria-checked="true"]' }, { 'a light': '.skies > button > i' })
+  await page.emulateMedia({ forcedColors: 'none' })
+  if (untold.length) fail(`Model in high contrast: ${untold.join('; ')}`)
+  else step('in high contrast a light looks as it is, and the one that is on is told')
   const passed = await tabThrough(page, await frame.frameElement())
   if (passed.wrong) fail(`Tab through Model's page: ${passed.wrong}`)
   else step(`Tab goes through Model's page and on: from "${passed.before}" into it, out of it to "${passed.after}", and back`)

@@ -441,11 +441,13 @@ export async function speak({ page, app, step, fail, shots, bin, env, projectDir
   if (passed.wrong) fail(`the Tab key in Speak: ${passed.wrong}`)
   else step(`every page of Speak passes axe, light and dark, and Tab goes through and out of it (to "${passed.after}")`)
 
-  // ---- What is typed just before another page of the app comes: the page that was left writes it, unseen, and is gone.
+  // ---- What is typed just before another page of the app comes: the page that was left writes it, unseen, and is gone. It is
+  // busy with something for a moment as it is left, and hears of that only afterwards.
   await ask(() => window.studio.open('how-tea-is-made.md'))
   await frame.locator('.item[data-kind=line] .text').first().click()
   await page.keyboard.press('End')
   await page.keyboard.type(' So put the kettle on.')
+  await ask(() => void setTimeout(() => { for (const end = performance.now() + 700; performance.now() < end; ); }))
   await page.evaluate(() => (location.hash = '#/home'))
   const last = await until(() => read(file).includes('So put the kettle on.'))
   const went = await until(() => page.evaluate(() => !document.querySelector('#extension-pages-left iframe')))

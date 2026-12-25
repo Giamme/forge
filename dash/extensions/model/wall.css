@@ -294,3 +294,16 @@ button > :is(img, i),
   border-radius: var(--fd-radius-panel);
   background: var(--fd-stage-bg);
 }
+
+/* High contrast (a setting of Windows) takes the rings away: a line stands for each. */
+@media (forced-colors: active) {
+  :is(.ask, .starter > i, .card > .shot) {
+    outline: 1px solid ButtonBorder;
+  }
+  .ask:focus-within {
+    outline: 2px solid Highlight;
+  }
+  .card[aria-selected="true"] {
+    outline-offset: 3px;
+  }
+}

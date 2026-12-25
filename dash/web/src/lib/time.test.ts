@@ -55,7 +55,7 @@ describe('clock', () => {
 
   it('says the time of day, and the date when it is another day', () => {
     expect(clock(at(2026, 11, 23, 9, 5) / 1000, now)).toBe('09:05')
-    expect(clock(at(2026, 11, 2, 18, 40) / 1000, now)).toBe(`${new Date(2026, 11, 2).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} 18:40`)
+    expect(clock(at(2026, 11, 2, 18, 40) / 1000, now)).toBe('2 Dec 18:40')
     expect(clock(null, now)).toBe('—')
   })
 
