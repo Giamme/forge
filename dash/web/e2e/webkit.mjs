@@ -194,6 +194,10 @@ const LOST_NAMES = `
   const isCut = (e) => e.scrollWidth > e.clientWidth + 1
   const lost = [...trail.querySelectorAll('.truncate')].filter((name) => isCut(name) && name.clientWidth < 40 && getComputedStyle(name).position !== 'absolute')
   return isCut(trail) ? ['the whole path'] : lost.map((name) => name.textContent)`
+// How long the page showed nothing after it was read, in milliseconds.
+const EMPTY_FOR = `const [{ domContentLoadedEventEnd: read }] = performance.getEntriesByType('navigation')
+  const [drawn] = performance.getEntriesByName('first-contentful-paint')
+  return drawn ? Math.max(1, Math.round(drawn.startTime - read)) : null`
 const STILL_COMING = `return !document.querySelector('[data-slot=page-header]') || [...document.querySelectorAll('[aria-busy=true]')].some((e) => e.checkVisibility({ visibilityProperty: true }))`
 
 let webkit
@@ -204,6 +208,13 @@ try {
   await webkit.size(1440, 960)
   await webkit.open(link)
   if (!(await until(() => webkit.script(`return !!document.querySelector('[data-slot=page-header]')`), 30))) throw new Error('the app did not start')
+  // How long the page showed nothing, each time that this pass loads it.
+  const empty = []
+  const askHowLong = async () => {
+    const ms = await until(() => webkit.script(EMPTY_FOR), 3)
+    if (ms) empty.push(ms)
+  }
+  await askHowLong()
   await webkit.script(`window.wrong = []
     addEventListener('error', (e) => window.wrong.push(e.message + ' at ' + (e.filename ?? '').split('/').pop() + ':' + e.lineno))
     addEventListener('unhandledrejection', (e) => window.wrong.push('a promise: ' + (e.reason?.message ?? e.reason)))`)
@@ -382,6 +393,7 @@ try {
     await webkit.script('location.reload()')
     await wait(500)
     await until(() => webkit.script(`return !!document.querySelector('[data-slot=page-header]')`), 30)
+    await askHowLong()
     await webkit.script(`window._wails = { invoke() {}, environment: { OS: arguments[0] } }; dispatchEvent(new Event('wails:runtime-config-ready'))`, os)
     const under = new Set()
     const lost = new Set()
@@ -439,6 +451,14 @@ try {
     if (covered.length) fail(`with the palette open these buttons of the window cannot be pressed: ${covered.join(', ')}`)
     else step("with the palette open the window's own buttons are in reach")
   }
+
+  // The page waits for its typefaces, which are on this computer, and a second and a half at most (main.tsx). When they were
+  // asked for too early for this engine they never came: it showed nothing for all that time, and nothing in the app's own window
+  // could take the window along.
+  const shortest = Math.min(...empty)
+  if (!empty.length) step('the engine does not say when the page first showed something')
+  else if (shortest > 1200) fail(`the page shows nothing for ${shortest} ms after it is read`)
+  else step(`the page shows something ${shortest} ms after it is read`)
 
   // That a size is told a frame later than it could be is no error, though the engine says it as one.
   for (const wrong of wrongs) if (!wrong.startsWith('ResizeObserver loop')) fail(`an error on the page: ${wrong}`)
