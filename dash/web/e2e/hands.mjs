@@ -1,5 +1,6 @@
 // What a person's hands do, for the end-to-end passes: a press that lands where it should, and Tab through an
-// extension's page. And how a pass waits, and ends.
+// extension's page. And how a pass waits, reads what the app writes, and ends.
+import { readFileSync } from 'node:fs'
 
 // until asks until there is an answer: 6 seconds, unless it is given more.
 export const until = async (look, tries = 60) => {
@@ -9,6 +10,17 @@ export const until = async (look, tries = 60) => {
     await new Promise((done) => setTimeout(done, 100))
   }
   return null
+}
+
+// contentsOf is what a file holds, or null where there is none. That is one question and not two: what is there at one moment
+// can be taken away by an Undo before it is read.
+export function contentsOf(path) {
+  try {
+    return readFileSync(path, 'utf8')
+  } catch (error) {
+    if (error.code === 'ENOENT') return null
+    throw error
+  }
 }
 
 // closing ends the browser, and waits a minute for it at most: one that left a program behind is never told to be closed,
