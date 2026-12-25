@@ -287,7 +287,7 @@ func Run(ctx context.Context, cfg Config) error {
 	// commands like forge's: an automatic update (only when the user chose it) waits for its sessions.
 	working := func() []string { return atWork(planned.Planning(), talks.Waiting()) }
 	told := func(report harness.Report) {
-		center.Updates(readyUpdates(report, settings.String), versionsHere(report))
+		center.Updates(readyUpdates(report, settings.String), settledUpdates(report, settings.String))
 		lookAtForge()
 	}
 	harnesses := harnessManager(cfg, found, catalogue, stateDir, hub, settings, terminals, fetch, told, working, func(id string) error {
@@ -344,7 +344,7 @@ func Run(ctx context.Context, cfg Config) error {
 				hub.Publish("terminals", server.Terminals(terminals))
 				harnesses.SettingsChanged()
 			}
-			if strings.HasPrefix(key, "harnesses.") {
+			if strings.HasPrefix(key, "harnesses.") || strings.HasPrefix(key, harness.SkipSetting) {
 				harnesses.SettingsChanged()
 			}
 			if strings.HasPrefix(key, notify.SettingPrefix) {
@@ -595,16 +595,16 @@ func readyUpdates(report harness.Report, setting func(string) string) []notify.U
 	return ready
 }
 
-// versionsHere are the versions that the harnesses have, and Forge's once its app goes with it.
-func versionsHere(report harness.Report) map[string]string {
-	here := map[string]string{}
-	for _, f := range report.Harnesses {
-		here[f.ID] = f.Version
+// settledUpdates are the harnesses, and Forge itself, that nothing is left to do about: the newest one is here, in whatever way it
+// came, or the user skipped it.
+func settledUpdates(report harness.Report, setting func(string) string) []string {
+	var settled []string
+	for id, newest := range report.Newest {
+		if newest.State == harness.Current || (newest.State == harness.UpdateReady && setting(harness.SkipSetting+id) == newest.Version) {
+			settled = append(settled, id)
+		}
 	}
-	if report.Newest[harness.ForgeID].State != harness.UpdateReady {
-		here[harness.ForgeID] = report.Self.Version
-	}
-	return here
+	return settled
 }
 
 // harnessManager is the app's view of the agent harnesses and of forge itself: discovery, which agrees with forge doctor;

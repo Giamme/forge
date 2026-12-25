@@ -218,21 +218,21 @@ func TestAHarnessUpdateIsToldOncePerVersion(t *testing.T) {
 	}
 }
 
-func TestAnUpdateThatIsHereNeedsNoLook(t *testing.T) {
+func TestAnUpdateThatIsSettledNeedsNoLook(t *testing.T) {
 	f := newFixture(t)
-	f.c.Updates([]Update{{Harness: "codex", Version: "0.165.0"}, {Harness: "claude", Version: "2.2.0"}}, map[string]string{"codex": "0.164.2", "claude": "2.1.0"})
+	f.c.Updates([]Update{{Harness: "codex", Version: "0.165.0"}, {Harness: "claude", Version: "2.2.0"}}, []string{"grok"})
 	if n := f.c.List().Unread; n != 2 {
 		t.Fatalf("%d unread, want both", n)
 	}
-	f.c.Updates([]Update{{Harness: "claude", Version: "2.2.0"}}, map[string]string{"codex": "0.165.0", "claude": "2.1.0"})
+	f.c.Updates([]Update{{Harness: "claude", Version: "2.2.0"}}, []string{"codex"})
 	for _, note := range f.c.List().Notes {
 		if note.Read != (note.Harness == "codex") {
 			t.Errorf("%s, read: %v", note.Title, note.Read)
 		}
 	}
-	f.c.Updates(nil, map[string]string{"claude": "2.3.0"}) // another version than the one that was told
+	f.c.Updates(nil, nil) // nobody knows whether claude's is still ready
 	if n := f.c.List().Unread; n != 1 {
-		t.Errorf("%d unread, want the one that never came", n)
+		t.Errorf("%d unread, want the one that nobody settled", n)
 	}
 }
 
