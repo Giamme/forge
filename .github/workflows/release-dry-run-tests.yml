@@ -1,0 +1,29 @@
+# What was red of forge's own tests on Windows with older Pythons than GitHub's checks have, once more. Not for a merge.
+name: Older Pythons on Windows
+
+on:
+  push:
+    branches: [ci/release-dry-run]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-kill
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Python ${{ matrix.python }}
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python tests/run_tests.py forge:test_infra_causes. forge:test_ledger. forge:test_harness_processes. forge:test_proc. forge:test_windows_utf8. forge:test_profile_newlines.
