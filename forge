@@ -246,6 +246,7 @@ case "${1:-}" in
     case "$dash_bin" in
       "$dash_data/forge/dash/"*) if [ "${1:-}" = open ] && [ -z "${FORGE_DASH_BIN:-}" ]; then python3 "$ROOT/scripts/forge-dash-install.py" check || true; fi ;;
     esac
+    forge_their_env   # the person's own terminals open in it
     help_if_bare $# "$dash_bin"
     exec "$dash_bin" "$@"
     ;;
