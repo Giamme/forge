@@ -2,15 +2,18 @@
 // model first (the Chat screen); Plan it skips the talk and plans the text as the goal, with the settings
 // of Plan settings. Below the composer: what happens once it is planned, and the goals of earlier runs, to
 // start from one of them.
+import { useAppStatus } from '@/lib/live'
 import { useDraft } from '@/lib/plans'
 import { EarlierGoals } from './earlier-goals'
+import { useKeysInField } from './keys-in-field'
 import { NextRunComposer } from './next-run'
 import { RunPath } from './run-path'
 
 export default function StartRunPanel() {
   const [{ after }] = useDraft()
+  const around = useKeysInField('start-run', !useAppStatus()?.read_only)
   return (
-    <div data-slot="start-run" aria-label="Start a run" role="group" data-scroll-key="start-run" className="@container/start h-full min-h-0 overflow-auto">
+    <div ref={around} data-slot="start-run" aria-label="Start a run" role="group" data-scroll-key="start-run" className="@container/start h-full min-h-0 overflow-auto">
       <div className="mx-auto flex w-full max-w-[880px] flex-col gap-4 px-3 py-3 @[560px]/start:px-6 @[560px]/start:py-8">
         <div className="flex flex-col gap-1">
           <h2 className="m-0 text-[22px] leading-tight font-semibold text-ink-strong">What should the next run do?</h2>

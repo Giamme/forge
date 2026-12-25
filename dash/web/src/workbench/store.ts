@@ -94,7 +94,7 @@ import { draggedTab, endTabDrag, isTabDrag } from './tab-drag'
 import { PageSearch, type Front } from './page-search'
 import { closeInside } from './panel-close'
 import { askerOf, findInside } from './panel-find'
-import { focusEmptyGroup, focusEmptyView, focusGroup, focusPanel, focusSidebar, inSidebar, keepFocus, keysFree, leaveGroup, takesFocus } from './panel-focus'
+import { focusEmptyGroup, focusEmptyView, focusGroup, focusPanel, focusSidebar, inSidebar, keepFocus, keysFree, leaveGroup, takesFocus, writtenIn } from './panel-focus'
 import { didNotStart, terminalFor } from './terminal-for'
 import {
   draggedSession,
@@ -3525,10 +3525,11 @@ export class WorkbenchStore {
   private focusActiveTab() {
     const group = this.api?.activeGroup
     if (!group) return focusEmptyView()
-    // A panel that takes the keys its own way: there. Terminals that are only being drawn, and an extension's page that
-    // is only being loaded, have them on their tab till then.
+    // A panel that takes the keys its own way: there. Terminals that are only being drawn, a chat that is only being
+    // read, and an extension's page that is only being loaded, have them on their tab till then.
     const active = group.activePanel
-    if (active && (takesFocus(active.id) || isTile(active.id) || active.id === 'terminals' || isExtensionPanelId(active.id)) && focusPanel(active.id)) return
+    const own = (id: string) => takesFocus(id) || isTile(id) || writtenIn(id) || isExtensionPanelId(id)
+    if (active && own(active.id) && focusPanel(active.id)) return
     focusGroup(group.element, group.id === this.tabsGroup ? document.querySelector<HTMLElement>('[data-slot="page-tabs"] [aria-current="page"]') : null)
   }
 

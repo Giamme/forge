@@ -8,6 +8,7 @@ import { Icon } from '@/components/icons'
 import { stepOf, usePlan } from '@/lib/plans'
 import { cn } from '@/lib/utils'
 import { usePickedPlan } from './context'
+import { intoFront } from './go-into'
 import { STEPS, stepStates } from './new-run-steps'
 import type { WorkbenchStore } from './store'
 
@@ -82,7 +83,10 @@ function DescribeKey({ store, on, tab, label }: { store: WorkbenchStore; on: boo
     <button
       type="button"
       aria-pressed={on}
-      onClick={() => goTab(store, tab)}
+      onClick={(event) => {
+        goTab(store, tab)
+        if (event.detail) intoFront(store) // as from the sidebar
+      }}
       className={cn(
         'h-key-small cursor-pointer rounded-small border-0 bg-transparent px-2.5 label-plate text-ink-2 transition-colors hover:text-ink-strong',
         on ? 'tab-shown text-ink-strong' : 'hover:bg-key-hover',
