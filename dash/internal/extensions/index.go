@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -100,11 +101,20 @@ type Index struct {
 }
 
 var (
-	ErrNoIndex      = errors.New("the index of extensions could not be read")
-	ErrNotInIndex   = errors.New("the index has no such extension, or it is not pinned to a commit yet")
-	ErrNewer        = errors.New("it is made for a newer forge than this one: update forge first (forge update)")
-	indexHTTPClient = &http.Client{Timeout: 30 * time.Second}
+	ErrNoIndex    = errors.New("the index of extensions could not be read")
+	ErrNotInIndex = errors.New("the index has no such extension, or it is not pinned to a commit yet")
+	ErrNewer      = errors.New("it is made for a newer forge than this one: update forge first (forge update)")
+	// The index has thirty seconds to come, and its server ten of them to take the call: a network that swallows everything,
+	// as a hotel's does before one has signed in, is told of then.
+	indexHTTPClient = &http.Client{Timeout: 30 * time.Second, Transport: callWithin(10 * time.Second)}
 )
+
+// callWithin is Go's own way to a server, but for how long it waits for one to take the call.
+func callWithin(wait time.Duration) *http.Transport {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.DialContext = (&net.Dialer{Timeout: wait}).DialContext
+	return t
+}
 
 // indexURL is the index this app reads: IndexVariable, else IndexURL.
 func indexURL() string {
@@ -142,7 +152,8 @@ func fetchIndex(ctx context.Context, address string) ([]byte, error) {
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("%s answered %d", address, resp.StatusCode)
 	}
-	return io.ReadAll(io.LimitReader(resp.Body, indexMax+1))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, indexMax+1))
+	return data, reach.Words(req.URL.Hostname(), err)
 }
 
 // parseIndex reads the index's text, keeping only the entries the app can install: a plain id, a
