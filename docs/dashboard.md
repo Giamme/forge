@@ -395,7 +395,7 @@ a mark for each task, how it ended and how long ago.
 
 Under its stages, a run's page says in one sentence where the run stands and why, with the one key that
 moves it on. What waits for you stands on Home too, under **Needs you**, with the same words and keys. **Not
-now** puts a run aside there until something changes in it.
+now** puts a run aside there until something changes in it, and a plan for good: it stays in **Runs**.
 
 | The run | The app says | and offers |
 |---|---|---|
@@ -426,9 +426,9 @@ the next stage are new runs that start from the work of this one, and each of th
 waits, or how it ended), its models, tries and findings. The counts above keep the tasks of one state, and a
 plan that has groups shows each under its heading. **Task**, beside it, has the picked one: what happened,
 the ways on (**Try again**, **Another way** with a word to it or another model, **Split it into parts**, **Take
-it as it is**), what its last review found, each try with its session and its review to read, what it was asked
-to do, and how forge runs it (the model of its next try, its retries, which findings send it back, its agents
-and skills).
+it as it is**), what its last review found, each try with its session and its review to read (and what it asked,
+with your answer), what it was asked to do, and how forge runs it (the model of its next try, its retries, which
+findings send it back, its agents and skills).
 **Inspector** has the numbers: each try with its models, times, tokens and verdict, the checks its criteria
 name, the run's goal, totals and critical path, and the exact prompt of each step, to copy. **Change log**
 lists the run's changes as sentences, each with who made it: you, a terminal, or forge.
@@ -496,12 +496,12 @@ last days that stopped or whose tasks, checks or final review failed. Each is an
 ### New run
 
 Home and the **New run** page start a run with no agent session. Write the goal, pick the repository
-(from the ones runs worked in, with a field that finds one when there are many, or **Browse folders**, which marks the
-folders that are a git repository and takes a path you type) and press **Plan it**: the app runs `forge run plan` there. A folder without git is
-said where you type it, and a repository without a commit is refused before a model is called. New run also
-lists the goals of earlier runs, to start from one. **Plan settings** beside it has the profile, the
-planner, how far to split the work, the tasks at once and the time limit, and sends only what you change. A
-model is picked from those this machine has, with its effort.
+(from the ones runs worked in, with a field that finds one when there are many; by the whole path of any other
+folder; or with **Browse folders**, which marks the folders that are a git repository) and press **Plan it**: the app
+runs `forge run plan` there. A folder without git is said where you type it, and a repository without a commit is
+refused before a model is called. New run also lists the goals of earlier runs, to start from one. **Plan settings**
+beside it has the profile, the planner, how far to split the work, the tasks at once and the time limit, and sends only
+what you change. A model is picked from those this machine has, with its effort.
 
 While forge plans, the page shows what the planner reads and says. Then it shows the plan, wave by wave,
 as a list or as a map with the lines between the tasks. Pick a task to read what its agent will be told,
@@ -511,7 +511,7 @@ checked against. Plan settings then has **The models of this plan**: change
 them by difficulty before anything runs, those of the parts too (`forge control models`). **Approve and run**
 shows the exact `forge run start` and runs it, **Edit the goal** puts the goal back to change it, **Plan again** plans the same
 goal with the settings beside it, and **Discard** drops the plan. A plan waits as long as you like, and the
-sidebar lists it.
+sidebar lists it with its size. Once you approve one plan of a goal, its other plans no longer ask for you.
 
 When no plan comes of a goal, the page says why in a sentence: a usage limit and when it lifts, a harness
 that is not signed in, a question the planner asks, a goal it had nothing to do for. What the planner said
@@ -705,7 +705,8 @@ reads what the bell has about it.
 
 Each kind has a switch in Settings (a failed task is off by default, since forge often retries it). A new one
 also shows for some seconds on the middle of the status bar, where it covers nothing you may want to press. What is
-about the run, the plan or the chat in front of you shows there alone. The app tells each thing once.
+about the run, the plan or the chat in front of you shows there alone, and what comes into **Needs you** while you look
+at that list shows in it. The app tells each thing once.
 
 **Also as system notifications**, in Settings and at the foot of the bell's list, has your system show them too, while
 no window of the app is in front, and with them that an AI waits for you to confirm a change. It is off until you turn

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { partsIn, runSummary } from '@/test/runs'
-import { failedPlans, inAll, isAside, itemsOf, needsOf, stoppedOnYou, waitsOnYou } from './needs'
+import { failedPlans, inAll, isAside, itemsOf, needsOf, plansBeside, putOff, stoppedOnYou, waitsOnYou } from './needs'
+import type { RunSummary } from './forge'
 import type { Plan } from './plans'
 
 const now = 1_765_900_600
@@ -52,6 +53,29 @@ describe('what waits for you', () => {
     expect(stoppedOnYou({ ...stopped, updated: now - day + 1 }, now, aside)).toBe(true)
     expect(isAside(aside)).toBe(true)
     expect([null, [], 'x', { k1: 'x' }].map(isAside)).toEqual([false, false, false, false])
+  })
+
+  it('has a plan until it is approved, a week went by, or the person took it off the list', () => {
+    const plan = runSummary({ key: 'p1', approval: 'waiting', updated: now - 60, counts: { PENDING: 2 }, task_statuses: [] })
+    const keys = (aside: Record<string, number>, one = plan) => [itemsOf([one], now, aside, []).plans.map((run) => run.key), needsOf([one], now, aside).plan]
+    expect(keys({})).toEqual([['p1'], 1])
+    expect(keys({ p1: now - 60 })).toEqual([[], 0])
+    expect(keys({ p1: now - 61 })).toEqual([[], 0]) // forge wrote the last of it a moment later
+    expect(keys({}, { ...plan, updated: null, created: null })).toEqual([['p1'], 1])
+    expect(keys({}, { ...plan, updated: now - 8 * 86_400 })).toEqual([[], 0])
+  })
+
+  it('forgets what was off the list once it is gone, changed, or approved', () => {
+    const run = (key: string, over: Partial<RunSummary> = {}) => runSummary({ key, updated: 20, ...over })
+    const all = [run('stood'), run('moved'), run('plan', { approval: 'waiting' }), run('started', { approval: undefined }), run('new', { updated: null, created: 7 })]
+    expect(putOff({ stood: 20, moved: 19, plan: 19, started: 19, gone: 20 }, [all[4]], all)).toEqual({ stood: 20, plan: 19, new: 7 })
+  })
+
+  it('knows the other plans of a goal: of the same words, in the same repository, waiting too', () => {
+    const plan = (key: string, over: Partial<RunSummary> = {}) => runSummary({ key, goal: 'Add a cart', repo: '/src/shop', repo_root: '/src/shop', approval: 'waiting', ...over })
+    const runs = [plan('p1'), plan('p2', { goal: ' Add a cart ' }), plan('p3', { goal: 'Add a card' }), plan('p4', { repo_root: '/src/other' }), plan('p5', { approval: undefined }), plan('p6', { approval: 'failed' }), plan('p7', { goal: null })]
+    expect(plansBeside(runs, { key: 'p1', goal: 'Add a cart', repo: '/src/shop/' }).map((run) => run.key)).toEqual(['p2'])
+    expect(plansBeside(runs, { key: 'p7', goal: null, repo: '/src/shop' })).toEqual([])
   })
 
   it('has a goal that came to no plan, for three days, and once when the run list has it too', () => {

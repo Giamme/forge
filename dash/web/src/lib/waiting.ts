@@ -2,8 +2,8 @@
 // terminals. It is read from the runs and the terminals themselves, so it is there also when no note tells of it (its
 // kind is switched off, or the notes were cleared), and gone the moment it is done. A note that told of it gives its
 // words and its time; without one it has the words such a note would have (internal/notify needsNote, planNote).
-import { repoName, repoOf, waitsForApproval, type RunSummary } from './forge'
-import { waitsOnYou as taskWaits } from './needs'
+import { repoName, repoOf, type RunSummary } from './forge'
+import { planOnYou, waitsOnYou as taskWaits, type Aside } from './needs'
 import { waitsOnYou, type Note } from './notifications'
 import { runTitle } from './runview'
 import { statusesOf } from './status'
@@ -18,20 +18,21 @@ export interface Waiting {
   notes: readonly Note[]
   runs: readonly RunSummary[] | undefined // undefined while forge's list is not there: the notes say what waits
   terminals: readonly TerminalInfo[]
+  aside?: Aside // the plans the person took off the list
   now: number // epoch milliseconds
 }
 
 // waitingNow is what waits, as notes, the newest first. One whose time nobody knows has the time 0, and stands where
 // its run last changed.
-export function waitingNow({ notes, runs, terminals, now }: Waiting): Note[] {
+export function waitingNow({ notes, runs, terminals, aside, now }: Waiting): Note[] {
   const found: { note: Note; at: number }[] = runs
-    ? runs.flatMap((run) => ofRun(run, notes, now))
+    ? runs.flatMap((run) => ofRun(run, notes, now, aside))
     : notes.filter((note) => waitsOnYou(note) && !note.terminal).map((note) => ({ note, at: note.at }))
   for (const terminal of terminals) if (waitsForYou(terminal)) found.push(ofTerminal(terminal, notes))
   return found.sort((a, b) => b.at - a.at).map(({ note }) => ({ ...note, lamp: 'hollow-red', waiting: true }))
 }
 
-function ofRun(run: RunSummary, notes: readonly Note[], now: number): { note: Note; at: number }[] {
+function ofRun(run: RunSummary, notes: readonly Note[], now: number, aside?: Aside): { note: Note; at: number }[] {
   const changed = (run.updated ?? run.created ?? 0) * 1000
   const waits = statusesOf(run)
     .filter((task) => taskWaits(task.status))
@@ -39,7 +40,7 @@ function ofRun(run: RunSummary, notes: readonly Note[], now: number): { note: No
       const note = notes.find((n) => waitsOnYou(n) && n.run === run.key && n.task === task.id) ?? taskNote(run, task)
       return { note, at: note.at || changed }
     })
-  if (!waitsForApproval(run, now / 1000)) return waits
+  if (!planOnYou(run, now / 1000, aside)) return waits
   const tasks = Math.max(run.task_count, run.task_statuses.length)
   const plan = notes.find((n) => n.kind === 'plan-ready' && n.run === run.key) ?? {
     id: `plan:${run.key}`,

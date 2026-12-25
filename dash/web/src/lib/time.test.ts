@@ -1,6 +1,6 @@
 // Times as the panels say them: short ones to the second or the minute, long ones in days.
 import { describe, expect, it, vi } from 'vitest'
-import { ago, agoSaid, clock, duration, hourOf, span } from './time'
+import { ago, agoSaid, clock, duration, hourOf, span, waited } from './time'
 
 const HOUR = 3600
 const DAY = 86400
@@ -34,12 +34,18 @@ describe('clock and hourOf', () => {
   })
 })
 
+describe('waited', () => {
+  it('counts by the minute, as the lists that show it do', () => {
+    expect([2, 59, 60, 3 * HOUR + 120].map(waited)).toEqual(['now', 'now', '1m', '3h02m'])
+  })
+})
+
 describe('ago', () => {
   it('goes from now to days', () => {
-    expect([0, 40_000, 12 * 60_000, 3 * HOUR * 1000, 5 * DAY * 1000].map(ago)).toEqual(['now', '40 s ago', '12 min ago', '3 h ago', '5 d ago'])
+    expect([0, 40_000, 12 * 60_000, 3 * HOUR * 1000, 5 * DAY * 1000].map(ago)).toEqual(['now', 'now', '12 min ago', '3 h ago', '5 d ago'])
   })
   it('reads in a sentence', () => {
-    expect([0, 40_000].map((ms) => `Read ${agoSaid(ms)}.`)).toEqual(['Read just now.', 'Read 40 s ago.'])
+    expect([40_000, 60_000].map((ms) => `Read ${agoSaid(ms)}.`)).toEqual(['Read just now.', 'Read 1 min ago.'])
   })
 })
 

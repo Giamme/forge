@@ -41,7 +41,7 @@ import { useProjectNow, useProjects, workFirst } from '@/lib/projects'
 import { runTag, runTitle } from '@/lib/runview'
 import { useSettled } from '@/lib/settled'
 import { SECTIONS, settingAddress, settingId, settingsNamed, TAB_SETTINGS, useSectionRead, type SettingName } from '@/lib/settings'
-import { RUN_STATES, runState, taskLook } from '@/lib/status'
+import { countTasks, RUN_STATES, runState, taskLook } from '@/lib/status'
 import { nowText } from '@/lib/tasknow'
 import { namesOf } from '@/lib/terminal-names'
 import { sessionOf, terminalLamp, turnSeconds, type TerminalInfo, type TerminalList } from '@/lib/terminals'
@@ -472,7 +472,9 @@ function RunsList({ store, filter }: { store: WorkbenchStore; filter: string }) 
 
 function RunRow({ run, href, current, onOpen }: { run: RunSummary; href: string; current: boolean; onOpen?: () => void }) {
   const state = runState(run)
-  const tag = runTag(run)
+  // A plan that waits stands under Plans, and its lamp says so: its size tells it from another plan of the same goal.
+  const tasks = run.approval === 'waiting' ? countTasks(run).total : 0
+  const tag = tasks ? { text: `${tasks} ${tasks === 1 ? 'task' : 'tasks'}`, alert: false } : runTag(run)
   return <SideRow href={href} label={runTitle(run)} lamp={RUN_STATES[state].lamp} lampLabel={RUN_STATES[state].word} current={current} meta={tag?.text} alert={tag?.alert} onOpen={onOpen} />
 }
 

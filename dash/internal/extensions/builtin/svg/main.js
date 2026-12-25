@@ -207,7 +207,7 @@ async function make(way, with_) {
     if (with_ !== undefined) return studio.attempt(() => pasted(studio, with_))
     return forge.menu({ x: innerWidth / 2, y: innerHeight / 2 }, [{ paste: true, run: (text) => make('paste', text) }])
   }
-  if (studio.tab) return studio.attempt(() => studio.tab.home({ make: way, with: with_?.path ? { path: with_.path } : with_ }))
+  if (studio.tab) return studio.attempt(() => studio.tab.home({ make: way, with: with_?.path ? { path: with_.path, anew: with_.anew } : with_ }))
   return studio.attempt(() => making.open(way, with_))
 }
 studio.make = make

@@ -102,6 +102,12 @@ Either may also have these. Read the page before you use one:
      the rest of it would go to a file of the same name there. Give `forge.for(project)`, the bridge for one
      project, to what changes a project's files or keeps something with it (`scope: 'project'`), and write what
      is still unsaved when `project.changed` comes.
+   - Answers take their time and come in any order: half a second on a busy computer, longer from a large
+     repository. The page is used meanwhile, and what comes late must not undo what the person did since. Give
+     each reading a number and drop the answer once there is a newer one (`const mine = ++reading`, and after
+     the `await`: `if (mine !== reading) return`), or another project's files show, or what was pressed
+     before. `project.changed` counts as one. Take words out of their field when they are sent, before the
+     first wait, and put them back if that fails.
    - A page may be left right after the last key. It lives on out of sight until what you began to write within a
      second is written, longer while it says `forge.panel.set({ dirty: true })`. Then only `files.*`, `store.*` and
      `ui.toast` answer. Stop a sound at `page.left`.

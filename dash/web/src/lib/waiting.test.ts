@@ -60,6 +60,8 @@ describe('what waits now', () => {
     expect(waiting.map((n) => n.lamp)).toEqual(Array(4).fill('hollow-red'))
     // Nobody knows since when a task waits that no note told of: it has no time.
     expect(waiting.map((n) => n.at)).toEqual([ago(5), ago(41), 0, 0])
+    // Nor does a plan wait that the person took off the list.
+    expect(waitingNow({ notes, runs, terminals: [], aside: { k3: ago(41) / 1000 }, now: NOW })).toHaveLength(3)
   })
 
   it('has a part of a task that waits, by its path', () => {
