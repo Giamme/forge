@@ -101,7 +101,7 @@ for (const name of ['FORGE_DASH_TOKEN', 'FORGE_UI_TOKEN', 'FORGE_DASH_BROWSER', 
 if (env.USERPROFILE === undefined) delete env.USERPROFILE
 
 step('making three demo runs')
-const runDirs = run(python, ['-I', join(root, 'ui', 'tools', 'demo_runs.py'), dirs.runs, '--runs', '3'], { env })
+const runDirs = run(python, ['-X', 'utf8', '-I', join(root, 'ui', 'tools', 'demo_runs.py'), dirs.runs, '--runs', '3'], { env })
   .split(/\r?\n/)
   .filter(Boolean)
 // Registered as forge registers a run: a file of run folders, one a line, in <config home>/forge/runs
