@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"cmp"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -14,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 )
 
@@ -32,8 +35,8 @@ type Live struct {
 
 // listen starts the window's loopback listener and writes liveFile. Two routes, both with the token in
 // X-Forge-Window-Token: POST /hello {"nonce"} answers HMAC-SHA256(token, nonce), so a launcher knows it
-// talks to this window before it sends a link; POST /show {"link"} brings the window forward and, when
-// link is set, loads it. stop removes liveFile.
+// talks to this window before it sends a link; POST /show {"link", "startup"} is another open, which
+// this window takes (takeOpen). stop removes liveFile.
 func (d *desktop) listen() (stop func(), err error) {
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
@@ -58,10 +61,11 @@ func (d *desktop) listen() (stop func(), err error) {
 	})
 	mux.HandleFunc("POST /show", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
-			Link string `json:"link"`
+			Link    string `json:"link"`
+			Startup string `json:"startup"`
 		}
 		if !hmac.Equal([]byte(r.Header.Get("X-Forge-Window-Token")), []byte(token)) ||
-			json.NewDecoder(io.LimitReader(r.Body, maxLink+64)).Decode(&body) != nil {
+			json.NewDecoder(io.LimitReader(r.Body, 2*maxLink)).Decode(&body) != nil {
 			http.Error(w, "refused", http.StatusForbidden)
 			return
 		}
@@ -72,7 +76,7 @@ func (d *desktop) listen() (stop func(), err error) {
 				return
 			}
 		}
-		d.forward(link)
+		d.takeOpen(link, body.Startup)
 		writeAnswer(w, map[string]int{"pid": os.Getpid()})
 	})
 	server := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
@@ -93,19 +97,99 @@ func (d *desktop) listen() (stop func(), err error) {
 	}, nil
 }
 
-// isOpen says whether the app has a window already, which listens where its word says.
-func isOpen(stateDir string) bool {
+// opensFile is locked while a window is about to open, until liveFile says that it is there.
+const opensFile = "window.lock"
+
+// alone waits until no other window of this app is about to open, and keeps the next one waiting until letIn. Whoever presses
+// the icon twice, as one does in other places, has started two programs and wants one window.
+func alone(stateDir string) (letIn func()) {
+	file, err := os.OpenFile(filepath.Join(stateDir, opensFile), os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		return func() {}
+	}
+	_ = lock(file) // some network drives have no locks
+	return func() { _ = file.Close() }
+}
+
+// openInOther has the window that is open already take this open, and says whether there is one. As the launcher does before it
+// starts this program (browser.ShowOpen), it sends the link only to the window that proves it has the token of liveFile.
+func openInOther(stateDir string, link *url.URL) bool {
 	var live Live
 	data, err := os.ReadFile(filepath.Join(stateDir, liveFile))
-	if err != nil || json.Unmarshal(data, &live) != nil {
+	if err != nil || json.Unmarshal(data, &live) != nil || live.Token == "" {
 		return false
 	}
-	conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", live.Port), time.Second)
+	var hello struct {
+		Proof string `json:"proof"`
+	}
+	nonce := rand.Text()
+	if !live.ask("/hello", map[string]string{"nonce": nonce}, &hello) || !hmac.Equal([]byte(hello.Proof), []byte(proof(live.Token, nonce))) {
+		return false
+	}
+	open := map[string]string{"startup": cmp.Or(os.Getenv(activationVariable), os.Getenv(startupVariable))}
+	if link != nil {
+		open["link"] = link.String()
+	}
+	giveFront(live.PID)
+	var shown struct {
+		PID int `json:"pid"`
+	}
+	return live.ask("/show", open, &shown) && shown.PID == live.PID
+}
+
+// ask sends body to that window, and reads its answer.
+func (live Live) ask(path string, body, answer any) bool {
+	data, err := json.Marshal(body)
 	if err != nil {
 		return false
 	}
-	_ = conn.Close()
-	return true
+	request, err := http.NewRequest(http.MethodPost, "http://127.0.0.1:"+strconv.Itoa(live.Port)+path, bytes.NewReader(data))
+	if err != nil {
+		return false
+	}
+	request.Header.Set("X-Forge-Window-Token", live.Token)
+	client := http.Client{Timeout: 3 * time.Second, Transport: &http.Transport{Proxy: nil, DisableKeepAlives: true}}
+	response, err := client.Do(request)
+	if err != nil {
+		return false
+	}
+	defer response.Body.Close()
+	return response.StatusCode == http.StatusOK && json.NewDecoder(io.LimitReader(response.Body, 1024)).Decode(answer) == nil
+}
+
+// A Linux desktop gives each program that it starts a word, by which its window may come to the front: on Wayland the first, on
+// X11 the second.
+const (
+	activationVariable = "XDG_ACTIVATION_TOKEN"
+	startupVariable    = "DESKTOP_STARTUP_ID"
+)
+
+// takeOpen is what another open does in this window. With a link it wants the app's page there. With none somebody pressed the
+// icon, and an app that has stopped starts again. startup is the word of a Linux desktop that lets the window come (letForward).
+func (d *desktop) takeOpen(link *url.URL, startup string) {
+	if link != nil {
+		d.goTo(link)
+	} else {
+		go d.startAgain()
+	}
+	select {
+	case <-d.up:
+		d.allow(startup)
+		d.forward()
+	default: // it is about to come up, before all others
+	}
+}
+
+// goTo brings the app's page at link. The page that is there already stays, with what the person is at in it.
+func (d *desktop) goTo(link *url.URL) {
+	now := d.current()
+	switch {
+	case now == nil || origin(now) != origin(link) || now.RawQuery != link.RawQuery || link.Fragment != "" && !d.was.Load():
+		fmt.Fprintf(d.stderr, "forge-dash-window: another open: loading the app at %s\n", origin(link))
+		d.load(link)
+	case link.Fragment != "":
+		d.tell(goScript(origin(link)+"/", link.Fragment))
+	}
 }
 
 // proof is what a window answers to nonce: HMAC-SHA256 keyed by its token, in hex.
@@ -120,16 +204,19 @@ func writeAnswer(w http.ResponseWriter, value any) {
 	_ = json.NewEncoder(w).Encode(value)
 }
 
-// bringForward shows the window over the others, out of the Dock or taskbar when it was minimised, and
-// loads link when one is given.
-func (d *desktop) bringForward(link *url.URL) {
-	if link != nil {
-		d.mu.Lock()
-		d.link = link
-		d.mu.Unlock()
-		fmt.Fprintf(d.stderr, "forge-dash-window: another open: loading the app at %s\n", origin(link))
-		d.win.SetURL(link.String())
+// loadApp brings the app's page at link into the window, or has the window open on it.
+func (d *desktop) loadApp(link *url.URL) {
+	d.mu.Lock()
+	d.link = link
+	win := d.win
+	d.mu.Unlock()
+	if win != nil {
+		win.SetURL(d.address())
 	}
+}
+
+// bringForward shows the window over the others, out of the Dock or taskbar when it was minimised.
+func (d *desktop) bringForward() {
 	if d.win.IsMinimised() {
 		d.win.UnMinimise()
 	}

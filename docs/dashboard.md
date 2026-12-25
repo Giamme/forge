@@ -6,7 +6,8 @@ The dashboard app is an optional workbench for forge on your own machine: your r
 each harness session, and the harnesses themselves, in panels you dock, float and arrange as you like.
 It shows everything [forge-ui](forge-ui.md) shows, starts runs without an agent session, and keeps
 your harnesses up to date. It is one program, `forge-dash`, with its page built in; `forge dash`
-starts it and opens it in a window of its own. forge works the same without it, and forge-ui stays.
+starts it and opens it in a window of its own, and so does its icon among your computer's programs. forge
+works the same without it, and forge-ui stays.
 
 <table>
 <tr>
@@ -39,6 +40,9 @@ forge dash install    # download the program for this machine from forge's GitHu
 forge dash open       # start it and open it
 ```
 
+From then on it opens by its icon too, like any other program: `install` puts **Forge** in Applications on
+a Mac, in the Start menu on Windows and among your desktop's programs on Linux ([By its icon](#by-its-icon)).
+
 `install` shows what it will download and asks first (`--yes` answers for it, off a terminal). It
 fetches the program for your system and processor from the release of the forge you have, checks it
 against the SHA-256 the release lists, and puts it in `<data home>/forge/dash/forge-dash` (`~/.local/
@@ -61,11 +65,12 @@ the SHA-256 its publisher gives, into `<data home>/forge/toolchains`. Nothing on
 forge uses them only for this build. On Linux it also offers to install the window's GTK 4 and
 WebKitGTK 6.0 with your package manager (`sudo apt-get install libgtk-4-1 libwebkitgtk-6.0-4` on
 Debian and Ubuntu). It asks first; `--yes` skips the question, and `--check` only says what is there.
-With Go and Node already installed, `make -C dash` does the same build.
+Built on a terminal, the app gets its icon as with `install`. With Go and Node already installed,
+`make -C dash` does the same build, without the icon.
 
 `forge dash` runs the first program it finds: `FORGE_DASH_BIN`, the checkout's `dash/bin/forge-dash`,
-the downloaded one, then `forge-dash` on `PATH`. To remove the app, run `forge dash stop` and delete
-the program and the folders under [Files](#files).
+the downloaded one, then `forge-dash` on `PATH`. To remove the app, run `forge dash icon --remove` and
+`forge dash stop`, and delete the program and the folders under [Files](#files).
 
 ## Open, status, stop
 
@@ -74,6 +79,7 @@ forge dash open                       # start the app, or reuse the running one,
 forge dash open RUN_DIR               # open one run, by its run directory
 forge dash status                     # exit 0 when it runs, 1 when it does not; --json for the details
 forge dash stop                       # stop it and everything it started
+forge dash icon                       # put it among your computer's programs; --remove takes it away
 ```
 
 There is one app per user. `open` starts it in the background, prints its link, and opens that link;
@@ -103,8 +109,10 @@ terminals are open in it. `status` says so too.
 | `--read-only`, `FORGE_DASH_READONLY=1` | show everything, change nothing (see [Read-only mode](#read-only-mode)) |
 | `--no-extensions` (`open`) | open a window with nothing in it that extensions add, at **Extensions**, **Manage**, to turn off one that breaks the app; other windows keep theirs |
 | `--force` (`open`, `stop`) | end the running app without asking when it must be replaced or stopped, also with terminals open in it or when it does not answer |
+| `--keep` (`open`) | open the running app as it is when it would have to be replaced and has terminals open: what the icon does |
 | `FORGE_DASH_CHROME` | the browser for the Chrome window, a path or a command: one the app does not look for (Vivaldi, a Flatpak's command), or one of several |
 | `FORGE_DASH_WINDOW` | the desktop window's program, when it is not the `forge-dash-window` beside `forge-dash` (a build of your own) |
+| `FORGE_DASH_APPLICATIONS` | the folder for `Forge.app`, when your Mac's programs are not in Applications |
 
 Exit codes: 0 done, 1 not running (`status`), 2 a usage error, 3 the directory is not a run, 4 the
 app's state folder or its start failed (the message names `server.log`), 6 the running app has
@@ -123,6 +131,32 @@ and terminals go on. **Load it again** brings the window back. When it stops eac
 opens it at **Manage** with nothing in it that extensions add: turn off the one that did it, then press **Start with
 them**. **Copy the details** has what a report of the fault needs. The palette has **Start this window without
 extensions** too, to see whether one of them slows the app down.
+
+The process that draws the window can end as well, above all when an extension took all the memory there was. In the
+app's own window the page then comes back by itself, and a notice says so; a browser waits until you load it again.
+After two in a row the window does not start the app once more, but shows the page with those ways on.
+
+### By its icon
+
+Forge is among your computer's programs, and its icon opens it with no terminal:
+
+| System | Where it is |
+|---|---|
+| macOS | `Forge.app` in Applications, so the Finder, Spotlight and the Dock have it. Where you may not write to that folder, or it has another Forge, it goes into the `Applications` folder of your home folder |
+| Windows | **Forge** in the Start menu, from where you can pin it to the taskbar |
+| Linux | **Forge** among your desktop's programs, by an entry of its own: `~/.local/share/applications/io.github.giamme.forge.desktop` |
+
+`forge dash install` and `forge dash build` put it there the first time. `forge dash icon` does so at any time, and
+`forge dash icon --remove` takes it away again; Settings, About has both, in its line **Icon**. Once you took it away
+no update brings it back. On a Mac you may also move `Forge.app` to another folder, and it goes on being brought up to
+date there.
+
+A press on the icon starts the app with the options of your last `forge dash open`, through your own shell, so that
+`claude` and `codex` are found as in a terminal. The window is there at once, with Forge's mark, and the app comes into
+it as soon as it has started; when it does not start, the window says why, and can try again. A window that is open
+comes forward as you left it, and so it does for `forge dash open` in a terminal. The icon never ends anything: an app
+from before an update that still has terminals open is opened as it is. The icon opens the app's own window
+([below](#the-window)), so it needs that one: a browser's window has none.
 
 ### The window
 
@@ -143,16 +177,14 @@ a Linux desktop with Wayland the desktop itself says where a window opens.
 On a Mac the window is a program like any other, **Forge**, with its icon in the Dock and a menu bar that has
 the app's commands with their keys. Closing the window leaves Forge in the Dock, with the number of what waits
 for you on its icon, and a press on the icon brings the window back. Cmd Q ends the whole app, and asks first
-only when something would end with it. To open the app without a terminal, keep the icon in the Dock (in its
-menu, under Options): a press on it then starts the app with the options of your last `forge dash open`, through
-your own shell, so that `claude` and `codex` are found as in a terminal. The program is `Forge.app` in the app's
-state folder; each `open` brings it up to date. What you type stays as you type it: for Forge the smart quotes and
-dashes of macOS are off, which would make one long dash of the two in `--flag`.
+only when something would end with it. To keep the icon in the Dock for good, choose so in its menu, under Options.
+The program is `Forge.app`, in Applications or, once you took it out there, in the app's state folder; each start
+brings it up to date. What you type stays as you type it: for Forge the smart quotes and dashes of macOS are off,
+which would make one long dash of the two in `--flag`.
 
-On Windows the window's button in the taskbar has Forge's name and icon, and the number of what waits for you. Pin
-it (in its menu, **Pin to taskbar**) to open the app without a terminal: a press on it then starts the app with the
-options of your last `forge dash open`, or brings its window forward. On Windows and Linux a right click on the
-header brings the window's own menu, as on any title bar.
+On Windows the window's button in the taskbar has Forge's name and icon, and the number of what waits for you. Pinned
+(in its menu, **Pin to taskbar**), it opens the app as the one in the Start menu does. On Windows and Linux a right
+click on the header brings the window's own menu, as on any title bar.
 
 The window behaves like a program and not like a web page. The pointer is an arrow, and a text cursor only over sentences,
 code and what a machine says. A right click brings a menu where words can be cut, copied or pasted: in a field, and on
@@ -713,10 +745,9 @@ at that list shows in it. The app tells each thing once.
 no window of the app is in front, and with them that an AI waits for you to confirm a change. It is off until you turn
 it on. A press on one leads to what it is about, and one that you have read or answered goes by itself. In the app's
 own window they come in Forge's name: macOS asks you first whether Forge may, and keeps your answer in System
-Settings, under Notifications. On Linux the program that shows them for your desktop shows Forge's as well. For GNOME,
-which looks up who a notification comes from, the window keeps an entry of its own among yours,
-`~/.local/share/applications/io.github.giamme.forge.desktop`: it gives Forge its name and icon in GNOME's overview too,
-and it is in no list of programs.
+Settings, under Notifications. On Linux the program that shows them for your desktop shows Forge's as well. GNOME looks
+up who a notification comes from in the entry that Forge has among your programs ([By its icon](#by-its-icon)). Without
+an icon the entry stays, in no list of programs.
 
 ## Read-only mode
 
@@ -737,8 +768,8 @@ to that very setting.
   by default, which Ctrl +, Ctrl − and Ctrl 0 also change; less motion, which the app also takes from
   the system, as it does high contrast on Windows), Themes, Permissions (read-only), Terminals,
   Notifications, Pages (one arrangement per project; the locked pages, each with Unlock), Keyboard
-  (every key), and About (which forge the app found, where its settings are kept, the first-launch
-  setup and the tour again, and Quit).
+  (every key), and About (which forge the app found, where its icon is and where its settings are kept,
+  the first-launch setup and the tour again, and Quit).
 - **forge configuration**: every key of `forge config` in words, with who set it, for this machine or for
   one repository. A change shows its command first.
 - **Harness defaults**: the model and the folder a session starts with, one harness at a time, and the
@@ -837,6 +868,7 @@ forge itself, and the harnesses your runs call, reach the network as they always
 | `<state home>/forge/dash` (`~/.local/state` unless `XDG_STATE_HOME` says otherwise) | `server.json` (the running app's port, pid and token, readable by you only), `server.log`, `lock`, `open.html`, the desktop window's size and colour (`window-size.json`) and log (`window.log`), the Chrome window's browser profile (`window/`), the notifications, the harnesses' state and history, New run's plans, and `commands.jsonl`, the log of every change the app made |
 | `<config home>/forge/dash` (`~/.config`) | `prefs.json` (the settings), `layouts.json` (your workspaces) and `projects.json` (the folders you opened as projects) |
 | `<data home>/forge/dash` (`~/.local/share`) | the downloaded program and a note of its version |
+| Applications, the Start menu, or `<data home>/applications` | the icon, one file or bundle: see [By its icon](#by-its-icon) |
 
 These are the same on every system, Windows included (under your user folder). The app reads forge's
 runs through forge-ui's JSON server, which it starts itself, read-only; it writes nothing of forge's
@@ -905,6 +937,7 @@ waits.
 | Symptom | What to do |
 |---|---|
 | `forge dash` says there is no program | `forge dash install`, or `forge dash build` in a checkout |
+| Forge is not among your computer's programs | `forge dash icon` |
 | `make -C dash` fails with no Go or no Node | `forge dash build`: it offers both |
 | The app shows "forge was not found" or "too old" | install or update forge as the page says, then `forge dash stop` and `forge dash open` |
 | "This window stopped" | **Load it again**; when it comes back, **Start without extensions** and turn off the one that does it |

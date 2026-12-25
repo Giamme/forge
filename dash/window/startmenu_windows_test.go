@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -33,9 +34,9 @@ func TestTheShortcutOpensTheApp(t *testing.T) {
 	}
 	program, _ := os.Executable()
 	got := readShortcut(t, at)
-	want := []string{program, `--state "` + state + `" --start`, program + ",-3", tagline}
-	if len(got) != len(want) || !strings.EqualFold(got[0], want[0]) || got[1] != want[1] || got[2] != want[2] || got[3] != want[3] {
-		t.Errorf("it has %q, not %q", got, want)
+	// The shell writes the program's path out, also where it came with a short name, such as RUNNER~1.
+	if want := []string{`--state "` + state + `" --start`, program + ",-3", tagline}; !samePlace(got[0], program) || !slices.Equal(got[1:], want) {
+		t.Errorf("it opens %s and has %q, not %s and %q", got[0], got[1:], program, want)
 	}
 
 	// The same again leaves it as it is, and an app from elsewhere gets a shortcut of its own.

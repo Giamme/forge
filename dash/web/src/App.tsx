@@ -35,6 +35,7 @@ import { useAppearance, useTheme } from '@/theme/theme'
 import { AppGone } from '@/workbench/AppGone'
 import { AppUpdated } from '@/workbench/AppUpdated'
 import { AppBoundary } from '@/workbench/AppStopped'
+import { PageEnded } from '@/workbench/PageEnded'
 import { QuitDialog } from '@/workbench/Quit'
 import { blockerOf } from '@/workbench/blockers'
 import { WorkbenchProvider } from '@/workbench/context'
@@ -78,10 +79,11 @@ function subscribeHash(changed: () => void) {
   return () => window.removeEventListener('hashchange', changed)
 }
 
-export function App({ socket, prefs }: { socket: Socket; prefs: PrefsStore }) {
+// ended is how many pages before this one ended by themselves in this window (lib/page-ended.ts).
+export function App({ socket, prefs, ended = 0 }: { socket: Socket; prefs: PrefsStore; ended?: number }) {
   const hash = useSyncExternalStore(subscribeHash, () => window.location.hash)
   return (
-    <AppBoundary socket={socket}>
+    <AppBoundary socket={socket} ended={ended}>
       <LiveProvider socket={socket}>
         <PrefsProvider store={prefs}>
           <TooltipProvider>
@@ -92,7 +94,7 @@ export function App({ socket, prefs }: { socket: Socket; prefs: PrefsStore }) {
                     <Gallery />
                   </Suspense>
                 ) : (
-                  <Desk />
+                  <Desk ended={ended} />
                 )}
               </CommandDialogProvider>
             </Toaster>
@@ -108,7 +110,7 @@ export function App({ socket, prefs }: { socket: Socket; prefs: PrefsStore }) {
 
 // The settings and the user's own layouts are asked for together, and the desk shows once both are here: whole, at the
 // place where it was left, and nothing on it moves for what comes a moment later.
-function Desk() {
+function Desk({ ended }: { ended: number }) {
   const [layouts] = useState(() => new LayoutsStore())
   const layoutsLoaded = useFeedLayouts(layouts)
   const loaded = usePrefsLoaded() && layoutsLoaded
@@ -122,6 +124,7 @@ function Desk() {
       <LoadedDesk layouts={layouts} gone={gone} />
       <AppGone gone={gone} />
       <AppUpdated />
+      {ended > 0 && <PageEnded />}
     </>
   )
 }

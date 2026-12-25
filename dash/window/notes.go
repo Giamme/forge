@@ -98,7 +98,7 @@ func (d *desktop) sayNotes(may string) {
 // the window come (letForward).
 func (d *desktop) notePressed(id, token string) {
 	d.allow(token)
-	d.forward(nil)
+	d.forward()
 	command, _ := json.Marshal(map[string]string{"kind": "note", "id": id})
 	d.mu.Lock()
 	there := d.told != nil

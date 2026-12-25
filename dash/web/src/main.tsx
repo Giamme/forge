@@ -7,12 +7,14 @@ import { sayWhereDrawn } from './lib/drawn-rects'
 import { guardDroppedFiles } from './lib/dropped-files'
 import { standIn } from './lib/extensions'
 import { watchOutsideLinks } from './lib/outside'
+import { pagesEnded } from './lib/page-ended'
 import { PrefsStore } from './lib/prefs'
 import { appSocketURL, Socket } from './lib/socket'
 import { zoomNow } from './theme/theme'
 import { keptExtensions } from './workbench/kept-extensions'
 import './index.css'
 
+const ended = pagesEnded()
 sayWhereDrawn()
 tellContainers(zoomNow())
 
@@ -36,7 +38,7 @@ void Promise.race([faces, soon])
   .then(() =>
     createRoot(document.getElementById('root')!).render(
       <StrictMode>
-        <App socket={socket} prefs={prefs} />
+        <App socket={socket} prefs={prefs} ended={ended} />
       </StrictMode>,
     ),
   )

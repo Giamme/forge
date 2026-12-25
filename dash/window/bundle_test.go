@@ -134,19 +134,30 @@ func TestTheBundleGoesAmongThePrograms(t *testing.T) {
 	if _, err := writeBundle(filepath.Join(state, bundleName), state, s); err != nil {
 		t.Fatal(err)
 	}
-	before, _ := os.Stat(filepath.Join(state, bundleName))
+	if err := os.WriteFile(filepath.Join(state, bundleName, "mark"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	app, err := putBundle(state, folders, s)
 	if err != nil || app != filepath.Join(shared, bundleName) {
 		t.Fatalf("it is at %s, %v", app, err)
 	}
-	if after, _ := os.Stat(app); !os.SameFile(before, after) {
+	if _, err := os.Stat(filepath.Join(app, "mark")); err != nil {
 		t.Error("it is a copy")
-	}
-	if left := within(state); left != "" {
-		t.Errorf("the state folder still has %s", left)
 	}
 	if got := iconBundle(state, folders, known); got != app || asked > 0 {
 		t.Errorf("it is found at %q, by asking the system %d times", got, asked)
+	}
+
+	// An update puts another one in its place. The Dock then looks for the old one where it was at first, and is led on.
+	if err := os.WriteFile(s.Window, []byte("another window"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := writeBundle(app, state, s); err != nil {
+		t.Fatal(err)
+	}
+	links := os.Symlink(app, filepath.Join(root, "a link")) == nil // not everybody may make one on Windows
+	if first := filepath.Join(state, bundleName); links && !samePlace(first, app) || !links && within(state) != "" {
+		t.Errorf("where it was at first there is %s", within(state))
 	}
 
 	// Taken out, it goes back.
@@ -155,6 +166,9 @@ func TestTheBundleGoesAmongThePrograms(t *testing.T) {
 	}
 	if got := iconBundle(state, folders, known); got != "" || within(shared) != "" {
 		t.Errorf("it is still at %q", got)
+	}
+	if in, err := os.Lstat(filepath.Join(state, bundleName)); err != nil || !in.IsDir() {
+		t.Errorf("it did not go back: %v", err)
 	}
 
 	// The program of somebody else that has the name stays, and so does the Forge of another person.

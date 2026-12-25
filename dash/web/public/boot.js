@@ -22,6 +22,23 @@ try {
   // settings load.
 }
 
+// Forge's mark stands on the page until the desk is drawn (#opening in src/index.css). The app's own window is there before its
+// page is, so the mark comes at once in it. While the app started, the window had it on a page of its own (dash/window/opening.html),
+// and says since when: this page goes on with it from where it was, and takes the word out of its address.
+try {
+  var asked = new URLSearchParams(window.location.search)
+  var since = Number(asked.get('opening'))
+  if (since || window._wails || (window.webkit && window.webkit.messageHandlers) || (window.chrome && window.chrome.webview)) {
+    document.documentElement.style.setProperty('--since', Math.min(0, since && since - Date.now()) + 'ms')
+  }
+  if (since) {
+    asked.delete('opening')
+    window.history.replaceState(null, '', window.location.pathname + (String(asked) && '?' + asked) + window.location.hash)
+  }
+} catch {
+  // It comes as in a browser then: after a moment.
+}
+
 // A file of the app that did not come may be there a moment later: a browser drops what it asks for while the computer's
 // network changes, and a window that opens as a laptop wakes would stay empty. Three times in a minute the page loads
 // itself again, and says whether it does.

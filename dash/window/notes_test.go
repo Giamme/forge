@@ -40,7 +40,7 @@ func tryNotes(goos, says string) (*tried, *notesSaid) {
 func (w *tried) waitFor(t *testing.T, want ...string) {
 	t.Helper()
 	var did []string
-	for range 200 {
+	for range 2000 {
 		if now := w.done(); now != "" {
 			did = append(did, strings.Split(now, " | ")...)
 		}

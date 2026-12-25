@@ -233,7 +233,7 @@ func waitingWords(n int) string {
 // command has the page do what an item of the menu says. A closed window comes back for it.
 func (d *desktop) command(c json.RawMessage) {
 	if d.isClosed() {
-		d.forward(nil)
+		d.forward()
 	}
 	d.tell(commandScript(c))
 }

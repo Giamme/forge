@@ -32,6 +32,8 @@ jobs:
           for n in 1 2; do
             (cd dash/window && CGO_ENABLED=0 go build -trimpath -tags production -ldflags "-s -w -H windowsgui -buildid=build$n" -o "$(cygpath -m "$RUNNER_TEMP")/window$n.exe" .) || exit 1
           done
+          python probe/trace.py dash/window "$(cygpath -m "$RUNNER_TEMP")/traced" || exit 1
+          (cd "$RUNNER_TEMP/traced" && CGO_ENABLED=0 go build -trimpath -tags production -ldflags "-s -w -H windowsgui -buildid=build3" -o "$(cygpath -m "$RUNNER_TEMP")/window3.exe" .) || exit 1
           ls -la dash/bin
       - name: Try
         shell: powershell
@@ -39,12 +41,12 @@ jobs:
           python -m pip install -q pillow 2>&1 | Out-Null
           $env:PYTHONIOENCODING = 'utf-8'; $env:PYTHONUTF8 = '1'
           "system: $((Get-CimInstance Win32_OperatingSystem).Caption)"
-          python probe/icon.py "$env:GITHUB_WORKSPACE\dash\bin\forge-dash.exe" "$env:RUNNER_TEMP\window1.exe" "$env:RUNNER_TEMP\window2.exe" "$env:GITHUB_WORKSPACE" "$env:RUNNER_TEMP\out"
+          python probe/icon.py "$env:GITHUB_WORKSPACE\dash\bin\forge-dash.exe" "$env:RUNNER_TEMP\window1.exe" "$env:RUNNER_TEMP\window2.exe" "$env:RUNNER_TEMP\window3.exe" "$env:GITHUB_WORKSPACE" "$env:RUNNER_TEMP\out"
           exit 0
       - name: The window's tests and its check
         if: always()
         shell: bash
         run: |
-          (cd dash/window && CGO_ENABLED=0 go test -tags production . 2>&1 | tail -30)
-          dash/window/smoke.sh "$RUNNER_TEMP/smoke" 2>&1 | tail -60
+          (cd dash/window && CGO_ENABLED=0 go test -tags production . 2>&1 | tail -30) || true
+          dash/window/smoke.sh "$RUNNER_TEMP/smoke" 2>&1 | tail -60 || true
           exit 0

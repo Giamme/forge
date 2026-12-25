@@ -1,11 +1,11 @@
 // A panel that fails keeps the failure to itself: it says what happened and starts again.
-import { lazy } from 'react'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fakeSocket, Providers, stubFetch } from '@/test/fakes'
 import { mountWorkbench } from '@/test/workbench'
 import { WorkbenchProvider } from './context'
+import { panelBody } from './panel-body'
 import { PanelBoundary, PanelFrame } from './PanelFrame'
 import { PANEL_BY_ID } from './panels'
 
@@ -44,7 +44,7 @@ describe('a panel that fails', () => {
 it('a panel that is still opening goes by the name on its tab', () => {
   stubFetch({ '/app/prefs': {} })
   const m = mountWorkbench({}, [], '#/runs/k1/map')
-  const Coming = lazy(() => new Promise<never>(() => {}))
+  const Coming = panelBody(() => new Promise<never>(() => {}))
   render(
     <Providers socket={fakeSocket()} prefs={m.prefs}>
       <WorkbenchProvider store={m.store}>

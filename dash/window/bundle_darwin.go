@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -154,8 +153,7 @@ func alert(what, why string) {
 		"-e", "display alert (item 1 of said) message (item 2 of said) as critical", "-e", "end run", what, why).Run()
 }
 
-// openByBundle opens the window for whoever pressed the icon of the bundle app: it has the app started, as `forge dash open`
-// does, and shows it.
+// openByBundle opens the window for whoever pressed the icon of the bundle app.
 func openByBundle(app string) int {
 	o := options{stateDir: stateOf(app), smokeFile: os.Getenv(smokeVariable)}
 	if o.stateDir == "" {
@@ -171,21 +169,11 @@ func openByBundle(app string) int {
 	case errors.Is(err, os.ErrNotExist):
 		err = errors.New("what it kept of itself is gone from " + o.stateDir)
 	}
-	if err == nil {
-		s.Version = versionOf(s.Program)
-		goOnAsNew(app, o.stateDir, s, stderr)
-		if isOpen(o.stateDir) {
-			// The window that is there was opened from somewhere else: the system would have brought it forward itself.
-			if err = s.openWindow(stderr); err == nil {
-				return exitOK
-			}
-		} else {
-			var link *url.URL
-			if link, err = s.open(stderr); err == nil {
-				return show(o, link, s, stderr)
-			}
-		}
+	if err != nil {
+		didNotStart(stderr, err)
+		return exitWindow
 	}
-	didNotStart(stderr, err)
-	return exitWindow
+	s.Version = versionOf(s.Program)
+	goOnAsNew(app, o.stateDir, s, stderr)
+	return show(o, nil, s, stderr)
 }
