@@ -12,8 +12,8 @@
 # Pull requests are merged into dev, and main only receives releases from dev, so a push to main
 # runs nothing more: its commits already passed on dev.
 #
-# The whole suite takes about 40 minutes on one runner, so each OS and Python pair splits it into
-# 4 shards (tests/run_tests.py --shard). The "Tests passed" job at the end is the one check to
+# The whole suite takes over an hour on one Linux runner and two and a half on a Mac, so each OS and
+# Python pair splits it into 4 shards (tests/run_tests.py --shard). The "Tests passed" job at the end is the one check to
 # require for merging: it fails when the lint job (ruff, links) or any test job did, and passes
 # for a documentation-only change that lints clean and whose links resolve.
 # The msys2 job (Windows MSYS2 mode, a short list of tests) runs with the windows job but is not
@@ -95,7 +95,8 @@ jobs:
     needs: plan
     if: needs.plan.outputs.run == 'true'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    # About 20 minutes on Linux. On a Mac 25 to 57, by how busy its runner is.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
