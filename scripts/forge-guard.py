@@ -75,6 +75,7 @@ if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
 import forge_proc  # noqa: E402
+import forge_utf8  # noqa: E402
 
 PS_CANDIDATES = ('/bin/ps', '/usr/bin/ps')
 TERM_WAIT_S = 2.0
@@ -97,7 +98,7 @@ def _win_session(argv: list[str], record: str | None, orphans_file: str | None) 
     job = forge_proc.ProcessJob()
     job.attach(os.getpid())
     try:
-        rc = forge_proc.wait_as_it(subprocess.Popen(exec_argv))
+        rc = forge_proc.wait_as_it(subprocess.Popen(exec_argv, env=forge_utf8.theirs()))
     except FileNotFoundError:
         print('forge-guard: cannot execute %s: not found' % argv[0], file=sys.stderr)
         rc = 127

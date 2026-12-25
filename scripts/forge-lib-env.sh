@@ -58,6 +58,9 @@ forge_repo_memory_off() {
 forge_ensure_python3() {
   forge_is_windows || return 0
 
+  # Up to 3.14 it writes in an alphabet that lacks most letters. forge's own goes by UTF-8 (forge_utf8.py).
+  [ -n "${PYTHONUTF8:-}" ] || export PYTHONUTF8=1 _FORGE_UTF8=1
+
   local current exe win_exe cand base shim_dir shim cmd_shim expected cmd_expected
   current="$(command -v python3 2>/dev/null || true)"
   case "$current" in
@@ -111,6 +114,12 @@ forge_ensure_python3() {
     *":$shim_dir:"*) ;;
     *) export PATH="$shim_dir:$PATH" ;;
   esac
+}
+
+# For what is the person's own, a harness, their verify command or the app: the environment that they have. In a subshell,
+# or right before an exec.
+forge_their_env() {
+  [ -z "${_FORGE_UTF8:-}" ] || unset PYTHONUTF8 _FORGE_UTF8
 }
 
 _FORGE_ENV_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
