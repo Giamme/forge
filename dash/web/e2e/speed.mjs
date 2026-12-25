@@ -21,6 +21,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
+import { askApp } from './hands.mjs'
 
 const windows = process.platform === 'win32'
 const linux = process.platform === 'linux'
@@ -151,8 +152,8 @@ try {
   step('opening the app')
   await page.goto(target)
   await page.waitForSelector('[data-slot=page-header]')
-  const runs = await page.evaluate(async () => (await (await fetch('/api/runs')).json()).runs)
-  const projects = await page.evaluate(async () => (await (await fetch('/api/projects')).json()).projects ?? [])
+  const { runs } = await askApp(page, '/api/runs')
+  const { projects = [] } = await askApp(page, '/api/projects')
   const run = (runs.find((r) => (r.kind ?? 'plan') === 'plan') ?? runs[0])?.key
   const project = projects[0]?.id
   if (CPU > 1) {

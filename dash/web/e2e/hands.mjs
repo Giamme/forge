@@ -23,6 +23,19 @@ export function contentsOf(path) {
   }
 }
 
+// askApp asks the app for what its page could, with the token that the page keeps (src/lib/token.ts).
+export const askApp = (page, path, method = 'GET', body = undefined) =>
+  page.evaluate(
+    async ([path, method, body]) => {
+      const headers = { Accept: 'application/json', 'Content-Type': 'application/json', 'X-Forge-Dash-Token': localStorage.getItem('forge-dash-token') }
+      const answer = await fetch(path, { method, headers, body })
+      const said = await answer.text()
+      if (!answer.ok) throw new Error(`${method} ${path}: ${answer.status} ${said}`)
+      return said && JSON.parse(said)
+    },
+    [path, method, body === undefined ? undefined : JSON.stringify(body)],
+  )
+
 // closing ends the browser, and waits a minute for it at most: one that left a program behind is never told to be closed,
 // since that program holds its output open. Nor does it keep the pass from its end, with soonOver.
 export const closing = (browser) => Promise.race([browser.close(), new Promise((done) => setTimeout(done, 60_000).unref())])
