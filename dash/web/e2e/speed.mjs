@@ -22,6 +22,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
 import { askApp } from './hands.mjs'
+import { ownSkills } from './skill-list.mjs'
 
 const windows = process.platform === 'win32'
 const linux = process.platform === 'linux'
@@ -72,6 +73,7 @@ const runDirs = run(python, ['-X', 'utf8', '-I', join(root, 'ui', 'tools', 'demo
   .filter(Boolean)
 mkdirSync(join(dirs.config, 'forge', 'runs'), { recursive: true })
 writeFileSync(join(dirs.config, 'forge', 'runs', 'speed.txt'), `# the speed check's demo runs\n${runDirs.join('\n')}\n`)
+ownSkills(root, (args) => run(python, args, { env }))
 mkdirSync(join(dirs.config, 'forge', 'dash'), { recursive: true })
 writeFileSync(join(dirs.config, 'forge', 'dash', 'prefs.json'), JSON.stringify({ 'harnesses.checks': 'off', 'setup.done': true }))
 
