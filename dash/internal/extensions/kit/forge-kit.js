@@ -15,6 +15,7 @@
 import { LIMITS, METHODS } from './api.js'
 import './elements.js'
 import './controls.js'
+import { beatAsOne } from './beat.js'
 import { comeIn } from './come-in.js'
 import { mendDrags } from './drags.js'
 import { bringsFiles, mendDrops } from './drops.js'
@@ -1011,6 +1012,7 @@ mendDrags(window)
 mendDrops(window)
 mendPastes(window)
 mendPinches(window)
+beatAsOne(window)
 growBoxes()
 
 // A menu or a question of the app takes the keyboard out of the page, and the browser forgets which element had it.

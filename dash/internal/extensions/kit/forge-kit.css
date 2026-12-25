@@ -223,7 +223,8 @@ fd-lamp[state="amber"] {
 }
 /* What runs has a halo, as in the app: it beats in what the page is about, and stands still in its pane at the side, a list
    of its layers, a tab or a key. Its time comes from the app's own, which is none where less motion is asked for: then it
-   stands still everywhere. At each step the screen is put together anew, so it takes as few as look smooth. */
+   stands still everywhere. At each step the screen is put together anew, so it takes as few as look smooth and none between
+   two beats, and all the lamps of a page go by one clock (beat.js). */
 :where(fd-lamp[state="amber"]) {
   position: relative;
 }
@@ -265,6 +266,7 @@ fd-lamp[state="amber"] {
   100% {
     opacity: 0;
     transform: scale(1.4);
+    animation-timing-function: steps(1);
   }
 }
 fd-lamp[state="red"] {

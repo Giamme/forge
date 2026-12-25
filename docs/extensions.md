@@ -969,8 +969,11 @@ side pane give way there, and lie over the middle when a person asks for it.
 A few classes give a text the app's looks: `mono-code` for a path, a command or an id, `mono-value` for one that stands
 alone, and `mono-meta` for the quiet detail beside a name, such as an age or a count. What moves takes as long as things
 in the app do: `var(--fd-motion-fast)` for an answer to the pointer, `--fd-motion-base` for what opens and
-`--fd-motion-slow` for a pane that comes in. In a list of your own, a row under the pointer has `var(--fd-row-hover)`,
-and the one that is picked `var(--fd-module-2)` with an edge in `var(--fd-tile-line)`, as in the kit's and the app's.
+`--fd-motion-slow` for a pane that comes in. What moves for as long as something is at work may do so for hours: have it go in
+steps (`animation-timing-function: steps(8)` in each keyframe, and `steps(1)` where it rests), as an amber `<fd-lamp>` does,
+or the app's own window draws your page anew at every refresh of the screen. In a list of your own, a row under the pointer
+has `var(--fd-row-hover)`, and the one that is picked `var(--fd-module-2)` with an edge in `var(--fd-tile-line)`, as in the
+kit's and the app's.
 
 In high contrast, a setting of Windows, the browser takes a page's fills, rings, shadows and gradients away. What says of
 itself that it is on (`aria-selected`, `aria-pressed`, `aria-current`) has an outline there by the kit. What means nothing
