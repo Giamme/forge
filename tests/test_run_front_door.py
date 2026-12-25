@@ -8,6 +8,8 @@ leaves a run working in a folder it removes.
 import dataset_isolation  # noqa: F401  keeps forge's dataset and config out of the developer's home
 import json
 import os
+import shlex
+import shutil
 import subprocess
 import sys
 import threading
@@ -430,6 +432,19 @@ class AfterTests(FrontDoorCase):
             lock.unlink()
 
         threading.Thread(target=frees, daemon=True).start()
+        self.assertEqual(self.front('integrate', plan, '--approved').returncode, 0)
+        code, log = self.after(plan, 'integrate')
+        self.assertEqual(code, 0, log)
+        self.assertNotEqual(self.head(), before)
+
+    def test_a_git_that_lets_go_as_forge_is_turned_away_is_waited_for_too(self):
+        plan, before = self.over(), self.head()
+        lock, git = self.repo / '.git/index.lock', self.bin / 'git'
+        lock.touch()
+        git.unlink()                                            # a link to the real one
+        git.write_text('#!/bin/sh\n%s "$@"; code=$?\ncase " $* " in *" merge --ff-only "*) rm -f %s ;; esac\nexit $code\n'
+                       % (shlex.quote(shutil.which('git')), shlex.quote(str(lock))))
+        git.chmod(0o755)
         self.assertEqual(self.front('integrate', plan, '--approved').returncode, 0)
         code, log = self.after(plan, 'integrate')
         self.assertEqual(code, 0, log)
