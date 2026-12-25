@@ -272,7 +272,7 @@ describe("an extension's chat", () => {
     vi.stubGlobal('createImageBitmap', async () => ({ width: 40, height: 20, close() {} }))
     const { sent } = await open()
     await screen.findByRole('button', { name: /^Model\s*opus\s*high/ })
-    const paste = (...files: File[]) => fireEvent.paste(box(), { clipboardData: { files } })
+    const paste = (...files: File[]) => fireEvent.paste(box(), { clipboardData: { files, getData: () => '' } })
     paste(new File(['words'], 'notes.txt', { type: 'text/plain' }))
     paste(new File(['pixels'], 'shot.png', { type: 'image/png' }))
     const picture = await screen.findByRole('img', { name: 'shot.png' })

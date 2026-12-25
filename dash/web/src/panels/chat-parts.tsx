@@ -17,6 +17,7 @@ import { useGrows } from '@/lib/grows'
 import { bare, named, unseen } from '@/lib/hidden'
 import { messageBox } from '@/lib/message-boxes'
 import { useOptionKeys } from '@/lib/option-keys'
+import { hasWords } from '@/lib/pastes'
 import { specWords, useProfiles } from '@/lib/plans'
 import { sameFolder } from '@/lib/projects'
 import { useRepos } from '@/lib/repos'
@@ -90,7 +91,8 @@ export function Composer({
   const takes = !!(onPictures || onText) && !disabled
   const paste = (event: ClipboardEvent) => {
     const files = takes && onPictures ? picturesIn(event.clipboardData.files) : []
-    if (!files.length) return
+    // The cells of a table bring a picture of themselves along, and words are what this box is for.
+    if (!files.length || hasWords(window, event.clipboardData.getData('text/html'))) return
     event.preventDefault()
     onPictures?.(files)
   }

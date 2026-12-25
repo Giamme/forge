@@ -339,6 +339,19 @@ describe('Composer', () => {
     expect(box()).toHaveStyle({ height: '900px' })
     expect(box()).toHaveClass('max-h-[240px]')
   })
+
+  it('takes a picture that is pasted, and the words where what was copied has some', () => {
+    const took: string[] = []
+    render(<Composer value="" onChange={() => {}} onSend={() => {}} label="What should forge build?" placeholder="" onPictures={(files) => took.push(...files.map((file) => file.name))} />)
+    const paste = (markup: string, words = '') => {
+      const said: Record<string, string> = { 'text/html': markup, 'text/plain': words }
+      return !fireEvent.paste(box(), { clipboardData: { files: [new File(['a'], 'image.png', { type: 'image/png' })], getData: (type: string) => said[type] ?? '' } })
+    }
+    expect([paste('<img src="https://example.com/a.png">'), took]).toEqual([true, ['image.png']]) // copied in a browser
+    expect([paste('', 'shot.png'), took.length]).toEqual([true, 2]) // a file, copied in its folder
+    // The cells of a table bring a picture of themselves along: the browser puts their words into the box.
+    expect([paste('<table><tr><td>Rate</td><td>12</td></tr></table>', 'Rate\t12'), took.length]).toEqual([false, 2])
+  })
 })
 
 describe('Chats', () => {

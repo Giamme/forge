@@ -29,4 +29,4 @@ export function mendPastes(win) {
 }
 
 // hasWords: a picture that was copied in a browser brings its markup along, which has none.
-const hasWords = (win, markup) => new win.DOMParser().parseFromString(markup, 'text/html').body.textContent.trim() !== ''
+export const hasWords = (win, markup) => new win.DOMParser().parseFromString(markup, 'text/html').body.textContent.trim() !== ''
