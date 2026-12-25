@@ -25,6 +25,7 @@ import { closing, oneStepBehind, soonOver, still, tipOver, uneven, until, wordsU
 
 const windows = process.platform === 'win32'
 const linux = process.platform === 'linux'
+const mac = process.platform === 'darwin'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 const bin = process.env.FORGE_DASH_E2E_BIN || join(root, 'dash', 'bin', windows ? 'forge-dash.exe' : 'forge-dash')
 const python = process.env.PYTHON || (windows ? 'python' : 'python3')
@@ -808,8 +809,9 @@ try {
   }
   await go('#/new/describe')
   if (!(await until(() => page.evaluate(() => document.activeElement?.localName === 'textarea')))) fail(`the page where a goal is written opens with the keys on ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 160))}`)
+  if (mac) await page.keyboard.press('Tab') // in a field there, Option writes a sign, so one leaves it first
   await page.keyboard.press('Alt+Shift+Digit2')
-  await reached('#/runs')
+  if (!(await reached('#/runs'))) fail(`Alt Shift 2 went from the goal to ${await hash()}, not to the runs`)
   let keyed = await tabTo('input[aria-label="Filter runs"]')
   if (keyed) {
     await page.keyboard.type(picked.key)
