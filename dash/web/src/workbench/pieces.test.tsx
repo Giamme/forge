@@ -317,10 +317,12 @@ describe('sections', () => {
 
   function Sections() {
     const [status, setStatus] = useState('running')
+    const [run, setRun] = useState(RUN.run)
     return (
       <>
         <button onClick={() => setStatus('done')}>finish</button>
-        <PieceSections slot="run.sections" context={{ ...RUN, status }} />
+        <button onClick={() => setRun(`${run}+`)}>another run</button>
+        <PieceSections slot="run.sections" context={{ ...RUN, run, status }} />
       </>
     )
   }
@@ -422,6 +424,19 @@ describe('sections', () => {
     expect(names()).toEqual(['Deploys', 'Sounds'])
   })
 
+  it('come in below the others for another run when the one before had nothing for them', async () => {
+    const h = await draw(<Sections />, TWO, { checks: (row) => (row.run === `${RUN.run}+` ? null : { text: '4' }) })
+    await waitFor(() => expect(names()).toEqual(['Deploys', 'Sounds']))
+    const sounds = screen.getByTitle('Sounds, Harbor')
+    fireEvent.click(screen.getByRole('button', { name: 'another run' }))
+    await waitFor(() => expect(names()).toEqual(['Sounds']))
+    fireEvent.click(screen.getByRole('button', { name: 'another run' }))
+    await waitFor(() => expect(names()).toEqual(['Sounds', 'Deploys']))
+    expect(screen.getByTitle('Sounds, Harbor')).toBe(sounds) // and its page did not load again
+    h.comeBack()
+    await waitFor(() => expect(names()).toEqual(['Deploys', 'Sounds']))
+  })
+
   it('show a page that never says how high it is a moment after it loaded', async () => {
     await draw(<Sections />, [CHECKS])
     const frame = screen.getByTitle('Deploys, Harbor')
@@ -431,6 +446,22 @@ describe('sections', () => {
     expect(frame).toHaveClass('opacity-0')
     act(() => void vi.advanceTimersByTime(600))
     expect(frame).not.toHaveClass('opacity-0')
+  })
+
+  it('say that they load for as long as their page says that there is nothing in it yet', async () => {
+    await draw(<Sections />, [CHECKS])
+    const frame = screen.getByTitle('Deploys, Harbor') as HTMLIFrameElement
+    const { call } = joins(frame)
+    call(1, 'pieces.resize', { height: 0, busy: true })
+    fireEvent.load(frame)
+    await new Promise((done) => setTimeout(done, 700)) // longer than a page has that says nothing
+    expect(screen.getByText('Loading.')).toBeInTheDocument()
+    expect(frame).toHaveClass('opacity-0')
+    expect(frame.parentElement).toHaveStyle({ height: '72px' })
+    call(2, 'pieces.resize', { height: 96 })
+    await waitFor(() => expect(frame).not.toHaveClass('opacity-0'))
+    expect(screen.queryByText('Loading.')).toBeNull()
+    expect(frame.parentElement).toHaveStyle({ height: '96px' })
   })
 
   it('come back as high as they were', async () => {

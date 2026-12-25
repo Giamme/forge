@@ -1,8 +1,8 @@
 // The Run map's view (#319): what forge-ui's stage draws (its layers), how it sizes and colours the blocks
 // and which marks it lays over the plate, in forge-ui's words (app.js, the View menu), kept in the app's
 // settings; and the part of forge-ui's run model (runmodel.js) the replay and the critical path read.
+import * as code from '@forge-ui-static/runmodel.js'
 import type { StageLayers, StageOverlay } from '@/stage/load'
-import { useForgeUI } from './forge-ui'
 import type { RunDetail } from './forge'
 
 export const LAYERS_KEY = 'runmap.layers'
@@ -93,9 +93,10 @@ export interface RunModel {
   fmtDur(seconds: number): string
 }
 
-export function useRunModel() {
-  return useForgeUI<RunModel>('runmodel')
-}
+// It comes with the code of the panels that show a run, so that nothing is missing when they are first drawn. How the app
+// takes it from there: forge-ui.ts.
+window.ForgeRunModel ??= code.default
+export const runModel = window.ForgeRunModel as RunModel
 
 // The run as it was at time t, for the views drawn by the app: each task's status then. What an agent does
 // now, or why a task waits now, is no part of it.

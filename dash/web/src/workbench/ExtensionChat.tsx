@@ -21,6 +21,7 @@ import { Messages } from '@/panels/chat-messages'
 import { ChatComposer } from '@/panels/chat-composer'
 import { ModelChip } from '@/panels/chat-parts'
 import type { ExtensionPanelDef, PanelChat } from './registry'
+import { useLast } from './use-last'
 
 type ChatDef = ExtensionPanelDef & { chat: PanelChat }
 
@@ -31,7 +32,10 @@ export function ExtensionChat({ def }: { def: ChatDef }) {
   const readOnly = useAppStatus()?.read_only ?? false
   const place = chatPlace(def.extension, def.panel, project)
   const desk = useDesk(place)
-  const items = carried(useAbout(def.extension, def.panel))
+  const about = useAbout(def.extension, def.panel)
+  const items = carried(about)
+  const said = about.items.length > 0
+  const last = useLast(def.id, project, { shown: said })
   const chats = useExtensionChats(def.extension, def.panel, project)
   const key = desk.chat === undefined ? (chats.value?.[0]?.key ?? null) : desk.chat
   const { live, chat } = useDeskChat(desk, key)
@@ -104,6 +108,7 @@ export function ExtensionChat({ def }: { def: ChatDef }) {
           place={place}
           project={project}
           items={items}
+          room={last?.shown && !said}
           frame={def.frame}
           onItem={(item) => takeOff(def.extension, def.panel, item.id)}
           label={`Your message to ${agent}`}

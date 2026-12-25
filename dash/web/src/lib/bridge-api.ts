@@ -300,7 +300,7 @@ export const METHODS: MethodDef[] = [
     name: 'pieces.resize',
     permission: '',
     answers: 'page',
-    about: "In a section: how high its page is, in its pixels: {height, busy}; the section follows, up to 320. With busy the page still waits for what it shows, and the section keeps the room that it had the last time. The kit says it by itself when the manifest gives the section no height, and is busy while the page opens, asks for its files or the runs, or has something with aria-busy",
+    about: "In a section: how high its page is, in its pixels: {height, busy}; the section follows, up to 320. With busy the page still waits for what it shows, and the section keeps the room that it had the last time; a height of 0 with it: there is nothing in the page yet, and the app says that it loads. The kit says it by itself when the manifest gives the section no height, and is busy while the page opens, asks for its files or the runs, or has something with aria-busy",
   },
 ]
 

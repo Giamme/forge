@@ -34,7 +34,8 @@ export function PieceSections({ slot, context, className }: { slot: SlotName; co
     return () => clearTimeout(timer)
   }, [about])
   const wait = waited !== about && states.some((state) => state === undefined)
-  // The order they came in, for as long as the panel is open: the next time each has its own place from the start.
+  // The order they came in, for as long as the panel is open: the next time each has its own place from the start. One that
+  // goes, as another run has nothing for it, gives its place up: it comes back below those that stayed.
   const [order, setOrder] = useState<readonly string[]>([])
   const shown = sections.flatMap((piece, i): Shown[] => {
     const state = states[i]
@@ -44,7 +45,8 @@ export function PieceSections({ slot, context, className }: { slot: SlotName; co
     return [{ piece, state }]
   })
   const late = shown.flatMap(({ piece }) => (order.includes(piece.id) ? [] : [piece.id]))
-  if (late.length) setOrder([...order, ...late])
+  const stayed = order.filter((id) => shown.some(({ piece }) => piece.id === id))
+  if (late.length || stayed.length < order.length) setOrder([...stayed, ...late])
   shown.sort((a, b) => placeIn(order, a) - placeIn(order, b))
   const empty = JSON.stringify(sections.flatMap(({ id }, i) => (states[i] === null || states[i]?.hidden ? [id] : [])))
   useEffect(() => {
