@@ -3,6 +3,7 @@
 // started again with a new token.
 import { useEffect, useState } from 'react'
 import type { SocketState } from './socket'
+import { ask } from './token'
 
 export type Gone = 'stopped' | 'restarted'
 
@@ -12,9 +13,9 @@ export const ASK_EVERY_MS = 3000
 
 // whyGone asks the app's health route: no answer is a stopped app, a refused sign-in a restarted one. The app answers with
 // JSON, whatever is wrong with it. Anything else comes from another program, which got the port after the app had stopped.
-export async function whyGone(fetcher: typeof fetch = fetch): Promise<Gone | null> {
+export async function whyGone(asking = ask): Promise<Gone | null> {
   try {
-    const answer = await fetcher('/app/health', { headers: { Accept: 'application/json' }, cache: 'no-store' })
+    const answer = await asking('/app/health', { headers: { Accept: 'application/json' }, cache: 'no-store' })
     if (answer.status === 401 || answer.status === 403) return 'restarted'
     return answer.headers.get('Content-Type')?.includes('json') ? null : 'stopped'
   } catch {
@@ -23,7 +24,7 @@ export async function whyGone(fetcher: typeof fetch = fetch): Promise<Gone | nul
 }
 
 // useAppGone says whether the app is gone, once the socket has been away for GRACE_MS.
-export function useAppGone(connection: SocketState, fetcher: typeof fetch = fetch): Gone | null {
+export function useAppGone(connection: SocketState, asking = ask): Gone | null {
   const [gone, setGone] = useState<Gone | null>(null)
   const [seen, setSeen] = useState(false)
   const here = connection === 'open'
@@ -36,17 +37,17 @@ export function useAppGone(connection: SocketState, fetcher: typeof fetch = fetc
     if (!away) return
     let stopped = false
     let timer: ReturnType<typeof setTimeout>
-    const ask = async () => {
-      const why = await whyGone(fetcher)
+    const look = async () => {
+      const why = await whyGone(asking)
       if (stopped) return
       setGone(why)
-      timer = setTimeout(ask, ASK_EVERY_MS)
+      timer = setTimeout(look, ASK_EVERY_MS)
     }
-    timer = setTimeout(ask, GRACE_MS)
+    timer = setTimeout(look, GRACE_MS)
     return () => {
       stopped = true
       clearTimeout(timer)
     }
-  }, [away, fetcher])
+  }, [away, asking])
   return here ? null : gone
 }

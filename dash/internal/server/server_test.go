@@ -104,32 +104,37 @@ func (f *fixture) do(t *testing.T, method, path string, headers map[string]strin
 	return response
 }
 
-func (f *fixture) cookie() string {
-	return CookieName(f.port) + "=" + token
-}
-
-// The one route served without the token is /ext/, an extension's files, which its own frame key opens
-// and nothing else (ext_test.go).
-func TestNoRequestWithoutTheTokenIsServed(t *testing.T) {
+// The routes that are served without the token are /ext/, an extension's files, which its own frame key opens and nothing
+// else (ext_test.go), and the page's own files.
+func TestNothingOfTheAppIsServedWithoutTheToken(t *testing.T) {
 	f := newFixture(t, nil)
-	paths := []string{"/", "/index.html", "/assets/app-abc.js", "/some/app/route", "/app/health", "/app/status",
-		"/app/ws", "/api/runs", "/api/health", "/missing.png"}
-	for _, path := range paths {
-		for _, method := range []string{"GET", "HEAD", "POST"} {
+	for _, path := range []string{"/app/health", "/app/status", "/app/ws", "/app/enter", "/app/no-such-route", "/app/", "/api/runs", "/api/health", "/api/"} {
+		for _, method := range []string{"GET", "HEAD", "POST", "PUT", "DELETE"} {
+			if path == "/app/enter" && method == "POST" {
+				continue // it wants a word of its own (enter_test.go)
+			}
 			response := f.do(t, method, path, map[string]string{"Content-Type": "application/json"}, "")
 			if response.StatusCode != http.StatusUnauthorized {
 				t.Errorf("%s %s without a token: %d, want 401", method, path, response.StatusCode)
 			}
 		}
 		for _, bad := range []map[string]string{
-			{"X-Forge-Dash-Token": "wrong"},
-			{"Cookie": CookieName(f.port) + "=wrong"},
-			{"Cookie": CookieName(f.port+1) + "=" + token}, // another app's cookie
-			{"Authorization": "Bearer " + token},           // not a way in
+			{TokenHeader: "wrong"},
+			{"Cookie": "forge-dash-" + strconv.Itoa(f.port) + "=" + token}, // as it was once: a cookie goes to other servers too
+			{"Authorization": "Bearer " + token},
+			{"Sec-WebSocket-Protocol": tokenProtocol + token}, // a websocket's way, and this is none
 		} {
 			if response := f.do(t, "GET", path, bad, ""); response.StatusCode != http.StatusUnauthorized {
 				t.Errorf("GET %s with %v: %d, want 401", path, bad, response.StatusCode)
 			}
+		}
+	}
+	// Other ways to write such an address end at the refusal, at the page, or at the address as it should be.
+	for _, path := range []string{"//app/status", "/x/../app/status", "/./app/status", "/%61pp/status", "/app%2Fstatus", "/APP/status", "/app;/status", "/app"} {
+		response := f.do(t, "GET", path, nil, "")
+		body, _ := io.ReadAll(response.Body)
+		if page := strings.Contains(string(body), "<title>app</title>"); response.StatusCode == http.StatusOK && !page {
+			t.Errorf("GET %s without a token: %d %q", path, response.StatusCode, body)
 		}
 	}
 	if response := f.do(t, "POST", "/app/shutdown", map[string]string{"Content-Type": "application/json"}, "{}"); response.StatusCode != http.StatusUnauthorized {
@@ -137,32 +142,23 @@ func TestNoRequestWithoutTheTokenIsServed(t *testing.T) {
 	}
 }
 
-func TestTheTokenIsAcceptedFromTheCookieOrTheHeader(t *testing.T) {
+func TestThePagesOwnFilesNeedNoToken(t *testing.T) {
 	f := newFixture(t, nil)
-	for _, headers := range []map[string]string{{"Cookie": f.cookie()}, {TokenHeader: token}} {
-		response := f.do(t, "GET", "/app/status", headers, "")
-		if response.StatusCode != http.StatusOK {
-			t.Fatalf("GET /app/status with %v: %d", headers, response.StatusCode)
+	for _, path := range []string{"/", "/index.html", "/assets/app-abc.js", "/some/app/route"} {
+		if response := f.do(t, "GET", path, nil, ""); response.StatusCode != http.StatusOK || len(response.Cookies()) != 0 {
+			t.Errorf("GET %s: %d, cookies %v", path, response.StatusCode, response.Cookies())
+		}
+		// Another page of this computer cannot have them as a part of its own.
+		if response := f.do(t, "GET", path, map[string]string{"Sec-Fetch-Site": "same-site", "Sec-Fetch-Mode": "no-cors"}, ""); response.StatusCode != http.StatusForbidden {
+			t.Errorf("GET %s by another page: %d, want 403", path, response.StatusCode)
 		}
 	}
 }
 
-func TestTheLinksTokenBecomesACookieAndLeavesTheAddress(t *testing.T) {
+func TestTheHeaderCarriesTheToken(t *testing.T) {
 	f := newFixture(t, nil)
-	response := f.do(t, "GET", "/runs?token="+token+"&view=plan", nil, "")
-	if response.StatusCode != http.StatusSeeOther {
-		t.Fatalf("status %d, want 303", response.StatusCode)
-	}
-	if location := response.Header.Get("Location"); location != "/runs?view=plan" {
-		t.Fatalf("redirected to %q", location)
-	}
-	cookies := response.Cookies()
-	if len(cookies) != 1 || cookies[0].Name != CookieName(f.port) || cookies[0].Value != token ||
-		!cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteLaxMode || cookies[0].Path != "/" {
-		t.Fatalf("cookie %+v", cookies)
-	}
-	if bad := f.do(t, "GET", "/?token=nope", nil, ""); bad.StatusCode != http.StatusUnauthorized || len(bad.Cookies()) != 0 {
-		t.Fatalf("a wrong token in the link: %d, cookies %v", bad.StatusCode, bad.Cookies())
+	if response := f.do(t, "GET", "/app/status", map[string]string{TokenHeader: token}, ""); response.StatusCode != http.StatusOK {
+		t.Fatalf("GET /app/status with the token: %d", response.StatusCode)
 	}
 }
 
@@ -245,7 +241,7 @@ func TestEveryAnswerCarriesThePolicyHeaders(t *testing.T) {
 
 func TestThePageAndItsFiles(t *testing.T) {
 	f := newFixture(t, nil)
-	auth := map[string]string{"Cookie": f.cookie()}
+	auth := map[string]string{TokenHeader: token}
 	for path, want := range map[string]int{"/": 200, "/runs/abc": 200, "/assets/app-abc.js": 200, "/missing.js": 404,
 		"/fonts/d-din.woff2": 200, "/../../etc/passwd": 307, "/assets/../../go.mod": 307, "/go.mod": 404} {
 		if response := f.do(t, "GET", path, auth, ""); response.StatusCode != want {
@@ -271,7 +267,7 @@ func TestThePageAndItsFiles(t *testing.T) {
 
 func TestABinaryWithoutTheFrontEndSaysHowToBuildIt(t *testing.T) {
 	f := newFixture(t, fstest.MapFS{".keep": {Data: []byte("x")}})
-	response := f.do(t, "GET", "/", map[string]string{"Cookie": f.cookie()}, "")
+	response := f.do(t, "GET", "/", map[string]string{TokenHeader: token}, "")
 	body, _ := io.ReadAll(response.Body)
 	if response.StatusCode != http.StatusOK || !strings.Contains(string(body), "make -C dash") {
 		t.Fatalf("%d %q", response.StatusCode, body)
@@ -296,7 +292,7 @@ func TestTheAPIGoesToTheDataServer(t *testing.T) {
 	dataPort, _ := strconv.Atoi(strings.TrimPrefix(data.URL, "http://127.0.0.1:"))
 	f.data = func() (int, bool) { return dataPort, true }
 	// The page's own guess at the data server's token is dropped: the app sends its own.
-	response := f.do(t, "GET", "/api/runs?x=1", map[string]string{"Cookie": f.cookie(), dataserver.TokenHeader: "guess"}, "")
+	response := f.do(t, "GET", "/api/runs?x=1", map[string]string{TokenHeader: token, dataserver.TokenHeader: "guess"}, "")
 	body, _ := io.ReadAll(response.Body)
 	if response.StatusCode != 200 || string(body) != `{"runs": []}` {
 		t.Fatalf("%d %q", response.StatusCode, body)
@@ -318,7 +314,7 @@ func TestTheAPIGoesToTheDataServer(t *testing.T) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write([]byte("<!doctype html>"))
 	})
-	export := f.do(t, "GET", "/api/runs/abc/export?texts=0&paths=0", map[string]string{"Cookie": f.cookie()}, "")
+	export := f.do(t, "GET", "/api/runs/abc/export?texts=0&paths=0", map[string]string{TokenHeader: token}, "")
 	policies := export.Header.Values("Content-Security-Policy")
 	if export.StatusCode != 200 || !slices.Contains(policies, "default-src 'none'; sandbox") || len(policies) < 2 ||
 		!strings.HasPrefix(export.Header.Get("Content-Disposition"), "attachment") {
@@ -341,8 +337,8 @@ func TestTheWebsocketNeedsTheTokenAndThePagesOrigin(t *testing.T) {
 	self := "http://127.0.0.1:" + strconv.Itoa(f.port)
 	for _, headers := range []http.Header{
 		{"Origin": {self}},
-		{"Origin": {"http://127.0.0.1:8765"}, "Cookie": {f.cookie()}},
-		{"Origin": {"https://evil.example"}, "Cookie": {f.cookie()}},
+		{"Origin": {"http://127.0.0.1:8765"}, TokenHeader: {token}},
+		{"Origin": {"https://evil.example"}, TokenHeader: {token}},
 	} {
 		conn, response, err := dial(t, f, headers)
 		if err == nil {
@@ -354,7 +350,7 @@ func TestTheWebsocketNeedsTheTokenAndThePagesOrigin(t *testing.T) {
 			t.Errorf("upgrade with %v: %v", headers, response)
 		}
 	}
-	conn, _, err := dial(t, f, http.Header{"Origin": {self}, "Cookie": {f.cookie()}})
+	conn, _, err := dial(t, f, http.Header{"Origin": {self}, TokenHeader: {token}})
 	if err != nil {
 		t.Fatalf("the page's own upgrade was refused: %v", err)
 	}
@@ -387,7 +383,7 @@ func send(t *testing.T, conn *websocket.Conn, message envelope) {
 func TestTheHubSendsTheLastEventOnSubscribeAndEveryNewOne(t *testing.T) {
 	f := newFixture(t, nil)
 	f.hub.Publish("status", map[string]int{"n": 1})
-	conn, _, err := dial(t, f, http.Header{"Origin": {"http://127.0.0.1:" + strconv.Itoa(f.port)}, "Cookie": {f.cookie()}})
+	conn, _, err := dial(t, f, http.Header{"Origin": {"http://127.0.0.1:" + strconv.Itoa(f.port)}, TokenHeader: {token}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -420,7 +416,7 @@ func TestWhatAPageSaysGoesToTheOthersThatListen(t *testing.T) {
 	f.hub.OnSubscribe = func(topic string) { subscribed <- topic }
 	f.hub.mu.Unlock()
 	page := func(topics ...string) *websocket.Conn {
-		conn, _, err := dial(t, f, http.Header{"Origin": {"http://127.0.0.1:" + strconv.Itoa(f.port)}, "Cookie": {f.cookie()}})
+		conn, _, err := dial(t, f, http.Header{"Origin": {"http://127.0.0.1:" + strconv.Itoa(f.port)}, TokenHeader: {token}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -462,7 +458,7 @@ func TestAStreamSendsNewPagesItsSnapshotAndTheOthersTheChange(t *testing.T) {
 	f.hub.OnSubscribe = func(topic string) { subscribed <- topic }
 	f.hub.OnVisibility = func() { hidden <- f.hub.AllHidden() }
 	f.hub.mu.Unlock()
-	headers := http.Header{"Origin": {"http://127.0.0.1:" + strconv.Itoa(f.port)}, "Cookie": {f.cookie()}}
+	headers := http.Header{"Origin": {"http://127.0.0.1:" + strconv.Itoa(f.port)}, TokenHeader: {token}}
 	page := func() *websocket.Conn {
 		conn, _, err := dial(t, f, headers)
 		if err != nil {
@@ -512,7 +508,7 @@ func TestAStreamSendsNewPagesItsSnapshotAndTheOthersTheChange(t *testing.T) {
 
 func TestClosingTheHubEndsEveryConnection(t *testing.T) {
 	f := newFixture(t, nil)
-	conn, _, err := dial(t, f, http.Header{"Origin": {"http://127.0.0.1:" + strconv.Itoa(f.port)}, "Cookie": {f.cookie()}})
+	conn, _, err := dial(t, f, http.Header{"Origin": {"http://127.0.0.1:" + strconv.Itoa(f.port)}, TokenHeader: {token}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -611,7 +607,7 @@ func TestShutdownIsCalledAfterTheAnswer(t *testing.T) {
 // A window goes by the last event it got, so of settings saved together the last event has them all.
 func TestPrefsSavedTogetherGoOutInOrder(t *testing.T) {
 	f := newFixture(t, nil)
-	conn, _, err := dial(t, f, http.Header{"Origin": {"http://127.0.0.1:" + strconv.Itoa(f.port)}, "Cookie": {f.cookie()}})
+	conn, _, err := dial(t, f, http.Header{"Origin": {"http://127.0.0.1:" + strconv.Itoa(f.port)}, TokenHeader: {token}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -654,7 +650,7 @@ func TestPrefsSavedTogetherGoOutInOrder(t *testing.T) {
 
 func TestPrefsAreSavedAndSentToOtherWindows(t *testing.T) {
 	f := newFixture(t, nil)
-	conn, _, err := dial(t, f, http.Header{"Origin": {"http://127.0.0.1:" + strconv.Itoa(f.port)}, "Cookie": {f.cookie()}})
+	conn, _, err := dial(t, f, http.Header{"Origin": {"http://127.0.0.1:" + strconv.Itoa(f.port)}, TokenHeader: {token}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -749,7 +745,7 @@ func TestALinkToAnotherSiteOpensInTheUsersBrowser(t *testing.T) {
 // One page runs the extensions' background pages: the oldest subscribed; when it leaves, the next.
 func TestOnePageRunsTheBackgroundPages(t *testing.T) {
 	f := newFixture(t, nil)
-	headers := http.Header{"Origin": {"http://127.0.0.1:" + strconv.Itoa(f.port)}, "Cookie": {f.cookie()}}
+	headers := http.Header{"Origin": {"http://127.0.0.1:" + strconv.Itoa(f.port)}, TokenHeader: {token}}
 	open := func() *websocket.Conn {
 		conn, _, err := dial(t, f, headers)
 		if err != nil {

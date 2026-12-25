@@ -1,5 +1,5 @@
-"""show.py PROGRAM WINDOW ROOT OUT: a file shown where it lies, the menu key, and the system's own parts of the window in the theme's
-side, on a Mac or on Windows, on the real places of a machine that nobody lives on."""
+"""show.py PROGRAM WINDOW ROOT OUT: two fingers that pinch, the menu key, and what a folder shows that opens for the first time, on a
+Mac or on Windows, on the real places of a machine that nobody lives on."""
 import base64, json, os, pathlib, re, shutil, signal, subprocess, sys, tempfile, time, traceback, urllib.request
 
 program, window, root, out = sys.argv[1], *(pathlib.Path(a) for a in sys.argv[2:5])
@@ -9,6 +9,9 @@ state, config = home / '.local/state/forge/dash', home / '.config/forge/dash'
 traced = home / 'forge-trace.log'
 out.mkdir(parents=True, exist_ok=True)
 env = {**{k: v for k, v in os.environ.items() if k != 'CI'}, 'FORGE_DASH_FORGE': str(root), 'FORGE_DASH_CHROME': str(out / 'no-chrome'), 'FORGE_DASH_BROWSER': '', 'FORGE_UPDATE_CHECK': 'off'}
+
+
+if not mac: env['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] = '--remote-debugging-port=9333'
 
 
 def say(*words): print('[icon]', *words, flush=True)
@@ -352,7 +355,16 @@ config.mkdir(parents=True, exist_ok=True)
 (config / 'prefs.json').write_text(json.dumps({'setup.done': True, 'app.close-noticed': True, 'theme': 'dark'}))
 code = home / 'code'
 for name in ('shop/src/api', 'blog', 'my notes', "it's 100% mine"): (code / name).mkdir(parents=True, exist_ok=True)
-run('git', 'init', '-q', code / 'shop', quiet=True)
+board = code / 'shop/design/boards/shop'
+(board / 'frames').mkdir(parents=True)
+(board / 'tokens.css').write_text(':root { --accent: #1f7a5c; }\n')
+for name in ('home', 'tea', 'bag'): (board / f'frames/{name}.html').write_text(f'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{name}</title><link rel="stylesheet" href="../tokens.css"><style>body {{ font: 40px sans-serif; padding: 60px }} h1 {{ color: var(--accent) }}</style></head><body><h1>{name}</h1><p>A small tea shop.</p></body></html>')
+(board / 'board.json').write_text(json.dumps({'forge_design_board': 1, 'name': 'Shop', 'about': 'A small tea shop.', 'tokens': 'tokens.css', 'start': 'home', 'frames': [{'id': name, 'title': name, 'file': f'frames/{name}.html', 'x': 1400 * i, 'y': 0, 'width': 1280, 'height': 860} for i, name in enumerate(('home', 'tea', 'bag'))]}, indent=2))
+for part in ('window', 'internal/launcher', 'internal/command', 'internal/term'):
+    (code / 'shop' / part).mkdir(parents=True)
+    for one in (root / 'dash' / part).glob('*.go'): shutil.copy2(one, code / 'shop' / part)
+run('git', 'init', '-q', code / 'shop', quiet=True); run('git', '-C', code / 'shop', 'add', '-A', quiet=True)
+run('git', '-C', code / 'shop', '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-qm', 'one', quiet=True)
 installed = pathlib.Path(program).with_name('forge-dash-window' + ('' if mac else '.exe'))
 shutil.copy2(window, installed)
 run(program, 'open', quiet=True)
@@ -420,84 +432,154 @@ def told(): return where()['told']
 
 
 @part
-def from_a_row():
+def the_menu_key():
     global opened
     opened = {name: app_says('app/projects/open', {'path': str(code / name)})['id'] for name in ('shop', 'my notes', "it's 100% mine")}
     go('#/projects/all'); key(DOWN); time.sleep(0.4); say(where())
     menu_key(); time.sleep(1.0); say('the menu by the key:', ask_page(MENU)); picture('row-menu')
-
-    def chosen():
-        words('Show'); time.sleep(0.4); say('typed Show:', ask_page(MENU)); key(ENTER)
-    shown('from the menu of a row', chosen, 'from-a-row')
-    say('back in Forge:', where())
-    menu_key(); time.sleep(0.8); say('the menu again:', ask_page(MENU)); key(ESCAPE); time.sleep(0.6); say('after Escape:', where())
-
-
-@part
-def from_a_page():
-    for name, at in opened.items():
-        go(f'#/projects/{at}/runs'); shown(f'{name}, by the key beside its path', pressed(), 'odd-name' if '%' in name else None)
-    shutil.rmtree(code / 'my notes'); no_manager()
-    go(f"#/projects/{opened['shop']}/runs"); go(f"#/projects/{opened['my notes']}/runs"); say('its folder is gone:', where(), ask_page(PRESS % json.dumps(WORDS)))
-
-
-@part
-def saved():
-    go('#/settings/themes')
-    say('pressed:', ask_page("""const key = [...document.querySelectorAll('button')].find((one) => one.textContent.trim() === 'Export'); key?.click(); await new Promise((done) => setTimeout(done, 1500)); say(!!key)"""))
-    picture('saved'); say('it says:', told())
-    shown('from the notice', lambda: say('pressed:', ask_page("""const key = [...document.querySelectorAll('[data-slot=toast] button')].find((one) => one.textContent.startsWith('Show')); key?.click(); say(key?.textContent ?? 'no such key')""")), 'from-the-notice')
-
-
-@part
-def the_icon():
-    run(program, 'icon'); go('#/settings/about'); time.sleep(1); picture('about')
-    shown('the icon, which is a program', pressed('the icon'), 'the-icon')
-    shown('the settings file', pressed('the settings file'))
-    say('and what runs of Forge:', ours())
-
-
-@part
-def sides():
-    go('#/projects/all')
-    for system, app in ((False, 'dark'), (True, 'light'), (True, 'dark'), (False, 'light'), (False, 'system'), (True, 'system')):
-        night(system); theme(app); time.sleep(0.6)
-        name = f'{app}-on-{"dark" if system else "light"}'
-        say(name, ask_page(SIDE)); corner('corner-' + name, 110, 44, 5)
-        asks(name)
-        if mac: corner('under-' + name, 110, 44, 5)
-        goes_back()
-    say('as the system, which is dark:', ask_page(SIDE)); night(False); time.sleep(0.8); say('and turned light:', ask_page(SIDE)); picture('turned-light')
-    theme('dark'); say('dark:', ask_page(SIDE)); theme('system'); say('and with the system again:', ask_page(SIDE)); picture('system-again')
+    key(ESCAPE); time.sleep(0.6); say('after Escape:', where())
+    # A key that has the keyboard has no menu: nothing is pressed by the key.
+    say('on a key:', ask_page("""const key = [...document.querySelectorAll('button')].find((one) => one.textContent.trim() === 'Open a folder'); key?.focus(); say(key?.textContent ?? 'none')"""))
+    menu_key(); time.sleep(1.0); say('dialogs:', dialogs(), where())
+    if dialogs(): goes_back()
 
 
 @part
 def over_a_text():
-    """the menu of the system's over a field, by the key"""
+    """the menu of the system's over a field, by the key and by the pointer"""
     go('#/projects/all')
+    FIELD = """const field = [...document.querySelectorAll('input')].find((one) => one.placeholder === 'Find by name or folder'); field?.focus(); """
     for system, app in ((False, 'dark'), (True, 'light')):
-        night(system); theme(app); say('in:', ask_page("""const field = document.querySelector('[data-slot=sidebar] input'); field?.focus(); say(field?.placeholder ?? 'no field')"""))
+        night(system); theme(app); say('in:', ask_page(FIELD + """say(field?.placeholder ?? 'no field')"""))
         words('shop'); time.sleep(0.3); chord('a') if not mac else tell('key 0 c'); time.sleep(0.2)
-        menu_key(); time.sleep(1.2); picture(f'text-menu-{app}'); key(ESCAPE); time.sleep(0.6); say('after it:', where()); ask_page("""const field = document.querySelector('[data-slot=sidebar] input'); field?.select(); document.execCommand('delete'); say(1)""")
+        menu_key(); time.sleep(1.2); picture(f'text-menu-{app}'); key(ESCAPE); time.sleep(0.6); say('after it:', where())
+        ask_page(FIELD + """field?.select(); document.execCommand('delete'); say(1)""")
     night(False); theme('dark')
 
 
-@part
-def no_repository():
-    go('#/new/chat')
-    browse = """const at = [...document.querySelectorAll('button')].find((b) => /repository/i.test(b.textContent) || b.querySelector('.sr-only')?.textContent === 'Repository '); at?.click(); await new Promise((done) => setTimeout(done, 700));
-      const key = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Browse folders…'); key?.click(); say([at?.textContent, key?.textContent])"""
-    asks(None, lambda: say('pressed:', ask_page(browse))); pick(code / 'blog'); time.sleep(3); picture('run-no-git'); say('a folder without git:', where()); key(ESCAPE)
+SEEN = """if (!window.__heard) { window.__heard = []; for (const type of ['wheel', 'gesturestart', 'gesturechange', 'gestureend', 'scroll']) window.addEventListener(type, (event) => { const one = [type, event.ctrlKey, event.deltaY?.toFixed(1), event.scale?.toFixed(2), event.target.localName ?? 'page']; window.__heard.push(one); setTimeout(() => one.push(event.defaultPrevented ? 'taken' : 'free'), 0) }, { capture: true, passive: true }) } """
+HEARD = SEEN + """await new Promise((done) => setTimeout(done, 60)); const heard = window.__heard.splice(0); const kinds = {}; for (const one of heard) kinds[one[0]] = (kinds[one[0]] ?? 0) + 1; say({ kinds, first: heard[0], last: heard.at(-1), scale: visualViewport.scale, wide: [innerWidth, document.documentElement.clientWidth], touch: [navigator.maxTouchPoints, document.documentElement.style.touchAction] })"""
 
 
-@part
-def at_the_end():
-    go('#/projects/all')
-    if not mac: return
-    chord('t'); time.sleep(4); words('sleep 600'); key(ENTER); time.sleep(1.5); picture('at-work'); say('a terminal:', where())
-    go('#/projects/all'); asks(); chord('q'); time.sleep(2.5); picture('quit-asks'); say('Quit under the dialog, with a command at work:', dialogs(), where()); key(ESCAPE); time.sleep(1); say(where())
-    for one in app_says('app/terminals')['sessions']: app_says('app/terminals/' + one['id'], method='DELETE')
-    time.sleep(2); asks(); chord('q'); say('Quit, with nothing at work: over after', until(lambda: not ours(), 15), 'ms', ours())
+def middle(of):
+    """where the thing's middle is on the screen"""
+    x, y, w, h = windows()[0]
+    got = ask_page(f"""const box = document.querySelector({json.dumps(of)})?.getBoundingClientRect(); say(box ? [box.x + box.width / 2, box.y + box.height / 2, innerWidth, innerHeight] : null)""")
+    if not isinstance(got, list): say('nothing like', of, got); return x + w // 2, y + h // 2
+    return int(x + got[0] * w / got[2]), int(y + got[1] * h / got[3])
+
+
+if mac:
+    @part
+    def pinch():
+        go(f"#/projects/{opened['shop']}/runs"); time.sleep(1)
+        for name, address, of, wait in (('architecture', '#/extensions/architecture/map', 'iframe[data-extension=architecture]', 9), ('design', '#/extensions/design/design', 'iframe[data-extension=design]', 6), ('page', '#/projects/all', 'table', 1)):
+            go(address); time.sleep(wait); x, y = middle(of); ask_page(HEARD)
+            tell(f'move {x} {y}'); time.sleep(0.4); picture(f'{name}-0')
+            tell('pinch 2 12'); time.sleep(0.9); picture(f'{name}-1'); say(f'{name}, twice as near:', ask_page(HEARD))
+            tell('pinch 0.25 12'); time.sleep(0.9); picture(f'{name}-2'); say(f'{name}, four times as far:', ask_page(HEARD))
+        go('#/terminals'); chord('t'); time.sleep(4); words('seq 300'); key(ENTER); time.sleep(1.5); x, y = middle('.xterm'); ask_page(HEARD)
+        tell(f'move {x} {y}'); time.sleep(0.3); picture('terminal-0'); tell('pinch 2 12'); time.sleep(0.8); picture('terminal-1'); say('a terminal:', ask_page(HEARD))
+        for one in app_says('app/terminals')['sessions']: app_says('app/terminals/' + one['id'], method='DELETE')
+
+    @part
+    def the_icon():
+        run(program, 'icon'); go('#/settings/about'); ask_page("window.dispatchEvent(new Event('focus')); say(1)"); time.sleep(2); picture('about')
+        shown('the icon, which is a program', pressed('the icon'), 'the-icon'); say('and what runs of Forge:', ours())
+else:
+    def cdp(*words):
+        got = run('node', root / 'probe/pinch.mjs', *words, quiet=True, wait=90)
+        return (got.stdout.strip() or got.stderr.strip()[-700:])
+
+    def wheel(x, y, notches, held=True):
+        u.SetCursorPos(x, y); time.sleep(0.2)
+        if held: press(0x11, False)
+        for _ in range(abs(notches)): u.mouse_event(0x800, 0, 0, ctypes.c_ulong(120 if notches > 0 else -120 & 0xFFFFFFFF), 0); time.sleep(0.08)
+        if held: press(0x11, True)
+        time.sleep(0.5)
+
+    class PointerInfo(ctypes.Structure): _fields_ = [('kind', t.DWORD), ('id', t.UINT), ('frame', t.UINT), ('flags', t.DWORD), ('device', t.HANDLE), ('window', t.HWND), ('at', t.POINT), ('fine', t.POINT), ('raw', t.POINT), ('fineraw', t.POINT), ('time', t.DWORD), ('history', t.UINT), ('data', ctypes.c_int32), ('keys', t.DWORD), ('count', ctypes.c_uint64), ('button', t.DWORD)]
+    class TouchInfo(ctypes.Structure): _fields_ = [('info', PointerInfo), ('flags', t.DWORD), ('mask', t.DWORD), ('contact', t.RECT), ('raw', t.RECT), ('turned', t.UINT), ('pressure', t.UINT)]
+
+    def fingers(x, y, begins, ends, steps=14):
+        """two fingers on the glass, begins px apart, and at the end ends px"""
+        def put(apart, flags):
+            both = (TouchInfo * 2)()
+            for i, side in enumerate((-1, 1)):
+                one, at = both[i], (x + side * apart // 2, y)
+                one.info.kind, one.info.id, one.info.flags, one.info.at = 2, i, flags, t.POINT(*at)
+                one.mask, one.contact, one.turned, one.pressure = 7, t.RECT(at[0] - 4, at[1] - 4, at[0] + 4, at[1] + 4), 90, 32000
+            return u.InjectTouchInput(2, both) or k.GetLastError()
+        said = [put(begins, 0x10006)]
+        for i in range(1, steps + 1): time.sleep(0.03); said.append(put(begins + (ends - begins) * i // steps, 0x20006))
+        time.sleep(0.03); said.append(put(ends, 0x40000)); time.sleep(0.8)
+        return sorted(set(said))
+
+    @part
+    def pinch():
+        say('touches can be made:', u.InitializeTouchInjection(2, 1), 'the system has', u.GetSystemMetrics(95), 'fingers')
+        go(f"#/projects/{opened['shop']}/runs"); time.sleep(1)
+        for name, address, of, wait in (('architecture', '#/extensions/architecture/map', 'iframe[data-extension=architecture]', 9), ('design', '#/extensions/design/design', 'iframe[data-extension=design]', 6), ('page', '#/projects/all', 'table', 1)):
+            go(address); time.sleep(wait); x, y = middle(of); say(name, 'at', x, y, cdp('facts')); picture(f'{name}-0')
+            wheel(x, y, 3); say(f'{name}, three notches with Ctrl:', cdp('facts')); picture(f'{name}-1')
+            say(f'{name}, two fingers on the glass, twice as far apart:', fingers(x, y, 120, 240), cdp('facts')); picture(f'{name}-2')
+            say(f'{name}, and together:', fingers(x, y, 240, 60), cdp('facts')); picture(f'{name}-3')
+            wx, wy, ww, wh = windows()[0]
+            say(f'{name}, a trackpad:', cdp('pinch', str((x - wx) / ww), str((y - wy) / wh), '1.5')); picture(f'{name}-4')
+
+    @part
+    def own_menu():
+        """the window's own menu, by the right button on the title bar"""
+        go('#/projects/all')
+        for system, app in ((False, 'dark'), (True, 'light')):
+            night(system); theme(app); x, y, w, h = windows()[0]
+            u.SetCursorPos(x + w // 2, y + 14); time.sleep(0.2); u.mouse_event(8, 0, 0, 0, 0); u.mouse_event(0x10, 0, 0, 0, 0); time.sleep(1.2)
+            picture(f'own-menu-{app}'); key(ESCAPE); time.sleep(0.5)
+        night(False); theme('dark')
+
+    @part
+    def first_time():
+        """a folder that the File Explorer has never shown: what is picked in it, moment by moment"""
+        import pythoncom, win32com.client
+        pythoncom.CoInitialize()
+        shell, ole = ctypes.windll.shell32, ctypes.windll.ole32
+        shell.SHParseDisplayName.argtypes = [t.LPCWSTR, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p), t.ULONG, ctypes.c_void_p]
+        shell.SHOpenFolderAndSelectItems.argtypes = [ctypes.c_void_p, t.UINT, ctypes.c_void_p, t.DWORD]
+
+        def point(path):
+            item = ctypes.c_void_p(); shell.SHParseDisplayName(str(path), None, ctypes.byref(item), 0, None)
+            got = shell.SHOpenFolderAndSelectItems(item, 0, None, 0); ole.CoTaskMemFree(item); return got & 0xFFFFFFFF
+
+        def seen():
+            got = []
+            for one in win32com.client.Dispatch('Shell.Application').Windows():
+                try: got.append((one.LocationName, [item.Name for item in one.Document.SelectedItems()], one.Document.CurrentViewMode))
+                except Exception as error: got.append(('?', type(error).__name__, 0))
+            return got
+
+        def watched(name, does, seconds=6, again=None):
+            begun, last = time.time(), None
+            say(f'== {name}: asked', does())
+            while (now := time.time() - begun) < seconds:
+                if again and now * 1000 > again[0]: say(f'   {int(now * 1000)} ms, once more:', again[1]()); again = None
+                if (got := seen()) != last: say(f'   {int(now * 1000)} ms', got); last = got
+                time.sleep(0.02)
+
+        def folder(n):
+            at = home / f'never/{n}/inside'; at.mkdir(parents=True)
+            for i in range(4): (at / f'file {i}.txt').write_text('x')
+            (at / 'a folder').mkdir()
+            return at / 'file 2.txt'
+        no_manager(); time.sleep(1)
+        n = iter(range(100))
+        for name, again in (('one call', None), ('once more after 300 ms', 300), ('once more after 700 ms', 700), ('once more after 1500 ms', 1500)):
+            at = folder(next(n)); watched(name, lambda: point(at), again=again and (again, lambda: point(at)))
+            if name != 'once more after 300 ms': picture('first-' + name.replace(' ', '-'))
+            no_manager(); time.sleep(1)
+        at = folder(next(n)); watched('explorer /select', lambda: subprocess.Popen(f'explorer.exe /select,"{at}"') and 0); no_manager(); time.sleep(1)
+        at = folder(next(n)); watched('the same folder twice: the first', lambda: point(at)); no_manager(); time.sleep(1)
+        watched('the same folder twice: the second', lambda: point(at)); no_manager(); time.sleep(1)
+        at = folder(next(n)); os.startfile(at.parent); time.sleep(3); watched('while the folder is open', lambda: point(at)); no_manager()
 
 
 words_of_log = (state / 'window.log').read_text(errors='replace')

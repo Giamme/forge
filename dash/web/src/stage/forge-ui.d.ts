@@ -9,6 +9,8 @@ declare module '@forge-ui-static/scene3d.js' {
     [key: string]: unknown
   }
   export interface StageCallbacks {
+    // nothing lies behind the stage that the wheel would scroll: it zooms from the start, not only after a press
+    alone?: boolean
     onSelect?: (selection: StageSelection | null) => void
     onMode?: (mode: StageMode) => void
     onOpenRun?: (key: string) => void

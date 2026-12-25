@@ -2,6 +2,7 @@
 //   move X Y | down BUTTON [cmd] | up BUTTON [cmd] | key CODE [^][c] | windows | cursor
 #import <AppKit/AppKit.h>
 #include <dlfcn.h>
+#include <math.h>
 #include <sys/time.h>
 #include <unistd.h>
 static CGPoint at;
@@ -75,6 +76,19 @@ int main(int argc, char **argv) {
           CGEventPost(kCGHIDEventTap, e);
           CFRelease(e);
           usleep(30000);
+        }
+      } else if (sscanf(line, "pinch %lf %d", &x, &n) == 2) {
+        // Two fingers on a trackpad, as Mac Mouse Fix makes them: https://github.com/noah-nuebling/mac-mouse-fix, TouchSimulator.m
+        for (int i = 0; i <= n + 1; i++) {
+          CGEventRef e = CGEventCreate(NULL);
+          CGEventSetType(e, 29);                                        // NSEventTypeGesture
+          CGEventSetIntegerValueField(e, 110, 8);                       // kIOHIDEventTypeZoom
+          CGEventSetIntegerValueField(e, 132, i == 0 ? 1 : i > n ? 4 : 2); // began, changed, ended
+          CGEventSetDoubleValueField(e, 113, i == 0 || i > n ? 0 : pow(x, 1.0 / n) - 1);
+          CGEventSetLocation(e, at);
+          CGEventPost(kCGHIDEventTap, e);
+          CFRelease(e);
+          usleep(25000);
         }
       } else if (!strncmp(line, "windows", 7)) {
         NSArray *all = CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly, kCGNullWindowID));

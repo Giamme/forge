@@ -279,6 +279,11 @@ export function TerminalView({
     }
     element.addEventListener('mousedown', pressed, true)
     element.addEventListener('mouseup', pressed, true)
+    // Two fingers that pinch come as a wheel with Ctrl, and scroll nothing: xterm would send a program the arrow keys for it.
+    const pinched = (event: WheelEvent) => {
+      if (event.ctrlKey && term.modes.mouseTrackingMode === 'none') event.stopPropagation()
+    }
+    element.addEventListener('wheel', pinched, true)
 
     // The theme: glass changes a shade between dark and light.
     const retheme = () => {
@@ -304,6 +309,7 @@ export function TerminalView({
       element.removeEventListener('focusin', shaded)
       element.removeEventListener('mousedown', pressed, true)
       element.removeEventListener('mouseup', pressed, true)
+      element.removeEventListener('wheel', pinched, true)
       unwatch()
       themes.disconnect()
       leaveSight()
