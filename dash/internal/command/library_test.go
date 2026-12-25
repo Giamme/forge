@@ -101,6 +101,8 @@ func TestEachLibraryRequestBuildsItsForgeCommand(t *testing.T) {
 		{`{"kind":"config.set","key":"decide.gate.drift","value":"shadow"}`, `forge config set decide.gate.drift shadow --json`},
 		{`{"kind":"config.set","key":"summaries.model","value":"haiku:medium"}`, `forge config set summaries.model haiku:medium --json`},
 		{`{"kind":"config.unset","project":"1a2b3c4d","key":"repo.setup"}`, `forge config unset repo.setup --repo ` + root + ` --json`},
+		{`{"kind":"app.icon"}`, `forge dash icon`},
+		{`{"kind":"app.icon","remove":true}`, `forge dash icon --remove`},
 	}
 	for _, c := range cases {
 		state := h.prepare(onDisk(c.request))

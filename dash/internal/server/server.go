@@ -75,6 +75,8 @@ type Options struct {
 	Harnesses *harness.Manager
 	// Setup serves GET /app/setup: forge's setup and model profiles, for the first launch.
 	Setup func(context.Context) (any, error)
+	// Icon serves GET /app/icon: where the app's icon is among the computer's programs. An error says why none can be.
+	Icon func(context.Context) (any, error)
 	// Models serves GET /app/models and POST /app/models/scan (models.go): `forge models --json`, with
 	// how "" (read), "scan" (--scan) or "refresh" (--refresh).
 	Models func(ctx context.Context, how string) (json.RawMessage, error)
@@ -233,14 +235,17 @@ func New(opts Options) *Server {
 		s.mux.HandleFunc("GET /app/commands/{id}", s.getCommand)
 		s.mux.HandleFunc("GET /app/commands", s.listCommands)
 	}
-	if opts.Setup != nil {
-		s.mux.HandleFunc("GET /app/setup", func(w http.ResponseWriter, r *http.Request) {
-			setup, err := opts.Setup(r.Context())
+	for path, ask := range map[string]func(context.Context) (any, error){"/app/setup": opts.Setup, "/app/icon": opts.Icon} {
+		if ask == nil {
+			continue
+		}
+		s.mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
+			answer, err := ask(r.Context())
 			if err != nil {
 				writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "unavailable", "detail": err.Error()})
 				return
 			}
-			writeJSON(w, http.StatusOK, setup)
+			writeJSON(w, http.StatusOK, answer)
 		})
 	}
 	if opts.Models != nil {

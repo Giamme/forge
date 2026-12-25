@@ -110,6 +110,7 @@ export type LibraryRequest =
   | { kind: 'disk.compact'; project?: string; all?: boolean; dry_run?: boolean }
   | { kind: 'config.set'; project?: string; key: string; value: string }
   | { kind: 'config.unset'; project?: string; key: string }
+  | { kind: 'app.icon'; remove?: boolean }
 
 export interface AgentFields {
   project?: string // a repository's agent: the project whose repository keeps it
