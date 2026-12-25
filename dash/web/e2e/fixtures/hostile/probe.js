@@ -139,6 +139,7 @@ await mustFail('a frame of its own', () =>
   }),
 )
 record('inline script', window.inlineRan ? 'LEAK: an inline script ran' : 'blocked')
+record('a script before the app’s own', window.early ?? 'it did not run')
 
 // The form post last: if it were let through it would end the app, and the pass would see that.
 await mustFail('a form post', () => {

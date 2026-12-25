@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	_ "embed"
 	"regexp"
 	"slices"
@@ -21,15 +22,47 @@ import (
 //go:embed live.js
 var liveScript string
 
-// pageStart is what a page may begin with before its first element that says something: what goes after it is
-// in the head, before any script of the page's own.
-var pageStart = regexp.MustCompile(`(?is)^\x{FEFF}?(?:\s+|<!--.*?-->|<!doctype\b[^>]*>|<(?:html|head)\b(?:"[^"]*"|'[^']*'|[^'">])*>)*`)
-
 // withLive puts the script at the head of a page.
 func withLive(page []byte) []byte { return atHead(page, "<script>"+liveScript+"</script>") }
 
-// atHead puts script elements at the head of a page.
+// atHead puts script elements at the head of a page, before any script of the page's own.
 func atHead(page []byte, scripts string) []byte {
-	at := len(pageStart.Find(page))
+	at := headAt(page)
 	return slices.Concat(page[:at], []byte(scripts), page[at:])
+}
+
+// headAt is where the head of a page begins: after its spaces, comments and doctype, and the tags of <html> and <head>.
+// It reads them as browsers do, or a page could hide a script of its own there, which a browser runs first. So it goes
+// no further than what everybody reads alike: a tag with an odd attribute comes after the scripts, and a browser gives
+// the attributes of <html> to the page all the same.
+func headAt(page []byte) int {
+	at := 0
+	if mark := []byte("\uFEFF"); bytes.HasPrefix(page, mark) {
+		at = len(mark)
+	}
+	for {
+		more := len(pageStart.Find(page[at:])) + comment(page[at:])
+		if more == 0 {
+			return at
+		}
+		at += more
+	}
+}
+
+// pageStart is one of them. A doctype ends at its first ">", whatever stands in it.
+var pageStart = regexp.MustCompile(`(?i)^(?:\s+|<!doctype[^>]*>|<(?:html|head)(?:\s+[a-z][a-z0-9:_-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'<>=\x60]+))?)*\s*>)`)
+
+// comment is the length of the comment that page begins with, 0 when it begins with none or with one that never ends. The
+// first "-->" ends it, also one that shares its dashes with the start (<!-->), and so does "--!>".
+func comment(page []byte) int {
+	if !bytes.HasPrefix(page, []byte("<!--")) {
+		return 0
+	}
+	length := 0
+	for end, from := range map[string]int{"-->": len("<!"), "--!>": len("<!--")} {
+		if i := bytes.Index(page[from:], []byte(end)); i >= 0 && (length == 0 || from+i+len(end) < length) {
+			length = from + i + len(end)
+		}
+	}
+	return length
 }
