@@ -171,8 +171,11 @@ describe('how it is drawn', () => {
     press($$('.pill')[0])
     await drawn()
     press('New look')
+    const save = () => $('.looks-pop button[type="submit"]').disabled
     await type($('.looks-pop input'), 'Shop paper')
+    expect(save()).toBe(true) // until it says how a picture is drawn
     await type($('.looks-pop textarea'), 'Matte paper, two inks')
+    expect(save()).toBe(false)
     $('.looks-pop form').dispatchEvent(new Event('submit', { cancelable: true }))
     await until(() => expect(words($$('.pill')[0])).toMatch(/Shop paper$/))
     // The look of all that is new in the project.

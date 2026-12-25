@@ -118,15 +118,16 @@ export class Ask {
 
   drawLooks() {
     const { studio, fresh } = this
+    const says = (name) => ({ target }) => ((fresh[name] = target.value), this.drawLooks())
     const { looks, draft, project } = studio
     const card = (id, title, inside, own = false) => html`<button type="button" class="look" role="radio" aria-checked=${String((draft.look ?? null) === id)} tabindex=${(draft.look ?? null) === id ? 0 : -1} title=${own ? looks.find(id).words : nothing} @click=${() => this.wear(id)} @contextmenu=${own ? (event) => this.ownMenu(event, id) : nothing}>${inside}<span>${title}</span></button>`
     render(
       fresh
         ? html`<form @submit=${this.keep}>
             <h3>${fresh.id ? 'Change the look' : 'New look'}</h3>
-            <fd-field label="Name"><input .value=${fresh.title} maxlength="40" autocomplete="off" @input=${({ target }) => (fresh.title = target.value)}></fd-field>
-            <fd-field label="How it is drawn" help="Goes behind the words of every picture drawn in it."><textarea class="fd-input" rows="3" maxlength="300" .value=${fresh.words} @input=${({ target }) => (fresh.words = target.value)}></textarea></fd-field>
-            <div class="row"><button type="button" class="fd-key" data-variant="ghost" @click=${() => ((this.fresh = null), this.drawLooks())}>Back</button><button type="submit" class="fd-key" data-variant="primary">Save the look</button></div>
+            <fd-field label="Name"><input .value=${fresh.title} maxlength="40" autocomplete="off" @input=${says('title')}></fd-field>
+            <fd-field label="How it is drawn" help="Goes behind the words of every picture drawn in it."><textarea class="fd-input" rows="3" maxlength="300" .value=${fresh.words} @input=${says('words')}></textarea></fd-field>
+            <div class="row"><button type="button" class="fd-key" data-variant="ghost" @click=${() => ((this.fresh = null), this.drawLooks())}>Back</button><button type="submit" class="fd-key" data-variant="primary" ?disabled=${!fresh.title.trim() || !fresh.words.trim()}>Save the look</button></div>
           </form>`
         : html`<div class="looks" role="radiogroup" aria-label="How it is drawn" @keydown=${this.arrows}>
               ${card(null, 'No look', html`<i class="blank"></i>`)}
