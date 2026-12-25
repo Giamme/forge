@@ -31,7 +31,7 @@ import { design, designAgain } from './design.mjs'
 import { designHands } from './design-hands.mjs'
 import { designTabs } from './design-tabs.mjs'
 import { github } from './github.mjs'
-import { astray, closing, drawn as frameDrawn, oneStepBehind, onScreen, pressOn, runFacts, soonOver, steadyHands, still } from './hands.mjs'
+import { astray, closing, contentsOf, drawn as frameDrawn, oneStepBehind, onScreen, pressOn, runFacts, soonOver, steadyHands, still } from './hands.mjs'
 import { imagine, imagineLocked } from './imagine.mjs'
 import { local } from './local.mjs'
 import { apart, lostOnTheWay } from './lost.mjs'
@@ -1490,7 +1490,7 @@ async function appStarter(page, axeIn, shots) {
   const file = (name) => join(projectDir, 'notes', `${name}.md`)
   const holds = async (name, want) => {
     for (let i = 0; i < 100; i++) {
-      const now = existsSync(file(name)) ? readFileSync(file(name), 'utf8') : null
+      const now = contentsOf(file(name))
       if (now === want || (want instanceof RegExp && now !== null && want.test(now))) return true
       await page.waitForTimeout(100)
     }

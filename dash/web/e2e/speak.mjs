@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { caller, changedBy, openIn, pageOf, projectAt, remove, sectionOf, serious, shown, until } from './asks.mjs'
-import { drawn, pace, pressOn, runFacts, tabThrough } from './hands.mjs'
+import { contentsOf, drawn, pace, pressOn, runFacts, tabThrough } from './hands.mjs'
 
 const SOURCE = resolve(dirname(fileURLToPath(import.meta.url)), '../../extensions/speak')
 const PANEL = 'iframe[data-extension=speak][title="Speak"]'
@@ -88,7 +88,7 @@ const near = (one, other) => Math.abs(one - other) < 0.05
 export async function speak({ page, app, step, fail, shots, bin, env, projectDir, runDir, working, install, extensions, openFromPalette, manageExtension, axeIn, axe }) {
   const dir = join(dirname(projectDir), 'kettle') // SVG Studio's project, or one like it
   const at = (path) => join(dir, ...path.split('/'))
-  const read = (path) => (existsSync(at(path)) ? readFileSync(at(path), 'utf8') : '')
+  const read = (path) => contentsOf(at(path)) ?? ''
   const write = (path, content) => {
     mkdirSync(dirname(at(path)), { recursive: true })
     writeFileSync(at(path), content)

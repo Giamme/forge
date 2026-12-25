@@ -193,6 +193,17 @@ const UNDER_THE_BUTTONS = `
     const box = e.getBoundingClientRect()
     return box.width > 1 && box.left < right && box.right > left && box.top < bottom && box.bottom > top
   }).map((e) => (e.getAttribute('aria-label') ?? e.textContent.trim().slice(0, 30)) || e.tagName)`
+// What nobody can read of where one is, at the top: a name of which nothing is left, or all of them, where they run on under
+// the keys beside them.
+const LOST_NAMES = `
+  const trail = document.querySelector('[data-slot=page-header] nav')
+  const isCut = (e) => e.scrollWidth > e.clientWidth + 1
+  const lost = [...trail.querySelectorAll('.truncate')].filter((name) => isCut(name) && name.clientWidth < 40 && getComputedStyle(name).position !== 'absolute')
+  return isCut(trail) ? ['the whole path'] : lost.map((name) => name.textContent)`
+// How long the page showed nothing after it was read, in milliseconds.
+const EMPTY_FOR = `const [{ domContentLoadedEventEnd: read }] = performance.getEntriesByType('navigation')
+  const [drawn] = performance.getEntriesByName('first-contentful-paint')
+  return drawn ? Math.max(1, Math.round(drawn.startTime - read)) : null`
 const STILL_COMING = `return !document.querySelector('[data-slot=page-header]') || [...document.querySelectorAll('[aria-busy=true]')].some((e) => e.checkVisibility({ visibilityProperty: true }))`
 
 let webkit
@@ -203,6 +214,13 @@ try {
   await webkit.size(1440, 960)
   await webkit.open(link)
   if (!(await until(() => webkit.script(`return !!document.querySelector('[data-slot=page-header]')`), 30))) throw new Error('the app did not start')
+  // How long the page showed nothing, each time that this pass loads it.
+  const empty = []
+  const askHowLong = async () => {
+    const ms = await until(() => webkit.script(EMPTY_FOR), 3)
+    if (ms) empty.push(ms)
+  }
+  await askHowLong()
   await webkit.script(`window.wrong = []
     addEventListener('error', (e) => window.wrong.push(e.message + ' at ' + (e.filename ?? '').split('/').pop() + ':' + e.lineno))
     addEventListener('unhandledrejection', (e) => window.wrong.push('a promise: ' + (e.reason?.message ?? e.reason)))`)
@@ -444,6 +462,29 @@ try {
     await look('a pasted picture')
   }
 
+  // --- A part of the page fits its room by its own pixels at every interface size, though the engine may take the room as it
+  // is drawn (web/src/lib/container-rules.ts): the eighth key in a panel's head shows from 476 pixels (dock.css). ---
+  const fits = () =>
+    webkit.script(`const at = document.createElement('div')
+      at.className = 'dockview-theme-forge'
+      at.style.cssText = 'position: absolute; width: 300px'
+      at.innerHTML = '<div class="dv-tabs-and-actions-container" style="display: block"><div data-slot="header-keys">' + '<i></i>'.repeat(8) + '</div></div>'
+      document.getElementById('root').append(at)
+      const [room, key] = [at.firstChild, at.querySelector('i:last-child')]
+      while (at.offsetWidth < 900 && getComputedStyle(key).display === 'none') at.style.width = at.offsetWidth + 1 + 'px'
+      const from = room.clientWidth - 2 * parseFloat(getComputedStyle(room).paddingLeft)
+      at.remove()
+      return Math.round(from)`)
+  const from = {}
+  for (const size of [90, 125]) {
+    await app('PUT', '/app/prefs/app.ui-scale', size)
+    await until(() => webkit.script(`return document.documentElement.style.getPropertyValue('--fd-zoom') === arguments[0]`, String(size / 100)))
+    from[size] = await fits()
+  }
+  await app('PUT', '/app/prefs/app.ui-scale', 90)
+  if (Object.values(from).every((width) => Math.abs(width - 476) < 3)) step('a panel fits its keys to the room it has, at 90% and at 125%')
+  else fail(`the eighth key of a panel's head is to show from 476 pixels: it does from ${from[90]} at 90% and from ${from[125]} at 125%`)
+
   // --- A terminal draws and answers. ---
   await go('#/terminals')
   await look('terminals')
@@ -464,18 +505,22 @@ try {
     await webkit.script('location.reload()')
     await wait(500)
     await until(() => webkit.script(`return !!document.querySelector('[data-slot=page-header]')`), 30)
+    await askHowLong()
     await webkit.script(`window._wails = { invoke() {}, environment: { OS: arguments[0] } }; dispatchEvent(new Event('wails:runtime-config-ready'))`, os)
     const under = new Set()
+    const lost = new Set()
     for (const width of [640, 1000, 1440]) {
       await webkit.size(width, 800)
-      for (const address of ['#/home', `#/runs/${newest}/tasks`]) {
+      for (const address of ['#/home', `#/runs/${newest}/tasks`, '#/library/harnesses/marketplace']) {
         await go(address)
         for (const one of await webkit.script(UNDER_THE_BUTTONS)) under.add(`${one} (${address}, ${width} wide)`)
+        for (const one of await webkit.script(LOST_NAMES)) lost.add(`${one} (${address}, ${width} wide)`)
         await webkit.picture(`window-${os}-${width}-${address.split('/')[1]}`)
       }
     }
     if (under.size) fail(`in the app's own window on ${os} this lies under the window's buttons: ${[...under].join(', ')}`)
     else step(`the app's own window, as on ${os}: nothing lies under its buttons`)
+    if (lost.size) fail(`in the app's own window on ${os} these names of where one is cannot be read: ${[...lost].join(', ')}`)
 
     // The mouse there is a program's and no web page's (lib/own-mouse.ts). Whether the engine may show its menu is asked last of
     // all, and none opens here: it would hold the driver.
@@ -518,6 +563,14 @@ try {
     if (covered.length) fail(`with the palette open these buttons of the window cannot be pressed: ${covered.join(', ')}`)
     else step("with the palette open the window's own buttons are in reach")
   }
+
+  // The page waits for its typefaces, which are on this computer, and a second and a half at most (main.tsx). When they were
+  // asked for too early for this engine they never came: it showed nothing for all that time, and nothing in the app's own window
+  // could take the window along.
+  const shortest = Math.min(...empty)
+  if (!empty.length) step('the engine does not say when the page first showed something')
+  else if (shortest > 1200) fail(`the page shows nothing for ${shortest} ms after it is read`)
+  else step(`the page shows something ${shortest} ms after it is read`)
 
   // That a size is told a frame later than it could be is no error, though the engine says it as one.
   for (const wrong of wrongs) if (!wrong.startsWith('ResizeObserver loop')) fail(`an error on the page: ${wrong}`)

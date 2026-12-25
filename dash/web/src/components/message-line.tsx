@@ -42,10 +42,10 @@ export function MessageLine({ label, hint, value, onChange, onSend, action, empt
         maxLength={max}
         value={value}
         autoComplete="off"
-        // One line of words, the room over and under it and the edge are as high as the key beside it.
+        // One line of words (1.4em, textarea.tsx), the room over and under it and the edge are as high as the key beside it.
         className={cn(
           'max-h-32 flex-1',
-          size === 'sm' ? 'px-2 py-[calc((var(--spacing-key-small)-1lh)/2-1px)]' : 'py-[calc((var(--spacing-key)-1lh)/2-1px)]',
+          size === 'sm' ? 'px-2 py-[calc((var(--spacing-key-small)-1.4em)/2-1px)]' : 'py-[calc((var(--spacing-key)-1.4em)/2-1px)]',
         )}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={(event) => {

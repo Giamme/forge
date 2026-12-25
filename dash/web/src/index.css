@@ -205,6 +205,14 @@
     transform: translateY(-1px) rotate(45deg);
   }
 
+  /* The hint of an empty text box is as wide as the box. WebKitGTK 2.54 sets that width without the interface size (its
+     RenderTextControlMultiLine.cpp): at 125% the hint ran out of the box, with a scroll bar below it, and at 90% it took a
+     line more than it needs. A part of the box is right in every browser. */
+  textarea::placeholder {
+    min-width: 100%;
+    max-width: 100%;
+  }
+
   /* Glass (readouts and terminals) is dark in both themes, and lamps on it take the glass colours. */
   [data-glass] {
     --fd-lamp-green: var(--fd-glass-green);

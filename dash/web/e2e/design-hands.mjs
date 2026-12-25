@@ -2,11 +2,11 @@
 // day, on a small board of its own. Everything is a real press or key, and what it leaves is read from the files. In the
 // end every step is taken back, to the byte.
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { remove } from './asks.mjs'
 import { canvasOf, changed, designOf } from './design.mjs'
-import { drawn, pressOn, until } from './hands.mjs'
+import { contentsOf, drawn, pressOn, until } from './hands.mjs'
 
 const html = (title, css, body) => `<!doctype html>
 <html lang="en">
@@ -66,7 +66,7 @@ export async function designHands({ page, app, step, fail, shots, bin, env, proj
   const picture = async (name) => shots && (await page.screenshot({ path: join(shots, `${name}.png`) }))
   const dir = join(projectDir, 'design', 'boards', 'tea-shop')
   const at = (path) => join(dir, ...path.split('/'))
-  const read = (path) => (existsSync(at(path)) ? readFileSync(at(path), 'utf8') : null)
+  const read = (path) => contentsOf(at(path))
   const made = run(['board', 'new', 'Tea shop', '--json'])
   if (made.status !== 0) return fail(`board new: ${made.status} ${made.stdout} ${made.stderr}`)
   const frames = [
