@@ -43,7 +43,7 @@ def _tasks(plan) -> dict:
     """tasks.tsv rows by id, in file order: id deps difficulty files dwarf qa title."""
     path = Path(plan) / 'tasks.tsv'
     try:
-        text = path.read_text()
+        text = path.read_text(encoding='utf-8')
     except OSError as error:
         raise GroupError('tasks.tsv could not be read: %s' % error.strerror)
     rows = {}
@@ -81,7 +81,7 @@ def load(plan) -> list:
         return []
     groups = []
     seen = set()
-    for number, line in enumerate(path.read_text().splitlines(), 1):
+    for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
         if not line.strip() or line.startswith('#'):
             continue
         row = line.split('\t')
@@ -178,7 +178,7 @@ def derive(plan, review='task', max_tasks=6) -> list:
     tasks = _tasks(plan)
     path = Path(plan) / 'waves.tsv'
     try:
-        text = path.read_text()
+        text = path.read_text(encoding='utf-8')
     except OSError as error:
         raise GroupError('waves.tsv could not be read: %s' % error.strerror)
     waves = {}
@@ -224,7 +224,7 @@ def _atomic(path: Path, text: str) -> None:
         mask = os.umask(0)
         os.umask(mask)
         os.fchmod(fd, 0o666 & ~mask)
-        with os.fdopen(fd, 'w') as handle:
+        with os.fdopen(fd, 'w', encoding='utf-8', newline='\n') as handle:
             handle.write(text)
         forge_posix.replace(temp, path)
     except BaseException:
@@ -295,7 +295,7 @@ def check_frozen(plan):
             return FROZEN_REASON if frozen.exists() else None
         if not frozen.is_file():
             return FROZEN_REASON
-        return None if frozen.read_text().strip() == fingerprint(plan, groups) else FROZEN_REASON
+        return None if frozen.read_text(encoding='utf-8').strip() == fingerprint(plan, groups) else FROZEN_REASON
     except (GroupError, OSError):
         return FROZEN_REASON
 

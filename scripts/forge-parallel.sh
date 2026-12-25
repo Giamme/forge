@@ -4716,6 +4716,7 @@ forge_auto_profile() { # forge_auto_profile <plan-dir> <repo> <profile name or e
 import sys
 from pathlib import Path
 from forge_decide import profiles
+sys.stdout.reconfigure(newline='\n')  # read line by line by bash, which keeps a \r
 plan, repo, name, none = Path(sys.argv[1]), sys.argv[2] or None, sys.argv[3] or None, sys.argv[4] == '1'
 try:
     action, chosen = profiles._choose(repo, name, none, plan / profiles.FROZEN, False, False)
