@@ -105,7 +105,7 @@ function ProjectRuns({ project }: { project: ProjectRow }) {
       <div className="flex min-h-0 flex-1 flex-col" style={{ '--runs-room': `${listRoom(runs.length)}px` } as CSSProperties}>
         {runs.length === 0 ? (
           // Its key stays where it is while the sections come in below it, one by one.
-          <Empty className={sections ? 'h-[min(58%,20rem)] flex-none' : 'min-h-0 flex-1'}>
+          <Empty className={sections ? 'h-[min(58%,320px)] flex-none' : 'min-h-0 flex-1'}>
             <EmptyIcon name={project.exists ? 'pulse' : 'folder'} />
             <EmptyTitle>{project.exists ? `No run in ${project.name} yet` : `The folder of ${project.name} is gone`}</EmptyTitle>
             <EmptyDescription>{firstRun(project)}</EmptyDescription>

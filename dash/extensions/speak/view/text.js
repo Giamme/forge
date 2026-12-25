@@ -72,17 +72,25 @@ export function put(el, text) {
   if (at) mark(el, Math.min(at.from, text.length), Math.min(at.to, text.length))
 }
 
-// letterAt is the letter of a text at a point of the page, or null where it has none. A browser says between which two letters
-// a point is, and the WebKit of macOS 15 only by the older of the two names for it.
+// letterAt is the letter of a text at a point of the page, or null where it has none.
 export function letterAt(el, { clientX, clientY }) {
-  const spot = document.caretPositionFromPoint?.(clientX, clientY)
-  const old = document.caretPositionFromPoint ? null : document.caretRangeFromPoint(clientX, clientY)
-  const [node, offset] = [spot?.offsetNode ?? old?.startContainer, spot?.offset ?? old?.startOffset]
+  const { node, offset } = spotAt(clientX, clientY)
   if (!node || !el.contains(node)) return null
   const before = document.createRange()
   before.selectNodeContents(el)
   before.setEnd(node, offset)
   return before.toString().length
+}
+
+// spotAt is the place between two letters at a point: {node, offset}. The WebKit of macOS 15 knows it only by the older of
+// the two names that browsers have for it.
+function spotAt(x, y) {
+  if (document.caretPositionFromPoint) {
+    const spot = document.caretPositionFromPoint(x, y)
+    return { node: spot?.offsetNode, offset: spot?.offset }
+  }
+  const range = document.caretRangeFromPoint(x, y)
+  return { node: range?.startContainer, offset: range?.startOffset }
 }
 
 // rowsAt says whether the caret is in the first row of a text that has several, and in its last one, and how far along.

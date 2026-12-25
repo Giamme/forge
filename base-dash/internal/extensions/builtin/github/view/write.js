@@ -20,7 +20,7 @@ export function writer(page, { id, value, label, placeholder = '', keys = nothin
     </div>
     ${looks
       ? html`<div class="look">${value.trim() ? prose(page, value, { on }) : html`<p class="fd-caption">Nothing is written yet.</p>`}</div>`
-      : html`<textarea id=${id} aria-label=${label} placeholder=${placeholder} rows=${small ? 3 : 5} .value=${live(value)} @input=${(event) => {
+      : html`<textarea class="fd-words" id=${id} aria-label=${label} placeholder=${placeholder} rows=${small ? 2 : 3} .value=${live(value)} @input=${(event) => {
           typed(event.target.value)
           page.names.look(event.target)
         }} @keydown=${(event) => pressed(event, page, send, value.trim() === was.trim() && leave)} @blur=${() => page.names.close()}></textarea>`}

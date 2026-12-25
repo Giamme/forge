@@ -1073,7 +1073,6 @@ input[type="date"] {
   padding: 10px 12px;
   border: 0;
   background: transparent;
-  field-sizing: content;
   resize: vertical;
 }
 .write[data-small] textarea {
@@ -1693,6 +1692,7 @@ code[role="cell"] i[data-tone="word"] {
   font: 12px / 1.5 var(--fd-font-sans);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+  unicode-bidi: plaintext;
 }
 .commit > .sha {
   padding: 4px 0;

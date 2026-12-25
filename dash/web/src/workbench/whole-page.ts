@@ -8,6 +8,7 @@
 // and a frame that loaded and says nothing has no page. WholePage has the frame load it again once what was lost can be
 // had, and says what cannot be.
 import { again, WAITS } from '@/lib/again'
+import { inSteps } from '@/lib/patience'
 
 const SILENT = 1500 // ms after the frame loaded, for a word of its page
 const CALM = 10_000 // ms without a loss, after which the next one is a new one
@@ -47,7 +48,7 @@ export class WholePage {
   private tries = 0
   private busy = false // it is about to be loaded again
   private turn = 0 // counts what was begun, so what ends late is dropped
-  private silent: ReturnType<typeof setTimeout> | undefined
+  private silent: (() => void) | undefined // gives up waiting for its word
   private calm: ReturnType<typeof setTimeout> | undefined
 
   constructor(options: WholePageOptions) {
@@ -66,9 +67,9 @@ export class WholePage {
   // loaded is for the frame's load event, which comes for the browser's own error page too.
   loaded() {
     if (this.busy) return
-    clearTimeout(this.silent)
+    this.silent?.()
     if (this.here) return this.settle()
-    this.silent = setTimeout(() => (this.here ? this.settle() : this.miss(this.page, false)), SILENT)
+    this.silent = inSteps(SILENT, () => (this.here ? this.settle() : this.miss(this.page, false)))
   }
 
   // again begins anew: the user asks for it, or the app is back.
@@ -83,7 +84,7 @@ export class WholePage {
     this.turn++
     this.here = this.busy = false
     this.missing.clear()
-    clearTimeout(this.silent)
+    this.silent?.()
     clearTimeout(this.calm)
   }
 
@@ -103,7 +104,7 @@ export class WholePage {
   // find waits until what is missing can be had, and has the page loaded again for it.
   private async find() {
     this.busy = true
-    clearTimeout(this.silent)
+    this.silent?.()
     clearTimeout(this.calm)
     const turn = this.turn
     const first = WAITS[this.tries++]

@@ -28,13 +28,14 @@ import { workOf } from '@/lib/runtotals'
 import { runTitle } from '@/lib/runview'
 import { saveDownload } from '@/lib/save'
 import { countTasks } from '@/lib/status'
-import { agoSaid, clock, span, useNow } from '@/lib/time'
+import { agoSaid, clock, dated, span, useNow } from '@/lib/time'
 import { quoted } from '@/lib/words'
 import { useCommands, usePickToDraw } from '@/workbench/context'
 import { RunNext } from './run-next'
 import { SettingRow, SettingsColumn, SettingsGroup } from './setting-parts'
 
 const atWork = (run: RunDetail) => working(run) || !!run.scheduler?.live
+const startedOn = dated({ dateStyle: 'medium', timeStyle: 'short' }) // 22 Dec 2026, 13:48
 
 export default function FinishLinePanel() {
   const [picked] = usePickToDraw()
@@ -171,7 +172,7 @@ function Notes({ run }: { run: RunDetail }) {
           {handoff.notes.map((note, index) => (
             <li key={`${note.at ?? 0}:${index}`} className="flex gap-3 text-body">
               <span className="min-w-[38px] flex-none mono-meta whitespace-nowrap text-muted-foreground">{clock(note.at, now)}</span>
-              <span className="min-w-0 flex-1 [overflow-wrap:anywhere] whitespace-pre-wrap text-ink">{note.text}</span>
+              <span className="min-w-0 flex-1 as-written text-ink">{note.text}</span>
               <span className="max-w-[90px] flex-none truncate mono-meta text-muted-foreground">{note.actor === 'ui' ? 'you' : note.actor}</span>
             </li>
           ))}
@@ -203,7 +204,7 @@ function Facts({ run }: { run: RunDetail }) {
     { name: 'Folder', value: run.path, copy: 'the path of its folder', code: true },
     { name: 'Repository', value: repo, copy: 'the path of its repository', code: true },
     { name: 'Branch', value: run.repo_branch, code: true },
-    { name: 'Started', value: start ? new Date(start * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : null },
+    { name: 'Started', value: start ? startedOn(start * 1000) : null },
     { name: 'Took', value: took === null ? null : span(took) },
     { name: 'Profile', value: profile },
     { name: 'Reviews block from', value: s.qa_threshold },

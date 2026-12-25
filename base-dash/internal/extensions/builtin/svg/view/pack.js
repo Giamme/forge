@@ -32,11 +32,19 @@ export class AppIcons {
     this.studio = studio
     this.title = 'App icons'
     this.ring = { on: false, turn: () => ((this.ring.on = !this.ring.on), studio.draw()) }
+    this.asked = 0 // how often there was to be another drawing: one that is read late does not take the place of a later one
+    this.leave()
+  }
+
+  // leave forgets a project, when the page is for another.
+  leave() {
     this.kept = [] // how the icons of each drawing were made last (pack.js)
+    this.aside = new Map() // the path of a drawing → what a person said of it and did not have made yet
     this.clear()
   }
 
   clear() {
+    this.asked++
     this.of = null // {drawing, path (null for one that is no file), name}
     this.source = null
     this.said = {} // what a person said of the plan
@@ -48,28 +56,48 @@ export class AppIcons {
     this.touched = false // whether a person has changed something since
   }
 
-  // begin takes a drawing, {path}, or {drawing, path} as it is in the editor. With none it is the one that is marked in
-  // the gallery, or the page asks.
-  async begin(of) {
-    const { studio } = this
-    const { library } = studio
-    this.kept = await remembered(studio.bridge)
-    const entry = of ? library.entry(of.path) : studio.entries[0]
-    if (of?.drawing) this.take(of)
-    else if (entry) this.take({ drawing: await library.drawing(entry), path: entry.path })
-    else if (!this.of) this.clear()
-    studio.draw()
+  // begin takes a drawing: {path}, or {drawing, path} as it is in the editor. With none it is the one that is marked in
+  // the gallery; where none is, the page is as it was left, and asks at first. The page can be used while the drawing and
+  // the list of what was made last are on their way: what a person takes and says by then stays.
+  async begin(of = this.studio.entries[0]) {
+    await Promise.all([this.load(), of && this.pick(of)])
+    this.studio.draw()
   }
 
-  take({ drawing, path }) {
+  // pick reads a drawing and takes it, unless another one was asked for by then. It says whether it did.
+  async pick(of) {
+    const { library } = this.studio
+    const mine = ++this.asked
+    const entry = library.entry(of.path)
+    const drawing = of.drawing ?? (entry && (await library.drawing(entry)))
+    if (!drawing || mine !== this.asked) return false
+    this.take({ ...of, drawing })
+    this.studio.draw()
+    return true
+  }
+
+  // take has the page be about a drawing, as the person left it there, or else as its icons were made last: with anew
+  // that whatever they said.
+  take({ drawing, path, anew = false }) {
     if (!drawing.root || drawing.problem) throw new Error('This drawing does not read: its code comes first')
-    const before = this.kept.find((one) => one.path === path)
+    this.rest()
+    const left = anew ? null : this.aside.get(path)
+    const before = left ?? this.kept.find((one) => one.path === path)
     const source = new Source(drawing, before?.said.part)
     if (source.empty) throw new Error('Nothing is drawn in it yet')
     this.clear()
     const entry = this.studio.library.entry(path)
     Object.assign(this, { of: { drawing, path: entry ? path : null, name: nameOf(path) }, source })
     if (before) this.made(before)
+    this.touched = !!left
+  }
+
+  // rest keeps what a person said of the drawing and did not have made yet, for when they come back to it.
+  rest() {
+    const { of, said, on, to, done, when, touched } = this
+    if (!of?.path) return
+    if (touched) this.aside.set(of.path, { said, on: [...on], folders: to, key: done, when })
+    else this.aside.delete(of.path)
   }
 
   // made has everything be as it was when they were made.
@@ -80,7 +108,10 @@ export class AppIcons {
   // load is told that some were made: here, in another window, or by an AI. What shows is what was made then, unless a
   // person has a hand in it.
   async load() {
-    this.kept = await remembered(this.studio.bridge)
+    const { project, bridge } = this.studio
+    const kept = await remembered(bridge)
+    if (project !== this.studio.project) return
+    this.kept = kept
     const last = this.of && this.kept.find((one) => one.path === this.of.path)
     if (!last || last.when === this.when || this.touched) return
     this.made(last)
@@ -166,23 +197,21 @@ export class AppIcons {
 
   put = () =>
     this.studio.attempt(async () => {
-      const { studio, of, key, files } = this
+      const { studio, of, said, to, key, files } = this
+      const on = [...this.on]
       studio.must()
       const contents = await this.contents()
       await studio.act((at) => studio.acts.put(at, contents, { title: `Make the app’s icons of ${of.name}`, by: YOU }))
-      Object.assign(this, { done: key, touched: false })
-      await this.keep()
+      if (of.path) this.kept = await remember(studio.bridge, { path: of.path, said, on, folders: to, key })
+      // By now a person may be at another drawing, or have said something else of this one.
+      if (this.of?.path === of.path && this.of.name === of.name) {
+        Object.assign(this, { done: key, touched: this.key !== key })
+        if (of.path) this.when = this.kept[0].when
+      } else this.aside.delete(of.path)
       const folders = [...new Set(files.map(({ path }) => folderOf(path)))]
       studio.say(`${files.length} files made`, folders.length > 1 ? `In ${folders.length} folders. What names them is at the right.` : `In ${folders[0] || 'the project’s own folder'}. What names them is at the right.`)
       studio.draw()
     })
-
-  async keep() {
-    const { studio, of, said, on, to, done } = this
-    if (!of.path) return
-    this.kept = await remember(studio.bridge, { path: of.path, said, on: [...on], folders: to, key: done })
-    this.when = this.kept[0].when
-  }
 
   // words name the files where they are used.
   get words() {
@@ -229,7 +258,7 @@ export class AppIcons {
     return html`<div class="from">
         <span class="ground" data-checker data-ground=${studio.ground}><svg-look .what=${{ text: drawing.text, scheme: studio.ground }}></svg-look></span>
         <div><b title=${of.path ?? of.name}>${of.name}</b><small>${sizeWords(viewOf(drawing))}${of.path ? `, in ${folderOf(of.path) || 'the project’s own folder'}` : ''}</small></div>
-        <button type="button" class="fd-tool" aria-label="Take another drawing" data-tip="Take another drawing" @click=${() => (this.clear(), studio.mark([]))}><fd-icon name="replace" size="15"></fd-icon></button>
+        <button type="button" class="fd-tool" aria-label="Take another drawing" data-tip="Take another drawing" @click=${() => (this.rest(), this.clear(), studio.mark([]))}><fd-icon name="replace" size="15"></fd-icon></button>
       </div>
       <section class="fd-section">
         <h3>How they look<span class="fd-spacer"></span>${Object.keys(said).length ? html`<button type="button" class="more" @click=${this.reset}>Reset</button>` : nothing}</h3>
@@ -294,7 +323,7 @@ export class AppIcons {
   // ---- the places that show them
 
   middle() {
-    if (!this.of) return this.pick()
+    if (!this.of) return this.asks()
     const { of, source, plan, studio } = this
     return html`<header class="bar">
         <div class="what"><h1>${of.name}</h1><small>${this.on.size ? 'as people will see it' : ''}</small></div>
@@ -306,13 +335,13 @@ export class AppIcons {
       ${studio.locked ? nothing : this.weigh()}`
   }
 
-  // pick asks which drawing.
-  pick() {
+  // asks is the page that asks which drawing.
+  asks() {
     const { studio } = this
     const { library } = studio
     const at = ({ path }) => (LIKELY.test(path) ? 0 : 1)
     const list = library.entries.toSorted((a, b) => at(a) - at(b)).slice(0, 60)
-    const take = (entry) => studio.attempt(async () => (this.take({ drawing: await library.drawing(entry), path: entry.path }), studio.mark([entry.path])))
+    const take = (entry) => studio.attempt(async () => (await this.pick(entry)) && studio.mark([entry.path]))
     return html`<div class="picking"><div>
       <div class="ask"><h1>Icons of which drawing?</h1><p>A logo or a mark, as simple as it goes: in a tab it is 16 pixels wide.</p></div>
       ${list.length

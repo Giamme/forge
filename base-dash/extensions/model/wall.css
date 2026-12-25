@@ -71,7 +71,6 @@
   color: var(--fd-ink);
   font: 14px / 20px var(--fd-font-sans);
   resize: none;
-  field-sizing: content;
 }
 .ask > textarea::placeholder {
   color: var(--fd-muted);
@@ -293,4 +292,17 @@ button > :is(img, i),
   aspect-ratio: 16 / 11;
   border-radius: var(--fd-radius-panel);
   background: var(--fd-stage-bg);
+}
+
+/* High contrast (a setting of Windows) takes the rings away: a line stands for each. */
+@media (forced-colors: active) {
+  :is(.ask, .starter > i, .card > .shot) {
+    outline: 1px solid ButtonBorder;
+  }
+  .ask:focus-within {
+    outline: 2px solid Highlight;
+  }
+  .card[aria-selected="true"] {
+    outline-offset: 3px;
+  }
 }

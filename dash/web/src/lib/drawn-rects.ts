@@ -1,5 +1,5 @@
 // Where a thing is on the page, as every browser says it today: where it is drawn, in the pixels that the pointer counts in too.
-// An older WebKit (macOS before 26.4, WebKitGTK before 2.52) says it in the thing's own pixels. The interface size is a zoom, so
+// An older WebKit (that of macOS 15, and WebKitGTK before 2.52) says it in the thing's own pixels. The interface size is a zoom, so
 // at 90% a key that is drawn 90 pixels from the edge is "at 100" there, with the pointer over it at 90. What measures the page
 // is not made for that (dockview, Base UI, xterm, this app): menus opened beside their keys, an extension's panel stood beside
 // its place, and what was dragged landed elsewhere. So such a WebKit is taught to say what the others say.

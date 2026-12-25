@@ -15,7 +15,7 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { useAsk } from '@/lib/ask'
-import { brokenLinks, groupSkills, harnessesHere, needsLook, skillKey } from '@/lib/skill-groups'
+import { brokenLinks, groupSkills, harnessesHere, needsLook, skillKey, whySkipped } from '@/lib/skill-groups'
 import { doctorLines, rescan, useCatalogue, useInstalledPick, useMarket, useSkillsVersion, useSkillsView, type Market, type Skill, type SkillsView } from '@/lib/skills'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
@@ -347,13 +347,13 @@ function Loads({ harness, entry, view, home, wide }: { harness: string; entry: S
   const cell = view.cellOf(entry, harness, home)
   if (cell.state === 'none')
     return (
-      <span title={cell.title} className={cn('text-[12px] text-muted-foreground', wide.wideOnly)}>
+      <span title={upper(cell.title)} className={cn('text-[12px] text-muted-foreground', wide.wideOnly)}>
         <span className="sr-only">{harness} </span>No
       </span>
     )
   const skips = cell.state === 'skip'
   return (
-    <span title={cell.title} className={cn('inline-flex items-center gap-1.5 text-[12px]', skips ? 'text-warn-ink' : 'text-ink-2')}>
+    <span title={skips ? `${harness} ${whySkipped(cell.title, harness)}` : cell.title} className={cn('inline-flex items-center gap-1.5 text-[12px]', skips ? 'text-warn-ink' : 'text-ink-2')}>
       <Lamp state={skips || cell.clash ? 'hollow-amber' : 'green'} decorative />
       <span className={wide.wideHidden}>{harness} </span>
       <span className={cn(wide.wideBegins, !skips && wide.wideOnly)}>{skips ? 'skips' : 'loads'}</span>
@@ -368,7 +368,7 @@ function BrokenLinks({ links }: { links: ReturnType<typeof brokenLinks> }) {
         <Lamp state="hollow-amber" decorative />
         {links.length} broken {links.length === 1 ? 'link' : 'links'}
       </PopoverTrigger>
-      <PopoverContent align="start" side="top" className="max-h-72 w-[28rem] gap-1 overflow-auto p-3">
+      <PopoverContent align="start" side="top" className="max-h-72 w-[448px] gap-1 overflow-auto p-3">
         <PopoverTitle>Links whose target is gone</PopoverTitle>
         <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
           {links.map((l) => (

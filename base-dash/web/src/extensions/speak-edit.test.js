@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { carry, join, move, paste, remove, split, typed, write } from '../../../extensions/speak/doc/edit.js'
 import { follow, read, write as file } from '../../../extensions/speak/doc/script.js'
-import { changed, mark, marked, put, rangeOf, shown } from '../../../extensions/speak/view/text.js'
+import { changed, letterAt, mark, marked, put, rangeOf, shown } from '../../../extensions/speak/view/text.js'
 
 const script = (text = 'Amy: One two.\n\n[pause 2]\n\nOwen: Three.\n\n## End\n\nFour.\n') => read(text)
 const ids = ({ items }) => items.map(({ id }) => id)
@@ -131,6 +131,30 @@ describe('a text that is written in place', () => {
     expect(changed('aaa', 'aa')).toEqual({ from: 2, to: 3, text: '' })
     expect(changed('one', 'one')).toEqual({ from: 3, to: 3, text: '' })
     expect(shown('a\nb')).toBe('a b')
+  })
+
+  it('knows the letter at a point, by either of the two names that browsers have for that', () => {
+    const el = field('One |two| three')
+    const { caretPositionFromPoint, caretRangeFromPoint } = document
+    const point = { clientX: 40, clientY: 10 }
+    const spot = (node, offset) => {
+      const range = document.createRange()
+      range.setStart(node, offset)
+      document.caretPositionFromPoint = () => ({ offsetNode: node, offset })
+      document.caretRangeFromPoint = () => range
+    }
+    try {
+      spot(el.childNodes[1], 2)
+      expect(letterAt(el, point)).toBe(6)
+      document.caretPositionFromPoint = undefined // as in the WebKit of macOS 15
+      expect(letterAt(el, point)).toBe(6)
+      document.caretRangeFromPoint = () => null
+      expect(letterAt(el, point)).toBeNull()
+      spot(document.body, 0)
+      expect(letterAt(el, point)).toBeNull()
+    } finally {
+      Object.assign(document, { caretPositionFromPoint, caretRangeFromPoint })
+    }
   })
 
   it('knows where the hands are, over several pieces, and leaves them there', () => {

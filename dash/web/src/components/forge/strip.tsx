@@ -1,5 +1,6 @@
 // The strip: a run at a glance, one block per task in plan order, coloured like its lamp, with the count
-// beside it in mono. Its name for a screen reader says the counts in words.
+// beside it in mono: of a single task its block says all there is. Its name for a screen reader says the
+// counts in words.
 import { cn } from '@/lib/utils'
 import { isIn, stripLabel, type LampState } from './states'
 
@@ -16,7 +17,7 @@ const BLOCK: Record<LampState, string> = {
 
 export interface StripProps extends React.ComponentProps<'span'> {
   tasks: LampState[]
-  count?: boolean // show "done/total" beside it
+  count?: boolean // show "done/total" beside several
   label?: string
   wrap?: boolean // blocks go on to a second row where the strip has no room: a run with many tasks
   room?: number // px for the blocks beside a count such as 7/7, in one row: they narrow to fit, and past that share it by state
@@ -54,7 +55,7 @@ export function Strip({ tasks, count = true, label, wrap = false, room, classNam
           ? blocks.map(({ state, width }, i) => <i key={i} data-state={state} style={{ width }} className={cn('box-border block h-[7px] rounded-[1.5px]', BLOCK[state])} />)
           : tasks.map((state, i) => <i key={i} data-state={state} className={cn('box-border block h-[7px] w-[11px] rounded-[1.5px]', BLOCK[state])} />)}
       </span>
-      {count && (
+      {count && tasks.length > 1 && (
         <span aria-hidden="true" className="mono-meta text-muted-foreground">
           {said}
         </span>

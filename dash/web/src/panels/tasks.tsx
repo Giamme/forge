@@ -107,7 +107,8 @@ function StateCell({ task, all }: { task: Task; all?: readonly Task[] }) {
   const words = nowText(task, now, all)
   const { lamp } = taskLook(task)
   const names = words.tasks?.map((t) => ownName(t.id)).join(', ')
-  const whole = [[words.text, names].filter(Boolean).join(' '), words.code, words.detail, words.quiet].filter(Boolean).join('. ')
+  const said = [[words.text, names].filter(Boolean).join(' '), words.detail, words.quiet].filter(Boolean).join(', ')
+  const whole = [said, words.code].filter(Boolean).join('\n')
   // The command a task runs comes last, in the room that is left. With less than twelve letters of room it
   // wraps out of sight, as the cell is one line high: a command cut to its first letters says nothing.
   const withCommand = words.code && !words.quiet && 'h-5 flex-wrap overflow-hidden'
@@ -232,7 +233,7 @@ function taskColumns(summaries: boolean, where: Where, says: Says): GridColumn<T
         const task = row.original.task
         const tries = getValue() as number
         return (
-          <span className="text-[13px] tabular-nums text-ink" title={task?.attempt_cap ? `${tries} of ${task.attempt_cap} at most` : undefined}>
+          <span className="text-[13px] tabular-nums text-ink" title={tries && task?.attempt_cap ? `${tries} of ${task.attempt_cap} tries at most` : undefined}>
             {tries || ''}
           </span>
         )

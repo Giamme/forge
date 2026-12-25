@@ -3,6 +3,7 @@
 import { repoName, repoOf, type RunSummary } from './forge'
 import { dayKey } from './results'
 import { runState, type RunState } from './status'
+import { dated } from './time'
 
 export const RUN_GROUPS = ['repo', 'state', 'day', 'none'] as const
 export type RunGroup = (typeof RUN_GROUPS)[number]
@@ -26,6 +27,9 @@ export function groupOrder(runs: readonly RunSummary[], by: RunGroup): readonly 
   return [...new Set(runs.map((run) => groupOf(run, 'day')))].sort((a, b) => b.localeCompare(a))
 }
 
+const DAY = dated({ weekday: 'long', day: 'numeric', month: 'long' })
+const FAR_DAY = dated({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+
 // dayWords is a day as a heading: Today, Yesterday, or its name and date.
 export function dayWords(key: string, now: number): string {
   if (!key) return 'No date'
@@ -34,5 +38,5 @@ export function dayWords(key: string, now: number): string {
   const today = new Date(now)
   if (key === dayKey(now)) return 'Today'
   if (key === dayKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1).getTime())) return 'Yesterday'
-  return at.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', ...(at.getFullYear() !== today.getFullYear() && { year: 'numeric' }) })
+  return (at.getFullYear() === today.getFullYear() ? DAY : FAR_DAY)(at.getTime())
 }

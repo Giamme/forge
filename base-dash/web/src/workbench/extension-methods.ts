@@ -16,6 +16,7 @@ import { setStatus } from '@/lib/extension-status'
 import { listedExtensions, secretPlace, type Extension } from '@/lib/extensions'
 import { RunDetail, RunList } from '@/lib/forge'
 import type { ForgeData } from '@/lib/forgedata'
+import { hasKeys } from '@/lib/frame-input'
 import { named, unseen } from '@/lib/hidden'
 import { RUN_KEY } from '@/lib/live'
 import { openOutside } from '@/lib/outside'
@@ -63,7 +64,7 @@ export interface FramePiece {
   context: () => SlotContext // what the slot is about now
   // onContext calls listener when the slot is about something else; it answers the unsubscribe.
   onContext: (listener: () => void) => () => void
-  resize?: (height: number) => void
+  resize?: (height: number, busy: boolean) => void // busy while the page waits for what it shows
   pick?: (items: ContextItem[]) => void
 }
 
@@ -555,7 +556,7 @@ export function frameMethods(env: FrameEnv): PageMethods {
     'ui.key': (params) => {
       const frame = env.frame()
       // A key comes only from a frame the user is typing in.
-      if (!frame || frame.ownerDocument.activeElement !== frame) throw new BridgeError('permission', 'ui.key comes only while the frame has the focus')
+      if (!frame || !hasKeys(frame)) throw new BridgeError('permission', 'ui.key comes only while the frame has the focus')
       const key = text(params, 'key', 32)
       const [ctrl, alt, shift, meta] = (['ctrl', 'alt', 'shift', 'meta'] as const).map((name) => flag(params, name, false))
       // A Tab at either end of the page goes on through the app's page, from where the frame shows.

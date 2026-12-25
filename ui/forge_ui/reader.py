@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import itertools
 import json
 import math
 import os
@@ -2267,6 +2268,38 @@ def _steer_list(reader, name, with_text=False):
     return out
 
 
+_ANSWERS = 50   # questions read of one task
+_ANSWER_HEAD = "## The user's answer\n\n"   # what forge puts over an answer in the next attempt's findings
+
+
+def _answers(reader, base):
+    """TaskDetail.answers: each question of the task and what the user answered, oldest first: `{at, attempt, question,
+    answer}`, `attempt` the one that asked. A forge from before answers.jsonl kept the last one only, in what it told
+    the next attempt."""
+    name, out = base + 'answers.jsonl', []
+    if reader.exists(name):
+        for n, line in enumerate((reader.text(name) or '').splitlines(), 1):
+            obj = reader.object(f'{name} line {n}', line) if line.strip() else None
+            if obj and isinstance(obj.get('question'), str) and isinstance(obj.get('answer'), str):
+                out.append(dict(at=obj['at'] if _is_number(obj.get('at')) else None,
+                                attempt=obj['attempt'] if type(obj.get('attempt')) is int else None,
+                                question=reader.cap(obj['question'], base + 'answers'),
+                                answer=reader.cap(obj['answer'], base + 'answers')))
+        return out[-_ANSWERS:]
+    if not reader.exists(base + 'retry_findings.source') or reader.word(base + 'retry_findings.source') != 'answer':
+        return out
+    told = (reader.text(base + 'retry_findings.md') or '').rpartition(_ANSWER_HEAD)
+    lines = told[2].split('\n') if told[1] else []
+    asked = list(itertools.takewhile(lambda line: line.startswith('>'), lines))
+    answer = '\n'.join(lines[len(asked):]).strip()
+    if answer:
+        after = [n for n, why in _retry_sources(reader, base + 'retry_sources.tsv').items() if why == 'answer']
+        question = '\n'.join(line[2:] for line in asked).strip()
+        out.append(dict(at=None, attempt=max(after) - 1 if after else None,
+                        question=reader.cap(question, base + 'answers'), answer=reader.cap(answer, base + 'answers')))
+    return out
+
+
 def _steer_live(reader, prefix):
     """The attempt whose implementer takes messages live now (#252: steer.live names a live feeder), or None."""
     name = prefix + '/steer.live'
@@ -3796,6 +3829,7 @@ def task_detail(path, task_id, source='plan'):
     review_shots = _review_screens(reader, base) if kind == 'plan' else None
     asked = _capture_request(reader, base) if kind == 'plan' else None
     return dict(run=run_key(reader.path), id=task_id, texts=texts, gate=_gate(reader, base + 'qa.gate'),
+                answers=_answers(reader, base) if kind == 'plan' else [],
                 reviews=reviews, agents=agents, screenshots=shots, review_screens=review_shots, capture_request=asked,
                 truncated=reader.truncated, warnings=reader.warnings)
 

@@ -463,6 +463,11 @@ fd-field > label {
   letter-spacing: var(--fd-label-small-tracking);
   text-transform: var(--fd-label-small-case);
 }
+/* What somebody writes runs the way its own letters do, each line by itself: Arabic and Hebrew from the right. Code, a
+   path and an id, whose spelling nobody checks, run from the left. */
+:where(input, textarea):where(:not([spellcheck="false"])) {
+  unicode-bidi: plaintext;
+}
 fd-field input,
 fd-field select,
 fd-field textarea,
@@ -681,6 +686,7 @@ fd-list .fd-title {
   color: var(--fd-ink-strong);
   text-overflow: ellipsis;
   white-space: nowrap;
+  unicode-bidi: plaintext;
   font-size: var(--fd-text-row-size);
   font-weight: var(--fd-text-row-weight);
 }

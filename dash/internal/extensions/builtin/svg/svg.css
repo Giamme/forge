@@ -78,12 +78,22 @@
   border-bottom: 1px solid var(--fd-rule);
   background: var(--fd-module);
 }
+/* What it is and how many come before the field and the slider, which get narrower first. What does not fit goes to a
+   second line that nobody sees: a number is there as a whole or not at all, since a part of it says another number. */
 .bar > .what {
   display: flex;
-  flex: 1 1 100px;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px;
+  gap: 0 8px;
   min-width: 92px;
+  height: 20px;
+  overflow: hidden;
+}
+/* Nothing, at the end: it goes first, so that the number stays where the row is a hair too narrow. */
+.bar > .what::after {
+  width: 1px;
+  content: "";
 }
 .bar h1 {
   flex: none;
@@ -96,22 +106,35 @@
   white-space: nowrap;
 }
 .bar small {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
+  flex: none;
   color: var(--fd-muted);
   font: 12px / 1.4 var(--fd-font-sans);
   font-variant-numeric: tabular-nums;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* What a folder's drawings have in common, in the room that is left where there is enough of it. */
+.bar small.set {
+  container: set / inline-size;
+  flex: 1 1 0;
+  margin-left: -5px;
+}
+.bar .set > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@container set (max-width: 72px) {
+  .bar .set > span {
+    display: none;
+  }
+}
 .bar > fd-search {
-  flex: 0 3 220px;
+  flex: 0 1000 220px;
   min-width: 96px;
   margin-right: 4px;
 }
 .bar > .size {
-  flex: 0 1 84px;
+  flex: 0 100 84px;
   min-width: 44px;
   margin: 0 6px 0 8px;
 }
@@ -2062,4 +2085,12 @@ pre.text {
   background: var(--fd-field);
   color: var(--fd-ink);
   font: 11px / 1.5 var(--fd-font-mono);
+}
+
+/* High contrast (a setting of Windows): a colour that stands for itself, and an icon on its ground, stay as they are. */
+@media (forced-colors: active) {
+  .dot,
+  .icon {
+    forced-color-adjust: none;
+  }
 }

@@ -224,3 +224,13 @@ svg-look > img,
   color: var(--fd-muted);
   font-size: 12px;
 }
+
+/* High contrast (a setting of Windows): a drawing keeps the ground it stands on, and what is picked has its line around it. */
+@media (forced-colors: active) {
+  .tile > .ground {
+    forced-color-adjust: none;
+  }
+  .tile[aria-selected="true"] {
+    outline-offset: 2px;
+  }
+}

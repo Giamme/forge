@@ -1,4 +1,5 @@
 // save.js: the map taken along: as a picture, as SVG, as Mermaid for a README, and the whole architecture in words.
+import { fileName } from '../~kit/names.js'
 import { toBlob } from '../~kit/picture.js'
 import { aboutOf, labelOf, titleOf } from '../map/names.js'
 import { layerOf, ruleWords } from '../map/rules.js'
@@ -9,7 +10,7 @@ import { Painter } from './paint.js'
 import { SvgPen } from './pen.js'
 import { Solid } from './solid.js'
 
-const slug = (words) => words.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'architecture'
+const slug = (words) => fileName(words, 60) || 'architecture'
 
 // save gives the person what they asked for: png, svg, mermaid, text, changes or flow.
 export async function save(studio, what) {

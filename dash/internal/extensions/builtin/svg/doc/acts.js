@@ -103,7 +103,7 @@ export async function put({ steps }, files, { title, by }) {
 // rename gives a file another name in its folder: the one that was given, where a file can have it.
 export async function rename({ steps, library }, path, name, by) {
   const plain = name.trim().replace(/\.svg$/i, '')
-  const to = pathOf(folderOf(path), /^\w[\w.-]{0,99}$/.test(plain) ? plain : spelling(library.namesIn(folderOf(path))).write(plain))
+  const to = pathOf(folderOf(path), /^[\p{L}\p{N}_][\p{L}\p{M}\p{N}_.-]{0,99}$/u.test(plain) ? plain : spelling(library.namesIn(folderOf(path))).write(plain))
   if (to === path) return path
   if (library.has(to) && to.toLowerCase() !== path.toLowerCase()) throw invalid(`${nameOf(to)} is there already`)
   await steps.run({ title: `Rename ${nameOf(path)}`, by }, (work) => work.move(path, to))

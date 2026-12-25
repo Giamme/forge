@@ -29,6 +29,13 @@ describe('intoFrame', () => {
     expect(frame).toHaveFocus()
   })
 
+  it('says whether the frame has them: other browsers give none to one that is not drawn yet', () => {
+    expect(intoFrame(frame)).toBe(true)
+    delete (MessageEvent.prototype as unknown as Record<string, unknown>).userActivation
+    byElement.mockImplementationOnce(() => {})
+    expect([intoFrame(frame), intoFrame(frame), intoFrame(null)]).toEqual([false, true, false])
+  })
+
   it('leaves a frame alone that has them', () => {
     frame.focus()
     byElement.mockClear()

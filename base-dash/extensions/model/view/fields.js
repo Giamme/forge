@@ -65,7 +65,7 @@ export function three({ kind, name, value, set, unit, step, digits = 3, min, dis
 // text is a field for words.
 export const text = ({ value, set, of, label, placeholder, disabled, area }) =>
   area
-    ? html`<textarea class="words" rows="2" aria-label=${label} placeholder=${placeholder ?? ''} ?disabled=${disabled} .value=${typing(value ?? '', of)} @change=${(event) => set(event.target.value.trim() || null)}></textarea>`
+    ? html`<textarea class="words fd-words" rows="2" aria-label=${label} placeholder=${placeholder ?? ''} ?disabled=${disabled} .value=${typing(value ?? '', of)} @change=${(event) => set(event.target.value.trim() || null)}></textarea>`
     : html`<input class="words" type="text" spellcheck="false" autocomplete="off" aria-label=${label} placeholder=${placeholder ?? ''} ?disabled=${disabled} .value=${typing(value ?? '', of)} @change=${(event) => set(event.target.value.trim() || null)} />`
 
 export const choice = ({ value, options, set, label, disabled, placeholder }) =>

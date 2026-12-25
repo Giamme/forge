@@ -36,9 +36,6 @@ func trim(menu objc.ID) {
 		item := send(menu, "itemAtIndex:", i)
 		items[i] = offered{name: goString(send(item, "identifier")), line: objc.Send[bool](item, objc.RegisterName("isSeparatorItem"))}
 	}
-	for i := range items {
-		println("menu item", i, items[i].name, goString(send(send(menu, "itemAtIndex:", i), "title")), items[i].line)
-	}
 	left := 0
 	for _, stay := range stays(items, func(name string) bool { return !ofBrowsers[name] }) {
 		if stay {

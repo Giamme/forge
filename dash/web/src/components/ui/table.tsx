@@ -24,11 +24,17 @@ function TableFooter({ className, ...props }: React.ComponentProps<'tfoot'>) {
   return <tfoot data-slot="table-footer" className={cn('bg-module-2', className)} {...props} />
 }
 
-function TableRow({ className, ...props }: React.ComponentProps<'tr'>) {
+// presses is for a row that can be pressed anywhere, to open it or to pick it: it answers to the pointer, as one of the
+// data grid does.
+function TableRow({ presses, className, ...props }: React.ComponentProps<'tr'> & { presses?: boolean }) {
   return (
     <tr
       data-slot="table-row"
-      className={cn('aria-selected:[&>td]:bg-module-2 aria-selected:[&>th]:bg-module-2', className)}
+      className={cn(
+        presses && 'cursor-pointer hover:[&>td]:bg-module-2/60 hover:[&>th]:bg-module-2/60',
+        'aria-selected:[&>td]:bg-module-2 aria-selected:[&>th]:bg-module-2',
+        className,
+      )}
       {...props}
     />
   )

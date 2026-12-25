@@ -269,19 +269,33 @@ func (s *Session) tellNow(news News) bool {
 // steady is how long a command has run before it is told: a tab does not flicker with each ls.
 const steady = 700 * time.Millisecond
 
-// stir has the session look at what runs in it, after a while, once for all that happens until then.
-func (s *Session) stir(after time.Duration) {
-	if s.looking || s.exited || s.closing {
+// lookAgain is when a session looks once more while it finds the shell itself in front. On a busy computer a shell takes
+// a while to start what was typed, and a command that prints nothing gives no sign of it.
+var lookAgain = [...]time.Duration{time.Second, 3 * time.Second, 10 * time.Second}
+
+// stir has the session look at what runs in it a moment after something came out of it or went in, once for all that
+// happens until then.
+func (s *Session) stir() {
+	s.again = 0
+	s.lookIn(lookDelay)
+}
+
+// lookIn has the session look after that long, unless it does so sooner anyway.
+func (s *Session) lookIn(after time.Duration) {
+	at := time.Now().Add(after)
+	if s.exited || s.closing || (s.looking != nil && !at.Before(s.lookAt)) {
 		return
 	}
-	s.looking = true
-	time.AfterFunc(after, s.look)
+	if s.looking != nil {
+		s.looking.Stop()
+	}
+	s.looking, s.lookAt = time.AfterFunc(after, s.look), at
 }
 
 // look reads which command is in front, and where the program is.
 func (s *Session) look() {
 	s.mu.Lock()
-	s.looking = false
+	s.looking = nil
 	gone, front, runs, harness := s.exited || s.closing, s.front, s.runs, s.harness != ""
 	s.mu.Unlock()
 	if gone {
@@ -311,7 +325,10 @@ func (s *Session) look() {
 	}
 	if now != own && time.Since(s.fronted) < steady {
 		runs = "" // it may be over in a moment
-		s.stir(steady)
+		s.lookIn(steady)
+	} else if now == own && !harness && seesCommands && s.again < len(lookAgain) {
+		s.lookIn(lookAgain[s.again])
+		s.again++
 	}
 	if runs != s.runs {
 		done, took := s.runs, time.Since(s.fronted)

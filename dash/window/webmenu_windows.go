@@ -98,7 +98,6 @@ func webviewOf(window *application.WebviewWindow) *comObject {
 var trimmer = struct{ calls *[4]uintptr }{&[4]uintptr{
 	syscall.NewCallback(func(this *comObject, kind *syscall.GUID, into **comObject) uintptr {
 		const isNone = 0x80004002 // E_NOINTERFACE
-		println("asked for", kind.Data1, kind.Data2, kind.Data3)
 		if *kind != anyObject {
 			*into = nil
 			return isNone
@@ -123,9 +122,6 @@ func trim(asked *comObject) {
 	items := make([]offered, n)
 	for i := range items {
 		items[i] = itemOf(menu, i)
-	}
-	for i := range items {
-		println("menu item", i, items[i].name, items[i].line)
 	}
 	left := 0
 	for _, stay := range stays(items, func(name string) bool { return ofWords[name] }) {

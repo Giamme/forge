@@ -151,6 +151,12 @@ class ExportTests(unittest.TestCase):
         shown = export._Snapshot(None, 'k', texts=True, paths=True).clean(decision)
         self.assertEqual(shown['decisions'][0]['reason'], 'private note')
 
+    def test_what_a_person_answered_is_a_private_text(self):
+        kept = {'answers': [{'at': 5, 'attempt': 1, 'question': 'Which key signs it?', 'answer': 'The new one.'}]}
+        self.assertEqual(export._Snapshot(None, 'k', texts=False, paths=True).clean(kept),
+                         {'answers': [{'at': 5, 'attempt': 1, 'question': None, 'answer': None}]})
+        self.assertEqual(export._Snapshot(None, 'k', texts=True, paths=True).clean(kept), kept)
+
     def test_a_root_that_is_a_symlink_is_scrubbed_in_both_spellings(self):
         real = self.base / 'real-home'
         (real / 'out').mkdir(parents=True)

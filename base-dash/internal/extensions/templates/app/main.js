@@ -8,13 +8,14 @@ import { aboutRun, FOLDER, nameOf, notes } from './notes.js'
 const page = document.getElementById('app')
 
 let project = null // the picked project, {id, name, root}, when its folder is there
-let doc = null // its notes
+let doc = null // its notes. What takes several steps keeps to those it began with: another project may be picked meanwhile
 let readOnly = false // the app was started with --read-only
 let list = [] // the notes, the one changed last first
 let find = '' // what the search field holds
 let open = null // the open note's name
 let text = '' // its text as the field holds it
 let saved = '' // and as its file does
+let asked = 0 // how often another note was asked for: the one asked for last opens, however long the disk takes over it
 let reading = false // it shows as a page rather than as a field
 
 // ---- the document
@@ -32,10 +33,9 @@ const keep = (change, by, join) =>
     redo: () => doc.go(change, 'after').then(refresh),
   })
 
-async function change(title, texts, join) {
-  const at = project
-  const made = await doc.change(title, texts)
-  if (at !== project) return made // another one was picked meanwhile, and has its own history
+async function change(title, texts, { join, at = doc } = {}) {
+  const made = await at.change(title, texts)
+  if (at !== doc) return made // the other project has its own history
   if (made.notes.length) await keep(made, 'You', join)
   await refresh()
   return made
@@ -44,14 +44,14 @@ async function change(title, texts, join) {
 // refresh reads the folder again. What is being typed stays, also when it was typed while the file was read; a note that
 // is gone closes.
 async function refresh() {
-  const at = project
-  const there = await doc.list()
-  if (at !== project) return // another one was picked meanwhile
+  const at = doc
+  const there = await at.list()
+  if (at !== doc) return
   list = there
   const [name, before] = [open, text]
   if (name !== null && before === saved) {
-    const now = await doc.read(name)
-    if (name === open && before === text) {
+    const now = await at.read(name)
+    if (at === doc && name === open && before === text) {
       if (now === null) open = null
       else text = saved = now
     }
@@ -74,9 +74,9 @@ function save() {
   clearTimeout(soon)
   saving = saving.catch(() => {}).then(async () => {
     while (open !== null && text !== saved) {
-      const [at, name, now, was] = [project, open, text, saved]
-      const { notes } = await change(`Edit ${name}`, { [name]: now }, `edit ${name}`)
-      if (at !== project) return
+      const [at, name, now, was] = [doc, open, text, saved]
+      const { notes } = await change(`Edit ${name}`, { [name]: now }, { join: `edit ${name}` })
+      if (at !== doc) return
       saved = now
       draw()
       // An AI, or another program, wrote it since you began to type. Your words stay, and theirs are one step back.
@@ -86,12 +86,15 @@ function save() {
   return saving
 }
 
-// show opens a note. What is typed in the one before it, while this one is read, is written first.
+// show opens a note, unless another one is asked for while this one is read. What is typed in the one before it
+// meanwhile is written first.
 async function show(name) {
+  const mine = ++asked
   let now
   do {
     await save()
     now = await doc.read(name)
+    if (mine !== asked) return
   } while (text !== saved)
   if (now === null) return refresh()
   open = nameOf(name)
@@ -114,30 +117,40 @@ async function make() {
   const { value } = await forge.ui.prompt({ title: 'New note', label: 'Its name', placeholder: 'Release plan', confirm: 'Make it' })
   if (value === null) return
   const name = nameOf(value)
-  await change(`New note ${name}`, { [name]: (await doc.read(name)) ?? `# ${name}\n\n` })
+  const at = doc
+  await change(`New note ${name}`, { [name]: (await at.read(name)) ?? `# ${name}\n\n` }, { at })
+  if (at !== doc) return
   reading = false
   await show(name)
-  page.querySelector('textarea')?.focus()
+  if (open === name) page.querySelector('textarea')?.focus()
 }
 
 async function rename(name, title) {
+  const at = doc
   const next = nameOf(title)
   if (next === name) return
   await save()
-  if ((await doc.read(next)) !== null) throw new Error(`There is a note called ${next} already.`)
-  if (open === name) open = next
-  await change(`Rename ${name}`, { [next]: await doc.read(name), [name]: null })
+  if ((await at.read(next)) !== null) throw new Error(`There is a note called ${next} already.`)
+  const words = await at.read(name)
+  if (at === doc && open === name) open = next
+  await change(`Rename ${name}`, { [next]: words, [name]: null }, { at })
 }
 
 async function copy(name) {
+  const at = doc
   await save()
   let next = `${name} copy`
-  for (let n = 2; (await doc.read(next)) !== null; n++) next = `${name} copy ${n}`
-  await change(`Copy ${name}`, { [next]: await doc.read(name) })
-  await show(next)
+  for (let n = 2; (await at.read(next)) !== null; n++) next = `${name} copy ${n}`
+  await change(`Copy ${name}`, { [next]: await at.read(name) }, { at })
+  if (at === doc) await show(next)
 }
 
-const remove = (name) => change(`Delete ${name}`, { [name]: null })
+// What was typed in it a moment ago is written first: Undo brings it back whole.
+async function remove(name) {
+  const at = doc
+  await save()
+  await change(`Delete ${name}`, { [name]: null }, { at })
+}
 
 const menu = ({ detail: { id: name, x, y } }) =>
   forge.menu({ x, y }, [
@@ -152,16 +165,17 @@ const menu = ({ detail: { id: name, x, y } }) =>
 async function about(context) {
   if (context?.make && project && !readOnly) return make()
   if (!context?.run) return
+  const at = doc
   const name = aboutRun(context)
-  if ((await doc.read(name)) === null && !readOnly) {
-    await change(`New note ${name}`, { [name]: `# ${context.goal.split('\n')[0]}\n\nThe run is ${context.status}.\n\n` })
+  if ((await at.read(name)) === null && !readOnly) {
+    await change(`New note ${name}`, { [name]: `# ${context.goal.split('\n')[0]}\n\nThe run is ${context.status}.\n\n` }, { at })
   }
-  await show(name)
+  if (at === doc) await show(name)
 }
 
 // ---- the page
 
-const day = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' })
+const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }) // in the language of the page's words
 
 function draw() {
   const shown = list.filter((note) => note.name.toLowerCase().includes(find.toLowerCase()))
@@ -286,6 +300,7 @@ async function begin(now) {
   if (text !== saved) attempt(() => doc.change(`Edit ${open}`, { [open]: text }))
   project = now && !now.missing ? now : null
   doc = notes(forge.for(project))
+  asked++ // what is still being read is a note of the other one
   open = null
   text = saved = ''
   list = []

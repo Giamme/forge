@@ -248,8 +248,16 @@ describe('the sidebar', () => {
     const side = within(screen.getByRole('complementary', { name: 'Runs sidebar' }))
     expect(side.getByRole('link', { name: 'Needs you Split the billing module Needs input' })).toBeInTheDocument()
     expect(side.getByRole('link', { name: 'Failed Rename the flags Checks fail' })).toBeInTheDocument()
-    act(() => FakeWebSocket.last().deliver({ type: 'event', topic: 'runs', data: whole({ runs: [{ ...waits, approval: 'waiting', counts: { PENDING: 2 } }] }) }))
-    expect(side.getByRole('link', { name: 'Split the billing module Plan waiting' })).toBeInTheDocument()
+  })
+
+  it('tells two plans of one goal apart by their size', () => {
+    renderShell({}, undefined, '#/runs/all/table')
+    act(() => FakeWebSocket.last().open())
+    const plan = (key: string, tasks: number) => runSummary({ key, run_id: null, goal: 'Split the billing module', approval: 'waiting', counts: { PENDING: tasks }, task_count: tasks })
+    act(() => FakeWebSocket.last().deliver({ type: 'event', topic: 'runs', data: whole({ runs: [plan('a', 7), plan('b', 1)] }) }))
+    const side = within(screen.getByRole('complementary', { name: 'Runs sidebar' }))
+    expect(side.getByRole('link', { name: 'Plan waiting Split the billing module 7 tasks' })).toBeInTheDocument()
+    expect(side.getByRole('link', { name: 'Plan waiting Split the billing module 1 task' })).toBeInTheDocument()
   })
 
   it('has all projects over each of them, and says a lamp and a number in words too', async () => {

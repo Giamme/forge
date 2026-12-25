@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { reviewersOf } from '@/lib/acts'
 import type { CommandState } from '@/lib/commands'
 import type { RunDetail, Task } from '@/lib/forge'
+import { RAN } from '@/lib/fresh'
 import { draftNow } from '@/lib/plans'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
@@ -312,6 +313,19 @@ describe('what comes next on a run of one task', () => {
     await userEvent.click(await key('Commit it'))
     await waitFor(() => expect(asked).toEqual([{ dir: runDetail().repo, typed: 'git add -A; git commit -m "A module that adds up prices"', title: 'Commit' }]))
     expect(bodies).toEqual([]) // forge itself commits nothing
+  })
+
+  it('sees the commit a moment after Enter in a terminal, not at its next look', async () => {
+    let told: unknown = CHANGE
+    await next(soloRun('PASS'), CHANGE, { 'GET /api/runs/k1/landing': () => told })
+    await key('Commit it')
+    told = { ...CHANGE, has: true, dirty: { paths: [], total: 0 } }
+    const terminal = document.body.appendChild(document.createElement('div'))
+    terminal.className = 'xterm'
+    fireEvent.keyDown(terminal, { key: 'Enter' })
+    expect(await screen.findByText('The change passed its review. It is in main.', undefined, { timeout: 3 * RAN })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Commit it' })).toBeNull()
+    terminal.remove()
   })
 
   it('shows its change, which only its task has', async () => {

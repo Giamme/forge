@@ -65,7 +65,8 @@ func (s *Server) listExtensions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	list := s.opts.Extensions.List(project)
-	writeJSON(w, http.StatusOK, map[string]any{"dir": list.Dir, "project": list.Project, "extensions": list.Extensions, "names": list.Names, "read_only": s.readOnly()})
+	writeJSON(w, http.StatusOK, map[string]any{"dir": list.Dir, "project": list.Project, "extensions": list.Extensions,
+		"names": list.Names, "heads": list.Heads, "read_only": s.readOnly()})
 }
 
 // extensionProject is a project's root as the page or a terminal sends it, checked: absolute, clean, and a folder.

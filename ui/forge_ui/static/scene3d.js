@@ -641,7 +641,7 @@ export async function createStage(host, cb = {}) {
   const CM = window.ForgeCloudModel;
   const TAGS = new Map();                                   // element id → screen sprite
   const ID_FONT = 21, TAG_PX = 20, TINY = 3.5;             // the roof id's size in plan units; px: a tag, a roof too small to draw
-  const READ = 7 / Math.sqrt(Math.min(2, window.devicePixelRatio || 1));   // px at which a roof's id still reads (sharper on a dense screen)
+  const READ = 11 / Math.sqrt(Math.min(2, window.devicePixelRatio || 1));  // px at which a roof's id reads: it lies aslant (sharper on a dense screen)
   let tagAt = 0, tagKey = '';
   const SV = new THREE.Vector3();
   function screenOf(v) { SV.copy(v).project(E.camera); const [VW, VH] = E.size; return { x: (SV.x + 1) / 2 * VW, y: (1 - SV.y) / 2 * VH, on: SV.z < 1 && Math.abs(SV.x) < 1.02 && Math.abs(SV.y) < 1.02 }; }
@@ -704,7 +704,8 @@ export async function createStage(host, cb = {}) {
   }
   // each frame: the tags follow the camera and the states, at most every 120 ms, and once more when they settle
   function tagsTick(now) {
-    const c = E.camera, key = [c.position.x, c.position.y, c.position.z, c.zoom || 1, ...E.size].map(v => v.toFixed(4)).join() + st.view + st.mode + st.hover + JSON.stringify(st.sel) + st.layers.roof + st.rebuilds + '/' + lampRev;
+    // also where it looks: on a new stage's first frame it stands in its place and is turned only after this
+    const c = E.camera, key = [...c.position.toArray(), ...c.quaternion.toArray(), c.zoom || 1, ...E.size].map(v => v.toFixed(4)).join() + st.view + st.mode + st.hover + JSON.stringify(st.sel) + st.layers.roof + st.rebuilds + '/' + lampRev;
     if (key === tagKey) return false;
     if (now - tagAt < 120) return true;
     tagAt = now; tagKey = key; updateTags(); return false;
@@ -1467,6 +1468,8 @@ export async function createStage(host, cb = {}) {
         },
         screenPos(id) { const el = EL.get(id); if (!el) return null; const r = E.canvas.getBoundingClientRect(); const p = E.project(el.n.x + el.n.w / 2, el.n.y + el.n.d / 2, el.n.h); return { x: r.left + p.x, y: r.top + p.y, on: p.on }; },
         settle() { for (const el of EL.values()) Object.assign(el.cur, el.tgt); for (const pr of PROG.values()) pr.p = pr.t; E.invalidate(); },
+        // the blocks whose names float over them now
+        named: () => [...TAGS].flatMap(([id, t]) => t.mesh.visible ? [id] : []),
         beaconScale: () => ({ unit: BEACONS.unit, ppu: E.pxPerUnit() }),
         projection: () => ({ proj, ortho: E.isOrtho() }),
         pickBeacon: (x, y) => { const b = BEACONS.pick(x, y); return b ? b.key : null; },

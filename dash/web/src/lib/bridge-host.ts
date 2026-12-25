@@ -14,6 +14,7 @@ import { unfit as unfitFor } from '../../../internal/extensions/kit/fit.js'
 import { problemText } from './bridge'
 import { ERRORS, LIMITS, methodDef, type ErrorKind } from './bridge-api'
 import { bare } from './hidden'
+import { inSteps } from './patience'
 
 export class BridgeError extends Error {
   readonly kind: ErrorKind
@@ -62,7 +63,7 @@ export interface HostOptions {
   methods: PageMethods
   // activated: the user clicked or typed in the frame just now (the browser's user activation, and the
   // focus in the frame); 'soon' while that is not known yet.
-  activated: () => boolean | 'soon'
+  activated: () => boolean
   here?: () => boolean // the person is at this frame, or at another of the extension; never at a page nobody sees
   // scopeOf is where a call goes that names a project by its id: undefined for the picked one, where every other call goes
   // too. It throws where it can go to that project no more.
@@ -207,16 +208,16 @@ export class BridgeHost {
   }
 
   // finished leaves the page, where nobody has yet, and resolves once it has written what there was to write. One that says
-  // nothing after first ms is stuck, and none is waited for longer than most ms.
-  finished(first = 300, most = 5_000): Promise<void> {
+  // nothing after first ms is stuck, or busy for too long, and none is waited for longer than most ms.
+  finished(first = 2_000, most = 5_000): Promise<void> {
     return new Promise((done) => {
       if (this.closed) return done()
       const was = this.left
-      let limit = setTimeout(done, was ? most : first)
+      let stop = inSteps(was ? most : first, done)
       const told = (how: Left) => {
         was?.told(how)
-        clearTimeout(limit)
-        if (how.more) limit = setTimeout(done, most)
+        stop()
+        if (how.more) stop = inSteps(most, done)
         else done()
       }
       if (was) this.left = { ...was, told }
@@ -422,14 +423,13 @@ export class BridgeHost {
 
 // A frame of another process (an extension's, with its opaque origin) tells the page of its click
 // through the browser, and that can reach the page a moment after the frame's own message about it:
-// inTime looks again for a short while before it says no, and for as long as that only shows soon.
+// inTime looks again for a short while before it says no.
 export const ACTIVATION_GRACE = 250
 
-async function inTime(look: () => boolean | 'soon'): Promise<boolean> {
+async function inTime(look: () => boolean): Promise<boolean> {
   for (let waited = 0; ; waited += 25) {
-    const now = look()
-    if (now === true) return true
-    if (!now && waited >= ACTIVATION_GRACE) return false
+    if (look()) return true
+    if (waited >= ACTIVATION_GRACE) return false
     await new Promise((resolve) => setTimeout(resolve, 25))
   }
 }

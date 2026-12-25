@@ -22,10 +22,12 @@ const LOADS = { src: /^(img|input|source|video|audio|track|image)$/, poster: /^v
 
 // The frame's box is its window: nothing comes in from the page around it but its size, what is fixed stands
 // in it, and what moves is shown where it ends. Every element can be pointed at, one the page lets clicks
-// through as well.
+// through as well. A page that names no colours has those of the browser, for the scheme that it says, and
+// keeps them in high contrast.
 const BASE = `
 .design-view {
   all: initial;
+  forced-color-adjust: none;
   direction: ltr;
   display: block;
   position: relative;
@@ -39,9 +41,11 @@ const BASE = `
   z-index: -2147483648;
   overflow: hidden;
   background-color: Canvas;
+  forced-color-adjust: none;
 }
 .design-ground > div {
   all: initial;
+  forced-color-adjust: none;
   position: absolute;
   inset: 0 0 auto;
   box-sizing: border-box;
@@ -52,7 +56,11 @@ const BASE = `
   overflow: visible;
   contain: size layout style;
 }
-html { display: flow-root }
+html { display: flow-root; color: CanvasText }
+@media (forced-colors: active) {
+  .design-ground { background-color: light-dark(#ffffff, #121212) }
+  html { color: light-dark(#000000, #ffffff) }
+}
 /* What is chosen of the words shows on any page, a light or a dark one, and in the colour that the words have. */
 ::selection { background: color-mix(in srgb, var(--pick, Highlight) 38%, transparent); color: currentcolor }
 `

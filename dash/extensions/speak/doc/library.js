@@ -1,5 +1,6 @@
 // library.js: what a project has to say: its scripts, in the folder "voice", its way to say some words, and the sounds and
 // the documents that are among its files.
+import { fileName as named } from '../~kit/names.js'
 import { diff } from '../~kit/patch.js'
 import { read, write } from './script.js'
 
@@ -17,8 +18,7 @@ export const nameOf = (path) => path.split('/').at(-1).replace(/\.\w+$/, '')
 export const folderOf = (path) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '')
 
 // fileName is a title as a file is called: "Welcome to the shop" is welcome-to-the-shop.
-export const fileName = (title) =>
-  title.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '') || 'script'
+export const fileName = (title) => named(title, 60) || 'script'
 
 export const free = (path, taken) => {
   const [, name, kind] = path.match(/^(.*?)(\.\w+)?$/)

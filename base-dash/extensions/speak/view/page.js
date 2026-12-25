@@ -8,7 +8,7 @@ import { above, below, carry, itemOf, join, move, paste, remove, split, typed, w
 import { length, lines, voiceOfName } from '../doc/script.js'
 import { sign } from './sign.js'
 import { soon } from './soon.js'
-import { changed, light, mark, marked, markNear, put, rowsAt, shown, wordOf } from './text.js'
+import { changed, letterAt, light, mark, marked, markNear, put, rowsAt, shown, wordOf } from './text.js'
 import { clock, many } from './words.js'
 import './wave.js'
 
@@ -223,7 +223,7 @@ export class Page {
   from(event, item) {
     const { studio } = this
     if (item.kind !== 'line' || !getSelection().isCollapsed) return
-    studio.play(item.id, { at: studio.second(item.id, letterAt(event.currentTarget, event)) })
+    studio.play(item.id, { at: studio.second(item.id, letterAt(event.currentTarget, event) ?? 0) })
   }
 
   // ---- writing
@@ -522,21 +522,11 @@ function next(script, who) {
   return all.length > 1 ? all[(all.indexOf(who) + 1) % all.length] : null
 }
 
-// letterAt is the letter of a text at a point of the page.
-function letterAt(el, { clientX, clientY }) {
-  const found = document.caretPositionFromPoint?.(clientX, clientY)
-  if (!found || !el.contains(found.offsetNode)) return 0
-  const range = document.createRange()
-  range.selectNodeContents(el)
-  range.setEnd(found.offsetNode, found.offset)
-  return range.toString().length
-}
-
 // wordAt is the word at a point of a text, or what is marked in it: {text, at, end}.
 function wordAt(el, point) {
   const text = el.textContent
   const own = marked(el)
-  const at = letterAt(el, point)
+  const at = letterAt(el, point) ?? 0
   if (own && own.from < own.to && own.from <= at && at <= own.to) return { text: text.slice(own.from, own.to).trim(), at: own.from, end: own.to }
   const found = [...text.matchAll(/[\p{L}\p{N}_](?:[\p{L}\p{N}_.'’/+#-]*[\p{L}\p{N}_+#])?/gu)].find(({ 0: word, index }) => index <= at && at <= index + word.length)
   return found ? { text: found[0], at: found.index, end: found.index + found[0].length } : null

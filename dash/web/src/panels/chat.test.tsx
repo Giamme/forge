@@ -244,7 +244,7 @@ describe('Chat', () => {
     const { h } = await panel(<ChatPanel />, { routes: { [PATH]: ended({ text: "Claude's usage limit is reached.", failure: { code: 8, cause: 'usage_limit', harness: 'claude', reset_at: NOW + 7230 } }) } })
     const said = (await screen.findByText("Claude's usage limit is reached.")).closest('[data-slot="chat-failed"]') as HTMLElement
     // In the evening it lifts on the next day, and the day is said too: "Dec 24 00:04".
-    expect(said).toHaveTextContent(/It lifts at (\w{3} \d{1,2} )?\d\d:\d\d, in 2h00m\. Another model can answer meanwhile: pick it below\./)
+    expect(said).toHaveTextContent(/It lifts at (\d{1,2} \w{3} )?\d\d:\d\d, in 2h00m\. Another model can answer meanwhile: pick it below\./)
     h.event('status', { read_only: true })
     await waitFor(() => expect(within(said).queryByRole('button', { name: 'Try again' })).toBeNull())
     expect(screen.getByRole('button', { name: 'Draft the goal' })).toBeDisabled()
@@ -338,6 +338,19 @@ describe('Composer', () => {
     rerender(composer('many\n'.repeat(60)))
     expect(box()).toHaveStyle({ height: '900px' })
     expect(box()).toHaveClass('max-h-[240px]')
+  })
+
+  it('takes a picture that is pasted, and the words where what was copied has some', () => {
+    const took: string[] = []
+    render(<Composer value="" onChange={() => {}} onSend={() => {}} label="What should forge build?" placeholder="" onPictures={(files) => took.push(...files.map((file) => file.name))} />)
+    const paste = (markup: string, words = '') => {
+      const said: Record<string, string> = { 'text/html': markup, 'text/plain': words }
+      return !fireEvent.paste(box(), { clipboardData: { files: [new File(['a'], 'image.png', { type: 'image/png' })], getData: (type: string) => said[type] ?? '' } })
+    }
+    expect([paste('<img src="https://example.com/a.png">'), took]).toEqual([true, ['image.png']]) // copied in a browser
+    expect([paste('', 'shot.png'), took.length]).toEqual([true, 2]) // a file, copied in its folder
+    // The cells of a table bring a picture of themselves along: the browser puts their words into the box.
+    expect([paste('<table><tr><td>Rate</td><td>12</td></tr></table>', 'Rate\t12'), took.length]).toEqual([false, 2])
   })
 })
 

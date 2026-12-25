@@ -65,6 +65,7 @@ import { NAME_MAX } from './saved-layouts'
 import type { WorkbenchStore } from './store'
 import { endTabDrag, startTabDrag, TAB_DRAG_TYPE } from './tab-drag'
 import { useTabCount } from './tab-count'
+import { TabMarks } from './TabMarks'
 import { usePlaced } from './use-pieces'
 
 export function PageHeader() {
@@ -102,7 +103,7 @@ export function PageHeader() {
       <div
         ref={row}
         data-window-drag
-        className="relative flex min-h-11 items-center gap-x-2.5 gap-y-1.5 py-1 pr-[max(10px,var(--window-keys))] pl-[max(10px,var(--corner))] box-border data-[short~=rows]:flex-wrap data-[short~=rows]:pt-2"
+        className="relative flex min-h-11 items-center gap-x-2.5 gap-y-1.5 py-1 pr-[max(10px,var(--window-keys))] pl-[max(10px,var(--corner))] box-border data-[short~=rows]:flex-wrap data-[short~=rows]:gap-y-[3px] data-[short~=rows]:pt-2"
       >
         <span ref={width} aria-hidden="true" className="absolute top-0 right-[max(10px,var(--window-keys))] left-[max(10px,var(--corner))] h-0" />
         <span className="flex flex-none">
@@ -128,7 +129,7 @@ export function PageHeader() {
                 <CrumbLink
                   label={crumb.label}
                   href={crumb.href && (!here || back || own?.key) ? crumb.href : null}
-                  icon={app && index === 0 ? <Icon name={app.icon} size={16} className="text-ink-strong" /> : null}
+                  icon={app && index === 0 ? <Icon name={app.icon} size={16} className="flex-none text-ink-strong" /> : null}
                   index={index}
                   last={index === trail.length - 1}
                   heading={!strip}
@@ -142,6 +143,8 @@ export function PageHeader() {
         </nav>
         {workspace && <WorkspaceShows store={store} />}
         {app && <AtWork extension={app.key} />}
+        {/* What stands after this in the second row (head-room.ts) says so by its order. */}
+        <span aria-hidden="true" className="hidden h-0 basis-full in-[[data-short~=rows]]:order-1 in-[[data-short~=rows]]:block" />
         {front && <HeaderKeys panel={front} />}
         {changed && (
           <span data-slot="page-customized" className="flex flex-none items-center gap-1.5">
@@ -170,78 +173,80 @@ export function PageHeader() {
         </Tip>
         <PieceKeys placed={placed} />
         {!app && <PanelKey store={store} />}
-        <Regions store={store} app={app} />
-        <DropdownMenu>
-          <span ref={more} className="flex flex-none">
-            <Tip label="More for this page">
-              <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="More for this page" />}>
-                <Icon name="more" size={16} />
-              </DropdownMenuTrigger>
-            </Tip>
-          </span>
-          <DropdownMenuContent align="end" className="w-72">
-            {app && <AppItems store={store} app={app} onAdd={() => setAdding(true)} />}
-            {workspace && (
-              <>
-                <DropdownMenuGroup>
-                  <DropdownMenuLabel>{name}</DropdownMenuLabel>
-                  <WorkspaceItems store={store} id={workspace} page onName={setNaming} />
-                </DropdownMenuGroup>
-                <DropdownMenuSeparator />
-              </>
-            )}
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>This page</DropdownMenuLabel>
-              <DropdownMenuItem disabled={!store.canUndo()} onClick={() => store.undo()}>
-                <Icon name="undo" size={14} />
-                <span className="min-w-0 truncate">{store.undoLabel() ? `Undo: ${store.undoLabel()}` : 'Undo'}</span>
-                <DropdownMenuShortcut>{shortcut({ kind: 'undo' })}</DropdownMenuShortcut>
-              </DropdownMenuItem>
-              {store.canRedo() && (
-                <DropdownMenuItem onClick={() => store.redo()}>
-                  <Icon name="redo" size={14} />
-                  <span className="min-w-0 truncate">{`Redo: ${store.redoLabel()}`}</span>
-                  <DropdownMenuShortcut>{shortcut({ kind: 'redo' })}</DropdownMenuShortcut>
-                </DropdownMenuItem>
+        <div className="flex flex-none items-center gap-2.5 in-[[data-short~=rows]]:order-1 in-[[data-short~=rows]]:mr-[calc(10px-max(10px,var(--window-keys)))] in-[[data-short~=rows]]:ml-auto">
+          <Regions store={store} app={app} />
+          <DropdownMenu>
+            <span ref={more} className="flex flex-none">
+              <Tip label="More for this page">
+                <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="More for this page" />}>
+                  <Icon name="more" size={16} />
+                </DropdownMenuTrigger>
+              </Tip>
+            </span>
+            <DropdownMenuContent align="end" className="w-72">
+              {app && <AppItems store={store} app={app} onAdd={() => setAdding(true)} />}
+              {workspace && (
+                <>
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel>{name}</DropdownMenuLabel>
+                    <WorkspaceItems store={store} id={workspace} page onName={setNaming} />
+                  </DropdownMenuGroup>
+                  <DropdownMenuSeparator />
+                </>
               )}
-              <DropdownMenuItem disabled={!!r?.page.tiles && !store.tilesHere().length && !store.terminalView()?.follows} onClick={() => store.resetPage()}>
-                <Icon name="refresh" size={14} />
-                {r?.page.tiles ? store.resetWords().ask : 'Reset this page'}
-              </DropdownMenuItem>
-              <DropdownMenuCheckboxItem checked={locked} onCheckedChange={(on) => store.setLocked(on)}>
-                Lock this page
-              </DropdownMenuCheckboxItem>
-              {r?.page.id !== 'workspaces' && (
-                <DropdownMenuItem disabled={store.saved.readOnly} onClick={() => setSaving(true)}>
-                  <Icon name="save" size={14} />
-                  Save as a workspace…
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>This page</DropdownMenuLabel>
+                <DropdownMenuItem disabled={!store.canUndo()} onClick={() => store.undo()}>
+                  <Icon name="undo" size={14} />
+                  <span className="min-w-0 truncate">{store.undoLabel() ? `Undo: ${store.undoLabel()}` : 'Undo'}</span>
+                  <DropdownMenuShortcut>{shortcut({ kind: 'undo' })}</DropdownMenuShortcut>
                 </DropdownMenuItem>
-              )}
-              <DropdownMenuItem disabled={!store.canAddBarView()} onClick={() => store.setBarDialog({ mode: 'add', fromPage: true })}>
-                <Icon name="pin" size={14} />
-                Pin to the bar…
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() =>
-                  void copyText(here).then(
-                    () => toast.add({ title: 'Address copied', description: here }),
-                    () => toast.add({ title: 'The address was not copied', description: here, data: { lamp: 'hollow-amber' } }),
-                  )
-                }
-              >
-                <Icon name="link" size={14} />
-                Copy address
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>The bar</DropdownMenuLabel>
-              <DropdownMenuCheckboxItem checked={store.barLabels()} onCheckedChange={(on) => store.setBarLabels(on)}>
-                Names on the bar
-              </DropdownMenuCheckboxItem>
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
+                {store.canRedo() && (
+                  <DropdownMenuItem onClick={() => store.redo()}>
+                    <Icon name="redo" size={14} />
+                    <span className="min-w-0 truncate">{`Redo: ${store.redoLabel()}`}</span>
+                    <DropdownMenuShortcut>{shortcut({ kind: 'redo' })}</DropdownMenuShortcut>
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem disabled={!!r?.page.tiles && !store.tilesHere().length && !store.terminalView()?.follows} onClick={() => store.resetPage()}>
+                  <Icon name="refresh" size={14} />
+                  {r?.page.tiles ? store.resetWords().ask : 'Reset this page'}
+                </DropdownMenuItem>
+                <DropdownMenuCheckboxItem checked={locked} onCheckedChange={(on) => store.setLocked(on)}>
+                  Lock this page
+                </DropdownMenuCheckboxItem>
+                {r?.page.id !== 'workspaces' && (
+                  <DropdownMenuItem disabled={store.saved.readOnly} onClick={() => setSaving(true)}>
+                    <Icon name="save" size={14} />
+                    Save as a workspace…
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem disabled={!store.canAddBarView()} onClick={() => store.setBarDialog({ mode: 'add', fromPage: true })}>
+                  <Icon name="pin" size={14} />
+                  Pin to the bar…
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() =>
+                    void copyText(here).then(
+                      () => toast.add({ title: 'Address copied', description: here }),
+                      () => toast.add({ title: 'The address was not copied', description: here, data: { lamp: 'hollow-amber' } }),
+                    )
+                  }
+                >
+                  <Icon name="link" size={14} />
+                  Copy address
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>The bar</DropdownMenuLabel>
+                <DropdownMenuCheckboxItem checked={store.barLabels()} onCheckedChange={(on) => store.setBarLabels(on)}>
+                  Names on the bar
+                </DropdownMenuCheckboxItem>
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
         {app && <AddPanelFrom store={store} open={adding} anchor={more} onClose={() => setAdding(false)} />}
       </div>
       {r?.page.id === 'runs/run' && r.params.run && <RunStrip runKey={r.params.run} />}
@@ -278,9 +283,12 @@ function CrumbLink({
   heading: boolean
   go: () => void
 }) {
-  const words = cn('truncate', !last && icon && 'in-[[data-short~=main]]:sr-only')
+  const words = cn('truncate', !last && icon && 'in-[[data-short~=main]]:sr-only in-data-[gone=words]:sr-only')
+  // Where there is no room for all the names, those between the first and the last are shortened first. Then they go, the
+  // first before the others (head-room.ts), and the last has the room that they had.
+  const room = last ? cn('min-w-0', index > 1 && 'max-w-[60%] [[data-gone]~&]:max-w-full') : cn('data-[gone=whole]:hidden', index > 0 ? 'min-w-0 shrink-[99999]' : 'flex-none')
   return (
-    <span className={cn('flex items-center gap-1.5', last ? (index > 1 ? 'max-w-[60%] flex-none' : 'min-w-0') : index > 0 ? 'min-w-0' : 'flex-none')}>
+    <span data-goes={last ? undefined : icon ? 'words' : 'whole'} className={cn('flex items-center gap-1.5', room)}>
       {index > 0 && <CrumbMark />}
       {last && heading ? (
         <>
@@ -561,7 +569,7 @@ function PageTabKey({ store, panelId, def, current }: { store: WorkbenchStore; p
           <span className="text-[12px] font-normal tabular-nums text-muted-foreground">{count}</span>
         </>
       )}
-      <PanelMarks panel={panelId} />
+      <TabMarks panel={panelId} />
     </a>
   )
 }

@@ -3,6 +3,7 @@
 // paint from the copy kept here in localStorage. The interface size and the motion are settings too (the
 // Settings screen's Appearance), kept the same way.
 import { useEffect } from 'react'
+import { tellContainers } from '@/lib/container-rules'
 import { usePref } from '@/lib/prefs'
 
 export type ThemeChoice = 'dark' | 'light' | 'system'
@@ -90,6 +91,7 @@ export function zoomNow(): number {
 
 export function applyAppearance(scale: UIScale, motion: Motion, root: HTMLElement = document.documentElement) {
   root.style.setProperty('--fd-zoom', String(zoomOf(scale)))
+  tellContainers(zoomOf(scale))
   if (motion === 'less') root.dataset.motion = 'less'
   else delete root.dataset.motion
   try {

@@ -18,6 +18,7 @@ import { contextOf, openedWith } from './extension-frames'
 import { ExtensionPanel } from './ExtensionPanel'
 import { frameChords, type Chord } from './keys'
 import { askerOf } from './panel-find'
+import { focusPanel } from './panel-focus'
 import { PANELS } from './panels'
 import { PieceFrame } from './PieceFrame'
 import { registry } from './registry'
@@ -118,7 +119,7 @@ describe('an extension’s frame', () => {
   it('has the keys at once in a window of its own, where its page loads anew', async () => {
     await renderFrame()
     const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
-    const given = vi.spyOn(frameFocus, 'intoFrame').mockImplementation(() => {})
+    const given = vi.spyOn(frameFocus, 'intoFrame').mockReturnValue(true)
     fireEvent.load(frame)
     expect(given).not.toHaveBeenCalled() // in the app's window it waits until one goes to it
     const own = document.body.appendChild(document.createElement('iframe'))
@@ -128,11 +129,20 @@ describe('an extension’s frame', () => {
     expect(given).toHaveBeenCalledExactlyOnceWith(frame)
   })
 
+  it('has them once it is drawn where a browser gives it none before, as in a tab that was behind', async () => {
+    await renderFrame()
+    fireEvent.load(screen.getByTitle('Pull requests, GitHub'))
+    const given = vi.spyOn(frameFocus, 'intoFrame').mockReturnValueOnce(false).mockReturnValue(true)
+    focusPanel('ext.github.prs')
+    expect(given).toHaveBeenCalledOnce()
+    await waitFor(() => expect(given).toHaveBeenCalledTimes(2))
+  })
+
   it('has them again when they come to its window with nothing chosen there', async () => {
     const api = Object.assign(fakeApi('ext.github.prs'), { isActive: true })
     await renderFrame(api)
     const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
-    const given = vi.spyOn(frameFocus, 'intoFrame').mockImplementation(() => {})
+    const given = vi.spyOn(frameFocus, 'intoFrame').mockReturnValue(true)
     const own = document.body.appendChild(document.createElement('iframe'))
     onTestFinished(() => own.remove())
     const { document: there, setTimeout: after } = own.contentWindow! as Window & typeof globalThis
@@ -282,9 +292,10 @@ describe('an extension’s pages under a name of its own', () => {
 
   // named shows a panel, a piece and the page in the background, once the app says that they may have names.
   async function named(word: string, answer: unknown, browser = true) {
-    if (browser) {
-      Object.defineProperty(MessageEvent.prototype, 'userActivation', { value: null, configurable: true })
-      onTestFinished(() => void Reflect.deleteProperty(MessageEvent.prototype, 'userActivation'))
+    if (!browser) {
+      const said = Object.getOwnPropertyDescriptor(MessageEvent.prototype, 'userActivation')!
+      onTestFinished(() => void Object.defineProperty(MessageEvent.prototype, 'userActivation', said))
+      Reflect.deleteProperty(MessageEvent.prototype, 'userActivation')
     }
     const { manifest } = extension()
     const one = extension({ host: HOST, manifest: { ...manifest!, background: 'back.html', pieces: [{ id: 'state', slot: 'run.overview', kind: 'section', title: 'Pull request', page: 'piece.html' }] } })
@@ -524,7 +535,7 @@ describe('a page behind another tab', () => {
     expect(frame.getAttribute('src')).toBe('about:blank')
     fireEvent.load(frame)
     seen(true)
-    expect(screen.getByRole('status')).toHaveTextContent('Pull requests stoppedWhat you typed elsewhere went into its page while it was out of sight, again and again. So the app ended it.')
+    expect(screen.getByRole('status')).toHaveTextContent('Pull requests stoppedIts page took the keys again and again while you typed elsewhere. So the app ended it.')
     expect(h.fetch.mock.calls.filter(([path]) => path === '/app/extensions/report').map(([, init]) => JSON.parse(String(init?.body)) as unknown)).toEqual([
       { key: 'user:github', method: 'script', kind: 'script', problem: 'prs.html: it went on taking the keys while its panel was behind another one' },
     ])
@@ -1118,7 +1129,7 @@ describe('the search within an extension’s page', () => {
   it('is asked of its kit, which has the keys first when it is to open its own', async () => {
     await renderFrame()
     const { port, heard } = connect()
-    const into = vi.spyOn(frameFocus, 'intoFrame').mockImplementation(() => {})
+    const into = vi.spyOn(frameFocus, 'intoFrame').mockReturnValue(true)
     const ask = askerOf('ext.github.prs')!
     const answered = ask({ open: true })
     expect(into).toHaveBeenCalledExactlyOnceWith(screen.getByTitle('Pull requests, GitHub'))

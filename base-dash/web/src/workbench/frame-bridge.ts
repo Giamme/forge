@@ -8,10 +8,11 @@
 // reload or a move to another window, asks with a new nonce and gets a new port, and the old one closes.
 // Nothing secret goes in the hello, and nothing the frame sends on the window is read but that one request, what came of
 // its page (whole-page.ts), what is wrong with a page whose kit does not run ({forge: 'broken'}, the kit's watch.js), and
-// that somebody pressed something in it (lib/sounds.ts), and only from this frame. Calls on the port go to a BridgeHost
-// (lib/bridge-host.ts): the broker decides what needs a permission, the workbench's methods (extension-methods.ts) do
-// the rest. Theme, settings, project and selection changes go to the frame as events, and the frames of an extension
-// reach each other through extension-frames.ts.
+// that somebody pressed something in it (lib/frame-input.ts, lib/sounds.ts, and what the app's own script says, with its
+// word, lib/frame-heads.ts), and only from this frame. Calls on the port go to a BridgeHost (lib/bridge-host.ts): the
+// broker decides what needs a permission, the workbench's methods (extension-methods.ts) do the rest. Theme, settings,
+// project and selection changes go to the frame as events, and the frames of an extension reach each other through
+// extension-frames.ts.
 import { useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } from 'react'
 import type { DockviewPanelApi } from 'dockview-react'
 import { toast } from '@/components/ui/toast'
@@ -21,8 +22,9 @@ import { RUN_EVENTS, type ErrorKind } from '@/lib/bridge-api'
 import { BridgeHost } from '@/lib/bridge-host'
 import { onThemeWords, themeWords } from '@/lib/bridge-theme'
 import { brokerCall } from '@/lib/extension-broker'
-import type { Extension } from '@/lib/extensions'
-import { activated, inSight, isPressed, isWith, lastInputIn, pressedIn, watchInput } from '@/lib/frame-input'
+import { useInstalledExtensions, type Extension } from '@/lib/extensions'
+import { headWord, hearHead, heedFrame, watchKeys } from '@/lib/frame-heads'
+import { activated, inSight, isWith, lastInputIn, pressedIn, watchInput } from '@/lib/frame-input'
 import { pressedAgain } from '@/lib/keeps-asking'
 import { useAppStatus, useForgeData, useSocket, useSocketState } from '@/lib/live'
 import { clearFace } from '@/lib/panel-face'
@@ -105,7 +107,7 @@ const seen = ({ id, name, root, exists }: { id: string; name: string; root: stri
   exists ? { id, name, root } : { id, name, root, missing: true }
 
 export type Connection = { host: BridgeHost; nonce: string; leave: () => void; past: PastProjects }
-type Latest = { entry?: Extension; project: FrameProject | null; there: boolean; readOnly: boolean }
+type Latest = { entry?: Extension; project: FrameProject | null; there: boolean; readOnly: boolean; heads?: string }
 
 // useLatest keeps what the methods read as this render saw it last, and tells the frame's listeners
 // when the picked project changes.
@@ -113,9 +115,10 @@ function useLatest(entry: Extension | undefined, project: FrameProject | null, t
   const latest = useRef<Latest>({ project: null, there: false, readOnly: false })
   const projectListeners = useRef(new Set<() => void>())
   const readOnly = useAppStatus()?.read_only === true
+  const heads = useInstalledExtensions()?.heads
   useEffect(() => {
-    latest.current = { entry, project, there, readOnly }
-  }, [entry, project, there, readOnly])
+    latest.current = { entry, project, there, readOnly, heads }
+  }, [entry, project, there, readOnly, heads])
   useEffect(() => {
     for (const listener of [...projectListeners.current]) listener()
   }, [project])
@@ -164,6 +167,7 @@ function useHello(
   whole: WholePage,
   pulse: Pulse,
   broke: (stopped: Stopped | null) => void,
+  stop: (why: string) => void,
 ) {
   const listening = useRef(new Map<Window, (event: MessageEvent) => void>())
   const broken = useRef<number[]>([]) // when the page last told of errors without its kit
@@ -182,6 +186,8 @@ function useHello(
     const element = frameNow()
     const view = element?.ownerDocument.defaultView
     if (!element || !view || listening.current.has(view)) return
+    watchIn(view)
+    heedFrame(element, () => stop('it went on taking the keys while somebody was at work elsewhere'))
     // wrong takes what a page tells of itself on the window. One that did not start has no use for the port of the page
     // before it; one that is empty goes on, and only a panel's place says so: nobody sees a background page, and a piece
     // may have nothing to show.
@@ -199,13 +205,19 @@ function useHello(
     const receive = (event: MessageEvent) => {
       const target = element.contentWindow
       if (!target || event.source !== target) return
+      const pressed = (typed: boolean) => {
+        pressedAgain(key)
+        if (typed) typedIn(element)
+        inUse(element, env.api)
+      }
+      const word = headWord(event.data, latest.current.heads)
+      if (word) {
+        if (hearHead(element, word)) pressed(word === 'key')
+        else if (word === 'focus' && lastInputIn(element)) inUse(element, env.api) // after the press, in WebKit
+        return
+      }
       if (isPress(event.data)) {
-        pressedIn(element, event)
-        if (isPressed(event)) {
-          pressedAgain(key)
-          if (isKey(event.data)) typedIn(element)
-          inUse(element, env.api)
-        }
+        if (pressedIn(element, event)) pressed(isKey(event.data))
         return pressedInFrame()
       }
       whole.heard(event.data)
@@ -251,7 +263,7 @@ function useHello(
     }
     view.addEventListener('message', receive)
     listening.current.set(view, receive)
-  }, [frameNow, connectionRef, disconnect, key, name, env, latest, src, whole, pulse, broke])
+  }, [frameNow, connectionRef, disconnect, key, name, env, latest, src, whole, pulse, broke, stop])
 
   useEffect(() => {
     const views = listening.current
@@ -515,7 +527,13 @@ function useActEvents(connection: RefObject<Connection | null>, latest: RefObjec
 // frame's parents), and the user's last input went to the frame, not somewhere else in the app
 // (lib/frame-input.ts).
 const clickedIn = (element: HTMLIFrameElement) => element.isConnected && activated(element) && lastInputIn(element)
-if (typeof window !== 'undefined') watchInput()
+
+// watchIn has the app know where the user presses and types in one of its windows, and where the keys go there.
+function watchIn(view: Window & typeof globalThis) {
+  watchInput(view)
+  watchKeys(view)
+}
+if (typeof window !== 'undefined') watchIn(window)
 
 // FrameSpec is whose page a frame shows, and what it is there.
 export interface FrameSpec {
@@ -595,8 +613,6 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
     pulse.doubt()
     whole.again()
   }, [pulse, whole])
-  const hello = useHello(frameNow, connection, key, name, env, latest, where, src, whole, pulse, broke)
-  const listen = useCallback(() => void (stoppedNow()?.ended || hello()), [hello, stoppedNow])
   const stop = useCallback(
     (why: string) => {
       const element = frameNow()
@@ -608,6 +624,8 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
     },
     [frameNow, stoppedNow, key, src, broke, whole],
   )
+  const hello = useHello(frameNow, connection, key, name, env, latest, where, src, whole, pulse, broke, stop)
+  const listen = useCallback(() => void (stoppedNow()?.ended || hello()), [hello, stoppedNow])
   const leave = useCallback(() => {
     const element = frameNow()
     const was = connection.current

@@ -2,9 +2,9 @@
 // design-hands.mjs). Two are open side by side, an AI shows something on one of them, both are there again when the page
 // loads anew, and one whose folder goes is put back.
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { caller, pageOf, projectAt, sectionOf } from './asks.mjs'
+import { caller, pageOf, projectAt, remove, sectionOf } from './asks.mjs'
 import { pressOn, still, until } from './hands.mjs'
 import { pageTabs } from './page-tabs.mjs'
 
@@ -104,7 +104,7 @@ export async function designTabs({ page, app, step, fail, shots, bin, env, proje
   // The folder of one goes, as with another branch. Its tab says so, and has it back.
   const file = join(folder(COFFEE), 'frames', 'home.html')
   const was = readFileSync(file, 'utf8')
-  rmSync(folder(COFFEE), { recursive: true })
+  remove(folder(COFFEE))
   await coffee.getByText('Coffee bar is not there any more', { exact: true }).waitFor({ timeout: 20_000 })
   await picture('design-tabs-gone')
   await pressOn(page, coffee.getByRole('button', { name: 'Put it back', exact: true }))
@@ -134,6 +134,6 @@ export async function designTabs({ page, app, step, fail, shots, bin, env, proje
     await page.waitForTimeout(400)
   }
   await app('POST', '/app/extensions/disable', { key })
-  for (const one of [COFFEE, TEA]) rmSync(folder(one), { recursive: true, force: true })
+  remove(folder(COFFEE), folder(TEA))
   return undefined
 }

@@ -105,7 +105,9 @@ function NeedsYou({ needs }: { needs: Needs }) {
   const [only, setOnly] = useState<Need | null>(null)
   return (
     <Section title="Needs you" count={needs.runs ? inAll(needs.counts) : undefined} action={<NeedKinds counts={needs.counts} value={only} onChange={setOnly} />}>
-      <NeedsYouList needs={needs} only={only} />
+      <div data-slot="needs-you">
+        <NeedsYouList needs={needs} only={only} />
+      </div>
     </Section>
   )
 }

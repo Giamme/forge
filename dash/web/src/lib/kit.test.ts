@@ -940,6 +940,52 @@ describe('the keyboard in a page', () => {
     expect(goes('own')).toBe('own')
   })
 
+  // Chrome lets no page do so that nobody pressed in, whatever it asks for.
+  it('does not take it in any browser while the person writes elsewhere: what asked for it has it once it comes', () => {
+    page('<input id="own"><input id="other">')
+    const has = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    let pressed = false
+    Object.defineProperty(navigator, 'userActivation', { configurable: true, get: () => ({ isActive: pressed }) })
+    const said = Object.getOwnPropertyDescriptor(MessageEvent.prototype, 'userActivation')!
+    Reflect.deleteProperty(MessageEvent.prototype, 'userActivation') // only Chrome has it
+    onTestFinished(() => {
+      has.mockRestore()
+      Reflect.deleteProperty(navigator, 'userActivation')
+      Object.defineProperty(MessageEvent.prototype, 'userActivation', said)
+    })
+    const goes = (id: string) => (el(id).focus(), here())
+    const comes = () => {
+      has.mockReturnValue(true)
+      return again()
+    }
+    const goesOn = () => {
+      away()
+      has.mockReturnValue(false)
+      window.dispatchEvent(new Event('blur'))
+    }
+    // A board comes up as the app starts, and another one that an AI made.
+    expect([goes('own'), goes('other')]).toEqual(['nothing', 'nothing'])
+    expect(comes()).toBe('other')
+    // It counts once, and the page may do as it likes while it has the keyboard, or somebody just pressed in it.
+    expect(goes('own')).toBe('own')
+    goesOn()
+    expect(comes()).toBe('own')
+    goesOn()
+    pressed = true
+    expect(goes('other')).toBe('other')
+    // What is not there any more gets nothing, and neither does what waits when the person presses something else.
+    goesOn()
+    pressed = false
+    expect(goes('own')).toBe('nothing')
+    el('own').remove()
+    expect(comes()).toBe('other')
+    goesOn()
+    box.append(Object.assign(document.createElement('input'), { id: 'late' }))
+    expect(goes('late')).toBe('nothing')
+    box.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    expect(comes()).toBe('nothing')
+  })
+
   // The app takes the keyboard out of the page for a menu of its own, and gives it back to the page's window.
   const away = () => (document.activeElement as HTMLElement).blur()
   const again = () => {
@@ -959,6 +1005,23 @@ describe('the keyboard in a page', () => {
     expect([await back('beside'), await back('last'), await back('first')]).toEqual(['the browser', 'the browser', 'the app ["ui.key",true]'])
     // WebKit on Linux has no name for Shift and Tab.
     expect(await tab('first', true, 'Unidentified')).toBe('the app ["ui.key",true]')
+  })
+
+  it('is the field’s alone while a word is composed: the Enter that takes it sends nothing', () => {
+    page('<input id="own">')
+    const heard = vi.fn()
+    window.addEventListener('keydown', heard, true)
+    box.addEventListener('keydown', heard)
+    onTestFinished(() => window.removeEventListener('keydown', heard, true))
+    const press = (key: string, more: KeyboardEventInit) => {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...more })
+      el('own').dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    expect([press('Enter', { isComposing: true }), press('Escape', { isComposing: true }), press('Enter', { keyCode: 229 })]).toEqual([false, false, false])
+    expect(heard).not.toHaveBeenCalled()
+    press('Enter', { keyCode: 13 })
+    expect(heard).toHaveBeenCalledTimes(2)
   })
 
   it('stops where one writes too, though its tabIndex does not say so', async () => {

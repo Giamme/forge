@@ -99,7 +99,7 @@ export class Theirs {
     const { studio, told } = this
     const { takes, keys, paths, icons } = told
     const { doc } = studio
-    if (icons) return { title: 'Show', run: () => studio.make('pack', { path: icons }) }
+    if (icons) return { title: 'Show', run: () => studio.make('pack', { path: icons, anew: true }) }
     if (takes.length) return studio.place === 'gallery' && studio.shelf.kind === 'takes' ? null : { title: 'Show', run: () => studio.showTakes(takes) }
     if (keys.length) {
       return {

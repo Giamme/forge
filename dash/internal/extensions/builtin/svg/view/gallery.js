@@ -97,7 +97,7 @@ export class Gallery {
     const set = shelf.kind === 'folder' ? said(studio.library.set(shelf.path)) : ''
     const only = FILTERS.find((one) => one.id === filter)
     return html`<header class="bar">
-      <div class="what"><h1 title=${this.title}>${shelf.kind === 'folder' ? this.title.split('/').at(-1) : this.title}</h1><small>${shelf.kind === 'takes' ? studio.takes.list.length : n}${set ? html`<span> · ${set}</span>` : nothing}</small></div>
+      <div class="what"><h1 title=${this.title}>${shelf.kind === 'folder' ? this.title.split('/').at(-1) : this.title}</h1><small>${shelf.kind === 'takes' ? studio.takes.list.length : n}</small>${set ? html`<small class="set"><span>· ${set}</span></small>` : nothing}</div>
       ${shelf.kind === 'takes' && studio.several?.all ? this.atWork(studio.several) : nothing}
       <fd-search placeholder=${shelf.kind === 'takes' ? 'Find a result' : shelf.kind === 'pictures' ? 'Find a picture' : 'Find a drawing'} .value=${live(find)} @input=${({ detail }) => this.seek(detail.value)}></fd-search>
       ${files

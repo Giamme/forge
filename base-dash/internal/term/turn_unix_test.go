@@ -3,11 +3,14 @@
 package term
 
 import (
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // infoUntil waits until the session's description is as done wants it.
@@ -105,6 +108,28 @@ func TestASessionSaysWhatItsShellRunsAndWhere(t *testing.T) {
 	info = infoUntil(t, s, "back at its prompt", func(i Info) bool { return i.Runs == "" })
 	if info.Turn != "" || info.Harness != "" {
 		t.Fatalf("back at its prompt: %+v", info)
+	}
+}
+
+// On a busy computer a shell takes a while to start what was typed, and a command that prints nothing gives no sign of it.
+func TestASessionSeesACommandThatItsShellStartsLate(t *testing.T) {
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("no bash")
+	}
+	fifo := filepath.Join(t.TempDir(), "never")
+	if err := unix.Mkfifo(fifo, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m := newTestManager(t, Options{})
+	s := open(t, m, OpenRequest{Command: []string{bash, "--norc", "-i"}})
+	p, _ := attach(t, s, -1)
+	typeIn(t, s, "trap 'read -t 1 never <>"+fifo+"' DEBUG; echo set-$((40+2))\n") // it waits in the shell itself
+	p.waitFor("set-42")
+	p.drain()
+	typeIn(t, s, "sleep 300\n")
+	if info := infoUntil(t, s, "running sleep", func(i Info) bool { return i.Runs != "" }); info.Runs != "sleep 300" {
+		t.Fatalf("while a command runs: %+v", info)
 	}
 }
 

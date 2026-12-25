@@ -55,7 +55,7 @@ export function Messages({
       {...log}
       className="@container min-h-0 flex-1 overflow-auto outline-none [scrollbar-gutter:stable_both-edges] focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset"
     >
-      <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-3.5 py-4 @lg:gap-5 @lg:px-5 @lg:py-5">
+      <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-3.5 py-4 @min-[512px]:gap-5 @min-[512px]:px-5 @min-[512px]:py-5">
         {messages.length === 0 && !working && <p className="m-0 text-body text-muted-foreground">Nothing said yet: write below.</p>}
         {messages.map((message, i) => (
           <Message
@@ -169,7 +169,7 @@ function Said({ text, context = [], pictures = [] }: { text: string; context?: C
           ))}
         </div>
       )}
-      <div className="max-w-[90%] rounded-panel bg-ink/[0.07] px-3.5 py-2 text-[14px] leading-[1.5] break-words whitespace-pre-wrap text-ink">{text}</div>
+      <div className="max-w-[90%] rounded-panel bg-ink/[0.07] px-3.5 py-2 text-[14px] leading-[1.5] as-written text-ink">{text}</div>
     </div>
   )
 }
@@ -190,7 +190,8 @@ function Picture({ address, name }: { address: string; name: string }) {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="w-auto max-w-full p-2">
           <DialogTitle className="sr-only">{name}</DialogTitle>
-          <img src={address} alt={name} className="max-h-[80vh] max-w-full rounded-small object-contain" />
+          {/* The interface size makes 80vh more of the window than that in one engine and not in another: the lesser fits in both. */}
+          <img src={address} alt={name} className="max-h-[min(80vh,calc(80vh/var(--fd-zoom,0.9)))] max-w-full rounded-small object-contain" />
         </DialogContent>
       </Dialog>
     </>

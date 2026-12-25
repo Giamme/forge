@@ -66,6 +66,12 @@ it('scrolls without a bar by the class of the kit alone', () => {
   expect([kit, ...extensions].flatMap(bare)).toEqual(['kit: .fd-no-scrollbar'])
 })
 
+// A box for words stayed as high as its rows there, however much was written in it. One of the kit's class is measured.
+it('has a box grow with its words by the class of the kit alone', () => {
+  const alone = ({ name, rules }) => rules.filter((rule) => declOf(rule, 'field-sizing')).map(({ selector }) => `${name}: ${selector}`)
+  expect([kit, ...extensions].flatMap(alone)).toEqual([])
+})
+
 // In a light theme a key is as white as a sheet, and the row that is picked in a list would be white on white. It has
 // --fd-module-2 and an edge in --fd-tile-line. The white of a key is for what is on where the ground is darker: in a
 // groove, in a popover or over a canvas. Those are named here.

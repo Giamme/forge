@@ -50,6 +50,7 @@ facts along the bottom. The kit has the controls such a page needs: `fd-number`,
 - `forge.files.watch({ folder })` works for the project that is picked: call it again on `project.changed`.
   Your own writes come back as `files.changed` too. Do not replace what a person is typing with what is on
   the disk.
+- Name a file by what the person calls it with `fileName(title)` of `~kit/names.js`: every script keeps its letters.
 - Undo and redo with `history.js`: `history({ changed })`, then
   `do({ title, by, join, done, undo, redo })`. `join` makes one step of what is done in one go. Show the
   title of the step on the key: "Undo: Rename Home".
@@ -82,6 +83,8 @@ the person something uses `~kit/show.js`: the page they look at goes there, and 
   `project.changed` brings one: the same project, without `missing`, when its folder is back.
 - The app is read-only (`hello.read_only`): it says so in its own words, and nothing that cannot work is offered.
 - A first run with an empty folder says what to do, with the key that does it.
+- Dates and numbers are in the language of the page's words: `new Intl.DateTimeFormat('en-GB', …)`. With no language
+  named they come in the browser's.
 - A file written by someone else shows within a second. A broken one is named, and the rest still works.
 - Another project is picked while it is open: what was open and its history go.
 - A long name, a thousand items, a window 900 pixels wide. `content-visibility: auto` on the rows makes a long list
@@ -89,6 +92,8 @@ the person something uses `~kit/show.js`: the page they look at goes there, and 
   `:focus-within`, or an attribute that the page sets.
 - Every key has a tooltip with its shortcut (`data-tip`, `data-keys`). Ctrl K and the app's own shortcuts still
   work: handle only the keys you use, and call `preventDefault` only on those.
+- What is cut short has the whole of it as its `title`, and an age the exact time. A title shows as the tooltips do, and
+  only where it says more than can be read already. Two facts stand on two lines.
 - Listen for a press on the key, not on the icon or picture in it: what lies in a key leaves the pointer to the key, so
   a press is not lost when its picture changes meanwhile. Only what has a `title` or a `data-tip` keeps it.
 - Nothing moves by itself, but for work the person asked for.

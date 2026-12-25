@@ -143,8 +143,8 @@ describe('lines made into files', () => {
     expect(files.made.get('. assets/hi.vtt')).toContain('<v Jack>Bye.')
     expect([on.at(-1), on.every((share, i) => !i || share >= on[i - 1])]).toEqual([1, true])
     const each = project()
-    await record(each, sounds, [line('a', 'Hello there, dear people of the shop.'), line('b', '你好')], { path: 'hi.wav', each: true })
-    expect([...each.made.keys()]).toEqual(['. hi/01-hello-there-dear-people-of.wav', '. hi/02-script.wav'])
+    await record(each, sounds, [line('a', 'Hello there, dear people of the shop.'), line('b', '你好'), line('c', '…')], { path: 'hi.wav', each: true })
+    expect([...each.made.keys()]).toEqual(['. hi/01-hello-there-dear-people-of.wav', '. hi/02-你好.wav', '. hi/03-script.wav'])
   })
 
   it('are stopped at once, whatever is being made just then', async () => {

@@ -229,7 +229,7 @@ export class Flows {
         <p class="fd-line">${this.back()}
           ${studio.fields.field({ of: `flow ${flow.id}`, label: 'The flow’s name', kind: 'fd-grow strong', text: flow.title, needed: true, readOnly, keep: (said) => say('Rename a flow', 'title', said) })}
           <button type="button" class="fd-tool" aria-label="More about this flow" aria-haspopup="menu" @click=${(event) => this.more(flow, event.currentTarget)}><fd-icon name="ellipsis" size="15"></fd-icon></button></p>
-        ${studio.fields.field({ of: `about flow ${flow.id}`, label: 'What the flow is', rows: 2, hint: 'What goes through here, and when', text: flow.about ?? '', readOnly, keep: (said) => say('Describe a flow', 'about', said || undefined) })}
+        ${studio.fields.field({ of: `about flow ${flow.id}`, label: 'What the flow is', rows: 1, hint: 'What goes through here, and when', text: flow.about ?? '', readOnly, keep: (said) => say('Describe a flow', 'about', said || undefined) })}
         ${this.keys(flow)}
       </header>
       <ol class="steps">${steps.map((one, i) => this.line(one, i, flow))}</ol>
@@ -252,7 +252,7 @@ export class Flows {
       <button type="button" class="step" aria-current=${on ? 'step' : nothing} ?disabled=${!flow} @click=${() => { this.stop(); this.go(i) }}><i>${i + 1}</i><span class="what">${one.from ? html`${name(one.from)} → ` : nothing}<b>${name(one.to)}</b>${file ? html`<small>${file}</small>` : nothing}</span>${!on && one.says ? html`<span class="says">${one.says}</span>` : nothing}</button>
       ${on
         ? html`<div class="more-of">
-            ${studio.fields.field({ of: `step ${i} of ${flow.id}`, label: `What happens in step ${i + 1}`, rows: 2, hint: 'What happens here', text: one.says ?? '', readOnly, keep: (said) => this.write(flow, 'Describe a step', (list) => list.map((step, j) => (j === i ? { ...step, says: said } : step))) })}
+            ${studio.fields.field({ of: `step ${i} of ${flow.id}`, label: `What happens in step ${i + 1}`, rows: 1, hint: 'What happens here', text: one.says ?? '', readOnly, keep: (said) => this.write(flow, 'Describe a step', (list) => list.map((step, j) => (j === i ? { ...step, says: said } : step))) })}
             ${where.length ? html`<ul class="proof">${where.map(({ path, line }) => html`<li><button type="button" class="line" @click=${() => studio.peek({ path, line, call: true })}><span>${baseOf(path)}</span><i>${line ? `:${line}` : ''}</i></button></li>`)}</ul>` : nothing}
             ${readOnly ? nothing : html`<div class="keys">
               <button type="button" class="fd-tool" aria-label="Move the step up" data-tip="Earlier" ?disabled=${i === 0} @click=${() => this.move(flow, i, -1)}><fd-icon name="arrow-up" size="14"></fd-icon></button>

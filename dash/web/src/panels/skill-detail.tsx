@@ -9,7 +9,7 @@ import { WordKey } from '@/components/word-key'
 import { Button } from '@/components/ui/button'
 import { agentKey, useAgents, useAgentsProject, useAgentsView } from '@/lib/agents'
 import { useAsk } from '@/lib/ask'
-import { groupSkills, harnessesHere, needsLook, skillKey } from '@/lib/skill-groups'
+import { groupSkills, harnessesHere, needsLook, skillKey, whySkipped } from '@/lib/skill-groups'
 import { rescan, useCatalogue, useInstalledPick, useMarket, useSkillsVersion, useSkillsView, type Catalogue, type Market, type Skill, type SkillsView } from '@/lib/skills'
 import { cn } from '@/lib/utils'
 import { listed, upper } from '@/lib/words'
@@ -67,7 +67,7 @@ function SkillDetail({ entry, view, catalogue, market, again }: { entry: Skill; 
                   <Lamp className="mt-[5px]" state={cell.state === 'none' ? 'off' : cell.state === 'skip' || cell.clash ? 'hollow-amber' : 'green'} decorative />
                   <span className={cn('mono-code', cell.state === 'none' ? 'text-muted-foreground' : 'text-ink')}>{h}</span>
                   <span className={cn('min-w-0 break-words', cell.state === 'skip' ? 'text-warn-ink' : 'text-muted-foreground')}>
-                    {cell.state === 'yes' ? (cell.clash ? 'Loads it, but another skill has its name' : 'Loads it') : cell.state === 'skip' ? upper(skips(cell.title, h)) : 'Not in a folder it reads'}
+                    {cell.state === 'yes' ? (cell.clash ? 'Loads it, but another skill has its name' : 'Loads it') : cell.state === 'skip' ? upper(whySkipped(cell.title, h)) : 'Not in a folder it reads'}
                   </span>
                 </li>
               )
@@ -147,13 +147,6 @@ function SkillDetail({ entry, view, catalogue, market, again }: { entry: Skill; 
       </div>
     </section>
   )
-}
-
-// skips is why a harness leaves the skill out, said of it: forge's reason often names the harness itself
-// ("codex skips a frontmatter that is not valid YAML").
-function skips(title: string, harness: string): string {
-  const why = title.replace(`${harness} skips it: `, '')
-  return why.startsWith(`${harness} `) ? why.slice(harness.length + 1) : `skips it: ${why}`
 }
 
 // AgentsWith is which of the agents carry the skill, each a link to it.

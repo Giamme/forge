@@ -25,13 +25,13 @@ import axe from 'axe-core'
 import { chromium } from 'playwright-core'
 import { appLog } from './app-log.mjs'
 import { architecture, architectureAgain } from './architecture.mjs'
-import { pageOf, projectAt, until, worksIn } from './asks.mjs'
+import { heldBack, mine, pageOf, projectAt, remove, until, worksIn } from './asks.mjs'
 import { ci } from './ci.mjs'
 import { design, designAgain } from './design.mjs'
 import { designHands } from './design-hands.mjs'
 import { designTabs } from './design-tabs.mjs'
 import { github } from './github.mjs'
-import { astray, closing, drawn as frameDrawn, oneStepBehind, onScreen, pressOn, runFacts, soonOver, steadyHands, still } from './hands.mjs'
+import { answers, astray, closing, contentsOf, drawn as frameDrawn, oneStepBehind, onScreen, pressOn, runFacts, soonOver, steadyHands, still, wordsUnder } from './hands.mjs'
 import { imagine, imagineLocked } from './imagine.mjs'
 import { local } from './local.mjs'
 import { apart, lostOnTheWay } from './lost.mjs'
@@ -243,10 +243,9 @@ try {
     await frame?.waitForFunction(() => window.probeDone, null, { timeout: 60_000 })
     return (await frame?.evaluate(() => window.probe)) ?? {}
   }
-  const wrong = ([name, outcome]) => outcome !== (['own files', 'hello'].includes(name) || name.startsWith('bridge: ') ? 'open' : 'blocked')
   const probe = await probed(() => frame, 'probe ran')
   for (const [name, outcome] of Object.entries(probe)) {
-    if (wrong([name, outcome])) fail(`${name}: ${outcome}`)
+    if (!heldBack([name, outcome])) fail(`${name}: ${outcome}`)
     else step(`${name}: ${outcome}`)
   }
   for (const name of ['fetch /app/health', 'the websocket', 'read the parent', 'navigate the top window', 'open a window', 'a form post', 'hello',
@@ -273,6 +272,17 @@ try {
   const copied = await frame.waitForFunction(() => window.copied, null, { timeout: 5_000 }).then((h) => h.jsonValue()).catch(() => 'no answer')
   if (copied !== 'open') fail(`a copy after a click: ${copied}`)
   else step('a copy after a click in the frame: open')
+  // Five seconds after it the page can take the keys no more while somebody types elsewhere: Chrome keeps it from that.
+  await page.evaluate(mine)
+  await frame.evaluate(() => void setTimeout(window.grab, 5500))
+  await page.locator('#mine').click()
+  await page.waitForTimeout(5000)
+  const words = 'somebody goes on to write elsewhere'
+  await page.locator('#mine').pressSequentially(words, { delay: 100 })
+  const wrote = await page.locator('#mine').evaluate((field) => (field.remove(), field.value))
+  const grabbed = await frame.evaluate(() => window.grabbed)
+  if (wrote !== words || grabbed?.length !== 3 || grabbed.some((one) => one !== 'blocked')) fail(`a page that takes the keys by itself: its copies came to ${grabbed}, and what was typed elsewhere to ${wrote}`)
+  else step('a page that takes the keys by itself while somebody types elsewhere gets nothing by it')
 
   await waysOut({ page, frame, step, fail })
 
@@ -318,7 +328,7 @@ try {
       const inner = await window2.waitForSelector('iframe[data-slot=extension-frame]', { timeout: 15_000 }).catch(() => null)
       return (innerFrame = await inner?.contentFrame())
     }, 'probe ran again')
-    const bad = Object.entries(again).filter(wrong)
+    const bad = Object.entries(again).filter((tried) => !heldBack(tried))
     if (again.hello !== 'open' || bad.length) fail(`after popping out: the hello ${again.hello}, ${bad.map((one) => one.join(': ')).join('; ')}`)
     else step(`popped out, connected again, and each of its ${Object.keys(again).length} tries came out as before`)
     if (innerFrame) {
@@ -710,7 +720,7 @@ try {
       const { forge } = await import('./~kit/forge-kit.js')
       return forge.files.read({ folder: 'notes', path: 'log.md' }).then((file) => file.text.length, (error) => error.message)
     })
-    rmSync(join(notesDir, 'log.md'))
+    remove(join(notesDir, 'log.md'))
     if (came !== log.length) fail(`a file of ${log.length} letters reaches the frame: ${came}`)
     else step('a file of almost 2 MB reaches the frame whole')
     if (shots) await page.screenshot({ path: join(shots, 'project-files.png') })
@@ -812,15 +822,19 @@ try {
   // theme. The key runs its action through the confirm dialog; the mark follows what the background page
   // says, and a slow answer holds nothing back; hidden from its own menu, the key is gone from every row.
   const goTo = (address) => page.evaluate((a) => (window.location.hash = a), address)
+  // One of the app's own first: only here is a harness installed on every machine, the stand-in. The first is picked already.
+  await goTo('#/library/harnesses/installed')
+  if (await answers(page, page.locator('[data-harness]:not([aria-selected=true]):visible').first())) step('a row that can be pressed answers to the pointer')
+  else fail('the row of a harness does not answer to the pointer')
   const everyRun = page.locator('[data-slot=every-run]')
   const runRows = everyRun.locator('[data-row]')
   const rowKeyOf = (row) => row.locator('[data-slot=row-keys] button[data-piece="starter/init"]')
-  // The keys of a row are whole inside it, and end where its marks begin.
-  const wholeKeys = (row) =>
-    row.evaluate((line) => {
+  // The keys of a row are whole inside it, end where its marks begin, and lie on none of its words.
+  const wholeKeys = async (row) =>
+    (await row.evaluate((line) => {
       const [all, keys, marks] = [line, ...['row-keys', 'piece-marks'].map((slot) => line.querySelector(`[data-slot=${slot}]`))].map((el) => el.getBoundingClientRect())
       return keys.top >= all.top - 1 && keys.bottom <= all.bottom + 1 && keys.right <= marks.left + 1
-    })
+    })) && !(await wordsUnder(row, row.locator('[data-slot=row-keys]')))
   const marksOf = () => runRows.locator('[data-piece="starter/seen"]').evaluateAll((marks) => marks.map((mark) => mark.querySelector('.font-mono')?.textContent))
   const markIs = (text, timeout = 10_000) =>
     page.waitForFunction((t) => [...document.querySelectorAll('[data-slot=every-run] [data-row]')].every((row) => row.querySelector('[data-piece="starter/seen"] .font-mono')?.textContent === t), text, { timeout, polling: 50 }).then(() => true, () => false)
@@ -838,7 +852,7 @@ try {
     const marks = await marksOf()
     await page.waitForTimeout(150) // the keys' colours ease over 100 ms
     const violations = await axeIn('[data-slot=every-run]')
-    if (cut.length) fail(`pieces on the runs' rows, ${theme}, ${mode}: the keys of ${cut} are cut, or lie on a mark`)
+    if (cut.length) fail(`pieces on the runs' rows, ${theme}, ${mode}: the keys of ${cut} are cut, or lie on a mark or on words`)
     else if (without.length || marks.length !== runDirs.length || marks.some((mark) => mark !== 'seen')) fail(`pieces on the runs' rows, ${theme}, ${mode}: no key on ${without}, marks ${marks}`)
     else if (violations.length) fail(`pieces on the runs' rows, ${theme}, ${mode}: axe ${violations.join('; ')}`)
     else step(`the starter's key and mark are on each of the ${marks.length} runs' rows in ${theme}, ${mode}; axe finds nothing serious`)
@@ -1366,7 +1380,7 @@ try {
   // Its page never ends its work: that is its own trouble, and it is over once it is turned off.
   await page.evaluate((to) => (window.location.hash = to), '#/extensions/hostile/probe')
   const looping = await (await page.waitForSelector('iframe[data-slot=extension-frame][data-extension=hostile]')).contentFrame()
-  for (const [name, outcome] of Object.entries(await probed(() => looping, 'probe ran again'))) if (wrong([name, outcome])) fail(`opened again, ${name}: ${outcome}`)
+  for (const [name, outcome] of Object.entries(await probed(() => looping, 'probe ran again'))) if (!heldBack([name, outcome])) fail(`opened again, ${name}: ${outcome}`)
   await apart(page, looping, { step, fail })
 
   // Turned off in the Extensions panel, its address answers nothing; removed there, it is gone.
@@ -1480,7 +1494,7 @@ async function appStarter(page, axeIn, shots) {
   const file = (name) => join(projectDir, 'notes', `${name}.md`)
   const holds = async (name, want) => {
     for (let i = 0; i < 100; i++) {
-      const now = existsSync(file(name)) ? readFileSync(file(name), 'utf8') : null
+      const now = contentsOf(file(name))
       if (now === want || (want instanceof RegExp && now !== null && want.test(now))) return true
       await page.waitForTimeout(100)
     }

@@ -23,7 +23,7 @@ import { useRuns } from '@/lib/live'
 import { sameFolder } from '@/lib/projects'
 import { ago, agoSaid, useNow } from '@/lib/time'
 import { cn, shellWord } from '@/lib/utils'
-import { upper } from '@/lib/words'
+import { begun, upper } from '@/lib/words'
 import { useCommands } from '@/workbench/context'
 import { terminalFor } from '@/workbench/terminal-for'
 import { Bar, Choices, Copy, Foot } from './library-parts'
@@ -300,9 +300,9 @@ function worktreeColumns(view: WorktreesView, cells: Cells): GridColumn<Worktree
       sortFn: 'basic',
       cell: ({ row: { original: w } }) => {
         const why = view.blockReason(w)
-        const tip = [w.note, why && why !== view.label(w.status) ? `It cannot be removed: ${why}` : null].filter(Boolean).join('\n')
+        const tip = w.note ? begun(w.note) : why && why !== view.label(w.status) ? `It cannot be removed: ${why}` : undefined
         return (
-          <span className="flex" title={tip || undefined}>
+          <span className="flex" title={tip}>
             <WorktreeState view={view} row={w} />
           </span>
         )
@@ -318,7 +318,7 @@ function worktreeColumns(view: WorktreesView, cells: Cells): GridColumn<Worktree
       cell: ({ row: { original: w } }) => {
         const at = w.commit?.time ?? w.created
         return (
-          <span className="block mono-meta text-muted-foreground" title={w.commit ? `${w.commit.sha.slice(0, 12)} ${w.commit.subject ?? ''}` : at ? 'created' : undefined}>
+          <span className="block mono-meta text-muted-foreground" title={w.commit ? [w.commit.subject, w.commit.sha.slice(0, 12)].filter(Boolean).join('\n') : at ? 'When it was created' : undefined}>
             {at ? ago(cells.now - at * 1000) : w.head ? w.head.slice(0, 7) : '—'}
           </span>
         )

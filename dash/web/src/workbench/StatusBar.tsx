@@ -225,7 +225,7 @@ function ExtensionItems() {
 
 // Freshness is when the app last read forge's run list, once that is a while ago: it is read every few seconds, and a
 // clock that counts them would only tick.
-const STALE = 30_000
+const STALE = 60_000
 
 function Freshness() {
   const data = useForgeData()
@@ -249,7 +249,7 @@ function Mismatches() {
       >
         forge and the app differ
       </TooltipTrigger>
-      <TooltipContent side="top" align="start" className="block max-w-md font-mono">
+      <TooltipContent side="top" align="start" className="block max-w-[448px] font-mono">
         <p className="mb-1 font-sans text-ink">
           This app cannot read all of what forge answers, so something may be missing on a page. Bring both to the same
           version. What it could not read:

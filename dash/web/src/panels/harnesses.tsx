@@ -28,7 +28,7 @@ import {
   type Use,
 } from '@/lib/harnesses'
 import { useNarrow } from '@/lib/size'
-import { useNow } from '@/lib/time'
+import { moment, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
 import { useAddressPick } from '@/workbench/library-picks'
@@ -48,7 +48,7 @@ export default function HarnessesPanel(_props: PanelProps) {
   const report = useHarnesses()
   useScanAgain(report, 60_000)
   const box = useRef<HTMLDivElement>(null)
-  const [narrow, measure] = useNarrow(520)
+  const [narrow, measure] = useNarrow(560) // as wide as the table is at least
   const usage = useHarnessUsage(box)
   const root = useCallback(
     (element: HTMLDivElement | null) => {
@@ -130,7 +130,7 @@ function Body({ report, narrow, usage }: { report: Report; narrow: boolean; usag
 
   const toolbar = (
     <div className="flex min-h-9 flex-wrap items-center gap-1.5 border-b border-rule px-2.5 py-1">
-      <span className="min-w-0 flex-1 truncate text-[13px] text-ink-2" title={report.last_check ? new Date(report.last_check).toLocaleString() : undefined}>
+      <span className="min-w-0 flex-1 truncate text-[13px] text-ink-2" title={report.last_check ? moment(report.last_check) : undefined}>
         {checkedText(report, now)}
       </span>
       <Tip label="Ask each installed harness's channel for its newest version now">
@@ -191,7 +191,7 @@ function Body({ report, narrow, usage }: { report: Report; narrow: boolean; usag
                     key={f.id}
                     aria-selected={selected}
                     data-harness={f.id}
-                    className="cursor-pointer"
+                    presses
                     onClick={() => pick(f.id)}
                   >
                     <TableHead scope="row" className="pl-3.5">
@@ -259,7 +259,7 @@ function Version({ found, report, skipped }: { found: Found; report: Report; ski
   const newest = newestOf(report, found.id, skipped)
   return (
     <span className="flex flex-wrap items-center gap-1.5 text-[13px] text-ink">
-      {found.version ? <span>{found.version}</span> : <span className="text-muted-foreground" title={found.broken}>no version</span>}
+      {found.version ? <span>{found.version}</span> : <span className="relative text-muted-foreground" title={found.broken}>no version</span>}
       {newest?.state === 'ready' && newest.version && <Badge variant="warn">{newest.version} ready</Badge>}
       {found.state === 'off-path' && <span className="text-muted-foreground">not on PATH</span>}
     </span>
@@ -285,20 +285,20 @@ function ShortRow({
   return (
     <li
       data-harness={found.id}
-      className={cn('flex min-h-9 items-center gap-2 border-b border-rule px-3', picked && 'tile-on')}
+      className={cn('relative flex min-h-9 items-center gap-2 border-b border-rule px-3', picked ? 'tile-on' : 'hover:bg-module-2/60')}
     >
       <HarnessLamp found={found} />
       <button
         type="button"
         aria-pressed={picked}
-        className={cn('min-w-0 flex-1 cursor-pointer truncate text-left font-semibold outline-none focus-visible:ring-2 focus-visible:ring-route', found.state === 'missing' ? 'text-ink-2' : 'text-ink-strong')}
+        className={cn('min-w-0 flex-1 cursor-pointer truncate text-left font-semibold outline-none after:absolute after:inset-0 focus-visible:ring-2 focus-visible:ring-route', found.state === 'missing' ? 'text-ink-2' : 'text-ink-strong')}
         onClick={onPick}
       >
         {found.id}
       </button>
       <Version found={found} report={report} skipped={skipped} />
       {next && (
-        <Button size="sm" variant={next.primary ? 'default' : 'outline'} aria-label={`${next.label} ${found.id}`} onClick={next.act}>
+        <Button size="sm" variant={next.primary ? 'default' : 'outline'} aria-label={`${next.label} ${found.id}`} onClick={next.act} className="relative">
           {next.label}
         </Button>
       )}

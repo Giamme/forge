@@ -76,7 +76,7 @@ async function opened(panel: string, list: () => Row[] | Promise<Row[]>, { value
   })
   h.event('extensions', { dir: '/x', extensions: [STUDIO] })
   h.send('runs', { runs: [] })
-  return { h, keys: vi.spyOn(frameFocus, 'intoFrame').mockImplementation(() => {}), frame: document.querySelector('iframe')! }
+  return { h, keys: vi.spyOn(frameFocus, 'intoFrame').mockReturnValue(true), frame: document.querySelector('iframe')! }
 }
 
 const said = () => document.querySelector('[data-slot=without-project]')

@@ -4,7 +4,8 @@ import type { Ask } from './ask'
 import { NO_CHAIN, type Chain } from './chain'
 import type { CommandRequest, GoOn } from './commands'
 import { RunLanding, working, type RunDetail, type Task } from './forge'
-import { useFollow } from './live'
+import { useLookAgain } from './fresh'
+import { useFollow, useForgeData } from './live'
 import { atChecks, driverOf, type Act } from './next'
 import { findTask } from './parts'
 import { atWorkOn } from './splits'
@@ -303,9 +304,15 @@ const LANDING_EVERY = 10_000 // ms: the user's own branch changes under a finish
 // files, however it went.
 export const lands = (run: RunDetail) => (run.kind === 'solo' ? !run.removed && !working(run) : !run.parent && !run.at_work && allDone(run))
 
-// useLanding is where the work of a run that is done would go; undefined until git was asked, and for any other run.
+// useLanding is where the work of a run that is done would go; undefined until git was asked, and for any other run. A
+// commit made in a terminal of the app shows a moment later.
 export function useLanding(run: RunDetail | undefined): RunLanding | null | undefined {
   const done = !!run && lands(run)
-  const live = useFollow(done ? `/api/runs/${encodeURIComponent(run.key)}/landing` : null, RunLanding, LANDING_EVERY, run?.updated)
+  const path = done ? `/api/runs/${encodeURIComponent(run.key)}/landing` : null
+  const data = useForgeData()
+  const live = useFollow(path, RunLanding, LANDING_EVERY, run?.updated)
+  useLookAgain((since) => {
+    if (path !== null) data.refresh(path, since)
+  }, path)
   return done ? (live.value ?? (live.error ? null : undefined)) : undefined
 }

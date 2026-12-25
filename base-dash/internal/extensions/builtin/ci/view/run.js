@@ -31,7 +31,7 @@ export function runPane(page) {
   const jobs = desk.jobs(run)
   return html`${headRow(page, html`<button type="button" class="words" data-tip="Show the workflow" @click=${() => page.open({ kind: 'flow', id: run.flow })}>${run.name}</button><span>#${run.n}</span>${attempts(page, run, newest)}`, keys(page, run, newest))}
     ${top(page, run)}
-    <div class="tabs" role="tablist" aria-label="What of the run to show" @keydown=${(event) => page.alongTabs(event, TABS)}>${TABS.map(([id, title]) => html`<button type="button" role="tab" id=${`tab-${id}`} aria-selected=${desk.tab === id} tabindex=${desk.tab === id ? 0 : -1} @click=${() => page.tab(id)}>${title}</button>`)}</div>
+    <div class="tabs fd-no-scrollbar" role="tablist" aria-label="What of the run to show" @keydown=${(event) => page.alongTabs(event, TABS)}>${TABS.map(([id, title]) => html`<button type="button" role="tab" id=${`tab-${id}`} aria-selected=${desk.tab === id} tabindex=${desk.tab === id ? 0 : -1} @click=${() => page.tab(id)}>${title}</button>`)}</div>
     ${desk.tab === 'log' ? logTab(page, run, jobs) : desk.tab === 'file' ? html`<div class="alone" id="reading" tabindex="0" role="tabpanel" aria-labelledby="tab-file">${fileView(page, { path: run.path, ref: run.sha, says: html`as it was at ${commit(run.sha)}` })}</div>` : summary(page, run, newest, jobs)}`
 }
 

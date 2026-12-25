@@ -41,7 +41,7 @@ import { useProjectNow, useProjects, workFirst } from '@/lib/projects'
 import { runTag, runTitle } from '@/lib/runview'
 import { useSettled } from '@/lib/settled'
 import { SECTIONS, settingAddress, settingId, settingsNamed, TAB_SETTINGS, useSectionRead, type SettingName } from '@/lib/settings'
-import { RUN_STATES, runState, taskLook } from '@/lib/status'
+import { countTasks, RUN_STATES, runState, taskLook } from '@/lib/status'
 import { nowText } from '@/lib/tasknow'
 import { namesOf } from '@/lib/terminal-names'
 import { sessionOf, terminalLamp, turnSeconds, type TerminalInfo, type TerminalList } from '@/lib/terminals'
@@ -330,6 +330,7 @@ export function SideRow({ href, label, about, current, lamp, lampLabel, icon, me
       className={cn(
         'flex min-h-[30px] scroll-my-8 items-center gap-2 rounded-small px-2 text-[13px] text-ink-2 no-underline hover:bg-key-hover hover:text-ink-strong focus-visible:-outline-offset-1',
         'data-current:tile-raised',
+        !lamp && !icon && 'pl-6', // the words stand under those of the group's head, as they do behind a lamp
         indent && 'pl-[30px]',
         about && 'py-1',
       )}
@@ -472,7 +473,9 @@ function RunsList({ store, filter }: { store: WorkbenchStore; filter: string }) 
 
 function RunRow({ run, href, current, onOpen }: { run: RunSummary; href: string; current: boolean; onOpen?: () => void }) {
   const state = runState(run)
-  const tag = runTag(run)
+  // A plan that waits stands under Plans, and its lamp says so: its size tells it from another plan of the same goal.
+  const tasks = run.approval === 'waiting' ? countTasks(run).total : 0
+  const tag = tasks ? { text: `${tasks} ${tasks === 1 ? 'task' : 'tasks'}`, alert: false } : runTag(run)
   return <SideRow href={href} label={runTitle(run)} lamp={RUN_STATES[state].lamp} lampLabel={RUN_STATES[state].word} current={current} meta={tag?.text} alert={tag?.alert} onOpen={onOpen} />
 }
 

@@ -368,7 +368,7 @@ function BrokenLinks({ links }: { links: ReturnType<typeof brokenLinks> }) {
         <Lamp state="hollow-amber" decorative />
         {links.length} broken {links.length === 1 ? 'link' : 'links'}
       </PopoverTrigger>
-      <PopoverContent align="start" side="top" className="max-h-72 w-[28rem] gap-1 overflow-auto p-3">
+      <PopoverContent align="start" side="top" className="max-h-72 w-[448px] gap-1 overflow-auto p-3">
         <PopoverTitle>Links whose target is gone</PopoverTitle>
         <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
           {links.map((l) => (

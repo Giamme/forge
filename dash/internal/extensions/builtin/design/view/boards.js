@@ -9,7 +9,7 @@ import './preview.js'
 import { Shelf } from './shelf.js'
 
 const SIZES = ['phone', 'tablet', 'laptop', 'desktop', 'slide'].map(named)
-const SAID = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
+const SAID = new Intl.RelativeTimeFormat('en-GB', { numeric: 'auto' })
 function ago(at) {
   const by = (at - Date.now()) / 1000
   for (const [unit, size] of [['month', 2_592_000], ['week', 604_800], ['day', 86_400], ['hour', 3600], ['minute', 60]]) if (Math.abs(by) >= size) return SAID.format(Math.round(by / size), unit)

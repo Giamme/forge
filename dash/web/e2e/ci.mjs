@@ -5,9 +5,9 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { asker, attachFrom, caller, pageOf, serious, shown, toldInContrast, until, worksIn } from './asks.mjs'
+import { asker, attachFrom, caller, pageOf, remove, serious, shown, toldInContrast, until, worksIn } from './asks.mjs'
 import { keep } from './fakegh/keep.mjs'
-import { pressOn, runFacts, tabThrough } from './hands.mjs'
+import { pressOn, runFacts, tabThrough, tipOver } from './hands.mjs'
 
 const KEY = 'built-in:ci'
 const FAILED = 'the arrow keys move over what was found' // the test that fails on feat/search
@@ -27,7 +27,7 @@ export async function ci({ page, app, step, fail, shots, bin, env, projectDir, r
   // The repository is as it was at first, with a run that goes on for some minutes more. The project's folder and one of
   // forge's runs are on the branch whose checks fail.
   const world = join(ghDir, 'gh-world.json')
-  rmSync(world, { force: true, maxRetries: 5, retryDelay: 200 })
+  remove(world)
   const third = runDirs.at(-1)
   const own = ['repo', 'repo.identity'].map((name) => [join(third, name), existsSync(join(third, name)) ? readFileSync(join(third, name), 'utf8') : null])
   worksIn(third, projectDir, 'feat/search')
@@ -46,6 +46,10 @@ export async function ci({ page, app, step, fail, shots, bin, env, projectDir, r
   if (!stands) fail(`CI's overview: ${await home().innerText()}`)
   else step('CI opens from the bar with what is broken and why, what runs, and what waits for the person')
   await picture('home')
+  // A lamp says its state to who rests the pointer on it, in the same tip as a key's (kit/tips.js).
+  const [aLamp, aKey] = [await tipOver(page, frame.locator('fd-lamp[title="Failed"]').first()), await tipOver(page, frame.locator('.fd-tool[data-keys="R"]').first())]
+  if (aLamp.says !== 'Failed' || !/^Refresh .* R$/.test(aKey.says) || aLamp.wrong || aKey.wrong) fail(`the tip of a red lamp says ${aLamp.says} (${aLamp.wrong}), and that of a key ${aKey.says} (${aKey.wrong})`)
+  else step('in an extension’s page a title shows in the same tip as a key’s name, and not in the browser’s')
 
   // ---- A failed run: why it failed, from its log; there the line, what else has the same words, and its steps folded.
   await home().getByRole('button', { name: /feat\/search/ }).first().click()
@@ -261,5 +265,5 @@ export async function ci({ page, app, step, fail, shots, bin, env, projectDir, r
   // The project is a plain folder again, and its third run is where it was.
   await app('POST', '/app/extensions/disable', { key: KEY })
   for (const [path, text] of own) text === null ? rmSync(path) : writeFileSync(path, text)
-  rmSync(join(projectDir, '.git'), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+  remove(join(projectDir, '.git'))
 }

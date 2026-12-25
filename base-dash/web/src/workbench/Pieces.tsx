@@ -22,8 +22,10 @@ const stop = (event: SyntheticEvent) => event.stopPropagation()
 const MARK = 'inline-flex h-[18px] max-w-[200px] min-w-0 flex-none items-center rounded-full border border-rule-2 bg-module-2 px-1.5 text-[11px] leading-none text-ink-2'
 
 // A mark's words while the row, the closest @container, is at least --room wide, and nothing below that: the
-// factor makes a step of what would be a slope.
-const WHERE_ROOM = 'ml-[clamp(0px,(100cqi_-_var(--room))*999,4px)] max-w-[clamp(0px,(100cqi_-_var(--room))*999,200px)]'
+// factor makes a step of what would be a slope. --fd-cqi is for a browser that takes the row's width another way
+// (lib/container-rules.ts).
+const WHERE_ROOM =
+  'ml-[clamp(0px,(100cqi*var(--fd-cqi,1)_-_var(--room))*999,4px)] max-w-[clamp(0px,(100cqi*var(--fd-cqi,1)_-_var(--room))*999,200px)]'
 
 interface MarksProps {
   placed: Placed

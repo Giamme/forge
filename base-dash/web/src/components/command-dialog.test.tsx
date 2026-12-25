@@ -146,7 +146,7 @@ describe('the confirm dialog', () => {
     expect(document.querySelector('[data-slot=toast]')).toBeNull() // nothing to say yet
 
     h.event('command:c1', command({ state: 'failed', exit: 2, started: 2, ended: 3 }))
-    expect(await screen.findByText('Apply: Failed: exit 2', undefined, { timeout: 3000 })).toBeInTheDocument()
+    expect(await screen.findByText('Block reviews from P1 instead of P2: Failed: exit 2', undefined, { timeout: 3000 })).toBeInTheDocument()
     expect(screen.getByText('forge control set /runs/p1 qa-threshold P1 --actor ui')).toBeInTheDocument()
     expect(onDone).not.toHaveBeenCalled() // a failure changes nothing the panel shows
     expect(onEnd).toHaveBeenCalledTimes(1) // its watcher tells how it ended

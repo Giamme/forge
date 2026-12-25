@@ -83,6 +83,7 @@ written), and the reader must never raise because of one.
 | `tasks/<id>/qa.last` | the reviewer's final message; its last line matching `FORGE_VERDICT: PASS` or `FORGE_VERDICT: FAIL` is the verdict |
 | `tasks/<id>/prompt.md`, `approach.md`, `retry_findings.md` | free text |
 | `tasks/<id>/needs_input.md` | the question for the user, written when the task stopped `NEEDS_INPUT`: `The implementer asked:`, then the end of the dwarf's last message; free text, returned as `needs_input` |
+| `tasks/<id>/answers.jsonl` | one JSON object per question the user answered, oldest first: `{at, attempt, question, answer}`, `attempt` the one that asked and `question` the text of `needs_input.md` then. Returned as TaskDetail `answers`. Runs of an older forge have none |
 | `tasks/<id>/infra.txt` | the stop record of an `INFRA` task: `key=value` lines `class` (the cause: `capacity`, `rate_limit`, `usage_limit`, `budget`, `auth`, `network`, `provider_down`, `empty` or `cancelled`; older runs say `quota`, `rate_limit` or `network`, shown as they are), `stage`, `harness`, `model`, `retry_after` (seconds), `reset_at` (an epoch, when known), `detail`, and `rc`, `role`; returned as `infra` |
 | `tasks/<id>/lateral.tsv` | `epoch<TAB>attempt<TAB>role<TAB>from<TAB>to<TAB>cause` per line, one per move of a stopped dispatch to another model of the same tier (`role` `dwarf` or `qa`); returned as `lateral` |
 | `tasks/<id>/ledger.tsv` | `epoch<TAB>attempt<TAB>review<TAB>verdict<TAB>gate<TAB>worst<TAB>confirmed<TAB>new<TAB>carried<TAB>diff_bytes<TAB>delta_bytes` per line, one per review (no header); `gate`, `worst` and `delta_bytes` may be `-`; returned as `ledger` |
@@ -1199,6 +1200,7 @@ TaskDetail:
  "reviews": [{"kind": "primary", "execution": "qa-...", "attempt": 1, "spec": "opus",
               "verdict": "FAIL", "state": "done", "findings": [Finding, ...],
               "tests": {"status": "could_not_run", "reason": "..."}}],
+ "answers": [{"at": 1760000000, "attempt": 1, "question": "The implementer asked: ...", "answer": "..."}],
  "truncated": [], "warnings": []}
 ```
 
@@ -1227,6 +1229,11 @@ task's current `qa.last` as a `primary` review with `execution` `null`, only whe
 execution's copy is identical to it; then one `shadow` review per shadow dir. `tests` is the
 reply's `FORGE_TESTS` line: `status` `ran`, `partial`, `not_needed`, `could_not_run` or `unclear` (it says
 something else), and `reason` or `null`; `null` when the reply has none.
+
+`answers` is what the user answered to the questions of the task, from `tasks/<id>/answers.jsonl`, the last 50, oldest first;
+`[]` when it asked nothing, and for a solo run. A line without a `question` and an `answer` is left out; `at` and `attempt`
+are `null` when they are not numbers. A run without that file has its last answer only, read from `retry_findings.md` while
+`retry_findings.source` is `answer` (`at` `null`, `attempt` the one before the last `answer` of `retry_sources.tsv`).
 
 ExecutionDetail: the Execution, plus `resolved` (every `key=value` of `<role>.resolved`, or
 `null`), `dataset` (`{trigger, parent, attempt_start, resume}` or `null`), `prompt` (the
@@ -1713,6 +1720,7 @@ Task (in RunDetail `tasks` and in TaskDetail), only on a plan with `decompositio
   planning_last approach retry_findings needs_input dwarf_input error last_line message excerpt tail lines call split detail`.
   Under each brief `questions` or `parked` entry it also nulls `why`, `options`, `default` and `answer`
   (`scope`, `state`, `id`, `must_answer` and `possibly_stale` stay; a late answer's `text` is in the list above).
+  Under a TaskDetail's `answers` it nulls `question` and `answer`.
   Under each group, on RunDetail `groups` and on `GET …/groups/<gid>`, it nulls `goal`, `decision` and `asks`
   (the planner's line, and the first line and the findings of `decision.md`). The run's own `goal` stays, and so does a
   group's `title`. A task's `decision` object stays, with its `text` nulled by the list above.

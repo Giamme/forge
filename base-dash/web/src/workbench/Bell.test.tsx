@@ -364,6 +364,39 @@ describe('the bell', () => {
     await waitFor(() => expect(posted(h, '/app/notifications/read')).toContainEqual({ ids: ['n43'] }))
   })
 
+  it('shows no toast for what waits while the list of what needs you is in sight, on Home or elsewhere', async () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    const list = document.body.appendChild(document.createElement('div'))
+    list.dataset.slot = 'needs-you'
+    let top = 200
+    list.getBoundingClientRect = () => ({ top, bottom: top + 300 }) as DOMRect
+    try {
+      const h = await renderBell()
+      const titles = () => [...document.querySelectorAll('[data-slot=toast]:not([data-ending-style])')].map((toast) => toast.textContent)
+      act(() => h.store.go('#/home'))
+      const news = [question('n60', { at: NOW, title: 'Which key signs it?' }), note('n61', { kind: 'plan-ready', title: 'Plan ready: Refunds', at: NOW, run: 'k3', waiting: true }), note('n62', { title: 'Finished: Prices', at: NOW, run: 'k2' })]
+      h.event('notifications', listOf(news, news.map((n) => n.id)))
+      await waitFor(() => expect(posted(h, '/app/notifications/read')).toEqual([{ ids: ['n60', 'n61'] }]))
+      expect(titles()).toEqual([expect.stringContaining('Finished: Prices')]) // the list does not have that one
+      // Scrolled away, it says nothing.
+      top = -400
+      h.event('notifications', listOf([question('n63', { at: NOW, title: 'Which date counts?' })], ['n63']))
+      await waitFor(() => expect(titles().join()).toContain('Which date counts?'))
+      expect(posted(h, '/app/notifications/read')).toHaveLength(1)
+    } finally {
+      list.remove()
+    }
+  })
+
+  it('leaves a plan that was taken off the list among what happened', async () => {
+    const h = await renderBell({ 'needs.aside': { k3: NOW / 1000 } })
+    h.send('runs', { runs: [runSummary({ key: 'k3', goal: 'Refunds', approval: 'waiting', updated: NOW / 1000, counts: { PENDING: 1 }, task_statuses: [] })] })
+    h.event('notifications', listOf([note('n70', { kind: 'plan-ready', title: 'Plan ready: Refunds', meta: '1 task · shop', lamp: 'hollow-red', run: 'k3', waiting: true, read: true })]))
+    const pop = await openBell()
+    expect(within(pop).queryByRole('list', { name: 'Needs you' })).toBeNull()
+    expect(rowsOf(pop, 'What happened')).toEqual(['Plan ready: Refunds1 task · shop1h'])
+  })
+
   it('has one toast for a terminal, with what it says now, which goes once the person looked', async () => {
     const h = await renderBell()
     const said = (id: string, over: Partial<Note>) => note(id, { kind: 'terminal', terminal: 't5', run: undefined, meta: 'shop', at: NOW, waiting: true, ...over })

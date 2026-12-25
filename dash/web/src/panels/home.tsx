@@ -105,7 +105,9 @@ function NeedsYou({ needs }: { needs: Needs }) {
   const [only, setOnly] = useState<Need | null>(null)
   return (
     <Section title="Needs you" count={needs.runs ? inAll(needs.counts) : undefined} action={<NeedKinds counts={needs.counts} value={only} onChange={setOnly} />}>
-      <NeedsYouList needs={needs} only={only} />
+      <div data-slot="needs-you">
+        <NeedsYouList needs={needs} only={only} />
+      </div>
     </Section>
   )
 }
@@ -125,7 +127,7 @@ function Results({ runs, now }: { runs: RunSummary[] | undefined; now: number })
               <AddressLink
                 href={runHref(run.key, null, 'changes')}
                 title="See what changed"
-                className="absolute right-2 bottom-1.5 inline-flex h-6 items-center gap-1 rounded-small border border-rule-2 bg-key px-1.5 text-[12px] text-ink-2 opacity-0 group-hover/result:opacity-100 hover:bg-key-hover hover:text-ink-strong hover:no-underline focus-visible:opacity-100"
+                className="absolute right-2 bottom-1.5 inline-flex h-6 items-center gap-1 rounded-small border border-rule-2 bg-key px-1.5 text-[12px] text-ink-2 opacity-0 group-hover/result:opacity-100 hover:bg-key-hover hover:text-ink-strong hover:no-underline focus-visible:opacity-100 @[760px]/section:inset-y-0 @[760px]/section:my-auto"
               >
                 <Icon name="kit:file-diff" size={13} />
                 <span>
@@ -170,7 +172,8 @@ function ResultLink({ run, now }: { run: RunSummary; now: number }) {
             <VerdictWords verdict={verificationOf(run)} />
           )}
         </span>
-        <span className="ml-auto text-right mono-meta whitespace-nowrap text-muted-foreground group-hover/result:invisible">{runAge(run, false, now)}</span>
+        {/* Its column has room for the key that comes in its place. */}
+        <span className="ml-auto text-right mono-meta whitespace-nowrap text-muted-foreground group-hover/result:invisible @[760px]/section:min-w-16">{runAge(run, false, now)}</span>
       </span>
     </AddressLink>
   )

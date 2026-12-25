@@ -27,11 +27,16 @@ export function span(seconds: number | null | undefined): string {
   return long(s)
 }
 
-// ago: how long ago, in the words a list uses: now, 40 s ago, 12 min ago, 3 h ago, 5 d ago.
+// waited: how long something has stood there: now, 54m, 1h31m, 3d04h. Lists count by the minute, so the first one is "now":
+// seconds would stand still in them.
+export function waited(seconds: number): string {
+  return seconds < 60 ? 'now' : span(seconds)
+}
+
+// ago: how long ago, in the words a list uses: now, 12 min ago, 3 h ago, 5 d ago.
 export function ago(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000))
-  if (seconds < 1) return 'now'
-  if (seconds < 60) return `${seconds} s ago`
+  if (seconds < 60) return 'now'
   if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`
   if (seconds < 86400) return `${Math.floor(seconds / 3600)} h ago`
   return `${Math.floor(seconds / 86400)} d ago`
@@ -49,9 +54,21 @@ export function hourOf(epoch: number, seconds = false): string {
   return [when.getHours(), when.getMinutes(), ...(seconds ? [when.getSeconds()] : [])].map((n) => String(n).padStart(2, '0')).join(':')
 }
 
-// A formatter is kept: toLocaleDateString makes a new one for every date, which takes fifty times as long as to use it,
+// dated makes what writes a time as a date. The app's words are English and so are its dates, whatever language the browser
+// is set to, and they are written one way, as its hours are: 22 Dec, 13:48. What is no time is an empty text.
+// The formatter is kept: toLocaleDateString makes a new one for every date, which takes fifty times as long as to use it,
 // and a list of runs writes hundreds.
-const DATE = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
+export function dated(as: Intl.DateTimeFormatOptions): (at: number | string) => string {
+  const format = new Intl.DateTimeFormat('en-GB', as)
+  return (at) => {
+    const when = new Date(at)
+    return Number.isNaN(when.getTime()) ? '' : format.format(when)
+  }
+}
+
+export const shortDay = dated({ day: 'numeric', month: 'short' }) // 22 Dec
+export const weekDay = dated({ weekday: 'short', day: 'numeric', month: 'short' }) // Tue 22 Dec
+export const moment = dated({ dateStyle: 'medium', timeStyle: 'medium' }) // 22 Dec 2026, 13:48:05, for a title
 
 // clock: the local time of day of an epoch second, 10:17; with the date when it is not today.
 export function clock(epoch: number | null | undefined, now = Date.now()): string {
@@ -60,7 +77,7 @@ export function clock(epoch: number | null | undefined, now = Date.now()): strin
   const time = hourOf(epoch)
   const today = new Date(now)
   if (when.toDateString() === today.toDateString()) return time
-  return `${DATE.format(when)} ${time}`
+  return `${shortDay(epoch * 1000)} ${time}`
 }
 
 // useNow is the time, moving every `every` ms: for readouts that count up.
