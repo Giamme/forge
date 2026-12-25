@@ -89,6 +89,8 @@ class ReleaseTests(unittest.TestCase):
         workflow = (ROOT / '.github' / 'workflows' / 'npm-publish.yml').read_text(encoding='utf-8')
         self.assertIn('make -C dash release', workflow)
         self.assertIn('dash/release/forge-dash-*', workflow)
+        # npm waits for them, or the first ones to hear of a new forge would find no app that goes with it
+        self.assertRegex(workflow, r'  publish:\n    needs: \[release, dash\]\n')
         # the app's window, beside each program, under the name install_window asks for
         self.assertIn('window=forge-dash-window-$$os-$$arch', makefile)
         self.assertIn('forge-dash-window-*', makefile)
@@ -267,6 +269,11 @@ class InstallTests(unittest.TestCase):
             INSTALL.install('0.0', ('linux', 'amd64'))
         self.assertIn('the forge 0.0 release carries no dashboard app', str(caught.exception))
         self.assertIn('make -C dash', str(caught.exception))
+        # a newer one gets it once it is built, some minutes after npm and GitHub tell of the release
+        for version in ('0.25', '1.0', '1.0.1'):
+            with self.assertRaises(INSTALL.Refused) as caught:
+                INSTALL.install(version, ('linux', 'amd64'))
+            self.assertIn('the app of forge %s is not there yet' % version, str(caught.exception))
         missing = INSTALL.urllib.error.HTTPError('https://example.invalid', 404, 'Not Found', None, None)
         offline = INSTALL.urllib.error.URLError('no route to host')
         with mock.patch.dict(os.environ, {'FORGE_DASH_RELEASES': 'https://example.invalid/releases'}):

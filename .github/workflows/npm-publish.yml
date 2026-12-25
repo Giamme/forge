@@ -5,6 +5,7 @@
 # Each release also carries the dashboard app's programs (dash/, #299), one per system, and
 # forge-dash-sha256.txt: forge's npm package has none, and `forge dash install` fetches the one for
 # the machine and checks it. They are built from the tag by `make -C dash release`, with the newest Go.
+# npm gets the package after them: whoever hears of a new forge finds its app there already.
 # No token: npm trusted publishing (OIDC). One-time setup on npmjs.com, package @giamme/forge →
 # Settings → Trusted publishing → GitHub Actions: owner Giamme, repository forge, workflow
 # npm-publish.yml. Provenance is attached automatically.
@@ -60,8 +61,9 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
   publish:
-    needs: release
-    # On a push, only after the release job made a new tag; otherwise (release, dispatch) always.
+    needs: [release, dash]
+    # On a push, only after the release job made a new tag; otherwise (release, dispatch) always. When the app cannot be
+    # built, npm gets the package all the same.
     if: ${{ !cancelled() && (github.event_name != 'push' || needs.release.outputs.tag != '') }}
     runs-on: ubuntu-latest
     env:
