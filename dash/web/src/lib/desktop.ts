@@ -8,8 +8,8 @@
 // with the event wails:runtime-config-ready. The page sends it Wails' own messages (wails:drag,
 // wails:resize:<edge>, wails:drag:doubleclick), the window's events, bare names (forge:window:...), and
 // words: the colour under everything (forge:ground:#rrggbb), what the menu bar of a Mac shows
-// (forge:menu:{...}), what becomes of the program (forge:quit...), what the system is to notify (forge:notes:<key>:{...})
-// and which files were dropped (forge:files:<key>:...). The window tells the page its state through
+// (forge:menu:{...}, forge:projects), what becomes of the program (forge:quit...), what the system is to notify
+// (forge:notes:<key>:{...}) and which files were dropped (forge:files:<key>:...). The window tells the page its state through
 // window.__forgeWindowState, and asks something of it, or answers it, through window.__forgeCommand. The window's side is
 // dash/window/page.go.
 import { useSyncExternalStore } from 'react'
@@ -75,8 +75,9 @@ declare global {
 export type WindowCommand = 'minimise' | 'maximise' | 'close'
 
 // What becomes of the program: the page takes care of Quit, it asks the person something, so that a closed window comes
-// back, the app has ended and its window goes with it, and a stopped app is wanted back.
-export type WindowWord = 'took' | 'front' | 'quit' | 'start'
+// back, the app has ended and its window goes with it, and a stopped app is wanted back. And that the list of projects is
+// another one, which stands in the menu bar and the Dock of a Mac too.
+export type WindowWord = 'took' | 'front' | 'quit' | 'start' | 'projects'
 
 const SETTLED = 150 // ms
 

@@ -472,6 +472,8 @@ func (d *desktop) hear(message string, from *application.OriginInfo) {
 		d.end()
 	case wordStart:
 		d.startAgain()
+	case wordProjects:
+		d.wantRecent()
 	default:
 		if s, ok := readMenu(message); ok && d.goos != "linux" {
 			d.setMenu(s)
