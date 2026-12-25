@@ -3,16 +3,21 @@
 
 Subcommands, stdlib only, no network:
 
-  qa --part head|tail [--kind task|final|solo|sweep|adopt|group|script] [--threshold P0|P1|P2|P3|none] [--test-minutes N]
-     [--brief FILE]
+  qa --part head|tail|quick [--kind task|final|solo|sweep|adopt|group|script] [--threshold P0|P1|P2|P3|none]
+     [--test-minutes N] [--brief FILE] [--fixes] [--whole-repo]
       Prints one piece of the QA prompt. The caller prints everything between and
       after the pieces itself (scope notes, the diff fence, the memory note and the
-      "Place any learning notes before the final FORGE_VERDICT ..." sentence). --brief
+      "Place any learning notes before the final FORGE_VERDICT ..." sentence). quick: the
+      last words to a reviewer at low effort, after all of that. --brief
       names the task's prompt.md: when it has an `Out of scope` section (#264), the tail
-      lists its entries and says they bind (task, script and solo kinds).
-  dwarf [--pre-review]
+      lists its entries and says they bind (task, script and solo kinds). --fixes tells the
+      reviewer to repair small confirmed findings in its own copy (task and solo kinds).
+      --whole-repo: the task owns every file, so the tail has no rule about files outside it,
+      and with --fixes a small fix may lie in a file that the change does not touch.
+  dwarf [--pre-review] [--whole-repo]
       Prints the implementer rules block that callers append to the dwarf prompt;
-      --pre-review adds that forge runs the affected tests before the review (#85).
+      --pre-review adds that forge runs the affected tests before the review (#85), and
+      --whole-repo leaves out the rule about files outside the task (it owns them all).
   retro --role dwarf|qa|planner|review
       Prints the retro-note instruction. Most tasks have nothing to say. Only the
       dwarf's text mentions writing .forge/retro-inbox.jsonl when a hard blocker hits.
@@ -20,6 +25,9 @@ Subcommands, stdlib only, no network:
       Prints ONE tab-separated line
           decision <TAB> worst_confirmed <TAB> n_confirmed <TAB> n_unlabelled <TAB> n_below <TAB> reason
       (reason is findings, tests, or -) and, when findings were tolerated, writes them to OUT.
+  unfix --qa-last FILE --why TEXT
+      Prints the reply with each finding marked [Pn][FIXED] turned back into CONFIRMED, for a
+      reviewer's repair (qa --fixes) that forge did not take.
   outside --qa-last FILE [--threshold Pn|none]
       Prints a JSON list, one object per parsed finding: n (1-based), severity (P0-P3
       or null), status, blocking (the gate's per-finding rule at the threshold) and
@@ -40,14 +48,20 @@ DEFAULT_THRESHOLD, P2, and `none` (any case) means P3, nothing tolerated.
 
 The gate. A finding is BLOCKING when it is CONFIRMED with a severity at the threshold or
 worse, CONFIRMED with no severity, or UNSTATED with a severity at the threshold or worse.
-PLAUSIBLE findings never block. Reported failing tests (`FORGE_TESTS: RAN — FAILED: <names>`,
+PLAUSIBLE findings never block, and neither do DECISION ones: a fixing reviewer (`qa --fixes`) marks
+so what a retry could not settle, because the task leaves the choice open, it or a test that has to pass
+asks for what causes it, or the problem was there before the change. They wait for the person who asked,
+whatever their severity. A P0 one does not turn the reviewer's own FAIL into a pass, though: see `accept`.
+Reported failing tests (`FORGE_TESTS: RAN — FAILED: <names>`,
 `FORGE_TESTS: FAILED — <names>`, or `FORGE_TESTS_FAILED: <names>`) also block, regardless of
 finding severities. decision is one of:
   - `fail` when the verdict is PASS and at least one finding is blocking or failing tests
     are reported;
   - `accept` when ALL of these hold: the verdict is FAIL; no failing tests are reported;
-    at least one CONFIRMED finding exists (a FAIL with none stays a FAIL); n_unlabelled == 0,
-    and every CONFIRMED finding carries a P0-P3 label strictly less severe than the threshold;
+    at least one CONFIRMED or DECISION finding exists (a FAIL with none stays a FAIL); n_unlabelled == 0;
+    every CONFIRMED finding carries a P0-P3 label strictly less severe than the threshold; and no
+    DECISION finding is a P0: data loss or a security hole that the reviewer fails the change for is
+    not merged before the person who asked has decided;
   - `keep` otherwise, and always for UNKNOWN.
 The decision is a statement about the findings only; wiring it into a verdict is the
 caller's job. Fail-safe means blocking: anything the parser cannot read confidently
@@ -59,13 +73,15 @@ under a recap title (a heading, a bold line of its own or a short `Title:` line 
 "Previous findings", "Findings from the last round" or "Recap"), is not a finding of this round
 and is skipped. A block that says the finding is not fixed, still present or regressed stays a
 finding, and so does a CONFIRMED block under a recap title that never says it was fixed,
-resolved, addressed, rejected or withdrawn. The recap's list ends at the next title or at a flush-left line that is not a bullet.
+resolved, addressed, rejected or withdrawn. `[FIXED]` in a finding with a severity is the reviewer's own
+status for it (`qa --fixes`): only "not fixed" or "partially fixed" keeps that one open, not every "still"
+in its text. The recap's list ends at the next title or at a flush-left line that is not a bullet.
 
 Fields: worst_confirmed is the most severe label among CONFIRMED labelled findings
 (`-` if none); n_confirmed counts CONFIRMED findings; n_unlabelled counts CONFIRMED
 findings with no recognisable severity, plus located findings carrying a severity but
 no CONFIRMED/PLAUSIBLE tag at all (neither can ever be tolerated); n_below counts
-CONFIRMED labelled findings strictly below the threshold. They are the tolerated ones,
+CONFIRMED labelled findings strictly below the threshold, and DECISION ones. They are the tolerated ones,
 listed in OUT whenever n_below >= 1, whatever the decision.
 
 Parsing. The reply is cut into finding blocks. A block starts at a bullet (`-`, `*`,
@@ -74,7 +90,8 @@ severity/status tag and a file:line; it runs until the next such line at the sam
 lower indentation. Nested bullets and indented or lazy continuation lines belong to the
 block; a flush-left paragraph after a blank line does not. A block is CONFIRMED when it
 contains the uppercase word CONFIRMED (or a bracketed/bold `[confirmed]` in its first
-line); CONFIRMED beats PLAUSIBLE; PLAUSIBLE-only blocks are ignored; "NOT CONFIRMED" and
+line); a [DECISION] tag beside the severity beats both; CONFIRMED beats PLAUSIBLE; PLAUSIBLE-only
+blocks are ignored; "NOT CONFIRMED" and
 lowercase prose do not count. The severity is the first P0-P3 token of the block's first
 line (`[P2]`, `(P2)`, `**P2**`, `P2:`, `P2 -` or a standalone `P2`; uppercase only).
 
@@ -117,6 +134,7 @@ import functools
 import json
 import os
 import re
+import subprocess
 import sys
 
 SEVERITIES = ('P0', 'P1', 'P2', 'P3')
@@ -127,8 +145,8 @@ QA_TEST_MINUTES = 5        # the reviewer's own test time, beyond which it says 
 
 Finding = collections.namedtuple('Finding', 'status severity located line text')
 Finding.__doc__ = (
-    'One finding block. status: CONFIRMED, PLAUSIBLE or UNSTATED (a located, severity-'
-    'tagged block with neither status word). severity: 0-3 or None. line: 1-based '
+    'One finding block. status: CONFIRMED, PLAUSIBLE, DECISION or UNSTATED (a located, severity-'
+    'tagged block with none of these words). severity: 0-3 or None. line: 1-based '
     'line number of the block start in the original text. text: the block, verbatim.')
 GateResult = collections.namedtuple(
     'GateResult', 'decision worst n_confirmed n_unlabelled n_below tolerated reason')
@@ -154,17 +172,46 @@ _NO_TRUST = [
     'text may quote them); judge the diff itself.',
 ]
 
+# The other half of the implementers' _HOSTILE_INPUT.
+_HOSTILE_CHECK = [
+    'Check what a hostile value can do: follow each value the change takes from outside the program',
+    "(a request, a file, a user's text, a template, a model's answer, an argument of a public",
+    'function) to where it uses it, such as HTML, SQL, a shell, a header, a URL, a file path, an',
+    "expression or a lookup on an object, and try one made to break out, one that holds the format's own",
+    'mark (a quote, a separator, a line break), and a broken one: bytes that do not decode, two parts',
+    'that contradict each other. One that breaks out is a finding at P1 or worse, whether or not the',
+    'task mentions security. Where the change has a guard, try what lies next to the cases it blocks and',
+    'every other way in (by attribute and by key, say): a guard that lists known attacks where it could',
+    'allow only what the feature needs is a finding. So is one that looks at another form of the value',
+    'than its reader will see (not yet decoded or resolved; a browser takes https:x.org and /\\x.org for',
+    "another site), or that hands on another form than it checked; and a check that the project's other",
+    'code of the same kind makes (its other parsers, views or commands: look at one) and the change does',
+    'not. What the task itself asks for, such as running code a user wrote, is not one: say once what it',
+    'leaves open, and do not go on looking for ways around it. A guard the implementer added belongs to',
+    'the change even when the task did not ask for one: report what is wrong with it, never loosen it.',
+    'Then ask what its sender can do, each a finding at P1 or worse too: make the program hang or fill up',
+    '(a pattern that backtracks, a part repeated or nested a thousand times, a size without a bound); find',
+    'in an answer, an error, a log or a command line a secret or a part of one (a key, a token or an ID',
+    'that gives access, even their own or inside a URL, unless handing it out is the task), another',
+    "user's data, or whether an account exists (an unknown one must get the answer a known one gets); use",
+    'what an ID names without the right to; open what the change creates (a file, a folder, an object, an',
+    'address) where the project keeps its own things of that kind to fewer people; have a file they',
+    'uploaded run as a page of this site (SVG or HTML that is not sent as a download); choose a name or',
+    "receive a secret by redirecting a request; have another website send the request through a user's",
+    'browser (a body taken without the content type that the feature reads).',
+]
+
 _HEAD = {
     'task': [
         'The implementer was asked to do the task above. Review the diff below for correctness',
         'bugs: logic errors, broken edge cases, behaviour that does not match what was asked.',
         "Also say if it solved a different problem, or touched files outside the task's scope.",
-    ] + _NO_TRUST,
+    ] + _HOSTILE_CHECK + _NO_TRUST,
     'solo': [
         'Review the diff below for correctness bugs: logic errors, broken edge cases, wrong',
         'behaviour versus what was asked. Also say if it solved a different problem than the',
         "one stated, or changed files outside the goal's scope.",
-    ] + _NO_TRUST,
+    ] + _HOSTILE_CHECK + _NO_TRUST,
     'sweep': [
         'This is a finding sweep. The implementer was asked to fix only the review findings listed in',
         'the task above (S1, S2, ...), which reviews of earlier tasks in this run left open. Your review',
@@ -188,6 +235,7 @@ _HEAD = {
         'anything that only breaks when the pieces run together. Also say if the combined',
         "change solved a different problem than the goal and tasks above, or touched files",
         'outside their scope.',
+        *_HOSTILE_CHECK,
         "Do not trust the implementers' own reports of which checks ran or passed; judge the",
         'diff itself.',
     ],
@@ -214,6 +262,46 @@ _FINDINGS = [
     'what breaks, and a concrete input that triggers it. Mark each CONFIRMED if you traced',
     'it in the code, or PLAUSIBLE if you could not fully verify it.',
 ]
+# Opt-in (--review-fixes): the reviewer repairs what it confirms, in its own copy, and forge takes the repair as
+# a commit of the task, or into a solo run's working tree (forge_take_fixes). A finding sent back costs an
+# implementation and a second review: on the benches of docs/bench-loop.md, more than the first review itself. A
+# repaired finding is written [FIXED], which parse_findings skips like a recap's, so only what is left can block.
+_FIX_FINDINGS = [
+    'Your working directory is your own copy of this change, and you finish the change there. When',
+    'you confirm a finding and its fix is small and local, make the fix in your copy, check that it',
+    'works, and report the finding with [FIXED] in place of [CONFIRMED], saying what you changed.',
+    'forge takes your changes to tracked files on top of this change; a new file counts once you',
+    '`git add` it. Do not commit, and leave no scratch files behind. Fix only what you would',
+    'report: no refactoring, no restyling, no features. Leave a finding CONFIRMED when its fix is',
+    "large or lies outside the task's files: the implementer gets it back. Mark it [DECISION] in",
+    'place of [CONFIRMED], with its severity, when the implementer could not settle it either: the',
+    'task leaves the choice open, the task itself or a test that has to pass asks for what causes',
+    'it, or the problem was there before this change. It goes to the person who asked, and it does',
+    'not fail the change. Two things are never open, also where older code is what breaks them:',
+    'what the task says must hold, and what a hostile sender can do through the change, even when',
+    'the task is silent about it. Close them, in the way that keeps every use the feature needs and',
+    'every test that has to pass. Compatibility with an unsafe way is no reason to leave one: make',
+    'the safe way the default, and keep the old one behind a setting.',
+    '',
+    'For each finding give the file and line, what breaks, and a concrete input that triggers it.',
+    'Mark each CONFIRMED if you traced it in the code, or PLAUSIBLE if you could not fully verify',
+    'it.',
+]
+FIX_KINDS = ('task', 'solo')               # a sweep, script or group review changes nothing
+# A task that owns the whole repository (one task, a solo run) has no file outside it. Its reviewer was told the same as
+# any other, and sent a two-line fix it had worked out back for a second round because the file was not in the change.
+_BACK_WHEN_OUTSIDE = [
+    'report: no refactoring, no restyling, no features. Leave a finding CONFIRMED when its fix is',
+    "large or lies outside the task's files: the implementer gets it back. Mark it [DECISION] in",
+]
+_FIX_IN_ANY_FILE = [
+    'report: no refactoring, no restyling, no features. The task owns the whole repository, so a',
+    'small fix is yours in every file, also in one that the change does not touch. Leave a finding',
+    'CONFIRMED when its fix is large: the implementer gets it back. Mark it [DECISION] in',
+]
+_at = _FIX_FINDINGS.index(_BACK_WHEN_OUTSIDE[0])
+assert _FIX_FINDINGS[_at:_at + 2] == _BACK_WHEN_OUTSIDE
+_FIX_FINDINGS_ANYWHERE = _FIX_FINDINGS[:_at] + _FIX_IN_ANY_FILE + _FIX_FINDINGS[_at + 2:]
 # #69: task reviews returned a few findings per round. These two lines follow _FINDINGS for
 # task, solo, adopt and group, so the findings rules stay one paragraph. Final and sweep omit them.
 _ALL_CONFIRMED = ['List every CONFIRMED finding you find, not only the most important few.']
@@ -256,7 +344,7 @@ def _verify_lines(minutes: int = QA_TEST_MINUTES) -> list:
         '  FORGE_TESTS: NOT NEEDED — why',
         '  FORGE_TESTS: COULD NOT RUN — why',
         'Use FAILED only for tests failing because of this change; mention unrelated failures in',
-        'prose.',
+        'prose, like tests that still expect the old behavior and that the task says to leave alone.',
     ]
 
 
@@ -331,6 +419,15 @@ _SWEEP_STATUS = [
     'repeat a NOT FIXED finding as a finding bullet; its line is enough.',
 ]
 
+_FIXED_FORM = ['A finding you fixed takes the same form, with FIXED for CONFIRMED:',
+               '  - [P2][FIXED] path/file.py:123 — what broke, and what you changed (trigger input)',
+               'and so does one for the person who asked, with DECISION:',
+               '  - [P2][DECISION] path/file.py:123 — what breaks, and what they have to decide']
+_CHECKED_FIXES = [
+    'forge checks the verdict against your findings: a PASS that lists a blocking CONFIRMED finding',
+    'is turned into FAIL. Judge the change as your fixes leave it: a finding you marked [FIXED] is',
+    'settled, and neither it nor a [DECISION] blocks.',
+]
 _CHECKED = [
     'forge checks the verdict against your findings: a PASS that lists a blocking CONFIRMED',
     'finding is turned into FAIL. List only problems still present in the code under review;',
@@ -380,35 +477,53 @@ def _threshold_clause(rank: int, kind: str = 'task') -> list:
         if kind == 'sweep':                 # the verdict lines below say when a sweep fails
             lines[-2:] = ['not by itself justify FAIL.']
     lines += ['File tests that fail with this change (new, or passed without it) as a CONFIRMED',
-              'finding at %s or worse (they block); mention unrelated failures in prose.' % name]
+              'finding at %s or worse (they block); mention unrelated failures, and tests the' % name,
+              'task says to leave alone, in prose.']
     return lines + ['A CONFIRMED finding without a severity tag counts as blocking.']
 
 
-def qa_text(part: str, kind: str = 'task', threshold=None, test_minutes=None, out_of_scope=None) -> str:
+# Behind the head, where the repository held no program: the implementer was told to go beyond the letter of the task.
+_NEW_PROGRAM_REVIEW = [
+    'The repository held no program before this change, so the implementer was told to work out what the',
+    'task leaves open: more than the task names is no finding, and nothing to take away. A thing that the',
+    'task names and that a person cannot do from beginning to end is one.',
+]
+
+
+def qa_text(part: str, kind: str = 'task', threshold=None, test_minutes=None, out_of_scope=None,
+            fixes: bool = False, whole_repo: bool = False, new_program: bool = False) -> str:
     """One shared piece of the QA prompt, newline-terminated, no leading/trailing blank.
 
     out_of_scope: the brief's out-of-scope entries (out_of_scope_entries), for the tail of a task,
-    script, solo or group review; other kinds and an empty list print no paragraph."""
+    script, solo or group review; other kinds and an empty list print no paragraph.
+    fixes: the reviewer repairs what it confirms (FIX_KINDS only).
+    whole_repo: the task owns every file, so no fix lies outside it.
+    new_program: the repository held no program before the change (head only)."""
     if kind not in KINDS:
         raise ValueError('kind must be one of ' + ', '.join(KINDS))
+    if fixes and kind not in FIX_KINDS:
+        raise ValueError('fixes goes with the kinds ' + ', '.join(FIX_KINDS))
     rank = _rank(threshold)
     if part == 'head':
-        return '\n'.join(_HEAD[kind]) + '\n'
+        return '\n'.join(_HEAD[kind] + (_NEW_PROGRAM_REVIEW if new_program else [])) + '\n'
+    if part == 'quick':
+        return '\n'.join(_QUICK) + '\n'
     if part != 'tail':
-        raise ValueError('part must be head or tail')
+        raise ValueError('part must be head, tail or quick')
     minutes = QA_TEST_MINUTES if test_minutes is None else int(test_minutes)
     if minutes < 0:
         raise ValueError('test_minutes must be non-negative')
-    lines = list(_SWEEP_FINDINGS if kind == 'sweep' else _FINDINGS)
+    fixing = _FIX_FINDINGS_ANYWHERE if whole_repo else _FIX_FINDINGS
+    lines = list(_SWEEP_FINDINGS if kind == 'sweep' else fixing if fixes else _FINDINGS)
     if kind in ('task', 'solo', 'adopt', 'group', 'script'):
         lines += _ALL_CONFIRMED + _SOLO_EXTRA
     lines += [''] + _verify_lines(minutes)
-    lines += [''] + _SEVERITY
-    if kind in ('task', 'solo', 'group', 'script'):
+    lines += [''] + _SEVERITY + (_FIXED_FORM if fixes else [])
+    if kind in ('task', 'solo', 'group', 'script') and not whole_repo:
         lines += [''] + _OUTSIDE
     if kind == 'group':
         lines += [''] + _GROUP_ATTRIB
-    lines += [''] + _threshold_clause(rank, kind) + _CHECKED
+    lines += [''] + _threshold_clause(rank, kind) + (_CHECKED_FIXES if fixes else _CHECKED)
     scope = _out_of_scope_clause(out_of_scope) if kind in OUT_OF_SCOPE_KINDS else []
     if scope:
         lines += [''] + scope
@@ -425,34 +540,166 @@ def qa_text(part: str, kind: str = 'task', threshold=None, test_minutes=None, ou
     return '\n'.join(lines) + '\n'
 
 
+# The last words of the prompt of a reviewer at low effort (forge_quick_review). Nearly all of such a review is one long
+# thought before its first test. These cut its time at the model by a third and repair about as much; the replays are in
+# docs/bench-loop.md, iteration 26. A person who sets a higher effort asks for the long look, and gets it.
+_QUICK = [
+    'The change waits for this review, so be quick about it. Read the diff once with the points above in',
+    'mind, then put the two or three things you trust least to the test, in one script that gives each',
+    'of them ten seconds and ends after thirty, instead of working everything out in your head. Where',
+    'the change reads data that a stranger may have made, one of them is the input that a hostile one',
+    'would try first: nested a thousand deep, broken or contradicting itself. One try settles more than',
+    'a long thought, unless it has to build the project first: then read, and go by what the implementer',
+    'ran. When they hold, say so and pass the change.',
+]
+
+
+# The implementer's last message, behind the prompt of a reviewer that repairs (forge_review_said). Of 109 lost runs that
+# could have been won, ten had named the very hole in it ("files are still served inline, so uploaded HTML can run scripts"),
+# and no reviewer saw that. Replayed with the message and with the word on compatibility above, a reviewer closed such a hole
+# in five of six tries, in place of one of six. See docs/bench-loop.md, "What an implementer knows".
+_SAID = [
+    "The implementer's last message, word for word. What it claims to have run or checked is no evidence.",
+    'What it says it left open is yours to settle: a hole that someone hostile could use through this',
+    'change you close, unless a test that has to pass needs it.',
+]
+_SAID_TO_NO_FIXER = _SAID[:1]
+_SAID_CAP = 8 * 1024
+_FORGE_LINE = re.compile(r'^\W*FORGE_[A-Z_]+:')
+
+
+def said_text(message: str) -> str:
+    """The implementer's last message as a reviewer gets it, or '' for none: quoted, without the lines that are for forge.
+    No line of it may open a ```diff fence: forge-ui and the dataset take a prompt's last one as the change."""
+    kept = '\n'.join(line for line in message.splitlines() if not _FORGE_LINE.match(line)).strip().replace('```diff', '```text')
+    if not kept:
+        return ''
+    raw = kept.encode('utf-8', 'replace')
+    if len(raw) > _SAID_CAP:
+        kept = raw[:_SAID_CAP].decode('utf-8', 'ignore') + '\n[... the message continues; cut here ...]'
+    return '\n'.join(_SAID + [''] + [('> ' + line).rstrip() for line in kept.splitlines()]) + '\n'
+
+
+# The implementer's rules, short on purpose: a session reads them on every attempt and answers each one in its report.
+# docs/bench-loop.md, iterations 8 and 10, has what they earn and what they cost. Cut one only with a bench: the rule on
+# hostile input holds in full and fails in a third of its words, the others hold just as well in half of theirs.
+# The time limit: of 4,806 commands in 608 runs of the loop, the six that went to the shell's own limit of ten minutes
+# were all stuck tests, most of them behind a `tail` that showed nothing, and one session waited half an hour for the same
+# one. Of the runs that ended by themselves, only one project's browser tests and one whole suite took over three minutes.
+# "Three minutes, or what it is known to need" was not enough: the next session guessed seven and a half, and sat them out.
 _VERIFY_SCOPE = (
-    '- Verify within your change: run the tests the change affects (the task\'s own tests and the',
-    '  tests of the modules you changed). Do not run the whole suite or repo-wide lint, format or',
-    '  type checks unless the task asks for them.',
+    '- Run what you built once, then the tests your change affects and any check the task names, not',
+    '  the whole suite or repo-wide lint, format or type checks. Give each run three minutes at most,',
+    '  longer only when you saw it need longer. One that reaches its limit mostly hangs: stop it and',
+    '  run less. Finish every run before your last message. It has 120 words at most, and says what you',
+    '  ran and what it returned, or that you could not.',
 )
 
 # When the run verifies the repository, a task that names the whole suite in its acceptance criteria
 # no longer buys a full run per attempt: forge runs it once at the end of the run.
 _VERIFY_SCOPE_AFTER_MERGE = (
-    '- Verify within your change: run the tests the change affects (the task\'s own tests and the',
-    '  tests of the modules you changed). Never run the whole suite or repo-wide lint, format or',
-    '  type checks, even when the task or its acceptance criteria name them: forge runs the',
-    '  repository\'s verification once at the end of the run. Report that check as left to forge.',
+    '- Run what you built once, then the tests your change affects. Never run the whole suite or',
+    '  repo-wide lint, format or type checks, even when the task or its acceptance criteria name them:',
+    "  forge runs the repository's verification once at the end of the run. Report it as left to forge.",
+    '  Give each run three minutes at most, longer only when you saw it need longer. One that reaches',
+    '  its limit mostly hangs: stop it and run less. Finish every run before your last message. It has',
+    '  120 words at most, and says what you ran and what it returned, or that you could not.',
+)
+
+# Build what was asked. On 11 Web-Bench projects the implementer lost more hidden tests to things nobody
+# asked for (an extra button, a helper class on a named element, a placeholder option, a wrapper around a
+# named text) and to one-sided checks of its own work than to requirements it missed. The user-interface
+# sentences are the readings most setups got wrong there: a score kept in a second field beside its buttons,
+# a checkbox for a number because the task calls the control so, edited text known from events alone, a
+# submit button of the page that works before the script has added the form's fields, menu items and links
+# that do not apply, a submitted form still in the page. See docs/bench-loop.md.
+_BUILD_WHAT_WAS_ASKED = (
+    '- Build what the task says and nothing it does not ask for. Never move or change a name, place, size',
+    '  or count that it states, not even to make another part fit: work that part out around it. Where',
+    '  the task leaves something open, take the plainest reading and name it in your report.',
+)
+
+# A repository that holds no program yet. The rule above keeps a change small, and it kept whole programs thin: on the
+# pages of ArtifactsBench, each asked for in a few sentences, forge's lay 9 to 16 points behind plain Claude Code's, with
+# an upload list where plain had thought of the evening it is used on. Said in a third of the words ("build what they would
+# miss on the first day") it lost points again. The last line is for sessions that wrote a page of 130 KB in one command,
+# were refused, and wrote it anew. See docs/bench-loop.md, "Whole programs".
+_BUILD_THE_PROGRAM = (
+    '- Build what the task says. Never move or change a name, place, size or count that it states, not',
+    '  even to make another part fit: work that part out around it.',
+    '- The repository holds no program yet, so this task asks for a whole one. What it leaves open is',
+    '  yours to work out, the way somebody would who has to use the program every day. Take each thing',
+    '  that the task names, and the people who do it: what they need to see first, what they want to do',
+    '  next, how they change it or take it back, what they see while there is nothing yet and when',
+    '  something fails, who may see it and who may not. Where a thing follows a rule (when, for whom,',
+    '  how much), let them set the rule. Build what these people would miss on the first day, with',
+    '  example data that shows it at work, and leave out what nobody would use twice. Name the choices',
+    '  you made in your report.',
+    '- Give it the looks of a finished product: an idea of its own for type, colour and layout, the',
+    '  first thing to do easy to find, no large empty part, text that is easy to read in a wide window',
+    '  and in a narrow one. Look at a picture of every screen and state once, and mend what looks',
+    '  unfinished. Write a long file in parts of 60 KB at most: a shell refuses a command of more than',
+    '  128 KB.',
+)
+
+_IN_AN_INTERFACE = (
+    '- In a user interface use native controls that hold the value themselves, not a copy in another',
+    '  field (one choice of several, a score or a rating is a radio group; a number is a number field,',
+    '  whatever the task calls the control), and read text edited in place from the page when you save',
+    '  it. A button, menu item or link stays hidden until it works, also one that the page already has (a',
+    "  form's submit button: until the script has added the fields), and shows only when and to whom it",
+    '  applies. Leave nothing in the page of a form that was closed or submitted.',
+)
+
+# Hostile input. On ten SusVibes tasks (features whose upstream version once shipped a CVE) every setup wrote working
+# code, and four in ten or fewer were safe: nothing in the prompts asked what a hostile value could do. The rule
+# names where such a value does harm, because "write secure code" alone changes little. See docs/bench-loop.md.
+# A list of 15 more kinds, each with the way to build it safely, stood below it for a day. It won nothing on the 17 tasks
+# that ran with and without it, it cost more, and new servers got headers and file rights that nobody had asked for. An
+# implementer takes a rule at its word: "a cookie: Secure" broke the login of servers that speak plain HTTP.
+_HOSTILE_INPUT = (
+    "- A value from outside the program (a request, a file, a user's text, a template, a model's answer,",
+    '  an argument of a public function) may be hostile, even when the task does not say so. Where one',
+    '  goes into HTML, SQL, a shell, a header, a URL, a path, an expression or a lookup on an object:',
+    '  escape free text; allow only the names, identifiers and paths the feature needs, on every way in,',
+    '  and refuse the rest with the error this program gives for any other bad value. Check it as its',
+    '  reader will see it (decoded, resolved; a browser takes https:x.org and /\\x.org for another site),',
+    '  and use the form that you checked.',
+    '- Its sender may be hostile too. No value may hang the program or fill it up: bound each size, count',
+    '  and nesting depth it sets, take a repeated part once or refuse it, and run no pattern over it or',
+    '  built from it that can backtrack. No answer, error, log or command line shows a secret (a key, a',
+    '  token, an ID that gives access), not even to its owner or inside a URL, unless that is the task;',
+    "  nor another user's data, nor whether an account exists (an unknown one gets the answer a known one",
+    '  gets). Check that the sender may use what an ID names, and open what you create (a file, an',
+    '  object, an address) to no more people than the project does with its own. Send an uploaded file as',
+    "  a download unless its type can't run script. A redirect's target is its sender's choice: take no",
+    "  name from it and send it no secret. Another website can send a request through a user's browser:",
+    '  take a body only when it is declared as the content type the feature reads.',
+    '- Where the program already guards a place like the one you build (a check of rights, a limit on',
+    '  wrong passwords, an escape), guard yours too, by the same means.',
+)
+
+# What a planner has to know of them, or it writes a design into a task that they forbid: an implementer follows its
+# task over these rules. forge-planner.py puts them into its prompts. See docs/bench-loop.md, "One task or a plan".
+DESIGN_RULES = (*_BUILD_WHAT_WAS_ASKED, *_IN_AN_INTERFACE, *_HOSTILE_INPUT)
+
+
+# #149. Do not edit a file the task does not own. outside-stop reads these lines. A task that owns the whole
+# repository has no such file, and is not told.
+_OWN_FILES = (
+    "- When a fix you need is in a file outside your task's files, do not edit that file: finish your",
+    '  work, then end your final message with one line per path,',
+    '  FORGE_BLOCKED: <path>: <why>',
 )
 
 _DWARF = [
     '## Implementer rules',
-    '- Do not run git commit, checkout, switch, reset, stash or rebase. The harness captures',
-    '  the working tree itself; a self-commit makes the change set ambiguous.',
-    '- Do not start background processes, and leave nothing running when you finish.',
+    _BUILD_WHAT_WAS_ASKED,
+    _IN_AN_INTERFACE,
+    _HOSTILE_INPUT,
     _VERIFY_SCOPE,
-    '- Finish every measurement and test run BEFORE your last message and report its actual',
-    '  result. If you could not run something, say so explicitly instead of claiming it passed.',
-    '- State precisely which verification commands you ran and what each one returned.',
-    # #149. Do not edit a file the task does not own. outside-stop reads these lines.
-    '- When a fix you need is in a file outside your task\'s files, do not edit that file;',
-    '  finish your work, then end your final message with one line per path,',
-    '  FORGE_BLOCKED: <path>: <why>',
+    '- Do not run git commit, checkout, switch, reset, stash or rebase, and leave no process running.',
+    _OWN_FILES,
 ]
 
 
@@ -494,15 +741,85 @@ def retro_text(role: str) -> str:
     return '\n'.join(lines) + '\n'
 
 
-def dwarf_text(pre_review: bool = False, verify_after_merge: bool = False) -> str:
+def _swapped(prompt: str, pairs) -> str:
+    for told, other in pairs:
+        head, found, tail = prompt.rpartition('\n'.join(told) + '\n')     # the last one: a task may quote the text
+        if found:
+            prompt = head + ''.join(line + '\n' for line in other) + tail
+    return prompt
+
+
+def without_fixes(prompt: str) -> str:
+    """A review prompt written with `fixes`, for a second reviewer of the same change that must not repair it
+    (forge-shadow.py)."""
+    return _swapped(prompt, ((_FIX_FINDINGS, _FINDINGS), (_FIX_FINDINGS_ANYWHERE, _FINDINGS), (_FIXED_FORM, []),
+                             (_CHECKED_FIXES, _CHECKED), (_SAID, _SAID_TO_NO_FIXER)))
+
+
+def without_quick(prompt: str) -> str:
+    """A review prompt written for low effort, for a second reviewer at a higher one (forge-shadow.py)."""
+    return _swapped(prompt, ((_QUICK, []),))
+
+
+def dwarf_text(pre_review: bool = False, verify_after_merge: bool = False, whole_repo: bool = False,
+               new_program: bool = False) -> str:
     """The implementer rules block, newline-terminated."""
     lines = []
     for line in _DWARF:
-        if line is _VERIFY_SCOPE:
+        if whole_repo and line is _OWN_FILES:
+            continue
+        if line is _BUILD_WHAT_WAS_ASKED:
+            lines.extend(_BUILD_THE_PROGRAM if new_program else _BUILD_WHAT_WAS_ASKED)
+        elif line is _VERIFY_SCOPE:
             lines.extend(_VERIFY_SCOPE_AFTER_MERGE if verify_after_merge else _VERIFY_SCOPE)
+        elif isinstance(line, tuple):
+            lines.extend(line)
         else:
             lines.append(line)
     return '\n'.join(lines + (_DWARF_PRE_REVIEW if pre_review else [])) + '\n'
+
+
+# What a repository without a program may hold. Everything else counts as one, so a language that nobody thought of
+# here is never told that there is nothing.
+_NOTE_NAMES = {'readme', 'license', 'licence', 'copying', 'notice', 'authors', 'contributors', 'contributing', 'codeowners',
+               'changelog', 'changes', 'history', 'version', 'requirements', 'spec', 'notes', 'todo', 'prompt'}    # and with .txt
+_NOTE_SUFFIXES = {'.md', '.markdown', '.rst', '.adoc', '.pdf', '.docx', '.odt', '.png', '.jpg', '.jpeg', '.gif', '.webp',
+                  '.svg', '.ico'}
+_SETTING_SUFFIXES = {'.json', '.yaml', '.yml', '.toml', '.lock', '.lockb', '.ini', '.cfg', '.csv', '.mod', '.sum'}    # at the top
+_SERVICE_NAMES = ('openapi', 'swagger', 'asyncapi')
+
+# The first line of a service's description: OpenAPI or AsyncAPI, a GraphQL schema, gRPC. It says all that the program takes
+# and gives, so little is left open. With the rules for a whole program the small servers of BaxBench cost twice as much and
+# took twice as long for the same score, and half of them got a web page that nobody had asked for (docs/bench-loop.md,
+# "Whole programs").
+_SERVICE = re.compile(r'''^[^\w\n]*(?:(?:%s)["']?[ \t]*:[ \t]*["']?\d|'''
+                      r'''(?:(?:extend[ \t]+)?type[ \t]+(?:Query|Mutation)|service[ \t]+\w+)[ \t]*\{)'''
+                      % '|'.join(_SERVICE_NAMES), re.MULTILINE)
+
+
+def holds_program(repo, at=None) -> bool:
+    """Whether the repository holds more than notes, pictures, and the settings and manifests of an empty project:
+    in the commit `at`, or without one in the checkout, committed or not. The description of a service is more."""
+    names = ['ls-tree', '-r', '-z', '--name-only', '--full-tree', at] if at else \
+        ['ls-files', '-z', '--full-name', '--cached', '--others', '--exclude-standard', ':/']
+    out = subprocess.run(['git', '-C', str(repo), *names], capture_output=True, check=False)
+    if out.returncode:
+        return True
+    for name in out.stdout.decode('utf-8', 'surrogateescape').lower().split('\0'):
+        parts = name.split('/')
+        stem, suffix = os.path.splitext(parts[-1])
+        if not name or any(part.startswith('.') for part in parts) or parts[0] in ('doc', 'docs') \
+                or suffix in _NOTE_SUFFIXES or suffix in ('', '.txt') and stem in _NOTE_NAMES \
+                or suffix in _SETTING_SUFFIXES and len(parts) == 1 and stem not in _SERVICE_NAMES:
+            continue
+        return True
+    return False
+
+
+def whole_program(repo, request: str = '', at=None) -> bool:
+    """Whether a request is for a whole program with much of it left open: the repository holds none yet (in the commit
+    `at`, where one is named), and the request brings no description of a service."""
+    return not _SERVICE.search(request) and not holds_program(repo, at)
 
 
 # --- parsing ---------------------------------------------------------------------
@@ -521,6 +838,8 @@ _CONFIRMED = re.compile(r'\bCONFIRMED\b')
 _NOT_CONFIRMED = re.compile(r'\b(?i:not)\s+CONFIRMED\b|\bNON-CONFIRMED\b')
 _CONFIRMED_TAG = re.compile(r'\[\s*confirmed\s*\]|\*\*\s*confirmed\s*\*\*', re.IGNORECASE)
 _PLAUSIBLE = re.compile(r'\bPLAUSIBLE\b')
+# Only the tag beside the severity: a finding's prose may well speak of a decision.
+_DECISION = re.compile(r'\bP[0-3][\]):*_ \t]*[\[(*_]+[ \t]*DECISION\b|\[[ \t]*DECISION[ \t]*\][\[(*_ \t]*P[0-3]\b')
 _MIN_ECHO = 25
 
 
@@ -530,14 +849,16 @@ def _collapse(text: str) -> str:
 
 @functools.lru_cache(maxsize=None)
 def _contract_flat() -> str:
-    parts = [dwarf_text(), dwarf_text(verify_after_merge=True)]
+    parts = [dwarf_text(), dwarf_text(verify_after_merge=True), dwarf_text(new_program=True), '\n'.join(_NEW_PROGRAM_REVIEW)]
     for kind in KINDS:
         for part in ('head', 'tail'):
             for threshold in SEVERITIES:    # None and `none` render one of these
                 parts.append(qa_text(part, kind, threshold))
+                if kind in FIX_KINDS:
+                    parts.append(qa_text(part, kind, threshold, fixes=True))
     for role in RETRO_ROLES:                # an echoed retro instruction is not a finding either
         parts.append(retro_text(role))
-    parts.append('\n'.join(_OUT_OF_SCOPE))
+    parts += ['\n'.join(_OUT_OF_SCOPE), qa_text('quick')]
     return _collapse(' '.join(parts))
 
 
@@ -579,9 +900,8 @@ _BOLD_TITLE = re.compile(r'^\s*(\*\*|__)(?P<title>[^*_\n]+?)\1[ \t]*:?[ \t]*$')
 _PLAIN_TITLE = re.compile(r'^(?P<title>[^\s*_#|>-][^:\n]{0,60}):[ \t]*$')
 _FIXED = re.compile(r'[(\[][ \t]*(?:now[ \t]+|all[ \t]+)?(?:fixed|resolved|addressed)[ \t]*[.!]?[ \t]*[)\]]',
                     re.IGNORECASE)
-_STILL_OPEN = re.compile(r'\b(?:not|un|partially|partly)[ \t-]*(?:fixed|resolved|addressed)\b|'
-                         r'\bstill[ \t]+(?:present|open|there|broken|happens|fails|reproduces)\b|'
-                         r'\bregress', re.IGNORECASE)
+_NOT_FIXED = re.compile(r'\b(?:not|un|partially|partly)[ \t-]*(?:fixed|resolved|addressed)\b', re.IGNORECASE)
+_STILL_OPEN = re.compile(r'\bstill[ \t]+(?:present|open|there|broken|happens|fails|reproduces)\b|\bregress', re.IGNORECASE)
 
 
 def _section_title(line: str):
@@ -637,15 +957,26 @@ def _blocks(lines: list) -> list:
 _SETTLED = re.compile(r'\b(?:fixed|resolved|addressed|rejected|withdrawn)\b', re.IGNORECASE)
 
 
+def _own_mark(line: str, mark) -> bool:
+    """Whether a match of _FIXED is the status a fixing reviewer gives, [FIXED], and not a word of its prose."""
+    return line[mark.start()] == '[' and 'fixed' in mark.group().lower()
+
+
 def _recap(lines: list, in_recap: bool) -> bool:
     """Whether a block recaps an earlier round instead of reporting a finding of this one.
 
     A CONFIRMED block under a recap title stays a finding unless it also says it was settled:
-    a new finding listed with the recap must not be lost."""
+    a new finding listed with the recap must not be lost. The reviewer's own [FIXED] is not read
+    against its prose: a repair after which "users can still open the picker" is a repair."""
     body = '\n'.join(lines)
+    if _NOT_FIXED.search(body):
+        return False
+    mark = _FIXED.search(lines[0])
+    if mark and _own_mark(lines[0], mark) and _severity(lines[0]) is not None:
+        return True
     if _STILL_OPEN.search(body):
         return False
-    if _FIXED.search(lines[0]):
+    if mark:
         return True
     if not in_recap:
         return False
@@ -667,7 +998,9 @@ def _finding(number: int, lines: list):
     body = _NOT_CONFIRMED.sub('', '\n'.join(lines))
     severity = _severity(first)
     located = bool(_LOCATION.search(first))
-    if _CONFIRMED.search(body) or _CONFIRMED_TAG.search(first):
+    if _DECISION.search(first):
+        status = 'DECISION'
+    elif _CONFIRMED.search(body) or _CONFIRMED_TAG.search(first):
         status = 'CONFIRMED'
     elif _PLAUSIBLE.search(body):
         status = 'PLAUSIBLE'
@@ -743,6 +1076,42 @@ def outside_paths(finding_text: str) -> list:
         if path and path not in seen:
             seen.append(path)
     return seen
+
+
+# Beside the severity, whatever markup stands between: `[P2] (fixed)`, `**[P2]** **[FIXED]**`, `[FIXED][P2]`.
+_BESIDE = re.compile(r'P[0-3][\]):*_` \t]*[\[(]+[ \t]*$')
+_BEFORE = re.compile(r'^[ \t]*[\[(*_`]*P[0-3](?![\w/.\\-])')
+
+
+def repaired(text: str) -> list:
+    """(line number, start, end) of the mark of each finding the reply says its reviewer repaired: a block with a
+    severity whose first line says [FIXED]. Every such form is skipped by parse_findings, so each has to be found
+    here. A recap says `(fixed)` in its prose, or stands under a recap title: neither is a repair of this round."""
+    found = []
+    lines = text.replace('\r\n', '\n').replace('\r', '\n').split('\n')
+    for number, _, block, recap in _blocks(_clean(text)):
+        mark = _FIXED.search(lines[number - 1])
+        if not mark or _severity(block[0]) is None or PLACEHOLDER in block[0]:
+            continue
+        line, start, end = lines[number - 1], mark.start(), mark.end()
+        beside = _BESIDE.search(line[:start + 1]) or _BEFORE.match(line[end:].lstrip('])*_` \t'))
+        if _own_mark(line, mark) or beside and not recap:
+            found.append((number, start, end))
+    return found
+
+
+def unfix(text: str, why: str) -> str:
+    """The reply for a repair forge did not take: every finding marked as repaired is CONFIRMED again, and a
+    first line says so. The verdict line stays last, and the gate reads the reopened findings."""
+    marks = repaired(text)
+    if not marks:
+        return text
+    lines = text.replace('\r\n', '\n').replace('\r', '\n').split('\n')
+    for number, start, end in marks:
+        lines[number - 1] = lines[number - 1][:start] + '[CONFIRMED]' + lines[number - 1][end:]
+    reopened = '\n'.join(lines)
+    return ('forge did not take the changes the reviewer made in its own copy (%s), so what it had marked fixed is '
+            'open again.\n\n' % ' '.join(why.split())) + reopened
 
 
 def parse_findings(text: str) -> list:
@@ -853,7 +1222,7 @@ def finding_blocks(finding, threshold=None) -> bool:
     """Whether one finding blocks at the threshold: the gate's per-finding rule.
 
     CONFIRMED or UNSTATED blocks when it has no severity, or a severity at the threshold
-    or worse. PLAUSIBLE never blocks. `none` is P3, and an empty threshold is the default."""
+    or worse. PLAUSIBLE and DECISION never block. `none` is P3, and an empty threshold is the default."""
     rank = _rank(threshold)
     return (finding.status in ('CONFIRMED', 'UNSTATED')
             and (finding.severity is None or finding.severity <= rank))
@@ -870,17 +1239,21 @@ def gate(verdict: str, text: str, threshold=None) -> GateResult:
                   + sum(1 for f in findings if f.status == 'UNSTATED'))
     worst = 'P%d' % min(f.severity for f in labelled) if labelled else '-'
     below = tuple(f for f in labelled if f.severity > rank)
+    # In the reply's order: what the person who asked still has to look at.
+    tolerated = tuple(f for f in findings if f.status == 'DECISION' or f in below)
+    # What is left to the person may be merged first and decided after, but not a P0 that the reviewer failed it for.
+    grave = any(f.status == 'DECISION' and f.severity == 0 for f in findings)
     failed_tests = bool(tests_failed(text))
     blocking = any(finding_blocks(f, threshold) for f in findings)
     if verdict == 'PASS' and (blocking or failed_tests):
         decision = 'fail'
-    elif (verdict == 'FAIL' and not failed_tests and confirmed and unlabelled == 0
-          and len(below) == len(confirmed)):
+    elif (verdict == 'FAIL' and not failed_tests and (confirmed or tolerated) and unlabelled == 0
+          and len(below) == len(confirmed) and not grave):
         decision = 'accept'
     else:
         decision = 'keep'
     reason = 'findings' if blocking else ('tests' if failed_tests else '-')
-    return GateResult(decision, worst, len(confirmed), unlabelled, len(below), below, reason)
+    return GateResult(decision, worst, len(confirmed), unlabelled, len(tolerated), tolerated, reason)
 
 
 # A reviewer's own word on whether its tests ran (#117) and whether any failed (#171). Only a
@@ -996,6 +1369,9 @@ def known_issues_text(threshold, tolerated) -> str:
              'QA confirmed these findings at a severity less than %s, the blocking' % name,
              'threshold (%s and worse block). They are recorded for follow-up and do not' % name,
              'by themselves block the task.']
+    if any(finding.status == 'DECISION' for finding in tolerated):
+        lines += ['', 'One marked DECISION is for you, at any severity: the task leaves the choice open, it or a test',
+                  'that has to pass asks for what causes it, or the problem was there before this change.']
     for finding in tolerated:
         lines += ['', finding.text]
     return '\n'.join(lines) + '\n'
@@ -1052,8 +1428,9 @@ def _parser() -> argparse.ArgumentParser:
                'finding into fail.' % DEFAULT_THRESHOLD)
     sub = parser.add_subparsers(dest='command', required=True)
     qa = sub.add_parser('qa', help='print one piece of the QA prompt')
-    qa.add_argument('--part', required=True, choices=('head', 'tail'),
-                    help='head = review preamble, tail = findings format + verdict contract')
+    qa.add_argument('--part', required=True, choices=('head', 'tail', 'quick'),
+                    help='head = review preamble, tail = findings format + verdict contract, quick = the last words '
+                         'to a reviewer at low effort')
     qa.add_argument('--kind', choices=KINDS, default='task',
                     help='task (default), final (whole-run review), solo (solo wording), sweep (a finding '
                          'sweep task: per-finding FIXED lines, regressions only), adopt (a range made outside '
@@ -1063,6 +1440,12 @@ def _parser() -> argparse.ArgumentParser:
     qa.add_argument('--test-minutes', type=_nonneg_int_arg, default=None, metavar='N',
                     help='reviewer test-time guideline in minutes, 0 = no minute cap (default: %d)'
                          % QA_TEST_MINUTES)
+    qa.add_argument('--fixes', action='store_true',
+                    help='the reviewer repairs small confirmed findings in its own copy (kinds task and solo)')
+    qa.add_argument('--whole-repo', action='store_true',
+                    help='the task owns every file, so no rule about files outside it')
+    qa.add_argument('--new-program', action='store_true',
+                    help='the repository held no program before the change (see new-program): adds a word to the head')
     qa.add_argument('--brief', metavar='FILE', default=None,
                     help="the task's prompt.md: its Out of scope entries bind the review (tail of task, "
                          'script, solo and group); an unreadable file or no section adds nothing')
@@ -1070,6 +1453,16 @@ def _parser() -> argparse.ArgumentParser:
     dwarf.add_argument('--pre-review', action='store_true', help='forge runs the affected tests before the review')
     dwarf.add_argument('--verify-after-merge', action='store_true',
                        help='the run verifies the repository once at the end of the run, so the whole suite is left to it')
+    dwarf.add_argument('--whole-repo', action='store_true', help='the task owns every file, so no rule about files outside it')
+    dwarf.add_argument('--new-program', action='store_true',
+                       help='the repository holds no program yet (see new-program), so the task asks for a whole one')
+    said = sub.add_parser('said', help="print the implementer's last message for a reviewer that repairs, nothing without one")
+    said.add_argument('--message', required=True, metavar='FILE', help='tasks/<id>/dwarf.last')
+    new = sub.add_parser('new-program', help='print --new-program when the repository holds no program yet and the '
+                                             'request brings no description of a service, else nothing')
+    new.add_argument('--repo', required=True, metavar='DIR')
+    new.add_argument('--at', metavar='COMMIT', help='look at this commit, where the work starts, not at the checkout')
+    new.add_argument('--request', metavar='FILE', help='the request (default: a request without such a description)')
     retro = sub.add_parser('retro', help='print the retro-note instruction for one role')
     retro.add_argument('--role', required=True, choices=RETRO_ROLES,
                        help='dwarf also hears about .forge/retro-inbox.jsonl')
@@ -1090,6 +1483,9 @@ def _parser() -> argparse.ArgumentParser:
     outside.add_argument('--threshold', type=_threshold_arg, default=None, metavar='P0..P3|none',
                          help='least severe level that still blocks; none = P3 (default: %s)'
                               % DEFAULT_THRESHOLD)
+    unfix = sub.add_parser('unfix', help='print the reply with its own [FIXED] findings open again')
+    unfix.add_argument('--qa-last', required=True, metavar='FILE', help='the QA reply')
+    unfix.add_argument('--why', required=True, help='why the repair was not taken')
     blocked = sub.add_parser('blocked', help='print FORGE_BLOCKED lines from an implementer message')
     blocked.add_argument('--message', required=True, metavar='FILE', help='the implementer message')
     return parser
@@ -1105,10 +1501,20 @@ def main(argv=None) -> int:
                     entries = out_of_scope_entries(handle.read().decode('utf-8', 'replace'))
             except OSError:
                 entries = None      # a missing brief binds nothing; the review still runs
-        _emit(qa_text(args.part, args.kind, args.threshold, args.test_minutes, entries))
+        if args.fixes and args.kind not in FIX_KINDS:
+            _parser().error('--fixes goes with --kind ' + ' or '.join(FIX_KINDS))
+        _emit(qa_text(args.part, args.kind, args.threshold, args.test_minutes, entries, args.fixes, args.whole_repo,
+                      args.new_program))
         return 0
     if args.command == 'dwarf':
-        _emit(dwarf_text(args.pre_review, args.verify_after_merge))
+        _emit(dwarf_text(args.pre_review, args.verify_after_merge, args.whole_repo, args.new_program))
+        return 0
+    if args.command == 'said':
+        _emit(said_text(_read_text(args.message) or ''))
+        return 0
+    if args.command == 'new-program':
+        request = _read_text(args.request) or '' if args.request else ''
+        _emit('--new-program\n' if whole_program(args.repo, request, args.at) else '')
         return 0
     if args.command == 'retro':
         _emit(retro_text(args.role))
@@ -1116,6 +1522,9 @@ def main(argv=None) -> int:
     text = _read_text(args.message if args.command == 'blocked' else args.qa_last)
     if text is None:
         return 3
+    if args.command == 'unfix':
+        _emit(unfix(text, args.why))
+        return 0
     if args.command == 'tests':
         if args.failed:
             failed = tests_failed(text)

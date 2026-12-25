@@ -362,6 +362,8 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument('--repo', help='only history from this repo')
     p.add_argument('--json', action='store_true')
     p.add_argument('--run', action='store_true', help=argparse.SUPPRESS)   # forge-parallel.sh run: budgeted, silent, records
+    p.add_argument('--notes', action='store_true', help=argparse.SUPPRESS)   # with --run: the slow-effort notes first
+    p.add_argument('--spec', action='append', help=argparse.SUPPRESS)   # with --notes: a spec the task table does not have
     p.set_defaults(func=run_forecast)
     p = sub.add_parser('slow-notes', help=argparse.SUPPRESS)   # forge-parallel.sh plan: under the table
     p.add_argument('plan')

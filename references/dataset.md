@@ -110,7 +110,8 @@ sampled is in `$PLAN/reviewer_session_tasks`, and the others' `review_sessions.t
 `not-sampled`. The file joins the plan id only when it is present, so every plan already
 in a store keeps its id, and turning the experiment on stores a new plan event.
 `plan --implementer-session` (`$PLAN/implementer_session`, `on`) is recorded the same way, and
-`plan --pre-review-tests` joins the plan id the same way and is listed in `flags`. `plan-gates.json`
+`plan --pre-review-tests` and `plan --review-fixes` join the plan id the same way and are listed in
+`flags`. `plan-gates.json`
 joins it too, but with its parsed content rather than a first line: a plan without the file keeps
 its id, and a re-plan that changes the file's content gets a new plan event. `plan-shape.json`,
 `collapsed.json` and `plan-gate.json` join the same way, each only when it is present.

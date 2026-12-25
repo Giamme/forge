@@ -47,10 +47,11 @@ Two details that are load-bearing rather than incidental:
   only the fix would let the first attempt's code through unread, and re-basing onto the
   integration branch as it now stands would put other tasks' merged code into this task's
   diff.
-- **An identical retry is not re-reviewed.** If the diff comes back byte-identical to the
-  previous attempt, the task fails again without a QA dispatch. Paying a reviewer to read
-  the same code twice buys nothing. A retry that only rejects the findings, and leaves
-  that diff unchanged, is still this identical retry.
+- **A retry that keeps the code has its answer judged once.** If the diff comes back
+  byte-identical, the implementer's reply says why the findings are wrong, and one review
+  judges that reply. If the reviewer upholds the findings and the next diff is identical again,
+  the task fails without a QA dispatch: paying a reviewer to read the same answer twice buys
+  nothing.
 
 `retry` is a command a human types. Forge does not loop a dwarf against its own reviewer on
 its own initiative; the one exception is the opt-in `run --retry-failed N` below.
@@ -98,8 +99,8 @@ QA-only re-run above.
 `FAIL`/`UNKNOWN`, or whose review was `INVALIDATED` by a change to the review copy, as soon as it ends, up to `N` more times in that run, preparing the retry exactly
 as `retry` does (same findings carry-forward, same pinned base, same cumulative review). Other
 tasks keep running; dependents wait for the task to merge. It applies per invocation (not
-remembered), never to `TIMEOUT`/`ERROR`/`CONFLICT` or an `INVALIDATED` merge, and never after a retry that
-changed nothing (`tasks/<id>/noretry`). Every entry is logged in `tasks/<id>/attempts.tsv`.
+remembered), never to `TIMEOUT`/`ERROR`/`CONFLICT` or an `INVALIDATED` merge, and never after a second retry in
+a row that changed nothing (`tasks/<id>/noretry`). Every entry is logged in `tasks/<id>/attempts.tsv`.
 An attempt that carries retry findings also gets one row in `tasks/<id>/retry_sources.tsv`:
 the attempt number, the source of those findings (`review`, `prereview`, `bounce`, `message`,
 `answer` or `prompt`) and the epoch time. A row for the same attempt replaces the earlier one, because an
@@ -275,9 +276,10 @@ counts toward the cap. It does not escalate, and `--retry-failed` does not re-qu
 is what stops the task. The implementer is told not to edit a file outside its `files`, and to
 end with `FORGE_BLOCKED: <path>: <why>`, one line per path. Those lines are copied into
 `qa.input` as a claim ("The implementer says these fixes need files outside the task"), for the
-reviewer to confirm with `{outside=<path>}` or refute. Task, solo and group reviews are taught
-the brace; sweep, adopt and final reviews are not. The brace is its own, immediately before the
-facts brace: `- [P1][CONFIRMED] path/file.py:123 — {outside=a.py,b.py} {reach=main origin=new evidence=ran}`.
+reviewer to confirm with `{outside=<path>}` or refute. Task and group reviews are taught the
+brace; sweep, adopt, final and solo reviews are not, nor is the review of a task whose `files`
+is `.`, which has no file outside it. The brace is its own, immediately before the facts
+brace: `- [P1][CONFIRMED] path/file.py:123 — {outside=a.py,b.py} {reach=main origin=new evidence=ran}`.
 
 `tasks/<id>/decision.md` gives the reasons and the choices. Nothing else resumes the task: not a
 re-run, not `--retry-failed`, not a retry budget and not a pin. A plain `retry` exits 2.

@@ -326,111 +326,135 @@ code = home / 'code'
 for name in ('shop', 'blog', 'my notes', "it's 100% mine", 'closed one'): (code / name).mkdir(parents=True, exist_ok=True)
 run('git', 'init', '-q', code / 'shop', quiet=True)
 
+
+def ask_page(script, wait=12):
+    """runs a script in the page, and answers what it says"""
+    said = grown(traced)
+    new = traced.with_name('forge-ask.new'); new.write_text('(async () => { const say = (what) => window._wails.invoke("trial:" + JSON.stringify(what)); try {' + script + '} catch (error) { say(String(error)) } })()')
+    os.replace(new, traced.with_name('forge-ask.js'))
+    begun = time.time()
+    while time.time() - begun < wait:
+        for line in said().splitlines():
+            if ' trial:' in line: return json.loads(line.split(' trial:', 1)[1])
+        time.sleep(0.05)
+    return 'no answer'
+
+
+def script(*lines): return run('osascript', *(word for line in lines for word in ('-e', line)), quiet=True)
+
+
+def dock_menu(name, press=None):
+    """the menu of Forge's icon in the Dock"""
+    script('tell application "System Events" to tell process "Dock" to perform action "AXShowMenu" of (first UI element of list 1 whose name is "Forge")'); time.sleep(1.2)
+    if name: picture(name)
+    got = script('tell application "System Events" to tell process "Dock" to get name of every menu item of menu 1 of (first UI element of list 1 whose name is "Forge")')
+    say('the menu of the icon in the Dock:', got.stdout.strip() or got.stderr.strip()[:200])
+    if press: script(f'tell application "System Events" to tell process "Dock" to click menu item "{press}" of menu 1 of (first UI element of list 1 whose name is "Forge")')
+    else: key(53)
+    time.sleep(0.5)
+
+
+RECENT = 'menu 1 of menu item "Open Recent" of menu 1 of menu bar item "File" of menu bar 1'
+
+
+def file_menu(press=None):
+    got = script(f'tell application "System Events" to tell process "Forge" to get name of every menu item of {RECENT}')
+    on = script('tell application "System Events" to tell process "Forge" to get enabled of menu item "Open Recent" of menu 1 of menu bar item "File" of menu bar 1')
+    say('File, Open Recent:', on.stdout.strip(), '|', got.stdout.strip() or got.stderr.strip()[:200])
+    if press: say('picked', press, script(f'tell application "System Events" to tell process "Forge" to click menu item "{press}" of {RECENT}').stderr.strip()[:200])
+
+
+def where(): return ask_page('say([location.hash, document.querySelector("[data-slot=page-header] h1, h1")?.textContent])')
+
+
+FRAMES = """const frames = await new Promise((done) => { let n = 0; const from = performance.now(); const tick = () => { n++; performance.now() - from > 1000 ? done(n) : requestAnimationFrame(tick) }; requestAnimationFrame(tick); setTimeout(() => done(-n), 3000) });"""
+LOOK = FRAMES + """
+const all = [...document.querySelectorAll('canvas')].map((c) => { const r = c.getBoundingClientRect(), gl = c.getContext('webgl2'); return { name: c.className, size: [c.width, c.height], at: [r.x, r.y, r.width, r.height].map(Math.round), lost: gl && gl.isContextLost(), error: gl && gl.getError() } });
+const gl = document.createElement('canvas').getContext('webgl2'), info = gl && gl.getExtension('WEBGL_debug_renderer_info');
+const stage = document.querySelector('.stage-canvas'); let drawn = null;
+if (stage) { const copy = new OffscreenCanvas(stage.width, stage.height).getContext('2d', { willReadFrequently: true }); drawn = 0;
+  for (let i = 0; i < 40; i++) { window.dispatchEvent(new Event('forge-theme')); await new Promise((done) => requestAnimationFrame(() => { copy.drawImage(stage, 0, 0); done() }));
+    const px = copy.getImageData(0, 0, stage.width, stage.height).data; let n = 0; for (let k = 0; k < px.length; k += 16) if (px[k + 3] && Math.abs(px[k] - px[0]) + Math.abs(px[k + 1] - px[1]) + Math.abs(px[k + 2] - px[2]) > 40) n++; drawn = Math.max(drawn, n) } }
+say({ visible: document.visibilityState, focus: document.hasFocus(), frames, dots: devicePixelRatio, all, drawn, card: info && gl.getParameter(info.UNMASKED_RENDERER_WEBGL), version: gl && gl.getParameter(gl.VERSION), stopped: document.querySelector('[data-slot=panel-error]')?.textContent, words: document.querySelector('[data-slot=stage]')?.innerText.slice(0, 160) })
+"""
+CANVASES = """
+const kinds = [['webgl2', {}], ['webgl2', { antialias: false }], ['webgl2', { alpha: false }], ['webgl2', { preserveDrawingBuffer: true }], ['webgl', {}], ['2d', {}]];
+const make = (into, top) => { const box = document.createElement('div'); box.className = 'trial'; box.style.cssText = 'position:fixed;left:120px;top:' + top + 'px;z-index:99999;display:flex;gap:8px'; into.append(box);
+  for (const [kind, how] of kinds) { const c = document.createElement('canvas'); c.width = c.height = 90; box.append(c); const x = c.getContext(kind, how);
+    const draw = () => { if (!c.isConnected) return; if (kind === '2d') { x.fillStyle = '#40a0ff'; x.fillRect(0, 0, 90, 90) } else { x.clearColor(1, .5, .1, 1); x.clear(x.COLOR_BUFFER_BIT) } requestAnimationFrame(draw) }; draw() } };
+make(document.body, 120); if (document.querySelector('#root')) make(document.querySelector('#root'), 260); say(document.querySelectorAll('.trial canvas').length)
+"""
+
 run(program, 'open', env=env, quiet=True)
 time.sleep(2)
-if mac:
-    app = pathlib.Path('/Applications/Forge.app')
-    pressed = ['open', app]
-    run(program, 'icon', env=env)
-    run('defaults', 'read', '-g', 'WebKit2UseRemoteLayerTreeDrawingArea')
+app = pathlib.Path('/Applications/Forge.app')
+pressed = ['open', app]
+run(program, 'icon', env=env, quiet=True)
+stop(); update(third); press('nothing runs', *pressed)
 
-    @part
-    def the_times():
-        stop(); press('nothing runs', *pressed)
-        stop(); press('nothing runs, again', *pressed)
-        leave(); press('the app runs, its window is closed', *pressed)
 
-    @part
-    def traces():
-        stop(); update(third); press('an update came, traced from there on', *pressed); stop()
-        for n in range(3): press(f'traced {n}', *pressed); stop()
-        press('traced, the app runs', *pressed); leave(); press('traced, the app runs, again', *pressed); leave()
-        stop(); update(first); press('traced, an update came', *pressed); stop()
+@part
+def the_map():
+    """does a run's 3D map show on the screen"""
+    whole = link()
+    found = ask(whole.split('?')[0] + 'api/runs', **{'X-Forge-Dash-Token': whole.split('token=')[1]})
+    runs = [one.get('key') or one.get('id') for one in (found if isinstance(found, list) else found.get('runs', []))]
+    for n, wait in ((1, 8), (2, 6)):
+        go(f'#/runs/{runs[0]}/map', wait); picture(f'map-{n}'); say(f'the map, {n}:', ask_page(LOOK, 40))
+        go(f'#/runs/{runs[0]}/tasks', 1)
+    say('canvases put on the page:', ask_page(CANVASES)); time.sleep(2); picture('canvases'); ask_page('document.querySelectorAll(".trial").forEach((e) => e.remove()); say(1)')
+    go('#/home', 1)
 
-    @part
-    def films():
-        for theme in ('dark', 'light'):
-            stop(); prefs(theme=theme)
-            run(*pressed); time.sleep(5); stop()  # it knows the theme's colour from now on
-            film(f'{theme}', *pressed); stop()
-            film(f'{theme}-again', *pressed); leave()
-            film(f'{theme}-app-runs', *pressed); stop()
-            size = state / 'window-size.json'
-            kept = json.loads(size.read_text()); size.write_text(json.dumps({**kept, 'maximised': True}))
-            film(f'{theme}-maximised', *pressed); say('   it is at', windows()); leave()
-            size.write_text(json.dumps(kept))
-        prefs(theme='dark')
 
-    @part
-    def folders():
-        """folders that are opened with Forge, as the Finder and the Dock do it"""
-        for line in tell(f'opens {code / "shop"}'): say('a folder opens', line)
-        stop(); press('nothing runs, with a folder', 'open', '-a', app, code / 'shop'); time.sleep(1); picture('folder-start'); say('projects:', projects())
-        stop(); film('folder', 'open', '-a', app, code / 'shop')
-        run('open', '-a', app, code / 'blog'); time.sleep(2); picture('folder-there'); say('windows:', len(windows()), 'programs:', *ours())
-        run('osascript', '-e', 'tell application "System Events" to tell process "Forge" to click (first button of window 1 whose subrole is "AXCloseButton")', quiet=True)
-        time.sleep(1.5); say('closed by its red button. windows:', len(windows()))
-        run('open', '-a', app, code / 'closed one'); time.sleep(2.5); picture('folder-closed'); say('windows:', len(windows()))
-        run('open', '-a', app, code / 'my notes', code / "it's 100% mine"); time.sleep(2.5); picture('folder-two'); say('projects:', projects())
-        run('open', '-a', app, home, code / 'shop'); time.sleep(4); picture('folder-refused'); say('in front:', front()); key(ENTER); time.sleep(1.5); picture('folder-refused-after')
-        run('open', code / 'shop'); time.sleep(2); say('a folder, opened as always. In front:', front())
-        run('osascript', '-e', 'tell application "Finder" to close every window', quiet=True)
+@part
+def in_browsers():
+    """the same canvases in Safari and in Chrome"""
+    page = out / 'gl'; page.mkdir(exist_ok=True)
+    (page / 'gl.html').write_text('<!doctype html><title>GL</title><body style="background:#222"><script>const say = (what) => { document.title = "GL " + what };' + CANVASES + '</script>')
+    serving = subprocess.Popen([sys.executable, '-m', 'http.server', '9911', '--bind', '127.0.0.1', '--directory', str(page)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(1)
+    for name in ('Safari', 'Google Chrome'):
+        run('open', '-a', name, 'http://127.0.0.1:9911/gl.html', quiet=True); time.sleep(7); picture('gl-' + name.split()[-1].lower())
+        script(f'tell application "{name}" to quit')
+    serving.kill()
 
-    @part
-    def dropped():
-        """a folder from the desk, let go of on Forge in the Dock by a real pointer"""
-        desk = home / 'Desktop' / 'garden'; desk.mkdir(parents=True, exist_ok=True); time.sleep(3)
-        run('osascript', '-e', 'tell application "System Events" to tell process "Forge" to click (first button of window 1 whose subrole is "AXCloseButton")', quiet=True); time.sleep(1.5)
-        run('osascript', '-e', 'tell application "Finder" to activate', quiet=True); time.sleep(1)
-        at = run('osascript', '-e', 'tell application "Finder" to get desktop position of item "garden" of desktop').stdout
-        tile = run('osascript', '-e', 'tell application "System Events" to tell process "Dock" to get {position, size} of (first UI element of list 1 whose name is "Forge")').stdout
-        x, y = (int(n) for n in re.findall(r'-?\d+', at)[:2])
-        left, top, w, h = (int(n) for n in re.findall(r'-?\d+', tile)[:4])
-        to = (left + w // 2, top + h // 2)
-        picture('dock-before')
-        for order in (f'move {x} {y}', 'down 1'): tell(order); time.sleep(0.4)
-        for n in range(1, 31): tell(f'move {x + (to[0] - x) * n // 30} {y + (to[1] - y) * n // 30}'); time.sleep(0.02)
-        for n in range(8): tell(f'move {to[0] + n % 2} {to[1]}'); time.sleep(0.1)
-        picture('dock-over'); tell('up 1'); time.sleep(4); picture('dock-dropped')
-        say('windows:', len(windows()), 'in front:', front(), 'projects:', projects())
 
-    @part
-    def pages():
-        """what WebKit draws on the graphics card, on the screen"""
-        whole = link()
-        found = ask(whole.split('?')[0] + 'api/runs', **{'X-Forge-Dash-Token': whole.split('token=')[1]})
-        runs = [one.get('key') or one.get('id') for one in (found if isinstance(found, list) else found.get('runs', []))]
-        say('runs:', runs)
-        for name, address, wait in (('home', '#/home', 3), ('run', f'#/runs/{runs[0]}/tasks', 3), ('map', f'#/runs/{runs[0]}/map', 9), ('design', '#/extensions/design/files', 7), ('terminals', '#/terminals', 4), ('settings', '#/settings/about', 3)):
-            go(address, wait); picture(f'page-{name}')
+@part
+def recents():
+    """the projects of late, in the Dock and under File"""
+    run('open', *(['-a', app]), code / 'shop', code / 'blog', quiet=True); time.sleep(3); run('open', '-a', app, code / 'my notes', quiet=True); time.sleep(4)
+    file_menu(); say('the system knows:', script('use framework "Foundation"', 'return 1').returncode)
+    dock_menu('dock-menu-running')
+    file_menu('shop'); time.sleep(2); say('the page:', where()); picture('recent-by-menu')
+    dock_menu(None, 'blog'); time.sleep(2.5); say('after a press on blog in the Dock:', where())
+    stop(); time.sleep(1)
+    dock_menu('dock-menu-closed')
+    more = grown(state / 'window.log'); begun = time.time(); dock_menu(None, 'my notes')
+    while 'the app is up at' not in more() and time.time() - begun < 30: time.sleep(0.02)
+    say(f'opened by the Dock, not running before: up {int((time.time() - begun) * 1000)} ms after its menu was asked for'); time.sleep(2.5); picture('recent-by-dock'); say('the page:', where())
+    whole = link()
+    ask(whole.split('?')[0] + 'app/projects/close', {'root': str(code / 'blog')}, **{'X-Forge-Dash-Token': whole.split('token=')[1]})
+    script('tell application "Finder" to activate'); time.sleep(1); script('tell application "Forge" to activate'); time.sleep(3)
+    file_menu(); dock_menu('dock-menu-after')
 
-    end, words = log(0); say('the log\n' + words[-3000:])
-    stop()
-else:
-    pressed = []
-    at = json.loads(run(program, 'icon', '--json', env=env).stdout)['at']
-    shell = ctypes.windll.shell32
-    shell.ShellExecuteW.argtypes = [t.HWND, t.LPCWSTR, t.LPCWSTR, t.LPCWSTR, t.LPCWSTR, ctypes.c_int]
 
-    def let_go(*paths):
-        """what the Explorer does with files that are let go of on a shortcut"""
-        begun = time.time()
-        said = shell.ShellExecuteW(None, None, at, ' '.join(f'"{path}"' for path in paths), None, 1)
-        say('let go of on the shortcut:', *(p.name for p in paths), '->', said, f'{int((time.time() - begun) * 1000)} ms')
+@part
+def dropped():
+    """a folder from the desk, let go of at once on Forge in the Dock by a real pointer"""
+    desk = home / 'Desktop' / 'garden'; desk.mkdir(parents=True, exist_ok=True); time.sleep(3)
+    script('tell application "System Events" to tell process "Forge" to click (first button of window 1 whose subrole is "AXCloseButton")'); time.sleep(1.5)
+    script('tell application "Finder" to activate'); time.sleep(1)
+    at = script('tell application "Finder" to get desktop position of item "garden" of desktop').stdout
+    tile = script('tell application "System Events" to tell process "Dock" to get {position, size} of (first UI element of list 1 whose name is "Forge")').stdout
+    x, y = (int(n) for n in re.findall(r'-?\d+', at)[:2])
+    left, top, w, h = (int(n) for n in re.findall(r'-?\d+', tile)[:4])
+    to = (left + w // 2, top + h // 2)
+    for order in (f'move {x} {y}', 'down 1'): tell(order); time.sleep(0.4)
+    for n in range(1, 26): tell(f'move {x + (to[0] - x) * n // 25} {y + (to[1] - y) * n // 25}')
+    for n in range(4): tell(f'move {to[0] + n % 2} {to[1]}'); time.sleep(0.05)
+    tell('up 1'); time.sleep(4); picture('dock-dropped')
+    say('windows:', len(windows()), 'in front:', front(), 'projects:', projects(), 'the page:', where())
 
-    @part
-    def the_times():
-        stop(); press('nothing runs')
-        stop(); press('nothing runs, again')
 
-    @part
-    def folders():
-        stop(); begun = time.time(); let_go(code / 'shop')
-        while not windows() and time.time() - begun < 20: time.sleep(0.02)
-        say(f'a window after {int((time.time() - begun) * 1000)} ms'); time.sleep(3); picture('folder-start'); say('projects:', projects())
-        let_go(code / 'blog'); time.sleep(3); picture('folder-there'); say('windows:', len(windows()), 'programs:', *ours())
-        let_go(code / 'my notes', code / "it's 100% mine"); time.sleep(3); picture('folder-two'); say('windows:', len(windows()), 'projects:', projects())
-        let_go(home, code / 'shop'); time.sleep(4); picture('folder-refused'); say('in front:', front()); key(ENTER); time.sleep(1.5); picture('folder-refused-after')
-
-    end, words = log(0); say('the log\n' + words[-3000:])
-    stop()
+end, words = log(0); say('the log\n' + words[-3000:])
+stop()

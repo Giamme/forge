@@ -26,7 +26,7 @@ FULL = {
         'escalate_after': 4, 'escalate_effort': True,
     },
     'policy': {'qa_threshold': 'P1', 'timeout': 111, 'verify_retries': 2, 'explore': 0,
-               'shadow_qa': ['sol'], 'shadow_rate': 0.5, 'fast': ['dwarf', 'qa']},
+               'shadow_qa': ['sol'], 'shadow_rate': 0.5, 'fast': ['dwarf', 'qa'], 'review_fixes': True},
 }
 # Small profiles for the runs: one pool each, so a task has only one possible spec.
 SMALL = {'routing': {'dwarf': {'any': ['sol:medium']}, 'qa': {'any': ['opus:medium']}},
@@ -146,7 +146,7 @@ class ProfileRunsTests(unittest.TestCase):
         # The values a profile gives are the files its flags would have written.
         for name, text in dict(planner='sol:medium\n', final_qa='opus:medium', escalate_after='4', escalate_effort='on\n',
                                qa_threshold='P1', timeout='111', verify_retries='2', explore='0\n',
-                               shadow_qa='sol\n', shadow_rate='0.5\n', fast='dwarf\nqa\n').items():
+                               shadow_qa='sol\n', shadow_rate='0.5\n', fast='dwarf\nqa\n', review_fixes='').items():
             self.assertEqual((p / name).read_text(), text, name)
         self.assertEqual(json.loads((p / 'dwarf-routing.json').read_text()),
                          {k: v for k, v in FULL['routing']['dwarf'].items()})
@@ -158,15 +158,17 @@ class ProfileRunsTests(unittest.TestCase):
     def test_a_flag_replaces_one_value_and_the_profile_says_so(self):
         self.decide({'P': FULL})
         p = self.planned('--profile', 'P', '--dwarf-high', 'opus', '--qa-threshold', 'P3', '--explore', '0',
-                         tasks=(('a', 'low'), ('h', 'high')))
+                         '--no-review-fixes', tasks=(('a', 'low'), ('h', 'high')))
         self.assertEqual(self.rows(p), {'a': dict(dwarf='sol:low', qa='opus:low'), 'h': dict(dwarf='opus', qa='opus:high')})
         self.assertEqual((p / 'qa_threshold').read_text(), 'P3')
         self.assertEqual((p / 'timeout').read_text(), '111')
+        self.assertFalse((p / 'review_fixes').exists())
         record = self.frozen(p)
-        self.assertEqual(record['overridden'], ['policy.explore', 'policy.qa_threshold', 'routing.dwarf.high'])
+        self.assertEqual(record['overridden'], ['policy.explore', 'policy.qa_threshold', 'policy.review_fixes',
+                                                'routing.dwarf.high'])
         self.assertEqual(record['body'], FULL, 'the frozen body is the profile as it was')
-        self.assertIn('profile: P (user) \u2014 flags override: policy.explore, policy.qa_threshold, routing.dwarf.high',
-                      self.output.splitlines())
+        self.assertIn('profile: P (user) \u2014 flags override: policy.explore, policy.qa_threshold, policy.review_fixes, '
+                      'routing.dwarf.high', self.output.splitlines())
 
     def test_a_plain_dwarf_or_qa_flag_replaces_the_profiles_tier_pools_of_that_role(self):
         self.decide({'P': FULL})
@@ -191,7 +193,7 @@ class ProfileRunsTests(unittest.TestCase):
         self.assertEqual(self.frozen(p)['shadowed'], ['builtin'])
         self.assertIn('profile: balanced (user, shadows builtin)', self.output.splitlines())
         builtin = self.planned('--profile', 'lite', tasks=(('m', 'medium'),))
-        self.assertEqual(self.rows(builtin)['m']['dwarf'], 'sonnet:medium')
+        self.assertEqual(self.rows(builtin)['m']['dwarf'], 'sonnet:low')
         self.assertEqual(self.frozen(builtin)['level'], 'builtin')
 
     def test_a_repo_profile_is_found_and_a_user_one_beats_it(self):

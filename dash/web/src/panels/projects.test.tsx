@@ -17,6 +17,7 @@ import type { PageTab } from '@/workbench/pages'
 import FindingsPanel from './findings'
 import MemoriesPanel from './memories'
 import ProjectDetailPanel from './project-detail'
+import ProjectRunsPanel from './project-runs'
 import ProjectsPanel from './projects'
 
 afterEach(() => {
@@ -563,5 +564,12 @@ describe('a project’s detail pane', () => {
     act(() => h.store.selection.pickRun('k0'))
     h.send('run:k0', runDetail({ key: 'k0', goal: 'Rate limits' }))
     expect(await screen.findByRole('heading', { name: 'Rate limits' })).toBeInTheDocument()
+  })
+
+  it('leaves it to the list to say that a project has no run yet', async () => {
+    const h = await beside(<ProjectRunsPanel />, 'project-runs')
+    act(() => h.send('runs', { runs: [] }))
+    expect(await screen.findByText('The run you pick shows here.')).toBeInTheDocument()
+    expect(screen.getAllByText(/No run in payments-api yet/)).toHaveLength(1)
   })
 })

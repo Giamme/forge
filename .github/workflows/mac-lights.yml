@@ -50,17 +50,3 @@ jobs:
           "$RUNNER_TEMP/py/bin/python" probe/icon.py "$PWD/dash/bin/forge-dash" "$RUNNER_TEMP/window1" "$RUNNER_TEMP/window2" "$RUNNER_TEMP/window3" "$PWD" "$RUNNER_TEMP/out" 2>&1
           pkill -x hand || true
           exit 0
-      - name: The window's tests and its check
-        if: always()
-        run: |
-          (cd dash/window && CGO_ENABLED=0 go test -tags 'purego production' . 2>&1 | tail -30)
-          dash/window/smoke.sh "$RUNNER_TEMP/smoke" 2>&1 | tail -60
-          exit 0
-      - name: Safari's pass
-        if: always() && matrix.on == 'macos-26'
-        working-directory: dash/web
-        env:
-          FORGE_DASH_E2E_SHOTS: ${{ runner.temp }}/webkit
-        run: |
-          sudo safaridriver --enable && npm run -s e2e:webkit 2>&1 | tail -80
-          exit 0

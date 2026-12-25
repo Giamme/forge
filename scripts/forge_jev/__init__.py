@@ -1,7 +1,6 @@
 """Opt-in TypeSafe/Jev adapter. Importing this package never makes a network call."""
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -12,6 +11,8 @@ import uuid
 SCRIPTS = Path(__file__).resolve().parents[1]
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
+
+from forge_phase import write_json as _write_json  # noqa: E402  (scripts/ is on sys.path now)
 
 ENDPOINT = 'https://api.typesafe.ai/v1/systemone'
 MODEL = 'jev-latest'
@@ -113,11 +114,6 @@ SITE_CAPABILITY = {
 # selections and --jev-routing keep parsing, but the capability has no sites.
 RETIRED_CAPABILITIES = frozenset(('routing',))
 
-# Loaded via importlib rather than a package-relative import: forge-runtime.py lives one
-# directory up and is not itself part of a package.
-_runtime_spec = importlib.util.spec_from_file_location('forge_runtime', SCRIPTS / 'forge-runtime.py')
-_runtime = importlib.util.module_from_spec(_runtime_spec)
-_runtime_spec.loader.exec_module(_runtime)
 
 
 def config_path() -> Path:
@@ -471,7 +467,7 @@ CLOUDFLARE_DEFAULT_SITES = ('jev-drift',)
 
 def write_json(path: Path, value: object) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    _runtime.write_json(path, value)
+    _write_json(path, value)
 
 
 def read_json(path: Path) -> dict:

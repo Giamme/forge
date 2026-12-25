@@ -12,7 +12,8 @@ import unittest
 
 ROOT = Path(__file__).resolve().parent.parent
 SETUP = ROOT / 'scripts/forge-setup.py'
-BALANCED = json.loads((ROOT / 'scripts/forge_decide/builtin_profiles.json').read_text())['profiles']['balanced']
+BUILTIN = json.loads((ROOT / 'scripts/forge_decide/builtin_profiles.json').read_text())['profiles']
+BALANCED = BUILTIN['balanced']
 
 try:
     import pty
@@ -156,7 +157,7 @@ class SetupTests(unittest.TestCase):
         decide = self.decide()
         self.assertEqual(decide['default_profile'], 'setup')
         body = decide['profiles']['setup']
-        self.assertEqual(body['routing']['dwarf']['high'], ['sonnet:high'])   # lite's routing
+        self.assertEqual(body['routing'], BUILTIN['lite']['routing'])
         self.assertEqual(body['policy']['qa_threshold'], 'P1')
         prefs = self.prefs()
         self.assertEqual((prefs['file_issues'], prefs['ui'], prefs['update_check'], prefs['models_base']),

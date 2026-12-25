@@ -100,7 +100,7 @@ func TestEachItemOfTheMenuBarDoesOneThing(t *testing.T) {
 			if does != 1 {
 				t.Errorf("%s, %s: does %d things", menu, entry.Title, does)
 			}
-			if _, known := roles[entry.Role]; entry.Role != "" && entry.Role != "about" && !known {
+			if _, known := roles[entry.Role]; entry.Role != "" && entry.Role != "about" && entry.Role != "recent" && !known {
 				t.Errorf("%s, %s: no role %q", menu, entry.Title, entry.Role)
 			}
 			if entry.Open != "" && !strings.HasPrefix(entry.Open, "https://") {
@@ -141,7 +141,7 @@ func TestTheMenuBarIsBuilt(t *testing.T) {
 			if (item.GetAccelerator() == "") != (entry.Keys == "") {
 				t.Errorf("%s: the keys %q came out as %q", entry.Title, entry.Keys, item.GetAccelerator())
 			}
-			if item.Enabled() != (entry.Command == nil) {
+			if item.Enabled() != (entry.Command == nil && entry.Role != "recent") {
 				t.Errorf("%s: enabled %v before the page is there", entry.Title, item.Enabled())
 			}
 		}

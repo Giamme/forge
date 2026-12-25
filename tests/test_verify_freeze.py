@@ -22,7 +22,7 @@ eval "$source_text"
 # A Jev that would pick a command, to see whether anything asks it.
 python3() {
   case "$*" in
-    *forge-jev.py*status*) echo status >> "$DISCOVER_LOG"; echo '{"gates":{"verify-discover":{"ready":true}}}'; return 0 ;;
+    *forge-jev.py*status*) echo status >> "$DISCOVER_LOG"; echo '{"ready_gates": "verify-discover"}'; return 0 ;;
     *forge-jev.py*verify-discover*) echo discover >> "$DISCOVER_LOG"; echo '{"command":"echo discovered"}'; return 0 ;;
   esac
   command python3 "$@"

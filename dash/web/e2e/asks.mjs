@@ -204,10 +204,20 @@ export function asker({ page, runIn }) {
   }
 }
 
-// remove takes files and folders away. On Windows one that the app is just reading cannot go for a moment, and Node tries
-// again only where it may take a whole folder.
-export const remove = (...paths) => {
-  for (const path of paths) rmSync(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+// remove takes files and folders away. On Windows one that the app is just reading cannot go for a moment. Node's own tries
+// (maxRetries) are for a folder that was found not to be empty: one that is busy at once throws at once. So this tries again.
+export function remove(...paths) {
+  for (const path of paths) {
+    for (let left = 25; ; left--) {
+      try {
+        rmSync(path, { recursive: true, force: true })
+        break
+      } catch (error) {
+        if (!left || !['EBUSY', 'EPERM', 'EACCES', 'ENOTEMPTY'].includes(error.code)) throw error
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200)
+      }
+    }
+  }
 }
 
 // mine is a field in the app's own page, for a pass to type in while a page of an extension would have the keys.

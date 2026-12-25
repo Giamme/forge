@@ -91,6 +91,8 @@ class ImplementerSessionTests(unittest.TestCase):
         self.assertEqual(self.retry(p).returncode, 0)
         self.assertIsNone(resumed(p / 'tasks/a/dwarf.cmd'))
         self.assertFalse((p / 'tasks/a/implementer_sessions.tsv').exists())
+        for role in ('dwarf', 'qa'):
+            self.assertIn('\ncache_ttl=5m\n', (p / ('tasks/a/%s.resolved' % role)).read_text())
 
     # --- continuing --------------------------------------------------------------------------
     def test_a_retry_with_the_same_dwarf_spec_continues_its_session(self):
@@ -107,6 +109,8 @@ class ImplementerSessionTests(unittest.TestCase):
         self.assertIn('a.txt:1 — broken', given)
         self.assertEqual(self.log(p), [['1', '1', 'fresh', 'first-attempt', ''],
                                        ['2', '2', 'continued', 'same-spec', SESSION]])
+        # It waits for the review in between, so its prompt cache is not cut to five minutes.
+        self.assertNotIn('cache_ttl=', (tdir / 'dwarf.resolved').read_text())
 
     def test_an_escalated_retry_starts_fresh(self):
         p = self.first_attempt_fails('--implementer-session')

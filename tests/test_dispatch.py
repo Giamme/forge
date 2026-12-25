@@ -1090,7 +1090,7 @@ class FastTierTests(DispatchBase):
         ]
         claude = [
             'claude', '-p', '--model', 'claude-opus-5-6', '--add-dir', str(self.run_dir), '--output-format', 'stream-json',
-            '--verbose', '--effort', 'medium', '--permission-mode', 'acceptEdits', '--allowedTools', 'Bash',
+            '--verbose', '--effort', 'medium', '--permission-mode', 'acceptEdits', '--allowedTools', 'Bash', 'Read',
         ]
         cases = (
             ('dwarf', 'sol', [], 'codex', codex),
@@ -1246,7 +1246,7 @@ class SideRoleTests(DispatchBase):
         ]
         claude = [
             'claude', '-p', '--model', 'claude-opus-5-6', '--add-dir', str(self.run_dir), '--output-format', 'stream-json',
-            '--verbose', '--effort', 'low', '--permission-mode', 'acceptEdits', '--allowedTools', 'Bash',
+            '--verbose', '--effort', 'low', '--permission-mode', 'acceptEdits', '--allowedTools', 'Bash', 'Read',
             '--disallowed-tools', 'Edit,Write,NotebookEdit',
         ]
         for spec, pinned in (('sol', codex), ('opus', claude)):
@@ -1329,6 +1329,151 @@ class SideRoleTests(DispatchBase):
         self.assertFalse((self.run_dir / 'attempts').exists())
         self.assertEqual(self.calls(), [])
 
+
+
+class SessionToolsTests(DispatchBase):
+    """A claude session forge dispatches carries only the tools a worker uses (docs/bench-loop.md)."""
+    LEAN = 'Bash,Read,Edit,Write,Glob,Grep,NotebookEdit,ToolSearch'
+
+    def argv(self, role):
+        return shlex.split(self.read(role + '.cmd'))
+
+    def advertise(self, name='claude'):
+        # The fixture's CLI does not list --tools, as an old one; this one does.
+        cli = self.bin / name
+        text = (self.bin / 'claude').read_text()
+        cli.write_text(text.replace("print('--resume ", "print('--resume --tools ", 1))
+        cli.chmod(0o755)
+        self.assertIn('--resume --tools ', cli.read_text())
+
+    def test_every_role_gets_the_lean_set_and_a_read_only_one_still_loses_the_edit_tools(self):
+        self.advertise()
+        for role in ('dwarf', 'qa', 'planner', 'side'):
+            with self.subTest(role=role):
+                result = self.dispatch(role, 'opus')
+                self.assertEqual(result.returncode, 0, result.stdout)
+                argv = self.argv(role)
+                self.assertEqual(argv[argv.index('--tools') + 1], self.LEAN)
+                self.assertTrue(argv[argv.index('--tools') + 2].startswith('--'), argv)   # variadic: a flag follows
+                self.assertEqual(self.kv(role + '.resolved')['session_tools'], 'lean')
+                self.assertEqual('--disallowed-tools' in argv, role != 'dwarf')
+
+    def test_a_repository_with_skills_of_its_own_keeps_the_skill_tool(self):
+        self.advertise()
+        skills = self.repo / '.claude/skills'
+        skills.mkdir(parents=True)
+        self.assertEqual(self.dispatch('dwarf', 'opus').returncode, 0)
+        self.assertEqual(self.argv('dwarf')[self.argv('dwarf').index('--tools') + 1], self.LEAN)     # an empty folder
+        (skills / 'migrations').mkdir(); (skills / 'migrations/SKILL.md').write_text('---\nname: migrations\n---\n')
+        self.assertEqual(self.dispatch('dwarf', 'opus').returncode, 0)
+        self.assertEqual(self.argv('dwarf')[self.argv('dwarf').index('--tools') + 1], self.LEAN + ',Skill')
+
+    def test_full_keeps_the_whole_set_and_any_other_value_is_a_usage_error(self):
+        self.advertise()
+        self.env['FORGE_SESSION_TOOLS'] = 'full'
+        self.assertEqual(self.dispatch('dwarf', 'opus').returncode, 0)
+        self.assertNotIn('--tools', self.argv('dwarf'))
+        self.assertNotIn('session_tools', self.kv('dwarf.resolved'))
+        self.env['FORGE_SESSION_TOOLS'] = 'some'
+        result = self.dispatch('dwarf', 'opus')
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn('FORGE_SESSION_TOOLS must be lean or full', result.stdout)
+
+    def test_a_cli_that_does_not_list_the_flag_and_another_harness_run_as_before(self):
+        self.assertEqual(self.dispatch('dwarf', 'opus').returncode, 0)
+        self.assertNotIn('--tools', self.argv('dwarf'))
+        self.assertEqual(self.dispatch('dwarf', 'sol').returncode, 0)
+        self.assertNotIn('--tools', self.argv('dwarf'))
+
+
+class CacheLifetimeTests(DispatchBase):
+    """A claude session forge dispatches writes its prompt cache for five minutes, unless somebody chose (docs/bench-loop.md)."""
+    CHOICES = ('CLAUDE_CODE_PROMPT_CACHE_TTL', 'ENABLE_PROMPT_CACHING_1H', 'FORCE_PROMPT_CACHING_5M', 'FORGE_CACHE_TTL')
+
+    def setUp(self):
+        super().setUp()
+        self.seen = self.root / 'ttl'
+        for name in self.CHOICES:
+            self.env.pop(name, None)
+        for name in ('claude', 'codex'):
+            cli = self.bin / name
+            text = cli.read_text()
+            head, body = text.split('\n', 1)
+            cli.write_text(head + '\nimport os as _os\nopen(%r, "w").write(str(_os.environ.get("CLAUDE_CODE_PROMPT_CACHE_TTL")))\n' % str(self.seen) + body)
+            cli.chmod(0o755)
+
+    def lifetime(self, role, spec, *args):
+        result = self.dispatch(role, spec, *args)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        return self.seen.read_text(), self.kv(role + '.resolved').get('cache_ttl')
+
+    def test_every_role_gets_five_minutes_and_the_chat_does_not(self):
+        for role in ('dwarf', 'qa', 'planner', 'side'):
+            with self.subTest(role=role):
+                self.assertEqual(self.lifetime(role, 'opus'), ('5m', '5m'))
+        self.assertEqual(self.lifetime('side', 'opus', '--stream'), ('None', None))
+        self.assertEqual(self.lifetime('dwarf', 'sol'), ('None', None))
+
+    def test_a_lifetime_chosen_in_the_environment_stays(self):
+        self.env['CLAUDE_CODE_PROMPT_CACHE_TTL'] = '1h'
+        self.assertEqual(self.lifetime('dwarf', 'opus'), ('1h', None))
+        del self.env['CLAUDE_CODE_PROMPT_CACHE_TTL']
+        self.env['ENABLE_PROMPT_CACHING_1H'] = '1'
+        self.assertEqual(self.lifetime('dwarf', 'opus'), ('None', None))
+        self.env['FORGE_CACHE_TTL'] = '5m'      # said for forge, so it wins
+        self.assertEqual(self.lifetime('dwarf', 'opus'), ('5m', '5m'))
+
+    def test_forge_cache_ttl_takes_1h_and_cli_and_nothing_else(self):
+        self.env['FORGE_CACHE_TTL'] = '1h'
+        self.assertEqual(self.lifetime('qa', 'opus'), ('1h', '1h'))
+        self.env['FORGE_CACHE_TTL'] = 'cli'
+        self.assertEqual(self.lifetime('qa', 'opus'), ('None', None))
+        self.env['FORGE_CACHE_TTL'] = '10m'
+        result = self.dispatch('qa', 'opus')
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn('FORGE_CACHE_TTL must be 5m, 1h or cli', result.stdout)
+
+
+class CommandInputTests(DispatchBase):
+    """A command that reads its input beside a heredoc gets an end, not a wait until its time limit (docs/bench-loop.md)."""
+    FILE = ROOT / 'scripts' / 'forge-agent-shell.sh'
+
+    def setUp(self):
+        super().setUp()
+        self.seen = self.root / 'env-file'
+        self.env.pop('CLAUDE_ENV_FILE', None)
+        for name in ('claude', 'codex'):
+            cli = self.bin / name
+            head, body = cli.read_text().split('\n', 1)
+            cli.write_text(head + '\nimport os as _os\nopen(%r, "w").write(_os.environ.get("CLAUDE_ENV_FILE", ""))\n' % str(self.seen) + body)
+            cli.chmod(0o755)
+
+    def env_file(self, role, spec):
+        result = self.dispatch(role, spec)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        return self.seen.read_text()
+
+    def test_every_claude_role_gets_the_file_and_a_chosen_one_stays(self):
+        ours = '' if os.name == 'nt' else str(self.FILE)
+        for role in ('dwarf', 'qa', 'planner'):
+            with self.subTest(role=role):
+                self.assertEqual(self.env_file(role, 'opus'), ours)
+        self.assertEqual(self.env_file('dwarf', 'sol'), '')
+        self.env['CLAUDE_ENV_FILE'] = '/their/own.sh'
+        self.assertEqual(self.env_file('dwarf', 'opus'), '/their/own.sh')
+
+    def test_a_stray_cat_beside_a_heredoc_ends_at_once(self):
+        # The input is a pipe that stays open and empty, as the CLI leaves it for a command with a heredoc.
+        command = '. "$1" && cat > "$2"; cat > "$3" <<\'EOF\'\nkept\nEOF\necho "ran on"'
+        stray, kept = self.root / 'stray', self.root / 'kept'
+        with subprocess.Popen(['bash', '-c', command, 'bash', self.FILE.as_posix(), stray.as_posix(), kept.as_posix()],
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as shell:
+            try:
+                self.assertEqual(shell.wait(timeout=20), 0)
+                self.assertEqual(shell.stdout.read(), 'ran on\n')
+            finally:
+                shell.kill()
+        self.assertEqual((stray.read_text(), kept.read_text()), ('', 'kept\n'))
 
 
 class ImageTests(DispatchBase):

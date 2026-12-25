@@ -189,8 +189,9 @@
 # session in between. In a NEW plan dir (created when missing; one that already has tasks.tsv
 # is refused, exit 2): the goal is copied verbatim to <plan-dir>/request.md and `auto` is
 # written to <plan-dir>/orchestrator (the plan event in the dataset records it). Then
-#   1. the gate (--plan): auto = forge-planner.py gate; always = plan; never = one task
-#   2. one task: forge-planner.py one-task --difficulty (--one-task-difficulty, default medium);
+#   1. the gate (--plan): auto = forge-planner.py gate; always = plan, the default with
+#      --decompose-level; never = one task
+#   2. one task: forge-planner.py one-task --difficulty (--one-task-difficulty, default by the request's size);
 #      no planner is dispatched
 #   3. planning: the spec is --planner, else the routing.planner of the profile the plan flags
 #      select (neither: exit 2). A preflight (forge-dispatch.sh doctor) runs before any model
@@ -370,6 +371,7 @@ forge_profile_plan() {
   [ -z "$EXPLORE" ] || args+=(--given policy.explore)
   [ "$FAST_GIVEN" != 1 ] || args+=(--given policy.fast)
   [ "$PF_QT" != 1 ] || args+=(--given policy.qa_threshold)
+  [ -z "$REVIEW_FIXES" ] || args+=(--given policy.review_fixes)
   [ -z "$PF_NAME" ] || args+=(--profile "$PF_NAME")
   [ "$PF_NONE" = 0 ] || args+=(--no-profile)
   repo="$REPO"; [ -n "$repo" ] || repo="$(cat "$PLAN/repo" 2>/dev/null)"
@@ -588,7 +590,13 @@ forge_retro_notice() { # forge_retro_notice <plan>
 # writes retro_mode, so AUTO_RETRO_FLAG (on, off, or empty) carries the flag that call will
 # hand to plan. Off from the environment still wins. Prints nothing and writes nothing.
 forge_retro_on() { # forge_retro_on <plan>
-  local flag="${AUTO_RETRO_FLAG:-}"
+  local flag="${AUTO_RETRO_FLAG:-}" off="${FORGE_RETRO:-}"
+  # A planned plan is frozen: its retro_mode says it, and no such file is off. Most calls end here.
+  if [ -z "$flag" ] && [ -e "$1/waves.tsv" ]; then
+    case "${off//[[:space:]]/}" in [oO][fF][fF]) return 1 ;; esac
+    case "$(forge_feature_file "$1" retro_mode)" in on|deep) return 0 ;; esac
+    return 1
+  fi
   PYTHONPATH="$SKILL_DIR/scripts${PYTHONPATH:+:$PYTHONPATH}" \
     python3 - "$1" "$flag" >/dev/null <<'PY'
 import os, sys
@@ -691,6 +699,12 @@ if signs.get("pending"):
         " (%d left out by the limit)" % left if left else "", plan))
 ' "$1"
   return 0
+}
+
+# The plan's repository has a screenshot hook (#267, #272). Without one forge-screenshots.py has nothing to do.
+forge_screens_here() { # forge_screens_here <plan>
+  local repo; repo="$(head -1 "$1/repo" 2>/dev/null)"
+  [ -n "$repo" ] && [ -e "$repo/.forge/screenshots" ]
 }
 
 # One line per feature that is on, from the plan files (what the run will do).
@@ -831,7 +845,7 @@ do_plan() {
   local REPO="" D_ANY="" D_HI="" D_MD="" D_LO="" Q_ANY="" Q_HI="" Q_MD="" Q_LO=""
   local AGENT_FLAGS=()
   PP_INFRA_FALLBACK=""
-  local PLANNER="" NOMEM=0 jev_rc=0 DLEVEL="" SHADOW_QA="" SHADOW_RATE="" EXPLORE="" FAIL_FIRST="" REVIEWER_SESSION="" RS_RATE="" IMPLEMENTER_SESSION="" PRE_REVIEW="" PRE_REVIEW_PARALLEL=""
+  local PLANNER="" NOMEM=0 jev_rc=0 DLEVEL="" SHADOW_QA="" SHADOW_RATE="" EXPLORE="" FAIL_FIRST="" REVIEWER_SESSION="" RS_RATE="" IMPLEMENTER_SESSION="" PRE_REVIEW="" PRE_REVIEW_PARALLEL="" REVIEW_FIXES=""
   local FAST_GIVEN=0 FAST_PARSED=""
   local RETRO_FLAG="" BRIEF_FLAG="" BRIEF_SCOPE_FLAG="" BRIEF_MODEL_FLAG="" SUMM_FLAG="" SUMM_MODEL_FLAG=""
   local RETRY_PER_MODEL=""
@@ -906,6 +920,8 @@ do_plan() {
       --no-fail-first) FAIL_FIRST=off; shift ;;
       --pre-review-tests)    PRE_REVIEW=on; shift ;;
       --no-pre-review-tests) PRE_REVIEW=off; shift ;;
+      --review-fixes)    REVIEW_FIXES=on; shift ;;
+      --no-review-fixes) REVIEW_FIXES=off; shift ;;
       --pre-review-parallel)
         printf '%s' "${2:-}" | grep -Eq '^[0-9]{1,2}$' && [ "$2" -ge 1 ] && [ "$2" -le 64 ] \
           || die "--pre-review-parallel needs an integer from 1 to 64" 2
@@ -995,6 +1011,8 @@ do_plan() {
   # Pre-review tests (opt-in, #85): each attempt's affected tests run before its review, and a
   # red result goes back to the implementer without one.
   case "$PRE_REVIEW" in on) : > "$PLAN/pre_review_tests" ;; off) rm -f "$PLAN/pre_review_tests" ;; esac
+  # Fixes in review (opt-in): a reviewer repairs small confirmed findings in its own copy, and forge takes them.
+  case "$REVIEW_FIXES" in on) : > "$PLAN/review_fixes" ;; off) rm -f "$PLAN/review_fixes" ;; esac
   # How many checks run at once across the plan's tasks (forge_pre_review's slots; default 2).
   [ -z "$PRE_REVIEW_PARALLEL" ] || printf '%s\n' "$PRE_REVIEW_PARALLEL" > "$PLAN/pre_review_parallel"
   # Reviewer-session continuation (opt-in experiment): the file holds `on`. Readers only
@@ -1386,8 +1404,9 @@ EOF
   python3 "$SKILL_DIR/scripts/forge-plan-check.py" gates "$PLAN" 2>/dev/null || true
   # Advisory, under the table: a spec measurably slower than a lower effort of the same model,
   # once per distinct spec (doctor --spec says the same). Read from the dataset for the
-  # operator's screen only, so not by forge-plan-check.py, which builds a prompt.
-  python3 "$SKILL_DIR/scripts/forge-dataset.py" slow-notes "$PLAN" 2>/dev/null || true
+  # operator's screen only, so not by forge-plan-check.py, which builds a prompt. Under
+  # `auto --approved` the run that follows at once says the same line from its preflight.
+  [ "${FORGE_NOTICE_LATER:-0}" = 1 ] || python3 "$SKILL_DIR/scripts/forge-dataset.py" slow-notes "$PLAN" 2>/dev/null || true
   # Advisory, under the table: a privacy floor that silences every gate, and which
   # gates this plan's runs will ask. Prints nothing when it cannot tell.
   [ "$jev_loaded" = 1 ] && forge_decide_plan_lines "${FORGE_DECIDE_REPO:-$REPO}"
@@ -1567,6 +1586,9 @@ EOF
       echo "pre-review tests: on, but $(cat "$PLAN/repo")/.forge/verify-subset (a test command with {files} or {changed}) is missing, so nothing will run"
     fi
   fi
+  if [ -f "$PLAN/review_fixes" ]; then
+    echo "review fixes: on — a reviewer fixes small confirmed findings in its own copy, and forge takes the fix as a commit of the task"
+  fi
   if [ -f "$PLAN/reviewer_session" ] && [ -f "$PLAN/reviewer_session_rate" ]; then
     echo "reviewer-session: on for $(grep -c . "$PLAN/reviewer_session_tasks" 2>/dev/null || echo 0) of $(all_ids "$PLAN/tasks.tsv" | grep -c .) tasks (a sampled $(cat "$PLAN/reviewer_session_rate")); the others review fresh and log not-sampled, to compare"
   elif [ -f "$PLAN/reviewer_session" ]; then
@@ -1582,7 +1604,7 @@ EOF
   fi
   forge_features_table "$PLAN"
   # Screenshots after merge (#267): nothing without the repo's .forge/screenshots.
-  python3 "$SKILL_DIR/scripts/forge-screenshots.py" table "$PLAN" 2>/dev/null || true
+  ! forge_screens_here "$PLAN" || python3 "$SKILL_DIR/scripts/forge-screenshots.py" table "$PLAN" 2>/dev/null || true
   # Agents and per-task skills (#238, #234): nothing for a plan without them.
   [ ! -f "$PLAN/agents.json" ] || python3 "$SKILL_DIR/scripts/forge-skillset.py" table "$PLAN" 2>/dev/null || true
   if [ -f "$PLAN/profile.json" ]; then
@@ -1697,9 +1719,13 @@ dependencies_ready() {
   done
 }
 
-preflight_plan() {
-  local plan="$1" id role flags ft spec key seen=";"
+# Each check is a process of its own that starts nothing but a CLI's --help, so they run side by side: the wait
+# is the slowest one's, not the sum. What they say is printed in their order, up to the first that fails.
+preflight_plan() { # preflight_plan <plan> [<role> <spec>]...: the plan's specs, then the pairs given
+  local plan="$1" id role flags ft spec key seen=";" out n=0 i=1 rc=0 pids=() checks=()
+  shift
   export FORGE_CAPABILITY_CACHE="$plan/capabilities"
+  out="$(mktemp -d "${TMPDIR:-/tmp}/forge-preflight.XXXXXX")" || return 3
   for id in $(all_ids "$plan/tasks.tsv"); do
     for role in dwarf qa; do
       flags=""; [ -f "$plan/yolo_$role" ] && flags=--yolo
@@ -1716,13 +1742,34 @@ preflight_plan() {
       key="$role|$spec|$flags|$ft"
       case "$seen" in *";$key;"*) continue ;; esac
       seen="$seen$key;"
-      /bin/bash "$DISPATCH" doctor --spec "$spec" --role "$role" $flags $ft || return $?
+      checks+=("$role" "$spec" "$flags" "$ft")
     done
   done
-  if [ -s "$plan/planner" ]; then
-    ft="$(forge_fast_tier "$plan" planner)"
-    /bin/bash "$DISPATCH" doctor --spec "$(cat "$plan/planner")" --role planner $ft || return $?
-  fi
+  [ ! -s "$plan/planner" ] || set -- planner "$(cat "$plan/planner")" "$@"
+  while [ $# -ge 2 ]; do
+    role="$1"; spec="$2"; shift 2
+    flags=""; [ "$role" = dwarf ] && [ -f "$plan/yolo_dwarf" ] && flags=--yolo
+    ft="$(forge_fast_tier "$plan" "$role")"
+    key="$role|$spec|$flags|$ft"
+    case "$seen" in *";$key;"*) continue ;; esac
+    seen="$seen$key;"
+    checks+=("$role" "$spec" "$flags" "$ft")
+  done
+  while [ "$((n * 4))" -lt "${#checks[@]}" ]; do
+    i=$((n * 4)); n=$((n + 1))
+    /bin/bash "$DISPATCH" doctor --spec "${checks[$((i + 1))]}" --role "${checks[$i]}" ${checks[$((i + 2))]} ${checks[$((i + 3))]} \
+      </dev/null > "$out/$n.out" 2> "$out/$n.err" &
+    pids+=("$!")
+  done
+  i=0
+  while [ "$i" -lt "$n" ]; do
+    run_wait "${pids[$i]}"; i=$((i + 1))
+    [ "$rc" = 0 ] || continue
+    cat "$out/$i.out"; cat "$out/$i.err" >&2
+    rc=$run_rc
+  done
+  rm -rf "${out:?}"
+  [ "$rc" = 0 ] || return "$rc"
   # A shadow reviewer that cannot run here is dropped with a note, never a failed run.
   # A fast-tier refusal is the exception: dispatch already refused it, and skipping the
   # shadow would let the rest of the run be billed. That exit stops the run.
@@ -1733,9 +1780,8 @@ preflight_plan() {
 
 # The implementer a sweep task gets when the plan has a low tier (or a plain --dwarf pool): checked
 # with the rest, before any model is paid for, since no task may have used it yet.
-sweep_preflight() { # sweep_preflight <plan>
-  local spec flags="" ft
-  spec="$(python3 -c 'import json, sys
+sweep_spec() { # sweep_spec <plan>
+  python3 -c 'import json, sys
 try:
     data = json.load(open(sys.argv[1]))
 except Exception:
@@ -1743,11 +1789,7 @@ except Exception:
 for tier in ("low", "any"):
     specs = data.get(tier) if isinstance(data, dict) else None
     if isinstance(specs, list) and specs and isinstance(specs[0], str) and specs[0]:
-        print(specs[0]); break' "$(forge_pools_file "$1")" 2>/dev/null)"
-  [ -n "$spec" ] || return 0
-  [ -f "$1/yolo_dwarf" ] && flags=--yolo
-  ft="$(forge_fast_tier "$1" dwarf)"
-  /bin/bash "$DISPATCH" doctor --spec "$spec" --role dwarf $flags $ft
+        print(specs[0]); break' "$(forge_pools_file "$1")" 2>/dev/null
 }
 
 sweep_plan() { # sweep_plan <plan> --severity Pn [--plausible] [--max N]: the scheduler's _sweep
@@ -1763,6 +1805,18 @@ write_capsule() { # write_capsule <plan> <id> <role>
   # whichever sibling wrote last. That silently hands a dwarf someone else's task
   # description — observed in testing before this was split per task.
   local out="$PLAN/tasks/$me/capsule.md" id st
+  # A run of one task has no other tasks to place it among: only what the task itself does not say is left.
+  if [ "$n" = 1 ]; then
+    {
+      if [ -s "$PLAN/goal.txt" ] && ! grep -qF -- "$(head -1 "$PLAN/goal.txt")" "$PLAN/tasks/$me/prompt.md" 2>/dev/null; then
+        echo "Overall goal: $(cat "$PLAN/goal.txt")"
+      fi
+      [ "$(field "$T" "$me" files)" = . ] || echo "Files this task owns: $(field "$T" "$me" files)"
+      capsule_submodules "$PLAN/tasks/$me/submodules.txt"
+    } > "$out"
+    echo "$out"
+    return 0
+  fi
   {
     echo "# forge run $run_id"
     [ -s "$PLAN/goal.txt" ] && { echo; echo "Overall goal: $(cat "$PLAN/goal.txt")"; }
@@ -1794,19 +1848,21 @@ write_capsule() { # write_capsule <plan> <id> <role>
     echo "- MERGED means present in this task's pinned baseline; later merges are not included."
     echo "- The review diff is only this task's work against that baseline."
     echo "- Implementation must respect other tasks' ownership; report necessary scope changes."
-    if [ -s "$PLAN/tasks/$me/submodules.txt" ]; then
-      local sm_st sm_path
-      while IFS="$(printf '\t')" read -r sm_st sm_path _; do
-        if [ "$sm_st" = missing ]; then
-          echo "- Submodule \`$sm_path\` is not available in this worktree (its directory is empty)."
-        else
-          echo "- \`$sm_path\` is a submodule: its files are here to read and build with. Changes there are not part of your change and are never committed or reviewed."
-        fi
-      done < "$PLAN/tasks/$me/submodules.txt"
-    fi
-
+    capsule_submodules "$PLAN/tasks/$me/submodules.txt"
   } > "$out"
   echo "$out"
+}
+
+capsule_submodules() { # capsule_submodules <submodules.txt>
+  local sm_st sm_path
+  [ -s "$1" ] || return 0
+  while IFS="$(printf '\t')" read -r sm_st sm_path _; do
+    if [ "$sm_st" = missing ]; then
+      echo "- Submodule \`$sm_path\` is not available in this worktree (its directory is empty)."
+    else
+      echo "- \`$sm_path\` is a submodule: its files are here to read and build with. Changes there are not part of your change and are never committed or reviewed."
+    fi
+  done < "$1"
 }
 
 # --- one task -----------------------------------------------------------------
@@ -1849,6 +1905,7 @@ worktree_setup_command() { # worktree_setup_command <plan> <repo>
 populate_submodules() { # populate_submodules <repo> <wt> <tdir> <id>
   local repo="$1" wt="$2" tdir="$3" id="$4" st path _sha detail err
   rm -f "$tdir/submodules.txt"
+  git -C "$wt" ls-files -s 2>/dev/null | awk '$1 == "160000" { found = 1 } END { exit !found }' || return 0
   err="$(python3 "$SKILL_DIR/scripts/forge-submodules.py" populate --source "$repo" --worktree "$wt" \
     --out "$tdir/submodules.txt" 2>&1 >/dev/null)" \
     || note "$id: submodule population failed (continuing): $(printf '%s' "$err" | tail -1)"
@@ -2024,9 +2081,12 @@ check_drift() { # check_drift <declared-comma-list> <tdir> <wt> <base>
     if [ "$declared" != "-" ] && [ -n "$declared" ]; then
       for d in $(printf '%s' "$declared" | tr ',' ' '); do
         # Exact match, or a declared directory prefix: declaring src/routes covers
-        # src/routes/api.py, which is how the column is normally written.
+        # src/routes/api.py, which is how the column is normally written. `.` is the whole
+        # repository (a one-task run declares it), so nothing under it is undeclared.
+        d="${d%/}"
         case "$f" in
           "$d"|"$d"/*) covered=1 ;;
+          *) [ "$d" != . ] || covered=1 ;;
         esac
       done
     fi
@@ -2158,6 +2218,13 @@ brief_changed_since_review() { # brief_changed_since_review <tdir> <thr> -> 0 wh
     [ "$(cat "$tdir/qa.reviewed.threshold" 2>/dev/null)" = "$thr" ] || return 0
   fi
   return 1
+}
+
+# Whether an attempt that changed nothing answered a review instead: it was sent a reviewer's findings,
+# not forge's own, and it said something.
+answers_review() { # answers_review <tdir>
+  [ -s "$1/retry_findings.md" ] && [ -s "$1/dwarf.last" ] \
+    && [ "$(cat "$1/retry_findings.source" 2>/dev/null || echo review)" = review ]
 }
 
 # Whether the planner edited prompt.md or approach.md while the attempt ran (#150). Returns 0 when it did:
@@ -2302,6 +2369,7 @@ do_task_body() (
   echo RUNNING > "$tdir/status"
   rm -f "$tdir/noretry"
   [ -f "$PLAN/no_memory" ] && export FORGE_MEMORY=off
+  FORGE_CACHE_TTL="$(session_cache_ttl "$PLAN")"; export FORGE_CACHE_TTL
   # --timeout given to run/retry is kept in the plan and wins over the environment.
   [ -s "$PLAN/timeout" ] && export FORGE_TIMEOUT="$(cat "$PLAN/timeout")"
   wt="$(cat "$PLAN/wt_root")/$id"
@@ -2358,6 +2426,11 @@ do_task_body() (
   ft_qa="$(forge_fast_tier "$PLAN" qa)"
   # Read once per attempt: governs brief-change re-review (#209), the QA prompt, and qa_gate.
   qa_thr="$(qa_threshold_for "$PLAN" "$id")"
+  # A task that owns the whole repository is told nothing about files outside it and, where it starts from a repository
+  # that holds no program and describes no service, that it asks for a whole program.
+  local whole=""
+  [ "$(field "$T" "$id" files)" != . ] \
+    || whole="--whole-repo $(python3 "$SKILL_DIR/scripts/forge-contract.py" new-program --repo "$REPO" --at "$base" --request "$tdir/prompt.md")"
 
   if ! ensure_worktree "$REPO" "$wt" "$br" "$base" "$tdir" "$PLAN" "$id"; then
     echo ERROR > "$tdir/status"
@@ -2406,7 +2479,9 @@ do_task_body() (
     # A UI task's capture round (#272): offered only with the repo's hook, a ## Screens section, and an
     # implementer whose session forge can continue (claude, openclaude).
     rm -f "$tdir/dwarf.capture.offer" "$tdir/dwarf.capture.input"
-    python3 "$SKILL_DIR/scripts/forge-screenshots.py" offer "$PLAN" "$id" > "$tdir/dwarf.capture.offer" 2>/dev/null || rm -f "$tdir/dwarf.capture.offer"
+    if forge_screens_here "$PLAN"; then
+      python3 "$SKILL_DIR/scripts/forge-screenshots.py" offer "$PLAN" "$id" > "$tdir/dwarf.capture.offer" 2>/dev/null || rm -f "$tdir/dwarf.capture.offer"
+    fi
     if [ -s "$tdir/dwarf.capture.offer" ]; then
       local cap_harness
       cap_harness="$(FORGE_CAPABILITY_CACHE="${FORGE_CAPABILITY_CACHE:-$PLAN/capabilities}" \
@@ -2418,11 +2493,21 @@ do_task_body() (
       python3 "$SKILL_DIR/scripts/forge-prompt.py" --requirements "$tdir/prompt.md" --capsule "$tdir/baseline.capsule" --approach "$tdir/approach.md" --retry "$tdir/retry_findings.md" --retry-source "$(cat "$tdir/retry_findings.source" 2>/dev/null || echo review)" --memory "$tdir/dwarf.memory"
       steer_section "$tdir" "$attempt" dwarf
       [ ! -f "$PLAN/sweep_ahead" ] || python3 "$SKILL_DIR/scripts/forge-sweep.py" ahead "$PLAN" "$id" --role dwarf 2>/dev/null
-      echo "Implement this task in the repository. Follow the intended approach unless it is wrong; explain deviations. Run the task's requested verification and report results."
-      echo "On retry, fix the findings in the existing work; preserve parts not criticised. Explain any finding you reject."
+      # Only a review and forge's own tests leave findings. After a cutoff, an answer or a changed prompt the task
+      # itself is still to do.
+      local retry_of=none
+      [ ! -s "$tdir/retry_findings.md" ] || { retry_of="$(cat "$tdir/retry_findings.source" 2>/dev/null)"; retry_of="${retry_of:-review}"; }
+      case "$retry_of" in
+        review|prereview|bounce)
+          echo "Fix the findings above in the existing work; preserve parts not criticised. Explain any finding you reject." ;;
+        none) echo "Implement this task in the repository." ;;
+        *) echo "Implement this task in the repository. Keep what is already done of it, and act on what is said above." ;;
+      esac
+      [ ! -s "$tdir/approach.md" ] || echo "Follow the intended approach unless it is wrong; explain deviations."
       # With repository verification configured, the whole suite runs once at the end of the run, never per attempt.
       echo; python3 "$SKILL_DIR/scripts/forge-contract.py" dwarf $([ ! -f "$PLAN/pre_review_tests" ] || echo --pre-review) \
-        $([ -z "$(verify_source_for "$PLAN" "$REPO" "$(cat "$PLAN/wt_root" 2>/dev/null)/_integration")" ] || echo --verify-after-merge)
+        $([ -z "$(verify_source_for "$PLAN" "$REPO" "$(cat "$PLAN/wt_root" 2>/dev/null)/_integration")" ] || echo --verify-after-merge) \
+        $whole
       [ ! -s "$tdir/dwarf.capture.offer" ] || { echo; cat "$tdir/dwarf.capture.offer"; }
       echo; /bin/bash "$MEMORY" note dwarf
       # Last, after the memory note. Nothing is printed when retro is off.
@@ -2586,10 +2671,13 @@ do_task_body() (
     # A bounced attempt (retry_findings.source `bounce`) was never reviewed, so a retry that keeps
     # its code is reviewed rather than refused as identical: the refusal is for a diff a review
     # already judged. The same applies when the brief or threshold changed since that review (#209).
+    # An implementer that keeps its code answers the review's findings instead, and may be right: that
+    # answer gets one review (answer.judged). Refusing what a reviewer has then upheld gets none.
     if [ -s "$tdir/changes.prev.diff" ] && cmp -s "$tdir/changes.diff" "$tdir/changes.prev.diff" \
         && [ "$is_split" != 1 ] && [ "$(cat "$tdir/retry_findings.source" 2>/dev/null)" != bounce ]; then
       if brief_changed_since_review "$tdir" "$qa_thr"; then
         note "$id: brief changed since the last review — reviewing the unchanged diff against the updated brief"
+        : > "$tdir/answer.judged"
       else
         # A retry its CLI cancelled before it changed anything did not keep the code on purpose.
         if grep -qx 'class=cancelled' "$tdir/dwarf.infra" 2>/dev/null; then
@@ -2599,12 +2687,18 @@ do_task_body() (
         if [ "$is_script" != 1 ] && [ -s "$tdir/dwarf.cutoff" ]; then
           send_back_cutoff "$tdir" "$id"; return 1
         fi
-        echo FAIL > "$tdir/status"
-        : > "$tdir/noretry"
-        echo "The retry changed nothing: the diff is byte-identical to the previous attempt." \
-          > "$tdir/qa.last"
-        note "$id: retry produced no new changes — not re-reviewing identical code"; return 1
+        if [ "$is_script" = 1 ] || [ -n "$grp_id" ] || [ -e "$tdir/answer.judged" ] || ! answers_review "$tdir"; then
+          echo FAIL > "$tdir/status"
+          : > "$tdir/noretry"
+          echo "The retry changed nothing: the diff is byte-identical to the previous attempt." \
+            > "$tdir/qa.last"
+          note "$id: retry produced no new changes — not re-reviewing identical code"; return 1
+        fi
+        : > "$tdir/answer.judged"
+        note "$id: the retry kept the code and answers the findings instead — its reviewer judges that answer"
       fi
+    else
+      rm -f "$tdir/answer.judged"
     fi
 
     if ! git -C "$wt" diff --cached --quiet "$base" -- .forge; then
@@ -2678,12 +2772,23 @@ do_task_body() (
   forge_review_snapshot "$wt" "$base" "$reviewed" "$review" || { echo ERROR > "$tdir/status"; return 1; }
   forge_review_deps "$wt" "$review" "$tdir/review.deps"
   forge_review_submodules "$wt" "$review" "$tdir/review.deps"
+  # A finding sweep's fix task gets the narrow review: one FIXED / NOT FIXED line per finding.
+  local qa_kind=task
+  [ ! -f "$tdir/sweep.json" ] || qa_kind=sweep
+  [ "$is_script" != 1 ] || qa_kind=script
+  # Opt-in (plan --review-fixes): this reviewer may repair what it confirms, in its snapshot.
+  local fixes_flag=()
+  if [ -f "$PLAN/review_fixes" ] && [ "$qa_kind" = task ]; then fixes_flag=(--fixes); fi
   source_fp="$(forge_fingerprint "$wt")" || return 1
-  # The review copy is a commit: an untracked file the reviewer leaves there (a test run's
-  # bytecode) changes nothing that merges, so only tracked content counts (#95).
-  review_fp="$(forge_fingerprint "$review" --tracked)" || return 1
   echo "$source_fp" > "$tdir/source.fingerprint"
-  echo "$review_fp" > "$tdir/review.fingerprint"
+  # The review copy is a commit: an untracked file the reviewer leaves there (a test run's
+  # bytecode) changes nothing that merges, so only tracked content counts (#95). A copy that may
+  # hold repairs is judged by its tree (task_take_fixes): nothing compares a fingerprint of it.
+  rm -f "$tdir/review.fingerprint"
+  if [ "${#fixes_flag[@]}" = 0 ]; then
+    review_fp="$(forge_fingerprint "$review" --tracked)" || return 1
+    echo "$review_fp" > "$tdir/review.fingerprint"
+  fi
 
   forge_metric_phase preparation
   local rs_on=0
@@ -2714,6 +2819,8 @@ do_task_body() (
   if [ -s "$tdir/changes.since.diff" ]; then
     prompt_extra+=(--retry-diff "$tdir/changes.since.diff" --retry-stat "$tdir/changes.since.stat"
       --retry-range "$(awk '{ print substr($1, 1, 7) ".." substr($2, 1, 7) }' "$tdir/changes.since.range")")
+  elif [ -e "$tdir/answer.judged" ]; then
+    prompt_extra+=(--retry-unchanged)
   fi
   if [ -s "$tdir/retry_findings.md" ] && [ -s "$tdir/dwarf.last" ]; then
     prompt_extra+=(--reply "$tdir/dwarf.last")
@@ -2721,18 +2828,18 @@ do_task_body() (
   # A UI task's captures (#272): this attempt and its base, taken outside every sandbox with the repo's
   # .forge/screenshots, for the reviewer to see. Nothing without the hook and a ## Screens section.
   local qa_images=() qa_image
-  python3 "$SKILL_DIR/scripts/forge-screenshots.py" review "$PLAN" "$id" "$base" "$reviewed" "$attempt" \
+  : > "$tdir/qa-screens.txt"
+  if forge_screens_here "$PLAN" || [ -e "$tdir/qa-screens" ]; then
+    python3 "$SKILL_DIR/scripts/forge-screenshots.py" review "$PLAN" "$id" "$base" "$reviewed" "$attempt" \
       > "$tdir/qa-screens.txt" || : > "$tdir/qa-screens.txt"
+  fi
   if [ -s "$tdir/qa-screens.txt" ] && [ -s "$tdir/qa-screens/images.list" ]; then
     while IFS= read -r qa_image; do
       qa_image="${qa_image%$'\r'}"
       [ ! -f "$qa_image" ] || qa_images+=(--image "$qa_image")
     done < "$tdir/qa-screens/images.list"
   fi
-  # A finding sweep's fix task gets the narrow review: one FIXED / NOT FIXED line per finding.
-  local qa_kind=task
-  [ ! -f "$tdir/sweep.json" ] || qa_kind=sweep
-  [ "$is_script" != 1 ] || qa_kind=script
+  rm -f "$tdir/review.fixes" "$tdir/review.fixes.diff" "$tdir/ran.txt"
   # QA uses the dispatch-time ownership and baseline, never later merge state.
   /bin/bash "$MEMORY" inject "$REPO" qa --task "$tdir/prompt.md" \
       --run-dir "$tdir" > "$tdir/qa.memory"
@@ -2748,7 +2855,7 @@ do_task_body() (
   {
     python3 "$SKILL_DIR/scripts/forge-prompt.py" --requirements "$tdir/prompt.md" --capsule "$tdir/baseline.capsule" --approach "$tdir/approach.md" --retry "$tdir/retry_findings.md" --retry-source "$(cat "$tdir/retry_findings.source" 2>/dev/null || echo review)" ${prompt_extra[@]+"${prompt_extra[@]}"} --memory "$tdir/dwarf.memory" --memory "$tdir/qa.memory"
     steer_section "$tdir" "$attempt" qa
-    python3 "$SKILL_DIR/scripts/forge-contract.py" qa --part head --kind "$qa_kind"
+    python3 "$SKILL_DIR/scripts/forge-contract.py" qa --part head --kind "$qa_kind" $whole
     echo
     if [ "$is_script" = 1 ]; then
       local ran_dir="$tdir"
@@ -2759,15 +2866,18 @@ do_task_body() (
     fi
     [ ! -f "$PLAN/sweep_ahead" ] || python3 "$SKILL_DIR/scripts/forge-sweep.py" ahead "$PLAN" "$id" --role qa 2>/dev/null
     cat "$tdir/review.deps"
-    [ -s "$tdir/failfirst.txt" ] || [ -s "$tdir/prereview.txt" ] || echo "Forge ran no tests of its own on this attempt, so nothing here stands in for yours."
+    [ "$qa_kind" = script ] || forge_review_ran "$tdir" "$wt" "$base" "$reviewed" > "$tdir/ran.txt"
+    if [ -s "$tdir/ran.txt" ]; then cat "$tdir/ran.txt"
+    elif [ ! -s "$tdir/failfirst.txt" ] && [ ! -s "$tdir/prereview.txt" ]; then
+      echo "Forge ran no tests of its own on this attempt, so nothing here stands in for yours."
+    fi
     echo
     if [ -s "$tdir/failfirst.txt" ]; then cat "$tdir/failfirst.txt"; echo; fi
     if [ -s "$tdir/prereview.txt" ]; then cat "$tdir/prereview.txt"; echo; fi
     if [ -s "$tdir/guard.txt" ]; then
-      # Facts forge observed about how the implementer worked. On a first attempt the reviewer
-      # never sees the implementer's own report (a retry's reviewer gets the reply, to check
-      # against the code), so this is how an unfinished measurement or a stray process
-      # reaches the review.
+      # Facts forge observed about how the implementer worked. The implementer's own message is
+      # no evidence, and without --review-fixes a first attempt's reviewer never sees it, so this
+      # is how an unfinished measurement or a stray process reaches the review.
       echo "Implementer guard notes (observed by forge, not claimed by the implementer):"
       sed 's/^/  - /' "$tdir/guard.txt"
       echo "A promise of later work means a check may never have run; judge the diff on its own merits."
@@ -2820,7 +2930,7 @@ for r in json.load(sys.stdin):
     done
     # The brief's `## Out of scope` entries bind the review (#264); a sweep's tail never lists them.
     python3 "$SKILL_DIR/scripts/forge-contract.py" qa --part tail --kind "$qa_kind" --threshold "$qa_thr" ${qa_test_mins_flag[@]+"${qa_test_mins_flag[@]}"} \
-      --brief "$tdir/prompt.md"
+      ${fixes_flag[@]+"${fixes_flag[@]}"} --brief "$tdir/prompt.md" $whole
     echo
     if [ "$qa_inline" = 1 ]; then
       echo '```diff'; cat "$tdir/.qa.diff"; echo '```'
@@ -2835,8 +2945,11 @@ for r in json.load(sys.stdin):
     fi
     echo; /bin/bash "$MEMORY" note qa
     echo "Place any learning notes before the final FORGE_VERDICT: PASS or FORGE_VERDICT: FAIL line."
-    # Last, so a shadow review, which copies this file byte for byte, carries the same
-    # instruction. Its notes are not recorded: only this task's own dispatch is.
+    # A retry's reviewer has the implementer's reply already, beside the findings it answers.
+    [ "${#fixes_flag[@]}" = 0 ] || [ -s "$tdir/retry_findings.md" ] || forge_review_said "$tdir"
+    [ "$qa_kind" != task ] || forge_quick_review "$qa"
+    # Last, so a shadow review, which gets this file without the repair instructions, carries the
+    # same instruction. Its notes are not recorded: only this task's own dispatch is.
     forge_retro_prompt "$PLAN" qa
   } > "$tdir/qa.input"
   rm -f "$tdir/.qa.diff"
@@ -2869,7 +2982,7 @@ for r in json.load(sys.stdin):
   fi
   local qa_cmd=(/bin/bash "$DISPATCH" qa "$qa" --repo "$review" --run-dir "$tdir" \
         --review-base "$(cat "$tdir/review.base")" --ripwire-query-file "$tdir/prompt.md" --prompt-file "$tdir/qa.input" ${yq:+"$yq"} $ft_qa --output "${FORGE_OUTPUT:-summary}" \
-        ${qa_images[@]+"${qa_images[@]}"})
+        ${qa_images[@]+"${qa_images[@]}"} ${fixes_flag[@]+"${fixes_flag[@]}"})
   if forge_agent_spec "$PLAN" "$id" qa "$tdir" 2>"$tdir/qa.out"; then
     qa_cmd+=(${AGENT_SPEC_ARGS[@]+"${AGENT_SPEC_ARGS[@]}"})
     "${qa_cmd[@]}" ${rs_cont[@]+"${rs_cont[@]}"} >"$tdir/qa.out" 2>&1
@@ -2928,7 +3041,9 @@ for r in json.load(sys.stdin):
   # Before the invalidation return: a review that changed a tracked file still finished,
   # and its notes are the point of that dispatch. Recording never changes the status.
   forge_retro_record "$PLAN" qa "$tdir" "$id" "$attempt"
-  if [ "$(forge_fingerprint "$wt")" != "$source_fp" ] || [ "$(forge_fingerprint "$review" --tracked)" != "$review_fp" ]; then
+  # With --review-fixes a changed copy is the reviewer's repair, which task_take_fixes judges below.
+  if [ "$(forge_fingerprint "$wt")" != "$source_fp" ] \
+     || { [ "${#fixes_flag[@]}" = 0 ] && [ "$(forge_fingerprint "$review" --tracked)" != "$review_fp" ]; }; then
     # The committed work is untouched, so --retry-failed may review it again (reason `review`);
     # the merge-time invalidations below leave no reason and wait for a human.
     echo review > "$tdir/invalidated.reason"
@@ -2939,6 +3054,10 @@ for r in json.load(sys.stdin):
   if prompt_drifted "$PLAN" "$id" "$tdir" "$attempt" review; then return 0; fi
   local verdict
   verdict="$(forge_verdict "$tdir/qa.last")"
+  # A review without a verdict may have stopped halfway through a repair: nothing of it is taken.
+  if [ "${#fixes_flag[@]}" -gt 0 ] && { [ "$verdict" = PASS ] || [ "$verdict" = FAIL ]; }; then
+    task_take_fixes "$PLAN" "$id" "$tdir" "$wt" "$review" "$base" "$reviewed" "$attempt" "$(field "$T" "$id" title)" || return 1
+  fi
   /bin/bash "$MEMORY" record "$REPO" --last "$tdir/qa.last" --role qa \
       --run-id "$run_id" --task "$id" --model "$qa" --verdict "${verdict:-UNKNOWN}" \
       --run-dir "$tdir" \
@@ -3024,7 +3143,7 @@ merge_task() { # merge_task <plan> <id> -> 0 merged, 1 conflicted
       --set integration="$integration"
     # Screenshots of a UI task on the merged commit (#267): only with the repo's .forge/screenshots and the
     # task's `## Screens` section. Detached, so the scheduler never waits; a failure is a warning, never a status.
-    python3 "$SKILL_DIR/scripts/forge-screenshots.py" start "$PLAN" "$id" "$integration" || true
+    ! forge_screens_here "$PLAN" || python3 "$SKILL_DIR/scripts/forge-screenshots.py" start "$PLAN" "$id" "$integration" || true
     return 0
   fi
   # Which files collided is the label for whether two tasks were coupled, and the abort
@@ -3764,13 +3883,26 @@ write_results() { # write_results <plan>
   done
 }
 
-# forecast_report PLAN: `forge dataset forecast --run`, as note lines. Whatever it does
-# (no dataset, a broken store, a slow read), the run goes on and its exit code is its own.
-forecast_report() {
+# `forge dataset forecast --run`, as note lines: the efforts that history calls slow, then what the plan is
+# likely to cost. Whatever it does (no dataset, a broken store, a slow read), the run goes on and its exit
+# code is its own. It needs only the plan and the dataset, so it is computed beside the preflight and
+# printed where it always was, once the worktrees stand.
+forecast_start() { # forecast_start <plan> <1|0: the forecast, not the notes alone> [<role> <spec>]...: sets forecast_pid
+  local plan="$1" on="${FORGE_FORECAST:-on}" specs=()
+  [ "$2" = 1 ] || on=off
+  shift 2
+  [ ! -s "$plan/planner" ] || specs+=(--spec "$(cat "$plan/planner")")
+  while [ $# -ge 2 ]; do specs+=(--spec "$2"); shift 2; done
+  set -- "$plan" ${specs[@]+"${specs[@]}"}
+  FORGE_FORECAST="$on" python3 "$SKILL_DIR/scripts/forge-dataset.py" forecast "$@" --run --notes </dev/null > "$1/.forecast.out" 2>/dev/null &
+  forecast_pid=$!
+}
+forecast_print() { # forecast_print <plan>
   local line
-  python3 "$SKILL_DIR/scripts/forge-dataset.py" forecast "$1" --run 2>/dev/null \
-    | while IFS= read -r line; do note "$line"; done
-  return 0
+  [ -n "$forecast_pid" ] || return 0
+  run_wait "$forecast_pid"; forecast_pid=""
+  while IFS= read -r line; do note "$line"; done < "$1/.forecast.out"
+  rm -f "$1/.forecast.out"
 }
 
 # --- run ----------------------------------------------------------------------
@@ -4049,10 +4181,8 @@ do_run() {
   if [ "$DRY" != 1 ]; then
     # The concurrency limit this run was given, for forge-ui to draw; a later run rewrites it.
     printf '%s\n' "$MAXP" > "$PLAN/max_parallel"
-    # Plan registers too; this also picks up plans made before it did. A sub-plan (#153) is reached
-    # through the plan it belongs to, and its limits are that plan's.
+    # A sub-plan's (#153) limits are those of the plan it belongs to.
     if [ "$is_sub" = 0 ]; then
-      forge_ui_register "$PLAN"
       forge_storage_check "$PLAN" "$REPO"
       # The decomposition limits do not change once the plan runs.
       forge_decompose_py freeze "$PLAN" >/dev/null 2>&1 || note "could not freeze the decomposition limits (decomposition.json)"
@@ -4088,17 +4218,25 @@ do_run() {
   forge_run_flags_write "$PLAN" "$MAXP" ${run_argv[@]+"${run_argv[@]}"}
 
   forge_metric_begin "$PLAN" parallel
+  # Plan registers too; this also picks up plans made before it did. A sub-plan is reached through its parent.
+  [ "$is_sub" = 1 ] || forge_ui_register "$PLAN"
   forge_metric_phase preflight
   [ "${FORGE_RIPWIRE:-}" != off ] || touch "$PLAN/no_ripwire"
   [ ! -f "$PLAN/no_ripwire" ] || export FORGE_RIPWIRE=off
-  preflight_plan "$PLAN" || return $?
-  [ -z "$PP_SWEEP" ] || sweep_preflight "$PLAN" || return $?
+  local extra=() extra_spec forecast_pid=""
+  if [ -n "$PP_SWEEP" ]; then
+    extra_spec="$(sweep_spec "$PLAN")"; [ -z "$extra_spec" ] || extra+=(dwarf "$extra_spec")
+  fi
+  # The planner --auto-split would ask, checked with the rest before any model is paid for.
+  if [ -f "$PLAN/auto_split" ] || forge_on_decision_has "$PLAN" split; then
+    extra_spec="$(forge_split_planner "$PLAN")"; [ -z "$extra_spec" ] || extra+=(planner "$extra_spec")
+  fi
+  forecast_start "$PLAN" "$FORECAST" ${extra[@]+"${extra[@]}"}
+  export FORGE_SLOW_NOTE=off   # doctor's note on a slow effort: the forecast's process says it
+  preflight_plan "$PLAN" ${extra[@]+"${extra[@]}"} || return $?
+  unset FORGE_SLOW_NOTE
   # A plan-level threshold other than the default, possibly left by `review --qa-threshold` (#226).
   qa_threshold_notice "$PLAN"
-  # The planner --auto-split would ask, checked with the rest before any model is paid for.
-  if { [ -f "$PLAN/auto_split" ] || forge_on_decision_has "$PLAN" split; } && [ -n "$(forge_split_planner "$PLAN")" ]; then
-    /bin/bash "$DISPATCH" doctor --spec "$(forge_split_planner "$PLAN")" --role planner $(forge_fast_tier "$PLAN" planner) || return $?
-  fi
   /bin/bash "$SKILL_DIR/scripts/forge-install-ripwire.sh" || true
   forge_metric_phase preparation
   mkdir -p "$wt_root"
@@ -4137,7 +4275,7 @@ do_run() {
   local id failed=0
   # Also before any model is paid for: what this plan is likely to cost, and which tasks
   # history says may bounce. Advisory, budgeted and silent without history; it never stops a run.
-  [ "$FORECAST" = 1 ] && forecast_report "$PLAN"
+  forecast_print "$PLAN"
   # Invalid verification lanes stop the run here, before any model is paid for, so before the question writer below.
   # A sub-plan (#153) has no verification of its own: its task's review and the root plan's verification judge it.
   [ "$is_sub" = 1 ] || verify_lanes_check "$PLAN" "$REPO" "$int_wt"
@@ -4155,7 +4293,9 @@ do_run() {
   # --max-parallel for the whole tree, counted in the root plan.
   export FORGE_RUN_RETRY_FAILED="$PP_RETRY_FAILED" FORGE_RUN_INFRA_RETRIES="$PP_INFRA_RETRIES"
   if [ "$is_sub" = 0 ] || [ -z "${FORGE_TREE_ROOT:-}" ]; then
-    FORGE_TREE_ROOT="$(forge_decompose_py root "$PLAN" 2>/dev/null)"; FORGE_TREE_ROOT="${FORGE_TREE_ROOT:-$PLAN}"
+    if [ -e "$PLAN/parent.json" ]; then FORGE_TREE_ROOT="$(forge_decompose_py root "$PLAN" 2>/dev/null)"
+    else FORGE_TREE_ROOT="$(cd "$PLAN" && pwd -P)"; fi
+    FORGE_TREE_ROOT="${FORGE_TREE_ROOT:-$PLAN}"
     export FORGE_TREE_ROOT FORGE_TREE_CAP="$MAXP"
   fi
   local sched_rc=0 paused=0 sched_args=()
@@ -4222,6 +4362,7 @@ do_run() {
   retro_line="$(forge_retro_summary_line "$PLAN")"
 
   echo
+  report_one_task "$PLAN"
   echo "results (integration branch: $int_br)"
   echo "artifacts: $PLAN/tasks/<id>/{dwarf,qa}.{last,log}; results: $PLAN/results.tsv"
   # 14 covers NEEDS_DECISION; 9 pushes the branch column out for IMPLEMENTED (11) too.
@@ -4649,7 +4790,7 @@ do_auto() {
   local PLAN="${1:-}"
   [ -n "$PLAN" ] && [ "${PLAN#-}" = "$PLAN" ] || die "auto needs a plan dir: forge-parallel.sh auto <plan-dir> --repo DIR --goal-file FILE ..."
   shift
-  local REPO="" GOAL="" PLANNER="" DLEVEL="" GATE=auto ONE_DIFF=medium COLLAPSE=1 APPROVED=0
+  local REPO="" GOAL="" PLANNER="" DLEVEL="" GATE="" ONE_DIFF="" COLLAPSE=1 APPROVED=0
   local PLAN_ARGS=() RUN_ARGS=() PF_NAME="" PF_NONE=0 FAST_GIVEN=0 FAST_PARSED="" arg
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -4678,6 +4819,8 @@ do_auto() {
       *)              PLAN_ARGS+=("$1"); shift ;;
     esac
   done
+  # A level asks for a split, so it asks for a plan, unless --plan says otherwise.
+  [ -n "$GATE" ] || { if [ -n "$DLEVEL" ]; then GATE=always; else GATE=auto; fi; }
   [ -n "$REPO" ] || die "auto needs --repo DIR"
   [ -d "$REPO" ] || die "--repo '$REPO' is not a directory"
   REPO="$(cd "$REPO" && pwd)"
@@ -4706,6 +4849,8 @@ do_auto() {
   PLAN_ARGS=(--repo "$REPO" ${PLAN_ARGS[@]+"${PLAN_ARGS[@]}"})
   # What `plan` refuses of --after is refused before the planner is paid for.
   plans_chain_early "$PLAN" "${PLAN_ARGS[@]}"
+  # Whether there is a program yet is asked of the code the plan starts from.
+  local STARTS=(--repo "$REPO" ${CHAIN_BASE:+--at "$CHAIN_BASE"})
   [ -z "$DLEVEL" ] || PLAN_ARGS+=(--decompose-level "$DLEVEL")
   [ "$COLLAPSE" = 0 ] || PLAN_ARGS+=(--collapse-chains)
 
@@ -4721,7 +4866,7 @@ do_auto() {
 
   if [ "$decision" = one-task ]; then
     # 2. One task, no planner.
-    python3 "$PLANNER_PY" one-task --plan "$PLAN" --goal-file "$REQUEST" --difficulty "$ONE_DIFF" >/dev/null || exit $?
+    python3 "$PLANNER_PY" one-task --plan "$PLAN" --goal-file "$REQUEST" "${STARTS[@]}" ${ONE_DIFF:+--difficulty "$ONE_DIFF"} >/dev/null || exit $?
   else
     # 3. The planner: its spec, its preflight, its dispatch, its reply.
     local key val profile_planner="" profile_fast="" profile_action="" profile_lines
@@ -4764,17 +4909,33 @@ AUTO_PROFILE
     done
     note "auto: checking the planner ($PLANNER) before any model call"
     bash "$DISPATCH" doctor --spec "$PLANNER" --role planner ${fast_tier:+$fast_tier} >&2 || exit $?
-    python3 "$PLANNER_PY" prompt --plan "$PLAN" --goal-file "$REQUEST" ${DLEVEL:+--level "$DLEVEL"} >/dev/null || exit $?
+    python3 "$PLANNER_PY" prompt --plan "$PLAN" --goal-file "$REQUEST" "${STARTS[@]}" ${DLEVEL:+--level "$DLEVEL"} >/dev/null || exit $?
     forge_auto_dispatch "$PLAN" "$REPO" "$PLANNER" "$fast_tier"
     if [ "$AUTO_RC" -ne 0 ]; then
       forge_auto_record_planner "$PLAN"
       exit "$AUTO_RC"
     fi
     python3 "$PLANNER_PY" parse --plan "$PLAN" --reply "$PLAN/planner.last" || rc=$?
+    if [ "$rc" -eq 4 ]; then
+      # A reply forge cannot use goes back once, with the reason and the reply itself (#452): most are one
+      # slip of format in a good plan, and stopping there would build nothing.
+      note "auto: the planner's reply was refused; asking the planner once more with the reason"
+      cp "$PLAN/planner.last" "$PLAN/planner.first.last" 2>/dev/null || true
+      cp "$PLAN/planner.prompt" "$PLAN/planner.first.prompt" 2>/dev/null || true
+      python3 "$PLANNER_PY" prompt --plan "$PLAN" --goal-file "$REQUEST" "${STARTS[@]}" ${DLEVEL:+--level "$DLEVEL"} \
+        --refused-reply "$PLAN/planner.first.last" >/dev/null || exit $?
+      forge_auto_dispatch "$PLAN" "$REPO" "$PLANNER" "$fast_tier"
+      if [ "$AUTO_RC" -ne 0 ]; then
+        forge_auto_record_planner "$PLAN"
+        exit "$AUTO_RC"
+      fi
+      rc=0
+      python3 "$PLANNER_PY" parse --plan "$PLAN" --reply "$PLAN/planner.last" || rc=$?
+    fi
     case "$rc" in
       0) ;;
       4) forge_auto_record_planner "$PLAN"
-         note "auto: the planner's reply was refused (see $PLAN/planner.refused). Nothing was dispatched after the planner"
+         note "auto: the planner's reply was refused twice (see $PLAN/planner.refused). Nothing was dispatched after the planner"
          exit 4 ;;
       *) forge_auto_record_planner "$PLAN"
          exit "$rc" ;;
@@ -4783,7 +4944,7 @@ AUTO_PROFILE
   fi
 
   # 4. plan, and one send-back when the plan gates ask for it.
-  bash "$SELF" plan "$PLAN" ${PLAN_ARGS[@]+"${PLAN_ARGS[@]}"}; rc=$?
+  FORGE_NOTICE_LATER="$APPROVED" bash "$SELF" plan "$PLAN" ${PLAN_ARGS[@]+"${PLAN_ARGS[@]}"}; rc=$?
   # planner.last is still the first reply. plan has written run_id when it got that far,
   # and the send-back below overwrites the reply, so this is the moment to record it.
   forge_auto_record_planner "$PLAN"
@@ -4792,7 +4953,7 @@ AUTO_PROFILE
     cp "$PLAN/planner.last" "$PLAN/planner.first.last" 2>/dev/null || true
     cp "$PLAN/planner.prompt" "$PLAN/planner.first.prompt" 2>/dev/null || true
     forge_auto_unparse "$PLAN"
-    python3 "$PLANNER_PY" prompt --plan "$PLAN" --goal-file "$REQUEST" ${DLEVEL:+--level "$DLEVEL"} >/dev/null || exit $?
+    python3 "$PLANNER_PY" prompt --plan "$PLAN" --goal-file "$REQUEST" "${STARTS[@]}" ${DLEVEL:+--level "$DLEVEL"} >/dev/null || exit $?
     {
       printf '\n\n## Your plan was sent back\n\n'
       printf 'forge checked your plan and sent the items below back. Reply with the whole corrected plan, in the same format.\n\n'
@@ -4813,7 +4974,7 @@ AUTO_PROFILE
       *) forge_auto_record_planner "$PLAN"
          exit "$rc" ;;
     esac
-    bash "$SELF" plan "$PLAN" ${PLAN_ARGS[@]+"${PLAN_ARGS[@]}"}; rc=$?
+    FORGE_NOTICE_LATER="$APPROVED" bash "$SELF" plan "$PLAN" ${PLAN_ARGS[@]+"${PLAN_ARGS[@]}"}; rc=$?
     forge_auto_record_planner "$PLAN"
     if [ "$rc" -eq 4 ]; then
       note "auto: the plan gates sent items back a second time; stopping. See $PLAN/plan.sendback.md"
@@ -4877,14 +5038,17 @@ case "$CMD" in
     # for. A signal goes to it as TERM; do_run stops the scheduler or the verification.
     run_signalled=0 run_job=""
     trap 'run_signalled=1; [ -n "$run_job" ] && kill -TERM "$run_job" 2>/dev/null' TERM INT
+    # Older integrations' outcomes that came due (#120), read beside the run: bounded, never the exit code.
+    forge_outcomes_harvest "${1:-}" </dev/null >/dev/null 2>&1 &
+    outcomes_job=$!
     ( do_run "$@" ) <&0 &
     run_job=$!
     [ "$run_signalled" = 1 ] && kill -TERM "$run_job" 2>/dev/null
     run_wait "$run_job"; rc=$run_rc
     trap - TERM INT
     [ "$run_signalled" = 1 ] && [ "$rc" -gt 128 ] && rc=130
-    # Older integrations' outcomes that came due (#120), unless the run was interrupted: bounded, never the exit code.
-    [ "$run_signalled" = 1 ] || forge_outcomes_harvest "${1:-}"
+    if [ "$run_signalled" = 1 ]; then forge_kill_children "$outcomes_job"; kill "$outcomes_job" 2>/dev/null; fi
+    wait "$outcomes_job" 2>/dev/null
     forge_update_notice; exit "$rc" ;;
   retry)
     # As run: the handler lives at the pid the user started, and do_retry runs in a background

@@ -189,6 +189,23 @@ describe('profiles', () => {
     expect(posted(m)[0]).toEqual({ kind: 'profile.create', name: 'opus', body: { routing: { dwarf: { low: medium, medium, high: medium }, qa: { low: medium, medium, high: medium } } } })
   })
 
+  it('shows that the reviewer of a profile repairs small findings, and changes it in a copy', async () => {
+    const [balanced, ...rest] = profiles()
+    const routing = { ...balanced.body!.routing, escalate_effort: true }
+    const m = await render([{ ...balanced, body: { routing, policy: { retry_failed: 2, review_fixes: true } } }, ...rest])
+    expect(within(screen.getByRole('row', { name: /^balanced/ })).getByText('Repairs small findings')).toBeInTheDocument()
+    expect(within(screen.getByRole('row', { name: /^mine/ })).queryByText('Repairs small findings')).toBeNull()
+    await menu('balanced')
+    choose('Copy and change')
+    const sheet = within(await screen.findByRole('dialog', { name: 'New profile' }))
+    expect(sheet.getByRole('combobox', { name: 'A last try with more effort' })).toHaveValue('on')
+    const repairs = sheet.getByRole('combobox', { name: 'The reviewer repairs small findings' })
+    expect(repairs).toHaveValue('on')
+    fireEvent.change(repairs, { target: { value: 'off' } })
+    fireEvent.click(sheet.getByRole('button', { name: 'Create profile' }))
+    await waitFor(() => expect(posted(m)[0]).toMatchObject({ name: 'balanced-2', body: { routing: { escalate_effort: true }, policy: { retry_failed: 2, review_fixes: false } } }))
+  })
+
   it('copies one under a free name', async () => {
     await render()
     await menu('balanced')

@@ -485,10 +485,10 @@ carry_findings() { # carry_findings <tdir>
     if [ "${greason:-}" = tests ]; then
       failed_names="$(python3 "$SKILL_DIR/scripts/forge-contract.py" tests --failed --qa-last "$tdir/qa.last" 2>/dev/null || true)"
       if [ -n "$failed_names" ] && [ "$failed_names" != FAILED ]; then
-        { printf "forge: the reviewer's verdict was PASS, but it reported failing tests (%s), so forge failed the attempt. Fix those failing tests.\n\n" "$failed_names"
+        { printf "forge: the reviewer's verdict was PASS, but it reported failing tests (%s), so forge failed the attempt. Fix those failing tests, except any that the task says to leave as it is.\n\n" "$failed_names"
           cat "$tdir/qa.last"; } > "$tdir/.retry_findings.md.tmp" && mv "$tdir/.retry_findings.md.tmp" "$tdir/retry_findings.md"
       else
-        { printf "forge: the reviewer's verdict was PASS, but it reported failing tests, so forge failed the attempt. Fix those failing tests.\n\n"
+        { printf "forge: the reviewer's verdict was PASS, but it reported failing tests, so forge failed the attempt. Fix those failing tests, except any that the task says to leave as it is.\n\n"
           cat "$tdir/qa.last"; } > "$tdir/.retry_findings.md.tmp" && mv "$tdir/.retry_findings.md.tmp" "$tdir/retry_findings.md"
       fi
     else
@@ -497,6 +497,11 @@ carry_findings() { # carry_findings <tdir>
     fi
   else
     cp "$tdir/qa.last" "$tdir/retry_findings.md"
+  fi
+  # --review-fixes: the retry starts from the reviewer's repair, and only what it left open is to do.
+  if grep -q '^taken ' "$tdir/review.fixes" 2>/dev/null; then
+    { printf 'forge: the reviewer fixed the findings marked [FIXED] itself, and its changes are committed in your working tree. Address the ones still open.\n\n'
+      cat "$tdir/retry_findings.md"; } > "$tdir/.retry_findings.md.tmp" && mv "$tdir/.retry_findings.md.tmp" "$tdir/retry_findings.md"
   fi
   [ ! -f "$tdir/qa.session" ] || cp "$tdir/qa.session" "$tdir/retry_findings.session" 2>/dev/null || true
   [ ! -f "$tdir/qa.resolved" ] || cp "$tdir/qa.resolved" "$tdir/retry_findings.resolved" 2>/dev/null || true
@@ -574,6 +579,12 @@ carry_implementer_session() { # carry_implementer_session <tdir>
     rm -f "$tdir/retry_findings.dwarf.$n"
     [ ! -f "$tdir/reviewed.dwarf.$n" ] || cp "$tdir/reviewed.dwarf.$n" "$tdir/retry_findings.dwarf.$n" 2>/dev/null || true
   done
+}
+
+# session_cache_ttl <plan>: the FORGE_CACHE_TTL of its sessions. One that goes on after the other role's turn
+# waits longer than five minutes, so where sessions continue the CLI's own choice stands (empty = dispatch's default).
+session_cache_ttl() {
+  if [ -f "$1/implementer_session" ] || [ -f "$1/reviewer_session" ]; then echo "${FORGE_CACHE_TTL:-cli}"; else echo "${FORGE_CACHE_TTL:-}"; fi
 }
 
 # --- reviewer-session continuation (plan --reviewer-session, an opt-in experiment) ------------
@@ -1657,6 +1668,42 @@ qa_gate() { # qa_gate <plan> <id> <tdir> <verdict> [threshold]
   return 0
 }
 
+# --review-fixes: after a review that reached a verdict, take what the reviewer repaired in its own copy
+# (forge_take_fixes) and make it the task's reviewed state, so every later step (the merge, a retry, accept) sees
+# one commit that holds the attempt and the repair. A repair forge refuses leaves the attempt as it was, and the
+# findings the reviewer had marked [FIXED] are open again for the gate. 1: git failed; the status says so.
+task_take_fixes() { # task_take_fixes <plan> <id> <tdir> <wt> <snapshot> <base> <reviewed> <attempt> <title>
+  local plan="$1" id="$2" tdir="$3" wt="$4" snap="$5" base="$6" reviewed="$7" attempt="$8" title="$9" rc state commit files lines
+  forge_take_fixes "$snap" "$wt" "$base" "$reviewed" "$tdir" "$(field "$plan/tasks.tsv" "$id" files)" \
+    "forge($id) attempt $attempt, fixed in review: $title"
+  rc=$?
+  if [ "$rc" = 2 ]; then
+    echo ERROR > "$tdir/status"; note "$id: could not take the reviewer's fixes from its copy (git or python3 failed)"; return 1
+  fi
+  [ -s "$tdir/review.fixes" ] || return 0
+  read -r state commit files lines < "$tdir/review.fixes"
+  if [ "$state" = taken ]; then
+    git -C "$wt" diff --binary "$base" "$commit" -- . ':(exclude).forge' > "$tdir/changes.diff" \
+      && cp "$tdir/changes.diff" "$tdir/committed.diff" \
+      && forge_fingerprint "$wt" > "$tdir/source.fingerprint.tmp" && mv "$tdir/source.fingerprint.tmp" "$tdir/source.fingerprint" \
+      && printf '%s\n' "$commit" > "$tdir/reviewed.commit" || { echo ERROR > "$tdir/status"; return 1; }
+    forge_dataset_event review_fixes --dir "$plan" --task "$id" --set state=taken --set files="$files" --set lines="$lines" \
+      --file fixes="$tdir/review.fixes.diff"
+    note "$id: the reviewer fixed what it found in its own copy — taken as ${commit:0:12} ($lines line(s) in $files file(s); $tdir/review.fixes.diff)"
+  elif [ "$state" = left ]; then
+    forge_dataset_event review_fixes --dir "$plan" --task "$id" --set state=left --set lines="$commit" \
+      --file fixes="$tdir/review.fixes.diff"
+    note "$id: files changed in the reviewer's copy ($commit line(s)), but it reported no fix, so they were left there (see $tdir/review.fixes.diff)"
+  else
+    state="$(sed -n 's/^refused //p' "$tdir/review.fixes")"
+    python3 "$SKILL_DIR/scripts/forge-contract.py" unfix --qa-last "$tdir/qa.last" --why "$state" > "$tdir/.qa.last.tmp" \
+      && mv "$tdir/.qa.last.tmp" "$tdir/qa.last" || { rm -f "$tdir/.qa.last.tmp"; echo ERROR > "$tdir/status"; return 1; }
+    forge_dataset_event review_fixes --dir "$plan" --task "$id" --set state=refused --set reason="$state" \
+      --file fixes="$tdir/review.fixes.diff"
+    note "$id: the reviewer's own fixes were not taken: $state (see $tdir/review.fixes.diff)"
+  fi
+}
+
 # --- report blocks ----------------------------------------------------------------
 # The id column is as wide as the plan's longest task id, and never narrower than 14. Here and
 # not in forge-parallel.sh, which uses it too, because this file is also sourced on its own.
@@ -1733,6 +1780,23 @@ report_known_issues() { # report_known_issues <plan>
     [ "$n" = 0 ] && echo "known issues accepted (findings below the QA threshold, or accepted by a person):"
     n=$((n+1))
     printf '  %-*s %s finding(s)  %s\n' "$id_w" adopted "$(grep -c '^- ' "$plan/$dir/known_issues.md" 2>/dev/null)" "$plan/$dir/known_issues.md"
+  done
+  [ "$n" -gt 0 ] && echo
+  report_open_findings "$plan"
+  return 0
+}
+
+# What a fixing reviewer (plan --review-fixes) left for the person who asked: shown here, not only
+# counted, because no later step takes it up again.
+report_open_findings() { # report_open_findings <plan>
+  local plan="$1" id n=0 line
+  for id in $(all_ids "$plan/tasks.tsv"); do
+    case "$(task_status "$plan" "$id")" in PASS|MERGED) ;; *) continue ;; esac
+    while IFS= read -r line; do
+      [ "$n" = 0 ] && echo "for you to decide (the reviewer left these open; they did not fail the change):"
+      n=$((n+1))
+      printf '  %s: %s\n' "$id" "$(printf '%s' "$line" | sed -E 's/^[[:space:]]*[-*+][[:space:]]*//; s/[[:space:]]*\{reach=[^}]*\}.*$//' | cut -c1-240)"
+    done < <(grep -E '^[[:space:]]*[-*+][[:space:]].*P[0-3].{0,6}DECISION' "$plan/tasks/$id/known_issues.md" 2>/dev/null)
   done
   [ "$n" -gt 0 ] && echo
   return 0
@@ -1854,6 +1918,24 @@ report_escalations() { # report_escalations <plan>
   done
   [ "$n" -gt 0 ] && echo
   return 0
+}
+
+# A role's last message, so that whoever started the run needs to read nothing else to report it.
+role_message() { # role_message <title> <file>
+  [ -s "$2" ] || return 0
+  echo "--- $1 ($2) ---"
+  awk -v file="$2" '{ n += length($0) + 1 } n > 12000 { print "[... cut here; the rest is in " file "]"; exit } { sub(/\r$/, ""); print }' "$2"
+  echo
+}
+
+# A run of one task prints both reports, as a solo run does. What the implementer chose or left open, and what the
+# reviewer repaired, stands nowhere else in the summary. With more tasks it only names the files.
+report_one_task() { # report_one_task <plan>
+  local id="" n=0 t
+  for t in $(all_ids "$1/tasks.tsv"); do id="$t"; n=$((n+1)); done
+  [ "$n" = 1 ] || return 0
+  role_message "The implementer's report" "$1/tasks/$id/dwarf.last"
+  role_message "The review" "$1/tasks/$id/qa.last"
 }
 
 run_report_extras() { # run_report_extras <plan> [<verification dir>]

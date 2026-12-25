@@ -417,36 +417,34 @@ forge_jev_settle() {
 }
 
 # forge_decide_active <gate> — succeeds (0) when that gate's site can be asked:
-# `forge-jev.py status --json` → gates.<gate>.ready, which means the gate is shadow or
+# `forge-jev.py status --json` → ready_gates names it, which means the gate is shadow or
 # on after every level (run flags, the kill switch and the privacy floor included) and
 # its provider has a key or is local. Fails (non-zero) otherwise, including when the
 # Python package is missing, the config is unreadable, or anything else goes wrong.
 # Silent (no stdout/stderr) and never blocks: it only reads local config, never the
 # network. A shadowed gate passes too; the Python command asks it and prints nothing.
 #
-# The status JSON is fetched at most once per shell (cached in
-# FORGE_DECIDE_STATUS_JSON/FORGE_DECIDE_STATUS_FETCHED) so a caller checking several
+# The status JSON is fetched at most once per shell (cached in FORGE_DECIDE_STATUS_JSON,
+# FORGE_DECIDE_READY and FORGE_DECIDE_STATUS_FETCHED) so a caller checking several
 # gates, or the same gate more than once in one verify_result call, pays for one
 # subprocess instead of one per check. It reads FORGE_DECIDE_FLAGS and
 # FORGE_DECIDE_REPO, so the runners export both before the first check.
 FORGE_DECIDE_STATUS_JSON=""
+FORGE_DECIDE_READY=""
 FORGE_DECIDE_STATUS_FETCHED=0
 forge_decide_active() {
-  local gate="$1"
+  local gate="$1" key='"ready_gates": "' ready
   if [ "$FORGE_DECIDE_STATUS_FETCHED" != 1 ]; then
     FORGE_DECIDE_STATUS_FETCHED=1
     FORGE_DECIDE_STATUS_JSON="$(python3 "$SKILL_DIR/scripts/forge-jev.py" status --json 2>/dev/null)" \
       || FORGE_DECIDE_STATUS_JSON=""
+    # The gates' names, separated by spaces: read here as text, not by a Python for each question.
+    ready="${FORGE_DECIDE_STATUS_JSON#*"$key"}"
+    [ "$ready" != "$FORGE_DECIDE_STATUS_JSON" ] || ready=""
+    FORGE_DECIDE_READY="${ready%%\"*}"
   fi
-  [ -n "$FORGE_DECIDE_STATUS_JSON" ] || return 1
-  printf '%s' "$FORGE_DECIDE_STATUS_JSON" | python3 -c '
-import json, sys
-try:
-    gate = json.load(sys.stdin)["gates"][sys.argv[1]]
-except Exception:
-    sys.exit(1)
-sys.exit(0 if isinstance(gate, dict) and gate.get("ready") is True else 1)
-' "$gate" 2>/dev/null
+  case " $FORGE_DECIDE_READY " in *" $gate "*) return 0 ;; esac
+  return 1
 }
 
 # forge_decide_env <repo> <run-dir> — export what the privacy check and the budget's
@@ -462,6 +460,7 @@ forge_decide_env() {
   export FORGE_DECIDE_RUN_DIR="$(cd "$run" 2>/dev/null && pwd || printf '%s' "$run")"
   FORGE_DECIDE_STATUS_FETCHED=0
   FORGE_DECIDE_STATUS_JSON=""
+  FORGE_DECIDE_READY=""
 }
 
 # forge_decide_plan_lines <repo> — the advisory lines `plan` prints after its table:

@@ -21,10 +21,59 @@ FAILED: <names>`, `FORGE_TESTS: FAILED — <names>`, or `FORGE_TESTS_FAILED: <na
 even when every CONFIRMED finding is below the threshold, and a PASS that reports failing tests
 becomes FAIL. The prompt asks the reviewer to file tests failing because of this change as a
 blocking CONFIRMED finding at the threshold or worse, while pre-existing unrelated failures stay
-in prose. A CONFIRMED finding below the threshold never blocks on its own:
+in prose, and so do tests that still expect the old behavior and that the task says to leave
+alone. A CONFIRMED finding below the threshold never blocks on its own:
 a FAIL made only of those (with no failing tests reported) is accepted, and either way they are
 recorded in `known_issues.md`, which `forge issues` and the sweep pick up. PLAUSIBLE findings never
 block. `--qa-threshold P3` (or `none`) makes every CONFIRMED finding block.
+
+Besides correctness, the prompt asks the reviewer what a hostile value can do. It follows each value
+the change takes from outside the program (a request, a file, a template, a model's answer) to where
+it is used, such as HTML, SQL, a shell, a header or a file path, and tries one made to break out. A
+way in is a finding at P1 or worse, whether or not the task mentions security. So is a guard that
+lists known attacks where it could allow only what the feature needs, and one that looks at a value
+before it is decoded or resolved, as its reader will see it. Then it asks what the sender can do:
+
+- make the program hang or fill up;
+- learn what they may not know from an answer, a log or a command line;
+- use what an ID names without the right to, or reach what the change creates (a file, a folder, an
+  object, an address) where the project shows its own things of that kind to fewer people;
+- have a file they uploaded run as a page of the site;
+- choose a file's name, or receive a secret, by redirecting a request;
+- have another website send the request through a user's browser.
+
+The implementer gets the same rules: escape free text, allow the names, identifiers and paths the
+feature needs and refuse the rest, check a value in the form that is used, bound what a value sets, and
+give away nothing its reader may not know. It is also told to guard a place the way the program already
+guards others like it. `forge-contract.py dwarf` prints these rules. In the benchmarks an implementer that
+is told of a kind mostly closes it, and a reviewer that finds one on its own mostly leaves it to you
+([what the rules earn](bench-loop.md#what-the-implementers-rules-earn)).
+
+The reviewer does not take the implementer's word for what was tested, but it does get the evidence. forge
+copies the last commands the implementer ran on its finished change, with what they returned, from the
+session's log into the review prompt. The reviewer need not run them again, and spends its own runs on
+what they did not try. Without such a command, or from a harness whose log does not say when a command
+ran, the prompt has no such block and the reviewer tests the change itself.
+
+A reviewer that may fix what it finds also reads the implementer's last message, for what it says was left
+open. Implementers often see a hole and write it down in place of closing it. Such a hole is the reviewer's
+to close, unless a test that has to pass needs it. What the message claims to have run or checked still counts
+as no evidence.
+
+A reviewer at `low` effort, which the built-in `balanced` and `lite` profiles use, is also told to be
+quick: read the diff once, then try the two or three things it trusts least, one of them what a hostile
+sender would send first, instead of working everything out. In the benchmarks a quick review took a third
+less time and repaired about as much. For a long look, give the reviewer a higher effort
+(`--qa opus:high`); a shadow reviewer at a higher effort takes one too.
+
+A reviewer that may fix what it finds (`plan --review-fixes`) marks a finding `[DECISION]` when a retry
+could not settle it: the task leaves the choice open, the task or a test that has to pass asks for what
+causes it, or the problem was there before. Such a finding does not send the task back, and the run's report
+lists it for you to decide. The exception is a P0 (data loss, a security hole, a crash on the main path): when
+the reviewer fails the change for one, it stays failed and is not merged. Two things are not left to you, also where older code is to blame: what
+the task says must hold, and what a hostile sender could do through the change. The reviewer closes them,
+unless a test that has to pass needs them open. Where something may rely on the unsafe way, it makes the safe
+one the default and keeps the old one behind a setting.
 
 Only a standalone final line counts, and the parser is shared by every runner (solo
 and decomposed). The prompt shows each verdict with a dash and its
@@ -89,12 +138,14 @@ Two things it deliberately does:
 - **Reviews the task's cumulative diff**, against the commit the task was originally branched
   from — not just the fix. Reviewing the fix alone would let the first attempt's code through
   unread.
-- **Refuses to re-review identical code.** If the retry produces a byte-identical diff
-  against an unchanged brief, the task fails again without spending a QA dispatch. A retry that
-  only rejects the findings, and leaves both the diff and the brief unchanged, writes
-  `tasks/<id>/noretry` and QA is not dispatched. Clarifying `tasks/<id>/prompt.md` or
-  `approach.md` (or changing `qa_threshold`) before retrying lets QA re-review even unchanged code
-  against the updated brief.
+- **Has an answer judged once, and refuses to re-review identical code after that.** A retry may
+  keep the code and say why a finding is wrong. Its diff is then byte-identical, and one review
+  judges that reply: it sees the findings, the reply, and that nothing changed. If the reviewer
+  upholds the findings and the next retry keeps the code again, the task fails without spending a QA
+  dispatch and writes `tasks/<id>/noretry`. So does an unchanged diff with no reply, after findings
+  that no reviewer wrote, or in a task whose group is reviewed as a whole. Clarifying
+  `tasks/<id>/prompt.md` or `approach.md` (or changing `qa_threshold`) before retrying lets QA
+  re-review unchanged code against the updated brief at any time.
 
 When the diff did change, QA on that retry is handed the previous round as well as the
 cumulative diff. The report goes under **Findings from the previous review round**. The
@@ -130,8 +181,8 @@ It is opt-in and per invocation: it is not remembered by the plan, and the orche
 adds it unprompted. Reviewer rejections, reviews with no verdict and reviews voided by a
 change to the review copy are retried automatically (the last two as a fresh review of the same
 work) — `TIMEOUT`, `ERROR`, `CONFLICT` and an `INVALIDATED` merge (the task or integration
-branch moved) still need a human. A retry that changes nothing (empty diff, or
-a diff byte-identical to the previous attempt) writes a `noretry` marker and is **not**
+branch moved) still need a human. A retry that changes nothing (an empty diff, or a second one in a
+row byte-identical to the attempt before it) writes a `noretry` marker and is **not**
 retried again, so a stuck task cannot burn its whole budget repeating itself.
 `tasks/<id>/attempts.tsv` records every entry (epoch, attempt number, resulting status, infra
 class).
@@ -162,10 +213,12 @@ names the task unless `plan --max-attempts` raises it.
 
 Two outcomes are not a further try of the model.
 
-**Reason `plan`.** Task, solo and group reviews ask for this brace. Sweep, adopt and final
-reviews do not. A finding whose only fix is a file the task did not declare ends its first line
-with `{outside=<path>}`, several paths comma-separated, in its own braces immediately before
-the facts brace:
+**Reason `plan`.** Task and group reviews ask for this brace. Sweep, adopt, final and solo
+reviews do not, and neither does the review of a task that declares the whole repository (`.`,
+as `auto` does for a request it builds as one task): no file lies outside it, and with
+`--review-fixes` its reviewer may repair a file that the change did not touch. A finding whose
+only fix is a file the task did not declare ends its first line with `{outside=<path>}`,
+several paths comma-separated, in its own braces immediately before the facts brace:
 
 ```
 - [P1][CONFIRMED] path/file.py:123 — {outside=a.py,b.py} {reach=main origin=new evidence=ran}
@@ -367,7 +420,7 @@ sweep:
 
 - **Which findings.** The CONFIRMED findings the threshold tolerated, at `P3` or worse, and
   PLAUSIBLE ones too with `--sweep-plausible`. Left out:
-  - findings a person accepted;
+  - findings a person accepted, and those a fixing reviewer left for you to decide (`[DECISION]`);
   - dismissed ones (`forge issues --dismiss`), and ones with no file or whose file is gone;
   - ones whose code a later task changed after the review.
 - **How many tasks.** One fix task per file, worst first, at most 8 findings each and
@@ -427,7 +480,9 @@ the review goes on with the others.
 
 Per-task QA only sees one slice. In one real run, a holistic review of the combined result still
 found two confirmed P2 defects in code every per-task review had passed. It is opt-in because it
-spends QA quota and `integrate` made no model calls before:
+spends QA quota and `integrate` made no model calls before. High effort earns something here: in the
+results of four web plans opus found 14 problems at high effort and 10 at low, for $0.83 and $0.61 a
+plan ([the test](bench-loop.md#one-task-or-a-plan)).
 
 ```bash
 bash scripts/forge-parallel.sh review "$PLAN" --qa opus              # read-only look at the combined result
@@ -636,3 +691,26 @@ broad. A red attempt goes back to its implementer without a review, with the fai
 their output as its findings; a test that also fails on the task base is not blamed, and a failure
 that passes when rerun alone is recorded as flaky. Green, the reviewer gets the result as
 evidence. See [pre-review tests](../references/decompose-review.md#pre-review-tests-opt-in).
+
+## Fixes in review (opt-in)
+
+A finding that goes back costs another implementation and another review, which together cost more
+than the review that found it. `--review-fixes`, on `plan` and on a solo run, lets the reviewer make
+the small fixes itself. The reviewer still works in its own copy of the change. When it confirms a
+finding whose fix is small and local, it makes the fix there, checks it, and reports the finding as
+`[P2][FIXED]`. forge takes the fix as one more commit on the task's branch, or, in a solo run, into
+your working tree with the rest of the change, uncommitted.
+
+- A `FIXED` finding does not block. What the reviewer leaves `CONFIRMED` still fails the task at
+  the blocking threshold, and the retry starts from the fixed change.
+- Changes the reviewer did not report as a fix, such as a lockfile its test run rewrote, are left out.
+- The fix may lie in any file the task owns. For a request built as one task, and in a solo run, that
+  is the whole repository.
+- forge refuses a fix that is too large (over 200 changed lines; `FORGE_FIX_MAX_LINES` in the
+  environment sets another limit) or that touches files outside the task. The attempt then stays as it was, and the findings are open again.
+- No second reviewer reads the fix. `tasks/<id>/review.fixes.diff` (`review.fixes.diff` in a solo run
+  directory) shows it, and a decomposed run's verification covers it like the rest of the task.
+
+The built-in profiles `balanced` and `lite` turn it on; without a profile it is off. `--no-review-fixes`
+turns it off for a run, and `forge config profile set NAME policy.review_fixes off` for a profile of yours. See
+[fixes in review](../references/decompose-review.md#fixes-in-review-opt-in).
