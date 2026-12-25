@@ -46,6 +46,8 @@ import time
 from collections import Counter, defaultdict
 from pathlib import Path
 
+import forge_git
+
 from . import dataset_dir, record, sha256
 
 HORIZON_DAYS = 14
@@ -68,7 +70,7 @@ class Git:
 
     def out(self, *args, ok=(0,)) -> tuple[int, bytes]:
         try:
-            result = subprocess.run(['git', '-C', self.repo, *args], stdout=subprocess.PIPE,
+            result = subprocess.run(forge_git.command('-C', self.repo, *args), stdout=subprocess.PIPE,
                                     stderr=subprocess.DEVNULL, timeout=GIT_TIMEOUT_S, env=self.env)
         except (OSError, subprocess.SubprocessError) as error:
             raise GitError('%s: %s' % (args[0], error)) from error

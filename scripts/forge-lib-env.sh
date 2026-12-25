@@ -7,6 +7,8 @@
 # downstream `python3` call (in bash scripts and Windows subprocesses) with zero
 # overhead or external commands on macOS/Linux.
 
+source "${BASH_SOURCE[0]%/*}/forge-lib-git.sh"
+
 forge_is_windows() {
   case "${OSTYPE:-}" in
     msys*|cygwin*) [ "${FORGE_WIN_MODE:-native}" != msys2 ] ;;   # MSYS2 mode (#164) runs forge as on POSIX

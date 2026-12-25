@@ -4530,7 +4530,8 @@ do_run() {
 # repository by forge and never committed by it, so they must not block forge's own integrate, nor be
 # what a person is told to commit or stash.
 user_tree_changes() { # user_tree_changes <repo>
-  git -C "$1" status --porcelain -- . ':(exclude).forge/memory.md' ':(exclude).forge/ledger.tsv' 2>/dev/null
+  # By the person's own settings here: who has git leave out new files (status.showUntrackedFiles) is not asked about them.
+  command git -C "$1" status --porcelain -- . ':(exclude).forge/memory.md' ':(exclude).forge/ledger.tsv' 2>/dev/null
 }
 
 # --- verify -------------------------------------------------------------------
@@ -4644,9 +4645,12 @@ $(printf '%s\n' "$dirty" | head -10)"
   forge_worktree_add "$REPO" "$candidate" --detach "$parent" > "$out/setup.log" 2>&1 || return 3
   forge_worktree_event created "$PLAN" "$REPO" "$candidate" - candidate
   integrate_record "$out" trying "$cur" "$parent" "$target"
-  # This merge is the user's, on their own branch: signed when they sign their commits.
-  local sign=(); [ "$(git -C "$REPO" config --bool --get commit.gpgsign 2>/dev/null)" != true ] || sign=(-S)
-  if ! forge_merge "$candidate" ${sign[@]+"${sign[@]}"} --no-ff -m "forge: integrate run $run_id" "$target" > "$out/merge.log" 2>&1; then
+  # This merge is the user's, on their own branch: signed when they sign their commits, and refused where they take in only
+  # what is signed, for forge's commits are not.
+  local own=()
+  [ "$(git -C "$REPO" config --bool --get commit.gpgsign 2>/dev/null)" != true ] || own+=(-S)
+  [ "$(git -C "$REPO" config --bool --get merge.verifySignatures 2>/dev/null)" != true ] || own+=(--verify-signatures)
+  if ! forge_merge "$candidate" ${own[@]+"${own[@]}"} --no-ff -m "forge: integrate run $run_id" "$target" > "$out/merge.log" 2>&1; then
     git -C "$candidate" diff --name-only --diff-filter=U > "$out/conflict.files" 2>/dev/null
     if [ ! -s "$out/conflict.files" ]; then
       integrate_record "$out" refused "$cur" "$parent" "$target"

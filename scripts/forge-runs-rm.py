@@ -62,6 +62,7 @@ _SCRIPTS = str(Path(__file__).resolve().parent)
 if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
 import forge_flock as fcntl  # noqa: E402
+import forge_git  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
 
@@ -457,7 +458,7 @@ def git(repo, *args):
     env = {k: v for k, v in os.environ.items() if k not in GIT_ENV_DROP}
     env.update(GIT_TERMINAL_PROMPT='0', LC_ALL='C')
     try:
-        done = subprocess.run(['git', '--no-optional-locks', '-C', repo, *args], capture_output=True, text=True,
+        done = subprocess.run(forge_git.command('--no-optional-locks', '-C', repo, *args), capture_output=True, text=True,
                               errors='replace', stdin=subprocess.DEVNULL, timeout=GIT_TIMEOUT_S, env=env)
     except (OSError, subprocess.SubprocessError) as error:
         return 255, '', str(error)

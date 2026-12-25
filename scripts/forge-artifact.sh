@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Shared artifact operations. A private index never stages or unstages user work.
 _FORGE_ARTIFACT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$_FORGE_ARTIFACT_DIR/forge-lib-git.sh"
 
 _forge_links_script() {
   if [ -n "${SKILL_DIR:-}" ] && [ -f "$SKILL_DIR/scripts/forge-review-links.py" ]; then
@@ -128,10 +129,12 @@ _forge_copy_objects() (
 # them. A commit hook looks for tools a worktree may not have, wants another kind of message, or changes files after
 # their diff was taken for the review, and one that lives in the repository may be one the task has just written; a
 # signature says that the user made the commit, and can ask for a passphrase while nobody is there; a resolution that
-# git remembers (rerere) is one that nobody reviewed. FORGE_COMMIT_HOOKS=on leaves the hooks and the signature to git.
+# git remembers (rerere) is one that nobody reviewed. What a person allows for merges of their own (merge.ff = only, or signed
+# commits alone) would refuse these. FORGE_COMMIT_HOOKS=on leaves the hooks and the signatures to git.
 forge_git() { # forge_git <git arguments>: git for a commit or a merge of forge's own
-  if [ "${FORGE_COMMIT_HOOKS:-off}" = on ]; then git -c rerere.enabled=false "$@"
-  else git -c rerere.enabled=false -c core.hooksPath=/dev/null -c commit.gpgsign=false "$@"; fi
+  local own=(-c rerere.enabled=false -c merge.ff=true)
+  [ "${FORGE_COMMIT_HOOKS:-off}" = on ] || own+=(-c core.hooksPath=/dev/null -c commit.gpgsign=false -c merge.verifySignatures=false)
+  git "${own[@]}" "$@"
 }
 
 # forge_merge <worktree> <git merge arguments>: a merge in the user's name, or in forge's where git knows no name for

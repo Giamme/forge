@@ -279,8 +279,8 @@ class CommandTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.root = self.tmp / 'forge'
         (self.root / 'scripts').mkdir(parents=True)
-        for name in ['forge', 'VERSION', 'scripts/forge-win.sh', 'scripts/forge-lib-env.sh', 'scripts/forge-dash-install.py',
-                     'scripts/forge_certs.py', 'scripts/forge_reach.py']:
+        for name in ['forge', 'VERSION', 'scripts/forge-win.sh', 'scripts/forge-lib-env.sh', 'scripts/forge-lib-git.sh',
+                     'scripts/forge-dash-install.py', 'scripts/forge_certs.py', 'scripts/forge_reach.py']:
             shutil.copy2(ROOT / name, self.root / name)
         self.version = (ROOT / 'VERSION').read_text(encoding='utf-8').strip()
         self.name = INSTALL.asset(*INSTALL.machine())
