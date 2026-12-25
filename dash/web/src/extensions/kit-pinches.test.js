@@ -1,5 +1,5 @@
-// Two fingers that pinch, which a browser tells a page of as of a wheel with Ctrl, and WebKit otherwise (kit/pinches.js). The
-// window here is a stand-in, which hands the events of WebKit to who listens.
+// Two fingers that pinch, which a browser tells a page of as of a wheel with Ctrl, and the web view on Linux not at all
+// (kit/pinches.js). The window here is a stand-in, which keeps who listens to it.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mendPinches, pinchAt } from '../../../internal/extensions/kit/pinches.js'
 
@@ -15,7 +15,6 @@ beforeEach(() => {
   win = {
     document,
     WheelEvent,
-    navigator: { maxTouchPoints: 0 },
     innerWidth: 1000,
     innerHeight: 500,
     addEventListener: (type, hears) => (heard[type] = hears),
@@ -25,52 +24,10 @@ beforeEach(() => {
 })
 
 const at = (id) => document.getElementById(id)
-// gesture is an event of WebKit's for two fingers on a Mac's trackpad, over a thing: they are scale times as far apart as when
-// they began.
-const gesture = (type, scale, on = at('thing')) => {
-  const event = { type, scale, clientX: 40, clientY: 12, shiftKey: true, composedPath: () => [on], preventDefault: vi.fn() }
-  heard[type]?.(event)
-  return event
-}
 // nearer is how much nearer a canvas goes for the wheels that it heard, as Chrome and Firefox count them.
 const nearer = () => wheels.reduce((all, { deltaY }) => all * Math.exp(-deltaY / 100), 1)
 
-describe('two fingers that pinch on a Mac’s trackpad', () => {
-  it('come to a canvas as the wheel with Ctrl of other browsers, and it goes as much nearer as they go apart', () => {
-    mendPinches(win)
-    gesture('gesturestart', 1)
-    gesture('gesturechange', 1.5)
-    gesture('gesturechange', 3)
-    expect(nearer()).toBeCloseTo(3)
-    expect(wheels.at(-1)).toMatchObject({ ctrlKey: true, shiftKey: true, clientX: 40, clientY: 12, deltaMode: 0, target: at('thing') })
-    gesture('gesturechange', 0.5)
-    gesture('gestureend', 0.5)
-    expect(nearer()).toBeCloseTo(0.5)
-    // The next two begin anew.
-    gesture('gesturestart', 1)
-    gesture('gesturechange', 2)
-    expect(nearer()).toBeCloseTo(1)
-  })
-
-  it('leave the page as large as it is over a canvas, and are the browser’s over what nobody zooms', () => {
-    mendPinches(win)
-    expect(gesture('gesturestart', 1).preventDefault).toHaveBeenCalled()
-    expect(gesture('gesturechange', 1.2).preventDefault).toHaveBeenCalled()
-    expect(gesture('gesturestart', 1, at('text')).preventDefault).not.toHaveBeenCalled()
-  })
-
-  it('are heard no more once the page has no use for them, nor on the glass of a tablet, whose fingers are pointers', () => {
-    const stop = mendPinches(win)
-    win.navigator.maxTouchPoints = 5
-    gesture('gesturestart', 1)
-    gesture('gesturechange', 2)
-    expect(wheels).toEqual([])
-    stop()
-    expect(heard).toEqual({})
-  })
-})
-
-describe('two fingers that pinch, as the window tells of them', () => {
+describe('two fingers that pinch, as the window on Linux tells of them', () => {
   // under is what lies at a place of the page.
   const under = (thing) => (document.elementFromPoint = vi.fn(() => thing))
 
@@ -79,7 +36,7 @@ describe('two fingers that pinch, as the window tells of them', () => {
     pinchAt(win, { times: 2, x: 0.25, y: 0.5 })
     expect(document.elementFromPoint).toHaveBeenCalledWith(250, 250)
     expect(nearer()).toBeCloseTo(2)
-    expect(wheels[0]).toMatchObject({ ctrlKey: true, clientX: 250, clientY: 250 })
+    expect(wheels[0]).toMatchObject({ ctrlKey: true, clientX: 250, clientY: 250, deltaMode: 0 })
     const inner = at('thing').attachShadow({ mode: 'open' })
     inner.innerHTML = '<b></b>'
     inner.elementFromPoint = () => inner.firstChild
@@ -99,9 +56,9 @@ describe('two fingers that pinch, as the window tells of them', () => {
     expect(wheels).toEqual([])
   })
 
-  it('are heard there from the page around it alone', () => {
+  it('are heard there from the page around it alone, until it has no use for them', () => {
     win.parent = {}
-    mendPinches(win)
+    const stop = mendPinches(win)
     under(at('thing'))
     const data = { forge: 'pinch', times: 1.5, x: 0.5, y: 0.5 }
     heard.message({ source: {}, data })
@@ -114,6 +71,8 @@ describe('two fingers that pinch, as the window tells of them', () => {
     win.parent = win
     heard.message({ source: win, data })
     expect(wheels).toHaveLength(1)
+    stop()
+    expect(heard).toEqual({})
   })
 
   it('are nothing where nothing lies, or where they say nothing', () => {
