@@ -7,8 +7,8 @@
 # unless every check passed. On macOS it does so once more from the Dock, on Windows as a button that
 # is pinned to the taskbar does, and on Linux by the entry that the window wrote for the desktop, with
 # nothing of the app running. On Linux it then takes the pointer, as a person does, and drags the window
-# by its header and by its edges, and within a page. Everything it makes goes in OUT: the reports, the
-# window's log, the screenshot, and the app's state.
+# by its header and by its edges, then within a page, and a file from one window to another. Everything it
+# makes goes in OUT: the reports, the window's log, the screenshot, and the app's state.
 #
 #   dash/window/smoke.sh OUT        (from the checkout's root; Linux: under a display)
 set -u
@@ -162,29 +162,48 @@ by_hand() {
   return $wrong
 }
 
-# within_a_page: opens a page in the app's place that writes an address into each of its own drags (smoke-drags.mjs), that of a
-# file and that of a web page, and drags both to its ground. Only the second may arrive (files_linux.go).
-within_a_page() {
-  local id got folder=$out/drags server window
-  node "$root/dash/window/smoke-drags.mjs" "$folder" & server=$!
-  until_well [ -s "$folder/link" ]
-  env -u FORGE_DASH_WINDOW_SMOKE "$root/dash/bin/forge-dash-window" --state "$folder" --ready-file "$folder/ready" < "$folder/link" 2>> "$log" & window=$!
-  until_well [ -s "$folder/ready" ]
-  sleep 1
-  if find_window; then
-    drag $((X + 200)) $((Y + 50)) 0 300
-    drag $((X + 200)) $((Y + 150)) 0 200
-  fi
-  kill $window $server
-  got=$(cat "$folder/dropped")
-  [ "$got" = https://example.org/ ] && echo "the address of a web page arrived, and that of a file did not" ||
-    { echo "failed: a page's own drags brought: ${got:-nothing}"; return 1; }
+# drags: opens a page in the app's place that writes an address into each of its own drags (smoke-drags.mjs), that of a file and
+# that of a web page, and drags both to its ground. Only the second may arrive (files_linux.go). Then it drags the file to a
+# second window, for which it comes from elsewhere, and does it again: the page there has to get it, and the first one to hear
+# that it did. Where that is not said, the picture of the file stays on the screen, and in the way of the next one.
+drags() {
+  local id from started=() wrong=0
+  # page_in FOLDER LEFT: opens the page in a window of its own, which stands at LEFT, and looks at it
+  page_in() {
+    node "$root/dash/window/smoke-drags.mjs" "$1" & started+=($!)
+    until_well [ -s "$1/link" ]
+    env -u FORGE_DASH_WINDOW_SMOKE "$root/dash/bin/forge-dash-window" --state "$1" --ready-file "$1/ready" < "$1/link" 2>> "$log" & started+=($!)
+    until_well [ -s "$1/ready" ]
+    sleep 1
+    id=$(xdotool search --all --onlyvisible --pid $! --name '^Forge$' | tail -1)
+    xdotool windowsize "$id" 800 700 windowmove "$id" "$2" 100 sleep 0.5
+    look
+  }
+  # brought WHAT FOLDER/FILE LINE…: whether the page wrote those lines
+  brought() {
+    local what=$1 file=$2 got
+    shift 2
+    got=$(cat "$out/$file")
+    [ "$got" = "$(printf '%s\n' "$@")" ] && echo "$what" || { echo "failed: $what: $file has: ${got:-nothing}"; wrong=1; }
+  }
+  page_in "$out/drags" 40
+  drag $((X + 200)) $((Y + 50)) 0 300
+  drag $((X + 200)) $((Y + 150)) 0 200
+  brought "within a page the address of a web page arrived, and that of a file did not" drags/dropped https://example.org/
+  from=("$X" "$Y")
+  : > "$out/drags/ended"
+  page_in "$out/drags-2" 1000
+  for _ in 1 2; do drag $((from[0] + 200)) $((from[1] + 50)) $((X - from[0])) $((Y - from[1] + 300)); done
+  brought "in another window the file arrived, each time" drags-2/dropped "dropped: https://example.org/" "dropped: https://example.org/"
+  brought "and the page that it came from heard so" drags/ended copy copy
+  kill "${started[@]}"
+  return $wrong
 }
 
 failed=0
 if [ "$os" = linux ]; then
   echo "--- by hand, how far the window moved, and grew"; by_hand || failed=1
-  echo "--- what a page's own drags bring"; within_a_page || failed=1
+  echo "--- what a page's drags bring"; drags || failed=1
 fi
 echo "--- the window's log"
 cat "$log" 2>/dev/null

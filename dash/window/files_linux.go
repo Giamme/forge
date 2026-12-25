@@ -24,6 +24,10 @@ const addressList = "text/uri-list"
 // Of one from another program it reads the files. What becomes of them is the page's: this only looks on. Once they are let go
 // of it would be too late, as the program that they come from takes them back when the page is done.
 //
+// It tells that program that they have arrived, too. WebKit means to, but GTK does not take its word where the drag could have
+// become more than one thing, a copy or a move, and a file from GNOME's Files always could. The picture of the file stayed on
+// the screen, and stood in the way of the next one.
+//
 // One that began in the window never brings a file. A page writes into a drag of its own what it likes, the address of any file
 // of the person's too, and there were WebKits that handed it the file when the person let go (CVE-2025-13947). So the window
 // keeps such a drop from the page, whichever WebKit there is.
@@ -55,8 +59,11 @@ func (d *desktop) watchDrags() {
 		poured     func(memory, result uintptr, wrong *uintptr) int
 		memoryAt   func(memory uintptr) *byte
 		memorySize func(memory uintptr) uint
+		keep       func(object uintptr) uintptr
 		letGo      func(object uintptr)
+		actionsOf  func(drop uintptr) int32
 		end        func(drop uintptr, action int32)
+		soon       func(priority int32, call, data, free uintptr) uint32
 	)
 	window := uintptr(d.win.NativeWindow())
 	if window == 0 || !fromGTK(map[any]string{&newTarget: "gtk_drop_target_async_new",
@@ -67,7 +74,8 @@ func (d *desktop) watchDrags() {
 		&nth: "g_slist_nth_data", &freeList: "g_slist_free", &pathOf: "g_file_get_path", &freeText: "g_free",
 		&open: "gdk_drop_read_async", &opened: "gdk_drop_read_finish", &newMemory: "g_memory_output_stream_new_resizable",
 		&pour: "g_output_stream_splice_async", &poured: "g_output_stream_splice_finish", &memoryAt: "g_memory_output_stream_get_data",
-		&memorySize: "g_memory_output_stream_get_data_size", &letGo: "g_object_unref", &end: "gdk_drop_finish"}) {
+		&memorySize: "g_memory_output_stream_get_data_size", &keep: "g_object_ref", &letGo: "g_object_unref",
+		&actionsOf: "gdk_drop_get_actions", &end: "gdk_drop_finish", &soon: "g_idle_add_full"}) {
 		return
 	}
 	const (
@@ -75,6 +83,7 @@ func (d *desktop) watchDrags() {
 		ordinary   = 0     // G_PRIORITY_DEFAULT
 		allKinds   = 0     // no formats: whatever a drag has
 		noAction   = 0     // the window does nothing with it. What the page would do, the page says.
+		copied     = 1     // GDK_ACTION_COPY
 		closesBoth = 1 | 2 // G_OUTPUT_STREAM_SPLICE_CLOSE_SOURCE and …_TARGET
 		no, yes    = 0, 1
 	)
@@ -139,12 +148,20 @@ func (d *desktop) watchDrags() {
 		return noAction
 	})
 	moves := purego.NewCallback(func(_, _ uintptr, _, _ float64, _ uintptr) uintptr { return noAction })
+	arrived := purego.NewCallback(func(drop uintptr) uintptr {
+		end(drop, copied)
+		letGo(drop)
+		return no // and is not called again
+	})
 	drops := purego.NewCallback(func(_, drop uintptr, _, _ float64, _ uintptr) uintptr {
-		if ownDrag(drop) == 0 || has(formats(drop), addressList) == 0 || clean == visit {
-			return no // it is not taken here, and goes on to the page
+		if ownDrag(drop) != 0 && has(formats(drop), addressList) != 0 && clean != visit {
+			end(drop, noAction)
+			return yes
 		}
-		end(drop, noAction)
-		return yes
+		if actions := actionsOf(drop); actions&(actions-1) != 0 { // more than one
+			soon(ordinary, arrived, keep(drop), 0) // when WebKit is done with it
+		}
+		return no // it is not taken here, and goes on to the page
 	})
 	application.InvokeSync(func() {
 		target := newTarget(allKinds, noAction)
