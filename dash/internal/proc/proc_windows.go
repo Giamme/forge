@@ -30,6 +30,12 @@ func DetachWindowed(cmd *exec.Cmd) {
 	cmd.SysProcAttr.CreationFlags |= windows.CREATE_NEW_PROCESS_GROUP | windows.DETACHED_PROCESS
 }
 
+var allowFront = windows.NewLazySystemDLL("user32.dll").NewProc("AllowSetForegroundWindow")
+
+// GiveFront lets the program pid bring its window to the front. Windows allows it only to the program
+// that the person turned to last, and this one hands it on.
+func GiveFront(pid int) { _, _, _ = allowFront.Call(uintptr(pid)) }
+
 // MSYSQuoting gives cmd the command line an MSYS2 program reads back exactly (MSYSCommandLine) when its
 // program is one (MSYSProgram): Git Bash, which runs forge. Other programs keep Go's own quoting.
 func MSYSQuoting(cmd *exec.Cmd) {

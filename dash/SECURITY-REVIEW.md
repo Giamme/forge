@@ -216,10 +216,13 @@ else of its own:
   renamed): its pid, the port, and a random token of its own. A second `forge dash open` reads the
   file, checks that the pid is alive, sends a random nonce to `POST /hello` and checks the answer is
   HMAC-SHA256(token, nonce), then sends the new link to `POST /show`. Both routes want the token in
-  `X-Forge-Window-Token`; `/show` loads only a link `launcher.Link` makes, as the window's standard
-  input does, and brings the window forward. Another process that took the port answers no proof and
-  is told nothing; the window removes the file when it closes, and only its own. Tests:
-  `window/live_test.go`, `browser/reuse_test.go`.
+  `X-Forge-Window-Token`; `/show` takes only a link `launcher.Link` makes, as the window's standard
+  input does, and brings the window forward. It loads the link when it leads to another start of the app
+  than the page has, and else only goes to the run it names. A press on the icon does the same with no
+  link, and has an app that stopped start again. Another process that took the port answers no proof and
+  is told nothing; the window removes the file when it closes, and only its own. Two that open at the
+  same moment wait for each other at `window.lock`. Tests: `window/live_test.go`,
+  `browser/reuse_test.go`.
 
 ### Dependencies
 

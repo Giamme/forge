@@ -175,5 +175,5 @@ func openByBundle(app string) int {
 	}
 	s.Version = versionOf(s.Program)
 	goOnAsNew(app, o.stateDir, s, stderr)
-	return openNow(o, s, stderr) // a window that is there was opened from somewhere else: the system brings one of its own forward
+	return show(o, nil, s, stderr)
 }

@@ -42,12 +42,8 @@ func tryDesktop(goos string) *tried {
 		screen: view{width: 1200, height: 800}}
 	close(w.up)
 	w.load = func(link *url.URL) { w.note("load " + link.Host) }
-	w.forward = func(link *url.URL) {
-		if link == nil {
-			w.note("forward")
-		} else {
-			w.note("forward to " + link.Host)
-		}
+	w.forward = func() {
+		w.note("forward")
 		w.desktop.mu.Lock()
 		w.closed = false
 		w.desktop.mu.Unlock()

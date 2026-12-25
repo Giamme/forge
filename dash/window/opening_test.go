@@ -103,9 +103,9 @@ func TestTheWindowIsThereBeforeTheApp(t *testing.T) {
 		t.Errorf("it did not wait for the window: did %q", w.done())
 	case <-time.After(300 * time.Millisecond):
 	}
-	w.mu.Lock()
+	w.desktop.mu.Lock()
 	w.link = &url.URL{Scheme: "http", Host: "127.0.0.1:9000"}
-	w.mu.Unlock()
+	w.desktop.mu.Unlock()
 	close(w.up)
 	<-over
 	if got := w.done(); got != "" {
@@ -119,10 +119,13 @@ func TestAWebviewThatDoesNotWorkLeavesTheAppToTheLauncher(t *testing.T) {
 	w := tryDesktop("windows")
 	w.stderr = heard
 	w.starter = starter{Program: "gone"}
-	w.openElsewhere() // it was up: nothing is asked of the program that is not there
+	w.gaveUp(nil) // it was up: nothing is asked of the program that is not there
+	w.up = make(chan struct{})
+	w.gaveUp(w.link) // the launcher sees to it
 	if heard.Len() != 0 {
-		t.Errorf("a window that was up said %q", heard)
+		t.Errorf("a window that was up, or came from the launcher, said %q", heard)
 	}
-	w.stderr, w.up, w.starter = io.Discard, make(chan struct{}), fakeStarter(t, "opens")
-	w.openElsewhere()
+	if got := openElsewhere(fakeStarter(t, "opens"), io.Discard); got != exitOK {
+		t.Errorf("the app that opens elsewhere ended with %d", got)
+	}
 }

@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -86,7 +87,12 @@ func (s starter) environ() ([]string, error) {
 	if _, err := os.Stat(s.Program); err != nil {
 		return nil, errors.New("it is no longer at " + s.Program)
 	}
-	env := os.Environ()
+	// The word that a Linux desktop gave this program is for its window alone (openInOther). A program that the person starts in a
+	// terminal of the app would take it for its own, and its window would come up behind the others.
+	env := slices.DeleteFunc(os.Environ(), func(set string) bool {
+		name, _, _ := strings.Cut(set, "=")
+		return name == activationVariable || name == startupVariable
+	})
 	for name, value := range s.Env {
 		env = append(env, name+"="+value)
 	}

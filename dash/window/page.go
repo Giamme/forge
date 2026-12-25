@@ -92,6 +92,11 @@ func stateScript(state windowState, ours string) string {
 	return "location.href.startsWith(" + jsString(ours) + ") && window.__forgeWindowState && window.__forgeWindowState(" + string(data) + ");"
 }
 
+// goScript has the page, where its address begins as ours do, go to another one within it: what stands after the #.
+func goScript(ours, to string) string {
+	return "location.href.startsWith(" + jsString(ours) + ") && (location.hash = " + jsString(to) + ");"
+}
+
 // commandScript has the page run a command as one of its keys does. command is JSON of the window's own (menu.json).
 func commandScript(command []byte) string {
 	return "window.__forgeCommand && window.__forgeCommand(" + string(command) + ");"

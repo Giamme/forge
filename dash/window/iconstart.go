@@ -20,20 +20,7 @@ func openByIcon(stateDir string) int {
 		didNotStart(stderr, err)
 		return exitWindow
 	}
-	return openNow(options{stateDir: stateDir, smokeFile: os.Getenv(smokeVariable)}, s, stderr)
-}
-
-// openNow opens the window at once, with the app starting behind it. A window that is there already comes forward, and where none
-// can be shown `forge dash open` knows another way.
-func openNow(o options, s starter, stderr io.Writer) int {
-	if !isOpen(o.stateDir) && canShow() == nil {
-		return show(o, nil, s, stderr)
-	}
-	if err := s.openWindow(stderr); err != nil {
-		didNotStart(stderr, err)
-		return exitWindow
-	}
-	return exitOK
+	return show(options{stateDir: stateDir, smokeFile: os.Getenv(smokeVariable)}, nil, s, stderr)
 }
 
 // ownLog is the window's log, to be written to until done.

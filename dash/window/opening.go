@@ -2,7 +2,9 @@ package main
 
 import (
 	_ "embed"
+	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -40,9 +42,8 @@ func (d *desktop) serveOpening(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte(openingPage(g, d.goos)))
 }
 
-// opened is the window with that page: from now on a second press comes to it, and the page hears how the window stands.
+// opened is the window with that page, which hears how the window stands.
 func (d *desktop) opened() {
-	d.takeOpens()
 	d.mu.Lock()
 	d.told = nil
 	d.mu.Unlock()
@@ -75,16 +76,25 @@ func (d *desktop) ours() string {
 	return ownAddress(d.goos)
 }
 
-// openElsewhere is for a webview that turned out not to work: `forge dash open` has another way to show the app, in Chrome.
-func (d *desktop) openElsewhere() {
+// gaveUp is for a webview that failed. One that never worked has shown nothing, and whoever pressed the icon (with no link) still
+// waits for the app.
+func (d *desktop) gaveUp(link *url.URL) {
 	select {
 	case <-d.up:
-		return // it did work, and showed why whatever went wrong went wrong
 	default:
+		if link == nil {
+			openElsewhere(d.starter, d.stderr)
+		}
 	}
-	if err := d.starter.openWindow(d.stderr); err != nil {
-		didNotStart(d.stderr, err)
+}
+
+// openElsewhere opens the app without this window: `forge dash open` has another way to show it, in Chrome.
+func openElsewhere(s starter, stderr io.Writer) int {
+	if err := s.openWindow(stderr); err != nil {
+		didNotStart(stderr, err)
+		return exitWindow
 	}
+	return exitOK
 }
 
 // ownAddress is where Wails has the window's own pages on goos.
