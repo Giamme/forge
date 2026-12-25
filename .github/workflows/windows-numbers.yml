@@ -1,0 +1,20 @@
+# How long a program's number stays its own on Windows. A throwaway branch, not for a merge.
+name: Numbers of ended programs on Windows
+
+on:
+  push:
+    branches: [ci/windows-probe-numbers]
+
+permissions:
+  contents: read
+
+jobs:
+  numbers:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.x"
+      - run: python -u .github/windows-numbers.py
