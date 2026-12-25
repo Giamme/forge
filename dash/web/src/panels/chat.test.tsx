@@ -123,7 +123,11 @@ describe('Chat', () => {
     const turn = { n: 2, kind: 'reply' as const, model: 'opus:high', started: NOW - 12, events: [], steps }
     const { posts } = await panel(<ChatPanel />, { routes: { [PATH]: chat({ state: 'replying', turn }) } })
     expect(await screen.findByText('Thinking')).toBeInTheDocument()
-    expect(screen.getByText('rg -n cursor api/')).toBeInTheDocument()
+    // One line says what it does now; the rest is a press away.
+    const line = screen.getByRole('button', { name: /^2 steps/ })
+    expect(line).toHaveTextContent('2 stepsReadapi/search.py')
+    await userEvent.click(line)
+    expect(within(screen.getByRole('list', { name: 'What it did' })).getAllByRole('listitem').map((step) => step.textContent)).toEqual(['Ranrg -n cursor api/', 'Readapi/search.py'])
     expect(screen.getByRole('button', { name: 'Draft the goal' })).toBeDisabled()
     await userEvent.click(screen.getByRole('button', { name: 'Stop the answer' }))
     // Its key gives way to Send, so the keys go to the next message.
@@ -141,7 +145,7 @@ describe('Chat', () => {
     text = 'One page'
     h.send('chats', { at: 2, key: 'c1' })
     await screen.findByText('One page')
-    expect(new Set(drawn.mock.calls.map(([{ text }]) => text))).toEqual(new Set(['One', 'One page']))
+    expect(new Set(drawn.mock.calls.map(([{ text }]) => text))).toEqual(new Set(['One page']))
   })
 
   it('shows the answer as the model writes it', async () => {
@@ -163,9 +167,40 @@ describe('Chat', () => {
     expect(writing).toHaveTextContent('Use a cursor')
     expect(writing).toHaveAttribute('aria-hidden', 'true')
     expect(writing.querySelector('strong')).toHaveTextContent('cursor')
-    // What it said before stays in the lines of what it did.
-    const did = within(screen.getByRole('list', { name: 'What it does' })).getAllByRole('listitem')
-    expect(did.map((line) => line.textContent)).toEqual(['Readapi/search.py', 'It counts the pages.'])
+    // What it said before is the newest of what it did.
+    expect(screen.getByRole('button', { name: /^2 steps/ })).toHaveTextContent('2 stepsIt counts the pages.')
+  })
+
+  it('leaves an answer where it is as it lands, with the steps that one opened', async () => {
+    const steps = [{ kind: 'read', title: 'Read', text: 'api/search.py' }]
+    const said = [...chat().messages, { n: 3, role: 'user' as const, kind: 'message' as const, text: 'By page', at: NOW - 9 }]
+    let now = chat({ state: 'replying', messages: said, turn: { n: 2, kind: 'reply', model: 'opus:high', started: NOW - 3, events: [], steps, text: 'Use a cur' } })
+    const { h } = await panel(<ChatPanel />, { routes: { [`GET ${PATH}`]: () => now } })
+    await userEvent.click(await screen.findByRole('button', { name: /^1 step/ }))
+    const line = screen.getByRole('button', { name: '1 step' }) // what it does now stands in the list
+    now = chat({ messages: [...said, { n: 4, role: 'assistant', kind: 'message', text: 'Use a cursor.', at: NOW, model: 'opus:high', steps, seconds: 5 }] })
+    h.send('chats', { at: 2, key: 'c1' })
+    expect(await screen.findByText('Use a cursor.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '1 step · 5s' })).toBe(line)
+    expect(line).toHaveAttribute('aria-expanded', 'true')
+    expect(document.querySelector('[data-slot="chat-writing"]')).toBeNull()
+  })
+
+  it('writes a goal into its card from the first word on, without the fence that a model puts around it', async () => {
+    const drafting = (text: string) => chat({ state: 'drafting', turn: { n: 2, kind: 'goal', model: 'opus:high', started: NOW - 3, events: [], text } })
+    let now = drafting('')
+    const { h } = await panel(<ChatPanel />, { routes: { [`GET ${PATH}`]: () => now } })
+    expect(await screen.findByText('Drafting the goal')).toBeInTheDocument()
+    expect(screen.queryByText('The goal for the planner')).toBeNull()
+    now = drafting('```markdown\n# Paginate the search\n\nCursor')
+    h.send('chats', { at: 2, key: 'c1' })
+    const card = (await screen.findByText('The goal for the planner')).closest('[data-slot="goal"]') as HTMLElement
+    expect(card.querySelector('[data-slot="chat-writing"]')).toHaveTextContent(/^Paginate the searchCursor$/)
+    expect(within(card).getByRole('status')).toHaveTextContent('Drafting the goal')
+    now = chat({ messages: [...chat().messages, { n: 3, role: 'assistant', kind: 'goal', text: '# Paginate the search\n\nCursor pagination.\n', at: NOW, model: 'opus:high' }] })
+    h.send('chats', { at: 3, key: 'c1' })
+    await waitFor(() => expect(within(card).getByRole('button', { name: /Plan it/ })).toBeInTheDocument()) // in the same card
+    expect(within(card).queryByRole('status')).toBeNull()
   })
 
   it('drafts the goal with the model picked for the next message', async () => {

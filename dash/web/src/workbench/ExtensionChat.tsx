@@ -80,8 +80,18 @@ export function ExtensionChat({ def }: { def: ChatDef }) {
           : `Ask ${agent}…`
   return (
     <div data-slot="extension-chat" className="flex h-full min-h-0 flex-col">
-      {(chats.value?.length ?? 0) > 0 && (
-        <Bar agent={agent} chat={chat} chats={chats.value!} current={key} busy={busy} readOnly={readOnly} onOpen={open} onGoal={() => void actIn(place, () => chatApi.goal(key!, changedModel), 'No goal was drafted', 'goal')} />
+      {(shown || (chats.value?.length ?? 0) > 0) && (
+        <Bar
+          agent={agent}
+          chat={chat}
+          chats={chats.value ?? []}
+          current={key}
+          begun={key ? undefined : desk.sending?.text}
+          busy={busy}
+          readOnly={readOnly}
+          onOpen={open}
+          onGoal={() => void actIn(place, () => chatApi.goal(key!, changedModel), 'No goal was drafted', 'goal')}
+        />
       )}
       {shown ? (
         <Messages chat={chat ?? { key: '', repo: project, messages: [], turn: null }} sending={desk.sending} doing={desk.doing} onRetry={able ? retry : undefined} />
@@ -164,12 +174,14 @@ function Hello({ def, project, onStart }: { def: ChatDef; project: string; onSta
   )
 }
 
-// Bar names the chat shown, and lists the earlier ones under its name.
+// Bar names the chat shown, and lists the earlier ones under its name. A new one has its name from the moment its first
+// words go out (begun): forge names a chat by their first line.
 function Bar({
   agent,
   chat,
   chats,
   current,
+  begun,
   busy,
   readOnly,
   onOpen,
@@ -179,6 +191,7 @@ function Bar({
   chat: Chat | null
   chats: readonly ChatSummary[]
   current: string | null
+  begun?: string
   busy: boolean
   readOnly: boolean
   onOpen: (key: string | null) => void
@@ -186,7 +199,7 @@ function Bar({
 }) {
   const [listed, setListed] = useState(false)
   const now = useNow(60_000)
-  const title = current ? chatTitle(chat ?? chats.find((c) => c.key === current) ?? { title: null }) : 'New chat'
+  const title = current ? chatTitle(chat ?? chats.find((c) => c.key === current) ?? { title: null }) : begun ? begun.trim().split('\n', 1)[0] : 'New chat'
   const spoke = chat?.messages.some((m) => m.role === 'user') ?? false
   return (
     <div className="flex min-h-9 items-center gap-0.5 border-b border-rule py-1 pr-1.5 pl-1.5">

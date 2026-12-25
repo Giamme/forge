@@ -180,6 +180,16 @@ describe("an extension's chat", () => {
     expect(within(screen.getByRole('log')).getByText('Draw a login page')).toBeInTheDocument()
   })
 
+  it('has its bar, with the name of the new chat, from the moment the first message goes out', async () => {
+    await open()
+    expect(await screen.findByRole('heading', { name: 'Designer' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'New chat' })).toBeNull()
+    act(() => changeDesk(PLACE, { sending: { text: 'Draw a login page\nwith two fields', context: [], pictures: [] } }))
+    expect(within(screen.getByRole('log')).getByText(/with two fields/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Draw a login page', expanded: false })).toBeInTheDocument() // the earlier ones are under it
+    expect(screen.getByRole('button', { name: 'New chat' })).toBeDisabled()
+  })
+
   it('says what its agent may change: with the tools it names, all of them when it names none, or nothing', async () => {
     const manifest = DESIGN.manifest!
     const chatWith = (tools: string[] | undefined, all = manifest.tools): Extension => ({ ...DESIGN, manifest: { ...manifest, tools: all, chats: [{ ...manifest.chats![0], tools }] } })
