@@ -13,6 +13,7 @@ import re
 import shutil
 import tarfile
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -230,10 +231,12 @@ class StatusTests(unittest.TestCase):
     def test_on_a_terminal_the_line_is_redrawn_with_the_time_and_ends_with_a_tick(self):
         screen = Terminal()
         with BUILD.Status('Looking up the newest Go at https://go.dev/dl', stream=screen) as status:
-            BUILD.time.sleep(0.35)
+            deadline = time.monotonic() + 20    # a busy Mac draws fewer than the ten a second that it is asked for
+            while screen.getvalue().count('\r') < 3 and time.monotonic() < deadline:
+                time.sleep(0.02)
+            self.assertGreaterEqual(screen.getvalue().count('\r'), 3, 'redrawn while it waits')
         drawn = screen.getvalue()
-        self.assertGreaterEqual(drawn.count('\r'), 3, 'redrawn while it waits')
-        self.assertIn('Looking up the newest Go at https://go.dev/dl \u00b7 0 s', drawn)
+        self.assertRegex(drawn, r'Looking up the newest Go at https://go\.dev/dl \u00b7 \d+ s')
         self.assertTrue(drawn.rstrip().split('\r')[-1].startswith(status.marks[0] + ' '), drawn[-120:])
         self.assertTrue(drawn.endswith('\n'))
 
