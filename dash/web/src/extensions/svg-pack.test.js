@@ -14,6 +14,8 @@ import { placesOf } from '../../../internal/extensions/builtin/svg/doc/places.js
 import { Source } from '../../../internal/extensions/builtin/svg/doc/tile.js'
 import { Steps } from '../../../internal/extensions/kit/steps.js'
 import { AppIcons } from '../../../internal/extensions/builtin/svg/view/pack.js'
+import '../../../internal/extensions/kit/controls.js'
+import { render } from '../../../internal/extensions/kit/html.js'
 import { fakeBridge } from './fake-bridge.js'
 import { studioOn } from './svg-studio.js'
 
@@ -400,6 +402,22 @@ describe('the page that makes them', () => {
     // One that is no file yet can be made into icons too.
     await icons.begin({ drawing: new Drawing(ICON), path: 'sun.svg' })
     expect(icons.of).toMatchObject({ path: null, name: 'sun' })
+  })
+
+  it('has its colours to pick from in the picker of the ground, and white and black', async () => {
+    // jsdom draws no picture, reads no colour and opens no popover.
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:look', revokeObjectURL: () => {} }))
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ clearRect() {}, fillRect() {}, getImageData: () => ({ data: [204, 51, 51, 255] }) })
+    Object.assign(HTMLElement.prototype, { showPopover() {}, hidePopover() {} })
+    await icons.begin({ path: 'src/disc.svg' })
+    const left = document.body.appendChild(document.createElement('div'))
+    render(icons.left(), left)
+    left.querySelector('fd-color[label^="Ground"] button').click()
+    const offered = [...document.querySelectorAll('.fd-swatches > button')]
+    expect(offered.map((el) => el.getAttribute('aria-label'))).toEqual(['#cc3333', '#ffffff', '#16181d'])
+    offered[1].click()
+    expect(icons.plan.ground).toBe('#ffffff')
+    document.body.replaceChildren()
   })
 
   // late has what the store keeps come only once the test says so, as on a computer that has much to do.
