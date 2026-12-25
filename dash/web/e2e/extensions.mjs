@@ -31,7 +31,7 @@ import { design, designAgain } from './design.mjs'
 import { designHands } from './design-hands.mjs'
 import { designTabs } from './design-tabs.mjs'
 import { github } from './github.mjs'
-import { astray, closing, contentsOf, drawn as frameDrawn, oneStepBehind, onScreen, pressOn, runFacts, soonOver, steadyHands, still, wordsUnder } from './hands.mjs'
+import { answers, astray, closing, contentsOf, drawn as frameDrawn, oneStepBehind, onScreen, pressOn, runFacts, soonOver, steadyHands, still, wordsUnder } from './hands.mjs'
 import { imagine, imagineLocked } from './imagine.mjs'
 import { local } from './local.mjs'
 import { apart, lostOnTheWay } from './lost.mjs'
@@ -822,6 +822,10 @@ try {
   // theme. The key runs its action through the confirm dialog; the mark follows what the background page
   // says, and a slow answer holds nothing back; hidden from its own menu, the key is gone from every row.
   const goTo = (address) => page.evaluate((a) => (window.location.hash = a), address)
+  // One of the app's own first: only here is a harness installed on every machine, the stand-in. The first is picked already.
+  await goTo('#/library/harnesses/installed')
+  if (await answers(page, page.locator('[data-harness]:not([aria-selected=true]):visible').first())) step('a row that can be pressed answers to the pointer')
+  else fail('the row of a harness does not answer to the pointer')
   const everyRun = page.locator('[data-slot=every-run]')
   const runRows = everyRun.locator('[data-row]')
   const rowKeyOf = (row) => row.locator('[data-slot=row-keys] button[data-piece="starter/init"]')
