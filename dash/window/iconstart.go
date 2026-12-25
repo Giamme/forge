@@ -10,9 +10,9 @@ import (
 
 // A window that was opened by its icon has no terminal to say something in.
 
-// openByIcon opens Forge for whoever pressed its icon, among their programs or in a taskbar. (A Mac starts the bundle:
-// openByBundle.)
-func openByIcon(stateDir string) int {
+// openByIcon opens Forge for whoever pressed its icon, among their programs or in a taskbar, or let go of folders on it. (A Mac
+// starts the bundle: openByBundle.)
+func openByIcon(stateDir string, folders []string) int {
 	stderr, done := ownLog(stateDir)
 	defer done()
 	s, err := readStarter(filepath.Join(stateDir, startFile))
@@ -20,7 +20,7 @@ func openByIcon(stateDir string) int {
 		didNotStart(stderr, err)
 		return exitWindow
 	}
-	return show(options{stateDir: stateDir, smokeFile: os.Getenv(smokeVariable)}, nil, s, stderr)
+	return show(options{stateDir: stateDir, smokeFile: os.Getenv(smokeVariable), folders: folders}, nil, s, stderr)
 }
 
 // ownLog is the window's log, to be written to until done.

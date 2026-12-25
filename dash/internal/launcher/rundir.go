@@ -14,6 +14,9 @@ import (
 	"time"
 )
 
+// errNoRun says that nothing about a folder is a run's.
+var errNoRun = errors.New("not a forge run (no tasks.tsv, and no prompt.md with repo)")
+
 // RunInfo checks that dir is a forge run dir, as `forge ui open DIR` checks it, and returns its
 // repository (the first line of dir/repo) and its run key. A plan run has tasks.tsv; a solo run has
 // prompt.md and repo.
@@ -29,7 +32,7 @@ func RunInfo(dir string) (repo, key string, err error) {
 	marker := filepath.Join(real, "repo")
 	solo := isFile(filepath.Join(real, "prompt.md")) && exists(marker)
 	if !plan && !solo {
-		return "", "", errors.New("not a forge run (no tasks.tsv, and no prompt.md with repo)")
+		return "", "", errNoRun
 	}
 	file, err := openRegular(marker, os.O_RDONLY)
 	if err != nil {

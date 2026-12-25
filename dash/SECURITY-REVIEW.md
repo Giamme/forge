@@ -219,10 +219,16 @@ else of its own:
   `X-Forge-Window-Token`; `/show` takes only a link `launcher.Link` makes, as the window's standard
   input does, and brings the window forward. It loads the link when it leads to another start of the app
   than the page has, and else only goes to the run it names. A press on the icon does the same with no
-  link, and has an app that stopped start again. Another process that took the port answers no proof and
-  is told nothing; the window removes the file when it closes, and only its own. Two that open at the
-  same moment wait for each other at `window.lock`. Tests: `window/live_test.go`,
+  link, and has an app that stopped start again. With the names of folders, which were let go of on the
+  icon, the window runs the launcher once for each, with no shell in between (`forge dash open FOLDER`), so
+  that the app itself decides whether a folder may be a project. Another process that took the port
+  answers no proof and is told nothing; the window removes the file when it closes, and only its own. Two
+  that open at the same moment wait for each other at `window.lock`. Tests: `window/live_test.go`,
   `browser/reuse_test.go`.
+- On a Mac the window lists the projects of late in its menu bar. It asks the app for them
+  (`GET /api/projects`) with the token of its own link, and gives the paths of ten folders at most to the
+  system, as every program does with what a person opens in it: the Dock shows them in the menu of
+  Forge's icon. macOS keeps that list in the person's own Library. Tests: `window/recent_test.go`.
 
 ### Dependencies
 

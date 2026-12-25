@@ -16,7 +16,7 @@ Name=Forge
 Comment=Your AI agents at work: plan, watch, review
 Icon=/home/ada/.local/state/forge/dash/forge.png
 TryExec=/opt/forge/forge-dash-window
-Exec="/opt/forge/forge-dash-window" --state "/home/ada/.local/state/forge/dash" --start
+Exec="/opt/forge/forge-dash-window" --state "/home/ada/.local/state/forge/dash" --start %F
 StartupWMClass=forge-dash
 StartupNotify=true
 SingleMainWindow=true
@@ -30,7 +30,7 @@ NoDisplay=true
 	// A path can have anything in it. What is quoted is read twice: as the entry's value, and then as a word of a command.
 	got = string(entry("/a b/$HOME/`x`/50%/\"q\"/back\\slash/window", "/two\nlines", "/x\\y.png", true))
 	for _, line := range []string{
-		`Exec="/a b/\\$HOME/\\` + "`x\\\\`" + `/50%%/\\"q\\"/back\\\\slash/window" --state "/two\nlines" --start`,
+		`Exec="/a b/\\$HOME/\\` + "`x\\\\`" + `/50%%/\\"q\\"/back\\\\slash/window" --state "/two\nlines" --start %F`,
 		`TryExec=/a b/$HOME/` + "`x`" + `/50%/"q"/back\\slash/window`,
 		`Icon=/x\\y.png`,
 	} {
@@ -64,7 +64,7 @@ func TestTheEntryIsWrittenOnceWithWhatItLeadsTo(t *testing.T) {
 	w.goByName()
 	at := filepath.Join(data, "applications", "io.github.giamme.forge.desktop")
 	written, err := os.ReadFile(at)
-	if err != nil || !strings.Contains(string(written), ` --state "`+state+`" --start`) {
+	if err != nil || !strings.Contains(string(written), ` --state "`+state+`" --start %F`) {
 		t.Fatalf("%v\n%s", err, written)
 	}
 	if picture, err := os.ReadFile(filepath.Join(state, "forge.png")); err != nil || len(picture) != len(icon) {

@@ -41,7 +41,12 @@ func tryDesktop(goos string) *tried {
 	w := &tried{desktop: &desktop{goos: goos, link: gone, stderr: io.Discard, took: make(chan struct{}, 1), up: make(chan struct{})},
 		screen: view{width: 1200, height: 800}}
 	close(w.up)
-	w.load = func(link *url.URL) { w.note("load " + link.Host) }
+	w.load = func(link *url.URL) {
+		at := *link
+		at.Scheme, at.Path, at.RawQuery = "", "", "" // the token is in no word of a test
+		w.note("load " + strings.TrimPrefix(at.String(), "//"))
+	}
+	w.warn = func(what, why string) { w.note(what + ": " + why) }
 	w.forward = func() {
 		w.note("forward")
 		w.desktop.mu.Lock()
@@ -95,7 +100,7 @@ func TestEachItemOfTheMenuBarDoesOneThing(t *testing.T) {
 			if does != 1 {
 				t.Errorf("%s, %s: does %d things", menu, entry.Title, does)
 			}
-			if _, known := roles[entry.Role]; entry.Role != "" && entry.Role != "about" && !known {
+			if _, known := roles[entry.Role]; entry.Role != "" && entry.Role != "about" && entry.Role != "recent" && !known {
 				t.Errorf("%s, %s: no role %q", menu, entry.Title, entry.Role)
 			}
 			if entry.Open != "" && !strings.HasPrefix(entry.Open, "https://") {
@@ -136,7 +141,7 @@ func TestTheMenuBarIsBuilt(t *testing.T) {
 			if (item.GetAccelerator() == "") != (entry.Keys == "") {
 				t.Errorf("%s: the keys %q came out as %q", entry.Title, entry.Keys, item.GetAccelerator())
 			}
-			if item.Enabled() != (entry.Command == nil) {
+			if item.Enabled() != (entry.Command == nil && entry.Role != "recent") {
 				t.Errorf("%s: enabled %v before the page is there", entry.Title, item.Enabled())
 			}
 		}

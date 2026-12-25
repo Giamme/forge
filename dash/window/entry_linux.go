@@ -89,7 +89,9 @@ func entry(program, stateDir, picture string, listed bool) []byte {
 		"Comment=" + tagline + "\n" +
 		"Icon=" + entryValue(picture) + "\n" +
 		"TryExec=" + entryValue(program) + "\n" +
-		"Exec=" + entryValue(entryWord(program)+" --state "+entryWord(stateDir)+" --start") + "\n" +
+		// The folders that were let go of on its icon (%F). It does not say that it opens folders (MimeType): on a desktop where
+		// nothing else did, it would be what a press on any folder opens.
+		"Exec=" + entryValue(entryWord(program)+" --state "+entryWord(stateDir)+" --start %F") + "\n" +
 		"StartupWMClass=" + windowClass + "\n" +
 		"StartupNotify=true\n" + // the desktop shows that it starts, until its window is there
 		"SingleMainWindow=true\n" + // the desktop offers no second one
