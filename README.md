@@ -235,7 +235,7 @@ command, host and folder it may use.
 <td width="50%" valign="top"><img src="dash/docs/media/ext-architecture.webp" alt="Architecture: a project as a map of its parts with the lines between them, and its layers and rules on the right."><br><b>Architecture.</b> Your project as a map, read from its code: who uses what, down to the line, and what a branch or a run does to it.</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><img src="dash/docs/media/ext-svg.webp" alt="SVG Studio: the labels, logos and icons of a project on one wall, by folder."><br><b>SVG Studio.</b> Every icon and logo of the project on one wall, an editor for each, and a small model that draws new ones.</td>
+<td width="50%" valign="top"><img src="dash/docs/media/ext-svg.webp" alt="SVG Studio: the labels, logos and icons of a project on one wall, by folder."><br><b>SVG Studio.</b> Every icon and logo of the project on one wall, an editor for each, and new ones from your AI or out of a picture.</td>
 <td width="50%" valign="top"><img src="dash/docs/media/ext-github.webp" alt="GitHub: the pull requests by what they wait for, and one of them open beside the list."><br><b>GitHub.</b> Pull requests, issues and milestones, beginning with what waits for you. Any issue can become a run.</td>
 </tr>
 <tr>
