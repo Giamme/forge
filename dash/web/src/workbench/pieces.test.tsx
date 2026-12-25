@@ -310,10 +310,12 @@ describe('sections', () => {
 
   function Sections() {
     const [status, setStatus] = useState('running')
+    const [run, setRun] = useState(RUN.run)
     return (
       <>
         <button onClick={() => setStatus('done')}>finish</button>
-        <PieceSections slot="run.sections" context={{ ...RUN, status }} />
+        <button onClick={() => setRun(`${run}+`)}>another run</button>
+        <PieceSections slot="run.sections" context={{ ...RUN, run, status }} />
       </>
     )
   }
@@ -413,6 +415,19 @@ describe('sections', () => {
     await waitFor(() => expect(names()).toEqual(['Sounds', 'Deploys']))
     h.comeBack()
     expect(names()).toEqual(['Deploys', 'Sounds'])
+  })
+
+  it('come in below the others for another run when the one before had nothing for them', async () => {
+    const h = await draw(<Sections />, TWO, { checks: (row) => (row.run === `${RUN.run}+` ? null : { text: '4' }) })
+    await waitFor(() => expect(names()).toEqual(['Deploys', 'Sounds']))
+    const sounds = screen.getByTitle('Sounds, Harbor')
+    fireEvent.click(screen.getByRole('button', { name: 'another run' }))
+    await waitFor(() => expect(names()).toEqual(['Sounds']))
+    fireEvent.click(screen.getByRole('button', { name: 'another run' }))
+    await waitFor(() => expect(names()).toEqual(['Sounds', 'Deploys']))
+    expect(screen.getByTitle('Sounds, Harbor')).toBe(sounds) // and its page did not load again
+    h.comeBack()
+    await waitFor(() => expect(names()).toEqual(['Deploys', 'Sounds']))
   })
 
   it('show a page that never says how high it is a moment after it loaded', async () => {
