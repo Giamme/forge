@@ -7,7 +7,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statS
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { attachFrom, caller, changedBy, openIn, pageOf, projectAt, sectionOf, serious, shown, until } from './asks.mjs'
+import { attachFrom, caller, changedBy, openIn, pageOf, projectAt, sectionOf, serious, shown, toProject, until } from './asks.mjs'
 import { comfy, png } from './comfy.mjs'
 import { drawn, pressOn, runFacts, tabThrough } from './hands.mjs'
 
@@ -242,9 +242,7 @@ async function inTheApp({ page, app, step, fail, picture, env, projectDir, runDi
     makes: { 'public/harbor.png': png(1200, 600, 5), 'public/header.png': png(1200, 400, 6), 'public/lamp.png': png(640, 480, 9), 'public/old.png': null },
   })
   const goTo = (address) => page.evaluate((hash) => (location.hash = hash), address)
-  await goTo(`#/projects/${encodeURIComponent(project.id)}/runs`)
-  await page.locator('[data-slot=project-strip]').getByRole('heading', { name: 'gallery' }).waitFor({ timeout: 15_000 })
-  await app('PUT', '/app/prefs/projects.picked', project.id)
+  await toProject({ page, app }, project)
   // picturesOf is Imagine's part of a page of the app, once each picture in it is there.
   const picturesOf = async (piece) => {
     const inner = await sectionOf(page, `imagine/${piece}`, () => document.querySelectorAll('.shot').length > 0 && [...document.querySelectorAll('.looks > span')].every((one) => one.querySelector('img')?.naturalWidth))

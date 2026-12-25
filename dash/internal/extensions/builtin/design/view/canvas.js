@@ -332,8 +332,8 @@ export class Canvas {
     return !!a && !!b && inside(a, b)
   }
 
-  // twice is a double click. A press has the canvas take the pointer, so this comes to it from wherever it
-  // was; pressed says on what.
+  // twice is a double click. A press has the canvas take the pointer, so this comes to it from wherever it was, also from a
+  // tile of the assets and from a guide; pressed says on what. Two quick presses of those are two presses.
   twice(event) {
     const { studio, pressed } = this
     if (studio.tool !== 'move' || (event.target !== this.el && event.target !== this.surface)) return undefined
@@ -341,8 +341,8 @@ export class Canvas {
     if (frame && this.isSmall(frame)) return this.fit([frame])
     if (studio.readOnly) return undefined
     if (pressed?.label) return this.rename(pressed.label)
-    if (pressed?.inside || pressed?.turn) return undefined
     if (pressed?.side) return studio.attempt(() => hug(studio, pressed.side))
+    if (pressed) return undefined
     const { one } = studio
     return one && this.into(one, event)
   }

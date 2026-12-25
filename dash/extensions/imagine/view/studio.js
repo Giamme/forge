@@ -70,6 +70,11 @@ export class Studio {
 
   // ---- what there is
 
+  // there is the project while its folder is: only then it has files, and a look of its own.
+  get there() {
+    return this.project && !this.project.missing ? this.project : null
+  }
+
   async load() {
     // The app tells a page that ComfyUI has started or ended once that page has asked whether it runs.
     const heard = this.bridge.local('comfyui').status().catch(() => null) // the engine says what is wrong with it
@@ -100,8 +105,8 @@ export class Studio {
     this.picked.clear()
     this.draw()
     // What is still on its way when another project is picked goes to this one.
-    const files = project && !project.missing ? new Project(this.bridge.for(project)) : null
-    await Promise.all([files?.load(), this.looks.load({ project: !!project })])
+    const files = this.there ? new Project(this.bridge.for(project)) : null
+    await Promise.all([files?.load(), this.looks.load({ project: !!this.there })])
     if (this.project !== project) return
     this.files = files
     if (this.looks.here && !this.draft.words) this.draft.look = this.looks.here

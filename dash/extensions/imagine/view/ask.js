@@ -118,15 +118,16 @@ export class Ask {
 
   drawLooks() {
     const { studio, fresh } = this
-    const { looks, draft, project } = studio
+    const says = (name) => ({ target }) => ((fresh[name] = target.value), this.drawLooks())
+    const { looks, draft, there } = studio
     const card = (id, title, inside, own = false) => html`<button type="button" class="look" role="radio" aria-checked=${String((draft.look ?? null) === id)} tabindex=${(draft.look ?? null) === id ? 0 : -1} title=${own ? looks.find(id).words : nothing} @click=${() => this.wear(id)} @contextmenu=${own ? (event) => this.ownMenu(event, id) : nothing}>${inside}<span>${title}</span></button>`
     render(
       fresh
         ? html`<form @submit=${this.keep}>
             <h3>${fresh.id ? 'Change the look' : 'New look'}</h3>
-            <fd-field label="Name"><input .value=${fresh.title} maxlength="40" autocomplete="off" @input=${({ target }) => (fresh.title = target.value)}></fd-field>
-            <fd-field label="How it is drawn" help="Goes behind the words of every picture drawn in it."><textarea class="fd-input" rows="3" maxlength="300" .value=${fresh.words} @input=${({ target }) => (fresh.words = target.value)}></textarea></fd-field>
-            <div class="row"><button type="button" class="fd-key" data-variant="ghost" @click=${() => ((this.fresh = null), this.drawLooks())}>Back</button><button type="submit" class="fd-key" data-variant="primary">Save the look</button></div>
+            <fd-field label="Name"><input .value=${fresh.title} maxlength="40" autocomplete="off" @input=${says('title')}></fd-field>
+            <fd-field label="How it is drawn" help="Goes behind the words of every picture drawn in it."><textarea class="fd-input" rows="3" maxlength="300" .value=${fresh.words} @input=${says('words')}></textarea></fd-field>
+            <div class="row"><button type="button" class="fd-key" data-variant="ghost" @click=${() => ((this.fresh = null), this.drawLooks())}>Back</button><button type="submit" class="fd-key" data-variant="primary" ?disabled=${!fresh.title.trim() || !fresh.words.trim()}>Save the look</button></div>
           </form>`
         : html`<div class="looks" role="radiogroup" aria-label="How it is drawn" @keydown=${this.arrows}>
               ${card(null, 'No look', html`<i class="blank"></i>`)}
@@ -134,7 +135,7 @@ export class Ask {
               ${looks.all.filter((one) => !looks.own.includes(one)).map((one) => card(one.id, one.title, sample(one)))}
             </div>
             <div class="row foot">
-              ${project ? html`<fd-switch label=${`In all of ${project.name}`} .value=${!!draft.look && looks.here === draft.look} ?disabled=${!draft.look || studio.locked} @change=${({ detail }) => studio.attempt(() => looks.use(detail.value ? draft.look : null)).then(() => this.draw())}></fd-switch>` : nothing}
+              ${there ? html`<fd-switch label=${`In all of ${there.name}`} .value=${!!draft.look && looks.here === draft.look} ?disabled=${!draft.look || studio.locked} @change=${({ detail }) => studio.attempt(() => looks.use(detail.value ? draft.look : null)).then(() => this.draw())}></fd-switch>` : nothing}
               <span class="fd-spacer"></span>
               <button type="button" class="fd-key" data-variant="ghost" ?disabled=${studio.locked} @click=${() => this.write({ title: '', words: '' })}><fd-icon name="plus" size="14"></fd-icon>New look</button>
             </div>`,

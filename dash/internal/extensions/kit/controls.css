@@ -430,6 +430,21 @@ fd-color {
   font: 12px / normal var(--fd-font-sans);
   font-variant-numeric: tabular-nums;
 }
+/* A plain field in the same rows is as these are. */
+.fd-input[data-size="small"] {
+  height: var(--fd-size-key-small);
+  min-height: 0;
+  padding: 0 7px;
+  border-color: var(--fd-rule);
+  border-radius: var(--fd-radius-small);
+  font-size: 12px;
+}
+.fd-input[data-size="small"]:hover {
+  border-color: var(--fd-rule-2);
+}
+.fd-input[data-size="small"]:focus-visible {
+  border-color: var(--fd-route);
+}
 /* A colour is code: ff5f53. */
 fd-color > input {
   font-family: var(--fd-font-mono);
