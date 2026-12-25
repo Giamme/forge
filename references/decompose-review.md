@@ -161,9 +161,10 @@ review that ends in a verdict, forge compares the copy's tracked content with th
 
 `FIXED` findings do not count for the gate. A finding left `CONFIRMED` at the threshold or worse
 still fails the task; its retry starts from the fixed change and is told so. One marked
-`[DECISION]` never fails it: the task leaves the choice open, the task itself or a test that has to
+`[DECISION]` does not: the task leaves the choice open, the task itself or a test that has to
 pass asks for what causes the problem, or the problem was there before the change, so another round
-could not settle it. What the task says must hold and what a hostile sender could do with the change
+could not settle it. A P0 is the exception: when the reviewer's own verdict is FAIL and one of these
+is a P0, the FAIL stands and the task is not merged. What the task says must hold and what a hostile sender could do with the change
 are not such a choice, also where older code is to blame: the reviewer closes them, unless a test that
 has to pass needs them open. Compatibility is no reason to leave one: the safe way becomes the default,
 and the old one stays behind a setting.

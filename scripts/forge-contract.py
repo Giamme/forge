@@ -51,15 +51,17 @@ worse, CONFIRMED with no severity, or UNSTATED with a severity at the threshold 
 PLAUSIBLE findings never block, and neither do DECISION ones: a fixing reviewer (`qa --fixes`) marks
 so what a retry could not settle, because the task leaves the choice open, it or a test that has to pass
 asks for what causes it, or the problem was there before the change. They wait for the person who asked,
-whatever their severity.
+whatever their severity. A P0 one does not turn the reviewer's own FAIL into a pass, though: see `accept`.
 Reported failing tests (`FORGE_TESTS: RAN — FAILED: <names>`,
 `FORGE_TESTS: FAILED — <names>`, or `FORGE_TESTS_FAILED: <names>`) also block, regardless of
 finding severities. decision is one of:
   - `fail` when the verdict is PASS and at least one finding is blocking or failing tests
     are reported;
   - `accept` when ALL of these hold: the verdict is FAIL; no failing tests are reported;
-    at least one CONFIRMED or DECISION finding exists (a FAIL with none stays a FAIL); n_unlabelled == 0,
-    and every CONFIRMED finding carries a P0-P3 label strictly less severe than the threshold;
+    at least one CONFIRMED or DECISION finding exists (a FAIL with none stays a FAIL); n_unlabelled == 0;
+    every CONFIRMED finding carries a P0-P3 label strictly less severe than the threshold; and no
+    DECISION finding is a P0: data loss or a security hole that the reviewer fails the change for is
+    not merged before the person who asked has decided;
   - `keep` otherwise, and always for UNKNOWN.
 The decision is a statement about the findings only; wiring it into a verdict is the
 caller's job. Fail-safe means blocking: anything the parser cannot read confidently
@@ -1239,12 +1241,14 @@ def gate(verdict: str, text: str, threshold=None) -> GateResult:
     below = tuple(f for f in labelled if f.severity > rank)
     # In the reply's order: what the person who asked still has to look at.
     tolerated = tuple(f for f in findings if f.status == 'DECISION' or f in below)
+    # What is left to the person may be merged first and decided after, but not a P0 that the reviewer failed it for.
+    grave = any(f.status == 'DECISION' and f.severity == 0 for f in findings)
     failed_tests = bool(tests_failed(text))
     blocking = any(finding_blocks(f, threshold) for f in findings)
     if verdict == 'PASS' and (blocking or failed_tests):
         decision = 'fail'
     elif (verdict == 'FAIL' and not failed_tests and (confirmed or tolerated) and unlabelled == 0
-          and len(below) == len(confirmed)):
+          and len(below) == len(confirmed) and not grave):
         decision = 'accept'
     else:
         decision = 'keep'

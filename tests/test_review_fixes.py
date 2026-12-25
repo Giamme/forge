@@ -90,6 +90,14 @@ class ContractTests(unittest.TestCase):
             with self.subTest(verdict=verdict, reply=reply):
                 got = contract.gate(verdict, reply + '\nFORGE_VERDICT: %s\n' % verdict)
                 self.assertEqual((got.decision, got.n_below), (decision, tolerated))
+        # A P0 is data loss or a security hole. A reviewer that fails the change for one is not overruled, whatever the
+        # threshold and whatever else it lists; one that passes the change is.
+        grave = ask.replace('[P1]', '[P0]')
+        for threshold in (None, 'P0', 'P3'):
+            for reply in (grave, grave + '\n' + ask, ask + '\n' + grave):
+                with self.subTest(threshold=threshold, reply=reply):
+                    self.assertEqual(contract.gate('FAIL', reply + '\nFORGE_VERDICT: FAIL\n', threshold).decision, 'keep')
+                    self.assertEqual(contract.gate('PASS', reply + '\nFORGE_VERDICT: PASS\n', threshold).decision, 'keep')
         self.assertIn('is for you, at any severity', contract.known_issues_text('P2', contract.gate('PASS', ask).tolerated))
 
     def test_unfix_opens_what_the_reviewer_marked_and_keeps_the_verdict_last(self):

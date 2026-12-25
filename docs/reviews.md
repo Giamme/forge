@@ -68,8 +68,9 @@ less time and repaired about as much. For a long look, give the reviewer a highe
 
 A reviewer that may fix what it finds (`plan --review-fixes`) marks a finding `[DECISION]` when a retry
 could not settle it: the task leaves the choice open, the task or a test that has to pass asks for what
-causes it, or the problem was there before. Such a finding never blocks, whatever its severity; the run's
-report lists it for you to decide. Two things are not left to you, also where older code is to blame: what
+causes it, or the problem was there before. Such a finding does not send the task back, and the run's report
+lists it for you to decide. The exception is a P0 (data loss, a security hole, a crash on the main path): when
+the reviewer fails the change for one, it stays failed and is not merged. Two things are not left to you, also where older code is to blame: what
 the task says must hold, and what a hostile sender could do through the change. The reviewer closes them,
 unless a test that has to pass needs them open. Where something may rely on the unsafe way, it makes the safe
 one the default and keeps the old one behind a setting.
@@ -705,8 +706,8 @@ your working tree with the rest of the change, uncommitted.
 - Changes the reviewer did not report as a fix, such as a lockfile its test run rewrote, are left out.
 - The fix may lie in any file the task owns. For a request built as one task, and in a solo run, that
   is the whole repository.
-- forge refuses a fix that is too large (over 200 changed lines) or that touches files outside the
-  task. The attempt then stays as it was, and the findings are open again.
+- forge refuses a fix that is too large (over 200 changed lines; `FORGE_FIX_MAX_LINES` in the
+  environment sets another limit) or that touches files outside the task. The attempt then stays as it was, and the findings are open again.
 - No second reviewer reads the fix. `tasks/<id>/review.fixes.diff` (`review.fixes.diff` in a solo run
   directory) shows it, and a decomposed run's verification covers it like the rest of the task.
 
