@@ -28,6 +28,11 @@ import time
 import urllib.parse
 from pathlib import Path
 
+_SCRIPTS = str(Path(__file__).resolve().parent)
+if _SCRIPTS not in sys.path:
+    sys.path.insert(0, _SCRIPTS)
+import forge_certs  # noqa: E402
+
 SKILL = Path(__file__).resolve().parent.parent
 DAY_S = 24 * 3600
 TIMEOUT_S = 5
@@ -113,7 +118,7 @@ def npm_latest(url: str) -> str | None:
     import urllib.request   # here, not above: it takes 20 ms, and the daily check at a run's end mostly asks nothing
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers={'Accept': 'application/json'}),
-                                    timeout=TIMEOUT_S) as reply:
+                                    timeout=TIMEOUT_S, context=forge_certs.context()) as reply:
             version = json.loads(reply.read().decode('utf-8')).get('version')
     except Exception:  # offline, HTTP error, a proxy page instead of JSON: no answer, never a failure
         return None
@@ -170,9 +175,6 @@ def disabled() -> bool:
 def setup_off() -> bool:
     """`forge setup` answered update_check off (setup.json); a missing helper means on."""
     try:
-        here = str(Path(__file__).resolve().parent)
-        if here not in sys.path:
-            sys.path.insert(0, here)
         import forge_prefs
     except ImportError:
         return False

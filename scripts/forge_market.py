@@ -36,6 +36,7 @@ import urllib.parse
 _SCRIPTS = str(Path(__file__).resolve().parent)
 if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
+import forge_certs  # noqa: E402
 import forge_skills  # noqa: E402
 
 MARKET = 'Giamme/forge-skills'
@@ -135,7 +136,7 @@ def fetch(location: str, timeout: float = TIMEOUT_S, limit: int = INDEX_MAX) -> 
         raise MarketError(f'{location}: forge reads the marketplace only over https (or from a file)')
     request = urllib.request.Request(url, headers={'User-Agent': 'forge-skills', 'Accept': '*/*'})
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as reply:
+        with urllib.request.urlopen(request, timeout=timeout, context=forge_certs.context()) as reply:
             data = reply.read(limit + 1)
     except urllib.error.HTTPError as exc:
         raise MarketError(f'{location}: HTTP {exc.code} {exc.reason}') from None
