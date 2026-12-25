@@ -47,11 +47,10 @@ import {
   MARKS,
   OVERLAY_KEY,
   runAt,
+  runModel,
   SPEED_KEY,
   speedFor,
   SPEEDS,
-  useRunModel,
-  type RunModel,
   type Speed,
 } from '@/lib/runmap'
 import { countGroups, type Grouped } from '@/lib/tasknow'
@@ -92,19 +91,18 @@ export default function RunMapPanel() {
   const [picks, setSpeed] = usePref<Speed | null>(SPEED_KEY, null, isPickedSpeed)
   // why the stage cannot draw here: no WebGL, or it failed to start
   const [broken, setBroken] = useState<string | null>(webglMissing)
-  const model = useRunModel().module
   const stageRef = useRef<Stage | null>(null)
   const stage = drawing === '3d' && !broken
   // the bars of what runs now grow with the clock
   const now = useNow(run && working(run) && !stage ? 5000 : 60_000) / 1000
-  const span = run && model ? model.timeRange(run, now) : null
+  const span = run ? runModel.timeRange(run, now) : null
   const speed = picks ?? speedFor(span ? span.end - span.start : 0)
-  const replay = useReplay(run ?? null, model, speed, stageRef)
+  const replay = useReplay(run ?? null, runModel, speed, stageRef)
   // the marks over the blocks: every review's findings, read again when the run changes
   const [findings] = useRead(stage && run ? `/api/runs/${encodeURIComponent(run.key)}/findings` : null, RunFindings, run?.updated)
   if (!run) return <Reading what="the run" error={live.error} />
-  const shown = replay.at !== null && model ? runAt(model, run, replay.at) : run
-  const critical = !stage && overlay.critical && model ? model.criticalPath(run, { now }).ids : undefined
+  const shown = replay.at !== null ? runAt(runModel, run, replay.at) : run
+  const critical = !stage && overlay.critical ? runModel.criticalPath(run, { now }).ids : undefined
   const flat = { now, task: picked.task, critical, onPickTask: (task: string) => selection.pickTask(task) }
   return (
     <div data-slot="run-map" className="flex h-full min-h-0 flex-col">
@@ -140,7 +138,7 @@ export default function RunMapPanel() {
         <States tasks={shown.tasks} />
         <SessionKey task={findTask(run, picked.task)?.id ?? null} />
       </div>
-      {model && replay.range && <ReplayBar replay={replay} model={model} speed={speed} onSpeed={setSpeed} />}
+      {replay.range && <ReplayBar replay={replay} speed={speed} onSpeed={setSpeed} />}
       {broken && drawing === '3d' && (
         <p role="status" className="m-0 border-t border-rule px-3.5 py-2 text-[13px] text-muted-foreground">
           No 3D map here: {sentence(broken)} The run is drawn flat.
@@ -275,11 +273,11 @@ export function ViewMenu({
 // ReplayBar: the run played again, as forge-ui's replay bar plays it. Play starts it (from where it was
 // paused, else from the start), the slider jumps to a moment, the speed key steps through the speeds
 // (replay seconds per second), and Live goes back to the run as it is now.
-function ReplayBar({ replay, model, speed, onSpeed }: { replay: Replay; model: RunModel; speed: Speed; onSpeed: (speed: Speed) => void }) {
+function ReplayBar({ replay, speed, onSpeed }: { replay: Replay; speed: Speed; onSpeed: (speed: Speed) => void }) {
   const range = replay.range!
   const span = Math.max(1, range.end - range.start)
   const share = replay.at === null ? 1 : Math.min(1, Math.max(0, (replay.at - range.start) / span))
-  const at = replay.at === null ? null : `+${model.fmtDur(replay.at - range.start)} · ${hourOf(replay.at, true)}`
+  const at = replay.at === null ? null : `+${runModel.fmtDur(replay.at - range.start)} · ${hourOf(replay.at, true)}`
   const next = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]
   return (
     <div data-slot="replay" className="flex items-center gap-2 border-t border-rule px-2.5 py-1">
