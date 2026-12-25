@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import re
+import select
 import shutil
 import subprocess
 import tempfile
@@ -269,26 +270,21 @@ class CommandTests(unittest.TestCase):
                 os.write(leader, typed_ahead)
             proc = subprocess.Popen(['bash', str(self.root / 'forge'), 'dash', *args], env=self.env,
                                     stdin=follower, stdout=subprocess.PIPE, stderr=follower)
-            os.close(follower)
-            seen = b''
-            deadline = time.time() + 30
-            while b'?' not in seen and time.time() < deadline:
-                try:
+            self.addCleanup(lambda: proc.poll() is None and proc.kill())
+            seen, answered, deadline = b'', False, time.time() + 90
+            while True:
+                ended = proc.poll() is not None or time.time() > deadline
+                if select.select([leader], [], [], 0 if ended else 0.1)[0]:
                     seen += os.read(leader, 4096)
-                except OSError:
+                    if b'?' in seen and not answered:
+                        os.write(leader, answer.encode() + b'\n')
+                        answered = True
+                elif ended:
                     break
-            os.write(leader, answer.encode() + b'\n')
-            out, _ = proc.communicate(timeout=60)
-            try:
-                while True:
-                    more = os.read(leader, 4096)
-                    if not more:
-                        break
-                    seen += more
-            except OSError:
-                pass
+            out, _ = proc.communicate(timeout=10)
             return proc.returncode, out.decode(), seen.decode(errors='replace')
-        finally:
+        finally:            # not before all is read: when the last one closes the follower, a Mac throws away what is unread
+            os.close(follower)
             os.close(leader)
 
     def test_install_needs_a_yes_off_a_terminal(self):
