@@ -95,7 +95,7 @@ describe('the app settings', () => {
   it('says where each setting is kept', async () => {
     await renderSettings()
     expect(screen.getByText('~/.config/forge/dash/prefs.json')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Copy the settings file’s path' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Copy the path of the settings file' })).toBeInTheDocument()
     for (const key of [
       'theme',
       'app.ui-scale',
@@ -195,7 +195,7 @@ describe('the app settings', () => {
     expect(await about.findByText('Not in Applications')).toBeInTheDocument()
     await press('Put it there', 'Put Forge in Applications?', '/Applications/Forge.app')
     expect(await about.findByText('In Applications', {}, { timeout: 2000 })).toBeInTheDocument()
-    expect(about.getByRole('button', { name: 'Copy the icon’s path' })).toBeInTheDocument()
+    expect(about.getByRole('button', { name: 'Copy the path of the icon' })).toBeInTheDocument()
     await press('Take it out', 'Take Forge out of Applications?', '')
     expect(await about.findByText('Not in Applications', {}, { timeout: 2000 })).toBeInTheDocument()
     expect(asked).toEqual([{ kind: 'app.icon' }, { kind: 'app.icon', remove: true }])
