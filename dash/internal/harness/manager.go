@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -40,8 +41,13 @@ type Options struct {
 	// Sessions are the harness sessions open in the app's terminals.
 	Sessions func() []Use
 	// Fetch reads forge's data (forge-ui's JSON API), for the agents running now.
-	Fetch    func(ctx context.Context, path string) ([]byte, error)
-	Forge    bool // forge was found: forge doctor and forge install can run
+	Fetch func(ctx context.Context, path string) ([]byte, error)
+	Forge bool // forge was found: forge doctor and forge install can run
+	App   App  // the app itself (self.go)
+	// ForgeUnasked says that the person wants no daily look for a newer forge (FORGE_UPDATE_CHECK, forge setup).
+	ForgeUnasked func() bool
+	// Working names what the app has forge do now besides its runs, such as a plan that is being made.
+	Working  func() []string
 	ReadOnly bool
 	// Locked, when set, is the read-only setting, which can change while the app runs.
 	Locked func() bool
@@ -61,8 +67,11 @@ type Manager struct {
 	opts Options
 	plan planner
 
+	program os.FileInfo // the app's own, as it was when it started
+
 	mu        sync.Mutex
 	scan      Scan
+	self      Self
 	newest    map[string]Newest
 	lastCheck int64
 	scanning  bool
@@ -76,6 +85,7 @@ type Manager struct {
 // Report is what the Harnesses panel shows: the "harnesses" topic and GET /app/harnesses.
 type Report struct {
 	Scan
+	Self      Self                `json:"self"` // Forge itself; in Newest and Update it is ForgeID
 	Scanning  bool                `json:"scanning"`
 	Checking  bool                `json:"checking"`
 	Checks    string              `json:"checks"`
@@ -115,6 +125,8 @@ func NewManager(opts Options) *Manager {
 	}
 	m := &Manager{opts: opts, newest: map[string]Newest{}, autoTried: map[string]string{},
 		plan: planner{sys: opts.System, cat: opts.Catalogue, forge: opts.Forge}}
+	m.program, _ = os.Stat(opts.App.Program)
+	m.self = m.lookAtSelf(context.Background())
 	m.history = OpenHistory(m.file("harness-history.jsonl"))
 	if data, err := m.scanFile().Read(); err == nil && data != nil {
 		var kept cache
@@ -220,9 +232,9 @@ func (m *Manager) Scan(ctx context.Context) {
 	m.mu.Unlock()
 	m.publish()
 	for {
-		scan := Discover(ctx, m.opts.System, m.opts.Catalogue)
+		scan, self := Discover(ctx, m.opts.System, m.opts.Catalogue), m.lookAtSelf(ctx)
 		m.mu.Lock()
-		m.scan = scan
+		m.scan, m.self = scan, self
 		again := m.again
 		m.again = false
 		if !again {
@@ -251,25 +263,28 @@ func (m *Manager) Check(ctx context.Context, force bool) {
 		return
 	}
 	m.checking = true
-	scan := m.scan
+	scan, self := m.scan, m.self
 	m.mu.Unlock()
 	m.publish()
 	results := map[string]Newest{}
 	var wg sync.WaitGroup
 	var resultsMu sync.Mutex
-	for _, f := range scan.Harnesses {
-		if f.State == Missing {
-			continue
-		}
-		entry, _ := m.opts.Catalogue.Entry(f.ID)
-		wg.Add(1)
-		go func(f Found) {
-			defer wg.Done()
+	ask := func(f Found, entry *Entry) {
+		wg.Go(func() {
 			newest := m.opts.Checker.Newest(ctx, f, entry, m.opts.System.GOOS)
 			resultsMu.Lock()
 			results[f.ID] = newest
 			resultsMu.Unlock()
-		}(f)
+		})
+	}
+	for _, f := range scan.Harnesses {
+		if f.State != Missing {
+			entry, _ := m.opts.Catalogue.Entry(f.ID)
+			ask(f, entry)
+		}
+	}
+	if self.Version != "" && (force || m.opts.ForgeUnasked == nil || !m.opts.ForgeUnasked()) {
+		ask(self.found(), forgeEntry)
 	}
 	wg.Wait()
 	m.mu.Lock()
@@ -368,6 +383,7 @@ func (m *Manager) Report() Report {
 		plan, _, _ := m.plan.link()
 		r.Link = &Action{Lines: m.plan.lines(plan)}
 	}
+	m.selfReport(&r)
 	return r
 }
 
@@ -395,6 +411,10 @@ func (m *Manager) Plan(kind, id, channel string) (command.Plan, error) {
 	case "harness.link":
 		plan, manual, err = m.plan.link()
 	case "harness.update":
+		if id == ForgeID {
+			plan, manual, err = m.planSelf()
+			break
+		}
 		f, ok := m.found(id)
 		if !ok {
 			return command.Plan{}, &command.Invalid{Detail: fmt.Sprintf("%q is not one of forge's harnesses", id)}
@@ -474,6 +494,9 @@ func (m *Manager) Usage(ctx context.Context) ([]Use, error) {
 func (m *Manager) InUse(ctx context.Context, id string) ([]string, error) {
 	uses, err := m.Usage(ctx)
 	var names []string
+	if id == ForgeID {
+		names, uses = m.selfInUse(uses), nil
+	}
 	for _, use := range uses {
 		if use.Harness != id {
 			continue
@@ -497,6 +520,7 @@ func (m *Manager) Ended(kind, id string, state command.State) {
 		return
 	}
 	before, _ := m.found(id)
+	self := m.ownSelf()
 	go func() {
 		m.Scan(context.Background())
 		after, _ := m.found(id)
@@ -508,9 +532,13 @@ func (m *Manager) Ended(kind, id string, state command.State) {
 		case "harness.install":
 			record.To = after.Version
 		}
+		if id == ForgeID {
+			selfRecord(&record, self, m.ownSelf())
+		}
 		switch {
 		case state.State != command.Done:
 			record.Detail = failure(state)
+		case id == ForgeID:
 		case kind == "harness.link":
 			record.Harness = "forge"
 			record.Detail = "forge install linked forge into the harnesses it found"

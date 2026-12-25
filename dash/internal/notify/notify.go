@@ -11,6 +11,7 @@
 package notify
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -162,6 +163,7 @@ type List struct {
 // Update is a harness update that is ready, as the harness manager reports it.
 type Update struct {
 	Harness   string // its id: codex
+	Name      string // what the note calls it, where that is not its id
 	Version   string // the newest version
 	Installed string // the version installed
 	Channel   string // how it was installed, as the page names it: npm under nvm
@@ -463,12 +465,18 @@ func (c *Center) save() {
 
 // ---- harness updates and the data server
 
-// Updates tells each harness update that is ready, once per version.
-func (c *Center) Updates(ready []Update) {
+// Updates tells each harness update that is ready, once per version. here is the version that each one has now: what was told of one
+// that is here by now, in whatever way it came, has been seen to.
+func (c *Center) Updates(ready []Update, here map[string]string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	var notes []Note
 	dirty := false
+	for i, n := range c.state.Notes {
+		if n.Kind == HarnessUpdate && !n.Read && here[n.Harness] != "" && here[n.Harness] == c.state.Harness[n.Harness] {
+			c.state.Notes[i].Read, dirty = true, true
+		}
+	}
 	for _, u := range ready {
 		if u.Harness == "" || u.Version == "" || c.state.Harness[u.Harness] == u.Version {
 			continue
@@ -482,7 +490,7 @@ func (c *Center) Updates(ready []Update) {
 				meta += ", through " + u.Channel
 			}
 		}
-		notes = append(notes, Note{Kind: HarnessUpdate, Title: u.Harness + " " + u.Version + " is ready", Meta: meta,
+		notes = append(notes, Note{Kind: HarnessUpdate, Title: cmp.Or(u.Name, u.Harness) + " " + u.Version + " is ready", Meta: meta,
 			Lamp: "hollow-amber", Harness: u.Harness})
 	}
 	if !dirty {

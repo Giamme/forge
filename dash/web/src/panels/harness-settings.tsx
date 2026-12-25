@@ -120,7 +120,7 @@ function Updates({ report }: { report: Report }) {
         label="Look for updates"
         about={
           <>
-            Asks each harness’s channel (npm, Homebrew, GitHub) for its newest version, sending only the package name. {failed ? <span className="text-alert-ink">{failed}</span> : last}
+            Asks the channel of each harness and of Forge (npm, Homebrew, GitHub) for the newest version, sending only the package name. {failed ? <span className="text-alert-ink">{failed}</span> : last}
           </>
         }
         setting={CHECKS_KEY}

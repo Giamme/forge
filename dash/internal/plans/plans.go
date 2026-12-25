@@ -164,6 +164,17 @@ func (m *Manager) Entries() []Entry {
 	return append([]Entry(nil), m.list...)
 }
 
+// Planning is how many plans forge makes now.
+func (m *Manager) Planning() int {
+	n := 0
+	for _, e := range m.Entries() {
+		if !e.Started && !e.Ended {
+			n++
+		}
+	}
+	return n
+}
+
 // Remember adds a plan the app started, and answers its key.
 func (m *Manager) Remember(dir string) string {
 	key := Key(dir)

@@ -194,7 +194,7 @@ func (d *desktop) goTo(link *url.URL) {
 	switch {
 	case now == nil || origin(now) != origin(link) || now.RawQuery != link.RawQuery || link.Fragment != "" && !d.was.Load():
 		fmt.Fprintf(d.stderr, "forge-dash-window: another open: loading the app at %s\n", origin(link))
-		d.load(link)
+		d.bring(link)
 	case link.Fragment != "":
 		d.tell(goScript(origin(link)+"/", link.Fragment))
 	}
