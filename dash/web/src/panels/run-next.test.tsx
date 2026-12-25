@@ -95,6 +95,20 @@ describe('what comes next, on the run page', () => {
     expect(document.querySelector('[data-slot=next-to-come]')).toBeNull()
   })
 
+  it('keeps the line for what git says as a run ends before your eyes', async () => {
+    let tell = (_: unknown) => {}
+    const told = new Promise((resolve) => (tell = resolve))
+    const { h } = await next(done({ verification_status: null, at_work: { command: 'verify', at: 1 } }), LANDING, { 'GET /api/runs/k1/landing': () => told })
+    const lines = () => [...place()!.querySelectorAll('p')].map((line) => line.textContent)
+    expect(lines()).toEqual([expect.stringContaining('The checks run on the whole run.')])
+    h.send('run:k1', done())
+    await waitFor(() => expect(lines()).toEqual(['Both tasks are in and the checks pass.', '\u00a0']))
+    expect(screen.queryByRole('button', { name: /Take it/ })).toBeNull() // it names the branch
+    await act(async () => tell(LANDING))
+    await waitFor(() => expect(lines()).toEqual(['Both tasks are in and the checks pass.', expect.stringContaining('3 files')]))
+    expect(await key('Take it into main')).toBeInTheDocument()
+  })
+
   it('says what to do first when the branch cannot take it', async () => {
     await next(done(), { ...LANDING, dirty: { paths: ['README.md'], total: 1 } })
     expect(await screen.findByText(/Commit or stash your own changes first: README.md/)).toBeInTheDocument()

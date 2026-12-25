@@ -34,3 +34,20 @@ export function useHeld(rows: number): number {
   }, [rows, held])
   return Math.max(rows, held)
 }
+
+// useSeen is all of these that there were since the page came. A key that filters keeps its place so, once nothing is left
+// for it: as tasks end and begin a state has none for a moment, and the keys after it would go to and fro.
+export function useSeen<T>(there: readonly T[]): ReadonlySet<T> {
+  const [seen, setSeen] = useState<ReadonlySet<T>>(() => new Set(there))
+  const all = there.every((one) => seen.has(one)) ? seen : new Set([...seen, ...there])
+  if (all !== seen) setSeen(all)
+  return all
+}
+
+// useMost is the most that a number of one thing was since the page came. A column that has something to say for the first
+// time takes its room from the others; it keeps it when that is over, so that they move once and not to and fro.
+export function useMost(of: string, now: number): number {
+  const [most, setMost] = useState({ of, n: now })
+  if (of !== most.of || now > most.n) setMost({ of, n: now })
+  return of === most.of ? Math.max(now, most.n) : now
+}
