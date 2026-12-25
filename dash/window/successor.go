@@ -83,7 +83,7 @@ func (d *desktop) handOver(link *url.URL) bool {
 // until yet another program takes its place.
 func (d *desktop) makeRoom(link *url.URL) bool {
 	d.stopListening() // the new window would leave the page to this one (openInOther)
-	d.saveSize()      // and it comes up where this one stands
+	d.leavePlace()    // and it comes up where this one stands
 	// A Mac's Dock has an icon for each program that runs, and keeps the one of a program that has ended beside those of late: with
 	// both of them there at once, Forge would stand in it twice from now on.
 	d.onMain(func() { d.inDock(false) })
@@ -92,6 +92,7 @@ func (d *desktop) makeRoom(link *url.URL) bool {
 		d.mu.Lock()
 		d.own = installedAt(d.own.path)
 		d.mu.Unlock()
+		d.saveSize()
 		d.onMain(func() { d.inDock(true) })
 		d.startListening()
 		return false

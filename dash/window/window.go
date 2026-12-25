@@ -51,6 +51,7 @@ type desktop struct {
 
 	opens    area          // where the window opens; nothing where the desktop decides it
 	grows    atomic.Bool   // it is made as large as its screen once it is there (placed)
+	fills    atomic.Bool   // it is put in full screen then, on a Mac, as the one was whose place it takes (leavePlace)
 	trims    atomic.Bool   // the webview has its menu looked over before it opens (trimMenu)
 	framed   atomic.Bool   // the system draws an edge beside the window that resizes it (drawFrame)
 	leaving  atomic.Bool   // the program ends: nothing is asked any more
@@ -120,10 +121,9 @@ func show(o options, link *url.URL, s starter, stderr io.Writer) int {
 		return exitWindow
 	}
 	d := &desktop{o: o, goos: runtime.GOOS, link: link, stderr: stderr, start: time.Now(), starter: s,
-		folders: o.folders, size: loadSize(o.stateDir),
-		took: make(chan struct{}, 1), up: make(chan struct{}), pageCheck: make(chan string, 1)}
+		folders: o.folders, took: make(chan struct{}, 1), up: make(chan struct{}), pageCheck: make(chan string, 1)}
 	d.recent.wanted = make(chan struct{}, 1)
-	d.size.Ground = d.size.Ground.opening(systemDark())
+	d.takeSize()
 	d.load, d.forward, d.hide, d.end = d.loadApp, d.bringForward, d.closeAlone, d.finish
 	d.allow = func(token string) { letForward(d.win, token) }
 	d.tell = func(script string) { d.win.ExecJS(script) }
@@ -293,9 +293,9 @@ func (d *desktop) wire() {
 	d.win.OnWindowEvent(events.Mac.WebViewDidCommitNavigation, func(*application.WindowEvent) {
 		d.setMenu(menuState{})
 	})
-	// What closeAlone waited for.
 	d.win.OnWindowEvent(events.Mac.WindowDidExitFullScreen, func(*application.WindowEvent) {
-		if d.isClosed() {
+		d.win.EnableSizeConstraints() // Wails lifts them on the way in, and brings them back only by the menu bar
+		if d.isClosed() {             // what closeAlone waited for
 			d.win.Hide()
 			d.showMenu()
 		}
@@ -533,10 +533,30 @@ func (d *desktop) current() *url.URL {
 	return d.link
 }
 
-func (d *desktop) saveSize() {
+// takeSize has the window open as the last one left it.
+func (d *desktop) takeSize() {
+	d.size = loadSize(d.o.stateDir)
+	d.size.Ground = d.size.Ground.opening(systemDark())
+	d.fills.Store(d.size.Fullscreen)
+	d.size.Fullscreen = false
+}
+
+func (d *desktop) saveSize() { d.keepSize(false) }
+
+// leavePlace keeps for the window that takes the place of this one how large this one is and where it stands, and that it is in
+// full screen.
+func (d *desktop) leavePlace() {
+	d.mu.Lock()
+	full := d.told != nil && d.told.Fullscreen
+	d.mu.Unlock()
+	d.keepSize(full)
+}
+
+func (d *desktop) keepSize(full bool) {
 	d.mu.Lock()
 	size := d.size
 	d.mu.Unlock()
+	size.Fullscreen = full
 	if err := size.save(d.o.stateDir); err != nil {
 		fmt.Fprintf(d.stderr, "forge-dash-window: the window's size was not kept: %v\n", err)
 	}

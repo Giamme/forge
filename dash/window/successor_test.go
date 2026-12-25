@@ -75,14 +75,21 @@ func TestAnOpenWindowMakesRoomForTheNewProgram(t *testing.T) {
 
 		w = window("opens")
 		put(t, w.own.path, "the new one")
-		w.goos, w.size = "darwin", windowSize{Width: 1111, Height: 777}
+		w.goos, w.size, w.told = "darwin", windowSize{Width: 1111, Height: 777}, &windowState{Fullscreen: true}
 		one.open(w)
 		w.waitFor(t, "out of the Dock", "end")
 		if openInOther(w.o.stateDir, nil, nil) {
 			t.Errorf("%s: the next open comes to the window that ends", name)
 		}
-		if size := loadSize(w.o.stateDir); size.Width != 1111 || size.Height != 777 {
-			t.Errorf("%s: the new one opens at %+v", name, size)
+		next := tryDesktop("darwin")
+		next.o.stateDir = w.o.stateDir
+		next.takeSize()
+		if next.size.Width != 1111 || next.size.Height != 777 || !next.fills.Load() {
+			t.Errorf("%s: the new one opens at %+v, in full screen: %v", name, next.size, next.fills.Load())
+		}
+		next.saveSize() // and the one that a person opens after that is a window
+		if size := loadSize(w.o.stateDir); size.Fullscreen {
+			t.Errorf("%s: the one after the new one opens in full screen too", name)
 		}
 	}
 }
@@ -119,9 +126,12 @@ func TestAWindowGoesOnWithoutTheNewOne(t *testing.T) {
 	w.own = installedAt(path)
 	put(t, path, "one that does not open")
 	link, _ := url.Parse("http://127.0.0.1:8766/?token=new")
-	w.goos = "darwin"
+	w.goos, w.told = "darwin", &windowState{Fullscreen: true}
 	w.goTo(link)
 	w.waitFor(t, "out of the Dock", "in the Dock", "load 127.0.0.1:8766")
+	if loadSize(w.o.stateDir).Fullscreen {
+		t.Error("it left its place all the same")
+	}
 	w.goTo(link) // it is not asked again, until yet another one comes
 	w.waitFor(t, "load 127.0.0.1:8766")
 	put(t, path, "a better one")
