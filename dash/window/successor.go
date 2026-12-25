@@ -19,7 +19,11 @@ type installed struct {
 }
 
 func installedAt(path string) installed {
-	was, _ := os.Stat(path) // nothing is known of a file that cannot be read, and then it never changed
+	was, err := os.Stat(path) // nothing is known of a file that cannot be read, and then it never changed
+	if err == nil {
+		// Which file it is, Windows would otherwise be asked when two are compared, and then of the one that has the path by then.
+		os.SameFile(was, was)
+	}
 	return installed{path, was}
 }
 

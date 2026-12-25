@@ -45,6 +45,14 @@ func TestAnotherProgramInItsPlaceIsSeen(t *testing.T) {
 	if !own.changed() {
 		t.Error("one that was written over it is not seen")
 	}
+	own = installedAt(path)
+	put(t, path, "six")
+	if err := os.Chtimes(path, time.Time{}, own.was.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	if !own.changed() {
+		t.Error("one of the same size and from the same moment is not seen")
+	}
 }
 
 // An update brings another program for the window. The window that is open goes on until the app starts again, and then the new
