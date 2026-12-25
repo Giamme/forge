@@ -4,9 +4,12 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { toast } from '@/components/ui/toast'
 import type { CommandState } from '@/lib/commands'
 import { diffURL } from '@/lib/diff'
 import { lookAgain } from '@/lib/fresh'
+import { appWindow } from '@/test/app-window'
+import { drags } from '@/test/drops'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel, type PanelHarness } from '@/test/panel'
 import { runDetail, runSummary } from '@/test/runs'
@@ -205,6 +208,36 @@ describe('All projects', () => {
     await userEvent.click(own.find((item) => item.textContent === 'Take it off the list')!)
     await waitFor(async () => expect(await lines()).toHaveLength(2))
     expect(screen.queryByText('/work/notes')).toBeNull()
+  })
+
+  it('opens the folders that are dropped on it in the app’s own window, also where no project is yet', async () => {
+    const own = appWindow('darwin')
+    const asked: unknown[] = []
+    const said = vi.spyOn(toast, 'add').mockReturnValue('')
+    const h = await renderPanel(<ProjectsPanel />, {
+      routes: {
+        'GET /api/projects': { projects: [] },
+        'POST /app/projects/open': (body: { path: string }) => {
+          asked.push(body)
+          if (body.path === '/home/me') return new Response('{"error":"this is your home folder"}', { status: 400 })
+          return { id: '0badcafe', name: 'notes', root: body.path }
+        },
+      },
+    })
+    const opened = vi.spyOn(h.store, 'openProject')
+    const drop = (paths: string[]) => {
+      expect(drags('drop', screen.getByRole('button', { name: 'Open a folder' }))).toBe(true)
+      const [file] = own.said('forge:files:KEY7:')
+      own.asks({ kind: 'files', id: file.split(':')[3], paths })
+    }
+    await screen.findByRole('button', { name: 'Open a folder' })
+    // Several come onto the list, which stays, and the one that cannot be is told of. One alone shows its page.
+    await act(async () => drop(['/work/shop', '/home/me', '/work/blog']))
+    await waitFor(() => expect(asked).toEqual([{ path: '/work/shop' }, { path: '/home/me' }, { path: '/work/blog' }]))
+    expect(said).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: 'The folder was not opened', description: 'This is your home folder.' }))
+    expect(opened).not.toHaveBeenCalled()
+    await act(async () => drop(['/work/notes']))
+    await waitFor(() => expect(opened).toHaveBeenCalledWith('0badcafe'))
   })
 })
 
