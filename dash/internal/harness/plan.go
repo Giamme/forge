@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -276,8 +277,20 @@ func (p planner) byAdmin(folder, name string, steps []command.Step) *Manual {
 	if !npm {
 		return nil
 	}
-	return &Manual{Copy: strings.Join(lines, " && "), Runs: true, Note: "npm keeps its packages in " + folder +
+	return &Manual{Copy: p.oneLine(lines), Runs: true, Note: "npm keeps its packages in " + folder +
 		", which only an administrator may change. Run this in a terminal, which asks for your password."}
+}
+
+// oneLine is what a person runs in a terminal in place of some steps. In a terminal forge install asks what a first run needs, but
+// not in an update: the word that tells it so is the one that forge update has for it.
+func (p planner) oneLine(lines []string) string {
+	lines = slices.Clone(lines)
+	for i, line := range lines {
+		if line == "forge install" && p.sys.GOOS != "windows" { // which has no such way to set a variable
+			lines[i] = "FORGE_SETUP=off " + line
+		}
+	}
+	return strings.Join(lines, " && ")
 }
 
 // brew is the Homebrew of a prefix (/opt/homebrew, /usr/local, Linuxbrew's), else brew on PATH.

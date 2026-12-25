@@ -174,7 +174,7 @@ func TestWhatOnlyAnAdministratorMayChangeIsShownWithSudo(t *testing.T) {
 
 	forge := Self{Version: "0.24", App: "0.24", Channel: from("@giamme/forge"), Comes: "install"}
 	plan, manual = p.self(forge, Newest{Version: "0.25", State: UpdateReady})
-	want := byHand("sudo npm install -g @giamme/forge@latest && forge install && forge dash install --yes")
+	want := byHand("sudo npm install -g @giamme/forge@latest && FORGE_SETUP=off forge install && forge dash install --yes")
 	if manual == nil || *manual != want || len(plan.Steps) != 0 {
 		t.Errorf("forge: %+v %+v, want %+v", plan, manual, want)
 	}
