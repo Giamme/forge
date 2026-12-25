@@ -18,7 +18,7 @@ func TestNotificationsAreReadAndClearedForEveryTab(t *testing.T) {
 	f = newFixture(t, nil, func(o *Options) { o.Notes = center; o.ReadOnly = true })
 	center.Updates([]notify.Update{{Harness: "codex", Version: "0.165.0"}, {Harness: "claude", Version: "2.3.0"}})
 
-	conn, _, err := dial(t, f, http.Header{"Origin": {"http://127.0.0.1:" + strconv.Itoa(f.port)}, "Cookie": {f.cookie()}})
+	conn, _, err := dial(t, f, http.Header{"Origin": {"http://127.0.0.1:" + strconv.Itoa(f.port)}, TokenHeader: {token}})
 	if err != nil {
 		t.Fatal(err)
 	}

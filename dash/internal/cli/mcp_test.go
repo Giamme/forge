@@ -197,7 +197,7 @@ func (l *toolLab) connect(topics ...string) *websocket.Conn {
 	defer cancel()
 	self := "http://127.0.0.1:" + strconv.Itoa(l.port)
 	conn, _, err := websocket.Dial(ctx, "ws://127.0.0.1:"+strconv.Itoa(l.port)+"/app/ws", &websocket.DialOptions{
-		HTTPHeader: http.Header{"Origin": {self}, "Cookie": {server.CookieName(l.port) + "=" + toolToken}}})
+		HTTPHeader: http.Header{"Origin": {self}, server.TokenHeader: {toolToken}}})
 	if err != nil {
 		l.t.Fatal(err)
 	}

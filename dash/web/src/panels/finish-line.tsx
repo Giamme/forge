@@ -247,6 +247,7 @@ function Check({ id, label, help, checked, onChange }: { id: string; label: stri
 function ExportDialog({ run, open, onOpenChange }: { run: RunDetail; open: boolean; onOpenChange: (open: boolean) => void }) {
   const [texts, setTexts] = useState(false)
   const [hide, setHide] = useState(true)
+  const [busy, setBusy] = useState(false)
   const href = `/api/runs/${encodeURIComponent(run.key)}/export?texts=${texts ? 1 : 0}&paths=${hide ? 0 : 1}`
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
@@ -274,14 +275,16 @@ function ExportDialog({ run, open, onOpenChange }: { run: RunDetail; open: boole
         </AlertDialogBody>
         <AlertDialogFooter>
           <Button
-            nativeButton={false}
-            render={<a href={href} download />}
-            onClick={(event) => {
-              if (saveDownload(href)) event.preventDefault()
-              setTimeout(() => onOpenChange(false), 300)
+            disabled={busy}
+            aria-busy={busy || undefined}
+            onClick={async () => {
+              setBusy(true)
+              const saved = await saveDownload(href)
+              setBusy(false)
+              if (saved) onOpenChange(false)
             }}
           >
-            Export
+            {busy ? 'Exporting…' : 'Export'}
           </Button>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
         </AlertDialogFooter>

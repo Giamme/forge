@@ -85,8 +85,9 @@ forge dash icon                       # put it among your computer's programs; -
 
 There is one app per user. `open` starts it in the background, prints its link, and opens that link;
 a second `open` reuses the running app, and brings its desktop window forward rather than opening a
-second one. The link carries a token made for this launch, which the app swaps for a cookie on the
-first visit: anyone else on the machine can see the port, but not the token.
+second one. The link carries a token made for this launch, which only the app's own page in your browser
+keeps: anyone else on the machine can see the port, but not the token. A page of the app that was opened
+without the link says so, and goes on by itself once you open the link in the same browser.
 
 `open` replaces a running app that is another build (forge was updated or rebuilt), runs in the other
 mode (read-only or not) or reads another forge checkout; `stop` ends it. Either way the app's

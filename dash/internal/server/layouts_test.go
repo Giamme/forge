@@ -21,7 +21,7 @@ func TestLayoutsAreSavedAndSentToOtherWindows(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "layouts.json")
 	store, _ := layouts.Open(path)
 	f := newFixture(t, nil, func(o *Options) { o.Layouts = store })
-	conn, _, err := dial(t, f, http.Header{"Origin": {"http://127.0.0.1:" + strconv.Itoa(f.port)}, "Cookie": {f.cookie()}})
+	conn, _, err := dial(t, f, http.Header{"Origin": {"http://127.0.0.1:" + strconv.Itoa(f.port)}, TokenHeader: {token}})
 	if err != nil {
 		t.Fatal(err)
 	}

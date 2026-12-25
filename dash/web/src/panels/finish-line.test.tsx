@@ -51,7 +51,7 @@ function prepared(body: { kind: string; dry_run?: boolean }, id = 'c1'): Command
   return { id, kind: body.kind, run: 'k1', line, copy: line, state: 'prepared', output: [], prepared: 1, timeout: 900, dry_run: body.dry_run }
 }
 
-async function panel(run = finishedRun()) {
+async function panel(run = finishedRun(), routes = {}) {
   const bodies: { kind: string; dry_run?: boolean }[] = []
   const h = await renderPanel(<FinishLinePanel />, {
     values: { selection: { run: 'k1', task: null } },
@@ -62,6 +62,7 @@ async function panel(run = finishedRun()) {
       },
       'POST /app/commands/c1/run': { ...prepared({ kind: 'runs.rm', dry_run: true }), state: 'running' },
       'POST /app/commands/c2/run': { ...prepared({ kind: 'runs.rm' }, 'c2'), state: 'running' },
+      ...routes,
     },
   })
   h.send('run:k1', run)
@@ -125,16 +126,39 @@ describe('Finish line', () => {
   })
 
   it('exports with texts and full paths left out unless asked for', async () => {
-    await panel()
-    await userEvent.click(screen.getByRole('button', { name: 'Export' }))
-    const dialog = await screen.findByRole('alertdialog')
-    const link = within(dialog).getByRole('button', { name: 'Export' })
-    expect(link).toHaveAttribute('href', '/api/runs/k1/export?texts=0&paths=0')
-    expect(link).toHaveAttribute('download')
-    await userEvent.click(within(dialog).getByLabelText(/With prompts, reports, logs and diffs/))
-    await userEvent.click(within(dialog).getByLabelText(/Hide local paths/))
-    expect(link).toHaveAttribute('href', '/api/runs/k1/export?texts=1&paths=1')
-    expect(within(dialog).getByText(/Share this file only with people who may read/)).toBeInTheDocument()
+    const files: string[] = []
+    const took = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      files.push(`${this.download} ${this.href}`)
+    })
+    vi.stubGlobal('URL', Object.assign(class extends URL {}, { createObjectURL: (file: Blob) => `blob:${file.size}`, revokeObjectURL: () => {} }))
+    const file = (text: string) => () => new Response(text, { headers: { 'Content-Disposition': 'attachment; filename="forge-run-k1.html"' } })
+    let come = () => {}
+    const slow = new Promise<void>((resolve) => (come = resolve))
+    await panel(finishedRun(), {
+      'GET /api/runs/k1/export?texts=0&paths=0': () => slow.then(file('short')),
+      'GET /api/runs/k1/export?texts=1&paths=1': file('with all of it'),
+    })
+    const open = async () => {
+      await userEvent.click(screen.getByRole('button', { name: 'Export' }))
+      return within(await screen.findByRole('alertdialog'))
+    }
+    let dialog = await open()
+    await userEvent.click(dialog.getByRole('button', { name: 'Export' }))
+    expect(dialog.getByRole('button', { name: 'Exporting…' })).toBeDisabled()
+    expect(files).toEqual([])
+    come()
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(files).toEqual(['forge-run-k1.html blob:5'])
+
+    dialog = await open()
+    await userEvent.click(dialog.getByLabelText(/With prompts, reports, logs and diffs/))
+    expect(dialog.getByText(/Share this file only with people who may read/)).toBeInTheDocument()
+    await userEvent.click(dialog.getByRole('button', { name: 'Export' })) // which this app does not answer
+    await waitFor(() => expect(dialog.getByRole('button', { name: 'Export' })).toBeEnabled())
+    await userEvent.click(dialog.getByLabelText(/Hide local paths/))
+    await userEvent.click(dialog.getByRole('button', { name: 'Export' }))
+    await waitFor(() => expect(files).toEqual(['forge-run-k1.html blob:5', 'forge-run-k1.html blob:14']))
+    took.mockRestore()
   })
 
   it('deletes only after its dry run, with the choices made', async () => {
