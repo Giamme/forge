@@ -1,5 +1,5 @@
-// Two fingers that pinch on a trackpad, where WebKit, which draws the app's own window on macOS and Linux, does not say it as
-// other browsers do. The extensions' pages have the same mend, so it stands in their kit.
+// Two fingers that pinch in the app's own window, whose web view says nothing of them on Linux, and makes the whole page larger
+// on Windows. The extensions' pages have the same mend, so it stands in their kit.
 // @ts-expect-error -- plain JavaScript, served to extension pages as it is
 import { mendPinches as mend, pinchAt as at } from '../../../internal/extensions/kit/pinches.js'
 
