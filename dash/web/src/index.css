@@ -115,13 +115,14 @@
   :root[data-pressed] :focus-visible:not(input, textarea) {
     outline: none;
   }
-  /* The ring of a table lies over the box it is seen through. One of its own went under the headings, which stay on top, and
-     out of sight where the table is wider or longer than its box. */
+  /* What has the keys in a table is its picked row (components/data-grid). While none is, or it is out of sight, a ring lies
+     over the box that the table is seen through: one of the table's own went under the headings, which stay on top, and out of
+     sight where the table is wider or longer than its box. */
   [data-slot='data-grid']:has(table:focus-visible) {
     table {
       outline: none;
     }
-    &::after {
+    &:not(:has([data-row][aria-selected='true']))::after {
       content: '';
       position: absolute;
       inset: 3px;

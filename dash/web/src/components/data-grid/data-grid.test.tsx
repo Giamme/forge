@@ -1,7 +1,7 @@
 // The data grid (D4): columns that sort, hide, move and resize and are kept in the settings, one
 // selected row and the keyboard to move it, subrows, the filter row, the empty states, and long lists
 // drawn only where they show.
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -454,6 +454,12 @@ describe('DataGrid', () => {
     expect(file).toHaveAttribute('aria-expanded', 'true')
     await userEvent.keyboard('{Home}')
     expect(dir).toHaveFocus()
+    dir.blur()
+    fireEvent.keyDown(grid(), { key: 'End' }) // Tab comes to the group of the picked row
+    await waitFor(() => expect([dir, file].map((key) => key.tabIndex)).toEqual([-1, 0]))
+    await userEvent.click(file) // folded, it holds that row all the same
+    act(() => file.blur())
+    expect([dir, file].map((key) => key.tabIndex)).toEqual([-1, 0])
   })
 
   it('has what the picked row holds as stops, and Up and Down go on through the rows from there', async () => {
@@ -480,9 +486,27 @@ describe('DataGrid', () => {
     })
     try {
       await renderPanel(<Grid />)
-      expect(grid().parentElement).toHaveStyle({ scrollPaddingTop: '68px' })
+      expect(grid().querySelector('tbody')!.style.getPropertyValue('--under')).toBe('68px')
     } finally {
       height.mockRestore()
+    }
+  })
+
+  it('brings the picked row into sight for who comes to it by the keyboard', async () => {
+    const shown: (string | null)[] = []
+    HTMLElement.prototype.scrollIntoView = function () {
+      shown.push(this.getAttribute('data-row'))
+    }
+    try {
+      await renderPanel(<Grid />)
+      grid().focus()
+      expect(shown).toEqual([]) // none is picked
+      await userEvent.click(screen.getByText('gamma'))
+      act(() => grid().blur())
+      act(() => grid().focus())
+      expect(shown).toEqual(['c'])
+    } finally {
+      delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView
     }
   })
 

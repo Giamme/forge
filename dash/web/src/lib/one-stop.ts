@@ -11,10 +11,10 @@ import type { KeyboardEvent } from 'react'
 const KEYS = ':is(a[href], button, input, [role="separator"]):not([data-by-arrows])'
 const keysOf = (row: Element) => (row.matches(KEYS) ? [row] : [...row.querySelectorAll(KEYS)]) as HTMLElement[]
 
-const SHOWS = '[aria-current]:not([aria-current="false"]), [aria-selected="true"]'
+const SHOWS = '[aria-current]:not([aria-current="false"]), [aria-selected="true"], [data-holds-picked]'
 
 // oneStop is the ref of such a list, in which rows finds the rows. Its stop is the row that has the keys, or had them
-// last; else the row that is picked or the one of the page that shows, else the first.
+// last; else the row that is picked, or that holds the picked one, or the one of the page that shows, else the first.
 export const oneStop = (rows: string) => (list: HTMLElement | null) => {
   if (!list) return
   let had: Element | undefined
@@ -38,7 +38,7 @@ export const oneStop = (rows: string) => (list: HTMLElement | null) => {
     settle()
   }
   const watch = new MutationObserver(settle)
-  watch.observe(list, { childList: true, subtree: true, attributeFilter: ['aria-current', 'aria-selected'] })
+  watch.observe(list, { childList: true, subtree: true, attributeFilter: ['aria-current', 'aria-selected', 'data-holds-picked'] })
   list.addEventListener('focusin', took)
   settle()
   return () => {
