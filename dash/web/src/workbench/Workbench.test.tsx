@@ -1,6 +1,7 @@
-// The dock and the box the page gives it. jsdom has no layout: the test says when the box has a new size.
-import { act, render } from '@testing-library/react'
-import { StrictMode } from 'react'
+// The dock and the box the page gives it, and who has the keys as the app starts. jsdom has no layout: the test says when
+// the box has a new size.
+import { act, render, waitFor } from '@testing-library/react'
+import { StrictMode, type ReactNode } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { PrefsStore } from '@/lib/prefs'
 import { fakeSocket, Providers, stubFetch } from '@/test/fakes'
@@ -11,6 +12,22 @@ import { WorkbenchStore } from './store'
 import { Workbench } from './Workbench'
 
 afterEach(() => vi.unstubAllGlobals())
+
+function setUp(address: string, beside?: ReactNode) {
+  stubFetch({ '/app/prefs': {} })
+  window.history.replaceState(null, '', `/${address}`)
+  const prefs = new PrefsStore(async () => {})
+  const store = new WorkbenchStore(prefs, memoryLayouts().store, new History())
+  const page = (
+    <Providers socket={fakeSocket()} prefs={prefs}>
+      <WorkbenchProvider store={store}>
+        {beside}
+        <Workbench />
+      </WorkbenchProvider>
+    </Providers>
+  )
+  return { store, page }
+}
 
 it('fills its box in the frame that draws it, not a frame later', () => {
   const watched = new Map<Element, ResizeObserverCallback[]>()
@@ -26,17 +43,8 @@ it('fills its box in the frame that draws it, not a frame later', () => {
     },
   )
   vi.stubGlobal('requestAnimationFrame', () => 1) // the next frame does not come
-  stubFetch({ '/app/prefs': {} })
-  window.history.replaceState(null, '', '/#/workspaces')
-  const prefs = new PrefsStore(async () => {})
-  const store = new WorkbenchStore(prefs, memoryLayouts().store, new History())
-  const { container } = render(
-    <Providers socket={fakeSocket()} prefs={prefs}>
-      <WorkbenchProvider store={store}>
-        <Workbench />
-      </WorkbenchProvider>
-    </Providers>,
-  )
+  const { store, page } = setUp('#/workspaces')
+  const { container } = render(page)
   const resize = (width: number, height: number) =>
     act(() => watched.get(container.querySelector('.dv-shell')!)?.forEach((told) => told([{ contentRect: { width, height } } as ResizeObserverEntry], {} as ResizeObserver)))
 
@@ -48,22 +56,24 @@ it('fills its box in the frame that draws it, not a frame later', () => {
 
 // The page from its sources (serve --dev) runs in StrictMode, where React undoes and does each effect again.
 it('keeps the store on its dock in StrictMode, so that the page follows its address', () => {
-  stubFetch({ '/app/prefs': {} })
-  window.history.replaceState(null, '', '/#/workspaces')
-  const prefs = new PrefsStore(async () => {})
-  const store = new WorkbenchStore(prefs, memoryLayouts().store, new History())
-  const { unmount } = render(
-    <StrictMode>
-      <Providers socket={fakeSocket()} prefs={prefs}>
-        <WorkbenchProvider store={store}>
-          <Workbench />
-        </WorkbenchProvider>
-      </Providers>
-    </StrictMode>,
-  )
+  const { store, page } = setUp('#/workspaces')
+  const { unmount } = render(<StrictMode>{page}</StrictMode>)
   expect(store.api).toBeTruthy()
   act(() => void store.go('#/library'))
   expect(store.resolved?.page.id).toBe('library/models')
   unmount()
   expect(store.api).toBeFalsy()
+})
+
+// Page Down, Space and Tab would do nothing until the first press.
+it('gives the keys to the panel of the first page, but never takes them from what has them', async () => {
+  const first = setUp('#/home')
+  const { container, unmount } = render(first.page)
+  await waitFor(() => expect(container.querySelector('.dv-active-group')).toContainElement(document.activeElement as HTMLElement))
+  unmount()
+
+  const second = setUp('#/home', <input aria-label="Name" autoFocus />)
+  const { getByRole } = render(second.page)
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+  expect(getByRole('textbox', { name: 'Name' })).toHaveFocus()
 })

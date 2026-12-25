@@ -459,6 +459,7 @@ export class WorkbenchStore {
 
   detach() {
     this.saveNow()
+    clearTimeout(this.keysSoon)
     for (const d of this.disposables) d.dispose()
     this.disposables = []
     this.api = null
@@ -604,7 +605,6 @@ export class WorkbenchStore {
     this.applyParams(r, a)
     const key = this.arrangementKey(r)
     const other = key !== this.key
-    const first = !this.key
     const front = this.frontPanel()?.id
     if (other) {
       this.adding = false
@@ -625,9 +625,9 @@ export class WorkbenchStore {
     }
     this.openLate()
     // Who goes to a view of terminals goes to type in one. Another page has the keys when what had them went with the
-    // last one.
+    // last one, and the first page has them when nothing else took them.
     if (r.page.tiles) this.focusActiveTab()
-    else if (!first) this.keepKeysSoon()
+    else this.keepKeysSoon()
   }
 
   // stay makes the address name what the user picked on the page, which stays as it is: the panel in use
@@ -710,6 +710,7 @@ export class WorkbenchStore {
     this.resolved = r
     this.bringFront(r, this.documentAt(r, this.history.current()))
     this.remember(this.history.current(), r)
+    this.keepKeysSoon()
   }
 
   // nameExtensions remembers the names of the extensions' workspaces, for when one is gone.
@@ -3515,8 +3516,11 @@ export class WorkbenchStore {
   // keepKeysSoon does so once the page is drawn, since its tabs are in the page header: after another panel came to the
   // front, for the one behind it may be the one that had them, and after one was closed by its own key.
   private keepKeysSoon() {
-    setTimeout(() => this.keepKeys())
+    clearTimeout(this.keysSoon)
+    this.keysSoon = setTimeout(() => this.keepKeys())
   }
+
+  private keysSoon?: ReturnType<typeof setTimeout>
 
   private focusActiveTab() {
     const group = this.api?.activeGroup
