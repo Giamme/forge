@@ -1,0 +1,88 @@
+# forge's tests on a computer that speaks Italian: git, the shell and awk answer in it, and numbers have a comma. A throwaway
+# branch, not for a merge.
+name: A computer in another language
+
+on:
+  push:
+    branches: [ci/windows-probe-language]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: another-language
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux ${{ matrix.shard }}/4
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq mawk language-pack-it >/dev/null
+          sudo update-alternatives --set awk /usr/bin/mawk
+      - env:
+          LANG: it_IT.UTF-8
+          LANGUAGE: it
+        run: |
+          git merge nothing-of-that-name || true
+          awk 'BEGIN { print 1 / 2 }'
+          python3 tests/run_tests.py --shard ${{ matrix.shard }}/4
+
+  turkish:
+    name: Turkish letters, whole runs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: sudo locale-gen tr_TR.UTF-8
+      - env:
+          LANG: tr_TR.UTF-8
+        run: |
+          echo TITLE | tr '[:upper:]' '[:lower:]'
+          python3 tests/run_tests.py forge:test_forge. forge:test_solo_gate. forge:test_memory forge:test_adopt. forge:test_group_review. forge:test_qa. forge:test_dispatch. forge:test_ledger ui:test_reader. ui:test_projects.
+
+  mac:
+    name: a Mac, whole runs
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          LANG: it_IT.UTF-8
+        run: |
+          git merge nothing-of-that-name || true
+          awk 'BEGIN { print 1 / 2 }'
+          python3 tests/run_tests.py forge:test_adopt. forge:test_group_review. forge:test_review_fixes. forge:test_solo_gate. forge:test_commit_hooks. forge:test_attribute. forge:test_forge.
+
+  windows:
+    name: Windows, whole runs
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - run: git config --global core.autocrlf false
+        shell: bash
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.x"
+      - shell: bash
+        env:
+          LANG: it_IT.UTF-8
+        run: |
+          git merge nothing-of-that-name || true
+          awk 'BEGIN { print 1 / 2 }'
+          python tests/run_tests.py forge:test_adopt. forge:test_group_review. forge:test_solo_gate. forge:test_commit_hooks. forge:test_forge. forge:test_proc.
