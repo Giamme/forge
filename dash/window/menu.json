@@ -21,6 +21,7 @@
       { "title": "New Run", "keys": "Cmd+N", "command": { "kind": "new-run" }, "opens": true },
       { "title": "New Terminal", "keys": "Cmd+T", "command": { "kind": "terminal" }, "opens": true },
       { "title": "Open Folder…", "keys": "Cmd+O", "command": { "kind": "open-folder" }, "opens": true },
+      { "title": "Open Recent", "role": "recent" },
       {},
       { "title": "Split Terminal Right", "keys": "Cmd+D", "command": { "kind": "split", "to": "right" }, "needs": "split" },
       { "title": "Split Terminal Down", "keys": "Cmd+Shift+D", "command": { "kind": "split", "to": "below" }, "needs": "split" },

@@ -225,6 +225,10 @@ else of its own:
   answers no proof and is told nothing; the window removes the file when it closes, and only its own. Two
   that open at the same moment wait for each other at `window.lock`. Tests: `window/live_test.go`,
   `browser/reuse_test.go`.
+- On a Mac the window lists the projects of late in its menu bar. It asks the app for them
+  (`GET /api/projects`) with the token of its own link, and gives the paths of ten folders at most to the
+  system, as every program does with what a person opens in it: the Dock shows them in the menu of
+  Forge's icon. macOS keeps that list in the person's own Library. Tests: `window/recent_test.go`.
 
 ### Dependencies
 

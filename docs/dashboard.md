@@ -164,6 +164,9 @@ opens the run: on the icon in the Dock or in Applications, on the shortcut in Wi
 you drop files on a program. You can let go of several, and the last one shows. On a Mac the Finder's **Open With** has
 Forge for folders too. A double click on a folder does what it always did: Forge never takes that over.
 
+On a Mac the projects that you worked in last are in the menu of Forge's icon in the Dock, also while Forge is not open,
+and in the menu bar under **File, Open Recent**.
+
 ### The window
 
 `open` shows the app in a desktop window of its own, `forge-dash-window`, which `forge dash install`

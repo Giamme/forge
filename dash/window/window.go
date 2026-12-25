@@ -58,6 +58,7 @@ type desktop struct {
 	was      atomic.Bool   // the app's page has been in the window
 	took     chan struct{} // the page's word that it takes care of Quit
 	items    []menuItem    // the items of the menu bar that change
+	recent   recent        // the projects of late (recent.go)
 
 	notes notifier // the system's notifications; nil where the window shows none
 	key   string   // what the page alone knows, to say in whose name it speaks
@@ -115,6 +116,7 @@ func show(o options, link *url.URL, s starter, stderr io.Writer) int {
 	d := &desktop{o: o, goos: runtime.GOOS, link: link, stderr: stderr, start: time.Now(), starter: s,
 		folders: o.folders, size: loadSize(o.stateDir),
 		took: make(chan struct{}, 1), up: make(chan struct{}), pageCheck: make(chan string, 1)}
+	d.recent.wanted = make(chan struct{}, 1)
 	d.size.Ground = d.size.Ground.opening(systemDark())
 	d.load, d.forward, d.hide, d.end = d.loadApp, d.bringForward, d.closeAlone, d.finish
 	d.allow = func(token string) { letForward(d.win, token) }
@@ -168,6 +170,7 @@ func show(o options, link *url.URL, s starter, stderr io.Writer) int {
 	})
 	if d.goos == "darwin" {
 		d.app.Menu.Set(d.menuBar())
+		go d.followRecent()
 	}
 	paintGround(d.size.Ground)
 	err = d.app.Run()
@@ -312,6 +315,7 @@ func (d *desktop) setBehind(behind bool) {
 	d.track()
 	if !behind {
 		d.lookAtNotes()
+		d.wantRecent()
 	}
 }
 
@@ -365,6 +369,7 @@ func (d *desktop) pageReady() {
 	d.track()
 	d.lookAtNotes()
 	d.was.Store(true)
+	d.wantRecent()
 	d.ready.Do(func() {
 		fmt.Fprintf(d.stderr, "forge-dash-window: the app is up at %s\n", origin(d.current()))
 		d.o.sayUp(d.stderr)

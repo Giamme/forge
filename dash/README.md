@@ -71,7 +71,8 @@ get it and exits 127.
   opens on a page of its own (`window/opening.html`) with Forge's mark, which the app's page goes on with, from where it was,
   until the desk is drawn (`web/index.html`; `web/src/theme/opening.test.ts` holds the two to each other). Folders that are
   let go of on it come after `--start` on Windows and Linux, and as an event on a Mac: the window has `forge dash open FOLDER`
-  open each (`window/start.go`, `openFolders`), and goes to the last one.
+  open each (`window/start.go`, `openFolders`), and goes to the last one. On a Mac it also lists the projects of late
+  (`window/recent.go`): the system has them for the menu of the icon in the Dock, and the menu bar for File, Open Recent.
 - **A Chrome window** (`internal/browser`). Without the desktop window, `open` gives a Chromium-family browser `--app` and a
   profile of the app's own (`<state home>/forge/dash/window`), so the window has no tabs and no
   address bar; with no such browser, or `--tab`, it opens a tab of the default browser. Either way the

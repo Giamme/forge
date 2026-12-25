@@ -102,6 +102,9 @@ func (d *desktop) addItem(into *application.Menu, entry menuEntry) {
 	case entry.Role == "services":
 		into.AddRole(application.ServicesMenu) // the system fills it
 		return
+	case entry.Role == "recent":
+		d.addRecent(into, entry.Title)
+		return
 	}
 	item := into.Add(entry.Title)
 	if entry.Keys != "" {
