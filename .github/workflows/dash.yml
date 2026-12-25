@@ -40,7 +40,7 @@ jobs:
   page:
     name: Page and binary (Linux)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40 # it takes 21 to 29, and minutes more where Ubuntu's packages come slowly
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
