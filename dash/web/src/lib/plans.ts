@@ -11,7 +11,7 @@ import { useFollow, useRead, useRuns, useTopic } from './live'
 import { noPlan } from './no-plan'
 import { findTask, partsOf } from './parts'
 import { usePrefsStore, type PrefsStore } from './prefs'
-import { standingOf } from './profile-words'
+import { repairsFindings, standingOf } from './profile-words'
 import { sameFolder } from './projects'
 import { useSetup, type Routing, type Setup } from './setup'
 import { arr, bool, int, literal, nullable, num, obj, optional, problemsOf, str, unknown, type Infer } from './shape'
@@ -450,6 +450,12 @@ function isAbsolute(path: string): boolean {
   return path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(path) || path.startsWith('\\\\')
 }
 
+// gateOf is whether a planner is asked. forge takes all but a very long goal for one task, however finely it was to be split:
+// a split that somebody picked asks for a plan.
+export function gateOf(draft: Draft): Gate {
+  return draft.level && draft.gate === 'auto' ? 'always' : draft.gate
+}
+
 // planRequest is the run.plan request of a draft: only the settings that differ from the profile's and
 // forge's own, so a FORGE_TIMEOUT or a profile's setting is not overruled by a default the form shows.
 export function planRequest(draft: Draft) {
@@ -459,7 +465,7 @@ export function planRequest(draft: Draft) {
     goal: draft.goal,
     ...(draft.after ? { after: draft.after.key } : {}),
     ...(draft.profile ? { profile: draft.profile } : {}),
-    ...(draft.gate !== 'auto' ? { gate: draft.gate } : {}),
+    ...(gateOf(draft) !== 'auto' ? { gate: gateOf(draft) } : {}),
     ...howOf(draft),
   }
 }
@@ -486,6 +492,7 @@ export interface ProfileChoice {
   default: boolean
   odd: boolean // written by hand in a way that forge refuses
   routing?: Routing
+  repairs?: boolean // its reviewer repairs the small findings it confirms
 }
 
 export interface Profiles {
@@ -499,7 +506,7 @@ function profilesOf({ profiles, setup }: Setup): Profiles {
   const routing = setup?.answers?.routing
   const standing = standingOf(profiles.default?.name, profiles.profiles)
   return {
-    value: profiles.profiles.map((row) => ({ name: row.name, default: row.default, odd: !!row.problems?.length, routing: row.body?.routing })),
+    value: profiles.profiles.map((row) => ({ name: row.name, default: row.default, odd: !!row.problems?.length, routing: row.body?.routing, repairs: repairsFindings(row) })),
     routed: typeof routing === 'object' && routing !== null && Object.keys(routing).length > 0,
     stops: standing.stops ? standing.text : undefined,
   }
