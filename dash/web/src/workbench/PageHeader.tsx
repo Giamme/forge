@@ -34,6 +34,7 @@ import { copyText } from '@/lib/clipboard'
 import { useChats, chatTitle } from '@/lib/chats'
 import { aboutProject } from '@/lib/extension-pieces'
 import { extensionBySlug, useExtensions, usePickedRoot, worksInProject } from '@/lib/extensions'
+import { useKeysHome } from '@/lib/keys-home'
 import { useRuns } from '@/lib/live'
 import { usePanelFace } from '@/lib/panel-face'
 import { planTitle, usePlanNamed } from '@/lib/plans'
@@ -497,6 +498,7 @@ function PageTabKey({ store, panelId, def, current }: { store: WorkbenchStore; p
   const [carried, setCarried] = useState(false)
   // While it has the keys another one came to the front, by the address or a key: that one has them now.
   const tab = useRef<HTMLAnchorElement>(null)
+  useKeysHome(tab) // the tab goes where a page turns out to have one panel only
   const front = useRef(current)
   useEffect(() => {
     const left = front.current && !current

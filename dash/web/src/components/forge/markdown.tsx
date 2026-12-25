@@ -119,7 +119,7 @@ function inline(text: string, key = ''): ReactNode[] {
     const at = match.index ?? 0
     if (at > last) out.push(...breaks(text.slice(last, at), `${key}t${n}`))
     const k = `${key}i${n++}`
-    if (match[1]) out.push(<code key={k} className="rounded-small bg-ink/[0.07] px-1 py-px font-mono text-[0.92em] text-ink">{match[2]}</code>)
+    if (match[1]) out.push(<code key={k} className="rounded-small bg-ink/[0.07] box-decoration-clone px-1 py-px font-mono text-[0.92em] text-ink">{match[2]}</code>)
     else if (match[3] || match[4]) out.push(<strong key={k} className="font-semibold text-ink">{inline(match[3] ?? match[4], k)}</strong>)
     else if (match[5] || match[6]) out.push(<em key={k}>{inline(match[5] ?? match[6], k)}</em>)
     else if (match[7]) {

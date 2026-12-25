@@ -171,8 +171,11 @@ describe('how it is drawn', () => {
     press($$('.pill')[0])
     await drawn()
     press('New look')
+    const save = () => $('.looks-pop button[type="submit"]').disabled
     await type($('.looks-pop input'), 'Shop paper')
+    expect(save()).toBe(true) // until it says how a picture is drawn
     await type($('.looks-pop textarea'), 'Matte paper, two inks')
+    expect(save()).toBe(false)
     $('.looks-pop form').dispatchEvent(new Event('submit', { cancelable: true }))
     await until(() => expect(words($$('.pill')[0])).toMatch(/Shop paper$/))
     // The look of all that is new in the project.
@@ -276,7 +279,8 @@ describe('one picture', () => {
     await until(() => expect(app.title).toBe('A harbor at dawn'))
     await until(() => expect(app.about.map(({ title }) => title)).toEqual(['A harbor at dawn']))
     const form = $('#right form')
-    expect($('input[aria-label="Name"]', form).value).toBe('harbor-dawn')
+    const name = $('input[aria-label="Name"]', form)
+    expect([name.value, name.dataset.size]).toEqual(['harbor-dawn', 'small']) // as high as the fields around it
     await until(() => expect(words($('.sum', form))).toMatch(/^256 × 256, [\d.]+ KB$/))
     form.dispatchEvent(new Event('submit', { cancelable: true }))
     await until(() => expect(world.has('public/img/harbor-dawn.webp')).toBe(true))
@@ -472,6 +476,25 @@ describe('what comes from the app', () => {
     await world.emit('project.changed', away)
     await world.emit('project.changed', there)
     expect(studio.files).toBe(files)
+  })
+
+  it('takes a project whose folder is gone for one that keeps no look', async () => {
+    const attic = { id: 'attic', name: 'Attic', root: '/home/ada/attic' }
+    const goes = async (project) => {
+      world.project = project
+      await world.emit('project.changed', project)
+      await drawn()
+    }
+    const said = world.toasts.length
+    await goes({ ...attic, missing: true })
+    await world.emit('store.changed', { key: 'looks' })
+    press($$('.pill')[0])
+    await drawn()
+    expect($$('.looks-pop [role="radio"]').length).toBeGreaterThan(10)
+    expect($('.looks-pop fd-switch')).toBeNull() // "In all of Attic"
+    await goes(attic)
+    await until(() => expect($('.looks-pop fd-switch')).not.toBeNull())
+    expect(world.toasts.slice(said)).toEqual([])
   })
 
   it('leaves everything as it is while the app is started to look only', async () => {

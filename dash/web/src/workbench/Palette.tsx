@@ -23,7 +23,7 @@ import { useHarnesses } from '@/lib/harnesses'
 import { useLaunchDir, useLaunchHarness, useLaunchModels } from '@/lib/launch'
 import { useRuns, useTopic } from '@/lib/live'
 import { useModelFacts, useModelStats } from '@/lib/models'
-import { useAside } from '@/lib/needs'
+import { useAside, useFailedPlans } from '@/lib/needs'
 import { useNotifications } from '@/lib/notifications'
 import { usePanelFaces } from '@/lib/panel-face'
 import { usePrefsStore } from '@/lib/prefs'
@@ -260,7 +260,8 @@ function usePaletteItems(store: WorkbenchStore, onAsk: (about: PaletteAsk) => vo
   const notes = useNotifications()?.notes
   const now = useNow(30_000)
   const [aside] = useAside()
-  const waiting = waitingNow({ notes: notes ?? [], runs: list, terminals: terminals?.sessions ?? [], aside, now }).length
+  const failed = useFailedPlans(now / 1000)
+  const waiting = waitingNow({ notes: notes ?? [], runs: list, terminals: terminals?.sessions ?? [], failed, aside, now }).length
 
   // What the extensions offer for what is picked: the keys and entries of the run's header, of the task and of the
   // project's row.

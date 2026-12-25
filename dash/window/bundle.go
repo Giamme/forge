@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -13,12 +14,15 @@ import (
 
 // A Mac names a program by the bundle that it runs from: in the menu bar, in the Dock, in the row that Cmd Tab shows and in
 // whatever the system says of it. The window comes as one file, so there it was "forge-dash-window". On a Mac it therefore
-// makes a bundle of its own in the app's state folder, Forge.app, and goes on from it (bundle_darwin.go). The program in it is a
-// copy of the one file, made anew when an update brought another. (With a link in its place a start from a terminal works, and
-// one from the Dock does not: the system then starts what the link leads to, which is in no bundle.)
+// makes a bundle of its own, Forge.app, and goes on from it (bundle_darwin.go). The program in it is a copy of the one file, made
+// anew when an update brought another. (With a link in its place a start from a terminal works, and one from the Dock does not:
+// the system then starts what the link leads to, which is in no bundle.)
 //
-// A bundle can be started by itself too: by its icon, when the person keeps it in the Dock, and by the system, which opens after
-// a login what was open before. Then nobody hands it the app's link, and it asks for it (openFromDock).
+// The bundle stands among the person's programs once they want it there (programs.go), and in the app's state folder until then.
+// There is one of them at a time: two would be two programs to the system, with an icon each in the Dock.
+//
+// It can be started by itself: by its icon, and by the system, which opens after a login what was open before. Then nobody hands
+// it the app's link, and it asks for it (openByBundle).
 const (
 	bundleName = title + ".app"
 	bundleID   = "io.github.giamme.forge"
@@ -27,6 +31,9 @@ const (
 
 // bundledVariable says to a program that it went on from its bundle a moment ago, so that it does so once.
 const bundledVariable = "FORGE_DASH_WINDOW_BUNDLED"
+
+// applicationsVariable names the folder that the bundle goes into, for who keeps their programs in another.
+const applicationsVariable = "FORGE_DASH_APPLICATIONS"
 
 // bundleOf is the bundle that program runs from, if it runs from one of ours.
 func bundleOf(program string) (string, bool) {
@@ -37,55 +44,191 @@ func bundleOf(program string) (string, bool) {
 	return filepath.FromSlash(app + "/" + bundleName), true
 }
 
-// writeBundle makes the bundle in folder for the starter's window, or brings the one there up to date, and answers what to run
-// in it.
-func writeBundle(folder string, s starter) (string, error) {
-	contents := filepath.Join(folder, bundleName, "Contents")
-	for _, dir := range []string{"MacOS", "Resources"} {
-		if err := os.MkdirAll(filepath.Join(contents, dir), 0o700); err != nil {
-			return "", err
+// belongs is what a bundle keeps of the app that it opens: its state folder, where the rest is.
+type belongs struct {
+	State string `json:"state"`
+}
+
+// stateOf is the state folder of the app that the bundle opens; "" when it is none of ours.
+func stateOf(app string) string {
+	var b belongs
+	data, err := os.ReadFile(filepath.Join(app, "Contents", "Resources", startFile))
+	if err != nil || json.Unmarshal(data, &b) != nil {
+		return ""
+	}
+	return b.State
+}
+
+// applicationFolders are the folders for the bundle: the one that Finder calls Applications, where everybody looks, and that of
+// the person, for who may not write to the first, or has another Forge in it.
+func applicationFolders(getenv func(string) string) []string {
+	if named := getenv(applicationsVariable); filepath.IsAbs(named) {
+		return []string{named}
+	}
+	return []string{"/Applications", filepath.Join(getenv("HOME"), "Applications")}
+}
+
+// inTrash is in the path of what the person threw away: ~/.Trash, or .Trashes on another disk. The system still knows a program
+// there.
+const inTrash = "/.Trash"
+
+// iconBundle is the bundle among the person's programs, "" when it is not there: in one of folders, or in the one that the person
+// put it into, by what the system knows of our bundles. It is asked only then, as it takes its time.
+func iconBundle(stateDir string, folders []string, known func() []string) string {
+	ours := func(app string) bool {
+		return sameFolder(stateOf(app), stateDir) && !sameFolder(filepath.Dir(app), stateDir) && !strings.Contains(app, inTrash)
+	}
+	for _, folder := range folders {
+		if app := filepath.Join(folder, bundleName); ours(app) {
+			return app
 		}
 	}
-	kept, err := json.Marshal(s)
-	if err != nil {
+	for _, app := range known() {
+		if ours(app) {
+			return app
+		}
+	}
+	return ""
+}
+
+// bundleFor is the bundle that a window of this app runs from.
+func bundleFor(stateDir string) string {
+	if app := iconBundle(stateDir, applicationFolders(os.Getenv), knownBundles); app != "" {
+		return app
+	}
+	return filepath.Join(stateDir, bundleName)
+}
+
+// putBundle has the bundle stand in the first of folders that takes it, and answers where it is.
+func putBundle(stateDir string, folders []string, s starter) (string, error) {
+	// The one of the state folder goes there itself: its icon may be kept in the Dock, which follows it.
+	own := filepath.Join(stateDir, bundleName)
+	if _, err := writeBundle(own, stateDir, s); err != nil {
 		return "", err
 	}
+	var why error
+	for _, folder := range folders {
+		app := filepath.Join(folder, bundleName)
+		if leadsNowhere(app) {
+			_ = os.RemoveAll(app)
+		}
+		if _, err := os.Lstat(app); err == nil {
+			why = fmt.Errorf("there is another %s in %s", title, folder)
+			continue
+		}
+		if why = os.MkdirAll(folder, 0o700); why != nil {
+			continue
+		}
+		if why = os.Rename(own, app); why == nil {
+			return app, nil
+		}
+		if _, err := writeBundle(app, stateDir, s); err == nil { // the folder is on another disk
+			return app, os.RemoveAll(own)
+		}
+	}
+	return "", why
+}
+
+// leadsNowhere says whether app is a bundle of ours whose app is gone, with all that it remembered.
+func leadsNowhere(app string) bool {
+	state := stateOf(app)
+	if state == "" {
+		return false
+	}
+	_, err := os.Stat(state)
+	return errors.Is(err, os.ErrNotExist)
+}
+
+// takeBundle takes the bundle out of the person's programs. It goes back to the state folder, as a window may be open from it.
+func takeBundle(app, stateDir string) error {
+	if os.Rename(app, filepath.Join(stateDir, bundleName)) == nil {
+		return nil
+	}
+	return os.RemoveAll(app)
+}
+
+// writeBundle makes the bundle app for the starter's window, or brings the one there up to date, and answers what to run in it.
+func writeBundle(app, stateDir string, s starter) (string, error) {
 	program, err := os.ReadFile(s.Window)
 	if err != nil {
 		return "", err
 	}
-	run, info := filepath.Join(contents, "MacOS", title), infoPlist(s.Version)
-	named, notSigned := signed(program, bundleID, info)
-	if notSigned != nil {
-		named = program
+	opens, err := json.Marshal(belongs{stateDir})
+	if err != nil {
+		return "", err
 	}
-	for _, file := range []struct {
-		path string
-		data []byte
-		mode os.FileMode
-	}{
-		{filepath.Join(contents, "Info.plist"), info, 0o600},
-		{filepath.Join(contents, "Resources", iconFile), icns(icon), 0o600},
-		{filepath.Join(contents, "Resources", startFile), append(kept, '\n'), 0o600},
-		{run, named, 0o700},
-	} {
-		// What is there already stays: the system reads a bundle anew when it changes. A new file takes the place of the old one
-		// whole, as another window may be running from it.
-		if now, err := os.ReadFile(file.path); err == nil && bytes.Equal(now, file.data) {
-			continue
+	info := infoPlist(s.Version)
+	named, notSigned := signed(program, bundleID, info)
+	run := filepath.Join("Contents", "MacOS", title)
+	files := map[string][]byte{
+		filepath.Join("Contents", "Info.plist"):           info,
+		filepath.Join("Contents", "Resources", iconFile):  icns(icon),
+		filepath.Join("Contents", "Resources", startFile): append(opens, '\n'),
+	}
+	// What is there already stays: the system reads a bundle anew when it changes. It may be one without our signature (below).
+	for _, files[run] = range [][]byte{program, named} {
+		if holds(app, files) {
+			return filepath.Join(app, run), nil
 		}
-		if err := writeFile(file.path, file.data, file.mode); err != nil {
+	}
+	if notSigned != nil {
+		files[run] = program
+	}
+
+	// A new bundle takes the place of the old one whole, as an update of any program does. A window may be open from the old one,
+	// and a program and a list that are not of the same bundle do not start.
+	beside, err := os.MkdirTemp(filepath.Dir(app), ".forge-")
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(beside)
+	fresh := filepath.Join(beside, bundleName)
+	if err := writeAll(fresh, files, run); err != nil {
+		return "", err
+	}
+	// A program whose signature the system does not take ends before its first line, and nobody would hear why there is no
+	// window. Then the one that the linker signed does it, without notifications.
+	if notSigned == nil && !starts(filepath.Join(fresh, run)) {
+		if err := writeAll(fresh, map[string][]byte{run: program}, run); err != nil {
 			return "", err
 		}
-		// A program whose signature the system does not take ends before its first line, and nobody would hear why there is no
-		// window. Then the one that the linker signed does it, without notifications.
-		if file.path == run && notSigned == nil && !starts(run) {
-			if err := writeFile(run, program, file.mode); err != nil {
-				return "", err
-			}
+	}
+	old := filepath.Join(beside, "before.app")
+	if err := os.Rename(app, old); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", err
+	}
+	if err := os.Rename(fresh, app); err != nil {
+		_ = os.Rename(old, app)
+		return "", err
+	}
+	return filepath.Join(app, run), nil
+}
+
+// holds says whether the bundle app has these files as they are.
+func holds(app string, files map[string][]byte) bool {
+	for name, data := range files {
+		if now, err := os.ReadFile(filepath.Join(app, name)); err != nil || !bytes.Equal(now, data) {
+			return false
 		}
 	}
-	return run, nil
+	return true
+}
+
+// writeAll writes these files of the bundle app; run is its program.
+func writeAll(app string, files map[string][]byte, run string) error {
+	for name, data := range files {
+		path, mode := filepath.Join(app, name), os.FileMode(0o644)
+		if name == run {
+			mode = 0o755
+		}
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return err
+		}
+		if err := writeFile(path, data, mode); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // asks is what the system tells the person when something in a terminal of Forge's wants one of these. It asks in the name of

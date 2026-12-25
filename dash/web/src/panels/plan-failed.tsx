@@ -18,7 +18,7 @@ export function PlanFailed({ plan }: { plan: Plan }) {
   const worked = (plan.planner_events ?? []).some((event) => event.kind !== 'text')
   return (
     <>
-      <section aria-label="Why there is no plan" className="flex max-h-[60%] flex-none flex-col overflow-auto px-3.5 py-4">
+      <section aria-label="Why there is no plan" data-needs={plan.key} className="flex max-h-[60%] flex-none flex-col overflow-auto px-3.5 py-4">
         <WhyNot failure={worked ? { ...failure, log: undefined } : failure} name={`plan-log:${plan.key}`} log="What it said" large>
           {failure.said && (
             <Clamp lines={7} className="mt-2 w-full max-w-[80ch]">
@@ -28,7 +28,7 @@ export function PlanFailed({ plan }: { plan: Plan }) {
             </Clamp>
           )}
           <div className="mt-3 flex flex-wrap gap-1.5">
-            <Button disabled={!again} onClick={() => again?.()}>
+            <Button disabled={!again} onClick={() => again?.()} data-goes-on>
               Plan again
               <Icon name="arrow" size={13} />
             </Button>

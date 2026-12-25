@@ -315,7 +315,7 @@ export class AppIcons {
     const { source } = this
     if (this.offered?.of === source) return this.offered.list
     const own = colorsOf(source.whole).map(({ key }) => key)
-    const list = [...new Set([...own, '#ffffff', INK.light])].filter((key) => key !== 'currentcolor').slice(0, 12)
+    const list = [...new Set([...own, '#ffffff', INK.light])].filter((key) => key !== 'currentcolor').slice(0, 12).map((value) => ({ value }))
     this.offered = { of: source, list }
     return list
   }

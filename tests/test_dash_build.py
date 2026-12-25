@@ -89,6 +89,10 @@ class BuildTests(unittest.TestCase):
                                              'FORGE_DASH_TOOLCHAINS': str(self.tmp / 'mirror')})
         patch.start()
         self.addCleanup(patch.stop)
+        # What is built here has no icon to add, least of all on the desktop of whoever runs this.
+        icon = mock.patch.object(BUILD.INSTALL, 'add_icon')
+        self.add_icon = icon.start()
+        self.addCleanup(icon.stop)
         self.toolchains = self.tmp / 'data' / 'forge' / 'toolchains'
 
     def test_the_newest_stable_go_and_long_term_node_for_the_machine(self):
@@ -164,6 +168,19 @@ class BuildTests(unittest.TestCase):
             self.assertEqual(BUILD.main(['--yes']), 0, said.getvalue())
         self.assertEqual(built, [(str(self.toolchains / 'go' / 'bin' / 'go'), str(self.toolchains / 'node' / 'bin'), 'linux')])
         self.assertIn('forge dash open', said.getvalue())
+
+    def test_a_build_on_a_terminal_gives_the_app_its_icon_and_a_script_that_builds_gets_none(self):
+        for interactive in (True, False):
+            self.add_icon.reset_mock()
+            with self.subTest(interactive=interactive), \
+                    mock.patch.object(BUILD.INSTALL, 'machine', return_value=('linux', 'amd64')), \
+                    mock.patch.object(BUILD.INSTALL, 'interactive', return_value=interactive), \
+                    mock.patch.object(BUILD, 'window_libraries_missing', return_value=[]), \
+                    mock.patch.object(BUILD, 'build'), \
+                    mock.patch('sys.stderr', new_callable=io.StringIO) as said:
+                self.assertEqual(BUILD.main(['--yes']), 0, said.getvalue())
+                self.assertEqual([call.args for call in self.add_icon.call_args_list],
+                                 [(BUILD.DASH / 'bin' / 'forge-dash',)] if interactive else [])
 
     def test_the_build_runs_the_page_then_both_programs(self):
         calls = []

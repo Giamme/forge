@@ -335,6 +335,13 @@ func TestAServerOfAnotherBuildOrModeIsReplaced(t *testing.T) {
 	if readOnly.PID == rebuilt.PID || !readOnly.ReadOnly {
 		t.Fatalf("a read-write server was reused for a read-only open: %+v", readOnly)
 	}
+	o.Build, o.Keep = "build-3", true
+	if code := Open(o); code != ExitOK {
+		t.Fatalf("an open that keeps what has something open: %d %s", code, stderr)
+	}
+	if updated := ReadState(o.StateDir); updated.PID == readOnly.PID {
+		t.Error("an old app with nothing open in it stayed")
+	}
 }
 
 func TestOpenTerminalsAreEndedOnlyWhenSomebodySaysSo(t *testing.T) {
@@ -356,6 +363,13 @@ func TestOpenTerminalsAreEndedOnlyWhenSomebodySaysSo(t *testing.T) {
 	if now := ReadState(o.StateDir); now.PID != first.PID || !proc.Alive(first.PID) {
 		t.Fatal("the app was replaced all the same")
 	}
+
+	// The icon has nobody to ask either, and always opens something: the app that is there.
+	o.Keep = true
+	if code := Open(o); code != ExitOK || ReadState(o.StateDir).PID != first.PID {
+		t.Fatalf("an open that keeps it: exit %d %s", code, stderr)
+	}
+	o.Keep = false
 
 	// Asked, and the answer is no: the same; yes: replaced.
 	var asked []string

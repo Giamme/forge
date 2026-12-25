@@ -13,6 +13,7 @@ import { mendDrags } from '@/lib/drags'
 import { working as isWorking } from '@/lib/forge'
 import { LiveProvider, useAppStatus, useRuns, useSocketState } from '@/lib/live'
 import { inAll, needsOf, useAside, useFailedPlans } from '@/lib/needs'
+import { readOn } from '@/lib/page-keys'
 import { mendPastes } from '@/lib/pastes'
 import { PrefsProvider, PrefsStore, usePref, usePrefsLoaded, usePrefsStore } from '@/lib/prefs'
 import { heedPresses } from '@/lib/pressed'
@@ -189,7 +190,7 @@ function LoadedDesk({ layouts, gone }: { layouts: LayoutsStore; gone: Gone | nul
     const onPointer = () => delete root.dataset.keyboard
     // A panel in a window of its own has the same keys.
     const hear = (win: Window) => {
-      const stops = [keepComposing(win), mendDrags(win), mendPastes(win), nameTab(win), heedPresses(win), markWithin(win), watchTitles(win)]
+      const stops = [keepComposing(win), mendDrags(win), mendPastes(win), nameTab(win), heedPresses(win), markWithin(win), watchTitles(win), readOn(win)]
       win.addEventListener('keydown', onKey)
       win.addEventListener('pointerdown', onPointer, true)
       return () => {

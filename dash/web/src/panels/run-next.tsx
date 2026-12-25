@@ -52,7 +52,7 @@ export function RunNext({ runKey, expected = false }: { runKey: string; expected
   // under the sentence, so that line has its place already.
   const known = lands(run) && landing === undefined ? { ...next, why: next.why ?? '\u00a0', ...(next.act?.do === 'take-in' && { act: undefined, also: [] }) } : next
   return (
-    <Place>
+    <Place needs={run.key}>
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
         <NextWords next={known} now={now} className="flex-[1_1_360px]" />
         <ActKeys run={run} next={known} landing={landing} chain={chain} />
@@ -61,9 +61,11 @@ export function RunNext({ runKey, expected = false }: { runKey: string; expected
   )
 }
 
-function Place({ children }: { children: ReactNode }) {
+// Place is where it stands. needs is the run that may have stopped: by it the key that goes to what waits finds what goes on
+// with it (workbench/go-to-need.ts).
+function Place({ needs, children }: { needs?: string; children: ReactNode }) {
   return (
-    <section data-slot="run-next" aria-label="What comes next" className="pt-1">
+    <section data-slot="run-next" data-needs={needs} aria-label="What comes next" className="pt-1">
       {children}
     </section>
   )

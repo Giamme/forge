@@ -165,6 +165,22 @@ describe('the page that draws from words', () => {
     await vi.waitFor(() => expect(field().value).toBe('and red'))
   })
 
+  it('says what most drawings of a folder share, and marks the one that does not', async () => {
+    serveFiles()
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:look', revokeObjectURL: () => {} }))
+    disk.put('src/icons/thin.svg', icon('<path d="M4 8h16"/>').replace('stroke-width="2"', 'stroke-width="1"'))
+    await studio.library.load()
+    await Promise.all(studio.library.entries.map((entry) => studio.library.facts(entry)))
+    const details = new Details(studio, document.getElementById('right'), {})
+    studio.draw = () => details.draw()
+    Object.assign(studio, { place: 'gallery', shelf: { kind: 'folder', path: 'src/icons' } })
+    studio.mark([])
+    const lines = () => [...document.querySelectorAll('#right dt')].find((one) => one.textContent === 'Lines').nextElementSibling
+    expect(lines().textContent).toBe('2all but one')
+    lines().querySelector('button').click()
+    expect([...studio.marked]).toEqual(['src/icons/thin.svg'])
+  })
+
   it('says that nothing came of a request, and asks again', async () => {
     page.words = 'a van'
     await page.ask()

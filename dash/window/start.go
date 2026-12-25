@@ -17,15 +17,15 @@ import (
 )
 
 // starter is what the window knows of how the app is started: enough to bring it back when it has stopped (startAgain), and to
-// open it by its icon, in the Dock of a Mac (bundle.go) or in the taskbar of Windows or Linux (known_windows.go, entry_linux.go). The launcher says the
-// program and its version in the window's environment (windowEnv in dash/internal/launcher/browser.go).
+// open it by its icon (programs.go). The launcher says the program and its version in the window's environment (windowEnv in
+// dash/internal/launcher/browser.go).
 type starter struct {
 	Program string            `json:"program"`          // forge-dash
-	Window  string            `json:"window,omitempty"` // this program, as it was installed: a Mac's bundle has a copy of it
+	Window  string            `json:"window,omitempty"` // this program as it was installed: a Mac's bundle has a copy of it
 	Env     map[string]string `json:"env,omitempty"`    // the settings of keptEnv that were set
 	Version string            `json:"-"`                // Forge's
-	// The window has the environment that the system gives a program from the Dock, in which `claude` and `codex` are not on
-	// the PATH.
+	// The window has the environment that the system gives a program that is opened by its icon, in which `claude` and `codex`
+	// are not on the PATH.
 	bare bool
 }
 
@@ -99,14 +99,23 @@ func (s starter) open(stderr io.Writer) (*url.URL, error) {
 	if err != nil {
 		return nil, err
 	}
-	if argv := s.throughShell(os.Getenv("SHELL")); argv != nil {
+	if argv := s.throughShell(os.Getenv("SHELL")); argv != nil && !s.runs(env) {
 		link, err := runOpen(argv, env, shellWait)
 		if err == nil {
 			return link, nil
 		}
 		fmt.Fprintf(stderr, "forge-dash-window: starting the app without the shell's settings: %v\n", err)
 	}
-	return runOpen([]string{s.Program, "open", "--no-browser"}, env, startWait)
+	return runOpen([]string{s.Program, "open", "--no-browser", "--keep"}, env, startWait)
+}
+
+// runs says whether the app is at work. What the person's shell says is wanted by an app that starts, and only by that: the
+// shell alone can take seconds.
+func (s starter) runs(env []string) bool {
+	cmd := exec.Command(s.Program, "status")
+	cmd.Env = env
+	hideConsole(cmd)
+	return cmd.Run() == nil
 }
 
 // openWindow opens the app in a window as `forge dash open` does, which brings one forward that is open already.
@@ -121,7 +130,7 @@ func (s starter) openWindow(stderr io.Writer) error {
 			return err
 		}
 	}
-	_, err = runOpen([]string{s.Program, "open"}, env, startWait+windowWait)
+	_, err = runOpen([]string{s.Program, "open", "--keep"}, env, startWait+windowWait)
 	return err
 }
 
@@ -132,7 +141,7 @@ func (s starter) throughShell(shell string) []string {
 		return nil
 	}
 	// zsh, bash and fish read these the same way.
-	return []string{shell, "-l", "-i", "-c", "'" + s.Program + "' open --no-browser"}
+	return []string{shell, "-l", "-i", "-c", "'" + s.Program + "' open --no-browser --keep"}
 }
 
 // linkIn finds the app's link in what `forge dash open` prints, among what a shell may say as it starts.

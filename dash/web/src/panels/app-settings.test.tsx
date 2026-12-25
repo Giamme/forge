@@ -169,6 +169,44 @@ describe('the app settings', () => {
     expect(about.getByRole('button', { name: 'Quit the app…' })).toBeInTheDocument()
   })
 
+  it('says where Forge’s icon is, and puts it there or takes it out with the command shown first', async () => {
+    let at = ''
+    const asked: unknown[] = []
+    const command = (more: Record<string, unknown>) => ({ id: `c${asked.length}`, kind: 'app.icon', line: 'forge dash icon', lines: [], output: [], ...more })
+    const h = await renderSettings({}, {}, {
+      'GET /app/icon': () => ({ at, os: 'darwin' }),
+      'POST /app/commands': (body: unknown) => {
+        asked.push(body)
+        return command({ state: 'prepared' })
+      },
+    })
+    const about = within(screen.getByRole('region', { name: 'About' }))
+    // press asks by the key called what, says yes in the question called asks, and has the command end with the icon at there.
+    const press = async (what: string, asks: string, there: string) => {
+      fireEvent.click(about.getByRole('button', { name: `${what}…` }))
+      const question = within(await screen.findByRole('alertdialog', { name: asks }))
+      fireEvent.click(await question.findByRole('button', { name: what }))
+      at = there
+      const ended = command({ state: 'done', exit: 0, started: 2, ended: 3 })
+      await waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === `/app/commands/${ended.id}/run`)).toBe(true))
+      h.event(`command:${ended.id}`, ended)
+    }
+    expect(await about.findByText('Not in Applications')).toBeInTheDocument()
+    await press('Put it there', 'Put Forge in Applications?', '/Applications/Forge.app')
+    expect(await about.findByText('In Applications', {}, { timeout: 2000 })).toBeInTheDocument()
+    expect(about.getByRole('button', { name: 'Copy the icon’s path' })).toBeInTheDocument()
+    await press('Take it out', 'Take Forge out of Applications?', '')
+    expect(await about.findByText('Not in Applications', {}, { timeout: 2000 })).toBeInTheDocument()
+    expect(asked).toEqual([{ kind: 'app.icon' }, { kind: 'app.icon', remove: true }])
+  })
+
+  it('has no line for an icon where there can be none', async () => {
+    await renderSettings({}, {}, { 'GET /app/icon': () => new Response('{"error":"unavailable","detail":"no window"}', { status: 503 }) })
+    const about = within(screen.getByRole('region', { name: 'About' }))
+    expect(await about.findByText('This app')).toBeInTheDocument()
+    expect(about.queryByText('Icon')).not.toBeInTheDocument()
+  })
+
   it('picks the shell from the ones found, the own one first', async () => {
     const h = await renderSettings()
     const shell = screen.getByRole('combobox', { name: 'Shell' })
@@ -299,7 +337,8 @@ describe('the section one reads', () => {
 
 describe('a setting one is led to', () => {
   it('is there for each name the filter and the addresses know', async () => {
-    const h = await renderSettings()
+    const h = await renderSettings({}, {}, { '/app/icon': { at: '', os: 'linux' } })
+    await screen.findByText('Not among your programs')
     h.event('notifications', { ...NOTES, kinds: Object.keys(KIND_LABELS).map((id) => ({ id, on: true })) })
     expect(notOnPage(SECTIONS.flatMap((section) => section.settings))).toEqual([])
   })

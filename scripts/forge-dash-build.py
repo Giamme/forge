@@ -13,6 +13,9 @@ run, says what is missing, and offers to get it, then builds:
   Linux    GTK 4 and WebKitGTK 6.0, which the desktop window shows the app with (not needed to build;
            without them the app opens in a Chrome window): it offers the system's package manager
 
+Built on a terminal, the app is also put among the computer's programs, once, as `forge dash install`
+does it (`forge dash icon`).
+
 Go and Node go in forge's data home, <XDG_DATA_HOME, or ~/.local/share>/forge/toolchains, checked
 against the SHA-256 their publisher gives, and nowhere else: nothing on PATH changes, and forge uses
 them only to build the app. Nothing is downloaded or installed without a yes: a question on a terminal,
@@ -661,8 +664,10 @@ def main(argv: list[str] | None = None) -> int:
     except Refused as error:
         print('forge dash build: %s' % error, file=sys.stderr)
         return 1
-    print('Built %s and its window. `forge dash open` opens it.' % INSTALL._tilde(DASH / 'bin' / exe(system, 'forge-dash')),
-          file=sys.stderr)
+    program = DASH / 'bin' / exe(system, 'forge-dash')
+    print('Built %s and its window. `forge dash open` opens it.' % INSTALL._tilde(program), file=sys.stderr)
+    if INSTALL.interactive():  # not in a script that only builds
+        INSTALL.add_icon(program)
     return 0
 
 

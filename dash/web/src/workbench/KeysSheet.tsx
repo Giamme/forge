@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Kbd } from '@/components/ui/kbd'
 import { useWorkbench } from './context'
 import { KEYS_HERE } from '@/panels/terminal-parts'
-import { available, chordsFor, commandsHere, describe, historyKeys, IN_LIST, IN_PALETTE, IN_TERMINAL, KEY_GROUPS, platform, words, type Command } from './keys'
+import { available, chordsFor, commandsHere, describe, historyKeys, IN_LIST, IN_PALETTE, IN_TERMINAL, KEY_GROUPS, ON_PAGE, platform, words, type Command } from './keys'
 import { BAR_AREAS } from './pages'
 
 // The app's own modifier, as the chords beside it are written.
@@ -77,13 +77,14 @@ const inTerminal = (): Row[] => {
   ]
 }
 
-const fixed = (keys: [string, string][]): Row[] => keys.map(([chord, what]) => ({ what, keys: [chord] }))
+const fixed = (keys: [string, string][]): Row[] => keys.map(([chords, what]) => ({ what, keys: chords.split(' or ') }))
 
 // The groups are of very different lengths, so they fill columns of text rather than the cells of a grid: a short
 // group leaves no hole beside a long one.
 export function KeyboardMap() {
   const groups = [
     ...KEY_GROUPS.map((g) => ({ title: g.title, rows: [...rowsOf(g.kinds), ...(g.title === IN_TERMINAL ? inTerminal() : [])] })),
+    { title: 'On a page', rows: fixed(ON_PAGE) },
     { title: 'In a list or a table', rows: fixed(IN_LIST) },
     { title: 'In the palette', rows: fixed(IN_PALETTE) },
   ]

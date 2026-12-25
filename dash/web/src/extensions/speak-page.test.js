@@ -1,6 +1,7 @@
 // The page of Speak from its own main.js: what a person writes on it, and how it gets to the script's file.
 import { readFileSync } from 'node:fs'
 import { beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import { soundMenu } from '../../../extensions/speak/view/menu.js'
 import '../../../internal/extensions/kit/controls.js'
 import { $, $$, press, stage, until, words } from './page-app.js'
 import { speakWorld } from './speak-world.js'
@@ -113,4 +114,15 @@ it('makes one new script of a double click, and has its name written over at onc
   await until(() => expect(studio.doc.path).toBe('new-script.md'))
   await new Promise((done) => setTimeout(done, 50))
   expect(world.paths().filter((path) => path.includes('new-script'))).toEqual(['voice/new-script.md'])
+})
+
+it('saves a copy of a sound, and none of one that is not there any more', async () => {
+  const save = vi.fn(async () => ({ path: 'welcome.wav' }))
+  const { run } = soundMenu({ tape: {}, bridge: { ui: { save } } }, { name: 'welcome.wav', path: 'voice/welcome.wav', href: '~project/voice/welcome.wav' }, {}).find((one) => one?.title === 'Save a copy')
+  const answers = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('404 page not found', { status: 404 })).mockResolvedValueOnce(new Response('RIFF'))
+  await expect(run()).rejects.toThrow('welcome.wav is not there any more')
+  expect(save).not.toHaveBeenCalled()
+  await run()
+  expect(save.mock.calls.map(([{ name, data }]) => [name, data.size])).toEqual([['welcome.wav', 4]])
+  answers.mockRestore()
 })

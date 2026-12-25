@@ -193,7 +193,7 @@ export function ask(studio, anchor, name, copy = null) {
     render(
       html`<form @submit=${make}>
         <b>New variant of ${name}</b>
-        <input class="fd-input" aria-label="Its name" placeholder="Its name: Quiet, Small, Wide" maxlength="40" autocomplete="off" .value=${live(at.title)} @input=${(event) => ((at.title = event.target.value), draw())} />
+        <input class="fd-input" data-size="small" aria-label="Its name" placeholder="Its name: Quiet, Small, Wide" maxlength="40" autocomplete="off" .value=${live(at.title)} @input=${(event) => ((at.title = event.target.value), draw())} />
         <div class="choose"><label><span>Property</span><fd-select label="What it is a value of" .options=${[...properties.map((one) => ({ value: one, title: calledProp(one) })), { value: 'none', title: 'None: it is on or off' }]} .value=${live(property ?? 'none')} @change=${({ detail }) => ((at.property = detail.value === 'none' ? null : detail.value), draw())}></fd-select></label></div>
         <p class="fd-caption">${there ? 'There is one of that name already.' : copy ? 'It looks as this copy does, and this copy becomes it.' : 'It starts as the component is: then change what is different.'}</p>
         <button type="submit" class="fd-key" data-variant="primary" ?disabled=${!guise || there}>Make it</button>

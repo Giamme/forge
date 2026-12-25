@@ -356,7 +356,7 @@ function GoalKeys({ goal, repo, latest }: { goal: string; repo: string; latest: 
   }
   return (
     <>
-      <Button size="sm" onClick={plan} disabled={status?.read_only || !repo}>
+      <Button size="sm" onClick={plan} disabled={status?.read_only || !repo} data-goes-on>
         Plan it
         <Icon name="arrow" size={12} />
       </Button>

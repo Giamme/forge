@@ -506,6 +506,21 @@ try {
   const firstLine = (picked.goal ?? '').split('\n')[0].trim()
   await page.getByText(firstLine, { exact: false }).first().waitFor()
 
+  // --- The page that opens first has the keys, and no ring shows before one is pressed. Page Down reads on at once. ---
+  const withKeys = () => page.evaluate(() => {
+    const at = document.activeElement
+    return { place: !!at?.closest('main'), ring: getComputedStyle(at).outlineStyle !== 'none', what: at?.outerHTML.slice(0, 160) }
+  })
+  const readOn = () => page.evaluate(() => [...document.querySelectorAll('main *')].some((el) => el.scrollTop > 100))
+  const begins = (await until(async () => (await withKeys()).place)) ? await withKeys() : { ring: false, what: `nothing: ${(await withKeys()).what}` }
+  if (begins.ring || begins.what.startsWith('nothing')) fail(`at the start the keys are on ${begins.what}${begins.ring ? ', with a ring that nobody asked for' : ''}`)
+  await page.keyboard.press('PageDown')
+  if (!(await until(readOn))) fail(`Page Down did not scroll Home, which nobody had pressed on: the keys are on ${(await withKeys()).what}`)
+  else if ((await withKeys()).ring) fail('Page Down brought the ring of the keyboard up')
+  else step('the page that opens has the keys, with no ring: Page Down reads on')
+  await page.keyboard.press('Home')
+  await until(async () => !(await readOn()))
+
   // --- The key that a result has for its changes comes in the place of its age, and lies over none of its other words. ---
   const changes = page.getByRole('link', { name: /^Changes of / }).first()
   const under = await wordsUnder(page.locator('[data-slot=home] li').filter({ has: changes }).first(), changes)
@@ -788,6 +803,8 @@ try {
     await page.keyboard.press(`Alt+Shift+Digit${index + 1}`)
     if (!(await reached(root))) fail(`Alt Shift ${index + 1} went to ${await hash()}, not ${title}`)
   }
+  await go('#/new/describe')
+  if (!(await until(() => page.evaluate(() => document.activeElement?.localName === 'textarea')))) fail(`the page where a goal is written opens with the keys on ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 160))}`)
   await page.keyboard.press('Alt+Shift+Digit2')
   await reached('#/runs')
   let keyed = await tabTo('input[aria-label="Filter runs"]')

@@ -27,6 +27,15 @@ func TestEveryCommandAnswersHelp(t *testing.T) {
 	}
 }
 
+func TestTheIconsOptionsThatDoNotGoTogether(t *testing.T) {
+	for _, args := range [][]string{{"icon", "--once", "--remove"}, {"icon", "here"}, {"icon", "--away"}, {"open", "--keep", "--force"}} {
+		var out, errs bytes.Buffer
+		if code := Main(args, &out, &errs); code != 2 || errs.Len() == 0 {
+			t.Errorf("%q: exit %d, %q", args, code, errs.String())
+		}
+	}
+}
+
 func TestNobodyIsAskedWithoutATerminal(t *testing.T) {
 	null, err := os.Open(os.DevNull) // a desktop shortcut's input, and a device, as a terminal is
 	if err != nil {

@@ -32,6 +32,8 @@ commands:
                window (else a Chrome window, else a tab); DIR (a run dir) opens that run
   status       whether the app is running: exit 0 when it is, 1 when not
   stop         stop the app and everything it started (exit 0 when nothing was running)
+  icon         put Forge among the computer's programs, where it opens by its icon with no terminal:
+               Applications on a Mac, the Start menu on Windows, the desktop's list on Linux
   install      download this app from forge's release, checked by its SHA-256 (forge runs it; it asks
                first, --yes does not)
   build        build this app from forge's checkout, after offering what the build needs (Go, Node)
@@ -101,8 +103,14 @@ options of open:
                 breaks the app (they stay as they are, and other windows keep theirs)
   --force       when the running app must be replaced (another mode, build or forge) and has
                 terminals open, or does not answer, end it without asking
+  --keep        when it must be replaced and has terminals open, open it as it is: what the icon does
 options of stop:
   --force       end the app without asking when it has terminals open or does not answer
+options of icon:
+  --remove      take it away again
+  --once        only when the app never had one: forge dash install does so, and brings none back that
+                was taken away
+  --json        print where it is as JSON
 options of status:
   --json        print the answer as JSON
 options of theme check:
@@ -172,6 +180,8 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		return status(args[1:], stdout, stderr)
 	case "stop":
 		return stop(args[1:], stdout, stderr)
+	case "icon":
+		return icon(args[1:], stdout, stderr)
 	case "serve":
 		return serve(args[1:], stdout, stderr)
 	case "theme":
@@ -282,9 +292,12 @@ func forgeHint() string {
 }
 
 func open(args []string, stdout, stderr io.Writer) int {
-	flags, positional, err := options(args, map[string]bool{"port": true}, map[string]bool{"no-browser": true, "tab": true, "read-only": true, "no-extensions": true, "force": true})
+	flags, positional, err := options(args, map[string]bool{"port": true}, map[string]bool{"no-browser": true, "tab": true, "read-only": true, "no-extensions": true, "force": true, "keep": true})
 	if err != nil {
 		return usageError(stderr, "%v", err)
+	}
+	if flags["force"] == "true" && flags["keep"] == "true" {
+		return usageError(stderr, "--force ends what is open in the app, and --keep keeps it")
 	}
 	if len(positional) > 1 {
 		return usageError(stderr, "open takes one run dir at most")
@@ -300,6 +313,7 @@ func open(args []string, stdout, stderr io.Writer) int {
 	o.ReadOnly = flags["read-only"] == "true" || envOn("FORGE_DASH_READONLY")
 	o.NoExt = flags["no-extensions"] == "true"
 	o.Force = flags["force"] == "true"
+	o.Keep = flags["keep"] == "true"
 	o.Ask = asker(os.Stdin, stderr)
 	o.Browser = launcher.BrowserWanted(flags["no-browser"] == "true")
 	o.Tab = launcher.TabWanted(flags["tab"] == "true")
@@ -345,6 +359,28 @@ func stop(args []string, stdout, stderr io.Writer) int {
 	o.Force = flags["force"] == "true"
 	o.Ask = asker(os.Stdin, stderr)
 	return launcher.Stop(o)
+}
+
+// icon puts the app among the computer's programs. What it starts the app with later is what `open` would start it with now.
+func icon(args []string, stdout, stderr io.Writer) int {
+	flags, positional, err := options(args, nil, map[string]bool{"remove": true, "once": true, "json": true})
+	if err != nil {
+		return usageError(stderr, "%v", err)
+	}
+	if len(positional) > 0 {
+		return usageError(stderr, "icon takes no arguments")
+	}
+	if flags["remove"] == "true" && flags["once"] == "true" {
+		return usageError(stderr, "--once adds the icon, and --remove takes it away")
+	}
+	o, err := base(stdout, stderr)
+	if err != nil {
+		fmt.Fprintf(stderr, "forge dash: error: %v\n", err)
+		return launcher.ExitState
+	}
+	o.ReadOnly = envOn("FORGE_DASH_READONLY")
+	o.Remove, o.Once, o.JSON = flags["remove"] == "true", flags["once"] == "true", flags["json"] == "true"
+	return launcher.PutIcon(o)
 }
 
 // asker puts a yes/no question on stderr and reads the answer from in, when in is a terminal; nil when

@@ -541,7 +541,7 @@ export function toolsOf(desk, { picture, tracing, room, shown }) {
         if (!make) return seen([`Nothing is written yet. This is how ${entry.path} would be as the app's icons.`, ...lines, 'The files would be:', ...filesSay(files)], await shown())
         const contents = []
         for (const file of files) contents.push({ path: file.path, content: await contentOf(file, source, plan) })
-        const title = `Make the app’s icons of ${entry.name}`
+        const title = `Make the app’s icons from ${entry.name}`
         await bench.act(title, (at, by) => acts.put(at, contents, { title, by }), { icons: entry.path })
         await remember(call, { path: entry.path, said, on, folders: own, key: keyOf(source, plan, files) })
         const over = files.filter(({ path }) => paths.includes(path))

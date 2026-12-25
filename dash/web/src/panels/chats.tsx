@@ -12,6 +12,7 @@ import { useAppStatus } from '@/lib/live'
 import { ago, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useChatPick, useCommands } from '@/workbench/context'
+import { intoFront } from '@/workbench/go-into'
 
 export default function ChatsPanel() {
   const chats = useChats()
@@ -64,7 +65,10 @@ function Row({ chat, picked }: { chat: ChatSummary; picked: boolean }) {
         <button
           type="button"
           aria-current={picked || undefined}
-          onClick={() => store.openChat(chat.key)}
+          onClick={(event) => {
+            store.openChat(chat.key)
+            if (event.detail) intoFront(store) // as from the sidebar
+          }}
           className="flex min-w-0 flex-1 flex-col items-start gap-0.5 rounded-small px-2 py-1.5 text-left hover:bg-key-hover"
         >
           <span className="flex w-full min-w-0 items-center gap-1.5">
