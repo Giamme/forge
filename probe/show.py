@@ -449,36 +449,34 @@ def middle(of, across=0.5):
 
 
 if mac:
-    MAP = ('architecture', '#/extensions/architecture/map', 'iframe[data-extension=architecture]', 9, 0.3)
-    DESIGN = ('design', '#/extensions/design/design', 'iframe[data-extension=design]', 6, 0.5)
-    PAGE = ('page', '#/projects/all', 'table', 1, 0.5)
-
-    @part
-    def pinch():
-        go(f"#/projects/{opened['shop']}/runs"); time.sleep(1)
-        for turn, (name, address, of, wait, across) in enumerate((MAP, DESIGN, PAGE, PAGE, DESIGN, PAGE, MAP, PAGE)):
-            go(address); time.sleep(wait if turn < 2 else 2); x, y = middle(of, across); ask_page(HEARD)
-            tell(f'move {x} {y}'); time.sleep(0.4); picture(f'{turn}-{name}-0')
-            for i, (times, words) in enumerate(((2, 'twice as near'), (0.25, 'four times as far'), (2, 'twice as near again'))):
-                tell(f'pinch {times} 12'); time.sleep(0.9); picture(f'{turn}-{name}-{i + 1}'); say(f'{turn} {name}, {words}:', ask_page(HEARD))
-
     FIELD = """const field = [...document.querySelectorAll('input')].find((one) => one.placeholder === 'Find by name or folder'); field?.focus(); """
     LISTEN = """if (!window.__said) { window.__said = []; for (const type of ['keydown', 'contextmenu']) for (const early of [true, false]) window.addEventListener(type, (event) => window.__said.push([type, event.key ?? event.button, early ? 'first' : 'last', event.target.localName, event.defaultPrevented ? 'taken' : 'free', event.isTrusted ? 'real' : 'made'].join(' ')), early) } """
 
+    def by_way(way):
+        (home / 'forge-way').write_text(way)
+
+    def heard(since): return [line.split('] ', 1)[-1] for line in since().splitlines() if 'trial:' not in line][-6:], ask_page('say(window.__said.splice(0))')
+
+    def in_the_field(name, code=None):
+        """the field with a marked word, and what the key brings there"""
+        go('#/projects/all'); ask_page(LISTEN + FIELD + "field?.select(); document.execCommand('delete'); say(1)"); words('shop'); time.sleep(0.3); tell('key 0 c'); time.sleep(0.2); ask_page('window.__said.length = 0; say(1)')
+        since = grown(traced); menu_key() if code is None else key(code); time.sleep(0.6); there = on_screen(); time.sleep(0.5); picture(name); key(ESCAPE); time.sleep(0.6)
+        say(f'{name}, windows:', there, 'heard:', heard(since)); say('   ', where())
+
     @part
-    def over_a_text():
-        """the system's menu over a field, by Control Return and by the right button"""
-        go('#/projects/all')
-        for system, app in ((False, 'dark'), (True, 'light')):
-            night(system); theme(app); say('in:', ask_page(LISTEN + FIELD + "say(field?.placeholder ?? 'no field')"))
-            words('shop'); time.sleep(0.3); tell('key 0 c'); time.sleep(0.2); ask_page('window.__said.length = 0; say(1)')
-            menu_key(); time.sleep(0.5); say('by the key, windows:', on_screen()); time.sleep(0.6); picture(f'text-key-{app}'); key(ESCAPE); time.sleep(0.6)
-            say('heard:', ask_page('say(window.__said.splice(0))'), where())
-            x, y = middle('input[placeholder="Find by name or folder"]', 0.2); tell(f'move {x} {y}'); time.sleep(0.2); tell('down 3'); time.sleep(0.06); tell('up 3')
-            time.sleep(0.6); say('by the right button, windows:', on_screen()); time.sleep(0.5); picture(f'text-press-{app}'); key(ESCAPE); time.sleep(0.6)
-            say('heard:', ask_page('say(window.__said.splice(0))'), where())
-            ask_page(FIELD + """field?.select(); document.execCommand('delete'); say(1)""")
-        night(False); theme('dark')
+    def the_ways():
+        """what the window does with Control Return that the page left: AppKit's own way, the action by hand, and the window as it will be"""
+        for way in ('appkit', 'action', ''): by_way(way); in_the_field(f'field-{way or "as-it-will-be"}')
+        for way in ('appkit', ''): by_way(way); in_the_field(f'menu-key-{way or "as-it-will-be"}', 110)
+        by_way('appkit'); go('#/projects/all'); ask_page("document.querySelector('table')?.focus(); say(1)"); key(DOWN); time.sleep(0.3); since = grown(traced); key(110); time.sleep(1); picture('row-by-the-menu-key'); say('a row by the menu key:', ask_page(MENU), heard(since)); key(ESCAPE); time.sleep(0.5)
+        by_way(''); go('#/projects/all'); ask_page("document.querySelector('table')?.focus(); say(1)"); key(DOWN); time.sleep(0.3); menu_key(); time.sleep(1); say('a row by Control Return:', ask_page(MENU)); key(ESCAPE); time.sleep(0.5)
+
+    @part
+    def in_a_frame():
+        """a field of an extension's page"""
+        by_way(''); go(f"#/projects/{opened['shop']}/runs"); time.sleep(1); go('#/extensions/architecture/map'); time.sleep(9)
+        x, y, w, h = windows()[0]; tell(f'move {x + w * 0.5} {y + h * 0.165}'); time.sleep(0.2); tell('down 1'); time.sleep(0.05); tell('up 1'); time.sleep(0.6); words('tea shop'); time.sleep(0.3); tell('key 0 c'); time.sleep(0.2)
+        since = grown(traced); menu_key(); time.sleep(0.6); there = on_screen(); time.sleep(0.5); picture('frame'); key(ESCAPE); time.sleep(0.6); say('in a frame, windows:', there, since().splitlines()[-3:]); picture('frame-after')
 
     @part
     def in_safari():
@@ -498,6 +496,7 @@ if mac:
         server = http.server.ThreadingHTTPServer(('127.0.0.1', 9911), Plain); threading.Thread(target=server.serve_forever, daemon=True).start()
         run('open', '-a', 'Safari', 'http://127.0.0.1:9911/', quiet=True); time.sleep(8); picture('safari-0'); say('in front:', front())
         menu_key(); time.sleep(1.1); picture('safari-field'); say('Safari, windows:', [line for line in on_screen() if 'Forge' not in line], heard); key(ESCAPE); time.sleep(0.5)
+        heard.clear(); key(110); time.sleep(1.1); picture('safari-menu-key'); say('Safari by the menu key, windows:', [line for line in on_screen() if 'Forge' not in line], heard); key(ESCAPE); time.sleep(0.5)
         run('pkill', '-x', 'Safari', quiet=True); time.sleep(1); forward()
 else:
     def cdp(*words):
@@ -527,16 +526,6 @@ else:
         for i in range(1, steps + 1): time.sleep(0.03); said.append(put(begins + (ends - begins) * i // steps, 0x20006))
         time.sleep(0.03); said.append(put(ends, 0x40000)); time.sleep(0.8)
         return sorted(set(said))
-
-    @part
-    def pinch():
-        say('touches can be made:', u.InitializeTouchInjection(2, 1), 'the system has', u.GetSystemMetrics(95), 'fingers')
-        go(f"#/projects/{opened['shop']}/runs"); time.sleep(1)
-        for name, address, of, wait in (('architecture', '#/extensions/architecture/map', 'iframe[data-extension=architecture]', 9),):
-            go(address); time.sleep(wait); x, y = middle(of, 0.29); say(name, 'at', x, y); picture(f'{name}-0')
-            wheel(x, y, 1); picture(f'{name}-1')
-            say(f'{name}, two fingers on the glass, twice as far apart:', fingers(x, y, 100, 200)); picture(f'{name}-2')
-            say(f'{name}, and together:', fingers(x, y, 200, 50)); picture(f'{name}-3')
 
     @part
     def first_time():
@@ -593,14 +582,9 @@ else:
             name = f'thing {i}'; (home / f'new/{i}' / name).mkdir(parents=True)
             for j in range(3 if i < 4 else 2000): (home / f'new/{i}/file {j}.txt').write_text('x')
             at = app_says('app/projects/open', {'path': str(home / f'new/{i}' / name)})['id']
-            go(f'#/projects/{at}/runs'); forward(); begun = time.time(); pressed(name)(); say(i, look(begun, 4)); say('   in front:', front(), 'told:', told())
-            if i in (0, 5): picture(f'shown-{i}')
+            go(f'#/projects/{at}/runs'); forward(); begun = time.time(); pressed()(); say(i, look(begun, 4)); say('   in front:', front(), 'told:', told())
+            if i in (0, 5): picture(f'shown-{i}'); say(manager_has())
             no_manager(); time.sleep(0.8)
-        go('#/projects/all')
-        say('a folder and a thing in it, asked once: ', *(picked(folder(next(n)), (), 1.5, child) for _ in range(3))); no_manager(); time.sleep(0.8)
-        for files in (4, 3000):
-            for waits in ((), (100,), (150,), (150,), (300,), (300,), (150, 500), (150, 500)):
-                at = folder(next(n), files); say(files, 'files, once more after', waits, picked(at, waits)); no_manager(); time.sleep(0.8)
 
 
 words_of_log = (state / 'window.log').read_text(errors='replace')

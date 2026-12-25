@@ -515,7 +515,7 @@ func (d *desktop) paintWindow(g ground) {
 	application.InvokeSync(func() { paintGround(g) })
 }
 
-// takeSide has the system's own parts of the window go with the page: a dark theme on a light system would have a light dialog, and
+// takeSide has the system's own parts of the window go with the page: a dark theme on a light system would have light menus, and
 // on a Mac a black button to close it by. Only from the page's own word on, not as the window opens: a page finds the system as
 // the window has it (prefers-color-scheme), and the theme may go with the system since the window was closed. It is called on the
 // main thread.

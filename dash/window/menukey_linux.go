@@ -5,7 +5,7 @@ import "github.com/ebitengine/purego"
 // restMenuKey keeps a menu away that belongs to nothing. For each key WebKitGTK asks a text widget of GTK's, which nobody sees,
 // what the key does in a text. At the menu key (or Shift F10) that widget opens its own menu, in the corner of the window: Cut and
 // Paste for a text that is not there. The page hears the key too, and opens the menu of what has the keyboard
-// (web/src/lib/menu-key.ts). It has to come before the web view is made, which makes the widget.
+// (menu-key.js of the kit). It has to come before the web view is made, which makes the widget.
 func restMenuKey() {
 	var (
 		textView func() uintptr
