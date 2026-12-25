@@ -633,6 +633,7 @@ function HeadCell<T extends object>({ column, header, table, columns, width, dra
     table.setColumnOrder(ids)
   }
   const meta = column.columnDef.meta
+  const end = meta?.align === 'end'
   const words = header && !header.isPlaceholder ? flexRender(column.columnDef.header, header.getContext()) : null
   return (
     <th
@@ -640,9 +641,11 @@ function HeadCell<T extends object>({ column, header, table, columns, width, dra
       scope="col"
       aria-sort={sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : undefined}
       data-grow={meta?.grow ? '' : undefined}
-      className={cn('group/th relative border-b border-rule px-1 py-1 font-normal', meta?.align === 'end' && 'text-right')}
+      className={cn('group/th relative border-b border-rule px-1 py-1 font-normal', end && 'text-right')}
     >
-      <span className={cn('flex items-center gap-0.5', meta?.align === 'end' && 'justify-end')}>
+      {/* The column's key never lies over its name. It stands at the right of the cell, where a name without room gives way to
+          it; and before a name that stands at the right itself, over the end of the column there if it has to. */}
+      <span className={cn('flex w-fit max-w-full items-center', end ? 'relative ml-auto' : 'group-hover/th:pr-6.5 has-[[aria-haspopup]:is(:focus-visible,[data-popup-open])]:pr-6.5')}>
         {column.getCanSort() ? (
           <button
             type="button"
@@ -664,7 +667,10 @@ function HeadCell<T extends object>({ column, header, table, columns, width, dra
               <button
                 type="button"
                 aria-label={`${name} column`}
-                className="absolute top-1/2 right-1.5 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-small bg-module-2 text-muted-foreground opacity-0 group-hover/th:opacity-100 hover:text-ink-strong focus-visible:opacity-100 data-popup-open:opacity-100"
+                className={cn(
+                  'pointer-events-none absolute top-1/2 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-small bg-module-2 text-muted-foreground opacity-0 group-hover/th:pointer-events-auto group-hover/th:opacity-100 hover:text-ink-strong focus-visible:opacity-100 data-popup-open:opacity-100',
+                  end ? 'right-full' : 'right-1.5',
+                )}
               />
             }
           >

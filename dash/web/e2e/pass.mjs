@@ -562,6 +562,22 @@ try {
   await still(page)
   await oneColumn('the menu of the columns')
   await page.keyboard.press('Escape')
+  await still(page)
+  // --- A column's own key, which shows with the pointer on its head, leaves its name to be read. ---
+  const heads = await page.locator('th[role=columnheader]').filter({ visible: true }).all()
+  for (const head of heads) {
+    await head.hover({ position: { x: 14, y: 12 } })
+    const covered = await head.evaluate((th) => {
+      const [key, name] = ['[aria-haspopup]', '.label-small'].map((one) => th.querySelector(one))
+      const words = document.createRange()
+      words.selectNodeContents(name)
+      const boxes = [key, name, words].map((one) => one.getBoundingClientRect())
+      const over = Math.min(...boxes.map((box) => box.right)) - Math.max(...boxes.map((box) => box.left))
+      return getComputedStyle(key).opacity !== '1' ? 'does not show its key' : over > 1 ? `has its key ${Math.round(over)} px over its name` : ''
+    })
+    if (covered) fail(`the column ${await head.textContent()} ${covered}`)
+  }
+  step(`${heads.length} columns of the tasks: the key of each stands beside its name`)
   step('opening a confirm dialog')
   await page.getByRole('tab', { name: 'Controls' }).click()
   const noteField = page.getByPlaceholder('What the next session should know')
