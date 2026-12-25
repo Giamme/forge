@@ -573,6 +573,7 @@ const eventAt = (canvas, p) => {
 // goes there by itself.
 export function bring(canvas, event, thing, click) {
   const { studio } = canvas
+  canvas.pressed = { tile: true }
   let spot = null
   let end = null
   let last = null
@@ -622,6 +623,7 @@ export const addAt = (studio, { frame, file, parent, index }, thing, title) =>
 export function link(canvas, event, item) {
   if (event.button !== 0) return
   event.stopPropagation()
+  canvas.pressed = { link: true }
   const { studio } = canvas
   const box = canvas.boxOf({ frame: item.frame.id, key: item.key })
   const from = { x: box.x + box.width, y: box.y + box.height / 2 }

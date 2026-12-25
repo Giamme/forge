@@ -1834,6 +1834,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `.fd-props` | Two columns of controls in a section; .fd-wide takes both. .fd-line is a row of controls, .fd-grow the one that takes the room. |
 | `.fd-tool` | A square key with an icon, for a &lt;button>; aria-pressed="true" when it is on. .fd-tools is a group of them. |
 | `.fd-key` | A key with words, for a &lt;button> written by a template; data-variant primary, ghost or danger, data-size small. |
+| `.fd-input` | A field of its own, for an &lt;input>, a &lt;select> or a &lt;textarea> outside &lt;fd-field>; data-size small beside &lt;fd-select> and &lt;fd-number>. |
 | `.fd-status` | The thin line of facts along the bottom. |
 | `.fd-reading` | A line that says what is being read, such as a &lt;p>. It shows after a moment, with three blocks before it that light in turn. |
 | `.fd-float` | A small panel over a canvas. |
