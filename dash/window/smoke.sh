@@ -125,15 +125,17 @@ drag() {
 
 # by_hand: opens the app as a person has it, and pulls at its window with the pointer. Twice at the header, for the desktop
 # keeps the end of a drag to itself, and the next one has to begin where it is pressed all the same. Then it closes the window
-# by its key, and opens it again: it has to stand where it was.
+# by its key, and presses the icon twice, as some do: there has to be one window, where it was. At last the process that draws
+# the page is ended, and once the page is back the window closes by its key again.
 by_hand() {
   local id left wrong=0
-  # opened opens the app and looks at its window
-  opened() {
-    until_well ended
-    env -u FORGE_DASH_WINDOW_SMOKE "$app" open >/dev/null 2>&1
-    sleep 1
-    find_window
+  # is WHAT TEST…: whether that is so
+  is() { "${@:2}" && echo "$1" || { echo "failed: not $1"; wrong=1; }; }
+  one_window() { [ "$(xdotool search --onlyvisible --name '^Forge$' | wc -l)" = 1 ]; }
+  # closes presses the key that closes the window, which the page draws, and looks whether it does
+  closes() {
+    xdotool mousemove $((X + WIDTH - 20)) $((Y + 20)) sleep 0.3 click 1 sleep 0.5
+    ended
   }
   # pull WHAT X Y BY_X BY_Y WANTED: drags from X, Y by BY_X, BY_Y; WANTED is how far the window then moved, and grew
   pull() {
@@ -143,17 +145,28 @@ by_hand() {
     got="$((X - was[0])),$((Y - was[1])) $((WIDTH - was[2])),$((HEIGHT - was[3]))"
     [ "$got" = "$wanted" ] && echo "$what: $got" || { echo "failed: $what: moved and grew by $got, not by $wanted"; wrong=1; }
   }
-  opened || return 1
+  until_well ended
+  env -u FORGE_DASH_WINDOW_SMOKE "$app" open >/dev/null 2>&1
+  sleep 1
+  find_window || return 1
   pull "dragged by its header" $((X + 300)) $((Y + 20)) 60 40 "60,40 0,0"
   pull "and again, from another place" $((X + 420)) $((Y + 16)) -90 -70 "-90,-70 0,0"
   pull "by its right edge" $((X + WIDTH - 2)) $((Y + HEIGHT / 2)) -80 0 "0,0 -80,0"
   pull "by its lower left corner" $((X + 1)) $((Y + HEIGHT - 2)) -40 -30 "-40,0 40,-30"
   left="$X,$Y $WIDTH,$HEIGHT"
-  xdotool mousemove $((X + WIDTH - 20)) $((Y + 20)) sleep 0.3 click 1
-  opened || return 1
-  [ "$X,$Y $WIDTH,$HEIGHT" = "$left" ] && echo "closed, and opened again: at $left" ||
-    { echo "failed: closed at $left, and opened again at $X,$Y $WIDTH,$HEIGHT"; wrong=1; }
-  kill "$(xdotool getwindowpid "$id")"
+  is "closed by its key" until_well closes
+  "$app" stop >/dev/null 2>&1
+  for _ in 1 2; do
+    env -u FORGE_DASH_WINDOW_SMOKE "$root/dash/bin/forge-dash-window" --state "$XDG_STATE_HOME/forge/dash" --start >/dev/null 2>&1 &
+    sleep 0.1
+  done
+  until_well one_window
+  sleep 3
+  is "one window for two presses on the icon" one_window
+  find_window || return 1
+  is "opened where it was closed, at $left" [ "$X,$Y $WIDTH,$HEIGHT" = "$left" ]
+  kill -KILL $(pgrep -P "$(xdotool getwindowpid "$id")" -f WebKitWebProcess)
+  is "there again after its page ended, and closed by its key" until_well closes
   "$app" stop >/dev/null 2>&1
   return $wrong
 }

@@ -1,8 +1,9 @@
 // What a window shows when the app itself stopped in it. A panel that fails says so in its own place (PanelBoundary);
 // a fault around the panels, in the bar, the sidebar or what an extension adds to them, takes the whole page with it,
-// and a window with nothing in it says nothing, for ever when the cause comes back with each load. This page says what
-// happened, and has the ways on: load it again, or start without extensions, at Manage, where the one that did it can be
-// turned off. It uses nothing that could have failed: no live data, no settings, no store.
+// and a window with nothing in it says nothing, for ever when the cause comes back with each load. The same goes for a
+// page that ends by itself each time (lib/page-ended.ts). This page says what happened, and has the ways on: load it
+// again, or start without extensions, at Manage, where the one that did it can be turned off. It uses nothing that could
+// have failed: no live data, no settings, no store.
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { Brand } from '@/components/forge/mark'
 import { Button } from '@/components/ui/button'
@@ -19,8 +20,20 @@ interface State {
   details: string
 }
 
-export class AppBoundary extends Component<{ socket: Socket; children: ReactNode }, State> {
-  override state: State = { error: null, details: '' }
+const ENDED = 'Its page ended by itself, twice in a row. It may have needed more memory than there is.'
+
+interface Props {
+  socket: Socket
+  ended?: number // how many pages before this one ended by themselves in this window
+  children: ReactNode
+}
+
+export class AppBoundary extends Component<Props, State> {
+  constructor(props: Props) {
+    super(props)
+    const ended = (props.ended ?? 0) > 1
+    this.state = { error: ended ? new Error(ENDED) : null, details: ended ? detailsOf(ENDED, null, undefined) : '' }
+  }
 
   static getDerivedStateFromError(error: unknown): Partial<State> {
     return { error: error instanceof Error ? error : new Error(String(error)) }

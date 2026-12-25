@@ -132,6 +132,10 @@ opens it at **Manage** with nothing in it that extensions add: turn off the one 
 them**. **Copy the details** has what a report of the fault needs. The palette has **Start this window without
 extensions** too, to see whether one of them slows the app down.
 
+The process that draws the window can end as well, above all when an extension took all the memory there was. In the
+app's own window the page then comes back by itself, and a notice says so; a browser waits until you load it again.
+After two in a row the window does not start the app once more, but shows the page with those ways on.
+
 ### By its icon
 
 Forge is among your computer's programs, and its icon opens it with no terminal:
@@ -148,10 +152,10 @@ no update brings it back. On a Mac you may also move `Forge.app` to another fold
 date there.
 
 A press on the icon starts the app with the options of your last `forge dash open`, through your own shell, so that
-`claude` and `codex` are found as in a terminal, or brings the window forward when it is open. The window is there at
-once, with Forge's mark, and the app comes into it as soon as it has started; when it does not start, the window says
-why, and can try again. The icon never ends anything: an app from before an update that still has terminals open is
-opened as it is. The icon opens the app's own window
+`claude` and `codex` are found as in a terminal. The window is there at once, with Forge's mark, and the app comes into
+it as soon as it has started; when it does not start, the window says why, and can try again. A window that is open
+comes forward as you left it, and so it does for `forge dash open` in a terminal. The icon never ends anything: an app
+from before an update that still has terminals open is opened as it is. The icon opens the app's own window
 ([below](#the-window)), so it needs that one: a browser's window has none.
 
 ### The window

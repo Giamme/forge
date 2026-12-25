@@ -56,7 +56,9 @@ get it and exits 127.
   bare events (`forge:window:minimise` and the rest); the window tells the page it is maximised through
   `window.__forgeWindowState`. A page of another site that gets into the window is sent back to the
   app. What the web view lacks, the app does: exports go through `POST /app/save-file` to Downloads,
-  and outside links through `POST /app/open-url`. `FORGE_DASH_WINDOW_SMOKE=FILE` makes the window check
+  and outside links through `POST /app/open-url`. A page whose process ends by itself is loaded again:
+  Wails does so on macOS and Windows, `window/files_linux.go` on Linux, and the page counts how often
+  (`web/src/lib/page-ended.ts`). `FORGE_DASH_WINDOW_SMOKE=FILE` makes the window check
   its title bar and buttons, write the result and close (`window/smoke.sh`, in CI).
 - **An icon** (`window/programs.go`, `internal/launcher/icon.go`). The window knows how each system wants a program among
   the others, and `forge dash icon` has it do so: `--icon add`, `remove` or `where`. On a Mac it is `Forge.app`, the bundle
