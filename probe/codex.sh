@@ -1,6 +1,6 @@
 #!/bin/bash
 # An agent of an extension's chat, started by forge's own dispatcher with the real Codex and a stand-in for the model: once
-# with this machine's git, and once with Apple's alone. No model, no account.
+# with this machine's git, once with Apple's alone, and once with Apple's as it comes without Xcode. No model, no account.
 HERE="$(cd "$(dirname "$0")" && pwd)"; F="${FORGE_TREE:-$(dirname "$HERE")}"
 W="${RUNNER_TEMP:-/tmp}/codex-try"; mkdir -p "$W/home/.ssh" "$W/home/.codex" "$W/project/src" "$W/skill" "$W/apple"; cd "$W" || exit 1
 echo FAKE-SECRET > home/.ssh/id_rsa; printf '[user]\n\tname = a\n\temail = a@example.invalid\n[core]\n\tpager = cat\n' > home/.gitconfig
@@ -43,3 +43,6 @@ P
 }
 turn all "$PATH"
 turn apple "$W/apple:/usr/bin:/bin:/usr/sbin:/sbin"
+if [ -d /Library/Developer/CommandLineTools ] && sudo -n xcode-select -s /Library/Developer/CommandLineTools; then # as on most Macs, which have no Xcode
+  xcode-select -p; /usr/bin/git --version; turn tools "$W/apple:/usr/bin:/bin:/usr/sbin:/sbin"
+else ls /Library/Developer; fi

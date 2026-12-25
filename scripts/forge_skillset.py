@@ -695,18 +695,27 @@ def codex_rules(name: str, places: list) -> str:
 
 
 def program_places(program: str) -> list:
-    """What an agent must be able to read to run this program: itself, or Homebrew's folders where it is one of those."""
-    prefix, brewed, _rest = os.path.realpath(program).partition('/Cellar/')
-    return [program] + [f'{prefix}/{folder}' for folder in HOMEBREW if brewed]
+    """What an agent must be able to read to run this program: itself, and the libraries and commands that came with it.
+    Not the settings and the data beside them."""
+    real = os.path.realpath(program)
+    prefix, brewed, _rest = real.partition('/Cellar/')
+    folders = HOMEBREW
+    if not brewed:
+        prefix, folder = os.path.split(os.path.dirname(real))
+        own = folder == 'bin' and prefix != os.path.realpath(os.path.expanduser('~'))
+        folders = ('lib', 'libexec') if own else ()
+    return [program] + [os.path.join(prefix, folder) for folder in folders]
 
 
-def xcrun_note() -> str | None:
-    """Where a Mac notes which developer tools it has. Apple's git finds itself there, and without it only after some
-    nine seconds, at each command."""
+def mac_places() -> list:
+    """Where a Mac has Apple's own developer tools, git among them, and the note by which they find themselves: without it
+    each command takes them some nine seconds."""
+    places = ['/Library/Developer/CommandLineTools', '/var/db/xcode_select_link']
     try:
-        return os.path.join(os.confstr(65537), 'xcrun_db')       # the user's own temporary folder
+        places.append(os.path.join(os.confstr(65537), 'xcrun_db'))       # in the user's own temporary folder
     except (AttributeError, OSError, TypeError, ValueError):
-        return None
+        pass
+    return places
 
 
 def codex_profile(repo: str, folders: list, stage: str, env) -> list:
@@ -719,7 +728,7 @@ def codex_profile(repo: str, folders: list, stage: str, env) -> list:
         return []
     places = [':minimal', ':workspace_roots']
     needs = [place for program in programs.splitlines() for place in program_places(program)]
-    for named in (repo, forge_locations.repository(repo)[0], *folders, *needs, MAC and xcrun_note()):
+    for named in (repo, forge_locations.repository(repo)[0], *folders, *needs, *(mac_places() if MAC else ())):
         for place in (named, os.path.realpath(named)) if named else ():
             # Codex takes one with these marks for a pattern, and one it cannot spell for a mistake. The project itself
             # is among the workspace roots, whatever its name.

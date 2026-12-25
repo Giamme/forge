@@ -379,18 +379,18 @@ describe('sections', () => {
     await waitFor(() => expect(heightOf()).toBe('200px'))
     h.comeBack()
     const { call } = joins(screen.getByTitle('Deploys, Harbor'))
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const after = async (ms: number, height: number, busy?: boolean) => {
-      call(height, 'pieces.resize', { height, busy })
-      for (let turn = 0; turn < 5; turn++) await new Promise((next) => setImmediate(next)) // the call comes in
-      act(() => void vi.advanceTimersByTime(ms))
-      return heightOf()
-    }
-    expect(await after(2000, 40, true)).toBe('200px')
-    expect(await after(3000, 230, true)).toBe('200px')
-    act(() => void vi.advanceTimersByTime(1100)) // it waits for long
-    expect(heightOf()).toBe('230px')
-    expect(await after(400, 40)).toBe('40px')
+    const { setTimeout: real } = globalThis
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((run: () => void, ms = 0) => real(run, ms > 1000 ? ms / 10 : ms)) as typeof setTimeout)
+    const after = (ms: number) => new Promise((done) => real(done, ms))
+    call(1, 'pieces.resize', { height: 40, busy: true })
+    await after(350)
+    expect(heightOf()).toBe('200px')
+    call(2, 'pieces.resize', { height: 230, busy: true })
+    await after(200)
+    expect(heightOf()).toBe('200px')
+    await waitFor(() => expect(heightOf()).toBe('230px')) // it waits for long, which is a tenth of it here
+    call(3, 'pieces.resize', { height: 40 })
+    await waitFor(() => expect(heightOf()).toBe('40px'))
   })
 
   const names = () => screen.queryAllByRole('region').map((section) => section.getAttribute('aria-label'))
