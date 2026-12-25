@@ -106,6 +106,13 @@ func (d *desktop) makeRoom(link *url.URL) bool {
 	return true
 }
 
+// asByIcon are the arguments of a window that opens as by the icon, and writes the file ready once it is there. Cocoa reads the
+// arguments of a program too, an option and its value at a time, and opens what is left over as a file. --start has no value, so
+// it comes last.
+func asByIcon(stateDir, ready string) []string {
+	return []string{"--state", stateDir, "--ready-file", ready, "--start"}
+}
+
 // comesUp has start open another window of the app, which is to write the file ready once it is on the screen, and waits for that.
 func comesUp(stateDir string, wait time.Duration, start func(ready string) error) error {
 	ready := filepath.Join(stateDir, fmt.Sprintf("window-%d.ready", os.Getpid()))

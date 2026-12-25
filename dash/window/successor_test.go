@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -131,6 +132,17 @@ func TestAWindowGoesOnWithoutTheNewOne(t *testing.T) {
 		t.Error("the next open does not find it")
 	}
 	w.waitFor(t, "forward")
+}
+
+// Cocoa takes the arguments of a program by twos, an option and its value, and opens what is left over. With the ready file left
+// over, each update of a Mac ended in a box about a folder that is not there.
+func TestAMacFindsNoFileAmongTheArgumentsOfTheNewWindow(t *testing.T) {
+	args := asByIcon("/state", "/state/window-7.ready")
+	for i := 0; i < len(args); i += 2 {
+		if !strings.HasPrefix(args[i], "-") {
+			t.Fatalf("of %q it would open %s", args, args[i])
+		}
+	}
 }
 
 func TestAnotherWindowIsWaitedFor(t *testing.T) {

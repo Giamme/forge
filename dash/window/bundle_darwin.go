@@ -187,8 +187,8 @@ func (d *desktop) openNew() error {
 		return d.starter.openWindow(d.stderr)
 	}
 	return comesUp(d.o.stateDir, windowWait, func(ready string) error {
-		said, err := exec.Command("/usr/bin/open", "-n", bundleFor(d.o.stateDir), "--args",
-			"--state", d.o.stateDir, "--start", "--ready-file", ready).CombinedOutput()
+		args := append([]string{"-n", bundleFor(d.o.stateDir), "--args"}, asByIcon(d.o.stateDir, ready)...)
+		said, err := exec.Command("/usr/bin/open", args...).CombinedOutput()
 		if why := lastLine(string(said)); err != nil && why != "" {
 			return errors.New(why)
 		}
