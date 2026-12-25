@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# git, as forge reads it: by git's own defaults where a person's settings change what git prints, or refuse a merge of forge's
+# own. With `diff.mnemonicPrefix` the two patches of a task's work, before and after its commit, were not the same text, and no
+# task was accepted; `color.ui = always`, a diff viewer of one's own (diff.external, a textconv) and `log.showSignature` put
+# something else in front of the reviewer, and with `status.showUntrackedFiles = no` a new file was no change. What a person chose
+# for their commits, their signature, their hooks and their network stays as it is, and so do the settings for every git that an
+# agent starts. forge_git.py is the same for the Python parts; for git as the person has it: `command git`.
+# (No script of forge's goes by `set -e`, under which bash 3.2 ends at a `command` that fails, in a condition too.)
+FORGE_GIT_DEFAULTS=(
+  color.ui=auto color.diff=auto diff.mnemonicPrefix=false diff.noprefix=false diff.srcPrefix=a/ diff.dstPrefix=b/
+  diff.context=3 diff.interHunkContext=0 diff.renames=true diff.relative=false diff.submodule=short
+  diff.ignoreSubmodules=untracked log.showSignature=false status.showUntrackedFiles=normal
+  merge.ff=true merge.verifySignatures=false submodule.recurse=false
+)
+git() {
+  local at=1 one words=()
+  for one in "${FORGE_GIT_DEFAULTS[@]}"; do words+=(-c "$one"); done
+  while [ "$at" -le "$#" ]; do                # past git's own options, to the name of the command
+    case "${!at}" in -C|-c|--git-dir|--work-tree|--namespace) at=$((at + 2)) ;; -*) at=$((at + 1)) ;; *) break ;; esac
+  done
+  if [ "$at" -le "$#" ] && [ "${!at}" = diff ]; then
+    words+=("${@:1:at}" --no-ext-diff --no-textconv "${@:at+1}")       # no setting can turn these off
+  else
+    words+=("$@")
+  fi
+  command git "${words[@]}"
+}

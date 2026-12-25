@@ -18,6 +18,8 @@ import re
 import subprocess
 from pathlib import Path
 
+import forge_git
+
 from . import site_ready
 from .client import ask, probabilities
 from .questions import culprit
@@ -38,7 +40,7 @@ def _read(path: Path) -> str:
 
 def _git(repo, *args) -> str | None:
     try:
-        done = subprocess.run(['git', '-C', str(repo), *args], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        done = subprocess.run(forge_git.command('-C', repo, *args), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                               text=True, errors='replace', timeout=60)
     except (OSError, subprocess.SubprocessError):
         return None

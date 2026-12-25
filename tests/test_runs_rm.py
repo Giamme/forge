@@ -53,7 +53,7 @@ class RmCase(unittest.TestCase):
         self.data = self.root / 'data'
         self.home.mkdir()
         self.env = dict(os.environ, HOME=str(self.home), USERPROFILE=str(self.home), XDG_CONFIG_HOME=str(self.config), FORGE_DATA_HOME=str(self.data),
-                        GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1', GIT_AUTHOR_NAME='t', GIT_AUTHOR_EMAIL='t@t',
+                        GIT_CONFIG_GLOBAL=os.environ.get("HOSTILE", os.devnull), GIT_CONFIG_NOSYSTEM='1', GIT_AUTHOR_NAME='t', GIT_AUTHOR_EMAIL='t@t',
                         GIT_COMMITTER_NAME='t', GIT_COMMITTER_EMAIL='t@t')
         for name in ('FORGE_DATASET', 'FORGE_RUNS_RM_PAUSE_AFTER_LOCK', 'GIT_DIR', 'GIT_WORK_TREE'):
             self.env.pop(name, None)

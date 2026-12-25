@@ -20,7 +20,7 @@ class SubmoduleRunTests(unittest.TestCase):
 
  def setUp(self):
   test_forge.ForgeTests.setUp(self)
-  self.env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
+  self.env.update(GIT_CONFIG_GLOBAL=os.environ.get("HOSTILE", os.devnull), GIT_CONFIG_NOSYSTEM='1')
   self.env.pop('GIT_DIR', None)
 
  def git(self, *args, cwd=None):

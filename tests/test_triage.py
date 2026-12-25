@@ -81,7 +81,7 @@ class Base(unittest.TestCase):
         patched = patch.dict(os.environ, {
             "XDG_STATE_HOME": str(self.state), "XDG_CONFIG_HOME": str(self.tmp / "config"),
             "FORGE_DATA_HOME": str(self.tmp / "data"), "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
-            "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t", "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t", "GIT_CONFIG_GLOBAL": os.environ.get("HOSTILE", os.devnull),
             "GIT_CONFIG_NOSYSTEM": "1"})
         patched.start()
         self.addCleanup(patched.stop)
@@ -608,7 +608,7 @@ class FakeModel(unittest.TestCase):
         self.state.mkdir()
         for name, value in (("XDG_STATE_HOME", str(self.state)), ("XDG_CONFIG_HOME", str(self.root / "config")),
                             ("FORGE_DATA_HOME", str(self.root / "data")), ("FORGE_CAPABILITY_CACHE", str(self.cache)),
-                            ("GIT_CONFIG_GLOBAL", os.devnull), ("GIT_CONFIG_NOSYSTEM", "1")):
+                            ("GIT_CONFIG_GLOBAL", os.environ.get("HOSTILE", os.devnull)), ("GIT_CONFIG_NOSYSTEM", "1")):
             self.env[name] = value
         for name in ("FORGE_TRIAGE", "FORGE_RUN_REGISTRY", "FORGE_REGISTRY"):
             self.env.pop(name, None)

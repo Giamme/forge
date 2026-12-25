@@ -41,7 +41,7 @@ class Repository(unittest.TestCase):
     def setUp(self):
         fixtures.ForgeTests.setUp(self)
         # Only what a test sets up itself: the user of this computer may sign, or have hooks of their own.
-        self.env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
+        self.env.update(GIT_CONFIG_GLOBAL=os.environ.get("HOSTILE", os.devnull), GIT_CONFIG_NOSYSTEM='1')
 
     def git(self, *args):
         return subprocess.check_output(['git', *args], cwd=self.repo, env=self.env, text=True)

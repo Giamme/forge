@@ -25,7 +25,7 @@ GIT_ENV = dict(
     GIT_AUTHOR_EMAIL="t@t",
     GIT_COMMITTER_NAME="t",
     GIT_COMMITTER_EMAIL="t@t",
-    GIT_CONFIG_GLOBAL=os.devnull,
+    GIT_CONFIG_GLOBAL=os.environ.get("HOSTILE", os.devnull),
     GIT_CONFIG_NOSYSTEM="1",
 )
 

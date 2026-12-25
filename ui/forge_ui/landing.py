@@ -209,7 +209,9 @@ def whole_diff(repo, base, tip):
         return None, 'the repository is not there'
 
     def ask():
-        args = ('diff', '--no-ext-diff', '--no-textconv', '--find-renames', base, tip, '--', '.', ':(exclude).forge')
+        # As a patch is by git's own defaults, whatever a person has set for the ones that they read themselves.
+        args = ('diff', '--no-ext-diff', '--no-textconv', '--no-color', '--src-prefix=a/', '--dst-prefix=b/', '--submodule=short',
+                '--find-renames', base, tip, '--', '.', ':(exclude).forge')
         try:
             with subprocess.Popen(_command(repo, args), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                   stderr=subprocess.DEVNULL, env=dict(os.environ, **_ENV)) as run:

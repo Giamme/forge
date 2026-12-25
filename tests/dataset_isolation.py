@@ -118,3 +118,24 @@ os.environ.pop('FORGE_UI', None)
 # once a day (scripts/forge-version.py). Every runner test would otherwise reach GitHub from
 # the developer's checkout; the tests about the notice turn it back on in their own env.
 os.environ['FORGE_UPDATE_CHECK'] = 'off'
+
+if os.environ.get('HOSTILE'):
+    # A throwaway copy: forge's own git sees the person's settings, and the git that a test itself asks does not.
+    import subprocess
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+    import forge_git
+    _start = subprocess.Popen.__init__
+    _tests = str(Path(__file__).resolve().parent)
+
+    def _plainly(self, args, *more, **how):
+        if isinstance(args, (list, tuple)) and args and args[0] == 'git':
+            frame = sys._getframe(1)
+            while frame and frame.f_code.co_filename.endswith('subprocess.py'):
+                frame = frame.f_back
+            if frame and os.path.abspath(frame.f_code.co_filename).startswith(_tests):
+                args = [*forge_git.command(*args[1:])]
+        _start(self, args, *more, **how)
+
+    subprocess.Popen.__init__ = _plainly

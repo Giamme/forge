@@ -77,7 +77,7 @@ class LinkedWorktreeMemoryTests(unittest.TestCase):
         self.main = self.base / 'main'
         self.main.mkdir()
         self.env = dict(os.environ, FORGE_DATASET='off', FORGE_DATA_HOME=str(self.base / 'data'), FORGE_MEMORY='on',
-                        XDG_CONFIG_HOME=str(self.base / 'cfg'), GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1',
+                        XDG_CONFIG_HOME=str(self.base / 'cfg'), GIT_CONFIG_GLOBAL=os.environ.get("HOSTILE", os.devnull), GIT_CONFIG_NOSYSTEM='1',
                         GIT_AUTHOR_NAME='t', GIT_AUTHOR_EMAIL='t@t', GIT_COMMITTER_NAME='t', GIT_COMMITTER_EMAIL='t@t')
         for key in ('FORGE_MEMORY_DEEP_PRUNE', 'FORGE_MEMORY_PER_CHECKOUT'):
             self.env.pop(key, None)

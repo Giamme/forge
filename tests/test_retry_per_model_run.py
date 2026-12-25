@@ -33,7 +33,7 @@ class RetryPerModelRunTests(unittest.TestCase):
 
     def setUp(self):
         fixtures.ForgeTests.setUp(self)
-        self.env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
+        self.env.update(GIT_CONFIG_GLOBAL=os.environ.get("HOSTILE", os.devnull), GIT_CONFIG_NOSYSTEM='1')
 
     def write_tasks(self, plan, rows):
         plan.mkdir(parents=True)

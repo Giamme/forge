@@ -1,0 +1,39 @@
+# forge's tests with the git settings of a developer who has many. A throwaway branch, not for a merge.
+name: A person's own git settings
+
+on:
+  push:
+    branches: [ci/windows-probe-numbers]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: own-settings
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux ${{ matrix.shard }}/4
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: bash .github/hostile/tests.sh --shard ${{ matrix.shard }}/4
+
+  mac:
+    name: a Mac, whole runs
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          bash --version | head -1
+          bash .github/hostile/tests.sh forge:test_adopt. forge:test_group_review. forge:test_review_fixes. forge:test_solo_gate. forge:test_commit_hooks. forge:test_attribute.

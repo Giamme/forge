@@ -31,7 +31,7 @@ class CompareTests(unittest.TestCase):
 
     def setUp(self):
         test_forge.ForgeTests.setUp(self)
-        self.env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
+        self.env.update(GIT_CONFIG_GLOBAL=os.environ.get("HOSTILE", os.devnull), GIT_CONFIG_NOSYSTEM='1')
 
     def runs(self, *args, env=None):
         return subprocess.run([str(ROOT / 'forge'), 'runs', *map(str, args)], cwd=self.root, text=True,

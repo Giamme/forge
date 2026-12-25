@@ -4530,7 +4530,8 @@ do_run() {
 # repository by forge and never committed by it, so they must not block forge's own integrate, nor be
 # what a person is told to commit or stash.
 user_tree_changes() { # user_tree_changes <repo>
-  git -C "$1" status --porcelain -- . ':(exclude).forge/memory.md' ':(exclude).forge/ledger.tsv' 2>/dev/null
+  # By the person's own settings here: who has git leave out new files (status.showUntrackedFiles) is not asked about them.
+  command git -C "$1" status --porcelain -- . ':(exclude).forge/memory.md' ':(exclude).forge/ledger.tsv' 2>/dev/null
 }
 
 # --- verify -------------------------------------------------------------------

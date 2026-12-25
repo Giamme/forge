@@ -1,0 +1,78 @@
+[user]
+	name = Zoë Ünal
+	email = zoe@example.invalid
+	signingkey = @HERE@/id.pub
+[gpg]
+	format = ssh
+[gpg "ssh"]
+	program = @KEYGEN@
+	allowedSignersFile = @HERE@/signers
+[column]
+	ui = auto
+[branch]
+	sort = -committerdate
+	autoSetupRebase = always
+[tag]
+	sort = version:refname
+	gpgsign = true
+[init]
+	defaultBranch = trunk
+[diff]
+	algorithm = histogram
+	colorMoved = plain
+	mnemonicPrefix = true
+	renames = copies
+[push]
+	autoSetupRemote = true
+	followTags = true
+[fetch]
+	prune = true
+	pruneTags = true
+[commit]
+	verbose = true
+	gpgsign = true
+[rerere]
+	enabled = true
+	autoupdate = true
+[core]
+	untrackedCache = true
+	quotePath = false
+	pager = delta
+[rebase]
+	autoSquash = true
+	autoStash = true
+	updateRefs = true
+[merge]
+	conflictStyle = zdiff3
+[pull]
+	ff = only
+[log]
+	date = iso
+	showSignature = true
+[status]
+	short = true
+	branch = true
+[submodule]
+	recurse = true
+[help]
+	autocorrect = prompt
+[diff]
+	external = @HERE@/difft
+	noprefix = true
+	context = 10
+	wsErrorHighlight = all
+[color]
+	ui = always
+[merge]
+	ff = only
+[apply]
+	whitespace = fix
+[status]
+	showUntrackedFiles = no
+[log]
+	abbrevCommit = true
+	decorate = full
+[format]
+	pretty = fuller
+[grep]
+	lineNumber = true

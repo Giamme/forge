@@ -18,7 +18,7 @@ PASS, FAIL = 'FORGE_VERDICT: PASS\n', '- [P2][CONFIRMED] a.py:1 — wrong.\n\nFO
 # attempts.tsv epochs far from any execution's end, so attempt numbers come from dataset.json.
 FAR = F.T0 + 90000
 GIT_ENV = dict(os.environ, GIT_AUTHOR_NAME='t', GIT_AUTHOR_EMAIL='t@t', GIT_COMMITTER_NAME='t',
-               GIT_COMMITTER_EMAIL='t@t', GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
+               GIT_COMMITTER_EMAIL='t@t', GIT_CONFIG_GLOBAL=os.environ.get("HOSTILE", os.devnull), GIT_CONFIG_SYSTEM=os.devnull)
 
 
 def git(cwd, *args):

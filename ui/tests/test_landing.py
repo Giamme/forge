@@ -10,7 +10,7 @@ from unittest.mock import patch
 from forge_ui import reader, server
 import run_fixture as F
 
-ENV = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1', GIT_AUTHOR_NAME='Ada', GIT_AUTHOR_EMAIL='ada@example.com',
+ENV = dict(os.environ, GIT_CONFIG_GLOBAL=os.environ.get("HOSTILE", os.devnull), GIT_CONFIG_NOSYSTEM='1', GIT_AUTHOR_NAME='Ada', GIT_AUTHOR_EMAIL='ada@example.com',
            GIT_COMMITTER_NAME='Ada', GIT_COMMITTER_EMAIL='ada@example.com')
 
 

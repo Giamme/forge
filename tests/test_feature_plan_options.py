@@ -165,7 +165,7 @@ class PlanOptionTests(unittest.TestCase):
         self.assertEqual(self.present(p), {'brief': 'gated', 'brief_scope': 'task', 'brief_model': 'sonnet'})
 
     def test_a_rerun_keeps_the_source_choices_and_never_takes_the_user_setting(self):
-        self.env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
+        self.env.update(GIT_CONFIG_GLOBAL=os.environ.get("HOSTILE", os.devnull), GIT_CONFIG_NOSYSTEM='1')
         head = self.git('rev-parse', 'HEAD').decode().strip()
 
         def rerun(src, to):

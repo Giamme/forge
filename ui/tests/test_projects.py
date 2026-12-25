@@ -19,7 +19,7 @@ from forge_ui.server import _Server
 import run_fixture as F
 
 GIT_ENV = dict(os.environ, GIT_AUTHOR_NAME='t', GIT_AUTHOR_EMAIL='t@t', GIT_COMMITTER_NAME='t',
-               GIT_COMMITTER_EMAIL='t@t', GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
+               GIT_COMMITTER_EMAIL='t@t', GIT_CONFIG_GLOBAL=os.environ.get("HOSTILE", os.devnull), GIT_CONFIG_SYSTEM=os.devnull)
 REPEAT = '- [P2][CONFIRMED] ui/again.py:3 — the same bug, reported in both rounds.\n\nFORGE_VERDICT: FAIL\n'
 TAG = '- [P1][CONFIRMED] ui/x.py:1 — <img src=x onerror=alert(1)> is shown as text.\n\nFORGE_VERDICT: FAIL\n'
 LOOSE = '- **P2** [CONFIRMED] ui/loose.py:4: written in another form.\n\nFORGE_VERDICT: FAIL\n'

@@ -1,0 +1,3 @@
+#!/bin/sh
+# What a structural diff viewer looks like on a pipe: no patch at all. git calls it with: path old-file old-hex old-mode new-file new-hex new-mode
+printf '%s --- Text\n1 1 a drawn line of the viewer\n\n' "$1"

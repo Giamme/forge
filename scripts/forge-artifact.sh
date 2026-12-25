@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Shared artifact operations. A private index never stages or unstages user work.
 _FORGE_ARTIFACT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$_FORGE_ARTIFACT_DIR/forge-lib-git.sh"
 
 _forge_links_script() {
   if [ -n "${SKILL_DIR:-}" ] && [ -f "$SKILL_DIR/scripts/forge-review-links.py" ]; then
