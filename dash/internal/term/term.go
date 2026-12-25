@@ -517,21 +517,24 @@ type Session struct {
 	eof      bool // nothing can write to the terminal any more
 	closing  bool
 
-	name    string    // the person's own name for it
-	said    string    // the words of the program's title
-	sign    Turn      // what the title says of whose turn it is
-	titler  int       // the process group in front when it was given, 0 when unknown
-	busy    bool      // the program shows a progress
-	worked  bool      // it was at work before: a still sign means it did its part, not that it just started
-	turn    Turn      // whose turn it is
-	turned  time.Time // since when
-	turns   int       // how often that changed
-	unseen  bool      // it had something to say since the person was last in it
-	noted   bool      // OnNews was told of it, and OnSeen was not since
-	spoke   int       // the turn in which its program last sent the person a message that was told
-	told    time.Time // when a message or the bell was last told
-	looking bool      // a look at what runs is on its way
-	front   int       // the process group in front, and since when
+	name   string    // the person's own name for it
+	said   string    // the words of the program's title
+	sign   Turn      // what the title says of whose turn it is
+	titler int       // the process group in front when it was given, 0 when unknown
+	busy   bool      // the program shows a progress
+	worked bool      // it was at work before: a still sign means it did its part, not that it just started
+	turn   Turn      // whose turn it is
+	turned time.Time // since when
+	turns  int       // how often that changed
+	unseen bool      // it had something to say since the person was last in it
+	noted  bool      // OnNews was told of it, and OnSeen was not since
+	spoke  int       // the turn in which its program last sent the person a message that was told
+	told   time.Time // when a message or the bell was last told
+
+	looking *time.Timer // a look at what runs that is on its way, and when it is due
+	lookAt  time.Time
+	again   int // how many looks since the last output or input found the shell itself in front
+	front   int // the process group in front, and since when
 	fronted time.Time
 	runs    string // the command it is, once it has run a moment
 	folder  string // where the program is
@@ -624,7 +627,7 @@ func (s *Session) append(p []byte) {
 			s.ring.drop(cut)
 			s.ring.write(p)
 			changed := s.hear(s.all.write(p))
-			s.stir(lookDelay)
+			s.stir()
 			s.notify()
 			s.mu.Unlock()
 			if changed {
@@ -767,7 +770,7 @@ func (s *Session) Write(p []byte) error {
 	select {
 	case s.input <- slices.Clone(p):
 		s.mu.Lock()
-		s.stir(lookDelay)
+		s.stir()
 		s.mu.Unlock()
 		return nil
 	default:
