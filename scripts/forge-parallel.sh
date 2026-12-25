@@ -189,7 +189,8 @@
 # session in between. In a NEW plan dir (created when missing; one that already has tasks.tsv
 # is refused, exit 2): the goal is copied verbatim to <plan-dir>/request.md and `auto` is
 # written to <plan-dir>/orchestrator (the plan event in the dataset records it). Then
-#   1. the gate (--plan): auto = forge-planner.py gate; always = plan; never = one task
+#   1. the gate (--plan): auto = forge-planner.py gate; always = plan, the default with
+#      --decompose-level; never = one task
 #   2. one task: forge-planner.py one-task --difficulty (--one-task-difficulty, default by the request's size);
 #      no planner is dispatched
 #   3. planning: the spec is --planner, else the routing.planner of the profile the plan flags
@@ -4789,7 +4790,7 @@ do_auto() {
   local PLAN="${1:-}"
   [ -n "$PLAN" ] && [ "${PLAN#-}" = "$PLAN" ] || die "auto needs a plan dir: forge-parallel.sh auto <plan-dir> --repo DIR --goal-file FILE ..."
   shift
-  local REPO="" GOAL="" PLANNER="" DLEVEL="" GATE=auto ONE_DIFF="" COLLAPSE=1 APPROVED=0
+  local REPO="" GOAL="" PLANNER="" DLEVEL="" GATE="" ONE_DIFF="" COLLAPSE=1 APPROVED=0
   local PLAN_ARGS=() RUN_ARGS=() PF_NAME="" PF_NONE=0 FAST_GIVEN=0 FAST_PARSED="" arg
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -4818,6 +4819,8 @@ do_auto() {
       *)              PLAN_ARGS+=("$1"); shift ;;
     esac
   done
+  # A level asks for a split, so it asks for a plan, unless --plan says otherwise.
+  [ -n "$GATE" ] || { if [ -n "$DLEVEL" ]; then GATE=always; else GATE=auto; fi; }
   [ -n "$REPO" ] || die "auto needs --repo DIR"
   [ -d "$REPO" ] || die "--repo '$REPO' is not a directory"
   REPO="$(cd "$REPO" && pwd)"

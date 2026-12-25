@@ -362,6 +362,18 @@ class GateTests(AutoCase):
         self.assertEqual(self.calls(), ['qa'])
         self.assertEqual([row[0] for row in data_rows(never / 'tasks.tsv')], ['task'])
 
+    def test_a_level_asks_for_a_split_unless_plan_says_otherwise(self):
+        self.planner_says(reply(task('a'), task('b')))
+        result, split = self.auto('split', '--decompose-level', 'medium')
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(self.calls(), ['qa'])
+        self.assertEqual([row[0] for row in data_rows(split / 'tasks.tsv')], ['a', 'b'])
+        for gate in ('auto', 'never'):
+            result, one = self.auto('one-' + gate, '--plan', gate, '--decompose-level', 'medium')
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertEqual([row[0] for row in data_rows(one / 'tasks.tsv')], ['task'])
+        self.assertEqual(self.calls(), ['qa'])
+
     def test_a_goal_file_that_is_the_plans_request_is_left_alone(self):
         plan = self.root / 'inplace'
         plan.mkdir()

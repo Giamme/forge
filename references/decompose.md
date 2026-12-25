@@ -591,7 +591,7 @@ reply is [Planning](planning.md).
 job is mechanical, so a small model can drive it. `auto` copies the goal verbatim to
 `request.md` and writes `auto` to `orchestrator`, then:
 
-1. **The gate** (`--plan`, default `auto`). `forge-planner.py gate` prints `one-task` when
+1. **The gate** (`--plan`, default `auto`, or `always` with `--decompose-level`). `forge-planner.py gate` prints `one-task` when
    the request is at most 30,000 characters, otherwise `plan`, and records `plan-gate.json`
    (`decision`, `signals`, `thresholds`, `rule` `size`). `always` plans; `never` is one task.
    One task did at least as well as a plan on every benchmark that ran both, up to 12,400 characters

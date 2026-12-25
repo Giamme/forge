@@ -19,7 +19,7 @@ station: plan,approve,build
 </table>
 <pre>/forge "add auth: tokens, middleware, login, rate limit, docs" \
   --decompose-level medium --profile balanced</pre>
-<p>When an agent drives the run through <code>forge-parallel.sh auto</code>, a goal of up to 30,000 characters skips the planner and runs as one task (<code>--plan always</code> asks for a plan), and a plan that could only run one task after another is merged into a single task, since waves of one buy nothing. <code>--collapse-chains</code> asks for that merge on any plan.</p>
+<p>When an agent drives the run through <code>forge-parallel.sh auto</code>, a goal of up to 30,000 characters skips the planner and runs as one task unless you give <code>--decompose-level</code> or <code>--plan always</code>, and a plan that could only run one task after another is merged into a single task, since waves of one buy nothing. <code>--collapse-chains</code> asks for that merge on any plan.</p>
 
 <h2>Routing each task to a model</h2>
 <p>forge rates every task <code>low</code>, <code>medium</code> or <code>high</code> by the judgment it needs, not its size: a 500-line rename is <code>low</code>, a 10-line concurrency fix is <code>high</code>. Tasks don't exist yet when you type the command, so you map models to difficulties up front:</p>

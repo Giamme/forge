@@ -450,8 +450,8 @@ function isAbsolute(path: string): boolean {
   return path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(path) || path.startsWith('\\\\')
 }
 
-// gateOf is whether a planner is asked. forge takes all but a very long goal for one task, however finely it was to be split:
-// a split that somebody picked asks for a plan.
+// gateOf is whether a planner is asked. forge takes all but a very long goal for one task: a split that somebody picked asks
+// for a plan, as --decompose-level does on the command line.
 export function gateOf(draft: Draft): Gate {
   return draft.level && draft.gate === 'auto' ? 'always' : draft.gate
 }
