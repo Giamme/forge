@@ -9,10 +9,12 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -160,9 +162,10 @@ func show(o options, link *url.URL, s starter, stderr io.Writer) int {
 			}
 		},
 		// A Mac's program goes on when its window closes (mayClose), and says itself when it is over (finish).
-		Mac:        application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: false},
-		ShouldQuit: d.mayQuit,
-		Services:   []application.Service{application.NewService(&atStart{d})},
+		Mac:                         application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: false},
+		ShouldQuit:                  d.mayQuit,
+		DisableDefaultSignalHandler: true, // heedSignals does
+		Services:                    []application.Service{application.NewService(&atStart{d})},
 		// What a Linux desktop knows the window by (entry_linux.go): Wayland's app_id, and X11's WM_CLASS. WebKitGTK keeps
 		// the page's storage under the second: ~/.local/share/forge-dash.
 		Linux:             application.LinuxOptions{ApplicationID: bundleID, ProgramName: windowClass},
@@ -232,6 +235,9 @@ func (d *desktop) make() {
 	}
 	d.wire()
 	go d.showFirst()
+	signals := make(chan os.Signal, 2)
+	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+	go d.heedSignals(signals, func() { os.Exit(exitWindow) })
 }
 
 // wire connects the page's events and the window's own.
@@ -351,6 +357,16 @@ func (d *desktop) finish() {
 		return
 	}
 	d.win.Close()
+}
+
+// heedSignals ends the window when the program is told to end: by kill, by Ctrl C, by a system that ends itself. Whoever does that
+// means this program and waits for no answer, so the page is not asked, as it is for Quit on a Mac, and the app goes on. A second
+// signal ends a window that hangs, at once. Wails would take the first for Quit, and never hear another.
+func (d *desktop) heedSignals(signals <-chan os.Signal, now func()) {
+	<-signals
+	go d.end()
+	<-signals
+	now()
 }
 
 // loadFinished is the event of a page done loading on goos.
