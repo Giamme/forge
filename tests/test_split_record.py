@@ -11,6 +11,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import test_decompose as trees
 
@@ -50,6 +51,15 @@ class StateTests(RecordCase):
         for outcome in ('split', 'whole', 'failed', 'refused'):
             self.assertEqual(self.state(outcome=outcome, **gone()), outcome)
         self.assertEqual(self.state(outcome='another', **gone()), 'stopped')
+
+    def test_one_that_ends_while_it_is_looked_at_did_not_stop(self):
+        def ends(*_):
+            self.tell(task='a', at=1.0, outcome='split', parts=2, **HERE)
+            return False
+        self.tell(task='a', at=1.0, **HERE)
+        with mock.patch.object(forge_proc, 'still_running', ends):
+            told = forge_split.read(self.plan)
+        self.assertEqual((told['state'], told['parts']), ('split', 2))
 
     def test_a_record_that_cannot_be_read_is_none(self):
         self.assertIsNone(forge_split.read(self.plan))

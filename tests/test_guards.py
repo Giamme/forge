@@ -215,8 +215,7 @@ class ReapTests(unittest.TestCase):
                 self.assertTrue(pid.isdigit() and 'sleep 120' in command, line)
             self.assertIn(str(last), [line.split('\t')[0] for line in lines])
         self.assertTrue(wait_until(lambda: not alive(last), 5), 'orphan survived the reaper')
-        with self.assertRaises(ProcessLookupError):
-            os.killpg(pgid, 0)
+        self.assertEqual(guard.list_group(pgid), [])
 
     def test_a_term_ignoring_orphan_is_killed_after_the_grace_period(self):
         script = "trap '' TERM; exec sleep 120"
