@@ -82,7 +82,8 @@ export function comesTo(target, how = {}) {
 //
 // On a busy computer the browser still gives the app a press now and then that was the page's: the pointer was on a row,
 // and of the press only the way up came. So the page also says whether it heard the press, and one it never heard is
-// made again, as a person would. That is told, for the log.
+// made again, as a person would. That is told, for the log. So is a press of which the page heard only the way down: what
+// was pressed had moved from under the pointer by then, and nothing came of it.
 //
 // A notice of the app that lies over it is put away first, as a person does: it stays for as long as the pointer is on it. One
 // that has the target in it stays: it still moves when it has just come, and the pointer is then beside the target for a moment.
@@ -90,8 +91,9 @@ export async function pressOn(page, target, times = 1, meanwhile = null, button 
   for (let again = 0; again < 3; again++) {
     await isOver(page, target)
     const ears = await target.evaluateHandle((el) => {
-      const heard = { presses: 0 }
+      const heard = { presses: 0, ends: 0 }
       el.ownerDocument.addEventListener('pointerdown', () => heard.presses++, { capture: true })
+      el.ownerDocument.addEventListener('pointerup', () => heard.ends++, { capture: true })
       return heard
     }, null, { timeout: 500 }).catch(() => null)
     for (let clickCount = 1; clickCount <= times; clickCount++) {
@@ -100,7 +102,10 @@ export async function pressOn(page, target, times = 1, meanwhile = null, button 
       await page.mouse.up({ clickCount, button })
     }
     // A page that went away with the press heard it.
-    if (!ears || (await Promise.race([ears.evaluate((heard) => heard.presses).catch(() => times), new Promise((done) => setTimeout(done, 1000, times))]))) return
+    const all = { presses: times, ends: times }
+    const heard = ears ? await Promise.race([ears.evaluate((so) => so).catch(() => all), new Promise((done) => setTimeout(done, 1000, all))]) : all
+    if (heard.presses && !heard.ends && !meanwhile) console.log(`  note: the way up of a press on ${target} came to something else`)
+    if (heard.presses) return
     console.log(`  note: the browser lost a press on ${target}: pressed again`)
   }
 }

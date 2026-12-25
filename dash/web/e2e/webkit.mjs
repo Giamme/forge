@@ -204,6 +204,12 @@ const LOST_NAMES = `
 const EMPTY_FOR = `const [{ domContentLoadedEventEnd: read }] = performance.getEntriesByType('navigation')
   const [drawn] = performance.getEntriesByName('first-contentful-paint')
   return drawn ? Math.max(1, Math.round(drawn.startTime - read)) : null`
+// What there is where the palette should be: the machine on which it does not come is seldom one that can be looked at.
+const INSTEAD = `
+  const named = (e) => e ? e.localName + ' "' + (e.title || e.ariaLabel || e.textContent).trim().slice(0, 60) + '"' : 'nothing'
+  const all = (css) => [...document.querySelectorAll(css)].filter((e) => e.checkVisibility()).map(named).join(', ') || 'none'
+  return [location.hash, 'the focus on ' + named(document.activeElement), 'dialogs: ' + all('[role=dialog]'), 'marked: ' + all('[role=option][data-highlighted]'),
+    'notices: ' + all('[data-slot=toast]'), 'heard last: ' + (window.pressed ?? []).slice(-4).join(' | ')].join('; ')`
 const STILL_COMING = `return !document.querySelector('[data-slot=page-header]') || [...document.querySelectorAll('[aria-busy=true]')].some((e) => e.checkVisibility({ visibilityProperty: true }))`
 
 let webkit
@@ -222,8 +228,10 @@ try {
   }
   await askHowLong()
   await webkit.script(`window.wrong = []
+    window.pressed = []
     addEventListener('error', (e) => window.wrong.push(e.message + ' at ' + (e.filename ?? '').split('/').pop() + ':' + e.lineno))
-    addEventListener('unhandledrejection', (e) => window.wrong.push('a promise: ' + (e.reason?.message ?? e.reason)))`)
+    addEventListener('unhandledrejection', (e) => window.wrong.push('a promise: ' + (e.reason?.message ?? e.reason)))
+    for (const type of ['pointerdown', 'click']) addEventListener(type, (e) => window.pressed.push([type, Math.round(e.clientX), Math.round(e.clientY), e.target.closest?.('button, a, iframe')?.outerHTML.slice(0, 120) ?? e.target.localName].join(' ')), true)`)
   const settled = async () => {
     await wait(300)
     await until(async () => !(await webkit.script(STILL_COMING)))
@@ -315,9 +323,11 @@ try {
 
   const command = async (words, by) => {
     await press('[data-slot=page-header] button', 'Search or go to')
-    await until(() => webkit.script(`return document.activeElement?.matches('input')`))
+    const opened = await until(() => webkit.script(`return document.activeElement?.matches('input')`))
+    if (!opened) throw new Error(`"${words}" had no palette to be typed in: ${await webkit.script(INSTEAD)}`)
     await webkit.type(words)
-    await until(() => webkit.script(`return document.querySelector('[role=option][data-highlighted]')?.textContent.includes(arguments[0])`, by))
+    const marked = await until(() => webkit.script(`return document.querySelector('[role=option][data-highlighted]')?.textContent.includes(arguments[0])`, by))
+    if (!marked) throw new Error(`the palette does not offer "${words}" of ${by}: ${await webkit.script(INSTEAD)}`)
     await webkit.type('\uE007')
     // Its scrim takes every press until it has faded, which is a sixth of a second. Nobody presses that soon, but this pass may.
     await until(() => webkit.script(`return !document.querySelector('[data-scrim]')`))
