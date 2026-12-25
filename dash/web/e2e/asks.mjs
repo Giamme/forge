@@ -175,11 +175,12 @@ export function asker({ page, runIn }) {
     // waited long behind the panels' reads. The dialog's Close would let a command that still runs go on alone.
     async run(what) {
       await runIn(dialog, what)
+      const state = dialog.locator('[data-slot=command-state]').last()
       const ended = await until(async () => {
-        const all = await words()
-        return / Ran .*(Done|Failed|Stopped|Not run|Did not start)/.test(all) && all
+        const [says] = await state.allInnerTexts()
+        return /^(Done|Failed|Stopped|Not run|Did not start)/.test(says) && says
       }, 60)
-      if (!ended?.includes('Done')) throw new Error(`${what} did not go well: ${ended ?? (await words())}`)
+      if (ended !== 'Done') throw new Error(`${what} did not go well: ${await words()}`)
       await pressOn(page, dialog.getByRole('button', { name: 'Close' }))
       await gone()
     },
