@@ -19,6 +19,7 @@ make -C dash                 # the page (web/dist), bin/forge-dash, stamped with
 forge dash open              # start it, or reuse the running one, and open it in a window of its own
 forge dash status            # exit 0 when it runs (also when it does not answer), 1 when not; --json for the details
 forge dash stop              # stop it and everything it started; exit 0 when nothing ran
+forge dash icon              # put it among the computer's programs; --remove takes it away, --json says where it is
 ```
 
 `forge dash` looks for the program in this order: `FORGE_DASH_BIN`, this checkout's
@@ -36,6 +37,7 @@ get it and exits 127.
 | `--port N`, `FORGE_DASH_PORT` | the preferred port (8766); a taken one falls back to a free one |
 | `--read-only`, `FORGE_DASH_READONLY=1` | show everything, change nothing |
 | `FORGE_DASH_BIN` | the program `forge dash` runs |
+| `FORGE_DASH_APPLICATIONS` | the folder for `Forge.app` on a Mac (else `/Applications`, then `~/Applications`): for tests, too |
 
 ## How it works
 
@@ -56,6 +58,13 @@ get it and exits 127.
   app. What the web view lacks, the app does: exports go through `POST /app/save-file` to Downloads,
   and outside links through `POST /app/open-url`. `FORGE_DASH_WINDOW_SMOKE=FILE` makes the window check
   its title bar and buttons, write the result and close (`window/smoke.sh`, in CI).
+- **An icon** (`window/programs.go`, `internal/launcher/icon.go`). The window knows how each system wants a program among
+  the others, and `forge dash icon` has it do so: `--icon add`, `remove` or `where`. On a Mac it is `Forge.app`, the bundle
+  that the window runs from anyway (`bundle.go`), which moves from the state folder to Applications; on Windows a shortcut
+  (`startmenu_windows.go`); on Linux the entry that is there already, listed now (`entry_linux.go`). Nothing keeps whether
+  it is there but the computer itself, which is asked each time, as people take programs away by hand; `icon.json` in the
+  state folder says that it was there once, for `--once`. Its press runs the window with `--start`, or the bundle, and that
+  runs `forge dash open --keep` with what `start.json` kept of the last `open`.
 - **A Chrome window** (`internal/browser`). Without the desktop window, `open` gives a Chromium-family browser `--app` and a
   profile of the app's own (`<state home>/forge/dash/window`), so the window has no tabs and no
   address bar; with no such browser, or `--tab`, it opens a tab of the default browser. Either way the
