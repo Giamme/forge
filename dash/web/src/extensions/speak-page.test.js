@@ -1,7 +1,8 @@
 // The page of Speak from its own main.js: what a person writes on it, and how it gets to the script's file.
 import { readFileSync } from 'node:fs'
 import { beforeAll, beforeEach, expect, it, vi } from 'vitest'
-import { soundMenu } from '../../../extensions/speak/view/menu.js'
+import { line as lineOf, read } from '../../../extensions/speak/doc/script.js'
+import { lineMenu, soundMenu } from '../../../extensions/speak/view/menu.js'
 import '../../../internal/extensions/kit/controls.js'
 import { $, $$, press, stage, until, words } from './page-app.js'
 import { speakWorld } from './speak-world.js'
@@ -114,6 +115,18 @@ it('makes one new script of a double click, and has its name written over at onc
   await until(() => expect(studio.doc.path).toBe('new-script.md'))
   await new Promise((done) => setTimeout(done, 50))
   expect(world.paths().filter((path) => path.includes('new-script'))).toEqual(['voice/new-script.md'])
+})
+
+it('copies what lines say, each with who says it, and nothing of one that says nothing', async () => {
+  const copy = vi.fn(async () => {})
+  const script = read('# Tour\n\nKenzie: Welcome to\nthe shop.\n\nOwen: Hello!\n')
+  script.items.push(lineOf('', 'Owen'))
+  const studio = { script, model: {}, bridge: { ui: { copy } } }
+  const entry = (...ids) => lineMenu(studio, ids, '', {}).find((one) => one?.title === 'Copy')
+  const [host, guest, silent] = script.items.filter(({ kind }) => kind === 'line').map(({ id }) => id)
+  await entry(host, silent, guest).run()
+  expect(copy).toHaveBeenCalledWith({ text: 'Kenzie: Welcome to\nthe shop.\n\nOwen: Hello!' })
+  expect([entry(host).disabled, entry(silent).disabled]).toEqual([false, true])
 })
 
 it('saves a copy of a sound, and none of one that is not there any more', async () => {

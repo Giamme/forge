@@ -1627,7 +1627,7 @@ button.fold:hover {
 }
 button.dot {
   display: grid;
-  width: 20px;
+  width: 24px;
   height: 24px;
   place-items: center;
   border-radius: var(--fd-radius-small);

@@ -328,6 +328,7 @@ describe('Terminals: the launcher and the session list', () => {
     const requests = app(m)
     m.event('terminals', list([info('t0')]))
     await launcher()
+    expect(screen.getByRole('dialog', { name: 'Open a harness or a shell in a folder' })).toContainElement(form())
     m.event('harnesses', report())
     m.send('runs', RUNS)
     // The installed harnesses (antigravity is not), then a plain shell, which needs no model.
