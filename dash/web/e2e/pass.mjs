@@ -21,7 +21,7 @@ import axe from 'axe-core'
 import { chromium } from 'playwright-core'
 import { appLog } from './app-log.mjs'
 import { desk as deskPart } from './desk.mjs'
-import { closing, oneStepBehind, soonOver, still, uneven, until } from './hands.mjs'
+import { closing, oneStepBehind, soonOver, still, tipOver, uneven, until } from './hands.mjs'
 
 const windows = process.platform === 'win32'
 const linux = process.platform === 'linux'
@@ -505,6 +505,14 @@ try {
   const picked = runs.find((r) => (r.kind ?? 'plan') === 'plan') ?? runs[0]
   const firstLine = (picked.goal ?? '').split('\n')[0].trim()
   await page.getByText(firstLine, { exact: false }).first().waitFor()
+
+  // --- What a thing has only as its title shows in a tip of the app's (lib/tips.ts): the folder of a project, and the key for
+  // Back, which is off as nobody has been anywhere yet, with its chord. ---
+  const folder = page.locator('[data-slot=home] a[title*="/code/"]').first()
+  const itsFolder = await folder.getAttribute('title')
+  const [aFolder, aKey] = [await tipOver(page, folder), await tipOver(page, page.getByRole('button', { name: 'Back', exact: true }))]
+  if (aFolder.says !== itsFolder || !/^Back \S/.test(aKey.says) || aFolder.wrong || aKey.wrong) fail(`the tip of ${itsFolder} says ${aFolder.says} (${aFolder.wrong}), and that of Back, which is off, ${aKey.says} (${aKey.wrong})`)
+  else step('a title, and what a key that is off is for, show in a tip of the app’s, and not in the browser’s')
 
   // --- Open a run from Home's feed: each run is a link to its page. ---
   step(`opening the run “${firstLine.slice(0, 60)}”`)

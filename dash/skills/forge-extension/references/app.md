@@ -92,6 +92,8 @@ the person something uses `~kit/show.js`: the page they look at goes there, and 
   `:focus-within`, or an attribute that the page sets.
 - Every key has a tooltip with its shortcut (`data-tip`, `data-keys`). Ctrl K and the app's own shortcuts still
   work: handle only the keys you use, and call `preventDefault` only on those.
+- What is cut short has the whole of it as its `title`, and an age the exact time. A title shows as the tooltips do, and
+  only where it says more than can be read already. Two facts stand on two lines.
 - Listen for a press on the key, not on the icon or picture in it: what lies in a key leaves the pointer to the key, so
   a press is not lost when its picture changes meanwhile. Only what has a `title` or a `data-tip` keeps it.
 - Nothing moves by itself, but for work the person asked for.

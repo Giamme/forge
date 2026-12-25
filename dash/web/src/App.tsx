@@ -5,6 +5,7 @@
 // the app opens, the setup's steps come before the desk (workbench/Setup.tsx).
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { CommandDialogProvider } from '@/components/command-dialog'
+import { TitleTip } from '@/components/title-tip'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Toaster } from '@/components/ui/toast'
 import { keepComposing } from '@/lib/composing'
@@ -21,6 +22,7 @@ import type { Socket } from '@/lib/socket'
 import { runState } from '@/lib/status'
 import { nameTab } from '@/lib/tab-key'
 import { useNow } from '@/lib/time'
+import { watchTitles } from '@/lib/tips'
 import { api } from '@/lib/api'
 import { useAppGone, type Gone } from '@/lib/app-gone'
 import { useAsk } from '@/lib/ask'
@@ -95,6 +97,7 @@ export function App({ socket, prefs }: { socket: Socket; prefs: PrefsStore }) {
             </Toaster>
             <QuitDialog />
             <WindowControls />
+            <TitleTip />
           </TooltipProvider>
         </PrefsProvider>
       </LiveProvider>
@@ -186,7 +189,7 @@ function LoadedDesk({ layouts, gone }: { layouts: LayoutsStore; gone: Gone | nul
     const onPointer = () => delete root.dataset.keyboard
     // A panel in a window of its own has the same keys.
     const hear = (win: Window) => {
-      const stops = [keepComposing(win), mendDrags(win), mendPastes(win), nameTab(win), heedPresses(win), markWithin(win)]
+      const stops = [keepComposing(win), mendDrags(win), mendPastes(win), nameTab(win), heedPresses(win), markWithin(win), watchTitles(win)]
       win.addEventListener('keydown', onKey)
       win.addEventListener('pointerdown', onPointer, true)
       return () => {

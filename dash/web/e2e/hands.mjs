@@ -117,6 +117,30 @@ async function isOver(page, target, how) {
   if (!on) throw new Error(`the pointer never came to ${target}`)
 }
 
+// tipOver rests the pointer on something, in the app or in an extension's page, and gives what its tip says and what is wrong
+// with it. A browser shows a title in a tip of its own: it must find none meanwhile, and the thing has its title back afterwards.
+export async function tipOver(page, target) {
+  const thing = await target.elementHandle({ timeout: 5_000 })
+  const title = await thing.getAttribute('title')
+  const look = () =>
+    thing.evaluate((el) => {
+      const tips = [...el.ownerDocument.querySelectorAll('[data-slot=tooltip-content][data-open], .fd-tip:popover-open')]
+      return { says: tips.map((tip) => [...tip.children].map((part) => part.textContent).join(' ')).join(' and '), left: el.closest('[title]:not([title=""])')?.title, title: el.getAttribute('title') }
+    })
+  await isOver(page, thing)
+  const over = await until(async () => {
+    const now = await look()
+    return now.says && now
+  })
+  await page.mouse.move(0, 0, { steps: 8 }) // a driven browser does not tell a frame of a pointer that jumps out of it
+  const after = await until(async () => {
+    const now = await look()
+    return !now.says && now.title === title
+  })
+  const wrong = [over?.left && `the browser would say "${over.left}" too`, !after && 'it stays, or its title does not come back'].filter(Boolean).join('; ')
+  return { says: over?.says ?? 'nothing', wrong }
+}
+
 // pasteOn presses Paste in the app's menu over an extension's page. The app takes it from a pointer that went some way
 // over the menu, so that no page has it under the second press of a double click. Just after the menu opened the browser
 // gives what the pointer does to the page below (Windows CI): it goes its way once the menu has it.

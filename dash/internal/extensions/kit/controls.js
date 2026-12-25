@@ -4,7 +4,7 @@
 // drag, a key held) and 'change' once, when it is done; both carry detail.value.
 //
 //   <fd-icon name="layers" size="16"></fd-icon>            an icon of icons.js, in the text colour
-//   <button data-tip="Frame" data-keys="F">                a tooltip on any element, with its key
+//   <button data-tip="Frame" data-keys="F">                a tooltip on any element, with its key; a title is one too
 //   <fd-number label="W" value="390" unit="px" min="0">    a number: type, sums, arrows, or drag its label
 //   <fd-slider label="Zoom" min="0" max="100" value="40">
 //   <fd-switch label="Snap" checked></fd-switch>
@@ -19,6 +19,7 @@
 //   <fd-progress value="0.4" label="Fetching"></fd-progress>
 import { glide } from './glide.js'
 import { ICONS } from './icons.js'
+import { watchTips } from './tips.js'
 
 function define(name, klass) {
   if (!customElements.get(name)) customElements.define(name, klass)
@@ -67,75 +68,34 @@ define(
   },
 )
 
-// ---- tooltips: data-tip on any element, and data-keys for the key that does the same
+// ---- tooltips: data-tip on any element, and data-keys for the key that does the same; or a plain title (tips.js)
 
 let tip = null
-let tipOf = null
-let tipTimer = 0
-let tipGone = 0
 
-// saysIt tells that an element, such as a card with its name under a picture, has the words of its tip to read already, in full.
-function saysIt(target, text) {
-  if (target.dataset.keys) return false
-  const words = [target, ...target.querySelectorAll('*')].find((el) => !el.childElementCount && el.textContent.trim() === text)
-  const box = words?.clientWidth ? words : words?.parentElement
-  return !!box && box.scrollWidth <= box.clientWidth
-}
-
-function showTip(target) {
-  const text = target.dataset.tip
-  if (!text || !target.isConnected || saysIt(target, text)) return
-  if (!tip) {
-    tip = make('div', 'fd-tip', { role: 'tooltip', popover: 'manual' })
-    document.body.append(tip)
-  }
-  tip.replaceChildren(document.createTextNode(text))
-  for (const key of caps(target.dataset.keys ?? '')) {
+function showTip({ text, keys = '', side = 'bottom', box }) {
+  tip ??= make('div', 'fd-tip', { role: 'tooltip', popover: 'manual' })
+  if (!tip.isConnected) document.body.append(tip)
+  tip.replaceChildren(make('span'))
+  tip.firstChild.textContent = text
+  for (const chord of keys.split(' or ').filter(Boolean)) {
     const cap = make('kbd')
-    cap.textContent = key
+    cap.textContent = caps(chord).join(onMac ? '' : ' ') // as the app's own tips have it
     tip.append(cap)
   }
-  tip.showPopover?.()
-  const box = target.getBoundingClientRect()
-  const own = tip.getBoundingClientRect()
-  const side = target.dataset.tipSide ?? (box.top > own.height + 12 ? 'top' : 'bottom')
-  let left = box.left + box.width / 2 - own.width / 2
-  let top = side === 'top' ? box.top - own.height - 6 : box.bottom + 6
+  if (!tip.matches(':popover-open')) tip.showPopover?.()
+  const { width, height } = tip.getBoundingClientRect()
+  const [above, below] = [box.top - height - 6, box.bottom + 6]
+  const up = side === 'top' ? above >= 4 : below + height > innerHeight - 4 && above >= 4
+  let [left, top] = [box.left + box.width / 2 - width / 2, up ? above : below]
   if (side === 'right' || side === 'left') {
-    left = side === 'right' ? box.right + 6 : box.left - own.width - 6
-    top = box.top + box.height / 2 - own.height / 2
+    left = side === 'right' ? box.right + 6 : box.left - width - 6
+    top = box.top + box.height / 2 - height / 2
   }
-  tip.style.left = `${clamp(left, 4, innerWidth - own.width - 4)}px`
-  tip.style.top = `${clamp(top, 4, innerHeight - own.height - 4)}px`
-  tipOf = target
+  tip.style.left = `${clamp(left, 4, innerWidth - width - 4)}px`
+  tip.style.top = `${clamp(top, 4, innerHeight - height - 4)}px`
 }
 
-function hideTip() {
-  clearTimeout(tipTimer)
-  if (!tipOf) return
-  tipOf = null
-  tipGone = performance.now()
-  if (tip?.matches(':popover-open')) tip.hidePopover()
-}
-
-function overTip(event) {
-  const target = event.target instanceof Element ? event.target.closest('[data-tip]') : null
-  if (target === tipOf && target) return
-  hideTip()
-  if (!target || event.pointerType === 'touch') return
-  // Going from one to the next shows it at once; the first waits, so passing by shows nothing.
-  tipTimer = setTimeout(() => showTip(target), performance.now() - tipGone < 300 ? 40 : 450)
-}
-
-if (typeof document !== 'undefined') {
-  document.addEventListener('pointerover', overTip)
-  document.addEventListener('pointerleave', hideTip)
-  for (const name of ['pointerdown', 'wheel', 'keydown', 'blur']) window.addEventListener(name, hideTip, { capture: true, passive: true })
-  document.addEventListener('focusin', (event) => {
-    const target = event.target instanceof Element ? event.target.closest('[data-tip]') : null
-    if (target?.matches(':focus-visible')) tipTimer = setTimeout(() => showTip(target), 450)
-  })
-}
+if (typeof document !== 'undefined') watchTips(window, { show: showTip, hide: () => tip.matches(':popover-open') && tip.hidePopover() })
 
 // ---- number
 

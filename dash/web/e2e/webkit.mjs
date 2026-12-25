@@ -245,6 +245,19 @@ try {
     await webkit.click(...spot)
   }
 
+  // --- What a key is for shows in a tip of the app's (lib/tips.ts), also of one that is off, as Back is while nobody has been
+  // anywhere: the engine tells such a key nothing of the pointer. Its own tip, a black box of the system's on Linux, finds no
+  // title to show. ---
+  const back = `document.querySelector('[data-slot=page-header] button[aria-label=Back]:disabled')`
+  const [backX, backY] = await webkit.script(`const { left, top, width, height } = ${back}.getBoundingClientRect(); return [left + width / 2, top + height / 2]`)
+  await webkit.move(backX + 60, backY + 60)
+  await webkit.move(backX, backY)
+  const says = await until(() => webkit.script(`return document.querySelector('[data-slot=tooltip-content][data-open]')?.textContent ?? null`))
+  const left = await webkit.script(`return ${back}.title`)
+  if (!says?.startsWith('Back') || left) fail(`the tip of Back, which is off, says ${says}, and the engine's own ${left}`)
+  else step('a key that is off says what it is for, in a tip of the app’s')
+  await webkit.move(backX + 60, backY + 60)
+
   const [{ key: run }] = (await until(async () => (await app('GET', '/api/runs')).runs?.length && (await app('GET', '/api/runs')), 30)).runs
   const project = (await app('GET', '/api/projects')).projects?.find((one) => one.root === dirs.shop)?.id
   const pages = {

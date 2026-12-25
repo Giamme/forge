@@ -4,7 +4,7 @@ import { html, nothing } from '../~kit/html.js'
 import { ago, exactly, short, upper } from '../hub/words.js'
 
 export const icon = (name, size = 15) => html`<fd-icon name=${name} size=${size}></fd-icon>`
-export const lamp = (state, word = state?.word ?? 'no checks') => html`<fd-lamp state=${state?.lamp ?? 'off'} label=${word} title=${word}></fd-lamp>`
+export const lamp = (state, word = state?.word ?? 'no checks') => html`<fd-lamp state=${state?.lamp ?? 'off'} label=${word} title=${upper(word)}></fd-lamp>`
 export const bare = (state) => html`<fd-lamp state=${state?.lamp ?? 'off'} decorative></fd-lamp>`
 export const pill = (state) => html`<span class="pill">${bare(state)}${upper(state.word)}</span>`
 

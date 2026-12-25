@@ -1025,10 +1025,6 @@ button.find-row[aria-pressed="true"] {
 }
 
 /* ---- the jobs on a line of time */
-/* A tip of a bar has a line for what it is, and one for how it went. */
-.fd-tip {
-  white-space: pre-line;
-}
 /* The names take what they need, up to a share of the width. */
 .gantt {
   display: grid;
