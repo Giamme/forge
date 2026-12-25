@@ -198,6 +198,16 @@ export function watchTips(win, { show, hide, own = () => false }) {
   }
 }
 
+// fit makes the words of a tip as wide as their longest line: once they go on in a second one, a browser leaves their box as
+// wide as it may be, with nothing at its end. The lines stay as they are: "pretty" ones would be broken anew in WebKit.
+export function fit(words) {
+  const lines = words.ownerDocument.createRange()
+  lines.selectNodeContents(words)
+  const wide = words.getBoundingClientRect().width
+  const longest = lines.getBoundingClientRect?.().width ?? wide
+  if (longest < wide - 1) Object.assign(words.style, { width: `${Math.ceil((words.offsetWidth * longest) / wide) + 1}px`, textWrap: 'wrap' })
+}
+
 // ---- what can be read already
 
 const bare = (words) => words.replace(/[^\p{L}\p{N}]+/gu, '').toLowerCase()

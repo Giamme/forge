@@ -1,7 +1,8 @@
 // shadcn's Tooltip (Base UI build): a control's name and its shortcut, on the raised ground.
 import { Tooltip as TooltipPrimitive } from '@base-ui/react/tooltip'
-import { HAS_TIP } from '@/lib/tips'
+import { fit, HAS_TIP } from '@/lib/tips'
 import { cn } from '@/lib/utils'
+import { Kbd } from './kbd'
 import { usePopupHome } from './popup-home'
 
 function TooltipProvider({ delay = 400, ...props }: TooltipPrimitive.Provider.Props) {
@@ -44,4 +45,16 @@ function TooltipContent({
   )
 }
 
-export { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger }
+// TipWords are what a tip says, with the keys that do the same.
+function TipWords({ text, keys }: { text: string; keys?: string }) {
+  return (
+    <>
+      <span key={text} ref={fit}>
+        {text}
+      </span>
+      {keys && <Kbd>{keys}</Kbd>}
+    </>
+  )
+}
+
+export { TipWords, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger }

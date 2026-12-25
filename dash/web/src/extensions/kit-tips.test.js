@@ -1,6 +1,6 @@
 // The tips of the app's pages and of the extensions' (kit/tips.js). jsdom lays nothing out: what is cut short here says so.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { isRead, watchTips } from '../../../internal/extensions/kit/tips.js'
+import { fit, isRead, watchTips } from '../../../internal/extensions/kit/tips.js'
 
 let stop, says
 const shown = () => says.at(-1)?.text ?? null
@@ -210,6 +210,21 @@ describe('which tip', () => {
     at('b').blur()
     expect(shown()).toBe(null)
   })
+})
+
+it('its words are as wide as their longest line', () => {
+  const words = document.createElement('span')
+  Object.defineProperty(words, 'offsetWidth', { value: 300 })
+  words.getBoundingClientRect = () => ({ width: 270 }) // the interface size is 90%
+  const lines = vi.spyOn(document, 'createRange')
+  const longest = (width) => lines.mockReturnValue({ selectNodeContents: () => {}, getBoundingClientRect: () => ({ width }) })
+  longest(270)
+  fit(words)
+  expect(words.style.width).toBe('')
+  longest(180)
+  fit(words)
+  expect(words.style.width).toBe('201px')
+  lines.mockRestore()
 })
 
 it('what can be read is each line of it, in full, whatever stands between the letters', () => {

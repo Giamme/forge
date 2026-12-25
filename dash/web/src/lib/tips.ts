@@ -3,7 +3,7 @@
 // (components/title-tip.tsx).
 import type { Tooltip } from '@base-ui/react/tooltip'
 // @ts-expect-error -- plain JavaScript, served to extension pages as it is
-import { isRead as read, watchTips as watch } from '../../../internal/extensions/kit/tips.js'
+import { fit as fits, isRead as read, watchTips as watch } from '../../../internal/extensions/kit/tips.js'
 
 interface Tip {
   of: HTMLElement
@@ -39,6 +39,9 @@ export const titleTip = {
 
 // isRead tells that a thing has the words of its tip on it already, each line of it in full.
 export const isRead = read as (el: Element, text: string) => boolean
+
+// fit is a ref: words in several lines are as wide as the longest of them.
+export const fit = (words: HTMLElement | null) => void (words && fits(words))
 
 // HAS_TIP is on what has a tooltip of its own (components/ui/tooltip.tsx): its title, and those around it, say nothing.
 export const HAS_TIP = 'data-has-tip'

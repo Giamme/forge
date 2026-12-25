@@ -19,7 +19,7 @@
 //   <fd-progress value="0.4" label="Fetching"></fd-progress>
 import { glide } from './glide.js'
 import { ICONS } from './icons.js'
-import { watchTips } from './tips.js'
+import { fit, watchTips } from './tips.js'
 
 function define(name, klass) {
   if (!customElements.get(name)) customElements.define(name, klass)
@@ -83,6 +83,7 @@ function showTip({ text, keys = '', side = 'bottom', box }) {
     tip.append(cap)
   }
   if (!tip.matches(':popover-open')) tip.showPopover?.()
+  fit(tip.firstChild)
   const { width, height } = tip.getBoundingClientRect()
   const [above, below] = [box.top - height - 6, box.bottom + 6]
   const up = side === 'top' ? above >= 4 : below + height > innerHeight - 4 && above >= 4

@@ -1,8 +1,7 @@
 // A control with its name and shortcut in a tooltip: icon buttons in the page header, the area bar and panel
 // headers. The name is also the button's accessible name.
 import { isValidElement, type ReactElement } from 'react'
-import { Kbd } from '@/components/ui/kbd'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { TipWords, Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { HAS_TIP, isRead } from '@/lib/tips'
 
 export interface TipProps {
@@ -25,8 +24,7 @@ export function Tip({ label, shortcut, side = 'bottom', children }: TipProps) {
     <Tooltip onOpenChange={(open, about) => open && saysIt(about.trigger) && about.cancel()}>
       <TooltipTrigger render={children} {...told} />
       <TooltipContent side={side}>
-        <span>{label}</span>
-        {shortcut && <Kbd>{shortcut}</Kbd>}
+        <TipWords text={label} keys={shortcut} />
       </TooltipContent>
     </Tooltip>
   )
