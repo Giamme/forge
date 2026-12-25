@@ -369,6 +369,34 @@ describe('sections', () => {
     await waitFor(() => expect(box).toHaveStyle({ height: '120px' }))
   })
 
+  it('keep their room while the page still waits for what it shows', async () => {
+    await draw(<Sections />, [CHECKS])
+    const frame = screen.getByTitle('Deploys, Harbor')
+    const box = frame.parentElement!
+    const { call } = joins(frame as HTMLIFrameElement)
+    call(1, 'pieces.resize', { height: 200 })
+    await waitFor(() => expect(box).toHaveStyle({ height: '200px' }))
+    call(2, 'pieces.resize', { height: 40, busy: true })
+    await new Promise((done) => setTimeout(done, 400))
+    expect(box).toHaveStyle({ height: '200px' })
+    call(3, 'pieces.resize', { height: 230, busy: true })
+    await waitFor(() => expect(box).toHaveStyle({ height: '230px' }))
+    call(4, 'pieces.resize', { height: 40 })
+    await waitFor(() => expect(box).toHaveStyle({ height: '40px' }))
+  })
+
+  it('stay where they are when another comes later, which has its own place the next time', async () => {
+    const h = await draw(<Sections />, [{ ...CHECKS, state: true }, { ...CHECKS, id: 'sounds', title: 'Sounds' }], { checks: () => ({ text: '4' }) })
+    const names = () => screen.getAllByRole('region').map((section) => section.getAttribute('aria-label'))
+    const answer = h.page.hold()
+    await waitFor(() => expect(h.page.asked).toHaveLength(1))
+    expect(names()).toEqual(['Sounds'])
+    await act(async () => answer())
+    await waitFor(() => expect(names()).toEqual(['Sounds', 'Deploys']))
+    h.comeBack()
+    expect(names()).toEqual(['Deploys', 'Sounds'])
+  })
+
   it('show a page that never says how high it is a moment after it loaded', async () => {
     await draw(<Sections />, [CHECKS])
     const frame = screen.getByTitle('Deploys, Harbor')

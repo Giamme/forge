@@ -1722,7 +1722,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `chat.context` | none | the page | What one of its chats is about now, such as what is selected, as chips on the composer that go with each message: {chat, items: [{id, title, icon, text, image}]}, 8 at most, 8,000 characters in all, 4 with an image (a Blob); in place of the last ones. Answers {running}, and chat.changed tells when its agent starts and ends |
 | `pieces.changed` | none | the page | What the extension's marks, keys and menu entries in the app's own panels say has changed: the app asks piece.state again for the rows it shows. {piece} names one; without it, all of them |
 | `pieces.pick` | none | the page | In a panel a composer opened to pick something in (hello.piece.kind is provider): what the user picked, as chips on that composer that go with the next message: {items: [{id, title, icon, text, image}]}, as chat.context takes them. It closes the panel |
-| `pieces.resize` | none | the page | In a section: how high its page is, in its pixels: {height}; the section follows, up to 320. The kit says it by itself when the manifest gives the section no height |
+| `pieces.resize` | none | the page | In a section: how high its page is, in its pixels: {height, busy}; the section follows, up to 320, and with busy it gets no lower: the page still waits for what it shows. The kit says it by itself when the manifest gives the section no height, and is busy while the page asks for its files or the runs, or has something with aria-busy |
 
 ### The bridge's events
 

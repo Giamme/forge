@@ -3,6 +3,7 @@
 // loads when the section first comes on screen, and stays when the panel turns to another run or project: the
 // page is told. One with a state shows once the extension's background page said that there is something to
 // show, with the lamp and the words it gave; until it answers for another run, it stays as it showed last.
+// What shows stays where it is: the press that is on its way to it would go to something else.
 import { useEffect, useId, useRef, useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
@@ -25,11 +26,17 @@ export function PieceSections({ slot, context, className }: { slot: SlotName; co
   const sections = useSections(slot, context)
   const states = usePieceStates(sections, context)
   const [folded, setFolded] = usePref<string[]>(FOLDED_KEY, [], isFolded)
+  // The order they came in. One that never showed here before comes below the others, however late its extension answers:
+  // the next time the panel opens it has its own place, and its room, from the start.
+  const [order, setOrder] = useState<readonly string[]>([])
   const shown = sections.flatMap((piece, i): Shown[] => {
     const state = states[i]
     if (state === undefined) return lastOf(piece.id).shown ? [{ piece, state: NOT_SAID }] : []
     return state && !state.hidden ? [{ piece, state }] : []
   })
+  const late = shown.flatMap(({ piece }) => (order.includes(piece.id) ? [] : [piece.id]))
+  if (late.length) setOrder([...order, ...late])
+  shown.sort((a, b) => placeIn(order, a) - placeIn(order, b))
   const empty = JSON.stringify(sections.flatMap(({ id }, i) => (states[i] === null || states[i]?.hidden ? [id] : [])))
   useEffect(() => {
     for (const id of JSON.parse(empty) as string[]) keepLast(id, { shown: false })
@@ -45,6 +52,9 @@ export function PieceSections({ slot, context, className }: { slot: SlotName; co
     </div>
   )
 }
+
+// placeIn is where a section stands in that order: at its end while it is not in it.
+const placeIn = (order: readonly string[], { piece }: Shown) => (order.includes(piece.id) ? order.indexOf(piece.id) : order.length)
 
 const NOT_SAID = {}
 const LEAST = 24
@@ -64,10 +74,10 @@ function Section({ shown, context, open, onOpen }: { shown: Shown; context: Slot
   const [height, setHeight] = useState(() => piece.height ?? lastOf(piece.id).height ?? LOADING)
   useEffect(() => keepLast(piece.id, { shown: true }), [piece.id])
   // More room at once, less only when the page stays lower: one that turns to another run is almost empty before it
-  // draws that one.
+  // draws that one. A page that says it is busy still waits for what it shows, which may take it seconds.
   const lower = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(lower.current), [])
-  const fitted = (now: number) => {
+  const fitted = (now: number, busy = false) => {
     const next = Math.round(Math.min(MOST, Math.max(LEAST, now)))
     const take = () => {
       keepLast(piece.id, { height: next })
@@ -75,7 +85,7 @@ function Section({ shown, context, open, onOpen }: { shown: Shown; context: Slot
     }
     clearTimeout(lower.current)
     if (next >= height) take()
-    else lower.current = setTimeout(take, SETTLED)
+    else if (!busy) lower.current = setTimeout(take, SETTLED)
   }
   return (
     <section ref={place} data-slot="piece-section" data-piece={piece.id} aria-label={title} className="group/section border-t border-rule">

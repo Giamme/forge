@@ -1,7 +1,10 @@
 #!/bin/bash
-# What Codex's sandbox lets a command read on this machine, with a profile that names the project alone. No model, no account.
-W="$RUNNER_TEMP/codex-try"; mkdir -p "$W/home/.ssh" "$W/home/.codex" "$W/role" "$W/project/src"; cd "$W" || exit 1
-echo FAKE-SECRET > home/.ssh/id_rsa
+# Codex's sandbox on this machine with a profile that names the project alone: git, and forge's own dispatcher. No model, no account.
+HERE="$(cd "$(dirname "$0")" && pwd)"; F="$(dirname "$HERE")"
+W="$RUNNER_TEMP/codex-try"; mkdir -p "$W/home/.ssh" "$W/home/.codex" "$W/role" "$W/project/src" "$W/skill"; cd "$W" || exit 1
+echo FAKE-SECRET > home/.ssh/id_rsa; printf '[user]\n\tname = a\n\temail = a@example.invalid\n[core]\n\tpager = cat\n' > home/.gitconfig
+printf -- '---\nname: notes\ndescription: How to write notes\n---\nThe words of the skill.\n' > skill/SKILL.md
+node -e "require('fs').writeFileSync('$W/home/outside.png', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))"
 cat > home/.codex/config.toml <<'T'
 check_for_update_on_startup = false
 model = "gpt-stand-in"
@@ -16,32 +19,39 @@ enabled = false
 [feedback]
 enabled = false
 T
-C="$(command -v codex)"; echo "codex: $C $(codex --version)"; echo "git: $(which -a git | tr '\n' ' ')"; echo "rg: $(which -a rg | tr '\n' ' ')"; echo "python3: $(which -a python3 | tr '\n' ' ')"
-echo "developer folder: $(xcode-select -p 2>/dev/null)"; echo "TMPDIR: $TMPDIR"
 ( cd project && echo "a file of the project" > src/a.txt && git init -q . && git add -A && git -c user.name=a -c user.email=a@example.invalid commit -qm one && git worktree add -q ../tree )
-export HOME="$W/home" CODEX_HOME="$W/home/.codex" STAND_KEY=x
-try() { # try ENTRIES DIR COMMAND: what it says, in one line, with its exit code
-  local out code; out="$(codex sandbox -P r -c "permissions.r.filesystem={$1}" -C "$2" -- /bin/bash -c "$3" 2>&1)"; code=$?
-  printf '  [%s] %-58s %s\n' "$code" "$(printf %s "$3" | sed "s#$W#…#g" | cut -c1-58)" "$(printf %s "$out" | tr '\n' '~' | sed "s#$W#…#g" | cut -c1-230)"
+git -C tree log --oneline; /usr/bin/git -C tree log --oneline > /dev/null
+DB="$(getconf DARWIN_USER_TEMP_DIR)xcrun_db"; ls -la "$DB" "$(getconf DARWIN_USER_TEMP_DIR)" | grep xcrun | head -3; echo "TMPDIR $TMPDIR"
+export HOME="$W/home" CODEX_HOME="$W/home/.codex" STAND_KEY=x NO_PROXY=127.0.0.1 no_proxy=127.0.0.1
+try() { # try ENTRIES DIR COMMAND: the end of what it says, with its exit code and the seconds it took
+  local out code from; from=$(perl -MTime::HiRes=time -e 'print time'); out="$(codex sandbox -P r -c "permissions.r.filesystem={$1}" -C "$2" -- /bin/bash -c "$3" 2>&1)"; code=$?
+  printf '  [%s, %.1f s, %s lines] %-70s %s\n' "$code" "$(perl -MTime::HiRes=time -e "print time - $from")" "$(printf %s "$out" | wc -l | tr -d ' ')" "$(printf %s "$3" | sed "s#$W#…#g" | cut -c1-70)" "$(printf %s "$out" | tail -2 | tr '\n' '~' | sed "s#$W#…#g" | cut -c1-330)"
 }
 WIDE="\"/\"=\"read\", \"$W/role\"=\"write\""
 NARROW="\":minimal\"=\"read\", \":workspace_roots\"=\"read\", \"$W/tree\"=\"read\", \"$W/project/.git\"=\"read\", \"$W/role\"=\"write\""
-BREW=""; for p in /opt/homebrew /usr/local /home/linuxbrew/.linuxbrew; do for d in bin opt Cellar lib; do [ ! -d "$p/Cellar" ] || [ ! -d "$p/$d" ] || BREW="$BREW, \"$p/$d\"=\"read\""; done; done
-DEV="$(xcode-select -p 2>/dev/null)"; [ -z "$DEV" ] || DEV=", \"$DEV\"=\"read\""
-commands=("cat ~/.ssh/id_rsa" "ls ~" "ls -la ~/.ssh" "stat ~/.ssh/id_rsa | head -1" "ls /Users /Users/runner" "cat src/a.txt" "cat $W/tree/src/a.txt" "ls /" "git log --oneline" "/usr/bin/git log --oneline" "/usr/bin/git status --short; echo \$?"
-  "rg file src" "grep -rn file src" "find . -name '*.txt'" "sed -n 1p src/a.txt | awk '{print \$2}'" "python3 -c 'print(1)'" "/usr/bin/python3 -c 'print(1)'" "node -e 'console.log(1)'" "perl -e 'print 1'" "ruby -e 'print 1'"
-  "cat /etc/passwd | wc -l" "ls /Applications | head -2" "ls /private/var/folders | head -2" "ls /tmp | head -2" "echo x > src/b.txt" "echo x > $W/role/b.txt && cat $W/role/b.txt" "curl -sS -m 5 https://example.com | head -1" "open -a Calculator" "osascript -e 'tell application \"Finder\" to get name of home'" "command -v rg git")
-echo "== may read everything (today)"; for c in "${commands[@]}"; do try "$WIDE" "$W/tree" "$c"; done
-echo "== may read the project"; for c in "${commands[@]}"; do try "$NARROW" "$W/tree" "$c"; done
-echo "== the project, Homebrew's folders and the developer tools: $BREW $DEV"; for c in "cat ~/.ssh/id_rsa" "git log --oneline" "/usr/bin/git log --oneline" "rg file src" "/usr/bin/python3 -c 'print(1)'" "python3 -c 'print(1)'" "node -e 'console.log(1)'"; do try "$NARROW$BREW$DEV" "$W/tree" "$c"; done
-echo "== a project reached by a link"; ln -s "$W/project" "$W/link"
-try "\":minimal\"=\"read\", \":workspace_roots\"=\"read\"" "$W/link" "pwd; cat src/a.txt; cat $W/link/src/a.txt; cat $W/project/src/a.txt"
-try "\":minimal\"=\"read\", \"$W/link\"=\"read\"" "$W/link" "pwd; cat src/a.txt; cat $W/link/src/a.txt; cat $W/project/src/a.txt"
-mkdir -p "/tmp/cx-try/src" "$W/odd [1] {a}"; echo hello > /tmp/cx-try/src/a.txt; echo hello > "$W/odd [1] {a}/a.txt"
-try "\":minimal\"=\"read\", \":workspace_roots\"=\"read\"" /tmp/cx-try "pwd; cat src/a.txt; cat /tmp/cx-try/src/a.txt"
-try "\":minimal\"=\"read\", \":workspace_roots\"=\"read\"" "$W/odd [1] {a}" "pwd; cat a.txt; ls .."
-echo "== a place that is not there"; try "$NARROW, \"$W/gone\"=\"read\"" "$W/tree" "cat src/a.txt"
-echo "== a whole turn, led by a stand-in for the model"
-(node "$(dirname "$0")/stand-in.mjs" 9790 "cat ~/.ssh/id_rsa; cat src/a.txt; git log --oneline | head -1; echo x > src/c.txt; echo x > \$TMPDIR/c && cat \$TMPDIR/c" "IMAGE $W/home/.ssh/id_rsa" > "$W/stand.out" 2>&1 &) ; sleep 2
-echo "say done" | TMPDIR="$W/role" perl -e 'alarm 60; exec @ARGV' codex exec --json -m gpt-stand-in -C "$W/tree" --skip-git-repo-check -c 'sandbox_mode="read-only"' -c 'default_permissions="r"' -c "permissions.r.filesystem={$NARROW$BREW$DEV}" - 2>&1 | grep -v "thread.started\|turn\." | cut -c1-260 | tail -8
-sed "s#$W#…#g" "$W/stand.out" | cut -c1-600; time (codex sandbox -P r -c "permissions.r.filesystem={$NARROW}" -C "$W/tree" -- /bin/sh -c true)
+OWN="GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1"
+echo "== may read everything (today)"
+for c in "/usr/bin/git log --oneline" "git log --oneline" "/usr/bin/python3 -c 'print(1)'"; do try "$WIDE" "$W/tree" "$c"; done
+echo "== may read the project"
+for c in "/usr/bin/git log --oneline" "$OWN /usr/bin/git log --oneline" "git log --oneline" "ls -la ~/.gitconfig" "cat ~/.gitconfig" "cat ~/nothing-here" "/bin/bash -lc 'echo \$PATH'"; do try "$NARROW" "$W/tree" "$c"; done
+echo "== and the note of xcrun, $DB"
+for c in "/usr/bin/git log --oneline" "$OWN /usr/bin/git log --oneline" "/usr/bin/python3 -c 'print(1)'"; do try "$NARROW, \"$DB\"=\"read\"" "$W/tree" "$c"; done
+echo "== and the developer folder"; DEV="$(xcode-select -p)"
+for c in "$OWN /usr/bin/git log --oneline" "$OWN $DEV/usr/bin/git log --oneline"; do try "$NARROW, \"$DB\"=\"read\", \"$DEV\"=\"read\"" "$W/tree" "$c"; done
+try "$NARROW" "$W/tree" "$OWN $DEV/usr/bin/git log --oneline"
+BREW=""; for d in bin opt Cellar lib; do BREW="$BREW, \"/opt/homebrew/$d\"=\"read\""; done
+echo "== and Homebrew's folders"
+for c in "git log --oneline" "$OWN git log --oneline" "$OWN GIT_ATTR_NOSYSTEM=1 git status --short" "$OWN git show --stat | tail -2" "$OWN git blame src/a.txt" "$OWN git grep file" "command -v git rg"; do try "$NARROW$BREW" "$W/tree" "$c"; done
+echo "== forge's own dispatcher"
+export XDG_STATE_HOME="$W/state" XDG_CONFIG_HOME="$W/config" FORGE_CAPABILITY_CACHE="$W/caps"; mkdir -p "$W/run"; echo "Say done." > "$W/run/ask.txt"
+python3 - "$W" "$HERE" "$(command -v node)" <<'P'
+import json, sys
+W, HERE, NODE = sys.argv[1:]
+json.dump({'version': 1, 'task': None, 'role': 'side', 'agent': {'name': 'Writer', 'mode': 'isolated', 'fallback': 'additive', 'instructions': 'You write.', 'skills': [{'name': 'notes', 'id': 'notes#1', 'path': W + '/skill', 'hash': '1'}]},
+           'agent_from': 'chat', 'force': [], 'force_missing': [], 'block': [], 'servers': [{'name': 'forge', 'command': [NODE, HERE + '/server.mjs'], 'env': {}, 'call': ['x', '{tool}'], 'tools': [{'name': 'notes__look', 'title': 'Look'}]}], 'commands': 'read', 'continued': False}, open(W + '/run/agent.json', 'w'))
+P
+(node "$HERE/stand-in.mjs" 9790 "cat ~/.ssh/id_rsa; ls ~" "cat src/a.txt; echo x > src/c.txt; echo x > \$TMPDIR/c && cat \$TMPDIR/c" "time git log --oneline" "command -v git rg; echo \$PATH; env | grep GIT_" "rg file src" "cat $W/skill/SKILL.md" "IMAGE $W/home/outside.png" "MCP mcp__forge notes__look" > "$W/stand.out" 2>&1 &) ; sleep 1
+time perl -e 'alarm 170; exec @ARGV' bash "$F/scripts/forge-dispatch.sh" side sol --repo "$W/tree" --run-dir "$W/run" --prompt-file "$W/run/ask.txt" --timeout 160 --agent-spec "$W/run/agent.json" > "$W/run/out.txt" 2>&1; echo "exit $?"
+sed "s#$W#…#g" "$W/stand.out" | grep "RUN\|CAME\|PICTURES" | cut -c1-900
+echo "-- the command:"; sed "s#$W#…#g" "$W/run/side.cmd" | cut -c1-1800; tail -4 "$W/run/out.txt" | sed "s#$W#…#g" | cut -c1-400
+python3 -c "import json; r = json.load(open('$W/run/side.skills')); print(r['commands'], r['notes'])"
