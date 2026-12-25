@@ -26,59 +26,74 @@ the wrong provider.
 - `--dwarf` missing → forge **asks**. Every dispatch spends real quota on your account, so
   picking for you isn't its call.
 - `--qa` missing → `opus`, which runs locally through `claude` and adds no cost surprise.
-- effort missing → dwarf builds at `medium`, qa reviews at `high`, a planner plans at `xhigh`. A
-  reviewer thinking *less* than the implementer tends to wave things through, which wastes the
-  stage entirely; `xhigh` reviews cost about twice as much as `high` ones for the same verdicts in
-  the SWE-bench Pro benchmark (#89), so `high` is the default and `xhigh` is yours to ask for.
+- effort missing → dwarf builds at `medium`, qa reviews at `high`, a planner plans at `xhigh`.
+  `xhigh` reviews cost about twice as much as `high` ones for the same verdicts in the SWE-bench Pro
+  benchmark (#89), so `high` is the default and `xhigh` is yours to ask for. The recommended
+  routing below goes lower on both sides, which is where the measurements point today.
 
 ## Recommended routing
 
-What follows is measured, not a rule. It comes from benchmark #86 (SWE-bench Pro,
-decomposed runs, every role on the claude harness), dated 2026-10-28. It will be
-re-measured, and this table replaced, on the next benchmark round.
+What follows is measured, not a rule. It comes from [the benchmark loop](bench-loop.md#who-builds), dated 2026-12-22:
+the same requests given to plain Claude Code (one session, opus at high effort) and to forge with three builders. Each
+request is one task, and `sonnet:low` reviews it and repairs the small things it confirms. A cell is score · cost · wall
+time against plain.
 
-Measured over dwarf attempts across four decomposed runs. Times are model session times.
-
-| Spec | Attempts | Mean time | Mean cost | Review outcome |
-|---|---|---|---|---|
-| `haiku:max` | 7 | 7.8 min | $0.25 | 7/7 passed first time; up to 5.1M tokens in one attempt |
-| `haiku:xhigh` | 4 | 1.9 min | $0.02 | 4/4 passed first time |
-| `sonnet:medium` | 15 (14 tasks) | 1.1 min | $0.14 | 13 passed first time, 1 on retry |
-| `sonnet:high` | 5 | 3.3 min | $0.33 | 5/5 passed first time, including the high tasks of three HARD-51 problems |
-| `sonnet:xhigh` | 2 | 3.6 min | $0.54 | 2/2 passed first time |
-| `opus:high` | 2 (hard set, high tier) | 5.9 min | $1.13 | 2/2 passed first time |
+| Builder | Web-Bench, 11 projects of 20 features | SusVibes, 9 features that once shipped a CVE | Cost of a run |
+|---|---|---|---|
+| `opus:low` | +4.5 ± 2.5 · 0.81× · 1.03× | +33.3 ± 16.7 · 0.75× · 1.17× | $0.98 and $0.52 |
+| `sonnet:medium` | −1.4 ± 1.8 · 0.38× · 0.78× | +33.3 ± 16.7 · 0.51× · 1.22× | $0.46 and $0.35 |
+| `sonnet:low` | +2.7 ± 2.1 · 0.34× · 0.64× | +33.3 ± 16.7 · 0.46× · 1.04× | $0.41 and $0.32 |
+| plain, opus at high effort | 87.3 | 33.3 | $1.20 and $0.69 |
 
 What it says:
 
-- `haiku:max` was the slowest dwarf in every run that used it, about 4x `haiku:xhigh`,
-  for no gain in pass rate.
-- `sonnet:medium` is the workhorse: about a minute, $0.14, and enough for every medium
-  task.
-- Above medium, `sonnet:high` held up even on HARD-51 high tasks, and `opus:high` is the
-  safer choice where a high task's failure costs a whole chain.
-- Escalation never triggered: no task failed twice on one model.
+- **Low effort is enough to build.** All three builders pass twice as many security tasks as plain, and both low-effort
+  ones score at least as high on the projects.
+- **`opus:low` scores highest**, at about 19% less than plain's cost and about its time.
+- **`sonnet:low` is the bargain**: −1.8 ± 1.5 points against `opus:low` on the projects and the same result on the
+  security tasks, for 34 to 46% of plain's cost.
+- **More effort did not help sonnet.** `sonnet:medium` cost more than `sonnet:low` and scored −5.9 ± 3.4 against `opus:low`.
+- **Nor does it pay in a task's reviewer.** On ten lost security runs `sonnet:high` cost 3.7 times as much as `sonnet:low`, and
+  `opus:high` 2.7 times as much as `opus:low`. Each won [one run more at most](bench-loop.md#what-the-review-earns).
+- **On tasks that forge was not tuned on, the lead on security holds, in projects it had seen.** The 20 tasks above are
+  ones that forge's rules were made on. On [129 others](bench-loop.md#the-third-verdict) `balanced` ships 60 of 100
+  security features working and safe, where plain ships 43. The lead comes from projects whose other tasks the loop
+  learned from. On the 12 tasks from projects new to it, `balanced` ships 18 of 36 and plain 17, so do not count on it for
+  a project of yours. On web projects, small servers, whole programs and large changes the two score level. `balanced`
+  takes 0.67× plain's money and 0.82× its time over all of them.
+- **`lite` takes 0.32× the money and 0.60× the time there.** Its lead on security is not proven, and on whole programs it is
+  7.6 points behind plain, so give an open request for a whole page or program to `balanced`.
+- **Part of the saving is forge's shorter prompt cache.** With an API key, where plain's is as short, the costs are 0.81×
+  and 0.38×.
 
 The recommendation:
 
-- Dwarfs: low `haiku:xhigh`, medium `sonnet:medium`, high `opus:high` (`sonnet:high` for a
-  cheaper run).
-- Reviewers by difficulty: `sonnet:medium` / `sonnet:high` / `opus:high` (see #89).
-- Planner: `sonnet:high`. In #86, `sonnet:xhigh` cost about what `opus:xhigh` did per plan
-  and was slower, and most of a planner's cost is exploring the repository.
+- Dwarfs: low `haiku:xhigh`, medium `sonnet:low`, high `opus:low` (`sonnet:low` for a cheaper run).
+- Reviewer: `sonnet:low` for every task, with `--review-fixes`, so that a small finding is repaired in the review
+  instead of buying another attempt.
+- One last look at a plan whose result goes to users: `--final-review opus:high`. In the results of four web plans it found
+  14 problems, 13 of them confirmed, and `sonnet:low` found 6, for $0.83 and $0.31 a plan.
+  [No score changed](bench-loop.md#one-task-or-a-plan).
+- A task that failed twice gets its third attempt one effort higher (`--escalate-after 2 --escalate-effort`). Since
+  iteration 5 of the loop two of more than 1,500 runs failed twice, so this step is a precaution, not a measurement.
+- Planner: `sonnet:high`. In an earlier round (#86, SWE-bench Pro, 2026-10-28) `sonnet:xhigh` cost about what
+  `opus:xhigh` did per plan and was slower, and most of a planner's cost is exploring the repository. The low tier comes
+  from there too: `haiku:xhigh` passed 4 of 4 low tasks at the first attempt, for $0.02 and 1.9 minutes each.
+
+As flags, the first line for `plan` and the second for `run` (after `--` with `auto`):
 
 ```
---dwarf-low haiku:xhigh --dwarf-medium sonnet:medium --dwarf-high opus:high --qa-low sonnet:medium --qa-medium sonnet:high --qa-high opus:high
+--dwarf-low haiku:xhigh --dwarf-medium sonnet:low --dwarf-high opus:low --qa sonnet:low --review-fixes --planner sonnet:high
+--retry-failed 2 --escalate-after 2 --escalate-effort
 ```
 
-forge ships two built-in profiles carrying this routing, `balanced` and `lite` — `lite` is
-the same with the high tier on `sonnet:high` for both dwarf and reviewer — both using
-`--retry-failed 2 --escalate-after 2`; select one with `--profile balanced` (see
-[commands.md](commands.md)), and `forge config profile show balanced` prints it.
+forge ships two built-in profiles with this routing; select one with `--profile balanced` (see
+[commands.md](commands.md)). `forge config profile show balanced` prints it.
 
-| Profile | High tier (dwarf and reviewer) |
+| Profile | Builds high tasks |
 |---|---|
-| `balanced` | `opus:high` |
-| `lite` | `sonnet:high` |
+| `balanced` | `opus:low` |
+| `lite` | `sonnet:low` |
 
 forge notes a spec measurably slower than a lower effort of the same model with no gain
 (today `haiku:max` against `haiku:xhigh`), in `doctor` and under the plan table, and never
@@ -126,7 +141,8 @@ sandbox:
 
 Each flag applies to **one role only**, so `--yolo-dwarf` alone is the normal combination:
 the implementer gets a free hand, the reviewer stays fenced in and still can't edit the code
-it's judging.
+it's judging. (With [fixes in review](reviews.md#fixes-in-review-opt-in) it may repair its own copy, and forge
+decides what to take from there.)
 
 You mostly don't need it. Without yolo the dwarf already edits files and runs tests on codex,
 claude, openclaude, opencode and grok, and qa reads and runs commands without its editing

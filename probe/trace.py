@@ -8,8 +8,26 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
+
+// heard notes what the page answers, and asks hands the page a script that lies in a file.
+func heard(message string) {
+	if strings.HasPrefix(message, "trial:") {
+		trace(message)
+	}
+}
+
+func (d *desktop) asks() {
+	at := filepath.Join(os.TempDir(), "forge-ask.js")
+	for ; ; time.Sleep(50 * time.Millisecond) {
+		if script, err := os.ReadFile(at); err == nil {
+			os.Remove(at)
+			d.tell(string(script))
+		}
+	}
+}
 
 func trace(what string) {
 	f, err := os.OpenFile(filepath.Join(os.TempDir(), "forge-trace.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
@@ -40,10 +58,12 @@ put('window.go', ('	letIn := alone(o.stateDir)\n', '	trace("show")\n	letIn := al
     ('	d.size.Ground = d.size.Ground.opening(systemDark())\n', '	trace("asks whether it is dark")\n	d.size.Ground = d.size.Ground.opening(systemDark())\n	trace("knows whether it is dark")\n'),
     ('	letIn()\n	keepPlain()\n', '	trace("listens")\n	letIn()\n	keepPlain()\n	trace("kept it plain")\n'),
     ('	if link == nil {\n		go d.startAgain()\n	}\n', '	trace("has the notes")\n	if link == nil {\n		go d.startAgain()\n	}\n'),
-    ('	if d.goos == "darwin" {\n		d.app.Menu.Set(d.menuBar())\n	}\n', '	trace("has an application")\n	if d.goos == "darwin" {\n		d.app.Menu.Set(d.menuBar())\n	}\n	trace("has a menu")\n'),
+    ('	if d.goos == "darwin" {\n		d.app.Menu.Set(d.menuBar())\n', '	trace("has an application")\n	if d.goos == "darwin" {\n		d.app.Menu.Set(d.menuBar())\n		trace("has a menu")\n'),
     ('	over := sync.OnceFunc(d.over)\n', '	trace("is the only one")\n	over := sync.OnceFunc(d.over)\n'),
     ('	at := d.address()\n	win := d.app', '	trace("makes the window")\n	at := d.address()\n	win := d.app'),
     ('	d.wire()\n	go d.showFirst()\n}\n', '	d.wire()\n	trace("made the window")\n	go d.showFirst()\n}\n'),
     ('		opening := d.current() == nil // it is the window\'s own page\n', '		trace("a page is loaded")\n		opening := d.current() == nil // it is the window\'s own page\n'),
     ('	d.was.Store(true)\n', '	d.was.Store(true)\n	trace("the app\'s page is ready")\n'))
 put('opening.go', ('	d.since.Store(time.Now().UnixMilli())\n', '	trace("its first page is asked for")\n	d.since.Store(time.Now().UnixMilli())\n'))
+put('window.go', ('RawMessageHandler: func(_ application.Window, message string, from *application.OriginInfo) { d.hear(message, from) },', 'RawMessageHandler: func(_ application.Window, message string, from *application.OriginInfo) { heard(message); d.hear(message, from) },'),
+    ('	paintGround(d.size.Ground)\n', '	go d.asks()\n	paintGround(d.size.Ground)\n'))

@@ -46,7 +46,7 @@ also installs forge and drives its optional tools.
 | `forge group show\|retry\|set PLAN …` | a plan's task groups (`plan --groups`, and `plan --group-review`). `show PLAN [--group GID] [--json]` is read-only: every group, and for a `review=group` group its round, status, implicated tasks and, when `NEEDS_DECISION`, the first line of `decision.md`. Exit 3 when there is no `groups.tsv`; exit 2 for an unknown group. `retry PLAN GID [--tasks a,b] [--reason TEXT]` answers an ambiguous `NEEDS_DECISION` (`--tasks` is required; those members become `FAIL`, and so does any member with its own blocking finding) or rearms `UNKNOWN`, `INFRA`, `TIMEOUT`, `INTERRUPTED` or `ERROR` to `INTERRUPTED` so the next run reviews again, with no member attempt spent. An oversized group and one in `CONFLICT` are refused, and the message names the way out: `set … --review task`. `set PLAN GID [--title T] [--goal G] [--review task] [--reason TEXT]` rewrites a group's title or goal (one line each, at most 500 characters, empty for none) or its review and freezes the groups again, logged as `group-set`; refused (exit 3) when the groups or a member's deps or files changed since `plan`. `--review task` is for a group that one review cannot hold (its tasks conflict, or their diff is too large): the next run reviews each of its tasks alone and merges each by itself, with no attempt spent on work that is in. It is refused while a run is live, while the group is under review, once it passed and once it merged. `--reason` is at most 2000 characters, logged in `control.log` with `actor` `cli`. Exit 0 ok, 2 usage or an unknown group or task (including `retry` with no `groups.tsv`), 3 refused (a state this command does not retry, or the control lock busy). A settle that fails returns that command's exit code. See [group review](reviews.md#group-review-opt-in) |
 | `forge summarize PLAN [--task ID] [--force] [--json]` | a generated summary per task (`plan --summaries on`), in `tasks/<id>/summary.json`, rewritten only when its facts change. Exit 2 usage, 3 when PLAN is not a directory. See [task summaries](../references/decompose-opt-in.md#task-summaries-opt-in) |
 | `forge ui open\|status\|stop` | forge-ui, the run viewer; see [the command group](forge-ui.md#forge-ui-command-group) |
-| `forge dash open\|status\|stop\|icon` / `forge dash install [--yes]` | the dashboard app, an optional program: built from `dash/`, or downloaded by `install` from the GitHub release of the installed forge (one file for this machine, about 15 MB, its SHA-256 checked against the release's checksums before it goes into forge's data home; asks first, `--yes` off a terminal). Without the program, `open` offers that download on a terminal and otherwise says how to get it and exits 127; after a forge update, `open` offers the matching program. Nothing else changes. `open` opens the app in a window of its own (`--tab` for a browser tab). `icon` puts it among your computer's programs, as `install` does the first time, and `icon --remove` takes it away. See [the dashboard app](dashboard.md) |
+| `forge dash open\|status\|stop\|icon` / `forge dash install [--yes]` | the dashboard app, an optional program: built from `dash/`, or downloaded by `install` from the GitHub release of the installed forge (one file for this machine, about 15 MB, its SHA-256 checked against the release's checksums before it goes into forge's data home; asks first, `--yes` off a terminal). Without the program, `open` offers that download on a terminal and otherwise says how to get it and exits 127; after a forge update, `open` offers the matching program. Nothing else changes. `open` opens the app in a window of its own (`--tab` for a browser tab), `open FOLDER` a folder as a project, such as `.` in a repository, and `open RUN_DIR` a run. `icon` puts it among your computer's programs, as `install` does the first time, and `icon --remove` takes it away. See [the dashboard app](dashboard.md) |
 | `forge dataset …` | every run's inputs and outcomes; see [run dataset](dataset.md) |
 | `forge decide …` | decision-model gates, providers, budgets and the privacy floor; see [below](#forge-decide) |
 | `forge jev …` | deprecated alias of the old decision-model commands, kept for one release; see [below](#forge-decide) |
@@ -76,9 +76,10 @@ forge run discard PLAN_DIR
   repository's name goes into it in plain letters, digits, `.`, `_` and `-`) and plans in it with `auto`, never with `--approved`: the
   planner is the only model called. Every other flag goes to `auto` as it is (`--planner`, `--profile`,
   `--decompose-level`, `--plan auto|always|never`, plan flags); the run flags after `--` are kept for `start`.
-  The goal comes from FILE, or from stdin with `-`, and is kept verbatim as `request.md`. A small goal takes
-  `auto`'s one-task path: with `--plan never`, or when the gate says so, it becomes a one-task plan and no
-  planner is called. `auto`'s output goes to `plan.log` and its exit code to `plan.done`. Without `--detach`,
+  The goal comes from FILE, or from stdin with `-`, and is kept verbatim as `request.md`. A goal of up to
+  30,000 characters takes `auto`'s one-task path unless `--decompose-level` or `--plan always` asks for a
+  split, as any goal does with `--plan never`: it becomes a one-task
+  plan and no planner is called. `auto`'s output goes to `plan.log` and its exit code to `plan.done`. Without `--detach`,
   `plan` copies that output to stderr, waits, and exits with `auto`'s code; with `--detach` it prints the state
   (`planning`) at once and exits 0, and the planning goes on when the terminal or the program that started it
   closes. `--replace` names a plan the new one takes the place of, one that failed or was not approved: it is
@@ -156,8 +157,8 @@ Exit codes: 0 ok (`plan`: the plan waits for approval) | 2 usage, or a path that
 the plan is not in the state the command needs (`start`: it does not wait for approval, or was started
 already; `verify`, `review`, `integrate`, `split`: it has no run yet; `split`: the task has passed, runs, is split
 already, has a question or is at a limit; `discard` and `plan --replace`: it ran) | `plan` without
-`--detach` otherwise exits with `auto`'s code (4 the planner failed or its reply was refused, 8 the planner stopped on
-an infrastructure failure).
+`--detach` otherwise exits with `auto`'s code (4 the planner failed or its reply was refused twice, 8 the planner
+stopped on an infrastructure failure).
 
 ### `forge run chat`
 
@@ -643,8 +644,7 @@ A profile is a named bundle of routing, policy, gates and budget, stored in `dec
 One name resolves user, then repo, then built-in: a user profile hides a repo profile of
 the same name, which hides a built-in. The built-ins `balanced` and `lite` are read-only
 and carry the [recommended routing](models.md#recommended-routing). `forge config profile
-show balanced` prints `balanced`; `lite` is the same routing with the high tier on
-`sonnet:high` for both dwarf and reviewer.
+show balanced` prints `balanced`; `lite` is the same with `sonnet:low` implementing the high tier too.
 
 ```
 forge config profile list [--repo DIR] [--json]
@@ -677,7 +677,7 @@ a digit.
 | `show NAME` | the winning body, its level, what it shadows, and whether it is the default. `--json` adds `body` |
 | `create NAME` | exactly one of `--from OTHER` (a copy of a profile `show` can see), `--from-run PLAN` (routing and policy taken from that plan's files, with a frozen `profile.json` filling policy keys no file has), or `--file F` (`-` reads stdin). The body must be at most 1 MiB. Refuses a name that already exists at this level |
 | `edit NAME --file F` | replace the body stored at this level. `-` reads stdin |
-| `set NAME KEY VALUE` | set one dotted routing or policy key. `routing.escalate_effort` is `on` or `off`. Pools, `policy.shadow_qa` and `policy.fast` are comma lists |
+| `set NAME KEY VALUE` | set one dotted routing or policy key. `routing.escalate_effort` and `policy.review_fixes` are `on` or `off`. Pools, `policy.shadow_qa` and `policy.fast` are comma lists |
 | `unset NAME KEY` | remove that key. An empty section is dropped |
 | `rm NAME` | delete the profile stored at this level; this level's `default_profile` goes with it unless another copy of the name is left (a lower level's or a built-in) |
 | `use NAME` | write `default_profile` at this level, after the body validates |
@@ -688,7 +688,7 @@ a digit.
 `routing.final_reviewer`, `routing.escalate_after`, `routing.escalate_effort`,
 `policy.qa_threshold`, `policy.retry_failed`, `policy.infra_retries`,
 `policy.verify_retries`, `policy.timeout`, `policy.explore`, `policy.shadow_rate`,
-`policy.shadow_qa` and `policy.fast`. Gates and budget are not dotted keys: put them in
+`policy.shadow_qa`, `policy.fast` and `policy.review_fixes`. Gates and budget are not dotted keys: put them in
 the JSON body with `create` or `edit`. Unknown keys inside `routing` or `policy` are
 refused. Unknown top-level keys of a body are kept and ignored.
 
@@ -757,7 +757,7 @@ file takes the flags on `run` or `retry` and freezes them then.
 | `--native-review` | off | use native Codex review against the recorded baseline instead of an inlined diff |
 | `--decompose-level <l>` | off | split the goal into parallel tasks |
 | `--collapse-chains` | off; on inside `auto` unless `--no-collapse` | this `plan` only: merge a sequential chain into one task. See [below](#collapse-chains) |
-| `--plan auto\|always\|never` | `auto`, and only on `forge-parallel.sh auto` | whether the pre-plan gate plans or writes one task. See [`auto`](#forge-parallelsh-auto) |
+| `--plan auto\|always\|never` | `auto`, or `always` with `--decompose-level`; only on `forge-parallel.sh auto` | whether the pre-plan gate plans or writes one task. See [`auto`](#forge-parallelsh-auto) |
 | `--max-parallel <n>` | `3` | concurrent task pipelines |
 | `--dwarf-high/-medium/-low` | — | per-difficulty routing; comma-list pools models |
 | `--qa-high/-medium/-low` | — | same, for reviewers |
@@ -852,7 +852,8 @@ whole ladder. It never dispatches and spends no quota. The retry policy's effort
 **Slow-effort note.** `doctor --spec` may also print one line on stderr, `forge: note: …`.
 It is not part of the resolved block, a plain dispatch does not print it, and it never
 changes the spec or the exit code. `plan` prints the same note under the table, once per
-distinct dwarf or qa spec (`forge-dataset.py slow-notes`). The dataset supplies the note
+distinct dwarf or qa spec (`forge-dataset.py slow-notes`); under `auto --approved` only the
+run's own preflight prints it, a moment later. The dataset supplies the note
 when it is on and both this effort and a lower effort of the same model have at least five
 first attempts: the nearest lower effort this one is at least twice as slow as, with a
 first-try pass rate no better. A nearer pair with enough data that fails the rule does not
@@ -913,6 +914,20 @@ not always the end: a background task that completes wakes the session for anoth
 turn under way is never ended by the grace, however long it is silent. The grace is long
 because that wake-up can come many minutes later. `<role>.resolved` records `result_grace=`.
 
+**The prompt cache of a claude session.** On a subscription, Claude Code keeps a session's cache for an hour
+and pays a higher price for every write, which suits a person who comes back to a session later. A session
+forge dispatches works without a break, so forge asks for five minutes
+(`CLAUDE_CODE_PROMPT_CACHE_TTL=5m`), which makes the same runs 14 to 19% cheaper
+([the benchmark loop](bench-loop.md#where-the-money-goes-inside-a-run)). The chat keeps the CLI's choice, and
+so do plans with `--reviewer-session` or `--implementer-session`, whose sessions wait for the other role. A
+lifetime set in the CLI's own environment variables stays. `FORGE_CACHE_TTL` overrides all of this: `5m`,
+`1h`, or `cli` for the CLI's own choice. `<role>.resolved` records `cache_ttl=`.
+
+**The input of a claude session's commands.** Claude Code gives a shell command an empty input, but not one that holds a
+heredoc: there a stray `cat > file` waited for input until the command's time limit, two to ten minutes. So forge has the
+CLI source `scripts/forge-agent-shell.sh` before every command (`CLAUDE_ENV_FILE`), which closes the input there too. A
+`CLAUDE_ENV_FILE` of your own stays in place of it, and on Windows nothing changes.
+
 **Live steering (#252).** forge-parallel dispatches an implementer with `--steer <plan> <task>
 <attempt>`. On claude and openclaude (not on Windows, MSYS2 mode included, and not with `FORGE_LIVE_STEER=off`) it then
 runs with `--input-format stream-json --replay-user-messages`, its stdin fed by `forge-control.py
@@ -955,23 +970,40 @@ The whole single-task run: memory injection, prompt assembly, the dwarf dispatch
 capture, the QA dispatch, and the ledger writes.
 
 ```
-forge-solo.sh <run-dir> --repo <dir> --dwarf <spec> [--qa <spec>]
+forge-solo.sh [<run-dir>] --repo <dir> --dwarf <spec> [--qa <spec>] [--request <file>|-]
               [--approach <file>] [--yolo-dwarf] [--yolo-qa]
               [--native-review] [--no-memory] [--timeout <s>] [--dry-run] [--ui | --no-ui]
               [--gate NAME=MODE[,...]] [--no-gates] [--decide-budget tokens=N[,usd=X]]
               [--fail-first] [--qa-threshold P0|P1|P2|P3|none]
+              [--review-fixes | --no-review-fixes]
               [--fast dwarf|qa|none] [--profile NAME | --no-profile]
-              [--retry]
+```
+
+`--request` takes the request as it was asked, from a file or, with `-`, from stdin. Both roles read it
+word for word, followed by the acceptance criterion `auto` gives a one-task plan. Without a run
+directory forge makes one beside its plans and prints it, so this is a whole run:
+
+```bash
+bash scripts/forge-solo.sh --repo ~/dev/api --profile balanced --request - <<'END'
+Add exponential backoff to src/http.py, capped at 5 attempts.
+END
 ```
 
 `--profile` and `--fast` are the same flags as on `plan`, with two solo limits: `--fast`
 accepts only `dwarf`, `qa` or `none` (`planner`, `review` and `all` are refused), and the
-profile's dwarf and qa are its medium pool, else its `any` pool. See
+profile's dwarf and qa come from one tier: `medium` for a request of up to 3,000 characters outside
+its code blocks, `high` for a larger one and for one that asks for a whole program (below), as in a
+one-task plan (a tier the profile leaves out falls back to its `any` pool, then its `medium` one). See
 [profiles on a run](#profile-and---no-profile) and [the fast tier](#the-fast-tier).
+
+`--review-fixes` lets the reviewer repair small findings it confirmed in its own copy; forge takes the
+repair into your working tree, uncommitted like the rest. It is `policy.review_fixes` of a profile (on in
+`balanced` and `lite`), and `--no-review-fixes` turns it off. See
+[fixes in review](reviews.md#fixes-in-review-opt-in).
 
 `--qa-threshold` sets the blocking level for this run: `P0`..`P3`, or `none` (P3); the default is `P2`. The gate's decision is in `qa.gate` and the tolerated findings are in `known_issues.md`. See [the verdict rule](reviews.md#verdicts-and-failure).
 
-You write two files into the run directory; forge does the rest:
+Without `--request` you write two files into the run directory; forge does the rest:
 
 | You write | Is |
 |---|---|
@@ -980,9 +1012,11 @@ You write two files into the run directory; forge does the rest:
 
 | It writes | Is |
 |---|---|
-| `dwarf.last` / `qa.last` | each role's final message |
-| `changes.diff` | exactly what the reviewer read; of a run that ended before its review, what the dwarf had changed until then |
+| `request.md`, `prompt.md`, `goal.txt` | with `--request`: the request as given, what both roles read, its first line |
+| `dwarf.last` / `qa.last` | each role's final message, also printed at the end (up to 12,000 characters each) |
+| `changes.diff` | exactly what the reviewer read, and the repair forge took from it; of a run that ended before its review, what the dwarf had changed until then |
 | `verdict` | `PASS`, `FAIL`, `UNKNOWN` or `NOCHANGES` |
+| `review.fixes`, `review.fixes.diff` | what the reviewer repaired: `taken`, `refused` with the reason, or `left` |
 | `<role>.{input,log,resolved,cmd}` | the prompt, the transcript, the resolution, the command |
 
 A solo run has one implementer: `--dwarf-low`, `--dwarf-medium` and `--dwarf-high`, which only
@@ -1011,6 +1045,15 @@ background processes, finish measurements before the last message). If it commit
 run still reviews its changes, says so, and prints the `git reset --soft <old HEAD>` that would
 turn them back into uncommitted changes; forge never resets anything itself. Orphan processes
 and promised-later-work notes appear under "implementer guard notes".
+
+In a repository that holds no program yet (nothing but notes, settings and pictures, committed or not)
+the request asks for a whole program. There the dwarf is told to work out what the request leaves open
+for the people who will use it, in place of taking the plainest reading, and the reviewer that more than
+the request names is no finding. A task of a plan gets the same when it owns the whole repository and the
+commit it starts from holds no program; a plan made with `--after` starts from the work of the earlier one.
+A request that brings the description of a service (OpenAPI, AsyncAPI, a GraphQL schema or gRPC) has said
+what to build, so the usual rules hold for it, as they do where a file such as `openapi.yaml` lies at the
+top of the repository. For a front end to such a service, say what it should offer.
 
 `5` is the one worth recognising on sight. Headless dwarves genuinely stop to ask a
 clarifying question that nothing can answer; the run ends having spent the quota and changed
@@ -1043,6 +1086,7 @@ forge-parallel.sh plan      <plan-dir> --repo <dir> [--after <plan-dir>] [routin
                                      [--implementer-session | --no-implementer-session]
                                      [--explore E] [--ui | --no-ui] [--fail-first | --no-fail-first]
                                      [--pre-review-tests | --no-pre-review-tests] [--pre-review-parallel N]
+                                     [--review-fixes | --no-review-fixes]
                                      [--setup-before-verify | --no-setup-before-verify]
                                      [--qa-threshold P0|P1|P2|P3|none|default]
                                      [--profile NAME | --no-profile] [--fast ROLES] [--collapse-chains]
@@ -1142,13 +1186,14 @@ A `tasks.tsv` row whose `dwarf` column is `script` runs the executable `tasks/<i
 | `--setup-before-verify` | plan, run, retry, integrate, verify | `setup_before_verify` | re-run worktree setup in the integration checkout before verification whenever commits (or `.forge/setup-inputs` entries, when present) changed since setup (off by default; `--no-setup-before-verify` turns it off). Without it, a failed verify after a lockfile or `.forge/setup-inputs` merge warns about stale setup |
 | `--escalate-after N` | run, retry | `escalate_after` | failed attempts on one model before the next goes a tier up (default `3`, `0` = off). When `retry_per_model` is set, that count is the trigger instead |
 | `--pre-review-tests` | plan | `pre_review_tests` | before each review, run only the tests the attempt affects; a red attempt goes back to its implementer unreviewed (off by default; `--no-pre-review-tests` turns it off). See [pre-review tests](../references/decompose-review.md#pre-review-tests-opt-in) |
+| `--review-fixes` | plan, solo | `review_fixes` | a task's reviewer fixes small confirmed findings in its own copy, and forge takes the fix as a commit of the task (in a solo run into the working tree, uncommitted), so they need no retry and no second review (off by default, on in the built-in profiles; `--no-review-fixes` turns it off). See [fixes in review](../references/decompose-review.md#fixes-in-review-opt-in) |
 | `--pre-review-parallel N` | plan | `pre_review_parallel` | how many of those checks run at once across tasks, 1 to 64 (default `2`) |
 | `--sweep Pn` | run | no — this run only | once every task has merged, fix the open findings at `Pn` or worse in a few extra tasks, one per file, each with a narrow review; the plan goes to `sweep/plan.md`. Once per plan; what it does not fix stays for `forge issues`. See [the finding sweep](reviews.md#fixing-them-in-the-run-the-finding-sweep-opt-in) |
 | `--sweep-plausible` | run | no — this run only | the sweep also takes PLAUSIBLE findings of passed tasks |
 | `--sweep-max N` | run | no — this run only | at most `N` fix tasks (default `5`) |
 | `--sweep-ahead` | run | `sweep_ahead` | a task is also told the open findings in files it owns, to fix on its way (off by default; `--no-sweep-ahead` turns it off) |
 | `--attribute` | run | `attribute_on` | when the run's combined verification fails, search the merge order for a merge that breaks it, right after the failure is reported (off by default; `--no-attribute` turns it off). Without it the summary says how to run `attribute` later |
-| `--escalate-effort` | run, retry | `escalate_effort` | at the top tier, retry the same model once more at its next accepted effort before stopping (off by default; `--no-escalate-effort` turns it off) |
+| `--escalate-effort` | run, retry | `escalate_effort` | at the top tier, retry the same model once more at its next accepted effort before stopping (off by default, on in the built-in profiles; `--no-escalate-effort` turns it off) |
 | `--profile NAME` | plan | `profile.json` | that profile's routing and policy, frozen at `plan`. A flag of this call replaces just that value. Mutually exclusive with `--no-profile`. See [below](#profile-and---no-profile) |
 | `--no-profile` | plan | removes `profile.json` | no profile. `routed.json` stays |
 | `--fast ROLES` | plan | `fast` | which of `dwarf`, `qa`, `planner`, `review` ask for the fast tier (`all` or `none`). Omitted on a re-plan, the file stays; `none` removes it. See [below](#the-fast-tier) |
@@ -1166,7 +1211,7 @@ A `tasks.tsv` row whose `dwarf` column is `script` runs the executable `tasks/<i
 | `--summaries-model SPEC` | plan | `summaries_model` | the model that writes the summaries. Required with summaries on; forge never picks one |
 
 **Exit codes:** `0` ok · `2` usage or validation · `3` precondition (not a git repo, …), and `run` on a strict brief plan with open questions (nothing starts) ·
-`4` **`plan` only: the plan gates sent work back** (see below); **`auto`:** the planner failed, its reply was refused, or the gates sent items back a second time ·
+`4` **`plan` only: the plan gates sent work back** (see below); **`auto`:** the planner failed, its reply was refused twice, or the gates sent items back a second time ·
 `5` some task failed QA (including one `--on-decision accept` merged with its findings open), the
 combined verification failed, or a task is still waiting for an answer or a decision · `6` integration conflict, or a merge that git did not make ·
 `8` **paused on an infrastructure failure** (`capacity`, `rate_limit`, `usage_limit`, `budget`,
@@ -1197,12 +1242,13 @@ profile: NAME (LEVEL[, shadows LEVEL]) — flags override: KEY, KEY
 ```
 
 A flag of this call replaces just that value: the dwarf and qa pools, `--planner`,
-`--shadow-qa`, `--shadow-rate`, `--explore`, `--fast` and `--qa-threshold`. A plain `--dwarf`
+`--shadow-qa`, `--shadow-rate`, `--explore`, `--fast`, `--qa-threshold` and
+`--review-fixes` or `--no-review-fixes`. A plain `--dwarf`
 or `--qa` is that role's pool for every tier, so it replaces the profile's tier pools of the
 role as well; a `--dwarf-<tier>` beside it still names that tier. What is not
 overridden is applied as those flags would have been, including the plan files
-`final_qa`, `escalate_after`, `escalate_effort`, `qa_threshold`, `timeout` and
-`verify_retries`. QA stays `opus` when the profile names no reviewer pool. Gates and
+`final_qa`, `escalate_after`, `escalate_effort`, `qa_threshold`, `timeout`,
+`verify_retries` and `review_fixes`. QA stays `opus` when the profile names no reviewer pool. Gates and
 budget stay in the frozen body and are exported as `FORGE_DECIDE_PROFILE_JSON`; daily
 token and USD caps count only when `level` is `user`.
 
@@ -1223,7 +1269,10 @@ file has one, else the profile's spec, and prints `final review: SPEC, from the 
 The other routing and policy keys were copied into plan files when the profile was frozen.
 
 Solo freezes the same file in the solo run dir. From a profile it takes the dwarf and the
-qa at the medium tier, else the `any` tier, plus the QA threshold, the timeout and the
+qa of one tier, chosen by the size of the request as for a one-task plan (`medium` up to
+3,000 characters outside code blocks, `high` above and for [a whole program](#scriptsforge-solosh);
+else the `any` tier, else `medium`),
+plus the QA threshold, the timeout, `policy.review_fixes` and the
 fast roles (`dwarf` and `qa` only) that no flag gave. It prints the profile line before
 it takes the run lock. It writes `profile.json` only under that lock, not on `--dry-run`,
 and only when this call chose a new profile. With neither flag, a later run of the same
@@ -1320,21 +1369,26 @@ was set, are forwarded, as are `--profile`, `--no-profile`, `--fast` and `--no-r
 Every other flag before `--` goes to `plan`. Flags after `--` are `run` arguments only.
 `auto` also adds `--collapse-chains` unless `--no-collapse`.
 
-1. **Gate.** `--plan auto` (the default) runs `forge-planner.py gate`, which prints
-   `one-task` when the request is at most 1500 characters and at most 6 requirements,
-   otherwise `plan`, and records `plan-gate.json` (`decision`, `signals` of `chars`,
-   `requirements` and `paths`, `thresholds`, `rule` `size`). `always` plans. `never` is
-   one task. The gate only skips the planner for a small goal: on the 16 plans of
-   benchmark #86, size did not predict shape.
-2. **One task.** `forge-planner.py one-task --difficulty`, from `--one-task-difficulty`
-   (default `medium`). No planner. The row is id `task`, deps `-`, files `.`, dwarf and
+1. **Gate.** `--plan auto` (the default without `--decompose-level`) runs `forge-planner.py gate`, which prints
+   `one-task` when the request is at most 30,000 characters, otherwise `plan`, and records
+   `plan-gate.json` (`decision`, `signals` of `chars`, `requirements` and `paths`,
+   `thresholds`, `rule` `size`). `always` plans, and is the default with
+   `--decompose-level`, which asks for a split. `never` is one task. One task did at
+   least as well as a plan on every benchmark that ran both, up to 12,400 characters
+   ([One task or a plan](bench-loop.md#one-task-or-a-plan)).
+2. **One task.** `forge-planner.py one-task`, with `--one-task-difficulty` when it is given.
+   Without it the task is `medium` when the request has at most 3,000 characters outside
+   its code blocks, and `high` when it is larger or asks for [a whole program](#scriptsforge-solosh).
+   No planner. The row is id `task`, deps `-`, files `.`, dwarf and
    qa `-`, and the title is the request's first line, cut at 80 characters. The prompt is
    the request plus one criterion: every requirement of the request is met, and the tests
    for the files you changed pass.
 3. **Planning.** The spec is `--planner`, else `routing.planner` of the profile the plan
    flags select. With neither, exit 2. `doctor` preflights that spec before any model
    call. The planner is dispatched into the plan dir, with the fast tier when `planner`
-   is a fast role, and `forge-planner.py parse` reads the reply strictly.
+   is a fast role, and `forge-planner.py parse` reads the reply strictly. A reply it refuses
+   goes back to the planner once, with the reason and the reply to correct
+   (`planner.first.last` keeps the first one); a second refusal stops.
 4. **`plan`**, with the forwarded flags and `--collapse-chains` unless `--no-collapse`.
    When `plan` exits 4 and `plan.sendback.md` is non-empty, the planner is re-dispatched
    once with that file appended, and `plan` runs again. A second send-back stops.
@@ -1346,7 +1400,7 @@ Every other flag before `--` goes to `plan`. Flags after `--` are `run` argument
 planner, a plan dir that already has `tasks.tsv`, a bad flag, an unknown or invalid
 profile, a gate or one-task input error) · `3` precondition (`die`: not a git repository,
 the plan dir could not be created) · `4` the planner failed (its dispatch exited neither
-0 nor 8), its reply was refused, or the plan gates sent items back a second time · `8`
+0 nor 8), its reply was refused twice, or the plan gates sent items back a second time · `8`
 the planner stopped on an infrastructure failure, and nothing was dispatched after it ·
 otherwise the exit of the preflight, of `plan`, or of `run`.
 

@@ -2,9 +2,10 @@
 """The planner contract: the prompt a planner gets, the strict parse of its reply, the pre-plan
 gate and the one-task plan. Standard library only; no shell wiring.
 
-  forge-planner.py prompt   --plan P --goal-file F [--level low|medium|high]
+  forge-planner.py prompt   --plan P --goal-file F [--level low|medium|high] [--refused-reply FILE]
       Writes P/planner.prompt (the role, the request verbatim, the decomposition rules, the
-      reply format) and prints its path.
+      reply format) and prints its path. With --refused-reply, the second prompt after a refusal:
+      the same, then the reason in P/planner.refused and the refused reply, to send back corrected.
 
   forge-planner.py parse    --plan P --reply FILE
       Turns the planner's reply into P/tasks.tsv, P/tasks/<id>/prompt.md and, when it is not
@@ -16,11 +17,13 @@ gate and the one-task plan. Standard library only; no shell wiring.
       it is attached to every task prompt so no requirement is lost.
 
   forge-planner.py gate     --plan P --goal-file F
-      Prints `one-task` when the request is small (at most MAX_CHARS characters and
-      MAX_REQUIREMENTS requirements), else `plan`, and records the signals in P/plan-gate.json.
+      Prints `one-task` when the request has at most MAX_CHARS characters, else `plan`, and records
+      the signals in P/plan-gate.json.
 
   forge-planner.py one-task --plan P --goal-file F [--difficulty low|medium|high]
       Writes a one-row plan without a planner: id `task`, files `.`, the request as its prompt.
+      Without --difficulty, `medium` for a small request (at most SMALL_CHARS characters outside
+      code blocks) and `high` for a larger one.
 
   forge-planner.py node-prompt --plan P --task ID [--start keep|fresh]
       Writes P/tasks/ID/split.prompt, the question a planner gets about ONE task of an existing
@@ -44,6 +47,7 @@ is overwritten. Exit codes: 0 done, 2 usage or input problem, 4 reply refused.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 from pathlib import Path
 import re
@@ -56,11 +60,16 @@ import forge_groups  # noqa: E402
 import forge_posix  # noqa: E402
 from forge_jev.coverage import split_requirements  # noqa: E402  (read-only use)
 
-# The gate: a request at or under both limits skips the planner. On #86's 16 benchmark plans
-# size did not predict the plan's shape (element-web: 3262 characters, 15 requirements, one
-# task; flipt: 3276, 22, two parallel tasks), so the limits only let small goals through.
-MAX_CHARS = 1500
-MAX_REQUIREMENTS = 6
+# The gate: a request up to this size skips the planner. On every benchmark that ran the same requests
+# both ways (1,400 to 12,400 characters, up to 30 features each), one task on the high tier scored at
+# least as well as a plan, and the largest ones cost less than half; and of one request of 24,000
+# characters every planner made a single task, after 100 seconds: docs/bench-loop.md, "One task or a
+# plan". The limit leaves some room above them; what is much larger than anything measured is planned.
+MAX_CHARS = 30000
+# One task is `medium` up to here and `high` above it, code blocks not counted: a schema, a log or an example is
+# something to read, not something to build. The small requests of the benchmarks end at 2,614 characters, the next
+# larger ones begin at 3,593: docs/bench-loop.md, "Who builds".
+SMALL_CHARS = 3000
 
 MAX_TASKS = 20
 TASK_KEYS = ('id', 'deps', 'difficulty', 'files', 'title', 'approach', 'prompt')
@@ -167,7 +176,38 @@ def write_atomic(path: Path, data):
 
 # --- prompt --------------------------------------------------------------------------------
 
-def build_prompt(request: str, level: str | None) -> str:
+def contract():
+    spec = importlib.util.spec_from_file_location('forge_contract', Path(__file__).resolve().parent / 'forge-contract.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def new_program(repo, request: str, at=None) -> bool:
+    """Whether the request is for a whole program with much of it left open (forge-contract.py whole_program)."""
+    return bool(repo) and contract().whole_program(repo, request, at)
+
+
+# One implementer of a whole program is told so by its own rules (forge-contract.py). Of several each builds what its
+# task says and no more, so here the planner thinks of the rest.
+WHOLE_PROGRAM = (
+    '**The repository holds no program yet, so the request asks for a whole one.** What it leaves open is yours to '
+    'work out, the way somebody would who has to use the program every day: what these people need to see first, what '
+    'they want to do next, how they change it or take it back, what they see while there is nothing yet and when '
+    'something fails, and one look for all of it. Write it into the prompts, with example data that shows the program '
+    'at work: an implementer builds what its task says and nothing else.')
+
+
+def design_rule(piece: str) -> str:
+    """What every implementer is told besides its prompt. A planner that did not know it wrote "a visually hidden
+    text input" behind the stars of a rating, and the implementers built that over their own rule."""
+    return (f'**Every implementer also gets the rules below**, and follows its prompt where the two differ. Say what a '
+            f'{piece} must do and leave how to its implementer, unless the request or a seam decides it; never write a '
+            'design or a workaround that goes against them, and do not repeat them:\n'
+            + '\n'.join('   ' + line for line in contract().DESIGN_RULES))
+
+
+def build_prompt(request: str, level: str | None, repo=None, at=None) -> str:
     rules = []
     if level:
         rules.append(f'Decomposition level: {LEVEL_GUIDANCE[level]} The counts are guidance, '
@@ -207,7 +247,11 @@ def build_prompt(request: str, level: str | None) -> str:
         'sees only that prompt can do it, and ends with a `## Acceptance criteria` section of checks '
         'a reviewer can verify (a behaviour, a command that passes, a file that exists), not restated '
         'goals. Its tests are the ones for the files it touches. Never ask for the whole test suite '
-        '(`tests/check.sh`, `npm test`, `make check` and the like): forge runs that once at the end of the run.',
+        '(`tests/check.sh`, `npm test`, `make check` and the like): forge runs that once at the end of the run. '
+        'An example that itself holds a fenced block goes inside a longer fence (four backticks): a fence '
+        'left open hides the acceptance criteria.',
+        design_rule('task'),
+        *([WHOLE_PROGRAM] if new_program(repo, request, at) else []),
         'Where tasks share a seam (an interface, a file format, a name), fix it in the `approach` of '
         'every task that touches it, so both sides build the same thing.',
         '**Keep each task** under about 7000 characters of prompt and 9 files. A smaller task with '
@@ -288,11 +332,34 @@ breaks these rules makes the whole reply refused; nothing is repaired. A valid r
 """
 
 
+def refused_section(plan: Path, reply_path) -> str:
+    """What the planner is told when its reply was refused (#452): the reason, and the reply itself, so
+    that correcting one task's formatting does not cost a new plan."""
+    reason = read_text(plan / 'planner.refused', 'refusal').split('\nreply: ')[0].strip()
+    reply = read_text(reply_path, 'refused reply')
+    return f"""
+# Your reply was refused
+
+forge could not use your reply to the prompt above:
+
+  {reason}
+
+Send the whole plan again in the same format, corrected. Change what the reason names, check every
+other task for the same mistake, and keep the rest of the plan as it was. Your reply was:
+
+<<<REPLY
+{reply}{'' if reply.endswith(chr(10)) else chr(10)}REPLY>>>
+"""
+
+
 def cmd_prompt(args) -> int:
     plan = plan_dir(args)
     request = read_text(args.goal_file, 'goal file')
     out = plan / 'planner.prompt'
-    write_atomic(out, build_prompt(request, args.level))
+    text = build_prompt(request, args.level, args.repo, args.at)
+    if args.refused_reply:
+        text += refused_section(plan, args.refused_reply)
+    write_atomic(out, text)
     print(out)
     return 0
 
@@ -336,21 +403,29 @@ def check_keys(obj, expected, where: str, optional=()):
         raise Refusal(f'{where} must have exactly the keys {", ".join(expected)} ({"; ".join(parts)})')
 
 
-def has_acceptance_heading(prompt: str) -> bool:
-    """True when a `## Acceptance criteria` heading line stands outside any fenced code block."""
-    fence = None
-    for line in prompt.split('\n'):
+def find_acceptance_heading(prompt: str):
+    """(found, opened): whether a `## Acceptance criteria` heading line stands outside any fenced code
+    block, and, when the only one is inside a block, the 1-based line that opens that block."""
+    fence, opened, inside = None, 0, 0
+    for number, line in enumerate(prompt.split('\n'), 1):
         line = line.rstrip('\r')
         found = FENCE_RE.match(line)
         if fence is None:
             if found and not (found.group(1)[0] == '`' and '`' in found.group(2)):
-                fence = (found.group(1)[0], len(found.group(1)))
+                fence, opened = (found.group(1)[0], len(found.group(1))), number
             elif ACCEPTANCE_RE.fullmatch(line):
-                return True
+                return True, 0
         elif (found and found.group(1)[0] == fence[0] and len(found.group(1)) >= fence[1]
               and not found.group(2).strip()):
             fence = None
-    return False
+        elif ACCEPTANCE_RE.fullmatch(line):
+            inside = opened
+    return False, inside
+
+
+def has_acceptance_heading(prompt: str) -> bool:
+    """True when a `## Acceptance criteria` heading line stands outside any fenced code block."""
+    return find_acceptance_heading(prompt)[0]
 
 
 def check_text(value, where: str):
@@ -409,7 +484,13 @@ def check_task(task, index: int, seen: set, depth: int = 0, prefix: str = '') ->
     if not isinstance(prompt, str) or not prompt.strip():
         raise Refusal(f'{where}: prompt is empty')
     check_text(prompt, where)
-    if not has_acceptance_heading(prompt):
+    found, opened = find_acceptance_heading(prompt)
+    if not found and opened:
+        # #452: an example holding a ```block inside a ``` fence leaves one open to the end of the prompt.
+        raise Refusal(f'{where}: the "## Acceptance criteria" heading is inside a code block, opened on line '
+                      f'{opened} of the prompt; put an example that itself holds a fenced block inside a longer '
+                      'fence (four backticks), so that no fence stays open')
+    if not found:
         raise Refusal(f'{where}: prompt has no "## Acceptance criteria" heading')
     risk = task.get('risk')
     checked = dict(task, risk=risk if isinstance(risk, str) and risk in RISKS else None)
@@ -687,10 +768,10 @@ def cmd_gate(args) -> int:
     chars = len(request)
     requirements = len(split_requirements(request))
     paths = len(set(PATH_RE.findall(request)))
-    decision = 'one-task' if chars <= MAX_CHARS and requirements <= MAX_REQUIREMENTS else 'plan'
+    decision = 'one-task' if chars <= MAX_CHARS else 'plan'
     record = {'decision': decision,
               'signals': {'chars': chars, 'requirements': requirements, 'paths': paths},
-              'thresholds': {'chars': MAX_CHARS, 'requirements': MAX_REQUIREMENTS},
+              'thresholds': {'chars': MAX_CHARS},
               'rule': 'size'}
     write_atomic(plan / 'plan-gate.json', json.dumps(record, indent=2) + '\n')
     print(decision)
@@ -699,18 +780,45 @@ def cmd_gate(args) -> int:
 
 # --- one-task ------------------------------------------------------------------------------
 
-def request_title(request: str) -> str:
+def request_title(request: str, limit: int = 80) -> str:
     """What a plan of one task is called: the first line of its request. A longer one ends at a word."""
     for line in request.splitlines():
         line = line.strip()
         if line:
             title = LINE_BREAKS_RE.sub(' ', re.sub(r'^#+\s*', '', line)).strip()
-            if len(title) > 80:
-                words = title[:80].rpartition(' ')[0]
+            if len(title) > limit:
+                words = title[:limit].rpartition(' ')[0]
                 # One long word, or a language that writes without spaces, is cut where the room ends.
-                title = (words if len(words) > 40 else title[:79]).rstrip(' ,;:.-') + '…'
+                title = (words if len(words) > limit // 2 else title[:limit - 1]).rstrip(' ,;:.-') + '…'
             return title or 'task'
     return ''
+
+
+def request_difficulty(request: str, whole_program: bool = False) -> str:
+    """The tier of a request that stays one task. A few sentences are a small change where there is a program, and a
+    whole program where there is none."""
+    return 'medium' if len(without_code(request)) <= SMALL_CHARS and not whole_program else 'high'
+
+
+def without_code(text: str) -> str:
+    """The text without its fenced code blocks."""
+    kept, fence = [], None
+    for line in text.splitlines(keepends=True):
+        found = FENCE_RE.match(line.rstrip('\r\n'))
+        if fence is None and not (found and not (found.group(1)[0] == '`' and '`' in found.group(2))):
+            kept.append(line)
+        elif fence is None:
+            fence = found.group(1)
+        elif found and found.group(1).startswith(fence) and not found.group(2).strip():
+            fence = None
+    return ''.join(kept)
+
+
+def one_task_prompt(request: str) -> str:
+    """What the implementer and the reviewer of a whole request get, here and in a solo run (forge-solo.sh
+    --request). The request stays a verbatim prefix; only a missing final newline is supplied."""
+    return (request + ('' if request.endswith('\n') else '\n')
+            + f'\n## Acceptance criteria\n\n{ONE_TASK_CRITERION}\n')
 
 
 def cmd_one_task(args) -> int:
@@ -719,11 +827,9 @@ def cmd_one_task(args) -> int:
     title = request_title(request)
     if not title:
         die(f'goal file {args.goal_file} is empty')
-    # The request stays a verbatim prefix; only a missing final newline is supplied.
-    prompt = (request + ('' if request.endswith('\n') else '\n')
-              + f'\n## Acceptance criteria\n\n{ONE_TASK_CRITERION}\n')
-    write_atomic(plan / 'tasks' / 'task' / 'prompt.md', prompt)
-    row = '\t'.join(['task', '-', args.difficulty, '.', '-', '-', title])
+    write_atomic(plan / 'tasks' / 'task' / 'prompt.md', one_task_prompt(request))
+    tier = args.difficulty or request_difficulty(request, new_program(args.repo, request, args.at))
+    row = '\t'.join(['task', '-', tier, '.', '-', '-', title])
     write_atomic(plan / 'tasks.tsv', TSV_HEADER + '\n' + row + '\n')
     return 0
 
@@ -785,6 +891,7 @@ def build_node_prompt(plan: Path, row: dict, start: str) -> str:
         '**Each subtask\'s `prompt`** carries the whole requirement it owns, written so that someone who '
         'sees only that prompt can do it, and ends with a `## Acceptance criteria` section of checks a '
         'reviewer can verify. The task\'s own prompt is attached to each subtask for context.',
+        design_rule('subtask'),
         'Rate `difficulty` by what the subtask demands of the model: `low` mechanical and local, '
         '`medium` a self-contained implementation against a clear spec, `high` design judgment or '
         'subtle edge cases.',
@@ -876,6 +983,10 @@ def main(argv=None) -> int:
     p.add_argument('--plan', required=True)
     p.add_argument('--goal-file', required=True)
     p.add_argument('--level', choices=LEVELS)
+    p.add_argument('--repo', metavar='DIR', help='the repository: one that holds no program yet changes what its implementers are told')
+    p.add_argument('--at', metavar='COMMIT', help='the commit the plan starts from, where that is not the checkout (plan --after)')
+    p.add_argument('--refused-reply', metavar='FILE',
+                   help='add why the reply in FILE was refused (P/planner.refused) and the reply, to be corrected')
     p.set_defaults(fn=cmd_prompt)
     p = sub.add_parser('parse', help='strictly parse a planner reply into a plan')
     p.add_argument('--plan', required=True)
@@ -888,7 +999,10 @@ def main(argv=None) -> int:
     p = sub.add_parser('one-task', help='write a one-task plan without a planner')
     p.add_argument('--plan', required=True)
     p.add_argument('--goal-file', required=True)
-    p.add_argument('--difficulty', choices=DIFFICULTIES, default='medium')
+    p.add_argument('--repo', metavar='DIR',
+                   help='the repository: in one that holds no program yet only a described service is a small request')
+    p.add_argument('--at', metavar='COMMIT', help='the commit the plan starts from, where that is not the checkout (plan --after)')
+    p.add_argument('--difficulty', choices=DIFFICULTIES, help='default: by the size of the request')
     p.set_defaults(fn=cmd_one_task)
     p = sub.add_parser('node-prompt', help='write the prompt that asks a planner about one task of a plan')
     p.add_argument('--plan', required=True)

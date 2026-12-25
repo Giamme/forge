@@ -134,12 +134,15 @@ func (p planner) install(entry *Entry, channelID string) (command.Plan, *Manual,
 	return command.Plan{Steps: []command.Step{step}, Lock: "harness:" + entry.ID, Timeout: InstallTimeout}, nil, nil
 }
 
+// linkLock keeps apart the commands that link forge into the harnesses.
+const linkLock = "forge-install"
+
 // link is forge install: it links forge into every harness it finds (scripts/forge-install.sh).
 func (p planner) link() (command.Plan, *Manual, error) {
 	if !p.forge {
 		return command.Plan{}, nil, &command.Unavailable{Detail: "forge was not found, so it cannot be linked"}
 	}
-	return command.Plan{Steps: []command.Step{{Argv: []string{"install"}, Forge: true}}, Lock: "forge-install", Timeout: LinkTimeout}, nil, nil
+	return command.Plan{Steps: []command.Step{{Argv: []string{"install"}, Forge: true}}, Lock: linkLock, Timeout: LinkTimeout}, nil, nil
 }
 
 // commandStep is a catalogue command as a step: run as it is, through sh -c, or shown to copy.

@@ -18,8 +18,12 @@ happens to be installed. forge makes that visible and controllable:
 - **A task's own skills**: one task can force an extra skill or block one, at plan time or on a live
   run.
 
-Nothing here is on by default. A plan without an agent and without a task skills file runs exactly
-as it did before: the same command line and the same prompt, byte for byte.
+Nothing here is on by default. Without an agent or a task skills file, a role on claude or openclaude
+gets the few tools a worker uses, and the Skill tool with them only where the repository keeps skills
+of its own (`.claude/skills`, `.openclaude/skills`): then every installed skill is offered, as in any
+session there. A role with an agent gets its skill set, and `FORGE_SESSION_TOOLS=full` gives every role
+the CLI's whole set back. See [harnesses](../references/harnesses.md). The other harnesses run as they do
+by hand.
 
 ## The catalogue: `forge skills`
 

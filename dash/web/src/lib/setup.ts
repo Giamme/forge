@@ -15,6 +15,7 @@ export interface Routing {
   planner?: string
   final_reviewer?: string
   escalate_after?: number
+  escalate_effort?: boolean
 }
 
 export interface Profile {

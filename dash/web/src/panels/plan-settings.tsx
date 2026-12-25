@@ -12,8 +12,9 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useChatModels } from '@/lib/chats'
 import { TIER_NAME, TIERS, useControls } from '@/lib/controls'
-import { DEFAULT_DRAFT, useDraft, usePlan, useProfiles, type Draft, type Level, type Plan, type ProfileChoice } from '@/lib/plans'
+import { DEFAULT_DRAFT, gateOf, useDraft, usePlan, useProfiles, type Draft, type Level, type Plan, type ProfileChoice } from '@/lib/plans'
 import { useSettled } from '@/lib/settled'
+import { cn } from '@/lib/utils'
 import { usePickedPlan } from '@/workbench/context'
 import { SpecField } from './chat-parts'
 import { Setting } from './library-parts'
@@ -72,7 +73,7 @@ const LEVELS: { value: Level; label: string }[] = [
 ]
 
 const GATES: { value: Draft['gate']; label: string }[] = [
-  { value: 'auto', label: 'When it is needed' },
+  { value: 'auto', label: 'Only for a very long goal' },
   { value: 'always', label: 'Always' },
   { value: 'never', label: 'Never, as one task' },
 ]
@@ -83,6 +84,10 @@ function Settings({ title, stage = false, before }: { title?: string; stage?: bo
   const profiles = useProfiles()
   const { models } = useChatModels()
   const id = useId()
+  // A plan is what gets split: picking how finely asks for one, and doing without one leaves nothing to split. A stage of a
+  // larger goal has no such choice.
+  const pickLevel = (level: Level) => change(stage ? { level } : { level, gate: level ? 'always' : draft.gate })
+  const pickGate = (gate: Draft['gate']) => change({ gate, level: gate === 'always' ? draft.level : '' })
   const profile = chosenProfile(profiles.value, draft.profile)
   const standard = profile?.routing?.planner ?? ''
   // No profile picked, none is the default, and forge routes no models of its own: say so before forge
@@ -130,7 +135,7 @@ function Settings({ title, stage = false, before }: { title?: string; stage?: bo
             />
           </Setting>
           <Setting label="Split" htmlFor={`${id}-level`}>
-            <NativeSelect id={`${id}-level`} wide value={draft.level} onChange={(event) => change({ level: event.target.value as Level })}>
+            <NativeSelect id={`${id}-level`} wide value={draft.level} onChange={(event) => pickLevel(event.target.value as Level)}>
               {LEVELS.map((l) => (
                 <NativeSelectOption key={l.value} value={l.value}>
                   {l.label}
@@ -140,7 +145,7 @@ function Settings({ title, stage = false, before }: { title?: string; stage?: bo
           </Setting>
           {!stage && (
             <Setting label="Make a plan" htmlFor={`${id}-gate`}>
-              <NativeSelect id={`${id}-gate`} wide value={draft.gate} onChange={(event) => change({ gate: event.target.value as Draft['gate'] })}>
+              <NativeSelect id={`${id}-gate`} wide value={gateOf(draft)} onChange={(event) => pickGate(event.target.value as Draft['gate'])}>
                 {GATES.map((g) => (
                   <NativeSelectOption key={g.value} value={g.value}>
                     {g.label}
@@ -150,7 +155,7 @@ function Settings({ title, stage = false, before }: { title?: string; stage?: bo
             </Setting>
           )}
         </div>
-        {!stage && <WhoDoesWhat routing={profile?.routing} reading={!profiles.value && !profiles.error} />}
+        {!stage && <WhoDoesWhat routing={profile?.routing} repairs={!!profile?.repairs} reading={!profiles.value && !profiles.error} />}
         <section aria-label="While it runs" className="flex flex-col gap-2.5 border-t border-rule px-3 py-3">
           <h3 className="m-0 mb-0.5 text-item text-ink-strong">While it runs</h3>
           <Setting label="Tasks at once" htmlFor={`${id}-parallel`}>
@@ -201,7 +206,7 @@ function defaultLabel(profiles: ProfileChoice[] | undefined, routed: boolean): s
 
 // WhoDoesWhat is the chosen profile's routing: the dwarf and the QA of each difficulty. It has its place while forge
 // says the profiles.
-function WhoDoesWhat({ routing, reading }: { routing: ProfileChoice['routing']; reading: boolean }) {
+function WhoDoesWhat({ routing, repairs, reading }: { routing: ProfileChoice['routing']; repairs: boolean; reading: boolean }) {
   const head = 'text-[12px] text-muted-foreground'
   if (!routing && !reading) return null
   const who = (specs: string[] | undefined) => <Spec spec={specs?.join(',')} empty={reading ? '' : undefined} />
@@ -231,6 +236,7 @@ function WhoDoesWhat({ routing, reading }: { routing: ProfileChoice['routing']; 
           </Fragment>
         ))}
       </div>
+      {repairs && <p className={cn(head, 'm-0')}>The reviewer repairs small findings itself.</p>}
     </section>
   )
 }

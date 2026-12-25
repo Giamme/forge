@@ -16,7 +16,7 @@ import run_fixture as F
 
 
 T0 = F.T0
-ZERO = dict(P0=0, P1=0, P2=0, P3=0, unlabelled=0, plausible=0, confirmed=0, worst=None)
+ZERO = dict(P0=0, P1=0, P2=0, P3=0, unlabelled=0, plausible=0, decision=0, confirmed=0, worst=None)
 
 
 def counts(**values):

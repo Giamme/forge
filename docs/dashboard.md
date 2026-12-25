@@ -42,6 +42,7 @@ forge dash open       # start it and open it
 
 From then on it opens by its icon too, like any other program: `install` puts **Forge** in Applications on
 a Mac, in the Start menu on Windows and among your desktop's programs on Linux ([By its icon](#by-its-icon)).
+It also tells you when a newer Forge is out, and brings it when you say so ([Updates](#updates)).
 
 `install` shows what it will download and asks first (`--yes` answers for it, off a terminal). It
 fetches the program for your system and processor from the release of the forge you have, checks it
@@ -76,6 +77,7 @@ the downloaded one, then `forge-dash` on `PATH`. To remove the app, run `forge d
 
 ```sh
 forge dash open                       # start the app, or reuse the running one, and open it
+forge dash open FOLDER                # open a folder as a project, such as . in a repository
 forge dash open RUN_DIR               # open one run, by its run directory
 forge dash status                     # exit 0 when it runs, 1 when it does not; --json for the details
 forge dash stop                       # stop it and everything it started
@@ -114,7 +116,7 @@ terminals are open in it. `status` says so too.
 | `FORGE_DASH_WINDOW` | the desktop window's program, when it is not the `forge-dash-window` beside `forge-dash` (a build of your own) |
 | `FORGE_DASH_APPLICATIONS` | the folder for `Forge.app`, when your Mac's programs are not in Applications |
 
-Exit codes: 0 done, 1 not running (`status`), 2 a usage error, 3 the directory is not a run, 4 the
+Exit codes: 0 done, 1 not running (`status`), 2 a usage error, 3 the folder cannot be opened, 4 the
 app's state folder or its start failed (the message names `server.log`), 6 the running app has
 terminals open, or does not answer, and was left running (answered no, or nothing to ask on: `--force`
 ends it).
@@ -157,6 +159,39 @@ it as soon as it has started; when it does not start, the window says why, and c
 comes forward as you left it, and so it does for `forge dash open` in a terminal. The icon never ends anything: an app
 from before an update that still has terminals open is opened as it is. The icon opens the app's own window
 ([below](#the-window)), so it needs that one: a browser's window has none.
+
+A folder that you let go of on the icon opens as a [project](#projects-the-library-and-settings), and a run's folder
+opens the run: on the icon in the Dock or in Applications, on the shortcut in Windows, and where your Linux desktop lets
+you drop files on a program. You can let go of several, and the last one shows. On a Mac the Finder's **Open With** has
+Forge for folders too. A double click on a folder does what it always did: Forge never takes that over.
+
+On a Mac the projects that you worked in last are in the menu of Forge's icon in the Dock, also while Forge is not open,
+and in the menu bar under **File, Open Recent**.
+
+### Updates
+
+Once a day the app looks for a newer Forge. When one is out the bell tells you, once, and the status bar goes on
+saying so. A press there leads to Settings, About, which says which Forge you have and what is new in the next one. In
+a Mac's menu bar **Check for Updates…** looks at once, and so does "update" in Ctrl K.
+
+**Update…** shows the exact commands and runs them once you agree. They go the way that Forge came to you:
+
+| forge comes from | What **Update…** runs |
+|---|---|
+| npm | `npm install -g @giamme/forge@latest` and `forge install`, then `forge dash install` for the app |
+| a git checkout | `forge update`, then `forge dash install`, or `forge dash build` when the app was built in the checkout |
+
+An app that is behind its forge, such as after an update of forge in a terminal, comes alone. The update waits for
+agents of forge at work, plans and chats among them, and ends nothing: the app that is open goes on as it was. Then a
+question offers to start again, and lists what would end with that: the terminals with something at work in them and
+what is not saved yet. **Start again** brings the new Forge in the same place, on the page where you were. With
+**Later** it comes the next time the app starts, and About has **Start again…** until then. In a browser, quit the app
+and open it again.
+
+**Skip** passes over one version. No update of Forge comes by itself, whatever Settings say for the harnesses. The
+daily look is part of the one for [the harnesses](#harnesses) and goes off with it. It also heeds what turns forge's
+own check off: `FORGE_UPDATE_CHECK=off`, or your answer to `forge setup`. **Check for updates** in About looks all the
+same.
 
 ### The window
 
@@ -247,8 +282,9 @@ that model then writes, checks and plans, with more effort for harder work. A mo
 on one that has it, when there is one. Then change what you like: who writes and who reviews a task at each difficulty,
 the planner and the final reviewer, picked from the models this machine can run (the arrow keys go through them, Enter
 picks), and what happens to work that does not pass: which findings hold it back, how often a run tries again by itself,
-and after how many failed tries a stronger model takes over. The gates, the budget and the other policies of the one it
-starts from come along. In the list, **Use** makes a profile the default, and its menu copies it, goes without a default,
+after how many failed tries a stronger model takes over, whether a task gets a last try with more effort on the strongest
+one, and whether the reviewer [repairs small findings](reviews.md#fixes-in-review-opt-in) itself (forge's own profiles have
+both on). The gates, the budget and the other policies of the one it starts from come along. In the list, **Use** makes a profile the default, and its menu copies it, goes without a default,
 and changes or deletes one of yours. Each is a `forge config profile` command, shown first, and a deleted profile can be
 brought back from the notice.
 
@@ -534,7 +570,8 @@ folder; or with **Browse folders**, which marks the folders that are a git repos
 runs `forge run plan` there. A folder without git is said where you type it, and a repository without a commit is
 refused before a model is called. New run also lists the goals of earlier runs, to start from one. **Plan settings**
 beside it has the profile, the planner, how far to split the work, the tasks at once and the time limit, and sends only
-what you change. A model is picked from those this machine has, with its effort.
+what you change. forge takes any goal of up to 30,000 characters for one task: pick a **Split**, or **Make a plan: Always**,
+to have a planner split it. A model is picked from those this machine has, with its effort.
 
 While forge plans, the page shows what the planner reads and says. Then it shows the plan, wave by wave,
 as a list or as a map with the lines between the tasks. Pick a task to read what its agent will be told,
@@ -648,8 +685,9 @@ changed.
 ## Projects, the Library and Settings
 
 A project is a repository that a run worked in, or any folder that you opened as one: **Open a folder** is on the Projects
-page, in its sidebar, in Ctrl K, and in the menu behind the project's name in the header of an extension. A folder inside
-a repository opens the repository. One that is no repository is a project for extensions and terminals, and a run can
+page, in its sidebar, in Ctrl K, and in the menu behind the project's name in the header of an extension. In the app's own
+window you can also drop folders on that page. Without going there, let go of one on [Forge's icon](#by-its-icon), or run
+`forge dash open FOLDER`. A folder inside a repository opens the repository. One that is no repository is a project for extensions and terminals, and a run can
 start there once you ran `git init`. The home folder and those above it are refused: they hold everything of yours. While
 no run was in a project, **Take it off the list** in its menu takes it away again, and nothing in the folder changes.
 
@@ -768,8 +806,8 @@ to that very setting.
   by default, which Ctrl +, Ctrl − and Ctrl 0 also change; less motion, which the app also takes from
   the system, as it does high contrast on Windows), Themes, Permissions (read-only), Terminals,
   Notifications, Pages (one arrangement per project; the locked pages, each with Unlock), Keyboard
-  (every key), and About (which forge the app found, where its icon is and where its settings are kept,
-  the first-launch setup and the tour again, and Quit).
+  (every key), and About (which Forge this is and its [updates](#updates), which forge the app found, where its
+  icon is and where its settings are kept, the first-launch setup and the tour again, and Quit).
 - **forge configuration**: every key of `forge config` in words, with who set it, for this machine or for
   one repository. A change shows its command first.
 - **Harness defaults**: the model and the folder a session starts with, one harness at a time, and the
@@ -848,14 +886,15 @@ walks an agent through it: copy that folder into your harness's skills folder (f
 The app listens on this computer's own addresses only (`127.0.0.1` and `::1`), and its page loads nothing
 from another host. It has no account and sends no telemetry. What leaves your machine:
 
-- **The harness checks**, once a day unless you turn them off: a harness's package name, to the npm
-  registry (`registry.npmjs.org`), Homebrew's API (`formulae.brew.sh`) or GitHub's API
-  (`api.github.com`), for its newest version.
+- **The checks for updates**, once a day unless you turn them off: the package name of each harness and of
+  forge, to the npm registry (`registry.npmjs.org`), Homebrew's API (`formulae.brew.sh`) or GitHub's API
+  (`api.github.com`), for the newest version.
 - **What you write in a chat** goes to the model you picked, through its harness, with the parts of the
   repository it reads: the same as a run's planner.
 - **What you ask for**: a harness update or install downloads through its own installer, the skill
   marketplace reads its index from GitHub (kept for an hour) and a skill's files when you install
-  one, and `forge dash install` downloads the program from GitHub.
+  one, an update of Forge comes from npm or from your checkout's upstream, and `forge dash install`
+  downloads the program from GitHub.
 - **The Chrome window's browser** keeps its own habits (its updates, Safe Browsing); the app's
   profile signs in to nothing. The desktop window loads only the app.
 
@@ -940,6 +979,7 @@ waits.
 | Forge is not among your computer's programs | `forge dash icon` |
 | `make -C dash` fails with no Go or no Node | `forge dash build`: it offers both |
 | The app shows "forge was not found" or "too old" | install or update forge as the page says, then `forge dash stop` and `forge dash open` |
+| An update of Forge fails | the question says which command failed and what it said; **Update…** tries again, and the app that is open goes on meanwhile |
 | "This window stopped" | **Load it again**; when it comes back, **Start without extensions** and turn off the one that does it |
 | A window that does not answer, or stays empty | close it, then `forge dash open --no-extensions`; `forge dash ext disable ID` turns one off without a window |
 | The status bar says "forge and the app differ" | forge answered in a way this app does not know, and the app goes on with a stand-in for that part: point at the words to see which. Bring forge and the app to the same version |

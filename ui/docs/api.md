@@ -1122,12 +1122,13 @@ The group endpoint returns that summary plus the review itself:
 ## FindingsSummary and Finding
 
 ```json
-{"P0": 0, "P1": 1, "P2": 2, "P3": 0, "unlabelled": 0, "plausible": 1, "confirmed": 3, "worst": "P1"}
+{"P0": 0, "P1": 1, "P2": 2, "P3": 0, "unlabelled": 0, "plausible": 1, "decision": 0, "confirmed": 3, "worst": "P1"}
 ```
 
 `P0`..`P3` count CONFIRMED findings by severity, `confirmed` all CONFIRMED ones, `unlabelled`
 the CONFIRMED ones without a severity plus the UNSTATED ones (as the gate's `n_unlabelled`),
-`plausible` the PLAUSIBLE ones; `worst` is the most severe CONFIRMED label or `null`. A
+`plausible` the PLAUSIBLE ones, `decision` the ones a fixing reviewer left for the person who asked
+(`plan --review-fixes`), which never block; `worst` is the most severe CONFIRMED label or `null`. A
 FindingsSummary is `null` when there is no text or no contract module.
 
 ```json
@@ -1137,7 +1138,7 @@ FindingsSummary is `null` when there is no text or no contract module.
  "text": "the whole finding block"}
 ```
 
-`status` is `CONFIRMED`, `PLAUSIBLE` or `UNSTATED`; `severity` may be `null`; `location` is the
+`status` is `CONFIRMED`, `PLAUSIBLE`, `DECISION` or `UNSTATED`; `severity` may be `null`; `location` is the
 first match of the contract's `_LOCATION` in the first line, or `null`; `line` is the
 block's 1-based line in the reply. Lists of Findings keep the first 200. `facts` is the
 reviewer's `{reach=… origin=… evidence=…}` suffix (#119), cut from `summary`: `null` when the
@@ -1594,8 +1595,8 @@ A solo run works in the user's own checkout, and nobody merges it: its change is
               "agreement": null, "primary_alias": null}],
  "warnings": ["3f9a0c1d2e4b: tasks/x/attempts.tsv line 2: invalid attempt"],
  "recommended": {"profile": "balanced",
-                 "source": "#86 SWE-bench Pro decomposed runs, 2026-10-28; docs/models.md",
-                 "dwarf": {"low": "haiku:xhigh", "medium": "sonnet:medium", "high": "opus:high"}}}
+                 "source": "the benchmark loop, 2026-12-22; docs/bench-loop.md",
+                 "dwarf": {"low": "haiku:xhigh", "medium": "sonnet:low", "high": "opus:low"}}}
 ```
 
 - `tasks[]`: one per task (`solo` for a solo run). `repo` is the run's `repo` text and `repo_root` its

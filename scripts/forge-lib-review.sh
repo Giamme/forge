@@ -537,7 +537,8 @@ final_review_body() {
   local qa_cmd=(/bin/bash "$DISPATCH" qa "$spec" --repo "$review" --run-dir "$out"
       --review-base "$(cat "$out/review.base")" --ripwire-query-file "$out/context.md"
       --prompt-file "$out/qa.input" ${yolo:+"$yolo"} $ft $tflag --output "${FORGE_OUTPUT:-summary}")
-  FORGE_CAPABILITY_CACHE="${FORGE_CAPABILITY_CACHE:-$plan/capabilities}" \
+  local cache_ttl; cache_ttl="$(session_cache_ttl "$plan")"
+  FORGE_CACHE_TTL="$cache_ttl" FORGE_CAPABILITY_CACHE="${FORGE_CAPABILITY_CACHE:-$plan/capabilities}" \
     "${qa_cmd[@]}" ${rs_cont[@]+"${rs_cont[@]}"} > "$out/qa.out" 2>&1
   rc=$?
   if [ "$rc" = 9 ] && [ "$rs_mode" = continued ]; then
@@ -553,7 +554,7 @@ final_review_body() {
     # The fresh dispatch deletes qa.last and qa.log as it starts. Record the continuation
     # first; a failure to record does not change rc, which the fresh dispatch sets next.
     forge_retro_record "$plan" qa "$out"
-    FORGE_CAPABILITY_CACHE="${FORGE_CAPABILITY_CACHE:-$plan/capabilities}" \
+    FORGE_CACHE_TTL="$cache_ttl" FORGE_CAPABILITY_CACHE="${FORGE_CAPABILITY_CACHE:-$plan/capabilities}" \
       "${qa_cmd[@]}" > "$out/qa.out" 2>&1
     rc=$?
   fi

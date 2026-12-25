@@ -8,8 +8,6 @@ import json
 import os
 from pathlib import Path
 import sys
-import tempfile
-import urllib.parse
 
 from forge_registry import register_run_dir
 
@@ -159,6 +157,7 @@ def _isatty(tty) -> bool:
 
 def _probe(config: dict, provider: str = 'typesafe') -> tuple[bool, str | None]:
     config = dict(config, sites=dict(config.get('sites') or {}, **{'setup-probe': provider}))
+    import tempfile
     with tempfile.TemporaryDirectory() as run_dir:
         result = client.ask(questions.PROBE_STATE, questions.PROBE, site='setup-probe',
                             run_dir=run_dir, config=config, deadline_s=config['deadline_s'])
@@ -332,8 +331,9 @@ def cmd_status(args) -> int:
                       if var in os.environ})
     remote = cloudflare(config)
     sites_by_cap = _capability_sites()
-    # Offline by contract: the shell's forge_decide_active reads `gates` (each gate's `ready`)
-    # from this before every decision-model step.
+    # Offline by contract: the shell's forge_decide_active reads `ready_gates` from this before every
+    # decision-model step, as text: a process per gate only to parse the JSON costs more than the answer.
+    gates = _gates_block(config)
     data = dict(config_path=str(config_path()), key_present=api_key(config) is not None,
                enabled=enabled(config=config),
                capabilities={c: enabled(c, config=config) for c in CAPABILITIES},
@@ -347,7 +347,8 @@ def cmd_status(args) -> int:
                sites={s: dict(provider=provider_for(s, config), ready=site_ready(s, config))
                       for s in SITE_CAPABILITY},
                thresholds=config['thresholds'], model_thresholds=config.get('model_thresholds') or {},
-               env_overrides=overrides, gates=_gates_block(config))
+               env_overrides=overrides, gates=gates,
+               ready_gates=' '.join(name for name, gate in gates.items() if gate.get('ready') is True))
     if args.json:
         print(json.dumps(data, indent=2))
     else:
@@ -402,7 +403,8 @@ def cmd_doctor(args) -> int:
                        None if provider_ready('cloudflare', config) else
                        'missing ' + ' and '.join(n for n, v in (('token', remote.get('token')),
                                                                 ('account id', remote.get('account_id'))) if not v)))
-    parsed = urllib.parse.urlparse(config['endpoint'])
+    from urllib.parse import urlparse
+    parsed = urlparse(config['endpoint'])
     checks.append(('endpoint parseable', bool(parsed.scheme and parsed.netloc), None))
     checks.append(('urllib importable', True, None))
 

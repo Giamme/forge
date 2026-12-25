@@ -58,11 +58,14 @@ type desktop struct {
 	was      atomic.Bool   // the app's page has been in the window
 	took     chan struct{} // the page's word that it takes care of Quit
 	items    []menuItem    // the items of the menu bar that change
+	recent   recent        // the projects of late (recent.go)
 
 	notes notifier // the system's notifications; nil where the window shows none
 	key   string   // what the page alone knows, to say in whose name it speaks
 
-	unlisten func() // removes liveFile; nil where the window takes no other open
+	own      installed  // the file of this program (successor.go)
+	moving   sync.Mutex // the new program is on its way to take the place of this one
+	unlisten func()     // removes liveFile; nil where the window takes no other open
 	// What the parts above do to the window, and ask of it; tests stand in for them.
 	load    func(*url.URL)  // brings the app's page into the window (loadApp)
 	forward func()          // bringForward
@@ -115,16 +118,15 @@ func show(o options, link *url.URL, s starter, stderr io.Writer) int {
 	d := &desktop{o: o, goos: runtime.GOOS, link: link, stderr: stderr, start: time.Now(), starter: s,
 		folders: o.folders, size: loadSize(o.stateDir),
 		took: make(chan struct{}, 1), up: make(chan struct{}), pageCheck: make(chan string, 1)}
+	d.recent.wanted = make(chan struct{}, 1)
 	d.size.Ground = d.size.Ground.opening(systemDark())
 	d.load, d.forward, d.hide, d.end = d.loadApp, d.bringForward, d.closeAlone, d.finish
 	d.allow = func(token string) { letForward(d.win, token) }
 	d.tell = func(script string) { d.win.ExecJS(script) }
 	d.look, d.onMain, d.files = d.lookAtWindow, application.InvokeSync, d.dropped
 	d.warn = func(what, why string) { go alert(what, why) } // its box waits for the person
-	var err error
-	if d.unlisten, err = d.listen(); err != nil {
-		fmt.Fprintf(stderr, "forge-dash-window: a second open will open a second window: %v\n", err)
-	}
+	d.own = installedAt(ownFile(o.stateDir))
+	d.startListening()
 	letIn()
 	keepPlain()
 	d.goByName()
@@ -168,9 +170,10 @@ func show(o options, link *url.URL, s starter, stderr io.Writer) int {
 	})
 	if d.goos == "darwin" {
 		d.app.Menu.Set(d.menuBar())
+		go d.followRecent()
 	}
 	paintGround(d.size.Ground)
-	err = d.app.Run()
+	err := d.app.Run()
 	over() // Windows ends the program with its last window, and then Wails has no word for it (OnShutdown)
 	if err != nil {
 		fmt.Fprintf(stderr, "forge-dash-window: %v\n", err)
@@ -182,9 +185,7 @@ func show(o options, link *url.URL, s starter, stderr io.Writer) int {
 // over is the last that the window does: it keeps its size, and takes back its word that it is open.
 func (d *desktop) over() {
 	d.saveSize()
-	if d.unlisten != nil {
-		d.unlisten()
-	}
+	d.stopListening()
 }
 
 // make has Wails make the window, and connects it.
@@ -312,6 +313,7 @@ func (d *desktop) setBehind(behind bool) {
 	d.track()
 	if !behind {
 		d.lookAtNotes()
+		d.wantRecent()
 	}
 }
 
@@ -365,6 +367,7 @@ func (d *desktop) pageReady() {
 	d.track()
 	d.lookAtNotes()
 	d.was.Store(true)
+	d.wantRecent()
 	d.ready.Do(func() {
 		fmt.Fprintf(d.stderr, "forge-dash-window: the app is up at %s\n", origin(d.current()))
 		d.o.sayUp(d.stderr)
@@ -469,6 +472,8 @@ func (d *desktop) hear(message string, from *application.OriginInfo) {
 		d.end()
 	case wordStart:
 		d.startAgain()
+	case wordProjects:
+		d.wantRecent()
 	default:
 		if s, ok := readMenu(message); ok && d.goos != "linux" {
 			d.setMenu(s)

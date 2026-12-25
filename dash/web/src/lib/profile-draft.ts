@@ -209,6 +209,8 @@ export interface Draft {
   blocks: string // the least severe finding that holds work back, P0 to P3
   stronger: string // failed tries on one model before the next is stronger; 0 never
   retries: string // how often a run takes a failed task up again by itself
+  effort: string // on: a last try at more effort before a task stops on its strongest model
+  repairs: string // on: the reviewer repairs the small findings it confirms
 }
 
 const emptyPool = (): Pool => ({ low: [], medium: [], high: [] })
@@ -221,6 +223,7 @@ export function poolOf(routing: Record<string, string[]> | undefined): Pool {
 }
 
 const asTyped = (value: unknown): string => (typeof value === 'number' || typeof value === 'string' ? String(value) : '')
+const asSwitch = (value: unknown): string => (typeof value === 'boolean' ? (value ? 'on' : 'off') : '')
 
 // draftFrom starts a draft from a profile, or empty. With a scan, a model whose harness is missing is taken on one that is
 // here: so a new profile that starts from one of forge's runs on this machine wherever it can.
@@ -242,6 +245,8 @@ export function draftFrom(profile: Profile | null, name = '', scan?: ModelScan |
     blocks: asTyped(policy?.qa_threshold),
     stronger: asTyped(routing?.escalate_after),
     retries: asTyped(policy?.retry_failed),
+    effort: asSwitch(routing?.escalate_effort),
+    repairs: asSwitch(policy?.review_fixes),
   }
 }
 
@@ -298,8 +303,10 @@ export function bodyOf(draft: Draft, base: Profile | null): Record<string, unkno
   put(routing, 'planner', draft.planner)
   put(routing, 'final_reviewer', draft.final)
   put(routing, 'escalate_after', draft.stronger && Number(draft.stronger))
+  put(routing, 'escalate_effort', draft.effort && draft.effort === 'on')
   put(policy, 'qa_threshold', draft.blocks)
   put(policy, 'retry_failed', draft.retries && Number(draft.retries))
+  put(policy, 'review_fixes', draft.repairs && draft.repairs === 'on')
   body.routing = routing
   if (Object.keys(policy).length) body.policy = policy
   else delete body.policy

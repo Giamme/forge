@@ -15,7 +15,7 @@ export function blockerOf(status: AppStatus | undefined): Blocker | null {
 
 // How the app found the forge it uses (forgefind.Result.source).
 export const FOUND_BY: Record<string, string> = {
-  launcher: 'the checkout that started the app',
+  launcher: 'the forge that started the app',
   path: 'found on PATH',
   folder: 'found in a usual install folder',
 }

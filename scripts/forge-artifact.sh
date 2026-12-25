@@ -60,11 +60,16 @@ forge_tree() (
   local idx tree actual_index f add=-A
   [ "${2:-}" = --tracked ] && add=-u
   idx="$(mktemp "${TMPDIR:-/tmp}/forge-index.XXXXXX")" || exit 1
-  rm -f "$idx"
-  trap 'rm -f "$idx"' EXIT
+  trap 'rm -f "$idx" "$idx.lock"' EXIT
   actual_index="$(git rev-parse --git-path index)" || exit 1
   export GIT_INDEX_FILE="$idx"
-  git read-tree HEAD && git add "$add" -- . ':(exclude).forge' || exit 1
+  # HEAD goes on top of a copy of the checkout's own index, whose sizes and times tell git which files changed since:
+  # with nothing to go by it reads the whole repository again, a second or more for some thousand files, and a review
+  # takes six fingerprints. `cp -p` keeps the time by which git knows a file written in the same second as the index.
+  # An entry git was told not to look at (assume-unchanged, skip-worktree) could hide a change: then all is read.
+  { cp -p "$actual_index" "$idx" && git -c core.fsmonitor=false read-tree --reset HEAD &&
+      git ls-files -v | awk '!/^H / { exit 1 }'; } 2>/dev/null || { rm -f "$idx" && git read-tree HEAD; } || exit 1
+  git add "$add" -- . ':(exclude).forge' || exit 1
   # Force-added ignored files are tracked in the real index, but not in HEAD yet.
   GIT_INDEX_FILE="$actual_index" git diff --cached --name-only --diff-filter=A -z HEAD |
     while IFS= read -r -d '' f; do
@@ -89,6 +94,31 @@ forge_export_tree() ( # source repository, tree, destination; no archive attribu
   rm -f "$idx"; trap 'rm -f "$idx"' EXIT
   export GIT_INDEX_FILE="$idx"
   git -C "$1" read-tree "$2" && git -C "$1" checkout-index --all --force --prefix="$3/"
+)
+
+# _forge_copy_objects <source repository> <new repository> <tree>...: every object those trees hold. A loose one is
+# copied as the file it is: a pack compresses each anew, eight seconds for a repository of 6,000 files that nobody has
+# packed. The packed ones go over as one pack, with the deltas they have (--window=0: no search for better ones).
+_forge_copy_objects() (
+  set -o pipefail
+  local src="$1" dest="$2" store list tree
+  shift 2
+  store="$(cd "$src" && cd "$(git rev-parse --git-path objects)" && pwd)" || exit 1
+  list="$(mktemp -d "${TMPDIR:-/tmp}/forge-objects.XXXXXX")" || exit 1
+  trap 'rm -rf "$list"' EXIT
+  for tree in "$@"; do
+    printf '%s\n' "$tree" && git -C "$src" ls-tree -r -t --full-tree "$tree" || exit 1   # the source may be one folder
+  done > "$list/wanted"
+  (cd "$store" && find . -type f -path './[0-9a-f][0-9a-f]/*') > "$list/have" || exit 1
+  : > "$list/loose"; : > "$list/packed"
+  (cd "$list" && awk '
+    /^\.\// { have[substr($0, 3, 2) substr($0, 6)] = 1; next }
+    $2 != "commit" { oid = NF > 1 ? $3 : $1
+      if (!seen[oid]++) { if (oid in have) print substr(oid, 1, 2) "/" substr(oid, 3) > "loose"; else print oid > "packed" } }
+  ' have wanted) || exit 1
+  [ ! -s "$list/loose" ] || tar -C "$store" -cf - -T "$list/loose" | tar -C "$dest/.git/objects" -xf - || exit 1
+  [ ! -s "$list/packed" ] || git -C "$src" pack-objects --stdout --window=0 -q < "$list/packed" |
+    git -C "$dest" index-pack --stdin >/dev/null
 )
 
 # --- the commits forge makes ---
@@ -169,7 +199,8 @@ forge_review_snapshot() ( # source, baseline tree, final tree, destination
   git -C "$dest" init -q || exit 1
   base="$(git -C "$src" rev-parse "$base^{tree}")" || exit 1
   tree="$(git -C "$src" rev-parse "$tree^{tree}")" || exit 1
-  printf '%s\n%s\n' "$base" "$tree" |
+  _forge_copy_objects "$src" "$dest" "$base" "$tree" 2>/dev/null ||
+    printf '%s\n%s\n' "$base" "$tree" |
     git -C "$src" pack-objects --revs --stdout |
     git -C "$dest" index-pack --stdin >/dev/null || exit 1
   local baseline final
@@ -177,10 +208,88 @@ forge_review_snapshot() ( # source, baseline tree, final tree, destination
   final="$(echo artifact | git -C "$dest" -c user.name=forge -c user.email=forge@local commit-tree "$tree" -p "$baseline")" || exit 1
   [ "$(git -C "$dest" rev-parse "$baseline^{tree}")" = "$base" ] || exit 1
   echo "$baseline" > "$dest/../review.base"
+  echo "$final" > "$dest/../review.head"
   git -C "$dest" reset --hard "$final" >/dev/null || exit 1
   [ "$(git -C "$dest" rev-parse HEAD^{tree})" = "$tree" ]
 
 )
+
+# forge_take_fixes (opt-in, --review-fixes): what the reviewer repaired in its own copy, as one more commit on the
+# task's branch; without a message, in a solo run, as further changes to the user's working tree, whose index stays
+# as it is. Only tracked content counts, as for the review's fingerprint (#95): a new file once the reviewer
+# `git add`ed it. The tree that results must be exactly the tree the reviewer left, so what merges is what it
+# checked. Not taken: a copy that no longer holds the reviewed change (the reviewer checked out another commit), a
+# path under .forge/ or one that neither the task declares nor the attempt changed, a repair that begins to use a new
+# file the reviewer never added (forge-fixes.py), and more than FORGE_FIX_MAX_LINES changed lines (default 200), past
+# which it is a change of its own that nobody reviewed.
+#   review.fixes       `taken <commit, or the tree when nothing is committed> <files> <lines>`, `refused <why>`, or
+#                      `left <lines>` when the reply marks no finding [FIXED], so the changes are not a repair (a
+#                      test run rewrote a lockfile, say); no file when the copy did not change
+#   review.fixes.diff  what changed
+# Exit 0: nothing repaired, left, or taken. 1: refused, and the worktree is as it was. 2: git or python3 failed.
+forge_take_fixes() { # snapshot, worktree, base, reviewed commit or tree, task dir, declared files (comma list or -), [message]
+  local snap="$1" wt="$2" base="$3" reviewed="$4" dir="$5" declared="$6" msg="${7:-}"
+  local old new head lines files=0 f d ok said top why="" max="${FORGE_FIX_MAX_LINES:-200}"
+  case "$max" in ''|*[!0-9]*) max=200 ;; esac
+  rm -f "$dir/review.fixes" "$dir/review.fixes.diff"
+  old="$(git -C "$wt" rev-parse "$reviewed^{tree}")" && new="$(forge_tree "$snap" --tracked)" || return 2
+  [ "$old" != "$new" ] || return 0
+  git -C "$snap" diff --binary --full-index --no-renames "$old" "$new" > "$dir/review.fixes.diff" || return 2
+  head="$(cat "$dir/review.head" 2>/dev/null)"
+  if [ -z "$head" ] || ! git -C "$snap" merge-base --is-ancestor "$head" HEAD 2>/dev/null \
+      || [ "$new" = "$(git -C "$wt" rev-parse "$base^{tree}")" ]; then
+    why="its copy no longer holds the reviewed change"
+  fi
+  lines="$(git -C "$snap" diff --numstat --no-renames "$old" "$new" | awk '{ n += ($1 == "-") ? 1 : $1 + $2 } END { print n + 0 }')"
+  said="$(python3 "$_FORGE_ARTIFACT_DIR/forge-fixes.py" --reply "$dir/qa.last" --diff "$dir/review.fixes.diff" \
+    --snapshot "$snap" --dep-dirs "$FORGE_DEP_DIRS")" || return 2
+  said="${said%$'\r'}"
+  if [ "$said" = left ]; then printf 'left %s\n' "$lines" > "$dir/review.fixes"; return 0; fi
+  [ -n "$why" ] || [ "$lines" -le "$max" ] || why="it changed $lines lines, over the limit of $max"
+  if [ -z "$why" ]; then
+    while IFS= read -r -d '' f; do
+      files=$((files + 1)); ok=0
+      case "$f" in .forge|.forge/*) why="it changed $f, which is forge's own"; break ;; esac
+      # Asked of git by path: a list of names would come quoted for an accent or a tab.
+      git -C "$wt" diff --quiet --no-renames "$base" "$reviewed" -- ":(top,literal)$f" 2>/dev/null
+      [ "$?" != 1 ] || ok=1
+      if [ "$ok" = 0 ] && [ "$declared" != - ]; then
+        while IFS= read -r d; do
+          d="${d%/}"
+          [ -n "$d" ] || continue
+          if [ "$d" = . ] || [ "$f" = "$d" ] || [ "${f#"$d"/}" != "$f" ]; then ok=1; break; fi
+        done <<< "$(printf '%s' "$declared" | tr ',' '\n')"
+      fi
+      [ "$ok" = 1 ] || { why="it changed $f, which is not one of the task's files"; break; }
+    done < <(git -C "$snap" diff --name-only --no-renames -z "$old" "$new")
+  fi
+  [ -n "$why" ] || why="${said#refused }"
+  if [ -z "$msg" ]; then
+    # From the top of the repository: below it, git apply skips the paths outside without a word.
+    top="$(git -C "$wt" rev-parse --show-toplevel)" || return 2
+    if [ -z "$why" ]; then
+      if ! git -C "$top" apply --whitespace=nowarn "$dir/review.fixes.diff" 2>/dev/null; then
+        why="its changes do not apply to the working tree"
+      elif [ "$(forge_tree "$wt")" != "$new" ]; then
+        git -C "$top" apply -R --whitespace=nowarn "$dir/review.fixes.diff" 2>/dev/null || return 2
+        why="the working tree did not end up as the reviewer left its copy"
+      fi
+    fi
+    if [ -n "$why" ]; then printf 'refused %s\n' "$why" > "$dir/review.fixes"; return 1; fi
+    printf 'taken %s %s %s\n' "$new" "$files" "$lines" > "$dir/review.fixes"
+    return 0
+  fi
+  if [ -z "$why" ] && ! git -C "$wt" apply --index --whitespace=nowarn "$dir/review.fixes.diff" 2>/dev/null; then
+    why="its changes do not apply to the task's worktree"
+  fi
+  if [ -n "$why" ]; then printf 'refused %s\n' "$why" > "$dir/review.fixes"; return 1; fi
+  if [ "$(git -C "$wt" write-tree)" != "$new" ] \
+      || ! forge_git -C "$wt" -c user.name=forge -c user.email=forge@local commit -q -m "$msg" >/dev/null 2>&1; then
+    git -C "$wt" apply --index -R --whitespace=nowarn "$dir/review.fixes.diff" 2>/dev/null
+    return 2
+  fi
+  printf 'taken %s %s %s\n' "$(git -C "$wt" rev-parse HEAD)" "$files" "$lines" > "$dir/review.fixes"
+}
 
 # A review snapshot is a full export of the reviewed tree plus a git store, as large as the repository's
 # tree, and nothing reads it once its review is over: the fingerprint check that ends the review is its
@@ -382,6 +491,24 @@ forge_accept_tests() { # plan, task dir, repo, reviewed commit: 1 when the affec
   rc=$?
   [ "$rc" = 1 ] && [ -s "$2/accept.tests.md" ] && return 1
   return 0
+}
+
+forge_review_ran() { # run or task dir, checkout, base, reviewed: what the implementer ran on the finished change
+  # From the session's own log (forge-ran.py), for the reviewer to build on instead of running it again. Nothing when
+  # the log does not say, and never a failure.
+  python3 "$SKILL_DIR/scripts/forge-ran.py" "$1/dwarf.log" --worktree "$2" --base "$3" --head "$4" \
+      --clock "$1/dwarf.clock" 2>/dev/null || true
+}
+
+forge_quick_review() { # reviewer spec (model:effort[:harness]): the last words of its prompt when its effort is low
+  local effort="${1#*:}"
+  case "${effort%%:*}" in low|minimal|none) echo; python3 "$_FORGE_ARTIFACT_DIR/forge-contract.py" qa --part quick ;; esac
+}
+
+forge_review_said() { # run or task dir: the implementer's last message, for a reviewer that may repair the change
+  local said
+  said="$(python3 "$_FORGE_ARTIFACT_DIR/forge-contract.py" said --message "$1/dwarf.last" 2>/dev/null)" || said=""
+  [ -z "$said" ] || printf '\n%s\n' "$said"
 }
 
 forge_fail_first() { # review snapshot, run or task dir, repo: advisory fail-first evidence for QA

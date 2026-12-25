@@ -216,6 +216,7 @@ func (d *desktop) openFolders(folders []string) {
 	d.starting.Lock()
 	defer d.starting.Unlock()
 	d.startNow()
+	d.wantRecent()
 }
 
 // startNow brings the app's page, where a folder waits that folder's. The page that is there hears why when the app does not
@@ -245,7 +246,7 @@ func (d *desktop) startNow() {
 		fmt.Fprintf(d.stderr, "forge-dash-window: %v\n", err)
 		d.sayNotStarted(err.Error())
 	case d.current() == before: // else a second open has brought it
-		d.load(link)
+		d.bring(link)
 	}
 }
 

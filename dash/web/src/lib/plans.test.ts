@@ -82,6 +82,13 @@ describe('a goal that goes on from a run', () => {
     expect(draftNow(p)).toMatchObject({ goal: 'Something else', repo: '/src/shop', after: null })
   })
 
+  it('is planned when somebody picked how finely to split it, which forge would else take for one task', () => {
+    const draft = { ...DEFAULT_DRAFT, goal: 'Fix it', repo: '/src/shop', level: 'medium' } as const
+    expect(planRequest(draft)).toEqual({ kind: 'run.plan', repo: '/src/shop', goal: 'Fix it', gate: 'always', decompose_level: 'medium' })
+    expect(planRequest({ ...draft, gate: 'never' })).toMatchObject({ gate: 'never' })
+    expect(planRequest({ ...draft, level: '' })).toEqual({ kind: 'run.plan', repo: '/src/shop', goal: 'Fix it' })
+  })
+
   it('is asked for as a stage, with the settings that differ and none of the models', () => {
     expect(stageRequest('k1')).toEqual({ kind: 'run.next', plan: 'k1' })
     expect(stageRequest('k1', { ...DEFAULT_DRAFT, profile: 'lite', gate: 'always', level: 'low', planner: 'sol', timeout: 600 })).toEqual({ kind: 'run.next', plan: 'k1', planner: 'sol', decompose_level: 'low', timeout: 600 })

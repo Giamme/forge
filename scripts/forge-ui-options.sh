@@ -37,7 +37,8 @@ forge_ui_launch() {
 # run's output or exit code. -I keeps a PYTHON* variable or a stray module in the current
 # directory from changing what runs. FORGE_RUN_REGISTRY=off turns it off.
 forge_ui_register() {
-  python3 -X utf8 -I "$SKILL_DIR/scripts/forge_registry.py" register "$1" </dev/null >/dev/null 2>&1 || true
+  if declare -F forge_beside >/dev/null; then forge_beside python3 -X utf8 -I "$SKILL_DIR/scripts/forge_registry.py" register "$1"
+  else python3 -X utf8 -I "$SKILL_DIR/scripts/forge_registry.py" register "$1" </dev/null >/dev/null 2>&1 || true; fi
   return 0
 }
 

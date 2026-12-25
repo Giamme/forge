@@ -31,11 +31,14 @@ A solo run also records, for forge-ui and for you:
 ```
 <run-dir>/
   status              RUNNING, then PASS|FAIL|UNKNOWN|NOCHANGES|INVALIDATED|TIMEOUT|INFRA|INTERRUPTED|ERROR
+  request.md          with --request: the request as it was given
   dwarf.spec, qa.spec the specs the run was given
   attempts.tsv        epoch, attempt number, status, infrastructure class, dwarf spec; one row per invocation
   pipeline.holder     the process of the run while it holds pipeline.lock: {pid, command, at, id}
   solo.out            why it stopped, when an error of its own ended it
   qa.gate, known_issues.md  the gate's decision (accept, fail or keep) and the findings the threshold tolerated
+  review_fixes        on when the reviewer may repair small findings (--review-fixes, or the profile)
+  review.fixes{,.diff}  what forge took from the reviewer's copy into the working tree (`taken <tree> <files> <lines>`, `refused <why>`, or `left <lines>`), and the change
   qa_threshold        only with --qa-threshold: P0-P3 or none; without it the default P2 applies
 ```
 
@@ -93,6 +96,7 @@ A decomposed run adds:
   tasks/<id>/setup.unfinished          only until the setup has ended, however it ended: a run that was stopped meanwhile does it once more when it goes on
   tasks/<id>/guard.txt                 what forge observed about the implementer (self-commit, orphans, promises)
   tasks/<id>/infra.txt, resume, noretry  infrastructure stop record (<role>.infra plus stage=); QA-only resume marker; no-progress marker
+  tasks/<id>/answer.judged             the last retry kept its code, and a reviewer judged its answer to the findings; the next retry that keeps it is not reviewed
   tasks/<id>/<role>.harness            only while a guarded dispatch runs: its harness's pid and start time, for forge-guard.py stop
   tasks/<id>/qa_threshold              optional per-task blocking threshold: P0-P3, or none (P3; exempt from a looser plan threshold)
   tasks/<id>/escalations.tsv           epoch, attempt, from-spec, to-spec, source (policy|retry|pin|fallback); older rows have 4 columns
@@ -110,6 +114,7 @@ A decomposed run adds:
   tasks/<id>/changes.since.diff        diff from that commit to the one under review; omitted when there is no such range
   tasks/<id>/changes.since.range       the two commits, full hashes
   tasks/<id>/changes.since.stat        diff --stat of that range
+  tasks/<id>/review.fixes{,.diff}      what plan --review-fixes took from the reviewer's copy (`taken <commit> <files> <lines>`, `refused <why>`, or `left <lines>` when it reported no fix), and the change
   tasks/<id>/review_sessions.tsv       one row per review round while plan --reviewer-session is on: round, attempt, mode, reason (not-sampled for a task --reviewer-session-rate left out), session id
   tasks/<id>/implementer_sessions.tsv  one row per attempt while plan --implementer-session is on: row, attempt, mode (continued|fresh|failed), reason, session id
   tasks/<id>/reviewed.dwarf.{session,resolved}   the implementer session that made reviewed.commit, and what it ran as
@@ -123,6 +128,7 @@ A decomposed run adds:
   reviewer_session                     holds on; present while plan --reviewer-session is on
   reviewer_session_rate, reviewer_session_tasks   --reviewer-session-rate's share, and the task ids it picked (one per line)
   implementer_session                  holds on; present while plan --implementer-session is on
+  review_fixes                         present (empty) while plan --review-fixes is on
   <final-review-dir>/review.meta       final-review-<epoch>-<pid>/ or integrate-*/final-review/; base=, tip=, source=, spec=, threshold=, integration=, previous=, since=; session= and session_reason= while reviewer_session is set
   control.log                          one JSON line per human change made with forge control, and per request outcome
   control.requests/                    retry and add requests queued by forge control: one JSON file each, removed once settled

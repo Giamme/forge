@@ -34,7 +34,8 @@ eq = [x for x in a if x.startswith('--resume=')]
 cont = (eq[0].split('=', 1)[1] if eq else a[a.index('--resume')+1] if '--resume' in a
         else a[a.index('--')+1] if 'resume' in a and '--' in a else a[a.index('resume')+1] if 'resume' in a else None)
 qa = ('--disallowed-tools' in a or '--deny' in a or '-s' in a or 'sandbox_mode="read-only"' in a or 'review' in a
-      or (cont is not None and '--permission-mode' not in a))
+      or (cont is not None and '--permission-mode' not in a)
+      or 'your own copy of this change' in p)   # a reviewer that may repair it (--review-fixes) has no read-only flag
 name = 'a.txt' if 'TASK_a' in p else ('b.txt' if 'TASK_b' in p else ('c.txt' if 'TASK_c' in p else ('d.txt' if 'TASK_d' in p else 'change.txt')))
 # A shadow review (forge-shadow.py) is a review the run never reads; it gets its own role so
 # it never shifts the primary reviewer's call numbers or counts.
@@ -298,7 +299,11 @@ class ForgeTests(unittest.TestCase):
   self.assertEqual(r.returncode,0,r.stdout)
   self.assertEqual((p/'verification.status').read_text().strip(),'PASS')
   self.assertIn('REQUIREMENT_SENTINEL',(p/'tasks/a/qa.input').read_text())
-  self.assertIn("Run the task's requested verification",(p/'tasks/a/dwarf.input').read_text())
+  dwarf=(p/'tasks/a/dwarf.input').read_text()
+  self.assertIn('then the tests your change affects',dwarf)
+  # A first attempt has nothing to fix, and a run of two tasks still says who owns which files.
+  self.assertIn('Implement this task in the repository.',dwarf); self.assertNotIn('Fix the findings above',dwarf)
+  self.assertIn('## Ownership and baseline',dwarf); self.assertIn('FORGE_BLOCKED',dwarf)
   self.assertIn('left to forge',(p/'tasks/a/dwarf.input').read_text())   # --verify runs the whole suite after the merge
   self.assertIn('MERGED',(p/'results.tsv').read_text())
   r=self.run_script('forge-parallel.sh','integrate',p,'--approved')
@@ -312,11 +317,13 @@ class ForgeTests(unittest.TestCase):
   self.assertTrue((p/'tasks/b/merged').exists())
   self.assertIn('previous attempt was reviewed',(p/'tasks/a/dwarf.input').read_text())
  def test_unchanged_retry_rejected(self):
+  # A retry that keeps the code has its answer judged once; the next in a row is refused without a review.
   p=self.plan(); self.env['VERDICT']='FAIL'; self.run_script('forge-parallel.sh','run',p)
-  before=(self.root/'calls').read_text().count('qa')
+  reviews=lambda: (self.root/'calls').read_text().count('qa')
+  before=reviews(); r=self.run_script('forge-parallel.sh','retry',p,'a')
+  self.assertEqual(r.returncode,5,r.stdout); self.assertEqual(before+1,reviews())
   self.env['VERDICT']='PASS'; r=self.run_script('forge-parallel.sh','retry',p,'a')
-  self.assertEqual(r.returncode,5,r.stdout)
-  self.assertEqual(before,(self.root/'calls').read_text().count('qa'))
+  self.assertEqual(r.returncode,5,r.stdout); self.assertEqual(before+1,reviews())
  def test_integration_branch_mutation_rejected(self):
   p=self.plan(); self.run_script('forge-parallel.sh','run',p)
   wt=Path((p/'wt_root').read_text().strip())/'_integration'
