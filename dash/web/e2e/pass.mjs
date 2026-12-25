@@ -506,20 +506,23 @@ try {
   const firstLine = (picked.goal ?? '').split('\n')[0].trim()
   await page.getByText(firstLine, { exact: false }).first().waitFor()
 
-  // --- The page that opens first has the keys, and no ring shows before one is pressed. Page Down reads on at once. ---
+  // --- The page that opens first has the keys, and no ring shows before one is pressed. Page Down reads on in a long page that
+  // nobody has pressed on yet, and brings no ring either. ---
   const withKeys = () => page.evaluate(() => {
     const at = document.activeElement
     return { place: !!at?.closest('main'), ring: getComputedStyle(at).outlineStyle !== 'none', what: at?.outerHTML.slice(0, 160) }
   })
-  const readOn = () => page.evaluate(() => [...document.querySelectorAll('main *')].some((el) => el.scrollTop > 100))
-  const begins = (await until(async () => (await withKeys()).place)) ? await withKeys() : { ring: false, what: `nothing: ${(await withKeys()).what}` }
-  if (begins.ring || begins.what.startsWith('nothing')) fail(`at the start the keys are on ${begins.what}${begins.ring ? ', with a ring that nobody asked for' : ''}`)
+  const placed = await until(async () => (await withKeys()).place)
+  const begins = await withKeys()
+  if (!placed || begins.ring) fail(`at the start the keys are on ${begins.what}${begins.ring ? ', with a ring that nobody asked for' : ''}`)
+  await go('#/settings/app')
+  await page.locator('[data-slot=app-settings]').waitFor()
   await page.keyboard.press('PageDown')
-  if (!(await until(readOn))) fail(`Page Down did not scroll Home, which nobody had pressed on: the keys are on ${(await withKeys()).what}`)
+  if (!(await until(() => page.locator('[data-slot=app-settings]').evaluate((el) => el.scrollTop > 200)))) fail(`Page Down did not scroll the settings: the keys are on ${(await withKeys()).what}`)
   else if ((await withKeys()).ring) fail('Page Down brought the ring of the keyboard up')
   else step('the page that opens has the keys, with no ring: Page Down reads on')
-  await page.keyboard.press('Home')
-  await until(async () => !(await readOn()))
+  await go('#/home')
+  await page.getByText(firstLine, { exact: false }).first().waitFor()
 
   // --- The key that a result has for its changes comes in the place of its age, and lies over none of its other words. ---
   const changes = page.getByRole('link', { name: /^Changes of / }).first()
