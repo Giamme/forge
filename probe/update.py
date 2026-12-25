@@ -469,10 +469,15 @@ def with_a_password():
     global newest
     newest = '0.26'
     owned = [npm_root, str(pathlib.Path(npm_root).parents[1] / 'bin')]
+    # what sudo keeps of a person's, and where the administrator's npm asks
+    for how in ((), ('-H',)): say('sudo', *how, 'has', run('sudo', *how, 'sh', '-c', 'echo "HOME=$HOME PATH=$PATH"; command -v node npm', quiet=True).stdout.strip().replace('\n', ' | ')[:600])
+    say('a terminal finds', run(os.environ.get('SHELL', '/bin/zsh'), '-lic', 'type -a node npm forge', quiet=True).stdout.strip().replace('\n', ' | ')[:600])
+    run('sudo', '-H', 'env', 'PATH=' + env['PATH'], 'npm', 'config', 'set', 'registry', 'http://127.0.0.1:9911/', '--location=user', quiet=True)
     run('sudo', 'chown', '-R', 'root:wheel', *owned, quiet=True); say('npm\'s folder is now of', run('stat', '-f', '%Su %Sp', npm_root, quiet=True).stdout.strip())
     run('open', '-a', '/Applications/Forge.app', quiet=True); time.sleep(0.5)
     press_enter('Check for updates', 'Check for updates')
     say('the row:', shows(lambda it: '0.26 is out' in (it.get('row') or ''), 40)); picture('7-row')
+    say('its line:', ask_page("say([...document.querySelectorAll('[data-slot=forge-version] code')].map((one) => one.innerText).join(' || '))"))
     press_enter('Open a terminal', 'Open a terminal'); time.sleep(3); picture('7-typed'); say('the keys are in:', shows(lambda it: True).get('keys')); say('version before Enter:', (pathlib.Path(npm_root) / '@giamme/forge/VERSION').read_text().strip())
     key(ENTER); say('the page:', shows(lambda it: '0.26 is here' in (it.get('row') or ''), 120)); time.sleep(1); picture('7-ran'); places()
     say('npm\'s folder is still of', run('stat', '-f', '%Su %Sp', npm_root + '/@giamme/forge', quiet=True).stdout.strip(), '| the app\'s folder of', run('stat', '-f', '%Su %Sp', str(data / 'forge-dash'), quiet=True).stdout.strip())
@@ -493,7 +498,10 @@ def a_harness():
     """codex, where npm needs a password: what its page offers, and that it is there by itself once it has come in a terminal"""
     page = "say({ is: document.querySelector('[data-slot=harness]')?.innerText.replace(/\\s+/g, ' ').slice(0, 520) })"
     go('#/library/harnesses'); time.sleep(1.5)
-    ask_page("const row = [...document.querySelectorAll('button, [role=row], tr')].find((one) => one.innerText.trim().startsWith('codex')); row?.click(); say(row?.tagName)"); time.sleep(1)
+    row = "[...document.querySelectorAll('button, [role=row], tr')].find((one) => one.innerText.trim().startsWith('codex'))"
+    got = shows(lambda it: it['row'], 15, f"say({{ row: {row}?.tagName ?? '', page: document.querySelector('main')?.innerText.replace(/\\s+/g, ' ').slice(0, 300) ?? '' }})"); say('its row:', got)
+    if not got.get('row'): picture('9-no-row')
+    ask_page(f"{row}?.click(); say(1)"); time.sleep(1)
     ask_page("const by = [...document.querySelectorAll('[data-slot=harness] button')].find((one) => one.innerText.trim() === 'npm'); by?.click(); say(!!by)"); time.sleep(0.6)
     say('codex:', ask_page(page)); picture('9-codex')
     made = pathlib.Path(tempfile.mkdtemp()) / 'codex'; (made / 'bin').mkdir(parents=True)
