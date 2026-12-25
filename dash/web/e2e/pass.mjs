@@ -21,7 +21,7 @@ import axe from 'axe-core'
 import { chromium } from 'playwright-core'
 import { appLog } from './app-log.mjs'
 import { desk as deskPart } from './desk.mjs'
-import { closing, oneStepBehind, soonOver, still, tipOver, uneven, until, wordsUnder } from './hands.mjs'
+import { answers, closing, oneStepBehind, soonOver, still, tipOver, uneven, until, wordsUnder } from './hands.mjs'
 
 const windows = process.platform === 'win32'
 const linux = process.platform === 'linux'
@@ -1002,6 +1002,10 @@ try {
       await page.waitForSelector('[data-slot=page-header]')
       await pause(1500) // the panels' first reads
       if (process.env.FORGE_DASH_E2E_SHOTS) await page.screenshot({ path: join(process.env.FORGE_DASH_E2E_SHOTS, `${name}-${theme}.png`) })
+      if (name === 'harnesses') {
+        await page.getByRole('tab', { name: 'Installed', exact: true }).click() // the page opens on the tab that was seen last
+        if (!(await answers(page, page.locator('[data-harness]:visible').last()))) fail(`${address} (${theme}): a row that can be pressed does not answer to the pointer`)
+      }
       const closed = await page.evaluate(() =>
         [...document.querySelectorAll('.dv-view:not(.visible) :is(a[href], button, input, select, textarea, [tabindex="0"])')]
           .filter((key) => key.checkVisibility({ visibilityProperty: true }))

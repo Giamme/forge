@@ -142,6 +142,16 @@ export async function wordsUnder(row, key) {
   }, await key.elementHandle())
 }
 
+// answers says whether something looks another once the pointer is on it, as all that can be pressed does.
+export async function answers(page, target) {
+  await page.mouse.move(1, 1)
+  const atRest = await target.screenshot()
+  await isOver(page, target)
+  const over = await target.screenshot()
+  await page.mouse.move(1, 1)
+  return !atRest.equals(over)
+}
+
 // tipOver rests the pointer on something, in the app or in an extension's page, and gives what its tip says and what is wrong
 // with it. A browser shows a title in a tip of its own: it must find none meanwhile, and the thing has its title back afterwards.
 export async function tipOver(page, target) {
