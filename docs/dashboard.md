@@ -687,9 +687,10 @@ the channel it was installed with (npm, Homebrew, the vendor's installer), showi
 `forge doctor` runs after. By default it updates when you say so; it can also update by itself once
 no session and no run uses the harness. A command that wants an administrator's password is typed into a
 terminal for you to run (**Open a terminal**). What you install, update or remove in a terminal shows here
-within seconds. **Skip** passes over one version. **Marketplace** compares the harnesses, each claim with
-its source, and installs one; **In use** shows the terminal sessions and forge's dwarves and reviewers
-running on each (an update waits for them), and **History** what the app changed.
+within seconds, and one that has just come is asked about at once. **Skip** passes over one version.
+**Marketplace** compares the harnesses, each claim with its source, and installs one; **In use** shows the
+terminal sessions and forge's dwarves and reviewers running on each (an update waits for them), and
+**History** what the app changed.
 
 ## Projects, the Library and Settings
 
@@ -897,7 +898,7 @@ from another host. It has no account and sends no telemetry. What leaves your ma
 
 - **The checks for updates**, once a day unless you turn them off: the package name of each harness and of
   forge, to the npm registry (`registry.npmjs.org`), Homebrew's API (`formulae.brew.sh`) or GitHub's API
-  (`api.github.com`), for the newest version.
+  (`api.github.com`), for the newest version. A harness that has just come is asked about once then.
 - **What you write in a chat** goes to the model you picked, through its harness, with the parts of the
   repository it reads: the same as a run's planner.
 - **What you ask for**: a harness update or install downloads through its own installer, the skill

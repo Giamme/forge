@@ -65,6 +65,7 @@ describe('This harness', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Skip 0.180.0' }))
     expect(m.saved.get('harness.skip.codex')).toBe('0.180.0')
     expect(screen.getByText('Up to date')).toBeInTheDocument()
+    expect(screen.getByText('0.180.0 (skipped), checked 9 min ago')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Update/ })).toBeNull()
   })
 
@@ -95,6 +96,19 @@ describe('This harness', () => {
     m.event('harnesses', { ...admins, newest: { ...here.newest, codex: { ...here.newest.codex, state: 'current' } } })
     expect(screen.queryByText('Update by hand')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Open a terminal' })).toBeNull()
+  })
+
+  it('offers nothing for one that has just come, before its channel has said what is the newest', async () => {
+    const m = await render('codex', [])
+    const { codex, ...others } = report().newest
+    m.event('harnesses', report({ newest: others }))
+    expect(screen.getByRole('heading', { name: 'codex 0.178.0' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Update' })).toBeNull()
+    expect(willRun()).toEqual([])
+    m.event('harnesses', report({ newest: { ...others, codex: { ...codex, state: 'error', detail: 'it answered 500' } } }))
+    expect(screen.getByRole('button', { name: 'Update' })).toBeInTheDocument()
+    m.event('harnesses', report({ newest: others, checks: 'off' }))
+    expect(screen.getByRole('button', { name: 'Update' })).toBeInTheDocument()
   })
 
   it('opens a terminal with the install that only an administrator may do', async () => {

@@ -365,7 +365,7 @@ export function useSkipped(): Record<string, string> {
 export function newestOf(report: Report | undefined, id: string, skipped?: string): Newest | undefined {
   const newest = report?.newest[id]
   if (!newest) return undefined
-  if (newest.state === 'ready' && skipped && newest.version === skipped) return { ...newest, state: 'current', detail: `${skipped} skipped` }
+  if (newest.state === 'ready' && skipped && newest.version === skipped) return { ...newest, state: 'current', detail: 'skipped' }
   return newest
 }
 

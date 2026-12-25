@@ -226,7 +226,13 @@ func (m *Manager) SettingsChanged() {
 }
 
 // ScanSoon scans in the background (the panel's Scan): the topic carries the result.
-func (m *Manager) ScanSoon() { go m.Scan(m.background()) }
+func (m *Manager) ScanSoon() {
+	ctx := m.background()
+	go func() {
+		m.Scan(ctx)
+		m.checkNew(ctx)
+	}()
+}
 
 // CheckSoon checks for updates in the background (the panel's Check now), even with daily checks off.
 func (m *Manager) CheckSoon() { go m.Check(m.background(), true) }
@@ -268,7 +274,27 @@ func (m *Manager) Scan(ctx context.Context) {
 
 // Check asks each installed harness's channel for its newest version. force: Check now, which runs
 // even when the daily checks are off. Nothing is asked about a harness that is not installed.
-func (m *Manager) Check(ctx context.Context, force bool) {
+func (m *Manager) Check(ctx context.Context, force bool) { m.check(ctx, force) }
+
+// checkNew asks for the harnesses alone that have come since the last check, or are newer than what that one read. Without an answer
+// a page could not say of one that was just installed whether there is anything to update.
+func (m *Manager) checkNew(ctx context.Context) {
+	var came []string
+	m.mu.Lock()
+	first := m.lastCheck == 0 // the one of all of them is to come
+	for _, f := range m.scan.Harnesses {
+		if read, asked := m.newest[f.ID]; f.State != Missing && (!asked || compare(read.Version, f.Version) == -1) {
+			came = append(came, f.ID)
+		}
+	}
+	m.mu.Unlock()
+	if !first && len(came) > 0 {
+		m.check(ctx, false, came...)
+	}
+}
+
+// check asks for these harnesses, or for all of them and Forge.
+func (m *Manager) check(ctx context.Context, force bool, only ...string) {
 	m.mu.Lock()
 	if m.checking || (!force && m.checksSetting() == "off") || m.opts.Checker == nil {
 		m.mu.Unlock()
@@ -290,16 +316,21 @@ func (m *Manager) Check(ctx context.Context, force bool) {
 		})
 	}
 	for _, f := range scan.Harnesses {
-		if f.State != Missing {
+		if f.State != Missing && (len(only) == 0 || slices.Contains(only, f.ID)) {
 			entry, _ := m.opts.Catalogue.Entry(f.ID)
 			ask(f, entry)
 		}
 	}
-	if self.Version != "" && (force || m.opts.ForgeUnasked == nil || !m.opts.ForgeUnasked()) {
+	if len(only) == 0 && self.Version != "" && (force || m.opts.ForgeUnasked == nil || !m.opts.ForgeUnasked()) {
 		ask(self.found(), forgeEntry)
 	}
 	wg.Wait()
 	m.mu.Lock()
+	if ctx.Err() != nil { // the app ends, and what was not answered for that says nothing about a channel
+		m.checking = false
+		m.mu.Unlock()
+		return
+	}
 	for id, newest := range results {
 		if prev, ok := m.newest[id]; ok && newest.State == Offline && prev.Version != "" {
 			prev.Detail = "not checked again: " + newest.Detail
@@ -307,7 +338,9 @@ func (m *Manager) Check(ctx context.Context, force bool) {
 		}
 		m.newest[id] = newest
 	}
-	m.lastCheck = m.opts.Now().UnixMilli()
+	if len(only) == 0 {
+		m.lastCheck = m.opts.Now().UnixMilli()
+	}
 	m.checking = false
 	m.mu.Unlock()
 	m.save()
@@ -574,6 +607,7 @@ func (m *Manager) Ended(kind, id string, state command.State) {
 		}
 		m.history.Add(record)
 		m.opts.Publish(HistoryTopic, m.History(50))
+		m.checkNew(m.background())
 	}()
 }
 

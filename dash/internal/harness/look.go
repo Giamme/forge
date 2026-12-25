@@ -43,6 +43,7 @@ func (m *Manager) lookOut(ctx context.Context) {
 			moved = false
 			if places := m.places(); places != m.scanned() {
 				m.Scan(ctx)
+				go m.checkNew(ctx)
 			}
 		}
 	}
