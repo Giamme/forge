@@ -6,14 +6,15 @@
 // go with what they show.
 import type { KeyboardEvent } from 'react'
 
-// What Tab stops at in a row. A row is one key, or holds a few: a table's head has its order, its menu and its edge.
-const KEYS = 'a[href], button, [role="separator"]'
+// What Tab stops at in a row. A row is one key, or holds a few: a table's head has its order, its menu and its edge, and its
+// row a link or a box. A key that has data-by-arrows is no stop: what it does the arrow keys do as well.
+const KEYS = ':is(a[href], button, input, [role="separator"]):not([data-by-arrows])'
 const keysOf = (row: Element) => (row.matches(KEYS) ? [row] : [...row.querySelectorAll(KEYS)]) as HTMLElement[]
 
-const SHOWS = '[aria-current]:not([aria-current="false"])'
+const SHOWS = '[aria-current]:not([aria-current="false"]), [aria-selected="true"]'
 
 // oneStop is the ref of such a list, in which rows finds the rows. Its stop is the row that has the keys, or had them
-// last; else the row of the page that shows, else the first.
+// last; else the row that is picked or the one of the page that shows, else the first.
 export const oneStop = (rows: string) => (list: HTMLElement | null) => {
   if (!list) return
   let had: Element | undefined
@@ -37,7 +38,7 @@ export const oneStop = (rows: string) => (list: HTMLElement | null) => {
     settle()
   }
   const watch = new MutationObserver(settle)
-  watch.observe(list, { childList: true, subtree: true, attributeFilter: ['aria-current'] })
+  watch.observe(list, { childList: true, subtree: true, attributeFilter: ['aria-current', 'aria-selected'] })
   list.addEventListener('focusin', took)
   settle()
   return () => {

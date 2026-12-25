@@ -456,6 +456,24 @@ describe('DataGrid', () => {
     expect(dir).toHaveFocus()
   })
 
+  it('has what the picked row holds as stops, and Up and Down go on through the rows from there', async () => {
+    const linked: GridColumn<Item> = { id: 'name', header: 'Name', cell: ({ row: { original } }) => <a href={`#/${original.id}`}>{original.name}</a> }
+    await renderPanel(<Grid own={[linked, ...columns.slice(1)]} />)
+    const stops = () => within(grid()).getAllByRole('link').filter((link) => link.tabIndex === 0).map((link) => link.textContent)
+    const picked = () => grid().querySelector('[aria-selected="true"]')?.getAttribute('data-row')
+    expect(stops()).toEqual(['beta']) // the first, while none is picked
+    fireEvent.keyDown(grid(), { key: 'End' })
+    await waitFor(() => expect(stops()).toEqual(['gamma']))
+    screen.getByRole('link', { name: 'gamma' }).focus()
+    await userEvent.keyboard('{ArrowUp}')
+    expect(grid()).toHaveFocus()
+    expect(picked()).toBe('a')
+    await userEvent.keyboard('{ArrowUp}')
+    expect(picked()).toBe('b')
+    await waitFor(() => expect(stops()).toEqual(['beta']))
+    expect(within(grid()).getByRole('button', { name: 'Show its parts' })).toHaveAttribute('tabindex', '-1') // Right and Left do that
+  })
+
   it('leaves the room of its heads over the row the keyboard goes to', async () => {
     const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
       return this.tagName === 'THEAD' ? 68 : 36

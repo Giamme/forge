@@ -388,7 +388,7 @@ Option that of Alt, and a terminal leaves the Cmd ones to the app.
 | Alt Shift ← → ↑ ↓ | go to the next panel that way, the detail pane and the drawer too, and past the last one on the left to the sidebar; the cursor comes back to the field it left. With Ctrl, move the active panel that way |
 | Alt Shift M / F / O / W | maximise, float, open in a window of its own, or close the active panel (in the app's own window on a Mac, Cmd W ends the terminal in front, then hides the drawer, or closes the window when there is neither, and Cmd Shift W always the window) |
 | Alt Shift Page Up / Page Down | the tab before, the tab after |
-| Space / Shift Space, or Page Down / Page Up | read on and back in the page you went to, with no press in it first; Page Down and Page Up also from the field of a chat, through what was said. Home and End go to its start and its end, ↑ ↓ line by line |
+| Space / Shift Space, or Page Down / Page Up | read on and back in the page you went to, with no press in it first; Page Down and Page Up also from the field of a chat, through what was said. Home and End go to its start and its end, ↑ ↓ line by line. Where the page is a table, they go from row to row, Enter opens the row that is picked, and Tab goes on past the table |
 | Ctrl Z / Ctrl Shift Z, or Alt Shift Z / Y | undo the last change of the page's arrangement, or do it again |
 | Ctrl A | mark the words of the panel you are in, to copy them |
 | Alt Shift N | start a run (on a Mac also Cmd N, in the app's own window) |

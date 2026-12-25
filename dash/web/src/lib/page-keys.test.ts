@@ -14,7 +14,7 @@ function lay(html: string) {
     el.getClientRects = () => [new DOMRect(0, 0, 500, 500)] as unknown as DOMRectList
   }
   for (const el of document.querySelectorAll<HTMLElement>('[id]')) {
-    Object.defineProperties(el, { clientHeight: { value: 400 }, scrollHeight: { value: 1000 } })
+    Object.defineProperties(el, { clientHeight: { value: 400 }, scrollHeight: { value: el.dataset.whole === undefined ? 1000 : 400 } })
     el.style.overflowY = 'auto'
     el.getBoundingClientRect = () => new DOMRect(0, 0, 500, 400)
     el.scrollTo = (() => went.push(el.id)) as typeof el.scrollTo
@@ -57,6 +57,34 @@ describe('the keys that read on', () => {
     lay('<main><div id="all"></div></main>')
     press('PageDown')
     expect(went).toEqual(['over', 'all'])
+  })
+
+  const table = (rows: string, more = '') =>
+    `<header><a role="tab" aria-selected="true" tabindex="0">Tasks</a></header>
+     <main><div id="part" ${more}><table role="grid" tabindex="0"><tbody>${rows}</tbody></table></div></main>`
+  const goesTo = (key: string) => {
+    const heard: string[] = []
+    at('table').addEventListener('keydown', (event) => heard.push(event.key))
+    at('header a').focus()
+    press(key)
+    return [document.activeElement?.tagName, ...heard]
+  }
+
+  it('go into a page’s table, which one goes through row by row, and take the key along', () => {
+    lay(table('<tr data-row="1"></tr>'))
+    expect(goesTo('ArrowDown')).toEqual(['TABLE', 'ArrowDown'])
+    expect(goesTo('End')).toEqual(['TABLE', 'End'])
+    lay(table('<tr data-row="1"></tr>', 'data-whole')) // all of it shows
+    expect(goesTo('ArrowDown')).toEqual(['TABLE', 'ArrowDown'])
+    expect(went).toEqual([])
+  })
+
+  it('scroll a table by the space bar, which ticks a row in it, and one that has no rows', () => {
+    lay(table('<tr data-row="1"></tr>'))
+    expect(goesTo(' ')).toEqual(['A'])
+    lay(table(''))
+    expect(goesTo('ArrowDown')).toEqual(['A'])
+    expect(went).toEqual(['part', 'part'])
   })
 
   it('bring no ring after a press with the pointer, as any other key does', () => {

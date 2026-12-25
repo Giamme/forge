@@ -117,10 +117,16 @@ function linesOf<T extends object>(rows: Row<GridFeatures, T>[], groups: GridGro
 }
 
 // The heads are one stop of the Tab key, on one column's order, menu and edge at a time, and so are the keys that fold a
-// group: Left and Right go from head to head, Up and Down from group to group.
+// group: Left and Right go from head to head, Up and Down from group to group. The third is what the picked row holds, a
+// link or a box: with those of every row, the way out of a long table took as many presses as it has rows.
 const HEADS = 'th'
 const headsAsOneStop = oneStop(HEADS)
 const groupsAsOneStop = oneStop('tr[data-group]')
+const rowsAsOneStop = oneStop('tr[data-row]')
+const linesAsStops = (body: HTMLElement | null) => {
+  const stops = [groupsAsOneStop(body), rowsAsOneStop(body)]
+  return () => stops.forEach((stop) => stop?.())
+}
 
 export function DataGrid<T extends object>({
   table,
@@ -274,9 +280,17 @@ export function DataGrid<T extends object>({
     const timer = setTimeout(() => setWanted(null), 500)
     return () => clearTimeout(timer)
   }, [wanted])
-  const onGroupKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    const from = (event.target as Element).closest<HTMLElement>('tr[data-group]')?.dataset.group
-    if (!lines || from === undefined || !plain(event)) return
+  const onLineKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (!plain(event)) return
+    const line = (event.target as Element).closest<HTMLElement>('tr[data-group], tr[data-row]')?.dataset
+    // From a link or a box in a row the arrows go on through the rows.
+    if (line?.row !== undefined && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+      event.preventDefault()
+      event.currentTarget.closest('table')?.focus({ preventScroll: true })
+      move(rows.findIndex((row) => row.id === line.row) + (event.key === 'ArrowDown' ? 1 : -1))
+    }
+    const from = line?.group
+    if (!lines || from === undefined) return
     const heads = lines.flatMap((line, at) => ('group' in line ? [{ ...line, at }] : []))
     const here = heads.findIndex((head) => head.group === from)
     const to = { ArrowDown: here + 1, ArrowUp: here - 1, Home: 0, End: heads.length - 1 }[event.key]
@@ -351,7 +365,7 @@ export function DataGrid<T extends object>({
             </tr>
             {filters && <FilterRow table={table} columns={columns} rest={!grow} />}
           </thead>
-          <tbody ref={groupsAsOneStop} onKeyDown={onGroupKeyDown}>
+          <tbody ref={linesAsStops} onKeyDown={onLineKeyDown}>
             {padTop > 0 && <Gap height={padTop} span={span} />}
             {shown.map((at) => {
               const line = lines?.[at]
@@ -579,6 +593,7 @@ const GridRow = memo(function GridRow<T extends object>({
                 {canExpand ? (
                   <button
                     type="button"
+                    data-by-arrows
                     tabIndex={-1}
                     aria-label={row.getIsExpanded() ? 'Hide its parts' : 'Show its parts'}
                     onClick={(event) => {
