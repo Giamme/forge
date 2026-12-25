@@ -372,9 +372,10 @@ try {
   else if (tries.every(heldBack)) step(`the hostile extension: ${tries.length} tries, and each came to what it should`)
 
   // --- The first press in a page that was just opened counts at once, though the app gave it the keys. Only Chrome's word goes
-  // with what a page tells of a press; without it the app knew after five seconds (web/src/lib/frame-input.ts). ---
+  // with what a page tells of a press; without it the app knew after five seconds (web/src/lib/frame-input.ts). By then the page
+  // has tried what needs a press: right after one its link opens, in a window before this one, and no press comes here any more. ---
   await go('#/home')
-  await toTheProbe(`return 'hello' in (window.probe ?? {})`)
+  await toTheProbe(`return 'a menu with no click' in (window.probe ?? {})`)
   const copies = await inside('hostile', () => webkit.script(`const key = document.getElementById('copy')
     key.addEventListener('click', async () => {
       const at = performance.now()
