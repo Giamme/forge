@@ -48,7 +48,7 @@ export default function HarnessesPanel(_props: PanelProps) {
   const report = useHarnesses()
   useScanAgain(report, 60_000)
   const box = useRef<HTMLDivElement>(null)
-  const [narrow, measure] = useNarrow(520)
+  const [narrow, measure] = useNarrow(560) // as wide as the table is at least
   const usage = useHarnessUsage(box)
   const root = useCallback(
     (element: HTMLDivElement | null) => {

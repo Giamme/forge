@@ -488,7 +488,7 @@ function RepoFinder({
         />
       </div>
       {/* As high as with all of them in it: a list that got shorter would move the field away from under the keys. */}
-      <div data-slot="found" className="flex flex-col gap-1" style={{ height: `min(18rem, ${repos.length * 1.75}rem)` }}>
+      <div data-slot="found" className="flex flex-col gap-1" style={{ height: `min(288px, ${7 * repos.length} * var(--spacing))` }}>
         {lead + shown.length > 0 ? (
           <div {...keys.list} aria-label="Repositories" className="flex min-h-0 flex-col overflow-y-auto">
             {folder && (

@@ -64,7 +64,7 @@ export function ExtensionSettings({ extension: e, scope, off }: { extension: Ext
           }
           return (
             <div key={name} className="grid items-start gap-x-6 gap-y-1 @min-[560px]:grid-cols-[210px_minmax(0,1fr)]">
-              <label htmlFor={field} className="text-body leading-key text-ink">
+              <label htmlFor={field} className="flex min-h-key items-center text-body text-ink">
                 {s.title}
               </label>
               <span className="flex min-w-0 flex-col gap-1">
