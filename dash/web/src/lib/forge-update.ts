@@ -50,12 +50,17 @@ export function updateForgeAsk(report: Report, version: string): Ask {
     action: 'Update',
     request: { kind: 'harness.update', harness: FORGE_ID },
     wait: true,
-    ...(comes && { closeOnDone: true, goOn: () => void askStartAgain() }),
+    // Where a checkout moves on to is known only once it has.
+    ...(comes && { closeOnDone: true, goOn: () => void askStartAgain(report.self?.channel.id === 'git' ? '' : version) }),
   }
 }
 
-// newForge is the Forge that came while this app ran: another version, or a build of the same one.
-export const newForge = (self: Self | undefined): string => (self?.next && self.next !== 'dev' && self.next !== self.app ? `Forge ${self.next}` : 'a newer build of Forge')
+// newForge is the Forge that came while this app ran: another version, or a build of the same one. brought is what an update has
+// just brought, which self does not say yet.
+export function newForge(self: Self | undefined, brought = ''): string {
+  const next = self?.next || brought
+  return next && next !== 'dev' && next !== self?.app ? `Forge ${next}` : 'a newer build of Forge'
+}
 
 // notesOf is the page on GitHub that says what is new in a version. A build of somebody's own has none.
 export function notesOf(version: string | undefined): string | undefined {

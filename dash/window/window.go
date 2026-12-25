@@ -76,6 +76,7 @@ type desktop struct {
 	look    func() view     // how the window stands on the screen
 	files   func() []string // the files that were dropped on the page (dropped)
 	onMain  func(func())    // runs something on the main thread
+	inDock  func(bool)      // has the program in the Dock of a Mac, or takes it out of there
 	warn    func(what, why string)
 
 	ready     sync.Once
@@ -125,6 +126,7 @@ func show(o options, link *url.URL, s starter, stderr io.Writer) int {
 	d.tell = func(script string) { d.win.ExecJS(script) }
 	d.look, d.onMain, d.files = d.lookAtWindow, application.InvokeSync, d.dropped
 	d.warn = func(what, why string) { go alert(what, why) } // its box waits for the person
+	d.inDock = func(stands bool) { standInDock(d.win, stands) }
 	d.own = installedAt(ownFile(o.stateDir))
 	d.startListening()
 	letIn()
@@ -291,13 +293,7 @@ func (d *desktop) wire() {
 			d.showMenu()
 		}
 	})
-	// A press on the icon in the Dock while no window is there.
-	d.app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) {
-		if d.isClosed() {
-			d.forward()
-			go d.startAgain() // the app may have stopped meanwhile
-		}
-	})
+	d.app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) { go d.reopened() })
 	// A folder is let go of on the icon, in the Dock or among the programs, or opened with Forge from the Finder: each of
 	// several by itself.
 	d.app.Event.OnApplicationEvent(events.Common.ApplicationOpenedWithFile, func(event *application.ApplicationEvent) {
@@ -315,6 +311,15 @@ func (d *desktop) setBehind(behind bool) {
 		d.lookAtNotes()
 		d.wantRecent()
 	}
+}
+
+// reopened is a press on the icon, in a Mac's Dock or among its programs, while this one runs. The system has brought the window
+// forward, where there is one. The app may have stopped meanwhile.
+func (d *desktop) reopened() {
+	if d.isClosed() {
+		d.forward()
+	}
+	d.startAgain()
 }
 
 func (d *desktop) isClosed() bool {

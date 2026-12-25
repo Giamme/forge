@@ -20,12 +20,12 @@ import { Button } from '@/components/ui/button'
 import { useIconPlace } from '@/lib/app-icon'
 import { hearWindow, tellWindow, useDesktop, windowCommand } from '@/lib/desktop'
 import { newForge } from '@/lib/forge-update'
-import { useHarnesses, type Self } from '@/lib/harnesses'
+import { useHarnesses } from '@/lib/harnesses'
 import { useJob } from '@/lib/jobs'
 import { useTopic } from '@/lib/live'
 import { usePanelFaces } from '@/lib/panel-face'
 import { usePref } from '@/lib/prefs'
-import { CLOSE_NOTICED_KEY, commandsAtWork, endApp, setAsked, terminalWords, useAsked, useCommandsAtWork, whatEnds, type Ends } from '@/lib/quit'
+import { CLOSE_NOTICED_KEY, commandsAtWork, endApp, setAsked, terminalWords, useAsked, useBrought, useCommandsAtWork, whatEnds, type Ends } from '@/lib/quit'
 import { startAgain } from '@/lib/start-again'
 import { busyWith, type TerminalInfo, type TerminalList } from '@/lib/terminals'
 import { capital } from '@/lib/transcript'
@@ -38,7 +38,7 @@ export function QuitDialog() {
   const job = useJob()
   const commands = useCommandsAtWork()
   const unsaved = [...usePanelFaces().values()].filter((face) => face.dirty)
-  const self = useHarnesses()?.self
+  const forge = newForge(useHarnesses()?.self, useBrought())
   const [, setNoticed] = usePref(CLOSE_NOTICED_KEY, false)
   const [quitting, setQuitting] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
@@ -50,7 +50,7 @@ export function QuitDialog() {
     setQuitting(true)
     setFailed(null)
     try {
-      await (how === 'quit' ? endApp() : startAgain(newForge(self)))
+      await (how === 'quit' ? endApp() : startAgain(forge))
       setAsked(null)
     } catch (error) {
       setFailed(error instanceof Error ? error.message : String(error))
@@ -87,7 +87,7 @@ export function QuitDialog() {
         {which === 'close' ? (
           <CloseQuestion running={running} quitting={quitting} onQuit={() => void end('quit')} />
         ) : which === 'start-again' ? (
-          <StartAgainQuestion self={self} {...question} />
+          <StartAgainQuestion forge={forge} {...question} />
         ) : (
           <QuitQuestion {...question} />
         )}
@@ -173,7 +173,7 @@ function QuitQuestion({ ends, running, blind, ending, failed, onEnd }: Question)
 
 // StartAgainQuestion is asked once another Forge has come while this one ran (lib/forge-update.ts). In a browser nothing
 // starts the app again but the person.
-function StartAgainQuestion({ self, ends, running, blind, ending, failed, onEnd }: Question & { self?: Self }) {
+function StartAgainQuestion({ forge, ends, running, blind, ending, failed, onEnd }: Question & { forge: string }) {
   const canStart = !!useDesktop()?.canStart
   const does = canStart ? 'Start again' : 'Quit'
   const comes = canStart ? 'It comes once Forge starts again' : 'It comes once you quit this one and open it again'
@@ -191,7 +191,7 @@ function StartAgainQuestion({ self, ends, running, blind, ending, failed, onEnd 
   return (
     <>
       <AlertDialogBody>
-        <AlertDialogTitle>{upper(newForge(self))} is here</AlertDialogTitle>
+        <AlertDialogTitle>{upper(forge)} is here</AlertDialogTitle>
         <AlertDialogDescription>
           {ends.length ? `${comes}. What is ${blind && running.length ? 'open' : 'at work'} in the app ends with that:` : `${comes}. Nothing is at work in the app${closes(running)}. `}
           {!ends.length && goesOn}

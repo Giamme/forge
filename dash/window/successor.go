@@ -66,8 +66,12 @@ func (d *desktop) bring(link *url.URL) {
 // goes on, and makeRoom says so.
 func (d *desktop) makeRoom(link *url.URL) bool {
 	d.stopListening() // the new window would leave the page to this one (openInOther)
+	// A Mac's Dock has an icon for each program that runs, and keeps the one of a program that has ended beside those of late: with
+	// both of them there at once, Forge would stand in it twice from now on.
+	d.onMain(func() { d.inDock(false) })
 	if err := d.starter.openWindow(d.stderr); err != nil {
 		fmt.Fprintf(d.stderr, "forge-dash-window: the window stays as it was before the update: %v\n", err)
+		d.onMain(func() { d.inDock(true) })
 		d.startListening()
 		return false
 	}

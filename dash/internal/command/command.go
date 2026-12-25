@@ -467,6 +467,18 @@ func (r *Runner) AtWork() []string {
 	return lines
 }
 
+// Changing says whether a command is changing harness now.
+func (r *Runner) Changing(harness string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, c := range r.commands {
+		if c.harness == harness && c.state == Running {
+			return true
+		}
+	}
+	return false
+}
+
 // Start runs a prepared command, once. It returns as soon as the process started; its topic follows it.
 // An update whose harness is in use is refused (InUse): StartWhenIdle waits instead.
 func (r *Runner) Start(id string) (State, error) { return r.start(id, false) }

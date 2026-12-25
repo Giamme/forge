@@ -10,6 +10,7 @@ state, config = home / '.local/state/forge/dash', home / '.config/forge/dash'
 data = home / '.local/share/forge/dash'
 traced = pathlib.Path(tempfile.gettempdir()) / 'forge-trace.log'
 out.mkdir(parents=True, exist_ok=True)
+os.chdir(tempfile.gettempdir())  # Windows would take the checkout's own forge.cmd for npm's
 env = {**{k: v for k, v in os.environ.items() if k != 'CI'}, 'FORGE_DASH_RELEASES': str(work / 'releases'), 'FORGE_DASH_CHROME': str(out / 'no-chrome'), 'FORGE_DASH_BROWSER': ''}
 
 
@@ -121,15 +122,40 @@ else:
         u.EnumWindows(ctypes.WINFUNCTYPE(t.BOOL, t.HWND, t.LPARAM)(each), 0)
 
 
-def picture(name, wide=1500):
+def picture(name, wide=1500, image=None):
     from PIL import ImageGrab
-    time.sleep(0.2)
-    image = ImageGrab.grab().convert('RGB')
+    if image is None:
+        time.sleep(0.2)
+        image = ImageGrab.grab().convert('RGB')
     if image.width > wide: image = image.resize((wide, image.height * wide // image.width))
     image.save(out / f'{name}.jpg', quality=82)
     data = base64.b64encode((out / f'{name}.jpg').read_bytes()).decode()
     for i in range(0, len(data), 4000): print(f'P:{name}:{data[i:i + 4000]}')
     print(f'P:{name}:end', flush=True)
+
+
+def film(name, seconds, does):
+    """what the screen shows while does runs: the Dock each time that it changes, and the whole of it four times a second"""
+    from PIL import Image, ImageChops, ImageDraw
+    folder = out / name; folder.mkdir()
+    shown = subprocess.Popen([os.environ['HAND'], 'film', str(folder), str(seconds), '960', '640'], stdout=subprocess.PIPE, text=True)
+    time.sleep(0.4); does(); say('film', name, shown.communicate(timeout=60)[0].strip())
+    frames = sorted(folder.glob('*.raw'), key=lambda f: int(f.name.split('-')[0]))
+    begun, docks, wholes, last, late = int(frames[0].name.split('-')[0]), [], [], None, -9999
+    for f in frames:
+        at = int(f.name.split('-')[0]) - begun
+        im = Image.frombytes('RGB', (960, 640), f.read_bytes(), 'raw', 'RGBX'); f.unlink()
+        dock = im.crop((420, 585, 960, 640))
+        if last is None or (ImageChops.difference(dock, last).convert('L').point(lambda v: 255 if v > 40 else 0).histogram()[255] > 25 and at - docks[-1][0] > 60): docks.append((at, dock)); last = dock
+        if at - late >= 250: wholes.append((at, im.resize((480, 320)))); late = at
+    for kind, all, columns in (('dock', docks[:36], 3), ('whole', wholes[:30], 5)):
+        if not all: continue
+        w, h = all[0][1].size
+        sheet = Image.new('RGB', (columns * (w + 6), -(-len(all) // columns) * (h + 20)), (60, 60, 60)); d = ImageDraw.Draw(sheet)
+        for i, (at, one) in enumerate(all):
+            x, y = i % columns * (w + 6), i // columns * (h + 20)
+            d.text((x + 3, y + 3), f'{at} ms', fill=(255, 255, 255)); sheet.paste(one, (x, y + 18))
+        picture(f'{name}-{kind}', 2400, sheet)
 
 
 def ours():
@@ -272,8 +298,132 @@ npm_root = is_npm(['root', '-g']).stdout.strip()
 done = is_npm(['install', '-g', '@giamme/forge@0.24.0']); say('npm brought it:', done.returncode, (done.stdout + done.stderr)[-300:].strip(), '| in', npm_root)
 config.mkdir(parents=True, exist_ok=True)
 (config / 'prefs.json').write_text('{"setup.done":true,"tour.seen":true,"app.close-noticed":true}')
+# What is opened by its icon has the environment of the person's shell, and on Windows that of the desktop.
+if mac:
+    for name in ('.zprofile', '.bash_profile'):
+        with open(home / name, 'a') as file: file.write(f"\nexport FORGE_DASH_RELEASES='{work / 'releases'}'\n")
+else: run('setx', 'FORGE_DASH_RELEASES', work / 'releases', quiet=True)
 forge('install', quiet=True); forge('dash', 'install', '--yes')
 places()
+
+
+def gone():
+    """nothing of Forge runs any more"""
+    forge('dash', 'stop', quiet=True); time.sleep(1)
+    for line in ours(): run(*(('kill', line.split()[0]) if mac else ('taskkill', '/F', '/PID', line.split()[0])), quiet=True)
+    time.sleep(1.5)
+
+
+def by_icon():
+    if mac: run('open', '/Applications/Forge.app', quiet=True)
+    else: by_start()
+
+
+def link():
+    """the app's place and its sign-in, which is printed nowhere"""
+    said = forge('dash', 'open', '--no-browser', '--keep', quiet=True)
+    found = re.search(r'http://127\.0\.0\.1:(\d+)/\?token=([\w-]+)', said.stdout)
+    return found.groups() if found else ('', '')
+
+
+def terminal(words, name):
+    """has a program run in one of Forge's terminals, and answers the file that has what it said"""
+    import urllib.request
+    port, token = link()
+    at = pathlib.Path(tempfile.gettempdir()) / f'rights-{name}.txt'; at.unlink(missing_ok=True)
+    body = {'command': ['/bin/sh', '-c', f'({words}) > {at} 2>&1; echo "ended with $?" >> {at}; sleep 3'], 'dir': str(home), 'title': name, 'cols': 80, 'rows': 24}
+    asked = urllib.request.Request(f'http://127.0.0.1:{port}/app/terminals', json.dumps(body).encode(), {'Content-Type': 'application/json', 'X-Forge-Dash-Token': token})
+    try: urllib.request.urlopen(asked, timeout=10).read()
+    except Exception as why: say('no terminal:', why, getattr(why, 'read', lambda: b'')()[:200])
+    return at
+
+
+def boxes():
+    """the system's own questions on the screen: what they say, and where they are"""
+    said = run('osascript', '-e', '''tell application "System Events"
+  set all to ""
+  repeat with one in (every process whose background only is true or name is "UserNotificationCenter")
+    if name of one is in {"UserNotificationCenter", "CoreServicesUIAgent", "universalAccessAuthWarn", "SecurityAgent"} then
+      repeat with w in windows of one
+        set all to all & name of one & ": "
+        repeat with t in static texts of w
+          set all to all & (value of t as text) & " / "
+        end repeat
+        repeat with b in buttons of w
+          set all to all & "[" & (name of b as text) & "] "
+        end repeat
+      end repeat
+    end if
+  end repeat
+  return all
+end tell''', quiet=True)
+    return (said.stdout + said.stderr).strip()[:700]
+
+
+def allow():
+    """says yes to the system's question, as a person does: with the pointer on the key at the right"""
+    clicked = run('osascript', '-e', 'tell application "System Events" to tell process "UserNotificationCenter" to click button "Allow" of window 1', quiet=True)
+    if clicked.returncode == 0: return 'by its name'
+    for line in tell('windows'):
+        owner, layer, x, y, w, h = line.rsplit(' ', 5)
+        if owner == 'UserNotificationCenter' and int(w) > 200:
+            tell(f'move {int(x) + int(w) * 0.72} {int(y) + int(h) - 32}'); tell('down 1'); tell('up 1')
+            return f'with the pointer, in {w} x {h}; {clicked.stderr.strip()[-160:]}'
+    return 'there is nothing to press: ' + clicked.stderr.strip()[-200:]
+
+
+def attributed(seconds):
+    """in whose name the system asks, by its own log"""
+    text = run('log', 'show', '--last', f'{seconds}s', '--info', '--debug', '--style', 'compact', '--predicate', 'subsystem == "com.apple.TCC" AND (eventMessage CONTAINS "AUTHREQ_ATTRIBUTION" OR eventMessage CONTAINS "AUTHREQ_PROMPTING" OR eventMessage CONTAINS "AUTHREQ_RESULT" OR eventMessage CONTAINS "Refusing" OR eventMessage CONTAINS "refusing" OR eventMessage CONTAINS "Failed to match")', quiet=True, wait=100).stdout
+    lines = [re.sub(r'^\S+ \S+ +\S+ +tccd\S* +', '', line)[:420] for line in text.splitlines() if 'orge' in line or 'efusing' in line]
+    return list(dict.fromkeys(lines))[-8:]
+
+
+def wants(words, name, most=6):
+    """a program in a terminal wants something of the system's: is there a question, in whose name, and what became of it"""
+    begun = time.time()
+    at = terminal(words, name)
+    said = lambda: at.read_text(errors='replace').strip().replace('\n', ' | ')[:300] if at.exists() else ''
+    while 'ended with' not in said() and time.time() - begun < most: time.sleep(0.2)
+    if 'ended with' in said():
+        say(f'{name}: no question, after {time.time() - begun:.1f} s:', said()); return
+    say(f'{name}: the system asks:', boxes()); picture(f'{name}-asks', 1100)
+    say(f'{name}: allowed', allow())
+    begun = time.time()
+    while 'ended with' not in said() and time.time() - begun < 12: time.sleep(0.2)
+    say(f'{name}: then:', said() or 'nothing')
+    for line in attributed(25): say(f'{name}:    ', line)
+
+
+def who():
+    """whom the system holds to account for each of our programs"""
+    if not mac: return
+    names = {}
+    for line in run('ps', '-axo', 'pid=,command=', quiet=True).stdout.splitlines():
+        pid, _, command = line.strip().partition(' ')
+        names[pid] = command
+    for pid, command in names.items():
+        if 'forge-dash' in command.split(' ')[0] or 'Forge.app/Contents/MacOS' in command:
+            at = (tell(f'answers {pid}') or ['?'])[0]
+            say('   answers for', pid, command.split(' --')[0][-60:], '->', at, names.get(at, 'which is gone')[:70])
+
+
+@part
+def by_the_icon():
+    """0.24 is opened by its icon, and something in it goes to the person's documents"""
+    for folder in ('Documents', 'Desktop', 'Downloads'):
+        at = home / folder / 'harbour'; at.mkdir(parents=True, exist_ok=True); (at / 'plan.md').write_text('a plan\n')
+    by_icon()
+    say('0.24 by its icon:', shows(lambda it: 'Live' in (it.get('bar') or ''), 60)); time.sleep(1.5)
+    if not mac: return
+    who()
+    wants('ls ~/Documents/harbour', 'documents')
+    wants('ls ~/Documents/harbour', 'documents-again')
+    gone(); by_icon(); shows(lambda it: 'Live' in (it.get('bar') or ''), 60); time.sleep(1)
+    wants('ls ~/Documents/harbour', 'documents-after-a-start')
+    wants(str(work.parent / 'mic'), 'microphone', 5)
+    wants(f"{sys.executable} -c \"import socket; s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); print(s.sendto(b'\\0' * 12, ('224.0.0.251', 5353)))\"", 'local-network', 5)
+    picture('local-network-after', 1100); say('boxes:', boxes())
 
 
 @part
@@ -281,23 +431,23 @@ def from_its_window():
     """0.25 comes while the window is open: by the keys, from the row in About to the new one"""
     global newest
     newest = '0.25'
-    begun = time.time()
-    done = forge('dash', 'open', quiet=True); say('open:', done.returncode, (done.stdout + done.stderr).split('http')[0].strip()[-200:])
-    shows(lambda it: True, 60); time.sleep(2)
-    go('#/settings/about?setting=updates-of-forge')
+    go('#/settings/about?setting=updates-of-forge'); time.sleep(1)
+    if '0.25 is out' not in (shows(lambda it: True).get('row') or ''): press_enter('Check for updates', 'Check for updates')
     say('the row:', shows(lambda it: '0.25 is out' in (it.get('row') or ''), 40))
-    time.sleep(1); picture('1-out')
-    press_enter('Update…', 'Update…'); say('it asks:', shows(lambda it: 'forge dash install' in (it.get('asks') or ''), 15)); picture('2-asks')
-    press_enter('Update', 'Update'); time.sleep(1.5); picture('3-runs')
+    press_enter('Update…', 'Update…'); say('it asks:', shows(lambda it: 'forge dash install' in (it.get('asks') or ''), 15))
+    press_enter('Update', 'Update')
     got = shows(lambda it: any(word in (it.get('asks') or '') for word in ('is here', 'Failed')), 240); say('it is done:', got); picture('4-done')
     if 'Failed' in (got.get('asks') or ''): return
     places()
-    more = grown(traced); begun = time.time()
-    press_enter('Start again', 'Start again')
-    time.sleep(0.6); picture('5-goes')
-    say('the new one:', shows(lambda it: 'Forge 0.25' in (it.get('row') or ''), 60), f'{time.time() - begun:.1f} s after the press'); time.sleep(2); picture('6-new')
+    begun = time.time()
+    if mac: film('starts', 7, lambda: press_enter('Start again', 'Start again'))
+    else: press_enter('Start again', 'Start again'); time.sleep(0.6); picture('5-goes')
+    say('the new one:', shows(lambda it: 'Forge 0.25' in (it.get('row') or '') and 'Live' in (it.get('bar') or ''), 60), f'{time.time() - begun:.1f} s after the press'); time.sleep(2); picture('6-new')
     places(); say('in front:', front())
-    say(forge('dash', 'status', quiet=True).stdout.strip()[:300])
+    if not mac: return
+    who()
+    wants('ls ~/Documents/harbour', 'documents-after-the-update')
+    wants('ls ~/Desktop/harbour', 'desktop-after-the-update')
 
 
 @part
@@ -305,42 +455,30 @@ def from_a_terminal():
     """0.26 comes in a terminal while the window of 0.25 is open, and then `forge dash open`"""
     global newest
     newest = '0.26'
-    time.sleep(3)
     done = is_npm(['install', '-g', '@giamme/forge@latest']); say('npm in a terminal:', done.returncode, (done.stdout + done.stderr)[-300:].strip())
     forge('dash', 'install', '--yes')
     places()
-    say('the page:', shows(lambda it: '0.26' in (it.get('row') or ''), 25)); picture('7-page')
+    say('the page:', shows(lambda it: '0.26 is here' in (it.get('row') or ''), 25)); picture('7-page')
     done = forge('dash', 'open', quiet=True); say('open:', done.returncode, (done.stdout + done.stderr).split('http')[0].strip()[-300:])
-    say('the new one:', shows(lambda it: 'Forge 0.26' in (it.get('row') or ''), 60)); time.sleep(2); picture('8-new')
-    places(); say('in front:', front())
+    say('the new one:', shows(lambda it: 'Forge 0.26' in (it.get('row') or '') and 'Live' in (it.get('bar') or ''), 60)); time.sleep(2); picture('8-new')
+    places(); say('in front:', front()); who()
 
 
 @part
 def by_its_icon():
-    """the window and the app end, and the icon opens the newest one"""
-    forge('dash', 'stop', quiet=True); time.sleep(3); say('after the end:', *ours())
-    if mac:
-        app = pathlib.Path('/Applications/Forge.app')
-        run('codesign', '--verify', '--strict', '--verbose', app); run('open', app, quiet=True)
-    else: by_start()
-    say('by its icon:', shows(lambda it: True, 60)); time.sleep(1); picture('9-icon'); places()
+    """the app ends under an open window, and the icon brings it back; then both end, and it brings the newest one"""
+    forge('dash', 'stop', quiet=True); time.sleep(3); say('after the end:', *ours()); say(shows(lambda it: 'stopped' in (it.get('asks') or ''), 10))
+    by_icon()
+    say('by its icon:', shows(lambda it: 'Live' in (it.get('bar') or ''), 40)); time.sleep(1); picture('9-icon'); places()
+    gone(); by_icon()
+    say('and from nothing:', shows(lambda it: 'Live' in (it.get('bar') or ''), 60)); time.sleep(1); picture('10-icon'); places(); who()
+    if not mac: return
+    for line in ours(): run('kill', '-KILL', line.split()[0], quiet=True)
+    time.sleep(1); who()
+    wants('ls ~/Downloads/harbour', 'downloads-without-a-window')
 
 
 end, words = log(0); say('the log\n' + words[-3000:])
-forge('dash', 'stop', quiet=True); time.sleep(1)
-
 if mac:
-    page = out / 'gl.html'
-    page.write_text('''<!doctype html><title>GL</title><body style="background:#222;color:#ddd;font:14px system-ui"><p>five WebGL canvases and a plain one</p><script>
-const kinds = [['webgl2', {}], ['webgl2', { antialias: false }], ['webgl2', { alpha: false }], ['webgl2', { preserveDrawingBuffer: true }], ['webgl', {}], ['2d', {}]], all = [];
-for (const [kind, how] of kinds) { const c = document.createElement('canvas'); c.width = c.height = 120; c.style.margin = '6px'; document.body.append(c); const x = c.getContext(kind, how); all.push([kind, c, x]);
-  const draw = () => { if (kind === '2d') { x.fillStyle = '#40a0ff'; x.fillRect(0, 0, 120, 120) } else { x.clearColor(1, .5, .1, 1); x.clear(x.COLOR_BUFFER_BIT) } requestAnimationFrame(draw) }; draw() }
-window.seen = () => { const copy = document.createElement('canvas'); copy.width = copy.height = 120; const to = copy.getContext('2d'); return document.visibilityState + ' ' + all.map(([kind, c, x]) => { if (kind !== '2d') { x.clearColor(1, .5, .1, 1); x.clear(x.COLOR_BUFFER_BIT) } to.clearRect(0, 0, 120, 120); to.drawImage(c, 0, 0); return kind + ' ' + [...to.getImageData(60, 60, 1, 1).data] }).join(' | ') }
-</script>''')
-
-    @part
-    def the_canvases():
-        """a plain window of Apple's own web view, in five ways"""
-        for name, tree, more in (('plain', 'YES', []), ('older-drawing', 'NO', []), ('clear', 'YES', ['clear']), ('in-the-page', 'YES', ['inpage'])):
-            shown = subprocess.Popen([os.environ['GL'], str(page), '7', *more, '-WebKit2UseRemoteLayerTreeDrawingArea', tree], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-            time.sleep(4.5); picture(f'gl-{name}'); say(f'gl {name}:', shown.communicate(timeout=30)[0].strip()[:600])
+    say('what the system keeps:', run('sqlite3', home / 'Library/Application Support/com.apple.TCC/TCC.db', "select service, client, client_type, auth_value, length(csreq) from access where client like '%orge%'", quiet=True).stdout.strip()[-900:])
+gone(); picture('11-over', 1100)

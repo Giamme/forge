@@ -201,6 +201,15 @@ describe('the start of the app again, for the Forge that came while it ran', () 
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   })
 
+  it('has its name at once after an update, which the app says a moment later', async () => {
+    const m = await asks()
+    m.event('harnesses', withForge())
+    act(() => void askStartAgain('0.25'))
+    expect(await screen.findByRole('alertdialog', { name: 'Forge 0.25 is here' })).toBeInTheDocument()
+    m.event('harnesses', came)
+    expect(screen.getByRole('alertdialog', { name: 'Forge 0.25 is here' })).toBeInTheDocument()
+  })
+
   it('names what would end with it, and leaves it for later', async () => {
     const own = appWindow('linux', { canStart: true })
     const m = await asks()
