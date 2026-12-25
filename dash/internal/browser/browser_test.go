@@ -45,7 +45,7 @@ func (f *fake) machine(goos, home string) Machine {
 			}
 			return "", errors.New("no answer")
 		},
-		Start: func(argv []string) error {
+		Start: func(argv []string, _ bool) error {
 			f.started = append(f.started, argv)
 			return nil
 		},

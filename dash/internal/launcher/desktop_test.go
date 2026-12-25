@@ -78,7 +78,7 @@ func tryWindow(t *testing.T, mode string, o Options) windowTry {
 
 	var try windowTry
 	machine := browser.This(runtime.GOOS)
-	machine.Start = func(argv []string) error {
+	machine.Start = func(argv []string, _ bool) error {
 		try.started = append(try.started, strings.Join(argv, " "))
 		return nil
 	}

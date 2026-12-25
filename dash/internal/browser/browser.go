@@ -6,6 +6,7 @@ package browser
 import (
 	"context"
 	"errors"
+	"fmt"
 	"html/template"
 	"net/url"
 	"os"
@@ -41,8 +42,9 @@ type Machine struct {
 	LookPath func(string) (string, error)
 	Resolve  func(string) (string, error) // filepath.EvalSymlinks
 	Query    func(name string, args ...string) (string, error)
-	// Start starts a program that shows a window, and leaves it running.
-	Start func(argv []string) error
+	// Start starts a program that shows a window, and leaves it running. tells says that the program's code can be believed:
+	// one that ends at once with another than 0 has shown nothing.
+	Start func(argv []string, tells bool) error
 }
 
 // This is the machine the app runs on.
@@ -73,19 +75,19 @@ func This(goos string) Machine {
 // start starts argv detached, waits a little for a program that only hands its work on (a browser
 // that is already running, `open`, xdg-open), and leaves one that keeps running: it must not hold
 // `forge dash open`.
-func start(argv []string) error {
+func start(argv []string, tells bool) error {
 	cmd := exec.Command(argv[0], argv[1:]...)
 	proc.DetachWindowed(cmd)
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	done := make(chan struct{})
-	go func() {
-		_ = cmd.Wait()
-		close(done)
-	}()
+	ended := make(chan error, 1)
+	go func() { ended <- cmd.Wait() }()
 	select {
-	case <-done:
+	case err := <-ended:
+		if tells && err != nil {
+			return fmt.Errorf("%s: %w", filepath.Base(argv[0]), err)
+		}
 	case <-time.After(2 * time.Second):
 	}
 	return nil
@@ -272,7 +274,8 @@ func (m Machine) Window(c *Chromium, stateDir, link string) error {
 	if err != nil {
 		return err
 	}
-	return m.Start(m.windowCommand(c, target, filepath.Join(dir, "window")))
+	// On Windows one that hands the page to a window that is open may end with a code of its own.
+	return m.Start(m.windowCommand(c, target, filepath.Join(dir, "window")), m.OS != "windows")
 }
 
 func (m Machine) windowCommand(c *Chromium, target, profile string) []string {
@@ -307,7 +310,7 @@ func (m Machine) Tab(stateDir, link string) error {
 	if err != nil {
 		return err
 	}
-	return m.Start(m.openCommand(target))
+	return m.open(target)
 }
 
 // tabSnap is the snap's name when the browser a page opens in is a snap, as Ubuntu's Firefox is: the
@@ -337,13 +340,13 @@ func (m Machine) tabSnap() string {
 	return ""
 }
 
-// openCommand opens target, a file or a web address, the way the system opens one.
-func (m Machine) openCommand(target string) []string {
+// open opens target, a file or a web address, the way the system opens one.
+func (m Machine) open(target string) error {
 	switch m.OS {
 	case "darwin":
-		return []string{"open", target}
+		return m.Start([]string{"open", target}, true)
 	case "windows":
-		return []string{"rundll32", "url.dll,FileProtocolHandler", target}
+		return m.Start([]string{"rundll32", "url.dll,FileProtocolHandler", target}, false)
 	}
 	if browser := firstBrowser(m.Getenv("BROWSER")); browser != "" {
 		if strings.Contains(browser, "%s") {
@@ -351,11 +354,11 @@ func (m Machine) openCommand(target string) []string {
 			for i := range fields {
 				fields[i] = strings.ReplaceAll(fields[i], "%s", target)
 			}
-			return fields
+			return m.Start(fields, false)
 		}
-		return []string{browser, target}
+		return m.Start([]string{browser, target}, false) // on WSL that may be explorer.exe, which always ends with 1
 	}
-	return []string{"xdg-open", target}
+	return m.Start([]string{"xdg-open", target}, true)
 }
 
 // firstBrowser is the first command of $BROWSER, a list separated like PATH (Python's webbrowser reads
@@ -395,5 +398,5 @@ func (m Machine) OpenURL(raw string) error {
 	if err != nil {
 		return err
 	}
-	return m.Start(m.openCommand(address.String()))
+	return m.open(address.String())
 }
