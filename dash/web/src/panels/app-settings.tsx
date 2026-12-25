@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'rea
 import { CopyKey } from '@/components/copy-key'
 import { PathWords } from '@/components/forge/path-words'
 import { Icon } from '@/components/icons'
+import { ShowKey } from '@/components/show-key'
 import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
@@ -451,6 +452,7 @@ function Fact({ name, path, what = '', meta, action, onAction, children }: { nam
         <span className="flex min-w-0 items-center gap-1 text-ink-2">
           <span className="min-w-0 mono-code wrap-anywhere"><PathWords text={path} /></span>
           <CopyKey text={path} what={what} />
+          <ShowKey path={path} what={what} className="-ml-1" />
         </span>
       )}
       {meta && <span className="text-[12px] text-muted-foreground">{meta}</span>}

@@ -9,6 +9,7 @@ import { appWindow, noteWord } from '@/test/app-window'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
 import { notOnPage } from '@/test/settings'
+import { systemMode } from '@/test/system-mode'
 import { toast } from '@/components/ui/toast'
 import { usePalettes } from '@/theme/palettes'
 import AppSettingsPanel from './app-settings'
@@ -622,6 +623,22 @@ describe('themes', () => {
     expect(document.documentElement.dataset.theme).toBe('dark')
     fireEvent.click(within(await editing()).getByRole('button', { name: 'Cancel' }))
     expect(document.documentElement.dataset.theme).toBe('light')
+  })
+
+  // The window has the page find the system as the theme was, until it hears that the page goes with the system.
+  it('edits the side that the system turns out to have, once the page goes with it', async () => {
+    const turn = systemMode('dark')
+    await renderSettings({ theme: 'dark', 'theme.palette': 'my-forge', 'themes.custom': [MINE] })
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Mine' }))
+    await editing()
+    const edits = (mode: string) => within(screen.getByRole('group', { name: 'Shown in' })).getByRole('button', { name: mode })
+    fireEvent.click(within(screen.getByRole('group', { name: 'Light or dark' })).getByRole('button', { name: 'System' }))
+    expect(edits('Dark')).toHaveAttribute('aria-pressed', 'true')
+    turn('light')
+    expect(edits('Light')).toHaveAttribute('aria-pressed', 'true')
+    expect(document.documentElement.dataset.theme).toBe('light')
+    fireEvent.click(within(await editing()).getByRole('button', { name: 'Cancel' }))
+    expect(document.documentElement.dataset.theme).toBeUndefined()
   })
 
   it('makes text readable again', async () => {

@@ -23,6 +23,7 @@ import { openOutside } from '@/lib/outside'
 import { turns } from '@/lib/terminal-turns'
 import { TerminalStream, type StreamState, type TerminalInfo } from '@/lib/terminals'
 import { useDroppedPaths } from '@/lib/use-dropped-paths'
+import { onSystemMode } from '@/theme/theme'
 import { platform } from '@/workbench/keys'
 import { PointMenu } from '@/workbench/PieceMenu'
 import { takesTyped } from '@/workbench/type-ahead'
@@ -285,8 +286,7 @@ export function TerminalView({
     }
     const themes = new MutationObserver(retheme)
     themes.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-palette-rev'] })
-    const scheme = window.matchMedia?.('(prefers-color-scheme: light)')
-    scheme?.addEventListener('change', retheme)
+    const unwatch = onSystemMode(retheme)
 
     // What is selected has a quieter shade while the keys are elsewhere, as in the terminal's own menu. When they come
     // back, xterm draws no line again but the cursor's, and the words would keep it.
@@ -304,7 +304,7 @@ export function TerminalView({
       element.removeEventListener('focusin', shaded)
       element.removeEventListener('mousedown', pressed, true)
       element.removeEventListener('mouseup', pressed, true)
-      scheme?.removeEventListener('change', retheme)
+      unwatch()
       themes.disconnect()
       leaveSight()
       leaveBox()

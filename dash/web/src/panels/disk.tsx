@@ -8,6 +8,7 @@ import { CopyKey } from '@/components/copy-key'
 import { PathWords } from '@/components/forge/path-words'
 import { Problem } from '@/components/problem'
 import { Reading, Say } from '@/components/say'
+import { ShowKey } from '@/components/show-key'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { useAsk } from '@/lib/ask'
@@ -258,6 +259,7 @@ function DataHome({ data, view }: { data: StorageData; view: StorageView }) {
           <span className="flex items-center gap-1">
             <span className="min-w-0 mono-code wrap-anywhere"><PathWords text={home.path} /></span>
             <CopyKey text={home.path} what="the path of forge’s data" />
+            <ShowKey path={home.path} what="forge’s data" className="-ml-1" />
           </span>
         )
       }

@@ -9,6 +9,7 @@ import { CopyKey } from '@/components/copy-key'
 import { AgainKey } from '@/components/again-key'
 import { Icon } from '@/components/icons'
 import { Reading, Say } from '@/components/say'
+import { ShowKey } from '@/components/show-key'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -375,7 +376,12 @@ function Where({ row }: { row: ConfigRow }): ReactNode {
       {row.about} {row.id === 'registry' && <TextLink href="#/library/models">Models and what each did</TextLink>}
       <span className="flex items-center gap-1">
         <span className="min-w-0 mono-code wrap-anywhere">{row.from}</span>
-        {path && <CopyKey text={path} what={row.id === 'registry' ? 'the registry’s path' : 'the dataset’s path'} />}
+        {path && (
+          <>
+            <CopyKey text={path} what={row.id === 'registry' ? 'the registry’s path' : 'the dataset’s path'} />
+            <ShowKey path={path} what={row.id === 'registry' ? 'the registry' : 'the dataset'} className="-ml-1" />
+          </>
+        )}
       </span>
     </>
   )
