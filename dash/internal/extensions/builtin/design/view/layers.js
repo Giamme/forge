@@ -73,7 +73,7 @@ export class Layers {
       html`<div class="find"><fd-search placeholder="Find a layer or words" .value=${this.find} @input=${({ detail }) => this.look(detail.value)} @change=${() => this.next()}></fd-search></div>
         ${n
           ? html`<form class="find instead" @submit=${(event) => (event.preventDefault(), this.replace())}>
-              <input class="fd-input grows" aria-label="Say instead" placeholder="Say instead" maxlength="400" .value=${live(this.instead)} @input=${(event) => ((this.instead = event.target.value), studio.draw())} />
+              <input class="fd-input grows" data-size="small" aria-label="Say instead" placeholder="Say instead" maxlength="400" .value=${live(this.instead)} @input=${(event) => ((this.instead = event.target.value), studio.draw())} />
               <button type="submit" class="fd-key" data-size="small" ?disabled=${!this.instead.trim() || this.instead.trim() === this.find.trim()} data-tip="On every frame and in every component">Replace ${n}</button>
             </form>`
           : nothing}

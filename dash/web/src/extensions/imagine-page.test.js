@@ -276,7 +276,8 @@ describe('one picture', () => {
     await until(() => expect(app.title).toBe('A harbor at dawn'))
     await until(() => expect(app.about.map(({ title }) => title)).toEqual(['A harbor at dawn']))
     const form = $('#right form')
-    expect($('input[aria-label="Name"]', form).value).toBe('harbor-dawn')
+    const name = $('input[aria-label="Name"]', form)
+    expect([name.value, name.dataset.size]).toEqual(['harbor-dawn', 'small']) // as high as the fields around it
     await until(() => expect(words($('.sum', form))).toMatch(/^256 × 256, [\d.]+ KB$/))
     form.dispatchEvent(new Event('submit', { cancelable: true }))
     await until(() => expect(world.has('public/img/harbor-dawn.webp')).toBe(true))

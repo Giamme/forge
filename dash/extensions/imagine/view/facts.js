@@ -90,7 +90,7 @@ export class Facts {
       <form class="keep" @submit=${(event) => (event.preventDefault(), this.keep(item))}>
         <div class="props">
           <span>Folder</span><fd-select label="Folder" .options=${[...folders.map((value) => ({ value, title: value || 'The project’s own' })), { value: OTHER, title: 'Another folder…' }]} .value=${files.goes} @change=${({ detail }) => this.folder(detail.value)}></fd-select>
-          <span>Name</span><input class="fd-input" aria-label="Name" .value=${name} spellcheck="false" autocomplete="off" @input=${({ target }) => (this.name = target.value)}>
+          <span>Name</span><input class="fd-input" data-size="small" aria-label="Name" .value=${name} spellcheck="false" autocomplete="off" @input=${({ target }) => (this.name = target.value)}>
         </div>
         ${making?.fields({ part: true })}
         ${making?.says()}
