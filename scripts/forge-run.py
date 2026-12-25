@@ -298,13 +298,21 @@ def ran(plan: Path) -> bool:
     return False
 
 
+def stands(entry: dict) -> tuple[int | None, bool]:
+    """The exit code of a process that was started, and whether it is still at work. It writes the code down and ends, maybe
+    between the two looks: when it is gone and had left none, that is read once more."""
+    code = exit_code(entry.get('done') or '')
+    if code is not None or alive(entry):
+        return code, code is None
+    return exit_code(entry.get('done') or ''), False
+
+
 def launched(entry) -> dict | None:
     """What start, or a command that ends a run, recorded of what it started, and how that stands now."""
     if not isinstance(entry, dict):
         return None
-    code = exit_code(entry.get('done', ''))
-    return dict(pid=entry.get('pid'), log=entry.get('log'), done=entry.get('done'), exit=code,
-                alive=code is None and alive(entry), at=entry.get('at'))
+    code, lives = stands(entry)
+    return dict(pid=entry.get('pid'), log=entry.get('log'), done=entry.get('done'), exit=code, alive=lives, at=entry.get('at'))
 
 
 def planned_by(plan: Path):
@@ -332,8 +340,8 @@ def describe(plan: Path, log_lines=LOG_LINES, planner_events=PLANNER_EVENTS) -> 
         asked = forge_split.read(forge_decompose.root_of(plan))
         out['split'] = {key: asked.get(key) for key in SPLIT} if asked else None
         return out
-    code = exit_code(planning['done']) if planning.get('done') else None
-    if has_tasks and (code in (None, 0)) and not (code is None and alive(planning)):
+    code, lives = stands(planning)
+    if code in (None, 0) and not lives and (plan / 'tasks.tsv').is_file():      # looked for last: a planning ends after them
         out['state'] = 'waiting'
         out.update(run_id=first_line(plan / 'run_id'), planner=planned_by(plan))
         out['tasks'], out['groups'], out['later'] = tasks_of(plan), groups_of(plan), later_of(plan)
@@ -351,7 +359,7 @@ def describe(plan: Path, log_lines=LOG_LINES, planner_events=PLANNER_EVENTS) -> 
         out['state'] = 'failed'
         out['plan'] = dict(exit=code, log=log)
         out['failure'] = forge_failure.of_planning(plan, code, read_text(log) or '')
-    elif alive(planning):
+    elif lives:
         out['state'] = 'planning'
         out['plan'] = dict(pid=planning.get('pid'), log=log, started=planning.get('started'))
     else:

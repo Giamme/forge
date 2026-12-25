@@ -147,6 +147,10 @@ class TreeTests(Checkout):
         self.sh('forge_tree "$1"', self.repo)
         self.assertEqual(seen.read_text().split(), ['x'])
 
+    def test_a_checkout_that_git_cannot_read_leaves_nothing_behind(self):
+        self.sh('git() { [ "$1" != write-tree ] || return 128; command git "$@"; }; ! forge_tree "$1"', self.repo)
+        self.assertEqual(list(self.root.glob('forge-index.*')), [])
+
 
 class CopyTests(Checkout):
     NAMES = {'sub/a file': 'spaces\n', 'ünï.txt': 'not ASCII\n', **({} if os.name == 'nt' else {'tab\there': 'a tab\n', 'line\nbreak': 'a line break\n', '"q"': 'quotes\n'})}

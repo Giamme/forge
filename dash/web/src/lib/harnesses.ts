@@ -77,6 +77,7 @@ export interface Newest {
 
 export interface Manual {
   copy?: string // a line to run in a terminal, when there is one
+  runs?: boolean // it runs here as it is: a terminal can open with it
   note: string
 }
 
@@ -364,7 +365,7 @@ export function useSkipped(): Record<string, string> {
 export function newestOf(report: Report | undefined, id: string, skipped?: string): Newest | undefined {
   const newest = report?.newest[id]
   if (!newest) return undefined
-  if (newest.state === 'ready' && skipped && newest.version === skipped) return { ...newest, state: 'current', detail: `${skipped} skipped` }
+  if (newest.state === 'ready' && skipped && newest.version === skipped) return { ...newest, state: 'current', detail: 'skipped' }
   return newest
 }
 

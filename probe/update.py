@@ -43,6 +43,18 @@ if mac:
             if owner.startswith('Forge') and int(layer) == 0 and int(w) > 500: found.append((int(x), int(y), int(w), int(h)))
         return found
 
+    KNOWN = {'Dock', 'Window Server', 'SystemUIServer', 'Control Center', 'Control Centre', 'Spotlight', 'Finder', 'Notification Center', 'Notification Centre', 'WindowManager', 'TextInputMenuAgent', 'Wallpaper'}
+
+    def on_screen():
+        """every window that is Forge's, and any box that somebody else shows, the small ones too"""
+        return [line for line in tell('windows') if line.rsplit(' ', 5)[0] not in KNOWN]
+
+    def drag(at, by, steps=12):
+        """a hand on the button takes what is there along"""
+        tell(f'move {at[0]} {at[1]}'); time.sleep(0.15); tell('down 1'); time.sleep(0.1)
+        for i in range(1, steps + 1): tell(f'move {at[0] + by[0] * i / steps} {at[1] + by[1] * i / steps}')
+        time.sleep(0.15); tell('up 1'); time.sleep(0.9)
+
     def front():
         return run('osascript', '-e', 'tell application "System Events" to get name of first process whose frontmost is true', quiet=True).stdout.strip()
 
@@ -50,8 +62,12 @@ if mac:
         """ends the process that draws the page"""
         return run('pkill', '-KILL', '-f', 'com.apple.WebKit.WebContent', quiet=True).returncode
 
-    def key(code): tell(f'key {code}')
+    def key(code, held=''): tell(f'key {code} {held}'.strip())
     ENTER = 36
+
+    def full():
+        """whether the system says that the window is in full screen"""
+        return run('osascript', '-e', 'tell application "System Events" to tell process "Forge" to get value of attribute "AXFullScreen" of window 1', quiet=True).stdout.strip()
 
     def moved(x, y, w, h):
         run('osascript', '-e', f'tell application "System Events" to tell process "Forge" to set position of window 1 to {{{x}, {y}}}', '-e', f'tell application "System Events" to tell process "Forge" to set size of window 1 to {{{w}, {h}}}', quiet=True)
@@ -312,7 +328,7 @@ if mac:
     for name in ('.zprofile', '.bash_profile'):
         with open(home / name, 'a') as file: file.write(f"\nexport FORGE_DASH_RELEASES='{work / 'releases'}'\n")
 else: run('setx', 'FORGE_DASH_RELEASES', work / 'releases', quiet=True)
-forge('install', quiet=True); forge('dash', 'install', '--yes')
+forge('install', quiet=True); forge('setup', '--defaults', quiet=True); forge('dash', 'install', '--yes')
 places()
 
 
@@ -419,25 +435,14 @@ def who():
 
 @part
 def by_the_icon():
-    """0.24 is opened by its icon, and something in it goes to the person's documents"""
-    for folder in ('Documents', 'Desktop', 'Downloads'):
-        at = home / folder / 'harbour'; at.mkdir(parents=True, exist_ok=True); (at / 'plan.md').write_text('a plan\n')
+    """0.24 is opened by its icon"""
     by_icon()
-    say('0.24 by its icon:', shows(lambda it: 'Live' in (it.get('bar') or ''), 60)); time.sleep(1.5)
-    if not mac: return
-    who()
-    wants('ls ~/Documents/harbour', 'documents')
-    wants('ls ~/Documents/harbour', 'documents-again')
-    gone(); by_icon(); shows(lambda it: 'Live' in (it.get('bar') or ''), 60); time.sleep(1)
-    wants('ls ~/Documents/harbour', 'documents-after-a-start')
-    wants(str(work.parent / 'mic'), 'microphone', 5)
-    wants(f"{sys.executable} -c \"import socket; s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); print(s.sendto(b'\\0' * 12, ('224.0.0.251', 5353)))\"", 'local-network', 5)
-    picture('local-network-after', 1100); say('boxes:', boxes())
+    say('0.24 by its icon:', shows(lambda it: 'Live' in (it.get('bar') or ''), 60)); time.sleep(1.5); say('on the screen:', *on_screen())
 
 
 @part
 def from_its_window():
-    """0.25 comes while the window is open: by the keys, from the row in About to the new one"""
+    """0.25 comes while the window is open: by the keys, from the row in About to the new one, where a hand had put the old one"""
     global newest
     newest = '0.25'
     go('#/settings/about?setting=updates-of-forge'); time.sleep(1)
@@ -447,50 +452,72 @@ def from_its_window():
     press_enter('Update', 'Update')
     got = shows(lambda it: any(word in (it.get('asks') or '') for word in ('is here', 'Failed')), 240); say('it is done:', got); picture('4-done')
     if 'Failed' in (got.get('asks') or ''): return
-    moved(60, 70, 900, 560); time.sleep(0.8); say('it stands at:', *windows())
-    places()
-    begun = time.time()
-    if mac: film('starts', 7, lambda: press_enter('Start again', 'Start again'))
-    else: press_enter('Start again', 'Start again'); time.sleep(0.6); picture('5-goes')
+    key(53); time.sleep(0.6)  # Escape: the question goes, and the window can be taken by its header
+    x, y, w, h = windows()[0]; say('it stands at:', *windows())
+    drag((x + w - 3, y + h - 3), (-150, -90)); say('made smaller:', *windows())
+    drag((x + 400, y + 18), (44, 57)); say('moved:', *windows())
+    say('the page:', shows(lambda it: True))
+    press_enter('Start again…', 'Start again…'); say('it asks:', shows(lambda it: 'is here' in (it.get('asks') or ''), 10))
+    begun = time.time(); film('starts', 7, lambda: press_enter('Start again', 'Start again'))
     say('the new one:', shows(lambda it: 'Forge 0.25' in (it.get('row') or '') and 'Live' in (it.get('bar') or ''), 60), f'{time.time() - begun:.1f} s after the press'); time.sleep(2); picture('6-new'); say('it stands at:', *windows())
-    places(); say('in front:', front())
-    if not mac: return
-    who()
-    wants('ls ~/Documents/harbour', 'documents-after-the-update')
-    wants(str(work.parent / 'mic'), 'microphone-after-the-update', 5)
-    wants(str(work.parent / 'mic'), 'microphone-again', 5)
+    say('on the screen:', *on_screen()); places(); say('in front:', front()); who()
 
 
 @part
-def from_a_terminal():
-    """0.26 comes in a terminal while the window of 0.25 is open, and then `forge dash open`"""
+def with_a_password():
+    """0.26 comes where npm's folder is an administrator's: the row offers a terminal, which has the line typed in"""
     global newest
     newest = '0.26'
-    done = is_npm(['install', '-g', '@giamme/forge@latest']); say('npm in a terminal:', done.returncode, (done.stdout + done.stderr)[-300:].strip())
-    forge('dash', 'install', '--yes')
-    places()
-    say('the page:', shows(lambda it: '0.26 is here' in (it.get('row') or ''), 25)); picture('7-page')
-    done = forge('dash', 'open', quiet=True); say('open:', done.returncode, (done.stdout + done.stderr).split('http')[0].strip()[-300:])
-    say('the new one:', shows(lambda it: 'Forge 0.26' in (it.get('row') or '') and 'Live' in (it.get('bar') or ''), 60)); time.sleep(2); picture('8-new')
-    places(); say('in front:', front()); who()
+    owned = [npm_root, str(pathlib.Path(npm_root).parents[1] / 'bin')]
+    run('sudo', 'chown', '-R', 'root:wheel', *owned, quiet=True); say('npm\'s folder is now of', run('stat', '-f', '%Su %Sp', npm_root, quiet=True).stdout.strip())
+    run('open', '-a', '/Applications/Forge.app', quiet=True); time.sleep(0.5)
+    press_enter('Check for updates', 'Check for updates')
+    say('the row:', shows(lambda it: '0.26 is out' in (it.get('row') or ''), 40)); picture('7-row')
+    press_enter('Open a terminal', 'Open a terminal'); time.sleep(3); picture('7-typed'); say('the keys are in:', shows(lambda it: True).get('keys')); say('version before Enter:', (pathlib.Path(npm_root) / '@giamme/forge/VERSION').read_text().strip())
+    key(ENTER); say('the page:', shows(lambda it: '0.26 is here' in (it.get('row') or ''), 120)); time.sleep(1); picture('7-ran'); places()
+    say('npm\'s folder is still of', run('stat', '-f', '%Su %Sp', npm_root + '/@giamme/forge', quiet=True).stdout.strip(), '| the app\'s folder of', run('stat', '-f', '%Su %Sp', str(data / 'forge-dash'), quiet=True).stdout.strip())
+    stood = windows(); key(3, '^c'); time.sleep(3); say('it stood at', *stood, 'and is in full screen now:', full(), *windows()); picture('8-full')
+    press_enter('Start again…', 'Start again…'); say('it asks:', shows(lambda it: 'is here' in (it.get('asks') or ''), 10))
+    film('full', 9, lambda: press_enter('Start again', 'Start again'))
+    say('the new one:', shows(lambda it: 'Forge 0.26' in (it.get('row') or '') and 'Live' in (it.get('bar') or ''), 60)); time.sleep(3); picture('8-new')
+    say('in full screen:', full(), *windows()); say('on the screen:', *on_screen()); places(); say('in front:', front())
+    # as the green button does it, which Wails does not know of
+    run('osascript', '-e', 'tell application "System Events" to tell process "Forge" to set value of attribute "AXFullScreen" of window 1 to false', quiet=True); time.sleep(3)
+    say('out of it:', full(), *windows())
+    x, y, w, h = windows()[0]; drag((x + w - 3, y + h - 3), (-(w - 200), -(h - 150))); say('as small as it goes:', *windows()); picture('8-small', 1100)
+    moved(*stood[0]); say('and back:', *windows())
+
+
+@part
+def a_harness():
+    """codex, where npm needs a password: what its page offers, and that it is there by itself once it has come in a terminal"""
+    page = "say({ is: document.querySelector('[data-slot=harness]')?.innerText.replace(/\\s+/g, ' ').slice(0, 520) })"
+    go('#/library/harnesses'); time.sleep(1.5)
+    ask_page("const row = [...document.querySelectorAll('button, [role=row], tr')].find((one) => one.innerText.trim().startsWith('codex')); row?.click(); say(row?.tagName)"); time.sleep(1)
+    ask_page("const by = [...document.querySelectorAll('[data-slot=harness] button')].find((one) => one.innerText.trim() === 'npm'); by?.click(); say(!!by)"); time.sleep(0.6)
+    say('codex:', ask_page(page)); picture('9-codex')
+    made = pathlib.Path(tempfile.mkdtemp()) / 'codex'; (made / 'bin').mkdir(parents=True)
+    (made / 'package.json').write_text('{"name":"@openai/codex","version":"0.180.0"}'); (made / 'bin/codex.js').write_text('#!/bin/sh\necho "codex-cli 0.180.0"\n'); (made / 'bin/codex.js').chmod(0o755)
+    run('sudo', 'mkdir', '-p', npm_root + '/@openai', quiet=True); run('sudo', 'cp', '-R', made, npm_root + '/@openai/codex', quiet=True)
+    run('sudo', 'ln', '-s', '../lib/node_modules/@openai/codex/bin/codex.js', str(pathlib.Path(npm_root).parents[1] / 'bin/codex'), quiet=True)
+    say('codex came:', shows(lambda it: 'codex 0.180.0' in (it.get('is') or ''), 30, page))
+    run('sudo', 'rm', '-rf', npm_root + '/@openai/codex', str(pathlib.Path(npm_root).parents[1] / 'bin/codex'), quiet=True)
+    say('codex went:', shows(lambda it: 'Not installed' in (it.get('is') or ''), 30, page))
 
 
 @part
 def by_its_icon():
-    """the app ends under an open window, and the icon brings it back; then both end, and it brings the newest one"""
-    forge('dash', 'stop', quiet=True); time.sleep(3); say('after the end:', *ours()); say(shows(lambda it: 'stopped' in (it.get('asks') or ''), 10))
-    by_icon()
-    say('by its icon:', shows(lambda it: 'Live' in (it.get('bar') or ''), 40)); time.sleep(1); picture('9-icon'); places()
-    gone(); by_icon()
-    say('and from nothing:', shows(lambda it: 'Live' in (it.get('bar') or ''), 60)); time.sleep(1); picture('10-icon'); places(); who()
-    if not mac: return
-    for line in ours(): run('kill', '-KILL', line.split()[0], quiet=True)
-    time.sleep(1); who()
-    wants('ls ~/Downloads/harbour', 'downloads-without-a-window')
-    wants(str(work.parent / 'mic'), 'microphone-without-a-window', 5)
+    """a folder on the icon of the new one; the window is told to end, and the icon brings it back; then both end, and it brings them"""
+    at = home / 'harbour'; at.mkdir(exist_ok=True); (at / 'plan.md').write_text('a plan\n'); run('git', '-C', at, 'init', '-q', quiet=True)
+    run('open', '-a', '/Applications/Forge.app', at, quiet=True)
+    say('a folder on the icon:', shows(lambda it: 'project' in (it.get('hash') or ''), 20)); picture('9-folder'); say('on the screen:', *on_screen())
+    had = ours(); pid = had[0].split()[0]; begun = time.time(); run('kill', pid, quiet=True)
+    while any(line.split()[0] == pid for line in ours()) and time.time() - begun < 6: time.sleep(0.05)
+    say(f'told to end: {pid} is', 'STILL THERE' if any(line.split()[0] == pid for line in ours()) else 'gone', f'after {time.time() - begun:.1f} s;', forge('dash', 'status', quiet=True).stdout.strip()[:60])
+    by_icon(); say('by its icon:', shows(lambda it: 'Live' in (it.get('bar') or ''), 40)); places()
+    gone(); say('nothing runs:', *ours()); by_icon()
+    say('and from nothing:', shows(lambda it: 'Live' in (it.get('bar') or ''), 60)); time.sleep(1); picture('10-icon'); say('on the screen:', *on_screen()); places(); who()
 
 
 end, words = log(0); say('the log\n' + words[-3000:])
-if mac:
-    say('what the system keeps:', run('sqlite3', home / 'Library/Application Support/com.apple.TCC/TCC.db', "select service, client, client_type, auth_value, length(csreq) from access where client like '%orge%'", quiet=True).stdout.strip()[-900:])
-gone(); picture('11-over', 1100)
+gone(); picture('11-over', 1100); say('on the screen:', *on_screen())

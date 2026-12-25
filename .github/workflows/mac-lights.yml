@@ -48,8 +48,6 @@ jobs:
           # WebKit draws in the program itself on a Mac with four cores or more, and as it used to on one with fewer, as these are.
           defaults write -g WebKit2UseRemoteLayerTreeDrawingArea -bool YES
           clang -fobjc-arc -framework AppKit -framework ApplicationServices -Wno-everything -o "$RUNNER_TEMP/hand" probe/hand.m || exit 1
-          clang -fobjc-arc -framework AVFoundation -framework Foundation -Wno-everything -o "$RUNNER_TEMP/mic" probe/mic.m || exit 1
-          csrutil status
           export HAND="$RUNNER_TEMP/hand"
           "$RUNNER_TEMP/py/bin/python" probe/update.py "$RUNNER_TEMP/work" "$PWD" "$RUNNER_TEMP/out" 2>&1
           pkill -x hand || true

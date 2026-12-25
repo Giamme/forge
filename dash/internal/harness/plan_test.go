@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -111,11 +112,11 @@ func TestAnUpdateTheAppCannotRunIsShownToDoByHand(t *testing.T) {
 	}{
 		{"no update command: its installer, run again",
 			Found{ID: "antigravity", Binary: "agy", State: Ready, Path: "/home/me/.local/bin/agy", Channel: Install{ID: "installer"}},
-			Manual{Copy: "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+			Manual{Copy: "curl -fsSL https://antigravity.google/cli/install.sh | bash", Runs: true,
 				Note: "Antigravity documents no update command: its installer, run again, installs the newest."}},
 		{"installed with bun",
 			Found{ID: "codex", Binary: "codex", State: Ready, Path: "/home/me/.bun/bin/codex", Channel: Install{ID: "other", Name: "bun"}},
-			Manual{Note: "It was installed bun: update it the same way."}},
+			Manual{Note: "It was installed with bun: update it the same way."}},
 		{"installed a way the app cannot tell",
 			Found{ID: "codex", Binary: "codex", State: Ready, Path: "/home/me/apps/codex", Real: "/home/me/apps/codex", Channel: Install{ID: "other", Name: "another way"}},
 			Manual{Note: "The app cannot tell how it was installed (" + filepath.Join("~", "apps", "codex") + "): update it the way you installed it."}},
@@ -135,6 +136,82 @@ func TestAnUpdateTheAppCannotRunIsShownToDoByHand(t *testing.T) {
 	var invalid *command.Invalid
 	if !errors.As(err, &invalid) {
 		t.Errorf("updating a harness that is not installed: %v", err)
+	}
+}
+
+// TestWhatOnlyAnAdministratorMayChangeIsShownWithSudo: npm would fail in such a folder. What forge does then is in the person's own
+// folders.
+func TestWhatOnlyAnAdministratorMayChangeIsShownWithSudo(t *testing.T) {
+	unixOnly(t)
+	prefix := t.TempDir()
+	program(t, filepath.Join(prefix, "bin", "npm"), "10.9.0")
+	folder := filepath.Join(prefix, "lib", "node_modules")
+	program(t, filepath.Join(folder, "@openai", "codex", "bin", "codex.js"), "")
+	p := planner{cat: catalogue(t), forge: true, npmFolder: folder, sys: System{GOOS: "linux", Path: filepath.Join(prefix, "bin"),
+		MayChange: func(dir string) bool { return !strings.HasPrefix(dir, folder) }}}
+	from := func(name string) Install { return Install{ID: "npm", Package: name, Prefix: prefix} }
+	byHand := func(line string) Manual {
+		return Manual{Copy: line, Runs: true, Note: "npm keeps its packages in " + folder +
+			", which only an administrator may change. Run this in a terminal, which asks for your password."}
+	}
+
+	codex := Found{ID: "codex", Binary: "codex", State: Ready, Channel: from("@openai/codex")}
+	plan, manual, err := p.update(codex)
+	if want := byHand("sudo npm install -g @openai/codex@latest"); err != nil || manual == nil || *manual != want || len(plan.Steps) != 0 {
+		t.Errorf("codex: %+v %+v %v, want %+v", plan, manual, err, want)
+	}
+
+	// One that is new there has no folder yet, so the one that npm would make it in counts.
+	claude, _ := p.cat.Entry("claude")
+	if plan, manual, err = p.install(claude, "npm"); err != nil || manual == nil || *manual != byHand("sudo npm install -g @anthropic-ai/claude-code") || len(plan.Steps) != 0 {
+		t.Errorf("claude, which is not there yet: %+v %+v %v", plan, manual, err)
+	}
+	mine := p
+	mine.npmFolder = ""
+	if plan, manual, err = mine.install(claude, "npm"); err != nil || manual != nil || len(plan.Steps) != 1 {
+		t.Errorf("claude, where npm's folder is the person's own: %+v %+v %v", plan, manual, err)
+	}
+
+	forge := Self{Version: "0.24", App: "0.24", Channel: from("@giamme/forge"), Comes: "install"}
+	plan, manual = p.self(forge, Newest{Version: "0.25", State: UpdateReady})
+	want := byHand("sudo npm install -g @giamme/forge@latest && forge install && forge dash install --yes")
+	if manual == nil || *manual != want || len(plan.Steps) != 0 {
+		t.Errorf("forge: %+v %+v, want %+v", plan, manual, want)
+	}
+
+	// Its app alone needs no npm.
+	forge.Version = "0.25"
+	plan, manual = p.self(forge, Newest{Version: "0.25", State: UpdateReady})
+	if lines := p.lines(plan); manual != nil || !slices.Equal(lines, []string{"forge dash install --yes"}) {
+		t.Errorf("the app of forge: %q %+v, want it to come by itself", lines, manual)
+	}
+}
+
+// TestNPMSaysWhereItInstalls: its settings may name another place than the one that it lies in, and it is not asked for nothing.
+func TestNPMSaysWhereItInstalls(t *testing.T) {
+	unixOnly(t)
+	home := resolved(t, t.TempDir())
+	systems, own := filepath.Join(home, "usr", "lib", "node_modules"), filepath.Join(home, "ada", "lib", "node_modules")
+	for _, dir := range []string{systems, filepath.Dir(own)} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		what, says string
+		locked     []string // what only an administrator may change
+		want       string
+	}{
+		{"npm and its packages are the system's", "npm warn config a remark\n" + systems, []string{filepath.Join(home, "bin"), systems}, systems},
+		{"the person's settings name another place", own, []string{filepath.Join(home, "bin"), systems}, ""},
+		{"npm is the person's own", systems, []string{systems}, ""}, // and is not asked
+		{"npm says nothing of use", "npm error something", []string{filepath.Join(home, "bin"), systems}, ""},
+	} {
+		program(t, filepath.Join(home, "bin", "npm"), tc.says)
+		sys := System{GOOS: "linux", Path: filepath.Join(home, "bin"), MayChange: func(dir string) bool { return !slices.Contains(tc.locked, dir) }}
+		if got := sys.askNPM(t.Context()); got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.what, got, tc.want)
+		}
 	}
 }
 

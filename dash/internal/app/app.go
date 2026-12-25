@@ -290,8 +290,8 @@ func Run(ctx context.Context, cfg Config) error {
 		center.Updates(readyUpdates(report, settings.String), settledUpdates(report, settings.String))
 		lookAtForge()
 	}
-	updating := func() bool { return commands.Changing(harness.ForgeID) }
-	harnesses := harnessManager(cfg, found, catalogue, stateDir, hub, settings, terminals, fetch, told, working, updating, func(id string) error {
+	changing := func(id string) bool { return commands.Changing(id) }
+	harnesses := harnessManager(cfg, found, catalogue, stateDir, hub, settings, terminals, fetch, told, working, changing, func(id string) error {
 		body, _ := json.Marshal(map[string]string{"kind": "harness.update", "harness": id})
 		state, err := commands.Prepare(ctx, body)
 		if err != nil {
@@ -613,7 +613,7 @@ func settledUpdates(report harness.Report, setting func(string) string) []string
 // gets each report too.
 func harnessManager(cfg Config, found forgefind.Result, catalogue *harness.Catalogue, stateDir string, hub *server.Hub,
 	settings *prefs.Store, terminals *term.Manager, fetch func(context.Context, string) ([]byte, error),
-	told func(harness.Report), working func() []string, updating func() bool, autoUpdate func(string) error) *harness.Manager {
+	told func(harness.Report), working func() []string, changing func(string) bool, autoUpdate func(string) error) *harness.Manager {
 	var doctor func(context.Context) (string, error)
 	if reader, ok := newForgeReader(found); ok {
 		doctor = func(ctx context.Context) (string, error) { return reader.read(ctx, ReadTimeout, "doctor") }
@@ -637,7 +637,7 @@ func harnessManager(cfg Config, found forgefind.Result, catalogue *harness.Catal
 		App:          harness.App{Version: buildinfo.Version(), Program: program(), Downloads: downloads},
 		ForgeUnasked: func() bool { return updateCheckOff(os.Getenv, paths.SetupFile) },
 		Working:      working,
-		Updating:     updating,
+		Changing:     changing,
 		ReadOnly:     cfg.ReadOnly,
 		Locked:       lockedBy(settings),
 		AutoUpdate:   autoUpdate,

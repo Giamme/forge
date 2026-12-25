@@ -48,14 +48,14 @@ type Options struct {
 	ForgeUnasked func() bool
 	// Working names what the app has forge do now besides its runs, such as a plan that is being made.
 	Working func() []string
-	// Updating says that the app is updating Forge now.
-	Updating func() bool
+	// Changing says whether the app itself is installing or updating a harness, or Forge, now.
+	Changing func(id string) bool
 	ReadOnly bool
 	// Locked, when set, is the read-only setting, which can change while the app runs.
 	Locked func() bool
 	Now    func() time.Time
 	// CheckEvery is how old the last update check may get before the next one (a day); Tick how often
-	// that is looked at (30 minutes); Look how often whether another Forge has come (5 seconds).
+	// that is looked at (30 minutes); Look how often whether another Forge or harness has come (5 seconds).
 	CheckEvery time.Duration
 	Tick       time.Duration
 	Look       time.Duration
@@ -74,6 +74,7 @@ type Manager struct {
 
 	mu        sync.Mutex
 	scan      Scan
+	looked    string // the places of the harnesses as that scan began (look.go)
 	self      Self
 	newest    map[string]Newest
 	lastCheck int64
@@ -119,6 +120,9 @@ func NewManager(opts Options) *Manager {
 	}
 	if opts.Now == nil {
 		opts.Now = time.Now
+	}
+	if opts.System.Getenv == nil {
+		opts.System.Getenv = func(string) string { return "" }
 	}
 	if opts.CheckEvery <= 0 {
 		opts.CheckEvery = 24 * time.Hour
@@ -222,7 +226,13 @@ func (m *Manager) SettingsChanged() {
 }
 
 // ScanSoon scans in the background (the panel's Scan): the topic carries the result.
-func (m *Manager) ScanSoon() { go m.Scan(m.background()) }
+func (m *Manager) ScanSoon() {
+	ctx := m.background()
+	go func() {
+		m.Scan(ctx)
+		m.checkNew(ctx)
+	}()
+}
 
 // CheckSoon checks for updates in the background (the panel's Check now), even with daily checks off.
 func (m *Manager) CheckSoon() { go m.Check(m.background(), true) }
@@ -239,9 +249,10 @@ func (m *Manager) Scan(ctx context.Context) {
 	m.mu.Unlock()
 	m.publish()
 	for {
+		places := m.places()
 		scan, self := Discover(ctx, m.opts.System, m.opts.Catalogue), m.lookAtSelf(ctx)
 		m.mu.Lock()
-		m.scan, m.self = scan, self
+		m.scan, m.looked, m.self = scan, places, self
 		again := m.again
 		m.again = false
 		if !again {
@@ -263,7 +274,27 @@ func (m *Manager) Scan(ctx context.Context) {
 
 // Check asks each installed harness's channel for its newest version. force: Check now, which runs
 // even when the daily checks are off. Nothing is asked about a harness that is not installed.
-func (m *Manager) Check(ctx context.Context, force bool) {
+func (m *Manager) Check(ctx context.Context, force bool) { m.check(ctx, force) }
+
+// checkNew asks for the harnesses alone that have come since the last check, or are newer than what that one read. Without an answer
+// a page could not say of one that was just installed whether there is anything to update.
+func (m *Manager) checkNew(ctx context.Context) {
+	var came []string
+	m.mu.Lock()
+	first := m.lastCheck == 0 // the one of all of them is to come
+	for _, f := range m.scan.Harnesses {
+		if read, asked := m.newest[f.ID]; f.State != Missing && (!asked || compare(read.Version, f.Version) == -1) {
+			came = append(came, f.ID)
+		}
+	}
+	m.mu.Unlock()
+	if !first && len(came) > 0 {
+		m.check(ctx, false, came...)
+	}
+}
+
+// check asks for these harnesses, or for all of them and Forge.
+func (m *Manager) check(ctx context.Context, force bool, only ...string) {
 	m.mu.Lock()
 	if m.checking || (!force && m.checksSetting() == "off") || m.opts.Checker == nil {
 		m.mu.Unlock()
@@ -285,16 +316,21 @@ func (m *Manager) Check(ctx context.Context, force bool) {
 		})
 	}
 	for _, f := range scan.Harnesses {
-		if f.State != Missing {
+		if f.State != Missing && (len(only) == 0 || slices.Contains(only, f.ID)) {
 			entry, _ := m.opts.Catalogue.Entry(f.ID)
 			ask(f, entry)
 		}
 	}
-	if self.Version != "" && (force || m.opts.ForgeUnasked == nil || !m.opts.ForgeUnasked()) {
+	if len(only) == 0 && self.Version != "" && (force || m.opts.ForgeUnasked == nil || !m.opts.ForgeUnasked()) {
 		ask(self.found(), forgeEntry)
 	}
 	wg.Wait()
 	m.mu.Lock()
+	if ctx.Err() != nil { // the app ends, and what was not answered for that says nothing about a channel
+		m.checking = false
+		m.mu.Unlock()
+		return
+	}
 	for id, newest := range results {
 		if prev, ok := m.newest[id]; ok && newest.State == Offline && prev.Version != "" {
 			prev.Detail = "not checked again: " + newest.Detail
@@ -302,7 +338,9 @@ func (m *Manager) Check(ctx context.Context, force bool) {
 		}
 		m.newest[id] = newest
 	}
-	m.lastCheck = m.opts.Now().UnixMilli()
+	if len(only) == 0 {
+		m.lastCheck = m.opts.Now().UnixMilli()
+	}
 	m.checking = false
 	m.mu.Unlock()
 	m.save()
@@ -355,6 +393,13 @@ func (m *Manager) publish() {
 	m.opts.Publish(Topic, m.Report())
 }
 
+// planner plans by what the last scan found. m.mu is held.
+func (m *Manager) planner() planner {
+	p := m.plan
+	p.npmFolder = m.scan.NPM
+	return p
+}
+
 // Report is the harnesses as the panel shows them.
 func (m *Manager) Report() Report {
 	m.mu.Lock()
@@ -368,12 +413,13 @@ func (m *Manager) Report() Report {
 		r.Harnesses = []Found{}
 		r.Looked = []string{}
 	}
+	plan := m.planner()
 	for _, f := range r.Harnesses {
 		if f.State == Missing {
-			_, r.Install[f.ID] = m.plan.actions(f)
+			_, r.Install[f.ID] = plan.actions(f)
 			continue
 		}
-		r.Update[f.ID], _ = m.plan.actions(f)
+		r.Update[f.ID], _ = plan.actions(f)
 		if newest, ok := m.newest[f.ID]; ok {
 			// The state follows the version installed now: an update done makes it current.
 			if newest.Version != "" && (newest.State == UpdateReady || newest.State == Current) {
@@ -435,7 +481,10 @@ func (m *Manager) Plan(kind, id, channel string) (command.Plan, error) {
 		if f, _ := m.found(id); f.State != Missing && f.State != "" {
 			return command.Plan{}, &command.Invalid{Detail: id + " is installed already (" + f.Path + ")"}
 		}
-		plan, manual, err = m.plan.install(entry, channel)
+		m.mu.Lock()
+		p := m.planner()
+		m.mu.Unlock()
+		plan, manual, err = p.install(entry, channel)
 	default:
 		return command.Plan{}, &command.Invalid{Detail: "unknown kind " + kind}
 	}
@@ -558,6 +607,7 @@ func (m *Manager) Ended(kind, id string, state command.State) {
 		}
 		m.history.Add(record)
 		m.opts.Publish(HistoryTopic, m.History(50))
+		m.checkNew(m.background())
 	}()
 }
 

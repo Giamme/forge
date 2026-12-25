@@ -83,7 +83,7 @@ func (d *desktop) handOver(link *url.URL) bool {
 // until yet another program takes its place.
 func (d *desktop) makeRoom(link *url.URL) bool {
 	d.stopListening() // the new window would leave the page to this one (openInOther)
-	d.saveSize()      // and it comes up where this one stands
+	d.leavePlace()    // and it comes up where this one stands
 	// A Mac's Dock has an icon for each program that runs, and keeps the one of a program that has ended beside those of late: with
 	// both of them there at once, Forge would stand in it twice from now on.
 	d.onMain(func() { d.inDock(false) })
@@ -92,6 +92,7 @@ func (d *desktop) makeRoom(link *url.URL) bool {
 		d.mu.Lock()
 		d.own = installedAt(d.own.path)
 		d.mu.Unlock()
+		d.saveSize()
 		d.onMain(func() { d.inDock(true) })
 		d.startListening()
 		return false
@@ -104,6 +105,13 @@ func (d *desktop) makeRoom(link *url.URL) bool {
 	}
 	d.end()
 	return true
+}
+
+// asByIcon are the arguments of a window that opens as by the icon, and writes the file ready once it is there. Cocoa reads the
+// arguments of a program too, an option and its value at a time, and opens what is left over as a file. --start has no value, so
+// it comes last.
+func asByIcon(stateDir, ready string) []string {
+	return []string{"--state", stateDir, "--ready-file", ready, "--start"}
 }
 
 // comesUp has start open another window of the app, which is to write the file ready once it is on the screen, and waits for that.

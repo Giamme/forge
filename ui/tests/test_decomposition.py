@@ -11,6 +11,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 from forge_ui import worktrees
 from forge_ui.reader import Catalog, detail, run_key, sub_plans, summarize
@@ -162,6 +163,23 @@ class SplittingTests(Case):
                              dict(state=state, text=told.get('text'), ended=told.get('ended'), failure=told.get('failure')))
             self.assertEqual(tasks['d']['status'], 'FAIL')
             self.assertNotIn('splitting', tasks['d'])
+
+    def test_one_that_ends_while_it_is_looked_at_did_not_stop(self):
+        plan, said, looks = self.plan(), [], []
+
+        def runs(pid, _identity=None):
+            if pid != os.getpid():
+                return False
+            looks.append(pid)
+            if len(looks) == last:
+                self.asked(plan, outcome='split', parts=2, **self.HERE)
+            return len(looks) < last
+        for last in range(1, 7):            # it is gone at the first look, at the second, ...
+            self.asked(plan, **self.HERE)
+            looks.clear()
+            with mock.patch.object(forge_proc, 'still_running', runs):
+                said.append(summarize(plan)['split']['state'])
+        self.assertEqual(sorted(set(said)), ['split', 'working'], said)
 
     def test_a_subtask_is_named_by_its_path(self):
         plan = self.plan()

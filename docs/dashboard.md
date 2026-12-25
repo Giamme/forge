@@ -185,8 +185,16 @@ An app that is behind its forge, such as after an update of forge in a terminal,
 agents of forge at work, plans and chats among them, and ends nothing: the app that is open goes on as it was. Then a
 question offers to start again, and lists what would end with that: the terminals with something at work in them and
 what is not saved yet. **Start again** brings the new Forge in the same place, on the page where you were. With
-**Later** it comes the next time the app starts, and About has **Start again…** until then. In a browser, quit the app
-and open it again.
+**Later** it comes the next time the app starts; until then About has **Start again…**. It has that too once you updated
+forge and the app in a terminal, which the open app notices within seconds. In a browser, quit the app and open it
+again.
+
+Where Node came with its own installer, as on many a Mac, npm keeps forge in a folder that only an administrator may
+change. The app asks for no password, so About has **Open a terminal** then: one of Forge's own, with the command and
+its `sudo` typed in. Press Enter there.
+
+After an update a Mac asks again before a program in one of Forge's terminals may use the microphone, say, also where
+you allowed that before. It knows a program by its signature, and each Forge has one of its own.
 
 **Skip** passes over one version. No update of Forge comes by itself, whatever Settings say for the harnesses. The
 daily look is part of the one for [the harnesses](#harnesses) and goes off with it. It also heeds what turns forge's
@@ -677,10 +685,12 @@ version is out. **Open** on its row starts a session with it, in the folder and 
 The app checks for new versions once a day (Settings, Harness defaults), and updates a harness only through
 the channel it was installed with (npm, Homebrew, the vendor's installer), showing each command first;
 `forge doctor` runs after. By default it updates when you say so; it can also update by itself once
-no session and no run uses the harness. **Skip** passes over one version. **Marketplace** compares the
-harnesses, each claim with its source, and installs one; **In use** shows the terminal sessions and
-forge's dwarves and reviewers running on each (an update waits for them), and **History** what
-changed.
+no session and no run uses the harness. A command that wants an administrator's password is typed into a
+terminal for you to run (**Open a terminal**). What you install, update or remove in a terminal shows here
+within seconds, and one that has just come is asked about at once. **Skip** passes over one version.
+**Marketplace** compares the harnesses, each claim with its source, and installs one; **In use** shows the
+terminal sessions and forge's dwarves and reviewers running on each (an update waits for them), and
+**History** what the app changed.
 
 ## Projects, the Library and Settings
 
@@ -888,7 +898,7 @@ from another host. It has no account and sends no telemetry. What leaves your ma
 
 - **The checks for updates**, once a day unless you turn them off: the package name of each harness and of
   forge, to the npm registry (`registry.npmjs.org`), Homebrew's API (`formulae.brew.sh`) or GitHub's API
-  (`api.github.com`), for the newest version.
+  (`api.github.com`), for the newest version. A harness that has just come is asked about once then.
 - **What you write in a chat** goes to the model you picked, through its harness, with the parts of the
   repository it reads: the same as a run's planner.
 - **What you ask for**: a harness update or install downloads through its own installer, the skill

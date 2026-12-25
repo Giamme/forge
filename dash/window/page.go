@@ -26,8 +26,9 @@ const (
 	eventFound    = "forge:window:smoke:found" // the search within the page found a word
 )
 
-// These say what becomes of the program, and that the projects are others. The bridge is in the frame of an extension too, and an event does not say where it
-// comes from, so they are words: hear takes them from the page alone where the system can tell.
+// These say what becomes of the program, and that the list of projects is another one. The bridge is in the frame of an extension
+// too, and an event does not say where it comes from, so they are words: hear takes them from the page alone where the system can
+// tell.
 const (
 	wordTook  = "forge:took"  // the page takes care of Quit (askQuit)
 	wordFront = "forge:front" // it asks the person something: a closed window comes back for that

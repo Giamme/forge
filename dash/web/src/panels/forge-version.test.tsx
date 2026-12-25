@@ -112,13 +112,26 @@ describe('Forge in About', () => {
     expect(keys(m.part)).toEqual(['Update…', 'Skip'])
   })
 
-  it('shows the line to type where the app cannot bring it', async () => {
-    const manual = { copy: 'sudo npm install -g @giamme/forge@latest', note: 'The folder of npm belongs to the system' }
+  it('opens a terminal with the line typed where the app cannot bring it', async () => {
+    const manual = { copy: 'sudo npm install -g @giamme/forge@latest', runs: true, note: 'npm keeps it where only an administrator may change it' }
     const report = withForge()
-    const m = await show({ ...report, update: { ...report.update, forge: { manual } } })
-    expect(m.part).toHaveTextContent('The folder of npm belongs to the system.')
+    const asked: unknown[] = []
+    const m = await show({ ...report, update: { ...report.update, forge: { manual } } }, {
+      'POST /app/terminals': (body: unknown) => {
+        asked.push(body)
+        return { id: 't1', title: 'Update Forge', command: ['zsh'], dir: '/home/me', opener: 'you', cols: 80, rows: 24, pid: 1, started: '', running: true, attached: 0 }
+      },
+    })
+    expect(m.part).toHaveTextContent('npm keeps it where only an administrator may change it.')
     expect(m.part).toHaveTextContent(manual.copy)
-    expect(within(m.part).queryByRole('button', { name: 'Update…' })).toBeNull()
+    expect(keys(m.part).slice(0, 2)).toEqual(['Open a terminal', 'Skip']) // the first gets the keys of whoever is led here
+    fireEvent.click(within(m.part).getByRole('button', { name: 'Open a terminal' }))
+    await waitFor(() => expect(asked).toEqual([{ typed: manual.copy, title: 'Update Forge' }]))
+    // An app that may change nothing opens no terminal, and one to be copied has no key for that.
+    m.event('status', { version: '0.24', forge: { state: 'found' }, read_only: true })
+    expect(within(m.part).getByRole('button', { name: 'Open a terminal' })).toBeDisabled()
+    m.event('harnesses', { ...report, update: { forge: { manual: { ...manual, runs: false } } } })
+    expect(keys(m.part)).toEqual(['Skip', 'Copy'])
   })
 
   it('starts the one that is here from its own window, and says how to in a browser', async () => {

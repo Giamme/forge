@@ -64,7 +64,7 @@ put('window.go', ('	letIn := alone(o.stateDir)\n', '	trace("show")\n	letIn := al
     ('	if d.goos == "darwin" {\n		d.app.Menu.Set(d.menuBar())\n', '	trace("has an application")\n	if d.goos == "darwin" {\n		d.app.Menu.Set(d.menuBar())\n		trace("has a menu")\n'),
     ('	over := sync.OnceFunc(d.over)\n', '	trace("is the only one")\n	over := sync.OnceFunc(d.over)\n'),
     ('	at := d.address()\n	win := d.app', '	trace("makes the window")\n	at := d.address()\n	win := d.app'),
-    ('	d.wire()\n	go d.showFirst()\n}\n', '	d.wire()\n	trace("made the window")\n	go d.showFirst()\n}\n'),
+    ('	d.wire()\n	go d.showFirst()\n', '	d.wire()\n	trace("made the window")\n	go d.showFirst()\n'),
     ('		opening := d.current() == nil // it is the window\'s own page\n', '		trace("a page is loaded")\n		opening := d.current() == nil // it is the window\'s own page\n'),
     ('	d.was.Store(true)\n', '	d.was.Store(true)\n	trace("the app\'s page is ready")\n'))
 put('opening.go', ('	d.since.Store(time.Now().UnixMilli())\n', '	trace("its first page is asked for")\n	d.since.Store(time.Now().UnixMilli())\n'))
