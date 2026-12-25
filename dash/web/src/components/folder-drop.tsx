@@ -1,6 +1,5 @@
-// A place that takes folders that a person drags onto it out of the computer's own windows: the list of projects, and the
-// dialog that looks for a folder. Only the app's own window hears where they are (useDroppedPaths): in a browser it is a
-// place like any other.
+// A place that takes folders that a person drags onto it out of the computer's own windows: the list of projects. Only the app's
+// own window hears where they are (useDroppedPaths): in a browser it is a place like any other.
 import type { ReactNode } from 'react'
 import { Icon } from '@/components/icons'
 import { toast } from '@/components/ui/toast'

@@ -82,6 +82,7 @@ type windowState struct {
 	CanStart   bool   `json:"canStart,omitempty"`   // the window can start the app again (startAgain)
 	NotStarted string `json:"notStarted,omitempty"` // why it did not, the last time
 	Notes      string `json:"notes,omitempty"`      // whether it may show notifications of the system (notes.go); empty where it cannot
+	Folders    bool   `json:"folders,omitempty"`    // it can have the person pick a folder (folder.go), as one of before cannot
 	Key        string `json:"key,omitempty"`        // what the page says with a word that no extension may say (keyed)
 }
 
