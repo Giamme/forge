@@ -3571,7 +3571,7 @@ verify_signal() { # trap handler of a stoppable verification
 verify_exec() { # verify_exec <checkout> <command> <log> [grace seconds, default 5] -> the command's exit code, 130 when stopped
   local wt="$1" cmd="$2" log="$3" rc=0 group deadline guard_py="$SKILL_DIR/scripts/forge-guard.py"
   if [ "${FORGE_RUN_STOPPABLE:-0}" != 1 ]; then
-    (cd "$wt" && forge_their_env && /bin/bash -c "$cmd") > "$log" 2>&1
+    (cd "$wt" && /bin/bash -c "$cmd") > "$log" 2>&1
     return $?
   fi
   FORGE_VERIFY_GRACE="${4:-5}"
@@ -4716,6 +4716,7 @@ forge_auto_profile() { # forge_auto_profile <plan-dir> <repo> <profile name or e
 import sys
 from pathlib import Path
 from forge_decide import profiles
+sys.stdout.reconfigure(newline='\n')  # read line by line by bash, which keeps a \r
 plan, repo, name, none = Path(sys.argv[1]), sys.argv[2] or None, sys.argv[3] or None, sys.argv[4] == '1'
 try:
     action, chosen = profiles._choose(repo, name, none, plan / profiles.FROZEN, False, False)

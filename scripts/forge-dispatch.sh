@@ -1177,7 +1177,6 @@ D_FILES=()   # on native Windows the guard stays beside the harness, and tells i
 ! forge_is_windows || D_FILES=(--record "$D_RUN_DIR/$ROLE.harness" --orphans "$D_RUN_DIR/$ROLE.orphans")
 [ "$GUARD_ON" != 1 ] || RUNCMD=(python3 "$D_GUARD" session ${D_FILES[@]+"${D_FILES[@]}"} -- "${RUNCMD[@]}")
 role_env() {
-  [ "$GUARD_ON" = 1 ] || forge_their_env   # else the guard sees to it
   [ -z "$D_ROLE_TMP" ] || export TMPDIR="$D_ROLE_TMP" TMP="$D_ROLE_TMP" TEMP="$D_ROLE_TMP"
   [ -z "$CACHE_TTL" ] || export CLAUDE_CODE_PROMPT_CACHE_TTL="$CACHE_TTL"   # an older CLI ignores it
   [ -z "$AGENT_SHELL" ] || export CLAUDE_ENV_FILE="$AGENT_SHELL"
