@@ -6,16 +6,19 @@ planner was the only model called. A started run is followed to its end through 
 leaves a run working in a folder it removes.
 """
 import dataset_isolation  # noqa: F401  keeps forge's dataset and config out of the developer's home
+import importlib.util
 import json
 import os
 import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import test_auto as auto
 from test_auto import reply, task
@@ -27,6 +30,10 @@ PLAN_FLAGS = ('--planner', 'sol', '--plan', 'always', '--dwarf', 'sol', '--qa', 
 sys.path.insert(0, str(ROOT / 'scripts'))
 
 import forge_registry  # noqa: E402
+
+_spec = importlib.util.spec_from_file_location('forge_run', FRONT)
+front = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(front)
 
 
 class FrontDoorCase(auto.AutoCase):
@@ -287,6 +294,33 @@ class PlanTests(FrontDoorCase):
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertFalse((self.repo / 'p').exists())
         self.assertEqual(self.calls(), [])
+
+
+class StandTests(unittest.TestCase):
+    """What is told of a process that ends just while it is looked at."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.plan = Path(tmp.name)
+        self.done = self.plan / 'plan.done'
+
+    def test_a_planning_did_not_fail(self):
+        front.write_state(self.plan, dict(plan=dict(pid=os.getpid(), done=str(self.done), log=str(self.plan / 'plan.log'))))
+
+        def ends(*_):
+            (self.plan / 'tasks.tsv').write_text('a\t-\ta.txt\tsol\topus\n')
+            self.done.write_text('0\n')
+        with mock.patch.object(front, 'follows', ends):
+            self.assertEqual(front.describe(self.plan)['state'], 'waiting')
+
+    def test_a_command_has_its_exit_code(self):
+        def ends(*_):
+            self.done.write_text('5\n')
+            return False
+        with mock.patch.object(front, 'alive', ends):
+            told = front.launched(dict(pid=os.getpid(), done=str(self.done)))
+        self.assertEqual((told['exit'], told['alive']), (5, False))
 
 
 class StartTests(FrontDoorCase):
