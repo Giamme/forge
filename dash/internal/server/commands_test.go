@@ -165,7 +165,7 @@ func TestACommandRequestIsChecked(t *testing.T) {
 	f.json(t, "POST", "/app/commands", map[string]any{"kind": "runs.rm", "run": "k1"}, 409, nil) // no dry run yet
 	f.json(t, "POST", "/app/commands/0123456789abcdef/run", map[string]any{}, 404, nil)
 	f.json(t, "GET", "/app/commands/0123456789abcdef", nil, 404, nil)
-	response := f.do(t, "POST", "/app/commands", map[string]string{"Cookie": f.cookie(), "Content-Type": "text/plain"},
+	response := f.do(t, "POST", "/app/commands", map[string]string{TokenHeader: token, "Content-Type": "text/plain"},
 		`{"kind":"control.drain","run":"k1"}`)
 	if response.StatusCode != 415 {
 		t.Errorf("a form post: %d", response.StatusCode)

@@ -16,7 +16,7 @@ own browser tab get the token, or get the app to act without it?
 
 | Who | What they can do | Out of scope |
 |---|---|---|
-| **Pages in the user's browser**: another site, or a page served by another local server | Send requests to `127.0.0.1` with the user's cookies (CSRF), make their own domain resolve to `127.0.0.1` (DNS rebinding), open websockets, frame the app, open it in a window | Reading the app's answers, unless a check below fails |
+| **Pages in the user's browser**: another site, or a page served by another local server | Send requests to `127.0.0.1` (CSRF), get every cookie that any server on `127.0.0.1` has set in that browser, make their own domain resolve to `127.0.0.1` (DNS rebinding), open websockets, frame the app, open it in a window | Reading the app's answers, unless a check below fails |
 | **Other users of the machine** | Connect to any loopback port, and read every process's command line (`ps`, `/proc/*/cmdline`) | The user's files (0600 in 0700 folders) and a process's environment |
 | **Other programs of the same user** | Everything the user can do, including reading the app's state folder | Not a boundary: they are the user. The app still never hands its token to the programs it starts. |
 | **Other machines** | Nothing: the app and its data server listen on loopback addresses only | |
@@ -36,14 +36,25 @@ own browser tab get the token, or get the app to act without it?
 
 ### The token on every request and websocket
 
-- Every request passes `checks` (`internal/server/server.go`) before any route, including static
-  files, `/api/`, `/app/ws` and each terminal's stream. The token comes from the cookie or from
-  `X-Forge-Dash-Token`, and is compared in constant time. Tests: `TestNoRequestWithoutTheTokenIsServed`,
-  `TestTheTokenIsAcceptedFromTheCookieOrTheHeader` and `TestTheWebsocketNeedsTheTokenAndThePagesOrigin`.
-- The link's `?token=` becomes a cookie: `HttpOnly`, `SameSite=Lax` (finding 1), `Path=/`, and named after
-  the port so that two apps don't replace each other's cookie. A redirect then takes the token out of
-  the address bar and the history. Answers carry `Referrer-Policy: no-referrer`. Test:
-  `TestTheLinksTokenBecomesACookieAndLeavesTheAddress`.
+- Every request passes `checks` (`internal/server/server.go`) before any route. All of `/app/` and `/api/`,
+  `/app/ws` and each terminal's stream included, want the token. The page's own files go without it: they are
+  the same for everyone, and hold no data. The token comes in the header `X-Forge-Dash-Token`, or on a
+  websocket, where no page can set one, as the name of a protocol, which the server never sends back. It is
+  compared in constant time. Tests: `TestNothingOfTheAppIsServedWithoutTheToken`,
+  `TestThePagesOwnFilesNeedNoToken`, `TestTheHeaderCarriesTheToken`, `TestAWebsocketNamesTheTokenAsAProtocol`
+  and `TestTheWebsocketNeedsTheTokenAndThePagesOrigin`.
+- The app sets no cookie: a browser sends one to every port of a host (finding 5). The server answers the
+  link's `?token=` with the same address and a random word in the token's place, so the token stays neither
+  in the address bar nor in the history. The page takes the word out of its address before anything else,
+  gets the token for it (`POST /app/enter`, JSON from the app's own origin only), and keeps that in its own
+  storage, which a browser keeps apart for each port. The word is good for a minute, and for ten seconds from
+  its first use, so that a page whose answer got lost can ask again. Answers carry `Referrer-Policy:
+  no-referrer`. Tests: `TestTheLinkBringsThePageTheToken`, `TestAWordThatTheAppNeverGaveIsRefused`,
+  `TestAWordIsGoodForAMinuteAndForOnePage`, `token.test.ts`, and the end-to-end pass (`e2e/way-in.mjs`), which
+  opens another server on `127.0.0.1` in the same browser and looks for the token in all it is sent.
+- A script in the app's page could read the token there, which an `HttpOnly` cookie would keep from it. It
+  could ask the app for anything either way. The page's policy (below) runs no script but the app's own, and
+  reaches no other host. An extension's page has an origin of its own, and with it none of the app's storage.
 - The token is new at every start (32 random bytes). It reaches the server process in an environment
   variable, which the server unsets at once. It is stored only in the state folder: in `server.json`,
   and in `open.html`, the page the browser opens (below). Both files are 0600.
@@ -107,7 +118,7 @@ own browser tab get the token, or get the app to act without it?
 ### The data server is reached only through the app
 
 - The page reads forge's data only through `/api/`. The app passes `GET` and `HEAD` there to the data
-  server, and refuses every other method (405). It drops the cookie, its own token, `Origin` and
+  server, and refuses every other method (405). It drops cookies, its own token, `Origin` and
   `Referer`, and adds the data server's token. Test: `TestTheAPIGoesToTheDataServer`.
 - The data server now takes no write from anyone (finding 2), and answers nothing but `/api/health`
   without its token (finding 3). Tests: `TestTheRealForgeUIListsRegisteredRuns`,
@@ -116,7 +127,7 @@ own browser tab get the token, or get the app to act without it?
 ### Nothing secret in logs
 
 - The request log (`--log-requests`, off by default) has the method, the path, the status and the
-  time. It never has the query, the cookie or the header. Test: `TestTheRequestLogHoldsNoToken`.
+  time. It never has the query or a header. Test: `TestTheRequestLogHoldsNoToken`.
 - `server.log` holds what the server prints. Its start line never carries the token. The link is
   printed only by `serve` started by hand, which makes its own token. The `tests/test_dash.py` test
   above reads it.
@@ -272,11 +283,11 @@ fetching nothing off one, the offer after a forge update).
 
 | # | Finding | Severity | Status | Tests |
 |---|---|---|---|---|
-| 1 | `forge dash open` gives the browser a local page that sends it on to the link. Chrome withholds a `SameSite=Strict` cookie on the redirect of a navigation that a local file started, so the app showed its "open the dashboard with the link" refusal instead of the page. Found by opening that page in headless Chrome. | High (the usual way to open the app failed) | **Fixed.** The cookie is `SameSite=Lax`. That adds only top-level `GET` navigations from other sites, which the checks above refuse for `/app/` and `/api/`, and which read nothing back. | `TestTheLinksTokenBecomesACookieAndLeavesTheAddress`. The end-to-end pass (#347) opens the app through that page in a real browser. |
+| 1 | `forge dash open` gives the browser a local page that sends it on to the link. Chrome withholds a `SameSite=Strict` cookie on the redirect of a navigation that a local file started, so the app showed its "open the dashboard with the link" refusal instead of the page. Found by opening that page in headless Chrome. | High (the usual way to open the app failed) | **Fixed.** The cookie became `SameSite=Lax`. Since finding 5 was fixed there is none. | The end-to-end pass (#347) opens the app through that page in a real browser. |
 | 2 | The data server took writes unless the app was read-only, though the app never uses them: its changes go through forge commands. Anything that could reach its port could try them. | High | **Fixed.** The app always starts it with `--read-only`. | `TestTheRealForgeUIListsRegisteredRuns` (a write is 405) |
 | 3 | The data server answered reads without a token, as forge-ui does. While the app ran, another user of the machine could read every run's prompts, diffs and transcripts from its port. | Medium | **Fixed.** forge-ui takes a token from `FORGE_UI_TOKEN`, in the environment and never on a command line, and then answers only `/api/health` without it. The app makes a token for each start and sends it with each read. | forge-ui: `test_a_given_token_guards_the_reads_too`, `test_a_token_from_the_environment_guards_the_server_and_leaves_the_environment`, `test_a_malformed_token_is_exit_2`. App: `TestTheAPIGoesToTheDataServer`, `TestHTTPFetchReadsTheDataServer`, `TestTheRealForgeUIListsRegisteredRuns`, `tests/test_dash.py` |
 | 4 | On Windows, forge runs through Git Bash, whose MSYS2 runtime reads its command line by its own rules. Go quotes only an argument with a space or a quote, so a bare `fix*` or `{a,b}` reached forge as file names or two words, and `@notes` as the words of the file `notes`: an extra flag could come from a file in the folder. The first fix, `MSYS=noglob`, was worse: it also turns off `\"` inside quotes, so a note with a double quote split into several arguments, which Windows CI showed. | Medium (an argument could become several, including a flag) | **Fixed.** The app writes Git Bash's command line itself (`proc.MSYSCommandLine`): each argument in double quotes, with MSYS2's escapes, and nothing expanded. `noglob` is taken out of `MSYS` for forge, so those rules hold. forge's commands, reads and Git Bash terminals all start this way. | `TestMSYSCommandLineReadsBackExactly` (a model of MSYS2's parser, written from its source, against hard cases and 20,000 random ones), `TestProgramEnvKeepsGitBashsOwnParsingOnWindowsOnly`, and `TestGitBashGetsEachArgumentAsItWasSent` with the real Git Bash on Windows CI |
-| 5 | Browsers send a cookie to every port of a host, so the app's cookie also goes to any other server on `127.0.0.1` that the user opens in the same browser. A server run by another user of the machine would get the token. | Low (it needs another user, their server and the user's visit) | **Filed:** #355, with two designs | |
+| 5 | Browsers send a cookie to every port of a host, so the app's cookie also goes to any other server on `127.0.0.1` that the user opens in the same browser. A server run by another user of the machine would get the token. | Low (it needs another user, their server and the user's visit) | **Fixed** (#355). The app sets no cookie: its page keeps the token in its own storage, and sends it in a header. | `TestTheLinkBringsThePageTheToken`, `TestAWebsocketNamesTheTokenAsAProtocol`, `token.test.ts`, `e2e/way-in.mjs` |
 | 6 | No `govulncheck` in CI, and CI builds with the oldest Go that `go.mod` allows. | Low | **Fixed** for CI (the `Dependencies` job). The release workflow builds with the newest Go (#299). | The CI job itself |
 
 ## Accepted, by design
@@ -313,7 +324,7 @@ outside its folders, or turn itself on. The guide is [docs/extensions.md](../doc
 
 | Check | How it holds | Tests |
 |---|---|---|
-| The token | An extension's pages are served from `/ext/<id>/<key>/`, where the key is 32 random bytes, made anew each time the extension comes on: with that, no page of the time before goes on. That address opens only the extension's own files (no dot file, no link) and no `/app/` or `/api/` route, and wants no token, since a sandboxed frame sends no cookie. Every call goes through one `MessagePort` to the page, which posts it to the server with the token itself. | `TestAnExtensionsKeyOpensOnlyItsOwnFiles`, `TestAnExtensionThatIsOffAnswersNothing`, `TestAnExtensionThatIsBackOnHasAnotherAddress` |
+| The token | An extension's pages are served from `/ext/<id>/<key>/`, where the key is 32 random bytes, made anew each time the extension comes on: with that, no page of the time before goes on. That address opens only the extension's own files (no dot file, no link) and no `/app/` or `/api/` route, and wants no token, which a sandboxed frame never has. Every call goes through one `MessagePort` to the page, which posts it to the server with the token itself. | `TestAnExtensionsKeyOpensOnlyItsOwnFiles`, `TestAnExtensionThatIsOffAnswersNothing`, `TestAnExtensionThatIsBackOnHasAnotherAddress` |
 | The frame | `sandbox="allow-scripts allow-forms"` (opaque origin: no cookie, no storage of the app's), and the answer's own `Content-Security-Policy`: `sandbox`, `default-src 'none'`, scripts, styles, pictures and fetches from its own address only (the kit is served under it), `frame-ancestors` the app, no workers (but for the capability), objects, forms or base. The one script written in a page is the app's (`watch.js`, allowed by its hash): it posts to the page around it that the page came, and which of its files did not. The app asks for such a file again only when it is in the extension's own folder. The kit's `~kit/watch.js` comes after it, an ordinary file of the page: it posts what kept the page from running, which the app shows as text. | `TestTheExtensionRoutesHaveTheirOwnHeaders`, `TestAPageOfAnExtensionTellsWhatOfItDidNotCome`, `whole-page.test.ts`, `watch.test.ts` |
 | A name for each | Where the browser holds sites apart, an extension's pages come from `http://x-<id>-<mark>.localhost:<port>`: a site, and so a process, of their own. Under such a name only the `/ext/` routes answer, with an extension's files only under its own, and no token opens anything. The app's policy lets its page frame `*.localhost` at its own port, and ask one address there, `forge.localhost`, for a word that the server makes at each start: no name is used until that came, so not one that leads elsewhere (through a tunnel, or in a browser that asks a name server). Only the app's own page is told the word. | `TestAnExtensionsPageHasANameOfItsOwn`, `TestANameOpensNothingElse`, `TestTheAppsPageCanSeeThatANameLeadsHere` |
 | A click in the frame | What needs one (a copy, a link, a saved file, a terminal, a message to a chat, the box for a secret) asks the browser whether somebody pressed something in that very frame a moment ago. The app gives the keyboard to a page as it opens, and that is no press. What a person picks of the page's on the app's own, an entry of its menu, a key of its in the header, a command of its or the Yes to a question that came after a press, counts as one in it; a Yes to a question that came by itself does not. The kit tells the app of each press in the page, and Chrome says itself whether such a message comes from a frame somebody pressed in. Elsewhere that word counts for nothing: the app's own script at the head of the page tells of each press, on a channel that it hands over with its first word, before any script of the page runs, and that none of them can reach. | `frame-input.test.ts`, `first-picture.test.ts`, `bridge-host.test.ts`, the hostile extension below |

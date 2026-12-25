@@ -1,9 +1,9 @@
 // Package server is the app's local HTTP server: the page, the app's own endpoints (/app/...), the
 // data server's JSON API (/api/...) and one websocket for everything live.
 //
-// It answers only on loopback and only to requests that carry the launch's token (from the link
-// `forge dash open` prints, kept in a cookie after the first request), from a local host name, and
-// from the page's own origin. See checks for the order.
+// It answers only on loopback, only to requests with a local host name and from the page's own origin, and
+// all but the page's own files only to those that carry the launch's token, which the link that `forge dash open`
+// prints brings to the page (enter.go). See checks for the order.
 package server
 
 import (
@@ -42,13 +42,13 @@ import (
 // Host is the only address the app listens on.
 const Host = "127.0.0.1"
 
-// TokenHeader carries the token for clients that are not the page (the launcher, tests).
+// TokenHeader carries the token, from the page (web/src/lib/token.ts) as from the launcher.
 const TokenHeader = "X-Forge-Dash-Token"
 
 // Options configure a Server.
 type Options struct {
-	Token    string // required on every request
-	Port     int    // the port it listens on: names the cookie, so two apps never share one
+	Token    string // required on every request but those for the page's own files
+	Port     int    // the port it listens on
 	ReadOnly bool   // the launch flag
 	// Locked, when set, is the read-only setting, which the user can change while the app runs.
 	Locked      func() bool
@@ -133,6 +133,7 @@ type Server struct {
 	opts     Options
 	mux      *http.ServeMux
 	static   http.Handler
+	words    enterWords   // those that a page gets the token for (enter.go)
 	probes   atomic.Int64 // probes of extensions' panels sent (ProbeTopic)
 	tools    toolAsks     // tools' changes waiting for the user (tools.go)
 	prefsOut sync.Mutex   // held while the settings are read and sent, so the last event is how they are
@@ -306,15 +307,13 @@ func New(opts Options) *Server {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
 	})
 	s.mux.HandleFunc("/api/", s.api)
-	s.mux.Handle("/", s.static)
+	s.mux.HandleFunc(enterRoute, s.enter)
+	s.mux.Handle(staticRoute, s.static)
 	return s
 }
 
-// CookieName is the cookie that holds the token after the first request. The port is part of the name:
-// cookies are not kept apart by port, and a second app (or a test) on another port must not replace it.
-func CookieName(port int) string {
-	return "forge-dash-" + strconv.Itoa(port)
-}
+// staticRoute is what no other route takes: the page and its files.
+const staticRoute = "/"
 
 // ServeHTTP checks the request, then routes it.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -334,7 +333,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		takeRest(w, r)
 	}
 	if s.opts.LogRequests {
-		// The path only: the query can hold the token, and the cookie is never logged.
+		// The path only: the query can hold the token.
 		s.opts.Logger.Printf("%s %s %d %s", r.Method, r.URL.Path, recorder.status, time.Since(start).Round(time.Millisecond))
 	}
 }
@@ -359,8 +358,9 @@ const (
 //
 //  1. Host: 127.0.0.1 or localhost (any port), so a page whose own name was rebound to 127.0.0.1
 //     (DNS rebinding) is refused.
-//  2. A link with ?token= is checked, kept in a cookie and redirected to the same address without it.
-//  3. The token: the cookie, or the X-Forge-Dash-Token header.
+//  2. A link with ?token= is checked, and redirected to the same address with a word that the page gets the
+//     token for (enter.go).
+//  3. The token, for all but the page's own files: the X-Forge-Dash-Token header, or a websocket's protocol.
 //  4. Origin, when sent, must be this server's own; Sec-Fetch-Site, when sent, must be same-origin
 //     (or none), except for a plain navigation to a page.
 //  5. Anything but GET and HEAD must be application/json, which no form and no simple request can send;
@@ -375,7 +375,7 @@ func (s *Server) checks(w http.ResponseWriter, r *http.Request) bool {
 		s.exchange(w, r)
 		return false
 	}
-	if !s.tokenValid(r) {
+	if s.needsToken(r) && !s.tokenValid(r) {
 		refuse(w, r, http.StatusUnauthorized, "Open the dashboard with the link `forge dash open` prints.")
 		return false
 	}
@@ -413,47 +413,8 @@ func hostAllowed(host string) bool {
 	return name == "127.0.0.1" || name == "localhost"
 }
 
-func (s *Server) tokenValid(r *http.Request) bool {
-	if sent := r.Header.Get(TokenHeader); sent != "" {
-		return s.equal(sent)
-	}
-	if cookie, err := r.Cookie(CookieName(s.opts.Port)); err == nil {
-		return s.equal(cookie.Value)
-	}
-	return false
-}
-
 func (s *Server) equal(sent string) bool {
 	return s.opts.Token != "" && subtle.ConstantTimeCompare([]byte(sent), []byte(s.opts.Token)) == 1
-}
-
-// exchange turns ?token= into the cookie and sends the browser on to the same address without it, so
-// the token leaves the address bar and the history.
-//
-// The cookie is SameSite=Lax, not Strict: `forge dash open` gives the browser a file that sends it on to
-// the link, and a browser withholds a Strict cookie on the redirect of a navigation a file started, so
-// the page would be refused. Lax adds only top-level GET navigations from other sites, which checks
-// refuses for /app/ and /api/ and which read nothing back for a page.
-func (s *Server) exchange(w http.ResponseWriter, r *http.Request) {
-	if !s.equal(r.URL.Query().Get("token")) {
-		refuse(w, r, http.StatusUnauthorized, "This link is not valid any more: run `forge dash open` for a new one.")
-		return
-	}
-	http.SetCookie(w, &http.Cookie{
-		Name:     CookieName(s.opts.Port),
-		Value:    s.opts.Token,
-		Path:     "/",
-		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,
-	})
-	query := r.URL.Query()
-	query.Del("token")
-	target := url.URL{Path: r.URL.Path, RawQuery: query.Encode()}
-	if target.Path == "" {
-		target.Path = "/"
-	}
-	// The fragment (#/runs/<key>) is kept by the browser across the redirect.
-	http.Redirect(w, r, target.String(), http.StatusSeeOther)
 }
 
 func sameOrigin(r *http.Request) bool {
