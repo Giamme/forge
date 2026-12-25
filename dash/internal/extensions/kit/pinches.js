@@ -47,11 +47,13 @@ export function mendPinches(win) {
   }
   const told = ({ source, data }) => data?.forge === 'pinch' && source === win.parent && source !== win && pinchAt(win, data)
   const hears = { gesturestart: begins, gesturechange: goesOn, message: told }
-  // The app's own window is no browser: two fingers that nobody takes would make the whole page larger there, with its title
-  // bar. On a screen that hears fingers they only scroll it, and those on a trackpad do nothing on Windows either. (WebView2
-  // can be told so, by IsPinchZoomEnabled. Then no page hears of a trackpad's.)
-  if (win.chrome?.webview ?? win.webkit?.messageHandlers) win.document.documentElement.style.touchAction = 'pan-x pan-y'
-  if (win.chrome?.webview) hears.wheel = (event) => event.ctrlKey && event.preventDefault()
+  // The app's own window is no browser: two fingers that nobody takes are not to make the whole page larger there, with its
+  // title bar. On a Mac they do not, and on Linux the window sees to that (window/pinch_linux.go). On Windows the page does:
+  // on a trackpad they do nothing then, and on a screen that hears fingers they only scroll.
+  if (win.chrome?.webview) {
+    hears.wheel = (event) => event.ctrlKey && event.preventDefault()
+    win.document.documentElement.style.touchAction = 'pan-x pan-y'
+  }
   // Before anybody else, who may keep an event from the others.
   for (const [type, heard] of Object.entries(hears)) win.addEventListener(type, heard, { capture: true, passive: false })
   return () => {
