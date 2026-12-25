@@ -201,7 +201,7 @@ describe('the app settings', () => {
   })
 
   it('has no line for an icon where there can be none', async () => {
-    await renderSettings({}, {}, { 'GET /app/icon': () => new Response('{"error":"unavailable","detail":"no window"}', { status: 503 }) })
+    await renderSettings({}, {}, { 'GET /app/icon': () => ({ at: '', os: 'linux', none: 'there is no desktop here' }) })
     const about = within(screen.getByRole('region', { name: 'About' }))
     expect(await about.findByText('This app')).toBeInTheDocument()
     expect(about.queryByText('Icon')).not.toBeInTheDocument()

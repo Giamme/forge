@@ -94,6 +94,7 @@ func TestAnotherOpenReachesTheWindowThatIsOpen(t *testing.T) {
 		if err := writeJSON(filepath.Join(dir, liveFile), Live{PID: live.PID, Port: port, Token: live.Token}); err != nil {
 			t.Fatal(err)
 		}
+		heard = ""
 		if openInOther(dir, link) || (heard != "") != talks || strings.Contains(heard, "token") {
 			t.Errorf("a window that is gone was asked at port %d, which heard %q", port, heard)
 		}
