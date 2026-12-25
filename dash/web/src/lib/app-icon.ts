@@ -3,9 +3,10 @@
 // Linux desktop lists.
 import { useAsk } from './ask'
 import { useFresh } from './fresh'
-import { obj, str } from './shape'
+import { obj, optional, str } from './shape'
 
-const Answer = obj('icon', { at: str, os: str })
+// none is why this computer can have no icon.
+const Answer = obj('icon', { at: str, os: str, none: optional(str) })
 
 // Where people look for a program, by system, and what they have once Forge is there.
 const PLACES: Record<string, { in: string; out: string; then: string }> = {
@@ -25,7 +26,7 @@ export interface AppIcon {
 export function useAppIcon(): AppIcon | undefined {
   const [{ value: icon }, again] = useFresh('/app/icon', Answer)
   const ask = useAsk()
-  if (!icon) return undefined
+  if (!icon || icon.none) return undefined
   const place = PLACES[icon.os] ?? PLACES.linux
   const there = icon.at !== ''
   return {

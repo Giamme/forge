@@ -1,9 +1,11 @@
 // FolderPicker: browse this machine's folders to a repository instead of typing its path. The app lists
 // one folder at a time (GET /app/folders); a folder with .git in it is marked as a repository. Arrow keys
-// move, Enter or a double click opens a folder, Backspace goes up; "Use" picks the folder picked in the
-// list, or the one open when none is. Where any folder will do (a session's), "any" says what for, and a
-// folder that is no repository is as good as one that is; its "one" says why the home folder is not, nor one above it.
-import { useEffect, useId, useState, type KeyboardEvent } from 'react'
+// move, Enter or a double click opens a folder, Backspace goes up, and a folder that is dropped on it opens too.
+// "Use" picks the folder picked in the list, or the one open when none is. Where any folder will do (a session's),
+// "any" says what for, and a folder that is no repository is as good as one that is; its "one" says why the home
+// folder is not, nor one above it.
+import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { FolderDrop } from '@/components/folder-drop'
 import { Icon } from '@/components/icons'
 import { Problem } from '@/components/problem'
 import { Button } from '@/components/ui/button'
@@ -128,7 +130,7 @@ function Browser({
   }
 
   return (
-    <>
+    <FolderDrop says="Drop a folder to go there" onFolders={([to]) => go(to!)} className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-col gap-2 border-b border-rule px-4 pt-3.5 pb-3">
         <DialogTitle>{any?.title ?? "Pick the repository's folder"}</DialogTitle>
         <DialogDescription>{any?.about ?? 'Folders marked repository hold a .git folder: forge works in one of those.'}</DialogDescription>
@@ -207,8 +209,8 @@ function Browser({
             {folder.repo && <span className="mono-meta text-route">Repository</span>}
           </div>
         ))}
-        {listing && !folders.length && <p className="m-0 px-2.5 py-2 text-[13px] text-muted-foreground">No folders in here.</p>}
-        {listing?.more && <p className="m-0 px-2.5 py-1.5 text-[12px] text-muted-foreground">More folders than the app lists: type the path above.</p>}
+        {listing && !folders.length && <Remark className="py-2 text-[13px]">No folders in here.</Remark>}
+        {listing?.more && <Remark className="py-1.5 text-[12px]">More folders than the app lists: type the path above.</Remark>}
       </div>
       <Problem small text={error} className="border-t border-rule px-4 py-2" />
       <DialogFooter>
@@ -226,6 +228,16 @@ function Browser({
           Hidden folders
         </label>
       </DialogFooter>
-    </>
+    </FolderDrop>
+  )
+}
+
+// Remark is something said in the list of folders. A list of choices holds nothing else, and a screen reader goes through
+// those alone: so it is one, which cannot be picked.
+function Remark({ className, children }: { className?: string; children: ReactNode }) {
+  return (
+    <div role="option" aria-disabled="true" aria-selected="false" className={cn('px-2.5 text-muted-foreground', className)}>
+      {children}
+    </div>
   )
 }

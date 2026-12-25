@@ -283,7 +283,23 @@ func infoPlist(version string) []byte {
 		_ = xml.EscapeText(&b, []byte(pair[1]))
 		b.WriteString("</string>\n")
 	}
-	b.WriteString(`	<key>NSHighResolutionCapable</key>
+	// Folders can be let go of on the icon, and opened with Forge from the Finder, which stays what opens them (Alternate).
+	b.WriteString(`	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Folder</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.folder</string>
+			</array>
+		</dict>
+	</array>
+	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSAppTransportSecurity</key>
 	<dict>

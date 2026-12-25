@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"syscall"
+	"time"
 
 	"github.com/ebitengine/purego"
 	"github.com/ebitengine/purego/objc"
@@ -173,7 +174,29 @@ func openByBundle(app string) int {
 		didNotStart(stderr, err)
 		return exitWindow
 	}
-	s.Version = versionOf(s.Program)
-	goOnAsNew(app, o.stateDir, s, stderr)
+	if changedSince(filepath.Join(app, "Contents", "MacOS", title), s.Window, s.Program) {
+		s.Version = versionOf(s.Program)
+		goOnAsNew(app, o.stateDir, s, stderr)
+	}
 	return show(o, nil, s, stderr)
+}
+
+// changedSince says whether one of files is newer than the program run of the bundle, which an update has not reached then. It
+// goes by when the file came here, as one that came out of an archive says an older day of itself. To compare what is in them
+// takes as long as all else that is done before the window opens.
+func changedSince(run string, files ...string) bool {
+	made, err := os.Stat(run)
+	if err != nil {
+		return true
+	}
+	for _, file := range files {
+		info, err := os.Stat(file)
+		if err != nil {
+			return true
+		}
+		if came, ok := info.Sys().(*syscall.Stat_t); !ok || time.Unix(came.Ctimespec.Unix()).After(made.ModTime()) {
+			return true
+		}
+	}
+	return false
 }

@@ -117,6 +117,9 @@ func TestWhyThereIsNoIcon(t *testing.T) {
 		if code := PutIcon(o); code != ExitState || !strings.Contains(said.String(), why) {
 			t.Errorf("exit %d, %s", code, said)
 		}
+		if icon, err := FindIcon(t.Context(), o); err != nil || icon.At != "" || icon.OS != "linux" || !strings.Contains(icon.None, why) {
+			t.Errorf("Settings hear %+v, %v", icon, err)
+		}
 		said.Reset()
 		o.Once = true
 		if code := PutIcon(o); code != ExitOK || said.Len() > 0 {

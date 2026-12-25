@@ -522,7 +522,7 @@ forge.on('visible.changed', (now) => {
   follow()
   listSoon()
 })
-cameLast(forge, hello, (last) => studio.here(last))
+cameLast(forge, hello, (last) => studio.here(last), 'picked')
 studio.draw()
 await studio.attempt(async () => begin(await forge.project.get(), hello.context))
 Object.assign(window, { studio, theirs, openBoard }) // for the pass that drives the app in a browser

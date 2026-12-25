@@ -45,6 +45,7 @@ type desktop struct {
 	notesMay   string       // what the person lets the window notify (notes.go)
 	pressed    []byte       // the command for a note that was pressed before the page was there (notes.go)
 	dragged    []string     // the files that were dragged over the window last (watchDrags)
+	folders    []string     // the folders that were let go of on the icon and are not open yet (openFolders)
 
 	opens    area          // where the window opens; nothing where the desktop decides it
 	grows    atomic.Bool   // it is made as large as its screen once it is there (placed)
@@ -52,7 +53,7 @@ type desktop struct {
 	framed   atomic.Bool   // the system draws an edge beside the window that resizes it (drawFrame)
 	leaving  atomic.Bool   // the program ends: nothing is asked any more
 	asking   atomic.Bool   // the page is asked whether it may (mayQuit)
-	starting atomic.Bool   // the app is started, or started again
+	starting sync.Mutex    // the app is started, or started again, or has a folder to open
 	since    atomic.Int64  // when the window's own page came or began anew, in milliseconds; nothing while it has not had it
 	was      atomic.Bool   // the app's page has been in the window
 	took     chan struct{} // the page's word that it takes care of Quit
@@ -72,6 +73,7 @@ type desktop struct {
 	look    func() view     // how the window stands on the screen
 	files   func() []string // the files that were dropped on the page (dropped)
 	onMain  func(func())    // runs something on the main thread
+	warn    func(what, why string)
 
 	ready     sync.Once
 	loaded    sync.Once
@@ -97,7 +99,7 @@ type view struct {
 // A window that the app has already comes forward instead.
 func show(o options, link *url.URL, s starter, stderr io.Writer) int {
 	letIn := alone(o.stateDir)
-	if openInOther(o.stateDir, link) {
+	if openInOther(o.stateDir, link, o.folders) {
 		letIn()
 		o.sayUp(stderr)
 		return exitOK
@@ -111,12 +113,14 @@ func show(o options, link *url.URL, s starter, stderr io.Writer) int {
 		return exitWindow
 	}
 	d := &desktop{o: o, goos: runtime.GOOS, link: link, stderr: stderr, start: time.Now(), starter: s,
-		size: loadSize(o.stateDir), took: make(chan struct{}, 1), up: make(chan struct{}), pageCheck: make(chan string, 1)}
+		folders: o.folders, size: loadSize(o.stateDir),
+		took: make(chan struct{}, 1), up: make(chan struct{}), pageCheck: make(chan string, 1)}
 	d.size.Ground = d.size.Ground.opening(systemDark())
 	d.load, d.forward, d.hide, d.end = d.loadApp, d.bringForward, d.closeAlone, d.finish
 	d.allow = func(token string) { letForward(d.win, token) }
 	d.tell = func(script string) { d.win.ExecJS(script) }
 	d.look, d.onMain, d.files = d.lookAtWindow, application.InvokeSync, d.dropped
+	d.warn = func(what, why string) { go alert(what, why) } // its box waits for the person
 	var err error
 	if d.unlisten, err = d.listen(); err != nil {
 		fmt.Fprintf(stderr, "forge-dash-window: a second open will open a second window: %v\n", err)
@@ -205,6 +209,7 @@ func (d *desktop) make() {
 		},
 		// What shows until the page has painted, and beside it while the window is made larger.
 		BackgroundColour: d.size.Ground.rgba(),
+		Hidden:           showSelf,
 		// The page sends the window its button presses as bare events (eventMinimise and the rest).
 		AllowSimpleEventEmit: true,
 		// The app asks for system notifications (when its setting is on), and for nothing else.
@@ -222,6 +227,7 @@ func (d *desktop) make() {
 		win.SetURL(now) // the app was there before the window was (loadApp)
 	}
 	d.wire()
+	go d.showFirst()
 }
 
 // wire connects the page's events and the window's own.
@@ -276,9 +282,6 @@ func (d *desktop) wire() {
 	// Another page comes: nothing the last one said of itself holds for it.
 	d.win.OnWindowEvent(events.Mac.WebViewDidCommitNavigation, func(*application.WindowEvent) {
 		d.setMenu(menuState{})
-		if d.grows.Swap(false) {
-			d.win.Maximise() // it is at its place by now, and not shown yet
-		}
 	})
 	// What closeAlone waited for.
 	d.win.OnWindowEvent(events.Mac.WindowDidExitFullScreen, func(*application.WindowEvent) {
@@ -293,6 +296,11 @@ func (d *desktop) wire() {
 			d.forward()
 			go d.startAgain() // the app may have stopped meanwhile
 		}
+	})
+	// A folder is let go of on the icon, in the Dock or among the programs, or opened with Forge from the Finder: each of
+	// several by itself.
+	d.app.Event.OnApplicationEvent(events.Common.ApplicationOpenedWithFile, func(event *application.ApplicationEvent) {
+		d.takeOpen(nil, "", []string{event.Context().Filename()})
 	})
 }
 

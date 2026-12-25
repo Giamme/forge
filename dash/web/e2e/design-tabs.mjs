@@ -52,6 +52,11 @@ export async function designTabs({ page, app, step, fail, shots, bin, env, proje
     check(`what an AI finds open after a press in ${title}`, !!(await until(async () => (await call('read', {})).text.includes(`(design/boards/${name}), which the user has open`))), true)
     check('what the chat is about then', !!(await until(async () => (await about.innerText()).startsWith(title))), true)
   }
+  // The board that they left may write down once more what is picked on it, a moment after they pressed in this one.
+  const written = { key: 'picked', scope: 'project' }
+  await tea.evaluate((late) => window.studio.own.store.set(late), { ...written, value: { board: TEA.name, items: [] } })
+  const says = () => coffee.evaluate(async (of) => (await window.studio.own.store.get(of)).value.board, written)
+  check('the board they are at has the last word', !!(await until(async () => (await says()) === COFFEE.name)), true)
 
   // Half of a small window has no room for the keys of the page: the title stays, and the others are in the panel's menu.
   const whole = page.viewportSize()

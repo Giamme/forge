@@ -70,10 +70,10 @@ func TestAnotherOpenReachesTheWindowThatIsOpen(t *testing.T) {
 	}
 	link, _ := url.Parse("http://127.0.0.1:8766/?token=new#/runs/r1")
 	t.Setenv(startupVariable, "a word")
-	if !openInOther(dir, link) {
+	if !openInOther(dir, link, nil) {
 		t.Fatal("it is not found")
 	}
-	if got := w.done(); got != "load 127.0.0.1:8766 | let forward by a word | forward" {
+	if got := w.done(); got != "load 127.0.0.1:8766#/runs/r1 | let forward by a word | forward" {
 		t.Errorf("did %q", got)
 	}
 
@@ -94,7 +94,8 @@ func TestAnotherOpenReachesTheWindowThatIsOpen(t *testing.T) {
 		if err := writeJSON(filepath.Join(dir, liveFile), Live{PID: live.PID, Port: port, Token: live.Token}); err != nil {
 			t.Fatal(err)
 		}
-		if openInOther(dir, link) || (heard != "") != talks || strings.Contains(heard, "token") {
+		heard = ""
+		if openInOther(dir, link, nil) || (heard != "") != talks || strings.Contains(heard, "token") {
 			t.Errorf("a window that is gone was asked at port %d, which heard %q", port, heard)
 		}
 	}
@@ -114,22 +115,22 @@ func TestAnotherOpenLeavesThePageAsItIs(t *testing.T) {
 	const goes = `location.href.startsWith("http://127.0.0.1:1/") && (location.hash = "/runs/r1"); | forward`
 	for link, want := range map[string]struct{ loading, there string }{
 		"http://127.0.0.1:1/?token=old":                                   {"forward", "forward"},
-		"http://127.0.0.1:1/?token=old#/runs/r1":                          {"load 127.0.0.1:1 | forward", goes},
+		"http://127.0.0.1:1/?token=old#/runs/r1":                          {"load 127.0.0.1:1#/runs/r1 | forward", goes},
 		"http://127.0.0.1:1/?token=new":                                   {"load 127.0.0.1:1 | forward", "load 127.0.0.1:1 | forward"},
 		"http://127.0.0.1:2/?token=old":                                   {"load 127.0.0.1:2 | forward", "load 127.0.0.1:2 | forward"},
-		"http://127.0.0.1:1/?token=old&extensions=off#/extensions/manage": {"load 127.0.0.1:1 | forward", "load 127.0.0.1:1 | forward"},
+		"http://127.0.0.1:1/?token=old&extensions=off#/extensions/manage": {"load 127.0.0.1:1#/extensions/manage | forward", "load 127.0.0.1:1#/extensions/manage | forward"},
 	} {
 		at, err := parseLink(link)
 		if err != nil {
 			t.Fatal(err)
 		}
 		w := tryDesktop("linux")
-		w.takeOpen(at, "")
+		w.takeOpen(at, "", nil)
 		if got := w.done(); got != want.loading {
 			t.Errorf("%s, while the page is on its way: did %q", link, got)
 		}
 		w.was.Store(true)
-		w.takeOpen(at, "")
+		w.takeOpen(at, "", nil)
 		if got := w.done(); got != want.there {
 			t.Errorf("%s: did %q", link, got)
 		}
@@ -140,15 +141,32 @@ func TestAnotherOpenLeavesThePageAsItIs(t *testing.T) {
 func TestAPressOnTheIconIsAnotherOpen(t *testing.T) {
 	w := tryDesktop("linux")
 	w.starter = fakeStarter(t, "opens")
-	w.takeOpen(nil, "a word")
+	w.takeOpen(nil, "a word", nil)
 	w.waitFor(t, "let forward by a word", "forward", "load 127.0.0.1:8766")
 
 	w = tryDesktop("linux")
 	w.up = make(chan struct{})
-	w.takeOpen(nil, "a word")
+	w.takeOpen(nil, "a word", nil)
 	if got := w.done(); got != "" {
 		t.Errorf("a window that is about to come up did %q", got)
 	}
+}
+
+// A folder that is let go of on the icon starts a second program too, and opens in the window that is there.
+func TestAnotherOpenBringsItsFolders(t *testing.T) {
+	dir := t.TempDir()
+	w := tryDesktop("linux")
+	w.starter = fakeStarter(t, "opens")
+	w.o.stateDir = dir
+	stop, err := w.listen()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	if !openInOther(dir, nil, []string{"/work/shop", "/work/my notes"}) {
+		t.Fatal("it is not found")
+	}
+	w.waitFor(t, "forward", "load 127.0.0.1:8766#/projects/my-notes")
 }
 
 // Two presses on the icon, one right after the other, start two programs, and open one window.
@@ -160,7 +178,7 @@ func TestTwoPressesOpenOneWindow(t *testing.T) {
 		all.Go(func() {
 			letIn := alone(dir)
 			defer letIn()
-			if openInOther(dir, nil) {
+			if openInOther(dir, nil, nil) {
 				others.Add(1)
 				return
 			}

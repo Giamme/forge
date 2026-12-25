@@ -9,6 +9,7 @@ import { Lamp } from '@/components/forge/lamp'
 import { Strip } from '@/components/forge/strip'
 import { Icon } from '@/components/icons'
 import { AgainKey } from '@/components/again-key'
+import { FolderDrop } from '@/components/folder-drop'
 import { Reading, Say } from '@/components/say'
 import { SearchField } from '@/components/search-field'
 import { Button } from '@/components/ui/button'
@@ -26,7 +27,7 @@ import { cn } from '@/lib/utils'
 import { AreaEmpty } from '@/workbench/AreaEmpty'
 import { useCommands } from '@/workbench/context'
 import { BELOW_PIECES } from '@/workbench/mark-room'
-import { takeOff } from '@/workbench/open-folder'
+import { openDropped, takeOff } from '@/workbench/open-folder'
 import { projectHref } from '@/workbench/pages'
 import { RowPieces } from '@/workbench/Pieces'
 import { projectEntries } from '@/workbench/row-entries'
@@ -42,6 +43,16 @@ interface Row extends ProjectRow {
 }
 
 export default function ProjectsPanel() {
+  const commands = useCommands()
+  const data = useForgeData()
+  return (
+    <FolderDrop says="Drop a folder to open it as a project" onFolders={(paths) => void openDropped(commands, data, paths)} className="h-full">
+      <ProjectsList />
+    </FolderDrop>
+  )
+}
+
+function ProjectsList() {
   const [list, again] = useProjects()
   const runs = useRuns().value?.runs
   const commands = useCommands()

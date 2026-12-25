@@ -27,15 +27,19 @@ const iconRecord = "icon.json"
 // iconWait is long: on a Mac the window is copied and signed, and a virus scanner may read all of it first.
 const iconWait = time.Minute
 
-// ErrNoIcon says that this computer has nothing to open by an icon.
-var ErrNoIcon = errors.New("the app’s own window is not installed: `forge dash install` fetches it")
+// Why a computer has nothing to open by an icon.
+var (
+	errNoWindow  = errors.New("the app’s own window is not installed: `forge dash install` fetches it")
+	errNoDesktop = errors.New("there is no desktop here to have an icon on (neither DISPLAY nor WAYLAND_DISPLAY is set)")
+)
 
-var errNoDesktop = errors.New("there is no desktop here to have an icon on (neither DISPLAY nor WAYLAND_DISPLAY is set)")
+func noneCanBe(err error) bool { return errors.Is(err, errNoWindow) || errors.Is(err, errNoDesktop) }
 
 // Icon says where the app's icon is.
 type Icon struct {
-	At string `json:"at"` // the bundle, the shortcut or the entry; empty when it is nowhere
-	OS string `json:"os"`
+	At   string `json:"at"` // the bundle, the shortcut or the entry; empty when it is nowhere
+	OS   string `json:"os"`
+	None string `json:"none,omitempty"` // why there can be none here
 }
 
 // Place is where people look for a program on this system.
@@ -49,8 +53,14 @@ func (i Icon) Place() string {
 	return "among the desktop’s programs"
 }
 
-// FindIcon asks where the app's icon is. It is ErrNoIcon where none can be.
-func FindIcon(ctx context.Context, o Options) (Icon, error) { return o.icon(ctx, "where") }
+// FindIcon asks where the app's icon is.
+func FindIcon(ctx context.Context, o Options) (Icon, error) {
+	icon, err := o.icon(ctx, "where")
+	if noneCanBe(err) {
+		return Icon{OS: icon.OS, None: err.Error()}, nil
+	}
+	return icon, err
+}
 
 // icon has the window do what with the icon: add it, remove it, or say where it is.
 func (o *Options) icon(ctx context.Context, what string) (Icon, error) {
@@ -58,15 +68,16 @@ func (o *Options) icon(ctx context.Context, what string) (Icon, error) {
 	if o.Machine != nil {
 		machine = *o.Machine
 	}
+	answer := Icon{OS: machine.OS}
 	program, err := machine.FindWindow(o.Self)
 	if err != nil {
-		return Icon{}, err
+		return answer, err
 	}
 	if program == "" {
 		if machine.OS == "linux" && machine.Getenv("DISPLAY") == "" && machine.Getenv("WAYLAND_DISPLAY") == "" {
-			return Icon{}, errNoDesktop
+			return answer, errNoDesktop
 		}
-		return Icon{}, ErrNoIcon
+		return answer, errNoWindow
 	}
 	ctx, cancel := context.WithTimeout(ctx, iconWait)
 	defer cancel()
@@ -75,7 +86,6 @@ func (o *Options) icon(ctx context.Context, what string) (Icon, error) {
 	said := &strings.Builder{}
 	cmd.Stderr = said
 	out, err := cmd.Output()
-	answer := Icon{OS: machine.OS}
 	if err == nil {
 		err = json.Unmarshal(out, &answer)
 	}
@@ -83,7 +93,7 @@ func (o *Options) icon(ctx context.Context, what string) (Icon, error) {
 		if why := strings.TrimPrefix(strings.TrimSpace(said.String()), "forge-dash-window: "); why != "" {
 			err = errors.New(why)
 		}
-		return Icon{}, err
+		return answer, err
 	}
 	return answer, nil
 }
@@ -103,7 +113,7 @@ func PutIcon(o Options) int {
 		what = "remove"
 	}
 	icon, err := o.icon(ctx, what)
-	if o.Once && (errors.Is(err, ErrNoIcon) || errors.Is(err, errNoDesktop)) {
+	if o.Once && noneCanBe(err) {
 		return ExitOK
 	}
 	if err != nil {

@@ -75,7 +75,7 @@ type Options struct {
 	Harnesses *harness.Manager
 	// Setup serves GET /app/setup: forge's setup and model profiles, for the first launch.
 	Setup func(context.Context) (any, error)
-	// Icon serves GET /app/icon: where the app's icon is among the computer's programs. An error says why none can be.
+	// Icon serves GET /app/icon: where the app's icon is among the computer's programs.
 	Icon func(context.Context) (any, error)
 	// Models serves GET /app/models and POST /app/models/scan (models.go): `forge models --json`, with
 	// how "" (read), "scan" (--scan) or "refresh" (--refresh).

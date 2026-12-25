@@ -1,8 +1,10 @@
 // The folder picker: browse to a repository instead of typing its path.
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { crumbs, folderURL, holds, startAt, type FolderListing } from '@/lib/folders'
+import { appWindow } from '@/test/app-window'
+import { drags } from '@/test/drops'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
 import { runSummary } from '@/test/runs'
@@ -66,6 +68,17 @@ describe('Folder picker', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Use this folder' }))
     expect(picked).toEqual(['/home/me/src/shop'])
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('goes to a folder that is dropped on it in the app’s own window', async () => {
+    const own = appWindow('darwin')
+    await renderPanel(<RepoChip repo="" onPick={() => {}} />, { routes: { '/app/folders': home, [folderURL('/home/me/src', false)]: src } })
+    await userEvent.click(screen.getByRole('button', { name: 'Pick a repository' }))
+    await userEvent.click(await screen.findByRole('button', { name: /Browse folders/ }))
+    const dialog = await screen.findByRole('dialog', { name: "Pick the repository's folder" })
+    expect(drags('drop', await within(dialog).findByRole('option', { name: 'notes' }))).toBe(true)
+    await act(async () => own.asks({ kind: 'files', id: own.said('forge:files:KEY7:')[0].split(':')[3], paths: ['/home/me/src'] }))
+    expect(await within(dialog).findByRole('listbox', { name: 'Folders in /home/me/src' })).toBeInTheDocument()
   })
 
   it('finds one of many repositories by its name or its folder, with the keys alone', async () => {
@@ -184,6 +197,7 @@ describe('Folder picker', () => {
     const dialog = await screen.findByRole('dialog')
     // The repository's folder is gone: the picker opens home.
     const list = await within(dialog).findByRole('listbox', { name: 'Folders in /home/me' })
+    expect([...list.children].map((row) => row.getAttribute('role'))).toEqual(['option', 'option'])
     expect(within(dialog).getByText('/home/me: no .git here')).toBeInTheDocument()
     expect(within(dialog).getByRole('navigation', { name: 'Folders above' })).toHaveTextContent('/homeme')
     list.focus()
@@ -191,6 +205,22 @@ describe('Folder picker', () => {
     // /home is not served here: the error shows, the last listing stays.
     await waitFor(() => expect(within(dialog).getByRole('alert')).toBeInTheDocument())
     expect(within(dialog).getByRole('listbox', { name: 'Folders in /home/me' })).toBeInTheDocument()
+  })
+})
+
+describe('a folder with nothing in it', () => {
+  it('says so as a row of the list, which cannot be picked: a screen reader goes through those alone', async () => {
+    await renderPanel(<RepoChip repo="" onPick={() => {}} />, { routes: { '/app/folders': home, [folderURL('/home/me/notes', false)]: at('/home/me/notes', '') } })
+    await userEvent.click(screen.getByRole('button', { name: 'Pick a repository' }))
+    await userEvent.click(await screen.findByRole('button', { name: /Browse folders/ }))
+    await userEvent.dblClick(await screen.findByRole('option', { name: 'notes' }))
+    const list = await screen.findByRole('listbox', { name: 'Folders in /home/me/notes' })
+    const [row, ...more] = within(list).getAllByRole('option')
+    expect(more).toEqual([])
+    expect(row).toHaveTextContent('No folders in here.')
+    expect(row).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.click(row)
+    expect(row).toHaveAttribute('aria-selected', 'false')
   })
 })
 

@@ -250,141 +250,187 @@ def no_program():
     say(f'Try again, by Enter: the app is there after {int((time.time() - begun) * 1000)} ms, in front: {front()}'); time.sleep(1.5); picture('tried-again')
 
 
-begun = time.time()
-run(program, 'open', env=env, quiet=True)
-say(f'forge dash open, the first time: {int((time.time() - begun) * 1000)} ms;', 'windows', windows())
-time.sleep(2)
-say('programs:', *ours())
+def prefs(**more):
+    (config / 'prefs.json').write_text(json.dumps({'setup.done': True, 'app.close-noticed': True, **more}))
 
+
+def film(name, *argv, seconds=3.0, shows=12):
+    """takes the screen again and again while the icon is pressed, and says what the window showed from its first moment on"""
+    from PIL import Image, ImageDraw, ImageGrab, ImageStat
+    whole = ImageGrab.grab().size
+    wide, high = 960, 960 * whole[1] // whole[0]
+    folder = pathlib.Path(tempfile.mkdtemp(prefix='film-'))
+    taking = subprocess.Popen([os.environ['HAND'], 'film', str(folder), str(seconds), str(wide), str(high)], stdout=subprocess.PIPE, text=True)
+    time.sleep(0.5)
+    begun = int(time.time() * 1000)
+    subprocess.run([str(a) for a in argv])
+    said = taking.communicate()[0].strip()
+    ones = windows()
+    if not ones: say(f'film {name}: no window'); return
+    x, y, w, h = (int(n * wide / whole[0]) for n in ones[0])
+    say(f'film {name}: {said}; the window is at {ones[0]}')
+    frames = sorted((int(f.stem.split('-')[0]) - begun, int(f.stem.split('-')[1]) - begun, f) for f in folder.glob('*.raw'))
+    kept = []
+    for at, after, f in frames:
+        image = Image.frombytes('RGBX', (wide, high), f.read_bytes()).convert('RGB')
+        part = image.crop((x + 4, y + 4, x + w - 4, y + h - 4))
+        pixels = part.width * part.height
+        bands = [band.histogram() for band in part.split()]
+        white = min(sum(band[254:]) for band in bands) * 100 / pixels
+        mean = tuple(int(v) for v in ImageStat.Stat(part).mean)
+        middle = image.getpixel((x + w // 2, y + h * 3 // 4))
+        if at >= -100: say(f'      {at:5} to {after:5} ms: white {white:5.1f} %, the mean {mean}, low in the middle {middle}')
+        kept.append((at, image))
+    kept = [one for one in kept if one[0] >= 0][:40]
+    if len(kept) > shows: kept = kept[:shows]
+    if not kept: return
+    small = (480, 480 * high // wide)
+    sheet = Image.new('RGB', (small[0] * 4, (small[1] + 16) * ((len(kept) + 3) // 4)), (90, 90, 120))
+    draw = ImageDraw.Draw(sheet)
+    for i, (at, image) in enumerate(kept):
+        left, top = small[0] * (i % 4), (small[1] + 16) * (i // 4)
+        draw.text((left + 4, top + 2), f'{at} ms', fill=(255, 255, 255)); sheet.paste(image.resize(small), (left, top + 16))
+    sheet.save(out / f'film-{name}.jpg', quality=80)
+    data = base64.b64encode((out / f'film-{name}.jpg').read_bytes()).decode()
+    for i in range(0, len(data), 4000): print(f'P:film-{name}:{data[i:i + 4000]}')
+    print(f'P:film-{name}:end', flush=True)
+    shutil.rmtree(folder)
+
+
+def link():
+    """the app's address with its token, which is never said"""
+    return re.search(r'http://127\.0\.0\.1:\d+/\?token=[\w-]+', run(program, 'open', '--no-browser', env=env, quiet=True).stdout).group(0)
+
+
+def ask(url, data=None, **heads):
+    import urllib.request
+    want = urllib.request.Request(url, json.dumps(data).encode() if data is not None else None, {**heads, 'Content-Type': 'application/json'})
+    return json.loads(urllib.request.urlopen(want, timeout=20).read() or b'null')
+
+
+def go(address, wait=3.0):
+    """another page in the window that is open"""
+    live = json.loads((state / 'window.json').read_text())
+    ask(f"http://127.0.0.1:{live['port']}/show", {'link': link() + address}, **{'X-Forge-Window-Token': live['token']})
+    time.sleep(wait)
+
+
+def projects():
+    """the folders that are projects now"""
+    whole = link()
+    found = ask(whole.split('?')[0] + 'api/projects', **{'X-Forge-Dash-Token': whole.split('token=')[1]})
+    return [one['root'].replace(str(home), '~') for one in found['projects'] if one['opened']]
+
+
+code = home / 'code'
+for name in ('shop', 'blog', 'my notes', "it's 100% mine", 'closed one'): (code / name).mkdir(parents=True, exist_ok=True)
+run('git', 'init', '-q', code / 'shop', quiet=True)
+
+run(program, 'open', env=env, quiet=True)
+time.sleep(2)
 if mac:
     app = pathlib.Path('/Applications/Forge.app')
     pressed = ['open', app]
-
-    def dock():
-        """where the Dock says that Forge is"""
-        kept = plistlib.loads(subprocess.run(['defaults', 'export', 'com.apple.dock', '-'], capture_output=True).stdout)
-        return [(one['tile-data'].get('file-label'), one['tile-data']['file-data'].get('_CFURLString'), len(one['tile-data'].get('book', b''))) for one in kept.get('persistent-apps', []) if 'Forge' in str(one['tile-data'].get('file-data'))]
-
-    def shown_in_dock():
-        return run('osascript', '-e', 'tell application "System Events" to tell process "Dock" to get name of every UI element of list 1', quiet=True).stdout.strip()
-
-    def click_dock():
-        begun = time.time()
-        said = run('osascript', '-e', 'tell application "System Events" to tell process "Dock" to click (first UI element of list 1 whose name contains "Forge")', quiet=True)
-        while not windows() and time.time() - begun < 20: time.sleep(0.05)
-        say(f'the Dock, pressed: a window after {int((time.time() - begun) * 1000)} ms', (said.stdout + said.stderr).strip()); time.sleep(2.5)
-        say('   windows:', len(windows()), 'programs:', *ours())
-
-    @part
-    def the_dock():
-        # The person keeps it in the Dock while it is still in the state folder, and the Dock makes its own mark of it.
-        tile = f'<dict><key>tile-data</key><dict><key>file-data</key><dict><key>_CFURLString</key><string>file://{state}/Forge.app/</string><key>_CFURLStringType</key><integer>15</integer></dict></dict><key>tile-type</key><string>file-tile</string></dict>'
-        run('defaults', 'write', 'com.apple.dock', 'persistent-apps', '-array', tile, quiet=True)
-        run('killall', 'Dock', quiet=True); time.sleep(5)
-        say('the Dock has', dock(), '| it shows', shown_in_dock())
-        run(program, 'icon', env=env)
-        run('ls', '-la', state)
-        time.sleep(2)
-        stop(); run('killall', 'Dock', quiet=True); time.sleep(5)
-        say('Forge has moved, and the Dock began anew. It has', dock(), '| it shows', shown_in_dock()); picture('dock-moved')
-        click_dock(); say('it has', dock(), '| it shows', shown_in_dock()); picture('dock-pressed')
-        stop(); update(second); run(program, 'icon', '--once', env=env, quiet=True)
-        run('killall', 'Dock', quiet=True); time.sleep(5)
-        say('after an update and once more anew. It has', dock(), '| it shows', shown_in_dock())
-        click_dock(); say('it shows', shown_in_dock()); picture('dock-updated')
+    run(program, 'icon', env=env)
+    run('defaults', 'read', '-g', 'WebKit2UseRemoteLayerTreeDrawingArea')
 
     @part
     def the_times():
         stop(); press('nothing runs', *pressed)
         stop(); press('nothing runs, again', *pressed)
         leave(); press('the app runs, its window is closed', *pressed)
-        stop(); press('pressed twice, 0.1 s apart', *pressed, twice=100)
-
-    @part
-    def in_front():
-        run('open', '-a', 'TextEdit'); time.sleep(3); say('in front:', front())
-        run(*pressed); time.sleep(1.2); say('pressed while its window is open. In front:', front(), 'windows:', len(windows()))
-        run('open', '-a', 'TextEdit'); time.sleep(1.5); say('in front:', front())
-        run(program, 'open', env=env); time.sleep(1.2); say('forge dash open. In front:', front(), 'windows:', len(windows()))
-        run('osascript', '-e', 'tell application "System Events" to set value of attribute "AXMinimized" of window 1 of process "Forge" to true'); time.sleep(2); say('minimised, windows:', len(windows()))
-        run(*pressed); time.sleep(1.5); say('pressed. windows:', len(windows()), 'in front:', front())
-
-    @part
-    def the_page():
-        page_ends()
-        stop(); press('after that', *pressed)
-
-    @part
-    def a_slow_shell():
-        stop()
-        shell = run('dscl', '.', '-read', f'/Users/{os.environ["USER"]}', 'UserShell', quiet=True).stdout.split()[-1]
-        kept = {}
-        for name in ('.bash_profile', '.zprofile'):
-            path = home / name; kept[path] = path.read_bytes() if path.exists() else None
-            with open(path, 'ab') as file: file.write(b'\nsleep 4\n')
-        say('the shell is', shell, 'and takes 4 s now')
-        begun = time.time(); start_icon(*pressed)
-        while not windows() and time.time() - begun < 20: time.sleep(0.02)
-        say(f'a window after {int((time.time() - begun) * 1000)} ms'); picture('opening-1'); time.sleep(1.6); picture('opening-2'); time.sleep(6); picture('opening-3')
-        for path, had in kept.items(): path.write_bytes(had) if had is not None else path.unlink()
-
-    @part
-    def no_app():
-        stop(); no_program()
-        end, words = log(0); say('the log\n' + words[-3000:])
 
     @part
     def traces():
-        stop(); update(third); run(program, 'icon', '--once', env=env, quiet=True)
-        for n in range(4): press(f'traced {n}', *pressed); stop()
+        stop(); update(third); press('an update came, traced from there on', *pressed); stop()
+        for n in range(3): press(f'traced {n}', *pressed); stop()
         press('traced, the app runs', *pressed); leave(); press('traced, the app runs, again', *pressed); leave()
-        stop(); update(first); press('traced, an update came', *pressed)
-        stop()
+        stop(); update(first); press('traced, an update came', *pressed); stop()
 
+    @part
+    def films():
+        for theme in ('dark', 'light'):
+            stop(); prefs(theme=theme)
+            run(*pressed); time.sleep(5); stop()  # it knows the theme's colour from now on
+            film(f'{theme}', *pressed); stop()
+            film(f'{theme}-again', *pressed); leave()
+            film(f'{theme}-app-runs', *pressed); stop()
+            size = state / 'window-size.json'
+            kept = json.loads(size.read_text()); size.write_text(json.dumps({**kept, 'maximised': True}))
+            film(f'{theme}-maximised', *pressed); say('   it is at', windows()); leave()
+            size.write_text(json.dumps(kept))
+        prefs(theme='dark')
+
+    @part
+    def folders():
+        """folders that are opened with Forge, as the Finder and the Dock do it"""
+        for line in tell(f'opens {code / "shop"}'): say('a folder opens', line)
+        stop(); press('nothing runs, with a folder', 'open', '-a', app, code / 'shop'); time.sleep(1); picture('folder-start'); say('projects:', projects())
+        stop(); film('folder', 'open', '-a', app, code / 'shop')
+        run('open', '-a', app, code / 'blog'); time.sleep(2); picture('folder-there'); say('windows:', len(windows()), 'programs:', *ours())
+        run('osascript', '-e', 'tell application "System Events" to tell process "Forge" to click (first button of window 1 whose subrole is "AXCloseButton")', quiet=True)
+        time.sleep(1.5); say('closed by its red button. windows:', len(windows()))
+        run('open', '-a', app, code / 'closed one'); time.sleep(2.5); picture('folder-closed'); say('windows:', len(windows()))
+        run('open', '-a', app, code / 'my notes', code / "it's 100% mine"); time.sleep(2.5); picture('folder-two'); say('projects:', projects())
+        run('open', '-a', app, home, code / 'shop'); time.sleep(4); picture('folder-refused'); say('in front:', front()); key(ENTER); time.sleep(1.5); picture('folder-refused-after')
+        run('open', code / 'shop'); time.sleep(2); say('a folder, opened as always. In front:', front())
+        run('osascript', '-e', 'tell application "Finder" to close every window', quiet=True)
+
+    @part
+    def dropped():
+        """a folder from the desk, let go of on Forge in the Dock by a real pointer"""
+        desk = home / 'Desktop' / 'garden'; desk.mkdir(parents=True, exist_ok=True); time.sleep(3)
+        run('osascript', '-e', 'tell application "System Events" to tell process "Forge" to click (first button of window 1 whose subrole is "AXCloseButton")', quiet=True); time.sleep(1.5)
+        run('osascript', '-e', 'tell application "Finder" to activate', quiet=True); time.sleep(1)
+        at = run('osascript', '-e', 'tell application "Finder" to get desktop position of item "garden" of desktop').stdout
+        tile = run('osascript', '-e', 'tell application "System Events" to tell process "Dock" to get {position, size} of (first UI element of list 1 whose name is "Forge")').stdout
+        x, y = (int(n) for n in re.findall(r'-?\d+', at)[:2])
+        left, top, w, h = (int(n) for n in re.findall(r'-?\d+', tile)[:4])
+        to = (left + w // 2, top + h // 2)
+        picture('dock-before')
+        for order in (f'move {x} {y}', 'down 1'): tell(order); time.sleep(0.4)
+        for n in range(1, 31): tell(f'move {x + (to[0] - x) * n // 30} {y + (to[1] - y) * n // 30}'); time.sleep(0.02)
+        for n in range(8): tell(f'move {to[0] + n % 2} {to[1]}'); time.sleep(0.1)
+        picture('dock-over'); tell('up 1'); time.sleep(4); picture('dock-dropped')
+        say('windows:', len(windows()), 'in front:', front(), 'projects:', projects())
+
+    @part
+    def pages():
+        """what WebKit draws on the graphics card, on the screen"""
+        whole = link()
+        found = ask(whole.split('?')[0] + 'api/runs', **{'X-Forge-Dash-Token': whole.split('token=')[1]})
+        runs = [one.get('key') or one.get('id') for one in (found if isinstance(found, list) else found.get('runs', []))]
+        say('runs:', runs)
+        for name, address, wait in (('home', '#/home', 3), ('run', f'#/runs/{runs[0]}/tasks', 3), ('map', f'#/runs/{runs[0]}/map', 9), ('design', '#/extensions/design/files', 7), ('terminals', '#/terminals', 4), ('settings', '#/settings/about', 3)):
+            go(address, wait); picture(f'page-{name}')
+
+    end, words = log(0); say('the log\n' + words[-3000:])
+    stop()
 else:
     pressed = []
     at = json.loads(run(program, 'icon', '--json', env=env).stdout)['at']
+    shell = ctypes.windll.shell32
+    shell.ShellExecuteW.argtypes = [t.HWND, t.LPCWSTR, t.LPCWSTR, t.LPCWSTR, t.LPCWSTR, ctypes.c_int]
+
+    def let_go(*paths):
+        """what the Explorer does with files that are let go of on a shortcut"""
+        begun = time.time()
+        said = shell.ShellExecuteW(None, None, at, ' '.join(f'"{path}"' for path in paths), None, 1)
+        say('let go of on the shortcut:', *(p.name for p in paths), '->', said, f'{int((time.time() - begun) * 1000)} ms')
+
     @part
     def the_times():
-        stop(); press('nothing runs', shot='opening-1')
+        stop(); press('nothing runs')
         stop(); press('nothing runs, again')
-        leave(); press('the app runs, its window is closed')
-        stop(); press('pressed twice, 0.1 s apart', twice=100)
-        stop(); press('pressed twice, at once', twice=1)
 
     @part
-    def in_front():
-        subprocess.Popen(['notepad.exe']); time.sleep(3); say('in front:', front())
-        by_start(); time.sleep(2); say('opened from the Start menu while its window is open. In front:', front(), 'windows:', len(windows())); picture('front')
-        pads = handles(lambda name, of: of == 'notepad.exe')
-        if pads: click_title(pads[0])
-        say('in front:', front())
-        console = subprocess.Popen(f'cmd /c "pause & "{program}" open"', env=env, creationflags=0x10); time.sleep(2)
-        consoles = handles(lambda name, of: name in ('ConsoleWindowClass', 'CASCADIA_HOSTING_WINDOW_CLASS'))
-        say('consoles:', len(consoles), 'in front:', front())
-        if consoles and front() not in ('conhost.exe', 'cmd.exe', 'windowsterminal.exe', 'openconsole.exe'): click_title(consoles[-1]); say('clicked. In front:', front())
-        key(0x20); time.sleep(3); say('forge dash open in a console while the window is open. In front:', front(), 'windows:', len(windows()), 'it ended with', console.poll()); picture('front-console')
-        ones = handles(lambda name, of: of == 'forge-dash-window.exe')
-        if ones: u.ShowWindow(ones[0], 6); time.sleep(1); say('minimised:', bool(u.IsIconic(ones[0])), 'in front:', front())
-        by_start(); time.sleep(2); say('opened from the Start menu. Minimised:', bool(ones and u.IsIconic(ones[0])), 'in front:', front())
+    def folders():
+        stop(); begun = time.time(); let_go(code / 'shop')
+        while not windows() and time.time() - begun < 20: time.sleep(0.02)
+        say(f'a window after {int((time.time() - begun) * 1000)} ms'); time.sleep(3); picture('folder-start'); say('projects:', projects())
+        let_go(code / 'blog'); time.sleep(3); picture('folder-there'); say('windows:', len(windows()), 'programs:', *ours())
+        let_go(code / 'my notes', code / "it's 100% mine"); time.sleep(3); picture('folder-two'); say('windows:', len(windows()), 'projects:', projects())
+        let_go(home, code / 'shop'); time.sleep(4); picture('folder-refused'); say('in front:', front()); key(ENTER); time.sleep(1.5); picture('folder-refused-after')
 
-    @part
-    def the_page():
-        page_ends()
-        stop(); no_program()
-        end, words = log(0); say('the log\n' + words[-3000:])
-
-    @part
-    def no_webview():
-        stop(); empty = out / 'empty'; empty.mkdir(exist_ok=True)
-        os.environ['WEBVIEW2_BROWSER_EXECUTABLE_FOLDER'] = str(empty)
-        more = grown(state / 'window.log'); start_icon(); time.sleep(12); picture('no-webview'); say('without WebView2. In front:', front(), 'programs:', *ours()); say('the log\n' + more()[-1500:])
-        del os.environ['WEBVIEW2_BROWSER_EXECUTABLE_FOLDER']
-
-    @part
-    def traces():
-        stop(); update(third)
-        for n in range(4): press(f'traced {n}'); stop()
-        press('traced, the app runs'); leave(); press('traced, the app runs, again'); leave()
-        stop(); run(program, 'icon', '--remove', env=env); say('it is there:', os.path.exists(at))
-
+    end, words = log(0); say('the log\n' + words[-3000:])
+    stop()
