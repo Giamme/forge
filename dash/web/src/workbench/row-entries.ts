@@ -4,6 +4,7 @@ import { copyText } from '@/lib/clipboard'
 import type { RunSummary } from '@/lib/forge'
 import { summaryOf, type Finding, type ProjectRow } from '@/lib/projects'
 import { runTitle } from '@/lib/runview'
+import { showIn, showWords } from '@/lib/show-in'
 import { mayWork } from '@/lib/status'
 import { openFinding } from './open-finding'
 import type { RowEntry } from './RowMenu'
@@ -63,9 +64,11 @@ export function findingEntries(store: WorkbenchStore, finding: Finding): RowEntr
 
 // off takes the project off the list, where that is all there is of it.
 export function projectEntries(project: ProjectRow, open: () => void, startHere: () => void, off?: () => void): RowEntry[] {
+  const show = project.exists && showWords()
   return [
     { title: 'Open', icon: 'arrow', keys: 'Enter', run: open },
     ...(project.exists && project.git !== false ? [{ title: 'New run here', icon: 'plus' as const, run: startHere }] : []),
+    ...(show ? [{ title: show, icon: 'folder' as const, run: () => void showIn(project.root) }] : []),
     { title: 'Copy its folder', icon: 'copy', run: () => copy(project.root, 'The folder') },
     ...(off ? [{ title: 'Take it off the list', icon: 'close' as const, run: off }] : []),
   ]

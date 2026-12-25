@@ -7,6 +7,7 @@ import { Lamp } from '@/components/forge/lamp'
 import { PathWords } from '@/components/forge/path-words'
 import { Icon } from '@/components/icons'
 import { Problem } from '@/components/problem'
+import { ShowKey } from '@/components/show-key'
 import {
   AlertDialog,
   AlertDialogBody,
@@ -152,7 +153,12 @@ function Head({ extension: e, building, busy, off, run, failure }: { extension: 
           </p>
         )}
         {e.origin && <Origin extension={e} off={off} />}
-        {e.dir && <p className="m-0 mono-code wrap-anywhere text-muted-foreground"><PathWords text={e.dir} /></p>}
+        {e.dir && (
+          <p className="m-0 flex items-center gap-1 text-muted-foreground">
+            <span className="min-w-0 mono-code wrap-anywhere"><PathWords text={e.dir} /></span>
+            <ShowKey path={e.dir} what="its folder" className="-my-1.5 flex-none" />
+          </p>
+        )}
         <Problem text={failure} />
       </div>
       {(e.state === 'on' || e.state === 'off') && (

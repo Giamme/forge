@@ -6,6 +6,7 @@ import { PathName } from '@/components/forge/path-name'
 import { PathWords } from '@/components/forge/path-words'
 import { KeyValue } from '@/components/key-value'
 import { Reading } from '@/components/say'
+import { ShowKey } from '@/components/show-key'
 import { Button } from '@/components/ui/button'
 import { useWorktrees, useWorktreesView, type WorktreeRow, type WorktreesView } from '@/lib/housekeeping'
 import { useAppStatus, useRuns } from '@/lib/live'
@@ -85,6 +86,7 @@ function WorktreeDetail({ view, row }: { view: WorktreesView; row: WorktreeRow }
             <Copy command={row.path} title="The folder">
               Copy
             </Copy>
+            {there && <ShowKey path={row.path} what="its folder" className="-ml-1" />}
           </KeyValue>
         </div>
         {row.commands.length > 0 && (

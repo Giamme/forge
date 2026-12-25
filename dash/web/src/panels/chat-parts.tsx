@@ -532,6 +532,7 @@ export function RepoChip({ repo, onPick, fixed = false }: { repo: string; onPick
   const [typed, setTyped] = useState('')
   const [problem, setProblem] = useState('')
   const asked = useRef('') // the folder being looked at: what is typed or closed meanwhile gives it up
+  const field = useRef<HTMLInputElement>(null)
   const [browsing, setBrowsing] = useState(false)
   const repos = useRepos(repo)
   const id = useId()
@@ -581,7 +582,7 @@ export function RepoChip({ repo, onPick, fixed = false }: { repo: string; onPick
         <span className={cn('truncate', !repo && 'text-muted-foreground')}>{label}</span>
         <Icon name="chev-d" size={11} />
       </PopoverTrigger>
-      <PopoverContent align="start" side="top" className="w-72 gap-1 p-2">
+      <PopoverContent align="start" side="top" initialFocus={problem ? field : undefined} className="w-72 gap-1 p-2">
         <PopoverTitle className="px-1 pb-1">{repos.length ? 'In the repository' : 'The folder of your repository'}</PopoverTitle>
         {repos.length < FIND_FROM ? (
           <>
@@ -601,6 +602,7 @@ export function RepoChip({ repo, onPick, fixed = false }: { repo: string; onPick
                 Another folder
               </label>
               <Input
+                ref={field}
                 id={`${id}-folder`}
                 code
                 size="sm"

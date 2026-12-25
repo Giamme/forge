@@ -1,5 +1,5 @@
-"""folder.py PROGRAM WINDOW ROOT OUT: the system's dialog for a folder over Forge's own window, on a Mac or on Windows, on the real
-places of a machine that nobody lives on."""
+"""show.py PROGRAM WINDOW ROOT OUT: a file shown where it lies, the menu key, and the system's own parts of the window in the theme's
+side, on a Mac or on Windows, on the real places of a machine that nobody lives on."""
 import base64, json, os, pathlib, re, shutil, signal, subprocess, sys, tempfile, time, traceback, urllib.request
 
 program, window, root, out = sys.argv[1], *(pathlib.Path(a) for a in sys.argv[2:5])
@@ -361,68 +361,145 @@ until(lambda: isinstance(where(), dict), 40)
 time.sleep(2); say(where())
 
 
-@part
-def by_the_keys():
-    app_says('app/projects/open', {'path': str(code / 'shop')}); go('#/projects/all')
-    picture('before'); say(where())
-    asks('dark'); goes_back(); picture('back')
+if mac:
+    DOWN = 125
+
+    def menu_key(): key(ENTER, '^')
+
+    def manager_has():
+        """what is picked in the Finder's front window"""
+        return script('tell application "Finder"', 'set picked to selection', 'set said to ""', 'repeat with one in picked', 'set said to said & (POSIX path of (one as alias)) & linefeed', 'end repeat', 'return said', 'end tell').stdout.strip().splitlines()
+
+    def no_manager(): script('tell application "Finder" to close every window')
+    MANAGER = 'Finder'
+
+    def forward(): script('tell application "System Events" to set frontmost of process "Forge" to true'); time.sleep(0.8)
+    WORDS = 'Show in Finder'
+else:
+    DOWN = 0x28
+
+    def key(code): u.keybd_event(code, u.MapVirtualKeyW(code, 0), 1 if 0x20 < code < 0x2F else 0, 0); u.keybd_event(code, u.MapVirtualKeyW(code, 0), 3 if 0x20 < code < 0x2F else 2, 0); time.sleep(0.05)
+
+    def menu_key(): key(0x5D)
+
+    def manager_has(): return run('powershell', '-NoProfile', '-Command', "[Console]::OutputEncoding = [Text.Encoding]::UTF8; (New-Object -ComObject Shell.Application).Windows() | ForEach-Object { $_.Document.SelectedItems() | ForEach-Object { $_.Path } }", quiet=True).stdout.strip().splitlines()
+
+    def no_manager(): run('powershell', '-NoProfile', '-Command', "(New-Object -ComObject Shell.Application).Windows() | ForEach-Object { $_.Quit() }", quiet=True)
+    MANAGER = 'explorer.exe'
+
+    def forward(): u.keybd_event(0, 0, 0, 0); u.SetForegroundWindow(main_window()); time.sleep(0.8)
+    WORDS = 'Show in File Explorer'
+
+MENU = """say([...document.querySelectorAll('[role=menuitem]')].map((one) => one.textContent + (one === document.activeElement ? ' <' : '')))"""
+SIDE = """say([document.documentElement.dataset.theme || 'as the system', 'the page finds the system ' + (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'), getComputedStyle(document.body).backgroundColor])"""
+
+
+def corner(name, w, h, times):
+    """the window's upper left corner, larger"""
+    from PIL import ImageGrab
+    x, y, *_ = windows()[0]
+    picture(name, 1500, ImageGrab.grab().convert('RGB').crop((max(0, x - 6), max(0, y - 6), x - 6 + w, y - 6 + h)).resize((w * times, h * times), 0))
+
+
+def shown(what, does, name=None):
+    """has a file shown, and tells which one the file manager picked"""
+    no_manager(); time.sleep(0.8); does()
+    took = until(lambda: front().lower() == MANAGER.lower() and manager_has(), 20)
+    say(f'{what}: {MANAGER} in front with it after {took} ms. In front: {front()}, picked:', manager_has())
+    if name: time.sleep(0.8); picture(name)
+    no_manager(); forward()
+
+
+PRESS = """const key = [...document.querySelectorAll('button')].find((one) => one.getAttribute('aria-label')?.startsWith(%s)); key?.click(); say(key?.getAttribute('aria-label') ?? 'no such key')"""
+
+
+def pressed(of=''): return lambda: say('pressed:', ask_page(PRESS % json.dumps(WORDS + ': ' + of)))
+
+
+def told(): return where()['told']
 
 
 @part
-def under_it():
-    """what the keys of the menu bar do while the dialog is there"""
-    say('before:', where()); asks()
-    for letter in 't', 'n', '1', 'b', ',', 'o': chord(letter); time.sleep(0.4)
-    picture('under'); say('under it:', dialogs(), where()); goes_back()
-    if mac:
-        say('the menu File:', script('tell application "System Events" to tell process "Forge" to get {name, enabled} of every menu item of menu 1 of menu bar item "File" of menu bar 1').stdout.strip())
-        asks(); say('the menu File under the dialog:', script('tell application "System Events" to tell process "Forge" to get {name, enabled} of every menu item of menu 1 of menu bar item "File" of menu bar 1').stdout.strip())
-        chord('w'); time.sleep(1.0); say('after Cmd W:', dialogs(), where()); goes_back()
+def from_a_row():
+    global opened
+    opened = {name: app_says('app/projects/open', {'path': str(code / name)})['id'] for name in ('shop', 'my notes', "it's 100% mine")}
+    go('#/projects/all'); key(DOWN); time.sleep(0.4); say(where())
+    menu_key(); time.sleep(1.0); say('the menu by the key:', ask_page(MENU)); picture('row-menu')
+
+    def chosen():
+        words('Show'); time.sleep(0.4); say('typed Show:', ask_page(MENU)); key(ENTER)
+    shown('from the menu of a row', chosen, 'from-a-row')
+    say('back in Forge:', where())
+    menu_key(); time.sleep(0.8); say('the menu again:', ask_page(MENU)); key(ESCAPE); time.sleep(0.6); say('after Escape:', where())
 
 
 @part
-def picked():
-    asks(); pick(code / 'my notes'); time.sleep(3); picture('picked'); say('picked my notes:', dialogs(), where(), projects())
-    asks('beside'); goes_back()
+def from_a_page():
+    for name, at in opened.items():
+        go(f'#/projects/{at}/runs'); shown(f'{name}, by the key beside its path', pressed(), 'odd-name' if '%' in name else None)
+    shutil.rmtree(code / 'my notes'); no_manager()
+    go(f"#/projects/{opened['shop']}/runs"); go(f"#/projects/{opened['my notes']}/runs"); say('its folder is gone:', where(), ask_page(PRESS % json.dumps(WORDS)))
 
 
 @part
-def refused():
-    go('#/projects/all'); asks(); pick(home); time.sleep(2.5); picture('refused'); say('picked the home folder:', dialogs(), where()); goes_back()
+def saved():
+    go('#/settings/themes')
+    say('pressed:', ask_page("""const key = [...document.querySelectorAll('button')].find((one) => one.textContent.trim() === 'Export'); key?.click(); await new Promise((done) => setTimeout(done, 1500)); say(!!key)"""))
+    picture('saved'); say('it says:', told())
+    shown('from the notice', lambda: say('pressed:', ask_page("""const key = [...document.querySelectorAll('[data-slot=toast] button')].find((one) => one.textContent.startsWith('Show')); key?.click(); say(key?.textContent ?? 'no such key')""")), 'from-the-notice')
 
 
 @part
-def themes():
-    for system, app in ((True, 'dark'), (True, 'light'), (False, 'light')):
-        night(system); theme(app); asks(f'{app}-in-{"dark" if system else "light"}'); goes_back()
-    theme('dark')
+def the_icon():
+    run(program, 'icon'); go('#/settings/about'); time.sleep(1); picture('about')
+    shown('the icon, which is a program', pressed('the icon'), 'the-icon')
+    shown('the settings file', pressed('the settings file'))
+    say('and what runs of Forge:', ours())
 
 
 @part
-def for_a_run():
-    """the folder of a run, from the key in its popover"""
+def sides():
+    go('#/projects/all')
+    for system, app in ((False, 'dark'), (True, 'light'), (True, 'dark'), (False, 'light'), (False, 'system'), (True, 'system')):
+        night(system); theme(app); time.sleep(0.6)
+        name = f'{app}-on-{"dark" if system else "light"}'
+        say(name, ask_page(SIDE)); corner('corner-' + name, 110, 44, 5)
+        asks(name)
+        if mac: corner('under-' + name, 110, 44, 5)
+        goes_back()
+    say('as the system, which is dark:', ask_page(SIDE)); night(False); time.sleep(0.8); say('and turned light:', ask_page(SIDE)); picture('turned-light')
+    theme('dark'); say('dark:', ask_page(SIDE)); theme('system'); say('and with the system again:', ask_page(SIDE)); picture('system-again')
+
+
+@part
+def over_a_text():
+    """the menu of the system's over a field, by the key"""
+    go('#/projects/all')
+    for system, app in ((False, 'dark'), (True, 'light')):
+        night(system); theme(app); say('in:', ask_page("""const field = document.querySelector('[data-slot=sidebar] input'); field?.focus(); say(field?.placeholder ?? 'no field')"""))
+        words('shop'); time.sleep(0.3); chord('a') if not mac else tell('key 0 c'); time.sleep(0.2)
+        menu_key(); time.sleep(1.2); picture(f'text-menu-{app}'); key(ESCAPE); time.sleep(0.6); say('after it:', where()); ask_page("""const field = document.querySelector('[data-slot=sidebar] input'); field?.select(); document.execCommand('delete'); say(1)""")
+    night(False); theme('dark')
+
+
+@part
+def no_repository():
     go('#/new/chat')
     browse = """const at = [...document.querySelectorAll('button')].find((b) => /repository/i.test(b.textContent) || b.querySelector('.sr-only')?.textContent === 'Repository '); at?.click(); await new Promise((done) => setTimeout(done, 700));
       const key = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Browse folders…'); key?.click(); say([at?.textContent, key?.textContent])"""
-    chip = """say([...document.querySelectorAll('button')].filter((b) => b.querySelector('.sr-only')?.textContent === 'Repository ').map((b) => b.textContent))"""
-    asks('run', lambda: say('pressed:', ask_page(browse))); pick(code / 'shop' / 'src' / 'api'); time.sleep(3); picture('run-picked'); say('a folder in shop:', ask_page(chip), where())
-    asks(None, lambda: say('pressed:', ask_page(browse))); pick(code / 'blog'); time.sleep(3); picture('run-no-git'); say('a folder without git:', ask_page(chip), where())
+    asks(None, lambda: say('pressed:', ask_page(browse))); pick(code / 'blog'); time.sleep(3); picture('run-no-git'); say('a folder without git:', where()); key(ESCAPE)
 
 
 @part
 def at_the_end():
     go('#/projects/all')
-    if mac:
-        script('tell application "System Events" to tell process "Forge" to click (first button of window 1 whose subrole is "AXCloseButton")'); time.sleep(1.5); say('closed. windows:', len(windows()))
-        asks('from-closed'); goes_back()
-        one = app_says('app/terminals', {'command': ['sleep', '600'], 'dir': str(code), 'title': 'Sleeps', 'cols': 80, 'rows': 24}); time.sleep(1)
-        asks(); chord('q'); time.sleep(2.0); picture('quit-asks'); say('Quit, with something at work:', dialogs(), where()); key(ESCAPE); time.sleep(1); say(where())
-        app_says('app/terminals/' + (one.get('id') or one['terminal']['id']), method='DELETE'); time.sleep(2)
-        asks(); chord('q'); say('Quit, with nothing at work: over after', until(lambda: not ours(), 15), 'ms', ours())
-    else:
-        asks(); u.PostMessageW(main_window(), 0x10, 0, 0); time.sleep(3); picture('closed-under'); say('closed under the dialog:', dialogs(), len(windows()), ours())
+    if not mac: return
+    chord('t'); time.sleep(4); words('sleep 600'); key(ENTER); time.sleep(1.5); picture('at-work'); say('a terminal:', where())
+    go('#/projects/all'); asks(); chord('q'); time.sleep(2.5); picture('quit-asks'); say('Quit under the dialog, with a command at work:', dialogs(), where()); key(ESCAPE); time.sleep(1); say(where())
+    for one in app_says('app/terminals')['sessions']: app_says('app/terminals/' + one['id'], method='DELETE')
+    time.sleep(2); asks(); chord('q'); say('Quit, with nothing at work: over after', until(lambda: not ours(), 15), 'ms', ours())
 
 
 words_of_log = (state / 'window.log').read_text(errors='replace')
 say('the log\n' + '\n'.join(line for line in words_of_log.splitlines() if 'token' not in line)[-2500:])
-run(program, 'stop', quiet=True)
+run(program, 'stop', quiet=True); run(program, 'icon', '--remove', quiet=True)
