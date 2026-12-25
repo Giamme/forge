@@ -1,0 +1,30 @@
+# What Git Bash's `kill` ends on Windows beside the program it is told to. Not for a merge.
+name: What kill ends on Windows
+
+on:
+  push:
+    branches: [ci/release-dry-run]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-kill
+  cancel-in-progress: true
+
+jobs:
+  kill:
+    name: Git Bash's kill
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash --version | head -1; uname -a; git --version; python -VV
+      - name: A program that has started another one
+        run: python .github/windows-kill.py children
+      - name: Programs whose parents have ended
+        if: always()
+        run: python .github/windows-kill.py numbers 250
