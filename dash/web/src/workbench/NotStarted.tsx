@@ -22,7 +22,7 @@ export function NotStarted({ extension, name, stopped, again, compact }: { exten
         {gone ? (
           <EmptyDescription>Its page does not answer any more. It is stuck, {!alone && 'or another extension’s page is, '}or the browser closed it because the memory ran out.</EmptyDescription>
         ) : ended ? (
-          <EmptyDescription>What you typed elsewhere went into its page while it was out of sight, again and again. So the app ended it.</EmptyDescription>
+          <EmptyDescription>Its page took the keys again and again while you typed elsewhere. So the app ended it.</EmptyDescription>
         ) : loss ? (
           <EmptyDescription>{whyNot(loss)}</EmptyDescription>
         ) : (

@@ -403,6 +403,7 @@ export interface ExtensionList {
   project?: string
   extensions: Extension[]
   names?: string // there when their pages may have names of their own: the word to look for first (lib/frame-names.ts)
+  heads?: string // what the app's own script at the head of a page shows (lib/frame-heads.ts): no page may see it
 }
 
 // roleOf is what a panel of an extension is: its role, else the one its home is read as.

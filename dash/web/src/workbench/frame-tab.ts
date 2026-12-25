@@ -7,6 +7,7 @@
 // control, and Shift+Tab from what follows the group goes into it at its last control. The kit hands a
 // Tab at either end of the frame back (ui.key), and leaveFrame puts the focus where the page goes on.
 
+import { isElement, isFrame } from '@/lib/elements'
 import { intoFrame } from '@/lib/frame-focus'
 import { tabbables } from '@/lib/tabbables'
 
@@ -78,7 +79,7 @@ export function enterFrame(frame: HTMLIFrameElement, from: FocusFrom) {
 // tabInto answers a Tab in the app's page: the frame it goes into, and at which end, or null when Tab
 // goes on as usual.
 export function tabInto(dock: DockLike, doc: Document, active: Element | null, backward: boolean): { frame: HTMLIFrameElement; from: FocusFrom } | null {
-  if (!(active instanceof HTMLElement)) return null
+  if (!isElement(active)) return null
   for (const seat of seats(dock)) {
     if (!backward && active === seat.last) return { frame: seat.frame, from: 'start' }
     if (backward && after(doc, seat.last, seat.frame) === active) return { frame: seat.frame, from: 'end' }
@@ -93,7 +94,7 @@ export function leaveFrame(dock: DockLike, frame: HTMLIFrameElement, backward: b
   const seat = seats(dock).find((s) => s.frame === frame)
   if (!seat) return false
   const target = backward ? seat.last : (after(frame.ownerDocument, seat.last, frame) ?? tabbables(frame.ownerDocument)[0])
-  if (target instanceof HTMLIFrameElement && target.dataset.slot === 'extension-frame') enterFrame(target, 'start')
+  if (isFrame(target) && target.dataset.slot === 'extension-frame') enterFrame(target, 'start')
   else target.focus()
   return true
 }
