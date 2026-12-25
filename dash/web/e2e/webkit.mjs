@@ -133,6 +133,9 @@ async function openWebKit() {
     pull: (x, y, toX, toY) => pointer(to(x, y), { type: 'pointerDown', button: 0 }, to(toX, toY), { type: 'pointerUp', button: 0 }),
     type: (words) =>
       call('POST', `${at}/actions`, { actions: [{ type: 'key', id: 'keyboard', actions: [...words].flatMap((value) => [{ type: 'keyDown', value }, { type: 'keyUp', value }]) }] }),
+    // chord presses keys one after the other, and lets go of them the other way round.
+    chord: (...keys) =>
+      call('POST', `${at}/actions`, { actions: [{ type: 'key', id: 'keyboard', actions: [...keys.map((value) => ({ type: 'keyDown', value })), ...keys.toReversed().map((value) => ({ type: 'keyUp', value }))] }] }),
     picture: async (name) => shots && writeFileSync(join(shots, `${name}.png`), Buffer.from(await call('GET', `${at}/screenshot`), 'base64')),
     close: () => call('DELETE', at).catch(() => {}).then(() => driver.kill()),
   }
@@ -310,6 +313,24 @@ try {
   const copied = await inside('hostile', () => webkit.script('return window.copied ?? null'))
   if (copied !== 'open' || took > 1000) fail(`the first press in a page that just opened: a copy came to ${copied} after ${Math.round(took)} ms`)
   else step('the first press in a page that just opened counts at once')
+
+  // --- On Linux the engine says nothing of a picture that is pasted (kit/pastes.js). It comes into the chat all the same. The
+  // page itself puts one on the clipboard, by the press that goes into the message. ---
+  if (!mac) {
+    await go('#/new/chat')
+    await webkit.script(`const canvas = Object.assign(document.createElement('canvas'), { width: 40, height: 30 })
+      canvas.getContext('2d').fillRect(5, 5, 20, 20)
+      const picture = new Promise((made) => canvas.toBlob(made, 'image/png'))
+      const put = () => navigator.clipboard.write([new ClipboardItem({ 'image/png': picture })]).then(() => (window.put = 'put'), (error) => (window.put = String(error)))
+      addEventListener('click', put, { once: true, capture: true })`)
+    await press('textarea')
+    const put = await until(() => webkit.script('return window.put ?? null'))
+    if (put !== 'put') fail(`the page could not put a picture on the clipboard: ${put}`)
+    await webkit.chord('\uE009', 'v')
+    if (await until(() => webkit.script(`return !!document.querySelector('img[alt="image.png"]')?.naturalWidth`))) step('a picture that is pasted goes along with the message')
+    else fail('a pasted picture did not come into the chat')
+    await look('a pasted picture')
+  }
 
   // --- A terminal draws and answers. ---
   await go('#/terminals')

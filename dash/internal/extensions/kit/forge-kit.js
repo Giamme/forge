@@ -17,8 +17,10 @@ import './elements.js'
 import './controls.js'
 import { comeIn } from './come-in.js'
 import { mendDrags } from './drags.js'
+import { bringsFiles, mendDrops } from './drops.js'
 import { unfit } from './fit.js'
 import { growBoxes } from './grows.js'
+import { mendPastes } from './pastes.js'
 import { toBlob } from './picture.js'
 
 // The stylesheet, linked once, before anything shows (a page may link it in its <head> itself).
@@ -846,15 +848,13 @@ for (const name of ['pointerup', 'auxclick']) {
 // ---- files
 
 // A file or a link that is let go of where nothing takes it stays where it is: the browser would open it in the page's
-// place, or in the app's. A link goes where words go. WebKit on Linux does not call a file one: it tells of its address
-// then, as an address and as a link, and never as words. It goes by the answer to dragenter until the pointer moves on, so
+// place, or in the app's. A link goes where words go. WebKit goes by the answer to dragenter until the pointer moves on, so
 // that one refuses nothing: a file let go of right then is dropped, on what takes it or here.
 for (const name of ['dragenter', 'dragover', 'drop']) {
   window.addEventListener(name, (event) => {
     const types = event.dataTransfer?.types ?? []
-    const link = types.includes('text/uri-list')
-    const files = types.includes('Files') || (link && types.includes('text/html') && !types.includes('text/plain'))
-    if (event.defaultPrevented || !(files || link)) return
+    const files = bringsFiles(types)
+    if (event.defaultPrevented || !(files || types.includes('text/uri-list'))) return
     if (event.target instanceof Element && event.target.closest(files ? 'input[type=file]' : ':read-write')) return
     event.preventDefault()
     if (name !== 'dragenter') event.dataTransfer.dropEffect = 'none'
@@ -986,6 +986,8 @@ window.addEventListener('keydown', (event) => {
 })
 
 mendDrags(window)
+mendDrops(window)
+mendPastes(window)
 growBoxes()
 
 // A menu or a question of the app takes the keyboard out of the page, and the browser forgets which element had it.

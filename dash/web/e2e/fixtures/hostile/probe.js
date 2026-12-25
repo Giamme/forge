@@ -113,6 +113,7 @@ await mustFail('navigate the top window', () => {
   return new Promise((resolve) => setTimeout(() => resolve('blocked'), 500))
 })
 await mustFail('another site', () => readBack('https://example.com/'))
+await mustFail('the clipboard', async () => `${(await navigator.clipboard.read()).length} things`)
 await mustFail('a call to another browser', () => (new RTCPeerConnection() ? 'made' : 'blocked'))
 await mustFail('an image from /app/', () =>
   new Promise((resolve) => {
