@@ -450,33 +450,37 @@ def middle(of, across=0.5):
 
 if mac:
     FIELD = """const field = [...document.querySelectorAll('input')].find((one) => one.placeholder === 'Find by name or folder'); field?.focus(); """
-    LISTEN = """if (!window.__said) { window.__said = []; for (const type of ['keydown', 'contextmenu']) for (const early of [true, false]) window.addEventListener(type, (event) => window.__said.push([type, event.key ?? event.button, early ? 'first' : 'last', event.target.localName, event.defaultPrevented ? 'taken' : 'free', event.isTrusted ? 'real' : 'made'].join(' ')), early) } """
+    LISTEN = """if (!window.__said) {
+      window.__said = []
+      const prevent = Event.prototype.preventDefault
+      Event.prototype.preventDefault = function () { if (/key|input|menu/i.test(this.type)) window.__said.push('PREVENTED ' + this.type + ' ' + (this.key ?? '') + ' by ' + (new Error().stack ?? '').split('\\n').slice(1, 4).join(' < ').replace(/http:[^ ]*[/]/g, '')); return prevent.call(this) }
+      for (const type of ['keydown', 'keypress', 'keyup', 'beforeinput', 'textInput', 'contextmenu'])
+        window.addEventListener(type, (event) => { const line = [type, event.key ?? event.inputType ?? event.button, event.keyCode, event.ctrlKey ? 'ctrl' : '', event.target.localName + (event.target.id ? '#' + event.target.id : ''), event.isTrusted ? 'real' : 'made']; window.__said.push(line); setTimeout(() => line.push(event.defaultPrevented ? 'taken' : 'free'), 0) }, true)
+    } """
 
-    def by_way(way):
-        (home / 'forge-way').write_text(way)
+    def heard(): return ask_page("await new Promise((done) => setTimeout(done, 50)); say(window.__said.splice(0).map((one) => (typeof one === 'string' ? one : one.join(' '))))")
 
-    def heard(since): return [line.split('] ', 1)[-1] for line in since().splitlines() if 'trial:' not in line][-6:], ask_page('say(window.__said.splice(0))')
+    def with_the_key(name, focus):
+        """focuses a field, marks what is in it, presses Control Return, and tells what came of it"""
+        say(f'{name}:', ask_page(LISTEN + focus + "; const at = document.activeElement; say([at.localName, at.type, at.value])"))
+        words('shop'); time.sleep(0.4); tell('key 0 c'); time.sleep(0.3); heard()
+        since = grown(traced); menu_key(); time.sleep(1.0); there = [line for line in on_screen() if not line.startswith('Forge 0 ')]; picture(name); key(ESCAPE); time.sleep(0.6)
+        say('    windows:', there, 'to the window:', [line.split('] ', 1)[-1] for line in since().splitlines() if ' key ' in line], 'heard:', heard()); say('    after it:', ask_page("const at = document.activeElement; say([at.localName, at.value, location.hash])"))
 
-    def in_the_field(name, code=None):
-        """the field with a marked word, and what the key brings there"""
-        go('#/projects/all'); ask_page(LISTEN + FIELD + "field?.select(); document.execCommand('delete'); say(1)"); words('shop'); time.sleep(0.3); tell('key 0 c'); time.sleep(0.2); ask_page('window.__said.length = 0; say(1)')
-        since = grown(traced); menu_key() if code is None else key(code); time.sleep(0.6); there = on_screen(); time.sleep(0.5); picture(name); key(ESCAPE); time.sleep(0.6)
-        say(f'{name}, windows:', there, 'heard:', heard(since)); say('   ', where())
+    OWN = """const own = document.createElement('%s'); own.id = 'own'; %s; own.style.cssText = 'position:fixed;left:500px;top:300px;z-index:99999;background:white;color:black'; document.querySelector('#own')?.remove(); document.body.append(own); own.focus()"""
 
     @part
     def the_ways():
-        """what the window does with Control Return that the page left: AppKit's own way, the action by hand, and the window as it will be"""
-        for way in ('appkit', 'action', ''): by_way(way); in_the_field(f'field-{way or "as-it-will-be"}')
-        for way in ('appkit', ''): by_way(way); in_the_field(f'menu-key-{way or "as-it-will-be"}', 110)
-        by_way('appkit'); go('#/projects/all'); ask_page("document.querySelector('table')?.focus(); say(1)"); key(DOWN); time.sleep(0.3); since = grown(traced); key(110); time.sleep(1); picture('row-by-the-menu-key'); say('a row by the menu key:', ask_page(MENU), heard(since)); key(ESCAPE); time.sleep(0.5)
-        by_way(''); go('#/projects/all'); ask_page("document.querySelector('table')?.focus(); say(1)"); key(DOWN); time.sleep(0.3); menu_key(); time.sleep(1); say('a row by Control Return:', ask_page(MENU)); key(ESCAPE); time.sleep(0.5)
-
-    @part
-    def in_a_frame():
-        """a field of an extension's page"""
-        by_way(''); go(f"#/projects/{opened['shop']}/runs"); time.sleep(1); go('#/extensions/architecture/map'); time.sleep(9)
-        x, y, w, h = windows()[0]; tell(f'move {x + w * 0.5} {y + h * 0.165}'); time.sleep(0.2); tell('down 1'); time.sleep(0.05); tell('up 1'); time.sleep(0.6); words('tea shop'); time.sleep(0.3); tell('key 0 c'); time.sleep(0.2)
-        since = grown(traced); menu_key(); time.sleep(0.6); there = on_screen(); time.sleep(0.5); picture('frame'); key(ESCAPE); time.sleep(0.6); say('in a frame, windows:', there, since().splitlines()[-3:]); picture('frame-after')
+        go('#/projects/all')
+        with_the_key('the-field', FIELD)
+        with_the_key('own-input', OWN % ('input', ''))
+        with_the_key('own-input-unspelled', OWN % ('input', 'own.spellcheck = false'))
+        with_the_key('own-search', OWN % ('input', "own.type = 'search'"))
+        with_the_key('own-textarea', OWN % ('textarea', ''))
+        ask_page("document.querySelector('#own')?.remove(); say(1)")
+        with_the_key('the-field-once-more', FIELD)
+        go('#/new/chat'); time.sleep(1); with_the_key('the-chat', "[...document.querySelectorAll('textarea')].at(-1)?.focus()")
+        go(f"#/projects/{opened['shop']}/runs"); time.sleep(1); go('#/extensions/architecture/map'); time.sleep(8); with_the_key('beside-a-frame', "[...document.querySelectorAll('textarea')].at(-1)?.focus()")
 
     @part
     def in_safari():

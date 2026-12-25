@@ -21,8 +21,9 @@ export function mendMenuKey(win, pressed) {
     while (holder.shadowRoot?.activeElement) holder = holder.shadowRoot.activeElement
     return holder
   }
-  // A text has a menu of the system's, and a terminal has the key for its program.
+  // A text has a menu of the system's, and a terminal of the app's has the key for its program.
   const inText = (holder) => holder.matches(':read-write')
+  const inTerminal = (holder) => holder.closest('.xterm') !== null
   const ask = (holder) => {
     const { left, bottom } = holder.getBoundingClientRect()
     asks = true
@@ -32,13 +33,16 @@ export function mendMenuKey(win, pressed) {
   // Some lists hear the key itself, as those of the kit do (controls.js).
   const askByKey = (holder) => holder.dispatchEvent(new win.KeyboardEvent('keydown', { ...KEY, ...all })) && ask(holder)
 
-  // Before anybody takes it for Return.
+  // Before anybody takes it for Return: a message would be sent that way before it is written.
   const onReturn = (event) => {
     const { key, ctrlKey, shiftKey, altKey, metaKey } = event
-    if (!mac || key !== 'Enter' || !ctrlKey || shiftKey || altKey || metaKey || inText(at())) return
-    event.preventDefault()
+    if (!mac || key !== 'Enter' || !ctrlKey || shiftKey || altKey || metaKey) return
+    const holder = at()
+    if (inTerminal(holder)) return
     event.stopImmediatePropagation()
-    if (!event.repeat) askByKey(at())
+    if (inText(holder)) return
+    event.preventDefault()
+    if (!event.repeat) askByKey(holder)
   }
   const onKey = (event) => {
     if (event.defaultPrevented || event.repeat || !silent) return
