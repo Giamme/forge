@@ -393,7 +393,7 @@ class AtWork(Rows):
         self.assertEqual((newest['name'], newest['state'], newest['verification_status']), (last, 'checks', 'FAIL'))
         checks = newest['checks']
         self.assertEqual((checks['status'], checks['command'], checks['mode'], checks['lanes'], checks['failing']), ('FAIL', 'make test', 'single', None, []))
-        self.assertEqual(checks['log_tail'], 'FAILED test_cart: the total is off by one\n')
+        self.assertEqual(checks['log_tail'].splitlines(), ['FAILED test_cart: the total is off by one'])
         self.assertEqual([(run['kind'], run['exit']) for run in checks['runs']], [('initial', 1)])
         # What an older try met is not what holds the run now, and the run's own checks are another thing.
         self.assertIsNone(older['checks'])
