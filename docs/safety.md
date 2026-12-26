@@ -65,6 +65,37 @@ uncommitted change in a solo run) only when it is small and is what the findings
 None of that stops a shell command from writing elsewhere on your machine. If you need that, run
 the harness inside its own sandbox (a container, or the harness's sandbox setting).
 
+## When your agent's commands run in a sandbox
+
+Codex runs the commands of its agent in a sandbox by default, and Claude Code does so once you turn it on with `/sandbox`. A
+command in there may write in the project and in a temporary folder. Codex also keeps the project's `.git` and the network
+from it, and Claude Code every website that you have not allowed.
+
+A run needs more than that: its records are in forge's data folder, its worktrees stand beside the project, its branches are
+in `.git`, and the agents that it starts talk to their models. So a run starts outside of the sandbox. A command of forge's
+that cannot write says so in one line before it does anything, and your agent can run it again outside: by default Codex asks
+you first, and Claude Code goes by your permission rules. What only reads works inside, such as `forge runs`, `forge watch`,
+`forge handoff show` and `forge control show`.
+
+To allow it once and for all, put the full path of the folder that has forge's `SKILL.md` in place of `SKILL`:
+
+- **Codex**, in `~/.codex/rules/default.rules`. Then start Codex again:
+
+  ```
+  prefix_rule(pattern=["forge"], decision="allow")
+  prefix_rule(pattern=["bash", ["SKILL/scripts/forge-solo.sh", "SKILL/scripts/forge-parallel.sh"]], decision="allow")
+  ```
+
+- **Claude Code**, in `~/.claude/settings.json`:
+
+  ```json
+  {"sandbox": {"excludedCommands": ["forge *", "bash SKILL/scripts/*"]}}
+  ```
+
+This lets out what forge starts as well, and [most dwarfs have a shell](#what-each-role-can-do-per-harness) that can do anything
+your account can. Both agents go by how a command begins, so one with the goal written into it (`<<`) or with a `cd` in front
+stays inside, and is run again outside as above.
+
 ## Commit hooks and signatures
 
 A run commits each attempt and merges each task by itself, on its own branches and in its own worktrees, for the

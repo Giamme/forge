@@ -19,6 +19,7 @@ implies.
 - [Continuing a reviewer session](#continuing-a-reviewer-session) (and an implementer's)
 - [Tools for one run](#tools-for-one-run)
 - [An agent that only reads](#an-agent-that-only-reads)
+- [The sandbox you run in yourself](#the-sandbox-you-run-in-yourself)
 - [Adding a harness](#adding-a-harness)
 
 ## At a glance
@@ -446,6 +447,20 @@ real CLIs against a stand-in API, 2026-12-23:
 | opencode | `permission` in `OPENCODE_CONFIG_CONTENT`: no `bash`, `edit`, `webfetch` or `websearch`, and nothing outside the repository | no `git log`: it reads files and searches in them |
 | grok | `--permission-mode dontAsk`, with rules that allow its tools' small program and deny by name what a model is likely to try. A denied command is told to the model; one that no rule names ends the answer | it can read any file you can. On Windows it is not held at all, and `<role>.skills` says so |
 | antigravity | its plan mode, as every read-only role | |
+
+## The sandbox you run in yourself
+
+Codex runs your commands in a sandbox by default, Claude Code where its user turned one on. No run can start in there: its
+records, its worktrees and its branches are outside of what you may write, and its agents need the network. A command of
+forge's that cannot write ends at once, with one line that names the sandbox; nothing was started. Run the same command again
+outside, the way your harness has for that: Codex takes `sandbox_permissions: "require_escalated"` with the command, and
+`prefix_rule: ["forge"]` where the user need be asked only once; Claude Code's Bash tool takes `dangerouslyDisableSandbox: true`.
+Do not go round it by moving forge's data folder (`XDG_DATA_HOME`) or a copy of the project into a place that you may write:
+the run's agents still have no network, and the user finds neither the run nor its branch.
+
+What only reads works inside, `forge watch PLAN` too, and tells of a run at work as such. Where the user has allowed forge's
+commands for good ([docs/safety.md](../docs/safety.md#when-your-agents-commands-run-in-a-sandbox)), give the goal in a file
+(`--request <file>`): a command with a heredoc stays inside even then.
 
 ## Installing forge into a harness
 
