@@ -33,6 +33,7 @@ _STILL_ACTIVE = 259
 _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 _PROCESS_SET_QUOTA = 0x0100
 _PROCESS_TERMINATE = 0x0001
+_SYNCHRONIZE = 0x00100000
 _TH32CS_SNAPPROCESS = 0x00000002
 _ERROR_ACCESS_DENIED = 5
 _JOB_OBJECT_BASIC_PROCESS_ID_LIST = 3
@@ -446,6 +447,8 @@ if IS_WINDOWS:
     ]
     _kernel32.GetProcessTimes.restype = _wintypes.BOOL
     _kernel32.TerminateProcess.argtypes = [_wintypes.HANDLE, _wintypes.UINT]
+    _kernel32.WaitForSingleObject.argtypes = [_wintypes.HANDLE, _wintypes.DWORD]
+    _kernel32.WaitForSingleObject.restype = _wintypes.DWORD
     _kernel32.TerminateProcess.restype = _wintypes.BOOL
     _kernel32.CreateToolhelp32Snapshot.argtypes = [_wintypes.DWORD, _wintypes.DWORD]
     _kernel32.CreateToolhelp32Snapshot.restype = _wintypes.HANDLE
@@ -686,6 +689,38 @@ def top_down(table, root: int, pids) -> list[int]:
     return sorted(pids, key=depth)
 
 
+def win_end_tree(root: int) -> int:
+    """Ends ``root`` and all that came of it on Windows; how many that were.
+
+    It looks again until nobody new is there: one that is ended in the middle of a start leaves what it has started. Git Bash makes a
+    process in two steps, and the new one, when its maker is ended between them, stays there asleep for ever, in the folder that it
+    was made in, which cannot be deleted then. Those that have ended are held on to meanwhile. Windows gives no number out again that
+    somebody holds, and tells when its process began."""
+    ended: dict[int, int] = {}
+    strangers = {os.getpid()}
+    try:
+        for _ in range(20):
+            table = win_ps_table()
+            found = (({root} if root in table else set()) | win_descendants(table, {root, *ended})) - ended.keys() - strangers
+            if not found:
+                break
+            for pid in top_down(table, root, found):
+                handle = _kernel32.OpenProcess(_PROCESS_TERMINATE | _PROCESS_QUERY_LIMITED_INFORMATION | _SYNCHRONIZE, False, pid)
+                if handle and _win_times(pid)[0] == table[pid][1]:      # still the one in the list
+                    _kernel32.TerminateProcess(handle, 1)
+                    ended[pid] = handle
+                    continue
+                strangers.add(pid)
+                if handle:
+                    _kernel32.CloseHandle(handle)
+            for handle in ended.values():
+                _kernel32.WaitForSingleObject(handle, 1000)
+    finally:
+        for handle in ended.values():
+            _kernel32.CloseHandle(handle)
+    return len(ended)
+
+
 def _win_terminate_pid(pid: int) -> bool:
     if pid <= 0 or pid > 0xFFFFFFFF:
         return False
@@ -744,11 +779,7 @@ def kill_tree(pid: int, force: bool = False) -> None:
                 pass
         return
 
-    table = win_ps_table()
-    targets = ({pid} if pid in table else set()) | win_descendants(table, {pid})
-    for target in top_down(table, pid, targets - {os.getpid()}):
-        if process_start_time(target) == table[target][1]:      # still the one in the snapshot
-            _win_terminate_pid(target)
+    win_end_tree(pid)
 
 
 def group_alive(pgid: int) -> bool:

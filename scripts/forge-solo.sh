@@ -86,6 +86,7 @@ note() { printf 'forge: %s\n' "$*" >&2; }
 forge_metric_on_exit() {
   local rc="${1:-}" status="" word="" cls="" n=0 pick=""
   trap '' HUP INT TERM      # a second signal must not cut the record short
+  forge_reads_no_more
   [ -n "${RUN:-}" ] || return 0
   if [ -f "$RUN/verdict" ]; then
     word=$(awk 'NF { print $1; exit }' "$RUN/verdict" 2>/dev/null || true)
@@ -141,6 +142,7 @@ solo_stopped() {
 solo_job="" solo_busy=0 solo_signal=""
 solo_signalled() { # solo_signalled <exit code>
   trap '' HUP INT TERM      # one is enough: Ctrl-C twice must not cut the stop short
+  forge_reads_no_more
   solo_signal="$1"
   [ "$solo_busy" = 1 ] || exit "$1"
   [ -z "$solo_job" ] || forge_stop_tree "$solo_job" "$RUN"

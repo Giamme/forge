@@ -606,6 +606,7 @@ if [ "$PREFLIGHT" != 1 ] && [ "$DRY" != 1 ]; then
     # review's dispatch, which gets one with its task's group and one from forge-shadow.py. What cannot be ignored, a kill, may
     # follow all the same, and then the follower goes on from here: so it is told last.
     trap '' HUP TERM INT
+    forge_reads_no_more
     # Live steering: the feeder ends with its harness; its unsent messages go back to the queue.
     [ "${LIVE:-0}" != 1 ] || [ -z "${FEED_STOP:-}" ] || { : > "$FEED_STOP"; } 2>/dev/null
     local _hw="${hwinpid:-${hpid:-}}"

@@ -3956,9 +3956,19 @@ forecast_print() { # forecast_print <plan>
 # The handler of do_run's subshell: a signal reaches the job in progress (the scheduler,
 # then the verification) as TERM. Before any job exists there is nothing to clean up.
 run_signal() {
+  forge_reads_no_more
   run_stop=1
-  if [ -n "$run_child" ]; then kill -TERM "$run_child" 2>/dev/null
+  if [ -n "$run_child" ]; then run_tell
   elif [ "$run_phase" = pre ]; then exit 130; fi
+}
+# Windows' own programs know no TERM. Git Bash's kill ends the scheduler where it stands, before it has stopped its tasks and has said
+# so of them. It is told as `forge control stop --now` tells it, until it has ended: as it starts it takes such a word for an old one.
+run_tell() {
+  if ! forge_runs_native "$run_child"; then kill -TERM "$run_child" 2>/dev/null; return 0; fi
+  while kill -0 "$run_child" 2>/dev/null; do
+    [ -e "$PLAN/stop" ] || printf 'now\n' > "$PLAN/stop"
+    sleep 0.5
+  done
 }
 
 # Not a ( ) function: main runs it as `( do_run ... ) &`, one subshell that is both the
@@ -4362,7 +4372,7 @@ do_run() {
   run_phase=scheduler
   python3 "$SKILL_DIR/scripts/forge-schedule.py" "$SELF" "$PLAN" "$MAXP" ${sched_args[@]+"${sched_args[@]}"} <&0 &
   run_child=$!
-  [ "$run_stop" = 1 ] && kill -TERM "$run_child" 2>/dev/null
+  [ "$run_stop" = 1 ] && run_tell
   run_wait "$run_child"; sched_rc=$run_rc
   run_child=""
   [ "$sched_rc" != 0 ] && failed=1
@@ -4375,6 +4385,12 @@ do_run() {
   # Counted after that phase call: a signal that arrived while it ran is handled only once it
   # returned, and must still keep verification from starting.
   [ "$sched_rc" = 130 ] || [ "$run_stop" = 1 ] && interrupted=1
+  # Ctrl-C in Git Bash can end the scheduler too where it stands, and the tasks with it. Then nobody has said so of them.
+  if [ "$interrupted" = 1 ]; then
+    for id in $(all_ids "$T"); do
+      [ "$(task_status "$PLAN" "$id")" != RUNNING ] || echo INTERRUPTED > "$PLAN/tasks/$id/status"
+    done
+  fi
   # An infrastructure pause leaves the run unfinished, so there is nothing yet worth
   # verifying; the next `run` resumes and verifies at its end. An interrupted run has
   # merged only part of its work: a verification of that is not worth its minutes, and it
@@ -4383,7 +4399,7 @@ do_run() {
     run_phase=verification
     ( verify_result_body "$PLAN" "$int_wt" "$PLAN" ) <&0 &
     run_child=$!
-    [ "$run_stop" = 1 ] && kill -TERM "$run_child" 2>/dev/null
+    [ "$run_stop" = 1 ] && run_tell
     run_wait "$run_child"
     [ "$run_rc" != 0 ] && failed=1
     [ "$run_rc" = 130 ] && vstopped=1
@@ -4535,7 +4551,7 @@ do_run() {
       run_phase=attribute
       ( attribute_search "$PLAN" 0 ) <&0 &
       run_child=$!
-      [ "$run_stop" = 1 ] && kill -TERM "$run_child" 2>/dev/null
+      [ "$run_stop" = 1 ] && run_tell
       run_wait "$run_child"
       run_child=""
       [ "$run_stop" = 1 ] && interrupted=1
@@ -4613,7 +4629,7 @@ do_verify() {
   # result says INTERRUPTED. Without a word there the plan reads as one whose checks never ran.
   local rc=0 run_rc=0 verify_job="" verify_stop=0
   FORGE_RUN_STOPPABLE=1
-  trap 'verify_stop=1; [ -n "$verify_job" ] && kill -TERM "$verify_job" 2>/dev/null' HUP TERM INT
+  trap 'forge_reads_no_more; verify_stop=1; [ -n "$verify_job" ] && kill -TERM "$verify_job" 2>/dev/null' HUP TERM INT
   ( verify_result_body "$PLAN" "$int_wt" "$PLAN" ) <&0 &
   verify_job=$!
   [ "$verify_stop" = 1 ] && kill -TERM "$verify_job" 2>/dev/null
@@ -5124,11 +5140,11 @@ case "$CMD" in
     FORGE_DATASET_STARTED="$(date +%s)"
     FORGE_DATASET_ARGV=("$@")
     # An adopt's or final review's snapshot goes too, whatever the exit path (#139), and a second signal does not cut that short.
-    trap 'forge_dataset_rc=$?; trap - EXIT; trap "" HUP INT TERM; forge_drop_snapshot "${FORGE_REVIEW_SNAPSHOT:-}"; forge_drop_snapshot "${FINAL_REVIEW_SNAPSHOT:-}"; forge_dataset_invocation "$CMD" "$forge_dataset_rc" "$FORGE_DATASET_STARTED" ${FORGE_DATASET_ARGV[@]+"${FORGE_DATASET_ARGV[@]}"}; forge_said; exit "$forge_dataset_rc"' EXIT ;;
+    trap 'forge_dataset_rc=$?; trap - EXIT; trap "" HUP INT TERM; forge_reads_no_more; forge_drop_snapshot "${FORGE_REVIEW_SNAPSHOT:-}"; forge_drop_snapshot "${FINAL_REVIEW_SNAPSHOT:-}"; forge_dataset_invocation "$CMD" "$forge_dataset_rc" "$FORGE_DATASET_STARTED" ${FORGE_DATASET_ARGV[@]+"${FORGE_DATASET_ARGV[@]}"}; forge_said; exit "$forge_dataset_rc"' EXIT ;;
 esac
 # Ctrl-C also reaches the model that one of these waits for. Then it ends with the word and the code of a stop: as a planner that
 # failed, or a review that says no, it would ask for something that nobody has to do. The others have a handler of their own.
-case "$CMD" in plan|auto|next|review|integrate) trap 'note "$CMD: stopped"; exit 130' INT ;; esac
+case "$CMD" in plan|auto|next|review|integrate) trap 'forge_reads_no_more; note "$CMD: stopped"; exit 130' INT ;; esac
 # Subcommands implemented in the optional libraries fail clearly if the library is absent.
 need_fn() { declare -F "$1" >/dev/null || die "'$CMD' is not available: $1 is missing" 3; }
 # A plan with a frozen profile asks its decision-model gates from that copy (`plan` does it itself,
@@ -5142,11 +5158,11 @@ case "$CMD" in
     # bash runs a trap only between commands, so it is started in the background and waited
     # for. A signal, a closed terminal's too, goes to it as TERM; do_run stops the scheduler or the verification.
     run_signalled=0 run_job=""
-    trap 'run_signalled=1; [ -n "$run_job" ] && kill -TERM "$run_job" 2>/dev/null' HUP TERM INT
+    trap 'forge_reads_no_more; run_signalled=1; [ -n "$run_job" ] && kill -TERM "$run_job" 2>/dev/null' HUP TERM INT
     # Older integrations' outcomes that came due (#120), read beside the run: bounded, never the exit code.
     forge_outcomes_harvest "${1:-}" </dev/null >/dev/null 2>&1 &
     outcomes_job=$!
-    ( trap '' HUP; do_run "$@" ) <&0 &   # a closed terminal: see run_wait
+    ( do_run "$@" ) <&0 &
     run_job=$!
     [ "$run_signalled" = 1 ] && kill -TERM "$run_job" 2>/dev/null
     run_wait "$run_job"; rc=$run_rc
@@ -5162,6 +5178,7 @@ case "$CMD" in
     retry_signalled=0 retry_job="" retry_dir="${1:+${2:+$1/tasks/$2}}"
     retry_stopped() { # retry_stopped <exit code>; a second signal must not cut it short
       trap '' HUP TERM INT
+      forge_reads_no_more
       retry_signalled="$1"
       [ -z "$retry_job" ] || forge_stop_tree "$retry_job" "$retry_dir"
     }
