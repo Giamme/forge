@@ -4855,12 +4855,9 @@ do_auto() {
   fi
   printf 'auto\n' > "$PLAN/orchestrator" || die "could not write $PLAN/orchestrator" 3
   # The goal line the table, every task's "Overall goal", the final review and the dataset read:
-  # the request's first non-empty line, a heading's marks dropped. One the user wrote stays.
-  if [ ! -s "$PLAN/goal.txt" ]; then
-    awk 'NF { sub(/^#+[[:space:]]*/, ""); print substr($0, 1, 200); exit }' "$PLAN/request.md" > "$PLAN/goal.txt" \
-      || die "could not write $PLAN/goal.txt" 3
-  fi
+  # the request's first non-empty line, a heading's marks dropped, a long one cut. One the user wrote stays.
   local PLANNER_PY="$SKILL_DIR/scripts/forge-planner.py" REQUEST="$PLAN/request.md" rc=0 from_planner=0 fast_tier=""
+  [ -s "$PLAN/goal.txt" ] || python3 "$PLANNER_PY" title --plan "$PLAN" --goal-file "$REQUEST" || die "could not write $PLAN/goal.txt" 3
   PLAN_ARGS=(--repo "$REPO" ${PLAN_ARGS[@]+"${PLAN_ARGS[@]}"})
   # What `plan` refuses of --after is refused before the planner is paid for.
   plans_chain_early "$PLAN" "${PLAN_ARGS[@]}"

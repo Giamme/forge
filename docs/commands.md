@@ -1359,7 +1359,8 @@ From a goal to the approval table in one blocking command. The orchestrator's jo
 mechanical, so a small model can drive it. A new plan dir only: one that already has
 `tasks.tsv` exits 2. The goal is copied verbatim to `<plan-dir>/request.md`, `auto`
 is written to `<plan-dir>/orchestrator`, and the request's first non-empty line (a heading's
-`#` marks dropped) to `<plan-dir>/goal.txt`, unless that file already exists.
+`#` marks dropped, one over 200 characters cut at a word) to `<plan-dir>/goal.txt`, unless that file
+already exists.
 
 ```
 forge-parallel.sh auto <plan-dir> --repo DIR --goal-file FILE [--planner SPEC]

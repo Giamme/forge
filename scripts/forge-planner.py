@@ -20,6 +20,9 @@ gate and the one-task plan. Standard library only; no shell wiring.
       Prints `one-task` when the request has at most MAX_CHARS characters, else `plan`, and records
       the signals in P/plan-gate.json.
 
+  forge-planner.py title    --plan P --goal-file F
+      Writes P/goal.txt: the first line of the request, a long one cut at a word.
+
   forge-planner.py one-task --plan P --goal-file F [--difficulty low|medium|high]
       Writes a one-row plan without a planner: id `task`, files `.`, the request as its prompt.
       Without --difficulty, `medium` for a small request (at most SMALL_CHARS characters outside
@@ -795,6 +798,11 @@ def request_title(request: str, limit: int = 80) -> str:
     return ''
 
 
+def cmd_title(args) -> int:
+    write_atomic(plan_dir(args) / 'goal.txt', request_title(read_text(args.goal_file, 'goal file'), 200) + '\n')
+    return 0
+
+
 def request_difficulty(request: str, whole_program: bool = False) -> str:
     """The tier of a request that stays one task. A few sentences are a small change where there is a program, and a
     whole program where there is none."""
@@ -871,6 +879,10 @@ def build_node_prompt(plan: Path, row: dict, start: str) -> str:
     so_far = ''
     if stopped:
         so_far += f'\n# Why it stopped\n\n{stopped}\n'
+    if review and (tdir / 'noretry').exists() and 'FORGE_VERDICT' not in review:
+        # forge's own words on a try that left nothing new to review. That try was sent what the last review found.
+        so_far += f'\n# The last try\n\n{review}\n'
+        review = tail_text(tdir / 'retry_findings.md', 6000).strip()
     if review:
         so_far += f'\n# The last review of the work so far\n\n{review}\n'
     if start == 'fresh':
@@ -997,6 +1009,10 @@ def main(argv=None) -> int:
     p.add_argument('--plan', required=True)
     p.add_argument('--goal-file', required=True)
     p.set_defaults(fn=cmd_gate)
+    p = sub.add_parser('title', help='write the goal line of a request')
+    p.add_argument('--plan', required=True)
+    p.add_argument('--goal-file', required=True)
+    p.set_defaults(fn=cmd_title)
     p = sub.add_parser('one-task', help='write a one-task plan without a planner')
     p.add_argument('--plan', required=True)
     p.add_argument('--goal-file', required=True)
