@@ -509,6 +509,8 @@ def pid_alive(pid: int, *, min_pid: int = 1) -> bool:
     if not IS_WINDOWS:
         try:
             os.kill(pid, 0)
+            if sys.platform == 'darwin':    # a signal reaches one that has ended and waits for its parent, and there is no /proc
+                os.getpgid(pid)             # says of that one that it is not there
         except (ProcessLookupError, OverflowError):
             return False
         except PermissionError:

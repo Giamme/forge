@@ -131,9 +131,8 @@ class ForgeProcTests(unittest.TestCase):
             time.sleep(0.02)
         os.kill(child.pid, 0)   # its number is still taken
         self.assertFalse(forge_proc.still_running(child.pid, theirs))
-        if sys.platform.startswith('linux'):   # a Mac's first program collects what has ended
-            self.assertFalse(forge_proc.pid_alive(child.pid))
-            self.assertFalse(forge_proc.still_running(child.pid))
+        self.assertFalse(forge_proc.pid_alive(child.pid))
+        self.assertFalse(forge_proc.still_running(child.pid))
 
     @unittest.skipUnless(sys.platform.startswith('linux'), 'the others do not list a thread as if it were the program')
     def test_a_program_runs_on_when_its_first_thread_has_ended(self) -> None:
