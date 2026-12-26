@@ -142,7 +142,7 @@ async function isOver(page, target, how) {
 }
 
 // inTheWay says for the log what keeps the pointer from something: what lies where it is, and what the page takes the pointer
-// to be on.
+// to be on; or that there is nothing of the kind, or more than one.
 function inTheWay(target) {
   const look = (el) => {
     const said = (one) => (one ? `<${one.localName} class="${one.className}"> ${one.textContent.trim().slice(0, 60)}` : 'nothing')
@@ -151,7 +151,7 @@ function inTheWay(target) {
     const lies = el.contains(there) ? `it lies free${el.disabled ? ', and is off' : ''}` : `${said(there)} is there`
     return `at ${Math.round(x)}, ${Math.round(y)} ${lies}, and the pointer is on ${said([...el.ownerDocument.querySelectorAll(':hover')].at(-1))}`
   }
-  return target.evaluate(look, null, { timeout: 500 }).catch(() => 'it is gone')
+  return target.evaluate(look, null, { timeout: 500 }).catch((error) => error.message.split('\n')[0])
 }
 
 // wordsUnder gives the words in a row that a key lies over which only shows as the pointer comes: whoever reads the row has

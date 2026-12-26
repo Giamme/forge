@@ -29,7 +29,7 @@ export async function openFolder({ page, app, step, fail, shots, bin, env, home,
   const dialog = page.getByRole('dialog', { name: 'Open a folder' })
   const use = dialog.getByRole('button', { name: 'Use this folder' })
   await dialog.getByRole('option', { name: /^shop/ }).waitFor() // it begins beside the project of now
-  await pressOn(page, dialog.getByRole('button', { name: 'Home' }))
+  await pressOn(page, dialog.getByRole('button', { name: 'Home', exact: true })) // a step of the path may be "home"
   await dialog.getByRole('option', { name: /^code/ }).waitFor()
   const wholeHome = await use.isEnabled()
   await pressOn(page, dialog.getByRole('option', { name: /^code/ }), 2)
