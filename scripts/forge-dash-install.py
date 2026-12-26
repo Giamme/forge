@@ -60,6 +60,8 @@ CHUNK = 1024 * 1024
 # What Windows answers when it does not let a program start: a policy of App Control, as Smart App Control has one, a rule of
 # whoever manages the computer, its virus scanner.
 POLICIES, VIRUSES = (4551, 1260), (225, 226)
+CREATE_SUSPENDED = 4    # subprocess has no name for it
+WITHOUT = '\nforge works without the app: `forge ui` shows your runs in the browser.'
 
 # The release's builds (.github/workflows/npm-publish.yml), by Go's names for the system and the processor.
 BUILDS = {('darwin', 'arm64'), ('darwin', 'amd64'), ('linux', 'amd64'), ('linux', 'arm64'), ('windows', 'amd64')}
@@ -239,6 +241,9 @@ def _fetch(place: str, version: str, name: str, want: str, target: Path) -> None
             raise Refused('%s does not match its checksum (expected %s, got %s): nothing was installed'
                           % (name, want, got))
         os.chmod(partial, 0o755)
+        refusal = windows_refuses(start_error(Path(partial)), target) if target.exists() else ''
+        if refusal:     # Microsoft can know the one that was there by now, and not one that has just come out
+            raise Refused('%s\nThe app that was there stays.' % refusal)
         try:
             os.replace(partial, target)
         except PermissionError:
@@ -269,8 +274,8 @@ def add_icon(program: Path, opens: bool = False) -> None:
     except (OSError, subprocess.SubprocessError) as error:
         refusal = windows_refuses(error, program)
         if not (refusal and opens):
-            print('forge dash install: %s' % (refusal or 'the app has no icon yet (%s): `forge dash icon` adds it' % str(error)[:200]),
-                  file=sys.stderr)
+            print('forge dash install: %s' % (refusal + WITHOUT if refusal else 'the app has no icon yet (%s): `forge dash icon` adds it'
+                                              % str(error)[:200]), file=sys.stderr)
 
 
 def smart_app_control() -> bool:
@@ -283,7 +288,19 @@ def smart_app_control() -> bool:
         return False
 
 
-def windows_refuses(error: BaseException, program: Path) -> str:
+def start_error(program: Path) -> OSError | None:
+    """Why the system does not start this program; None when it does, and then it is ended at once: on Windows before its first step."""
+    try:
+        process = subprocess.Popen([str(program), '--help'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                   creationflags=CREATE_SUSPENDED if sys.platform == 'win32' else 0)
+    except OSError as error:
+        return error
+    process.kill()
+    process.wait()
+    return None
+
+
+def windows_refuses(error: BaseException | None, program: Path) -> str:
     """What to say when Windows itself does not let the app start, '' for any other trouble. The app's programs carry no
     signature yet, and Smart App Control starts such a one only where Microsoft already knows it."""
     number = getattr(error, 'winerror', None)
@@ -293,14 +310,13 @@ def windows_refuses(error: BaseException, program: Path) -> str:
     elif number not in POLICIES:
         return ''
     elif smart_app_control():
-        why = ('Smart App Control is on, which blocks programs without a signature that Microsoft does not know yet, and the app has '
-               'none. It makes no exception for a single program: it can only be turned off, in Windows Security under App & browser '
-               'control')
+        why = ('Smart App Control is on: it blocks programs without a signature that Microsoft does not know yet, and the app has no '
+               'signature. It makes no exception for a single program. You can turn it off in Windows Security, under App & browser '
+               'control, and on again there if your Windows 11 is up to date')
     else:
-        why = ('A rule on this computer blocks programs without a signature, and the app has none. Whoever manages the computer can '
-               'let it through: %s' % program)
-    return ('Windows does not let the app start (%s). %s.\nforge works without the app, and `forge ui` shows your runs in the browser.'
-            % (str(getattr(error, 'strerror', None) or error).rstrip('.'), why))
+        why = ('That is a rule of whoever manages this computer, who can let the app through. Its programs carry no signature: '
+               'forge-dash.exe and forge-dash-window.exe in %s' % program.parent)
+    return 'Windows does not let the app start (%s). %s.' % (str(getattr(error, 'strerror', None) or error).rstrip('.'), why)
 
 
 def installed_version() -> str | None:
@@ -437,12 +453,9 @@ def run_check() -> int:
 
 def run_refused(program: Path) -> int:
     """A shell has one word for whatever keeps a program from starting, mostly "Permission denied"."""
-    try:
-        subprocess.run([str(program), '--help'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
-    except OSError as error:
-        print('forge dash: %s' % (windows_refuses(error, program) or 'the app does not start: %s' % error), file=sys.stderr)
-    except subprocess.SubprocessError:
-        pass
+    error = start_error(program)
+    if error:
+        print('forge dash: %s' % (windows_refuses(error, program) or 'the app does not start: %s.' % error) + WITHOUT, file=sys.stderr)
     return 126
 
 
