@@ -1,15 +1,20 @@
 # Has Windows itself refuse the app's programs, as Smart App Control does with unsigned ones that nobody knows: by a policy of App
 # Control that allows everything else.
+param([string[]]$Paths = @('*\forge-dash.exe', '*\forge-dash-window.exe'))
 $ErrorActionPreference = 'Stop'
 function Say($what) { Write-Host "$(Get-Date -Format HH:mm:ss) $what" }
 $work = Join-Path $env:RUNNER_TEMP 'policy'
 New-Item -ItemType Directory -Force $work | Out-Null
-$id = "{$([guid]::NewGuid().ToString().ToUpper())}"
+$id = '{5B1F0C5E-8E1D-4C8B-9C55-0F0E0D6A1F11}'     # the same each time, so that a second one takes the first one's place
+$version = "10.0.0.$([int](Get-Date -UFormat %H%M))"
+$n = 0
+$denied = ($Paths | ForEach-Object { $n++; "    <Deny ID=`"ID_DENY_D_$n`" FriendlyName=`"the app $n`" FilePath=`"$_`" />" }) -join "`n"
+$named = (1..$n | ForEach-Object { "<FileRuleRef RuleID=`"ID_DENY_D_$_`" />" }) -join ''
 $xml = Join-Path $work 'deny.xml'
 @"
 <?xml version="1.0" encoding="utf-8"?>
 <SiPolicy xmlns="urn:schemas-microsoft-com:sipolicy" PolicyType="Base Policy">
-  <VersionEx>10.0.0.0</VersionEx>
+  <VersionEx>$version</VersionEx>
   <PlatformID>{2E07F7E4-194C-4D20-B7C9-6F44A6C5A234}</PlatformID>
   <Rules>
     <Rule><Option>Enabled:Unsigned System Integrity Policy</Option></Rule>
@@ -21,8 +26,7 @@ $xml = Join-Path $work 'deny.xml'
   <FileRules>
     <Allow ID="ID_ALLOW_A_1" FriendlyName="all drivers" FileName="*" />
     <Allow ID="ID_ALLOW_A_2" FriendlyName="all programs" FileName="*" />
-    <Deny ID="ID_DENY_D_1" FriendlyName="the app" FilePath="*\forge-dash.exe" />
-    <Deny ID="ID_DENY_D_2" FriendlyName="its window" FilePath="*\forge-dash-window.exe" />
+$denied
   </FileRules>
   <Signers />
   <SigningScenarios>
@@ -30,7 +34,7 @@ $xml = Join-Path $work 'deny.xml'
       <ProductSigners><FileRulesRef><FileRuleRef RuleID="ID_ALLOW_A_1" /></FileRulesRef></ProductSigners>
     </SigningScenario>
     <SigningScenario Value="12" ID="ID_SIGNINGSCENARIO_WINDOWS" FriendlyName="programs">
-      <ProductSigners><FileRulesRef><FileRuleRef RuleID="ID_ALLOW_A_2" /><FileRuleRef RuleID="ID_DENY_D_1" /><FileRuleRef RuleID="ID_DENY_D_2" /></FileRulesRef></ProductSigners>
+      <ProductSigners><FileRulesRef><FileRuleRef RuleID="ID_ALLOW_A_2" />$named</FileRulesRef></ProductSigners>
     </SigningScenario>
   </SigningScenarios>
   <UpdatePolicySigners />

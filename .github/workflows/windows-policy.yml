@@ -36,20 +36,40 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/one" && cp "$RUNNER_TEMP/releases/v$(cat VERSION)/forge-dash-windows-amd64.exe" "$RUNNER_TEMP/one/forge-dash.exe"
           python ci-probe/who_says_what.py "$(cygpath -w "$RUNNER_TEMP/one/forge-dash.exe")"
-      - name: forge, as it is
+      - name: forge, as it is now
         if: always()
         shell: bash
+        timeout-minutes: 4
         env:
           FORGE_DASH_RELEASES: ${{ runner.temp }}\releases
         run: |
-          unset CI
+          set +e; unset CI
           echo "## install"; ./forge dash install --yes; echo "exit $?"
-          ls -la "$HOME/.local/share/forge/dash"
-          for ask in open status "ext --help" "--help"; do echo "## forge dash $ask, in Git Bash"; ./forge dash $ask < /dev/null; echo "exit $?"; done
+          for ask in open status "ext --help" "--help" ""; do echo "## forge dash $ask, in Git Bash"; ./forge dash $ask < /dev/null; echo "exit $?"; done
           echo "## forge.cmd dash open"; cmd //d //c forge.cmd dash open < /dev/null; echo "exit $?"
           echo "## npm's forge"; node bin/forge.js dash open < /dev/null; echo "exit $?"
-      - name: What Windows wrote down
+          echo "## with Smart App Control on, as the registry says it"
+          reg add 'HKLM\SYSTEM\CurrentControlSet\Control\CI\Policy' //v VerifiedAndReputablePolicyState //t REG_DWORD //d 1 //f
+          ./forge dash open < /dev/null; echo "exit $?"
+          rm -r "$HOME/.local/share/forge/dash"
+          echo "## install"; ./forge dash install --yes; echo "exit $?"
+          exit 0
+      - name: The old app is allowed and a new one is not
         if: always()
         shell: powershell
+        timeout-minutes: 4
+        run: .\ci-probe\deny.ps1 -Paths '*.download'
+      - name: An update there
+        if: always()
+        shell: bash
+        timeout-minutes: 4
+        env:
+          FORGE_DASH_RELEASES: ${{ runner.temp }}\releases
         run: |
-          Get-WinEvent -LogName 'Microsoft-Windows-CodeIntegrity/Operational' -MaxEvents 6 | Format-List Id, Message | Out-String -Width 220
+          set +e; unset CI
+          cat ~/.local/share/forge/dash/install.json; ./forge dash open; echo "exit $?"
+          release="$RUNNER_TEMP/releases/v9.9"; mkdir -p "$release"; cp "$RUNNER_TEMP/releases/v$(cat VERSION)/"* "$release/"; printf '9.9\n' > VERSION
+          echo "## install over it"; ./forge dash install --yes; echo "exit $?"
+          ls -la ~/.local/share/forge/dash; cat ~/.local/share/forge/dash/install.json
+          echo "## the one that was there"; ./forge dash open; echo "exit $?"
+          exit 0
