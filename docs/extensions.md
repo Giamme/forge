@@ -488,6 +488,9 @@ const model = await forge.models.open('tracer')        // once it is ready
 const weights = await fetch(model.file('model.onnx'))  // with ranges
 ```
 
+To show how far a large file is read, take its parts from `weights.body.getReader()`. `for await (const part of weights.body)`
+works in Chrome, and not in Safari or in forge's own window on a Mac and on Linux.
+
 `forge.models.device()` says what this window can run one on: whether there is a graphics card, its name and
 largest buffer, how many threads WebAssembly can have, and how many GB of memory the computer has. No page can ask
 how much of it a graphics card has.
@@ -509,9 +512,32 @@ Work goes on while nobody looks. In a window behind others, or in another tab, a
 frame is drawn, so a loop on `requestAnimationFrame` stands still: a worker is not slowed, nor is a promise of the
 graphics card.
 
-macOS and Windows take a graphics card away from who keeps it for too long at once. Hand a slow card its work in
-portions of a few hundredths of a second, as Imagine does (`dash/extensions/imagine/engine/portions.js`): the
-screen stays quick meanwhile, and Stop works at once.
+A library asks a graphics card for a whole step of a model in one go, which takes a small card many seconds. macOS and
+Windows take a card away from who keeps it for so long, and so does Safari from 27.2 on, where each piece of work has to be
+done three seconds after it was asked for, whatever lay before it. `~kit/card.js` hands the work on in portions of a few
+hundredths of a second, two ahead: the screen stays quick meanwhile, and Stop works at once.
+
+```js
+import { Card, regain } from './~kit/card.js'
+
+const card = await Card.open('Tracer')   // a library that takes a device gets card.device
+// ONNX Runtime makes its own with the first session: new Card(ort.env.webgpu.device, 'Tracer')
+
+const said = await card.during(session.run(feeds))  // throws once the card is gone
+if (card.full) …                         // something found no memory: what comes of it is wrong, and nothing else says so
+if (await card.gaveUp()) await regain()  // on a background page, once something failed
+card.close()                             // gives back all that was put on it
+```
+
+`during` and `regain` are for Safari and forge's own window on a Mac. Who waits there for something on a card that is gone
+may wait for ever: `during` tells them. And a page that lost its card gets no other until it is loaded again: that is what
+`regain` does, once the page has answered.
+
+On a Mac with 16 GB of memory or less these two also end a page that takes more than 8 GB, and all that it has on the
+graphics card counts. What a library gives back there is not free at once, but when the page's memory is next swept up,
+half a minute later. A model that writes gives back a hundred megabytes with each word, so the card keeps them for the
+next word: up to 256 MB, or as many bytes as `Card.open('Tracer', { spare })` says. For a library that uses its buffers
+again by itself that is 0.
 
 The extension's page under Manage lists its models with the room they take, and deletes them. `forge dash ext models`
 lists those of all extensions in a terminal.
@@ -925,7 +951,7 @@ stands: the kit holds it back while it still asks for what the app has at hand (
 while it draws, 400 ms at the most, so nobody sees it built up. A program, the network or a model takes longer: say in
 the page what it waits for.
 
-Beside it are twenty modules, for a page that needs them:
+Beside it are twenty-one modules, for a page that needs them:
 
 | Module | What it gives |
 |---|---|
@@ -947,6 +973,7 @@ Beside it are twenty modules, for a page that needs them:
 | `~kit/ramp.js` | the colours of a gradient on a bar, `fd-ramp`, to pull, add and take away |
 | `~kit/picture.js` | an element of the page as a picture, to save or for an AI to look at |
 | `~kit/sound.js` | what a page's sounds play in, so that Safari lets them be heard too |
+| `~kit/card.js` | [the graphics card](#models-on-your-computer) for a model that a page runs itself |
 | `~kit/icons.js` | the drawings of the icons |
 | `~kit/lucide.js` | every icon of Lucide, for a page that puts icons in what it makes |
 
@@ -1862,6 +1889,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `~kit/show.js` | What an AI's tool shows a person, in a page that they look at: const shown = showing(forge) on the background page, then await shown(call, what) says whether a page brought it before them; if none did, ui.open leaves them a key. shows(forge, hello, {has(what), takes(what), show(what)}) on every other page: has says that it is open there and takes that the page would open it, both no while the person is at work in it. |
 | `~kit/background.js` | Background: what a page asks of the extension's background page, which runs in one window of the app only and may start later than the page: new Background(forge, {told, opened}) and await background.ask(what, data), on every other page; answers(forge, {what: async (data) => answer}) on the background page, which gives tell(data) for every page to hear. |
 | `~kit/sound.js` | Players: the &lt;audio> elements that a page's sounds play in, one after the other. Safari, and forge's own window on Linux, let a page be heard only through an element that was loaded at a press: new Players() as the page starts, element = players.take(), players.give(element) once the sound is over. For a background page, which nobody can press anything in, new AppPlayers(forge) with the same take and give: the app's own page plays them. |
+| `~kit/card.js` | Card: the graphics card for a model that a page runs itself. It gets its work in portions of a few hundredths of a second, so the screen stays quick, and neither the browser nor the system takes it away for being busy too long. await Card.open(name) has a device for a library that takes one; ONNX Runtime makes its own with the first session: new Card(ort.env.webgpu.device, name). await card.during(promise) answers what some work on the card answers, and throws once the card is gone: Safari then says nothing to who waits for it. card.full: something found no memory, and what comes of it is wrong. await card.gaveUp(): whether something failed because of that, or because the card was taken away. card.tell = (share) => … hears how much of a long piece of work is done, card.skip() leaves out the rest of it, card.close() gives everything back. What the library gives back on the way lies ready for when it asks for the like again, up to 256 MB, or so many bytes as Card.open(name, { spare }) says. await regain() is for a background page whose card gave up: Safari and forge's own window on a Mac give a page no other until it is loaded again, and this does that. |
 | `~kit/desk.js` | Desk: a project as an AI's live tools work on it: new Desk(async (call, project, before) => …) and desk.on(call, (mine) => …) take one call after the other for each project and keep what was read, until nobody asked for a while ({close} is told of it); inside(said, project) is a path as an AI says it, as one of the project. |
 | `~kit/picture.js` | pictureOf(element, {scale, box, background, most}): an element as it looks now, as a canvas, with its styles, pictures and fonts; toBlob(canvas, type). For a tool that shows an AI what it drew, and for saving a picture. |
 | `~kit/markdown.js` | markdown(text, options): the elements &lt;fd-markdown> shows; tasksIn(text) counts the boxes of its task lists, {all, done}; tick(text, line, on) ticks one. |
