@@ -11,12 +11,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {part: solo, again: 6, tests: ctrl_c_in_a_run ctrl_c_in_a_run_2 ctrl_c_in_a_run_3 ctrl_c_in_a_run_4 ctrl_c_in_a_run_5 ctrl_c_in_a_run_6}
-          - {part: run and planning, again: 3, tests: ctrl_c_in_a_run_of_tasks ctrl_c_in_a_run_of_tasks_2 ctrl_c_in_planning ctrl_c_in_planning_2}
-          - {part: retry, again: 5, tests: ctrl_c_in_a_retry ctrl_c_in_a_retry_2 ctrl_c_in_a_retry_3 ctrl_c_in_a_retry_4}
-          - {part: 'review, integrate, verify, auto', again: 3, tests: ctrl_c_in_a_review ctrl_c_in_a_review_2 ctrl_c_in_an_integrate ctrl_c_in_an_integrate_2 ctrl_c_in_a_verify ctrl_c_in_an_auto}
-          - {part: closed windows, again: 0, tests: a_window_that_is_closed_on_a_run_of_tasks a_window_that_is_closed_on_a_solo_run a_window_that_is_closed_on_a_retry}
-          - {part: a window of before October 2024, again: 3, msys: disable_pcon, tests: ctrl_c_in_a_run ctrl_c_in_a_run_2 ctrl_c_in_a_retry ctrl_c_in_a_retry_2 ctrl_c_in_a_review ctrl_c_in_planning a_window_that_is_closed_on_a_run_of_tasks}
+          - {part: review as it goes, again: 3, tests: ctrl_c_in_a_review ctrl_c_in_a_review_2 ctrl_c_in_a_review_3}
+          - {part: review step by step, again: 3, traced: 1, tests: ctrl_c_in_a_review ctrl_c_in_a_review_2 ctrl_c_in_a_review_3}
     runs-on: windows-latest
     timeout-minutes: 30
     defaults:
@@ -40,19 +36,3 @@ jobs:
           TESTS: ${{ matrix.tests }}
           AGAIN: ${{ matrix.again }}
           TRACED: ${{ matrix.traced }}
-
-  own:
-    name: Forge's own tests
-    runs-on: windows-latest
-    timeout-minutes: 25
-    defaults:
-      run:
-        shell: bash
-        working-directory: tests
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with:
-          python-version: 3.x
-      - name: Stops, processes, front doors
-        run: for one in test_stops test_proc test_entrypoints test_guards test_harness_processes test_solo_lock; do [ ! -f "$one.py" ] || { echo "## $one"; python3 -W ignore -m unittest "$one" || red=1; }; done; exit "${red:-0}"

@@ -321,7 +321,7 @@ class Window(whole.HarnessCase):
         time.sleep(1)
         at = len(shown.says())
         took = shown.ctrl_c()
-        if took < 0 and 'BASH_ENV' in self.env:
+        if took < 0:
             self.where()
         gone = self.gone(model)
         print(f'\n===== {self.id().split(".")[-1]}, from Ctrl-C on:', *('   : ' + line[:170] for line in shown.says()[at:at + 2500].split('\n') if line.strip()),
