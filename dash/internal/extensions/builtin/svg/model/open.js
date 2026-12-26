@@ -1,10 +1,28 @@
-// open.js: the model, from the disk onto the graphics card and off it again. What sees takes 3.6 GB of the card's memory
-// while it looks at a picture, and what writes takes 2 GB. They take turns, so that a computer with 8 GB has room for them.
+// open.js: the model, from the disk onto the graphics card and off it again. What sees takes 2.3 GB of the card's memory
+// while it looks at a picture, and what writes 2 GB, or 2.8 for a very long drawing. They take turns, so that a computer
+// with 8 GB has room for them.
 import { Card } from '../~kit/card.js'
 import { FILES, MODEL, WEIGHTS, whyNot } from './about.js'
+import { exact } from './graph.js'
 import { Spelling } from './spell.js'
 import { look, Writer } from './writer.js'
 import { Told } from './wrong.js'
+
+// How ONNX Runtime is to run each part. What the model sees is put together with what it is asked, here, on the page; all
+// else stays on the card.
+const STAYS = { executionProviders: ['webgpu'], preferredOutputLocation: 'gpu-buffer' }
+const HOW = {
+  // The weights of what sees are widened where they are used (graph.js), and are not to lie on the card wide from the start:
+  // which ONNX Runtime would see to in two ways, as it works out beforehand what is always the same, and at its last level,
+  // 'all'. Its buffers are to be as large as what they hold, and not as the next larger one that it has by default.
+  see: {
+    executionProviders: [{ name: 'webgpu', storageBufferCacheMode: 'simple' }],
+    graphOptimizationLevel: 'layout',
+    extra: { optimization: { constant_folding_max_output_size_in_bytes: '1000000' } },
+  },
+  know: STAYS,
+  write: STAYS,
+}
 
 // bytesOf reads a file whole; read is told of each part that came. It reads by a reader: WebKit, which draws forge's own
 // window on a Mac and on Linux, has no `for await` over what an answer brings.
@@ -48,14 +66,13 @@ class Parts {
     await this.close()
     if (names.includes('see')) this.have = this.kept
     for (const name of names) {
-      const graph = await this.bytes(FILES[name], at)
+      const file = await this.bytes(FILES[name], at)
+      const graph = name === 'see' ? exact(file) : file
       const weights = await this.bytes(FILES[name] + WEIGHTS, at)
       const opens = this.ort.InferenceSession.create(graph, {
-        executionProviders: ['webgpu'],
+        ...HOW[name],
         logSeverityLevel: 3, // errors: it warns of every small part that it leaves to the processor
         externalData: [{ path: `${FILES[name]}${WEIGHTS}`.split('/').at(-1), data: weights }],
-        // What it sees is put together with what it is asked, here; all else stays on the card.
-        ...(name !== 'see' && { preferredOutputLocation: 'gpu-buffer' }),
       })
       this.there[name] = await (this.card ? this.card.during(opens) : opens)
       this.card ??= new Card(this.ort.env.webgpu.device, 'SVG Studio')
