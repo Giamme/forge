@@ -1,16 +1,16 @@
 # Has Windows itself refuse the app's programs, as Smart App Control does with unsigned ones that nobody knows: by a policy of App
 # Control that allows everything else.
-param([string[]]$Paths = @('*\forge-dash.exe', '*\forge-dash-window.exe'))
+param([string[]]$Paths = @('*\forge-dash.exe', '*\forge-dash-window.exe'), [string]$Name = 'deny', [int]$Build = 1, [switch]$Only)
 $ErrorActionPreference = 'Stop'
 function Say($what) { Write-Host "$(Get-Date -Format HH:mm:ss) $what" }
 $work = Join-Path $env:RUNNER_TEMP 'policy'
 New-Item -ItemType Directory -Force $work | Out-Null
 $id = '{5B1F0C5E-8E1D-4C8B-9C55-0F0E0D6A1F11}'     # the same each time, so that a second one takes the first one's place
-$version = "10.0.0.$([int](Get-Date -UFormat %H%M))"
+$version = "10.0.0.$Build"
 $n = 0
 $denied = ($Paths | ForEach-Object { $n++; "    <Deny ID=`"ID_DENY_D_$n`" FriendlyName=`"the app $n`" FilePath=`"$_`" />" }) -join "`n"
 $named = (1..$n | ForEach-Object { "<FileRuleRef RuleID=`"ID_DENY_D_$_`" />" }) -join ''
-$xml = Join-Path $work 'deny.xml'
+$xml = Join-Path $work "$Name.xml"
 @"
 <?xml version="1.0" encoding="utf-8"?>
 <SiPolicy xmlns="urn:schemas-microsoft-com:sipolicy" PolicyType="Base Policy">
@@ -47,8 +47,9 @@ $denied
 Say 'the policy is written'
 Import-Module ConfigCI
 Say 'ConfigCI is there'
-$cip = Join-Path $work "$id.cip"
+$cip = Join-Path $work "$Name.cip"
 ConvertFrom-CIPolicy -XmlFilePath $xml -BinaryFilePath $cip | Out-Null
 Say "made: $((Get-Item $cip).Length) bytes"
+if ($Only) { exit 0 }
 & "$env:windir\System32\CiTool.exe" --update-policy $cip -json
 Say "policy $id, CiTool ended with $LASTEXITCODE"

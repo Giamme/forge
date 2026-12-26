@@ -29,7 +29,9 @@ jobs:
       - name: Windows' own policy
         shell: powershell
         timeout-minutes: 4
-        run: .\ci-probe\deny.ps1
+        run: |
+          .\ci-probe\deny.ps1 -Name update -Build 2 -Paths '*.download' -Only
+          .\ci-probe\deny.ps1
       - name: Who says what
         shell: bash
         timeout-minutes: 4
@@ -56,9 +58,9 @@ jobs:
           exit 0
       - name: The old app is allowed and a new one is not
         if: always()
-        shell: powershell
+        shell: bash
         timeout-minutes: 4
-        run: .\ci-probe\deny.ps1 -Paths '*.download'
+        run: /c/Windows/System32/CiTool.exe --update-policy "$(cygpath -w "$RUNNER_TEMP/policy/update.cip")" -json
       - name: An update there
         if: always()
         shell: bash
