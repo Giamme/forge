@@ -19,7 +19,7 @@ import { Findings } from './view/findings.js'
 import { nameOf } from './view/film.js'
 import { Flows } from './view/flows.js'
 import { Forms } from './view/forms.js'
-import { goalOf } from './view/goal.js'
+import { startOf } from './view/goal.js'
 import { give } from './view/hand.js'
 import { openHelp } from './view/help.js'
 import { Inspector } from './view/inspector.js'
@@ -175,8 +175,8 @@ Object.assign(studio, {
 
   // ---- the AI, and runs
   talk: (text) => studio.attempt(() => forge.chat.open({ chat: 'architect', text: spelled(text) })),
-  mend: (text, one) => studio.attempt(() => forge.ui.start_run({ goal: spelled(goalOf(studio, { text, one })) })),
-  startRun: () => studio.attempt(() => forge.ui.start_run({ goal: spelled(goalOf(studio)) })),
+  mend: (text, one) => studio.startRun({ text, one }),
+  startRun: (about) => studio.attempt(() => forge.ui.start_run(startOf(studio, about))),
 
   // play goes on in the open flow, by some steps, or plays it, or has it rest.
   play({ by = 0 } = {}) {

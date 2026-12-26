@@ -286,7 +286,7 @@ export class Changes {
         if (this.steps?.of !== of) return
         const end = commits.findIndex((one) => one.commit === compare.one)
         const own = end < 0 ? [] : commits.slice(0, end)
-        this.steps.rows = own.filter((one) => one.parent).map((one) => ({ id: `commit ${one.commit}`, title: titles.get(taskOf(one.about)) || titleOfCommit(one.about), note: ago(one.time), icon: 'git-commit-horizontal', step: true, spec: { from: one.parent, to: one.commit, direct: true } }))
+        this.steps.rows = own.filter((one) => one.parent).map((one) => ({ id: `commit ${one.commit}`, title: titles.get(taskOf(one.about)) || titleOfCommit(one.about), note: ago(one.time), icon: 'git-commit-horizontal', step: true, spec: { from: one.parent, to: one.commit, direct: true, run: compare.run, branch: compare.branch } }))
         studio.draw()
       })
       .catch(() => {})

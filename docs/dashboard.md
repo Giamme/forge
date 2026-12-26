@@ -550,6 +550,11 @@ beside it has the profile, the planner, how far to split the work, the tasks at 
 what you change. forge takes any goal of up to 30,000 characters for one task: pick a **Split**, or **Make a plan: Always**,
 to have a planner split it. A model is picked from those this machine has, with its effort.
 
+A run starts from the last commit of the branch that is checked out. When a goal names files that you have not
+committed yet, such as a design board you just drew, the page says so under the goal, and once more beside the plan:
+**Commit it** opens a terminal with the line typed. When an extension wrote the goal about another branch, the page says
+that too, with **Switch to it**.
+
 While forge plans, the page shows what the planner reads and says. Then it shows the plan, wave by wave,
 as a list or as a map with the lines between the tasks. Pick a task to read what its agent will be told,
 its files, what it waits for and who reviews it. A task that the planner split has its parts under it in the

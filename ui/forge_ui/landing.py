@@ -20,6 +20,7 @@ _OURS = (':(exclude).forge/memory.md', ':(exclude).forge/ledger.tsv')
 _MEMORY = ('/.forge/memory.md', '/.forge/ledger.tsv')
 _MAX_DIRTY = 10
 _MAX_OWN = 200      # of a solo run's own files: what a commit of them has to name
+_MAX_UNCOMMITTED = 2000  # of a folder's: a goal is searched for them
 
 
 class _Kept:
@@ -87,9 +88,9 @@ def seen_in(accepted):
     return _SEEN.get(accepted, lambda: None) if commit(accepted) else None
 
 
-def _dirty(repo):
-    """The paths `forge integrate` would refuse on, at most _MAX_DIRTY, and how many there are; None when git did not say."""
-    code, out = _git(repo, 'status', '--porcelain', '-z', '--', '.', *_OURS)
+def _changed(repo, most, *args):
+    """The paths that `git status` with `args` tells, at most `most`, and how many there are; None when git did not say."""
+    code, out = _git(repo, *args)
     if code != 0:
         return None
     paths, fields = [], out.split(b'\0')
@@ -100,7 +101,23 @@ def _dirty(repo):
         paths.append(field[3:].decode('utf-8', 'replace'))
         if field[0] in b'RC' and fields:
             fields.pop(0)  # a renamed or copied file: its name before
-    return dict(paths=paths[:_MAX_DIRTY], total=len(paths))
+    return dict(paths=paths[:most], total=len(paths))
+
+
+def _dirty(repo):
+    """The paths `forge integrate` would refuse on, and how many there are; None when git did not say."""
+    return _changed(repo, _MAX_DIRTY, 'status', '--porcelain', '-z', '--', '.', *_OURS)
+
+
+def checkout(folder):
+    """What a run that starts in `folder` begins with, which is the last commit of its repository: {branch, dirty}.
+    `branch` is the one that is checked out, None when none is. `dirty`, {paths, total}, is what is not committed, so that
+    the run does not see it: each file by its path from the repository's top; None when git did not say, as of a folder
+    that is in no repository. The program that its settings may name for a status does not run."""
+    code, out = _git(folder, 'symbolic-ref', '--short', '-q', 'HEAD')
+    dirty = _changed(folder, _MAX_UNCOMMITTED, '-c', 'core.fsmonitor=false', 'status', '--porcelain', '-z',
+                     '--untracked-files=all', '--', ':(top)', *(ours.replace('(', '(top,', 1) for ours in _OURS))
+    return dict(branch=out.decode('utf-8', 'replace').strip() or None if code == 0 else None, dirty=dirty)
 
 
 def _size(repo, base, tip):

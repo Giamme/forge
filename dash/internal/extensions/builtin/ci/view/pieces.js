@@ -8,7 +8,7 @@ import { troubleIn } from '../hub/gh.js'
 import { carried, goalOf, questionOf } from '../hub/goals.js'
 import { checksOf, mainOf } from '../hub/marks.js'
 import { branchesOf, branchOf, calledOf, saysOf, share, usual, whereOf } from '../hub/past.js'
-import { nameOf, spanOf } from '../hub/shapes.js'
+import { nameOf, spanOf, workOn } from '../hub/shapes.js'
 import { about, clip, took, upper } from '../hub/words.js'
 import { bare, commit, fill, icon, key, lamp, tool, trouble, wait, when } from './bits.js'
 
@@ -86,7 +86,7 @@ async function mend(run, { jobs, why, log }) {
     const reader = await readers.of(forge)
     const [{ between }, causes] = await Promise.all([reader.since(run), reader.causes()])
     const cause = jobs.map(({ id }) => causes[id]).find(Boolean)
-    await forge.ui.startRun({ goal: goalOf(run, jobs, why, log?.lines, { cause, since: between, url: jobs[0].url }) })
+    await forge.ui.startRun({ goal: goalOf(run, jobs, why, log?.lines, { cause, since: between, url: jobs[0].url }), branch: workOn(run) })
   } catch (error) {
     tell(error)
   }

@@ -3,7 +3,7 @@
 // no plan: why, and the ways on (plan-failed.tsx). When the plan waits: its tasks to read, each with what its agent
 // will be told (plan-read.tsx), and Approve and run, which shows `forge run start` first. Once started: the
 // run, which Runs lists like any other. With no plan picked: the plans that wait.
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { CommandWords } from '@/components/command-line'
 import { Lamp } from '@/components/forge/lamp'
 import { Markdown } from '@/components/forge/markdown'
@@ -14,6 +14,7 @@ import { Reading } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { useAsk } from '@/lib/ask'
+import { pathsIn } from '@/lib/checkout'
 import { beyondGoal, repoName, type RunDetail, type RunSummary } from '@/lib/forge'
 import { useAppStatus, useRun, useRuns } from '@/lib/live'
 import { messageBox } from '@/lib/message-boxes'
@@ -28,6 +29,7 @@ import { listed } from '@/lib/words'
 import { useCommands, usePickedPlan } from '@/workbench/context'
 import { PlanFailed } from './plan-failed'
 import { GoesOnFrom } from './chain-parts'
+import { NotSeen } from './not-seen'
 import { DiscardKey, EditGoal } from './plan-keys'
 import { PlanRead } from './plan-read'
 import { PlannerLog } from './planner'
@@ -213,7 +215,9 @@ function Waiting({ plan, run }: { plan: Plan; run?: RunDetail }) {
   const others = plansBeside(runs, plan)
   const [draft, change] = useDraft()
   const readOnly = useAppStatus()?.read_only ?? false
+  const prefs = usePrefsStore()
   const tasks = plan.tasks ?? []
+  const names = useMemo(() => pathsIn(goalOf(prefs, plan, run?.request), plan.tasks?.flatMap((task) => task.files)), [prefs, plan, run?.request])
   const all = (run ? workedOn(run.tasks) : tasks).length
   const dwarves = dwarvesOf(tasks, maxParallel(plan), run)
   const crew = many(dwarves, 'dwarf').replace('dwarfs', 'dwarves')
@@ -244,6 +248,7 @@ function Waiting({ plan, run }: { plan: Plan; run?: RunDetail }) {
   return (
     <>
       <PlanRead plan={plan} run={run} />
+      {plan.repo && !plan.follows && <NotSeen all folder={plan.repo} inside={!!run?.repo_root && run.repo_root !== plan.repo} names={names} className="border-t border-rule px-3.5 py-2" />}
       <Foot title={begins} line={plan.run_command?.line} needs={plan.key}>
         <DiscardKey plan={plan} />
         <Button size="lg" onClick={approve} disabled={readOnly || tasks.length === 0} data-goes-on>

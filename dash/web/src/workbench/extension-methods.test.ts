@@ -4,7 +4,7 @@ import { ForgeData } from '@/lib/forgedata'
 import { draftNow, writeGoal } from '@/lib/plans'
 import { PrefsStore } from '@/lib/prefs'
 import type { Socket } from '@/lib/socket'
-import { runDetail } from '@/test/runs'
+import { runDetail, runSummary } from '@/test/runs'
 import { frameMethods, type FrameEnv } from './extension-methods'
 import { Selection } from './selection'
 
@@ -42,6 +42,48 @@ describe('ui.start_run', () => {
     await frameMethods(env('/work/shop', prefs).value)['ui.start_run']({ goal: 'one' }, call)
     await frameMethods(env('', prefs).value)['ui.start_run']({ goal: 'two' }, call)
     expect(draftNow(prefs)).toMatchObject({ goal: 'two', repo: '/work/shop' })
+  })
+
+  // startOn asks for a goal that is about a run or a branch, where forge has one run as given.
+  function startOn(about: Record<string, unknown>, over = {}) {
+    const { value, openPanel, prefs } = env('/work/shop')
+    const run = { key: 'k7', run_id: 'r7', goal: 'Refunds', repo: '/work/shop/api', repo_root: '/work/shop', task_count: 2, counts: { MERGED: 2 }, ...over }
+    const socket = {
+      subscribe: (topic: string, handler: (data: unknown) => void) => {
+        queueMicrotask(() => handler({ seq: 1, at: 1, full: topic === 'runs' ? { runs: [runSummary({ key: 'k1' }), runSummary(run)] } : runDetail(run) }))
+        return () => {}
+      },
+    } as unknown as Socket
+    const start = frameMethods({ ...value, data: new ForgeData(socket) })['ui.start_run']
+    return { asked: async () => start({ goal: 'Mend it', ...about }, call), draft: () => draftNow(prefs), openPanel }
+  }
+
+  it('goes on from the work of a run that is done, which its branch stands for too', async () => {
+    for (const about of [{ after: 'k7' }, { after: 'k7', branch: 'forge/r7-integration' }, { branch: 'forge/r7-integration' }]) {
+      const { asked, draft } = startOn(about)
+      await asked()
+      expect(draft()).toMatchObject({ goal: 'Mend it', repo: '/work/shop', after: { key: 'k7', title: 'Refunds' }, branch: '' })
+    }
+  })
+
+  it('starts from the project once a branch has the work of that run, and says which', async () => {
+    const { asked, draft } = startOn({ after: 'k7' }, { landed: { branch: 'main', at: 1 } })
+    await asked()
+    expect(draft()).toMatchObject({ repo: '/work/shop', after: null, branch: 'main' })
+  })
+
+  it('says that a run is not done instead of leaving its work out', async () => {
+    const { asked, draft, openPanel } = startOn({ after: 'k7' }, { counts: { MERGED: 1, RUNNING: 1 } })
+    await expect(asked()).rejects.toMatchObject({ kind: 'unavailable', message: 'That run is not done. A new one can go on from its work once every task is in' })
+    expect([draft().goal, openPanel.mock.calls]).toEqual(['', []])
+  })
+
+  it('tells of any other branch that the goal is about, and takes nothing that is none', async () => {
+    const { asked, draft } = startOn({ branch: 'feat/refunds' })
+    await asked()
+    expect(draft()).toMatchObject({ repo: '/work/shop', after: null, branch: 'feat/refunds' })
+    for (const branch of ['-f', 'a b', 'a\u202eb', 'x'.repeat(251), 7]) await expect(startOn({ branch }).asked()).rejects.toMatchObject({ kind: 'invalid' })
+    await expect(startOn({ after: '../k7' }).asked()).rejects.toMatchObject({ kind: 'invalid' })
   })
 })
 
