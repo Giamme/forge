@@ -3988,6 +3988,7 @@ forge_brief_start() { # forge_brief_start <plan>
     'import sys, forge_brief; forge_brief.note_missing_groups(sys.argv[1])' "$plan" || true
   python3 - "$plan" "$SKILL_DIR/scripts/forge-brief.py" <<'PY' || { note "brief: could not start the question writer"; return 0; }
 import os, subprocess, sys, time
+os.environ.pop('FORGE_ENDS_WITH', None)      # it may go on after the run (forge_proc.going_on_alone)
 plan, script = sys.argv[1], sys.argv[2]
 pidfile = os.path.join(plan, 'brief.pid')
 if not hasattr(os, 'fork'):
@@ -5105,6 +5106,8 @@ case "$CMD" in
   # No lock to get for these, but a planner that is paid in them: they too go on when nobody reads what they say (forge_said).
   plan|auto|next)
     [ -n "$FORGE_HEARD" ] || exec python3 "$SKILL_DIR/scripts/forge_start.py" "$SELF" "$CMD" "$@" ;;
+  # A part of another command: a model that it calls ends with it too (forge_proc.ending_with_this).
+  _*) [ -z "${FORGE_ENDS_WITH:-}" ] || export FORGE_ENDS_WITH="$FORGE_ENDS_WITH $$" ;;
 esac
 # Before anything is done: in an agent's sandbox a command would stop half way. `run`, `auto` and `combine` ask by themselves.
 case "$CMD $*" in

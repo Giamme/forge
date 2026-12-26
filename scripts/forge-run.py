@@ -401,7 +401,7 @@ def detach(argv, plan: Path, log: Path, done: Path) -> dict:
     with open(log, 'ab') as out:
         process = subprocess.Popen(forge_proc.held(forge_proc.bash_cmd('-c', WRAPPER, 'forge-run', str(done), *map(str, argv))),
                                    stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, cwd=str(plan),
-                                   **forge_proc.popen_group_kwargs())
+                                   **forge_proc.popen_group_kwargs(env=forge_proc.going_on_alone()))
     return forge_proc.named(process.pid)
 
 

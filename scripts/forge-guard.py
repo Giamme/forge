@@ -25,13 +25,19 @@
       nothing by then, for its number is given out again: what `session` ended is counted,
       and beside it only what was recorded with its start time is ended.
 
-  forge-guard.py track <pid> <file> [--interval S]
+  forge-guard.py track <pid> <file> [--interval S] [--of <pid>] [--with "<pid> ..."]
       While the harness runs: every S seconds (default 2), append each new descendant of
       <pid>, and of every process already recorded and still alive, as
       `<pid><TAB><start time><TAB><command>`. A tool that starts a session of its own (a
       test runner's web server) leaves the harness's group, but not its ancestry, so this is
-      how `reap --tracked` finds it. Runs until TERM, or until its parent is gone. On Windows,
-      where nobody can ask a process to end, it runs until the harness has ended.
+      how `reap --tracked` finds it. Runs until TERM, or until its dispatch (--of, else its
+      parent) is gone. On Windows, where nobody can ask a process to end, it runs until the
+      harness has ended.
+      A dispatch that ends sends that TERM. One that is gone without it was killed, and could
+      stop nothing: then this ends the harness and what it started, as `stop` does. --with
+      names the commands that take in what the dispatch does (forge_proc.owners): once one of
+      them is gone, the dispatch and what stands between the two get a TERM. In a session of
+      its own, for a kill often goes to a whole process group.
 
   forge-guard.py stop-tree <pid> [--wait S]
       A controller's interrupt (a standalone retry, #129): TERM the pid and every descendant it
@@ -63,6 +69,7 @@
 """
 from __future__ import annotations
 
+import contextlib
 import datetime
 import os
 import re
@@ -330,18 +337,52 @@ def _mine(table, known):
     return {pid for pid, start in known.items() if pid in table and _same_start(start, table[pid][1])}
 
 
-def track(root: int, path: str, interval: float = TRACK_INTERVAL_S) -> int:
+def _up_to(table, pid: int, owners) -> list:
+    """`pid` and those above it up to the topmost one of `owners`, `pid` first; it alone when none of them is there."""
+    line = []
+    while pid in table and pid > 1 and pid not in line:
+        line.append(pid)
+        pid = table[pid][0]
+    return line[:max((line.index(owner) for owner in owners if owner in line), default=0) + 1]
+
+
+def _end_left(root: int, began: str, known: dict, helpers: dict, path: str) -> None:
+    """What a dispatch that was killed leaves: its harness, what that one started, and the dispatch's own helpers."""
+    table = ps_table() or {}
+    for pid in _mine(table, helpers):
+        forge_proc.signal_pid(pid)
+    if root not in table:
+        _reap_group(root, None)
+    elif _same_start(began, table[root][1]):
+        _stop_live(root)
+    _end_tracked(known, None)
+    if _harness_of(path) == (root, began):      # not the one of a dispatch that has begun here since
+        for left in (path[:-len('.tracked')] + '.harness', path):
+            with contextlib.suppress(OSError):
+                os.unlink(left)
+
+
+def track(root: int, path: str, interval: float = TRACK_INTERVAL_S, dispatch: int | None = None, owners=()) -> int:
     known = read_tracked(path)
-    parent = os.getppid()
+    parent = dispatch or os.getppid()
     if forge_proc.IS_WINDOWS:      # the one that was named, though its number may be another's by now
         named, began = _harness_of(path)
         began = began if named == root else identity(root)
-    stopping = []
+    else:
+        with contextlib.suppress(OSError):      # it leads a group already
+            os.setsid()
+    stopping, line, helpers = [], None, {}
     signal.signal(signal.SIGTERM, lambda *_: stopping.append(1))
     while not stopping:
         table = ps_table()
         if table is None:
             return 0
+        if line is None and not forge_proc.IS_WINDOWS:
+            began = table[root][1] if root in table else ''
+            line = _up_to(table, parent, owners)
+            if owners and owners[-1] in table and owners[-1] not in line:
+                owners = ()             # named by an environment that the dispatch has from somewhere else (forge_proc.owners)
+            line = {pid: table[pid][1] for pid in line}
         new, ours = [], _mine(table, known)
         if not forge_proc.IS_WINDOWS or root in table and table[root][1] == began:
             ours.add(root)
@@ -356,14 +397,31 @@ def track(root: int, path: str, interval: float = TRACK_INTERVAL_S) -> int:
                     handle.write(''.join(new))
             except OSError:
                 pass
-        if os.getppid() != parent:
-            return 0                                  # the dispatch is gone; its EXIT trap reaps
+        if not forge_proc.IS_WINDOWS:
+            helpers = {pid: table[pid][1] for pid in descendants(table, {parent}) - descendants(table, {root}) - {root, os.getpid()}}
         deadline = time.monotonic() + interval
         while not stopping and time.monotonic() < deadline:
-            if forge_proc.IS_WINDOWS and not (began and forge_proc.still_running(root, began)):
-                return 0                              # what the harness left has ended with it, see `session`
+            if forge_proc.IS_WINDOWS:
+                if not (began and forge_proc.still_running(root, began)):
+                    return 0                          # what the harness left has ended with it, see `session`
+            elif os.getppid() != parent:
+                if not stopping:
+                    _end_left(root, began, known, helpers, path)
+                return 0
+            elif owners and (gone := [pid for pid in owners if not forge_proc.pid_alive(pid)]):
+                _tell(line, gone)
+                owners = ()                           # the dispatch ends the harness, and this process first of all
             time.sleep(0.05)
     return 0
+
+
+def _tell(line: dict, gone: list) -> None:
+    """TERM to the dispatch and to what stands between it and the topmost one of these commands, the dispatch last: what sees one that
+    it started end before it is told itself takes that for a failure."""
+    told = list(line)
+    told = told[:max((told.index(pid) for pid in gone if pid in line), default=len(told))]
+    for pid in reversed(sorted(_mine(ps_table() or {}, {pid: line[pid] for pid in told}), key=told.index)):
+        forge_proc.signal_pid(pid)
 
 
 def _never(table) -> set:
@@ -384,9 +442,12 @@ def _tree(table, root: int) -> set:
 
 
 def _reap_tracked(path: str, skip_group: int | None) -> list:
+    return _end_tracked(read_tracked(path) if path else {}, skip_group)
+
+
+def _end_tracked(known: dict, skip_group: int | None) -> list:
     """TERM, then KILL, what a track file recorded that is still ours, and its descendants now;
     [(pid, command)] of what was found. Members of `skip_group` are left to the group reap."""
-    known = read_tracked(path) if path else {}
     if not known:
         return []
     found = {}
@@ -767,7 +828,8 @@ def main(argv: list[str]) -> int:
     if not argv:
         print('usage: forge-guard.py ping | session [--record FILE] [--orphans FILE] -- CMD... | '
               'reap <pgid> <orphans-file> [--tracked FILE] | '
-              'track <pid> <file> [--interval S] | stop-tree <pid> [--wait S] | kill-children <pid> [TERM|KILL] | '
+              'track <pid> <file> [--interval S] [--of PID] [--with "PID ..."] | stop-tree <pid> [--wait S] | '
+              'kill-children <pid> [TERM|KILL] | '
               'identity <pid> | stop <record-file> | '
               'promises <file> [--tail-bytes N]', file=sys.stderr)
         return 2
@@ -810,15 +872,17 @@ def main(argv: list[str]) -> int:
             force = len(rest) == 2 and rest[1].upper() == 'KILL'
             return kill_children(int(rest[0]), force=force)
         if command == 'track':
-            interval = TRACK_INTERVAL_S
-            if '--interval' in rest:
-                index = rest.index('--interval')
-                interval = float(rest[index + 1])
-                rest = rest[:index] + rest[index + 2:]
+            told = {'--interval': str(TRACK_INTERVAL_S), '--of': '0', '--with': ''}
+            for name in told:
+                if name in rest:
+                    index = rest.index(name)
+                    told[name] = rest[index + 1]
+                    rest = rest[:index] + rest[index + 2:]
             if len(rest) != 2:
-                print('usage: forge-guard.py track <pid> <file> [--interval S]', file=sys.stderr)
+                print('usage: forge-guard.py track <pid> <file> [--interval S] [--of <pid>] [--with "<pid> ..."]', file=sys.stderr)
                 return 2
-            return track(int(rest[0]), rest[1], max(0.1, interval))
+            return track(int(rest[0]), rest[1], max(0.1, float(told['--interval'])), int(told['--of']),
+                         [int(number) for number in told['--with'].split()])
         if command == 'identity':
             if len(rest) != 1:
                 print('usage: forge-guard.py identity <pid>', file=sys.stderr)

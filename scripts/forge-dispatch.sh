@@ -96,6 +96,10 @@ SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Windows: re-run inside MSYS2 when started from Git Bash (no-op elsewhere).
 . "$SKILL_DIR/scripts/forge-win.sh"
 source "$SKILL_DIR/scripts/forge-lib-env.sh"
+# Whoever takes in what this dispatch does (forge_proc.ending_with_this), for the follower of its harness and not for the harness
+# itself. When the nearest one is gone already, the names came with an old environment and mean nothing.
+OWNERS="${FORGE_ENDS_WITH:-}"; unset FORGE_ENDS_WITH
+[ -z "$OWNERS" ] || kill -0 "${OWNERS##* }" 2>/dev/null || OWNERS=""
 forge_ensure_python3 "$@"
 REGISTRY="${FORGE_REGISTRY:-$SKILL_DIR/registry.tsv}"
 RUNTIME="$SKILL_DIR/scripts/forge-runtime.py"
@@ -592,15 +596,16 @@ if [ "$PREFLIGHT" != 1 ] && [ "$DRY" != 1 ]; then
   }
   trap 'on_signal 143' TERM
   trap 'on_signal 130' INT
+  trap 'on_signal 129' HUP
   # GUARD_ON is 1 only when the harness was started in its own process group (see the
   # launch below), in which case $hpid is also the group id and the whole group is
   # signalled. Every wait here is bounded: this runs on the way out of an interrupted
   # dispatch and must not be the thing that hangs it.
   exit_cleanup() {
-    # A second signal must not cut this short: Ctrl-C twice, or a shadow review's dispatch, which gets one with its
-    # task's group and one from forge-shadow.py.
-    trap '' TERM INT
-    [ -z "${tpid:-}" ] || forge_kill "$tpid" TERM
+    # A second signal must not cut this short: Ctrl-C twice, a terminal that closes (its shell says so too), or a shadow
+    # review's dispatch, which gets one with its task's group and one from forge-shadow.py. What cannot be ignored, a kill, may
+    # follow all the same, and then the follower goes on from here: so it is told last.
+    trap '' HUP TERM INT
     # Live steering: the feeder ends with its harness; its unsent messages go back to the queue.
     [ "${LIVE:-0}" != 1 ] || [ -z "${FEED_STOP:-}" ] || { : > "$FEED_STOP"; } 2>/dev/null
     local _hw="${hwinpid:-${hpid:-}}"
@@ -618,9 +623,10 @@ if [ "$PREFLIGHT" != 1 ] && [ "$DRY" != 1 ]; then
     fi
     for watcher in ${wpid:-} ${spid:-}; do forge_kill_children "$watcher" TERM; kill "$watcher" 2>/dev/null; done
     [ -z "${cpid:-}" ] || forge_kill "$cpid"
+    [ -z "${tpid:-}" ] || { forge_kill "$tpid" TERM; wait "$tpid" 2>/dev/null; }
     rm -f "$RUN_DIR/$ROLE.harness" "$RUN_DIR/$ROLE.tracked"
     case "${ROLE_TMP:-}" in "$RUN_DIR"/.*-tmp.*) [ ! -d "$ROLE_TMP" ] || rm -rf -- "$ROLE_TMP" ;; esac
-    trap - TERM INT
+    trap - HUP TERM INT
   }
   # What the EXIT trap's `finish` archives. Pessimistic until an outcome is known, so every
   # path out of a continue request (a signal, a usage error after this point) leaves a record.
@@ -1246,9 +1252,10 @@ fi
 # The harness's descendants, sampled while it runs (#129). A tool that starts a session of its
 # own (a test runner's web server) leaves the group the reap below signals, but the tracker saw
 # it as a descendant, so the reap finds it by pid and start time. Advisory, like the guard.
+# The same process ends the harness where this dispatch cannot: when it was killed, and when whoever takes in its work was.
 tpid=""
 if [ "$GUARD_ON" = 1 ] && [ -n "$hwinpid" ]; then
-  python3 "$GUARD" track "$hwinpid" "$RUN_DIR/$ROLE.tracked" </dev/null >/dev/null 2>&1 & tpid=$!
+  python3 "$GUARD" track "$hwinpid" "$RUN_DIR/$ROLE.tracked" --of $$ --with "$OWNERS" </dev/null >/dev/null 2>&1 & tpid=$!
 fi
 
 stop_feeder() {

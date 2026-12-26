@@ -1822,7 +1822,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
         log = open(root / 'group.out', 'ab')
         process = subprocess.Popen(
             forge_proc.held(forge_proc.bash_cmd(script, '_group', str(plan), gid)),
-            stdout=log, stderr=subprocess.STDOUT, **forge_proc.popen_group_kwargs(),
+            stdout=log, stderr=subprocess.STDOUT, **forge_proc.popen_group_kwargs(env=forge_proc.ending_with_this()),
         )
         active[GROUP_KEY + gid] = process, log
         _track_job(GROUP_KEY + gid, process.pid)
@@ -2333,13 +2333,14 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                 if slot:
                     slot_of[name] = slot
                 # A retried task runs with the dataset trigger `retry` gives it.
-                env = (dict(os.environ, FORGE_DATASET_TRIGGER='human' if name in human else 'auto')
-                       if name in retried else None)
+                env = forge_proc.ending_with_this()
+                if name in retried:
+                    env['FORGE_DATASET_TRIGGER'] = 'human' if name in human else 'auto'
                 human.discard(name)
                 _remove(plan, 'tasks', name, 'retry.prepared')
                 process = subprocess.Popen(
                     forge_proc.held(forge_proc.bash_cmd(script, '_task', str(plan), name)),
-                    stdout=log, stderr=subprocess.STDOUT, env=env, **forge_proc.popen_group_kwargs(),
+                    stdout=log, stderr=subprocess.STDOUT, **forge_proc.popen_group_kwargs(env=env),
                 )
                 active[name] = process, log
                 _track_job(name, process.pid)
