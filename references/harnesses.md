@@ -458,7 +458,11 @@ outside, the way your harness has for that: Codex takes `sandbox_permissions: "r
 Do not go round it by moving forge's data folder (`XDG_DATA_HOME`) or a copy of the project into a place that you may write:
 the run's agents still have no network, and the user finds neither the run nor its branch.
 
-What only reads works inside, `forge watch PLAN` too, and tells of a run at work as such. Where the user has allowed forge's
+On native Windows two of the three sandboxes that Codex has do not let Git Bash start. It ends with a line such as "fatal error -
+CreateFileMapping … Win32 error 5", or with the exit code -1073741502 and no word: every command of forge's has to run outside
+there, those that only read too. Nothing is wrong with forge, with Git or with the project.
+
+What only reads works inside elsewhere, `forge watch PLAN` too, and tells of a run at work as such. Where the user has allowed forge's
 commands for good ([docs/safety.md](../docs/safety.md#when-your-agents-commands-run-in-a-sandbox)), give the goal in a file
 (`--request <file>`): a command with a heredoc stays inside even then.
 

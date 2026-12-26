@@ -100,6 +100,12 @@ def runs_registry(repo) -> Path:
     return registry_dir() / (repo_key(repo) + '.txt')
 
 
+def closed(repo=None) -> str | None:
+    """A line where the list of a repo's runs, or of every repo's, is kept from whoever asks: "no runs" would be wrong."""
+    import forge_sandbox
+    return forge_sandbox.unreadable(registry_dir() if repo is None else runs_registry(repo))
+
+
 @contextlib.contextmanager
 def _registry_lock(wait_s: float):
     """Hold an exclusive flock on ``<registry dir>/.lock`` for the ``with`` body.

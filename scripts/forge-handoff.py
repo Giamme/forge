@@ -721,7 +721,7 @@ def resolve(args):
             raise Usage('not inside a git checkout: give a RUN_DIR or --repo DIR')
     found = newest_open_run(repo)
     if found is None:
-        raise Nothing(f'no active or unfinished run for {repo}')
+        raise Nothing(forge_registry.closed(repo) or f'no active or unfinished run for {repo}')
     return found
 
 

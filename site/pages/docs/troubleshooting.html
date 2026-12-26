@@ -38,6 +38,7 @@ station: review,retry
     <tr><td>Pieces don't fit together</td><td>The shared interface was never agreed. Plan first, or use <code>--planner</code>.</td></tr>
     <tr><td><code>FLAKY</code> with a passing verification</td><td>The check failed once and passed on rerun. Read <code>verification.log</code>; it can be a real bug.</td></tr>
     <tr><td>"This command runs in Codex's sandbox", or in Claude Code's</td><td>Your agent ran forge in the sandbox for its own commands, where no run can work. Nothing was started; have it run the same command outside. <a href="https://github.com/Giamme/forge/blob/main/docs/safety.md#when-your-agents-commands-run-in-a-sandbox">How to allow that for good</a>.</td></tr>
+    <tr><td>"Git Bash could not start" on Windows</td><td>Two of the sandboxes that Codex has on Windows for its agent's commands do not let Git Bash start, and forge needs it. Have your agent run the same command outside.</td></tr>
     <tr><td>Reviews say their tests couldn't run</td><td>The reviewer's sandbox lacked something. The run summary lists those reviews; check the dependency or the verify command.</td></tr>
   </tbody>
 </table>

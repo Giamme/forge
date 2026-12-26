@@ -358,6 +358,10 @@ def main(argv=None) -> int:
         repo = None
     else:
         repo = None if args.all else runs.repo_of(args.repo if args.repo is not None else Path.cwd())
+        closed = forge_registry.closed(repo)
+        if closed:
+            print(f'forge watch: {closed}', file=sys.stderr)
+            return 2
     build = None
     if not args.no_notify:
         name, build = notifier()

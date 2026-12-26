@@ -77,12 +77,17 @@ that cannot write says so in one line before it does anything, and your agent ca
 you first, and Claude Code goes by your permission rules. What only reads works inside, such as `forge runs`, `forge watch`,
 `forge handoff show` and `forge control show`.
 
+On native Windows only Codex has such a sandbox, of [three kinds](https://learn.chatgpt.com/docs/windows/windows-sandbox). In
+two of them, `mxc` and `unelevated`, Git Bash cannot start, and forge needs it: there every command of forge's runs outside. In
+the third, `elevated`, they work as above, but Codex keeps `~/.config` from its agent, and with it the list of your runs:
+`forge runs` says so and runs outside, while `forge watch` with the run's folder works inside.
+
 To allow it once and for all, put the full path of the folder that has forge's `SKILL.md` in place of `SKILL`:
 
 - **Codex**, in `~/.codex/rules/default.rules`. Then start Codex again:
 
   ```
-  prefix_rule(pattern=["forge"], decision="allow")
+  prefix_rule(pattern=[["forge", "forge.cmd"]], decision="allow")
   prefix_rule(pattern=["bash", ["SKILL/scripts/forge-solo.sh", "SKILL/scripts/forge-parallel.sh"]], decision="allow")
   ```
 

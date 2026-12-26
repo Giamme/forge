@@ -5,12 +5,15 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 FORGE_JS = ROOT / 'bin' / 'forge.js'
 FORGE_CMD = ROOT / 'forge.cmd'
+NOT_STARTED = ("forge: Git Bash could not start, and forge needs it. Codex's sandbox on Windows does not let it: "
+               'run this outside of the sandbox.')
 
 
 class EntrypointTests(unittest.TestCase):
@@ -61,6 +64,39 @@ class EntrypointTests(unittest.TestCase):
                     done = subprocess.run([node, '-e', check, str(FORGE_JS)], capture_output=True, text=True, timeout=60,
                                           env=dict(env, PATH=str((root / git).parent)))
                     self.assertEqual((done.returncode, done.stdout), (0, str(root / bash)), done.stderr)
+
+    def test_node_bin_forge_js_tells_a_git_bash_that_could_not_start(self) -> None:
+        """Codex's sandbox on Windows does that to it: it ends with 256, or with Windows' own number and no word."""
+        node = shutil.which('node')
+        if not node:
+            self.skipTest('node not available')
+        stand_in = ('Object.defineProperty(process, "platform", {value: "win32"});'
+                    'require("child_process").spawn = () => { const child = new (require("events"))();'
+                    'setImmediate(() => child.emit("exit", Number(process.env.ENDS_WITH), null)); return child; };'
+                    'require(process.argv[1]);')
+        for code in (256, 0xC0000142, 1, 0):
+            with self.subTest(code=code):
+                done = subprocess.run([node, '-e', stand_in, str(FORGE_JS)], capture_output=True, text=True, timeout=60,
+                                      env=dict(os.environ, FORGE_BASH=sys.executable, ENDS_WITH=str(code)))
+                self.assertEqual(done.stderr.count(NOT_STARTED), int(code > 1), done.stderr)
+                self.assertEqual(done.returncode & 0xff, code & 0xff)
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows CMD entrypoint test')
+    def test_both_doors_tell_a_git_bash_that_could_not_start(self) -> None:
+        with tempfile.TemporaryDirectory(prefix='a folder ') as folder:
+            root = Path(folder)
+            (root / 'bin').mkdir()
+            shutil.copy(FORGE_CMD, root)
+            shutil.copy(FORGE_JS, root / 'bin')
+            (root / 'forge').write_text('import sys\nsys.exit(int(sys.argv[1]))\n')        # Python stands in for bash
+            doors = [['cmd.exe', '/c', str(root / 'forge.cmd')]]
+            if shutil.which('node'):
+                doors.append([shutil.which('node'), str(root / 'bin/forge.js')])
+            for door in doors:
+                for code, ends_with in (('256', 256), ('-1073741502', 0xC0000142), ('2', 2)):
+                    with self.subTest(door=door[0], code=code):
+                        done = subprocess.run([*door, code], capture_output=True, text=True, timeout=60, env=dict(os.environ, FORGE_BASH=sys.executable))
+                        self.assertEqual((done.returncode, done.stderr.count(NOT_STARTED)), (ends_with, int(code != '2')), done.stderr)
 
     @unittest.skipUnless(os.name == 'nt', 'Windows CMD entrypoint test')
     def test_forge_cmd_help_and_exit_code_on_windows(self) -> None:

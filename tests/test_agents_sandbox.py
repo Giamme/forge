@@ -1,5 +1,6 @@
 """Codex and Claude Code can run the commands of an agent in a sandbox: on Linux it has a list of processes of its own, and most of the
-computer is read-only there. A run at work reads as one, and a command that cannot write says so in one line before it does anything."""
+computer is read-only there. A run at work reads as one, and a command that cannot write says so in one line before it does anything.
+On Windows Codex keeps forge's list of the runs from its agent too, which is not told as an empty one."""
 import dataset_isolation  # noqa: F401  keeps forge's dataset and config out of the developer's home
 import errno
 import json
@@ -8,6 +9,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest.mock import mock_open, patch
 
@@ -59,6 +61,9 @@ class WordsTests(unittest.TestCase):
         self.assertIsNone(self.whose(system='darwin'))
         self.assertEqual(self.whose(system='darwin', CODEX_SANDBOX='seatbelt'), "Codex's sandbox")
         self.assertEqual(self.whose(system='darwin', SANDBOX_RUNTIME='1'), "Claude Code's sandbox")
+        for user, sandbox in (('ada', None), ('CodexSandboxOffline', "Codex's sandbox"), ('CodexSandboxOnline', "Codex's sandbox")):
+            with patch.object(forge_sandbox, '_account', lambda: user):
+                self.assertEqual(self.whose(system='win32', SANDBOX_RUNTIME='1'), sandbox)
 
     def test_an_error_says_what_to_do_only_where_a_sandbox_is_what_refuses(self):
         def line(number, name='/x/plan/control.lock', folder=None):
@@ -71,6 +76,18 @@ class WordsTests(unittest.TestCase):
             self.assertIn(WAY_OUT, line(errno.EROFS))
             self.assertEqual(line(errno.ENOSPC), 'cannot write to /x/plan/control.lock: ' + os.strerror(errno.ENOSPC))
             self.assertIsNone(line(errno.ENOENT))       # a fault of forge's own keeps its traceback
+
+    def test_only_what_is_kept_from_this_user_is_told_as_unreadable(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertIsNone(forge_sandbox.unreadable(folder))
+            self.assertIsNone(forge_sandbox.unreadable(Path(folder, 'nothing')))
+            Path(folder, 'list.txt').write_text('')
+            self.assertIsNone(forge_sandbox.unreadable(Path(folder, 'list.txt')))
+        with patch('builtins.open', side_effect=PermissionError(errno.EACCES, 'Access is denied', 'list.txt')):
+            for sandbox, more in ((None, ''), ("Codex's sandbox", ". This command runs in Codex's sandbox, which keeps this from it: "
+                                                                  'run it again outside of the sandbox.')):
+                with patch.object(forge_sandbox, 'whose', lambda: sandbox):
+                    self.assertEqual(forge_sandbox.unreadable('list.txt'), 'cannot read list.txt: Access is denied' + more)
 
 
 @unittest.skipIf(os.name == 'nt', 'neither agent has such a sandbox on Windows')
@@ -165,6 +182,23 @@ class ClosedTests(Base):
         self.assertEqual((done.returncode, done.stdout), (3, ''))
         self.assertTrue(done.stderr.startswith(f"forge: cannot write in {self.root / 'bin'}: "), done.stderr)
         self.assertIn(self.way_out, done.stderr)
+
+
+class KeptFromReadingTests(Base):
+    @unittest.skipUnless(getattr(os, 'geteuid', int)(), 'root reads everything')
+    def test_what_may_not_be_read_is_not_told_as_nothing(self):
+        kept = self.root / 'config/forge'
+        (kept / 'runs').mkdir(parents=True)
+        (kept / 'setup.json').write_text('{}')
+        self.env['XDG_CONFIG_HOME'] = str(self.root / 'config')
+        os.chmod(kept, 0)
+        self.addCleanup(os.chmod, kept, 0o700)
+        for words in (['runs'], ['runs', '--all', '--json'], ['watch'], ['handoff'], ['pr'], ['setup', 'show'], ['setup', 'export']):
+            with self.subTest(' '.join(words)):
+                done = self.forge('forge', *words)
+                self.assertNotEqual(done.returncode, 0)
+                self.assertEqual((done.stdout, done.stderr.count('\n')), ('', 1), done.stderr)
+                self.assertTrue(done.stderr.startswith(f'forge {words[0]}: cannot read {kept}{os.sep}'), done.stderr)
 
 
 class ListOfItsOwnTests(Base):

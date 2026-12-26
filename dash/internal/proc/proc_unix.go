@@ -8,6 +8,9 @@ import (
 	"syscall"
 )
 
+// account is for Windows, where a sandbox can have a user of its own.
+func account() string { return "" }
+
 // Detach makes cmd a session of its own: no terminal, and a Ctrl-C in the shell that ran the
 // launcher never reaches it.
 func Detach(cmd *exec.Cmd) {

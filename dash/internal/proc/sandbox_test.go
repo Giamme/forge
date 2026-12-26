@@ -2,9 +2,9 @@ package proc
 
 import "testing"
 
-func TestAgentSandboxGoesByItsFirstProgramOnLinuxAndByWhatIsSetOnAMac(t *testing.T) {
+func TestAgentSandboxGoesByItsFirstProgramItsUserOrWhatIsSet(t *testing.T) {
 	for _, c := range []struct {
-		system, first, set, want string
+		system, by, set, want string
 	}{
 		{"linux", "/sbin/init", "", ""},
 		{"linux", "codex-linux-sandbox", "", "Codex's sandbox"},
@@ -15,7 +15,9 @@ func TestAgentSandboxGoesByItsFirstProgramOnLinuxAndByWhatIsSetOnAMac(t *testing
 		{"darwin", "", "", ""},
 		{"darwin", "", "CODEX_SANDBOX", "Codex's sandbox"},
 		{"darwin", "", "SANDBOX_RUNTIME", "Claude Code's sandbox"},
-		{"windows", "", "SANDBOX_RUNTIME", ""},
+		{"windows", "ada", "SANDBOX_RUNTIME", ""},
+		{"windows", "CodexSandboxOffline", "", "Codex's sandbox"},
+		{"windows", "CodexSandboxOnline", "", "Codex's sandbox"},
 	} {
 		getenv := func(name string) string {
 			if name == c.set {
@@ -23,8 +25,8 @@ func TestAgentSandboxGoesByItsFirstProgramOnLinuxAndByWhatIsSetOnAMac(t *testing
 			}
 			return ""
 		}
-		if got := agentSandbox(c.system, c.first, getenv); got != c.want {
-			t.Errorf("%s, first program %q, %q set: %q, want %q", c.system, c.first, c.set, got, c.want)
+		if got := agentSandbox(c.system, c.by, getenv); got != c.want {
+			t.Errorf("%s, by %q, %q set: %q, want %q", c.system, c.by, c.set, got, c.want)
 		}
 	}
 }

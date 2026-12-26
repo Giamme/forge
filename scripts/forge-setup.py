@@ -803,6 +803,10 @@ def main(argv=None) -> int:
     if args.repo and not repo:
         print('forge setup: %s is not inside a git repository' % args.repo, file=sys.stderr)
         return 2
+    closed = forge_sandbox.unreadable(forge_prefs.path())
+    if closed:                            # else the answers would be the ones of somebody who gave none
+        print('forge setup: ' + closed, file=sys.stderr)
+        return 1
     rows = forge_models.registry_rows()
     try:
         if args.command == 'set':
