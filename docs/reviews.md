@@ -143,7 +143,8 @@ Two things it deliberately does:
   judges that reply: it sees the findings, the reply, and that nothing changed. If the reviewer
   upholds the findings and the next retry keeps the code again, the task fails without spending a QA
   dispatch and writes `tasks/<id>/noretry`. So does an unchanged diff with no reply, after findings
-  that no reviewer wrote, or in a task whose group is reviewed as a whole. Clarifying
+  that no reviewer wrote, or in a task whose group is reviewed as a whole. An implementer that kept the
+  code and asks something waits for your answer instead (`NEEDS_INPUT`). Clarifying
   `tasks/<id>/prompt.md` or `approach.md` (or changing `qa_threshold`) before retrying lets QA
   re-review unchanged code against the updated brief at any time.
 
@@ -289,7 +290,8 @@ decomposed task then ends as **`INFRA`**, not `ERROR`/`FAIL`, and:
   needs a paused model or harness waits; the others keep running. Unstarted tasks stay
   `PENDING` (never `BLOCKED`), and once nothing else can run `run` exits **8**: fix the cause,
   then run the same command again;
-- `run --infra-retries M` waits instead — up to `M` waits per paused scope, using the provider's
+- `run --infra-retries M` waits instead (a run that the dashboard app or `forge run start` starts has
+  `M` = 5, since nobody watches it) — up to `M` waits per paused scope, using the provider's
   retry-after hint when it gave one (capped at 6 hours) and otherwise the backoff shape — and
   resumes that scope's tasks in the same run. `--infra-backoff` picks the shape: `exp:60` by
   default (60 s doubling to 30 min; `FORGE_INFRA_BACKOFF` sets that base), `exp:<base>,<cap>`,
@@ -458,7 +460,8 @@ When a reviewer keeps finding new corners of something that should ship (one rea
 investigation harness got 12 findings over five rounds, and only a human decision ended it),
 `accept` is that decision made explicit instead of done with git plumbing. It needs **both**
 `--reason` and `--approved`, because it overrides a reviewer; an orchestrating model never runs
-it on its own. It accepts only a `FAIL` or `UNKNOWN` task whose reviewed work is **intact** —
+it on its own. It accepts only a task that ended `FAIL` or `UNKNOWN`, or waits for your decision or your answer
+(`NEEDS_DECISION`, `NEEDS_INPUT`), and whose reviewed work is **intact** —
 the branch is still at the reviewed commit and the worktree still has the saved fingerprint —
 otherwise it exits `3` and says to `retry` for a fresh review (accepting would sign off on code
 nobody reviewed). It writes `tasks/<id>/known_issues.md` (your reason, who and when, and the
@@ -473,7 +476,8 @@ It also takes a task whose last attempt **changed nothing**. Forge fails such an
 review (`noretry`), but often the work is in the code already, because an earlier task did it or it was
 there before the run. `accept` then takes the task as done: an empty commit merges for it, its
 dependents can start, and `accepted.by` says `change=none`. There is no `known_issues.md`, since there
-is no review.
+is no review. The same goes for an attempt that changed nothing and asked you something instead
+(`NEEDS_INPUT`): accept it when the answer is that nothing is left to do.
 
 A member of a [group with one review](#group-review-opt-in) that you accept is merged by itself, and
 the review goes on with the others.

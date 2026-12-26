@@ -154,7 +154,8 @@ CLI help. Solo and parallel runners preflight the whole selected pipeline before
 These checks do not establish authentication, billing or live model availability.
 
 Use `forge-parallel.sh run <plan> --verify 'your check command'` or put the command in
-`.forge/verify` to verify the combined result. Output and exit status are saved with the plan.
+`.forge/verify` to verify the combined result. Of a file with several commands, one on each line, all have to pass.
+Output and exit status are saved with the plan.
 Integration checks a candidate containing the current user branch before updating it. A missing
 command is reported as UNVERIFIED; a failing configured check blocks integration. The project's
 own test suites that the command does not run are named as warnings (advisory), and a failing

@@ -397,6 +397,70 @@ class ReplanTests(ChainCase):
         self.assertNotEqual(r.returncode, 3, r.stdout)
 
 
+class AtTests(ChainCase):
+    """--at: a plan that starts where the earlier plan's work and your branch fail together."""
+
+    CHECK = 'test ! -e asks.txt || test -e b.txt'       # your branch asks for b.txt, and the plan alone knows nothing of it
+
+    def failed_together(self):
+        """A finished plan whose checks fail with a newer commit of your branch. Returns (plan, the merge that failed)."""
+        a, r = self.make('first', 'a')
+        self.assertEqual(r.returncode, 0, r.stdout)
+        r = self.forge('run', a, '--verify', self.CHECK)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        (self.repo / 'asks.txt').write_text('?\n')
+        self.git('add', 'asks.txt')
+        self.git('commit', '-qm', 'asks for b.txt')
+        r = self.forge('integrate', a, '--approved')
+        self.assertEqual(r.returncode, 5, r.stdout)
+        [kept] = a.glob('integrate-*/integrate.result')
+        record = dict(line.split('=', 1) for line in kept.read_text().splitlines())
+        self.assertEqual(record['state'], 'checks')
+        self.assertEqual(self.git('rev-parse', record['commit'] + '^1', record['commit'] + '^2').decode().split(),
+                         [self.git('rev-parse', 'HEAD').decode().strip(), self.text(a, 'accepted.integration')])
+        return a, record['commit']
+
+    def test_a_plan_puts_right_what_fails_together_and_brings_both(self):
+        a, merge = self.failed_together()
+        b, r = self.make('second', 'b', '--after', str(a), '--at', merge)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual([self.text(b, name) for name in ('after', 'after.accepted', 'integration.base')],
+                         [str(a), self.text(a, 'accepted.integration'), merge])
+        self.assertIn('after: first (%s)' % merge[:12], r.stdout)
+        r = self.forge('run', b, '--verify', self.CHECK)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(self.text(b, 'tasks/b/base_ref'), merge)
+        r = self.forge('integrate', b, '--approved')
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual([name for name in ('a.txt', 'b.txt') if not (self.repo / name).exists()], [])
+
+    def test_planning_it_again_goes_by_what_is_given(self):
+        a, merge = self.failed_together()
+        b, r = self.make('second', 'b', '--after', str(a), '--at', merge)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        plan = ('plan', b, '--repo', self.repo, '--no-memory')
+        for flags, start in (((), merge), (('--after', str(a), '--at', merge), merge), (('--after', str(a)), self.tip(a))):
+            with self.subTest(flags):
+                r = self.forge(*plan, *flags)
+                self.assertEqual(r.returncode, 0, r.stdout)
+                self.assertEqual((self.text(b, 'integration.base'), self.tip(b)), (start, start))
+                self.assertEqual((b / 'after.accepted').exists(), start == merge)
+        r = self.forge('run', b)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        r = self.forge(*plan, '--after', str(a), '--at', merge)
+        self.assertEqual(r.returncode, 2, r.stdout)
+        self.assertIn('would move it to another base', r.stdout)
+
+    def test_refuses_what_has_not_the_work_of_the_plan(self):
+        a = self.finished('first', 'a')
+        b = self.raw_plan('second', 'b')
+        for flags, why in ((('--at', 'HEAD'), '--at goes with --after'), (('--after', str(a), '--at'), '--at needs a commit'),
+                           (('--after', str(a), '--at', 'nothing'), 'is not a commit of'),
+                           (('--after', str(a), '--at', 'HEAD'), 'does not have the work of plan first in it')):
+            with self.subTest(why):
+                self.assertIn(why, self.refused(b, *flags))
+
+
 class IntegrateChainTests(ChainCase):
     def test_integrate_names_the_chain_and_brings_both_plans(self):
         a = self.finished('first', 'a')

@@ -1619,9 +1619,9 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
         if name in pending:
             return 'refused', 'the task is already waiting to run'
         state = status(name)
-        if state not in ('FAIL', 'UNKNOWN', 'NEEDS_DECISION'):
+        if state not in ('FAIL', 'UNKNOWN', 'NEEDS_INPUT', 'NEEDS_DECISION'):
             return 'refused', ('a ' + state + ' task has no reviewer verdict to override: accept takes a FAIL, '
-                               'UNKNOWN or NEEDS_DECISION task')
+                               'UNKNOWN, NEEDS_INPUT or NEEDS_DECISION task')
         env = dict(os.environ, FORGE_ACCEPT_ACTOR=request.get('actor') or 'cli')
         result = subprocess.run([forge_proc.bash_executable(), script, '_accept', str(plan), name, '--reason', reason, '--approved'],
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)

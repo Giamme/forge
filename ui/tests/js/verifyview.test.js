@@ -85,6 +85,9 @@ test('log paths and tail numbering', () => {
   assert.equal(V.logPath('abc', 'e2e', 2), '/api/runs/abc/verification/lanes/e2e/runs/2/log');
   assert.equal(V.linesPath('abc', 'e2e', 40), '/api/runs/abc/verification/lanes/e2e/log/lines/30');
   assert.equal(V.linesPath('abc', 'e2e', 3), '/api/runs/abc/verification/lanes/e2e/log/lines/1');
+  // those of a try to take the run in
+  assert.equal(V.logPath('abc', V.RETRY, null, 'integrate-9-1'), '/api/runs/abc/integrations/integrate-9-1/verification/retry/log');
+  assert.equal(V.linesPath('abc', 'e2e', 40, 'integrate-9-1'), '/api/runs/abc/integrations/integrate-9-1/verification/lanes/e2e/log/lines/30');
   assert.deepEqual(V.tailLines({ tail: 'a\nb\n', tail_first_line: 7 }), [{ n: 7, text: 'a' }, { n: 8, text: 'b' }]);
   assert.deepEqual(V.tailLines({ tail: 'a', tail_first_line: null }), [{ n: null, text: 'a' }]);
   assert.deepEqual(V.tailLines({ tail: '' }), []);

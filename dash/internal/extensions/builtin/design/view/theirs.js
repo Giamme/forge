@@ -1,7 +1,7 @@
 // theirs.js: what an AI does on the open board while a person looks on (background.js says it on the bus). A line
 // over the canvas tells it, marks show where, and the view goes along when that is out of sight. It does not while
 // the person has a hand on the canvas: what they just went to stays before them. What an AI asks to have shown comes
-// before them at once.
+// before them at once. A board that it makes opens where the wall of boards is, and is told of over another board.
 import { isWriting } from '../~kit/controls.js'
 import { html, nothing } from '../~kit/html.js'
 import { union } from '../~kit/snap.js'
@@ -13,20 +13,30 @@ const HANDS = 4000 // ms after a person last touched the canvas in which the vie
 const MOST = 24 // marks at once
 
 export class Theirs {
-  // open(name) goes to a board.
-  constructor(studio, { open } = {}) {
+  // open(name) goes to a board, and wall is where all of them are.
+  constructor(studio, { open, wall = null } = {}) {
     this.studio = studio
     this.open = open
-    this.told = null // {by, title, items}: what was done last
+    this.told = null // {by, title, items, other}: what was done last. other names a board that is not the open one.
     this.turn = 0
-    this.touched = -Infinity // when the person last touched the canvas
-    for (const type of ['pointerdown', 'wheel', 'keydown']) studio.canvas.el.addEventListener(type, () => (this.touched = performance.now()), { capture: true, passive: true })
+    this.touched = -Infinity // when the person last touched the canvas, or the wall
+    for (const el of [studio.canvas.el, wall]) {
+      for (const type of ['pointerdown', 'wheel', 'keydown']) el?.addEventListener(type, () => (this.touched = performance.now()), { capture: true, passive: true })
+    }
   }
 
-  // take is told of a change that an AI made to a board. all is for one of the whole board.
-  async take({ project, board: name, by, title, marks = [], all = false }) {
+  // take is told of a change that an AI made to a board. all is for one of the whole board, and fresh for a board that
+  // it just made.
+  async take({ project, board: name, by, title, marks = [], all = false, fresh = false }) {
     const { studio } = this
-    if (project !== studio.project?.id || name !== studio.board?.name) return
+    if (project !== studio.project?.id) return
+    if (fresh && !studio.board && !studio.opening && !studio.alone && this.goes) await this.open(name) // they see how it comes to be
+    if (name !== studio.board?.name) {
+      if (!fresh || !studio.board) return
+      this.told = { by, title, items: [], other: name }
+      studio.marks = []
+      return void this.stay()
+    }
     await studio.follow()
     studio.now() // a frame it just made is there to be looked at
     const { board, canvas } = studio
@@ -37,8 +47,13 @@ export class Theirs {
     this.turn += 1
     this.told = { by, title, items }
     studio.marks = items.slice(0, MOST).map((item, i) => ({ ...item, by, id: `${this.turn} ${i}` }))
-    if (studio.follows && !this.busy && performance.now() - this.touched > HANDS) this.go(items, all)
+    if (this.goes) this.go(items, all)
     this.stay()
+  }
+
+  // goes says that the page may go along with what an AI does.
+  get goes() {
+    return this.studio.follows && !this.busy && performance.now() - this.touched > HANDS
   }
 
   // busy says that the person is in the middle of something.
@@ -91,9 +106,11 @@ export class Theirs {
     const { told, studio } = this
     if (!told) return nothing
     const { title, icon, run } = command('follow')
+    const { other, items } = told
+    const key = (name, press) => html`<button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${press}>${name}</button>`
     return html`<div class="strip" role="status">
       <fd-icon name="sparkles" size="14"></fd-icon><span><b>${told.by}</b> ${told.title}</span>
-      ${told.items.length ? html`<button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => studio.pick(told.items, { show: true })}>Show it</button>` : nothing}
+      ${other && other !== studio.board?.name ? key('Open it', () => studio.attempt(() => this.open(other))) : items.length ? key('Show it', () => studio.pick(items, { show: true })) : nothing}
       <button type="button" class="fd-tool" aria-label=${title} data-tip=${title} aria-pressed=${studio.follows} @click=${() => run(studio)}><fd-icon name=${icon} size="14"></fd-icon></button>
       <button type="button" class="fd-tool" aria-label="Close" @click=${() => this.done()}><fd-icon name="x" size="14"></fd-icon></button>
     </div>`

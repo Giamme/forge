@@ -660,6 +660,15 @@ implementer_work_unchanged() { # implementer_work_unchanged <tdir> <worktree>
   [ -z "$(git -C "$wt" status --porcelain --untracked-files=all -- . ':(exclude).forge' 2>/dev/null)" ]
 }
 
+# Whether an earlier start of this task left work that nobody committed: a stop, a limit or a timeout ended it before
+# forge took what it had changed. (.forge/setup leaves files too, but every attempt that ended has a commit after them.)
+unfinished_work() { # unfinished_work <tdir> <worktree>
+  local was
+  was="$(cat "$1/dwarf.head.before" 2>/dev/null)"
+  [ -n "$was" ] && [ "$(git -C "$2" rev-parse -q --verify HEAD 2>/dev/null)" = "$was" ] || return 1
+  [ -n "$(git -C "$2" status --porcelain -- . ':(exclude).forge' 2>/dev/null)" ]
+}
+
 # The diff between the attempt the carried findings judged and the one under review now, as
 # files a later gate can reuse (tasks/<id>/changes.since.{diff,range,stat}). All three go
 # when there is no valid range: no findings, no recorded commit, a commit that is unknown or
@@ -685,6 +694,44 @@ attempt_delta() { # attempt_delta <tdir> <worktree> <reviewed-commit>
 }
 
 # --- NEEDS_INPUT (#44) ------------------------------------------------------------
+# The end of the implementer's last message, whole characters: a byte cut can split a UTF-8 character, and sed then
+# fails on the illegal byte sequence (invalid input bytes become U+FFFD).
+last_message() { # last_message <tdir>
+  python3 -c '
+import sys
+text = open(sys.argv[1], "rb").read().decode("utf-8", "replace")[-3000:]
+sys.stdout.buffer.write(text.encode("utf-8"))' "$1/dwarf.last" 2>/dev/null
+}
+
+# Stops a task for the user's answer to what its implementer asked. An earlier review describes other code, or is among
+# the findings that go on beside the answer, so qa.last goes. 1 when it could not be written: nothing changed then.
+stop_for_answer() { # stop_for_answer <tdir> <id>
+  local tdir="$1" id="$2"
+  {
+    echo "The implementer asked:"
+    echo
+    printf '%s\n' "$(last_message "$tdir")"
+  } > "$tdir/.needs_input.md.tmp" && mv "$tdir/.needs_input.md.tmp" "$tdir/needs_input.md" || return 1
+  rm -f "$tdir/qa.last"
+  : > "$tdir/noretry"
+  echo NEEDS_INPUT > "$tdir/status"
+  note "$id: the implementer asked a question only you can answer — stopped (see $tdir/needs_input.md)"
+}
+
+# What a task waits to be told, on one line for the run's summary: its question, or what it says first.
+asked_line() { # asked_line <needs_input.md>
+  { python3 "$SKILL_DIR/scripts/forge_talk.py" asks "$1" 2>/dev/null || awk '$0 != "The implementer asked:"' "$1" 2>/dev/null; } \
+    | awk 'NF { print substr($0, 1, 120); exit }'
+}
+
+# An implementer that left nothing new and asks something in its last message waits for the answer: another try would be
+# told the same and ask the same. No model reads the message for this (the dwarf-message gate does, also of an attempt
+# that did change something). Not in a run that nobody is there for (--on-decision accept).
+asked_instead() { # asked_instead <plan> <tdir> <id>
+  forge_on_decision_has "$1" accept && return 1
+  python3 "$SKILL_DIR/scripts/forge_talk.py" asks "$2/dwarf.last" >/dev/null 2>&1 && stop_for_answer "$2" "$3"
+}
+
 # A task stopped for the user's answer (needs_input.md holds the question). It resumes only
 # when answer.md is non-empty and strictly newer than the question; a stale answer, left over
 # from before the question was asked, is no answer. Compared in nanoseconds: the shell's -nt looks
@@ -1393,7 +1440,8 @@ prepare_fallback() { # prepare_fallback <plan> <id> <excluded harness/model,...>
 # --- messages for the next attempt (#134) --------------------------------------
 # `forge control steer` queues them in tasks/<id>/steer.jsonl. As an implementer attempt starts,
 # steer_take moves them to steered.<attempt>.jsonl under the control lock; steer_section prints them
-# into that attempt's implementer and reviewer prompts (again on a re-dispatch of the same attempt).
+# into that attempt's implementer and reviewer prompts (again on a re-dispatch of the same attempt),
+# and into those of every later attempt, as said before.
 steer_take() { # steer_take <plan> <id> <attempt>
   # steer.inbox.jsonl: live messages an earlier attempt's killed dispatch never sent (#252).
   [ -s "$1/tasks/$2/steer.jsonl" ] || [ -s "$1/tasks/$2/steer.inbox.jsonl" ] || [ -e "$1/tasks/$2/steer.live" ] || return 0
@@ -1403,29 +1451,15 @@ steer_take() { # steer_take <plan> <id> <attempt>
   [ "${moved:-0}" = 0 ] || note "$2: attempt $3 gets $moved message(s) from the user (forge control steer)"
 }
 
+# What the user told the task, for this attempt and on the ones before it (forge_talk.py). A task that was told nothing
+# starts no process for it.
 steer_section() { # steer_section <tdir> <attempt> dwarf|qa
-  [ -s "$1/steered.$2.jsonl" ] || return 0
-  python3 - "$1/steered.$2.jsonl" "$3" <<'PY'
-import json, sys
-texts = []
-for line in open(sys.argv[1], encoding='utf-8', errors='replace'):
-    try:
-        entry = json.loads(line)
-    except ValueError:
-        continue
-    if isinstance(entry, dict) and isinstance(entry.get('text'), str) and entry['text'].strip():
-        texts.append(entry['text'].strip())
-if texts:
-    if sys.argv[2] == 'qa':
-        print('\n## Messages the user sent the implementer for this attempt\n')
-        print('The user sent these to the implementer of this attempt. Treat them as part of the requirements: '
-              'work they asked for is in scope, and judge whether the attempt followed them.\n')
-    else:
-        print('\n## Messages from the user for this attempt\n')
-        print('The user sent these while the task waited or ran. Follow them. Where one conflicts with the '
-              'requirements above, follow the message and say so in your reply.\n')
-    print('\n\n---\n\n'.join(texts))
-PY
+  local said
+  for said in "$1"/steered.*.jsonl "$1/answers.jsonl"; do
+    [ -s "$said" ] || continue
+    python3 "$SKILL_DIR/scripts/forge_talk.py" told "$1" "$2" "$3"
+    return
+  done
 }
 
 prepare_prompt_retry() { # prepare_prompt_retry <plan> <id>

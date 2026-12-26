@@ -205,6 +205,17 @@ class ContinueSessionTests(DispatchBase):
                 self.assertNotIn('--disallowed-tools', argv)
                 self.assertEqual(self.kv('dwarf.continue')['mode'], 'continued')
 
+    def test_codex_is_told_the_effort_with_its_own_flag_where_it_has_one(self):
+        # From 0.180 on it warns of `-c model_reasoning_effort` in every session.
+        self.env['CODEX_EFFORT'] = '1'
+        for name, dispatch in (('fresh', lambda: self.dispatch('dwarf', 'sol:high')), ('continued', lambda: self.cont('sol:high'))):
+            with self.subTest(name):
+                result = dispatch()
+                self.assertEqual(result.returncode, 0, result.stdout)
+                argv = self.argv('dwarf' if name == 'fresh' else 'qa')
+                self.assertEqual(argv[argv.index('--effort') + 1], 'high')
+                self.assertFalse([arg for arg in argv if 'model_reasoning_effort' in arg])
+
     def test_codex_continues_with_the_sandbox_spelled_out(self):
         cwds = self.root / 'cwds'
         self.env['CWDS'] = str(cwds)
@@ -1221,7 +1232,7 @@ def read_only_codex(run_dir, argv, role):
 
 
 def read_only_tail(run_dir, role):
-    return ['-c', 'sandbox_mode="read-only"', '-c', 'default_permissions="forge-read-only"',
+    return ['-c', 'sandbox_mode="read-only"', '-c', 'approval_policy="never"', '-c', 'default_permissions="forge-read-only"',
             '-c', 'permissions.forge-read-only.filesystem={"/"="read", "%s"="write"}'
             % (str(run_dir / ('.%s-tmp.' % role)) + 'XXXXXX')]
 

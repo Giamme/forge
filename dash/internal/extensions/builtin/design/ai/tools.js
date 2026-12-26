@@ -178,7 +178,10 @@ export function toolsOf(desk, { picture, shown }) {
     async new_board({ title, about, tokens_from: from }, call) {
       const looks = from ? await desk.on(call, from, ({ board }) => looksOf(board, bytesIn(board))) : {}
       const name = await newBoard(call, { title, about, ...looks, frame: null })
-      return desk.on(call, name, (sheet) => `The board ${name} is made, with no frame yet. Set its tokens to the look you want, then add_frame.\n\n${overview(sheet.board)}`)
+      return desk.on(call, name, (sheet) => {
+        sheet.tell(`New board: ${clip(title, 60)}`, [], { fresh: true })
+        return `The board ${name} is made, with no frame yet. Set its tokens to the look you want, then add_frame.\n\n${overview(sheet.board)}`
+      })
     },
 
     read({ board, frame, element, as = 'outline', depth }, call) {

@@ -360,6 +360,8 @@ class ExecutionTests(FixtureCase):
                                             'timeout': 3600, 'max_parallel': 2, 'qa_threshold': 'P2', 'qa_threshold_source': 'set',
                                             'escalate_after': 1, 'verify_retries': 1, 'final_qa': 'opus',
                                             'profile': {'name': 'balanced', 'level': 'user', 'overridden': []}, 'planner': None})
+        checks = data['integration']['integrations'][0].pop('checks')      # as RunDetail.verification has the run's own
+        self.assertEqual((checks['status'], checks['state'], checks['mode']), ('PASS', 'done', 'single'))
         self.assertEqual(data['integration'], {
             'base': 'a' * 40, 'accepted': 'b' * 40,
             'merged': [{'id': 'page', 'at': F.MERGED['page']}, {'id': 'reader', 'at': F.MERGED['reader']}],

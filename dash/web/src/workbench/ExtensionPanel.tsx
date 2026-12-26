@@ -19,7 +19,7 @@ const GONE: Record<Extension['state'], { is: string; why: string; go: string }> 
   on: { is: 'has no such panel', why: 'The version that is here does not bring it. Close the panel, or see what it brings now.', go: 'Open its page' },
   off: { is: 'is turned off', why: 'Its panel comes back here once it is on.', go: 'Turn it on' },
   consent: { is: 'waits for your OK', why: 'Nothing of it runs until you have read what it asks for.', go: 'Read what it asks' },
-  changed: { is: 'asks for something new', why: 'It stays off until you allow the change.', go: 'Read what changed' },
+  changed: { is: 'changed what it asks for', why: 'It stays off until you allow the change.', go: 'Read what changed' },
   problems: { is: 'cannot run', why: 'Its folder has problems. Its panel comes back here once they are fixed.', go: 'See its problems' },
   replaced: { is: 'stands back', why: 'A copy of it is being written, and runs in its place.', go: 'Open its page' },
 }

@@ -32,7 +32,8 @@ describe('on a run', () => {
     await until(() => expect($$('li').map(words)).toEqual(['TestsA test failed: the arrow keys move over what was found1 min 50 s6 h ago']))
     press('Mend it in a run')
     await until(() => expect(shop.bridge.ui.startRun).toHaveBeenCalled())
-    const [{ goal }] = shop.bridge.ui.startRun.mock.calls[0]
+    const [{ goal, branch }] = shop.bridge.ui.startRun.mock.calls[0]
+    expect(branch).toBe('feat/search')
     expect(goal).toMatch(/^Mend the jobs "unit \(ubuntu\)" and "unit \(macos\)" of the workflow Tests\./)
     expect(goal).toContain('It last passed before this commit:\n- 89e6b28 Search as the person types')
     press('Ask why')

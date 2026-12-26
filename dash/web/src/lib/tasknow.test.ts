@@ -115,6 +115,9 @@ describe('nowText', () => {
     expect(nowText(waits({ ...pause, until: NOW - 1 }), NOW).detail).toContain('goes on now')
     expect(nowText(waits({ ...pause, exhausted: true }), NOW).detail).toBe('sonnet:high on claude rate limited')
     expect(nowText(waits({ ...pause, needs_you: true, hint: 'log in to claude' }), NOW).detail).toContain('needs you: log in to claude')
+    const limit: TaskWaiting = { kind: 'infra', scope: 'harness:claude', harness: 'claude', class: 'usage_limit', needs_you: true, exhausted: true, hint: "wait for the reset, or add another harness to this tier's pool" }
+    expect(nowText(waits({ ...limit, reset_at: NOW + 3 * 86400 + 60 }), NOW).detail).toMatch(/ · lifts in 3d00h$/)
+    expect(nowText(waits(limit), NOW).detail).toMatch(/ · needs you$/)
     expect(nowText(waits({ kind: 'infra', scope: 'all', class: 'network' }), NOW).detail).toBe('every model network down')
     expect(nowText(waits({ kind: 'infra', scope: 'harness:codex', class: null }), NOW).detail).toBe('codex')
   })

@@ -181,6 +181,9 @@ PLANS_OPTION_FILES="no_ripwire no_memory yolo_dwarf yolo_qa reviewer_session rev
 # $PLAN/after holds the previous plan's absolute path; $PLAN/integration.base the commit its work
 # started from (the previous plan's accepted.integration). The integration branch of this plan is
 # created there at plan time, so `run` finds it and reuses it.
+# --at COMMIT starts it from a commit that has the previous plan's work in it, not from that work alone: the
+# merge with your branch whose checks failed, say (integrate.result names it), so that what fails there can be
+# put right there. $PLAN/after.accepted then holds the previous plan's accepted.integration of that moment.
 
 # The repository a checkout belongs to: its main working tree, as a physical path. The same for the
 # main checkout and every linked worktree; repo.identity names it once the checkout is gone.
@@ -230,24 +233,30 @@ plans_chain_own_wt() { # plans_chain_own_wt <repo> <plan> <run id> <commit>
   printf '%s\n' "$want"
 }
 
-# plans_chain_early <plan> <plan's arguments...>: settles --after before plan writes anything.
-# Refuses (exit 2) with nothing written; otherwise sets CHAIN_PREV (the previous plan's absolute
-# path) and CHAIN_BASE (the commit to start from), both empty when plan has no new --after to
-# apply: none given, or the one the plan already records.
+# plans_chain_early <plan> <plan's arguments...>: settles --after, and --at with it, before plan writes
+# anything. Refuses (exit 2) with nothing written; otherwise sets CHAIN_PREV (the previous plan's absolute
+# path), CHAIN_BASE (the commit to start from) and CHAIN_ACC (the previous plan's accepted commit, which is
+# CHAIN_BASE too without --at), all empty when plan has no new --after to apply: none given, or the one the
+# plan already records.
 plans_chain_early() {
-  local plan="$1" given="" repo_flag="" want="" arg have_after=0
+  local plan="$1" given="" at="" repo_flag="" want="" arg have_after=0 have_at=0
   shift
-  CHAIN_PREV=""; CHAIN_BASE=""; CHAIN_MOVE=0; CHAIN_WT=""
+  CHAIN_PREV=""; CHAIN_BASE=""; CHAIN_ACC=""; CHAIN_MOVE=0; CHAIN_WT=""
   for arg in "$@"; do
     case "$want" in
       --after) given="$arg"; have_after=1; want=""; continue ;;
+      --at) at="$arg"; have_at=1; want=""; continue ;;
       --repo) repo_flag="$arg"; want=""; continue ;;
     esac
     want=""
-    case "$arg" in --after|--repo) want="$arg" ;; esac
+    case "$arg" in --after|--at|--repo) want="$arg" ;; esac
   done
   [ "$want" != --after ] || die "--after needs a plan directory" 2
-  [ "$have_after" = 1 ] || return 0
+  [ "$want" != --at ] || die "--at needs a commit" 2
+  if [ "$have_after" = 0 ]; then
+    [ "$have_at" = 0 ] || die "--at goes with --after: it is a commit that has that plan's work in it" 2
+    return 0
+  fi
   [ -n "$given" ] || die "--after needs a plan directory" 2
   [ -d "$given" ] || die "--after '$given' is not a directory" 2
   local prev prev_phys old="" merged=0
@@ -261,7 +270,11 @@ plans_chain_early() {
   for m in "$plan"/tasks/*/merged; do [ ! -e "$m" ] || merged=1; done
   [ ! -s "$plan/after" ] || old="$(head -1 "$plan/after")"
   if [ "$merged" = 1 ] && [ -n "$old" ]; then
-    if [ "$old" = "$prev" ] || { [ -d "$old" ] && [ "$(cd "$old" && pwd -P)" = "$prev_phys" ]; }; then return 0; fi
+    if [ "$old" = "$prev" ] || { [ -d "$old" ] && [ "$(cd "$old" && pwd -P)" = "$prev_phys" ]; }; then
+      [ "$have_at" = 0 ] || [ "$(git -C "$(head -1 "$prev/repo")" rev-parse --verify --quiet "${at:-none}^{commit}" 2>/dev/null)" = "$(head -1 "$plan/integration.base" 2>/dev/null)" ] \
+        || die "this plan has merged work: --at '$at' would move it to another base" 2
+      return 0
+    fi
     die "this plan already follows '$old' and has merged work: --after '$given' would move it to another base" 2
   fi
 
@@ -295,6 +308,13 @@ plans_chain_early() {
     || die "$ibr is at $(plans_short "$tip") but plan $prid accepted $(plans_short "$acc"): adopt it into that plan first (forge-parallel.sh adopt $prev --head --reason \"...\")" 2
   local pid; pid="$(plans_live_pid "$prev")"
   [ -z "$pid" ] || die "plan $prid is running (scheduler pid $pid): wait for it to stop" 2
+  local start="$acc"
+  if [ "$have_at" = 1 ]; then
+    start="$(git -C "$repo" rev-parse --verify --quiet "${at:-none}^{commit}" 2>/dev/null)" \
+      || die "--at '$at' is not a commit of $repo" 2
+    git -C "$repo" merge-base --is-ancestor "$acc" "$start" >/dev/null 2>&1 \
+      || die "--at $(plans_short "$start") does not have the work of plan $prid in it ($(plans_short "$acc"))" 2
+  fi
   # This plan's own integration branch: a re-plan finds it where it belongs. A new plan has none yet.
   local rid mine
   if [ -s "$plan/run_id" ]; then rid="$(head -1 "$plan/run_id")"; else rid="$(plans_new_name "$plan" "$repo")"; fi
@@ -302,7 +322,7 @@ plans_chain_early() {
   git check-ref-format "refs/heads/forge/$rid-integration" >/dev/null 2>&1 \
     || die "'$rid' cannot be part of a branch name; use a plan directory name of plain letters, digits, '-' and '_'" 2
   if mine="$(git -C "$repo" rev-parse --verify --quiet "refs/heads/forge/$rid-integration")"; then
-    if [ "$mine" != "$acc" ]; then
+    if [ "$mine" != "$start" ]; then
       # Its own branch, still where this plan started and holding nothing of its work (a re-plan after the
       # plan it follows moved, or after another --after), is moved to the new base. Any other branch of
       # that name is somebody's work: it is never reset. `run` leaves that branch checked out in this
@@ -322,14 +342,14 @@ plans_chain_early() {
         fi
         CHAIN_MOVE=1
       else
-        die "forge/$rid-integration already exists at $(plans_short "$mine"), not at $(plans_short "$acc") where plan $prid ended: pick another plan directory name or delete that branch" 2
+        die "forge/$rid-integration already exists at $(plans_short "$mine"), not at $(plans_short "$start") where $([ "$start" = "$acc" ] && echo "plan $prid ended" || echo "this plan starts"): pick another plan directory name or delete that branch" 2
       fi
     fi
   fi
-  CHAIN_PREV="$prev"; CHAIN_BASE="$acc"
+  CHAIN_PREV="$prev"; CHAIN_BASE="$start"; CHAIN_ACC="$acc"
 }
 
-# Writes what plans_chain_early settled: after, integration.base, and the integration branch.
+# Writes what plans_chain_early settled: after, after.accepted, integration.base, and the integration branch.
 plans_chain_store() { # plans_chain_store <plan> <repo> <run id>
   local plan="$1" repo="$2" rid="$3"
   [ -n "${CHAIN_PREV:-}" ] || return 0
@@ -355,6 +375,8 @@ plans_chain_store() { # plans_chain_store <plan> <repo> <run id>
   fi
   printf '%s\n' "$CHAIN_PREV" > "$plan/after" || die "could not write $plan/after" 3
   printf '%s\n' "$CHAIN_BASE" > "$plan/integration.base" || die "could not write $plan/integration.base" 3
+  if [ "$CHAIN_BASE" = "$CHAIN_ACC" ]; then rm -f "$plan/after.accepted"
+  else printf '%s\n' "$CHAIN_ACC" > "$plan/after.accepted" || die "could not write $plan/after.accepted" 3; fi
 }
 
 # `auto` on a chained plan: its planner reads the code the plan starts from, which the user's checkout does not have
@@ -538,7 +560,7 @@ plans_why_not() { # plans_why_not <plan> <id> <status>: exit 3 with advice for a
     ERROR|TIMEOUT|INFRA|INTERRUPTED) die "task '$id' is $st: no reviewer verdict exists to override. Use 'forge-parallel.sh retry $plan $id' (or 'run')" 3 ;;
     BLOCKED|PENDING) die "task '$id' is $st: it has not been reviewed yet, so there is nothing to override" 3 ;;
     RUNNING) die "task '$id' is RUNNING (or a run was killed): re-run 'forge-parallel.sh run $plan' so it settles first" 3 ;;
-    *) die "task '$id' has status '$st'; only a FAIL, UNKNOWN or NEEDS_DECISION task can be accepted" 3 ;;
+    *) die "task '$id' has status '$st'; only a FAIL, UNKNOWN, NEEDS_INPUT or NEEDS_DECISION task can be accepted" 3 ;;
   esac
 }
 
@@ -600,6 +622,9 @@ do_accept() {
   st="$(task_status "$PLAN" "$id")"
   case "$st" in
     FAIL|UNKNOWN) ;;
+    # Its implementer asks something and left nothing new (asked_instead): what the user takes is the work its last review
+    # judged, or none at all. The checks below refuse work that no reviewer saw.
+    NEEDS_INPUT) st=FAIL ;;
     NEEDS_DECISION)
       # The attempt cap stops a task from any status: only a reviewed one has a verdict to override.
       st="$(decision_from "$tdir")"
@@ -703,7 +728,7 @@ do_accept() {
     write_results "$PLAN"
     die "task '$id' could not be merged (status now $(task_status "$PLAN" "$id")); nothing was accepted. See 'git -C $int_wt status' and the task branch $br" 6
   fi
-  rm -f "$kibak" "$tdir/decision.md" "$tdir/decision.from"
+  rm -f "$kibak" "$tdir/decision.md" "$tdir/decision.from" "$tdir/needs_input.md"
   record_attempt "$PLAN" "$id"
   write_results "$PLAN"
   if [ "$unchanged" = 1 ]; then

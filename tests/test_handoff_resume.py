@@ -423,6 +423,23 @@ class ResumeTests(unittest.TestCase):
         self.assertEqual(build('P', {'sweep': 'P1'}), base + ['--sweep', 'P1'])
         self.assertEqual(build('P', {'sweep': 'rm -rf', 'max_parallel': 0, 'timeout': 'x'}), base)
 
+    def test_a_run_that_the_app_goes_on_with_waits_out_a_limit(self):
+        build = module().run_command
+        os.environ['FORGE_HANDOFF_PARALLEL'] = str(self.fake)
+        self.addCleanup(os.environ.pop, 'FORGE_HANDOFF_PARALLEL')
+        base = ['/bin/bash', str(self.fake), 'run', str(self.plan), '--retry-failed', '2']
+        flags = {'retry_failed': 2, 'infra_retries': 0}                       # what every run of forge 0.24 recorded
+        for driver in ('forge-dash', 'forge-run'):
+            self.assertEqual(build(self.plan, flags, driver), base + ['--infra-retries', '5'])
+        # An agent is told at once, and a number of its own stays.
+        self.assertEqual(build(self.plan, flags, 'claude'), base + ['--infra-retries', '0'])
+        self.assertEqual(build(self.plan, dict(flags, infra_retries=1), 'forge-dash'), base + ['--infra-retries', '1'])
+        # So does what the run's profile says: the run reads it there.
+        (self.plan / 'profile.json').write_text(json.dumps({'name': 'mine', 'body': {'policy': {'infra_retries': 0}}}))
+        self.assertEqual(build(self.plan, flags, 'forge-dash'), base)
+        (self.plan / 'profile.json').write_text(json.dumps({'name': 'mine', 'body': {'policy': {'retry_failed': 2}}}))
+        self.assertEqual(build(self.plan, flags, 'forge-dash'), base + ['--infra-retries', '5'])
+
     def test_no_flags_file_says_the_run_predates_019(self):
         self.worktree('a')
         self.task_files('a', attempt=1)

@@ -14,6 +14,7 @@ ROOT="$(cd -P "$(dirname "$SELF")" && pwd)"
 # Windows: re-run inside MSYS2 when started from Git Bash (no-op elsewhere).
 . "$ROOT/scripts/forge-win.sh"
 source "$ROOT/scripts/forge-lib-env.sh"
+own_utf8="${PYTHONUTF8:-}"   # what the person has set, before forge's own
 forge_ensure_python3 "$@"
 
 usage() {
@@ -259,6 +260,7 @@ case "${1:-}" in
     case "$dash_bin" in
       "$dash_data/forge/dash/"*) if [ "${1:-}" = open ] && [ -z "${FORGE_DASH_BIN:-}" ]; then python3 "$ROOT/scripts/forge-dash-install.py" check || true; fi ;;
     esac
+    [ -n "$own_utf8" ] || unset PYTHONUTF8   # the person's own terminals open in the app
     help_if_bare $# "$dash_bin"
     exec "$dash_bin" "$@"
     ;;

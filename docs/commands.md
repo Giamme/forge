@@ -60,7 +60,7 @@ Plans a run and starts it from a plain terminal or a program, with no agent sess
 planner and stops there, you look at the table, and `start` runs it. The dashboard app's New run uses it.
 
 ```
-forge run plan --repo DIR --goal-file FILE|- [--after PLAN_DIR] [--plan-dir DIR] [--replace PLAN_DIR] [--detach] [auto flags…] [-- run flags…]
+forge run plan --repo DIR --goal-file FILE|- [--after PLAN_DIR [--at COMMIT]] [--plan-dir DIR] [--replace PLAN_DIR] [--detach] [auto flags…] [-- run flags…]
 forge run next PLAN_DIR [--plan-dir DIR] [--replace PLAN_DIR] [--detach] [auto flags…] [-- run flags…]
 forge run show PLAN_DIR [--log-lines N] [--planner-events N]
 forge run start PLAN_DIR [run flags…]
@@ -86,7 +86,9 @@ forge run discard PLAN_DIR
   closes. `--replace` names a plan the new one takes the place of, one that failed or was not approved: it is
   discarded, as `discard` does, once the new planning has started. `--after` names a plan whose tasks are all
   merged: the new one [goes on from its work](../references/decompose-integration.md#chained-plans), which its
-  planner reads, whether or not that work is in your branch yet.
+  planner reads, whether or not that work is in your branch yet. `--at COMMIT` starts it from a commit that has that
+  work in it instead, such as the merge of your branch and the run whose checks failed (`commit` in the
+  `integrate.result` of that try), so that what fails there can be put right there.
 - **`next`** plans the next stage of a goal that PLAN_DIR's planner found
   [larger than one plan](decomposed-runs.md#a-goal-larger-than-one-plan), once PLAN_DIR has merged:
   `forge-parallel.sh next`, with the planner, the models and the run flags of PLAN_DIR, then the flags given here (of a
@@ -94,7 +96,10 @@ forge run discard PLAN_DIR
   no stage left to plan, or tasks that are not merged, it is refused (exit 3) and leaves nothing behind.
 - **`show`** prints the plan's state, as below. It works on any plan dir, made by `plan` or by a `/forge` session.
 - **`start`** runs a plan that waits for approval, detached: `forge-parallel.sh run PLAN_DIR` with the run flags
-  `plan` kept, then the ones given here (of a flag given twice, the later wins). Its output goes to
+  `plan` kept, then the ones given here (of a flag given twice, the later wins). Nobody watches such a run, so it
+  starts with `--infra-retries 5`: it waits until a usage limit has lifted, and goes on by itself. Your own
+  `--infra-retries`, or `infra_retries` in the policy of the plan's profile, says otherwise. A limit that lifts in more than
+  six hours is not waited for. Its output goes to
   `run-<epoch>.log` in the plan dir and its exit code to `run-<epoch>.done`. The run registers itself as every
   run does, so forge-ui, `forge runs` and the dashboard app list it as they list a run started from a harness.
   It exits 0 once the run started; a second `start` of the same plan is refused, and so is one of a plan whose
@@ -124,8 +129,8 @@ forge run discard PLAN_DIR
 
 Each command prints one JSON object on stdout (`plan` without `--detach`: once `auto` ended): `plan_dir`,
 `state`, `repo`, `goal` (the request's first line), `made` (when `plan` made it, in epoch seconds; `null`
-for a plan made another way) and `follows` (the plan it goes on from, `{plan_dir, goal, stage}`, where `stage` is the
-number of the stage it is of a larger goal; else `null`), and by state:
+for a plan made another way) and `follows` (the plan it goes on from, `{plan_dir, goal, stage, at}`, where `stage` is the
+number of the stage it is of a larger goal and `at` the commit that `--at` named; else `null`), and by state:
 
 | `state` | When | Also |
 |---|---|---|
@@ -1083,7 +1088,7 @@ Decomposed runs: many dwarves in isolated worktrees, per-task QA, only passing w
 Bash 3.2 entrypoints use a Python standard-library coordinator to schedule eligible tasks.
 
 ```
-forge-parallel.sh plan      <plan-dir> --repo <dir> [--after <plan-dir>] [routing flags] [--planner <spec>] [--no-memory]
+forge-parallel.sh plan      <plan-dir> --repo <dir> [--after <plan-dir> [--at <commit>]] [routing flags] [--planner <spec>] [--no-memory]
                                      [--gate NAME=MODE[,...]] [--no-gates] [--decide-budget tokens=N[,usd=X]]
                                      [--decompose-level L] [--shadow-qa <spec>[,..]|none] [--shadow-rate R]
                                      [--reviewer-session | --reviewer-session-rate R | --no-reviewer-session]
@@ -1150,7 +1155,7 @@ forge-parallel.sh next      <plan-dir> [<new-plan-dir>] [--planner <spec>] [plan
 | `adopt` | review a range made outside forge on its own and bring it into the integration branch. A range that extends a refused one (or `--resubmit <adopt-dir>`) is reviewed as the next submission: the reviewer gets the previous findings, the commits and diff since, and settles each finding and its siblings first. After `--escalate-after` refusals (3 by default) the work waits for a decision: `--decide resubmit`, `--approved`, or adopt it in parts |
 | `verify` | run the plan's verification of its integration branch again, and nothing else: after a lane was fixed, or to tell a flaky failure from a real one. Dispatches no model; refuses a branch that moved outside the run (adopt it first) |
 | `integrate` | **never automatic** — merge the integration branch into your branch |
-| `accept` | **only on your explicit instruction** — merge a `FAIL`/`UNKNOWN` task's reviewed work anyway, recording why |
+| `accept` | **only on your explicit instruction** — merge the reviewed work of a `FAIL`, `UNKNOWN`, `NEEDS_DECISION` or `NEEDS_INPUT` task anyway, recording why |
 | `review` | **opt-in, spends QA quota** — one reviewer reads the whole combined result; read-only |
 | `split` / `combine` | move tasks into a plan of their own / join fully merged plans into one |
 | `next` | plan the next stage of a goal larger than one plan, once `<plan-dir>` has merged: the new plan starts from its integration branch with its pools, options and limits, and stops at its table. See [A goal larger than one plan](decomposed-runs.md#a-goal-larger-than-one-plan) |
@@ -1203,6 +1208,7 @@ A `tasks.tsv` row whose `dwarf` column is `script` runs the executable `tasks/<i
 | `--fast ROLES` | plan | `fast` | which of `dwarf`, `qa`, `planner`, `review` ask for the fast tier (`all` or `none`). Omitted on a re-plan, the file stays; `none` removes it. See [below](#the-fast-tier) |
 | `--collapse-chains` | plan | no — this call only | merge a chain into one task named `combined`, after validation and before routing. A one-task or branching plan is unchanged. An already collapsed plan is not an error. See [below](#collapse-chains) |
 | `--after DIR` | plan | `after`, `integration.base` | start from plan DIR's integration branch. DIR is a plan of the same repo whose tasks are all `MERGED`, whose integration tip equals `accepted.integration`, and whose scheduler is not live. Otherwise exit 2, and the plan directory and branches stay as they were. Creates `forge/<run>-integration` at that tip. A later `plan` without the flag keeps it. `run` exits 3 if DIR moved before this plan has merged a task. See [Chained plans](../references/decompose-integration.md#chained-plans) |
+| `--at COMMIT` | plan | `integration.base`, `after.accepted` | with `--after DIR` only: start from COMMIT, which has DIR's accepted work in it, not from that work alone. Refused with exit 2 when it does not have it, or when it would move the base of a plan that has merged work |
 | `--groups waves\|FILE` | plan | `groups.tsv`, `groups.frozen` | opt-in. `waves` writes one group per computed wave of at least two tasks; `FILE` copies that `groups.tsv`. An existing `groups.tsv` and no flag is kept. Then validated, its group QA resolved, and frozen. `run` refuses when the file or a member's deps or files changed. See [Groups and group review](../references/decompose-opt-in.md#groups-and-group-review-opt-in) |
 | `--group-review` | plan | the `review` column | with `--groups waves` only: those groups are `review=group` (one QA review for the group). High-difficulty tasks stay out. Without `waves`, `plan` exits 2 |
 | `--group-max-tasks N` | plan | `group_max_tasks`, only when given | most members of a review group (default 6). A positive integer. Deriving waves needs at least 2 |
@@ -1361,7 +1367,8 @@ From a goal to the approval table in one blocking command. The orchestrator's jo
 mechanical, so a small model can drive it. A new plan dir only: one that already has
 `tasks.tsv` exits 2. The goal is copied verbatim to `<plan-dir>/request.md`, `auto`
 is written to `<plan-dir>/orchestrator`, and the request's first non-empty line (a heading's
-`#` marks dropped) to `<plan-dir>/goal.txt`, unless that file already exists.
+`#` marks dropped, one over 200 characters cut at a word) to `<plan-dir>/goal.txt`, unless that file
+already exists.
 
 ```
 forge-parallel.sh auto <plan-dir> --repo DIR --goal-file FILE [--planner SPEC]
@@ -1473,8 +1480,10 @@ the way `retry … --answer-file --no-dispatch` does. The question and the answe
 join the findings of the next attempt, a normal new attempt. Without an answer, or with one older
 than the question, `retry` exits `2` and changes nothing; if escalation refuses the retry, the
 question and the answer stay for the same `--answer` to be tried again. A run that ends with such a
-task unmerged exits `5`, as it does for a task that failed. Only the `dwarf-message` gate, when `on`,
-sets this status.
+task unmerged exits `5`, as it does for a task that failed. An implementer that left nothing new and asks
+something in its last message gets this status, except in a run with `--on-decision accept`, which nobody
+watches. The `dwarf-message` gate, when `on`, sets it for an attempt that did change something, too. `accept` takes
+the work its last review judged as it is, or the task as done when there is none, in place of an answer.
 
 **`NEEDS_DECISION`** is the same kind of stop for a choice rather than a question. The reviews in
 the last window all failed and kept finding new problems, or the retry policy has no stronger

@@ -614,7 +614,7 @@ export class Page {
 
   mend(pull, check, log) {
     const goal = [`Mend the check "${check.name}" of pull request #${pull.number} (${pull.title})`, `It is on the branch ${pull.head}.${this.alike(pull, check, log)} It failed${log.step ? ` in "${log.step}"` : ''}:`, asBlock(log.told), `The pull request: ${pull.url}`].join('\n\n')
-    this.forge.ui.startRun({ goal: bare(goal) }).catch((error) => this.desk.fail(error))
+    this.forge.ui.startRun({ goal: bare(goal), branch: pull.fork ? undefined : pull.head }).catch((error) => this.desk.fail(error))
   }
 
   // ---- forms
@@ -689,7 +689,7 @@ export class Page {
   }
 
   async discard(form) {
-    if (!(await this.sure({ title: 'Discard it?', text: 'What you typed is gone then.', confirm: 'Discard', danger: true }))) return
+    if (!(await this.sure({ title: 'Discard it?', text: 'What is written in it is gone then.', confirm: 'Discard', danger: true }))) return
     await this.desk.drafts.drop(form)
     this.back()
   }

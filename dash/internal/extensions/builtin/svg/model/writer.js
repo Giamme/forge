@@ -1,6 +1,7 @@
-// writer.js: the model at work: it sees the picture, and then writes the drawing, one token after the other. What it has in
-// mind of all that was before stays on the graphics card from one to the next.
+// writer.js: the model at work: it looks at the picture, and then writes the drawing, one token after the other. What it has
+// in mind of all that was before stays on the graphics card from one to the next.
 import { ASKED, END, PIECE, PIECES, ROOM, SIDE } from './about.js'
+import { Told } from './wrong.js'
 
 const AT_ONCE = 256 // so many tokens of what it is asked it reads at a time: each costs a number for every word it knows
 const FLOOR = 0.02 // with some freedom it takes a token that is at least so likely, next to the likeliest
@@ -15,7 +16,7 @@ const drop = (tensors) => {
 export function pick(scores, freedom = 0, random = Math.random) {
   let best = 0
   for (let i = 1; i < scores.length; i++) if (scores[i] > scores[best]) best = i
-  if (Number.isNaN(scores[best])) throw new Error('This graphics card does not work the model out right')
+  if (Number.isNaN(scores[best])) throw new Told('This graphics card does not work the model out right. The tracer and your AI draw the picture without it.')
   if (!freedom) return best
   const least = scores[best] + Math.log(FLOOR) * freedom
   const near = []
@@ -30,17 +31,25 @@ export function pick(scores, freedom = 0, random = Math.random) {
   return near.find(([, share]) => (at -= share) <= 0)?.[0] ?? best
 }
 
+// look answers what the model sees of a picture, as numbers for each of its pieces. ort is ONNX Runtime, see the session of
+// the part that sees.
+export async function look(ort, see, picture) {
+  const seen = Object.values(await see.run({ pixel_values: new ort.Tensor('float32', picture, [1, 3, SIDE, SIDE]) }))
+  try {
+    return await seen[0].getData()
+  } finally {
+    drop(seen)
+  }
+}
+
 export class Writer {
-  // ort is ONNX Runtime, parts its sessions of the model: {see, know, write}.
+  // parts are the sessions of the two others: {know, write}.
   constructor(ort, parts) {
     this.ort = ort
     this.parts = parts
     this.takes = about(parts.write.inputMetadata)
     this.pasts = parts.write.inputNames.filter((name) => name.startsWith('past_key_values.'))
     this.ones = new BigInt64Array(ROOM).fill(1n)
-    // A picture is given to it in numbers of this kind.
-    this.kind = about(parts.see.inputMetadata).get('pixel_values').type
-    this.Numbers = arrayOf(this.kind)
   }
 
   ids(tokens) {
@@ -48,24 +57,20 @@ export class Writer {
   }
 
   // question is what it is asked, as it has it in mind: each token as a row of numbers, those of the picture's pieces
-  // from what it sees.
-  async question(picture) {
-    const { ort, parts, takes } = this
-    const seen = await parts.see.run({ pixel_values: new ort.Tensor(this.kind, picture, [1, 3, SIDE, SIDE]) })
-    const known = await parts.know.run({ input_ids: this.ids(ASKED) })
+  // from what it saw.
+  async question(pieces) {
+    const { parts, takes } = this
+    const [rows] = Object.values(await parts.know.run({ input_ids: this.ids(ASKED) }))
     try {
-      const [features] = Object.values(seen)
-      const [rows] = Object.values(known)
       const wide = rows.dims.at(-1)
+      if (pieces.length !== PIECES * wide) throw new Error(`The model sees the picture in ${pieces.length / wide} pieces, not in ${PIECES}`)
       const { type } = takes.get('inputs_embeds')
       const all = new (arrayOf(type))(ASKED.length * wide)
       all.set(await rows.getData())
-      const pieces = await features.getData()
-      if (pieces.length !== PIECES * wide) throw new Error(`The model sees the picture in ${pieces.length / wide} pieces, not in ${PIECES}`)
       all.set(pieces, ASKED.indexOf(PIECE) * wide)
       return { all, wide, type }
     } finally {
-      drop([...Object.values(seen), ...Object.values(known)])
+      drop([rows])
     }
   }
 
@@ -99,10 +104,10 @@ export class Writer {
     return { past: Object.fromEntries(pasts.map((name, i) => [name, out[now[i]]])), before: whole, scores }
   }
 
-  // write yields the tokens of a drawing, until it is done or nobody wants more.
-  async *write(picture, { freedom = 0, random } = {}) {
+  // write yields the tokens of a drawing, until it is done or nobody wants more. pieces are what the model saw.
+  async *write(pieces, { freedom = 0, random } = {}) {
     const { ort, parts } = this
-    const { all, wide, type } = await this.question(picture)
+    const { all, wide, type } = await this.question(pieces)
     let mind = { past: this.nothing(), before: 0 }
     try {
       // What would come after the last token of the question is the drawing's first.

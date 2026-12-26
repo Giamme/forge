@@ -1077,16 +1077,28 @@ def _projects(ctx):
     return 200, projects.screen(ctx.server).listing(ctx.server.catalog, patience=projects.COUNT_S)
 
 
-def _project_of(ctx):
+def _of_folder(ctx, answer):
+    """`answer` of the folder that the query names."""
     from forge_ui import projects
-    ctx.route = 'project of a folder'
     try:
         folder = _query_params(ctx.query, ('folder',)).get('folder') or ''
     except BadBody as exc:
         return _invalid(str(exc))
     if not projects._isdir(folder):
         return _invalid('folder is the absolute path of a folder')
-    return 200, projects.of_folder(folder)
+    return 200, answer(folder)
+
+
+def _project_of(ctx):
+    from forge_ui import projects
+    ctx.route = 'project of a folder'
+    return _of_folder(ctx, projects.of_folder)
+
+
+def _checkout(ctx):
+    from forge_ui import landing
+    ctx.route = 'checkout of a folder'
+    return _of_folder(ctx, landing.checkout)
 
 
 def _project(ctx):
@@ -2100,6 +2112,7 @@ ROUTES = [
     ('GET', re.compile(r'/api/storage()'), _storage),
     ('GET', re.compile(r'/api/projects()'), _projects),
     ('GET', re.compile(r'/api/projects/of()'), _project_of),
+    ('GET', re.compile(r'/api/projects/checkout()'), _checkout),
     ('GET', re.compile(r'/api/projects/([0-9a-f]{8})'), _project),
     ('POST', _FINDINGS_PATH, _findings_action),
     ('GET', re.compile(r'/api/projects/([0-9a-f]{8})/findings'), _project_findings),

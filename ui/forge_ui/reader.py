@@ -27,6 +27,7 @@ try:
     import forge_posix  # noqa: E402
     import forge_proc  # noqa: E402
     import forge_split  # noqa: E402
+    import forge_talk  # noqa: E402
 finally:
     if _inserted and _SCRIPTS in sys.path:
         sys.path.remove(_SCRIPTS)
@@ -810,8 +811,9 @@ def _land_before(runs):
 
 
 def _starts_where(path, before):
-    """Whether the plan `path` started from the commit the run `before` ended with, and that one did no more since."""
-    base = _first_line(path, 'integration.base')
+    """Whether the plan `path` started from the commit the run `before` ended with, or from a merge of it
+    (`plan --at`), and that one did no more since."""
+    base = _first_line(path, 'after.accepted') or _first_line(path, 'integration.base')
     return base is not None and base == _first_line(before, 'accepted.integration')
 
 
@@ -1348,9 +1350,14 @@ def _gate(reader, name):
     return gate
 
 
-def _nonempty(reader, name):
+def _size(reader, name):
+    """The bytes of a regular file of the run dir; 0 when there is none."""
     info = reader.stat(name)
-    return info is not None and stat.S_ISREG(info.st_mode) and info.st_size > 0
+    return info.st_size if info is not None and stat.S_ISREG(info.st_mode) else 0
+
+
+def _nonempty(reader, name):
+    return _size(reader, name) > 0
 
 
 _REMERGE = 'remerge.d'         # a task's dir of the retry that merges what it conflicted with into it (#271)
@@ -1673,49 +1680,20 @@ def _last_said(reader, prefix, name='task.out', base=None):
     return reader.cap(said, prefix + '/stopped_said', _DETAIL_CAP)
 
 
-_MARKS = re.compile(r'^(?:[>*+-]+\s+|\d+[.)]\s+)+')
-_SENTENCE = re.compile(r'''\S.*?(?:[.!?]+["'”’)*_`]*(?=\s|$)|$)''')
-_ASKS = re.compile(r'''\?["'”’)*_`]*$''')
-
-
 def _told(reader, name, prefix):
     """How an implementer that changed nothing explains it in its last message, for task['stopped']: {said, asks}."""
     text = reader.text(name)
-    asks = _first_question(text)
+    asks = forge_talk.first_question(text)
     return dict(dict(asks=reader.cap(asks, prefix + '/stopped_asks', _DETAIL_CAP)) if asks else {},
                 said=reader.cap(_first_words(text), prefix + '/stopped_said', _DETAIL_CAP))
-
-
-def _unmarked(line):
-    """A line without Markdown's marks."""
-    return _MARKS.sub('', line).replace('**', '').replace('`', '').strip()
 
 
 def _first_words(text):
     """The first line a message says something with, past a heading, or None."""
     for line in map(str.strip, (text or '').splitlines()):
-        said = _unmarked(line)
+        said = forge_talk.unmarked(line)
         if any(char.isalnum() for char in said) and not line.startswith(('#', '```')):
             return said
-    return None
-
-
-def _first_question(text):
-    """The first sentence of a message that asks something, or None. A question mark in code asks nothing."""
-    code = False
-    for line in map(str.strip, (text or '').splitlines()):
-        if line.startswith(('```', '~~~')):
-            code = not code
-        elif not code:
-            sentences = []
-            for part in _SENTENCE.findall(line):
-                if sentences and part[0].islower():       # "Use a library, e.g. decimal, for this?" is one
-                    sentences[-1] += ' ' + part
-                else:
-                    sentences.append(part)
-            for sentence in sentences:
-                if _ASKS.search(sentence):
-                    return _unmarked(sentence)
     return None
 
 
@@ -1725,7 +1703,8 @@ def _stopped(reader, prefix, status):
     together either) and {why: 'conflict', files: [], tried, said} for one that git did not make for another reason,
     {why: 'empty', said} for a last attempt that left no change at all and {why: 'same', said} for one that left what the
     one before it had (forge retries neither by itself; `said` is how its implementer explains it, with `asks` when it asks
-    something), {why: 'error', said} for the last words of one that broke."""
+    something), {why: 'error', said} for the last words of one that broke. A task that waits for an answer has the same
+    two, without `said`, when it asked instead of working: its question is needs_input."""
     if status == 'CONFLICT':
         files = [line.strip() for line in (reader.text(prefix + '/conflict.files') or '').splitlines() if line.strip()]
         said = None if files else _git_said(reader, prefix + '/merge.out')
@@ -1736,6 +1715,11 @@ def _stopped(reader, prefix, status):
         by_model = (reader.text(prefix + '/qa.last') or '').startswith(('The dwarf ', 'The retry '))
         return dict(_told(reader, prefix + '/dwarf.last', prefix) if by_model else dict(said=None),
                     why='same' if _nonempty(reader, prefix + '/changes.diff') else 'empty')
+    if status == 'NEEDS_INPUT' and reader.exists(prefix + '/changes.diff'):
+        # The dwarf-message gate stops one that did work too, before its changes are read: these are an earlier try's then.
+        left, before = _size(reader, prefix + '/changes.diff'), _size(reader, prefix + '/changes.prev.diff')
+        if not left or left == before:
+            return dict(why='same' if left else 'empty', said=None)
     if status == 'ERROR':
         return dict(why='error', said=_last_said(reader, prefix))
     return None
@@ -3203,9 +3187,29 @@ def _verification(reader, status, verifications):
                 state=state, mode=mode, live=live, lanes=lanes, failing=failing, mutated=mutated)
 
 
+class _Within:
+    """One folder of a run, read as the run itself is: a try to take the run in keeps the files of its checks there,
+    under the names that the run's own have."""
+
+    def __init__(self, reader, folder):
+        self._reader, self._folder = reader, folder + '/'
+
+    @property
+    def present_files(self):
+        return {name[len(self._folder):] for name in self._reader.present_files if name.startswith(self._folder)}
+
+    def cap(self, value, field, *rest):
+        return self._reader.cap(value, self._folder + field, *rest)
+
+    def __getattr__(self, name):
+        method = getattr(self._reader, name)
+        return lambda path, *rest: method(self._folder + path, *rest)
+
+
 def _integration(reader, tasks, integrations, reviews, published):
     """RunDetail.integration: where the work started, the commit the run accepted, what merged, and each `integrate`
-    (`integrate.result` says how it went; one made by an older forge, or that never got to try, has state null)."""
+    (`integrate.result` says how it went; one made by an older forge, or that never got to try, has state null). The
+    newest has its checks too, those of the branch and the run together, as RunDetail.verification has the run's own."""
     base, accepted = reader.line('integration.base'), reader.line('accepted.integration')
     merged = sorted((dict(id=task['id'], at=task['merged_at']) for task in tasks if task['merged_at'] is not None),
                     key=lambda item: (item['at'], item['id']))
@@ -3219,13 +3223,16 @@ def _integration(reader, tasks, integrations, reviews, published):
         if review is None and item is not None:  # older than the reviews RunDetail lists
             review = _final_review(reader, item, False, published)[0]
         # Nothing records when an integration ended: its verification and its review did.
-        ends = [item['ended'] for item in executions.scan(reader, name + '/attempts', index == 0, ('verification',))]
+        ran = executions.scan(reader, name + '/attempts', index == 0, ('verification',))
+        ends = [item['ended'] for item in ran]
         if review is not None:
             ends.append(review['ended'])
         result = executions.parse_resolved(reader.text(name + '/integrate.result'))
         state = result.get('state') or None
         conflicts = [line.strip() for line in (reader.text(name + '/conflict.files') or '').splitlines() if line.strip()]
-        entries.append(dict(name=name, at=at, verification_status=reader.word(name + '/verification.status'),
+        status = reader.word(name + '/verification.status')
+        checks = _verification(_Within(reader, name), status, ran) if index == 0 else None
+        entries.append(dict(name=name, at=at, verification_status=status, checks=checks,
                             final_review=name + '/final-review' if review is not None else None,
                             ended=max(ends) if ends and None not in ends else None,
                             state=state, branch=result.get('branch') or None,
@@ -4697,9 +4704,10 @@ def _log_range(stream, info, name, first):
     return dict(name=name, size=info.st_size, first_line=first, lines=lines, truncated=True)
 
 
-def verification_log(path, lane=None, k=None, first=None, retry=False, source='plan'):
-    """The run's own verification log (with `retry`, its rerun's), a lane's or one run of a lane's:
-    its last 64 KB from a line start, with that line's number, or LOG_LINES lines from line `first`.
+def verification_log(path, lane=None, k=None, first=None, retry=False, within=None, source='plan'):
+    """The run's own verification log (with `retry`, its rerun's), a lane's or one run of a lane's, or that of a try to
+    take the run in (`within`, its folder): its last 64 KB from a line start, with that line's number, or LOG_LINES
+    lines from line `first`.
     None (a 404) for a solo run, a name no lane can have, and a log that is missing, a symlink or
     not a regular file."""
     if _kind(path) != 'plan' or (lane is not None and not LANE_NAME.fullmatch(lane)):
@@ -4707,7 +4715,12 @@ def verification_log(path, lane=None, k=None, first=None, retry=False, source='p
     if (k is not None and (lane is None or k < 1)) or (first is not None and first < 1) or (retry and lane is not None):
         return None
     name = _log_name(lane, k, retry)
-    opened = _open_log(path, name)
+    folder = os.path.realpath(path)
+    if within:
+        folder = os.path.join(folder, within)
+        if os.path.realpath(folder) != folder:      # it leads elsewhere
+            return None
+    opened = _open_log(folder, name)
     if opened is None:
         return None
     stream, info = opened
@@ -4915,8 +4928,8 @@ class Catalog:
     def findings(self, key):
         return self._find_whole(key, run_findings)
 
-    def verification_log(self, key, lane=None, k=None, first=None, retry=False):
-        return self._find(key, verification_log, lane, k, first, retry)
+    def verification_log(self, key, lane=None, k=None, first=None, retry=False, within=None):
+        return self._find(key, verification_log, lane, k, first, retry, within)
 
     def models(self):
         from forge_ui import models  # it reads runs through this module

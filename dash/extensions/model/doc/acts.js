@@ -6,6 +6,8 @@ import { FILE } from './doc.js'
 import { at } from './steps.js'
 import { worded } from './edit.js'
 import { folderOf, slugOf } from './library.js'
+import { restamped } from '../out/glb.js'
+import { stampFor } from '../out/stamp.js'
 
 const taken = (library, path) => library.model(path) !== null
 const nameOf = (path) => path.slice(path.lastIndexOf('/') + 1)
@@ -78,10 +80,19 @@ export async function rename({ steps, library }, path, name, by) {
   const to = `${folderOf(path)}/${slug}`
   if (taken(library, to)) throw new Error(`there is a model called ${slug} already`)
   const exported = library.file(`${path}/${old}.glb`)
+  // What it was written out as elsewhere stays there, and says of which model it is now.
+  const elsewhere = []
+  for (const one of library.exports({ path }).filter((one) => folderOf(one.path) !== path)) elsewhere.push({ one, bytes: await library.bytes(one.path) })
   await steps.run({ title: `Rename ${old} to ${slug}`, by }, async (work) => {
     await work.move(path, to)
     if (exported) await work.move(`${to}/${old}.glb`, `${to}/${slug}.glb`)
-    await work.write(`${to}/${FILE}`, moved(await work.read(`${to}/${FILE}`), path, to))
+    const text = await work.read(`${to}/${FILE}`)
+    const now = moved(text, path, to)
+    await work.write(`${to}/${FILE}`, now)
+    for (const { one, bytes } of elsewhere) {
+      await work.remove(one.path)
+      await work.create(one.path, restamped(bytes, library.isOlder(one, text) ? { scene: library.stamps.of(one).scene, of: to } : stampFor(now, to)))
+    }
   })
   await library.load()
   return to
@@ -95,13 +106,15 @@ export async function remove({ steps, library }, paths, by) {
   await library.load()
 }
 
-// put writes a file beside a model, or anywhere the extension may write: bytes, or a text. One that is there is
-// replaced, which is taken back as well.
-export async function put({ steps, library }, path, content, by, title) {
+// put writes a file beside a model, or anywhere the extension may write, or the same one at several paths: bytes, or a
+// text. One that is there is replaced, which is taken back as well.
+export async function put({ steps, library }, paths, content, by, title) {
   await steps.run({ title, by }, async (work) => {
-    if (library.now.has(path)) await work.remove(path)
-    await work.create(path, content)
+    for (const path of [paths].flat()) {
+      if (library.now.has(path)) await work.remove(path)
+      await work.create(path, content)
+    }
   })
   await library.load()
-  return path
+  return paths
 }

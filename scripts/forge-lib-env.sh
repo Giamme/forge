@@ -177,7 +177,14 @@ _forge_python3_starters() { # _forge_python3_starters [argument...]: a folder am
 
 # A python3 on PATH that starts, for forge's scripts and for the Python programs that start others.
 forge_ensure_python3() { # forge_ensure_python3 [argument...]: those of the script
-  if forge_is_windows; then _forge_python3_windows; else _forge_python3_starters "$@"; fi
+  if forge_is_windows; then
+    # Native Windows Python reads and writes in the ANSI code page (cp1252): a model's reply with a
+    # curly quote was mangled and then lost when saved. UTF-8 mode, unless the user chose otherwise.
+    export PYTHONUTF8="${PYTHONUTF8:-1}"
+    _forge_python3_windows
+  else
+    _forge_python3_starters "$@"
+  fi
 }
 
 _FORGE_ENV_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

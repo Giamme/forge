@@ -859,6 +859,13 @@ textarea.words {
   margin: 0;
   color: var(--fd-ink);
 }
+.facts .place {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.facts .place > b {
+  font-weight: 500;
+}
 .facts .fd-key {
   display: flex;
   margin-top: 6px;

@@ -33,6 +33,7 @@ if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
 import forge_agents  # noqa: E402
 import forge_skillset as ss  # noqa: E402
+import forge_utf8  # noqa: E402
 
 
 def fail(text: str, code: int) -> int:
@@ -252,4 +253,5 @@ def main(argv=None) -> int:
 
 
 if __name__ == '__main__':
+    forge_utf8.again()
     sys.exit(main())
