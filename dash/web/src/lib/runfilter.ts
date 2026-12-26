@@ -2,7 +2,7 @@
 // A run that does not match fades and stays where it is, as in forge-ui. Filters are kept per layout.
 import { repoName, repoOf, type RunSummary } from './forge'
 import { endedOn } from './results'
-import { RUN_STATES, runState, type RunState } from './status'
+import { judgedBy, RUN_STATES, runState, type Judged, type RunState } from './status'
 import { weekDay } from './time'
 
 export type Age = 'today' | '7d' | '30d' | 'all'
@@ -88,6 +88,8 @@ function startOfDay(now: number): number {
   return day.getTime()
 }
 
+const JUDGED: Record<'pass' | 'fail', Judged> = { pass: 'passed', fail: 'changes' }
+
 // matches says whether run passes filter at time now (ms).
 export function matches(run: RunSummary, filter: RunFilter, now: number): boolean {
   if (filter.hiddenStates.includes(runState(run))) return false
@@ -101,7 +103,7 @@ export function matches(run: RunSummary, filter: RunFilter, now: number): boolea
   if (filter.ended && !endedOn(run, filter.ended)) return false
   if (filter.review !== 'any') {
     const verdict = run.final_review
-    if (filter.review === 'none' ? verdict !== null : verdict?.toUpperCase() !== filter.review.toUpperCase()) return false
+    if (filter.review === 'none' ? verdict !== null : !verdict || judgedBy(verdict) !== JUDGED[filter.review]) return false
   }
   return true
 }

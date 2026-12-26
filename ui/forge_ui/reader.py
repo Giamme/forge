@@ -1298,11 +1298,12 @@ def _public_attempt(row):
 
 
 def _tries(rows):
-    """How many attempts these rows tell of. One that the provider stopped spends none, and neither does a merge that came
-    after its attempt had a row: `accept`, or another try of the merge alone."""
+    """How many attempts these rows tell of, as forge counts them against the cap. One that the provider stopped spends
+    none, nor does one whose prompt changed under it, nor a merge that came after its attempt had a row: `accept`, or
+    another try of the merge alone. A review made again spends one."""
     total, last = 0, None
     for row in rows:
-        if row['status'] == 'INFRA' or (row['status'] == 'MERGED' and row['attempt'] == last):
+        if row['status'] in ('INFRA', 'STALE') or (row['status'] == 'MERGED' and row['attempt'] == last):
             continue
         total, last = total + 1, row['attempt']
     return total

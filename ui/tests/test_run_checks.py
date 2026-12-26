@@ -323,6 +323,11 @@ class AtWork(Rows):
                             tasks__t2__attempts_dot_tsv=F.tsv([(10, 1, 'FAIL', '', 'opus'), (20, 2, 'MERGED', '', 'opus')]))['tasks']
         self.assertEqual([(t['attempts_total'], len(t['attempts'])) for t in tasks], [(2, 4), (2, 2)])
 
+    def test_tries_are_counted_as_the_cap_counts_them(self):   # forge-route.py attempts_spent
+        rows = F.tsv([(10, 1, 'STALE', '', 'opus'), (20, 1, 'UNKNOWN', '', 'opus'), (30, 1, 'PASS', '', 'opus')])
+        tasks = self.detail([('t1', '-', 'a.py', 'MERGED')], tasks__t1__attempts_dot_tsv=rows)['tasks']
+        self.assertEqual([(t['attempts_total'], len(t['attempts'])) for t in tasks], [(2, 3)])
+
     def test_a_merge_that_git_did_not_make_says_why(self):
         rows = [('t1', '-', 'a.py', 'CONFLICT')]
         said = 'error: gpg failed to sign the data\nfatal: failed to write commit object\n'

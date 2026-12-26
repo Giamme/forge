@@ -84,6 +84,16 @@ describe('what comes next, on the run page', () => {
     await waitFor(() => expect(bodies.at(-1)).toEqual({ kind: 'run.integrate', plan: 'k1', final_review: 'sol:high' }))
   })
 
+  it('offers the review on the way in as long as none has settled anything', async () => {
+    const reviewed = (verdict: string) => done({ final_review: { verdict, published: true } as RunDetail['final_review'] })
+    for (const [verdict, offered] of [['ACCEPTED', false], ['UNKNOWN', true]] as const) {
+      await next(reviewed(verdict))
+      await userEvent.click(await key('Take it into main'))
+      expect(!!within(await screen.findByRole('alertdialog')).queryByRole('checkbox', { name: /reviewed as a whole first/ })).toBe(offered)
+      cleanup()
+    }
+  })
+
   it('keeps its room until git has said where the work goes, and says it all at once', async () => {
     let tell = (_: unknown) => {}
     const told = new Promise((resolve) => (tell = resolve))

@@ -43,9 +43,16 @@ export function partsOf(task: Task): Task[] {
 // partsLeft are those that are not in yet. Once all are, the work on them together goes on: its checks and its review.
 export const partsLeft = (task: Task): Task[] => (isDone(task.status) ? [] : partsOf(task).filter((part) => !isDone(part.status)))
 
+// had is how many tries of a task have ended. One that its provider stopped, or whose plan changed under it, was none. A
+// review that is made again, after one with no clear verdict, is still about the same try and has its number, though it
+// spends one more of those that forge gives the task (attempts_total).
+const NONE = ['INFRA', 'STALE']
+const had = ({ attempts, attempts_total }: Task) =>
+  attempts?.length ? new Set(attempts.filter((one) => !NONE.includes(one.status)).map((one) => one.attempt)).size : attempts_total
+
 // triesOn is how many tries a task has had, the one at work too. While parts of it are left the next is yet to come: the
 // work on all of them together.
-export const triesOn = (task: Task): number => Math.max(task.attempts_total, partsLeft(task).length ? 0 : (task.attempt ?? 0))
+export const triesOn = (task: Task): number => Math.max(had(task), partsLeft(task).length ? 0 : (task.attempt ?? 0))
 
 // everyTask are tasks, each followed by its parts, through every level.
 export const everyTask = (tasks: readonly Task[]): Task[] => tasks.flatMap((task) => [task, ...everyTask(partsOf(task))])

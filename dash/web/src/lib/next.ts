@@ -12,7 +12,7 @@ import { findTask, partsLeft, triesOn, withParts } from './parts'
 import { foundIn, foundWords, said, sizeOf } from './results'
 import { nextOfSolo } from './solo'
 import { splitSaid } from './splits'
-import { allDone, asksForChanges, countTasks, isDone } from './status'
+import { allDone, countTasks, isDone, judged, taskLook, verdictOn } from './status'
 import { HARNESSES, hintText, lastWord, liftsAt, providerOf, stopText, toldBy } from './stops'
 import { counted, joined, listed, quoted } from './words'
 
@@ -122,7 +122,7 @@ export function whatBroke(task: Task, many = false): { what: string; why?: strin
   if (task.stopped?.why === 'empty') return { what: `ended without changing anything${tries > 1 && !many ? `, after ${tries} tries` : ''}`, why: model ?? 'Its work may be in the code already.' }
   if (task.stopped?.why === 'same') return { what: `changed nothing new on ${many ? 'their last try' : `the last of its ${tries} tries`}`, why: model }
   const found = foundWords(foundIn(task))
-  const failed = task.trail.filter((entry) => entry.verdict === 'FAIL').length
+  const failed = new Set(task.trail.map((entry) => entry.attempt).filter((n) => verdictOn(task, n) === 'FAIL')).size
   return {
     what: `failed ${its} review${failed > 1 ? ` ${failed === 2 ? 'twice' : `${failed} times`}` : ''}`,
     why: found && `The reviewer ${found}.`,
@@ -173,7 +173,9 @@ function asks(all: readonly Task[], asking: Task[]): Next {
 
 function broke(run: RunDetail, all: readonly Task[], broken: Task[]): Next {
   const ids = broken.map((task) => task.id)
-  const next = { lamp: 'red', act: { do: 'go-on', retry: ids } } as const
+  // Without a verdict, or with one that does not count, nobody said that anything is wrong with the work.
+  const lamp: LampState = broken.some((task) => taskLook(task).lamp === 'red') ? 'red' : 'hollow-amber'
+  const next = { lamp, act: { do: 'go-on', retry: ids } as Act }
   // To take them as done is to say more than forge knows, so it stands beside another try.
   const nothing = broken.every((task) => task.stopped?.why === 'empty')
   const asDone: Act[] = nothing ? [{ do: 'as-done', tasks: ids }] : []
@@ -229,7 +231,7 @@ function groupStuck(run: RunDetail): Next | null {
       case 'ERROR':
         // A run at work leaves it as it is: the next start reviews it again.
         return {
-          lamp: 'red',
+          lamp: group.status === 'ERROR' ? 'red' : 'hollow-amber',
           text: `The review of ${name} ${group.status === 'ERROR' ? 'stopped with an error' : 'has no clear verdict'}.`,
           why: busy ? 'The rest of the run goes on first.' : 'Its tasks stay as they are.',
           words: group.said ?? undefined,
@@ -391,6 +393,7 @@ function notTaken(run: RunDetail): Next | null {
     case 'checks':
       return { ...next, text: `The checks fail on ${branch} and this run together.`, why: kept }
     case 'review':
+      if (judged(run) === 'unclear') return { ...next, lamp: 'hollow-amber', text: unclear(run), why: kept }
       return { ...next, text: 'The final review asks for changes.', why: kept, act: { do: 'fix', of: 'review' }, also: [FINDINGS, { do: 'take-in' }] }
     case 'moved':
       return { ...next, lamp: 'hollow-amber', text: `${Branch} moved on while the checks ran, so the run is not in it yet.` }
@@ -422,6 +425,10 @@ function stagesLeft(run: Pick<RunDetail, 'later'>): string | null {
 
 const AGAIN = 10 // seconds, within which git is asked anew where a run's work is
 
+// unclear is what a final review leaves one with that settles nothing.
+const unclear = (run: RunDetail) =>
+  finalVerdict(run) === 'INVALIDATED' ? 'The final review does not count: files changed while it read them.' : 'The final review has no clear verdict.'
+
 function finished(run: RunDetail, now: number, landing: RunLanding | null | undefined, { before, then }: Chain): Next {
   const total = countTasks(run).total
   const all = total === 1 ? 'The task is in' : `${total === 2 ? 'Both' : `All ${total}`} tasks are in`
@@ -430,7 +437,8 @@ function finished(run: RunDetail, now: number, landing: RunLanding | null | unde
   const size = change && sizeOf(change)
   const left = stagesLeft(run)
   const fails = run.verification_status === 'FAIL'
-  const changes = !fails && asksForChanges(run)
+  const review = judged(run)
+  const changes = !fails && review === 'changes'
   // What git said before forge took the run in is over the moment that is done.
   const justIn = !!run.landed?.at && now - run.landed.at < AGAIN
   if (justIn || (landing ? landing.has : run.landed)) {
@@ -481,22 +489,26 @@ function finished(run: RunDetail, now: number, landing: RunLanding | null | unde
       also: [FINDINGS, { do: 'take-in' }],
     }
   }
+  const checked = run.verification_status === 'PASS'
+  if (review === 'unclear') {
+    return { lamp: 'hollow-amber', text: unclear(run), why: joined(`${all}${checked ? ' and the checks pass' : ''}.`, held), act: { do: 'review' }, also: [...(held ? [] : [{ do: 'take-in' } as const]), see] }
+  }
   if (change?.files === 0) {
     const next: Act[] = left ? [{ do: 'next-stage' }] : []
     return { lamp: 'green', text: `${all}.`, why: joined('The run changed nothing, so there is nothing to take in.', left), act: next[0], also: left ? [] : [{ do: 'follow-up' }] }
   }
-  const reviewed = finalVerdict(run)?.toUpperCase() === 'PASS' && !run.final_review_outdated
-  const checked = run.verification_status === 'PASS'
+  const reviewed = review === 'passed'
+  const found = reviewed && foundWords(run.final_review?.findings)
   const well = checked && reviewed ? '. The checks and the final review pass' : checked ? ' and the checks pass' : reviewed ? ' and the final review passes' : ''
   // One key is the way on: the next stage while its goal has one, else its way into the user's branch.
   const way: Act[] = [...(left ? [{ do: 'next-stage' } as const] : []), ...(landing?.gone ? [] : [{ do: 'take-in' } as const])]
   return {
     lamp: 'green',
     text: `${all}${well}.`,
-    why: joined(left, size, before && !before.landed && `Taking it in brings ${quoted(before.title)} too.`, !checked && !run.verification?.command && 'The run has no checks of its own.', held),
+    why: joined(left, found && `Its reviewer ${found}.`, size, before && !before.landed && `Taking it in brings ${quoted(before.title)} too.`, !checked && !run.verification?.command && 'The run has no checks of its own.', held),
     act: way[0],
     held: !!held && way[0]?.do === 'take-in',
-    also: [...(held ? [] : way.slice(1)), ...(reviewed || landing?.gone ? [] : [{ do: 'review' } as const]), see, ...(left ? [] : [{ do: 'follow-up' } as const])],
+    also: [...(held ? [] : way.slice(1)), ...(reviewed || landing?.gone ? [] : [{ do: 'review' } as const]), found ? FINDINGS : see, ...(left ? [] : [{ do: 'follow-up' } as const])],
   }
 }
 
