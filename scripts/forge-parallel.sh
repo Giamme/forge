@@ -2439,7 +2439,7 @@ do_task_body() (
 
   if ! ensure_worktree "$REPO" "$wt" "$br" "$base" "$tdir" "$PLAN" "$id"; then
     echo ERROR > "$tdir/status"
-    note "$id: could not create worktree — $(tail -1 "$tdir/worktree.out")"
+    note "$id: could not create worktree — $(forge_worktree_why < "$tdir/worktree.out")"
     return 1
   fi
 
@@ -4270,8 +4270,8 @@ do_run() {
   local int_dir="$PLAN/tasks/_integration"
   if [ ! -d "$int_wt" ] || forge_worktree_half "$REPO" "$int_wt"; then
     mkdir -p "$int_dir"; rm -f "$int_dir/setup.before"; : > "$int_dir/setup.unfinished"
-    forge_worktree_add "$REPO" "$int_wt" "$int_br" >/dev/null 2>&1 \
-      || die "could not create integration worktree" 3
+    forge_worktree_add "$REPO" "$int_wt" "$int_br" >"$int_dir/worktree.out" 2>&1 \
+      || die "could not create integration worktree: $(forge_worktree_why "$int_dir/worktree.out")" 3
     forge_worktree_event created "$PLAN" "$REPO" "$int_wt" "$int_br" integration
   fi
   # The integration worktree is where a merged result gets validated, so it needs
@@ -4652,7 +4652,8 @@ $(printf '%s\n' "$dirty" | head -10)"
   [ ! -s "$PLAN/after" ] || echo "this brings plans $(plans_chain_names "$PLAN")"
   out="$PLAN/integrate-$(date +%s)-$$"; mkdir -p "$out"
   candidate="$(cat "$PLAN/wt_root")/_candidate-$$"
-  forge_worktree_add "$REPO" "$candidate" --detach "$parent" > "$out/setup.log" 2>&1 || return 3
+  forge_worktree_add "$REPO" "$candidate" --detach "$parent" > "$out/setup.log" 2>&1 \
+    || die "could not create the worktree to try the merge in: $(forge_worktree_why "$out/setup.log")" 3
   forge_worktree_event created "$PLAN" "$REPO" "$candidate" - candidate
   integrate_record "$out" trying "$cur" "$parent" "$target"
   # This merge is the user's, on their own branch: signed when they sign their commits, and refused where they take in only

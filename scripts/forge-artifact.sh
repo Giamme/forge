@@ -195,19 +195,48 @@ except OSError as error: sys.exit("%s: %s" % (error.filename, error.strerror))' 
   git -C "$repo" worktree remove "$@"
 }
 
+# forge_worktree_why [<file>]: of what git wrote when it made no worktree, there or on the standard input, the line with the reason:
+# the last one but for those that only say that it stopped.
+forge_worktree_why() {
+  local why; why="$(grep -Ev '^(hint:|fatal: Could not reset index file to revision)' ${1+"$1"} | tail -1)"
+  printf '%s%s' "$why" "${1:+ — see $1}"
+  case "$why" in *'smudge filter lfs failed') printf '%s' ". With GIT_LFS_SKIP_SMUDGE=1 set, a run goes without the large files that Git LFS cannot get" ;; esac
+  echo
+}
+
+# _forge_crypt_keys <checkout>: the folder with the keys of git-crypt, where the checkout is unlocked with them.
+_forge_crypt_keys() {
+  local of
+  for of in --git-common-dir --git-dir; do
+    of="$(cd "$1" && cd "$(git rev-parse "$of")" 2>/dev/null && pwd)/git-crypt"
+    [ ! -d "$of/keys" ] || { printf '%s\n' "$of"; return 0; }
+  done
+  return 1
+}
+
 # forge_worktree_add <repo> <worktree> <the rest of git worktree add's arguments>: a post-checkout hook does run, for it
 # may be what sets a worktree up. git passes its failure on as its own, though the worktree is there and whole by then:
 # that is a hook that failed, not a worktree that is missing. What an earlier git left half made there goes first: nothing
-# has worked in it yet.
+# has worked in it yet. git-crypt looks for its keys in the worktree's own folder in .git, where they have to be before git
+# writes the files: without them it makes no worktree at all. Until it has its files it is locked, as git does it itself.
 forge_worktree_add() {
-  local repo="$1" wt="$2" had=0; shift 2
+  local repo="$1" wt="$2" had=0 keys own whole=0; shift 2
   if forge_worktree_half "$repo" "$wt"; then
     # Twice --force: it is locked. The second time for one whose .git git cannot read: its folder has to go first.
     forge_worktree_remove "$repo" --force --force "$wt" >/dev/null 2>&1 \
       || { rm -rf "$wt"; forge_worktree_remove "$repo" --force --force "$wt" >/dev/null 2>&1; }
   fi
   [ ! -e "$wt/.git" ] || had=1
-  git -C "$repo" worktree add "$wt" "$@" && return 0
+  if keys="$(_forge_crypt_keys "$repo")"; then
+    git -C "$repo" worktree add --no-checkout --lock "$wt" "$@" || return 1
+    own="$(git -C "$wt" rev-parse --absolute-git-dir)"
+    ln -s "$keys" "$own/git-crypt" && git -C "$wt" checkout -q && whole=1
+    [ -s "$own/index" ] || { forge_worktree_remove "$repo" --force --force "$wt"; return 1; }
+    git -C "$repo" worktree unlock "$wt"
+    [ "$whole" = 0 ] || return 0
+  else
+    git -C "$repo" worktree add "$wt" "$@" && return 0
+  fi
   [ "$had" = 0 ] && [ -e "$wt/.git" ] && git -C "$wt" rev-parse -q --verify HEAD >/dev/null 2>&1 || return 1
   echo "the repository's post-checkout hook failed; the worktree is used as it is"
 }

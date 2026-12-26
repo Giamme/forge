@@ -166,6 +166,10 @@ an older git makes them whole). A task's work counts in every folder: what it ad
 reviewed and merged as anything else, and your checkout stays as it is. The capsule tells the dwarf that a file which is not there
 may exist, and how to see it.
 
+**Secrets in git-crypt.** In a repository that you have unlocked with git-crypt, the worktrees of a run get a link to its keys: git
+makes none without them. So the agents can read the secret files, as they could in your own checkout. In git they stay encrypted, and
+so they do in the diff that is reviewed.
+
 **Reviewers get the same dependencies.** A review snapshot holds committed files only, so forge
 links the directories package managers install into (`node_modules`, `bower_components`, `.venv`,
 `venv`, `vendor`, `.bundle`, `Pods`, Mix's `deps` and `_build`, `.dart_tool`, `elm-stuff` and

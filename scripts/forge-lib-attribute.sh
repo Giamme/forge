@@ -79,7 +79,7 @@ attribute_verify() { # attribute_verify <k>
   rm -rf "$dir"; mkdir -p "$dir" || { ATTR_REASON="could not create $dir"; return 2; }
   attribute_scratch_remove
   if ! forge_worktree_add "$ATTR_REPO" "$ATTR_SCRATCH" --detach "$commit" > "$dir/worktree.out" 2>&1; then
-    ATTR_REASON="could not create the scratch worktree for prefix $k: $(tail -1 "$dir/worktree.out")"
+    ATTR_REASON="could not create the scratch worktree for prefix $k: $(forge_worktree_why < "$dir/worktree.out")"
     return 2
   fi
   forge_worktree_event created "$ATTR_PLAN" "$ATTR_REPO" "$ATTR_SCRATCH" - attribute

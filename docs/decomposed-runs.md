@@ -175,8 +175,7 @@ defects in the diff it was handed.
 
 A run of **one** task has no other tasks to place it among. Its capsule holds only what the task
 does not say itself (the goal, the files when they are not the whole repository, submodules, folders
-that are not checked out), and
-with nothing to add the section is left out of both prompts.
+that are not checked out), and with nothing to add the section is left out of both prompts.
 
 ## Planning
 

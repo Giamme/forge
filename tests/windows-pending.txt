@@ -136,6 +136,7 @@ forge:test_worktree_events
 forge:test_config
 forge:test_agents.LauncherTests
 forge:test_decide_flags.OptionsShellTests
+forge:test_filtered_files
 forge:test_findings_cli
 forge:test_guards.IdentityStopTests
 forge:test_guards.ReapTests

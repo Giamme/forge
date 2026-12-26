@@ -1638,7 +1638,8 @@ _SAID_BYTES = 16384
 
 
 # What git puts around the reason: lines for programs, and those that only say that it stopped.
-_GIT_ASIDE = ('[GNUPG:]', 'hint:', 'fatal: failed to write commit object', 'Not committing merge;', 'fatal: adding files failed')
+_GIT_ASIDE = ('[GNUPG:]', 'hint:', 'fatal: failed to write commit object', 'Not committing merge;', 'fatal: adding files failed',
+              'fatal: Could not reset index file to revision')
 
 
 def _plain_lines(text):

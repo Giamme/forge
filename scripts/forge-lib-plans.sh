@@ -161,12 +161,12 @@ plans_journal() { # plans_journal <kind> <a> <b>: newest entry first
 $PLANS_U_JOURNAL"
 }
 
-# Creates <branch> at <commit> with a worktree at <wt>, both recorded for undo.
+# Creates <branch> at <commit> with a worktree at <wt>, both recorded for undo. PLANS_U_WHY: why it could not.
 plans_make_integration() { # plans_make_integration <repo> <branch> <commit> <wt>
-  git -C "$1" branch "$2" "$3" >/dev/null 2>&1 || return 1
+  PLANS_U_WHY="$(git -C "$1" branch "$2" "$3" 2>&1)" || return 1
   PLANS_U_BR="$2"
   forge_worktree_forget "$1" "$4"
-  forge_worktree_add "$1" "$4" "$2" >/dev/null 2>&1 || return 1
+  PLANS_U_WHY="$(forge_worktree_add "$1" "$4" "$2" 2>&1)" || { PLANS_U_WHY="$(printf '%s\n' "$PLANS_U_WHY" | forge_worktree_why)"; return 1; }
   PLANS_U_WT="$4"
 }
 
@@ -361,7 +361,7 @@ plans_chain_tree() { # plans_chain_tree <plan> <repo>
   local tree="$1/planner.tree" err
   plans_chain_tree_drop "$1" "$2"
   err="$(forge_worktree_add "$2" "$tree" --detach "$CHAIN_BASE" 2>&1 >/dev/null)" \
-    || die "could not check out $(plans_short "$CHAIN_BASE") for the planner to read: $(printf '%s' "$err" | tail -1)" 3
+    || die "could not check out $(plans_short "$CHAIN_BASE") for the planner to read: $(printf '%s\n' "$err" | forge_worktree_why)" 3
   populate_submodules "$2" "$tree" "$1" planner >&2
   rm -f "$1/submodules.txt"
   printf '%s\n' "$tree"
@@ -1014,7 +1014,7 @@ Retry or accept them (or split them off into their own plan) first." 3
   else mkdir -p "$NEWWTR" || { plans_undo; die "could not create '$NEWWTR'" 3; }; PLANS_U_WTR_NEW=1
   fi
   plans_make_integration "$REPO" "$NEWBR" "${S_TIP[0]}" "$NEWINT" \
-    || { plans_undo; die "could not create $NEWBR and its worktree" 3; }
+    || { plans_undo; die "could not create $NEWBR and its worktree: $PLANS_U_WHY" 3; }
 
   local mlog="$NEW/.merge.log" files merged_names="${S_NAME[0]}"
   i=1
@@ -1283,7 +1283,7 @@ do_split() {
   else mkdir -p "$NEWWTR" || { plans_undo; die "could not create '$NEWWTR'" 3; }; PLANS_U_WTR_NEW=1
   fi
   plans_make_integration "$REPO" "$NEWBR" "$acc" "$NEWINT" \
-    || { plans_undo; trap - INT TERM; die "could not create $NEWBR and its worktree" 3; }
+    || { plans_undo; trap - INT TERM; die "could not create $NEWBR and its worktree: $PLANS_U_WHY" 3; }
 
   local oldbr newbr oldwt newwt head_ref old_branches="" moved_wts=""
   for id in $(all_ids "$T"); do
