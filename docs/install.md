@@ -55,6 +55,10 @@ npm install -g @giamme/forge@latest
 forge install
 ```
 
+On Windows, stop [the app](dashboard.md) first if you have it, with `forge.cmd dash stop`: npm cannot
+replace forge's folder while the app runs. It says `EBUSY: resource busy or locked` then, and leaves
+what is there as it was.
+
 The links point into npm's global package directory, so they keep working across updates;
 `forge install` refreshes antigravity's copied plugin. Under nvm, that directory belongs to
 one Node version: after switching Node, install forge on the new one and run `forge install`

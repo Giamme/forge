@@ -953,6 +953,7 @@ waits.
 | Forge is not among your computer's programs | `forge dash icon` |
 | `make -C dash` fails with no Go or no Node | `forge dash build`: it offers both |
 | The app shows "forge was not found" or "too old" | install or update forge as the page says, then `forge dash stop` and `forge dash open` |
+| npm says `EBUSY: resource busy or locked` when you update forge on Windows | the app runs from forge's folder, and Windows lets nobody replace that meanwhile. Nothing was changed: `forge.cmd dash stop`, update forge, then `forge.cmd dash open` |
 | "This window stopped" | **Load it again**; when it comes back, **Start without extensions** and turn off the one that does it |
 | A window that does not answer, or stays empty | close it, then `forge dash open --no-extensions`; `forge dash ext disable ID` turns one off without a window |
 | The status bar says "forge and the app differ" | forge answered in a way this app does not know, and the app goes on with a stand-in for that part: point at the words to see which. Bring forge and the app to the same version |
