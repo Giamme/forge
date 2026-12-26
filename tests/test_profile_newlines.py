@@ -49,15 +49,14 @@ class ProfileNewlineTests(unittest.TestCase):
         source = (SCRIPTS / 'forge-parallel.sh').read_text(encoding='utf-8')
         function = re.search(r'^forge_auto_profile\(\).*?^\}$', source, re.M | re.S).group(0)
         script = self.tmp / 'auto.sh'
-        script.write_text('python3() { "$PY" "$@"; }\n%s\nforge_auto_profile "$1" "" "" 1\n' % function,
-                          encoding='utf-8', newline='\n')
+        script.write_bytes(('python3() { "$PY" "$@"; }\n%s\nforge_auto_profile "$1" "" "" 1\n' % function).encode())
         self.env.update(PY=Path(sys.executable).as_posix(), SKILL_DIR=ROOT.as_posix())
         # A Windows PYTHONPATH is `;` separated, and the function appends to it with `:`.
         self.env['PYTHONPATH'] = str(self.tmp)
         if os.name == 'nt':
             script_text = script.read_text(encoding='utf-8').replace(
                 '${PYTHONPATH:+:$PYTHONPATH}', '${PYTHONPATH:+;$PYTHONPATH}')
-            script.write_text(script_text, encoding='utf-8', newline='\n')
+            script.write_bytes(script_text.encode())
         out = self.run_bytes([BASH, script.as_posix(), self.tmp.as_posix()])
         self.assertIn(b'action\t', out)
         self.assertNotIn(b'\r', out)
