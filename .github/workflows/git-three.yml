@@ -1,0 +1,80 @@
+# forge's tests with what Git 3.0 does by itself: SHA-256, reftable, main, and no bare repository that one does not name.
+# A throwaway branch, not for a merge.
+name: Git 3.0
+
+on:
+  push:
+    branches: [ci/windows-probe-git3]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: git-three
+  cancel-in-progress: true
+
+env:
+  GIT_DEFAULT_HASH: sha256
+  GIT_DEFAULT_REF_FORMAT: reftable
+
+jobs:
+  tests:
+    name: forge ${{ matrix.shard }}/4
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: What Git 3.0 does by itself
+        run: |
+          sudo git config --system safe.bareRepository explicit
+          sudo git config --system init.defaultBranch main
+          git --version
+          git init -q /tmp/look && git -C /tmp/look rev-parse --show-object-format --show-ref-format
+      - run: python3 tests/run_tests.py --shard ${{ matrix.shard }}/4
+
+  app:
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: the app's own code
+            run: cd dash && go test ./... && cd web && npm run check
+          - part: the app's browser steps
+            run: cd dash/web && npm run e2e
+          - part: the extensions' browser steps
+            run: cd dash/web && npm run e2e:extensions
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: dash/web/package-lock.json
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: dash/window/go.mod
+          cache-dependency-path: dash/go.sum
+      - run: npm ci && npm run build
+        working-directory: dash/web
+      - run: go build -trimpath -ldflags "-X github.com/Giamme/forge/dash/internal/buildinfo.ForgeVersion=$(cat ../VERSION)" -o bin/forge-dash .
+        working-directory: dash
+      - name: What Git 3.0 does by itself
+        run: |
+          sudo git config --system safe.bareRepository explicit
+          sudo git config --system init.defaultBranch main
+          git --version
+          git config --global user.name x && git config --global user.email x@example.invalid
+      - run: ${{ matrix.run }}
