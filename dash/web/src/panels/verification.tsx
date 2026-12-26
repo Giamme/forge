@@ -80,20 +80,21 @@ function RunVerification({ run, view }: { run: RunDetail; view: VerifyView }) {
   const last = lastTry(run)
   const tried = last && ran(last.checks) ? last : null
   const own = ran(run.verification) ? run.verification : null
-  const [picked, pick] = useState<'own' | 'together' | null>(null)
-  // Those that keep the run out of the branch come first.
+  // What a person picked holds for this try. Another run, or its next try, begins with what matters there: those that keep
+  // the run out of the branch come first.
+  const [picked, setPicked] = useState<{ of: string; show: 'own' | 'together' } | null>(null)
   const first = tried && (!own || tried.state === 'checks' || tried.checks?.state === 'running') ? 'together' : 'own'
-  const together = tried && (picked ?? first) === 'together' ? tried : null
+  const together = tried && (picked?.of === tried.name ? picked.show : first) === 'together' ? tried : null
   const v = together ? together.checks : (own ?? tried?.checks)
   return (
     <div data-slot="verification" className="flex h-full min-h-0 flex-col overflow-auto">
       <EnvironmentBanner run={run} />
       {own && tried && (
         <div role="group" aria-label="Which checks" className="flex flex-wrap items-center gap-1 border-b border-rule px-3 py-1.5">
-          <Button size="sm" variant="ghost" aria-pressed={!!together} onClick={() => pick('together')} className="max-w-full">
+          <Button size="sm" variant="ghost" aria-pressed={!!together} onClick={() => setPicked({ of: tried.name, show: 'together' })} className="max-w-full">
             <span className="truncate">{tried.branch ? `With ${tried.branch}` : 'With your branch'}</span>
           </Button>
-          <Button size="sm" variant="ghost" aria-pressed={!together} onClick={() => pick('own')}>
+          <Button size="sm" variant="ghost" aria-pressed={!together} onClick={() => setPicked({ of: tried.name, show: 'own' })}>
             This run alone
           </Button>
         </div>
