@@ -91,6 +91,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import forge_posix  # noqa: E402
+import forge_utf8  # noqa: E402
 from forge_registry import repo_key  # noqa: E402
 import forge_identity  # noqa: E402
 from forge_findings import status as record_status  # noqa: E402
@@ -1627,4 +1628,5 @@ def print_human(out, applied):
 
 
 if __name__ == "__main__":
+    forge_utf8.again()
     sys.exit(main())
