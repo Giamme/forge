@@ -61,7 +61,10 @@ These hold for every extension, built in or not:
 - **Read-only mode refuses every change.**
 - **A change to what it asks for turns it off.** When an update, or your own edit, asks for a new
   permission, program, host, folder or action, or for a new call to a program on your computer, the
-  extension stays off until you accept a card that shows only the difference.
+  extension stays off until you accept a card that shows only the difference. The built-in ones change
+  with nearly every version of forge, so they stay on after an update of forge as long as they reach nothing
+  new: no other program, host, folder, kind of file or secret, and nothing more that they do by themselves. What
+  the update changed is beside their page, under **Permissions**.
 - **An extension a repository carries** (in its `.forge/extensions` folder) is offered when that
   project is picked, never turned on: cloning a repository never runs its code. What it keeps, and a
   token you type for it, is for that clone alone: another repository's extension with the same id has none of it.
@@ -945,7 +948,8 @@ forge.tools.handle('write', async ({ name, text }, call) => {
   which tool while it works.
 
 With no window of the app open, the AI is told to ask you to open one. What an extension offers AIs is on
-its card: a new tool turns it off until you accept the card again.
+its card: a new tool turns it off until you accept the card again, unless it is a built-in one and came with an
+update of forge.
 
 ## The kit
 

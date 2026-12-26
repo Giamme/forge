@@ -13,7 +13,7 @@ side: the dashboard app
 <dl class="terms">
   <dt>No token</dt><dd>Its panels run in sandboxed frames served from an address that opens only its own files, and talk to the app through one message channel. The app's server checks every call against the manifest and what you accepted.</dd>
   <dt>Changes ask first</dt><dd>Anything that changes something opens the app's confirm dialog with the exact command, and lands in the command log with the extension's name. Read-only mode refuses every change.</dd>
-  <dt>Asking for more turns it off</dt><dd>When an update or your own edit asks for a new permission, program, host, folder or action, the extension stays off until you accept a card that shows only the difference.</dd>
+  <dt>Asking for more turns it off</dt><dd>When an update or your own edit asks for a new permission, program, host, folder or action, the extension stays off until you accept a card that shows only the difference. The five that come with forge stay on after an update of forge, as long as they reach nothing new.</dd>
   <dt>A repository's own</dt><dd>An extension a repository carries in <code>.forge/extensions</code> is offered when you pick that project, never turned on: cloning a repository never runs its code.</dd>
 </dl>
 
