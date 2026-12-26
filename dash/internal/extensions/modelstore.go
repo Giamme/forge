@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/Giamme/forge/dash/internal/paths"
+	"github.com/Giamme/forge/dash/internal/reach"
 )
 
 // The model store: every file the app fetched for an extension's model, named by its SHA-256, so two
@@ -374,7 +375,7 @@ func (s *modelStore) fetchRange(ctx context.Context, f ModelFile, part *os.File,
 		if errors.As(err, &refused) {
 			return 0, false, final{refused}
 		}
-		return 0, false, errors.New(urlErrorText(err))
+		return 0, false, reach.Words(host(f.URL), urlError(err))
 	}
 	defer resp.Body.Close()
 	switch {

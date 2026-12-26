@@ -725,7 +725,7 @@ func (c *extCmd) index(ctx context.Context, refresh bool) int {
 		return launcher.ExitOK
 	}
 	if x.Note != "" {
-		fmt.Fprintf(c.stdout, "The index could not be read now (%s); this is the copy of %s.\n", x.Note, x.At.Local().Format("2 Jan 15:04"))
+		fmt.Fprintf(c.stdout, "The index could not be read just now, so this is the copy of %s: %s\n", x.At.Local().Format("2 Jan 15:04"), x.Note)
 	}
 	for _, e := range x.Extensions {
 		mark := ""

@@ -17,11 +17,17 @@ PowerShell) and standard Windows Python 3.9+ (no WSL or MSYS2 Python install is 
 This is native mode, the default. MSYS2 mode, opt-in, runs forge inside MSYS2 instead:
 see [Windows: MSYS2 mode](#windows-msys2-mode).
 
-- **Prerequisites:** [Git for Windows](https://gitforwindows.org/) (provides `git` and Git Bash)
-  and native Python 3.9 or later on `PATH` (or discoverable via `py -3`).
+- **Prerequisites:** [Git for Windows](https://gitforwindows.org/) (provides `git` and Git Bash), for everybody or for your
+  own account only, on any drive, and native Python 3.9 or later on `PATH` (or discoverable via `py -3`), such as
+  [python.org](https://www.python.org/downloads/windows/)'s: with its install manager, which the Microsoft Store has too, a first
+  `py install default` fetches one; or with an installer.
+- **Rights:** forge needs neither an administrator nor Developer Mode.
+- **PowerShell:** as Windows comes it runs no scripts, and the `forge` that npm puts there is one: "forge.ps1 cannot be loaded
+  because running scripts is disabled on this system". Type `forge.cmd` instead, or allow them for your own account once, with
+  `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`. CMD and Git Bash run `forge` as it is.
 - **`FORGE_BASH`:** If Git Bash lives in a non-standard location, set `FORGE_BASH` to the full
   path of your `bash.exe`; forge ignores Windows `System32\bash.exe` / `WindowsApps` WSL stubs.
-- **`python3` shim:** When `python3` resolves to the Microsoft Store alias, forge writes a
+- **`python3` shim:** When `python3` resolves to an alias in `WindowsApps`, forge writes a
   per-user wrapper in `%LOCALAPPDATA%\forge\bin` (`python3` and `python3.cmd`) pointing at your
   installed `python` or `py -3`.
 - **Known platform differences:**

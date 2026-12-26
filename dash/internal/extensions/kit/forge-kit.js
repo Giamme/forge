@@ -104,15 +104,24 @@ window.addEventListener('beforeunload', () => (window.name ||= worn))
 let scale = 1
 
 // dots says how many dots of the screen a px of this page is. A canvas is sharp with that many for each of its px:
-// canvas.width = Math.round(canvas.clientWidth * dots()). Look again on theme.changed: the interface size may be another.
+// canvas.width = Math.round(canvas.clientWidth * dots()). Look again on theme.changed: the interface size may be another, or
+// the window has come to a screen with other dots.
 export const dots = () => (window.devicePixelRatio || 1) * scale
 
 // countDots says how many dots of the screen a px of this page is: less than one at the app's usual interface size. Words
-// stand in the middle of their line where it is made of whole dots, which the stylesheet counts with this.
+// stand in the middle of their line where it is made of whole dots, which the stylesheet counts with this. A canvas has to be
+// drawn anew when there are others, as after a change of the look, so the page hears of it in the same way.
 function countDots() {
   const dots = window.devicePixelRatio || 1
   document.documentElement.style.setProperty('--fd-zoom', String(+dots.toFixed(4)))
-  window.matchMedia?.(`(resolution: ${dots}dppx)`)?.addEventListener?.('change', countDots, { once: true })
+  window.matchMedia?.(`(resolution: ${dots}dppx)`)?.addEventListener?.(
+    'change',
+    () => {
+      countDots()
+      if (worn) emit('theme.changed', JSON.parse(worn))
+    },
+    { once: true },
+  )
 }
 countDots()
 

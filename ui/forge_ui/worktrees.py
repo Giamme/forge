@@ -438,7 +438,7 @@ def compute(catalog, history):
 
     # the last commit of each worktree, one call per repository
     for root, shas in heads.items():
-        code, out = _git(root, 'show', '-s', '--format=%H%x00%ct%x00%s%x1e', *sorted(shas))
+        code, out = _git(root, 'show', '-s', '--no-show-signature', '--format=%H%x00%ct%x00%s%x1e', *sorted(shas))
         if code != 0:
             continue
         info = {}

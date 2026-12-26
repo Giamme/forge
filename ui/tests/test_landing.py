@@ -137,7 +137,7 @@ class Landing(unittest.TestCase):
         F.write(self.plan / review / 'qa.last', 'VERDICT: FAIL\n- [P1] [CONFIRMED] a.txt:2 shouts\n')
         F.write(self.plan / review / 'verdict', 'FAIL\n')
         F.write(self.plan / review / 'review.meta', f'source=review\nintegration={self.accepted}\n')
-        (self.plan / 'final-review').symlink_to(review)
+        F.link_folder(review, self.plan / 'final-review')
         [found] = self.get('diff')['findings']
         self.assertEqual((found['severity'], found['pin']['path'], found['pin']['line']), ('P1', 'a.txt', 2))
         # What is merged since is not what that review read. A file that went shows the lines it had.
@@ -149,6 +149,15 @@ class Landing(unittest.TestCase):
         self.assertEqual([(f['status'], f['additions'], f['deletions'], len(f['hunks'])) for f in data['files']],
                          [('modified', 1, 1, 1), ('added', 1, 0, 1), ('added', 1, 0, 1), ('deleted', 0, 3, 1)])
         self.assertEqual(data['findings'], [])
+
+    def test_a_persons_own_git_settings_change_nothing_of_the_diff(self):
+        mine = self.repo.parent / 'gitconfig'
+        for key, value in (('color.ui', 'always'), ('diff.noprefix', 'true'), ('diff.srcPrefix', 'old/'), ('diff.dstPrefix', 'new/')):
+            self.git('config', '--file', str(mine), key, value)
+        with patch.dict(os.environ, GIT_CONFIG_GLOBAL=str(mine)):
+            data = self.get('diff')
+        self.assertEqual([(f['old'], f['new'], f['additions'], f['deletions']) for f in data['files']],
+                         [('a.txt', 'a.txt', 1, 1), (None, 'caf\u00e9.txt', 1, 0)])
 
     def test_the_list_says_where_it_landed_until_the_run_does_more(self):
         self.assertNotIn('landed', self.catalog.runs()[0])

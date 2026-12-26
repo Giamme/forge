@@ -100,6 +100,8 @@ export function comesTo(target, how = {}) {
 //
 // A notice of the app that lies over it is put away first, as a person does: it stays for as long as the pointer is on it. One
 // that has the target in it stays: it still moves when it has just come, and the pointer is then beside the target for a moment.
+// The pointer on one holds them all, but not one that was on its way out by then. Those above it drop into its place, and the
+// way up of a press in that moment came to the page beneath: so it is pressed once none goes any more.
 export async function pressOn(page, target, times = 1, meanwhile = null, button = 'left') {
   for (let again = 0; again < 3; again++) {
     await isOver(page, target)
@@ -116,7 +118,13 @@ export async function pressOn(page, target, times = 1, meanwhile = null, button 
     }
     // A page that went away with the press heard it.
     const all = { presses: times, ends: times }
-    const heard = ears ? await Promise.race([ears.evaluate((so) => so).catch(() => all), new Promise((done) => setTimeout(done, 1000, all))]) : all
+    const ask = () => (ears ? Promise.race([ears.evaluate((so) => so).catch(() => all), new Promise((done) => setTimeout(done, 1000, all))]) : all)
+    let heard = await ask()
+    // The app hands on to the page what the browser gave it in the page's place (workbench/stray-press.ts), a moment later.
+    for (let wait = 0; !heard.presses && wait < 10; wait++) {
+      await new Promise((done) => setTimeout(done, 50))
+      heard = await ask()
+    }
     if (heard.presses && !heard.ends && !meanwhile) console.log(`  note: the way up of a press on ${target} came to something else`)
     if (heard.presses) return
     console.log(`  note: the browser lost a press on ${target}: pressed again`)
@@ -127,12 +135,35 @@ async function isOver(page, target, how) {
   const come = comesTo(target, how)
   const on = await until(async () => {
     await come()
-    const is = await target.evaluate((el) => (el.matches(':hover') ? 'on' : el.closest('[data-slot=toast]') ? 'in a notice' : ''), null, { timeout: 500 }).catch(() => '')
+    const is = await target
+      .evaluate(
+        (el) => {
+          const notice = el.closest('[data-slot=toast]')
+          const drops = !!notice && [...el.ownerDocument.querySelectorAll('[data-slot=toast][data-ending-style]')].some((one) => one !== notice)
+          return el.matches(':hover') && !drops ? 'on' : notice ? 'in a notice' : ''
+        },
+        null,
+        { timeout: 500 },
+      )
+      .catch(() => '')
     if (is === 'on') return true
     if (!is) await page.locator('[data-slot=toast]:hover [data-slot=toast-close]').click({ timeout: 500 }).catch(() => {})
     return false
   }, 16)
-  if (!on) throw new Error(`the pointer never came to ${target}`)
+  if (!on) throw new Error(`the pointer never came to ${target}: ${await inTheWay(target)}`)
+}
+
+// inTheWay says for the log what keeps the pointer from something: what lies where it is, and what the page takes the pointer
+// to be on; or that there is nothing of the kind, or more than one.
+function inTheWay(target) {
+  const look = (el) => {
+    const said = (one) => (one ? `<${one.localName} class="${one.className}"> ${one.textContent.trim().slice(0, 60)}` : 'nothing')
+    const { x, y, width, height } = el.getBoundingClientRect()
+    const there = el.ownerDocument.elementFromPoint(x + width / 2, y + height / 2)
+    const lies = el.contains(there) ? `it lies free${el.disabled ? ', and is off' : ''}` : `${said(there)} is there`
+    return `at ${Math.round(x)}, ${Math.round(y)} ${lies}, and the pointer is on ${said([...el.ownerDocument.querySelectorAll(':hover')].at(-1))}`
+  }
+  return target.evaluate(look, null, { timeout: 500 }).catch((error) => error.message.split('\n')[0])
 }
 
 // wordsUnder gives the words in a row that a key lies over which only shows as the pointer comes: whoever reads the row has

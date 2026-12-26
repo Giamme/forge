@@ -13,10 +13,11 @@ import (
 	"regexp"
 	"runtime"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Giamme/forge/dash/internal/forgefind"
 )
 
 // The states of a harness on this machine.
@@ -359,16 +360,8 @@ func knownFolders(sys System) []folder {
 		for _, sub := range [][]string{{".local", "bin"}, {".opencode", "bin"}, {".grok", "bin"}, {".npm-global", "bin"}, {"bin"}} {
 			add(filepath.Join(append([]string{home}, sub...)...), filepath.Join(append([]string{home}, sub...)...))
 		}
-		versions, _ := filepath.Glob(filepath.Join(home, ".nvm", "versions", "node", "*", "bin"))
-		sort.SliceStable(versions, func(i, j int) bool { // the newest node first, as a guess
-			a, b := filepath.Base(filepath.Dir(versions[i])), filepath.Base(filepath.Dir(versions[j]))
-			if order := compare(a, b); order != 2 {
-				return order == 1
-			}
-			return a > b
-		})
-		for _, dir := range versions {
-			add(dir, dir)
+		for _, node := range forgefind.NvmNodes(home) { // the newest node first, as a guess
+			add(filepath.Join(node, "bin"), filepath.Join(node, "bin"))
 		}
 	}
 	for _, dir := range sys.Shared {

@@ -514,7 +514,7 @@ try {
     const answering = starterFrame.evaluate(([run, task]) => window.answerTask(run, task), [waiting.run, waiting.task])
     const answerAsk = page.getByRole('alertdialog')
     await answerAsk.getByText('Starter asks to answer a task’s question').waitFor({ timeout: 10_000 })
-    await answerAsk.getByText(`forge control retry`).first().waitFor({ timeout: 10_000 })
+    await answerAsk.getByText(/forge'? control retry/).first().waitFor({ timeout: 10_000 })
     if (shots) await page.screenshot({ path: join(shots, 'extension-control-confirm.png') })
     await runIn(answerAsk, 'answerAsk')
     const answered = await answering

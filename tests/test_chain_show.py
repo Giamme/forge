@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 sys.path.insert(0, str(ROOT / 'ui'))
 
+import forge_posix  # noqa: E402
 import forge_registry  # noqa: E402
 from forge_ui.reader import Catalog, detail, run_key, summarize  # noqa: E402
 
@@ -49,9 +50,9 @@ class ChainShowTests(unittest.TestCase):
         self.addCleanup(self.env.stop)
         self.a = self.plan('a', 'plan-a')
         self.b = self.plan('b', 'plan-b')
-        # The file stores a symlink to A, not A's real path: matching is on the resolved path.
+        # The file stores a link to A, not A's real path: matching is on the resolved path.
         link = self.base / 'via-a'
-        link.symlink_to(self.a, target_is_directory=True)
+        forge_posix.link_folder(self.a, link)
         (self.b / 'after').write_text(str(link) + '\n')
         self.plain = self.plan('plain', 'plan-plain')
         for plan in (self.a, self.b, self.plain):

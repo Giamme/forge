@@ -44,7 +44,7 @@ func TestAnUpdateGoesThroughTheChannelItWasInstalledWith(t *testing.T) {
 	}{
 		{"npm under nvm: that node's npm, with that node first on PATH",
 			found("codex", codex, Install{ID: "npm", Package: "@openai/codex", Prefix: nvm}),
-			[]command.Step{{Argv: []string{nvmNPM, "install", "-g", "@openai/codex@latest"}, Line: nvmNPM + " install -g @openai/codex@latest",
+			[]command.Step{{Argv: []string{nvmNPM, "install", "-g", "@openai/codex@latest"}, Line: command.Quote(nvmNPM) + " install -g @openai/codex@latest",
 				Env: []string{"PATH=" + filepath.Join(nvm, "bin") + string(os.PathListSeparator) + onPath}}}},
 		{"npm on PATH, its prefix",
 			found("codex", codex, Install{ID: "npm", Package: "@openai/codex", Prefix: filepath.Join(home, "usr")}),
@@ -62,7 +62,7 @@ func TestAnUpdateGoesThroughTheChannelItWasInstalledWith(t *testing.T) {
 		{"a Homebrew cask, by that Homebrew",
 			found("codex", codex, Install{ID: "brew", Prefix: brew, Brew: &Brew{Kind: "cask", Name: "codex"}}),
 			[]command.Step{{Argv: []string{filepath.Join(brew, "bin", "brew"), "upgrade", "--cask", "codex"},
-				Line: filepath.Join(brew, "bin", "brew") + " upgrade --cask codex"}}},
+				Line: command.Quote(filepath.Join(brew, "bin", "brew")) + " upgrade --cask codex"}}},
 		{"a tap's formula",
 			found("opencode", opencode, Install{ID: "brew", Prefix: filepath.Join(home, "usr"), Brew: &Brew{Kind: "formula", Name: "anomalyco/tap/opencode-v2"}}),
 			[]command.Step{{Argv: []string{filepath.Join(onPath, "brew"), "upgrade", "anomalyco/tap/opencode-v2"}, Line: "brew upgrade anomalyco/tap/opencode-v2"}}},
@@ -71,7 +71,7 @@ func TestAnUpdateGoesThroughTheChannelItWasInstalledWith(t *testing.T) {
 			[]command.Step{{Argv: []string{codex, "update"}, Line: "codex update"}}},
 		{"one that PATH does not find is named by its path",
 			found("opencode", elsewhere, Install{ID: "installer"}),
-			[]command.Step{{Argv: []string{elsewhere, "upgrade"}, Line: elsewhere + " upgrade"}}},
+			[]command.Step{{Argv: []string{elsewhere, "upgrade"}, Line: command.Quote(elsewhere) + " upgrade"}}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -81,7 +81,7 @@ func TestAnUpdateGoesThroughTheChannelItWasInstalledWith(t *testing.T) {
 			}
 			shown := tc.found.Binary
 			if tc.found.Path == elsewhere {
-				shown = elsewhere
+				shown = command.Quote(elsewhere)
 			}
 			want := append(append([]command.Step{}, tc.want...),
 				command.Step{Argv: []string{tc.found.Path, "--version"}, Line: shown + " --version"}, doctorStep)
@@ -244,7 +244,7 @@ func TestAPackageManagerThatIsNotHereIsSaidBeforeItIsRun(t *testing.T) {
 	node := filepath.Join(home, ".nvm", "versions", "node", "v24.1.0", "bin")
 	npm := program(t, filepath.Join(node, "npm"), "11.0.0")
 	plan, manual, err = p.install(openclaude, "npm")
-	want := command.Step{Argv: []string{npm, "install", "-g", "@twigpine/openclaude"}, Line: npm + " install -g @twigpine/openclaude",
+	want := command.Step{Argv: []string{npm, "install", "-g", "@twigpine/openclaude"}, Line: command.Quote(npm) + " install -g @twigpine/openclaude",
 		Env: []string{"PATH=" + node + string(os.PathListSeparator) + p.sys.Path}}
 	if err != nil || manual != nil || !reflect.DeepEqual(plan.Steps, []command.Step{want}) {
 		t.Errorf("npm under nvm, not on PATH: %+v %+v %v, want %+v", plan.Steps, manual, err, want)
