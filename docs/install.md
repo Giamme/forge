@@ -57,7 +57,7 @@ forge install
 
 On Windows, stop [the app](dashboard.md) first if you have it, with `forge.cmd dash stop`: npm cannot
 replace forge's folder while the app runs. It says `EBUSY: resource busy or locked` then, and leaves
-what is there as it was.
+what is there as it was. Your runs go on without the app.
 
 The links point into npm's global package directory, so they keep working across updates;
 `forge install` refreshes antigravity's copied plugin. Under nvm, that directory belongs to
