@@ -170,7 +170,8 @@ def commands(row):
     if st == 'dirty':
         return [dict(label='see what is uncommitted', command='git -C %s status' % quote(path))]
     if st == 'missing' and repo:
-        return [dict(label='forget the missing folder', command='git -C %s worktree prune' % quote(repo))]
+        # Not `git worktree prune`: it forgets every worktree whose folder is not there just now, on an unplugged disk too.
+        return [dict(label='forget the missing folder', command='git -C %s worktree remove %s' % (quote(repo), quote(path)))]
     if st == 'unknown' and row.get('leftover'):
         return [dict(label='delete the leftover folder: git no longer knows it as a worktree (look inside first)',
                      command='rm -rf -- %s' % quote(path))]

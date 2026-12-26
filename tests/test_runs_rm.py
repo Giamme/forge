@@ -301,6 +301,20 @@ class DeleteTests(RmCase):
         unmerged = [b for b in result['branches'] if b['status'] == 'UNMERGED'][0]
         self.assertIn(unmerged['sha'], unmerged['note'], 'what a deleted branch pointed at is reported')
 
+    def test_git_forgets_the_runs_own_worktree_whose_folder_is_gone_and_no_persons(self):
+        """A person's can be out of sight for a while: on a disk that is not plugged in, or on the computer around a container."""
+        wts = self.make_worktrees()
+        mine = self.worktree('mine', 'feature', root=self.root / 'disk')
+        (mine / 'staged.txt').write_text('staged\n')
+        self.git('add', 'staged.txt', cwd=mine)
+        mine.rename(self.root / 'away')
+        shutil.rmtree(wts['b'])
+        done, _ = self.rmj(self.plan, '--yes', '--worktrees', '--branches')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(sorted(self.branches()), ['feature', 'main', 'other/feature'])
+        (self.root / 'away').rename(mine)
+        self.assertEqual(self.git('status', '--porcelain', cwd=mine), 'A  staged.txt\n')
+
     def test_a_worktree_that_git_never_finished_goes_too_and_one_that_a_person_locked_stays(self):
         wts = self.make_worktrees()
         for name in ('a', '_group-g1'):          # what a `git worktree add` leaves that was killed in the middle of its checkout

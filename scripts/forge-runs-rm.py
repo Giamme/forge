@@ -9,7 +9,7 @@ the delete:
   preserve    a strict dataset import of the run: every event must be stored
   archive     a self-describing .tar.gz under <data home>/archive/, never replacing one (--no-archive skips it)
   intent      the dataset event run_delete_started
-  worktrees   --worktrees: remove the run's clean worktrees, then `git worktree prune`
+  worktrees   --worktrees: remove the run's clean worktrees; git forgets those whose folder is gone
   branches    --branches: `git branch -D` the run's branches not checked out anywhere
   remove      shutil.rmtree of the run dir
   record      the dataset event run_deleted, from the identity read before the removal
@@ -548,7 +548,7 @@ def inspect_git(run):
             run.removable.add(wt['path'])
         elif kind:
             if not os.path.isdir(wt['path']):
-                entry.update(dirty=False, note='missing on disk; `git worktree prune` forgets it')
+                entry.update(dirty=False, note='missing on disk: only git still lists it')
             else:
                 code, out, err = git(wt['path'], 'status', '--porcelain', '--untracked-files=normal')
                 entry['dirty'] = code != 0 or bool(out.strip())
@@ -619,8 +619,7 @@ def plan_steps(run, args, dest, keep):
             dest, size_text(run.estimate), '; %d file(s) left out' % run.left_out if run.left_out else '')
     worktrees = 'skipped (no --worktrees)' + ('; %d run worktree(s) stay in place' % standing if standing else '')
     if args.worktrees:
-        worktrees = 'remove %d clean worktree(s)%s, then git worktree prune' % (
-            len(clean), ', keep %d dirty' % len(dirty) if dirty else '')
+        worktrees = 'remove %d clean worktree(s)%s' % (len(clean), ', keep %d dirty' % len(dirty) if dirty else '')
     branches = 'skipped (no --branches)' + ('; %d run branch(es) stay' % len(names) if names else '')
     if args.branches:
         going = [b['name'] for b in run.branches if not b['stays_checked_out']]
@@ -688,11 +687,20 @@ def remove_run_dir(run):
 
 
 def remove_worktrees(run):
-    """Step 4: `git worktree remove` on the run's clean worktrees, then prune. Never --force, but for one that git never
-    finished: it is locked, and what is missing there reads as a change. Returns an error text, or None."""
+    """Step 4: `git worktree remove` on the run's clean worktrees. Never --force, but for one that git never finished: it is
+    locked, and what is missing there reads as a change. Returns an error text, or None.
+
+    One whose folder is gone is taken off git's list in the same way. Never `git worktree prune`: that forgets every worktree whose
+    folder is not there just now, a person's too, on a disk that is not plugged in or on the computer around a container, with what is
+    staged there and the commits of no branch."""
     problems = []
     for entry in run.worktrees:
-        if entry['kind'] != 'run' or entry['dirty'] or entry['note'].startswith('missing'):
+        if entry['kind'] != 'run' or entry['dirty']:
+            continue
+        if entry['note'].startswith('missing'):
+            code, _, err = (0, '', '') if 'locked' in entry['note'] else remove_worktree(run.repo, entry['path'])
+            if code != 0:
+                problems.append('%s: %s' % (entry['path'], (err or 'git worktree remove exit %d' % code).splitlines()[0]))
             continue
         half = entry['path'] in run.half
         force = ['--force', '--force'] if half else []
@@ -713,9 +721,6 @@ def remove_worktrees(run):
         else:
             entry['note'] = (err or 'git worktree remove exit %d' % code).splitlines()[0]
             problems.append('%s: %s' % (entry['path'], entry['note']))
-    code, _, err = git(run.repo, 'worktree', 'prune')
-    if code != 0:
-        problems.append('git worktree prune: ' + (err or 'exit %d' % code))
     for member in run.members:
         root = member['wt_root']
         if os.path.isdir(root) and not os.path.islink(root):

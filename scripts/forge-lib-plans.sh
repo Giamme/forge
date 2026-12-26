@@ -144,6 +144,7 @@ EOF
   if [ -n "$PLANS_U_WT" ]; then
     forge_worktree_remove "$PLANS_U_REPO" --force "$PLANS_U_WT" >/dev/null 2>&1
     rm -rf "$PLANS_U_WT"
+    forge_worktree_forget "$PLANS_U_REPO" "$PLANS_U_WT"
   fi
   [ -z "$PLANS_U_BR" ] || git -C "$PLANS_U_REPO" branch -D "$PLANS_U_BR" >/dev/null 2>&1
   if [ "$PLANS_U_WTR_NEW" = 1 ] && [ -n "$PLANS_U_WTR" ]; then rm -rf "$PLANS_U_WTR"; fi
@@ -152,7 +153,6 @@ EOF
     else rm -rf "$PLANS_U_PLAN"/* "$PLANS_U_PLAN"/.[!.]* 2>/dev/null
     fi
   fi
-  [ -z "$PLANS_U_REPO" ] || git -C "$PLANS_U_REPO" worktree prune >/dev/null 2>&1
   return 0
 }
 
@@ -165,6 +165,7 @@ $PLANS_U_JOURNAL"
 plans_make_integration() { # plans_make_integration <repo> <branch> <commit> <wt>
   git -C "$1" branch "$2" "$3" >/dev/null 2>&1 || return 1
   PLANS_U_BR="$2"
+  forge_worktree_forget "$1" "$4"
   forge_worktree_add "$1" "$4" "$2" >/dev/null 2>&1 || return 1
   PLANS_U_WT="$4"
 }
@@ -369,7 +370,7 @@ plans_chain_tree() { # plans_chain_tree <plan> <repo>
 plans_chain_tree_drop() { # plans_chain_tree_drop <plan> <repo>
   [ -e "$1/planner.tree" ] || return 0
   forge_worktree_remove "$2" --force "$1/planner.tree" >/dev/null 2>&1 \
-    || { rm -rf "$1/planner.tree"; git -C "$2" worktree prune >/dev/null 2>&1; }
+    || { rm -rf "$1/planner.tree"; forge_worktree_forget "$2" "$1/planner.tree"; }
   return 0
 }
 
@@ -1275,7 +1276,6 @@ do_split() {
   plans_reset_undo
   PLANS_U_REPO="$REPO"; PLANS_U_PLAN="$NEW"; PLANS_U_WTR="$NEWWTR"
   trap 'plans_undo; exit 130' INT TERM
-  git -C "$REPO" worktree prune >/dev/null 2>&1
   if [ -d "$NEW" ]; then PLANS_U_PLAN_NEW=0
   else mkdir -p "$NEW" || { plans_undo; die "could not create '$NEW'" 3; }; PLANS_U_PLAN_NEW=1
   fi
@@ -1297,6 +1297,7 @@ do_split() {
     old_branches="$old_branches $oldbr"
     if [ -e "$oldwt/.git" ]; then
       head_ref="$(git -C "$oldwt" symbolic-ref -q HEAD 2>/dev/null)"
+      forge_worktree_forget "$REPO" "$newwt"
       git -C "$REPO" worktree move "$oldwt" "$newwt" >/dev/null 2>&1 \
         || { plans_undo; trap - INT TERM; die "could not move worktree $oldwt to $newwt" 3; }
       plans_journal move "$oldwt" "$newwt"

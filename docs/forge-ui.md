@@ -292,8 +292,8 @@ press the button, with no dry run. The HTTP shapes are in
   run, task, branch, last commit, size and status (in use, uncommitted changes, locked, needed by
   the run, failed task, finished, missing on disk, not forge's, unknown to git, removed), and the
   command that removes it safely, to copy. Those copied commands never use `--force` (`git worktree
-  remove`, `git branch -d` for a finished merged branch, `rm -rf` for a leftover folder, `git status`
-  or `git worktree prune` when that is the safe next step). The per-run `forge runs rm … --dry-run`
+  remove`, also for one whose folder is gone, `git branch -d` for a finished merged branch, `rm -rf`
+  for a leftover folder, or `git status` when that is the safe next step). The per-run `forge runs rm … --dry-run`
   line is still only copied: it would delete the run directory as well. When the server can write,
   the filtered view adds a checkbox and *Remove* on each row that can go, *Select all* for those
   rows, *Remove selected*, and *Delete merged branches too*. *Remove* and *Remove selected* both

@@ -1961,12 +1961,10 @@ ensure_worktree() { # ensure_worktree <repo> <wt> <br> <base> <tdir> <plan> <id>
   fi
   rm -f "$tdir/setup.before"; : > "$tdir/setup.unfinished"
   # A worktree directory deleted by hand leaves its registration behind, and that registration
-  # blocks `worktree add` with "already exists": prune, then add again. Only after a failed add:
-  # tasks start together, and a prune while another task's add is midway removes that task's
-  # half-made registration ("could not open '.git/worktrees/<id>/gitdir'"). The second add also
-  # recovers from a prune that another forge process ran at that moment.
+  # blocks `worktree add` with "already exists": forget it, then add again. The second add also
+  # recovers from a `git worktree prune` that somebody ran while the first was midway.
   add_task_worktree "$REPO" "$wt" "$br" "$base" >"$tdir/worktree.out" 2>&1 || {
-    (cd "$REPO" && git worktree prune >/dev/null 2>&1)
+    forge_worktree_forget "$REPO" "$wt"
     add_task_worktree "$REPO" "$wt" "$br" "$base" >>"$tdir/worktree.out" 2>&1
   } || return 1
   forge_worktree_event created "$PLAN" "$REPO" "$wt" "$br" task "$id"

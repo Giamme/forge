@@ -193,7 +193,7 @@ class CommandTests(Fixture):
         self.assertEqual([c['command'] for c in rows['bad']['commands']], [f'git -C {repo} worktree remove {q(self.root / "bad")}'])
         self.assertIn('branch stays', rows['bad']['note'])
         self.assertEqual([c['command'] for c in rows['dirty']['commands']], [f'git -C {q(self.root / "dirty")} status'])
-        self.assertEqual([c['command'] for c in rows['gone']['commands']], [f'git -C {repo} worktree prune'])
+        self.assertEqual([c['command'] for c in rows['gone']['commands']], [f'git -C {repo} worktree remove {q(self.root / "gone")}'])
         for name in ('locked', '_integration', 'stranger', 'mine'):
             self.assertEqual(rows[name]['commands'], [], name)
         self.assertIn("'", repo)                          # the space in the path is quoted

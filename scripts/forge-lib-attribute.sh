@@ -40,7 +40,6 @@ attribute_commit() { # attribute_commit <k>
 # worktree at the path is a leftover of an earlier search and is reused.
 attribute_scratch_pick() { # attribute_scratch_pick <wt_root>
   local root="$1" name="_attribute" i=0
-  git -C "$ATTR_REPO" worktree prune >/dev/null 2>&1
   while :; do
     if ! { [ -s "$ATTR_PLAN/tasks.tsv" ] && all_ids "$ATTR_PLAN/tasks.tsv" | grep -qxF -- "$name"; } \
        && { [ ! -e "$root/$name" ] || { [ -e "$root/$name/.git" ] && ! git -C "$root/$name" symbolic-ref -q HEAD >/dev/null 2>&1; }; }; then
@@ -50,6 +49,7 @@ attribute_scratch_pick() { # attribute_scratch_pick <wt_root>
   done
   ATTR_SCRATCH="$root/$name"
   ATTR_SCRATCH_OWNED=1
+  forge_worktree_forget "$ATTR_REPO" "$ATTR_SCRATCH"
 }
 
 attribute_scratch_remove() {
@@ -58,7 +58,7 @@ attribute_scratch_remove() {
     forge_worktree_event removed "$ATTR_PLAN" "$ATTR_REPO" "$ATTR_SCRATCH" - attribute
   fi
   rm -rf "$ATTR_SCRATCH"
-  git -C "$ATTR_REPO" worktree prune >/dev/null 2>&1
+  forge_worktree_forget "$ATTR_REPO" "$ATTR_SCRATCH"
   return 0
 }
 

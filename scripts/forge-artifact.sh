@@ -208,6 +208,14 @@ forge_worktree_add() {
   echo "the repository's post-checkout hook failed; the worktree is used as it is"
 }
 
+# forge_worktree_forget <repo> <worktree>: takes a worktree of forge's whose folder is gone off git's list, where it would keep git from
+# making another in its place. Never `git worktree prune`: that forgets every worktree whose folder is not there just now, a person's
+# too, on a disk that is not plugged in or on the computer around a container, with what is staged there and the commits of no branch.
+# One that somebody locked stays, and git says so when the next is made there.
+forge_worktree_forget() {
+  [ -e "$2" ] || forge_worktree_remove "$1" "$2" >/dev/null 2>&1 || true
+}
+
 # forge_commit_hooks <repo>: the commit hooks that git would run there, one a line.
 forge_commit_hooks() (
   cd "$1" 2>/dev/null && dir="$(git rev-parse --git-path hooks 2>/dev/null)" || exit 0

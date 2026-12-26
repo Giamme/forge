@@ -9,8 +9,8 @@ ui/forge_ui/worktrees.py `compute`, the one rule set, never a copy of it.
                       (`git branch -d <branch>`, which refuses an unmerged branch).
   unknown + leftover  the folder is deleted (shutil.rmtree), after checking again that git does
                       not list it as a worktree.
-  anything else       skipped with a reason: in_use, dirty, locked, needed, missing (run
-                      `git worktree prune`), foreign, removed, and a path that is no row.
+  anything else       skipped with a reason: in_use, dirty, locked, needed, missing (its folder is
+                      gone), foreign, removed, and a path that is no row.
 
 Each removal is recorded the way `forge runs rm` records one: a `worktree_removed` dataset event
 (with the actor) and a `gone` entry in forge's location list.
@@ -56,7 +56,7 @@ SKIPS = {
     'dirty': 'it has uncommitted changes',
     'locked': 'it is locked by git',
     'needed': 'the integration worktree of a run not integrated yet',
-    'missing': 'its folder is gone: run git worktree prune',
+    'missing': 'its folder is gone: git worktree remove with this path makes git forget it',
     'foreign': "not forge's worktree",
     'removed': 'already removed',
     'unknown': 'a folder git does not list, and not a leftover: look inside before deleting it',
