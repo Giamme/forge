@@ -193,22 +193,15 @@ func namesFile(list []byte) bool { return fileAddress.Match(list) }
 // Wails sees to it. When it ends again and again, the page itself knows (dash/web/src/lib/page-ended.ts).
 func (d *desktop) keepPage() {
 	var (
-		first     func(widget uintptr) uintptr
-		next      func(widget uintptr) uintptr
-		isA       func(object, kind uintptr) int32
 		connect   func(object uintptr, signal string, call, data, free uintptr, flags int32) uint64
-		viewType  func() uintptr
 		actionOf  func(decision uintptr) uintptr
 		requestOf func(action uintptr) uintptr
 		addressOf func(request uintptr) string
 		ignore    func(decision uintptr)
 		loadAgain func(view uintptr)
 	)
-	window := uintptr(d.win.NativeWindow())
-	if window == 0 || !fromGTK(map[any]string{&first: "gtk_widget_get_first_child", &next: "gtk_widget_get_next_sibling",
-		&isA: "g_type_check_instance_is_a", &connect: "g_signal_connect_data"}) ||
-		!fromWebKit(map[any]string{&viewType: "webkit_web_view_get_type",
-			&actionOf:  "webkit_navigation_policy_decision_get_navigation_action",
+	if !fromGTK(map[any]string{&connect: "g_signal_connect_data"}) ||
+		!fromWebKit(map[any]string{&actionOf: "webkit_navigation_policy_decision_get_navigation_action",
 			&requestOf: "webkit_navigation_action_get_request", &addressOf: "webkit_uri_request_get_uri",
 			&ignore: "webkit_policy_decision_ignore", &loadAgain: "webkit_web_view_reload"}) {
 		return
@@ -226,11 +219,29 @@ func (d *desktop) keepPage() {
 		loadAgain(view)
 		return 0
 	})
+	d.inWebView(func(view uintptr) {
+		connect(view, "decide-policy", decide, 0, 0, 0)
+		connect(view, "web-process-terminated", ended, 0, 0, 0)
+	})
+}
+
+// inWebView does something with the web view in the window, on the main thread.
+func (d *desktop) inWebView(do func(view uintptr)) {
+	var (
+		first    func(widget uintptr) uintptr
+		next     func(widget uintptr) uintptr
+		isA      func(object, kind uintptr) int32
+		viewType func() uintptr
+	)
+	window := uintptr(d.win.NativeWindow())
+	if window == 0 || !fromGTK(map[any]string{&first: "gtk_widget_get_first_child", &next: "gtk_widget_get_next_sibling",
+		&isA: "g_type_check_instance_is_a"}) || !fromWebKit(map[any]string{&viewType: "webkit_web_view_get_type"}) {
+		return
+	}
 	var look func(widget uintptr)
 	look = func(widget uintptr) {
 		if isA(widget, viewType()) != 0 {
-			connect(widget, "decide-policy", decide, 0, 0, 0)
-			connect(widget, "web-process-terminated", ended, 0, 0, 0)
+			do(widget)
 			return
 		}
 		for child := first(widget); child != 0; child = next(child) {

@@ -1,5 +1,6 @@
 // What New run shows where no plan came of a goal: why, in a sentence, what helps, what the planner said instead, and
 // Plan again, which takes the place of the planning that failed. Below it, what the planner did until then.
+import { useState } from 'react'
 import { Clamp } from '@/components/clamp'
 import { Markdown } from '@/components/forge/markdown'
 import { Icon } from '@/components/icons'
@@ -7,13 +8,21 @@ import { Button } from '@/components/ui/button'
 import { noPlan } from '@/lib/no-plan'
 import type { Plan } from '@/lib/plans'
 import { useNow } from '@/lib/time'
+import { useReadyForRuns } from '@/workbench/ready-for-runs'
 import { SignInKey, WhyNot } from './failure'
 import { DiscardKey } from './plan-keys'
 import { PlannerLog } from './planner'
 import { usePlanAgain } from './use-next-run'
 
+// What is made of a folder that no run can start in, by the cause that forge names (scripts/forge_failure.py).
+const MAKES: Record<string, string> = { not_git: 'Make it a repository', no_commit: 'Make the first commit' }
+
 export function PlanFailed({ plan }: { plan: Plan }) {
   const again = usePlanAgain(plan)
+  const makeReady = useReadyForRuns()
+  const [ready, setReady] = useState(false)
+  const cause = plan.failure?.cause ?? ''
+  const make = !ready && plan.repo ? MAKES[cause] : undefined
   const failure = noPlan(plan, useNow(30_000) / 1000)
   const worked = (plan.planner_events ?? []).some((event) => event.kind !== 'text')
   return (
@@ -29,9 +38,15 @@ export function PlanFailed({ plan }: { plan: Plan }) {
           )}
           <div className="mt-3 flex flex-wrap gap-1.5">
             <SignInKey failure={failure} size="default" />
-            <Button disabled={!again} onClick={() => again?.()} data-goes-on>
+            {make && (
+              <Button onClick={() => makeReady(plan.repo!, { commit: cause === 'no_commit', onDone: () => setReady(true), goOn: () => again?.() })} data-goes-on>
+                {make}
+                <Icon name="arrow" size={13} />
+              </Button>
+            )}
+            <Button variant={make ? 'outline' : 'default'} disabled={!again} onClick={() => again?.()} data-goes-on>
               Plan again
-              <Icon name="arrow" size={13} />
+              {!make && <Icon name="arrow" size={13} />}
             </Button>
             <DiscardKey plan={plan} />
           </div>

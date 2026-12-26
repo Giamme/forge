@@ -25,11 +25,6 @@ export interface Lane {
   ready: number | null // when the task could start (all it waits on had merged), if it started later
 }
 
-export interface Span {
-  start: number
-  end: number
-}
-
 const ROLE: Record<string, string> = { dwarf: 'work', solo: 'work', qa: 'review' }
 
 // The kind of a review's bar, by its lamp.
@@ -94,26 +89,19 @@ export function lanesOf(run: RunDetail, now: number, at: number | null = null): 
   return lanes
 }
 
-// spanOf is from the first bar to the end of the last; null before anything started.
-export function spanOf(lanes: readonly Lane[]): Span | null {
-  const bars = lanes.flatMap((lane) => lane.bars)
-  if (!bars.length) return null
-  return { start: Math.min(...bars.map((bar) => bar.start)), end: Math.max(...bars.map((bar) => bar.end)) }
-}
-
 const M = 60
 const H = 3600
 const D = 86400
 const STEPS = [1, 2, 5, 10, 15, 30, M, 2 * M, 5 * M, 10 * M, 15 * M, 30 * M, H, 2 * H, 3 * H, 6 * H, 12 * H, D, 2 * D, 7 * D, 14 * D, 30 * D]
 
-// ticksOf is the round times in a run of `seconds`, at most `most` of them after 0.
-export function ticksOf(seconds: number, most = 8): number[] {
-  const step = STEPS.find((s) => seconds / s <= most) ?? STEPS[STEPS.length - 1] * Math.ceil(seconds / most / STEPS[STEPS.length - 1])
-  return Array.from({ length: Math.floor(seconds / step) + 1 }, (_, i) => i * step)
+// stepOf is how far apart the round times stand on the scale of a run of `seconds`: at most `most` of them after 0.
+export function stepOf(seconds: number, most = 8): number {
+  return STEPS.find((s) => seconds / s <= most) ?? STEPS[STEPS.length - 1] * Math.ceil(seconds / most / STEPS[STEPS.length - 1])
 }
 
 // tickWords: 0, 30s, 10m, 1h, 1h30m, 2d.
-export function tickWords(seconds: number): string {
+export function tickWords(moment: number): string {
+  const seconds = Math.round(moment)
   if (seconds === 0) return '0'
   if (seconds < M) return `${seconds}s`
   if (seconds < H) return seconds % M ? duration(seconds) : `${seconds / M}m`

@@ -373,6 +373,7 @@ function CommandDialog({
   const toneLabel = readOnly ? 'Read-only: copy the command' : ask.dryRun ? 'Dry run first' : 'Asks first'
   const first = ask.dryRun ? dryState : realState
   const held = !isSlow && (!!ask.closeOnDone || !!ask.summary)
+  const text = typeof ask.text === 'function' ? ask.text(first) : ask.text
 
   return (
     <AlertDialog open onOpenChange={onOpenChange}>
@@ -382,7 +383,7 @@ function CommandDialog({
             <div className={cn('label-small', readOnly ? 'text-muted-foreground' : 'text-warn-ink')}>{toneLabel}</div>
             <AlertDialogTitle className="mt-0.5">{ask.title}</AlertDialogTitle>
           </div>
-          {ask.text && <AlertDialogDescription render={<div />}>{ask.text}</AlertDialogDescription>}
+          {text && <AlertDialogDescription render={<div />}>{text}</AlertDialogDescription>}
           {ask.pick && (
             <label className="flex items-center gap-2 text-[13px] text-ink">
               {ask.pick.label}

@@ -105,6 +105,8 @@ describe('StageView', () => {
     const host = vi.mocked(createStage).mock.calls[0][0]
     expect(host).toHaveClass('forge-stage')
     expect(view.container.querySelector('[data-slot=stage]')).toContainElement(host)
+    expect(callbacks.alone).toBe(true) // nothing in the panel scrolls: the wheel is the stage's before a press in it
+    expect(callbacks.between!(new Date(2026, 11, 25, 8, 1).getTime() / 1000, new Date(2026, 11, 26, 10, 11).getTime() / 1000)).toBe('25 Dec 08:01 to 26 Dec 10:11')
     await act(async () => resolve(stage))
     expect(stage.setMode).toHaveBeenCalledWith('plan')
     expect(stage.showRun).toHaveBeenLastCalledWith(run, { mode: 'plan', sel: null })

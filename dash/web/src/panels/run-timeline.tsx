@@ -1,14 +1,16 @@
 // RunTimeline is the run on the clock: a lane for each task, in the order they started, with a bar for each
 // step it took. A dwarf's work is plain and a review has the lamp of its verdict, so a lane reads as the task
 // went: work, a failed review, more work, a passed one. A dashed line is a task that could start and waited
-// for a slot. Pointing at a bar says it; a lane picks its task, as a row of Tasks does.
+// for a slot. The scale is the run's clock: a long stretch in which nothing ran is a narrow band. Pointing at a bar
+// or a band says it; a lane picks its task, as a row of Tasks does.
 import { Lamp } from '@/components/forge/lamp'
 import { Tip } from '@/components/tooltip-button'
 import type { RunDetail } from '@/lib/forge'
+import type { RunClock } from '@/lib/runmap'
 import { taskLook } from '@/lib/status'
 import { nowText, taskTime } from '@/lib/tasknow'
-import { duration, hourOf, span } from '@/lib/time'
-import { lanesOf, laneWords, spanOf, tickWords, ticksOf, type Bar, type BarKind, type Lane, type Span } from '@/lib/timeline'
+import { between, duration, span } from '@/lib/time'
+import { lanesOf, laneWords, stepOf, tickWords, type Bar, type BarKind, type Lane } from '@/lib/timeline'
 import { cn } from '@/lib/utils'
 
 const FILL: Record<BarKind, string> = {
@@ -22,10 +24,13 @@ const FILL: Record<BarKind, string> = {
 const LEGEND: { kind: BarKind; words: string }[] = [
   { kind: 'work', words: 'a dwarf works' },
   { kind: 'passed', words: 'review passed' },
-  { kind: 'failed', words: 'review or step failed' },
+  { kind: 'failed', words: 'asks for changes, or failed' },
   { kind: 'stopped', words: 'came to nothing' },
   { kind: 'now', words: 'at work now' },
 ]
+
+// A band where nothing ran: hatched, as what a scale leaves out.
+const IDLE = 'border-x border-rule bg-[repeating-linear-gradient(135deg,var(--fd-rule)_0_1px,transparent_1px_5px)]'
 
 // A wait shorter than this share of the run (%) is the scheduler's own pace, and too short to draw.
 const LEAST_WAIT = 1.5
@@ -36,21 +41,21 @@ interface RunTimelineProps {
   run: RunDetail
   now: number // epoch seconds
   at: number | null // the moment a replay shows, or null
-  range?: Span | null // what the replay's slider spans, so that both have one scale
+  clock: RunClock | null // the scale, one with the replay's slider; null before anything started
   task: string | null
   critical?: readonly string[] // the chain that decided how long the run took, when it is asked for
   onPickTask: (task: string) => void
 }
 
-export function RunTimeline({ run, now, at, range, task: picked, critical, onPickTask }: RunTimelineProps) {
-  const drawn = lanesOf(run, now, at)
-  const whole = range ?? spanOf(at === null ? drawn : lanesOf(run, now))
-  if (!whole) return <p className="absolute inset-x-0 top-0 m-0 px-3.5 py-3 text-body text-muted-foreground">Nothing has run yet: each task gets a lane here once it starts.</p>
-  const seconds = Math.max(1, whole.end - whole.start)
-  const share = (time: number) => Math.min(100, Math.max(0, ((time - whole.start) / seconds) * 100))
-  const lanes = drawn.map((lane) => (lane.ready !== null && share(lane.bars[0].start) - share(lane.ready) < LEAST_WAIT ? { ...lane, ready: null } : lane))
-  // The last label has no room at the very end.
-  const ticks = ticksOf(seconds).map((tick) => ({ at: (tick / seconds) * 100, words: tickWords(tick) }))
+export function RunTimeline({ run, now, at, clock, task: picked, critical, onPickTask }: RunTimelineProps) {
+  if (!clock) return <p className="absolute inset-x-0 top-0 m-0 px-3.5 py-3 text-body text-muted-foreground">Nothing has run yet: each task gets a lane here once it starts.</p>
+  const seconds = Math.max(1, clock.total)
+  const share = (time: number) => Math.min(100, Math.max(0, (clock.at(time) / seconds) * 100))
+  const idle = clock.folds.map(({ from, to }) => ({ from: share(from), to: share(to), words: `Nothing ran for ${duration(to - from)}: ${between(from, to)}` }))
+  // A task that waited while nothing ran did not wait for a slot.
+  const waits = ({ ready, bars }: Lane) => ready !== null && share(bars[0].start) - share(ready) >= LEAST_WAIT && !clock.folds.some((fold) => fold.from >= ready && fold.to <= bars[0].start)
+  const lanes = lanesOf(run, now, at).map((lane) => (waits(lane) ? lane : { ...lane, ready: null }))
+  const ticks = clock.ticks(stepOf(seconds), seconds, tickWords).map((time) => ({ at: share(time), words: tickWords(time - clock.start), after: clock.folds.some((fold) => fold.to === time) }))
   const kinds = new Set(lanes.flatMap((lane) => lane.bars.map((bar) => bar.kind)))
   const waited = lanes.some((lane) => lane.ready !== null)
 
@@ -59,10 +64,15 @@ export function RunTimeline({ run, now, at, range, task: picked, critical, onPic
       <div className={cn(COLUMNS, 'sticky top-0 z-10 bg-desk pt-2 pb-1')} aria-hidden="true">
         <span className="label-small text-muted-foreground">From its start</span>
         <span className="relative h-4">
+          {/* A label in the middle has no room at the very end. The one after a band is needed there: it says when work went on. */}
           {ticks
-            .filter((tick) => tick.at < 97)
+            .filter((tick) => tick.at < 97 || tick.after)
             .map((tick) => (
-              <span key={tick.words} className="absolute top-0 -translate-x-1/2 mono-meta text-[11px] text-muted-foreground first:translate-x-0" style={{ left: `${tick.at}%` }}>
+              <span
+                key={tick.words}
+                className={cn('absolute top-0 mono-meta text-[11px] text-muted-foreground first:translate-x-0', tick.at < 97 ? '-translate-x-1/2' : '-translate-x-full')}
+                style={{ left: `${tick.at}%` }}
+              >
                 {tick.words}
               </span>
             ))}
@@ -79,6 +89,7 @@ export function RunTimeline({ run, now, at, range, task: picked, critical, onPic
             critical={!!critical?.includes(lane.id)}
             share={share}
             ticks={ticks.map((tick) => tick.at)}
+            idle={idle}
             line={at === null ? null : share(at)}
             onPick={onPickTask}
           />
@@ -103,6 +114,12 @@ export function RunTimeline({ run, now, at, range, task: picked, critical, onPic
             critical path
           </li>
         )}
+        {clock.folds.length > 0 && (
+          <li className="inline-flex items-center gap-1.5">
+            <i aria-hidden="true" className={cn('box-border inline-block h-2.5 w-4', IDLE)} />
+            nothing ran for {duration(clock.folds.reduce((sum, { from, to }) => sum + to - from, 0))}
+          </li>
+        )}
       </ul>
     </div>
   )
@@ -115,11 +132,12 @@ interface LaneRowProps {
   critical: boolean
   share: (time: number) => number
   ticks: number[]
+  idle: { from: number; to: number; words: string }[]
   line: number | null // where a replay stands
   onPick: (task: string) => void
 }
 
-function LaneRow({ lane, now, picked, critical, share, ticks, line, onPick }: LaneRowProps) {
+function LaneRow({ lane, now, picked, critical, share, ticks, idle, line, onPick }: LaneRowProps) {
   const { task, bars } = lane
   const first = bars[0]
   const last = bars[bars.length - 1]
@@ -150,6 +168,12 @@ function LaneRow({ lane, now, picked, critical, share, ticks, line, onPick }: La
       <span className="relative h-8" aria-hidden="true">
         {!waits &&
           ticks.map((tick) => <i key={tick} className="absolute inset-y-0 border-l border-rule" style={{ left: `${tick}%` }} />)}
+        {!waits &&
+          idle.map(({ from, to, words }) => (
+            <Tip key={from} label={words}>
+              <i data-idle="" className={cn('absolute inset-y-0 box-border', IDLE)} style={{ left: `${from}%`, width: `${to - from}%` }} />
+            </Tip>
+          ))}
         {lane.ready !== null && first && (
           <i className="absolute top-1/2 border-t-[1.5px] border-dashed border-muted-foreground" style={{ left: `${share(lane.ready)}%`, width: `${share(first.start) - share(lane.ready)}%` }} />
         )}
@@ -174,7 +198,7 @@ function LaneRow({ lane, now, picked, critical, share, ticks, line, onPick }: La
 function BarMark({ bar, share }: { bar: Bar; share: (time: number) => number }) {
   const from = share(bar.start)
   return (
-    <Tip label={`${bar.words} · ${duration(bar.end - bar.start)} · ${hourOf(bar.start)} to ${bar.kind === 'now' ? 'now' : hourOf(bar.end)}`}>
+    <Tip label={`${bar.words} · ${duration(bar.end - bar.start)} · ${between(bar.start, bar.kind === 'now' ? null : bar.end)}`}>
       <i
         data-bar={bar.kind}
         className={cn('absolute top-1/2 box-border h-3.5 min-w-[3px] -translate-y-1/2 rounded-[3px]', FILL[bar.kind])}

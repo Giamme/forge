@@ -115,13 +115,14 @@
   :root[data-pressed] :focus-visible:not(input, textarea) {
     outline: none;
   }
-  /* The ring of a table lies over the box it is seen through. One of its own went under the headings, which stay on top, and
-     out of sight where the table is wider or longer than its box. */
+  /* What has the keys in a table is its picked row (components/data-grid). While none is, or it is out of sight, a ring lies
+     over the box that the table is seen through: one of the table's own went under the headings, which stay on top, and out of
+     sight where the table is wider or longer than its box. */
   [data-slot='data-grid']:has(table:focus-visible) {
     table {
       outline: none;
     }
-    &::after {
+    &:not(:has([data-row][aria-selected='true']))::after {
       content: '';
       position: absolute;
       inset: 3px;
@@ -565,7 +566,8 @@ p[aria-busy='true']::before {
    along the bar of the stage at work, and rests. Nothing else on a page that is there moves by itself, but for what
    just changed, which says so once (lib/changes.ts).
    A run goes on for hours, and at each step of these the screen is put together anew: so they change only transform and
-   opacity, in as few steps as look smooth, and not at all between two beats. */
+   opacity, in as few steps as look smooth, and not at all between two beats, where a step of its own tells WebKit that there
+   is nothing to do. Their times come from one token, for they all go by one clock (lib/beat.ts). */
 @keyframes fd-halo {
   0% {
     opacity: 0.6;
@@ -591,6 +593,7 @@ p[aria-busy='true']::before {
   100% {
     opacity: 0;
     transform: scale(1.4);
+    animation-timing-function: steps(1);
   }
 }
 
@@ -603,7 +606,7 @@ p[aria-busy='true']::before {
     border-radius: inherit;
     background: currentColor;
     opacity: 0.22;
-    animation: fd-halo 2.2s infinite;
+    animation: fd-halo calc(var(--fd-motion-slow) * 9) infinite;
   }
   :is([data-slot='sidebar'], .dv-edge-group, .dv-tab, button, [role='tab']) &::after {
     animation: none;
@@ -645,13 +648,36 @@ p[aria-busy='true']::before {
   }
 }
 
+/* The same way with --fd-ease-in-out in six straight parts, thirty steps a second. */
 @keyframes fd-pass-and-rest {
-  from {
+  0% {
     transform: translateX(-100%);
+    animation-timing-function: steps(10);
+  }
+  7.5% {
+    transform: translateX(-74%);
+    animation-timing-function: steps(10);
+  }
+  15% {
+    transform: translateX(70%);
+    animation-timing-function: steps(10);
+  }
+  22.5% {
+    transform: translateX(273%);
+    animation-timing-function: steps(10);
+  }
+  30% {
+    transform: translateX(358%);
+    animation-timing-function: steps(10);
+  }
+  37.5% {
+    transform: translateX(391%);
+    animation-timing-function: steps(10);
   }
   45%,
-  to {
+  100% {
     transform: translateX(400%);
+    animation-timing-function: steps(1);
   }
 }
 
@@ -665,7 +691,7 @@ p[aria-busy='true']::before {
     width: 25%;
     background: linear-gradient(90deg, transparent, var(--fd-glass-ink), transparent);
     opacity: 0.7;
-    animation: fd-pass-and-rest 4.4s var(--fd-ease-in-out) infinite;
+    animation: fd-pass-and-rest calc(var(--fd-motion-slow) * 18) infinite;
   }
 }
 

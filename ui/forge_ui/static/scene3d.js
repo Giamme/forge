@@ -34,7 +34,9 @@ const KIND_H = { dwarf: 24, qa: 13, shadow: 12 };
 
 export async function createStage(host, cb = {}) {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const E = await createEngine(host, { reduceMotion: reduce });
+  // from when to when an attempt ran, in the words of the page that holds the stage; no end: it runs now
+  const between = cb.between || ((from, to) => [from, to].map(t => t === null ? 'now' : new Date(t * 1000).toLocaleTimeString()).join(' → '));
+  const E = await createEngine(host, { reduceMotion: reduce, alone: cb.alone });
   const { THREE, W, TS } = E;
   const TMP = new THREE.Color(), TMP2 = new THREE.Color();
   const tip = document.createElement('div');
@@ -461,8 +463,8 @@ export async function createStage(host, cb = {}) {
     E.disposeGroup(el.inner); el.inner = null; el.kids = []; el.innerFlows = [];
   }
 
-  /* ---------- exec: attempts on wall-clock time ---------- */
-  function execSig(X) { return JSON.stringify([X.items.map(i => [i.id, i.lane, i.ghost ? 1 : 0, i.segs.length]), X.extra.map(e => e.id), X.lanes, X.t0, X.t1]); }
+  /* ---------- exec: attempts on the run's clock (runmodel.js clockOf) ---------- */
+  function execSig(X) { return JSON.stringify([X.items.map(i => [i.id, i.lane, i.ghost ? 1 : 0, i.segs.length]), X.extra.map(e => e.id), X.lanes, X.t0, X.t1, X.folds.map(f => [f.from, f.to])]); }
   function buildExec(g) {
     const X = RM.execModel(st.run, { now: nowSec(), ghosts: st.overlay.ghosts }); st.exec = X;
     st.execSig = execSig(X);
@@ -477,6 +479,12 @@ export async function createStage(host, cb = {}) {
     for (const r of X.ruler) {
       const t = E.tplane(40, 10, 4, (cx, s, C) => { E.font(cx, 7, s); cx.fillStyle = C.ink; cx.fillText('+' + r.label, 1 * s, 8 * s); }, X.plateG);
       E.roofAt(t, r.x + 2, 30, .1);
+    }
+    // where nothing ran for long the axis is folded: a band across the lanes that says for how long, at its near end
+    for (const f of X.folds) {
+      E.seg([f.x, f.x + f.w].map(x => [[x, 30, .3], [x, X.py - 6, .3]]), X.plateG, E.majorMat);
+      const t = E.tplane(f.w, 10, 4, (cx, s, C) => { E.font(cx, 7, s); cx.fillStyle = C.ink; cx.textAlign = 'center'; cx.fillText(f.label, f.w / 2 * s, 8 * s); }, X.plateG);
+      E.roofAt(t, f.x, X.py - 26, .1);
     }
     if (!X.items.length && !X.extra.length) {
       const t = E.tplane(400, 20, 3, (cx, s, C) => E.line(cx, s, 12, 'Nothing has run yet: no attempt timings recorded.', 4, 14, C.ink, 392), X.plateG);
@@ -1068,7 +1076,7 @@ export async function createStage(host, cb = {}) {
     const it = el.data.item; if (!it) return null;
     if (it.kind === 'verification') return { meta: 'verification', title: 'Verification', body: attemptLine(el) };
     if (it.kind === 'review') return { meta: 'final review', title: it.review, body: attemptLine(el) };
-    return { meta: it.ghost ? 'projected by forge-schedule rules' : `attempt ${it.attempt ?? '—'} · lane ${it.lane + 1}`, title: it.task, body: attemptLine(el), foot: new Date(it.start * 1000).toLocaleTimeString() + ' → ' + new Date(it.end * 1000).toLocaleTimeString() };
+    return { meta: it.ghost ? 'projected by forge-schedule rules' : `attempt ${it.attempt ?? '—'} · lane ${it.lane + 1}`, title: it.task, body: attemptLine(el), foot: between(it.start, it.running ? null : it.end) };
   }
   // what a finding says after its "- [P1][CONFIRMED] path:line —" head
   function said(f) {
@@ -1362,7 +1370,7 @@ export async function createStage(host, cb = {}) {
           const sig = JSON.stringify([finishInfo(el.id), el.status]); if (sig !== el.sig) { el.sig = sig; redraw(el); }
         }
       }
-      const X = RM.execModel(run, { now: nowSec(), ghosts: st.overlay.ghosts, scale: st.exec && { t0: st.exec.t0, t1: st.exec.t1 } });
+      const X = RM.execModel(run, { now: nowSec(), ghosts: st.overlay.ghosts, scale: st.exec });
       // the hidden view is rebuilt when it is next shown, not on every poll that changes its shape
       if (execSig(X) !== st.execSig) { if (st.mode === 'exec' || st.fade) rebuildExec(); else st.execDirty = true; }
       else {
@@ -1425,9 +1433,9 @@ export async function createStage(host, cb = {}) {
       }
       placeNow(); retarget();
       // playing forward: what the replay just passed happens again; a jump across the run plays nothing
-      const R = st.run && RM.timeRange(st.run, nowSec());
+      const C = st.run && RM.runClock(st.run, { now: nowSec() });
       if (st.replay === null) evAt = null;
-      else syncEvents({ replayFrom: from !== null && R && st.replay - from <= .1 * Math.max(1, R.end - R.start) ? from : null });
+      else syncEvents({ replayFrom: from !== null && C && C.at(st.replay) - C.at(from) <= .1 * Math.max(1, C.total) ? from : null });
     },
     select(s, { frame = true } = {}) {
       const same = JSON.stringify(s || null) === JSON.stringify(st.sel || null);

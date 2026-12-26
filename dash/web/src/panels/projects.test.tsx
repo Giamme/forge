@@ -205,10 +205,23 @@ describe('All projects', () => {
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
     const own = await entries((await lines())[1])
-    expect(names(own)).not.toContain('New run here') // a run needs a repository
+    expect(names(own)).toContain('New run here') // which makes the folder a repository first
     await userEvent.click(own.find((item) => item.textContent === 'Take it off the list')!)
     await waitFor(async () => expect(await lines()).toHaveLength(2))
     expect(screen.queryByText('/work/notes')).toBeNull()
+  })
+
+  it('has the system show a project’s folder, by its menu in the app’s own window', async () => {
+    const own = appWindow('darwin', { folders: true })
+    const h = await renderPanel(<ProjectsPanel />, { routes: { 'GET /api/projects': PROJECTS } })
+    h.send('runs', RUNS)
+    fireEvent.contextMenu((await lines())[0], { button: 2 })
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Show in Finder' }))
+    expect(own.said('forge:show:KEY7:')).toEqual([expect.stringMatching(/^forge:show:KEY7:\d+:\/work\/payments-api$/)])
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    fireEvent.contextMenu((await lines())[1], { button: 2 })
+    expect(await screen.findByRole('menuitem', { name: 'Copy its folder' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Show in Finder' })).toBeNull() // that folder is gone
   })
 
   it('opens the folders that are dropped on it in the app’s own window, also where no project is yet', async () => {

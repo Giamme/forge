@@ -216,6 +216,7 @@ describe('diff sources', () => {
     expect(why(none, task({ id: 'docs', status: 'RUNNING' }))).toBe('No changes yet. docs is at work. Its changes show here once they go to review.')
     expect(why(none, task({ id: 'cleanup', status: 'PENDING', executions: [] }))).toBe('No changes yet. cleanup has not started. Its changes show here once they go to review.')
     expect(why(none, task({ id: 'rate-limit', status: 'FAIL', executions: [execution()] }))).toBe('No changes kept. rate-limit stopped before its changes went to review.')
+    expect(why(none, task({ id: 'tests', status: 'MERGED', executions: [execution()] }))).toBe('No changes kept. tests is merged, and forge kept no copy of its changes.')
     expect(why('not inlined (larger than 400 KB)', task(), 'final_review')).toContain('forge keeps no copy of a diff over 400 KB')
     expect(why('unreadable (see warnings)', task(), 'task', ['tasks/docs/changes.diff: not a file'])).toBe('forge could not read this diff. tasks/docs/changes.diff: not a file')
     expect(why('no review of this attempt', task(), 'execution')).toContain('Nobody reviewed this try')

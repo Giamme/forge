@@ -75,6 +75,8 @@ describe('a row of tabs', () => {
     expect(fireEvent.wheel(row, { deltaY: 80 })).toBe(false)
     expect(row.scrollLeft).toBe(80)
     expect(fireEvent.wheel(row, { deltaX: 30, deltaY: 5 })).toBe(true) // the browser scrolls it by itself
+    expect(fireEvent.wheel(row, { deltaY: 80, ctrlKey: true })).toBe(true) // two fingers that pinch
+    expect(row.scrollLeft).toBe(80)
     rerender(<Row tabs={2} chosen={0} />)
     expect(fireEvent.wheel(row, { deltaY: 80 })).toBe(true)
   })

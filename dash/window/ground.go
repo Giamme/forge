@@ -24,7 +24,7 @@ const (
 
 // messageGround begins the page's word on its ground: the colour comes after it, and ":system" where the
 // theme goes with the system's. An extension's frame could say it too, for the bridge is in every frame:
-// a colour is all it can change by it, until the page says its own again.
+// a colour is all it can change by it, and whether the system's menus are light or dark, until the page says its own again.
 const messageGround = "forge:ground:"
 
 var hexColour = regexp.MustCompile(`^#[0-9a-f]{6}$`)
@@ -54,10 +54,25 @@ func (g ground) opening(systemDark, known bool) ground {
 	return ground{Colour: groundDark, System: true}
 }
 
+// sameSide says whether the system draws its own parts of the window alike beside both. Beside no page it draws them as it has
+// them itself, and nobody has said yet what they are to be.
+func (g ground) sameSide(as ground) bool {
+	return g.valid() == as.valid() && g.System == as.System && g.dark() == as.dark()
+}
+
 // dark says whether light words stand on it.
 func (g ground) dark() bool {
 	c := g.rgba()
 	return 299*int(c.Red)+587*int(c.Green)+114*int(c.Blue) < 128*1000
+}
+
+// edge is the side to draw the window's edge in on Windows. Wails would have it go with the system otherwise, also each time that
+// turns, and over the word of the page (turnSide).
+func (g ground) edge() application.Theme {
+	if g.dark() {
+		return application.Dark
+	}
+	return application.Light
 }
 
 func (g ground) rgba() application.RGBA {

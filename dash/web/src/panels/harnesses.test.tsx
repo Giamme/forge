@@ -50,6 +50,8 @@ describe('Harnesses', () => {
     expect(within(row('antigravity')).getByRole('button', { name: 'Install antigravity' })).toBeInTheDocument()
     expect(within(row('grok')).getByText('1')).toBeInTheDocument() // one model in forge's registry
     expect(screen.getByText('Checked for new versions 9 min ago')).toBeInTheDocument()
+    m.event('harnesses', report({ no_answer: true }))
+    expect(screen.getByText('Asked for new versions 9 min ago, but nothing answered')).toBeInTheDocument()
     expect(screen.getByText('Looked in PATH and 2 known folders')).toBeInTheDocument()
   })
 

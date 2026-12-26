@@ -390,6 +390,75 @@ describe('a block', () => {
   })
 })
 
+describe('the wheel', () => {
+  const far = () => engine.camera.position.distanceTo(engine.controls.target)
+  const turn = (init) => engine.canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: 400, clientY: 300, ...init }))
+  // two fingers on a trackpad, so many times as far apart as they were
+  const pinch = (times, init) => turn({ deltaY: -100 * Math.log(times), ctrlKey: true, ...init })
+  const press = (type) => engine.canvas.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true, button: 0, clientX: 400, clientY: 300 }), { pointerId: 1, pointerType: 'mouse' }))
+  beforeEach(() => {
+    engine.canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 600 })
+    Object.assign(engine.canvas, { setPointerCapture: () => {}, releasePointerCapture: () => {} })
+    nextFrames()
+  })
+
+  it('goes as much nearer as two fingers go apart, whether the stage was pressed or not', () => {
+    const before = far()
+    expect(pinch(1.25)).toBe(false)
+    expect(far()).toBeCloseTo(before / 1.25)
+    pinch(1.25)
+    pinch(1 / 1.5)
+    nextFrames()
+    expect(far()).toBeCloseTo((before / 1.25 / 1.25) * 1.5)
+  })
+
+  it('is the page’s until the stage is pressed, and the stage’s from the start where nothing lies behind it', async () => {
+    const before = far()
+    expect(turn({ deltaY: -100 })).toBe(true)
+    expect(far()).toBeCloseTo(before)
+    press('pointerdown')
+    press('pointerup')
+    expect(turn({ deltaY: -100 })).toBe(false)
+    expect(far()).toBeCloseTo(before * Math.exp(-0.16))
+    engine.dispose()
+    engine = await createEngine(host, { alone: true })
+    expect(turn({ deltaY: -100 })).toBe(false)
+    expect(far()).toBeCloseTo(before * Math.exp(-0.16))
+  })
+
+  it('goes as far on a sharp screen, and where the browser shows the page smaller than it is', () => {
+    const before = far()
+    press('pointerdown')
+    press('pointerup')
+    for (const dense of [2, 0.9]) {
+      vi.stubGlobal('devicePixelRatio', dense)
+      turn({ deltaY: -100 })
+      nextFrames()
+    }
+    turn({ deltaY: 3, deltaMode: 1 }) // Firefox counts a mouse's in lines
+    expect(far()).toBeCloseTo(before * Math.exp(-0.32 + 0.048 * 1.6))
+  })
+
+  it('leaves what is under the pointer where it is, where the view is free', () => {
+    engine.setProfile('free')
+    engine.camera.updateMatrixWorld()
+    const under = () => {
+      const at = engine.rayAt(600, 200).ray
+      return at.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(engine.camera.getWorldDirection(new THREE.Vector3()), engine.controls.target), new THREE.Vector3())
+    }
+    for (const seen of ['in perspective', 'without it']) {
+      const [here, before] = [under(), far()]
+      expect(engine.isOrtho()).toBe(seen === 'without it')
+      pinch(1.5, { clientX: 600, clientY: 200 })
+      nextFrames()
+      expect(under().distanceTo(here), seen).toBeLessThan(1e-6)
+      if (seen === 'in perspective') expect(far()).toBeCloseTo(before / 1.5)
+      engine.setOrtho(true)
+      nextFrames()
+    }
+  })
+})
+
 describe('what lies over the stage', () => {
   const at = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height })
   const over = (...rect) => {

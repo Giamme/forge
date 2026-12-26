@@ -20,9 +20,10 @@ import { useOptionKeys } from '@/lib/option-keys'
 import { hasWords } from '@/lib/pastes'
 import { specWords, useProfiles } from '@/lib/plans'
 import { sameFolder } from '@/lib/projects'
-import { useRepos } from '@/lib/repos'
+import { useRepos, type Repo } from '@/lib/repos'
 import { useFileDrop } from '@/lib/use-file-drop'
 import { cn } from '@/lib/utils'
+import { useReadyForRuns } from '@/workbench/ready-for-runs'
 
 const PICTURES = 'image/png,image/jpeg,image/webp,image/gif'
 const TEXTS = '.md,.markdown,.txt,text/plain,text/markdown'
@@ -437,11 +438,12 @@ export function SpecField({
 const FIND_FROM = 9 // repositories: fewer are read at a glance
 const CHOICE = 'flex min-h-7 flex-none cursor-pointer items-center gap-2 rounded-small px-1.5 py-1 text-left text-[13px] text-ink hover:bg-key-hover'
 
-function RepoName({ path, label, repo }: ReturnType<typeof useRepos>[number] & { repo: string }) {
+function RepoName({ path, label, plain, repo }: Repo & { repo: string }) {
   return (
     <>
       <span className="truncate">{label}</span>
       <span className="flex-1" />
+      {plain && <span className="flex-none mono-meta text-muted-foreground">no repository yet</span>}
       {sameFolder(path, repo) && <Icon name="check" size={12} />}
     </>
   )
@@ -458,12 +460,12 @@ function RepoFinder({
   onPick,
   onFolder,
 }: {
-  repos: ReturnType<typeof useRepos>
+  repos: Repo[]
   repo: string
   text: string
   problem: string // what is wrong with the folder that was written
   onText: (text: string) => void
-  onPick: (path: string) => void
+  onPick: (repo: Repo) => void
   onFolder: () => void // take the folder that is written
 }) {
   const id = useId()
@@ -479,7 +481,7 @@ function RepoFinder({
     .filter(({ path }) => words.every((word) => path.toLowerCase().includes(word)) && !(folder && sameFolder(path, written)))
     .sort((a, b) => rank(a.path) - rank(b.path))
   const lead = folder ? 1 : 0 // the option of the folder itself comes before what else has these letters
-  const keys = useOptionKeys({ count: lead + shown.length, first: words.length > 0, onPick: (at) => (at < lead ? onFolder() : onPick(shown[at - lead].path)) })
+  const keys = useOptionKeys({ count: lead + shown.length, first: words.length > 0, onPick: (at) => (at < lead ? onFolder() : onPick(shown[at - lead])) })
   return (
     <>
       <div className="relative flex flex-none items-center">
@@ -500,8 +502,9 @@ function RepoFinder({
           {...keys.field}
         />
       </div>
-      {/* As high as with all of them in it: a list that got shorter would move the field away from under the keys. */}
-      <div data-slot="found" className="flex flex-col gap-1" style={{ height: `min(288px, ${7 * repos.length} * var(--spacing))` }}>
+      {/* As high as with all of them in it: a list that got shorter would move the field away from under the keys. Where there
+          are more, half of the tenth shows, which says that the list goes on. */}
+      <div data-slot="found" className="flex flex-col gap-1" style={{ height: `calc(${7 * Math.min(repos.length, 9.5)} * var(--spacing))` }}>
         {lead + shown.length > 0 ? (
           <div {...keys.list} aria-label="Repositories" className="flex min-h-0 flex-col overflow-y-auto">
             {folder && (
@@ -532,8 +535,10 @@ export function RepoChip({ repo, onPick, fixed = false }: { repo: string; onPick
   const [typed, setTyped] = useState('')
   const [problem, setProblem] = useState('')
   const asked = useRef('') // the folder being looked at: what is typed or closed meanwhile gives it up
+  const field = useRef<HTMLInputElement>(null)
   const [browsing, setBrowsing] = useState(false)
   const repos = useRepos(repo)
+  const makeReady = useReadyForRuns()
   const id = useId()
   const label = repo ? repoName(repo) : 'Pick a repository'
   if (fixed || !onPick) {
@@ -554,14 +559,22 @@ export function RepoChip({ repo, onPick, fixed = false }: { repo: string; onPick
     setOpen(false)
     type('')
   }
-  const use = async () => {
-    const path = typed.trim()
+  // A plain folder is made a repository first, and picked once it is one.
+  const make = (folder: string) => {
+    setOpen(false)
+    makeReady(folder, { goOn: pick })
+  }
+  const pickOne = ({ path, plain }: Repo) => (plain ? make(path) : pick(path))
+  const use = async (path = typed.trim()) => {
     if (!path) return
     asked.current = path
     const found = await repoAt(path)
     if (asked.current !== path) return
-    if ('repo' in found) pick(found.repo)
-    else setProblem(found.problem)
+    if ('repo' in found) return pick(found.repo)
+    if ('plain' in found) return make(found.plain)
+    setTyped(path)
+    setProblem(found.problem)
+    setOpen(true)
   }
   return (
     <>
@@ -580,12 +593,12 @@ export function RepoChip({ repo, onPick, fixed = false }: { repo: string; onPick
         <span className={cn('truncate', !repo && 'text-muted-foreground')}>{label}</span>
         <Icon name="chev-d" size={11} />
       </PopoverTrigger>
-      <PopoverContent align="start" side="top" className="w-72 gap-1 p-2">
+      <PopoverContent align="start" side="top" initialFocus={problem ? field : undefined} className="w-72 gap-1 p-2">
         <PopoverTitle className="px-1 pb-1">{repos.length ? 'In the repository' : 'The folder of your repository'}</PopoverTitle>
         {repos.length < FIND_FROM ? (
           <>
             {repos.map((r) => (
-              <button key={r.path} type="button" aria-pressed={sameFolder(r.path, repo)} onClick={() => pick(r.path)} title={r.path} className={cn(CHOICE, 'aria-pressed:bg-key-hover')}>
+              <button key={r.path} type="button" aria-pressed={sameFolder(r.path, repo)} onClick={() => pickOne(r)} title={r.path} className={cn(CHOICE, 'aria-pressed:bg-key-hover')}>
                 <RepoName {...r} repo={repo} />
               </button>
             ))}
@@ -600,6 +613,7 @@ export function RepoChip({ repo, onPick, fixed = false }: { repo: string; onPick
                 Another folder
               </label>
               <Input
+                ref={field}
                 id={`${id}-folder`}
                 code
                 size="sm"
@@ -617,7 +631,7 @@ export function RepoChip({ repo, onPick, fixed = false }: { repo: string; onPick
             <Problem small id={`${id}-problem`} text={problem} className="px-1 leading-[1.4]" />
           </>
         ) : (
-          <RepoFinder repos={repos} repo={repo} text={typed} problem={problem} onText={type} onPick={pick} onFolder={() => void use()} />
+          <RepoFinder repos={repos} repo={repo} text={typed} problem={problem} onText={type} onPick={pickOne} onFolder={() => void use()} />
         )}
         <Button
           type="button"
@@ -634,7 +648,7 @@ export function RepoChip({ repo, onPick, fixed = false }: { repo: string; onPick
         </Button>
       </PopoverContent>
     </Popover>
-    <FolderPicker open={browsing} onOpenChange={setBrowsing} current={repo} onPick={pick} />
+    <FolderPicker open={browsing} onOpenChange={setBrowsing} current={repo} onPick={(path) => void use(path)} />
     </>
   )
 }

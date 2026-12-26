@@ -32,6 +32,17 @@ function posted(m: PanelHarness): unknown[] {
   return m.fetch.mock.calls.filter(([p, init]) => p === '/app/commands' && init?.method === 'POST').map(([, init]) => JSON.parse(String(init?.body)))
 }
 
+// typed is what was typed into a terminal that the panel opened, and not run.
+function typed(m: PanelHarness): unknown[] {
+  return m.fetch.mock.calls.filter(([p, init]) => p === '/app/terminals' && init?.method === 'POST').map(([, init]) => JSON.parse(String(init?.body)))
+}
+
+const byAdmin = (copy: string) => ({
+  copy,
+  runs: true,
+  note: 'npm keeps its packages in /usr/local/lib/node_modules, which only an administrator may change. Run this in a terminal, which asks for your password.',
+})
+
 const willRun = () => [...document.querySelectorAll('[data-slot="will-run"] code')].map((code) => code.textContent)
 
 describe('This harness', () => {
@@ -39,13 +50,13 @@ describe('This harness', () => {
     const m = await render('codex')
     expect(screen.getByText('Update ready')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'codex 0.180.0' })).toBeInTheDocument()
-    expect(screen.getByText('Installed 0.178.0 · npm under nvm')).toBeInTheDocument()
+    expect(screen.getByText('Installed 0.178.0')).toBeInTheDocument()
     expect(willRun()).toEqual(['npm install -g @openai/codex@latest', 'codex --version', 'forge doctor'])
     expect(screen.getByText('Through npm under nvm, the way it was installed, into ~/.nvm/…/v24.18.0')).toBeInTheDocument()
     expect(await screen.findByText('In use by 1 session.')).toBeInTheDocument()
     expect(screen.getByText('The update waits for it.')).toBeInTheDocument()
     expect(screen.getByText('~/.local/bin/codex')).toBeInTheDocument()
-    expect(screen.getByText('2: sol, luna')).toBeInTheDocument()
+    expect(screen.getByTitle(/^sol → /)).toHaveTextContent('2: sol, luna')
     // Where forge's skill is, not the same word twice.
     expect(screen.getByTitle('~/.codex/skills/forge')).toHaveTextContent('Linked: ~/.codex/skills/forge')
     fireEvent.click(screen.getByRole('button', { name: 'Update when idle' }))
@@ -54,6 +65,7 @@ describe('This harness', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Skip 0.180.0' }))
     expect(m.saved.get('harness.skip.codex')).toBe('0.180.0')
     expect(screen.getByText('Up to date')).toBeInTheDocument()
+    expect(screen.getByText('0.180.0 (skipped), checked 9 min ago')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Update/ })).toBeNull()
   })
 
@@ -70,9 +82,65 @@ describe('This harness', () => {
     expect(screen.queryByRole('button', { name: /^Update/ })).toBeNull()
   })
 
+  it('says once that a harness was installed another way', async () => {
+    const m = await render('claude', [])
+    const rows = () => [...document.querySelectorAll('[data-slot="key-value"] > :first-child')].map((name) => name.textContent)
+    expect(rows()).toContain('Installed')
+    const made = report()
+    const note = 'The app cannot tell how it was installed (~/apps/claude): update it the way you installed it.'
+    m.event('harnesses', {
+      ...made,
+      harnesses: made.harnesses.map((one) => (one.id === 'claude' ? { ...one, channel: { id: 'other', name: 'another way' } } : one)),
+      update: { ...made.update, claude: { harness: 'claude', manual: { note } } },
+    })
+    await waitFor(() => expect(screen.getByText(note)).toBeInTheDocument())
+    expect(rows()).toEqual(['Found at', 'forge skill', 'Models', 'About'])
+    expect(screen.queryByText(/another way/i)).toBeNull()
+  })
+
+  it('opens a terminal with the update that only an administrator may do, while there is one', async () => {
+    const m = await render('codex', [])
+    const manual = byAdmin('sudo npm install -g @openai/codex@latest')
+    const here = report()
+    const admins = { ...here, update: { ...here.update, codex: { manual } } }
+    m.event('harnesses', admins)
+    expect(screen.getByText('Update by hand')).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Command' })).toHaveTextContent(manual.copy)
+    expect(screen.queryByRole('button', { name: /^Update/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Open a terminal' }))
+    await waitFor(() => expect(typed(m)).toEqual([{ typed: manual.copy, title: 'Update codex' }]))
+    m.event('harnesses', { ...admins, newest: { ...here.newest, codex: { ...here.newest.codex, state: 'current' } } })
+    expect(screen.queryByText('Update by hand')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Open a terminal' })).toBeNull()
+  })
+
+  it('offers nothing for one that has just come, before its channel has said what is the newest', async () => {
+    const m = await render('codex', [])
+    const { codex, ...others } = report().newest
+    m.event('harnesses', report({ newest: others }))
+    expect(screen.getByRole('heading', { name: 'codex 0.178.0' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Update' })).toBeNull()
+    expect(willRun()).toEqual([])
+    m.event('harnesses', report({ newest: { ...others, codex: { ...codex, state: 'error', detail: 'it answered 500' } } }))
+    expect(screen.getByRole('button', { name: 'Update' })).toBeInTheDocument()
+    m.event('harnesses', report({ newest: others, checks: 'off' }))
+    expect(screen.getByRole('button', { name: 'Update' })).toBeInTheDocument()
+  })
+
+  it('opens a terminal with the install that only an administrator may do', async () => {
+    const m = await render('antigravity', [])
+    const manual = byAdmin('sudo npm install -g antigravity')
+    m.event('harnesses', { ...report(), install: { antigravity: [{ channel: 'npm', name: 'npm', manual }] } })
+    expect(screen.getByText('Install by hand')).toBeInTheDocument()
+    expect(screen.getByText(manual.note)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Install' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Open a terminal' }))
+    await waitFor(() => expect(typed(m)).toEqual([{ typed: manual.copy, title: 'Install antigravity' }]))
+  })
+
   it('links forge into a harness that does not have it', async () => {
     const m = await render('openclaude', [])
-    expect(screen.getByText(/Not linked/)).toBeInTheDocument()
+    expect(screen.getByText('Not linked')).toHaveTextContent('Not linked: its link leads nowhere')
     fireEvent.click(screen.getByRole('button', { name: 'Link forge' }))
     await waitFor(() => expect(posted(m)).toEqual([{ kind: 'harness.link' }]))
   })

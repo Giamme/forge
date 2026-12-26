@@ -2,7 +2,7 @@
 // <html data-theme>, which tokens.css reads. public/boot.js applies the last choice before the first
 // paint from the copy kept here in localStorage. The interface size and the motion are settings too (the
 // Settings screen's Appearance), kept the same way.
-import { useEffect } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import { tellContainers } from '@/lib/container-rules'
 import { usePref } from '@/lib/prefs'
 
@@ -16,7 +16,15 @@ export function isThemeChoice(value: unknown): value is ThemeChoice {
   return value === 'dark' || value === 'light' || value === 'system'
 }
 
+// The choice that was applied last. What the page shows does not say it: the theme's editor shows the mode being edited, whatever
+// was chosen.
+let applied: ThemeChoice | undefined
+
+// goesWithSystem says whether the page is light or dark as the system is, or was before the theme's editor opened.
+export const goesWithSystem = () => (applied ?? initialChoice()) === 'system'
+
 export function applyTheme(choice: ThemeChoice, root: HTMLElement = document.documentElement) {
+  applied = choice
   if (choice === 'system') root.removeAttribute('data-theme')
   else root.setAttribute('data-theme', choice)
   try {
@@ -31,6 +39,17 @@ export function shownMode(choice: ThemeChoice): 'dark' | 'light' {
   if (choice !== 'system') return choice
   return window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
 }
+
+// onSystemMode calls changed when the system goes dark or light. In the app's own window that is also a moment after the person
+// had the page go with the system: until then the window has the page find the system as the theme was (lib/desktop.ts).
+export function onSystemMode(changed: () => void): () => void {
+  const media = window.matchMedia?.('(prefers-color-scheme: light)')
+  media?.addEventListener?.('change', changed)
+  return () => media?.removeEventListener?.('change', changed)
+}
+
+// useShownMode is shownMode for as long as something is drawn by it.
+export const useShownMode = (choice: ThemeChoice) => useSyncExternalStore(onSystemMode, () => shownMode(choice))
 
 // useTheme is the chosen theme, applied to the page, and the function that changes it.
 export function useTheme(): [ThemeChoice, (choice: ThemeChoice) => void] {

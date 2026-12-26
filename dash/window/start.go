@@ -234,6 +234,9 @@ func (d *desktop) startNow() {
 		return
 	}
 	d.sayNotStarted("")
+	if d.handOver(nil) {
+		return
+	}
 	link, err := d.starter.open(d.stderr)
 	if err == nil {
 		link = cmp.Or(d.openWaiting(), link)
@@ -246,18 +249,14 @@ func (d *desktop) startNow() {
 		fmt.Fprintf(d.stderr, "forge-dash-window: %v\n", err)
 		d.sayNotStarted(err.Error())
 	case d.current() == before: // else a second open has brought it
-		d.load(link)
+		d.goTo(link) // which leaves the page of an app that was only slow to answer
 	}
 }
 
 // openWaiting has the app open the folders that wait, and answers the page of the last one. It is nil when there was none, or
 // none that the app takes, of which the person hears.
 func (d *desktop) openWaiting() (at *url.URL) {
-	d.mu.Lock()
-	folders := d.folders
-	d.folders = nil
-	d.mu.Unlock()
-	for _, folder := range folders {
+	for _, folder := range d.takeFolders() {
 		link, err := d.starter.openFolder(folder)
 		if err != nil {
 			fmt.Fprintf(d.stderr, "forge-dash-window: a folder was not opened: %v\n", err)
@@ -267,6 +266,15 @@ func (d *desktop) openWaiting() (at *url.URL) {
 		at = link
 	}
 	return at
+}
+
+// takeFolders are the folders that wait, and then wait no more.
+func (d *desktop) takeFolders() []string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	folders := d.folders
+	d.folders = nil
+	return folders
 }
 
 // answers says whether the app runs and takes link's sign-in.

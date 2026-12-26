@@ -15,14 +15,17 @@
 import { LIMITS, METHODS } from './api.js'
 import './elements.js'
 import './controls.js'
+import { beatAsOne } from './beat.js'
 import { comeIn } from './come-in.js'
 import { mendDrags } from './drags.js'
 import { bringsFiles, mendDrops } from './drops.js'
 import { unfit } from './fit.js'
 import { growBoxes } from './grows.js'
+import { mendMenuKey } from './menu-key.js'
 import { readOn } from './page-keys.js'
 import { mendPastes } from './pastes.js'
 import { toBlob } from './picture.js'
+import { mendPinches } from './pinches.js'
 
 // The stylesheet, linked once, before anything shows (a page may link it in its <head> itself).
 const sheet = new URL('./forge-kit.css', import.meta.url).href
@@ -1017,6 +1020,8 @@ window.addEventListener('keydown', (event) => {
 mendDrags(window)
 mendDrops(window)
 mendPastes(window)
+mendPinches(window)
+beatAsOne(window)
 growBoxes()
 
 // A menu or a question of the app takes the keyboard out of the page, and the browser forgets which element had it.
@@ -1051,6 +1056,7 @@ window.addEventListener(
   },
   { capture: true },
 )
+mendMenuKey(window, () => 'fdPressed' in pressed)
 // A key that only scrolls the page asks nothing about where the keys are.
 readOn(window, {
   place: (at) => at.closest('[popover]') ?? modal() ?? document.body,

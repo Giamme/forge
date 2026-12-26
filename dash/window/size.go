@@ -27,6 +27,9 @@ type windowSize struct {
 	Place     place  `json:"place,omitzero"`
 	Maximised bool   `json:"maximised,omitempty"`
 	Ground    ground `json:"ground,omitzero"` // the page's colour under everything, when it last closed
+	// Fullscreen is for the window that takes the place of this one after an update (leavePlace). One that a person opens is a
+	// window, as with any other app, also when the last one was in full screen.
+	Fullscreen bool `json:"fullscreen,omitempty"`
 }
 
 // loadSize is the size the window last closed with, or the first size when there is none or the file

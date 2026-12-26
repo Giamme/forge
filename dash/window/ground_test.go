@@ -52,6 +52,26 @@ func TestTheWindowOpensInTheColourThePageHadLast(t *testing.T) {
 	}
 }
 
+// The system draws its dialogs beside the page as light or as dark as that is, and is told so only when it turns.
+func TestTheSystemsPartsGoWithThePage(t *testing.T) {
+	w := tryDesktop("darwin")
+	w.size.Ground = ground{Colour: groundDark} // the window opened in it, and nothing is said of the system's parts yet
+	for _, c := range []struct{ says, does string }{
+		{"#090c0b", "dark"},
+		{"#090c0b", ""},
+		{"#101418", "paint #101418"}, // another theme, and dark too
+		{"#ebeeeb", "light | paint #ebeeeb"},
+		{"#ebeeeb:system", "light as the system"},
+		{"#090c0b:system", "dark as the system | paint #090c0b"}, // the system has turned
+		{"#090c0b", "dark"},
+	} {
+		w.hear(messageGround+c.says, nil)
+		if did := w.done(); did != c.does {
+			t.Errorf("%s: %q, want %q", c.says, did, c.does)
+		}
+	}
+}
+
 // The window cannot read the page's theme before the page is there, so it has the two grounds of the app's
 // own theme by heart.
 func TestTheGroundsAreThoseOfTheAppsOwnTheme(t *testing.T) {

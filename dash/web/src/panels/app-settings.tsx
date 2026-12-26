@@ -3,9 +3,9 @@
 // (showSection). forge's own configuration, the harnesses' defaults and the disk are the page's
 // other tabs.
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { CopyKey } from '@/components/copy-key'
 import { PathWords } from '@/components/forge/path-words'
 import { Icon } from '@/components/icons'
+import { PathKeys } from '@/components/path-keys'
 import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
@@ -32,6 +32,7 @@ import {
   type Shell,
 } from '@/lib/terminals'
 import { SETUP_DONE_KEY } from '@/lib/setup'
+import { bringIntoView } from '@/lib/stays-in-view'
 import { upper } from '@/lib/words'
 import { DEFAULT_UI_SCALE, isMotion, isUIScale, MOTION_KEY, UI_SCALE_KEY, UI_SCALES, useTheme, type Motion, type UIScale } from '@/theme/theme'
 import { FOUND_BY } from '@/workbench/blockers'
@@ -39,6 +40,7 @@ import { useCommands, useWorkbench } from '@/workbench/context'
 import { written } from '@/workbench/keys'
 import { KeyboardMap } from '@/workbench/KeysSheet'
 import { tour } from '@/workbench/tour'
+import { ForgeVersion } from './forge-version'
 import { SettingRow, SettingsColumn, SettingsGroup, SwitchRow } from './setting-parts'
 import { LIT, LIT_KEY } from './setting-shown'
 import { ThemeMode } from './theme-mode'
@@ -93,13 +95,14 @@ function useSections(page: RefObject<HTMLDivElement | null>) {
   useEffect(() => {
     const box = page.current
     if (!box) return
+    let stop: (() => void) | undefined
     const show = (id: SectionId) => {
       const element = document.getElementById(sectionElementId(id))
       if (!element) return
-      element.scrollIntoView?.({ block: 'start' })
+      stop?.()
+      stop = bringIntoView(element, box.firstElementChild ?? box, 'start', () => arrived(page, place, element))
       element.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true })
       sectionShown(id)
-      arrived(page, place, element)
     }
     const read = () => {
       if (place.current && Math.abs(box.scrollTop - place.current.at) < 2) return
@@ -115,6 +118,7 @@ function useSections(page: RefObject<HTMLDivElement | null>) {
     const sizes = new ResizeObserver(read)
     sizes.observe(box)
     return () => {
+      stop?.()
       sizes.disconnect()
       box.removeEventListener('scroll', read)
       off()
@@ -391,8 +395,8 @@ function Layouts() {
   )
 }
 
-// About: forge, where it was found, where the app keeps what it remembers; the first-launch setup, the tour and what
-// moved again, and Quit.
+// About: Forge and its updates; where forge was found and where the app keeps what it remembers; the first-launch setup, the
+// tour and what moved again, and Quit.
 function About() {
   const status = useAppStatus()
   const icon = useAppIcon()
@@ -401,24 +405,25 @@ function About() {
   const forge = status?.forge
   return (
     <Group id="about">
+      <ForgeVersion />
       {forge && (
-        <Fact name="forge" path={forge.root} what="the path of forge" meta={forge.source && upper(FOUND_BY[forge.source] ?? '')}>
+        <Fact name="forge" path={forge.root} what="forge" meta={forge.source && upper(FOUND_BY[forge.source] ?? '')}>
           {forge.state === 'missing' ? 'Not found' : `forge ${forge.version}`}
           {forge.state === 'too-old' && <span className="text-alert-ink"> (too old: {forge.min_version} or later)</span>}
         </Fact>
       )}
       {status && (
-        <Fact name="This app" path={status.state} what="the path of the app’s folder" meta="What it remembers: notes, commands, extensions’ data">
+        <Fact name="This app" path={status.state} what="the app’s folder" meta="What it remembers: notes, commands, extensions’ data">
           forge-dash {status.version}
         </Fact>
       )}
       {icon && (
-        <Fact name="Icon" path={icon.path} what="the icon’s path" action={icon.there ? 'Take it out…' : 'Put it there…'} onAction={icon.ask}>
+        <Fact name="Icon" path={icon.path} what="the icon" action={icon.there ? 'Take it out…' : 'Put it there…'} onAction={icon.ask}>
           {icon.there ? upper(icon.place) : `Not ${icon.place}`}
         </Fact>
       )}
       {status?.settings && (
-        <Fact name="Settings file" path={status.settings} what="the settings file’s path" meta="Point at a setting to see its key in it. layouts.json beside it has your pages">
+        <Fact name="Settings file" path={status.settings} what="the settings file" meta="Point at a setting to see its key in it. layouts.json beside it has your pages">
           prefs.json
         </Fact>
       )}
@@ -450,7 +455,7 @@ function Fact({ name, path, what = '', meta, action, onAction, children }: { nam
       {path && (
         <span className="flex min-w-0 items-center gap-1 text-ink-2">
           <span className="min-w-0 mono-code wrap-anywhere"><PathWords text={path} /></span>
-          <CopyKey text={path} what={what} />
+          <PathKeys path={path} what={what} />
         </span>
       )}
       {meta && <span className="text-[12px] text-muted-foreground">{meta}</span>}
