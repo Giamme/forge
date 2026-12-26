@@ -49,6 +49,32 @@ plans_name_check() { # plans_name_check <plan dir>
     die "'$rid' (from '$1') cannot be part of a branch name, and a run's branches carry its plan folder's name; use a folder name of plain letters, digits, '-' and '_'" 3
 }
 
+# Whether no run has left anything under this name: no branch here, and no worktree beside this project, where those of the projects
+# around it stand too.
+plans_name_free() { # plans_name_free <repo> <run id>
+  local root; root="$(plans_wt_root_for "$1" "$2")"
+  [ -z "$(git -C "$1" for-each-ref --count=1 --format=x "refs/heads/forge/$2" "refs/heads/forge/$2-integration" 2>/dev/null)" ] &&
+    { [ ! -e "$root" ] || plans_dir_empty "$root"; }
+}
+
+# The name of a new run: its plan folder's, or <name>-2, <name>-3 and so on where an earlier run has that one. Under the same name it
+# would go on from the other one's work, in its worktrees.
+plans_new_name() { # plans_new_name <plan dir> <repo>
+  local name rid n=1
+  name="$(plans_run_id "$1")"; rid="$name"
+  until plans_name_free "$2" "$rid"; do n=$((n + 1)); rid="$name-$n"; done
+  printf '%s\n' "$rid"
+}
+
+# Gives a plan that has not run yet its name. One that it has already stays, unless another run has taken it since.
+plans_name_take() { # plans_name_take <plan dir> <repo>
+  local rid; rid="$(cat "$1/run_id" 2>/dev/null)"
+  if [ -n "$rid" ] && plans_name_free "$2" "$rid"; then return 0; fi
+  rid="$(plans_new_name "$1" "$2")"
+  printf '%s\n' "$rid" > "$1/run_id"
+  [ "$rid" = "$(plans_run_id "$1")" ] || note "an earlier run is named $(plans_run_id "$1"): this one is $rid"
+}
+
 plans_short() { printf '%s' "${1:0:7}"; }
 
 # What `run` would call this plan's worktree root: beside the repository, never in TMPDIR.
@@ -265,9 +291,9 @@ plans_chain_early() {
     || die "$ibr is at $(plans_short "$tip") but plan $prid accepted $(plans_short "$acc"): adopt it into that plan first (forge-parallel.sh adopt $prev --head --reason \"...\")" 2
   local pid; pid="$(plans_live_pid "$prev")"
   [ -z "$pid" ] || die "plan $prid is running (scheduler pid $pid): wait for it to stop" 2
-  # This plan's own integration branch: a re-plan finds it where it belongs, or the name is taken.
+  # This plan's own integration branch: a re-plan finds it where it belongs. A new plan has none yet.
   local rid mine
-  if [ -s "$plan/run_id" ]; then rid="$(head -1 "$plan/run_id")"; else rid="$(plans_run_id "$plan")"; fi
+  if [ -s "$plan/run_id" ]; then rid="$(head -1 "$plan/run_id")"; else rid="$(plans_new_name "$plan" "$repo")"; fi
   [ -n "$rid" ] || die "'$plan' has no usable name: its run id is the directory name minus a leading 'forge-'" 2
   git check-ref-format "refs/heads/forge/$rid-integration" >/dev/null 2>&1 \
     || die "'$rid' cannot be part of a branch name; use a plan directory name of plain letters, digits, '-' and '_'" 2

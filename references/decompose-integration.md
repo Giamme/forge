@@ -95,6 +95,9 @@ forge/<run-id>/<task-id>                        task branch
 forge/<run-id>-integration                      integration branch
 ```
 
+`<run-id>` is the name of the plan's folder without a leading `forge-`. Where a branch or a worktree of another run has that name
+already, also one of a project beside this one, it is `<name>-2`, `<name>-3` and so on. It stays the same once the plan has run.
+
 A split task's subtasks are a run of their own, named after the task
 ([Subtasks](decompose.md#subtasks-a-task-split-at-any-level)):
 

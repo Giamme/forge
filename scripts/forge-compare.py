@@ -190,6 +190,7 @@ def copy_plan(src: dict, new: dict, rows: list) -> None:
     out.mkdir(parents=True)
     write_table(out / 'tasks.tsv', rows)
     (out / 'repo').write_text(src['repo'] + '\n')
+    (out / 'run_id').write_text(new['run_id'] + '\n')      # `target` found it free; its branch is there before `plan` could ask again
     (out / 'integration.base').write_text(src['base'] + '\n')
     for name in PLAN_FILES + OPTION_FILES:
         if (plan / name).is_file():

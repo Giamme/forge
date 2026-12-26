@@ -1068,7 +1068,7 @@ do_plan() {
   forge_repo_identity "$REPO" "$PLAN"
   # Before any decision-model step: the privacy floor and the run budget read these.
   [ "$JEV_OPTS" = 1 ] && forge_decide_env "$REPO" "$PLAN"
-  [ -s "$PLAN/run_id" ] || basename "$PLAN" | sed 's/^forge-//' > "$PLAN/run_id"
+  [ -s "$PLAN/run_id" ] || plans_name_take "$PLAN" "$REPO"
   # Every plan, --ui or not: forge-ui's view of this repo's runs reads the registry. A sub-plan (#153)
   # is reached through the plan it belongs to.
   forge_is_sub_plan "$PLAN" || forge_ui_register "$PLAN"
@@ -4172,8 +4172,11 @@ do_run() {
 
   compute_waves "$PLAN"
   local REPO run_id wt_root int_wt int_br
-  REPO="$(cat "$PLAN/repo")"; run_id="$(cat "$PLAN/run_id")"
+  REPO="$(cat "$PLAN/repo")"
   [ -d "$REPO" ] || die "the repository '$REPO' is not there any more." 3
+  # Of two plans with one name, both made before either ran, the second one to run gets a name of its own.
+  [ -s "$PLAN/integration.base" ] || [ -s "$PLAN/accepted.integration" ] || plans_name_take "$PLAN" "$REPO"
+  run_id="$(cat "$PLAN/run_id")"
   # A plan made with --after: the plan it follows must still end where this one starts (#143).
   plans_chain_run_check "$PLAN" "$REPO"
   # Before any decision-model step: the privacy floor and the run budget read these.

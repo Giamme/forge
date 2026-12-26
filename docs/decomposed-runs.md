@@ -223,6 +223,9 @@ bash scripts/forge-parallel.sh run "$PLAN" --max-parallel 4 --yolo-dwarf
 bash scripts/forge-parallel.sh integrate "$PLAN" --approved
 ```
 
+The run is called `auth`, after its plan's folder, and its work lands on `forge/auth-integration`. If an earlier run has that name,
+this one is `auth-2`.
+
 `run` starts by printing a forecast for the plan from the dataset: likely tokens, time and
 first-try PASS rate per task, with tasks unlikely to pass first time flagged. It is advisory only,
 and `--no-forecast` turns it off. See [plan forecast](../references/dataset.md#plan-forecast).
