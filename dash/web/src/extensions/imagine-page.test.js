@@ -201,7 +201,7 @@ describe('how it is drawn', () => {
     expect($('.shapes-pop .fd-caption')).toBeNull()
     await change($('.shapes-pop fd-number[label="W"]'), 1920)
     await change($('.shapes-pop fd-number[label="H"]'), 1088)
-    expect(words($('.shapes-pop .fd-caption'))).toBe('So large, it needs about 8 GB of the graphics card’s memory.')
+    expect(words($('.shapes-pop .fd-caption'))).toBe('So large, it needs at least 4 GB of the graphics card’s memory.')
     $('.shapes-pop').close()
   })
 })

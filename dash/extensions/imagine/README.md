@@ -11,7 +11,9 @@ heavy ones light. Your AI does the same work through fourteen tools.
 - **It runs on your graphics card**, through WebGPU, in the window of the app. It takes 4 GB of the card's memory for a
   small picture and 6 GB for one of a million pixels, and gives them back five minutes after the last one. On a computer
   with 8 GB of memory or less it takes 2 to 4 GB: the half that reads the words and the half that paints take turns,
-  which costs some seconds for new words.
+  which costs some seconds for new words. Safari, and forge's own window on a Mac, end a page that takes much more than
+  others, and sooner while nobody sees its window. Imagine stays below that: there it reads the half that paints again for
+  a large picture, and for each one that it draws out of sight.
 - **ComfyUI, if you have it.** While [ComfyUI](https://github.com/Comfy-Org/ComfyUI) runs on this computer, Imagine
   draws with it: with the workflows you ran there last, or with any checkpoint it has.
 

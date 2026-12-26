@@ -1,7 +1,7 @@
 // ask.js: what should be on the picture, in words, and beside them how it is drawn, its shape, how many of it, and what
 // draws it. It stands above everything that was made.
 import { html, nothing, render } from '../~kit/html.js'
-import { memoryFor } from '../engine/about.js'
+import { needs } from '../engine/about.js'
 import { sampleOf } from '../looks/looks.js'
 import { LEAST, MOST, ratioOf, SHAPES, shapeById, sized } from '../pictures/shapes.js'
 import { outline } from './outline.js'
@@ -205,9 +205,9 @@ export class Ask {
 
   // heavy says what a picture needs that is larger than any of the shapes, while Imagine's own model draws it.
   heavy() {
-    const { draft, engine, model } = this.studio
+    const { draft, engine } = this.studio
     if (engine !== 'bonsai' || draft.width * draft.height <= 1.1e6) return nothing
-    return html`<p class="fd-caption">So large, it needs about ${Math.round(memoryFor(draft, model.device))} GB of the graphics card’s memory.</p>`
+    return html`<p class="fd-caption">So large, it needs at least ${Math.ceil(needs('apart', draft))} GB of the graphics card’s memory.</p>`
   }
 
   // arrows go from one choice to the next, as in every group of them.
