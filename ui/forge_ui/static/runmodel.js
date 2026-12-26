@@ -531,8 +531,10 @@
   // A run that was stopped overnight, or that waited hours for an answer or for a usage limit, is mostly nothing: on a
   // plain axis its work is a few ticks at both ends, and a replay plays the night. So whatever places a run on time
   // (the execution, the replay and its slider) goes by a clock that runs as time does while anything ran, and passes
-  // over a longer stretch of nothing in 4% of the time worked.
-  const FOLD_SHARE = .04, FOLD_FROM = 300;
+  // over a longer stretch of nothing in 4% of the time worked. Longer is five minutes, which are the pace of a run, or a
+  // quarter of the work of a shorter one (from a minute on), and twice what is left of it.
+  const FOLD_SHARE = .04;
+  const foldsFrom = width => Math.max(2 * width, clamp(width / FOLD_SHARE / 4, 60, 300));
   // spans: [[start, end], …] in seconds since the epoch, in any order; a moment is a span without a length. fold: how
   // wide a folded stretch is, to keep an axis as it was while its last block grows.
   function clockOf(spans, { fold = null } = {}) {
@@ -548,7 +550,7 @@
     let gone = 0;   // the seconds taken out so far
     for (let i = 1; i < busy.length; i++) {
       const from = busy[i - 1][1], to = busy[i][0];
-      if (to - from <= Math.max(FOLD_FROM, 2 * width)) continue;
+      if (to - from <= foldsFrom(width)) continue;
       folds.push({ from, to, at: from - start - gone });
       gone += to - from - width;
     }

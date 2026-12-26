@@ -401,6 +401,8 @@ test('a pause is folded only when it is long, on its own and beside the work', (
   const two = gap => RM.clockOf([[T0, T0 + 600], [T0 + 600 + gap, T0 + 1200 + gap]]);
   assert.equal(two(300).folds.length, 0, 'five minutes are the pace of a run');
   assert.equal(two(301).folds.length, 1);
+  const small = gap => RM.clockOf([[T0, T0 + 50], [T0 + 50 + gap, T0 + 100 + gap]]).folds.length;
+  assert.deepEqual([small(60), small(92)], [0, 1], 'beside 100 seconds of work a minute and a half are half the chart');
   const days = RM.clockOf([[T0, T0 + 10 * H], [T0 + 10 * H + 40 * 60, T0 + 20 * H]]);
   assert.equal(days.folds.length, 0, '40 minutes in 20 hours of work are drawn as they are');
   assert.equal(days.total, 20 * H);
