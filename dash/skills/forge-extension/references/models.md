@@ -42,12 +42,15 @@ const device = await forge.models.device()            // { gpu, name, half, buff
   `~kit/card.js`, which hands a library's work on in short portions: `const card = await Card.open('Tracer')` has a
   `card.device` to give to the library; ONNX Runtime makes its own: `new Card(ort.env.webgpu.device, 'Tracer')` after
   the first session. Wait for what the library does on it with `await card.during(session.run(feeds))`: once the card is
-  gone that throws, while in Safari the library's own promise may never settle. `card.close()` gives everything back.
+  gone that throws, while in Safari the library's own promise may never settle. `await card.close()` gives everything back.
 - `device.memory` is the computer's, in GB. With 8 or less, a model of more than 2 GB takes turns with what else it
   needs on the card, or a smaller one is offered. Look at `card.full` before you show anything: a picture or a text
   that was made without memory is wrong, and nothing else says so.
 - On a Mac with 16 GB or less, Safari and forge's own window end a page that takes more than 8 GB, and what lies on the
-  graphics card counts. Stay well below: there the memory that a library gives back is free only half a minute later.
+  graphics card counts. Stay well below: there the memory that a page lets go of is free only once the browser collected
+  it, maybe minutes later. A `Card` has that done in time for what a library has on it. For the rest there is
+  `~kit/memory.js`: `for await (const part of partsOf(weights))` reads a large file and leaves nothing of it behind, and
+  `new Sweep()` before with `await sweep.over()` after has the browser collect what the page let go of in between.
 - When something fails and `await card.gaveUp()`, say so, and `await regain()` on a background page: Safari gives a
   page that lost its card no other until it is loaded again, which this does.
 - Say it with `forge.jobs.start({ title })`: one job runs at a time in the app, and another is told `busy`. Stop

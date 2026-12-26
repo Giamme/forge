@@ -18,8 +18,9 @@ import { look, pick, Writer } from '../../../internal/extensions/builtin/svg/mod
 import { inWords, Told } from '../../../internal/extensions/builtin/svg/model/wrong.js'
 import { ByModel } from '../../../internal/extensions/builtin/svg/view/by-model.js'
 import { Model } from '../../../internal/extensions/builtin/svg/view/model.js'
+import { Sweep } from '../../../internal/extensions/kit/memory.js'
 import { fakeBridge } from './fake-bridge.js'
-import { FakeGpu, list } from './fake-gpu.js'
+import { FakeGpu, list, settled } from './fake-gpu.js'
 import { studioOn } from './svg-studio.js'
 
 const here = import.meta.url
@@ -165,16 +166,20 @@ describe('the model, on its way from the disk to the card', () => {
     vi.stubGlobal('fetch', vi.fn(async (address) => answer(address)))
     vi.spyOn(console, 'error').mockImplementation(() => {})
   })
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
 
   it('is read whole with what every browser has, says how far it is, and has its parts take turns on the card', async () => {
     const told = []
     const at = (stage, share) => told.push(stage === 'reads' ? share : stage)
+    vi.spyOn(Sweep.prototype, 'over').mockImplementation(async () => (await settled(), void notes.push('is empty')))
     const { spelling, write, close } = await open(bridge, at)
     expect(spelling.words).toEqual(['<svg'])
     expect(textOf(runtime.env.wasm.wasmBinary)).toBe(FILES.engine)
     expect(await tokensOf(write(pictureOf(1), { at }))).toEqual([5, 6])
-    expect(notes).toEqual(['has see', 'looks at 1', 'has know', 'has know and write'])
+    expect(notes).toEqual(['has see', 'looks at 1', 'is empty', 'has know', 'has know and write'])
     expect(told.filter((one, i) => typeof one === 'string' && one !== told[i - 1])).toEqual(['looks', 'looks'])
     const shares = told.filter((one) => typeof one === 'number')
     expect(shares).toEqual([...shares].sort((a, b) => a - b))
@@ -429,6 +434,12 @@ describe('a drawing that is being written', () => {
     expect(loops(`${many}<path d="M0 0${'l1 0l0 1'.repeat(200)}`)).toBe(true)
     // A row of the same small steps, as a dashed line has it, is no circle yet.
     expect(loops(`${many}<path d="M0 0${'l1 0l0 1'.repeat(40)}`)).toBe(false)
+    // Several shapes that come again are, at the third time, also where the model counts them on.
+    const group = (n) => `\n  <g id="chip-${n}">\n    ${Array.from({ length: 12 }, (_, i) => line(i + 900)).join('\n    ')}\n  </g>`
+    expect(loops(many + group(1) + group(2))).toBe(false)
+    expect(loops(many + group(1) + group(2) + group(3))).toBe(true)
+    // The bars of a chart are alike, and each stands somewhere else.
+    expect(loops(Array.from({ length: 300 }, (_, i) => `<rect id="bar-${i}" x="${4 * i}" y="20" width="3" height="90"/>`).join(''))).toBe(false)
   })
 })
 

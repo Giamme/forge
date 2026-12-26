@@ -238,8 +238,8 @@ describe('the card’s work in portions', () => {
   })
 })
 
-// WebKit has the memory of a buffer back only when it next sweeps up, and a model that writes gives back a hundred megabytes
-// with every word.
+// WebKit has the memory of a buffer back only once it has collected it, and a model that writes gives back a hundred
+// megabytes with every word.
 describe('a buffer that the library gives back', () => {
   const MB = 2 ** 20
   const large = (many) => ({ size: many * MB, usage: WORKS })
@@ -305,6 +305,19 @@ describe('a buffer that the library gives back', () => {
     expect(gone()).toBe(false)
     // One that the page wants to fill as it is made is a new one.
     expect(gpu.createBuffer({ ...large(1), mappedAtCreation: true })).toBe(gpu.made.at(-1))
+  })
+
+  // On a Mac each command leaves 16 KB on the card.
+  it('is to be collected once it is gone, as is what each command works on', () => {
+    const lets = vi.fn()
+    const [gpu] = portioned({ sweep: { lets }, spare: 4 * MB })
+    const [three, six] = [gpu.createBuffer(large(3)), gpu.createBuffer(large(6))]
+    expect(gpu.createBindGroup({ entries: [{ binding: 0, resource: { buffer: three } }] })).toEqual([three])
+    expect(lets.mock.calls.splice(0)).toEqual([[2 ** 14]])
+    for (const one of [three, six]) one.destroy()
+    expect(lets.mock.calls.splice(0)).toEqual([[6 * MB]]) // the other lies ready
+    gpu.createBuffer(large(2)).destroy()
+    expect(lets.mock.calls.splice(0)).toEqual([[3 * MB]]) // and makes room for this one
   })
 
   it('is given back once, also where the library does so twice', () => {
