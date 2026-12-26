@@ -5,12 +5,13 @@
 //   const answer = await card.during(session.run(feeds)) // or an error, also where the browser says nothing any more
 //   …
 //   if (await card.gaveUp()) await regain()  // why something failed, and what a background page does then
-//   card.close()                             // the card has all its memory back
+//   await card.close()                       // the card has all its memory back
 //
 // The device is the extension's own and not the library's. So parts of a model can take turns on the card, which has
 // everything back at once, also what the library would keep for another time; and the extension learns when the card gives
 // up. Whatever the library asks of it goes to the card in short portions (portions.js), and the memory that it gives back
 // lies ready for when it wants some again: up to 256 MB, or as many bytes as Card.open(name, { spare }) says.
+import { Sweep } from './memory.js'
 import { Portions } from './portions.js'
 
 const PATIENCE = 1000 // ms until the browser has told that a card is lost
@@ -37,6 +38,7 @@ export class Card {
     this.gone = null // why the browser took it away
     this.tell = () => {} // hears how much is done of what takes the card long, from 0 to 1
     this.portions = new Portions(device, { ...how, tell: (share) => this.tell(share) })
+    const all = new Sweep() // of what the library has on it
     this.waits = new Set() // how each that waits for something on the card is told that nothing comes any more
     let closed = false
     this.lost = device.lost.then(({ message }) => {
@@ -44,10 +46,13 @@ export class Card {
       this.gone = message || LOST
       for (const fail of this.waits) fail(new Error(this.gone))
     })
-    // close gives the card back all that was put on it.
+    // close gives the card back all that was put on it, and ends once it is there for something else. The library has let go
+    // of it before.
     this.close = () => {
       closed = true
       device.destroy()
+      this.portions.end()
+      return all.over()
     }
     device.addEventListener('uncapturederror', ({ error }) => {
       console.error(`The graphics card, for ${name}:`, error.message)
