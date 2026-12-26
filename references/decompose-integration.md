@@ -259,7 +259,9 @@ nothing). INVALIDATED results never merge; `retry` re-runs only QA while the wor
 
 Configure combined executable checks with `run <plan> --verify '<command>'` (also accepted by
 `retry`), or a shell command file at `<repo>/.forge/verify`. Commands execute under Bash from
-the integration checkout. Forge records `verification.command`, `.log`, `.exit`, `.fingerprint`
+the integration checkout. Of a text with several lines each command has to pass: all of them run, in one shell, the
+exit code is that of the first that failed, and the log ends with those that did (`npm run lint || true` may fail). A text
+that says by itself when it fails is run as it is: one with `set -e`, `exit`, `$?` or a here-document. Forge records `verification.command`, `.log`, `.exit`, `.fingerprint`
 and `.status` in the plan directory. Failed checks or source changes fail the run. With no
 command, the result is explicitly UNVERIFIED. A `retry` that leaves tasks still to run
 (PENDING or BLOCKED) skips its verification and says so: the `run` that dispatches them verifies
@@ -282,7 +284,7 @@ a command that changes the tree is never retried.
 **Verification lanes.** Instead of one command, verification can be several named **lanes**
 that run side by side, each rerun on its own. A lane is a file whose name is the lane's name
 (letters, digits, `_` and `-`, at most 64) and whose text is a Bash command, run from the
-integration checkout like the single command; leading `#forge:` lines give it options. Declare
+integration checkout like the single command, with the same rule for several lines; leading `#forge:` lines give it options. Declare
 them in the repository as `.forge/verify.d/<name>` files, or for one plan with
 `run --verify-lane 'name[opt,opt]=command'` (also `retry`; repeatable, written to
 `<plan>/verify.d/`; the first one of an invocation replaces the plan's earlier lanes and its

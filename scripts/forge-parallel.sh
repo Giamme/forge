@@ -3805,6 +3805,7 @@ with open(out + "/verification.jev.json", "w") as fh:
     return 0
   fi
   printf '%s\n' "$cmd" > "$out/verification.command"
+  cmd="$(verify_text "$cmd")"
   before="$(forge_fingerprint "$wt")" || return 1
   local vt0; vt0="$(date +%s)"
   verify_stopped "$out" && return 130
