@@ -1,0 +1,73 @@
+# forge's tests in a real dev container, started as VS Code starts it: the project is mounted in /workspaces, which is root's, and the
+# person there is not root. And once with every run's worktrees in forge's own data folder, on a usual Linux. A throwaway branch,
+# not for a merge.
+name: Dev containers
+
+on:
+  push:
+    branches: [ci/probe-dev-container]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dev-containers
+  cancel-in-progress: true
+
+jobs:
+  container:
+    name: ${{ matrix.kind.image }} ${{ matrix.shard }}/4
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        kind:
+          - {image: "python:3", user: vscode, root: /workspaces}
+          - {image: "javascript-node:22", user: node, root: /}      # as Claude Code's own example: the project is /workspace
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v5
+      - name: The container, as VS Code starts it
+        run: |
+          mkdir ../proj && cp -a . ../forge-in && sudo chown -R 1000:1000 ../proj ../forge-in
+          root="${{ matrix.kind.root }}"; [ "$root" != / ] || root=""
+          docker run -d --name dev -v "$PWD/../forge-in:$root/forge" -v "$PWD/../proj:$root/workspace" --entrypoint /bin/sh \
+            "mcr.microsoft.com/devcontainers/${{ matrix.kind.image }}" -c 'echo Container started
+          trap "exit 0" 15
+          exec "$@"
+          while sleep 1 & wait $!; do :; done' -
+          echo "ROOT_IN=$root" >> "$GITHUB_ENV"
+      - name: What is in it
+        run: |
+          docker exec -u "${{ matrix.kind.user }}" -w "$ROOT_IN/forge" dev bash -lc 'id; ls -ld "$PWD/.." "$PWD"; git --version; python3 --version; bash --version | head -1; node --version; df -h /tmp /dev/shm | cat; cat /proc/1/comm; env | cut -d= -f1 | sort | tr "\n" " "'
+      - name: A whole run in the project there
+        if: matrix.shard == 1
+        run: docker exec -u "${{ matrix.kind.user }}" -w "$ROOT_IN/forge/tests" dev bash -lc "python3 -W ignore probe_dev_container.py $ROOT_IN/workspace"
+      - run: docker exec -e CI=1 -u "${{ matrix.kind.user }}" -w "$ROOT_IN/forge" dev bash -lc "python3 tests/run_tests.py --shard ${{ matrix.shard }}/4"
+
+  closed:
+    name: Worktrees in forge's data folder ${{ matrix.shard }}/4
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: No folder can be made beside any project
+        run: |
+          python3 - <<'P'
+          import pathlib
+          path = pathlib.Path('scripts/forge_worktrees.py')
+          text = path.read_text()
+          head = 'def _takes_folders(folder):\n'
+          assert text.count(head) == 1
+          path.write_text(text.replace(head, head + '    return False\n\n\ndef _takes_folders_as_it_is(folder):\n'))
+          P
+          git diff --stat
+      - run: python3 tests/run_tests.py --shard ${{ matrix.shard }}/4
