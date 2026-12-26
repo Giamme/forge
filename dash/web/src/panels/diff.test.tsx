@@ -232,7 +232,7 @@ describe('Diff', () => {
     await userEvent.click(within(source).getByRole('button', { name: 'By task' }))
     expect(screen.getByRole('combobox', { name: 'Task' })).toHaveValue('token-model')
     const which = screen.getByRole('combobox', { name: 'Which diff' })
-    expect(within(which).getAllByRole('option').map((o) => o.textContent)).toEqual(['Latest try', 'The try before', 'Try 1 as reviewed · failed'])
+    expect(within(which).getAllByRole('option').map((o) => o.textContent)).toEqual(['Latest try', 'The try before', 'Try 1 as reviewed · asks for changes'])
     await userEvent.selectOptions(which, 'qa-1')
     expect(await screen.findByRole('region', { name: 'Diff of 1 file' })).toBeInTheDocument()
     expect(h.saved.get('diff')).toEqual({ run: 'k1', url: '/api/runs/k1/executions/qa-1/diff' })
