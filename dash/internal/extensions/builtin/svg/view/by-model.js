@@ -102,7 +102,7 @@ export class ByModel {
                 ? html`<button type="button" class="fd-key" @click=${this.stop}><fd-icon name="circle-stop" size="14"></fd-icon>Stop</button>`
                 : html`<button type="button" class="fd-key" data-variant="primary" data-keys="Enter" ?disabled=${!this.can} @click=${this.draw}><fd-icon name="cpu" size="14"></fd-icon>${before.length ? 'Draw it again' : 'Draw it'}</button>`}
             </div>
-            <p class="fd-caption">${other ? `It is at ${other.name} now. This one comes after that.` : `It runs on this computer, on ${model.card}. Nothing is sent anywhere.`}</p>`
+            <p class="fd-caption">${other ? `It is at ${other.name} now. This one comes after that.` : `It runs on this computer’s graphics card, ${model.card}. Nothing is sent anywhere.`}</p>`
           : model.getting()}
         ${model.about()}
       </section>
@@ -119,7 +119,10 @@ export class ByModel {
     if (now?.stage === 'looks') return say('Looking at the picture')
     if (now) return say(`${many(now.tokens)} tokens${now.speed ? `, ${many(now.speed)} a second` : ''}`)
     if (id) return html`<div class="strip" role="status"><fd-progress label="It waits"></fd-progress><span>Waits its turn</span></div>`
-    if (wrong) return html`<div class="strip" role="alert"><fd-lamp state="red" decorative></fd-lamp><span>${wrong}</span></div>`
+    if (wrong) {
+      const [words, ...cause] = wrong.split('\n')
+      return html`<div class="strip" role="alert"><fd-lamp state="red" decorative></fd-lamp><span>${words}${cause.length ? html`<small>${cause.join(' ')}</small>` : nothing}</span></div>`
+    }
     return ENDED[result?.why] ? html`<div class="strip" role="status"><fd-lamp state="hollow-amber" decorative></fd-lamp><span>${ENDED[result.why]}</span></div>` : nothing
   }
 
