@@ -22,14 +22,34 @@ run_wait() { # run_wait <pid>
   while kill -0 "$1" 2>/dev/null; do run_rc=0; wait "$1" || run_rc=$?; done
 }
 
+# The same on Windows, by Git Bash's own list. A program that takes another's place there (exec) is a new one to Windows, which
+# names a parent that has ended: a dispatch below a retry was not found, and went on. The shells are told, and end what they
+# started; what is there after 20 seconds is ended by force.
+forge_stop_shells() { # forge_stop_shells <pid>
+  local pid pids left="" until=$((SECONDS + 20))
+  pids="$(ps -ef 2>/dev/null | awk -v root="$1" '{ pids[NR] = $2; above[$2] = $3 } END {
+    below[root] = 1; print root
+    do { more = 0
+      for (i = 1; i <= NR; i++) if (!(pids[i] in below) && (above[pids[i]] in below)) { below[pids[i]] = 1; print pids[i]; more = 1 }
+    } while (more) }')"
+  for pid in $pids; do forge_runs_native "$pid" || kill -TERM "$pid" 2>/dev/null; done
+  while :; do
+    left=""
+    for pid in $pids; do ! kill -0 "$pid" 2>/dev/null || left="$left $pid"; done
+    [ -n "$left" ] && [ "$SECONDS" -lt "$until" ] || break
+    sleep 0.2
+  done
+  for pid in $left; do forge_kill "$pid" KILL; done
+}
+
 # TERM to the job and everything below it (forge-guard.py stop-tree, which reads ps itself), then a
 # bounded wait while each dispatch's EXIT trap stops its harness and reaps what it started: about 1 s
 # plus its ~6 s reap. What still runs then is killed, and the guard's backstop runs on any harness
 # record a dispatch left behind in the task's or the run's directory, as the scheduler's does.
 forge_stop_tree() { # forge_stop_tree <job pid> [task or run dir]
   local record
-  python3 "$SKILL_DIR/scripts/forge-guard.py" stop-tree "$(forge_winpid "$1")" --wait 20 >/dev/null 2>&1 \
-    || kill -TERM "$1" 2>/dev/null
+  if forge_is_windows; then forge_stop_shells "$1"
+  else python3 "$SKILL_DIR/scripts/forge-guard.py" stop-tree "$1" --wait 20 >/dev/null 2>&1 || kill -TERM "$1" 2>/dev/null; fi
   [ -n "${2:-}" ] || return 0
   for record in "$2/dwarf.harness" "$2/qa.harness"; do
     [ ! -e "$record" ] || python3 "$SKILL_DIR/scripts/forge-guard.py" stop "$record" >/dev/null 2>&1

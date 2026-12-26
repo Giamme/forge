@@ -252,6 +252,10 @@ forge_unlock() {
   case "${FORGE_LOCK_FD:-}" in ''|*[!0-9]*) ;; *) eval "exec $FORGE_LOCK_FD>&-" ;; esac
 }
 
+# First in whatever a signal sets off, and at the end of a script: nothing that starts from here on reads the terminal. In Git Bash's
+# own window it could wait for ever, as it starts, for what a program had taken that Ctrl-C ended, and the prompt did not come back.
+forge_reads_no_more() { exec </dev/null; }
+
 # Whether anything of a process group still runs. A signal reaches a program that has ended too, until its parent collects it, and
 # in a container whose first program is `sleep infinity` nobody ever does. Linux says in /proc which those are.
 forge_group_runs() { # forge_group_runs <group>

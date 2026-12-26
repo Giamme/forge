@@ -440,6 +440,7 @@ def follow(argv, plan: Path, log: Path, done: Path) -> int:
             process.wait()
             reader.join(LOOKS_S)
             done.unlink(missing_ok=True)        # a planning that was stopped has no code to go by, whichever of them was faster
+            forge_proc.drop_what_was_typed()
             print('forge: the planning is stopped; nothing was started', file=sys.stderr)
             return 128 + asked[0]
         return process.wait()

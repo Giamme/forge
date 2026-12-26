@@ -448,6 +448,7 @@ class IdentityStopTests(unittest.TestCase):
 
 
 class StopTreeTests(unittest.TestCase):
+    @unittest.skipIf(guard.forge_proc.IS_WINDOWS, 'there they end at once, and it looks for new ones: test_proc')
     def test_each_process_is_told_to_end_before_the_ones_it_started(self):
         # Told after it, a split's process wrote its planner down as failed when a person had stopped it.
         table = {48: (47, '1', 'its child'), 41: (48, '1', 'the child of that'), 47: (30, '1', 'the one named'),
@@ -471,6 +472,7 @@ class StopTreeTests(unittest.TestCase):
     def test_no_list_is_an_error_so_that_its_caller_tells_the_job_itself(self):
         self.assertEqual(self.stops(), (1, '0', []))
 
+    @unittest.skipIf(guard.forge_proc.IS_WINDOWS, 'there they end at once')
     def test_what_nobody_has_seen_end_is_killed(self):
         self.assertEqual(self.stops({47: (30, '1', 'takes no TERM')}, wait=0.3), (0, '1', [(47, False), (47, True)]))
 
