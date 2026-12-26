@@ -59,7 +59,7 @@ Plans a run and starts it from a plain terminal or a program, with no agent sess
 planner and stops there, you look at the table, and `start` runs it. The dashboard app's New run uses it.
 
 ```
-forge run plan --repo DIR --goal-file FILE|- [--after PLAN_DIR] [--plan-dir DIR] [--replace PLAN_DIR] [--detach] [auto flags…] [-- run flags…]
+forge run plan --repo DIR --goal-file FILE|- [--after PLAN_DIR [--at COMMIT]] [--plan-dir DIR] [--replace PLAN_DIR] [--detach] [auto flags…] [-- run flags…]
 forge run next PLAN_DIR [--plan-dir DIR] [--replace PLAN_DIR] [--detach] [auto flags…] [-- run flags…]
 forge run show PLAN_DIR [--log-lines N] [--planner-events N]
 forge run start PLAN_DIR [run flags…]
@@ -85,7 +85,9 @@ forge run discard PLAN_DIR
   closes. `--replace` names a plan the new one takes the place of, one that failed or was not approved: it is
   discarded, as `discard` does, once the new planning has started. `--after` names a plan whose tasks are all
   merged: the new one [goes on from its work](../references/decompose-integration.md#chained-plans), which its
-  planner reads, whether or not that work is in your branch yet.
+  planner reads, whether or not that work is in your branch yet. `--at COMMIT` starts it from a commit that has that
+  work in it instead, such as the merge of your branch and the run whose checks failed (`commit` in the
+  `integrate.result` of that try), so that what fails there can be put right there.
 - **`next`** plans the next stage of a goal that PLAN_DIR's planner found
   [larger than one plan](decomposed-runs.md#a-goal-larger-than-one-plan), once PLAN_DIR has merged:
   `forge-parallel.sh next`, with the planner, the models and the run flags of PLAN_DIR, then the flags given here (of a
@@ -126,8 +128,8 @@ forge run discard PLAN_DIR
 
 Each command prints one JSON object on stdout (`plan` without `--detach`: once `auto` ended): `plan_dir`,
 `state`, `repo`, `goal` (the request's first line), `made` (when `plan` made it, in epoch seconds; `null`
-for a plan made another way) and `follows` (the plan it goes on from, `{plan_dir, goal, stage}`, where `stage` is the
-number of the stage it is of a larger goal; else `null`), and by state:
+for a plan made another way) and `follows` (the plan it goes on from, `{plan_dir, goal, stage, at}`, where `stage` is the
+number of the stage it is of a larger goal and `at` the commit that `--at` named; else `null`), and by state:
 
 | `state` | When | Also |
 |---|---|---|
@@ -1082,7 +1084,7 @@ Decomposed runs: many dwarves in isolated worktrees, per-task QA, only passing w
 Bash 3.2 entrypoints use a Python standard-library coordinator to schedule eligible tasks.
 
 ```
-forge-parallel.sh plan      <plan-dir> --repo <dir> [--after <plan-dir>] [routing flags] [--planner <spec>] [--no-memory]
+forge-parallel.sh plan      <plan-dir> --repo <dir> [--after <plan-dir> [--at <commit>]] [routing flags] [--planner <spec>] [--no-memory]
                                      [--gate NAME=MODE[,...]] [--no-gates] [--decide-budget tokens=N[,usd=X]]
                                      [--decompose-level L] [--shadow-qa <spec>[,..]|none] [--shadow-rate R]
                                      [--reviewer-session | --reviewer-session-rate R | --no-reviewer-session]
@@ -1202,6 +1204,7 @@ A `tasks.tsv` row whose `dwarf` column is `script` runs the executable `tasks/<i
 | `--fast ROLES` | plan | `fast` | which of `dwarf`, `qa`, `planner`, `review` ask for the fast tier (`all` or `none`). Omitted on a re-plan, the file stays; `none` removes it. See [below](#the-fast-tier) |
 | `--collapse-chains` | plan | no — this call only | merge a chain into one task named `combined`, after validation and before routing. A one-task or branching plan is unchanged. An already collapsed plan is not an error. See [below](#collapse-chains) |
 | `--after DIR` | plan | `after`, `integration.base` | start from plan DIR's integration branch. DIR is a plan of the same repo whose tasks are all `MERGED`, whose integration tip equals `accepted.integration`, and whose scheduler is not live. Otherwise exit 2, and the plan directory and branches stay as they were. Creates `forge/<run>-integration` at that tip. A later `plan` without the flag keeps it. `run` exits 3 if DIR moved before this plan has merged a task. See [Chained plans](../references/decompose-integration.md#chained-plans) |
+| `--at COMMIT` | plan | `integration.base`, `after.accepted` | with `--after DIR` only: start from COMMIT, which has DIR's accepted work in it, not from that work alone. Refused with exit 2 when it does not have it, or when it would move the base of a plan that has merged work |
 | `--groups waves\|FILE` | plan | `groups.tsv`, `groups.frozen` | opt-in. `waves` writes one group per computed wave of at least two tasks; `FILE` copies that `groups.tsv`. An existing `groups.tsv` and no flag is kept. Then validated, its group QA resolved, and frozen. `run` refuses when the file or a member's deps or files changed. See [Groups and group review](../references/decompose-opt-in.md#groups-and-group-review-opt-in) |
 | `--group-review` | plan | the `review` column | with `--groups waves` only: those groups are `review=group` (one QA review for the group). High-difficulty tasks stay out. Without `waves`, `plan` exits 2 |
 | `--group-max-tasks N` | plan | `group_max_tasks`, only when given | most members of a review group (default 6). A positive integer. Deriving waves needs at least 2 |

@@ -227,6 +227,10 @@ class Landing(unittest.TestCase):
         # What the first did after the second began is not in it.
         F.write(self.plan / 'accepted.integration', 'c' * 40 + '\n')
         self.assertEqual(landed(), [None, taken, taken])
+        # The second started from a merge of the first with the person's own branch.
+        F.write(second / 'integration.base', 'd' * 40 + '\n')
+        F.write(second / 'after.accepted', 'c' * 40 + '\n')
+        self.assertEqual(landed(), [taken] * 3)
 
 
 if __name__ == '__main__':

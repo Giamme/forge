@@ -24,6 +24,12 @@ so `forge run plan --after`) lets its planner read that commit, not your checkou
 files and the branch. A chained plan skips the warning about uncommitted changes in the
 repository: its worktrees start from the previous plan's accepted tip.
 
+`plan <dir> --after <prev> --at <commit>` (and `auto` and `forge run plan` with the same two) starts from a commit that
+has `<prev>`'s accepted work in it. `integrate` writes one down when the run passed by itself and its checks, or its
+final review, failed on it together with your branch: `commit` in `integrate-<epoch>-<pid>/integrate.result`, the
+merge of the two. A plan that starts there can put right what fails only there, and `integrate` of it brings `<prev>`
+too. `integration.base` is that commit, and `after.accepted` keeps `<prev>`'s accepted commit of that moment.
+
 `<prev>` has to be a plan of the same repository. Every refusal below is exit 2, and it leaves
 the plan directory and the branches as they were:
 
@@ -36,6 +42,7 @@ the plan directory and the branches as they were:
   branch tip is not that accepted commit. Extra commits on the branch are adopted into
   `<prev>` first (`forge-parallel.sh adopt <prev> --head --reason "…"`)
 - `<prev>`'s scheduler is live (`scheduler.live` names a pid that is still running)
+- `--at` without `--after`, or its commit is none of the repository's or does not have `<prev>`'s accepted commit in it
 - this plan's own `forge/<run>-integration` is at another commit: it is checked out, it is
   not still at the recorded `integration.base`, or this plan already has merged work
 

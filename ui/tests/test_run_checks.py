@@ -376,7 +376,33 @@ class AtWork(Rows):
         self.assertEqual((entry['state'], entry['branch'], entry['commit'], entry['conflicts']), ('conflict', 'main', None, ['src/a.py']))
         F.write(self.base / 'plan' / name / 'integrate.result', 'state=merged\nbranch=main\ncommit=' + 'c' * 40 + '\n')
         entry = reader.detail(self.base / 'plan')['integration']['integrations'][0]
-        self.assertEqual((entry['state'], entry['commit']), ('merged', 'c' * 40))
+        self.assertEqual((entry['state'], entry['commit'], entry['checks']), ('merged', 'c' * 40, None))
+
+    def test_the_checks_of_the_last_integrate_are_told_as_the_runs_own_are(self):
+        first, last = 'integrate-1760601800-77', 'integrate-1760601900-78'
+        self.detail(integration_dot_base='a' * 40 + '\n')
+        plan = self.base / 'plan'
+        for name, at in ((first, 1760601801), (last, 1760601901)):
+            F.write(plan / name / 'integrate.result', f'state=checks\nbranch=main\nat={at}\n')
+            F.write(plan / name / 'verification.command', 'make test\n')
+            F.write(plan / name / 'verification.log', 'FAILED test_cart: the total is off by one\n')
+            F.write(plan / name / 'verification.runs.tsv', '1\tinitial\t1\t0\t2.5\tverification.run-1.log\n')
+            F.write(plan / name / 'verification.status', 'FAIL\n')
+        data = reader.detail(plan)
+        newest, older = data['integration']['integrations']
+        self.assertEqual((newest['name'], newest['state'], newest['verification_status']), (last, 'checks', 'FAIL'))
+        checks = newest['checks']
+        self.assertEqual((checks['status'], checks['command'], checks['mode'], checks['lanes'], checks['failing']), ('FAIL', 'make test', 'single', None, []))
+        self.assertEqual(checks['log_tail'], 'FAILED test_cart: the total is off by one\n')
+        self.assertEqual([(run['kind'], run['exit']) for run in checks['runs']], [('initial', 1)])
+        # What an older try met is not what holds the run now, and the run's own checks are another thing.
+        self.assertIsNone(older['checks'])
+        self.assertIsNone(data['verification'])
+        # The failing tests of its lanes.
+        F.write(plan / last / 'verification.lanes.json', json.dumps({'lanes': [{'name': 'unit', 'command': 'make unit', 'state': 'fail', 'exit': 1, 'runs': [],
+                                                                                'tests': {'fail': 1, 'failing': [{'name': 'cart.test_total', 'message': 'off by one'}]}}]}))
+        checks = reader.detail(plan)['integration']['integrations'][0]['checks']
+        self.assertEqual((checks['mode'], [(test['name'], test['lane']) for test in checks['failing']]), ('lanes', [('cart.test_total', 'unit')]))
 
 
 class Checks(Base):

@@ -811,8 +811,9 @@ def _land_before(runs):
 
 
 def _starts_where(path, before):
-    """Whether the plan `path` started from the commit the run `before` ended with, and that one did no more since."""
-    base = _first_line(path, 'integration.base')
+    """Whether the plan `path` started from the commit the run `before` ended with, or from a merge of it
+    (`plan --at`), and that one did no more since."""
+    base = _first_line(path, 'after.accepted') or _first_line(path, 'integration.base')
     return base is not None and base == _first_line(before, 'accepted.integration')
 
 
@@ -3185,9 +3186,29 @@ def _verification(reader, status, verifications):
                 state=state, mode=mode, live=live, lanes=lanes, failing=failing, mutated=mutated)
 
 
+class _Within:
+    """One folder of a run, read as the run itself is: a try to take the run in keeps the files of its checks there,
+    under the names that the run's own have."""
+
+    def __init__(self, reader, folder):
+        self._reader, self._folder = reader, folder + '/'
+
+    @property
+    def present_files(self):
+        return {name[len(self._folder):] for name in self._reader.present_files if name.startswith(self._folder)}
+
+    def cap(self, value, field, *rest):
+        return self._reader.cap(value, self._folder + field, *rest)
+
+    def __getattr__(self, name):
+        method = getattr(self._reader, name)
+        return lambda path, *rest: method(self._folder + path, *rest)
+
+
 def _integration(reader, tasks, integrations, reviews, published):
     """RunDetail.integration: where the work started, the commit the run accepted, what merged, and each `integrate`
-    (`integrate.result` says how it went; one made by an older forge, or that never got to try, has state null)."""
+    (`integrate.result` says how it went; one made by an older forge, or that never got to try, has state null). The
+    newest has its checks too, those of the branch and the run together, as RunDetail.verification has the run's own."""
     base, accepted = reader.line('integration.base'), reader.line('accepted.integration')
     merged = sorted((dict(id=task['id'], at=task['merged_at']) for task in tasks if task['merged_at'] is not None),
                     key=lambda item: (item['at'], item['id']))
@@ -3201,13 +3222,16 @@ def _integration(reader, tasks, integrations, reviews, published):
         if review is None and item is not None:  # older than the reviews RunDetail lists
             review = _final_review(reader, item, False, published)[0]
         # Nothing records when an integration ended: its verification and its review did.
-        ends = [item['ended'] for item in executions.scan(reader, name + '/attempts', index == 0, ('verification',))]
+        ran = executions.scan(reader, name + '/attempts', index == 0, ('verification',))
+        ends = [item['ended'] for item in ran]
         if review is not None:
             ends.append(review['ended'])
         result = executions.parse_resolved(reader.text(name + '/integrate.result'))
         state = result.get('state') or None
         conflicts = [line.strip() for line in (reader.text(name + '/conflict.files') or '').splitlines() if line.strip()]
-        entries.append(dict(name=name, at=at, verification_status=reader.word(name + '/verification.status'),
+        status = reader.word(name + '/verification.status')
+        checks = _verification(_Within(reader, name), status, ran) if index == 0 else None
+        entries.append(dict(name=name, at=at, verification_status=status, checks=checks,
                             final_review=name + '/final-review' if review is not None else None,
                             ended=max(ends) if ends and None not in ends else None,
                             state=state, branch=result.get('branch') or None,
@@ -4679,9 +4703,10 @@ def _log_range(stream, info, name, first):
     return dict(name=name, size=info.st_size, first_line=first, lines=lines, truncated=True)
 
 
-def verification_log(path, lane=None, k=None, first=None, retry=False, source='plan'):
-    """The run's own verification log (with `retry`, its rerun's), a lane's or one run of a lane's:
-    its last 64 KB from a line start, with that line's number, or LOG_LINES lines from line `first`.
+def verification_log(path, lane=None, k=None, first=None, retry=False, within=None, source='plan'):
+    """The run's own verification log (with `retry`, its rerun's), a lane's or one run of a lane's, or that of a try to
+    take the run in (`within`, its folder): its last 64 KB from a line start, with that line's number, or LOG_LINES
+    lines from line `first`.
     None (a 404) for a solo run, a name no lane can have, and a log that is missing, a symlink or
     not a regular file."""
     if _kind(path) != 'plan' or (lane is not None and not LANE_NAME.fullmatch(lane)):
@@ -4689,7 +4714,12 @@ def verification_log(path, lane=None, k=None, first=None, retry=False, source='p
     if (k is not None and (lane is None or k < 1)) or (first is not None and first < 1) or (retry and lane is not None):
         return None
     name = _log_name(lane, k, retry)
-    opened = _open_log(path, name)
+    folder = os.path.realpath(path)
+    if within:
+        folder = os.path.join(folder, within)
+        if os.path.realpath(folder) != folder:      # it leads elsewhere
+            return None
+    opened = _open_log(folder, name)
     if opened is None:
         return None
     stream, info = opened
@@ -4897,8 +4927,8 @@ class Catalog:
     def findings(self, key):
         return self._find_whole(key, run_findings)
 
-    def verification_log(self, key, lane=None, k=None, first=None, retry=False):
-        return self._find(key, verification_log, lane, k, first, retry)
+    def verification_log(self, key, lane=None, k=None, first=None, retry=False, within=None):
+        return self._find(key, verification_log, lane, k, first, retry, within)
 
     def models(self):
         from forge_ui import models  # it reads runs through this module

@@ -100,6 +100,9 @@
 #                           fully merged, on its accepted tip, not running, and in the same repo.
 #                           Kept in `after` (PREV's path) and `integration.base`; plan creates
 #                           forge/<run>-integration there. A re-plan without the flag keeps it
+#   --at COMMIT             with --after: start from COMMIT, which has all of PREV's work in it, and not
+#                           from that work alone. The merge with your branch that failed its checks is
+#                           one: `integrate` names it as `commit` in its integrate.result
 #   --retro | --no-retro   agents record what got in their way (retro, #132); plan file `retro_mode`
 #   --retro=on|deep|off     (on, deep or off; not `retro`, the notes directory). `--retro` is on;
 #                           deep (#275) adds forge's own check of the run's records at the end.
@@ -792,7 +795,7 @@ forge_groups_flags_early() {
         printf '%s' "${2:-}" | grep -Eq '^[0-9]{1,9}$' && [ "$((10#$2))" -ge 1 ] \
           || die "--group-max-diff-kb needs a positive integer"
         shift 2 ;;
-      --repo|--after|--planner|--decompose-level|--profile|--shadow-qa|--shadow-rate|--explore|--dwarf|--dwarf-high|--dwarf-medium|--dwarf-low|--qa|--qa-high|--qa-medium|--qa-low|--dwarf-agent|--dwarf-agent-high|--dwarf-agent-medium|--dwarf-agent-low|--qa-agent|--qa-agent-high|--qa-agent-medium|--qa-agent-low|--task-agent|--task-skills|--pre-review-parallel|--reviewer-session-rate|--fast|--brief|--brief-scope|--brief-model|--summaries|--summaries-model|--qa-threshold|--max-attempts|--converge-window|--gate|--decide-budget)
+      --repo|--after|--at|--planner|--decompose-level|--profile|--shadow-qa|--shadow-rate|--explore|--dwarf|--dwarf-high|--dwarf-medium|--dwarf-low|--qa|--qa-high|--qa-medium|--qa-low|--dwarf-agent|--dwarf-agent-high|--dwarf-agent-medium|--dwarf-agent-low|--qa-agent|--qa-agent-high|--qa-agent-medium|--qa-agent-low|--task-agent|--task-skills|--pre-review-parallel|--reviewer-session-rate|--fast|--brief|--brief-scope|--brief-model|--summaries|--summaries-model|--qa-threshold|--max-attempts|--converge-window|--gate|--decide-budget)
         if [ $# -ge 2 ]; then shift 2; else shift; fi ;;
       *) shift ;;
     esac
@@ -850,14 +853,14 @@ do_plan() {
   local RETRO_FLAG="" BRIEF_FLAG="" BRIEF_SCOPE_FLAG="" BRIEF_MODEL_FLAG="" SUMM_FLAG="" SUMM_MODEL_FLAG=""
   local RETRY_PER_MODEL=""
   local COLLAPSE=0 COLLAPSED_NOW=0 FEAT_ERR="" GRP_SRC="" GRP_REVIEW=0 GRP_MAX="" GRP_DIFF=""
-  local CHAIN_PREV="" CHAIN_BASE="" CHAIN_MOVE=0
+  local CHAIN_PREV="" CHAIN_BASE="" CHAIN_ACC="" CHAIN_MOVE=0
   local SPLIT_DEPTH="" SPLIT_CHILDREN="" SPLIT_NODES="" DECOMPOSE_LINES=""
   # The retro, brief and summaries choices, settled before anything is written: a refusal
   # (a bad value, no model, a spec that does not resolve) leaves the plan dir as it was.
   forge_features_scan "$@"
   [ -d "$PLAN" ] || die "plan dir '$PLAN' does not exist"
   forge_features_resolve "$PLAN" || die "$FEAT_ERR" 2
-  # --after (#143), settled before anything is written: every refusal leaves the plan dir and the
+  # --after (#143) and --at, settled before anything is written: every refusal leaves the plan dir and the
   # branches as they were. Its files and the integration branch are written below, once the repo is known.
   plans_chain_early "$PLAN" "$@"
   # Before the loop: --qa-threshold and --max-attempts write their files while parsing,
@@ -867,6 +870,7 @@ do_plan() {
     case "$1" in
       --repo)         REPO="${2:?}"; shift 2 ;;
       --after)        [ -n "${2:-}" ] || die "--after needs a plan directory" 2; shift 2 ;;
+      --at)           [ -n "${2:-}" ] || die "--at needs a commit" 2; shift 2 ;;
       --planner)      PLANNER="${2:?}"; shift 2 ;;
       --decompose-level)
         case "${2:-}" in low|medium|high) DLEVEL="$2"; shift 2 ;;
@@ -4584,7 +4588,9 @@ do_verify() {
 # in its folder, key=value lines. state: trying, then one of conflict (conflict.files lists where), refused (git did
 # not make the merge for another reason, such as a signature it could not make: merge.log), checks (the combined
 # work failed its verification), review (the final review stopped it), moved (your branch or working tree changed
-# meanwhile) or merged, with the commit your branch is at. target is the run's own commit it takes in.
+# meanwhile) or merged. target is the run's own commit it takes in. commit is the merge itself: your branch is at it once
+# it merged; one that failed its checks or its review is kept in the candidate's worktree, and a plan can start from it to
+# put that right (`plan --after PLAN --at COMMIT`).
 # The one that merged is kept as `integrated` in the plan too: while its target is the commit the run accepted, all
 # of the run's work is in that branch.
 integrate_record() { # integrate_record <integrate dir> <state> <branch> <parent> <target> [<commit>]
@@ -4665,7 +4671,8 @@ $(printf '%s\n' "$dirty" | head -10)"
   fi
   run_worktree_setup "$PLAN" "$REPO" "$candidate" "$out" integration-candidate
   verify_result "$PLAN" "$candidate" "$out" || {
-    integrate_record "$out" checks "$cur" "$parent" "$target"; report_verify_notes "$out"; return 5; }
+    integrate_record "$out" checks "$cur" "$parent" "$target" "$(git -C "$candidate" rev-parse HEAD 2>/dev/null)"
+    report_verify_notes "$out"; return 5; }
   candidate_sha="$(git -C "$candidate" rev-parse HEAD)" || return 3
   report_verify_notes "$out"
   report_known_issues "$PLAN"
@@ -4686,7 +4693,7 @@ $(printf '%s\n' "$dirty" | head -10)"
     declare -F final_review_for_integrate >/dev/null || die "the final review is not available in this build" 3
     local frc=0
     final_review_for_integrate "$PLAN" "$parent" "$candidate_sha" "$candidate" "$out" "$PP_FINAL_REVIEW" || frc=$?
-    [ "$frc" = 0 ] || { integrate_record "$out" review "$cur" "$parent" "$target"; return "$frc"; }
+    [ "$frc" = 0 ] || { integrate_record "$out" review "$cur" "$parent" "$target" "$candidate_sha"; return "$frc"; }
   fi
   [ "$(git -C "$REPO" rev-parse --abbrev-ref HEAD)" = "$cur" ] &&
     [ "$(git -C "$REPO" rev-parse HEAD)" = "$parent" ] &&

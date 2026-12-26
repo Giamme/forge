@@ -250,8 +250,9 @@ implementer built, chose and left open, and what the reviewer found and repaired
 `integrate` refuses without `--approved`, and refuses on a dirty working tree. Each one leaves
 `integrate-<epoch>-<pid>/integrate.result` in the plan dir: its `state` (`merged`, or what stopped it:
 `conflict`, `refused`, `checks`, `review`, `moved`), your `branch`, the `parent` it was at, the run's own commit it
-takes in (`target`) and the `commit` your branch is at now; after a conflict `conflict.files` lists the files, and
-`refused` is a merge git did not make for another reason, such as a signature it could not make (`merge.log`). The one that
+takes in (`target`) and the `commit` your branch is at now. For `checks` and `review` that is the merge of the two
+that did not pass, which no branch is at. After a conflict `conflict.files` lists the files, and `refused` is a
+merge git did not make for another reason, such as a signature it could not make (`merge.log`). The one that
 merged is kept as `integrated` in the plan dir: the run's work is all in that branch while its `target` is the
 commit in `accepted.integration`.
 A task that turns out to be several pieces can be split into subtasks without editing the plan:
@@ -270,8 +271,9 @@ integrate B --approved
 branch tip is `A`'s `accepted.integration`, and `A`'s scheduler is not live. It writes `after`
 and `integration.base`, and creates `B`'s integration branch at that tip. `run` exits 3 if `A`
 moved and `B` has not yet merged a task. `integrate` prints `this brings plans` and the run
-ids, oldest first. `forge runs` shows `after <run>` on `B`. See
-[Chained plans](../references/decompose-integration.md#chained-plans).
+ids, oldest first. `forge runs` shows `after <run>` on `B`. `plan B --after A --at COMMIT` starts from a
+commit that has `A`'s work in it: when `A` passes by itself and its checks fail together with your branch, that is the
+merge they failed on. See [Chained plans](../references/decompose-integration.md#chained-plans).
 
 ## Resuming an interrupted run
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """forge run: plan a run, look at its approval table and start it, with no agent session (#328).
 
-usage: forge run plan --repo DIR --goal-file FILE|- [--after PLAN_DIR] [--plan-dir DIR] [--replace PLAN_DIR]
-                      [--detach] [auto flags...] [-- run flags...]
+usage: forge run plan --repo DIR --goal-file FILE|- [--after PLAN_DIR [--at COMMIT]] [--plan-dir DIR]
+                      [--replace PLAN_DIR] [--detach] [auto flags...] [-- run flags...]
        forge run next PLAN_DIR [--plan-dir DIR] [--replace PLAN_DIR] [--detach] [auto flags...] [-- run flags...]
        forge run show PLAN_DIR [--log-lines N] [--planner-events N]
        forge run start PLAN_DIR [run flags...]
@@ -28,6 +28,8 @@ plan     Makes a new plan dir (by default <data home>/plans/<repo name>-<YYYYmmd
          not approved: it is discarded, as discard does, once the new planning has started. --after names a
          plan whose tasks are all merged: the new one goes on from its work, which its planner reads, whether
          or not that is in the user's branch yet. Taking in the last plan of such a chain brings all of it.
+         --at names a commit that has that work in it to start from instead: the merge of the user's branch and
+         the run that failed its checks, which integrate writes down as `commit` in its integrate.result.
 next     Plans the next stage of a goal that PLAN_DIR's planner found larger than one plan, once PLAN_DIR has
          merged: `forge-parallel.sh next`, with the planner, the models and the run flags of PLAN_DIR, then the flags
          given here (of a flag given twice, the later wins). It goes on from PLAN_DIR's work as plan --after does, and
@@ -66,7 +68,8 @@ chat     Talks the run over with a model you choose before planning it (read-onl
 
 Each command prints one JSON object on stdout (plan without --detach: once auto has ended):
   plan_dir, state, repo, goal (the request's first line), made (epoch seconds, when plan made it), follows (null, or
-  the plan it goes on from: {plan_dir, goal, stage}, stage the number of the stage it is of a larger goal), and:
+  the plan it goes on from: {plan_dir, goal, stage, at}, stage the number of the stage it is of a larger goal and at
+  the commit --at named), and:
   state "planning"  auto is at work            plan: {pid, log, started}
         "failed"    auto ended without a plan  plan: {exit, log}, log: [its last lines], failure: why, below
         "stopped"   auto was stopped before it ended (it wrote no exit code)   failure
@@ -136,7 +139,7 @@ READ_CAP = 1 << 20
 LOG_LINES, PLANNER_EVENTS = 40, 30
 # The wrapper a detached command runs in: the command, then its exit code into the done file, atomically.
 WRAPPER = '"${@:2}"; rc=$?; printf "%s\\n" "$rc" > "$1.tmp" && mv -f "$1.tmp" "$1"; exit "$rc"'
-VALUE_FLAGS = ('--repo', '--goal-file', '--after', '--plan-dir', '--replace')   # plan's own, with --detach; the others are auto's
+VALUE_FLAGS = ('--repo', '--goal-file', '--after', '--at', '--plan-dir', '--replace')   # plan's own, with --detach; the others are auto's
 AFTER = ('verify', 'review', 'integrate')   # what ends a run, each a command of forge-parallel.sh
 AT_ONCE = 2.0                     # seconds a command that ends a run is watched for a refusal before it is left to work
 FIRST_SIGN = dict(review='final-review-*', integrate='integrate-*/integrate.result')   # what each makes once it is not refused
@@ -276,7 +279,7 @@ def follows(plan: Path, state: dict) -> dict | None:
         chain = json.loads(read_text(plan / 'chain.json') or '{}')
     stage = chain.get('stage') if isinstance(chain, dict) else None
     return dict(plan_dir=str(before), goal=first_line(before / 'goal.txt') or first_line(before / 'request.md'),
-                stage=stage if type(stage) is int else None)
+                stage=stage if type(stage) is int else None, at=state.get('follows_at'))
 
 
 def later_of(plan: Path) -> list[dict]:
@@ -502,11 +505,14 @@ def cmd_plan(argv) -> int:
     if not goal.strip():
         raise Usage('the goal is empty')
     after = plan_dir(own['after']) if own.get('after') else None
+    if own.get('at') and not after:
+        raise Usage('--at goes with --after: it is a commit that has the work of that plan in it')
     old = to_replace(own)
     plan = empty_plan_dir(own, repo)
     (plan / 'request.md').write_text(goal, encoding='utf-8')
     return begin(plan, repo, ['auto', str(plan), '--repo', str(repo), '--goal-file', str(plan / 'request.md'),
-                              *(['--after', str(after)] if after else []), *auto_args], run_args, own, old, after)
+                              *(['--after', str(after)] if after else []), *(['--at', own['at']] if own.get('at') else []),
+                              *auto_args], run_args, own, old, after)
 
 
 def repo_of(plan) -> Path:
@@ -522,7 +528,7 @@ def cmd_next(argv) -> int:
         raise Usage('next needs the plan dir of the stage before: forge run next PLAN_DIR [auto flags...]')
     before = plan_dir(argv[0])
     own, auto_args, run_args = split_plan_args(argv[1:])
-    for name in ('repo', 'goal_file', 'after'):
+    for name in ('repo', 'goal_file', 'after', 'at'):
         if own.get(name):
             raise Usage(f'next takes no --{name.replace("_", "-")}: PLAN_DIR says it')
     repo = repo_of(before)
@@ -566,7 +572,7 @@ def begin(plan: Path, repo: Path, argv: list, run_args: list, own: dict, old: di
     """Start the planning, a command of forge-parallel.sh: in the background with --detach, else to its end."""
     log, done = plan / PLAN_LOG, plan / PLAN_DONE
     write_state(plan, dict(v=1, made=int(time.time()), repo=str(repo), run_args=run_args,
-                           **(dict(follows=str(before)) if before else {}),
+                           **(dict(follows=str(before)) if before else {}), **(dict(follows_at=own['at']) if own.get('at') else {}),
                            plan=dict(log=str(log), done=str(done), started=int(time.time()))))
     command = [str(PARALLEL), *argv, *(['--', *run_args] if run_args else [])]
     if own.get('detach'):
