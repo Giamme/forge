@@ -527,7 +527,79 @@
     return out;
   }
 
-  /* ---------- execution: attempts placed on wall-clock time, in lanes ---------- */
+  /* ---------- the run's clock: hours in which nothing ran are folded ---------- */
+  // A run that was stopped overnight, or that waited hours for an answer or for a usage limit, is mostly nothing: on a
+  // plain axis its work is a few ticks at both ends, and a replay plays the night. So whatever places a run on time
+  // (the execution, the replay and its slider) goes by a clock that runs as time does while anything ran, and passes
+  // over a longer stretch of nothing in 4% of the time worked. Longer is five minutes, which are the pace of a run, or a
+  // quarter of the work of a shorter one (from a minute on), and twice what is left of it.
+  const FOLD_SHARE = .04;
+  const foldsFrom = width => Math.max(2 * width, clamp(width / FOLD_SHARE / 4, 60, 300));
+  // spans: [[start, end], …] in seconds since the epoch, in any order; a moment is a span without a length. fold: how
+  // wide a folded stretch is, to keep an axis as it was while its last block grows.
+  function clockOf(spans, { fold = null } = {}) {
+    const busy = [];
+    for (const [s, e] of spans.slice().sort((a, b) => a[0] - b[0])) {
+      const last = busy[busy.length - 1];
+      if (last && s <= last[1]) last[1] = Math.max(last[1], e); else busy.push([s, Math.max(s, e)]);
+    }
+    if (!busy.length) return null;
+    const start = busy[0][0], end = busy[busy.length - 1][1];
+    const width = num(fold) ?? Math.max(1, FOLD_SHARE * busy.reduce((sum, [s, e]) => sum + e - s, 0));
+    const folds = [];
+    let gone = 0;   // the seconds taken out so far
+    for (let i = 1; i < busy.length; i++) {
+      const from = busy[i - 1][1], to = busy[i][0];
+      if (to - from <= foldsFrom(width)) continue;
+      folds.push({ from, to, at: from - start - gone });
+      gone += to - from - width;
+    }
+    // at: where a moment is on this clock, in its seconds since the start; time: the moment there
+    const at = t => {
+      let out = t - start;
+      for (const f of folds) {
+        if (t <= f.from) break;
+        if (t < f.to) return f.at + (t - f.from) / (f.to - f.from) * width;
+        out -= f.to - f.from - width;
+      }
+      return out;
+    };
+    const time = c => {
+      let out = start + c;
+      for (const f of folds) {
+        if (c <= f.at) break;
+        if (c < f.at + width) return f.from + (c - f.at) / width * (f.to - f.from);
+        out += f.to - f.from - width;
+      }
+      return out;
+    };
+    // The moments a ruler names, up to `until` on this clock: every `step` seconds from the start, and the first after
+    // each fold, with room for both to be read.
+    const ticks = (step, until) => {
+      const out = [];
+      for (let i = 0; i <= folds.length; i++) {
+        const from = i ? folds[i - 1].to : start, to = i < folds.length ? folds[i].from - step / 3 : time(until);
+        out.push(from);
+        for (let n = Math.ceil((from - start) / step + .6); start + n * step <= to; n++) out.push(start + n * step);
+      }
+      return out;
+    };
+    return { start, end, total: at(end), fold: width, folds, at, time, ticks };
+  }
+  // runClock is the clock of what the run did, from its first start to its last end (timeRange); null before it starts.
+  function runClock(run, { now = null } = {}) {
+    const range = timeRange(run, now); if (!range) return null;
+    const spans = [[range.start, range.start], [range.end, range.end]];
+    const add = (s, e) => { if (s !== null && s >= range.start) spans.push([s, e !== null && e > s ? e : s]); };
+    for (const t of list(run.tasks)) { for (const x of list(t.executions)) add(num(x.started), execEnd(x, now)); add(num(t.merged_at), null); }
+    for (const m of list(run.integration && run.integration.merged)) add(num(m && m.at), null);
+    for (const r of list(run.final_reviews)) add(num(r.started) ?? num(r.at), execEnd(r, now));
+    for (const v of list(run.timeline && run.timeline.verifications)) add(num(v.started), execEnd(v, now));
+    for (const l of list(run.verification && run.verification.lanes)) for (const r of list(l && l.runs)) add(num(r && r.started) ?? num(r && r.ended), num(r && r.ended));
+    return clockOf(spans);
+  }
+
+  /* ---------- execution: attempts placed on the run's clock, in lanes ---------- */
   const LANE_D = 118, BLOCK_D = 90, EXEC_PAD = 40, RULER = 60;
   function execItems(run, now) {
     const items = [];
@@ -620,16 +692,20 @@
       extra.push({ id: 'review:' + r.name, kind: 'review', row: 'review', review: r.name, start: s, end: Math.max(s, e), status: r.state === 'running' ? 'RUNNING' : r.verdict || 'UNKNOWN', findings: r.findings || null, segs: [] });
     }
     const all = items.concat(extra);
-    if (!all.length) return { items: [], extra: [], lanes: 0, cap, overLimit: false, t0: null, t1: null, k: 1, px: 900, py: 300, ruler: [], live, nowX: null };
-    let t0 = Math.min(...all.map(i => i.start));
-    let t1 = Math.max(...all.map(i => i.end), num(now) !== null && live ? now : -Infinity);
-    if (scale && num(scale.t0) === t0 && num(scale.t1) !== null && t1 <= scale.t1) t1 = scale.t1;
+    if (!all.length) return { items: [], extra: [], lanes: 0, cap, overLimit: false, t0: null, t1: null, span: 60, folds: [], k: 1, px: 900, py: 300, ruler: [], live, nowX: null };
+    const spans = all.map(i => [i.start, i.end]);
+    if (num(now) !== null && live) spans.push([now, now]);
+    let clock = clockOf(spans);
+    const t0 = clock.start;
+    let span = clock.total;
+    // scale: the model as it was, whose axis is kept while every block still fits
+    if (scale && num(scale.t0) === t0 && num(scale.t1) !== null && clock.end <= scale.t1) { clock = clockOf(spans, scale); span = num(scale.span) ?? clock.at(scale.t1); }
     else if (live) {
       // headroom, rounded to a whole step, so growing blocks do not rescale every poll
-      const raw = Math.max(60, (t1 - t0) * 1.25 + 120), unit = [60, 300, 600, 1800, 3600, 7200, 21600].find(u => raw / u <= 12) || 21600;
-      t1 = t0 + Math.ceil(raw / unit) * unit;
+      const raw = Math.max(60, span * 1.25 + 120), unit = [60, 300, 600, 1800, 3600, 7200, 21600].find(u => raw / u <= 12) || 21600;
+      span = Math.ceil(raw / unit) * unit;
     }
-    const span = Math.max(60, t1 - t0);
+    span = Math.max(60, span);
     const W = clamp(260 * Math.sqrt(Math.max(1, items.length)), 900, 2600), k = W / span;
     // greedy interval partitioning: the real attempts first (in start order), then the projected ones
     const lanesEnd = [];
@@ -641,7 +717,7 @@
     items.filter(i => !i.ghost).sort((a, b) => a.start - b.start || a.end - b.end).forEach(place);
     items.filter(i => i.ghost).sort((a, b) => a.start - b.start).forEach(place);
     const lanes = Math.max(1, lanesEnd.length);
-    const x = t => EXEC_PAD + (t - t0) * k;
+    const x = t => EXEC_PAD + clock.at(t) * k;
     for (const it of items) { it.x = x(it.start); it.w = Math.max(22, (it.end - it.start) * k); it.y = RULER + it.lane * LANE_D + (LANE_D - BLOCK_D) / 2; it.d = BLOCK_D; }
     const fy = RULER + lanes * LANE_D + 24;
     // finish rows: VERIFY (single-command verifications), a row per verification lane, FINAL REVIEW
@@ -650,9 +726,10 @@
     finishLanes.forEach(([row], i) => extra.filter(e => e.row === row).forEach(e => { e.lane = 'f' + i; e.x = x(e.start); e.w = Math.max(22, (e.end - e.start) * k); e.y = fy + i * LANE_D + (LANE_D - BLOCK_D) / 2; e.d = BLOCK_D; }));
     const steps = [60, 300, 600, 900, 1800, 3600, 7200, 14400, 43200, 86400];
     const step = steps.find(s => span / s <= 10) || 86400;
-    const ruler = [];
-    for (let t = Math.ceil(t0 / step) * step; t <= t0 + span; t += step) ruler.push({ t, x: x(t), label: fmtDur(t - t0) });
-    return { items, extra, lanes, finishLanes: finishLanes.map(([row, kind, name, label], i) => ({ kind, row, name, label, y: fy + i * LANE_D })), cap, overLimit: lanes > cap, t0, t1: t0 + span, k,
+    const ruler = clock.ticks(step, span).map(t => ({ t, x: x(t), label: fmtDur(t - t0) }));
+    // the stretches in which nothing ran, each as wide as it is drawn
+    const folds = clock.folds.map(f => ({ from: f.from, to: f.to, x: x(f.from), w: clock.fold * k, label: fmtDur(f.to - f.from) }));
+    return { items, extra, lanes, finishLanes: finishLanes.map(([row, kind, name, label], i) => ({ kind, row, name, label, y: fy + i * LANE_D })), cap, overLimit: lanes > cap, t0, t1: clock.time(span), span, fold: clock.fold, folds, at: clock.at, k,
       px: EXEC_PAD * 2 + W, py: fy + finishLanes.length * LANE_D + 10, laneD: LANE_D, ruler, live, nowX: num(now) !== null && live ? x(now) : null, x };
   }
 
@@ -775,8 +852,9 @@
     // Same marker, as integration.merged. That list is what outdatedMoment reads, and a run detail can carry it
     // without the task's merged_at matching, so the range has to take it on its own.
     for (const m of list(run && run.integration && run.integration.merged)) if (num(m && m.at) !== null) e.push(m.at);
-    for (const r of list(run && run.final_reviews)) { const v = num(r.started) ?? num(r.at); if (v !== null) s.push(v); if (num(r.ended) !== null) e.push(r.ended); }
-    for (const v of list(run && run.timeline && run.timeline.verifications)) { if (num(v.started) !== null) s.push(v.started); if (num(v.ended) !== null) e.push(v.ended); }
+    // One that runs now goes on to now, as a task's attempt does.
+    for (const r of list(run && run.final_reviews)) { const v = num(r.started) ?? num(r.at), end = execEnd(r, now); if (v !== null) s.push(v); if (end !== null) e.push(end); }
+    for (const v of list(run && run.timeline && run.timeline.verifications)) { const end = execEnd(v, now); if (num(v.started) !== null) s.push(v.started); if (end !== null) e.push(end); }
     for (const l of list(run && run.verification && run.verification.lanes)) for (const r of list(l && l.runs)) if (num(r && r.ended) !== null) e.push(r.ended);
     if (!s.length) return null;
     return { start: Math.min(...s), end: Math.max(...e, ...s) };
@@ -981,6 +1059,6 @@
   return { liveNow, runState, execStatus, matchRun, filterOptions, atlasModel, repoKey, repoLabel, compareRepo, columns, planModel, finishState,
     finalStatus, runReviewStatus, reviewSinceLine, reviewAt, taskStatus, statusText, statusLabel, causeLabel, resetText, taskVerdict, attemptStatus, attemptNote, attemptFailed, isWaiting,
     attributionLine, taskParts,
-    taskTimes, metricValue, overlap, projectSchedule, execModel, verifyLeds, criticalPath, concurrency, stateAt, timeRange, events, lineage, structureKey, innerKey,
+    taskTimes, metricValue, overlap, projectSchedule, clockOf, runClock, execModel, verifyLeds, criticalPath, concurrency, stateAt, timeRange, events, lineage, structureKey, innerKey,
     fmtDur, alias, basename, weight, searchIndex, searchRank, statusEvents, nodeTree, sweepLine, sweepState, retroSummary, handoffDriverLine };
 });

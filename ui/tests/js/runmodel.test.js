@@ -376,6 +376,75 @@ test('a live execution model keeps its time axis while every block still fits', 
   assert.ok(X3.t1 > X1.t1, 'a block past the axis rescales it');
 });
 
+// the hours in which nothing ran
+const H = 3600;
+// a run of two tasks whose second ran the next day, after a night of nothing, and was merged by hand an hour later
+function overnight() {
+  const second = { id: 'later', deps: ['first'], status: 'MERGED', merged_at: T0 + 25 * H, attempt: 1, attempts: [], escalations: [], shadow: [], executions: [ex('task-2', 'task', T0 + 23 * H, 600)] };
+  const first = { id: 'first', deps: [], status: 'MERGED', merged_at: T0 + 905, attempt: 1, attempts: [], escalations: [], shadow: [], executions: [ex('task-1', 'task', T0, 900), ex('dwarf-1', 'dwarf', T0 + 5, 700, { parent: 'task-1' })] };
+  return run({ tasks: [first, second] });
+}
+
+test('the run clock runs as time does while anything ran, and folds a long stretch of nothing', () => {
+  const c = RM.runClock(overnight());
+  assert.deepEqual([c.start, c.end], [T0, T0 + 25 * H]);
+  assert.equal(c.fold, 60, '4% of 1500 seconds worked');
+  assert.deepEqual(c.folds.map(f => [f.from - T0, f.to - T0]), [[905, 23 * H], [23 * H + 600, 25 * H]]);
+  assert.equal(c.total, 905 + 60 + 600 + 60);
+  assert.deepEqual([0, 900, 905, 23 * H, 23 * H + 600, 25 * H].map(t => c.at(T0 + t)), [0, 900, 905, 965, 1565, 1625]);
+  assert.equal(c.at(T0 + (905 + 23 * H) / 2), 935, 'the middle of a night is the middle of its fold');
+  for (const at of [-30, 0, 400, 905, 930, 965, 1200, 1565, 1600, 1625, 1700]) assert.ok(Math.abs(c.at(c.time(at)) - at) < 1e-6, `there and back at ${at}`);
+  assert.equal(c.time(1700), c.end + 75, 'after the last end it goes on as time does');
+});
+
+test('a pause is folded only when it is long, on its own and beside the work', () => {
+  const two = gap => RM.clockOf([[T0, T0 + 600], [T0 + 600 + gap, T0 + 1200 + gap]]);
+  assert.equal(two(300).folds.length, 0, 'five minutes are the pace of a run');
+  assert.equal(two(301).folds.length, 1);
+  const small = gap => RM.clockOf([[T0, T0 + 50], [T0 + 50 + gap, T0 + 100 + gap]]).folds.length;
+  assert.deepEqual([small(60), small(92)], [0, 1], 'beside 100 seconds of work a minute and a half are half the chart');
+  const days = RM.clockOf([[T0, T0 + 10 * H], [T0 + 10 * H + 40 * 60, T0 + 20 * H]]);
+  assert.equal(days.folds.length, 0, '40 minutes in 20 hours of work are drawn as they are');
+  assert.equal(days.total, 20 * H);
+  assert.equal(RM.clockOf([]), null);
+  assert.equal(RM.runClock({ tasks: [] }), null, 'nothing has started');
+  assert.equal(RM.clockOf([[T0, T0 + 10], [T0 + 2, T0 + 5], [T0 + 400, T0 + 400]]).total, 11, 'one within another, and a moment alone');
+});
+
+test('a ruler names round times and the first moment after a fold', () => {
+  const c = RM.runClock(overnight());
+  const named = c.ticks(300, c.total).map(t => RM.fmtDur(t - T0));
+  assert.deepEqual(named, ['0s', '5m00s', '10m00s', '23h00m', '23h05m', '25h00m'], 'no tick that touches the next fold (15m00s, 23h10m)');
+  const plain = RM.clockOf([[T0, T0 + 1000]]);
+  assert.deepEqual(plain.ticks(300, 1300).map(t => t - T0), [0, 300, 600, 900, 1200], 'the axis can go on after the last end');
+});
+
+test('the execution model folds a night, and keeps its axis while a run that was taken up again grows', () => {
+  const r = overnight();
+  const X = RM.execModel(r, { now: T0 + 30 * H });
+  const [a, b] = X.items;
+  assert.ok(Math.abs(b.x - (a.x + a.w) - 60 * X.k) < 1e-6, 'what ran the next day stands beside what ran before');
+  assert.equal(X.folds.length, 1); assert.equal(X.folds[0].label, '22h45m'); assert.ok(Math.abs(X.folds[0].x + X.folds[0].w - b.x) < 1e-6);
+  assert.ok(X.items.every(i => Math.abs(i.w - (i.end - i.start) * X.k) < 1e-6), 'work is as long as it took');
+  assert.equal(X.t1, T0 + 23 * H + 600);
+  assert.equal(X.span, X.at(X.t1));
+  r.tasks[1] = { ...r.tasks[1], status: 'RUNNING', merged_at: null, executions: [ex('task-2', 'task', T0 + 23 * H, null)] };
+  const L1 = RM.execModel(r, { now: T0 + 23 * H + 60 });
+  const L2 = RM.execModel(r, { now: T0 + 23 * H + 300, scale: L1 });
+  assert.deepEqual([L2.t1, L2.k, L2.fold, L2.folds], [L1.t1, L1.k, L1.fold, L1.folds]);
+  assert.equal(L2.items.find(i => i.task === 'later').x, L1.items.find(i => i.task === 'later').x, 'nothing moves while it grows');
+  assert.ok(L2.nowX > L1.nowX && L2.nowX <= L2.px);
+});
+
+test('a final review or a verification that runs now reaches to now', () => {
+  const tasks = [{ id: 'a', deps: [], status: 'MERGED', merged_at: T0 + 100, executions: [ex('task-1', 'task', T0, 90)] }];
+  const going = { name: 'final', state: 'running', at: T0 + 120, started: T0 + 120, ended: null, verdict: null };
+  assert.equal(RM.timeRange(run({ tasks, final_reviews: [going] }), T0 + 400).end, T0 + 400);
+  assert.equal(RM.runClock(run({ tasks, final_reviews: [going] }), { now: T0 + 400 }).total, 400);
+  const checks = { started: T0, verifications: [ex('verification-1', 'verification', T0 + 120, null)] };
+  assert.equal(RM.timeRange(run({ tasks, timeline: checks }), T0 + 300).end, T0 + 300);
+});
+
 // verification lanes and runs on the finish rows (#33)
 const VEXEC = (started, dur, extra = {}) => ({ id: 'verification-1', role: 'verification', started, ended: dur === null ? null : started + dur,
   state: dur === null ? 'running' : 'done', exit_code: dur === null ? null : 1, ...extra });

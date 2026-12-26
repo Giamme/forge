@@ -539,13 +539,15 @@ path: `cart/cart-code`.
 
 **Map** draws the run as forge-ui does, on its 3D plate (**3D**), or flat (**2D**). **Plan** shows the
 tasks in their waves; the flat one has a line from each task to what waits for it. **Execution** shows
-them as they ran, one block per try; the flat one is a timeline of what ran when. **View** switches
-each part of the 3D drawing, sizes the blocks by duration, tokens or tries, colours them by status,
-model, duration or tokens, and lays the critical path, review marks and projected tasks over the plate.
-**Replay** plays the run from its start, faster for a long run than for a short one until you pick a
-speed (ten, sixty or six hundred times its own); the slider jumps to any moment, and **Live** goes back to
-the run as it is now. Drag to turn the 3D plate, with the right or the middle button to move it; the wheel, or two
-fingers that pinch, go nearer and farther.
+them as they ran, one block per try; the flat one is a timeline of what ran when. **View** switches each
+part of the 3D drawing, sizes the blocks by duration, tokens or tries, colours them by status, model,
+duration or tokens, and lays the critical path, review marks and projected tasks over the plate.
+**Replay** plays the run from its start, faster for a long run than for a short one until you pick a speed
+(ten, sixty or six hundred times its own); the slider jumps to any moment, and **Live** goes back to the
+run as it is now. A long stretch in which nothing ran, such as a night, or the hours until a usage limit
+lifted, is only a narrow band in the execution, and the replay passes over it in a moment. Drag to turn
+the 3D plate, with the right or the middle button to move it; the wheel, or two fingers that pinch, go
+nearer and farther.
 
 **Changes** has the whole of what the run changed, or one task, one try, or what a reviewer read, with the
 changed files beside the diff. Each finding stands under its line, keys go from file to file and from

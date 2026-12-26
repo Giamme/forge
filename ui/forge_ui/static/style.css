@@ -960,6 +960,7 @@ th:hover .th-sort, .th-sort.on { color: var(--ink); }
 .gt-lane-label.gt-over { fill: var(--warn-ink); }
 .gt-tick { stroke: var(--rule); stroke-width: 1; }
 .gt-tick-label { fill: var(--muted); font-size: 10px; }
+.gt-fold rect { fill: var(--stage-bg); stroke: var(--rule); stroke-dasharray: 2 3; }   /* a night in which nothing ran, folded */
 .gt-item { cursor: pointer; }
 .gt-box { fill: var(--st, var(--lamp-off)); fill-opacity: .2; stroke: var(--st, var(--lamp-off)); stroke-width: 1.2; }
 .gt-item.st-accepted .gt-box { fill: transparent; }
