@@ -195,8 +195,8 @@ grok         found      /Users/you/.grok/bin/grok
 A `MISSING` harness is fine — forge only needs the ones you actually route models through.
 
 `forge doctor` runs the same check and ends with the skills part: the catalogue's age, skills no
-harness loads, broken links and name clashes, and which harnesses can run additive and isolated
-agents ([skills and agents](skills-and-agents.md#forge-doctor)).
+harness loads, broken links, a harness that still runs another forge, name clashes, and which
+harnesses can run additive and isolated agents ([skills and agents](skills-and-agents.md#forge-doctor)).
 
 **Binary presence is not reachability.** A harness can be installed and still fail on auth or
 billing (opencode in particular fails this way), and that failure only surfaces mid-dispatch.
