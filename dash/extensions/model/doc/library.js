@@ -129,19 +129,28 @@ export class Library {
   model = (path) => this.models.find((one) => one.path === path) ?? null
   file = (path) => this.files.find((one) => one.path === path) ?? null
 
-  // madeOf is the model that a file was written out of, null where that is none of this project: a .glb of its name beside
-  // its scene, or one that says so itself, wherever it lies.
-  madeOf(file) {
-    if (file.kind !== 'glb') return null
-    const beside = this.model(folderOf(file.path))
-    return beside?.name === stemOf(file.path) ? beside : this.model(this.stamps?.of(file)?.of)
+  // beside is the model whose scene a .glb of its name lies beside.
+  beside(file) {
+    const model = this.model(folderOf(file.path))
+    return file.kind === 'glb' && model?.name === stemOf(file.path) ? model : null
   }
+  // madeOf is the model that a file was written out of, null where that is none of this project: a .glb beside its scene, or
+  // one that says so itself, wherever it lies.
+  madeOf = (file) => (file.kind === 'glb' ? (this.beside(file) ?? this.model(this.stamps?.of(file)?.of)) : null)
 
-  // exports are the .glb files that a model was written out as.
+  // exports are the .glb files that a model was written out as, and the copies that somebody made of them.
   exports = ({ path }) => this.files.filter((one) => this.madeOf(one)?.path === path).sort((a, b) => (a.path < b.path ? -1 : 1))
+  // isCopy says that somebody made a file by hand of one that Model wrote, which is still where it was: to keep it as it was,
+  // or for a page. Nobody knows which, so it stays as it is. One that was moved is none.
+  isCopy(file) {
+    const { at } = this.stamps?.of(file) ?? {}
+    const first = at !== undefined && at !== file.path ? this.file(at) : null
+    return !!first && !this.beside(file) && this.madeOf(first)?.path === this.madeOf(file)?.path
+  }
+  copiesOf = (model) => this.exports(model).filter((one) => this.isCopy(one)).map(({ path }) => path)
   // goesTo is where its .glb is written: where the project has it already, or else beside its scene.
   goesTo(model) {
-    const paths = this.exports(model).map(({ path }) => path)
+    const paths = this.exports(model).filter((one) => !this.isCopy(one)).map(({ path }) => path)
     return paths.length ? paths : [`${model.path}/${model.name}.glb`]
   }
   // isOlder says that a .glb was made of another text of its model than this. What nobody knows is no.

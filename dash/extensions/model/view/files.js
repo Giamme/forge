@@ -1,8 +1,8 @@
 // files.js: what comes into a model from outside, and what goes out of it: 3D files, drawings, pictures, a part that was
 // copied; the model as a .glb, an .stl or a picture. And what is done to models on the wall.
 import { html, nothing } from '../~kit/html.js'
-import { create, duplicate, put as putFile, remove } from '../doc/acts.js'
-import { listed } from '../ai/words.js'
+import { create, duplicate, out, put as putFile, remove } from '../doc/acts.js'
+import { copiesSay, listed } from '../ai/words.js'
 import { baseOf, folderOf, placeOf, slugOf, titleOf, wordsOf } from '../doc/library.js'
 import { ordered } from '../doc/edit.js'
 import { EMPTY, readScene } from '../doc/scene.js'
@@ -121,7 +121,7 @@ async function kept(studio, doc, path, bytes) {
   let to = `${doc.folder}/parts/${stem}.${kind}`
   for (let i = 2; library.now.has(to) || studio.kept?.has(to); i++) to = `${doc.folder}/parts/${stem}-${i}.${kind}`
   ;(studio.kept ??= new Set()).add(to)
-  await studio.act((on) => putFile(on, to, bytes, YOU, `Bring in ${baseOf(path)}`))
+  await studio.act((on) => putFile(on, [[to, bytes]], YOU, `Bring in ${baseOf(path)}`))
   return to
 }
 
@@ -215,12 +215,13 @@ async function bytes(studio, kind) {
   return glbOf(scene, studio.builder, { title, stamp: stampFor(text, folder), pictures: await picturesOf(scene, (path) => studio.library.bytes(path)) })
 }
 
-// intoProject writes a file that was made of a model where the project wants it, which may be several places.
-export async function intoProject(studio, paths, data) {
+// intoProject writes a file that was made of a model where the project wants it, which may be several places. more is said
+// with it.
+export async function intoProject(studio, paths, data, more = '') {
   studio.must()
   const name = baseOf(paths[0])
-  await studio.act((on) => putFile(on, paths, data, YOU, `Export ${name}`))
-  studio.say(paths.length > 1 ? `${name} is in the project, ${paths.length} times` : `${name} is in the project`, `${paths.join(', ')}, ${sized(data.length)}`)
+  await studio.act((on) => out(on, paths, data, YOU))
+  studio.say(paths.length > 1 ? `${name} is in the project, ${paths.length} times` : `${name} is in the project`, [`${paths.join(', ')}, ${sized(data.length)}`, more].filter(Boolean).join('. '))
   return paths
 }
 
@@ -228,7 +229,7 @@ export async function intoProject(studio, paths, data) {
 export async function exportInto(studio) {
   studio.must()
   const { library, doc: { folder: path, name } } = studio
-  return intoProject(studio, library.goesTo({ path, name }), await bytes(studio, 'glb'))
+  return intoProject(studio, library.goesTo({ path, name }), await bytes(studio, 'glb'), copiesSay(library.copiesOf({ path })))
 }
 
 // exportTo writes it where the person says, as beside the other models of a page or a game. From then on it goes there.
