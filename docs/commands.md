@@ -772,9 +772,9 @@ file takes the flags on `run` or `retry` and freezes them then.
 0.23, as was `forge fractal`: each exits 2 with one line that says so. A task is split into
 subtasks by forge itself now.
 
-Before an interactive run, forge asks **“Open forge-ui to watch this run? [y/N]”** (`--ui` /
-`--no-ui`); on a yes, the [forge-ui](forge-ui.md) page opens as soon as the run exists. Resume
-and retry never ask.
+Before an interactive run, forge asks **“Open a live view of this run? [y/N]”** (`--ui` /
+`--no-ui`); on a yes, the run opens as soon as it exists: in the [dashboard app](dashboard.md) where
+you have it, else in [forge-ui](forge-ui.md). Resume and retry never ask.
 
 For what `--native-review` trades away, see [native review](reviews.md#native-review).
 

@@ -232,7 +232,8 @@ profile, in the snap's own folder, `~/snap/<name>/common/forge-dash`.
 ### The first launch
 
 The first time it opens, four steps come before the workbench. **Skip setup** ends them at any of them, and Enter goes
-on. Nothing is installed or changed before the confirm dialog has shown the command.
+on. Nothing is installed or changed before the confirm dialog has shown the command. A window that opens to show a run
+shows the run; the steps come the next time then.
 
 1. **Look**: the theme, and light or dark, put on as you pick them. Settings: Theme has the rest.
 2. **Harnesses**: the agent CLIs on this machine, each with its version, and what is missing for forge to use one.
@@ -894,6 +895,12 @@ but through `forge` commands.
 forge-ui is unchanged: `forge ui open` works as before, with or without the app. The app starts its
 own forge-ui server, headless and read-only, to read runs; it is not the one `forge ui open` starts,
 so either can stop while the other runs. Both list the same runs.
+
+A run that your agent starts opens in the app: after a yes to its question "Open a live view of this
+run?" (or with `--ui`), the app's window comes forward on the run, or the app starts with it. An app
+that is open stays as it is, with its terminals; in one of the app's own terminals nothing moves, and
+one line says that the run is under **Runs**. `forge dash show RUN_DIR` does the same for any run. To
+have such runs open in forge-ui as before, set `FORGE_UI=forge-ui` in your environment.
 
 ### What the app has of forge-ui
 

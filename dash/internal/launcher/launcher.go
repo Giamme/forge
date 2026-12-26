@@ -44,9 +44,10 @@ const (
 	stopWait  = 5 * time.Second
 	// An app that is there may take long to answer: a computer that swaps, or one that just woke up.
 	silentWait = 10 * time.Second
+	showWait   = 3 * time.Second // show holds up the run that asks for it
 )
 
-// Options are what `forge dash open`, `status` and `stop` act on.
+// Options are what `forge dash open`, `show`, `status` and `stop` act on.
 type Options struct {
 	StateDir string
 	Self     string // the executable to start as the server (this one)
@@ -64,11 +65,13 @@ type Options struct {
 	JSON     bool   // status, icon: print JSON
 	Force    bool   // open, stop: end the running app even when it has terminals open, or does not answer
 	Keep     bool   // open: a running app that has terminals open stays, also where another would take its place
+	Inside   bool   // show: this is a terminal of the app itself, which has the run in it already
 	Remove   bool   // icon: take it away
 	Once     bool   // icon: add it only when the app never had one
 	// Patience is how long open, status and stop wait for a running app that does not answer; the
 	// default is silentWait.
 	Patience time.Duration
+	asItIs   bool // show: a running app stays, whatever its build, its mode and its forge
 
 	// Ask puts a yes/no question to the person at the keyboard; nil when nobody is there to answer
 	// (the command's input is not a terminal), and then the answer is no.
@@ -309,21 +312,12 @@ func Open(o Options) int {
 			return ExitNotARun
 		}
 	}
-	if err := os.MkdirAll(o.StateDir, 0o700); err != nil {
-		o.say("error: cannot use %s: %v", o.StateDir, err)
-		return ExitState
-	}
-	lock, err := AcquireLock(o.StateDir, lockWait)
-	if err != nil {
-		o.say("error: %v", err)
-		return ExitState
-	}
-	state, code := o.ensure()
-	lock.Release()
+	state, code := o.running()
 	if state == nil {
 		return code
 	}
 	if folder != "" {
+		var err error
 		if page, err = openProject(state, folder); err != nil {
 			o.say("error: %v", err)
 			return ExitNotARun
@@ -337,12 +331,68 @@ func Open(o Options) int {
 	return ExitOK
 }
 
+// Show shows a run in the app, for a run that starts with --ui. Nobody is there to be asked what may end, so a running app is
+// left as it is: it lists the run whatever its build, its mode or its forge. The link opens the app for whoever has it, and what
+// a run prints is kept in an agent's session, so it is told only where no window could be opened.
+func Show(o Options) int {
+	_, key, err := RunInfo(o.Dir)
+	if err != nil {
+		o.say("error: %s: %v", o.Dir, err)
+		return ExitNotARun
+	}
+	real, _ := filepath.EvalSymlinks(o.Dir)
+	if abs, err := filepath.Abs(real); err == nil {
+		real = abs
+	}
+	Register(o.Python, o.Forge, real)
+	if o.Inside {
+		// Its window has the terminal with the run's agent on it: another page does not take that one's place by itself.
+		if health, _ := look(ReadState(o.StateDir)); health != nil {
+			fmt.Fprintln(o.Stdout, "forge dash: the run is in the app, under Runs")
+			return ExitOK
+		}
+	}
+	o.asItIs = true
+	if o.Patience == 0 {
+		o.Patience = showWait
+	}
+	state, code := o.running()
+	if state == nil {
+		return code
+	}
+	link := Link(state, "#/runs/"+key, false)
+	if o.Browser && o.show(link) {
+		fmt.Fprintln(o.Stdout, "forge dash: the run is open in the app")
+	} else {
+		fmt.Fprintf(o.Stdout, "forge dash: %s\n", link)
+	}
+	return ExitOK
+}
+
+// running is ensure with the state folder made and the lock held.
+func (o *Options) running() (*State, int) {
+	if err := os.MkdirAll(o.StateDir, 0o700); err != nil {
+		o.say("error: cannot use %s: %v", o.StateDir, err)
+		return nil, ExitState
+	}
+	lock, err := AcquireLock(o.StateDir, lockWait)
+	if err != nil {
+		o.say("error: %v", err)
+		return nil, ExitState
+	}
+	defer lock.Release()
+	return o.ensure()
+}
+
 // ensure returns the running server, reused or newly started. Called with the lock held.
 func (o *Options) ensure() (*State, int) {
 	state := ReadState(o.StateDir)
 	health, silent := o.await(state)
 	if silent && !o.endSilent(state, "open") {
 		return nil, ExitInUse
+	}
+	if health != nil && o.asItIs {
+		return state, ExitOK
 	}
 	if health != nil {
 		same := state.Build == o.Build && health.Build == o.Build && state.ReadOnly == o.ReadOnly &&

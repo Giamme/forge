@@ -49,10 +49,10 @@ round, commit or keep the change as they prefer, then run the same command in a 
 the open findings added below the request: the implementer sees the current tree, and `existing.diff`
 keeps the earlier change apart from the new one.
 
-`--ui` opens the run in [forge-ui](ui.md) before the first dispatch and prints a
-`forge-ui: <url>` line to relay. It is fail-open (a UI that cannot start never changes the
-exit code), is not remembered, and is ignored with `--dry-run`. Ask once for a new run; do
-not ask on a re-run or `--retry`.
+`--ui` opens the run in its [live view](ui.md), the dashboard app where that is installed and else
+forge-ui, before the first dispatch, and prints one line to relay. It is fail-open (a view that cannot
+open never changes the exit code), is not remembered, and is ignored with `--dry-run`. Ask once for a
+new run; do not ask on a re-run or `--retry`.
 
 The run directory also holds these, for forge-ui and for you:
 

@@ -533,6 +533,7 @@ class LockMessageTests(unittest.TestCase):
         self.assertEqual(result.returncode, 3, result.stderr)
         self.assertIn('locked by forge-parallel.sh run (pid %d' % self.holder, result.stderr)
         self.assertIn('forge control accept %s <task> --reason TEXT --approved' % self.plan, result.stderr)
+        self.assertIn('`forge watch %s`, which ends when it does' % self.plan, result.stderr)
         self.assertNotIn('Errno', result.stderr)
 
     def test_another_command_holding_the_lock_is_waited_for(self):

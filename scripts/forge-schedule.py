@@ -2461,7 +2461,7 @@ def lock_refusal(plan: Path, command: str) -> str:
     if held_by == 'run' or (plan / 'scheduler.live').exists():
         live = ('forge control accept ' + str(plan) + ' <task> --reason TEXT --approved'
                 if command == 'accept' else 'forge control (retry, accept, add, set, drain, stop)')
-        text += ' A run is live: change it with ' + live + ', or wait for the run to end.'
+        text += ' A run is live: change it with ' + live + ', or follow it with `forge watch ' + str(plan) + '`, which ends when it does.'
     else:
         text += ' Wait for it to finish, then run forge-parallel.sh ' + command + ' again.'
     return text

@@ -86,6 +86,15 @@ class Invalid(Exception):
 
 # ------------------------------------------------------------------------------ what is here
 
+def app_installed() -> bool:
+    """Whether the dashboard app is on this machine. Its command leaves with 127 where it is not."""
+    command = forge_proc.bash_cmd(SCRIPTS.parent / 'forge', 'dash', 'status')
+    try:
+        return subprocess.run(command, capture_output=True, stdin=subprocess.DEVNULL, timeout=60).returncode != 127
+    except (OSError, subprocess.SubprocessError):
+        return True     # not known: nothing is said about it
+
+
 def detect() -> list:
     """The harnesses `forge-dispatch.sh doctor` finds on PATH. Offline: binaries only, no model call."""
     command = forge_proc.bash_cmd(SCRIPTS / 'forge-dispatch.sh', 'doctor')
@@ -587,10 +596,12 @@ def interview(found: list, rows: list, repo, earlier: dict, asker: Asker) -> dic
         ('deep', "on, and forge checks the run's own records for signs of a forge fault")], a['retro'])
     asker.say()
 
-    a['ui'] = asker.choice('forge-ui, the local run viewer in your browser:', [
+    a['ui'] = asker.choice('A live view of a run, in the dashboard app where you have it, else in your browser (forge-ui):', [
         ('ask', 'ask at each run'), ('always', 'open it for every run'), ('never', 'never open it')], a['ui'])
     if a['ui'] != 'never':
-        a['ui_controls'] = asker.choice('  Its controls (change a threshold, pin a model, retry):', [
+        if not app_installed():
+            asker.say('  The app is optional, and not installed yet: forge dash open offers to get it.')
+        a['ui_controls'] = asker.choice("  forge-ui's controls (change a threshold, pin a model, retry):", [
             ('on', 'with controls'), ('off', 'read-only')], a['ui_controls'])
     asker.say()
 

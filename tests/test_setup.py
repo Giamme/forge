@@ -183,6 +183,16 @@ class SetupTests(unittest.TestCase):
         self.assertIn('[P1]', out)
         self.assertEqual(self.saved(), first)
 
+    def test_the_live_views_question_tells_how_to_get_the_app(self):
+        """The dashboard app is optional and a download of its own: only who does not have it is told."""
+        program = self.root / 'forge-dash'
+        program.write_text('#!/bin/sh\nexit 1\n')     # what `status` says of an app that does not run
+        program.chmod(0o755)
+        for app, told in ((self.root / 'none', 1), (program, 0)):
+            self.env['FORGE_DASH_BIN'] = str(app)
+            rc, out = self.on_terminal([])
+            self.assertEqual((rc, out.count('forge dash open offers to get it')), (0, told), out)
+
     def test_a_spec_this_machine_cannot_run_is_asked_again(self):
         answers = ['', '', 'sol:high', 'opus:high', '0.5']
         rc, out = self.on_terminal(answers)
@@ -320,10 +330,12 @@ class SetupTests(unittest.TestCase):
                                  env=self.env, stdin=subprocess.DEVNULL, timeout=120)
         self.assertEqual(install.returncode, 0, install.stdout + install.stderr)
         self.assertIn('Next: forge setup', install.stdout)
+        self.assertIn('Optional: forge dash open, the dashboard app', install.stdout)
         self.assertEqual(self.setup('--defaults').returncode, 0)
         again = subprocess.run(['bash', str(ROOT / 'scripts/forge-install.sh')], capture_output=True, text=True,
                                env=self.env, stdin=subprocess.DEVNULL, timeout=120)
         self.assertNotIn('forge setup', again.stdout)
+        self.assertNotIn('forge dash', again.stdout)
         dry = subprocess.run(['bash', str(ROOT / 'scripts/forge-install.sh'), '--dry-run'], capture_output=True,
                              text=True, env=self.env, stdin=subprocess.DEVNULL, timeout=120)
         self.assertIn('would: run forge setup', dry.stdout)
