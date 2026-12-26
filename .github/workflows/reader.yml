@@ -1,0 +1,28 @@
+name: Why a run hangs after Ctrl-C in Git Bash's own window
+on:
+  push:
+    branches: [ci/leaving-probe]
+permissions:
+  contents: read
+jobs:
+  window:
+    name: Ctrl-C in eight solo runs, in four ways
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: 3.x
+      - name: Forge by npm
+        run: npm install --silent --global --prefix "$(cygpath -m "$RUNNER_TEMP")/npm" "./$(npm pack --silent | tail -1)" && ls "$(cygpath -u "$RUNNER_TEMP")/npm"
+      - name: The window
+        run: |
+          export NPM="$(cygpath -m "$RUNNER_TEMP")/npm"
+          uname -a
+          python -W ignore ci-probe/git_bash_window.py $(for n in 1 2; do for way in as_it_is stdin_shut later no_console; do echo "test_${way}_$n"; done; done)
+        env:
+          AGAIN: 2
