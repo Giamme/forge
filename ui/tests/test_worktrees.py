@@ -95,6 +95,21 @@ class StatusTests(Fixture):
         self.assertEqual(rows['bad']['commit']['subject'], 'work on bad')
         self.assertEqual((rows['done']['kind'], rows['_integration']['kind'], rows['stranger']['kind']), ('task', 'integration', None))
 
+    def test_those_of_a_bare_repository_where_git_finds_none_by_itself(self):
+        """As Git 3.0 does, and an older one with safe.bareRepository = explicit."""
+        store, desk = self.base / 'store.git', self.base / 'desk'
+        (self.repo / '.git').rename(store)
+        in_store = ('--git-dir', str(store))
+        git(self.base, *in_store, 'config', 'core.bare', 'true')
+        git(self.base, *in_store, 'worktree', 'repair', *(str(one) for one in self.root.iterdir() if one.name != 'orphan'))
+        git(self.base, *in_store, 'worktree', 'add', '-q', str(desk), 'main')
+        (self.plan / 'repo').write_text(f'{desk}\n')
+        with patch.dict(os.environ, GIT_CONFIG_COUNT='1', GIT_CONFIG_KEY_0='safe.bareRepository', GIT_CONFIG_VALUE_0='explicit'):
+            rows, _ = self.rows()
+        self.assertEqual({name: rows[name]['status'] for name in ('done', 'bad', 'dirty', 'gone')},
+                         {'done': 'finished', 'bad': 'failed', 'dirty': 'dirty', 'gone': 'missing'})
+        self.assertEqual((rows['done']['merged'], rows['bad']['merged'], rows['bad']['commit']['subject']), (True, False, 'work on bad'))
+
     def test_the_commit_of_one_who_signs_them_and_has_git_say_so(self):
         key = self.base / 'key'
         key.write_bytes(b'#!/bin/sh\ncat >/dev/null\necho "[GNUPG:] SIG_CREATED D" >&2\necho "-----BEGIN PGP SIGNATURE-----"\n')

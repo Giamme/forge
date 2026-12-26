@@ -32,7 +32,7 @@ import subprocess
 import threading
 import time
 
-from forge_ui import reader
+from forge_ui import reader, repos
 
 RULES = Path(__file__).resolve().parents[2] / 'scripts' / 'forge_worktrees.py'
 LOCATIONS = Path(__file__).resolve().parents[2] / 'scripts' / 'forge_locations.py'
@@ -105,7 +105,7 @@ def _git(cwd, *args, timeout=_GIT_TIMEOUT):
     what git said on stderr is kept in _LAST_ERROR.text, for a note when a listing fails."""
     _LAST_ERROR.text = ''
     try:
-        done = subprocess.run(['git', '--no-optional-locks', '-C', cwd, *args], stdin=subprocess.DEVNULL,
+        done = subprocess.run(['git', '--no-optional-locks', *repos.place(cwd), *args], stdin=subprocess.DEVNULL,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout, check=False,
                               env=dict(os.environ, GIT_TERMINAL_PROMPT='0', LC_ALL='C'))
     except subprocess.TimeoutExpired:

@@ -26,7 +26,8 @@ def git(cwd, *args):
 
 
 # git 2.36 and newer list worktrees so that any path can be told: Ubuntu 22.04 has 2.34.
-KNOWS_Z = tuple(map(int, re.findall(r'\d+', git('.', 'version'))[:2])) >= (2, 36)
+VERSION = tuple(map(int, re.findall(r'\d+', git('.', 'version'))[:2]))
+KNOWS_Z = VERSION >= (2, 36)
 
 
 class ReposTest(unittest.TestCase):
@@ -38,12 +39,13 @@ class ReposTest(unittest.TestCase):
         repos._FALLTHROUGH.clear()
         self.addCleanup(repos._RESOLVED.clear)
         self.addCleanup(repos._FALLTHROUGH.clear)
+        self.addCleanup(repos._IN_TABLES.clear)
         self.n = 0
 
-    def make_repo(self, name):
+    def make_repo(self, name, *how):
         path = self.tmp / name
         path.mkdir()
-        git(path, 'init', '-q', '-b', 'main')
+        git(path, 'init', '-q', '-b', 'main', *how)
         (path / 'f').write_text(name)
         git(path, 'add', 'f')
         git(path, 'commit', '-q', '-m', 'init')
@@ -372,7 +374,7 @@ class ReposTest(unittest.TestCase):
         bare = self.tmp / 'store.git'
         git(self.make_repo('proj'), 'clone', '-q', '--bare', '.', str(bare))
         wt = self.tmp / 'wt'
-        git(bare, 'worktree', 'add', '-q', str(wt), 'main')
+        git(self.tmp, '--git-dir', str(bare), 'worktree', 'add', '-q', str(wt), 'main')
         real = repos._run_git
 
         def old_git(cwd, *args):
@@ -511,6 +513,23 @@ class ReposTest(unittest.TestCase):
         self.assertIs(kwargs['stdin'], subprocess.DEVNULL)
         self.assertFalse(kwargs.get('shell'))
         self.assertTrue(0 < kwargs['timeout'] <= 10)
+
+    @unittest.skipIf(VERSION < (2, 45), 'this git keeps its refs in files only')
+    def test_a_repository_with_its_refs_in_tables_says_its_branch_too(self):
+        main = self.make_repo('proj', '--ref-format=reftable')
+        side = self.tmp / 'side'
+        git(main, 'worktree', 'add', '-q', '-b', 'side', str(side))
+        calls, counting = self.git_calls()
+        with counting:
+            for _ in range(3):
+                self.assertEqual([repos.branch_now(str(path)) for path in (main, side)], [(True, 'main'), (True, 'side')])
+            self.assertEqual([cwd for cwd, _ in calls], [str(main), str(side)], 'git was asked again though nothing had changed')
+            git(main, 'checkout', '-q', '-b', 'fix/refunds')
+            self.assertEqual(repos.branch_now(str(main)), (True, 'fix/refunds'))
+            git(main, 'checkout', '-q', '--detach')
+            self.assertEqual(repos.branch_now(str(main)), (True, None))
+        shutil.rmtree(main / '.git' / 'reftable')
+        self.assertEqual(repos.branch_now(str(main)), (False, None))
 
     def test_resolving_writes_nothing(self):
         main = self.make_repo('proj')
