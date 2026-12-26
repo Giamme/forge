@@ -43,9 +43,15 @@ class StopsCase(HarnessCase):
         told = self.told_of('model')
 
         def followed():
-            said = subprocess.run(['ps', '-axo', 'pid=,pgid=,args='], capture_output=True, text=True).stdout
-            return any(line.split()[0] == line.split()[1] for line in said.splitlines() if f'forge-guard.py track {told[0]} ' in line)
-        self.assertTrue(until(followed, 20), 'nobody follows the model')
+            for one in filter(str.isdigit, os.listdir('/proc')):
+                try:
+                    words = Path('/proc', one, 'cmdline').read_bytes().split(b'\0')
+                    if b'track' in words and str(told[0]).encode() in words and os.getpgid(int(one)) == int(one):
+                        return True
+                except OSError:
+                    pass
+            return False
+        self.assertTrue(until(followed, 20), 'nobody follows the model: ' + subprocess.run(['/usr/bin/ps', '-ef'], capture_output=True, text=True).stdout)
         return told
 
     def assertGone(self, process, what='the model'):

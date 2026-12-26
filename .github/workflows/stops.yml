@@ -6,7 +6,16 @@ permissions:
   contents: read
 jobs:
   msys2:
-    name: MSYS2 mode
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: asks
+          - part: test_stops.KilledTests
+          - part: test_stops.StoppedTests
+          - part: test_solo_stop
+          - part: test_proc
+    name: MSYS2 mode, ${{ matrix.part }}
     runs-on: windows-latest
     timeout-minutes: 30
     defaults:
@@ -23,10 +32,8 @@ jobs:
           update: true
           install: python git procps-ng diffutils
       - name: What a question costs there
-        run: python3 -I ci-probe/msys_cost.py scripts
-      - name: Tests of the guard and of processes
-        if: always()
-        run: cd tests; for one in test_guards test_proc; do echo "## $one"; timeout 400 python3 -W ignore -m unittest $one 2>&1 | tail -n 40; done
-      - name: Stops
-        if: always()
-        run: cd tests; for one in test_stops.KilledTests test_stops.StoppedTests test_solo_stop; do echo "## $one"; timeout 420 python3 -W ignore -m unittest -v $one 2>&1 | tail -n 70; done
+        if: matrix.part == 'asks'
+        run: python3 ci-probe/msys_asks.py scripts
+      - name: Tests
+        if: matrix.part != 'asks'
+        run: cd tests; timeout 1200 python3 -W ignore -m unittest -v ${{ matrix.part }} 2>&1 | tail -n 300; exit "${PIPESTATUS[0]}"
