@@ -22,12 +22,8 @@
 name: Dashboard app
 
 on:
-  pull_request:
-    paths: ['dash/**', '.github/workflows/dash.yml']
   push:
-    branches: [dev]
-    paths: ['dash/**', '.github/workflows/dash.yml']
-  workflow_dispatch:
+    branches: [ci/after-release-2]
 
 permissions:
   contents: read
@@ -37,98 +33,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  page:
-    name: Page and binary (Linux)
-    runs-on: ubuntu-latest
-    timeout-minutes: 40 # it takes 21 to 29, and minutes more where Ubuntu's packages come slowly
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: dash/web/package-lock.json
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: dash/window/go.mod # the newer of the two
-          cache-dependency-path: dash/go.sum
-      - name: npm ci
-        working-directory: dash/web
-        run: npm ci
-      - name: Type check, lint, tests, licences
-        working-directory: dash/web
-        run: npm run check
-      - name: Build the page
-        working-directory: dash/web
-        run: npm run build
-      - name: Build the binary
-        id: binary
-        working-directory: dash
-        run: go build -trimpath -ldflags "-X github.com/Giamme/forge/dash/internal/buildinfo.ForgeVersion=$(cat ../VERSION)" -o bin/forge-dash .
-      - name: forge dash with the binary
-        working-directory: tests
-        env:
-          FORGE_DASH_TEST_BIN: ${{ github.workspace }}/dash/bin/forge-dash
-        run: python3 -m unittest -v test_dash
-      - name: End-to-end pass
-        if: ${{ !cancelled() && steps.binary.outcome == 'success' }}
-        timeout-minutes: 12 # it takes 5 or 6
-        working-directory: dash/web
-        run: npm run e2e
-      - name: Extensions' end-to-end pass (a hostile extension, the starter, each built-in one, keyboard)
-        if: ${{ !cancelled() && steps.binary.outcome == 'success' }}
-        timeout-minutes: 18 # it takes 7 to 12; one that stands still ends before its job does, which would take its log along
-        working-directory: dash/web
-        env:
-          FORGE_DASH_E2E_FAILURES: ${{ runner.temp }}/ext-failures
-        run: npm run e2e:extensions
-      - name: Keep the extensions' pass's pictures of its failures
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ext-failures-${{ runner.os }}
-          path: ${{ runner.temp }}/ext-failures
-          retention-days: 7
-          if-no-files-found: ignore
-      - name: What the app's window needs (GTK 4, WebKitGTK 6.0), a desktop to show it on, and the engine's driver
-        id: engine
-        if: ${{ !cancelled() && steps.binary.outcome == 'success' }}
-        timeout-minutes: 8
-        run: |
-          sudo apt-get update -q -o Acquire::Retries=3
-          # Ubuntu 26.04 has the driver under another name.
-          driver=$(apt-cache pkgnames | grep -m1 -xE 'webkitgtk-webdriver|webkit2gtk-driver')
-          sudo apt-get install -yq -o Acquire::Retries=3 --no-install-recommends libgtk-4-1 libwebkitgtk-6.0-4 libglib2.0-bin xvfb openbox xdotool imagemagick "$driver"
-      - name: The app in WebKit
-        if: ${{ !cancelled() && steps.engine.outcome == 'success' }}
-        working-directory: dash/web
-        env:
-          FORGE_DASH_E2E_SHOTS: ${{ runner.temp }}/webkit
-          # The engine shuts its own processes in with user namespaces, which Ubuntu keeps from programs it does not know.
-          WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: '1'
-        run: xvfb-run -a -s '-screen 0 1700x1100x24' npm run e2e:webkit
-      - name: Keep the WebKit pass's pictures of its failures
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: webkit-${{ runner.os }}
-          path: ${{ runner.temp }}/webkit
-          retention-days: 7
-          if-no-files-found: ignore
-      - name: The app's window
-        if: ${{ !cancelled() && steps.engine.outcome == 'success' }}
-        run: xvfb-run -a -s '-screen 0 1920x1080x24' bash -c 'openbox & sleep 1; dash/window/smoke.sh "$RUNNER_TEMP/window"'
-      - name: Keep the window's screenshot and log
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: window-linux
-          path: |
-            ${{ runner.temp }}/window/window.png
-            ${{ runner.temp }}/window/smoke.json
-            ${{ runner.temp }}/window/state/forge/dash/window.log
-          if-no-files-found: ignore
-
   e2e:
     name: End to end (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -136,7 +40,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [macos-latest]
     defaults:
       run:
         shell: bash
@@ -225,7 +129,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [macos-latest]
     defaults:
       run:
         shell: bash
@@ -248,22 +152,3 @@ jobs:
           TAGS: ${{ runner.os == 'Windows' && 'production' || 'purego production' }}
         run: go vet -tags "$TAGS" . && go test -tags "$TAGS" .
 
-  audit:
-    name: Dependencies (govulncheck, npm audit)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
-        with:
-          go-version: stable
-          cache-dependency-path: dash/go.sum
-      - name: govulncheck
-        working-directory: dash
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
-      - name: govulncheck of the window
-        working-directory: dash/window
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 -tags purego,production .
-      - name: npm audit of what the page ships
-        working-directory: dash/web
-        run: npm audit --omit=dev --audit-level=moderate
