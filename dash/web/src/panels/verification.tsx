@@ -1,4 +1,6 @@
-// Verification (E7, board 11 right): how the selected run's verification went, as forge-ui follows it.
+// Verification (E7, board 11 right): how the selected run's verification went, as forge-ui follows it. The checks run on
+// the run's own work, and again on the user's branch and that work together as it is taken in: a switch shows either,
+// and those that keep the run out of the branch come first.
 // The failing tests first, each marked new or known to fail before the run, with the lines of its lane's
 // log that name it one click away; then every lane with its state, its time, its command, its counts and
 // its reruns, and its output (the whole log or one run's) one click away; a single command's step, last
@@ -11,13 +13,17 @@ import { Strip } from '@/components/forge/strip'
 import { Reading } from '@/components/say'
 import { ScrollPre } from '@/components/scroll-pre'
 import { WordKey } from '@/components/word-key'
-import { Button } from '@/components/ui/button'
-import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { useFollowEnd } from '@/lib/follow-end'
-import type { RunDetail, VerificationLane } from '@/lib/forge'
+import { useConfigProject } from '@/lib/config'
+import { repoOf, type RunDetail, type TakeIn, type Verification, type VerificationLane } from '@/lib/forge'
+import { settingAddress } from '@/lib/settings'
 import { useFollow, useRead, useRun } from '@/lib/live'
+import { lastTry } from '@/lib/next'
+import { sameFolder, useProjects } from '@/lib/projects'
 import { taskLook } from '@/lib/status'
-import { duration, useNow } from '@/lib/time'
+import { agoSaid, duration, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import {
   useVerifyView,
@@ -29,8 +35,9 @@ import {
   type VerifyModel,
   type VerifyView,
 } from '@/lib/verification'
-import { usePickToDraw } from '@/workbench/context'
+import { useCommands, usePickToDraw } from '@/workbench/context'
 import { EnvironmentBanner } from './environment-banner'
+import { AddressLink } from './home-parts'
 
 const LANE: Record<string, { lamp: LampState; word: string }> = {
   waiting: { lamp: 'off', word: 'Waiting' },
@@ -59,24 +66,62 @@ export default function VerificationPanel() {
   return <RunVerification run={run} view={verify.module} />
 }
 
+// ran says whether there is anything to show of these checks: forge ends a run that names none as UNVERIFIED.
+const ran = (v: Verification | null | undefined): v is Verification => !!v && !!(v.state || v.status) && !(v.status === 'UNVERIFIED' && v.state !== 'running' && !v.command && !v.lanes?.length)
+
+// Logs are where the output of the checks shown is: the run's own, or those of a try to take it in.
+interface Logs {
+  run: RunDetail
+  view: VerifyView
+  within?: string // the try's name
+}
+
 function RunVerification({ run, view }: { run: RunDetail; view: VerifyView }) {
-  const v = run.verification
-  const running = v?.state === 'running'
+  const last = lastTry(run)
+  const tried = last && ran(last.checks) ? last : null
+  const own = ran(run.verification) ? run.verification : null
+  const [picked, pick] = useState<'own' | 'together' | null>(null)
+  // Those that keep the run out of the branch come first.
+  const first = tried && (!own || tried.state === 'checks' || tried.checks?.state === 'running') ? 'together' : 'own'
+  const together = tried && (picked ?? first) === 'together' ? tried : null
+  const v = together ? together.checks : (own ?? tried?.checks)
+  return (
+    <div data-slot="verification" className="flex h-full min-h-0 flex-col overflow-auto">
+      <EnvironmentBanner run={run} />
+      {own && tried && (
+        <div role="group" aria-label="Which checks" className="flex flex-wrap items-center gap-1 border-b border-rule px-3 py-1.5">
+          <Button size="sm" variant="ghost" aria-pressed={!!together} onClick={() => pick('together')} className="max-w-full">
+            <span className="truncate">{tried.branch ? `With ${tried.branch}` : 'With your branch'}</span>
+          </Button>
+          <Button size="sm" variant="ghost" aria-pressed={!together} onClick={() => pick('own')}>
+            This run alone
+          </Button>
+        </div>
+      )}
+      {v ? <Checks key={together?.name ?? ''} logs={{ run, view, within: together?.name }} v={v} tried={together} /> : <NotVerified run={run} />}
+    </div>
+  )
+}
+
+// tookOf is how long the checks took: from the first of their lanes to the last, or the runs of a single command.
+function tookOf(v: Verification): number | null {
+  const lanes = (v.lanes ?? []).flatMap((lane) => (lane.started !== null && lane.ended !== null ? [[lane.started, lane.ended]] : []))
+  if (lanes.length) return Math.max(...lanes.map(([, end]) => end)) - Math.min(...lanes.map(([start]) => start))
+  const runs = (v.runs ?? []).flatMap((r) => r.duration_s ?? [])
+  return runs.length ? runs.reduce((sum, took) => sum + took, 0) : null
+}
+
+function Checks({ logs, v, tried }: { logs: Logs; v: Verification; tried: TakeIn | null }) {
+  const { run, view } = logs
+  const running = v.state === 'running'
   const now = useNow(running ? 1000 : 60_000) / 1000
-  const model = v ? view.model(v, now) : null
+  const model = view.model(v, now)
   // What is open: a lane's output (test null) or the log around a failing test of it.
   const [open, setOpen] = useState<{ lane: string; test: string | null } | null>(null)
-  if (!v || !model || (!v.state && !v.status)) {
-    return (
-      <div data-slot="verification" className="flex h-full min-h-0 flex-col overflow-auto">
-        <EnvironmentBanner run={run} />
-        <NotVerified run={run} />
-      </div>
-    )
-  }
+  if (!model) return <NotVerified run={run} />
   const lanes = v.lanes ?? []
   const reruns = lanes.reduce((n, lane) => n + lane.runs.filter((r) => r.kind === 'rerun').length, 0)
-  const last = run.timeline.verifications.reduce<number | null>((t, e) => (e.duration_s !== null ? e.duration_s : t), null)
+  const last = tried ? tookOf(v) : run.timeline.verifications.reduce<number | null>((t, e) => (e.duration_s !== null ? e.duration_s : t), null)
   const head = model.running
     ? { lamp: 'amber' as const, word: 'Running' }
     : model.failed
@@ -87,25 +132,29 @@ function RunVerification({ run, view }: { run: RunDetail; view: VerifyView }) {
   const fresh = model.groups.reduce((n, g) => n + g.fresh, 0)
   const known = model.groups.reduce((n, g) => n + g.known, 0)
   return (
-    <div data-slot="verification" className="flex h-full min-h-0 flex-col overflow-auto">
-      <EnvironmentBanner run={run} />
+    <>
       <div className="flex flex-col gap-0.5 border-b border-rule px-3 py-2.5">
         <div className="flex items-center gap-2">
           <Lamp state={head.lamp} label={head.word} pulse={model.running} />
           <h2 className="m-0 flex-1 text-[15px] font-semibold text-ink-strong">{head.word}</h2>
           <span className="mono-meta text-muted-foreground">{model.live?.elapsed ?? (last !== null ? duration(last) : '')}</span>
         </div>
+        {tried && (
+          <p className="m-0 pl-[17px] text-[13px] text-ink">
+            On {tried.branch ?? 'your branch'} and this run together, {agoSaid((now - tried.at) * 1000)}.
+          </p>
+        )}
         <div className="pl-[17px] mono-meta text-muted-foreground">
           {model.mode === 'lanes'
             ? [`${lanes.length} ${lanes.length === 1 ? 'lane' : 'lanes'}`, reruns ? `${reruns} ${reruns === 1 ? 'rerun' : 'reruns'}` : null].filter(Boolean).join(' · ')
-            : <span className="font-mono [overflow-wrap:anywhere]">{v.command}</span>}
+            : <span className="font-mono whitespace-pre-wrap [overflow-wrap:anywhere]">{v.command?.trim()}</span>}
         </div>
         {model.mutated && <p className="m-0 mt-1 pl-[17px] mono-meta text-warn-ink">The checkout changed under the verification: forge skipped the reruns after it.</p>}
         {model.flaky.length > 0 && <p className="m-0 mt-1 pl-[17px] mono-meta text-warn-ink">Flaky, passed on a rerun: {model.flaky.join(', ')}.</p>}
         {model.known.length > 0 && <p className="m-0 mt-1 pl-[17px] mono-meta text-muted-foreground">Known failures only: {model.known.join(', ')}.</p>}
       </div>
       {model.mode === 'single' ? (
-        <SingleCommand run={run} model={model} view={view} />
+        <SingleCommand logs={logs} v={v} model={model} />
       ) : (
         <>
           {model.groups.length > 0 && (
@@ -123,7 +172,7 @@ function RunVerification({ run, view }: { run: RunDetail; view: VerifyView }) {
                       return (
                         <li key={test}>
                           <FailingTestRow lane={group.lane} entry={entry} open={shown} onOpen={(on) => setOpen(on ? { lane: group.lane, test } : null)} />
-                          {shown && <LogAround run={run} view={view} lane={group.lane} line={entry.log_line} />}
+                          {shown && <LogAround logs={logs} lane={group.lane} line={entry.log_line} />}
                         </li>
                       )
                     }),
@@ -143,19 +192,23 @@ function RunVerification({ run, view }: { run: RunDetail; view: VerifyView }) {
               return (
                 <div key={row.name} className="border-b border-rule">
                   <LaneRow row={row} lane={lane} open={shown} onOpen={(on) => setOpen(on ? { lane: row.name, test: null } : null)} />
-                  {shown && lane && <LaneOutput run={run} view={view} lane={lane} />}
+                  {shown && lane && <LaneOutput logs={logs} lane={lane} />}
                 </div>
               )
             })}
           </section>
         </>
       )}
-    </div>
+    </>
   )
 }
 
-// NotVerified says why there is nothing here yet, and how far the run is from it.
+// NotVerified says why there is nothing here yet, and how far the run is from it; of a project with no checks, how it
+// gets some.
 function NotVerified({ run }: { run: RunDetail }) {
+  const [projects] = useProjects()
+  const [, showProject] = useConfigProject()
+  const store = useCommands()
   const merged = run.tasks.filter((task) => task.status === 'MERGED').length
   const total = run.tasks.length
   const left = total - merged
@@ -169,13 +222,26 @@ function NotVerified({ run }: { run: RunDetail }) {
     )
   }
   if (total > 0 && left === 0) {
+    const project = projects.value?.projects.find((p) => sameFolder(p.root, repoOf(run)))
     return (
       <Empty>
         <EmptyIcon name="check" />
         <EmptyTitle>This run was not verified</EmptyTitle>
         <EmptyDescription>
-          forge runs a plan's checks once every task has merged, when the plan or the repository names some. The Inspector has what each task's own agents ran.
+          Its project named no checks. Give it a verify command, such as the one that runs its tests: forge then runs it on every finished run, and once more together with your branch before the run goes in.
         </EmptyDescription>
+        <EmptyContent>
+          <AddressLink
+            href={settingAddress('forge', 'Verify command')}
+            onOpen={() => {
+              if (project) showProject(project.id)
+              store.go(settingAddress('forge', 'Verify command'))
+            }}
+            className={cn(buttonVariants({ variant: 'outline' }), 'hover:no-underline')}
+          >
+            Set its verify command
+          </AddressLink>
+        </EmptyContent>
       </Empty>
     )
   }
@@ -254,7 +320,7 @@ function LaneRow({ row, lane, open, onOpen }: { row: LaneView; lane: Verificatio
 }
 
 // LaneOutput is a lane's output: its whole log, or one run's when it ran more than once.
-function LaneOutput({ run, view, lane }: { run: RunDetail; view: VerifyView; lane: VerificationLane }) {
+function LaneOutput({ logs: { run, view, within }, lane }: { logs: Logs; lane: VerificationLane }) {
   const [k, setK] = useState<number | null>(null)
   const running = lane.state === 'running'
   return (
@@ -272,13 +338,12 @@ function LaneOutput({ run, view, lane }: { run: RunDetail; view: VerifyView; lan
           ))}
         </div>
       )}
-      <LogTail path={view.logPath(run.key, lane.name, k)} view={view} follow={running && k === null} version={run.updated} label={`Output of ${lane.name}`} />
+      <LogTail path={view.logPath(run.key, lane.name, k, within)} view={view} follow={running && k === null} version={run.updated} label={`Output of ${lane.name}`} />
     </div>
   )
 }
 
-function SingleCommand({ run, model, view }: { run: RunDetail; model: VerifyModel; view: VerifyView }) {
-  const v = run.verification!
+function SingleCommand({ logs: { run, view, within }, v, model }: { logs: Logs; v: Verification; model: VerifyModel }) {
   const retried = (v.runs ?? []).some((r) => r.kind === 'rerun' && !r.lane)
   const [which, setWhich] = useState<LogLane>(null)
   const liveRetry = v.live?.log === 'verification.retry.log'
@@ -302,7 +367,7 @@ function SingleCommand({ run, model, view }: { run: RunDetail; model: VerifyMode
         </div>
       )}
       <LogTail
-        path={view.logPath(run.key, which)}
+        path={view.logPath(run.key, which, null, within)}
         view={view}
         follow={model.running && (which === null) !== liveRetry}
         version={run.updated}
@@ -340,8 +405,8 @@ function LogTail({ path, view, follow, version, label }: { path: string; view: V
 
 // LogAround is a lane's log around the line that first names a failing test, that line marked; a test
 // no line names gets the lane's output instead.
-function LogAround({ run, view, lane, line }: { run: RunDetail; view: VerifyView; lane: string; line: number | null }) {
-  const [lines] = useRead(line !== null ? view.linesPath(run.key, lane, line) : null, VerificationLines, run.updated)
+function LogAround({ logs: { run, view, within }, lane, line }: { logs: Logs; lane: string; line: number | null }) {
+  const [lines] = useRead(line !== null ? view.linesPath(run.key, lane, line, within) : null, VerificationLines, run.updated)
   const box = useRef<HTMLPreElement>(null)
   const got = lines.value
   useEffect(() => {
@@ -352,7 +417,7 @@ function LogAround({ run, view, lane, line }: { run: RunDetail; view: VerifyView
     return (
       <div className="mt-1.5 ml-5">
         <p className="m-0 mb-1 mono-meta text-muted-foreground">No line of the log names this test: here is the lane's output.</p>
-        <LogTail path={view.logPath(run.key, lane)} view={view} follow={false} version={run.updated} label={`Output of ${lane}`} />
+        <LogTail path={view.logPath(run.key, lane, null, within)} view={view} follow={false} version={run.updated} label={`Output of ${lane}`} />
       </div>
     )
   }

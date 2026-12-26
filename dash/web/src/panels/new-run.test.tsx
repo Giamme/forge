@@ -303,6 +303,22 @@ describe('What a run would not see', () => {
   })
 })
 
+describe('Plan it', () => {
+  it('says first whether a planner is asked: most goals are one task', async () => {
+    for (const [settings, said] of [
+      [{}, 'forge makes one task of it, or has its planner split it when it is very long'],
+      [{ gate: 'never' }, 'forge makes one task of it, and stops at the plan'],
+      [{ gate: 'always' }, 'forge calls the planner alone'],
+      [{ level: 'high' }, 'forge calls the planner alone'],
+    ] as const) {
+      await panel(<StartRunPanel />, { values: { 'newrun.draft': { goal: 'Refunds', repo: '/src/shop', ...settings } } })
+      await userEvent.click(screen.getByRole('button', { name: /Plan it/ }))
+      expect(await screen.findByRole('alertdialog')).toHaveTextContent(said)
+      cleanup()
+    }
+  })
+})
+
 describe('A goal that goes on from a finished run', () => {
   const GOAL = 'What should this run do?'
   const after = { key: 'k1', title: 'Carts that remember' }
@@ -315,7 +331,7 @@ describe('A goal that goes on from a finished run', () => {
     expect(screen.queryByRole('button', { name: /^Model/ })).toBeNull()
     await userEvent.type(screen.getByRole('textbox', { name: GOAL }), 'Refunds too{Enter}')
     const dialog = await screen.findByRole('alertdialog')
-    expect(dialog).toHaveTextContent('It reads the work of “Carts that remember”, and the new run goes on from there.')
+    expect(dialog).toHaveTextContent('It goes on from the work of “Carts that remember”.')
     expect(bodies).toEqual([{ kind: 'run.plan', repo: '/src/shop', goal: 'Refunds too', after: 'k1' }])
     await confirm(h, 'Plan it', { plan: 'p1' })
     // The next goal starts from nothing.

@@ -1,7 +1,7 @@
 // The goal a fix is planned from: what failed in the run, in words a planner can work with.
 import { describe, expect, it } from 'vitest'
 import { finding, runDetail } from '@/test/runs'
-import { checksGoal, reviewGoal, reviewToFix } from './fix-goal'
+import { atOf, checksGoal, reviewGoal, reviewToFix } from './fix-goal'
 import type { RunDetail } from './forge'
 
 type Checks = NonNullable<RunDetail['verification']>
@@ -51,6 +51,19 @@ describe('the goal of a fix for failed checks', () => {
     const many = checksGoal(run(checks({ failing: Array.from({ length: 15 }, (_, i) => failing(`test_${i}`)) })))
     expect(many).toContain('`test_11`')
     expect(many).toMatch(/\n- and 3 more$/)
+  })
+
+  it('is about your branch and the run together where those are what fails', () => {
+    const tried = { name: 'integrate-9-1', at: 9, ended: 9, state: 'checks', branch: 'main', commit: '3c'.repeat(20), conflicts: [], checks: checks({ log_tail: '/src/.forge-worktrees/shop-1/_candidate-4211/tests/test_cart.py:9: 1900 != 1899' }) }
+    const goal = checksGoal(run(checks({ status: 'PASS', log_tail: 'not told' })), tried).split('\n\n')
+    expect(goal[0]).toBe('Make the checks pass with "Carts that remember" in main')
+    expect(goal[1]).toBe('The checks fail on main and the work of that run together, which this plan starts from. Find out why, and put it right without weakening or skipping a test.')
+    expect(goal.at(-1)).toBe('```\ntests/test_cart.py:9: 1900 != 1899\n```')
+    expect(atOf(tried)).toEqual({ at: '3c'.repeat(20) })
+    // One whose merge forge did not write down.
+    const older = { ...tried, commit: null, branch: null }
+    expect(checksGoal(run(null), older)).toContain('though this plan starts from that work alone: first merge what is new in the branch it goes into.')
+    expect([atOf(older), atOf(null)]).toEqual([{}, {}])
   })
 
   it('says what to do also when nothing is known of them', () => {

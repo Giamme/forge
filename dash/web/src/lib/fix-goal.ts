@@ -1,20 +1,21 @@
-// The goal of a plan that puts right what a finished run left wrong: its checks fail, or its final review asks for
-// changes. The planner reads the run's work and what went wrong with it; you read the goal first, and change it.
-import type { Finding, RunDetail } from './forge'
+// The goal of a plan that puts right what a finished run left wrong: its checks fail, alone or together with what is new
+// in the user's branch, or its final review asks for changes. The planner reads the run's work and what went wrong with
+// it; you read the goal first, and change it.
+import type { Finding, RunDetail, TakeIn, Verification } from './forge'
 import { said } from './results'
 import { runTitle } from './runview'
 
 const MOST = 12 // tests or findings told one by one
 const LINES = 40 // of what the checks printed last
 
-type Checks = NonNullable<RunDetail['verification']>
-type Failing = NonNullable<Checks['failing']>[number]
+type Failing = NonNullable<Verification['failing']>[number]
 
 const named = (run: Parameters<typeof runTitle>[0]) => `"${runTitle(run)}"`
 const more = (all: readonly unknown[]) => (all.length > MOST ? [`- and ${all.length - MOST} more`] : [])
 
-// The checks ran in a copy of the whole run: its paths are the repository's own.
-const own = (text: string, run: Pick<RunDetail, 'run_id'>) => (run.run_id ? text.replace(new RegExp(`[^\\s"'(]*[\\\\/]${escaped(run.run_id)}[\\\\/]_integration[\\\\/]`, 'g'), '') : text)
+// The checks ran in a copy of the whole run, or of the branch with it: its paths are the repository's own.
+const own = (text: string, run: Pick<RunDetail, 'run_id'>) =>
+  run.run_id ? text.replace(new RegExp(`[^\\s"'(]*[\\\\/]${escaped(run.run_id)}[\\\\/]_(?:integration|candidate-\\d+)[\\\\/]`, 'g'), '') : text
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 const fenced = (text: string) => {
@@ -30,19 +31,27 @@ function testLine(test: Failing, run: Pick<RunDetail, 'run_id'>): string {
 }
 
 // whatRan are the commands of the checks: the lanes that failed, else the one there is.
-function whatRan(checks: Checks): string[] {
+function whatRan(checks: Verification): string[] {
   const failed = (checks.lanes ?? []).filter((lane) => lane.state === 'fail').flatMap((lane) => (lane.command ? [lane.command] : []))
   return failed.length ? [...new Set(failed)] : checks.command ? [checks.command] : []
 }
 
-export function checksGoal(run: Pick<RunDetail, 'goal' | 'run_id' | 'key' | 'verification'>): string {
-  const checks = run.verification
+// atOf is where the fix of what a try to take the run in found begins: the merge it was found in.
+export const atOf = (tried: Pick<TakeIn, 'commit'> | null | undefined) => (tried?.commit ? { at: tried.commit } : {})
+
+// together is the try to take the run in whose checks failed, for those of the user's branch and the run together.
+export function checksGoal(run: Pick<RunDetail, 'goal' | 'run_id' | 'key' | 'verification'>, together?: TakeIn | null): string {
+  const checks = together ? together.checks : run.verification
+  const branch = together?.branch ?? 'the branch it goes into'
+  const where = !together
+    ? 'The checks fail on the work of that run, which this plan starts from.'
+    : `The checks fail on ${branch} and the work of that run together, ${together.commit ? 'which this plan starts from' : `though this plan starts from that work alone: first merge what is new in ${branch}`}.`
   const tests = (checks?.failing ?? []).filter((test) => !test.known)
   const ran = checks ? whatRan(checks) : []
   const printed = tests.length ? '' : own(checks?.log_tail ?? '', run).trimEnd().split('\n').slice(-LINES).join('\n').trim()
   return [
-    `Make the checks pass after ${named(run)}`,
-    'The checks fail on the work of that run, which this plan starts from. Find out why, and put it right without weakening or skipping a test.',
+    `Make the checks pass ${together ? `with ${named(run)} in ${branch}` : `after ${named(run)}`}`,
+    `${where} Find out why, and put it right without weakening or skipping a test.`,
     ...(ran.length ? [ran.length === 1 ? 'What ran:' : 'What ran and failed:', fenced(ran.join('\n'))] : []),
     ...(tests.length ? ['What fails:', [...tests.slice(0, MOST).map((test) => testLine(test, run)), ...more(tests)].join('\n')] : []),
     ...(printed ? ['How it ended:', fenced(printed)] : []),
