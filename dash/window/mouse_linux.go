@@ -57,7 +57,7 @@ func (d *desktop) takeMouse() {
 		theRest  = 0 // nobody has taken the event
 		taken    = 1
 	)
-	d.keepSize()
+	d.restZoom()
 	isPinch := d.takePinch(window)
 	kept := map[uint32]uintptr{} // the press of each button that the page may speak of, on the main thread alone
 	forget := func(button uint32) {
