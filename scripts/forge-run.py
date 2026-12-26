@@ -481,7 +481,7 @@ def cmd_plan(argv) -> int:
         try:
             goal = Path(own['goal_file']).read_text(encoding='utf-8')
         except (OSError, UnicodeDecodeError) as error:
-            raise Usage(f'--goal-file {own["goal_file"]} could not be read: {error}') from None
+            raise Usage(f'--goal-file {own["goal_file"]} could not be read: {getattr(error, "strerror", None) or error}') from None
     if not goal.strip():
         raise Usage('the goal is empty')
     after = plan_dir(own['after']) if own.get('after') else None

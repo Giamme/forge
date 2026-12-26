@@ -42,6 +42,8 @@ def say_err(text: str) -> None:
 def repo_of(args) -> str | None:
     if getattr(args, 'no_project', False):
         return None
+    if args.repo and not os.path.isdir(args.repo):
+        say_err(f'{args.repo} is not a folder: no project of its own is in this')
     return forge_skills.git_top(args.repo or os.getcwd())
 
 

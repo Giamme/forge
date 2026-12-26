@@ -386,6 +386,9 @@ def cmd_show(args):
     else:
         for row in rows:
             print(_show_line(row, lines.get(row.get("fp"))))
+        if not rows:
+            only = f" with the status {' or '.join(args.status)}" if args.status else ""
+            print(f"forge findings: none{only} in {ident.get('root')}", file=sys.stderr)
     return 0
 
 

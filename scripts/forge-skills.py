@@ -46,6 +46,8 @@ import forge_skills  # noqa: E402
 def repo_for(args) -> str | None:
     if getattr(args, 'no_project', False):
         return None
+    if args.repo and not os.path.isdir(args.repo):
+        say_err(f'{args.repo} is not a folder: no project of its own is in this')
     if getattr(args, 'as_saved', False) and not args.repo:   # the one the saved catalogue covers, if any (forge-ui)
         return (forge_skills.load() or {}).get('repo')
     return forge_skills.git_top(args.repo or os.getcwd())

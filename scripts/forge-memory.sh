@@ -376,8 +376,9 @@ drop_empty_sections() {
 # Slices differ by role because every injected line is paid for on every dispatch:
 # QA is not building anything, so the build command is dead weight in its prompt.
 do_inject() {
-  local repo="${1:?inject needs a repo}" role="${2:?inject needs a role}"
-  shift 2 2>/dev/null || true
+  [ -n "${1:-}" ] && [ -n "${2:-}" ] || die "inject: usage: inject <repo> <planner|dwarf|qa>"
+  local repo="$1" role="$2"
+  shift 2
   local TASKFILE=""
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -1336,6 +1337,9 @@ do_edit() { # do_edit <repo> <category:key> --text TEXT [--path P]... [--actor u
 }
 
 # --- main ---------------------------------------------------------------------
+# No answer at all reads as a command that did not work.
+nothing_yet() { printf 'forge: nothing is remembered in %s yet\n' "$1" >&2; }
+
 memory_usage() {
   cat <<'USAGE'
 usage: forge memory <command> <repo> [...]   (scripts/forge-memory.sh)
@@ -1360,6 +1364,11 @@ USAGE
 }
 [ $# -ge 1 ] || die "usage: forge-memory.sh <inject|note|record|show|prune|spend|learnings|forget|add|edit|where> [repo] [...]"
 CMD="$1"; shift
+case "$CMD" in
+  show|spend|prune|where)
+    [ -n "${1:-}" ] || die "$CMD needs a repository: forge memory $CMD REPO"
+    [ -d "$1" ] || die "$CMD: '$1' is not a directory" ;;
+esac
 # The repository named first: where its memory lives is decided once (#159), and memory a linked
 # worktree kept of its own is moved there before anything reads it.
 case "$CMD" in
@@ -1371,15 +1380,16 @@ case "$CMD" in
 esac
 case "$CMD" in
   -h|--help|help) memory_usage; exit 0 ;;
-  where)  [ -n "${1:-}" ] || die "where needs a repo"; memory_root "$1" ;;
+  where)  memory_root "$1" ;;
   inject) do_inject "$@" ;;
   note)   do_note "$@" ;;
   record) do_record "$@" ;;
-  show)   mem="$(memory_for "${1:?show needs a repo}")"; [ -s "$mem" ] && cat "$mem" ;;
+  show)   mem="$(memory_for "$1")"
+          if [ -s "$mem" ]; then cat "$mem"; else nothing_yet "$1"; fi ;;
   spend)  do_spend "$@" ;;
   learnings) [ "${2:-}" = --json ] || [ $# -eq 1 ] || die "learnings: usage: learnings <repo> [--json]"; do_learnings "$1" ;;
-  prune)  do_prune "${1:?prune needs a repo}" >/dev/null
-          do_inject "${1}" dwarf ;;
+  prune)  do_prune "$1" >/dev/null
+          if [ -s "$(memory_for "$1")" ]; then do_inject "$1" dwarf; else nothing_yet "$1"; fi ;;
   forget) do_forget "$@" ;;
   add)    do_add "$@" ;;
   edit)   do_edit "$@" ;;

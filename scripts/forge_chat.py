@@ -250,7 +250,7 @@ def setup_of(value) -> dict:
             raw = handle.read(MAX_SETUP + 1)
         data = json.loads(raw.decode('utf-8'))
     except (OSError, ValueError) as error:
-        raise Usage(f'--setup {value} could not be read: {error}') from None
+        raise Usage(f'--setup {value} could not be read: {getattr(error, "strerror", None) or error}') from None
     if len(raw) > MAX_SETUP or not isinstance(data, dict):
         raise Usage(f'--setup {value} is a JSON object of at most {MAX_SETUP >> 20} MB')
     unknown = sorted(set(data) - {'brief', 'agent', 'servers', 'commands', 'about'})
@@ -331,7 +331,7 @@ def context_of(value) -> list:
     try:
         data = json.loads(Path(value).read_text(encoding='utf-8'))
     except (OSError, ValueError) as error:
-        raise Usage(f'--context-file {value} could not be read: {error}') from None
+        raise Usage(f'--context-file {value} could not be read: {getattr(error, "strerror", None) or error}') from None
     if not isinstance(data, list) or len(data) > MAX_ITEMS or not all(
             isinstance(i, dict) and isinstance(i.get('title'), str) and i['title'].strip() and len(i['title']) <= 200
             and isinstance(i.get('text', ''), str) for i in data):
@@ -355,7 +355,7 @@ def images_of(values) -> list:
             with open(path, 'rb') as handle:
                 head = handle.read(16)
         except OSError as error:
-            raise Usage(f'--image {value} could not be read: {error}') from None
+            raise Usage(f'--image {value} could not be read: {error.strerror or error}') from None
         kind = next((ext for magic, ext in IMAGE_KINDS.items() if head.startswith(magic)), None)
         if kind == '.webp' and head[8:12] != b'WEBP':
             kind = None
@@ -876,7 +876,7 @@ def text_of(value) -> str:
         try:
             text = Path(value).read_text(encoding='utf-8')
         except (OSError, UnicodeDecodeError) as error:
-            raise Usage(f'--text-file {value} could not be read: {error}') from None
+            raise Usage(f'--text-file {value} could not be read: {getattr(error, "strerror", None) or error}') from None
     text = text.strip()
     if not text:
         raise Usage('the message is empty')

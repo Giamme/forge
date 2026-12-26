@@ -681,7 +681,7 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv=None) -> int:
     args = _parser().parse_args(argv)
     plan = Path(args.plan)
-    if not plan.is_dir():
+    if not (plan / 'tasks.tsv').is_file():
         sys.stderr.write('forge summarize: not a plan dir: %s\n' % plan)
         return 3
     if args.task is not None and not _safe(args.task):

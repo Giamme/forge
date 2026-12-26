@@ -66,7 +66,7 @@ def read_request(source: str) -> str:
         data = sys.stdin.buffer.read() if source == '-' else Path(source).read_bytes()
         text = data.decode('utf-8')
     except (OSError, UnicodeDecodeError) as error:
-        raise Stop(f'--request {source} could not be read: {error}') from None
+        raise Stop(f'--request {source} could not be read: {getattr(error, "strerror", None) or error}') from None
     if not text.strip():
         raise Stop('the request is empty' + (': --request - reads it from stdin' if source == '-' else ''))
     return text
