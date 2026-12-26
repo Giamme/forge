@@ -1,0 +1,40 @@
+name: Forge in the agents' sandboxes, on a Mac
+on:
+  push:
+    branches: [ci/mac-agents-sandbox]
+permissions:
+  contents: read
+jobs:
+  mac:
+    name: Mac
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: dash/window/go.mod
+          cache: false
+      - name: The app and both agents' sandboxes
+        run: |
+          (cd dash/web && npm ci --silent && npm run -s build | tail -1) &
+          mkdir "$RUNNER_TEMP/agents" && (cd "$RUNNER_TEMP/agents" && npm init -y >/dev/null && npm install --silent @openai/codex@0.180.0 @anthropic-ai/sandbox-runtime)
+          command -v rg || brew install --quiet ripgrep
+          wait
+          (cd dash && go build -trimpath -o bin/forge-dash .)
+          ls -l dash/bin
+      - name: Forge's commands from inside
+        run: |
+          agents="$RUNNER_TEMP/agents/node_modules"
+          export CODEX_BIN="$(find "$agents" -type f -name codex -perm +111 -path '*vendor*' | head -1)"
+          export SRT_CLI="$agents/@anthropic-ai/sandbox-runtime/dist/cli.js"
+          export NODE_BIN="$(command -v node)"
+          export TOOLS="$(dirname "$(command -v rg)"):$(dirname "$NODE_BIN"):/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+          "$CODEX_BIN" --version; python3 --version; sw_vers -productVersion
+          for how in codex claude; do
+            python3 ci-probe/agents_sandbox.py "$PWD" "$HOME/lab-$how" "$how" watch,writes
+          done
