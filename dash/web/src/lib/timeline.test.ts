@@ -67,6 +67,6 @@ describe('the scale', () => {
   it('has round times, a few of them', () => {
     expect([9, 50 * 60, 5 * 3600].map((seconds) => stepOf(seconds))).toEqual([2, 600, 3600])
     expect((400 * 86400) / stepOf(400 * 86400)).toBeLessThanOrEqual(8)
-    expect([0, 45, 600, 3600, 5400, 86400 * 2].map(tickWords)).toEqual(['0', '45s', '10m', '1h', '1h30m', '2d'])
+    expect([0, 0.4, 45, 600, 3600, 5400, 86400 * 2].map(tickWords)).toEqual(['0', '0', '45s', '10m', '1h', '1h30m', '2d'])
   })
 })

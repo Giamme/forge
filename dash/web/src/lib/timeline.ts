@@ -100,7 +100,8 @@ export function stepOf(seconds: number, most = 8): number {
 }
 
 // tickWords: 0, 30s, 10m, 1h, 1h30m, 2d.
-export function tickWords(seconds: number): string {
+export function tickWords(moment: number): string {
+  const seconds = Math.round(moment)
   if (seconds === 0) return '0'
   if (seconds < M) return `${seconds}s`
   if (seconds < H) return seconds % M ? duration(seconds) : `${seconds / M}m`

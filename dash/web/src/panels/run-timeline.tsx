@@ -55,7 +55,7 @@ export function RunTimeline({ run, now, at, clock, task: picked, critical, onPic
   // A task that waited while nothing ran did not wait for a slot.
   const waits = ({ ready, bars }: Lane) => ready !== null && share(bars[0].start) - share(ready) >= LEAST_WAIT && !clock.folds.some((fold) => fold.from >= ready && fold.to <= bars[0].start)
   const lanes = lanesOf(run, now, at).map((lane) => (waits(lane) ? lane : { ...lane, ready: null }))
-  const ticks = clock.ticks(stepOf(seconds), seconds).map((time) => ({ at: share(time), words: tickWords(Math.round(time - clock.start)), after: clock.folds.some((fold) => fold.to === time) }))
+  const ticks = clock.ticks(stepOf(seconds), seconds, tickWords).map((time) => ({ at: share(time), words: tickWords(time - clock.start), after: clock.folds.some((fold) => fold.to === time) }))
   const kinds = new Set(lanes.flatMap((lane) => lane.bars.map((bar) => bar.kind)))
   const waited = lanes.some((lane) => lane.ready !== null)
 
