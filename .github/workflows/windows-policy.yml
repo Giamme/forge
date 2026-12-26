@@ -28,13 +28,14 @@ jobs:
           "$release/forge-dash-windows-amd64.exe" before the policy
       - name: Windows' own policy
         shell: powershell
-        run: |
-          $release = "$env:RUNNER_TEMP\releases\v$(Get-Content VERSION)"
-          .\ci-probe\deny.ps1 -Programs "$release\forge-dash-windows-amd64.exe", "$release\forge-dash-window-windows-amd64.exe"
+        timeout-minutes: 4
+        run: .\ci-probe\deny.ps1
       - name: Who says what
         shell: bash
+        timeout-minutes: 4
         run: |
-          python ci-probe/who_says_what.py "$(cygpath -w "$RUNNER_TEMP/releases/v$(cat VERSION)/forge-dash-windows-amd64.exe")"
+          mkdir -p "$RUNNER_TEMP/one" && cp "$RUNNER_TEMP/releases/v$(cat VERSION)/forge-dash-windows-amd64.exe" "$RUNNER_TEMP/one/forge-dash.exe"
+          python ci-probe/who_says_what.py "$(cygpath -w "$RUNNER_TEMP/one/forge-dash.exe")"
       - name: forge, as it is
         if: always()
         shell: bash
