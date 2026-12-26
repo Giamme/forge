@@ -44,6 +44,6 @@ jobs:
         if: always()
         shell: bash
         run: |
-          git checkout a9d2f1cc4 -- scripts 2>/dev/null || git checkout a9d2f1cc -- scripts
+          git checkout b41faba4 -- scripts        # all but the mend of the links
           cd tests
           if python -m unittest test_harness_processes.WholeRunTests; then echo "WITHOUT: it went through"; exit 1; else echo "WITHOUT: it failed, as it should"; fi
