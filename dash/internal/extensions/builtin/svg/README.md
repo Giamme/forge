@@ -14,7 +14,7 @@ Plain ES modules with no build step, on the kit (`~kit/`). Each folder knows tho
 | `geo/` | Numbers, matrices, paths: their commands, booleans, curves through points, what a line covers. It knows nothing of drawings |
 | `doc/` | A drawing and what can become of it. `xml.js` reads the text, `drawing.js` gives its elements their keys and turns a change into edits of the text, `edit.js` is what a hand or an AI does, `held.js` knows what must keep its own numbers meanwhile. On it stand `check.js`, `tidy.js`, `family.js` (what a folder's drawings share), `export.js`, `tile.js` and `pack.js` (an app's icons), `run.js` (what a run changed). `library.js` and `takes.js` are the project's drawings and the results that are no files yet; what was done to them is the kit's `steps.js` |
 | `trace/` | The tracer: a picture's pixels in, a drawing out |
-| `model/` | The small model. `room.js` is where it works, `writer.js` how it writes one token after the other, `text.js` what becomes a drawing of that, `door.js` how the page asks for it |
+| `model/` | The small model. `room.js` is where it works, `writer.js` how it writes one token after the other, `text.js` what becomes a drawing of that, `door.js` how the page asks for it, `notes.js` what there is of a drawing until it is done |
 | `view/` | What is seen. `studio.js` holds what is open and marked and is how everything acts; the gallery, the canvas, the ways to make a drawing and the panes stand beside it. What looks at pixels is here too (`picture.js`, `pixels.js`, `tile.js`), and the AI's tools use it |
 | `ai/` | The AI's 26 tools (`tools.js`), at work on the same drawings out of sight (`desk.js`), what they say in words (`words.js`) and as pictures (`look.js`) |
 
@@ -70,7 +70,10 @@ manifest names its files with their hashes, the app fetches and checks them when
 `model/about.js` has the numbers it was made with. It works on the page that runs unseen, because WebGPU is there for
 pages and not for workers. The app has one such page, in the window that was opened first, so the graphics card has the
 model once, and every window asks there (`model/door.js`, on the kit's `background.js`). One whose graphics card has no
-16-bit floats says so: the build for such cards is 3.5 GB, and is not offered. What sees the picture computes in 32 bits all
+16-bit floats says so: the build for such cards is 3.5 GB, and is not offered. A full picture takes minutes, and a page may
+end in the middle, so what the model has said is noted every ten seconds in a file beside the picture (`model/notes.js`): the
+next page goes on from there when somebody still waits for the drawing, and else makes a result of it. Such a result, and one
+that somebody stopped, has a `rest`, by which the model goes on with it for a day. What sees the picture computes in 32 bits all
 the same: in 16 it saw badly. `model/graph.js` changes its file for that as it is read, and goes by the names that things
 have in it. `model/engine.js` changes ONNX Runtime's program, for WebKit alone, which takes gigabytes over it as it comes,
 and goes by the numbers of its functions. To take another build of either, change its files in the manifest and in

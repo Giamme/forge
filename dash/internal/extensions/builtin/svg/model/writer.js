@@ -56,11 +56,16 @@ export class Writer {
     return new this.ort.Tensor('int64', BigInt64Array.from(tokens, BigInt), [1, tokens.length])
   }
 
-  // question is what it is asked, as it has it in mind: each token as a row of numbers, those of the picture's pieces
-  // from what it saw.
+  // rows are tokens as the model has them in mind: a row of numbers for each.
+  async rows(tokens) {
+    const [rows] = Object.values(await this.parts.know.run({ input_ids: this.ids(tokens) }))
+    return rows
+  }
+
+  // question is what it is asked, the rows of the picture's pieces from what it saw.
   async question(pieces) {
-    const { parts, takes } = this
-    const [rows] = Object.values(await parts.know.run({ input_ids: this.ids(ASKED) }))
+    const { takes } = this
+    const rows = await this.rows(ASKED)
     try {
       const wide = rows.dims.at(-1)
       if (pieces.length !== PIECES * wide) throw new Error(`The model sees the picture in ${pieces.length / wide} pieces, not in ${PIECES}`)
@@ -104,25 +109,28 @@ export class Writer {
     return { past: Object.fromEntries(pasts.map((name, i) => [name, out[now[i]]])), before: whole, scores }
   }
 
-  // write yields the tokens of a drawing, until it is done or nobody wants more. pieces are what the model saw.
-  async *write(pieces, { freedom = 0, random } = {}) {
-    const { ort, parts } = this
+  // write yields the tokens of a drawing, until it is done or nobody wants more. pieces are what the model saw, and said the
+  // tokens that it goes on from, where it has begun before.
+  async *write(pieces, { freedom = 0, random, said = [] } = {}) {
+    const { ort } = this
     const { all, wide, type } = await this.question(pieces)
+    const asked = ASKED.length
     let mind = { past: this.nothing(), before: 0 }
     try {
-      // What would come after the last token of the question is the drawing's first.
-      const last = ASKED.length - 1
+      // It reads the question and what it said. What would come after the last token of that is the drawing's next.
+      const last = asked + said.length - 1
       for (let from = 0; from <= last; ) {
-        const to = from === last ? from + 1 : Math.min(from + AT_ONCE, last)
-        mind = await this.read(new ort.Tensor(type, all.slice(from * wide, to * wide), [1, to - from, wide]), to - from, mind, from === last)
+        const end = from < asked && said.length ? asked : last
+        const to = from === last ? from + 1 : Math.min(from + AT_ONCE, end)
+        const rows = from < asked ? new ort.Tensor(type, all.slice(from * wide, to * wide), [1, to - from, wide]) : await this.rows(said.slice(from - asked, to - asked))
+        mind = await this.read(rows, to - from, mind, from === last)
         from = to
       }
       while (mind.before < ROOM) {
         const token = pick(mind.scores, freedom, random)
         if (token === END) return
         yield token
-        const [row] = Object.values(await parts.know.run({ input_ids: this.ids([token]) }))
-        mind = await this.read(row, 1, mind, true)
+        mind = await this.read(await this.rows([token]), 1, mind, true)
       }
     } finally {
       drop(Object.values(mind.past))

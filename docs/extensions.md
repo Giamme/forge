@@ -1385,6 +1385,9 @@ code is taken out of them. Three can draw, and **What can draw** says what each 
 Several pictures let go of at once are drawn one after the other. What they draw waits among the results, beside what it
 was made from, until you put it into the project. What you throw away can be had back for a day.
 
+A full picture takes the small model minutes. When you stop it, or the window closes in the middle, what there is waits
+among the results too, and **Go on** has it draw on from there, for a day.
+
 **Put it on a board in Design**, in the menu of a drawing or a picture, sets it on the board that is open there.
 
 **What is wrong with a drawing** stands beside it: what does not read, parts that are cut off, what loads something from

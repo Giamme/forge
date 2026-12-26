@@ -3,7 +3,7 @@
 import { Background } from '../~kit/background.js'
 import { html, nothing } from '../~kit/html.js'
 import { MODEL, whyNot } from '../model/about.js'
-import { OWN, placeOf } from '../model/door.js'
+import { OWN, placeOf } from '../model/notes.js'
 import { bytes } from './words.js'
 
 const percent = (share) => `${Math.floor(share * 100)} %`
@@ -49,7 +49,14 @@ export class Model {
     const { bridge, project } = this.studio
     const path = placeOf(id, picture)
     await bridge.files.put({ folder: OWN, path, data: picture })
-    const made = await this.background.ask('draw', { id, picture: path, take, freedom, project: project.id })
+    return this.drawn({ id, picture: path, take, freedom, project: project.id })
+  }
+
+  // goOn has it go on with a drawing that is not done, by the result's `rest`.
+  goOn = ({ id, freedom }) => this.drawn({ id, freedom })
+
+  async drawn(asked) {
+    const made = await this.background.ask('draw', asked)
     if (!made) return null
     const { takes } = this.studio
     await takes?.load()

@@ -103,10 +103,10 @@ async function* each(card, says) {
 
 const markOf = async (picture) => String(new Uint8Array(await crypto.subtle.digest('SHA-256', picture)))
 
-// open answers the model: {write, spelling, gaveUp, close}. write yields the tokens of a drawing. at hears what the model is
-// at until the first one: at(stage, share), where it reads itself, with a share from 0 to 1, or looks at the picture; when
-// at throws, the model leaves off there. With signal it leaves off looking, which takes a slow card half a minute. gaveUp
-// says, once something failed, whether that was since the card gave up.
+// open answers the model: {write, spelling, gaveUp, close}. write yields the tokens of a drawing, or with said those that come
+// after these. at hears what the model is at until the first one: at(stage, share), where it reads itself, with a share from
+// 0 to 1, or looks at the picture; when at throws, the model leaves off there. With signal it leaves off looking, which takes
+// a slow card half a minute. gaveUp says, once something failed, whether that was since the card gave up.
 export async function open(bridge, at = () => {}) {
   const why = whyNot(await bridge.models.device())
   if (why) throw new Told(why)
@@ -118,7 +118,7 @@ export async function open(bridge, at = () => {}) {
   // What it saw of the last picture, for who wants that one drawn once more.
   let seen = { mark: null, pieces: null }
 
-  async function* write(picture, { freedom = 0, at = () => {}, signal } = {}) {
+  async function* write(picture, { freedom = 0, said = [], at = () => {}, signal } = {}) {
     const mark = await markOf(picture)
     if (seen.mark !== mark) {
       const { see } = await parts.on(['see'], at)
@@ -133,7 +133,7 @@ export async function open(bridge, at = () => {}) {
     }
     const writer = new Writer(ort, await parts.on(['know', 'write'], at))
     at('looks')
-    for await (const token of each(parts.card, writer.write(seen.pieces, { freedom }))) {
+    for await (const token of each(parts.card, writer.write(seen.pieces, { freedom, said }))) {
       parts.sound()
       yield token
     }

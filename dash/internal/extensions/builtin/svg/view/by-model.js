@@ -1,6 +1,7 @@
 // by-model.js: a picture drawn again by the small model on this computer (model.js): it looks at the picture once and then
 // writes the drawing, which shows as it grows. What it drew is kept among the results by itself.
 import { html, live, nothing } from '../~kit/html.js'
+import { OLD } from '../model/notes.js'
 import { half } from '../model/text.js'
 import { addressOfCopy } from './pixels.js'
 import { YOU } from './studio.js'
@@ -11,6 +12,9 @@ const LONG = 3000 // tokens: a picture that takes more is a very full one
 // Why it ended before it was done.
 const ENDED = {
   stopped: 'You stopped it here: this is as far as it was.',
+  gone: 'Its window went away while it drew: this is as far as it was.',
+  failed: 'It broke off here: this is as far as it was.',
+  late: 'The AI had no more time: this is as far as it was.',
   loops: 'It went round in circles and was stopped. Try it with more or less freedom.',
 }
 
@@ -57,6 +61,12 @@ export class ByModel {
 
   stop = () => this.page.studio.attempt(() => this.page.studio.model.stop(this.id))
 
+  // rest is what the model can go on with: the drawing that shows, where it is not done, for a day.
+  get rest() {
+    const { result } = this
+    return result?.rest && Date.now() - result.when < OLD ? result.rest : null
+  }
+
   // live is the drawing as far as it is written.
   get live() {
     const { now, page } = this
@@ -64,21 +74,32 @@ export class ByModel {
   }
 
   draw = () =>
-    this.page.studio.attempt(async () => {
+    this.work(Math.random().toString(36).slice(2), async (id) => {
       const { page, freedom } = this
       const { studio, picture, name, where } = page
+      const take = { title: name || 'drawing', by: YOU, from: picture.path ?? picture.name, folder: where.folder, ...(picture.path ? {} : { picture: await addressOfCopy(picture) }) }
+      return studio.model.draw({ id, picture: picture.blob, take, freedom })
+    })
+
+  goOn = () => this.work(this.rest, (id) => this.page.studio.model.goOn({ id, freedom: this.freedom }))
+
+  // work shows what comes of a drawing: also what there was of it when it broke off.
+  work = (id, draws) =>
+    this.page.studio.attempt(async () => {
+      const { page } = this
+      const { studio, picture } = page
       studio.must()
-      const id = Math.random().toString(36).slice(2)
       Object.assign(this, { id, wrong: null })
       studio.draw()
-      const take = { title: name || 'drawing', by: YOU, from: picture.path ?? picture.name, folder: where.folder, ...(picture.path ? {} : { picture: await addressOfCopy(picture) }) }
       const mine = () => this.id === id && picture === page.picture
       try {
-        const made = await studio.model.draw({ id, picture: picture.blob, take, freedom })
+        const made = await draws(id)
         if (made && mine()) this.show(made)
         else if (made) studio.say(`${made.title} is drawn`, 'It waits under Results.')
       } catch (error) {
+        const there = (await studio.takes?.load())?.find((take) => take.rest === id)
         if (!mine()) throw error
+        if (there) this.show(there)
         this.wrong = error.message
       } finally {
         if (this.id === id) this.id = null
@@ -123,11 +144,12 @@ export class ByModel {
       return say(now.tokens < LONG ? at : html`${at}<small>It draws all that is in the picture, which takes minutes. Stop keeps what is there. The tracer is quicker.</small>`)
     }
     if (id) return html`<div class="strip" role="status"><fd-progress label="It waits"></fd-progress><span>Waits its turn</span></div>`
+    const on = this.rest ? html`<button type="button" class="fd-key" data-size="small" data-tip="The model goes on from here" ?disabled=${!this.can} @click=${this.goOn}>Go on</button>` : nothing
     if (wrong) {
       const [words, ...cause] = wrong.split('\n')
-      return html`<div class="strip" role="alert"><fd-lamp state="red" decorative></fd-lamp><span>${words}${cause.length ? html`<small>${cause.join(' ')}</small>` : nothing}</span></div>`
+      return html`<div class="strip" role="alert"><fd-lamp state="red" decorative></fd-lamp><span>${words}${cause.length ? html`<small>${cause.join(' ')}</small>` : nothing}</span>${on}</div>`
     }
-    return ENDED[result?.why] ? html`<div class="strip" role="status"><fd-lamp state="hollow-amber" decorative></fd-lamp><span>${ENDED[result.why]}</span></div>` : nothing
+    return ENDED[result?.why] ? html`<div class="strip" role="status"><fd-lamp state="hollow-amber" decorative></fd-lamp><span>${ENDED[result.why]}</span>${on}</div>` : nothing
   }
 
   facts() {

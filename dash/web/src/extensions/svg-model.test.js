@@ -6,9 +6,11 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Desk } from '../../../internal/extensions/builtin/svg/ai/desk.js'
 import { toolsOf } from '../../../internal/extensions/builtin/svg/ai/tools.js'
+import { takeSay } from '../../../internal/extensions/builtin/svg/ai/words.js'
 import { Aside } from '../../../internal/extensions/builtin/svg/doc/aside.js'
 import { ASKED, END, FILES, MODEL, PIECE, PIECES, ROOM, SIDE, WEIGHTS, whyNot } from '../../../internal/extensions/builtin/svg/model/about.js'
-import { Door, OWN } from '../../../internal/extensions/builtin/svg/model/door.js'
+import { Door } from '../../../internal/extensions/builtin/svg/model/door.js'
+import { OWN } from '../../../internal/extensions/builtin/svg/model/notes.js'
 import { open } from '../../../internal/extensions/builtin/svg/model/open.js'
 import { Room } from '../../../internal/extensions/builtin/svg/model/room.js'
 import { placeOf, planesOf } from '../../../internal/extensions/builtin/svg/model/see.js'
@@ -200,6 +202,7 @@ describe('the model, on its way from the disk to the card', () => {
     await tokensOf(write(pictureOf(1)))
     notes.length = 0
     expect(await tokensOf(write(pictureOf(1), { freedom: 0.4 }))).toEqual([5, 6])
+    expect(await tokensOf(write(pictureOf(1), { said: [5] }))).toEqual([6])
     expect(notes).toEqual([])
     const shares = []
     await tokensOf(write(pictureOf(2), { at: (_, share) => share && shares.push(share) }))
@@ -303,9 +306,9 @@ describe('the next token', () => {
 })
 
 describe('the model at work', () => {
-  const written = async (writer, until = () => false) => {
+  const written = async (writer, until = () => false, how = {}) => {
     const tokens = []
-    for await (const token of writer.write(new Float32Array(PIECES * WIDE).fill(SEEN))) {
+    for await (const token of writer.write(new Float32Array(PIECES * WIDE).fill(SEEN), how)) {
       tokens.push(token)
       if (until(token)) break
     }
@@ -323,6 +326,18 @@ describe('the model at work', () => {
     expect(Math.max(...asked.map((one) => one.tokens.length))).toBeLessThanOrEqual(256)
     expect(model.reads.slice(-3).map(({ tokens: [token], before }) => [token, before - ASKED.length])).toEqual([[5, 0], [6, 1], [7, 2]])
     for (const { tokens, before, mask } of model.reads) expect(mask).toBe(before + tokens.length)
+    expect(model.out.filter((one) => !one.gone)).toEqual([])
+  })
+
+  it('goes on from what it has said before, which it reads in pieces too', async () => {
+    const said = Array.from({ length: 600 }, (_, i) => 2 + (i % 5))
+    const model = partsOf([...said, 8, 9])
+    expect(await written(new Writer({ Tensor }, model), undefined, { said })).toEqual([8, 9])
+    const before = model.reads.slice(0, -2)
+    expect(before.flatMap((one) => one.tokens)).toEqual([...ASKED.map((id) => (id === PIECE ? SEEN : id)), ...said])
+    expect(before.map((one) => one.asked)).toEqual([...before.slice(1).map(() => false), true])
+    expect(Math.max(...before.map((one) => one.tokens.length))).toBeLessThanOrEqual(256)
+    for (const { tokens, before: had, mask } of model.reads) expect(mask).toBe(had + tokens.length)
     expect(model.out.filter((one) => !one.gone)).toEqual([])
   })
 
@@ -445,11 +460,11 @@ describe('a drawing that is being written', () => {
 const says = (text, { hold = async () => {} } = {}) => {
   const words = text.match(/<?[^<]{1,12}/g)
   const close = vi.fn(async () => {})
-  const asked = []
-  async function* write(_, { freedom, at }) {
-    asked.push(freedom)
+  const asked = [] // with which freedom, and from which word on
+  async function* write(_, { freedom, said, at }) {
+    asked.push([freedom, said.length])
     at('looks')
-    for (let i = 0; i < words.length; i++) {
+    for (let i = said.length; i < words.length; i++) {
       await hold(i)
       yield i
     }
@@ -482,7 +497,7 @@ describe('the room where the model works', () => {
     expect(one).toMatchObject({ text: finished(CUP, PICTURE), tokens: model.words.length, why: null })
     expect(two.text).toBe(one.text)
     expect(model.open).toHaveBeenCalledTimes(1)
-    expect(model.asked).toEqual([0, 0.5])
+    expect(model.asked).toEqual([[0, 0], [0.5, 0]])
     expect(told.filter((said, i) => said !== told[i - 1])).toEqual(['reads cup', 'looks cup', 'draws cup', null, 'looks mug', 'draws mug', null])
     // In the status bar too, one at a time.
     expect(jobs.start.mock.calls.map(([{ title }]) => title)).toEqual(['Drawing cup', 'Drawing mug'])
@@ -502,6 +517,17 @@ describe('the room where the model works', () => {
     // The key in the status bar stops it as well.
     const other = roomOf(says(CUP, { hold: async (i) => i === 12 && (await emit('jobs.stop', { id: 'j1' })) }), { bridge })
     expect(await other.draw(PICTURE)).toMatchObject({ why: 'stopped', tokens: 13 })
+  })
+
+  it('goes on with a drawing that was not done, and tells after each word how far it is', async () => {
+    const model = says(CUP)
+    const said = [0, 1, 2]
+    const far = []
+    const made = await roomOf(model).draw(PICTURE, { said, far: (so) => far.push([so.said.length, so.text]) })
+    expect(made).toMatchObject({ text: finished(CUP, PICTURE), tokens: model.words.length, why: null })
+    expect(model.asked).toEqual([[0, 3]])
+    expect([far[0], far.at(-1)]).toEqual([[4, model.words.slice(0, 4).join('')], [model.words.length, CUP]])
+    expect(said).toEqual([0, 1, 2])
   })
 
   it('ends when its time is over or it goes round in circles', async () => {
@@ -582,12 +608,13 @@ function windows({ files = {}, file: state = file } = {}) {
   const unseen = (model, card = device) => {
     const bridge = page()
     bridge.models = { ...bridge.models, device: async () => card }
+    bridge.ui = { toast: vi.fn(async () => {}) }
     const read = async (path) => {
       if (!own.has(path)) throw new Error('The picture is gone.')
       return { ...PICTURE, bitmap: { close: vi.fn() } }
     }
     const room = new Room(bridge, { open: model.open, look: () => null, tell: (now) => door.tell({ now }), again: async () => false })
-    const door = new Door(bridge, room, read)
+    const door = new Door(bridge, room, { read, often: 0, again: 20 })
     return { bridge, room, door }
   }
   return { ...lab, own, page, unseen }
@@ -611,6 +638,15 @@ describe('the small model on the studio’s page', () => {
   }
   const PHOTO = { name: 'cup.png', path: 'art/cup.png', blob: new Blob(['the picture'], { type: 'image/png' }), size: 9, ...PICTURE }
   const pageOf = (picture = PHOTO) => ({ studio, picture, name: 'cup', where: { folder: 'art' }, finish: vi.fn() })
+  // stripOf is the line over a drawing that says how it stands.
+  const stripOf = (drawer) => {
+    const place = document.createElement('div')
+    render(drawer.strip(), place)
+    return place
+  }
+  // breaksAt is a model that says so many words of the cup, and then no more.
+  const breaksAt = (n) => says(CUP, { hold: (i) => (i === n ? new Promise(() => {}) : undefined) })
+  const noted = () => lab.own.paths().filter((path) => path.endsWith('.json')).map((path) => JSON.parse(lab.own.text(path)))
   beforeEach(() => vi.stubGlobal('Float16Array', Float32Array))
   afterEach(() => vi.unstubAllGlobals())
 
@@ -663,8 +699,8 @@ describe('the small model on the studio’s page', () => {
     expect(drawer.result).toMatchObject({ take: studio.takes.list[0].id })
     expect(page.finish).toHaveBeenCalled()
     expect(drawer.can).toBe(true)
-    // The picture went there as a file, which is gone for good.
-    expect(lab.own.log).toEqual([expect.stringMatching(/^put asked\/\w+\.png$/), expect.stringMatching(/^remove asked\//)])
+    // The picture went there as a file, which is gone for good, and so is what was noted of the drawing.
+    expect(lab.own.log[0]).toMatch(/^put asked\/\w+\.png$/)
     await vi.waitFor(() => expect([lab.own.paths(), lab.own.trash.size]).toEqual([[], 0]))
   })
 
@@ -692,9 +728,7 @@ describe('the small model on the studio’s page', () => {
     drawer.id = 'cup'
     const strip = (tokens) => {
       studio.model.now = { id: 'cup', stage: 'draws', text: '', tokens, speed: 31 }
-      const place = document.createElement('div')
-      render(drawer.strip(), place)
-      return place.querySelector('.strip > span').textContent
+      return stripOf(drawer).querySelector('.strip > span').textContent
     }
     expect(strip(2999)).toBe('2,999 tokens, 31 a second')
     expect(strip(3000)).toBe('3,000 tokens, 31 a secondIt draws all that is in the picture, which takes minutes. Stop keeps what is there. The tracer is quicker.')
@@ -732,14 +766,100 @@ describe('the small model on the studio’s page', () => {
     expect(studio.takes.list).toMatchObject([{ title: 'cup', text: finished(CUP, PICTURE) }])
   })
 
-  it('forgets a picture that nobody waits for any more', async () => {
+  it('goes on from where it was when that window had begun to draw', async () => {
+    await start(breaksAt(14))
+    const work = new ByModel(pageOf()).draw()
+    await vi.waitFor(() => expect(noted()).toMatchObject([{ said: { length: 14 } }]))
+    unseen.bridge.close()
+    const model = says(CUP)
+    const { ui } = lab.unseen(model).bridge
+    await work
+    expect(model.asked).toEqual([[0, 14]])
+    expect(studio.takes.list).toMatchObject([{ title: 'cup', tokens: model.words.length, text: finished(CUP, PICTURE) }])
+    await vi.waitFor(() => expect(lab.own.paths()).toEqual([]))
+    expect(ui.toast).not.toHaveBeenCalled()
+  })
+
+  it('has what there was among the results when nobody asks for it any more, and goes on with that at a press', async () => {
+    await start(breaksAt(14))
+    new ByModel(pageOf()).draw()
+    await vi.waitFor(() => expect(noted()).toMatchObject([{ said: { length: 14 } }]))
+    for (const { bridge } of [studio, unseen]) bridge.close()
+    const model = says(CUP)
+    unseen = lab.unseen(model)
+    await vi.waitFor(() => expect(unseen.bridge.ui.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'cup is not done' })))
+    // It is said once.
+    unseen.bridge.close()
+    unseen = lab.unseen(model)
+    studio = await visit()
+    await studio.model.load()
+    expect(studio.takes.list).toMatchObject([{ title: 'cup', from: 'art/cup.png', tokens: 14, why: 'gone', text: finished(model.words.slice(0, 14).join(''), PICTURE) }])
+    expect(takeSay(studio.takes.list[0])).toContain('drawn by the small model from art/cup.png, not done')
+    const drawer = new ByModel(pageOf())
+    drawer.begin(studio.takes.list[0])
+    expect(stripOf(drawer).textContent).toBe('Its window went away while it drew: this is as far as it was.Go on')
+    await drawer.goOn()
+    expect(model.asked).toEqual([[0, 14]])
+    expect(studio.takes.list).toEqual([expect.objectContaining({ id: drawer.result.take, tokens: model.words.length, text: finished(CUP, PICTURE) })])
+    expect([drawer.result.why, drawer.rest]).toEqual([undefined, null])
+    expect(takeSay(studio.takes.list[0])).not.toContain('not done')
+    await vi.waitFor(() => expect(lab.own.paths()).toEqual([]))
+    expect(unseen.bridge.ui.toast).not.toHaveBeenCalled()
+  })
+
+  it('goes on with one that was stopped, instead of what there was, or beside it where that is in the project', async () => {
+    let drawer
+    let stops = true
+    const model = says(CUP, { hold: async (i) => i === 13 && stops && (await drawer.stop()) })
+    await start(model)
+    drawer = new ByModel(pageOf())
+    await drawer.draw()
+    expect(stripOf(drawer).textContent).toBe('You stopped it here: this is as far as it was.Go on')
+    await studio.takes.set(drawer.result.take, { kept: 'art/cup.svg' })
+    stops = false
+    drawer.freedom = 0.3
+    await drawer.goOn()
+    expect(model.asked).toEqual([[0, 0], [0.3, 14]])
+    expect(studio.takes.list.map(({ kept, why, rest }) => [kept, why, rest])).toEqual([[undefined, undefined, undefined], ['art/cup.svg', 'stopped', undefined]])
+  })
+
+  it('shows how far it was when it broke off, and goes on from there for a day', async () => {
+    vi.stubGlobal('reportError', vi.fn())
+    let breaks = true
+    const model = says(CUP, { hold: async (i) => i === 14 && breaks && Promise.reject(new Error('mapAsync: lost')) })
+    await start(model)
+    const drawer = new ByModel(pageOf())
+    await drawer.draw()
+    expect(drawer.result).toMatchObject({ why: 'failed', tokens: 14 })
+    expect(stripOf(drawer).textContent).toMatch(/^The small model broke off\..*mapAsync: lostGo on$/)
+    const { when } = drawer.result
+    drawer.result.when -= 25 * 60 * 60_000
+    expect(stripOf(drawer).textContent).toMatch(/lost$/)
+    Object.assign(drawer.result, { when })
+    breaks = false
+    await drawer.goOn()
+    expect([drawer.wrong, drawer.result.why, drawer.result.tokens]).toEqual([null, undefined, model.words.length])
+    // What it has no note of it cannot go on with.
+    Object.assign(drawer.result, { rest: 'x' })
+    await drawer.goOn()
+    expect(drawer.wrong).toBe('What there was of this drawing is gone. Draw it again.')
+  })
+
+  it('forgets a drawing that nobody was at for a day, once it is among the results', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     lab = windows()
-    lab.own.put('asked/old.png', 'x')
+    const { own } = lab
+    const note = { project: 'shop', take: { title: 'boat' }, freedom: 0, said: [0], text: CUP, seconds: 9, size: PICTURE }
+    for (const id of ['old', 'done', 'on', 'left']) own.put(`asked/${id}.png`, 'x')
+    own.put('asked/done.json', JSON.stringify({ ...note, picture: 'asked/done.png', made: true }))
+    own.put('asked/left.json', JSON.stringify({ ...note, picture: 'asked/left.png' }))
     vi.setSystemTime(Date.now() + 25 * 60 * 60_000)
-    lab.own.put('asked/new.png', 'x')
+    own.put('asked/new.png', 'x')
+    own.put('asked/on.json', JSON.stringify({ ...note, picture: 'asked/on.png', made: true }))
     lab.unseen(says(CUP))
-    await vi.waitFor(() => expect(lab.own.paths()).toEqual(['asked/new.png']))
+    await vi.waitFor(() => expect(own.paths().sort()).toEqual(['asked/left.json', 'asked/left.png', 'asked/new.png', 'asked/on.json', 'asked/on.png']))
+    studio = await visit()
+    expect(studio.takes.list).toMatchObject([{ title: 'boat', why: 'gone' }])
     vi.useRealTimers()
   })
 
@@ -753,6 +873,21 @@ describe('the small model on the studio’s page', () => {
     bridge.project.get = async () => ({ id: 'shop' })
     bridge.say('project.changed')
     expect(await draws).toMatchObject({ title: 'cup', engine: 'model' })
+  })
+
+  it('keeps it for its project also when the window closes before that is shown', async () => {
+    await start(says(CUP))
+    const { bridge, door } = unseen
+    bridge.project.get = async () => ({ id: 'other' })
+    studio.model.draw({ id: 'x', picture: PHOTO.blob, take: { title: 'cup' }, freedom: 0 })
+    await vi.waitFor(() => expect(door.waits).toHaveLength(1))
+    for (const page of [studio.bridge, bridge]) page.close()
+    const model = says(CUP)
+    const { ui } = lab.unseen(model).bridge
+    await vi.waitFor(() => expect(lab.own.paths()).toEqual([]))
+    studio = await visit()
+    expect(studio.takes.list.map(({ title, text, why }) => [title, text, why])).toEqual([['cup', finished(CUP, PICTURE), undefined]])
+    expect([model.asked, ui.toast.mock.calls]).toEqual([[], []])
   })
 })
 
@@ -776,7 +911,7 @@ describe('an AI has the small model draw', () => {
     const told = await call('trace', { picture: 'art/cup.png', by: 'model', freedom: 50, name: 'mug', folder: 'art' })
     expect(told).toContain(`Drawn by the small model from art/cup.png, 400 × 200: 2 shapes in 2 colours, ${model.words.length} tokens in 0 s.\nIts layers: #cup.\nNow in the project: art/mug.svg`)
     expect(text('art/mug.svg')).toBe(`${finished(CUP, PICTURE)}\n`)
-    expect(model.asked).toEqual([0.5])
+    expect(model.asked).toEqual([[0.5, 0]])
     await call('trace', { picture: 'cup.png', by: 'model', as: 'results' })
     const { value } = await bridge.store.get({ key: 'takes', scope: 'project' })
     expect(value[0]).toMatchObject({ title: 'cup', engine: 'model', by: 'Codex', from: 'art/cup.png', settings: { freedom: 0 }, tokens: model.words.length })
