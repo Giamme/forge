@@ -1,6 +1,6 @@
 // ask.js: what an AI means by the words it gives a tool: a part by its path or its name, something outside the project,
 // a version of the project, or two of them to compare. What it can't mean is answered with what there is.
-import { runsHere } from '../desk.js'
+import { plain, runsHere } from '../desk.js'
 import { changesOf, headline } from '../map/compare.js'
 import { search } from '../map/find.js'
 import { isCalled } from '../map/names.js'
@@ -114,14 +114,15 @@ export async function pairOf(desk, call, { run, task, branch, from, to, direct }
   const trunkFor = async (name) => {
     const trunk = await desk.trunk(name)
     if (!trunk) throw new Error('No branch here is called dev, main or master, so say from which version to compare.')
-    return trunk.name
+    return trunk
   }
   if (branch) {
-    const base = await trunkFor(branch)
-    return { from: base, to: branch, title: branch, branch, base }
+    const trunk = await trunkFor(branch)
+    const ref = (await desk.refs()).find(({ name }) => name === branch)
+    return { from: trunk.name, to: branch, title: branch, ...(ref && ref.kind !== 'tag' && { branch: plain(ref), base: plain(trunk) }) }
   }
   if (from || to) {
-    const pair = { from: from ?? (await trunkFor(to)), to: to ?? 'now', ...(direct && { direct }) }
+    const pair = { from: from ?? (await trunkFor(to)).name, to: to ?? 'now', ...(direct && { direct }) }
     return { ...pair, title: `${pair.to === 'now' ? 'What is there now' : nameOfEnd(pair.to, pair.to)} against ${nameOfEnd(pair.from, pair.from)}` }
   }
   const open = (await openOf(call))?.compare

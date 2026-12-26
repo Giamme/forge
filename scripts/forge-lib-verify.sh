@@ -168,6 +168,15 @@ verify_coverage_report() { # verify_coverage_report <checkout> <command> <out-fi
   return 0
 }
 
+# The text to run for a check. Bash gives a text of several commands the exit code of the last one; each of them has to pass
+# (forge_checks.py).
+verify_text() { # verify_text <command>
+  case "$1" in
+    *$'\n'*) printf '%s' "$1" | python3 "$SKILL_DIR/scripts/forge_checks.py" || printf '%s' "$1" ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
+
 # Lanes mode of verify_result: the lane runner (forge-verify.py) through the same stoppable
 # path as a single command, then verification.* from what it wrote. No whole-command rerun
 # and no Jev triage: the runner reruns a failed lane itself. Returns 0 pass, 1 fail, 130

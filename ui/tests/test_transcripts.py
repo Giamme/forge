@@ -272,6 +272,24 @@ class Times(unittest.TestCase):
         self.assertEqual([(ev['kind'], ev.get('command') or ev.get('text')) for ev in result['events']],
                          [('command', 'pytest -q "tests/a b.py" && echo $HOME'), ('message', 'one\u2028two')])
 
+    def test_the_call_codex_wraps_around_its_steps_is_no_step_of_its_own(self):
+        # From 0.180 on. One that failed is told: there may be nothing in it.
+        call = lambda ident, **more: {'id': ident, 'type': 'tool_call', 'tool': 'exec', **more}
+        lines = jsonl({'type': 'item.started', 'item': call('w')},
+                      {'type': 'item.completed', 'item': {'id': 'c', 'type': 'command_execution', 'command': 'make test', 'exit_code': 0}},
+                      {'type': 'item.completed', 'item': call('w')},
+                      {'type': 'item.completed', 'item': call('x', status='failed')})
+        result = transcripts.transcript(self.write(lines), 'codex')
+        self.assertEqual([(ev['kind'], ev.get('command') or ev.get('tool')) for ev in result['events']],
+                         [('command', 'make test'), ('tool', 'tool_call')])
+
+    def test_what_ended_a_turn_is_told_once(self):
+        limit = "You've hit your usage limit."
+        lines = jsonl({'type': 'error', 'message': limit}, {'type': 'turn.failed', 'error': {'message': limit}},
+                      {'type': 'turn.failed', 'error': {'message': 'stream closed'}})
+        result = transcripts.transcript(self.write(lines), 'codex')
+        self.assertEqual([(ev['kind'], ev['text']) for ev in result['events']], [('error', limit), ('error', 'stream closed')])
+
 
 if __name__ == '__main__':
     unittest.main()

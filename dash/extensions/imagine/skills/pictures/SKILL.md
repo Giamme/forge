@@ -89,7 +89,7 @@ Draw it in the shape that it is needed in. Cutting it later loses what stands at
 2. `fit` with `check` says what each would weigh, and writes nothing.
 3. `fit` with `replace` puts the lighter ones in their place, as one step. When the ending changes, the answer names
    every file that has another name now: change what refers to it, in pages, styles, scripts and tests, and look for the
-   old name once more at the end.
+   old name once more at the end. Where you may change no such file, say where the old names are.
 4. `compare` one of them with what it was, where quality matters.
 
 Leave pictures of tests and what other programs write as they are.

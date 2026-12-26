@@ -5,6 +5,7 @@
 // here (lib/bridge-host.ts). What makes a page an app of its own is extension-app-methods.ts.
 import type { DockviewPanelApi } from 'dockview-react'
 import { LAMP_WORDS, type LampState } from '@/components/forge/states'
+import { lands } from '@/lib/acts'
 import { BRIDGE_VERSION } from '@/lib/bridge'
 import { LIMITS } from '@/lib/bridge-api'
 import { BridgeError, cut, flag, shownText, sizeOf, text, type BridgeHost, type CallContext, type PageMethods, type Params } from '@/lib/bridge-host'
@@ -14,12 +15,13 @@ import { extensionNotice } from '@/lib/extension-notices'
 import { openersOf } from '@/lib/extension-openers'
 import { setStatus } from '@/lib/extension-status'
 import { listedExtensions, secretPlace, type Extension } from '@/lib/extensions'
-import { RunDetail, RunList } from '@/lib/forge'
+import { repoOf, RunDetail, RunList } from '@/lib/forge'
 import type { ForgeData } from '@/lib/forgedata'
 import { hasKeys } from '@/lib/frame-input'
 import { named, unseen } from '@/lib/hidden'
 import { RUN_KEY } from '@/lib/live'
 import { openOutside } from '@/lib/outside'
+import { runTitle } from '@/lib/runview'
 import { keysAgain } from '@/lib/pressed'
 import { openTerminal, showTerminal } from '@/lib/terminals'
 import type { AskFunction } from '@/lib/ask'
@@ -32,7 +34,7 @@ import { askFetch, askSecret } from '@/lib/extension-prompts'
 import type { PrefsStore } from '@/lib/prefs'
 import type { Shape } from '@/lib/shape'
 import type { Socket } from '@/lib/socket'
-import { takeGoal } from '@/panels/take-goal'
+import { takeGoal, type Goal } from '@/panels/take-goal'
 import { appMethods, askedOf, goTo, resultOf, rootOf } from './extension-app-methods'
 import { contextOf, openedWith } from './extension-frames'
 import { frameName, MAX_DOCUMENT, MOST_DOCUMENTS } from './documents'
@@ -208,6 +210,9 @@ function runKey(params: Params, name = 'run'): string {
   return run
 }
 
+// A branch's name, as git takes one, with no letter that does not show.
+const BRANCH = /^(?!-)[^\s~^:?*[\\\p{C}]+$/u
+
 const LAMPS = new Set(Object.keys(LAMP_WORDS))
 
 function lamp(params: Params): LampState | undefined {
@@ -298,6 +303,25 @@ function ranOf(state: CommandState | undefined) {
 export function frameMethods(env: FrameEnv): PageMethods {
   const follows = new Set<string>()
   const name = () => env.extension()?.name ?? env.id
+
+  // startOf is where a new run begins whose goal a page writes: in the frame's project, the one its panels show, or on the
+  // work of the run it says, while that is on the branch forge gathered it on. That branch stands for its run too. Any
+  // other is only told of, as a run starts from the one that is checked out.
+  const startOf = async (params: Params, call: CallContext): Promise<Omit<Goal, 'goal'>> => {
+    const said = params.after !== undefined && params.after !== null
+    const branch = text(params, 'branch', 250, false)
+    if (branch && !BRANCH.test(branch)) throw new BridgeError('invalid', 'branch is the name of a branch')
+    const here = { repo: rootOf(env, call), branch }
+    const id = /^forge\/(.+)-integration$/.exec(branch)?.[1]
+    const key = said ? runKey(params, 'after') : id && (await live(env.data, 'runs', RunList, call.signal)).runs.find((run) => run.run_id === id)?.key
+    if (!key) return here
+    const run = await live(env.data, `run:${key}`, RunDetail, call.signal)
+    if (run.landed) return { repo: repoOf(run), branch: run.landed.branch ?? '' }
+    if (run.kind === 'solo') return { repo: here.repo }
+    if (lands(run)) return { repo: repoOf(run), after: { key, title: runTitle(run) } }
+    if (said) throw new BridgeError('unavailable', 'That run is not done. A new one can go on from its work once every task is in')
+    return here
+  }
 
   return {
     ...appMethods(env),
@@ -526,9 +550,8 @@ export function frameMethods(env: FrameEnv): PageMethods {
       return { id: info.id }
     },
 
-    'ui.start_run': (params, call) => {
-      // In the frame's project, the one its panels show: the user still sees both, and sends.
-      const next = { goal: text(params, 'goal', 10_000), repo: rootOf(env, call) }
+    'ui.start_run': async (params, call) => {
+      const next = { goal: text(params, 'goal', 10_000), ...(await startOf(params, call)) }
       return goTo(env, call, 'start-run', 'A goal for a new run is ready', () => {
         takeGoal(env.prefs, next)
         env.store.openPanel('start-run')

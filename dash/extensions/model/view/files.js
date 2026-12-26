@@ -3,12 +3,12 @@
 import { html, nothing } from '../~kit/html.js'
 import { create, duplicate, put as putFile, remove } from '../doc/acts.js'
 import { listed } from '../ai/words.js'
-import { baseOf, slugOf, titleOf, wordsOf } from '../doc/library.js'
+import { baseOf, folderOf, placeOf, slugOf, titleOf, wordsOf } from '../doc/library.js'
 import { ordered } from '../doc/edit.js'
 import { EMPTY, readScene } from '../doc/scene.js'
 import { take as takeIn } from '../doc/take.js'
 import { glbOf, stlOf } from '../out/glb.js'
-import { stampOf } from '../out/stamp.js'
+import { stampFor } from '../out/stamp.js'
 import { modelFrom } from '../in/apart.js'
 import { bodiesOf } from '../in/drawing.js'
 import { KINDS, isThing } from '../in/files.js'
@@ -206,28 +206,46 @@ export async function removeModels(studio, models) {
 // ---- out
 
 async function bytes(studio, kind) {
-  const { scene, name, text, path } = studio.doc
+  const { scene, name, text, path, folder } = studio.doc
   // A file that is only looked at is what it is.
   if (kind === 'glb' && kindOfFile(path) === kind) return studio.library.bytes(path)
   const title = scene.title ?? wordsOf(name)
   await studio.builder.ready(scene)
   if (kind === 'stl') return stlOf(scene, studio.builder, { title })
-  return glbOf(scene, studio.builder, { title, stamp: stampOf(text), pictures: await picturesOf(scene, (path) => studio.library.bytes(path)) })
+  return glbOf(scene, studio.builder, { title, stamp: stampFor(text, folder), pictures: await picturesOf(scene, (path) => studio.library.bytes(path)) })
 }
 
-// intoProject writes a file that was made of a model beside its scene, for whatever uses it.
-export async function intoProject(studio, doc, name, data) {
+// intoProject writes a file that was made of a model where the project wants it, which may be several places.
+export async function intoProject(studio, paths, data) {
   studio.must()
-  const path = `${doc.folder}/${name}`
-  await studio.act((on) => putFile(on, path, data, YOU, `Export ${name}`))
-  studio.say(`${name} is in the project`, `${path}, ${sized(data.length)}`)
-  return path
+  const name = baseOf(paths[0])
+  await studio.act((on) => putFile(on, paths, data, YOU, `Export ${name}`))
+  studio.say(paths.length > 1 ? `${name} is in the project, ${paths.length} times` : `${name} is in the project`, `${paths.join(', ')}, ${sized(data.length)}`)
+  return paths
 }
 
+// exportInto writes the model's .glb where the project has it, and beside its scene the first time.
 export async function exportInto(studio) {
   studio.must()
-  const { doc } = studio
-  return intoProject(studio, doc, `${doc.name}.glb`, await bytes(studio, 'glb'))
+  const { library, doc: { folder: path, name } } = studio
+  return intoProject(studio, library.goesTo({ path, name }), await bytes(studio, 'glb'))
+}
+
+// exportTo writes it where the person says, as beside the other models of a page or a game. From then on it goes there.
+export async function exportTo(studio) {
+  studio.must()
+  const { bridge, library, doc } = studio
+  const file = `${doc.name}.glb`
+  const like = library.exports({ path: doc.folder }).find((one) => folderOf(one.path) !== doc.folder) ?? library.files.find((one) => one.kind === 'glb' && !one.path.startsWith(`${folderOf(doc.folder)}/`))
+  const { value } = await bridge.ui.prompt({ title: 'Where does the project want it?', text: 'Say a folder, or a file with its name. From then on Model writes it there, each time that you export it.', label: 'Place in the project', value: like ? `${folderOf(like.path)}/${file}`.replace(/^\//, '') : file, confirm: 'Write it' })
+  if (!value?.trim()) return null
+  const path = placeOf(/\.glb\/?$/i.test(value.trim()) ? value : `${value}/${file}`)
+  const there = library.file(path)
+  if (there && library.madeOf(there)?.path !== doc.folder) {
+    const { confirmed } = await bridge.ui.confirm({ title: `Write over ${baseOf(path)}?`, text: `${path} does not say that it was made of this model. Undo brings it back.`, confirm: 'Write over it' })
+    if (!confirmed) return null
+  }
+  return intoProject(studio, [path], await bytes(studio, 'glb'))
 }
 
 // give saves a file among the person's downloads. The app lets a page do that for some seconds after a press: where the

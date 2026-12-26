@@ -486,10 +486,12 @@ now** puts a run aside there until something changes in it, and a plan for good:
 | has tasks that broke | why, in words: a failed review, a conflict and in which files, an error, a time limit | **Try again**, which goes on from the task's own work |
 | has a task that a planner splits for you | which one, and for how long | **Stop it**, which leaves the task as it was |
 | was stopped, or its process went away | how much is left | **Go on** |
-| met a usage limit, or a harness that is not signed in | which one, when it lifts, and how to sign in | **Go on**, which waits for the limit |
+| met a usage limit | which one, and when it lifts. A run that waits for it goes on by itself; one that lifts in more than six hours waits for you | **Go on** |
+| met a harness that is not signed in | which one | **Sign in to Claude** (or Codex), a terminal with the command typed for you, then **Go on** |
 | has a review of several tasks that is not clear | what it found | which of the tasks puts it right |
 | has several tasks that one review cannot read together | that they changed the same lines, or are too much for one | **Review each alone** |
 | has checks that fail, or a final review that asks for changes | how many | **Plan a fix**, with the goal written from what failed |
+| passes its checks alone, and fails them together with your branch | how many tests fail, and that your branch is as it was | **See what failed**, and **Plan a fix**, which starts where the two are together |
 | has a final review that says nothing clear, or that does not count since files changed while it read them | which of the two | **Review it again**, or **Take it into** your branch without one |
 | is done | the size of the change, whether checks and review pass, and what a review that passed it found all the same | **Take it into** your branch, a review of the whole, **Plan a follow-up** |
 | is the first part of a larger goal | which part comes next | **Plan the next stage** |
@@ -497,7 +499,7 @@ now** puts a run aside there until something changes in it, and a plan for good:
 
 Each key shows the `forge` command it runs first. A task of a run that has stopped can be tried again,
 answered or taken as it is too: the app then starts the run again with it. **Take it into** merges the run
-with a copy of your branch and runs the checks on both together; your branch moves only when they pass.
+with a copy of your branch and runs the project's checks on both together; your branch moves only when they pass.
 When both changed the same lines, a terminal opens with the merge typed for you. A fix, a follow-up and
 the next stage are new runs that start from the work of this one, and each of the two names the other.
 
@@ -538,7 +540,7 @@ the run as it is now.
 **Changes** has the whole of what the run changed, or one task, one try, or what a reviewer read, with the
 changed files beside the diff. Each finding stands under its line, keys go from file to file and from
 finding to finding, and a file says which tasks changed it. **Verification** shows each lane with the
-failing tests first. **Conversation** shows what a dwarf or a reviewer said and ran, from its harness's
+failing tests first, and of a try to take the run in the same for the run together with your branch. **Conversation** shows what a dwarf or a reviewer said and ran, from its harness's
 log, to filter and to search, with a key that goes from error to error.
 
 **Controls** has what can still change. While the run works: **Pause** (tasks at work finish, nothing new
@@ -552,7 +554,7 @@ what goes, what stays and which work would be lost.
 **Session**, below the page, follows a task's dwarf or reviewer. With no task picked it reads the one at
 work, and steps to the next. The line under it talks to the task: a word while its dwarf works, the answer to
 its question, or what to do differently on its next try. A message to a task that is in review waits for its
-next try, and the app says so when there was none.
+next try, and the app says so when there was none. What you told a task holds for all its later tries.
 
 ### A run of one task
 
@@ -584,6 +586,11 @@ refused before a model is called. New run also lists the goals of earlier runs, 
 beside it has the profile, the planner, how far to split the work, the tasks at once and the time limit, and sends only
 what you change. forge takes any goal of up to 30,000 characters for one task: pick a **Split**, or **Make a plan: Always**,
 to have a planner split it. A model is picked from those this machine has, with its effort.
+
+A run starts from the last commit of the branch that is checked out. When a goal names files that you have not
+committed yet, such as a design board you just drew, the page says so under the goal, and once more beside the plan:
+**Commit it** opens a terminal with the line typed. When an extension wrote the goal about another branch, the page says
+that too, with **Switch to it**.
 
 While forge plans, the page shows what the planner reads and says. Then it shows the plan, wave by wave,
 as a list or as a map with the lines between the tasks. Pick a task to read what its agent will be told,

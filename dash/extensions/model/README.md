@@ -54,8 +54,9 @@ a model or a file a tab of its own. Drag the tab to a side and two stand beside 
 asks what is open, go by the one where you pressed something last.
 
 **Take it out.** As `.glb` into the project or your downloads, with its names, materials, lights and clips; as `.stl` in
-millimetres for a printer; as a picture of the view, also without a background. When a model has changed since its
-`.glb` was written, the page says so.
+millimetres for a printer; as a picture of the view, also without a background. The `.glb` lies beside the scene, or in
+the folder that you or your AI say, as where a game has its models. It says of itself which model it is: so Model knows it
+wherever you move it, writes it there again when you export the model anew, and says so when the model has changed since.
 
 **Show it.** "Picture that moves" writes one turn of a movement, or once round the model, as a `.gif` for a README, a chat
 or a mail, or as a `.png` that moves with nothing behind the model. You see it play before you save it. This is one:

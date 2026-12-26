@@ -55,6 +55,12 @@ var (
 
 const longQuestion = 240 // characters: a longer sentence is no title
 
+// The question a model ends with, after the one it has and the answers to pick from: "Which one do you want?"
+var picking = []*regexp.Regexp{
+	regexp.MustCompile(`(?i)^(?:so,? )?(?:which|what) (?:one|way|option|approach|of (?:the|these|those|them))\b.{0,60}\?\W*$`),
+	regexp.MustCompile(`(?i)^(?:so,? )?(?:which|what|how) (?:do|would|should|shall) (?:you|i|we) (?:prefer|want|like|choose|pick|do|proceed|go on|go ahead|continue)(?: me to (?:do|take|use|pick|proceed|go on|go with|build|write))?\?\W*$`),
+}
+
 // questionsIn are the sentences of forge's needs_input text that ask something: "The implementer asked:", then the end of
 // the implementer's last message. A question mark in code asks nothing.
 func questionsIn(text string) []string {
@@ -75,7 +81,15 @@ func questionsIn(text string) []string {
 			}
 		}
 	}
+	if last := len(found) - 1; last > 0 && slices.ContainsFunc(picking, func(words *regexp.Regexp) bool { return words.MatchString(plain(found[last])) }) {
+		found = found[:last]
+	}
 	return found
+}
+
+// plain is a line without the marks of a list and of Markdown.
+func plain(line string) string {
+	return strings.TrimSpace(emphasis.ReplaceAllString(marker.ReplaceAllString(line, ""), "$1$2$3"))
 }
 
 // questionOf is what a task asks, in its own words, when it asks one thing in a sentence; "" when it does not.
@@ -84,7 +98,7 @@ func questionOf(task taskDetail) string {
 	if len(found) != 1 || utf8.RuneCountInString(found[0]) > longQuestion {
 		return ""
 	}
-	return strings.TrimSpace(emphasis.ReplaceAllString(marker.ReplaceAllString(found[0], ""), "$1$2$3"))
+	return plain(found[0])
 }
 
 // asksOf says that a task asks something, where its own words are no title.

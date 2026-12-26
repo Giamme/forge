@@ -73,6 +73,7 @@ describe('a board', () => {
   it('is made with tokens, those of another when that is said, and has no frame yet', async () => {
     serveFiles()
     expect(await use('new_board', { title: 'Check out', about: 'Paying' })).toContain('The board check-out is made')
+    expect(sent).toEqual([{ topic: 'done', data: { project: 'p1', board: 'check-out', by: 'Claude Code', title: 'New board: Check out', marks: [], fresh: true } }])
     expect(JSON.parse(project.text('check-out/board.json'))).toMatchObject({ name: 'Check out', about: 'Paying', frames: [] })
     expect(project.text('check-out/tokens.css')).toMatch(/--accent: #\w+;/)
     await use('new_board', { title: 'Like it', tokens_from: 'shop' })

@@ -95,7 +95,8 @@ export function RunStrip({ runKey: picked }: { runKey: string }) {
             <h1 className="m-0 min-w-0 truncate text-screen text-ink-strong" title={runTitle(summary)}>
               {runTitle(summary)}
             </h1>
-            <PieceMarks placed={placed} />
+            {/* The title gives way to what the extensions mark the run with, up to the larger part of the line. */}
+            <PieceMarks placed={placed} className="-m-1 max-w-[60%] flex-none overflow-hidden p-1" />
           </div>
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 pl-5 mono-meta text-muted-foreground">
             <span className="text-ink-2">{word}</span>

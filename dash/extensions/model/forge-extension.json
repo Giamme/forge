@@ -646,7 +646,7 @@
     },
     "export": {
       "title": "Export a model",
-      "description": "Writes a .glb with all objects, materials and movements, which browsers, game engines and other modellers open; an .stl for a 3D printer; a .png; or a .gif of a movement, or of one way round the model, for a README or a message. It lies beside the model, <name>.glb, unless you say another file.",
+      "description": "Writes a .glb with all objects, materials and movements, which browsers, game engines and other modellers open; an .stl for a 3D printer; a .png; or a .gif of a movement, or of one way round the model, for a README or a message. A .glb goes where the project has the model’s already, beside the model the first time, unless you say another file; all else lies beside the model.",
       "handler": "page",
       "changes": "document",
       "timeout": 300,
@@ -662,7 +662,7 @@
           "as": { "description": "glb when left out", "enum": ["glb", "stl", "png", "gif"] },
           "file": {
             "type": "string",
-            "description": "Another place: a .glb goes anywhere in the project, all else into the model’s folder",
+            "description": "Another place: a .glb goes anywhere in the project, all else into the model’s folder. From then on a .glb of the model is written there",
             "minLength": 1,
             "maxLength": 300
           },

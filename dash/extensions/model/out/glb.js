@@ -61,7 +61,7 @@ const bare = (list) => (list.length ? list : undefined)
 const isStill = (m) => m === SAME || m.every((n, i) => Math.abs(n - SAME[i]) < 1e-9)
 
 // glbOf gives the bytes of the file. builder has to be ready (see build.js); pictures gives { bytes, mime } for the
-// path of a material's picture; title is what others call the scene, and stamp says of what it was made (stamp.js). What
+// path of a material's picture; title is what others call the scene, and stamp says of what it was made (stampFor). What
 // is hidden is left out.
 export function glbOf(scene, builder, { pictures = new Map(), clips = Object.keys(scene.clips), title = scene.title, stamp } = {}) {
   const pack = new Pack()
@@ -224,7 +224,7 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
   }
 
   const json = {
-    asset: { version: '2.0', generator: 'Model, an extension of Forge', extras: stamp && { scene: stamp } },
+    asset: { version: '2.0', generator: 'Model, an extension of Forge', extras: stamp },
     scene: 0,
     scenes: [{ ...(title ? { name: title } : {}), ...(roots.length ? { nodes: roots } : {}) }],
     nodes: bare(doc.nodes),
@@ -242,6 +242,14 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
     extensions: doc.lights.length ? { KHR_lights_punctual: { lights: doc.lights } } : undefined,
   }
   return bound(json, pack)
+}
+
+// restamped is a .glb of ours that says another thing of what it was made of.
+export function restamped(bytes, stamp) {
+  const end = 20 + new DataView(bytes.buffer, bytes.byteOffset).getUint32(12, true)
+  const { asset, ...json } = JSON.parse(new TextDecoder().decode(bytes.subarray(20, end)))
+  const pack = bytes.subarray(end + 8) // behind the eight bytes that say how long it is, and what
+  return bound({ asset: { ...asset, extras: stamp }, ...json }, { size: pack.length, parts: [pack] })
 }
 
 const matrix16 = (m) => m.map((n) => round(n, 7))

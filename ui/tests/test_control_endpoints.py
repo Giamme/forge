@@ -287,7 +287,15 @@ class ProjectsTests(EndpointCase):
         self.assertEqual((status, body['id'], body['root']), (200, projects.project_id(root), root))
         for query in ('', '?folder=', '?folder=app', '?folder=' + urllib.parse.quote(self.rrepo + '/gone'), '?x=1'):
             self.assertEqual(self.get('/api/projects/of' + query)[0], 400, query)
+            self.assertEqual(self.get('/api/projects/checkout' + query)[0], 400, query)
         self.assertEqual(self.calls(), [])
+
+    def test_a_folder_says_what_a_run_there_begins_with(self):
+        asked = '/api/projects/checkout?folder=' + urllib.parse.quote(self.rrepo)
+        self.assertEqual(self.get(asked), (200, {'branch': None, 'dirty': None}))
+        git(self.repo, 'init', '-q', '-b', 'fix/cart')
+        (self.repo / 'mine.txt').write_text('mine\n')
+        self.assertEqual(self.get(asked), (200, {'branch': 'fix/cart', 'dirty': {'paths': ['mine.txt'], 'total': 1}}))
 
     def test_findings_ask_the_dataset_and_forge_issues_online_then_answer_from_the_cache(self):
         status, body = self.get(f'/api/projects/{self.pid()}/findings')

@@ -103,6 +103,54 @@ describe('the view', () => {
   })
 })
 
+describe('a board that an AI makes', () => {
+  const made = { name: 'settings', frames: [], frame: () => null }
+  const wall = document.createElement('div')
+  const makes = (more) => theirs.take({ project: 'p1', board: 'settings', by: 'Designer', title: 'New board: Settings', fresh: true, ...more })
+  let shop
+  beforeEach(() => {
+    shop = studio.board
+    studio.draw = vi.fn()
+    studio.follow = vi.fn(async () => {})
+    theirs = new Theirs(studio, { open: vi.fn(async (name) => void (studio.board = name === 'shop' ? shop : made)), wall })
+  })
+  const all = () => Object.assign(studio, { board: null, boards: [{ name: 'shop' }] })
+  it('opens before them where they look at all of the boards', async () => {
+    all()
+    await makes()
+    expect(theirs.open.mock.calls).toEqual([['settings']])
+    expect(line().textContent).toContain('Designer New board: Settings')
+    expect(line().querySelector('.fd-key')).toBeNull()
+  })
+  it('leaves them there while they are busy, said so, or a board is about to open', async () => {
+    all()
+    wall.dispatchEvent(new Event('pointerdown'))
+    await makes()
+    vi.advanceTimersByTime(4100)
+    studio.follows = false
+    await makes()
+    Object.assign(studio, { follows: true, opening: true })
+    await makes()
+    Object.assign(studio, { opening: false, alone: {} }) // the tab of one board that is gone
+    await makes()
+    expect([theirs.open.mock.calls, theirs.told]).toEqual([[], null])
+  })
+  it('does not open again with what is done to it: they went back to all of them', async () => {
+    all()
+    await makes({ title: 'Add Home', fresh: undefined })
+    expect(theirs.open).not.toHaveBeenCalled()
+  })
+  it('is told of over another board, and a press opens it', async () => {
+    await makes()
+    expect([studio.board, theirs.open.mock.calls]).toEqual([shop, []])
+    expect(line().querySelector('.fd-key').textContent).toBe('Open it')
+    line().querySelector('.fd-key').click()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(studio.board).toBe(made)
+    expect(line().querySelector('.fd-key')).toBeNull()
+  })
+})
+
 describe('what an AI wants the person to see', () => {
   const see = (what) => theirs.show({ board: 'shop', by: 'Designer', title: 'shows Bag', ...what })
   beforeEach(() => (studio.canvas.look = vi.fn()))

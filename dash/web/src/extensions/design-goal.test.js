@@ -36,7 +36,7 @@ beforeEach(async () => {
 describe('the goal of a run', () => {
   it('names the board, its screens in their order, and what they share', () => {
     const goal = goalOf(shop)
-    expect(goal).toMatch(/^Build the screens of the design board "Shop" \(design\/boards\/shop\)\.\n\nFor who buys tea on a train\./)
+    expect(goal).toMatch(/^Build the screens of the design board "Shop" \(design\/boards\/shop\)\n\nFor who buys tea on a train\./)
     expect(goal).toContain('- Home: design/boards/shop/frames/home.html (390 × 844), The first screen\n- Bag: design/boards/shop/frames/bag.html (390 × 844)\n')
     expect(goal).toContain('The links between the pages are the flow')
     expect(goal).toContain('design/boards/shop/tokens.css')

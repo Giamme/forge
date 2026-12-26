@@ -1,12 +1,12 @@
 // files.js: what the page does with the files that were made of pictures: they go into the project, beside what is there
-// or in its place, each time as one step.
+// or in its place, each time as one step. Imagine writes pictures only: what goes on in the project's pages is for a run.
 import { fileName, free, made } from '../library/names.js'
 import { gains } from '../pictures/fit.js'
 import { folderOf, nameOf } from '../pictures/project.js'
 import { bytes, many } from './words.js'
 
 const BY = { by: 'You' }
-const NAMED = 12 // files that a question to the Art director names, at most
+const NAMED = 12 // files that the goal of a run names one by one, at most
 
 // keep writes the files of pictures that were drawn here, and has the library note where they are now. names are those they
 // get, without an ending; the words of each picture make one otherwise. It answers their paths.
@@ -29,8 +29,8 @@ export async function keep(studio, making, { names = [] } = {}) {
 }
 
 // lighten writes lighter files of the project's pictures: in their place, or beside them. Of several, those that would gain
-// little stay as they are. It answers the paths of what was written, and has the pages changed that name a file which has another name
-// now, when the person wants that.
+// little stay as they are. It answers the paths of what was written, and offers a run for the pages that name a file which has another
+// name now.
 export async function lighten(studio, making, { replace }) {
   const { files, bridge } = studio
   const all = await making.ended()
@@ -62,19 +62,24 @@ export async function back(studio, one) {
   studio.say(`${nameOf(was)} is back as it was`, 'Undo takes that back.')
 }
 
-// renamed offers to have the pages changed that still name the files that went.
+// renamed offers a run that changes the pages which still name the files that went.
 async function renamed(bridge, moved) {
   const [first] = moved
   const { confirmed } = await bridge.ui.confirm({
     title: moved.length > 1 ? 'They have new names' : `It is ${nameOf(first.path)} now`,
-    text: `Pages that name ${moved.length > 1 ? 'the old files' : nameOf(first.old)} show nothing until they name the new ${moved.length > 1 ? 'ones' : 'one'}. The Art director can look for them and change them.`,
-    confirm: 'Ask the Art director',
+    text: `Pages that name ${moved.length > 1 ? 'the old files' : nameOf(first.old)} show nothing until they name the new ${moved.length > 1 ? 'ones' : 'one'}. A run can look for them and change them: its goal is written, for you to send.`,
+    confirm: 'Start a run',
   })
   if (!confirmed) return
   const list = moved.slice(0, NAMED).map(({ old, path }) => `- ${old} is ${path} now`)
-  if (moved.length > NAMED) list.push(`- and ${moved.length - NAMED} more, each with the new ending`)
-  await bridge.chat.open({ chat: 'director', text: `These pictures were made lighter and have new names:\n${list.join('\n')}\nChange every place in the project that names an old one.` })
+  const more = moved.slice(NAMED)
+  if (more.length) list.push(`- and ${more.length} more, each with the new ending, in ${[...new Set(more.map(({ path }) => `${folderOf(path) || '.'}/`))].slice(0, NAMED).join(', ')}`)
+  await bridge.ui.start_run({ goal: `Change every place that names a picture by its old name\n\nThese were made lighter and have a new ending:\n${list.join('\n')}` })
 }
+
+// toPage is the goal of a run that puts a picture into a page.
+export const toPage = ({ path, width, height, alt = '' }) =>
+  `Put the picture ${path} into the page where it belongs\n\n${alt ? `It shows this: ${alt}\n\n` : ''}Give it its width and height${width ? ` (${width} × ${height})` : ''}, so that nothing jumps while it loads, and words for those who cannot see it.`
 
 // tagOf is a picture as a page names it: an <img> with its size, so that nothing jumps while it loads.
 export function tagOf({ path, width, height, alt = '' }) {
