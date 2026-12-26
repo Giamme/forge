@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HALVES } from '../../../extensions/imagine/engine/about.js'
 import { Bonsai } from '../../../extensions/imagine/engine/bonsai.js'
-import { Card } from '../../../extensions/imagine/engine/card.js'
+import { Card } from '../../../internal/extensions/kit/card.js'
 import { Comfy } from '../../../extensions/imagine/engine/comfy.js'
 import { answers } from '../../../extensions/imagine/engine/diffusers.js'
 import { filled, plain, sameWay, understand } from '../../../extensions/imagine/engine/graph.js'
@@ -155,7 +155,7 @@ describe('ComfyUI', () => {
 })
 
 describe('its own model', () => {
-  let world, engine, notes, cards
+  let world, engine, notes, cards, again
   // The graphics card: `goes` is that the browser takes it away. halves is how many of the model's are on it, and atMost how
   // many ever were.
   const card = () => {
@@ -164,7 +164,7 @@ describe('its own model', () => {
     device.destroy = () => (notes.push('gives the card back'), destroy())
     device.wants = (what) => device.dispatchEvent(Object.assign(new Event('uncapturederror'), { error: Object.assign(new GPUOutOfMemoryError(), { message: `No memory for ${what}` }) }))
     cards.push(device)
-    return new Card(device, { patience: 20, clock: () => device.now })
+    return new Card(device, 'Imagine', { patience: 20, clock: () => device.now })
   }
   // The library: it reads one half of the model at a time, and what it reads and draws is noted. reads is what else happens
   // while it reads the words, and paints at each step of a picture.
@@ -202,13 +202,13 @@ describe('its own model', () => {
       },
     },
   })
-  const begin = () => Object.assign(new Bonsai(world.bridge, { library, open: async () => card() }), { id: 'bonsai' })
+  const begin = () => Object.assign(new Bonsai(world.bridge, { library, open: async () => card(), again: async () => again }), { id: 'bonsai' })
   const noted = () => notes.splice(0)
   beforeEach(() => {
     drawing()
     vi.stubGlobal('GPUOutOfMemoryError', class extends Error {})
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    ;[notes, cards, reads, paints] = [[], []]
+    ;[notes, cards, again, reads, paints] = [[], [], true]
     world = imagineWorld()
     world.bridge.models.open = async () => ({ url: 'http://127.0.0.1:8766/models/x/' })
     engine = begin()
@@ -221,8 +221,10 @@ describe('its own model', () => {
     expect(await engine.missing()).toContain('still on its way')
     world.state = 'missing'
     expect(await engine.missing()).toContain('not on this computer')
-    const dark = new Bonsai(imagineWorld({}, { gpu: false }).bridge)
+    const again = vi.fn(async () => false) // where the page had a card before, it is loaded again now
+    const dark = new Bonsai(imagineWorld({}, { gpu: false }).bridge, { again })
     expect(await dark.missing()).toBe('Imagine’s own model cannot run here. The browser found no graphics card.')
+    expect(again).toHaveBeenCalledOnce()
   })
 
   it('has the weights that the manifest names', () => {
@@ -307,6 +309,18 @@ describe('its own model', () => {
     paints = null
     await engine.draw(WHAT)
     expect(cards).toHaveLength(2)
+  })
+
+  it('says so where the browser has no other card for this page, and has the halves take turns from then on', async () => {
+    paints = async (device) => {
+      device.goes()
+      throw new Error('mapAsync: it is lost')
+    }
+    again = false
+    await expect(engine.draw(WHAT)).rejects.toThrow(/^The graphics card gave up while it drew\. Close other programs/)
+    expect(cards).toHaveLength(1)
+    ;[paints, again] = [null, true]
+    expect(await begin().draw(WHAT)).toMatchObject({ turns: true }) // the page is loaded again
   })
 
   it('takes the card anew when it went away while the model rested', async () => {

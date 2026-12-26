@@ -38,11 +38,15 @@ const device = await forge.models.device()            // { gpu, name, half, buff
   finds that out by itself: leave out `numThreads`, and ship `ort-wasm-simd-threaded.mjs` beside its bundle.
 - A page that nobody sees draws no frames, and its timers come once a second. So a loop never waits for
   `requestAnimationFrame` alone: a worker goes on, and so does `queue.onSubmittedWorkDone()`.
-- macOS and Windows take the graphics card away from who keeps it busy for seconds at once. Submit work in portions of
-  about 50 ms, two ahead, and time them (`queue.onSubmittedWorkDone`): one card needs ten times as long as another.
+- macOS, Windows and Safari take the graphics card away from who keeps it busy for seconds at once. Take it from
+  `~kit/card.js`, which hands a library's work on in short portions: `const card = await Card.open('Tracer')` has a
+  `card.device` to give to the library; ONNX Runtime makes its own: `new Card(ort.env.webgpu.device, 'Tracer')` after
+  the first session. `card.close()` gives everything back.
 - `device.memory` is the computer's, in GB. With 8 or less, a model of more than 2 GB takes turns with what else it
-  needs on the card, or a smaller one is offered. Listen to `device.lost` and to `uncapturederror`: a picture or a text
+  needs on the card, or a smaller one is offered. Look at `card.full` before you show anything: a picture or a text
   that was made without memory is wrong, and nothing else says so.
+- When something fails and `await card.gaveUp()`, say so, and `await regain()` on a background page: Safari gives a
+  page that lost its card no other until it is loaded again, which this does.
 - Say it with `forge.jobs.start({ title })`: one job runs at a time in the app, and another is told `busy`. Stop
   within a step when `jobs.stop` comes. Show what is done so far.
 - Free what the model holds when it has been idle for some minutes, and when the page is hidden for long.

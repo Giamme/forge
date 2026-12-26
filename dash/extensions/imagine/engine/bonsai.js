@@ -1,8 +1,8 @@
 // bonsai.js: the model on the graphics card. It is read when a picture is first wanted, which takes some seconds, and
 // draws one picture at a time. It has two halves: one reads the words, the other paints what the first made of them. Both
 // stay on a card that has room for them. On a smaller one they take turns, which costs some seconds for new words.
+import { Card, regain } from '../~kit/card.js'
 import { BLOCK, HALVES, isSmall, MODEL, STEPS, whyNot } from './about.js'
-import { Card } from './card.js'
 import { diffusers } from './diffusers.js'
 import { Preview } from './preview.js'
 
@@ -14,12 +14,13 @@ const PARTS = Object.values(HALVES).flatMap(Object.keys)
 const sum = (numbers) => Object.values(numbers).reduce((a, b) => a + b, 0)
 
 export class Bonsai {
-  constructor(bridge, { library = diffusers, open = Card.open } = {}) {
+  constructor(bridge, { library = diffusers, open = () => Card.open('Imagine'), again = regain } = {}) {
     this.id = 'bonsai'
     this.name = 'Bonsai'
     this.bridge = bridge
     this.library = library
     this.open = open
+    this.again = again
     this.card = null // the graphics card, while something of the model is on it
     this.halves = {} // what is on it: {words, paints}, each a pipeline of the library
     this.said = new Map() // what it read, by the words: more pictures of the same words need no second reading
@@ -29,7 +30,9 @@ export class Bonsai {
   // missing says why it cannot draw now, or null: the window's fault, or the model is not on this computer yet.
   async missing() {
     const { models } = this.bridge
-    const why = whyNot(await models.device())
+    const device = await models.device()
+    if (!device.gpu) await this.again() // it may have been taken away while the model rested
+    const why = whyNot(device)
     if (why) return `Imagine’s own model cannot run here. ${why}`
     const { models: all } = await models.list()
     const { state } = all.find(({ id }) => id === MODEL) ?? {}
@@ -61,9 +64,11 @@ export class Bonsai {
         if (how.signal?.aborted || !(await this.card?.gaveUp())) throw error
         console.error('The graphics card gave up:', this.card.gone ?? 'it has no memory left', error)
         await this.close()
-        if (turns) throw new Error('The graphics card gave up while it drew. Close other programs that use it, or draw a smaller picture.', { cause: error })
-        this.gaveUp = Date.now()
-        await this.bridge.store.set({ key: GAVE_UP, scope: 'global', value: this.gaveUp }).catch(() => {}) // it knows until the app ends
+        if (!turns) {
+          this.gaveUp = Date.now()
+          await this.bridge.store.set({ key: GAVE_UP, scope: 'global', value: this.gaveUp }).catch(() => {}) // it knows until the app ends
+        }
+        if (!(await this.again()) || turns) throw new Error('The graphics card gave up while it drew. Close other programs that use it, or draw a smaller picture.', { cause: error })
       } finally {
         how.signal?.removeEventListener('abort', skip)
       }

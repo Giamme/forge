@@ -1,8 +1,8 @@
 // What hands the graphics card its work in short portions: against a card of the test's own, which does what it is told
 // and has a clock.
 import { describe, expect, it, vi } from 'vitest'
-import { Portions } from '../../../extensions/imagine/engine/portions.js'
-import { FakeGpu, list } from './fake-gpu.js'
+import { Portions } from '../../../internal/extensions/kit/portions.js'
+import { FakeGpu, list, settled } from './fake-gpu.js'
 
 const portioned = (how) => {
   const gpu = new FakeGpu()
@@ -50,6 +50,63 @@ describe('the card’s work in portions', () => {
     expect(gpu.portions.slice(-20).every((names) => names.length === 1)).toBe(true)
   })
 
+  // What a model writes gets longer with each word, and so does what it has the card do.
+  it('knows a size that is close to one that it has seen, and learns a very different one', async () => {
+    const [gpu] = portioned()
+    const one = gpu.program('one', 5)
+    const asks = (size) => list(gpu, Array(4).fill(one), { size: [size, 1, 1] })
+    asks(100)
+    await gpu.work(Infinity)
+    expect(gpu.portions.splice(0).map(({ length }) => length)).toEqual([1, 3])
+    for (const size of [101, 120, 150, 200]) asks(size)
+    await gpu.work(Infinity)
+    expect(gpu.portions.splice(0).map(({ length }) => length)).toEqual([4, 4, 4, 4])
+    asks(1000)
+    await gpu.work(Infinity)
+    expect(gpu.portions.splice(0).map(({ length }) => length)).toEqual([1, 3])
+  })
+
+  // The words of a drawing come in a few dozen lists of a millisecond each.
+  it('hands over many short lists one after the other, up to a moment’s work', async () => {
+    const [gpu] = portioned()
+    const one = gpu.program('one', 1)
+    list(gpu, [one])
+    await gpu.work()
+    for (let i = 0; i < 60; i++) list(gpu, Array(2).fill(one))
+    expect(gpu.most).toBe(25)
+    await gpu.work(Infinity)
+    expect(gpu.portions.flat()).toHaveLength(121)
+    expect(gpu.longest).toBeLessThanOrEqual(100)
+  })
+
+  // The browser may tell of a dozen short portions at once: the first of them seems to have taken all the time, the others none.
+  it('takes the time of short portions together, however the browser tells of them', async () => {
+    const [gpu] = portioned()
+    const [first, others] = [gpu.program('first', 2), gpu.program('others', 2)]
+    const told = []
+    const { onSubmittedWorkDone } = gpu.queue
+    gpu.card = onSubmittedWorkDone
+    const step = () => {
+      list(gpu, Array(4).fill(first))
+      for (let i = 0; i < 5; i++) list(gpu, Array(4).fill(others))
+    }
+    for (let i = 0; i < 40; i++) {
+      step()
+      while (gpu.handed.length) {
+        for (const { ms = 0, does } of gpu.handed.splice(0)) {
+          gpu.now += ms
+          told.push(does)
+        }
+        for (const does of told.splice(0)) does()
+        await settled()
+      }
+    }
+    gpu.portions = []
+    step()
+    await gpu.work(Infinity)
+    expect(gpu.portions.length).toBeLessThanOrEqual(6)
+  })
+
   it('tells how much of a long list is done, and nothing of a short one', async () => {
     const tell = vi.fn()
     const [gpu] = portioned({ tell })
@@ -79,6 +136,19 @@ describe('the card’s work in portions', () => {
     expect(gpu.portions.at(-1)).toEqual(['small'])
   })
 
+  it('leaves out short lists as well when it is asked to', async () => {
+    const [gpu, portions] = portioned()
+    const look = gpu.program('look', 40)
+    for (let i = 0; i < 100; i++) list(gpu, Array(16).fill(look))
+    const seen = vi.fn()
+    gpu.createBuffer({ size: 8 }).mapAsync().then(seen)
+    await gpu.work(3)
+    portions.skip(1)
+    await gpu.work(Infinity)
+    expect(seen).toHaveBeenCalled()
+    expect(gpu.portions.flat().length).toBeLessThan(8)
+  })
+
   it('keeps nobody waiting for a card that is gone', async () => {
     const [gpu] = portioned()
     list(gpu, Array(300).fill(gpu.program('step', 30)))
@@ -105,9 +175,11 @@ describe('the card’s work in portions', () => {
       const any = (below) => (state = (state * 48271) % 2147483647) % below
       const script = Array.from({ length: 60 }, () => ({ what: any(8), many: any(5) ? any(6) + 1 : any(120) + 50, a: any(4), b: any(4), number: any(100), works: any(4) }))
       const ran = async (gpu) => {
-        const mix = [3, 7, 20].map((ms, i) => gpu.program(`mix ${i}`, ms, ([into, from], [plus], [times]) => into.forEach((one, at) => (into[at] = (one * (3 + i) + from[(at + 1) % 8] * times + plus) % 9973))))
+        const mix = [3, 7, 20].map((ms, i) => gpu.program(`mix ${i}`, ms, ([into, from], [plus], [times], [past]) => into.forEach((one, at) => (into[at] = (one * (3 + i) + from[(at + past) % 8] * times + plus) % 9973))))
         const make = (_, i) => gpu.createBuffer({ size: 64, label: `buffer ${i}` })
         const buffers = Array.from({ length: 4 }, make)
+        const sizes = make(null, 'of sizes')
+        gpu.queue.writeBuffer(sizes, 0, Float64Array.of(0, 4, 1, 1, 0, 0, 0, 0))
         const reads = []
         for (const { what, many, a, b, number, works } of script) {
           const encoder = gpu.createCommandEncoder({})
@@ -116,11 +188,15 @@ describe('the card’s work in portions', () => {
             for (let i = 0; i < many; i++) {
               const other = (a + 1 + (i % 3)) % 4
               const values = new Float64Array([number + i])
+              const offsets = new Uint32Array([9, 1 + (i % 4), 9])
               pass.setPipeline(mix[(i + number) % 3])
-              pass.setBindGroup(0, [buffers[a], buffers[other]])
+              pass.setBindGroup(0, [buffers[a]])
+              if (i % 5 === 0) pass.setBindGroup(1, [buffers[other]], offsets, 1, 1)
               pass.setImmediates(0, values)
-              pass.dispatchWorkgroups(1 + (i % 2), 1, 1)
+              if (i % 7 === 6) pass.dispatchWorkgroupsIndirect(sizes, 8)
+              else pass.dispatchWorkgroups(1 + (i % 2), 1, 1)
               values[0] = -1 // the library uses the same few numbers again
+              offsets.fill(0)
             }
             pass.end()
           }
@@ -151,7 +227,7 @@ describe('the card’s work in portions', () => {
       }
       const [gpu] = portioned()
       expect(await ran(gpu), `seed ${seed}`).toEqual(await ran(new FakeGpu()))
-      expect(gpu.most).toBeLessThanOrEqual(2)
+      expect(gpu.longest).toBeLessThanOrEqual(100)
     }
   })
 })
