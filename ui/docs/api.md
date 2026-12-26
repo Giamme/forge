@@ -323,6 +323,7 @@ its last 20,000 behind a leading `…`. Their `truncated` lists the field names 
 | `GET /api/runs/<key>/verification/retry/log[/lines/<n>]` | `200 VerificationLog` of `verification.retry.log`, a single command's rerun |
 | `GET /api/runs/<key>/verification/lanes/<lane>/log[/lines/<n>]` | `200 VerificationLog` of `verification.lane.<lane>.log` |
 | `GET /api/runs/<key>/verification/lanes/<lane>/runs/<k>/log[/lines/<n>]` | `200 VerificationLog` of `verification.lane.<lane>.run-<k>.log` |
+| `GET /api/runs/<key>/integrations/<name>/verification/…` | the four above for a try to take the run in: the same files in its folder `<name>` (`integrate-<e>-<p>`) |
 | `GET /api/models` | `200 Models` |
 | `GET /api/health` | `200 {"app": "forge-ui", "version", "build", "pid", "controls": true\|false}`; `version` is forge's own (the root `VERSION` file, read when this server started), `null` when that file cannot be read; `controls` is `false` in read-only mode |
 | `GET /api/runs/<key>/controls` | `200` the `forge control show --json` object of a plan run (see Controls); `404` for a solo or unknown run |
@@ -550,7 +551,7 @@ Every RunSummary field, plus:
                                     "verification_status": "PASS",
                                     "final_review": "integrate-1760622000-4300/final-review",
                                     "ended": 1760622300.0, "state": "merged", "branch": "main",
-                                    "commit": "5e6f...", "conflicts": []}]},
+                                    "commit": "5e6f...", "conflicts": [], "checks": Verification}]},
   "final_review": FinalReviewSummary,
   "final_reviews": [FinalReviewSummary, ...],
   "adoptions": [{"at": 1760621000.0, "base": "...", "tip": "...", "verdict": "PASS", "approved": false,
@@ -669,8 +670,10 @@ Every RunSummary field, plus:
   executions (`null` while one is unfinished or there is none).
   `state`, `branch` and `commit` come from `integrate.result` and `conflicts` (at most 50 paths) from
   `conflict.files`: the three are `null` and `conflicts` is `[]` for one that did not get that far or was made by an
-  older forge. With the state `refused` (git did not make the merge, though no file conflicts) `said` is its reason,
-  the last line of `merge.log`, or `null`.
+  older forge. With the states `checks` and `review` the `commit` is the merge that did not pass, which no branch is at
+  (`null` from an older forge). With the state `refused` (git did not make the merge, though no file conflicts) `said` is
+  its reason, the last line of `merge.log`, or `null`. The newest has its `checks` as well, those of your branch and the
+  run together, in the shape of `verification` above, or `null` when it ran none; the others have `null`.
 - `final_review` is the newest FinalReviewSummary (review and integrate dirs together, by the
   epoch in the name), or `null`; `final_reviews` lists the newest 20, newest first. That newest
   review's `outdated` is its own. `final_review_outdated` stays the published review's flag, so
@@ -914,7 +917,8 @@ Every RunSummary field, plus:
   attempt before it had (`said`: the first line of its implementer's last message, past a heading and without Markdown's
   marks, `null` when no model worked on it; with `asks`, the first sentence of that message that ends with a question
   mark, when one does), `{"why": "error", "said"}` for `ERROR`: the last line of its `task.out`, followed
-  through each `see FILE` to the log of the task that has the reason, or `null`.
+  through each `see FILE` to the log of the task that has the reason, or `null`. A `NEEDS_INPUT` task whose last
+  attempt left nothing new has `empty` or `same` too, with `said` `null`: its question is `needs_input`.
 - `waiting`: why a task that is not running waits, as far as the run dir says, or `null`:
   `{"kind": "stale", "status": "RUNNING", "command": "forge handoff resume <plan>"}` for a task a forge
   process that is gone left `RUNNING` (#229); else

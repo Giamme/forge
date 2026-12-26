@@ -45,7 +45,7 @@ export const Plan = obj('plan', {
   goal: optional(nullable(str)),
   made: optional(nullable(num)), // epoch seconds, when `forge run plan` made it; null: made another way
   // The run whose work it goes on from; stage: which part of a larger goal it is, when it is one.
-  follows: optional(nullable(obj('the plan before', { key: str, plan_dir: str, goal: nullable(str), stage: nullable(int) }))),
+  follows: optional(nullable(obj('the plan before', { key: str, plan_dir: str, goal: nullable(str), stage: nullable(int), at: optional(nullable(str)) }))),
   error: optional(str),
   plan: optional(
     obj('planning', { pid: optional(nullable(int)), log: optional(nullable(str)), started: optional(nullable(num)), exit: optional(nullable(int)) }),
@@ -267,10 +267,12 @@ export const DRAFT_KEY = 'newrun.draft'
 export type Level = '' | 'low' | 'medium' | 'high' // '': as the profile says
 export type Gate = 'auto' | 'always' | 'never'
 
-// After is the finished run whose work a new one goes on from, though it is not in the user's branch yet.
+// After is the finished run whose work a new one goes on from, though it is not in the user's branch yet. at is the merge
+// of that work with the user's branch to start from, where what is to be put right shows only there.
 export interface After {
   key: string
   title: string
+  at?: string
 }
 
 export interface Draft {
@@ -303,7 +305,7 @@ export function readDraft(value: unknown): Draft {
   return {
     goal: text('goal'),
     repo: text('repo'),
-    after: typeof after?.key === 'string' && typeof after.title === 'string' ? { key: after.key, title: after.title } : null,
+    after: typeof after?.key === 'string' && typeof after.title === 'string' ? { key: after.key, title: after.title, ...(typeof after.at === 'string' ? { at: after.at } : {}) } : null,
     branch: text('branch'),
     profile: text('profile'),
     planner: text('planner'),
@@ -430,7 +432,8 @@ export function goalOf(prefs: PrefsStore, plan: Pick<Plan, 'key' | 'goal' | 'req
 
 // afterOf is the run a plan goes on from, as a draft of its goal names it.
 export function afterOf(plan: Pick<Plan, 'follows'>): After | null {
-  return plan.follows ? { key: plan.follows.key, title: plan.follows.goal?.trim() || 'an earlier run' } : null
+  const { follows } = plan
+  return follows ? { key: follows.key, title: follows.goal?.trim() || 'an earlier run', ...(follows.at ? { at: follows.at } : {}) } : null
 }
 
 // earlierGoals are the goals of the runs so far, the newest first and each once: those of one repository
@@ -475,7 +478,7 @@ export function planRequest(draft: Draft) {
     kind: 'run.plan' as const,
     repo: draft.repo.trim(),
     goal: draft.goal,
-    ...(draft.after ? { after: draft.after.key } : {}),
+    ...(draft.after ? { after: draft.after.key, ...(draft.after.at ? { at: draft.after.at } : {}) } : {}),
     ...(draft.profile ? { profile: draft.profile } : {}),
     ...(gateOf(draft) !== 'auto' ? { gate: gateOf(draft) } : {}),
     ...howOf(draft),

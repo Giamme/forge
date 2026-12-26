@@ -78,7 +78,7 @@ interface Said {
 
 export const REPO_FILES = ['verify', 'setup', 'verify-subset'] as const
 const REPO_SAID: Record<(typeof REPO_FILES)[number], Said> = {
-  verify: { title: 'Verify command', about: 'What proves the work: forge runs it on the combined result, and its exit code decides.' },
+  verify: { title: 'Verify command', about: 'What proves the work: forge runs it on the combined result. Of several lines, each has to pass.' },
   setup: { title: 'Setup command', about: 'Runs once in each new worktree, before an agent starts: installs, builds, copies.' },
   'verify-subset': { title: 'Command for some tests', about: 'Runs only the test files it is given: the quick checks before a review use it.' },
 }

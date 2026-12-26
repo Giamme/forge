@@ -1,7 +1,7 @@
 // What stopped a model's call, in words a person reads: a run's tasks (lib/next.ts) and an answer in a chat
 // (lib/chat-failure.ts).
 import { clock, span } from './time'
-import { ended, quoted } from './words'
+import { ended, joined, quoted } from './words'
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
@@ -50,6 +50,20 @@ export function hintText(hint: string | null, harness: string | null): string | 
   const named = harness && HARNESSES[harness] ? hint.replaceAll(harness, HARNESSES[harness]) : hint
   return `${capital(named.trim().replace(/\.$/, ''))}.`
 }
+
+// helpText is what helps against a stop that needs a person: when its limit lifts, and forge's advice. That for a usage
+// limit is about forge's own pools of models, so the keys beside it say it here.
+export function helpText({ cause, hint, harness, lifts }: { cause: string | null; hint: string | null; harness: string | null; lifts: number | null | undefined }, now: number): string | undefined {
+  return joined(!!lifts && lifts > now && liftsAt(lifts, now), cause !== 'usage_limit' && hintText(hint, harness))
+}
+
+// The commands that sign a person in, of the harnesses that have one.
+const SIGN_IN: Record<string, string> = { claude: 'claude auth login', codex: 'codex login', opencode: 'opencode auth login' }
+
+// signInTo is the harness to sign in to after such a stop, where there is a command for it.
+export const signInTo = (cause: string | null | undefined, harness: string | null | undefined): string | undefined => (cause === 'auth' && harness && SIGN_IN[harness] ? harness : undefined)
+export const signInLine = (harness: string): string => SIGN_IN[harness]
+export const signInLabel = (harness: string): string => `Sign in to ${HARNESSES[harness] ?? harness}`
 
 // toldBy is what a model said when it changed nothing, and what it asked: nobody could answer it while it worked. Its
 // session has all of it.

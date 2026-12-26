@@ -139,7 +139,7 @@ describe('what comes next on a run of one task', () => {
     expect(nextOn('INFRA', left(), { steps: [STOPPED], task: { infra } })).toMatchObject({ lamp: 'hollow-amber', text: 'Claude\'s usage limit is reached.' })
     expect(nextOn('INFRA', left(), { steps: [{}, STOPPED], task: { infra: { ...infra, reset_at: NOW + 3600 } } }).why).toMatch(/^It lifts at .+\. Nobody has reviewed the change\. It is in your files, not committed yet\./)
     const signIn = nextOn('INFRA', nothing, { steps: [STOPPED], task: { infra: { ...infra, cause: 'auth', needs_you: true, hint: 'sign in to the harness again' } } })
-    expect(signIn).toMatchObject({ lamp: 'hollow-red', text: 'Claude is not signed in.' })
+    expect(signIn).toMatchObject({ lamp: 'hollow-red', text: 'Claude is not signed in.', act: { do: 'sign-in', harness: 'claude' }, also: [] })
     expect(nextOn('INFRA', left()).text).toBe('The provider stopped the run.')
     expect(nextOn('TIMEOUT', left(), { steps: [{ exit_code: 124, timed_out: true }] })).toMatchObject({ lamp: 'red', text: 'Its dwarf ran out of time.', act: CHANGES })
     expect(nextOn('TIMEOUT', left()).text).toBe('Its reviewer ran out of time.')

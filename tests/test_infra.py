@@ -94,6 +94,19 @@ class InfraTests(unittest.TestCase):
         self.assertEqual(self.attempts(p, 'a'), [('0', 'INFRA'), ('1', 'PASS')])
         self.assertEqual(self.calls().count('dwarf'), 2)
 
+    def test_an_implementer_that_starts_again_is_told_of_the_work_that_is_there(self):
+        there = 'What it had changed is in the working tree, not committed'
+        p = self.plan_of([('a', '-', 'a.txt')])
+        self.scenario({'a.dwarf.1': QUOTA, 'a.qa.1': {'verdict': 'FAIL', 'findings': '- [P1][CONFIRMED] a.txt:1 — broken'},
+                       'a.dwarf.3': {'content': 'fixed'}})
+        self.run_script('forge-parallel.sh', 'run', p)                   # it wrote a.txt before the limit
+        self.assertNotIn(there, self.text(p, 'tasks/a/dwarf.input'))
+        self.run_script('forge-parallel.sh', 'run', p)
+        self.assertIn(there, self.text(p, 'tasks/a/dwarf.input'))
+        self.run_script('forge-parallel.sh', 'retry', p, 'a')            # its work was taken and judged: nothing is unfinished
+        self.assertEqual(self.text(p, 'tasks/a/status'), 'PASS')
+        self.assertNotIn(there, self.text(p, 'tasks/a/dwarf.input'))
+
     def test_dependents_of_a_paused_task_are_not_blocked(self):
         p = self.plan_of([('a', '-', 'a.txt'), ('b', 'a', 'b.txt'), ('c', '-', 'c.txt')])
         self.scenario({'a.dwarf.1': QUOTA})

@@ -56,8 +56,8 @@ _RUN_DIFF_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/diff')
 _FILES_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/files')
 _FINDINGS_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/findings')
 _EXPORT_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/export')
-_VERIFY_LOG_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/verification(?:/(retry)|/lanes/([^/]+)(?:/runs/([^/]+))?)?/log'
-                              r'(?:/lines/([^/]+))?')
+_VERIFY_LOG_PATH = re.compile(r'/api/runs/([0-9a-f]{12})(?:/integrations/(integrate-[0-9]+-[0-9]+))?/verification'
+                              r'(?:/(retry)|/lanes/([^/]+)(?:/runs/([^/]+))?)?/log(?:/lines/([^/]+))?')
 _STATIC_PATH = re.compile(r'/([A-Za-z0-9_.-]+\.(?:html|js|css|svg|woff2))')
 _TYPES = {
     'html': 'text/html; charset=utf-8',
@@ -187,11 +187,11 @@ def api_get(catalog, path):
         return catalog.findings(match.group(1))
     match = _VERIFY_LOG_PATH.fullmatch(path)
     if match:
-        key, retry, lane, k, first = match.groups()
+        key, within, retry, lane, k, first = match.groups()
         k, first = _count(k), _count(first)
         if k is False or first is False:
             return None
-        return catalog.verification_log(key, lane, k, first, retry=bool(retry))
+        return catalog.verification_log(key, lane, k, first, retry=bool(retry), within=within)
     return NO_ROUTE
 
 

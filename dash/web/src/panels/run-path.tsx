@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
 
 const WHAT: Record<Stage, { text: string; yours?: boolean }> = {
   goal: { text: 'You say what should change, in a sentence or a short spec.', yours: true },
-  plan: { text: 'A planner splits it into tasks and picks a model for each. Nothing else runs.' },
+  plan: { text: 'forge makes one task of it, or several when a planner splits it, and picks a model for each. Nothing else runs.' },
   approval: { text: 'You read the plan, change what you like and approve it.', yours: true },
   work: { text: 'Each task gets an agent in a worktree of its own. Tasks that can, run side by side.' },
   review: { text: 'A reviewer reads every real diff. What fails goes back with the findings.' },

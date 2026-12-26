@@ -84,6 +84,15 @@ describe('what comes next, on the run page', () => {
     await waitFor(() => expect(bodies.at(-1)).toEqual({ kind: 'run.integrate', plan: 'k1', final_review: 'sol:high' }))
   })
 
+  it('promises no checks on the way in where the project has none', async () => {
+    for (const [verification_status, said] of [['PASS', 'runs the checks on both together. main moves only when they pass.'], ['UNVERIFIED', 'main moves once that went well. The project has no checks to run on the two.']] as const) {
+      await next(done({ verification_status }))
+      await userEvent.click(await key('Take it into main'))
+      expect(await screen.findByRole('alertdialog')).toHaveTextContent(said)
+      cleanup()
+    }
+  })
+
   it('offers the review on the way in as long as none has settled anything', async () => {
     const reviewed = (verdict: string) => done({ final_review: { verdict, published: true } as RunDetail['final_review'] })
     for (const [verdict, offered] of [['ACCEPTED', false], ['UNKNOWN', true]] as const) {
@@ -169,6 +178,18 @@ describe('what comes next, on the run page', () => {
     h.event('command:c1', { ...prepared({ kind: 'control.answer' }), state: 'done', exit: 0 })
     expect(await screen.findByText('cart has your answer.')).toBeInTheDocument()
     expect(bodies.at(-1)).toMatchObject({ kind: 'control.answer', text: 'The first', go_on: true })
+  })
+
+  it('takes one that asks whether there is anything to do as done, with no answer', async () => {
+    const asks = (over: object) => runDetail({ tasks: [task({ id: 'cart', status: 'NEEDS_INPUT', merged_at: null, needs_input: 'It rounds once already. Anything else?', ...over })], counts: { NEEDS_INPUT: 1 }, task_count: 1 })
+    const { h, bodies } = await next(asks({ stopped: { why: 'empty', said: null } }))
+    await userEvent.click(await key('Take it as done'))
+    expect(await screen.findByRole('alertdialog', { name: 'Take cart as done?' })).toBeInTheDocument()
+    await waitFor(() => expect(bodies.at(-1)).toEqual({ kind: 'control.accept', run: 'k1', task: 'cart', reason: 'The work is in the code already', go_on: true }))
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
+    // One that left work beside its question is not done by saying so.
+    h.send('run:k1', asks({}))
+    await waitFor(() => expect(within(place()!).queryByRole('button', { name: 'Take it as done' })).toBeNull())
   })
 
   it('asks which task puts right what one review for several found, and tries it again', async () => {
@@ -269,6 +290,16 @@ describe('going on from a finished run', () => {
     expect(bodies).toEqual([])
   })
 
+  it('starts a fix where your branch and the run are together, when that is what fails', async () => {
+    const tried = { name: 'integrate-9-1', at: Date.now() / 1000, ended: null, state: 'checks', branch: 'main', commit: '3c'.repeat(20), conflicts: [], checks }
+    const { h } = await next(done({ goal: 'Carts that remember', verification_status: 'PASS', integration: { base: null, accepted: null, integrations: [tried] } }))
+    expect(await screen.findByText('The checks fail on main and this run together.')).toBeInTheDocument()
+    await userEvent.click(await key('Plan a fix'))
+    await waitFor(() => expect(draftNow(h.prefs)).toMatchObject({ after: { key: 'k1', title: 'Carts that remember', at: '3c'.repeat(20) } }))
+    expect(draftNow(h.prefs).goal).toMatch(/^Make the checks pass with "Carts that remember" in main\n/)
+    expect(draftNow(h.prefs).goal).toContain('AssertionError: 1900 != 1899')
+  })
+
   it('has the findings of the final review in the goal, and shows them on their own', async () => {
     const found = { findings: [finding({ severity: 'P1', location: 'src/cart.py:12', summary: '- [P1][CONFIRMED] src/cart.py:12 — Totals are rounded twice', facts: null })] }
     const { h } = await next(done({ final_review: review }), LANDING, { '/api/runs/k1/final-reviews/final-review-5-1': found })
@@ -318,6 +349,24 @@ describe('going on from a finished run', () => {
     act(() => h.store.openRun('k1', 'verification'))
     await waitFor(() => expect(screen.queryByRole('button', { name: 'See what failed' })).toBeNull())
     expect(await key('Plan a fix')).toBeInTheDocument()
+  })
+})
+
+describe('a run whose harness lost its account', () => {
+  it('opens a terminal with the command that signs you in, typed and not run', async () => {
+    const asked: unknown[] = []
+    const infra = { cause: 'auth', harness: 'codex', model: 'gpt-6.2-sol', reset_at: null, detail: null, needs_you: true, hint: 'log in to codex again' }
+    const { bodies } = await next(runDetail({ tasks: [task({ id: 'cart', status: 'INFRA', merged_at: null, infra })], counts: { INFRA: 1 }, task_count: 1 }), LANDING, {
+      'POST /app/terminals': (body: unknown) => {
+        asked.push(body)
+        return { id: 't1', title: 'Sign in to Codex', command: ['sh'], dir: '/r', opener: 'you', cols: 80, rows: 24, pid: 1, started: '', running: true, attached: 0 }
+      },
+    })
+    expect(await screen.findByText('Codex is not signed in.')).toBeInTheDocument()
+    expect(await key('Go on')).toBeInTheDocument()
+    await userEvent.click(await key('Sign in to Codex'))
+    await waitFor(() => expect(asked).toEqual([{ dir: runDetail().repo, typed: 'codex login', title: 'Sign in to Codex' }]))
+    expect(bodies).toEqual([])
   })
 })
 

@@ -303,6 +303,22 @@ describe('What a run would not see', () => {
   })
 })
 
+describe('Plan it', () => {
+  it('says first whether a planner is asked: most goals are one task', async () => {
+    for (const [settings, said] of [
+      [{}, 'forge makes one task of it, or has its planner split it when it is very long'],
+      [{ gate: 'never' }, 'forge makes one task of it, and stops at the plan'],
+      [{ gate: 'always' }, 'forge calls the planner alone'],
+      [{ level: 'high' }, 'forge calls the planner alone'],
+    ] as const) {
+      await panel(<StartRunPanel />, { values: { 'newrun.draft': { goal: 'Refunds', repo: '/src/shop', ...settings } } })
+      await userEvent.click(screen.getByRole('button', { name: /Plan it/ }))
+      expect(await screen.findByRole('alertdialog')).toHaveTextContent(said)
+      cleanup()
+    }
+  })
+})
+
 describe('A goal that goes on from a finished run', () => {
   const GOAL = 'What should this run do?'
   const after = { key: 'k1', title: 'Carts that remember' }
@@ -315,7 +331,7 @@ describe('A goal that goes on from a finished run', () => {
     expect(screen.queryByRole('button', { name: /^Model/ })).toBeNull()
     await userEvent.type(screen.getByRole('textbox', { name: GOAL }), 'Refunds too{Enter}')
     const dialog = await screen.findByRole('alertdialog')
-    expect(dialog).toHaveTextContent('It reads the work of “Carts that remember”, and the new run goes on from there.')
+    expect(dialog).toHaveTextContent('It goes on from the work of “Carts that remember”.')
     expect(bodies).toEqual([{ kind: 'run.plan', repo: '/src/shop', goal: 'Refunds too', after: 'k1' }])
     await confirm(h, 'Plan it', { plan: 'p1' })
     // The next goal starts from nothing.
@@ -590,6 +606,28 @@ describe('Approval', () => {
     expect(brief.queryByRole('region')).toBeNull()
     await act(async () => say(new Response(JSON.stringify(told))))
     expect((await brief.findAllByRole('region')).map((part) => part.getAttribute('aria-label'))).toEqual(['The approach', 'What its dwarf is told'])
+  })
+
+  it('says of a model that forge tries on a task which one it stands in for', async () => {
+    const [first] = plan().tasks!
+    const route = [
+      { chosen: first.dwarf, default: 'sol:low', explored: false },
+      { chosen: first.dwarf, default: 'opus:xhigh', explored: true },
+    ]
+    const shown = async (picks: typeof route) => {
+      cleanup()
+      const { h } = await panel(<ApprovalPanel />, { values: { 'newrun.plan': 'p1' }, routes: { [PLAN_PATH]: plan(), 'GET /api/runs/p1/tasks/api-cursor': taskDetail({ run: 'p1', id: 'api-cursor' }) } })
+      await screen.findByText('Waits for your approval')
+      const run = detail()
+      h.send('run:p1', { ...run, tasks: run.tasks.map((t) => (t.id === 'api-cursor' ? { ...t, explored: true, route: picks } : t)) })
+      const brief = await screen.findByRole('region', { name: 'The task api-cursor' })
+      await within(brief).findByRole('region', { name: 'What its dwarf is told' })
+      return brief.textContent
+    }
+    expect(await shown(route)).toContain('in place of opus xhigh: forge tries another model now and then, to learn how it does')
+    // A model that somebody chose since, and one that forge would have picked anyway.
+    expect(await shown([{ ...route[1], chosen: 'haiku:low' }])).not.toContain('in place of')
+    expect(await shown(route.slice(0, 1))).not.toContain('in place of')
   })
 
   it('shows the tasks in the groups their planner made, with what each makes', async () => {

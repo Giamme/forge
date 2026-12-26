@@ -45,7 +45,11 @@ export function NextRunComposer({ label, placeholder, autoFocus, minRows = 2 }: 
         minRows={minRows}
         lead={
           after && (
-            <CarriedChip name={after.title} about="The new run starts from the work of that run, whether or not it is in your branch yet. Taking the new one in brings both." onOff={() => change({ after: null })}>
+            <CarriedChip
+              name={after.title}
+              about={`The new run starts from the work of that run${after.at ? ' and your branch together, where the two do not fit yet' : ', whether or not it is in your branch yet'}. Taking the new one in brings both.`}
+              onOff={() => change({ after: null })}
+            >
               <Icon name="branch" size={12} className="ml-2 flex-none text-muted-foreground" />
               <span className="truncate">
                 Goes on from <span className="text-ink-strong">{after.title}</span>

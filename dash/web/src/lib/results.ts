@@ -30,25 +30,30 @@ const REVIEW: Record<Judged, Omit<Verdict, 'lamp'>> = {
   unclear: { text: 'Review has no clear verdict', word: 'No verdict', alert: false },
 }
 
+// wentOn: another run took up this one's work. What was wrong with it is put right there.
+const wentOn = (run: Pick<RunSummary, 'followed_by'>): boolean => !!run.followed_by?.length
+
 // reviewOf is what the final review said of a run, in words. A run of one task has one review, which its state tells.
-export function reviewOf(run: Pick<RunSummary, 'kind' | 'counts' | 'final_review_outdated'> & { final_review?: RunSummary['final_review'] | RunDetail['final_review'] }): Verdict | null {
+export function reviewOf(run: Pick<RunSummary, 'kind' | 'counts' | 'final_review_outdated' | 'followed_by'> & { final_review?: RunSummary['final_review'] | RunDetail['final_review'] }): Verdict | null {
   const verdict = run.kind === 'solo' ? ['PASS', 'FAIL'].find((word) => run.counts[word]) : finalVerdict(run)
   if (!verdict) return null
   if (run.final_review_outdated) return { text: 'Review outdated', word: 'Outdated', lamp: 'off', alert: false }
-  return { ...REVIEW[judgedBy(verdict)], lamp: verdictLook(verdict).lamp }
+  const said = judgedBy(verdict)
+  if (said === 'changes' && wentOn(run)) return { text: 'Review asked for changes', word: 'Failed', lamp: 'off', alert: false }
+  return { ...REVIEW[said], lamp: verdictLook(verdict).lamp }
 }
 
 // verificationOf is what the checks after the last merge said. While tasks are left it is about a part of the run, and
 // says so: a run with two of five tasks in is not verified. With none in they ran on the code as it was before the run:
 // that they pass says nothing of it.
-export function verificationOf(run: Pick<RunSummary, 'verification_status' | 'counts' | 'task_count'>): Verdict | null {
+export function verificationOf(run: Pick<RunSummary, 'verification_status' | 'counts' | 'task_count' | 'followed_by'>): Verdict | null {
   const whole = allDone(run)
   switch (run.verification_status) {
     case 'PASS':
       if (!countTasks(run).done) return null
       return whole ? { text: 'Checks pass', word: 'Passed', lamp: 'green', alert: false } : { text: 'Checks pass so far', word: 'So far', lamp: 'hollow-green', alert: false }
     case 'FAIL':
-      return { text: 'Checks fail', word: 'Failed', lamp: 'red', alert: true }
+      return wentOn(run) ? { text: 'Checks failed', word: 'Failed', lamp: 'off', alert: false } : { text: 'Checks fail', word: 'Failed', lamp: 'red', alert: true }
     case 'RUNNING':
       return { text: 'Checks run', word: 'Running', lamp: 'amber', alert: false }
     case 'INTERRUPTED':

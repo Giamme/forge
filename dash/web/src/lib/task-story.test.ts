@@ -61,7 +61,7 @@ describe('what happened to a task', () => {
     expect(storyOf(task({ status: 'MERGED', accepted: true, unchanged: true }), NOW).text).toBe('It had nothing to change, and was taken as done.')
     const kept = { actor: 'ui', at: 1, chars: 10, text: 'round once,\nat the end' }
     expect(storyOf(task({ status: 'MERGED', attempt: 1, attempts_total: 1, steer_waiting: [kept] }), NOW).text).toBe(
-      'It passed its review and is merged. It never read what was kept for its next try: “round once, at the end”.',
+      'It passed its review and is merged. It never read what was kept for its next try: “round once, at the end.”',
     )
     expect(storyOf(task({ status: 'MERGED', attempt: 1, attempts_total: 1, steer_waiting: [kept, kept] }), NOW).text).toContain('It never read the 2 messages kept for its next try.')
   })
@@ -84,6 +84,7 @@ describe('what happened to a task that nothing of its own stopped', () => {
     const stopped = (over: object) => storyOf(task({ status: 'INFRA', waiting: null, infra: { ...infra, ...over } }), NOW).text
     expect(stopped({})).toMatch(/^It was stopped by the provider\. Claude's usage limit is reached\. It lifts at .*, in 1h12m\.$/)
     expect(stopped({ reset_at: NOW - 60 })).toBe("It was stopped by the provider. Claude's usage limit stopped the run. It has lifted since.")
+    expect(stopped({ needs_you: true, hint: "wait for the reset, or add another harness to this tier's pool" })).toMatch(/Claude's usage limit is reached\. It lifts at .*, in 1h12m\.$/)
     expect(stopped({ cause: 'auth', needs_you: true, hint: 'log in to claude again', reset_at: null })).toBe('It was stopped by the provider. Claude is not signed in. Log in to Claude again.')
     expect(storyOf(task({ status: 'INFRA', waiting: null }), NOW).text).toBe('It was stopped by the provider.')
   })
@@ -273,6 +274,14 @@ describe('the tries of a task', () => {
     expect(ended('FAIL').words).toBe('changed nothing')
   })
 
+  it('say of one that a stop cut off between its dwarf and its review that it was cut off: forge has no word of it', () => {
+    const tries = triesOf(
+      task({ status: 'MERGED', trail: [trail(1, null), trail(2, 'PASS')], attempts: [{ attempt: 2, status: 'PASS', infra: null }], executions: [step('dwarf', 1, 90, { exit_code: 0 }), step('dwarf', 2, 40, { exit_code: 0 }), step('qa', 2, 20, { exit_code: 0 })] }),
+      NOW,
+    )
+    expect(tries.map((t) => t.words)).toEqual(['passed its review', 'was cut off'])
+  })
+
   it('say how one ended that was taken as it is', () => {
     const taken = (attempts: Task['attempts'], ...steps: Task['executions']) =>
       triesOf(task({ status: 'MERGED', accepted: true, trail: [trail(1, null)], attempts, executions: steps }), NOW)[0].words
@@ -300,6 +309,9 @@ describe('the ways on for a task that stopped', () => {
     expect(waysOn(task({ status: 'ERROR' }))).toEqual(['retry', 'dwarf'])
     expect(waysOn(task({ status: 'CONFLICT' }))).toEqual(['retry'])
     expect(waysOn(task({ status: 'PENDING', waiting: { kind: 'escalation' } }))).toEqual(['retry', 'dwarf'])
+    // One that asked instead of working, with nothing done or with the work that its review read: it may stand without an answer.
+    expect(waysOn(task({ status: 'NEEDS_INPUT', stopped: { why: 'empty' } }))).toEqual(['as-done'])
+    expect(waysOn(task({ status: 'NEEDS_INPUT', stopped: { why: 'same' } }))).toEqual(['accept'])
     // What a person has to decide has its own keys.
     expect(waysOn(task({ status: 'NEEDS_DECISION', waiting: { kind: 'escalation' } }))).toEqual([])
     for (const status of ['MERGED', 'RUNNING', 'PENDING', 'BLOCKED', 'NEEDS_INPUT', 'INFRA', 'INTERRUPTED']) expect(waysOn(task({ status, waiting: null }))).toEqual([])

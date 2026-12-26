@@ -93,7 +93,8 @@ class PlanTests(FrontDoorCase):
                          [('a', [], ['a.txt'], 'sol', 'opus', 1), ('b', [], ['b.txt'], 'sol', 'opus', 1)])
         self.assertEqual((shown['waves'], shown['groups']), (1, []))
         self.assertEqual(shown['start']['argv'], ['forge', 'run', 'start', str(plan)])
-        self.assertEqual(shown['run_command']['argv'], [str(PARALLEL), 'run', str(plan), '--max-parallel', '2'])
+        # Nobody watches the run it starts: it waits out a limit.
+        self.assertEqual(shown['run_command']['argv'], [str(PARALLEL), 'run', str(plan), '--infra-retries', '5', '--max-parallel', '2'])
         # The planner was the only model called, and the request is kept verbatim.
         self.assertEqual(self.calls(), ['qa'])
         self.assertEqual((plan / 'request.md').read_text(), auto.SMALL_GOAL)
@@ -118,7 +119,7 @@ class PlanTests(FrontDoorCase):
         before = self.git('worktree', 'list')
         # The path counts from where the person is, not from where forge works.
         plan, shown = self.planned(task('b'), args=('--after', os.path.relpath(first, self.repo)))
-        self.assertEqual(shown['follows'], dict(plan_dir=str(first.resolve()), goal='Add a limits section to the config.', stage=None))
+        self.assertEqual(shown['follows'], dict(plan_dir=str(first.resolve()), goal='Add a limits section to the config.', stage=None, at=None))
         self.assertEqual((plan / 'after').read_text().strip(), str(first.resolve()))
         # Its planner read that work, which the person's own checkout does not have, and nothing of that is left.
         self.assertEqual((self.root / 'sees').read_text().split(), ['qa', 'a.txt', 'base.txt'])
@@ -130,6 +131,18 @@ class PlanTests(FrontDoorCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.until(plan, lambda s: s['after'].get('integrate', {}).get('exit') == 0, 'the chain was not taken in')
         self.assertTrue((self.repo / 'a.txt').exists() and (self.repo / 'b.txt').exists())
+
+    def test_a_plan_starts_at_the_commit_it_is_given(self):
+        first, _ = self.planned(task('a'))
+        self.assertEqual(self.front('start', first).returncode, 0)
+        self.ended(first)
+        tip = (first / 'accepted.integration').read_text().strip()
+        at = self.git('commit-tree', tip + '^{tree}', '-p', tip, '-m', 'on top of it').decode().strip()
+        refused = self.front('plan', '--repo', self.repo, '--goal-file', self.goal(), '--at', at, *PLAN_FLAGS)
+        self.assertEqual(refused.returncode, 2, refused.stderr)
+        self.assertIn('--at goes with --after', refused.stderr)
+        plan, shown = self.planned(task('b'), args=('--after', first, '--at', at))
+        self.assertEqual((shown['follows']['at'], (plan / 'integration.base').read_text().strip()), (at, at))
 
     def test_a_run_with_work_left_is_not_gone_on_from_and_no_planner_is_called(self):
         first, _ = self.planned(task('a'))
@@ -162,7 +175,7 @@ class PlanTests(FrontDoorCase):
         self.assertEqual(result.returncode, 4, result.stderr)
         failed = self.state(result)
         self.assertEqual((failed['state'], failed['failure']['cause'], failed['goal']), ('failed', 'no_plan', 'The second stage'))
-        self.assertEqual(failed['follows'], dict(plan_dir=str(first.resolve()), goal='Add a limits section to the config.', stage=2))
+        self.assertEqual(failed['follows'], dict(plan_dir=str(first.resolve()), goal='Add a limits section to the config.', stage=2, at=None))
         self.planner_says(reply(task('b')))
         result = self.front('next', first, '--replace', failed['plan_dir'], '--detach', '--', '--timeout', '900')
         self.assertEqual(result.returncode, 0, result.stderr)

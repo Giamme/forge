@@ -26,6 +26,13 @@ describe('how a run ended', () => {
     expect(verificationOf(runSummary({ verification_status: null }))).toBeNull()
   })
 
+  it('says in the past what was wrong with a run that another one went on from', () => {
+    const followed_by = [{ key: 'fix', run_id: null }]
+    expect(reviewOf(runSummary({ final_review: 'FAIL', followed_by }))).toEqual({ text: 'Review asked for changes', word: 'Failed', lamp: 'off', alert: false })
+    expect(reviewOf(runSummary({ final_review: 'PASS', followed_by }))).toMatchObject({ text: 'Review passed', lamp: 'green' })
+    expect(verificationOf(runSummary({ ...done, verification_status: 'FAIL', followed_by }))).toEqual({ text: 'Checks failed', word: 'Failed', lamp: 'off', alert: false })
+  })
+
   it('has the one review of a run of one task in its state', () => {
     expect(reviewOf(soloRun('PASS'))).toMatchObject({ text: 'Review passed', alert: false })
     expect(reviewOf(soloRun('FAIL'))).toMatchObject({ text: 'Review asks for changes', alert: true })
