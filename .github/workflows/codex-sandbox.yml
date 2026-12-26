@@ -22,10 +22,22 @@ jobs:
         with:
           node-version: 22
           package-manager-cache: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: dash/go.mod
+          cache: false
       - uses: actions/setup-python@v6
         with:
           python-version: 3.x
       - name: Codex
         run: npm install -g --silent @openai/codex@0.180.0
+      - name: Build the app
+        if: matrix.mode == 'elevated'
+        run: |
+          (cd dash/web && npm ci --silent && npm run -s build | tail -1)
+          (cd dash && go build -trimpath -o bin/forge-dash.exe .)
+      - name: The tests that need Windows
+        if: matrix.mode == 'elevated'
+        run: cd tests && python -W ignore -m unittest -v test_entrypoints test_cross_platform
       - name: Forge's commands from inside
         run: python ci-probe/codex_sandbox_on_windows.py ${{ matrix.mode }}

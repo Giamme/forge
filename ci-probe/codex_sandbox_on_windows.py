@@ -110,7 +110,9 @@ for mode in sys.argv[1:]:
     (cx / 'config.toml').write_text(f'sandbox_mode = "workspace-write"\n[windows]\n{windows}\n[projects.{json.dumps(str(shop))}]\ntrust_level = "trusted"\n')
 
     def inside(*words, seconds=60):
-        return call([codex, 'sandbox', '--', *words], seconds, CODEX_HOME=str(cx))
+        return call([codex, 'sandbox', '-c', 'sandbox_mode="workspace-write"', '--', *words], seconds, CODEX_HOME=str(cx))
+    inside(sys.executable, '-c', 'print(1)', seconds=300)       # Codex gives its users the right to read in the background: the first time takes some seconds
+    time.sleep(5)
     told('signs', inside(sys.executable, own / 'signs.py', seconds=300), 40)
     told('signs outside', call([sys.executable, own / 'signs.py']), 40)
     told('writes', inside(sys.executable, own / 'writes.py', shop, shop / '.git', shop.parent, Path.home(), data, os.environ['TEMP']), 14)
@@ -124,6 +126,9 @@ for mode in sys.argv[1:]:
         time.sleep(0.25)
         if 'RUNNING' in ''.join(path.read_text() for path in where.glob('tasks/*/status')):
             break
+    if (root / 'dash/bin/forge-dash.exe').exists():
+        told('forge dash open, outside', call([root / 'forge.cmd', 'dash', 'open', '--no-browser'], 90), 4)
+    told('forge ui open, outside', call([root / 'forge.cmd', 'ui', 'open', '--no-browser'], 90), 4)
     print('at work:', {path.parent.name: path.read_text().strip() for path in where.glob('tasks/*/status')}, flush=True)
     forge = root / 'forge.cmd'
     for label, words, seconds in (
@@ -131,6 +136,11 @@ for mode in sys.argv[1:]:
             ('forge runs', ['cmd', '/c', forge, 'runs', '--all'], 40),
             ('forge runs, by npm\'s door', ['node', root / 'bin/forge.js', 'runs', '--all'], 40),
             ('forge runs, in PowerShell', ['powershell', '-NoProfile', '-Command', f"& '{forge}' runs --all"], 40),
+            ('forge runs, of this project', ['cmd', '/c', forge, 'runs'], 40),
+            ('forge handoff', ['cmd', '/c', forge, 'handoff'], 40),
+            ('forge setup show', ['cmd', '/c', forge, 'setup', 'show'], 40),
+            ('forge config show', ['cmd', '/c', forge, 'config', 'show'], 40),
+            ('forge skills', ['cmd', '/c', forge, 'skills'], 40),
             ('forge watch', ['cmd', '/c', forge, 'watch', where], 15),
             ('forge control show', ['cmd', '/c', forge, 'control', 'show', where], 40),
             ('forge run show', ['cmd', '/c', forge, 'run', 'show', where], 40),
@@ -139,9 +149,20 @@ for mode in sys.argv[1:]:
             ('run', [*bash(S / 'forge-parallel.sh'), 'run', where], 40),
             ('forge run start', ['cmd', '/c', forge, 'run', 'start', fresh], 40),
             ('solo', [*bash(S / 'forge-solo.sh'), '--repo', shop, '--dwarf', 'sonnet:low:claude', '--qa', 'opus:low:claude', '--request', own / 'goal.md'], 40),
-            ('forge ui open', ['cmd', '/c', forge, 'ui', 'open', '--no-browser'], 40)):
+            ('forge ui status', ['cmd', '/c', forge, 'ui', 'status'], 40),
+            ('forge ui open', ['cmd', '/c', forge, 'ui', 'open', '--no-browser'], 40),
+            ('forge ui stop', ['cmd', '/c', forge, 'ui', 'stop'], 40),
+            ('forge dash status', ['cmd', '/c', forge, 'dash', 'status'], 40),
+            ('forge dash show', ['cmd', '/c', forge, 'dash', 'show', where], 40),
+            ('forge dash open', ['cmd', '/c', forge, 'dash', 'open', '--no-browser'], 40),
+            ('forge dash stop', ['cmd', '/c', forge, 'dash', 'stop'], 40)):
         told(label, inside(*words, seconds=seconds))
+    told('the app is still open, outside', call([forge, 'dash', 'status']), 4)
+    told('forge-ui is still open, outside', call([forge, 'ui', 'status']), 4)
+    told('forge runs, outside', call([forge, 'runs', '--all']), 8)
     told('forge control show, outside', call([forge, 'control', 'show', where]), 8)
     told('stopped, outside', call([forge, 'control', 'stop', where]), 4)
     told('forge watch, outside', call([forge, 'watch', where], 200), 4)
+    told('the app stopped, outside', call([forge, 'dash', 'stop']), 4)
+    told('forge-ui stopped, outside', call([forge, 'ui', 'stop']), 4)
 shutil.rmtree(lab, ignore_errors=True)
