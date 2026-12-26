@@ -413,7 +413,8 @@ redispatch. PENDING, `INFRA` (paused by an infrastructure failure) and newly unb
 when eligible. A `STALE` task still waiting is prepared with the new prompt and spends nothing.
 A `NEEDS_DECISION` task is not among them: only a decision resumes it. Failed or interrupted tasks
 require an explicit `retry` (or `--retry-failed N`); `run` never silently pays for them again. Worktrees and pinned
-baselines are retained. A per-plan advisory lock excludes concurrent run/retry/integrate
+baselines are retained. An implementer that starts again after a stop, a usage limit or a timeout is told that the
+unfinished work of the start before is in its working tree, so that it goes on from there. A per-plan advisory lock excludes concurrent run/retry/integrate
 operations. A `review=group` member left `IMPLEMENTED` is not implemented again; its group's
 review resumes as in [Groups and group review](decompose-opt-in.md#groups-and-group-review-opt-in).
 

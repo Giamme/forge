@@ -652,6 +652,15 @@ implementer_work_unchanged() { # implementer_work_unchanged <tdir> <worktree>
   [ -z "$(git -C "$wt" status --porcelain --untracked-files=all -- . ':(exclude).forge' 2>/dev/null)" ]
 }
 
+# Whether an earlier start of this task left work that nobody committed: a stop, a limit or a timeout ended it before
+# forge took what it had changed. (.forge/setup leaves files too, but every attempt that ended has a commit after them.)
+unfinished_work() { # unfinished_work <tdir> <worktree>
+  local was
+  was="$(cat "$1/dwarf.head.before" 2>/dev/null)"
+  [ -n "$was" ] && [ "$(git -C "$2" rev-parse -q --verify HEAD 2>/dev/null)" = "$was" ] || return 1
+  [ -n "$(git -C "$2" status --porcelain -- . ':(exclude).forge' 2>/dev/null)" ]
+}
+
 # The diff between the attempt the carried findings judged and the one under review now, as
 # files a later gate can reuse (tasks/<id>/changes.since.{diff,range,stat}). All three go
 # when there is no valid range: no findings, no recorded commit, a commit that is unknown or

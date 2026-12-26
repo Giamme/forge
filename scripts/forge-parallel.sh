@@ -2506,6 +2506,7 @@ do_task_body() (
         none) echo "Implement this task in the repository." ;;
         *) echo "Implement this task in the repository. Keep what is already done of it, and act on what is said above." ;;
       esac
+      ! unfinished_work "$tdir" "$wt" || echo "An earlier start of this task was stopped. What it had changed is in the working tree, not committed (\`git status\`, \`git diff\`): keep what is right of it and go on from there."
       [ ! -s "$tdir/approach.md" ] || echo "Follow the intended approach unless it is wrong; explain deviations."
       # With repository verification configured, the whole suite runs once at the end of the run, never per attempt.
       echo; python3 "$SKILL_DIR/scripts/forge-contract.py" dwarf $([ ! -f "$PLAN/pre_review_tests" ] || echo --pre-review) \
