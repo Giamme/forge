@@ -879,6 +879,10 @@ do_combine() {
     norm+=("$p")
   done
   SRC=("${norm[@]}")
+  if [ "$DRY" != 1 ]; then
+    forge_need_writing "$NEW"
+    forge_need_writing_for "${SRC[0]}"
+  fi
 
   if [ "${FORGE_COMBINE_LOCKED:-}" != 1 ]; then
     local locks=()

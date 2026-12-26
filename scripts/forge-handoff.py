@@ -76,6 +76,7 @@ import forge_infra  # noqa: E402
 import forge_registry  # noqa: E402
 import forge_flock  # noqa: E402
 import forge_legacy  # noqa: E402
+import forge_sandbox  # noqa: E402
 
 PARALLEL = str(SCRIPTS / 'forge-parallel.sh')
 SWEEP_OK = re.compile(r'P[0-3]')
@@ -1389,6 +1390,12 @@ def main(argv=None):
     except Refused as error:
         print(f'forge handoff: {error}', file=sys.stderr)
         return 3
+    except OSError as error:
+        why = forge_sandbox.refusal(error, getattr(args, 'run_dir', None))
+        if why is None:
+            raise
+        print(f'forge handoff: {why}', file=sys.stderr)
+        return 1
 
 
 if __name__ == '__main__':

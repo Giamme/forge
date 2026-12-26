@@ -59,6 +59,7 @@ import forge_flock as fcntl  # noqa: E402
 import forge_infra  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
+import forge_sandbox  # noqa: E402
 import forge_split  # noqa: E402
 
 
@@ -2483,7 +2484,11 @@ def main() -> None:
             _, script, command, plan, *args = sys.argv[1:]
             # The shell inherits the lock for its entire operation, including
             # preflight, setup, scheduling, verification and cleanup.
-            lock = open(Path(plan) / 'schedule.lock', 'a')
+            try:
+                lock = open(Path(plan) / 'schedule.lock', 'a')
+            except OSError as error:
+                print(f'forge: {command}: cannot write to {forge_sandbox.words(error)}', file=sys.stderr)
+                sys.exit(3)
             try:
                 fcntl.take(lock)
             except BlockingIOError:

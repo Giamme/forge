@@ -34,6 +34,7 @@ import forge_models  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_prefs  # noqa: E402
 import forge_proc  # noqa: E402
+import forge_sandbox  # noqa: E402
 from forge_decide import profiles  # noqa: E402
 from forge_side import stored_features  # noqa: E402
 
@@ -852,7 +853,7 @@ def main(argv=None) -> int:
         print('forge setup: %s' % error, file=sys.stderr)
         return 2
     except OSError as error:              # a full disk, a folder that takes no files
-        print('forge setup: %s: %s' % (error.filename, error.strerror), file=sys.stderr)
+        print('forge setup: ' + forge_sandbox.words(error), file=sys.stderr)
         return 1
 
 

@@ -238,6 +238,33 @@ forge_group_runs() { # forge_group_runs <group>
   [ "$ended" = 0 ]   # none of it is listed there: the signal's word stands
 }
 
+# Refused in one line, before anything is done, where this user cannot write: in the sandbox of an agent most of the computer is
+# read-only. The permission bits do not tell that everywhere, so it is tried. A folder that is not there yet goes by the one that it
+# would be made in.
+forge_need_writing() { # forge_need_writing <folder>...
+  local folder try
+  for folder in "$@"; do
+    while [ ! -d "$folder" ]; do
+      case "$folder" in ?*/*) folder="${folder%/*}" ;; /*) folder=/ ;; *) folder=. ;; esac
+    done
+    try="${folder%/}/.forge-$$"
+    if { : > "$try"; } 2>/dev/null; then rm -f "$try"; else python3 "$_FORGE_ENV_DIR/forge_sandbox.py" "$folder" || exit 3; fi
+  done
+}
+
+# The same for what a command does to a plan's repository: branches and worktrees are made in its .git, and the worktrees stand
+# in a folder of their own.
+forge_need_writing_for() { # forge_need_writing_for <plan or repository>
+  local repo="$1" common trees=""
+  if [ -f "$1/repo" ]; then
+    repo="$(cat "$1/repo")"
+    trees="$(head -1 "$1/wt_root" 2>/dev/null)"
+  fi
+  common="$(cd "$repo" 2>/dev/null && cd "$(git rev-parse --git-common-dir 2>/dev/null)" 2>/dev/null && pwd)" || return 0
+  forge_need_writing "$common"
+  [ ! -d "$trees" ] || forge_need_writing "$trees"
+}
+
 # Create a live directory link (<src> -> <dest>). Uses NTFS directory junctions on Windows
 # (no admin/Developer Mode required; unlike MSYS `ln -sfn`, edits remain live and `-L` works).
 forge_link_dir() {
