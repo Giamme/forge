@@ -465,6 +465,15 @@ def git(repo, *args):
     return done.returncode, done.stdout, done.stderr.strip()
 
 
+def remove_worktree(repo, path, *options):
+    """`git worktree remove`, and on Windows the links to other folders in it first (forge_proc.unlink_junctions says why)."""
+    try:
+        forge_proc.unlink_junctions(path)
+    except OSError as error:
+        return 255, '', '%s: %s' % (error.filename or path, error.strerror or error)
+    return git(repo, 'worktree', 'remove', *options, path)
+
+
 def list_worktrees(repo):
     """`git worktree list --porcelain` as dicts; raises Failed if git cannot say."""
     code, out, err = git(repo, 'worktree', 'list', '--porcelain')
@@ -686,11 +695,11 @@ def remove_worktrees(run):
         if entry['kind'] != 'run' or entry['dirty'] or entry['note'].startswith('missing'):
             continue
         half = entry['path'] in run.half
-        remove = ['worktree', 'remove', *(['--force', '--force'] if half else []), entry['path']]
-        code, _, err = git(run.repo, *remove)
+        force = ['--force', '--force'] if half else []
+        code, _, err = remove_worktree(run.repo, entry['path'], *force)
         if code != 0 and half:      # git cannot read its .git either: the folder has to go first
             shutil.rmtree(entry['path'], ignore_errors=True)
-            code, _, err = git(run.repo, *remove)
+            code, _, err = remove_worktree(run.repo, entry['path'], *force)
         if code == 0:
             entry['removed'] = True
             # Fail-open, like every capture: the removal happened whether or not the store took it.
