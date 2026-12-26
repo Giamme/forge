@@ -328,7 +328,7 @@ except Exception:
   # The sub-plan's integration worktree has done its job; its branch stays, so each subtask's work
   # can still be read.
   local sub_wt; sub_wt="$(cat "$sub/wt_root" 2>/dev/null)/_integration"
-  if [ -d "$sub_wt" ] && (cd "$REPO" && git worktree remove --force "$sub_wt" >/dev/null 2>&1); then
+  if [ -d "$sub_wt" ] && forge_worktree_remove "$REPO" --force "$sub_wt" >/dev/null 2>&1; then
     forge_worktree_event removed "$sub" "$REPO" "$sub_wt" "$sub_br" integration
   fi
   note "$id: its subtasks merged into its branch; reviewing the whole task"

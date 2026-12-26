@@ -220,6 +220,10 @@ class FailureTests(Fixture):
                 return (0, '', '') if args[0] == 'worktree' else (1, '', 'error: branch is busy\nmore')
 
             @staticmethod
+            def remove_worktree(repo, path):
+                return Rm.git(repo, 'worktree', 'remove', path)
+
+            @staticmethod
             def event(run, name, **values):
                 return dict(data=values)
 

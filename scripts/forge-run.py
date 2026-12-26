@@ -762,9 +762,10 @@ def throw_away(now: dict) -> None:
             # The branch `plan` made for a plan that goes on from another, while it stands where that one ended.
             git('update-ref', '-d', f'refs/heads/forge/{run_id}-integration', start)
     else:
-        if (plan / 'planner.tree').exists():    # what the planner of such a plan was reading
-            git('worktree', 'remove', '--force', str(plan / 'planner.tree'))
         try:
+            if (plan / 'planner.tree').exists():    # what the planner of such a plan was reading
+                forge_proc.unlink_junctions(plan / 'planner.tree')
+                git('worktree', 'remove', '--force', str(plan / 'planner.tree'))
             forge_proc.remove_tree(plan)
         except OSError as error:
             raise Refused(f'the plan could not be removed: {error}', now) from None

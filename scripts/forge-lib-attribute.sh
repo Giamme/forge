@@ -54,7 +54,7 @@ attribute_scratch_pick() { # attribute_scratch_pick <wt_root>
 
 attribute_scratch_remove() {
   [ "${ATTR_SCRATCH_OWNED:-0}" = 1 ] && [ -n "${ATTR_SCRATCH:-}" ] || return 0
-  if git -C "$ATTR_REPO" worktree remove --force "$ATTR_SCRATCH" >/dev/null 2>&1; then
+  if forge_worktree_remove "$ATTR_REPO" --force "$ATTR_SCRATCH" >/dev/null 2>&1; then
     forge_worktree_event removed "$ATTR_PLAN" "$ATTR_REPO" "$ATTR_SCRATCH" - attribute
   fi
   rm -rf "$ATTR_SCRATCH"
