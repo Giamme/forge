@@ -355,8 +355,10 @@ for, again in `verify_result`, and at `integrate` — recording the lines in
 `integrate <plan> --approved` prepares a separate candidate combining the current user branch
 and integration revision, runs worktree setup and the configured check there, then updates the
 user branch only if the candidate passed and the source branch stayed unchanged. Logs live in
-`<plan>/integrate-*/`. A failed candidate remains available for inspection. With no verification
-command, integration retains the existing approval boundary and reports UNVERIFIED.
+`<plan>/integrate-*/`. A failed candidate remains available for inspection. Where git stops while it
+writes the user's files (a full disk), what it had written is put back; the next `integrate` puts back
+what could not be at once. With no verification command, integration retains the existing approval
+boundary and reports UNVERIFIED.
 
 Optional [Ripwire context](ripwire.md) is enabled by default. Use `--no-ripwire`
 or `FORGE_RIPWIRE=off` to disable preparation and installation offers.

@@ -110,6 +110,7 @@ forge:test_schedule_live
 forge:test_screenshots
 forge:test_script_plan
 forge:test_script_run
+forge:test_disk_was_full
 forge:test_side
 forge:test_side_triage
 forge:test_snapshot_cleanup

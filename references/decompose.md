@@ -287,7 +287,8 @@ reviewer holds the task.
 A retry runs the same command again from the base. Editing `tasks/<id>/run` is how the diff
 changes. An unchanged command repeats the previous diff, and that retry stops: `FAIL`,
 `noretry`, and `The retry changed nothing: the diff is byte-identical to the previous
-attempt.` It is not reviewed again.
+attempt.` It is not reviewed again, unless nobody judged the attempt before it (`ERROR`,
+`TIMEOUT`, `INTERRUPTED`, `INVALIDATED`): then the same diff is reviewed.
 
 ### External steps
 

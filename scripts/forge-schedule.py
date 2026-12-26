@@ -876,7 +876,8 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
         if (root / 'merged').exists():
             return 'MERGED'
         file = root / 'status'
-        return file.read_text().strip() if file.exists() else 'PENDING'
+        # A file without a word: the disk was full as the word was written. The task waits, and is started as any other.
+        return (file.read_text().strip() if file.exists() else '') or 'PENDING'
 
     def mark(name: str, state: str) -> None:
         (plan / 'tasks' / name / 'status').write_text(state + '\n')

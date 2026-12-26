@@ -183,7 +183,9 @@ change to the review copy are retried automatically (the last two as a fresh rev
 work) — `TIMEOUT`, `ERROR`, `CONFLICT` and an `INVALIDATED` merge (the task or integration
 branch moved) still need a human. A retry that changes nothing (an empty diff, or a second one in a
 row byte-identical to the attempt before it) writes a `noretry` marker and is **not**
-retried again, so a stuck task cannot burn its whole budget repeating itself.
+retried again, so a stuck task cannot burn its whole budget repeating itself. An attempt that
+nobody judged does not count there: where forge could not finish it, on a full disk say, or it was
+stopped, the same work is reviewed.
 `tasks/<id>/attempts.tsv` records every entry (epoch, attempt number, resulting status, infra
 class).
 

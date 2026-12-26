@@ -1702,7 +1702,8 @@ EOF
 task_status() { # task_status <plan> <id>
   local PLAN="$1" id="$2"
   [ -f "$PLAN/tasks/$id/merged" ] && { echo MERGED; return; }
-  [ -f "$PLAN/tasks/$id/status" ] && { cat "$PLAN/tasks/$id/status"; return; }
+  # A file without a word: the disk was full as the word was written. The task waits, as every other reader of it says.
+  [ -s "$PLAN/tasks/$id/status" ] && { cat "$PLAN/tasks/$id/status"; return; }
   echo PENDING
 }
 
@@ -2706,7 +2707,10 @@ do_task_body() (
     # answer gets one review (answer.judged). Refusing what a reviewer has then upheld gets none.
     if [ -s "$tdir/changes.prev.diff" ] && cmp -s "$tdir/changes.diff" "$tdir/changes.prev.diff" \
         && [ "$is_split" != 1 ] && [ "$(cat "$tdir/retry_findings.source" 2>/dev/null)" != bounce ]; then
-      if brief_changed_since_review "$tdir" "$qa_thr"; then
+      if ! attempt_judged "$tdir" "$attempt"; then
+        note "$id: the same diff as the attempt before, which nobody judged: forge could not finish it"
+        rm -f "$tdir/answer.judged"
+      elif brief_changed_since_review "$tdir" "$qa_thr"; then
         note "$id: brief changed since the last review — reviewing the unchanged diff against the updated brief"
         : > "$tdir/answer.judged"
       else
@@ -4641,13 +4645,25 @@ integrate_forward() { # integrate_forward <repo> <commit it is at> <commit it go
     # git names the file that stopped it, in every language. The file itself may be gone again by now.
     case "$said" in */index.lock*) held=1 ;; *) held=0 ;; esac
     if [ "$held" = 0 ] || [ "$n" -ge 20 ] || [ "$(git -C "$1" rev-parse HEAD)" != "$2" ]; then
-      printf '%s\n' "$said" | tee -a "$4" >&2
+      # The page shows the last line as the reason, so not git's "Updating 0123abc..4567def".
+      printf '%s\n' "$said" | grep -Ev '[0-9a-f]{7}\.\.[0-9a-f]{7}' | tee -a "$4" >&2
       [ "$held" = 0 ] || echo "another git program is at work in $1, or one broke off there: when none runs, remove $lock" | tee -a "$4" >&2
       return 1
     fi
     n=$((n + 1)); sleep 0.25
   done
   printf '%s\n' "$said"
+}
+
+# git stops in the middle of the user's checkout where the disk is full, or where another program holds a file open. What it
+# had written by then is the merged work, no change of the user's: it goes back, and does not stand in the way of the next
+# integrate. A file that is not git's is not touched.
+integrate_put_back() { # integrate_put_back <repo> <commit it is at> <commit it was to go to> [<log>]
+  local left
+  left="$(python3 "$SKILL_DIR/scripts/forge-put-back.py" "$1" "$2" "$3" 2>>"${4:-/dev/null}")" && return
+  note "git had begun to write the merged work into $1, and forge could not bring back what your branch has there; the next integrate begins with that"
+  [ -z "$left" ] || printf '%s\n' "$left" | head -10 | sed 's/^/  /' >&2
+  return 1
 }
 
 do_integrate() {
@@ -4667,7 +4683,15 @@ do_integrate() {
   cur="$(cd "$REPO" && git rev-parse --abbrev-ref HEAD)"
   [ "$cur" = HEAD ] && die "integration requires a checked-out user branch" 3
   [ "$cur" = "$int_br" ] && die "you are already on $int_br"
-  local dirty; dirty="$(user_tree_changes "$REPO")"
+  local dirty begun from to; dirty="$(user_tree_changes "$REPO")"
+  if [ -n "$dirty" ]; then
+    # They may be those of an earlier integrate that was cut off, as by a power cut, or that could not put everything back.
+    for begun in "$PLAN"/integrate-*/merging; do
+      from='' to=''; [ ! -s "$begun" ] || read -r from to < "$begun"
+      [ -z "$to" ] || [ "$from" != "$(git -C "$REPO" rev-parse HEAD)" ] || integrate_put_back "$REPO" "$from" "$to"
+    done
+    dirty="$(user_tree_changes "$REPO")"
+  fi
   [ -z "$dirty" ] || die "working tree is dirty — commit or stash before integrating (forge's own .forge/memory.md and .forge/ledger.tsv do not count):
 $(printf '%s\n' "$dirty" | head -10)"
   # Verify the actual combined candidate, including changes on the user's branch.
@@ -4730,11 +4754,18 @@ $(printf '%s\n' "$dirty" | head -10)"
     [ "$(git -C "$REPO" rev-parse "$int_br")" = "$target" ] &&
     [ -z "$(user_tree_changes "$REPO")" ] || {
       integrate_record "$out" moved "$cur" "$parent" "$target"; die "branch or working tree changed during verification" 3; }
-  : > "$out/merging"   # from here on `forge control stop --now` leaves it alone
+  # From here on `forge control stop --now` leaves it alone. The two commits are for an integrate after this one, should this one be
+  # cut off. Where even this line does not fit on the disk, git would not come far either.
+  echo "$parent $candidate_sha" > "$out/merging" 2>/dev/null
+  if [ ! -s "$out/merging" ]; then
+    integrate_record "$out" refused "$cur" "$parent" "$target"
+    note "forge cannot write in $out: is the disk full? Your branch is as it was"; return 6
+  fi
   if ! integrate_forward "$REPO" "$parent" "$candidate_sha" "$out/merge.log"; then
     if [ "$(git -C "$REPO" rev-parse HEAD)" = "$parent" ]; then
       integrate_record "$out" refused "$cur" "$parent" "$target"
       note "git did not move $cur to the merged work; your branch is as it was. Inspect $candidate and $out/merge.log"
+      integrate_put_back "$REPO" "$parent" "$candidate_sha" "$out/merge.log"
     else integrate_record "$out" moved "$cur" "$parent" "$target"; fi
     return 6
   fi

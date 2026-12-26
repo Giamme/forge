@@ -256,7 +256,8 @@ implementer built, chose and left open, and what the reviewer found and repaired
 takes in (`target`) and the `commit` your branch is at now; after a conflict `conflict.files` lists the files, and
 `refused` is a merge git did not make for another reason, such as a signature it could not make (`merge.log`). The one that
 merged is kept as `integrated` in the plan dir: the run's work is all in that branch while its `target` is the
-commit in `accepted.integration`.
+commit in `accepted.integration`. Where git stops in the middle of your checkout, on a full disk or on Windows at a
+file that another program holds open, what it had written there is put back, and the same command can be run again.
 A task that turns out to be several pieces can be split into subtasks without editing the plan:
 see [Splitting a task into subtasks](#splitting-a-task-into-subtasks). `--max-parallel` bounds the
 whole run, subtasks included.

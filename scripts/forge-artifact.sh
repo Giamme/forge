@@ -199,6 +199,7 @@ except OSError as error: sys.exit("%s: %s" % (error.filename, error.strerror))' 
 # the last one but for those that only say that it stopped.
 forge_worktree_why() {
   local why; why="$(grep -Ev '^(hint:|fatal: Could not reset index file to revision)' ${1+"$1"} | tail -1)"
+  [ -n "$why" ] || why="git said nothing: is the disk full?"
   printf '%s%s' "$why" "${1:+ — see $1}"
   case "$why" in *'smudge filter lfs failed') printf '%s' ". With GIT_LFS_SKIP_SMUDGE=1 set, a run goes without the large files that Git LFS cannot get" ;; esac
   echo
