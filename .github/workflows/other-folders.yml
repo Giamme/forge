@@ -1,0 +1,37 @@
+# forge's tests in a folder like most people's with a blank in their name, and in one with nearly every sign that a name may have (no
+# quote, since the tests write lines for a shell in quotes of their own). A throwaway branch, not for a merge.
+name: Other folders
+
+on:
+  push:
+    branches: [ci/windows-probe-folders]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: other-folders
+  cancel-in-progress: true
+
+jobs:
+  folders:
+    name: ${{ matrix.name }} ${{ matrix.shard }}/4
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        name: ["Jane Doe", "Zoë (2) [a] & 5% #1, b+c ~d"]
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - env:
+          NAME: ${{ matrix.name }}
+        run: |
+          mkdir -p "$HOME/$NAME/tmp"
+          cp -a . "$HOME/$NAME/forge"
+          cd "$HOME/$NAME/forge"
+          TMPDIR="$HOME/$NAME/tmp" python3 tests/run_tests.py --shard ${{ matrix.shard }}/4
