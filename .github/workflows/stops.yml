@@ -1,0 +1,40 @@
+name: Stops on Windows
+on:
+  push:
+    branches: [ci/windows-stops]
+permissions:
+  contents: read
+jobs:
+  window:
+    name: ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {part: solo, again: 9, tests: ctrl_c_in_a_run ctrl_c_in_a_run_2 ctrl_c_in_a_run_3 ctrl_c_in_a_run_4 ctrl_c_in_a_run_5 ctrl_c_in_a_run_6 ctrl_c_in_a_run_7 ctrl_c_in_a_run_8 ctrl_c_in_a_run_9 ctrl_c_in_a_run_10}
+          - {part: run, again: 6, tests: ctrl_c_in_a_run_of_tasks ctrl_c_in_a_run_of_tasks_2 ctrl_c_in_a_run_of_tasks_3 ctrl_c_in_a_run_of_tasks_4 ctrl_c_in_a_run_of_tasks_5 ctrl_c_in_a_run_of_tasks_6}
+          - {part: planning and retry, again: 6, tests: ctrl_c_in_planning ctrl_c_in_planning_2 ctrl_c_in_planning_3 ctrl_c_in_planning_4 ctrl_c_in_a_retry ctrl_c_in_a_retry_2 ctrl_c_in_a_retry_3}
+          - {part: closed windows, again: 0, tests: a_window_that_is_closed_on_a_run_of_tasks a_window_that_is_closed_on_a_run_by_its_front_door a_window_that_is_closed_on_a_solo_run a_window_that_is_closed_on_a_retry}
+          - {part: a window of before October 2024, again: 3, msys: disable_pcon, tests: ctrl_c_in_a_run ctrl_c_in_a_run_2 ctrl_c_in_a_run_of_tasks ctrl_c_in_a_run_of_tasks_2 ctrl_c_in_planning ctrl_c_in_a_retry a_window_that_is_closed_on_a_run_of_tasks a_window_that_is_closed_on_a_solo_run}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: 3.x
+      - name: Forge by npm
+        run: npm install --silent --global --prefix "$(cygpath -m "$RUNNER_TEMP")/npm" "./$(npm pack --silent | tail -1)" && ls "$(cygpath -u "$RUNNER_TEMP")/npm"
+      - name: The window
+        run: |
+          export NPM="$(cygpath -m "$RUNNER_TEMP")/npm"
+          [ -z "$PCON" ] || export MSYS="$PCON"
+          names=(); for one in $TESTS; do names+=("test_$one"); done
+          python -W ignore ci-probe/git_bash_window.py "${names[@]}"
+        env:
+          PCON: ${{ matrix.msys }}
+          TESTS: ${{ matrix.tests }}
+          AGAIN: ${{ matrix.again }}
