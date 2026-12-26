@@ -319,10 +319,13 @@ class Window(whole.HarnessCase):
         """What a Ctrl-C does to what goes on in the window, whose model is at work."""
         model = self.told_of('model')
         time.sleep(1)
+        at = len(shown.says())
         took = shown.ctrl_c()
         if took < 0 and 'BASH_ENV' in self.env:
             self.where()
         gone = self.gone(model)
+        print(f'\n===== {self.id().split(".")[-1]}, from Ctrl-C on:', *('   : ' + line[:170] for line in shown.says()[at:at + 2500].split('\n') if line.strip()),
+              sep='\n', flush=True)
         code = shown.code() if took >= 0 else 'none'
         whole.until(lambda: not self.left(), 20)
         if took >= 0 and 'BASH_ENV' in self.env and self.left():
@@ -368,7 +371,7 @@ class Window(whole.HarnessCase):
         self.assertNotIn('RUNNING', words.values())
 
     def retry(self) -> tuple:
-        self.does(works=['added.txt'], says='Something is wrong.\n\nFORGE_VERDICT: FAIL')
+        self.does(says='Something is wrong.\n\nFORGE_VERDICT: FAIL')
         plan = self.planned()
         subprocess.run(forge_proc.bash_cmd(SCRIPTS / 'forge-parallel.sh', 'run', str(plan)), env=self.env, cwd=self.repo, stdin=subprocess.DEVNULL,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=300)
@@ -391,12 +394,25 @@ class Window(whole.HarnessCase):
         self.tell(shown, 14, f'once more: exit code {code}')
         self.assertEqual(code, '0')
 
+    def last_steps(self, since, lines=22):
+        """What each bash that was at work then has done last."""
+        for path in sorted((self.root / 'traces').glob('*.txt'), key=lambda path: path.stat().st_mtime):
+            if path.stat().st_mtime > since:
+                text = path.read_text('utf-8', 'replace').splitlines()
+                print(f'   ~ {path.name}: {len(text)} lines, the last one {path.stat().st_mtime - since:.2f} s after the closing',
+                      *('   ~ ' + line[:250] for line in text[-lines:]), sep='\n', flush=True)
+
     def closed(self, shown, where):
         model = self.told_of('model')
         time.sleep(1)
+        since = time.time()
         shown.closes()
         gone = self.gone(model)
         whole.until(lambda: not self.left(), 30)
+        if 'BASH_ENV' in self.env:
+            self.last_steps(since)
+            print(*(f'   ; {path.relative_to(where)} {path.stat().st_mtime - since:+.2f} s {path.stat().st_size}' for path in sorted(where.rglob('*'))
+                    if path.is_file() and path.stat().st_mtime > since - 3), sep='\n', flush=True)
         words = {f'{path.parent.name}/{path.name}': path.read_text().strip() for path in [*where.glob('status'), *where.glob('tasks/*/status')]}
         self.tell(shown, 20, f'the window is closed: {shown.process.poll()}; the model has ended: {gone}; it says {words}',
                   *('left at work: ' + line for line in self.left()))
@@ -405,20 +421,30 @@ class Window(whole.HarnessCase):
         return words
 
     def test_a_window_that_is_closed_on_a_run_of_tasks(self):
+        if os.environ.get('TRACED'):
+            self.traced()
         self.does(works=['added.txt'], sleep=60)
         plan = self.planned()
         shown = Shown(self)
         shown.runs(f"'{posix(SCRIPTS / 'forge-parallel.sh')}' run '{posix(plan)}'")
         self.assertNotIn('RUNNING', self.closed(shown, plan).values())
 
-    def test_a_window_that_is_closed_on_a_run_by_its_front_door(self):
-        self.does(works=['added.txt'], sleep=60)
+    def test_a_window_that_is_closed_after_a_start(self):
+        """A run that was started for itself goes on."""
+        self.does(works=['added.txt'], sleep=15)
         plan = self.planned()
         shown = Shown(self)
-        shown.runs(f"forge run '{posix(plan)}'")
-        self.closed(shown, plan)
+        shown.runs(f"forge run start '{posix(plan)}'")
+        whole.until(shown.over, 60)
+        self.told_of('model')
+        shown.closes()
+        ended = self.over(plan)
+        self.tell(shown, 20, f'the window is closed: {shown.process.poll()}; the run ended with {ended}')
+        self.assertEqual((ended, (plan / 'tasks/task/status').read_text().strip()), ('0', 'PASS'))
 
     def test_a_window_that_is_closed_on_a_solo_run(self):
+        if os.environ.get('TRACED'):
+            self.traced()
         self.does(works=['added.txt'], sleep=60)
         run, line = self.solo()
         shown = Shown(self)
@@ -427,18 +453,23 @@ class Window(whole.HarnessCase):
 
     def test_a_window_that_is_closed_on_a_retry(self):
         plan, line = self.retry()
+        if os.environ.get('TRACED'):
+            self.traced()
         shown = Shown(self)
         shown.runs(line)
         self.closed(shown, plan)
 
-    def test_ctrl_c_in_planning(self):
+    def test_ctrl_c_in_planning(self, forge='forge'):
         self.does(sleep=60)
         (self.root / 'goal.md').write_text('Add a file and its test, in two parts.\n')
         shown = Shown(self)
-        shown.runs(f"forge run plan --repo . --goal-file '{posix(self.root / 'goal.md')}' --plan always --planner sonnet:low:claude")
+        shown.runs(f"{forge} run plan --repo . --goal-file '{posix(self.root / 'goal.md')}' --plan always --planner sonnet:low:claude")
         took, gone, words, code = self.stopped(shown, self.root)
         self.assertGreaterEqual(took, 0)
         self.assertTrue(gone)
+
+    def test_ctrl_c_in_planning_without_npm(self):
+        self.test_ctrl_c_in_planning(f"'{posix(SCRIPTS.parent / 'forge')}'")
 
     def test_ctrl_c_in_watch(self):
         self.does(works=['added.txt'], sleep=25)
