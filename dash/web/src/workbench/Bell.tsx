@@ -1,9 +1,10 @@
-// The bell (board 21): how many notes are unread, and in its list first what waits for the person now, from every run
-// and terminal (lib/waiting.ts), then what else happened, newest first. A press leads to what a note is about. A note
-// that is new while the page looks comes as a toast, which goes once the note is read, unless the page says it already,
-// being about the same run, or with the list of what needs you in sight: that reads it. While the page is hidden or
-// another window has the focus it comes as a system notification, once the user ticked "Also as system notifications" and
-// the browser allowed them. The tab's title counts the unread. Alt Shift A goes to what waits, one after the other.
+// The bell (board 21): how many notes are unread, in red where one of them waits for the person, and in its list first what
+// waits for them now, from every run and terminal (lib/waiting.ts), then what else happened, newest first. A press leads to
+// what a note is about. A note that is new while the page looks comes as a toast, which goes once the note is read, unless
+// the page says it already, being about the same run, or with the list of what needs you in sight: that reads it. While the
+// page is hidden or another window has the focus it comes as a system notification, once the user ticked "Also as system
+// notifications" and the browser allowed them. The tab's title counts the unread. Alt Shift A goes to what waits, one after
+// the other.
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
@@ -81,6 +82,7 @@ export function Bell({ bar = false }: { bar?: boolean }) {
   const waiting = waitingNow({ notes, runs, terminals: terminals?.sessions ?? [], failed, aside, now })
   const waits = new Set(waiting.map((note) => note.id))
   const others = notes.filter((note) => !waits.has(note.id))
+  const calls = notes.filter((note) => !note.read && waits.has(note.id)).length
   const more = all ? 0 : Math.max(0, waiting.length - SHOWN)
 
   useAnnounce(store, ask)
@@ -112,7 +114,7 @@ export function Bell({ bar = false }: { bar?: boolean }) {
   const row = (note: Note) => (
     <Row key={note.id} note={note} fresh={unseen.has(note.id) || !note.read} aside={!!note.waiting && !waits.has(note.id)} now={now} onPick={leads(note) ? pick : null} />
   )
-  const label = unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'
+  const label = ['Notifications', unread > 0 && `${unread} unread`, calls > 0 && (calls === 1 ? 'one needs you' : `${calls} need you`)].filter(Boolean).join(', ')
 
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
@@ -130,7 +132,7 @@ export function Bell({ bar = false }: { bar?: boolean }) {
           {unread > 0 && (
             <span
               aria-hidden="true"
-              className="absolute -top-0.5 -right-0.5 min-w-4 rounded-full bg-lamp-red px-1 font-mono text-[10px] leading-4 text-desk"
+              className={cn('absolute -top-0.5 -right-0.5 min-w-4 rounded-full px-1 font-mono text-[10px] leading-4', calls ? 'bg-lamp-red text-desk' : 'bg-key text-ink-strong inset-ring inset-ring-tile-line')}
             >
               {unread > 99 ? '99+' : unread}
             </span>
