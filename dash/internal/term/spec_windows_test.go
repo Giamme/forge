@@ -21,8 +21,9 @@ func TestGitBashIsAmongTheShellsAndStartsAsItsOwnWindowDoes(t *testing.T) {
 		t.Fatalf("the terminal runs %q", got)
 	}
 	p, _ := attach(t, s, 0)
-	if err := s.Write([]byte("echo it is $MSYSTEM\r")); err != nil {
+	// Which of the parts of MSYS2 it is built from is no matter: Git 2.56 went from MINGW64 to UCRT64.
+	if err := s.Write([]byte("echo it is ${MSYSTEM:+Git Bash}, begun as a login shell: $(shopt -q login_shell && echo yes)\r")); err != nil {
 		t.Fatal(err)
 	}
-	p.waitFor("it is MINGW64")
+	p.waitFor("it is Git Bash, begun as a login shell: yes")
 }
