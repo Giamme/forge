@@ -3585,7 +3585,7 @@ verify_group_stop() { # TERM the verify command's group; KILL it after FORGE_VER
   # The timer polls in short naps rather than sleeping the whole grace in one: it ends by
   # itself within a nap of the group's last member, and a long sleep left behind would hold
   # the plan lock it inherited.
-  ( trap - TERM INT
+  ( trap - HUP TERM INT
     ticks=$((FORGE_VERIFY_GRACE * 10))
     while forge_group_runs "$group" || { [ "$termed" = 0 ] && kill -0 "$group" 2>/dev/null; } || { forge_is_windows && [ -r "/proc/$group/winpid" ] && kill -0 "$group" 2>/dev/null; }; do
       if [ "$termed" = 0 ] && kill -TERM -- "-$group" 2>/dev/null; then termed=1; fi
@@ -3698,7 +3698,7 @@ verify_mark_stale_if_needed() { # verify_mark_stale_if_needed <out> <stale_statu
 verify_result_body() { # plan, checkout, artifact directory[, fixed source]
   local plan="$1" wt="$2" out="$3" cmd="" before after rc=0 repo jev_loaded=0 vretries
   FORGE_VERIFY_STOP=0 FORGE_VERIFY_GROUP="" FORGE_VERIFY_TIMER="" FORGE_VERIFY_GRACE=5
-  [ "${FORGE_RUN_STOPPABLE:-0}" = 1 ] && trap verify_signal TERM INT
+  [ "${FORGE_RUN_STOPPABLE:-0}" = 1 ] && trap verify_signal HUP TERM INT
   mkdir -p "$out"
   forge_metric_begin "$out" verification
   forge_metric_phase verification
@@ -3988,6 +3988,7 @@ forge_brief_start() { # forge_brief_start <plan>
     'import sys, forge_brief; forge_brief.note_missing_groups(sys.argv[1])' "$plan" || true
   python3 - "$plan" "$SKILL_DIR/scripts/forge-brief.py" <<'PY' || { note "brief: could not start the question writer"; return 0; }
 import os, subprocess, sys, time
+os.environ.pop('FORGE_ENDS_WITH', None)      # it may go on after the run (forge_proc.going_on_alone)
 plan, script = sys.argv[1], sys.argv[2]
 pidfile = os.path.join(plan, 'brief.pid')
 if not hasattr(os, 'fork'):
@@ -4149,7 +4150,7 @@ PY
 do_run() {
   local run_child="" run_stop=0 run_phase=pre run_rc=0 interrupted=0 vstopped=0
   FORGE_RUN_STOPPABLE=1
-  trap run_signal TERM INT
+  trap run_signal HUP TERM INT
   local PLAN="${1:?run needs a plan dir}"; shift
   FORGE_RUN_STARTED="$(forge_now)"   # the summary's overridden verdicts are this run's
   local run_argv=("$@")
@@ -4612,12 +4613,12 @@ do_verify() {
   # result says INTERRUPTED. Without a word there the plan reads as one whose checks never ran.
   local rc=0 run_rc=0 verify_job="" verify_stop=0
   FORGE_RUN_STOPPABLE=1
-  trap 'verify_stop=1; [ -n "$verify_job" ] && kill -TERM "$verify_job" 2>/dev/null' TERM INT
+  trap 'verify_stop=1; [ -n "$verify_job" ] && kill -TERM "$verify_job" 2>/dev/null' HUP TERM INT
   ( verify_result_body "$PLAN" "$int_wt" "$PLAN" ) <&0 &
   verify_job=$!
   [ "$verify_stop" = 1 ] && kill -TERM "$verify_job" 2>/dev/null
   run_wait "$verify_job"; rc=$run_rc
-  trap - TERM INT
+  trap - HUP TERM INT
   if [ "$verify_stop" = 1 ] && [ "$rc" != 0 ]; then
     rc=130
     # A stop that killed the job before its own handler was set left no word.
@@ -5105,6 +5106,8 @@ case "$CMD" in
   # No lock to get for these, but a planner that is paid in them: they too go on when nobody reads what they say (forge_said).
   plan|auto|next)
     [ -n "$FORGE_HEARD" ] || exec python3 "$SKILL_DIR/scripts/forge_start.py" "$SELF" "$CMD" "$@" ;;
+  # A part of another command: a model that it calls ends with it too (forge_proc.ending_with_this).
+  _*) [ -z "${FORGE_ENDS_WITH:-}" ] || export FORGE_ENDS_WITH="$FORGE_ENDS_WITH $$" ;;
 esac
 # Before anything is done: in an agent's sandbox a command would stop half way. `run`, `auto` and `combine` ask by themselves.
 case "$CMD $*" in
@@ -5120,9 +5123,12 @@ case "$CMD" in
     FORGE_DATASET_INVOCATION="inv-$(date +%s)-$$-$RANDOM"; export FORGE_DATASET_INVOCATION
     FORGE_DATASET_STARTED="$(date +%s)"
     FORGE_DATASET_ARGV=("$@")
-    # An adopt's or final review's snapshot goes too, whatever the exit path (#139).
-    trap 'forge_dataset_rc=$?; trap - EXIT; forge_drop_snapshot "${FORGE_REVIEW_SNAPSHOT:-}"; forge_drop_snapshot "${FINAL_REVIEW_SNAPSHOT:-}"; forge_dataset_invocation "$CMD" "$forge_dataset_rc" "$FORGE_DATASET_STARTED" ${FORGE_DATASET_ARGV[@]+"${FORGE_DATASET_ARGV[@]}"}; forge_said; exit "$forge_dataset_rc"' EXIT ;;
+    # An adopt's or final review's snapshot goes too, whatever the exit path (#139), and a second signal does not cut that short.
+    trap 'forge_dataset_rc=$?; trap - EXIT; trap "" HUP INT TERM; forge_drop_snapshot "${FORGE_REVIEW_SNAPSHOT:-}"; forge_drop_snapshot "${FINAL_REVIEW_SNAPSHOT:-}"; forge_dataset_invocation "$CMD" "$forge_dataset_rc" "$FORGE_DATASET_STARTED" ${FORGE_DATASET_ARGV[@]+"${FORGE_DATASET_ARGV[@]}"}; forge_said; exit "$forge_dataset_rc"' EXIT ;;
 esac
+# Ctrl-C also reaches the model that one of these waits for. Then it ends with the word and the code of a stop: as a planner that
+# failed, or a review that says no, it would ask for something that nobody has to do. The others have a handler of their own.
+case "$CMD" in plan|auto|next|review|integrate) trap 'note "$CMD: stopped"; exit 130' INT ;; esac
 # Subcommands implemented in the optional libraries fail clearly if the library is absent.
 need_fn() { declare -F "$1" >/dev/null || die "'$CMD' is not available: $1 is missing" 3; }
 # A plan with a frozen profile asks its decision-model gates from that copy (`plan` does it itself,
@@ -5134,9 +5140,9 @@ case "$CMD" in
   run)
     # The signal handler lives here, at the pid the user started: do_run is a subshell, and
     # bash runs a trap only between commands, so it is started in the background and waited
-    # for. A signal goes to it as TERM; do_run stops the scheduler or the verification.
+    # for. A signal, a closed terminal's too, goes to it as TERM; do_run stops the scheduler or the verification.
     run_signalled=0 run_job=""
-    trap 'run_signalled=1; [ -n "$run_job" ] && kill -TERM "$run_job" 2>/dev/null' TERM INT
+    trap 'run_signalled=1; [ -n "$run_job" ] && kill -TERM "$run_job" 2>/dev/null' HUP TERM INT
     # Older integrations' outcomes that came due (#120), read beside the run: bounded, never the exit code.
     forge_outcomes_harvest "${1:-}" </dev/null >/dev/null 2>&1 &
     outcomes_job=$!
@@ -5144,7 +5150,7 @@ case "$CMD" in
     run_job=$!
     [ "$run_signalled" = 1 ] && kill -TERM "$run_job" 2>/dev/null
     run_wait "$run_job"; rc=$run_rc
-    trap - TERM INT
+    trap - HUP TERM INT
     [ "$run_signalled" = 1 ] && [ "$rc" -gt 128 ] && rc=130
     if [ "$run_signalled" = 1 ]; then forge_kill_children "$outcomes_job"; kill "$outcomes_job" 2>/dev/null; fi
     wait "$outcomes_job" 2>/dev/null
@@ -5154,13 +5160,27 @@ case "$CMD" in
     # job it waits for. A signal stops that job's whole tree (forge_stop_tree, #129), and the retry
     # returns only once what it dispatched has stopped.
     retry_signalled=0 retry_job="" retry_dir="${1:+${2:+$1/tasks/$2}}"
-    trap 'retry_signalled=1; [ -n "$retry_job" ] && forge_stop_tree "$retry_job" "$retry_dir"' TERM INT
-    ( do_retry "$@" ) <&0 &
+    retry_stopped() { # retry_stopped <exit code>; a second signal must not cut it short
+      trap '' HUP TERM INT
+      retry_signalled="$1"
+      [ -z "$retry_job" ] || forge_stop_tree "$retry_job" "$retry_dir"
+    }
+    trap 'retry_stopped 129' HUP
+    trap 'retry_stopped 130' INT
+    trap 'retry_stopped 143' TERM
+    ( trap '' HUP; do_retry "$@" ) <&0 &   # a closed terminal: see run_wait
     retry_job=$!
-    [ "$retry_signalled" = 1 ] && forge_stop_tree "$retry_job" "$retry_dir"
+    [ "$retry_signalled" = 0 ] || forge_stop_tree "$retry_job" "$retry_dir"
     run_wait "$retry_job"; rc=$run_rc
-    trap - TERM INT
-    [ "$retry_signalled" = 1 ] && [ "$rc" -le 128 ] && rc=143
+    trap - HUP TERM INT
+    if [ "$retry_signalled" != 0 ]; then
+      rc="$retry_signalled"
+      # As the scheduler does: nothing works on this one any more.
+      if [ -f "$retry_dir/status" ] && [ "$(task_status "$1" "$2")" = RUNNING ]; then
+        echo INTERRUPTED > "$retry_dir/status"
+        note "retry: '$2' is stopped; it goes on with: forge-parallel.sh retry $1 $2"
+      fi
+    fi
     exit "$rc" ;;
   integrate) do_integrate "$@"; rc=$?; forge_outcomes_harvest "${1:-}"; exit "$rc" ;;
   accept)    need_fn do_accept;  do_accept "$@" ;;

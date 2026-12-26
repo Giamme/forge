@@ -117,6 +117,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import unicodedata
 
@@ -133,6 +134,7 @@ import forge_split  # noqa: E402
 
 ROOT = _SCRIPTS.parent
 PARALLEL = _SCRIPTS / 'forge-parallel.sh'
+GUARD = _SCRIPTS / 'forge-guard.py'
 STATE = 'frontdoor.json'          # what plan and start recorded, in the plan dir
 START_MARK = 'run.start'          # made once, by the first start: a second one is refused
 PLAN_LOG, PLAN_DONE = 'plan.log', 'plan.done'
@@ -143,6 +145,7 @@ WRAPPER = '"${@:2}"; rc=$?; printf "%s\\n" "$rc" > "$1.tmp" && mv -f "$1.tmp" "$
 VALUE_FLAGS = ('--repo', '--goal-file', '--after', '--at', '--plan-dir', '--replace')   # plan's own, with --detach; the others are auto's
 AFTER = ('verify', 'review', 'integrate')   # what ends a run, each a command of forge-parallel.sh
 AT_ONCE = 2.0                     # seconds a command that ends a run is watched for a refusal before it is left to work
+LOOKS_S = 0.2                     # how often a planning in front looks whether it is asked to stop
 FIRST_SIGN = dict(review='final-review-*', integrate='integrate-*/integrate.result')   # what each makes once it is not refused
 ANSWERS = (5, 6)                  # how one of them ends that did its work and says no: the checks or the review, a conflict
 SPLIT = ('task', 'planner', 'at', 'state', 'waits', 'ended', 'parts', 'text', 'words', 'failure')   # of split.json, forge_split.py
@@ -401,25 +404,44 @@ def detach(argv, plan: Path, log: Path, done: Path) -> dict:
     with open(log, 'ab') as out:
         process = subprocess.Popen(forge_proc.held(forge_proc.bash_cmd('-c', WRAPPER, 'forge-run', str(done), *map(str, argv))),
                                    stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, cwd=str(plan),
-                                   **forge_proc.popen_group_kwargs())
+                                   **forge_proc.popen_group_kwargs(env=forge_proc.going_on_alone()))
     return forge_proc.named(process.pid)
 
 
 def follow(argv, plan: Path, log: Path, done: Path) -> int:
-    """Run argv as detach does, copying its output to stderr until it ends. Its exit code."""
+    """Run argv as detach does, copying its output to stderr until it ends. Its exit code. What asks this process to stop ends the
+    planning with it, whoever was asked besides: a Ctrl-C reaches both, a TERM only this one."""
+    asked: list[int] = []
+    forge_proc.on_stop(lambda number, _frame: asked.append(number))
     with open(log, 'ab') as out:
         process = subprocess.Popen(forge_proc.held(forge_proc.bash_cmd('-c', WRAPPER, 'forge-run', str(done), *map(str, argv))),
                                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                   cwd=str(plan))
+                                   cwd=str(plan), env=forge_proc.ending_with_this())
         state = read_state(plan) or {}
         state.setdefault('plan', {}).update(forge_proc.named(process.pid))
         write_state(plan, state)
-        for chunk in iter(lambda: process.stdout.readline(), b''):
-            out.write(chunk)
-            out.flush()
-            with contextlib.suppress(OSError, ValueError):
-                sys.stderr.buffer.write(chunk)
-                sys.stderr.flush()
+
+        def pass_on() -> None:
+            for line in iter(process.stdout.readline, b''):
+                out.write(line)
+                out.flush()
+                with contextlib.suppress(OSError, ValueError):
+                    sys.stderr.buffer.write(line)
+                    sys.stderr.flush()
+
+        # In a thread: Windows lets nothing through to one that reads a pipe.
+        reader = threading.Thread(target=pass_on, daemon=True)
+        reader.start()
+        while reader.is_alive() and not asked:
+            reader.join(LOOKS_S)
+        if asked:
+            subprocess.run([sys.executable, str(GUARD), 'stop-tree', str(process.pid)], stdin=subprocess.DEVNULL,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            process.wait()
+            reader.join(LOOKS_S)
+            done.unlink(missing_ok=True)        # a planning that was stopped has no code to go by, whichever of them was faster
+            print('forge: the planning is stopped; nothing was started', file=sys.stderr)
+            return 128 + asked[0]
         return process.wait()
 
 

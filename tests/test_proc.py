@@ -272,6 +272,34 @@ class ForgeProcTests(unittest.TestCase):
             if forge_proc.SIGUSR1 is not None and prev is not None:
                 signal.signal(forge_proc.SIGUSR1, prev)
 
+    def said_by(self, code: str, through=(), **how) -> str:
+        env = dict(how.pop('env', os.environ), PYTHONPATH=str(SCRIPTS))
+        return subprocess.run([*through, sys.executable, '-c', 'import os, signal, time, forge_proc\n' + code], env=env, capture_output=True,
+                              text=True, timeout=30, **how).stdout.strip()
+
+    @unittest.skipIf(forge_proc.IS_WINDOWS, 'there a job object ends what a process started')
+    def test_what_a_command_starts_is_told_who_waits_for_it(self) -> None:
+        env = forge_proc.ending_with_this(forge_proc.going_on_alone())
+        who = 'print(*forge_proc.owners())'
+        self.assertEqual(env[forge_proc.ENDS_WITH], str(os.getpid()))
+        self.assertEqual(self.said_by(who, env=env), str(os.getpid()))
+        self.assertEqual(self.said_by('print(forge_proc.ending_with_this()[forge_proc.ENDS_WITH] == f"{os.getppid()} {os.getpid()}")', env=env), 'True')
+        self.assertEqual(self.said_by(who, env=forge_proc.going_on_alone(env)), '')
+        shells = ('/bin/sh', '-c', '"$@"; exit $?', 'sh') * 2       # in between, as Linux says it and as a Mac does, without /proc
+        self.assertEqual(self.said_by(who, shells, env=env), str(os.getpid()))
+        self.assertEqual(self.said_by('forge_proc._stat = lambda pid: []\n' + who, shells, env=env), str(os.getpid()))
+        # an environment that something else kept: whoever it names did not start this
+        other = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'], stdin=subprocess.DEVNULL)
+        self.addCleanup(other.wait)
+        self.addCleanup(other.kill)
+        self.assertEqual(self.said_by(who, env=dict(env, **{forge_proc.ENDS_WITH: f'{os.getpid()} {other.pid}'})), '')
+
+    @unittest.skipIf(forge_proc.IS_WINDOWS, 'it has no such signal')
+    def test_a_terminal_that_closes_asks_to_stop_unless_that_is_ignored(self) -> None:
+        closes = 'asked = []\nforge_proc.on_stop(lambda *_: asked.append(1))\nos.kill(os.getpid(), signal.SIGHUP)\ntime.sleep(0.05)\nprint(len(asked))'
+        self.assertEqual(self.said_by(closes), '1')
+        self.assertEqual(self.said_by(closes, preexec_fn=lambda: signal.signal(signal.SIGHUP, signal.SIG_IGN)), '0')     # as under nohup
+
     def test_guard_ping_identity_session_and_stop_tree(self) -> None:
         guard = SCRIPTS / 'forge-guard.py'
         ping = subprocess.run([sys.executable, str(guard), 'ping'], capture_output=True, text=True, timeout=10)

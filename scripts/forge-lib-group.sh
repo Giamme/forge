@@ -183,7 +183,7 @@ do_group() (
   snap="$G/review-$round-$$"     # not `local`: the trap needs it (see forge_tree)
   for stale in "$G"/review-*; do forge_drop_snapshot "$stale"; done
   trap 'forge_drop_snapshot "$snap"' EXIT
-  trap 'exit 143' TERM INT
+  trap 'exit 143' HUP TERM INT
   if ! forge_review_snapshot "$cand" "$base" "$commit" "$snap" 2>> "$G/merge.out"; then
     note "group $gid: could not make the reviewer's copy of the files — see $G/merge.out"
     group_end "$G" "$round" ERROR "$qa"; return 0

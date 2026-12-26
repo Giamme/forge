@@ -133,6 +133,17 @@ def install_signal(sig: int | None, handler) -> None:
         signal.signal(sig, handler)
 
 
+def on_stop(handler) -> None:
+    """Have `handler` called for each way in which this process is asked to stop: a TERM, Ctrl-C, on Windows Ctrl-Break and a
+    window that closes, elsewhere a terminal that closes. The last one stays ignored where whoever began this had it so, as
+    nohup does."""
+    hangs_up = getattr(signal, 'SIGHUP', None)
+    if hangs_up is not None and signal.getsignal(hangs_up) == signal.SIG_IGN:
+        hangs_up = None
+    for sig in (signal.SIGTERM, signal.SIGINT, hangs_up, SIGBREAK):
+        install_signal(sig, handler)
+
+
 @contextlib.contextmanager
 def mask_sigterm():
     """Block SIGTERM around non-interruptible writes on POSIX; no-op on Windows."""
@@ -146,14 +157,58 @@ def mask_sigterm():
         yield
 
 
-def popen_group_kwargs(*, detached: bool = False) -> dict[str, object]:
-    """Keyword arguments placing a subprocess into its own group/session."""
+def popen_group_kwargs(*, detached: bool = False, env: dict[str, str] | None = None) -> dict[str, object]:
+    """Keyword arguments placing a subprocess into its own group/session. A detached one goes on when this process has ended, and
+    its environment, ``env`` or this one's, says so too (``going_on_alone``)."""
+    given: dict[str, object] = {'env': going_on_alone(env)} if detached else {} if env is None else {'env': env}
     if IS_WINDOWS:
         flags = getattr(subprocess, 'CREATE_NEW_PROCESS_GROUP', 0) | _CREATE_NO_WINDOW
         if detached:
             flags |= getattr(subprocess, 'DETACHED_PROCESS', 0)
-        return {'creationflags': flags}
-    return {'start_new_session': True}
+        return {'creationflags': flags, **given}
+    return {'start_new_session': True, **given}
+
+
+def came_of(other: int) -> bool:
+    """Whether ``other`` started this process, or the one that started it, and so on up, as far as this system says it."""
+    pid, seen, parents = os.getppid(), set(), {}
+    while pid > 0 and pid != other and pid not in seen:
+        seen.add(pid)
+        stat = _stat(pid)
+        if not stat and not parents:        # no /proc, as on a Mac
+            with contextlib.suppress(OSError, ValueError, subprocess.SubprocessError):
+                said = subprocess.run(['/bin/ps', '-axo', 'pid=,ppid='], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=5).stdout
+                parents = dict(tuple(map(int, line.split())) for line in said.splitlines())
+        pid = int(stat[1]) if stat else parents.get(pid, 0)
+    return 0 < pid == other
+
+
+def owners() -> list[int]:
+    """The commands of forge's that take in what this process does, the nearest one last (``ending_with_this``). Their names can also
+    have come here with an environment that something else kept, long after they had ended: so they count only while the nearest one
+    is an ancestor of this process."""
+    told = [int(number) for number in os.environ.get(ENDS_WITH, '').split() if number.isdigit()]
+    above = [number for number in told if number != os.getpid()]       # itself, where a script starts again to get its lock
+    return above if above and came_of(above[-1]) else []
+
+
+ENDS_WITH = 'FORGE_ENDS_WITH'
+
+
+def ending_with_this(env: dict[str, str] | None = None) -> dict[str, str]:
+    """The environment, ``env`` or this process's own, for what this process starts and waits for: a model that is called in it ends
+    when this process, or one of its ``owners``, is gone (``forge-guard.py track``). A kill tells nobody but the one it hits. Codex, for
+    one, kills a command 50 ms after it has asked it to end, and the model went on at the cost of whoever had stopped it, with nobody left
+    to take its work in. On Windows the job of whoever is killed ends all of it (``exec_or_exit``, ``held``)."""
+    env = dict(os.environ if env is None else env)
+    return env if IS_WINDOWS else {**env, ENDS_WITH: ' '.join(map(str, [*owners(), os.getpid()]))}
+
+
+def going_on_alone(env: dict[str, str] | None = None) -> dict[str, str]:
+    """The same for what goes on when this process has ended: a run in the background, an answer in a chat, a summary."""
+    env = dict(os.environ if env is None else env)
+    env.pop(ENDS_WITH, None)
+    return env
 
 
 def held(argv: list[str], *, leaves_nothing: bool = False) -> list[str]:
@@ -276,7 +331,7 @@ def exec_or_exit(argv: list[str], env: dict[str, str] | None = None, *, inherit_
     """Replace the current process on POSIX. On Windows it stays, so that inherited locks remain held, and is what the command
     is elsewhere: ending it ends all that the command started. The command goes on when nobody reads any more what it prints
     (``outlive_the_reader``): FORGE_HEARD_BY names the process that passes it on, 0 where there is none to wait for."""
-    env = dict(os.environ if env is None else env, FORGE_HEARD_BY=str(outlive_the_reader() or 0))
+    env = dict(ending_with_this(env), FORGE_HEARD_BY=str(outlive_the_reader() or 0))
     if not IS_WINDOWS:
         os.execvpe(argv[0], argv, env)
         raise AssertionError('unreachable')
