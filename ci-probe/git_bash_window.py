@@ -167,9 +167,13 @@ class Window(whole.HarnessCase):
         for name in ('CI', 'FORGE_SETUP', 'PYTHONUNBUFFERED', 'PYTHONUTF8', 'PYTHONIOENCODING', 'GITHUB_ACTIONS'):
             self.env.pop(name, None)
         self.home = home
+        self.keys = self.root / 'keys.txt'
+        self.env['KEYS_LOG'] = str(self.keys)
 
     def tell(self, shown, last=40, *more):
         lines = [line for line in shown.says().split('\n') if line.strip()]
+        if self.keys.exists():
+            more = (*more, *('keys: ' + line for line in self.keys.read_text().splitlines()))
         print(f'\n===== {self.id().split(".")[-1]}: {len(lines)} lines', *('   | ' + line[:170] for line in lines[-last:]),
               *('   > ' + str(line) for line in more), sep='\n', flush=True)
 
@@ -207,6 +211,10 @@ class Window(whole.HarnessCase):
         for number, _, _, name, line, *_ in rows:
             if number in chain and name not in ('python.exe', 'python3.exe', 'conhost.exe', 'cdb.exe', 'powershell.exe'):
                 print(f'   ! {number} {name} {line[:150]}', flush=True)
+                self.stacks(number)
+        for number, _, _, name, line, *_ in rows:
+            if name == 'mintty.exe' and f'forge-{os.getpid()}-' in line:
+                print(f'   ! {number} {name}, the window itself', flush=True)
                 self.stacks(number)
 
     def stacks(self, number):

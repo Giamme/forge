@@ -11,8 +11,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {part: review as it goes, again: 3, tests: ctrl_c_in_a_review ctrl_c_in_a_review_2 ctrl_c_in_a_review_3}
-          - {part: review step by step, again: 3, traced: 1, tests: ctrl_c_in_a_review ctrl_c_in_a_review_2 ctrl_c_in_a_review_3}
+          - {part: review with the keys left there, again: 3, keys: kept, tests: ctrl_c_in_a_review ctrl_c_in_a_review_2 ctrl_c_in_a_review_3}
+          - {part: review, again: 6, keys: dropped, tests: ctrl_c_in_a_review ctrl_c_in_a_review_2 ctrl_c_in_a_review_3 ctrl_c_in_a_review_4 ctrl_c_in_a_review_5 ctrl_c_in_a_review_6}
+          - {part: retry, again: 6, keys: dropped, tests: ctrl_c_in_a_retry ctrl_c_in_a_retry_2 ctrl_c_in_a_retry_3 ctrl_c_in_a_retry_4 ctrl_c_in_a_retry_5 ctrl_c_in_a_retry_6}
+          - {part: 'solo, run, planning, integrate, verify, auto', again: 3, keys: dropped, tests: ctrl_c_in_a_run ctrl_c_in_a_run_2 ctrl_c_in_a_run_3 ctrl_c_in_a_run_of_tasks ctrl_c_in_a_run_of_tasks_2 ctrl_c_in_planning ctrl_c_in_planning_2 ctrl_c_in_an_integrate ctrl_c_in_an_integrate_2 ctrl_c_in_a_verify ctrl_c_in_an_auto}
     runs-on: windows-latest
     timeout-minutes: 30
     defaults:
@@ -24,7 +26,9 @@ jobs:
         with:
           python-version: 3.x
       - name: Forge by npm
-        run: npm install --silent --global --prefix "$(cygpath -m "$RUNNER_TEMP")/npm" "./$(npm pack --silent | tail -1)" && ls "$(cygpath -u "$RUNNER_TEMP")/npm"
+        run: npm install --silent --global --prefix "$(cygpath -m "$RUNNER_TEMP")/npm" "./$(npm pack --silent | tail -1)" && python ci-probe/keys.py "$(cygpath -m "$RUNNER_TEMP")/npm"
+        env:
+          KEYS: ${{ matrix.keys }}
       - name: The window
         run: |
           export NPM="$(cygpath -m "$RUNNER_TEMP")/npm"
@@ -36,3 +40,19 @@ jobs:
           TESTS: ${{ matrix.tests }}
           AGAIN: ${{ matrix.again }}
           TRACED: ${{ matrix.traced }}
+
+  own:
+    name: Forge's own tests
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+        working-directory: tests
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: 3.x
+      - name: Stops, processes, front doors
+        run: for one in test_stops test_proc test_guards.StopTreeTests test_guards.ClosingTerminalTests test_entrypoints; do echo "## $one"; python3 -W ignore -m unittest "$one" || red=1; done; exit "${red:-0}"
