@@ -440,6 +440,14 @@ for (const { path, how, before, after } of list) show(path, how, before, after) 
 `{ run, task }` counts in what one task of the run has on its own branch. A run that was merged has no branch any
 more: then it is the commit that was accepted.
 
+A section on a run's page is kept when the person goes to another run, and hears of eight runs at most. `following`
+lets go of the one before:
+
+```js
+const follow = following(forge) // from ./~kit/run-files.js too
+await follow(run)               // as the page starts, and at each context.changed: runs.changed tells of this run alone
+```
+
 Pictures and sounds come as bytes, and one more action says what each weighs before any is read:
 
 ```json
@@ -1093,7 +1101,8 @@ page, which merges it once nothing is in the way. A run without one offers to pu
 does the bell when a run is finished (a switch in the extension's settings turns that off). **File as
 an issue** on a finding writes it up with its file and line. The finding then shows its issue, and forge does not file
 it a second time. **From an issue** in a message attaches an issue or a pull request with its text, and **Start a run**
-on an issue makes it the run's goal.
+on an issue makes it the run's goal. A run that mends a failed check goes on from the run whose work the check was about;
+for any other branch, Start a run says which one is checked out, and types the line that switches.
 
 A run belongs to a pull request by its branch, or because its goal names an issue that the pull request closes. The
 extension keeps no list of its own for it.
@@ -1119,7 +1128,8 @@ through the `gh` you signed in to, so it sees what you may see there, and the ap
   when it runs next, which job waits for which, and its file. You start it with the inputs it asks for, an environment
   picked from those the repository has.
 - **Mend it in a run** writes a failure into Start a run, with what the log says, the places it names and the commits
-  since it last passed. **Run again** takes the jobs that failed, all jobs, or those that failed with a longer log.
+  since it last passed. Where it failed on the branch of a run, the new run goes on from that one's work. **Run again**
+  takes the jobs that failed, all jobs, or those that failed with a longer log.
 
 `?` lists the keys. Its settings say which runs the bell tells you of: yours that fail, all of yours, or only those you
 follow with the bell at their head. A run that waits for your approval is told too, unless you chose the last. They
@@ -1258,12 +1268,14 @@ picked, draws and changes frames, looks at them as pictures, checks them and ans
 changes shows on your canvas as it happens, with its name, as one step you can take back. What it changes on the frame of
 a phone holds there alone, too, and it is told so. The view goes along
 to what is out of sight, but not while you have a hand on the canvas; **Follow what an AI does**, beside the
-zoom, turns that off. Ask it where something is, and the canvas goes there. A picture or a font of the project it names by its path, and gets it on the board. Any AI you run
+zoom, turns that off. While you look at all boards, one that it makes opens before you. Ask it where something is,
+and the canvas goes there. A picture or a font of the project it names by its path, and gets it on the board. Any AI you run
 in a terminal can have the same tools (see [Tools for your AI](#tools-for-your-ai)), and the `forge-design-board` skill
 tells it how to work with them, or on the files when the app is closed.
 
 **In the app's own pages.** **Start a run** on a board fills Start a run with its frames, what leads where, its
-tokens and its open notes. The page of a run whose goal names a board shows the frames it builds, and **Open in
+tokens and its open notes. A run starts from your last commit: while the board is not in it, Start a run says so and
+types the line that commits it. The page of a run whose goal names a board shows the frames it builds, and **Open in
 Design** leads to them. **Attach from** in a message takes a frame, or a whole board, with its picture.
 
 **From a terminal**, with no app open:
@@ -1382,7 +1394,7 @@ main lines are drawn, and the others when you look at a part (`A` draws them all
 |---|---|
 | **Parts** | The folders, the files and what is in them, as a tree |
 | **Changes** | What two versions differ in: what to look at first, then each part and link that is new or gone, with its lines of code |
-| **Health** | What is worth mending: broken rules and layers, circles, packages that reach into each other's files, parts that keep changing together although nothing joins them, files that too much goes through, files nothing uses. Each says what it costs and what would mend it, and **Mend it with a run** hands it to a run. What may stay is accepted, with a reason |
+| **Health** | What is worth mending: broken rules and layers, circles, packages that reach into each other's files, parts that keep changing together although nothing joins them, files that too much goes through, files nothing uses. Each says what it costs and what would mend it, and **Mend it with a run** hands it to a run, which goes on from the run that is compared. What may stay is accepted, with a reason |
 | **Flows** | How something goes through the project, played step by step on the map: the ways found in its code, and those you or your AI wrote |
 
 **The ways through the code.** Wherever something comes in, be it an address that is asked, a page that opens, a command,
@@ -1684,7 +1696,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `ui.toast` | none | the page | A toast: {title, description, lamp}, cut at 200 and 400 characters. Three of an extension show or wait at a time, and the next takes the place of one of them |
 | `ui.status` | none | the page | The extension's status bar item: {text, lamp}; an empty text takes it away |
 | `ui.notify` | notify | the app's server | A notification in the bell, told once per key: {key, title, meta, panel, context}. A press on it opens panel, one of the extension's own, in the project the call was about, and that page hears opened with the context (4 KB at most); without panel, the extension's first page |
-| `ui.start_run` | none | the page | Opens Start a run with a goal written in, in the frame's project: {goal}; the user sends it, and has an Undo for what they were writing there. Offered where ui.open is |
+| `ui.start_run` | none | the page | Opens Start a run with a goal written in, in the frame's project: {goal, after, branch}; the user sends it, and has an Undo for what they were writing there. after is the key of a run that the new one goes on from, once every task of that one is in. branch is the one that has what the goal is about: where it is not checked out, the app says that the run would not see it, with a key that switches to it. Offered where ui.open is |
 | `ui.open_url` | none, after a click | the page | Opens an http or https address in the browser: {url} |
 | `ui.copy` | none, after a click | the page | Copies text: {text} |
 | `ui.menu` | none | the page | The app’s own menu, at a point of the frame the user just pressed in: {x, y, items: [{id, title, icon, keys, checked, disabled, danger, items} or {separator: true}]}. Answers {picked}: the id, or null when the user closed it. An entry {id, paste: true, disabled} is the app’s own Paste, for the capability clipboard: with its id comes text, what the clipboard holds |
@@ -1856,7 +1868,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `~kit/css.js` | parse(text): a stylesheet as rules and declarations that know their place in it; setDecl, dropDecl, addRule, dropBlock: a change as the few characters it replaces, which apply(text, edits) does; inline(text) for a style attribute; weight(selector). |
 | `~kit/patch.js` | diff(before, after): what a change did to a text, small enough to keep; patch(text, hunks, back): does it again, or takes it back, on a text that has changed since in other places; merge(base, mine, theirs, {wins}): two changes of one text in one, undefined where both changed the same place, and null is a file that is not there; Changes: those that a file does not have yet, which go on with what others write in it: add({from, now}), onto(was, mine, there), written(change), undone(). |
 | `~kit/steps.js` | Steps: what was done to a project's files, kept in the extension's store, for undo and redo that a page and the AI's tools share: Steps.open(forge, {folder}), run({title, by, join}, async (work) => work.write(path, text, from) \| create \| remove \| move), undo(touches(path)), redo(…). A path may be a folder. For files in two places, {at: (path) => ({folder, path})} says which one is where. With from, the text that was read, a write keeps what others wrote meanwhile. create and move answer the path; as a function, (taken) => path, it is asked for another name while a file has that one, also one that came after your last look at the project. An undo takes back what the step did, not what others wrote since. Owed: what the file of an open document did not get, as on a full disk, which is tried again until the file has it: new Owed(doc, again, tell), is(error or null). nowNamed(path, find): the name by which find(name) finds something, once a file has another or its folder has; names(path): all that the steps tell of. |
-| `~kit/run-files.js` | The files that a run changed, or one task of it, at their commits: changesOf(forge, {run, task}, as) answers {goal, list: [{path, was, how, from, to}]}, how being changed, new, moved or gone, and as(files) makes the extension's own things of them, as sameThings does, to which door.wav that became door.ogg is one that changed; bothOf(list, async (commit, path) => …, came) gives each what it was and what it is, before and after; read(forge, action, fields, {base64}) runs a read and answers what it printed, or null. For pictures and sounds, nameAt(one, 'before' or 'after') is what git calls it, weigh(forge, names) a Map of how many bytes each has, and blobAt(forge, action, name, {type, weights}) the file itself, a Blob. The manifest declares the actions commit and changed, one that reads a file, and weights for weigh: the guide has them under What a run changed. |
+| `~kit/run-files.js` | The files that a run changed, or one task of it, at their commits: changesOf(forge, {run, task}, as) answers {goal, list: [{path, was, how, from, to}]}, how being changed, new, moved or gone, and as(files) makes the extension's own things of them, as sameThings does, to which door.wav that became door.ogg is one that changed; bothOf(list, async (commit, path) => …, came) gives each what it was and what it is, before and after; read(forge, action, fields, {base64}) runs a read and answers what it printed, or null. For pictures and sounds, nameAt(one, 'before' or 'after') is what git calls it, weigh(forge, names) a Map of how many bytes each has, and blobAt(forge, action, name, {type, weights}) the file itself, a Blob. const follow = following(forge), then await follow(run), hears runs.changed of the run that a page shows, and no more of the one before. The manifest declares the actions commit and changed, one that reads a file, and weights for weigh: the guide has them under What a run changed. |
 | `~kit/names.js` | fileName(text, most): what somebody calls a thing, as a file is called: Arrow (left) is arrow-left, Łódź is lodz, and other scripts keep their letters. '' when it has no letter and no number. latin(text): the Latin letters of a text without their accents. |
 | `~kit/tabs.js` | A document in a tab of its own: openTab(forge, {panel, title(name)}, name, look, more) opens one, which finds look in hello.context.look, and more beside it. new Tab(forge, hello.document, {panel, title, all, find, open, names, why, look, draw}) is what a page needs that is open for one: show(more) opens it, page(reads, more) is what stands there while there is nothing to see, with other keys in more, is(name), other(name) opens another in a tab of its own, home(context) goes to the page without a document, own(step) goes by which steps are about it. cameLast(forge, hello, (last) => …, key): whether this is the page that the person came to last, which answers when an AI asks what is open. With the key that your store has it under, it is told once more when the page that they left still writes there. |
 | `~kit/show.js` | What an AI's tool shows a person, in a page that they look at: const shown = showing(forge) on the background page, then await shown(call, what) says whether a page brought it before them; if none did, ui.open leaves them a key. shows(forge, hello, {has(what), takes(what), show(what)}) on every other page: has says that it is open there and takes that the page would open it, both no while the person is at work in it. |

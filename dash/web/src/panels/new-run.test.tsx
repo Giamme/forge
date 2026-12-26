@@ -229,6 +229,80 @@ describe('Start a run', () => {
   })
 })
 
+describe('What a run would not see', () => {
+  const CHECKOUT = '/api/projects/checkout?folder=%2Fsrc%2Fshop'
+  const left = (...paths: string[]) => ({ [CHECKOUT]: { branch: 'main', dirty: { total: paths.length, paths } } })
+  const TERMINAL = { id: 't1', title: 'Commit', dir: '/src/shop', command: [], opener: 'you', harness: '', cols: 80, rows: 24, pid: 1, started: NOW, exit: null, ended: null }
+  const draft = (goal: string, more = {}) => ({ 'newrun.draft': { goal, repo: '/src/shop', ...more } })
+  type Shown = Awaited<ReturnType<typeof panel>>['h']
+  const asked = (h: Shown) => h.fetch.mock.calls.some(([path]) => path === CHECKOUT)
+  const opened = (h: Shown) => h.fetch.mock.calls.filter(([path, init]) => path === '/app/terminals' && init?.method === 'POST').map(([, init]) => JSON.parse(String(init!.body)))
+
+  it('is what the goal names and nobody committed, with a terminal that has the line to commit it', async () => {
+    const { h } = await panel(<StartRunPanel />, {
+      values: draft('Build the screens of the design board "Settings"\n\nIt is in design/boards/settings.'),
+      routes: { ...left('design/boards/settings/board.json', 'design/boards/settings/frames/main.html', 'notes.txt'), 'POST /app/terminals': TERMINAL },
+    })
+    expect(await screen.findByText('Not committed yet: design/boards/settings')).toBeInTheDocument()
+    expect(screen.getByText('A run starts from your last commit, so it will not see this.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Commit it' }))
+    await waitFor(() => expect(opened(h)).toEqual([{ dir: '/src/shop', title: 'Commit', typed: 'git add -- design/boards/settings; git commit -m "Save design/boards/settings" -- design/boards/settings' }]))
+  })
+
+  it('is not asked for while the goal names no file, nor for a run that goes on from another', async () => {
+    const { h } = await panel(<StartRunPanel />, { values: draft('Make the search faster'), routes: left('notes.txt') })
+    const goal = await screen.findByRole('textbox', { name: 'What should this run do?' })
+    expect(asked(h)).toBe(false)
+    await userEvent.type(goal, ', as notes.txt says')
+    expect(await screen.findByText('Not committed yet: notes.txt')).toBeInTheDocument()
+    cleanup()
+    const { h: after } = await panel(<StartRunPanel />, { values: draft('Mend src/a.js', { after: { key: 'k1', title: 'Search' } }), routes: left('src/a.js') })
+    expect(await screen.findByText('Search')).toBeInTheDocument()
+    expect(asked(after)).toBe(false)
+  })
+
+  it('is any file on the plan that waits, and first of all those that its goal or its tasks name', async () => {
+    const at = { 'newrun.plan': 'p1' }
+    const { h } = await panel(<ApprovalPanel />, { values: at, routes: { [PLAN_PATH]: plan(), ...left('notes.txt', 'todo.txt'), 'POST /app/terminals': TERMINAL } })
+    expect(await screen.findByText('2 files in this project are not committed')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Commit them' }))
+    await waitFor(() => expect(opened(h)).toEqual([expect.objectContaining({ typed: 'git add -A; git commit -m "Work so far"' })]))
+    cleanup()
+    await panel(<ApprovalPanel />, { values: at, routes: { [PLAN_PATH]: plan(), ...left('notes.txt', 'web/pager.tsx') } })
+    expect(await screen.findByText('Not committed yet: web/pager.tsx')).toBeInTheDocument()
+    cleanup()
+    for (const nothing of [{ [CHECKOUT]: { branch: null, dirty: null } }, left(), {}]) {
+      await panel(<ApprovalPanel />, { values: at, routes: { [PLAN_PATH]: plan(), ...nothing } })
+      expect(await screen.findByRole('button', { name: /Approve and run/ })).toBeInTheDocument()
+      expect(document.querySelector('[data-slot="not-seen"]')).toBeNull()
+      cleanup()
+    }
+  })
+
+  it('is a branch that the goal is about and nobody checked out, with a terminal that has the line to go there', async () => {
+    const about = draft('Mend the job "unit" of the workflow Tests', { branch: 'feat/search' })
+    const { h } = await panel(<StartRunPanel />, { values: about, routes: { ...left('notes.txt'), 'POST /app/terminals': TERMINAL } })
+    expect(await screen.findByText('This is about feat/search, and main is checked out')).toBeInTheDocument()
+    expect(screen.getByText('A run starts from the branch that is checked out, so it will not see what is on the other.')).toBeInTheDocument()
+    expect(screen.queryByText(/committed/)).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Switch to it' }))
+    await waitFor(() => expect(opened(h)).toEqual([{ dir: '/src/shop', title: 'Switch to feat/search', typed: 'git fetch origin; git switch feat/search' }]))
+    // An edit leaves it, another goal does not.
+    const goal = screen.getByRole('textbox', { name: 'What should this run do?' })
+    await userEvent.type(goal, ' on Windows')
+    expect(screen.getByText(/^This is about feat/)).toBeInTheDocument()
+    fireEvent.change(goal, { target: { value: 'Make the search faster' } })
+    expect(screen.queryByText(/^This is about/)).toBeNull()
+    cleanup()
+    for (const there of [{ branch: 'feat/search', dirty: { total: 0, paths: [] } }, { branch: null, dirty: null }]) {
+      const { h: shown } = await panel(<StartRunPanel />, { values: about, routes: { [CHECKOUT]: there } })
+      await waitFor(() => expect(asked(shown)).toBe(true))
+      expect(document.querySelector('[data-slot="not-seen"]')).toBeNull()
+      cleanup()
+    }
+  })
+})
+
 describe('A goal that goes on from a finished run', () => {
   const GOAL = 'What should this run do?'
   const after = { key: 'k1', title: 'Carts that remember' }

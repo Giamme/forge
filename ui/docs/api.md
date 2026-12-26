@@ -354,6 +354,8 @@ its last 20,000 behind a leading `…`. Their `truncated` lists the field names 
 | `POST /api/storage/compact` | compact one run or all (`forge runs compact --logs`); authenticated, 900 s timeout |
 | `GET /api/models/reviewers` | `200` the `forge dataset reviewers --json` report (how each reviewer's PASSed work held up); no parameters |
 | `GET /api/projects` | `200 {projects: [ProjectRow]}`: one row per repository (see Projects) |
+| `GET /api/projects/of?folder=<absolute path>` | `200 {id, root, name, git}`: the project a folder is in, or would be; `400` when it is no folder |
+| `GET /api/projects/checkout?folder=<absolute path>` | `200 {branch, dirty}`: what a run that starts in a folder begins with, which is the last commit of its repository. `branch` is the one checked out there, `null` when none is; `dirty` is what is not committed, which such a run does not see: `{paths, total}`, the first 2,000 files by their paths from the repository's top, forge's own memory left out, or `null` when git did not say; `400` when it is no folder |
 | `GET /api/projects/<id>` | `200 Project`, `404` for an unknown id |
 | `GET /api/projects/<id>/findings[?refresh=1]` | `200 ProjectFindings`: every review's findings with status, tags, record and draft |
 | `GET /api/projects/<id>/memories[?refresh=1]` | `200 ProjectMemories`: what each checkout's memory gives models and every learning's state |

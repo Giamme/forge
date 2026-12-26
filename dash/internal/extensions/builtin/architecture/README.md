@@ -17,10 +17,10 @@ Plain ES modules with no build step, on the kit (`~kit/`). Each folder knows onl
 | `view/` | What is seen, and how one moves in it |
 | `ai/` | The AI's tools, what an AI means by a name, and the words it is answered with |
 
-**`read/`, a project's files.** `git.js` asks git. `languages.js` says which files are source, and what the text of one
-says of the architecture; its readers are in `lang/`, one file for a language or some that are alike. `manifests.js`
-reads the packages, and with `lang/bundler.js` the short names of folders in the settings of Vite, webpack and their
-like. `resolve.js` finds where an import leads, and what Nuxt brings to a file without one; `outside.js` which system
+**`read/`, a project's files.** `git.js` asks git. `languages.js` says which files are source (the boards of Design are
+none: they are pictures of the product), and what the text of one says of the architecture; its readers are in `lang/`,
+one file for a language or some that are alike. `manifests.js` reads the packages, and with `lang/bundler.js` the short
+names of folders in the settings of Vite, webpack and their like. `resolve.js` finds where an import leads, and what Nuxt brings to a file without one; `outside.js` which system
 stands behind a package, `wires.js` who calls whose addresses, `pages.js` the addresses a framework takes from the
 names of files, with what it loads for a page and lays around it, and `papers.js` what a README says of the folders.
 `lang/views.js` reads what a page that a server draws is put together from, and which page code names; `drawn.js` finds

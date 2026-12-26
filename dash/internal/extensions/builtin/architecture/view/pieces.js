@@ -5,6 +5,7 @@ import '../~kit/controls.js'
 import { forge } from '../~kit/forge-kit.js'
 import { html, nothing, render, repeat } from '../~kit/html.js'
 import { toBlob } from '../~kit/picture.js'
+import { following } from '../~kit/run-files.js'
 import { Aside } from '../aside.js'
 import { Desk } from '../desk.js'
 import { partWords } from '../map/words.js'
@@ -70,15 +71,21 @@ function paint() {
 
 // ---- on a run: what it does
 
+const follow = following(forge)
 async function readRun() {
-  const pair = context.run ? await desk.pairOf(context) : null
+  const { run } = context
+  await follow(run)
+  const pair = run ? await desk.pairOf(context) : null
   if (!pair) return { kind: 'gone' }
   if (pair.from === pair.to) return { kind: 'same' }
+  // Most of what is heard of a run at work is no commit.
+  const sign = `${pair.from} ${pair.to} ${desk.book.text}`
+  if (shown?.sign === sign) return shown
   const both = await desk.between({ ...pair, direct: true })
   const atlas = desk.atlas({ ...both, name: project.name })
   // It is kept too, for the marks in the lists.
   desk.told(pair).catch(() => {})
-  return { kind: 'run', sign: `${pair.from} ${pair.to} ${desk.book.text}`, atlas, changes: changesOf(atlas) }
+  return { kind: 'run', sign, atlas, changes: changesOf(atlas) }
 }
 
 function ofRun() {
@@ -94,7 +101,7 @@ function ofRun() {
   return html`
     ${parts.length > 1 ? shot({ label: 'See on the map what it changes', press: () => show(), draw: (canvas, how) => still(canvas, atlas, { ...how, only: parts }), sign, height }) : nothing}
     <p class="lead">${headline(atlas, changes)}</p>
-    ${told.length ? html`<ul class="rows">${told.map((one) => html`<li><button type="button" class="row" data-was=${one.tone === 'bad' ? 'bad' : one.was} @click=${() => show({ change: one.id })}><fd-icon name=${iconOfChange(one)} size="14"></fd-icon><span>${words(atlas, one.say)}</span></button></li>`)}</ul>` : html`<p class="quiet">${[atlas.root.changed && `${many(atlas.root.changed, 'file')} changed, with the same parts and the same links between them.`, unmappedWords(atlas)].filter(Boolean).join(' ')}</p>`}
+    ${told.length ? html`<ul class="rows">${told.map((one) => html`<li><button type="button" class="row" data-was=${one.tone || one.was} @click=${() => show({ change: one.id })}><fd-icon name=${iconOfChange(one)} size="14"></fd-icon><span>${words(atlas, one.say)}</span></button></li>`)}</ul>` : html`<p class="quiet">${[atlas.root.changed && `${many(atlas.root.changed, 'file')} changed, with the same parts and the same links between them.`, unmappedWords(atlas)].filter(Boolean).join(' ')}</p>`}
     ${more > 0 && told.length ? html`<button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => show()}>${many(more, 'more change')}</button>` : nothing}`
 }
 
@@ -243,7 +250,9 @@ function draw() {
 
 // look reads it anew; of two at once the later one shows.
 let turn = 0
-async function look() {
+let looking = null
+const look = () => (looking = lookNow())
+async function lookNow() {
   const mine = ++turn
   try {
     const now = await forge.project.get()
@@ -277,6 +286,17 @@ forge.on('context.changed', (now) => {
 })
 forge.on('project.changed', look)
 forge.on('files.changed', soon(look, 300))
+// A run at work is heard of every other second, and a large project may take longer to read: what is being read is shown
+// first.
+let waits = false
+const lookOnce = soon(async () => {
+  if (waits) return
+  waits = true
+  await looking
+  waits = false
+  look()
+}, 300)
+forge.on('runs.changed', lookOnce)
 forge.on('theme.changed', (now) => {
   drawnAt(now)
   theme++

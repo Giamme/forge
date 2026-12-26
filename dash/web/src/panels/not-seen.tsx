@@ -1,0 +1,88 @@
+// NotSeen says what a run will not see, for it starts from the last commit of the branch that is checked out: what is not
+// committed, first of all what its goal names, as a board that was drawn a minute ago; and what is on another branch, where
+// the goal is about that one. The keys open a terminal with the line typed, and once it is done the words go by themselves
+// (lib/checkout.ts).
+import { useMemo, type ReactNode } from 'react'
+import { Lamp } from '@/components/forge/lamp'
+import { Button } from '@/components/ui/button'
+import { finderOf, useCheckout } from '@/lib/checkout'
+import { useAppStatus } from '@/lib/live'
+import { cn } from '@/lib/utils'
+import { listed } from '@/lib/words'
+import { saveByHand, switchByHand } from '@/workbench/by-hand'
+import { useCommands } from '@/workbench/context'
+
+const SHOWN = 3
+const NONE: string[] = []
+
+interface NotSeenProps {
+  folder: string // that the run starts in
+  names: readonly string[] // what the goal names, or its tasks are to change (pathsIn)
+  branch?: string // that the goal is about; '': none it is known of
+  all?: boolean // speaks of the other files too, when none of them is named
+  inside?: boolean // the folder is one inside its repository
+  className?: string
+}
+
+export function NotSeen({ folder, names, branch = '', all, inside, className }: NotSeenProps) {
+  const store = useCommands()
+  const found = useCheckout(folder && (all || branch || names.length) ? folder : null)
+  const dirty = found?.dirty
+  const find = useMemo(() => finderOf(dirty?.paths ?? NONE), [dirty])
+  const named = useMemo(() => find(names), [find, names])
+  const total = named.length || (all && dirty?.total) || 0
+  const elsewhere = !!found?.dirty && !!branch && found.branch !== branch
+  if (!total && !elsewhere) return null
+  return (
+    <div data-slot="not-seen" role="status" className={cn('flex flex-col gap-2', className)}>
+      {elsewhere && (
+        <Said
+          warns
+          title={found.branch ? `This is about ${branch}, and ${found.branch} is checked out` : `This is about ${branch}, which is not checked out`}
+          text="A run starts from the branch that is checked out, so it will not see what is on the other."
+          act="Switch to it"
+          onAct={() => switchByHand(store, folder, branch)}
+        />
+      )}
+      {total > 0 && (
+        <Said
+          warns={named.length > 0}
+          title={named.length ? `Not committed yet: ${listed([...named.slice(0, SHOWN), ...(total > SHOWN ? [`${total - SHOWN} more`] : [])])}` : total === 1 ? 'One file in this project is not committed' : `${total.toLocaleString('en')} files in this project are not committed`}
+          about={(named.length ? named : dirty!.paths).slice(0, 20).join('\n')}
+          text={`A run starts from your last commit, so it will not see ${total === 1 ? 'this' : 'these'}.`}
+          act={total === 1 ? 'Commit it' : 'Commit them'}
+          onAct={() => saveByHand(store, folder, named, inside)}
+        />
+      )}
+    </div>
+  )
+}
+
+interface SaidProps {
+  warns: boolean
+  title: string
+  about?: string // the whole of what the title names a part of
+  text: ReactNode
+  act: string
+  onAct: () => void
+}
+
+function Said({ warns, title, about, text, act, onAct }: SaidProps) {
+  const readOnly = useAppStatus()?.read_only ?? false
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      <div className="flex min-w-0 flex-[1_1_260px] items-start gap-2.5">
+        <Lamp state={warns ? 'amber' : 'off'} decorative className="mt-[5px]" />
+        <div className="min-w-0 flex-1">
+          <p className="m-0 text-body wrap-anywhere text-ink-strong" title={about}>
+            {title}
+          </p>
+          <p className="m-0 text-[12px] text-muted-foreground">{text}</p>
+        </div>
+      </div>
+      <Button size="sm" variant="outline" disabled={readOnly} title="Opens a terminal with the line typed: read it, and press Enter" onClick={onAct}>
+        {act}
+      </Button>
+    </div>
+  )
+}

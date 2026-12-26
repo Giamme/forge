@@ -7,7 +7,7 @@ import { bare as plain } from '../hub/hidden.js'
 import { dropCause } from '../hub/kept.js'
 import { groupsOf } from '../hub/log.js'
 import { branchOf, calledOf, passed, waitingOf, whereOf } from '../hub/past.js'
-import { byNeed, nameOf, neverBegan, queueOf, worst } from '../hub/shapes.js'
+import { byNeed, nameOf, neverBegan, queueOf, workOn, worst } from '../hub/shapes.js'
 import { runOf } from '../hub/ties.js'
 import { inShort, together } from '../hub/why.js'
 import { clip, fewOf, plural } from '../hub/words.js'
@@ -302,16 +302,16 @@ export class Page {
     const { green } = desk.story(run)
     const since = green && !run.fork ? desk.between(green.sha, run.sha).value : null
     const cause = jobs.map(({ id }) => desk.causes[id]).find(Boolean)
-    this.startRun(goalOf(run, jobs, why, log?.lines, { cause, since, url: jobs[0].url }))
+    this.startRun(run, goalOf(run, jobs, why, log?.lines, { cause, since, url: jobs[0].url }))
   }
-  startRun(goal) {
-    this.forge.ui.startRun({ goal }).catch((error) => this.desk.fail(error))
+  startRun(run, goal) {
+    this.forge.ui.startRun({ goal, branch: workOn(run, this.desk.heads) }).catch((error) => this.desk.fail(error))
   }
 
   // faultsOf are the mistakes in the file of a run that GitHub could not begin, as far as the file shows them.
   faultsOf = (run) => this.desk.file(run.path, run.sha).value?.faults ?? []
   askFile = (run) => this.ask(questionOfFile(run, this.faultsOf(run)))
-  mendFile = (run) => this.startRun(goalOfFile(run, this.faultsOf(run)))
+  mendFile = (run) => this.startRun(run, goalOfFile(run, this.faultsOf(run)))
   toFault(line) {
     this.tab('file')
     if (line) this.toFileLine(line)

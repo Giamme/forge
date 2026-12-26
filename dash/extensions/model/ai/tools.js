@@ -4,7 +4,7 @@
 import { MOTIONS, amountFor, motionFor } from '../anim/motions.js'
 import * as acts from '../doc/acts.js'
 import * as edit from '../doc/edit.js'
-import { FILES, baseOf, folderOf, slugOf, titleOf, wordsOf } from '../doc/library.js'
+import { FILES, baseOf, folderOf, placeOf, slugOf, titleOf, wordsOf } from '../doc/library.js'
 import { EMPTY, find, kindOf, namesOf, readScene, walk } from '../doc/scene.js'
 import { FOLDER } from '../doc/steps.js'
 import { take } from '../doc/take.js'
@@ -13,7 +13,7 @@ import { modelFrom, splits, unpack } from '../in/apart.js'
 import { bodiesOf } from '../in/drawing.js'
 import { partsOf } from '../in/files.js'
 import { glbOf, stlOf } from '../out/glb.js'
-import { stampOf } from '../out/stamp.js'
+import { stampFor } from '../out/stamp.js'
 import { STARTERS } from '../starter/list.js'
 import { filmed, momentsOf, secondsOf } from '../view/film.js'
 import { picturesOf } from '../view/pictures.js'
@@ -137,9 +137,8 @@ export function toolsOf(desk, { picture, starter, shown }) {
           lines.push(`${count(library.models.length, 'model')}:`)
           for (const model of library.models.slice(0, 40)) {
             const { text, scene, wrong } = await tried(library.bytes(model.file).then((bytes) => new TextDecoder().decode(bytes)).then((text) => ({ text, ...readScene(text) })))
-            const own = library.exported(model)
-            const older = own && text && ![null, stampOf(text)].includes(await bench.stamps.read(own))
-            lines.push(`- ${wrong ? `${model.name}: does not read, ${wrong}` : headOf(model.name, scene)}${own ? `; ${own.path}, ${sized(own.size)}${older ? ', made before the model was changed' : ''}` : ''}${picked?.open === model.path ? '; the user has it open' : ''}`)
+            const own = library.exports(model).map((file) => `; ${file.path}, ${sized(file.size)}${text && library.isOlder(file, text) ? ', made before the model was changed' : ''}`)
+            lines.push(`- ${wrong ? `${model.name}: does not read, ${wrong}` : headOf(model.name, scene)}${own.join('')}${picked?.open === model.path ? '; the user has it open' : ''}`)
           }
           if (library.models.length > 40) lines.push(`… and ${listed(library.models.slice(40).map((one) => one.name), 200)}`)
         }
@@ -627,13 +626,14 @@ export function toolsOf(desk, { picture, starter, shown }) {
         const moves = as !== 'gif' || round ? null : clip === undefined ? (clips[0] ?? null) : clipIn(scene, clip)
         const kind = as === 'gif' && clear ? 'png' : as
         const own = as === 'gif' ? `${name}-${(moves && slugOf(moves)) || 'round'}` : name
-        const path = file === undefined ? `${folder}/${own}.${kind}` : fileFor(file, kind, folder)
+        const paths = file !== undefined ? [fileFor(file, kind, folder)] : as === 'glb' ? bench.library.goesTo({ path: folder, name }) : [`${folder}/${own}.${kind}`]
+        const [path] = paths
         const from = () => sidesFor(scene, [view], { user: bench.person(doc)?.view ?? null })[0]
         let bytes
         let what
         if (as === 'glb') {
           const pictures = await picturesOf(scene, (one) => bench.library.bytes(one))
-          bytes = glbOf(scene, bench.builder, { title, pictures, stamp: stampOf(text) })
+          bytes = glbOf(scene, bench.builder, { title, pictures, stamp: stampFor(text, folder) })
           what = `a binary glTF 2.0 that browsers, game engines and other modellers open, with its objects by name${clips.length ? ` and ${clips.length === 1 ? 'the clip' : 'the clips'} ${listed(clips)}` : ''}`
         } else if (as === 'stl') {
           bytes = stlOf(scene, bench.builder, { title })
@@ -652,9 +652,9 @@ export function toolsOf(desk, { picture, starter, shown }) {
           bytes = new Uint8Array(await (await new Promise((done) => canvas.toBlob(done, 'image/png'))).arrayBuffer())
           what = `a picture of ${wide} by ${high}${clear ? ' with nothing behind the model' : ''}`
         }
-        await bench.act((on, by) => acts.put(on, path, bytes, by, `Export ${baseOf(path)}`))
+        await bench.act((on, by) => acts.put(on, paths, bytes, by, `Export ${baseOf(path)}`))
         bench.tell(`Export ${baseOf(path)}`, { path: folder })
-        return `${path} is written: ${sized(bytes.length)}, ${what}.`
+        return `${listed(paths)} ${paths.length > 1 ? 'are' : 'is'} written: ${sized(bytes.length)}, ${what}.`
       })
     },
 
@@ -729,11 +729,11 @@ function looksOf(scene, names) {
 
 const bodied = (bench, scene) => !isNothing(bench.measured(scene).box)
 
-// fileFor is where an export goes: a .glb anywhere in the project, all else beside the model.
+// fileFor is where an export goes: a .glb anywhere in the project, all else beside the model. In a folder it is called as the
+// model is.
 function fileFor(said, kind, folder) {
-  const plainly = String(said).trim().replaceAll('\\', '/').replace(/^(\.?\/)+/, '')
+  const plainly = placeOf(/[\\/]\s*$/.test(said) ? `${said.trim()}${baseOf(folder)}` : said)
   const path = plainly.toLowerCase().endsWith(`.${kind}`) ? plainly : `${plainly}.${kind}`
-  if (path.split('/').some((one) => one === '..' || !one)) throw new Error(`${said} is not in the project.`)
   if (kind === 'glb' || path.startsWith(`${FOLDER}/`)) return path
   if (path.includes('/')) throw new Error(`Only a .glb goes anywhere in the project: say a name, and the .${kind} lies in ${folder}/.`)
   return `${folder}/${path}`

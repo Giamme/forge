@@ -298,7 +298,7 @@ describe('whole models', () => {
     const { library } = await lab({ [FILE]: model(LAMP), 'models/lamp/lamp.glb': 'x', 'models/readme.txt': 'x', 'models/old/notes.json': '{}', 'public/car.glb': 'x', 'public/car.png': 'x' })
     expect(library.models.map((one) => one.path)).toEqual(['models/lamp'])
     expect(library.others.map((one) => one.path)).toEqual(['public/car.glb'])
-    expect(library.exported(library.models[0]).path).toBe('models/lamp/lamp.glb')
+    expect(library.exports(library.models[0]).map(({ path }) => path)).toEqual(['models/lamp/lamp.glb'])
     expect(library.freshPath('Lamp')).toBe('models/lamp-2')
   })
 })
