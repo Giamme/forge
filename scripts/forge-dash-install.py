@@ -19,6 +19,7 @@ Nothing is downloaded unless an answer says so, as with `forge setup`:
                                install; elsewhere say nothing and exit 1 (forge dash says how to get one)
   check                        for `forge dash open` before it runs a downloaded program: after a forge
                                update, offer the matching one, the same way; never stops the open
+  refused PROGRAM              for `forge dash` when the shell could not start the program: says why
 
 FORGE_DASH_RELEASES names another place to fetch from, laid out as GitHub's release downloads are
 (<place>/v<VERSION>/<file>): an https:// URL, or a local folder (a release candidate, the tests).
@@ -55,6 +56,12 @@ SIZE = 'about 40 MB'  # the program and its window; `forge dash --help` and docs
 MAX_PROGRAM = 256 * 1024 * 1024  # far above the program's ~25 MB: a reply this big is not the program
 MAX_CHECKSUMS = 64 * 1024
 CHUNK = 1024 * 1024
+
+# What Windows answers when it does not let a program start: a policy of App Control, as Smart App Control has one, a rule of
+# whoever manages the computer, its virus scanner.
+POLICIES, VIRUSES = (4551, 1260), (225, 226)
+CREATE_SUSPENDED = 4    # subprocess has no name for it
+WITHOUT = '\nforge works without the app: `forge ui` shows your runs in the browser.'
 
 # The release's builds (.github/workflows/npm-publish.yml), by Go's names for the system and the processor.
 BUILDS = {('darwin', 'arm64'), ('darwin', 'amd64'), ('linux', 'amd64'), ('linux', 'arm64'), ('windows', 'amd64')}
@@ -234,6 +241,9 @@ def _fetch(place: str, version: str, name: str, want: str, target: Path) -> None
             raise Refused('%s does not match its checksum (expected %s, got %s): nothing was installed'
                           % (name, want, got))
         os.chmod(partial, 0o755)
+        refusal = windows_refuses(start_error(Path(partial)), target) if target.exists() else ''
+        if refusal:     # Microsoft can know the one that was there by now, and not one that has just come out
+            raise Refused('%s\nThe app that was there stays.' % refusal)
         try:
             os.replace(partial, target)
         except PermissionError:
@@ -255,13 +265,58 @@ def icon_place() -> str:
     return ICON_WORDS.get(system, '')
 
 
-def add_icon(program: Path) -> None:
+def add_icon(program: Path, opens: bool = False) -> None:
     """Have the program put the app among the computer's programs, the first time only: someone who took it
-    away does not find it back after an update. It says where it is; that it could not breaks nothing."""
+    away does not find it back after an update. It says where it is; that it could not breaks nothing.
+    With ``opens`` the app is started right after, and what Windows has against it is said then."""
     try:
         subprocess.run([str(program), 'icon', '--once'], stdin=subprocess.DEVNULL, stdout=sys.stderr, timeout=120)
     except (OSError, subprocess.SubprocessError) as error:
-        print('forge dash install: the app has no icon yet (%s): `forge dash icon` adds it' % str(error)[:200], file=sys.stderr)
+        refusal = windows_refuses(error, program)
+        if not (refusal and opens):
+            print('forge dash install: %s' % (refusal + WITHOUT if refusal else 'the app has no icon yet (%s): `forge dash icon` adds it'
+                                              % str(error)[:200]), file=sys.stderr)
+
+
+def smart_app_control() -> bool:
+    """Whether Windows 11's Smart App Control is on."""
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r'SYSTEM\CurrentControlSet\Control\CI\Policy') as key:
+            return winreg.QueryValueEx(key, 'VerifiedAndReputablePolicyState')[0] == 1
+    except (ImportError, OSError):
+        return False
+
+
+def start_error(program: Path) -> OSError | None:
+    """Why the system does not start this program; None when it does, and then it is ended at once: on Windows before its first step."""
+    try:
+        process = subprocess.Popen([str(program), '--help'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                   creationflags=CREATE_SUSPENDED if sys.platform == 'win32' else 0)
+    except OSError as error:
+        return error
+    process.kill()
+    process.wait()
+    return None
+
+
+def windows_refuses(error: BaseException | None, program: Path) -> str:
+    """What to say when Windows itself does not let the app start, '' for any other trouble. The app's programs carry no
+    signature yet, and Smart App Control starts such a one only where Microsoft already knows it."""
+    number = getattr(error, 'winerror', None)
+    if number in VIRUSES:
+        why = ('Its virus scanner takes the app for something harmful, as can happen to a new program without a signature. What '
+               '`forge dash install` fetches has the checksum of forge\'s release. Windows Security lists it under Protection history')
+    elif number not in POLICIES:
+        return ''
+    elif smart_app_control():
+        why = ('Smart App Control is on: it blocks programs without a signature that Microsoft does not know yet, and the app has no '
+               'signature. It makes no exception for a single program. You can turn it off in Windows Security, under App & browser '
+               'control, and on again there if your Windows 11 is up to date')
+    else:
+        why = ('That is a rule of whoever manages this computer, who can let the app through. Its programs carry no signature: '
+               'forge-dash.exe and forge-dash-window.exe in %s' % program.parent)
+    return 'Windows does not let the app start (%s). %s.' % (str(getattr(error, 'strerror', None) or error).rstrip('.'), why)
 
 
 def installed_version() -> str | None:
@@ -349,7 +404,7 @@ def _what(version: str, name: str) -> str:
         ', and put Forge %s' % place if place else '')
 
 
-def _do_install(version: str) -> int:
+def _do_install(version: str, opens: bool = False) -> int:
     try:
         target = install(version)
     except Refused as error:
@@ -360,7 +415,7 @@ def _do_install(version: str) -> int:
     if note:
         print('forge dash install: %s' % note, file=sys.stderr)
     else:
-        add_icon(target)
+        add_icon(target, opens)
     return 0
 
 
@@ -376,7 +431,7 @@ def run_offer() -> int:
         return 1
     if not ask('The dashboard app is not installed. Download %s' % _what(version, name), default=False):
         return 1
-    return _do_install(version)
+    return _do_install(version, opens=True)
 
 
 def run_check() -> int:
@@ -392,8 +447,16 @@ def run_check() -> int:
     question = ('forge is now %s, and its dashboard app is from %s. Download the matching app from %s? A running '
                 'app restarts with it, and its open terminals close.' % (version, had, where(version)))
     if ask(question, default=True):
-        _do_install(version)
+        _do_install(version, opens=True)
     return 0
+
+
+def run_refused(program: Path) -> int:
+    """A shell has one word for whatever keeps a program from starting, mostly "Permission denied"."""
+    error = start_error(program)
+    if error:
+        print('forge dash: %s' % (windows_refuses(error, program) or 'the app does not start: %s.' % error) + WITHOUT, file=sys.stderr)
+    return 126
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -405,11 +468,14 @@ def main(argv: list[str] | None = None) -> int:
     first.add_argument('--yes', action='store_true', help='without the question (a script; needed off a terminal)')
     sub.add_parser('offer', help=argparse.SUPPRESS)
     sub.add_parser('check', help=argparse.SUPPRESS)
+    sub.add_parser('refused', help=argparse.SUPPRESS).add_argument('program', type=Path)
     args = parser.parse_args(argv)
     if args.command == 'install':
         return run_install(args.yes)
     if args.command == 'offer':
         return run_offer()
+    if args.command == 'refused':
+        return run_refused(args.program)
     return run_check()
 
 
