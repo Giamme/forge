@@ -80,6 +80,14 @@ export function clock(epoch: number | null | undefined, now = Date.now()): strin
   return `${shortDay(epoch * 1000)} ${time}`
 }
 
+// between is a stretch of time by its two ends: 08:01 to 08:02, 25 Dec 08:01 to 08:02 for another day, and each end with its
+// day where it goes over one: 25 Dec 23:50 to 26 Dec 00:10.
+export function between(from: number, to: number, now = Date.now()): string {
+  const day = (epoch: number) => new Date(epoch * 1000).toDateString()
+  if (day(from) === day(to)) return `${clock(from, now)} to ${hourOf(to)}`
+  return [from, to].map((epoch) => `${shortDay(epoch * 1000)} ${hourOf(epoch)}`).join(' to ')
+}
+
 // useNow is the time, moving every `every` ms: for readouts that count up.
 export function useNow(every = 1000): number {
   const [now, setNow] = useState(() => Date.now())

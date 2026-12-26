@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
-import { execution, runDetail } from '@/test/runs'
+import { execution, runDetail, task } from '@/test/runs'
 import { DEFAULT_LAYERS, DEFAULT_OVERLAY } from '@/lib/runmap'
 import RunMapPanel, { ViewMenu } from './run-map'
 
@@ -112,7 +112,7 @@ describe('Run map', () => {
     const bars = (task: string) => [...lanes.querySelectorAll(`[data-lane="${task}"] [data-bar]`)].map((bar) => (bar as HTMLElement).dataset.bar)
     expect(bars('token-model')).toEqual(['work'])
     expect(bars('tests')).toEqual(['work', 'failed', 'now'])
-    expect(within(screen.getByRole('list', { name: 'What the bars say' })).getAllByRole('listitem').map((item) => item.textContent)).toContain('review or step failed')
+    expect(within(screen.getByRole('list', { name: 'What the bars say' })).getAllByRole('listitem').map((item) => item.textContent)).toContain('asks for changes, or failed')
     await userEvent.click(within(lanes).getByRole('button', { name: /^running\s*tests: try 1, work by sonnet:high, 30s; try 1, review by sonnet:high, asks for changes, 10s/ }))
     expect(m.store.selection.get().task).toBe('tests')
     // back at the start only the first task's dwarf was at work
@@ -121,6 +121,25 @@ describe('Run map', () => {
     await userEvent.keyboard('{Home}')
     expect(bars('token-model')).toEqual(['now'])
     expect(bars('tests')).toEqual([])
+  })
+
+  it('folds the night in which nothing ran, and says how long it was', async () => {
+    const m = await renderPanel(<RunMapPanel />, { values: { ...PICKED, 'runmap.drawing': '2d', 'runmap.mode': 'exec' } })
+    const DAWN = T0 + 1000 + 9 * 3600
+    const step = (id: string, started: number, seconds: number) => execution({ id, started, ended: started + seconds, duration_s: seconds })
+    const before = task({ id: 'before', deps: [], merged_at: T0 + 1000, executions: [step('d1', T0, 1000)] })
+    const after = task({ id: 'after', deps: ['before'], merged_at: DAWN + 500, executions: [step('d2', DAWN, 500)] })
+    m.send('run:k1', runDetail({ tasks: [before, after] }))
+    const lanes = await screen.findByRole('list', { name: 'The run on the clock' })
+    const lane = (id: string) => lanes.querySelector<HTMLElement>(`[data-lane="${id}"]`)!
+    const left = (id: string) => parseFloat(lane(id).querySelector<HTMLElement>('[data-bar]')!.style.left)
+    expect(left('before')).toBe(0)
+    expect(left('after')).toBeCloseTo((1060 / 1560) * 100, 3) // the night is 4% of the 1500 seconds worked
+    expect(lane('before').querySelectorAll('[data-idle]')).toHaveLength(1)
+    // it did not wait for a slot, and the scale says when work went on
+    expect(lane('after').querySelector('.border-dashed')).toBeNull()
+    expect(screen.getByText('9h16m')).toBeInTheDocument()
+    expect(within(screen.getByRole('list', { name: 'What the bars say' })).getByText('nothing ran for 9h00m')).toBeInTheDocument()
   })
 
   it('replays at a speed that fits the run, and keeps the one picked in the settings', async () => {

@@ -1,4 +1,4 @@
-/* forge-ui execution chart (2D): every attempt on wall-clock time in the lane it ran in, with its dwarf and
+/* forge-ui execution chart (2D): every attempt on the run's clock in the lane it ran in, with its dwarf and
    review inside, projected attempts for what has not started, and the concurrency strip under the stage.
    Defines window.ForgeGantt.{render, strip}. SVG drawn with classes only (style.css colours it). */
 window.ForgeGantt = (() => {
@@ -26,9 +26,9 @@ window.ForgeGantt = (() => {
     // the label column fits the longest row name ("verify · <lane>" can be long)
     const lw = Math.max(LABEL, Math.ceil(12 + 6.6 * Math.max(...Array.from({ length: rows }, (_, i) => laneName(i).length))));
     const width = Math.max(640, container.clientWidth || 900), plot = width - lw - 12;
-    const xs = t => lw + (t - X.t0) / (X.t1 - X.t0) * plot;
+    const xs = t => lw + X.at(t) / X.span * plot;
     const height = TOP + rows * LANE + 8;
-    const root = svg('svg', { class: 'gantt', viewBox: `0 0 ${width} ${height}`, width, height, role: 'group', 'aria-label': 'Attempts on wall-clock time' });
+    const root = svg('svg', { class: 'gantt', viewBox: `0 0 ${width} ${height}`, width, height, role: 'group', 'aria-label': 'Attempts on the clock' });
     for (const r of X.ruler) {
       svg('line', { class: 'gt-tick', x1: xs(r.t), x2: xs(r.t), y1: TOP - 6, y2: height - 4 }, root);
       svg('text', { class: 'gt-tick-label', x: xs(r.t) + 3, y: TOP - 10 }, root).textContent = '+' + r.label;
@@ -39,6 +39,12 @@ window.ForgeGantt = (() => {
       const name = laneName(i);
       const t = svg('text', { class: 'gt-lane-label' + (over ? ' gt-over' : ''), x: 6, y: y + LANE / 2 + 4 }, root); t.textContent = name;
       if (over) svg('title', {}, t).textContent = `More attempts overlapped than --max-parallel ${X.cap} allows: separate run invocations, or a resumed run.`;
+    }
+    // where nothing ran for long the axis is folded: the lanes break off there, and say for how long
+    for (const f of X.folds) {
+      const x = xs(f.from), g = svg('g', { class: 'gt-fold' }, root);
+      svg('rect', { x, y: TOP, width: xs(f.to) - x, height: height - TOP - 4 }, g);
+      svg('title', {}, g).textContent = `Nothing ran for ${f.label}`;
     }
     const critSet = new Set(critical && critical.ids || []);
     for (const it of all) {
@@ -73,11 +79,11 @@ window.ForgeGantt = (() => {
   // How many attempts, dwarves and reviewers were busy at each moment, against the concurrency limit.
   function strip(container, run, { now = null, replay = null } = {}) {
     container.replaceChildren();
-    const c = RM.concurrency(run, { now }), range = RM.timeRange(run, now);
-    if (!c.series.length || !range) return;
+    const c = RM.concurrency(run, { now }), clock = RM.runClock(run, { now });
+    if (!c.series.length || !clock) return;
     const width = Math.max(640, container.clientWidth || 900), H = 62, plot = width - LABEL - 12;
-    const t0 = range.start, t1 = Math.max(range.end, now !== null && list(run.tasks).some(t => t.status === 'RUNNING') ? now : range.end, t0 + 1);
-    const xs = t => LABEL + (t - t0) / (t1 - t0) * plot;
+    const t1 = Math.max(clock.end, now !== null && list(run.tasks).some(t => t.status === 'RUNNING') ? now : clock.end, clock.start + 1);
+    const xs = t => LABEL + clock.at(t) / clock.at(t1) * plot;
     const top = Math.max(c.cap, c.peak, 1), ys = v => H - 8 - v / top * (H - 18);
     const root = svg('svg', { class: 'strip', viewBox: `0 0 ${width} ${H}`, width, height: H, role: 'img', 'aria-label': `Concurrency: peak ${c.peak} attempts at once, limit ${c.cap}` });
     const step = key => {
