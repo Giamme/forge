@@ -40,6 +40,20 @@ func (r *rig) is(id string) func() string {
 	}
 }
 
+// quiet waits until the page is told nothing more of the harnesses, as nothing changes. It is told of a look as that begins, and
+// again once what was found is kept on the disk, a moment after the app says so itself.
+func (r *rig) quiet() {
+	r.t.Helper()
+	for range 50 {
+		told := r.count(Topic)
+		time.Sleep(100 * time.Millisecond)
+		if r.count(Topic) == told {
+			return
+		}
+	}
+	r.t.Error("nothing changed, and the page was told of it again and again")
+}
+
 // byNPM puts a version of codex there as npm does it: the folder is a new one, its files may be as old as before, and a link that is
 // right is left as it is.
 func (r *rig) byNPM(version string) {
@@ -97,12 +111,7 @@ func TestAHarnessThatChangesInATerminalIsSeen(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.sees("grok "+Missing+" ", r.is("grok"))
-
-	told := r.count(Topic)
-	time.Sleep(100 * time.Millisecond)
-	if now := r.count(Topic); now != told {
-		t.Errorf("nothing changed, and it was told %d times", now-told)
-	}
+	r.quiet()
 
 	changing.Store(true)
 	r.byNPM("0.182.0")
