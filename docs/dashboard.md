@@ -599,8 +599,8 @@ keeps running when the page reloads (it keeps its newest 2 MB of output), and en
 it started, when you end it or stop the app. Keys go to the terminal, except the app's Alt+Shift
 keys. Copy, paste and find are Cmd C, Cmd V and Cmd F on a Mac, and Ctrl Shift C, V and F elsewhere;
 Shift Enter writes a new line in a harness, without sending. Ctrl +, Ctrl − and Ctrl 0 change the text size
-of the terminals while one has the keys. Settings has the shell, the text size, how many lines each terminal
-keeps, and a screen reader mode.
+of the terminals while one has the keys. Settings has the shell (on Windows also Git Bash), the text size, how many
+lines each terminal keeps, and a screen reader mode.
 
 In the app's own window you can drop files and folders on a terminal: it writes where they are, quoted as its shell
 needs it, and runs nothing. A browser does not tell a page where a file is, so there a terminal takes none.
