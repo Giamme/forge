@@ -36,8 +36,8 @@ os.replace(sys.argv[1] + '.tmp', sys.argv[1])
 time.sleep(100)
 ''' % str(SCRIPTS)
 # What the stand-in does is in $STAND_IN: {told: the folder it names processes in, sleep: seconds until its answer,
-# stay: seconds it stays open after it, leaves: a program that it runs first, works: the files that it writes as an
-# implementer, and a reviewer finds nothing wrong}.
+# stay: seconds it stays open after it, leaves: a program that it runs first, says: its answer, works: the files that it
+# writes as an implementer, and a reviewer finds nothing wrong}.
 CLAUDE = r'''
 import json, os, subprocess, sys, time
 sys.path.insert(0, %r)
@@ -60,7 +60,7 @@ tell('model', os.getpid())
 if do.get('leaves'):
     tell('left', int(subprocess.run([sys.executable, '-c', do['leaves']], stdout=subprocess.PIPE).stdout))
 time.sleep(do.get('sleep', 0))
-answer = 'Done.'
+answer = do.get('says', 'Done.')
 if do.get('works') and 'FORGE_VERDICT' in asked:
     answer = 'Nothing is wrong with it.\n\nFORGE_VERDICT: PASS'
 else:

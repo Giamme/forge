@@ -11,11 +11,13 @@ import ctypes
 import errno
 import os
 from pathlib import Path
+import select
 import shutil
 import signal
 import stat
 import subprocess
 import sys
+import threading
 import time
 
 import forge_posix
@@ -174,22 +176,129 @@ def wait_as_it(process: subprocess.Popen) -> int:
             continue
 
 
+def _has_a_reader(number: int) -> bool:
+    """Whether what is written to ``number`` goes to another program, which can end first. A file and a terminal have none."""
+    try:
+        mode = os.fstat(number).st_mode
+    except OSError:
+        return False
+    return stat.S_ISFIFO(mode) or stat.S_ISSOCK(mode)
+
+
+def _one_reader() -> bool:
+    """Whether standard output and standard error lead to the same place, as with ``2>&1``."""
+    if not IS_WINDOWS:
+        return os.path.sameopenfile(1, 2)
+    import msvcrt
+    try:        # a pipe has no number of its own there
+        same = ctypes.WinDLL('kernelbase').CompareObjectHandles
+        return bool(same(ctypes.c_void_p(msvcrt.get_osfhandle(1)), ctypes.c_void_p(msvcrt.get_osfhandle(2))))
+    except (AttributeError, OSError):
+        return False
+
+
+class _Passing(threading.Thread):
+    """What comes from ``source`` goes to ``target`` until the last one that writes is gone. Once nobody reads there, the rest is
+    let go."""
+
+    def __init__(self, source: int, target: int) -> None:
+        super().__init__(daemon=True)
+        self._source, self._target = source, target
+        self.waits = False      # for its reader, with words that have come
+        self.start()
+
+    def run(self) -> None:
+        reads = True
+        while words := os.read(self._source, 65536):
+            self.waits = reads
+            while words and reads:
+                try:
+                    words = words[os.write(self._target, words):]
+                except BlockingIOError:     # whoever made the pipe can have said that nobody waits for it
+                    select.select([], [self._target], [])
+                except OSError:
+                    reads = False
+            self.waits = False
+
+
+def outlive_the_reader() -> int | None:
+    """From here on what this process prints, and what takes its place and all it starts print, goes through a process of its own.
+    That one passes it on for as long as somebody reads it, and lets the rest go. Without it the first line that nobody read ended
+    a run: an agent that starts one with ``| head -20`` had the models stopped at work and was not told.
+
+    The number of that process, for whoever must not end before the last line is out (``forge_said`` in forge-lib-env.sh). None
+    where nothing needs it, and on Windows, where exec_or_exit stays and does it itself."""
+    if IS_WINDOWS:
+        return None
+    numbers = [number for number in (1, 2) if _has_a_reader(number)]
+    places = [numbers] if len(numbers) == 2 and _one_reader() else [[number] for number in numbers]
+    if not places:
+        return None
+    sys.stdout.flush()
+    sys.stderr.flush()
+    lines: list[tuple[int, int, int]] = []       # what is written now, where it is read again, and where it went before
+    try:
+        for place in places:
+            taken, given = os.pipe()
+            lines.append((given, taken, os.dup(place[0])))
+        relay = os.fork()
+    except OSError:                             # as many files or processes as there may be: then without
+        for line in lines:
+            for number in line:
+                os.close(number)
+        return None
+    if not relay:
+        try:
+            for name in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):    # it ends with the last word of who is asked to stop
+                signal.signal(name, signal.SIG_IGN)
+            needed = {number for _, taken, target in lines for number in (taken, target)}
+            try:
+                there = [int(name) for name in os.listdir('/dev/fd') if name.isdigit()]
+            except OSError:                     # a chroot without /proc
+                there = list(range(256))
+            for number in there:
+                if number not in needed:        # a lock must not stay with it, and its own copy of `given` would keep it for ever
+                    with contextlib.suppress(OSError):
+                        os.close(number)
+            for helper in [_Passing(taken, target) for _, taken, target in lines]:
+                helper.join()
+        finally:
+            os._exit(0)
+    for place, (given, taken, target) in zip(places, lines):
+        for number in place:
+            os.dup2(given, number)
+        for number in (given, taken, target):
+            os.close(number)
+    return relay
+
+
 def exec_or_exit(argv: list[str], env: dict[str, str] | None = None, *, inherit_fds: bool = False) -> None:
     """Replace the current process on POSIX. On Windows it stays, so that inherited locks remain held, and is what the command
-    is elsewhere: ending it ends all that the command started."""
+    is elsewhere: ending it ends all that the command started. The command goes on when nobody reads any more what it prints
+    (``outlive_the_reader``): FORGE_HEARD_BY names the process that passes it on, 0 where there is none to wait for."""
+    env = dict(os.environ if env is None else env, FORGE_HEARD_BY=str(outlive_the_reader() or 0))
     if not IS_WINDOWS:
-        if env is not None:
-            os.execve(argv[0], argv, env)
-        else:
-            os.execvp(argv[0], argv)
+        os.execvpe(argv[0], argv, env)
         raise AssertionError('unreachable')
+    pipes: dict[str, int] = {}
+    if _has_a_reader(1):
+        pipes['stdout'] = subprocess.PIPE
+    if _has_a_reader(2):
+        pipes['stderr'] = subprocess.STDOUT if pipes and _one_reader() else subprocess.PIPE
     job = ProcessJob()
     job.attach(os.getpid())
     try:
-        code = wait_as_it(subprocess.Popen(argv, env=env, close_fds=not inherit_fds))
+        process = subprocess.Popen(argv, env=env, close_fds=not inherit_fds, **pipes)
+        helpers = [_Passing(pipe.fileno(), target) for pipe, target in ((process.stdout, 1), (process.stderr, 2)) if pipe is not None]
+        code = wait_as_it(process)
+        for helper in helpers:
+            quiet = 0
+            while helper.is_alive() and quiet < 2:  # a program that the command left at work can keep the pipe
+                helper.join(0.5)
+                quiet = 0 if helper.waits else quiet + 1    # but `| more` gets it all, however slowly a person reads
     finally:
         job.disarm()
-    sys.exit(code)
+    os._exit(ctypes.c_int(code).value)      # as after an exec: Python's own end would wait for a helper that still reads
 
 
 if IS_WINDOWS:

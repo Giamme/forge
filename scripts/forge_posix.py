@@ -8,10 +8,13 @@ symlinks and NTFS reparse points (junctions) via ``os.lstat`` before opening
 from __future__ import annotations
 
 import errno
+import io
 import os
 import pathlib
 import re
+import select
 import stat
+import sys
 import tempfile
 import time
 
@@ -54,6 +57,69 @@ def is_terminal(stream) -> bool:
         return bool(ctypes.windll.kernel32.GetConsoleMode(handle, ctypes.byref(mode)))
     except (AttributeError, OSError, ValueError):
         return False
+
+
+class _Words(io.RawIOBase):
+    """Standard output or standard error of a program that goes on when nobody reads it any more (``let_words_go``)."""
+
+    def __init__(self, number: int, whatever: bool) -> None:
+        super().__init__()
+        self._number, self._whatever = number, whatever
+        self.unread = False
+
+    def fileno(self) -> int:
+        return self._number
+
+    def isatty(self) -> bool:
+        return os.isatty(self._number)
+
+    def writable(self) -> bool:
+        return True
+
+    def write(self, words) -> int:
+        rest = memoryview(words).cast('B')
+        count = len(rest)
+        while len(rest):
+            try:
+                rest = rest[os.write(self._number, rest):]
+            except BlockingIOError:     # a program that shares it can have said that nobody waits for it
+                select.select([], [self._number], [])
+            except OSError as error:
+                # Windows says EINVAL of a pipe that has no reader.
+                if isinstance(error, (BrokenPipeError, ConnectionResetError)) or IS_WINDOWS and error.errno == errno.EINVAL:
+                    self.unread = True
+                    nowhere = os.open(os.devnull, os.O_WRONLY)
+                    os.dup2(nowhere, self._number)      # for what is started from here too
+                    os.close(nowhere)
+                elif not self._whatever:
+                    raise
+                break
+        return count
+
+
+def let_words_go(whatever: bool = False) -> None:
+    """From here on a line that nobody reads any more ends no work. ``forge skills update | head -3`` stopped in the middle, and a
+    command that only had more to say answered with a page of Python. With ``whatever``, neither does one that cannot be written
+    for another reason: a log on a full disk, a terminal that is gone. That is for a run alone, whose work is worth more than the
+    line on it: elsewhere the words are what was asked for."""
+    for name in ('stdout', 'stderr'):
+        stream = getattr(sys, name)
+        try:
+            number = stream.fileno()
+            if IS_WINDOWS and stream.isatty():
+                continue        # a console is written to in another way, and has no reader that could go
+            stream.flush()
+        except (AttributeError, OSError, ValueError):
+            continue            # closed, or no file at all
+        raw = _Words(number, whatever)
+        setattr(sys, name, io.TextIOWrapper(raw if stream.write_through else io.BufferedWriter(raw), stream.encoding, stream.errors,
+                                            line_buffering=stream.line_buffering, write_through=stream.write_through))
+
+
+def unread() -> bool:
+    """Whether the reader of this program's words has gone, for one that would go on for ever. Told after ``let_words_go`` only."""
+    words = getattr(sys.stdout, 'buffer', None)
+    return getattr(getattr(words, 'raw', words), 'unread', False)
 
 
 def _is_link_or_reparse(st: os.stat_result) -> bool:

@@ -20,6 +20,27 @@ shopt -u nullglob failglob dotglob nocaseglob nocasematch xpg_echo
 # user's own folder, and forge's commits came onto their branch. forge says itself which folder it means.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE GIT_PREFIX
 
+# What a run says goes through a process of its own, so that a reader that goes away does not end the run (outlive_the_reader in
+# scripts/forge_proc.py). Some callers stop listening the moment a command ends: this one ends once that process has passed on the
+# last line. What is started from here has no such process, hence the `unset`. 0 says that there is nothing to wait for, and nothing
+# at all that whoever started the script has not seen to it.
+FORGE_HEARD="${FORGE_HEARD_BY:-}"; unset FORGE_HEARD_BY
+forge_said() { # the last step of the script's own EXIT trap: nothing can be said after it
+  local waited=0
+  [ "${FORGE_HEARD:-0}" != 0 ] && [ "$BASH_SUBSHELL" = 0 ] || return 0
+  exec >&- 2>&-
+  while [ "$waited" -lt 100 ] && kill -0 "$FORGE_HEARD" 2>/dev/null; do sleep 0.01; waited=$((waited + 1)); done
+}
+[ "${FORGE_HEARD:-0}" = 0 ] || trap forge_said EXIT
+
+# bash 3.2, a Mac's, keeps the words that it could not write, to a terminal that is gone or to a log on a full disk, and puts them in
+# front of what it writes next: the next $(...) got them, and a run ended with "harness 'claude' is not installed". An empty line to
+# nowhere takes them out. bash 4 drops them by itself.
+if [ "${BASH_VERSINFO[0]}" -lt 4 ]; then
+  echo()   { builtin echo "$@"   || { builtin echo > /dev/null; return 1; }; }
+  printf() { builtin printf "$@" || { builtin echo > /dev/null; return 1; }; }
+fi
+
 # With 2, Python drops the docstrings, and forge's commands take their usage text from there. 1 does all the rest of it.
 case "${PYTHONOPTIMIZE:-0}" in 0|1) ;; *) export PYTHONOPTIMIZE=1 ;; esac
 

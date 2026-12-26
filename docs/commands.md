@@ -246,6 +246,7 @@ reports, and the runs are read with forge-ui's own reader. The first look at eac
 baseline, so a run that was already over, or had not changed for two hours, says nothing. A run
 that stops is announced once it has stayed stopped for `--settle` seconds (10), so a task that
 fails and is retried automatically is not reported as a failed run (the `task-failed` event still is).
+A watch that nobody reads any more (`| head -3`) ends at its next line, with exit `141`.
 
 - **Desktop notification.** `notify-send` on Linux, `osascript` on macOS. With no notifier on the `PATH`, or on Linux
   with no desktop session (`DISPLAY`, `WAYLAND_DISPLAY` and `DBUS_SESSION_BUS_ADDRESS` all unset: a
@@ -1040,7 +1041,8 @@ judged, fix the cause and run again. A dwarf that exits 0 with an empty answer *
 nothing is reported as `8`, not `5` — it never really ran. `129`, `130` and `143` are a **stop**: a closed
 terminal, Ctrl-C, or a TERM such as `forge control stop <run-dir> --now` sends. The dwarf or the
 reviewer ends first, with everything it started; what the dwarf changed so far stays in your files,
-and `changes.diff` has it.
+and `changes.diff` has it. A reader that goes away is no stop: a run whose output is cut (`2>&1 | head -20`),
+or whose terminal closed after a `disown`, goes on to its end, and `status` and `qa.last` say how it went.
 
 The dwarf is given the same implementer rules as in a decomposed run (no commits, no
 background processes, finish measurements before the last message). If it commits anyway, the
@@ -1223,6 +1225,10 @@ attempt was spent and nothing was judged — fix a "needs you" cause, or run the
 `130` **interrupted or stopped** (a signal, or `forge control stop`): the running tasks are
 `INTERRUPTED` and verification was skipped or stopped; the summary prints the `retry` for each. `verify` that was
 stopped exits `130` too.
+
+Nobody has to read on for a command that works on a plan to go on: with its output cut (`2>&1 | head -20`), or when
+whoever started it has ended, it goes to its end all the same. `forge runs` and `forge handoff show PLAN` say how it went. PowerShell's
+`Select-Object -First` is no such cut on Linux and macOS: there it kills the command, and the run is left where it was.
 
 `auto` also exits `0` when it stops at the approval table (or when the run exits 0), `2` for
 its own usage (no planner, a plan dir that already has `tasks.tsv`, a bad flag, an unknown

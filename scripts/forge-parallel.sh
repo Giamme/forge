@@ -4655,6 +4655,7 @@ integrate_forward() { # integrate_forward <repo> <commit it is at> <commit it go
     n=$((n + 1)); sleep 0.25
   done
   printf '%s\n' "$said"
+  return 0      # also where that could not be written: the branch has moved
 }
 
 # git stops in the middle of the user's checkout where the disk is full, or where another program holds a file open. What it
@@ -4779,6 +4780,7 @@ $(printf '%s\n' "$dirty" | head -10)"
   forge_worktree_remove "$REPO" "$candidate" || return 3
   forge_worktree_event removed "$PLAN" "$REPO" "$candidate" - candidate
   echo "merged candidate of $int_br into $cur (verification: $(cat "$out/verification.status"))"
+  return 0
 }
 
 # --- auto (#87, #88) -----------------------------------------------------------------
@@ -5023,7 +5025,7 @@ AUTO_PROFILE
   fi
 
   # 4. plan, and one send-back when the plan gates ask for it.
-  FORGE_NOTICE_LATER="$APPROVED" bash "$SELF" plan "$PLAN" ${PLAN_ARGS[@]+"${PLAN_ARGS[@]}"}; rc=$?
+  FORGE_HEARD_BY=0 FORGE_NOTICE_LATER="$APPROVED" bash "$SELF" plan "$PLAN" ${PLAN_ARGS[@]+"${PLAN_ARGS[@]}"}; rc=$?
   # planner.last is still the first reply. plan has written run_id when it got that far,
   # and the send-back below overwrites the reply, so this is the moment to record it.
   forge_auto_record_planner "$PLAN"
@@ -5053,7 +5055,7 @@ AUTO_PROFILE
       *) forge_auto_record_planner "$PLAN"
          exit "$rc" ;;
     esac
-    FORGE_NOTICE_LATER="$APPROVED" bash "$SELF" plan "$PLAN" ${PLAN_ARGS[@]+"${PLAN_ARGS[@]}"}; rc=$?
+    FORGE_HEARD_BY=0 FORGE_NOTICE_LATER="$APPROVED" bash "$SELF" plan "$PLAN" ${PLAN_ARGS[@]+"${PLAN_ARGS[@]}"}; rc=$?
     forge_auto_record_planner "$PLAN"
     if [ "$rc" -eq 4 ]; then
       note "auto: the plan gates sent items back a second time; stopping. See $PLAN/plan.sendback.md"
@@ -5091,6 +5093,9 @@ case "$CMD" in
     if [ "$(forge_posix_path "${FORGE_PLAN_LOCK:-}")" != "${1:-}" ]; then
       exec python3 "$SKILL_DIR/scripts/forge-schedule.py" lock "$SELF" "$CMD" "$@"
     fi ;;
+  # No lock to get for these, but a planner that is paid in them: they too go on when nobody reads what they say (forge_said).
+  plan|auto|next)
+    [ -n "$FORGE_HEARD" ] || exec python3 "$SKILL_DIR/scripts/forge_start.py" "$SELF" "$CMD" "$@" ;;
 esac
 # Before anything is done: in an agent's sandbox a command would stop half way. `run`, `auto` and `combine` ask by themselves.
 case "$CMD $*" in
@@ -5107,7 +5112,7 @@ case "$CMD" in
     FORGE_DATASET_STARTED="$(date +%s)"
     FORGE_DATASET_ARGV=("$@")
     # An adopt's or final review's snapshot goes too, whatever the exit path (#139).
-    trap 'forge_dataset_rc=$?; trap - EXIT; forge_drop_snapshot "${FORGE_REVIEW_SNAPSHOT:-}"; forge_drop_snapshot "${FINAL_REVIEW_SNAPSHOT:-}"; forge_dataset_invocation "$CMD" "$forge_dataset_rc" "$FORGE_DATASET_STARTED" ${FORGE_DATASET_ARGV[@]+"${FORGE_DATASET_ARGV[@]}"}; exit "$forge_dataset_rc"' EXIT ;;
+    trap 'forge_dataset_rc=$?; trap - EXIT; forge_drop_snapshot "${FORGE_REVIEW_SNAPSHOT:-}"; forge_drop_snapshot "${FINAL_REVIEW_SNAPSHOT:-}"; forge_dataset_invocation "$CMD" "$forge_dataset_rc" "$FORGE_DATASET_STARTED" ${FORGE_DATASET_ARGV[@]+"${FORGE_DATASET_ARGV[@]}"}; forge_said; exit "$forge_dataset_rc"' EXIT ;;
 esac
 # Subcommands implemented in the optional libraries fail clearly if the library is absent.
 need_fn() { declare -F "$1" >/dev/null || die "'$CMD' is not available: $1 is missing" 3; }

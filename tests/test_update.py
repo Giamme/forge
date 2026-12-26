@@ -37,7 +37,8 @@ echo copied >> "$HOME/agy.calls"
         self.seed = self.root / 'seed'; self.seed.mkdir()
         self.git(self.seed, 'init', '-q')
         (self.seed / 'scripts').mkdir()
-        for name in ['forge-update.sh', 'forge-install.sh', 'forge-install-ripwire.sh', 'forge-lib-env.sh', 'forge-lib-git.sh']:
+        for name in ['forge-update.sh', 'forge-install.sh', 'forge-install-ripwire.sh', 'forge-lib-env.sh', 'forge-lib-git.sh',
+                     'forge_start.py', 'forge_proc.py', 'forge_posix.py']:
             shutil.copyfile(ROOT / 'scripts' / name, self.seed / 'scripts' / name)
         (self.seed / 'SKILL.md').write_text('old skill\n')
         self.git(self.seed, 'add', '.'); self.git(self.seed, 'commit', '-qm', 'initial')
@@ -162,7 +163,9 @@ class VersionTests(unittest.TestCase):
         self.env.pop('FORGE_UPDATE_CHECK', None); self.env.pop('CI', None)
         self.seed = self.root / 'seed'; (self.seed / 'scripts').mkdir(parents=True)
         shutil.copyfile(ROOT / 'forge', self.seed / 'forge'); (self.seed / 'forge').chmod(0o755)
-        for name in ['forge-update.sh', 'forge-install.sh', 'forge-install-ripwire.sh', 'forge-version.py', 'forge_certs.py', 'forge_posix.py']:
+        shutil.copyfile(ROOT / '.gitignore', self.seed / '.gitignore')      # what Python leaves beside its programs is no change
+        for name in ['forge-win.sh', 'forge-lib-env.sh', 'forge-lib-git.sh', 'forge-update.sh', 'forge-install.sh', 'forge-install-ripwire.sh',
+                     'forge-version.py', 'forge_certs.py', 'forge_start.py', 'forge_proc.py', 'forge_posix.py']:
             shutil.copyfile(ROOT / 'scripts' / name, self.seed / 'scripts' / name)
         (self.seed / 'SKILL.md').write_text('skill\n')
         (self.seed / 'VERSION').write_text('0.7\n')

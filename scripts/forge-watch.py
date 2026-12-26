@@ -27,7 +27,8 @@ reader, and nothing is ever written.
 With RUN_DIR, the watch ends when that run does (exit 0 done, 1 failed, 3 when its process looks
 dead: no change for two hours). With --repo, or the repo of the current directory, it follows
 every run registered for that repo, new ones included, and with --all every repo's, until
-interrupted; --until-done ends it once nothing is running.
+interrupted; --until-done ends it once nothing is running. A watch that nobody reads any more ends
+at its next line (exit 141).
 """
 from __future__ import annotations
 
@@ -44,6 +45,7 @@ SKILL = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SKILL / 'scripts'))
 sys.path.insert(0, str(SKILL / 'ui'))
 
+import forge_posix  # noqa: E402
 import forge_registry  # noqa: E402
 from forge_ui import reader  # noqa: E402
 
@@ -323,6 +325,8 @@ def watch(targets: Targets, interval: float, settle: float, until_done: bool, si
         elif until_done and not any(running.get(key) or state == 'live' for key, state in states.items()):
             say('nothing is running' if states else 'no runs to follow', now)
             return 0
+        if forge_posix.unread():
+            return 141      # as a shell calls a program that ended because nobody read it any more
         time.sleep(interval)
 
 

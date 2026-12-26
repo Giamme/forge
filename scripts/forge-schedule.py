@@ -2509,6 +2509,7 @@ def main() -> None:
         parser.add_argument('--sweep-max', type=int, default=5, metavar='N')
         parser.add_argument('--sweep-plausible', action='store_true')
         args = parser.parse_args(sys.argv[1:])
+        forge_posix.let_words_go(whatever=True)
         sys.exit(schedule(args.script, args.plan, args.capacity, args.retry_failed,
                           args.infra_retries, args.sweep, args.sweep_max, args.sweep_plausible))
     except (OSError, ValueError, KeyError) as error:

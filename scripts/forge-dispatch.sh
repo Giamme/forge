@@ -1438,4 +1438,5 @@ if [ "$rc" -ne 0 ]; then
   exit 4
 fi
 write_continue continued
-echo "forge: $ROLE done in ${DURATION}s -> $LAST" >&2
+note "$ROLE done in ${DURATION}s -> $LAST"
+exit 0      # also where that line could not be written: a caller takes the number for the model's

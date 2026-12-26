@@ -170,7 +170,7 @@ class WindowsEnvTests(unittest.TestCase):
     def test_install_junction_under_temp_is_idempotent_and_copy_preserves_checkout(self) -> None:
         checkout = self.tmp / 'checkout'
         (checkout / 'scripts').mkdir(parents=True)
-        for name in ('forge-install.sh', 'forge-lib-env.sh', 'forge-lib-git.sh'):
+        for name in ('forge-install.sh', 'forge-lib-env.sh', 'forge-lib-git.sh', 'forge_start.py', 'forge_proc.py', 'forge_posix.py'):
             shutil.copy2(SCRIPTS / name, checkout / 'scripts' / name)
         (checkout / 'SKILL.md').write_text('# Forge\n', encoding='utf-8')
         sentinel = checkout / 'SENTINEL.txt'

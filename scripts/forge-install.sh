@@ -16,6 +16,8 @@ set -uo pipefail
 SKILL_DIR="$(cd -P "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$SKILL_DIR/scripts/forge-lib-env.sh"
 forge_ensure_python3 "$@"
+# Every link is made though nobody reads on, also when it is not `forge` that starts this (forge_said).
+[ -n "$FORGE_HEARD" ] || exec python3 "$SKILL_DIR/scripts/forge_start.py" "$SKILL_DIR/scripts/forge-install.sh" "$@"
 RESULT=0
 DRY=0
 AGAIN=''    # --again once a harness has its link already: this is no first install
