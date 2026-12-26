@@ -13,6 +13,7 @@ import subprocess
 import sys
 import time
 
+own_settings = dict(os.environ)     # the tests' module below moves forge's folders into the temporary one, where a sandbox may write
 root = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(root / 'tests'))
 import test_harness_processes as h  # noqa: E402
@@ -44,7 +45,7 @@ k.IsProcessInJob.argtypes = [w.HANDLE, w.HANDLE, ctypes.POINTER(w.BOOL)]
 k.IsProcessInJob(k.GetCurrentProcess(), None, ctypes.byref(job))
 print('in a job:', bool(job.value))
 for key in sorted(os.environ):
-    if any(part in key.upper() for part in ('SBX', 'CODEX', 'SANDBOX', 'USERNAME', 'USERPROFILE', 'TEMP', 'TMP', 'HOME', 'GIT_', 'PROXY')):
+    if any(part in key.upper() for part in ('SBX', 'CODEX', 'SANDBOX', 'PROXY', 'GIT_CONFIG')) or key.upper() in ('USERNAME', 'USERPROFILE', 'TEMP', 'TMP', 'HOME'):
         print('  %s=%s' % (key, os.environ[key][:90]))
 ''')
 (own / 'writes.py').write_text(r'''
@@ -56,7 +57,7 @@ for name in sys.argv[1:]:
     except OSError as error:
         print('NOT in', name, '-', type(error).__name__, error.errno, getattr(error, 'winerror', None), error.strerror)
 ''')
-env = dict(os.environ, PATH=os.pathsep.join([str(own), os.environ['PATH']]), GIT_AUTHOR_NAME='test', GIT_AUTHOR_EMAIL='test@example.invalid',
+env = dict(own_settings, PATH=os.pathsep.join([str(own), os.environ['PATH']]), GIT_AUTHOR_NAME='test', GIT_AUTHOR_EMAIL='test@example.invalid',
            GIT_COMMITTER_NAME='test', GIT_COMMITTER_EMAIL='test@example.invalid', FORGE_SETUP='off', FORGE_JEV='off',
            STAND_IN=json.dumps(dict(told=str(own), sleep=1, works=['a.txt'])))
 bash = h.forge_proc.bash_cmd
@@ -109,7 +110,7 @@ for mode in sys.argv[1:]:
     (cx / 'config.toml').write_text(f'sandbox_mode = "workspace-write"\n[windows]\n{windows}\n[projects.{json.dumps(str(shop))}]\ntrust_level = "trusted"\n')
 
     def inside(*words, seconds=60):
-        return call([codex, 'sandbox', '-C', shop, '--', *words], seconds, CODEX_HOME=str(cx))
+        return call([codex, 'sandbox', '--', *words], seconds, CODEX_HOME=str(cx))
     told('signs', inside(sys.executable, own / 'signs.py', seconds=300), 40)
     told('signs outside', call([sys.executable, own / 'signs.py']), 40)
     told('writes', inside(sys.executable, own / 'writes.py', shop, shop / '.git', shop.parent, Path.home(), data, os.environ['TEMP']), 14)
@@ -142,5 +143,5 @@ for mode in sys.argv[1:]:
         told(label, inside(*words, seconds=seconds))
     told('forge control show, outside', call([forge, 'control', 'show', where]), 8)
     told('stopped, outside', call([forge, 'control', 'stop', where]), 4)
-    told('forge watch, outside', call([forge, 'watch', where], 120), 4)
+    told('forge watch, outside', call([forge, 'watch', where], 200), 4)
 shutil.rmtree(lab, ignore_errors=True)
