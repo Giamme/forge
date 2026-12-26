@@ -1,0 +1,29 @@
+name: Ended on a Mac
+on:
+  push:
+    branches: [ci/mac-ended]
+permissions:
+  contents: read
+jobs:
+  mac:
+    name: A Mac, ${{ matrix.part }}
+    runs-on: macos-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: asks and stops
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.9'
+      - run: python3 -I ci-probe/ended_on_mac.py
+      - if: always()
+        run: |
+          cd tests; ended=0
+          for one in test_proc test_guards test_stops.KilledTests test_stops.StoppedTests test_solo_stop; do
+            echo "## $one"; python3 -W ignore -m unittest -v $one > "$RUNNER_TEMP/$one.log" 2>&1 || ended=1
+            tail -n 60 "$RUNNER_TEMP/$one.log"
+          done; exit $ended
