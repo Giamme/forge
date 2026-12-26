@@ -119,6 +119,41 @@ describe('the consent card', () => {
     ])
   })
 
+  it('says what is different behind a line that reads as before', () => {
+    const tool = { handler: 'page' as const, title: 'Export a model', description: 'Writes a .glb with all its objects, which every browser opens. It lies beside the model, unless you say another file.', changes: 'document' as const, input: { type: 'object', properties: { name: { type: 'string' }, as: { enum: ['glb', 'stl'] } }, required: ['name'] } }
+    const chat = { id: 'modeller', title: 'Modeller', agent: 'modeller', starters: ['Build a lantern', 'Build a bench'] }
+    const agents = { modeller: { title: 'Modeller', file: 'agents/modeller.md' } }
+    const now = {
+      agents,
+      tools: { export: { ...tool, description: 'Writes a .glb with all its objects, which every browser opens. It goes where your game has it, unless you say another file.', timeout: 300, input: { type: 'object', properties: { name: { type: 'string', description: 'The model' }, as: { enum: ['glb', 'stl', 'gif'] }, file: { type: 'string', description: 'Another place' } }, required: ['name'] } } },
+      chats: [{ ...chat, starters: ['Build a lantern', 'Build a street'] }],
+    }
+    const lines = cardDiff({ agents, tools: { export: tool }, chats: [chat] }, now)
+    expect(lines.map((l) => [l.change, l.kind])).toEqual([['other', 'tool'], [undefined, 'agent'], ['other', 'chat']])
+    expect(lines[0].differs).toEqual([
+      { what: 'What your AI is told about it', was: '… every browser opens. It lies beside the model, unless you say another file.', now: '… every browser opens. It goes where your game has it, unless you say another file.' },
+      { what: 'What your AI is told about “name”', now: 'The model' },
+      { what: 'What it takes as “as”', now: 'gif' },
+      { what: 'It takes “file” now', now: 'Another place' },
+      { what: 'Seconds it may take', now: '300' },
+    ])
+    expect(lines[2].differs).toEqual([{ what: 'What it offers to ask', was: 'Build a bench', now: 'Build a street' }])
+    expect(cardDiff(now, { ...now, chats: [{ starters: ['Build a lantern', 'Build a street'], agent: 'modeller', title: 'Modeller', id: 'modeller' }] }).some((l) => l.change)).toBe(false)
+  })
+
+  it('leaves out no part that counts, by its name in the file where it has no words of its own', () => {
+    const run = { title: 'View it', run: ['gh', 'view', '{n}'], fields: { n: { pattern: '^[0-9]+$' } } }
+    const piece = { id: 'mark', slot: 'runs.row', kind: 'mark' as const, title: 'Rules', state: true, height: 200 }
+    const model = { id: 'svg', title: 'Unlimited-SVG', license: 'MIT', files: [{ path: 'a.onnx', url: 'https://huggingface.co/a.onnx', sha256: 'aa', size: 2_000_000 }] }
+    const was: Asks = { actions: { view: run }, pieces: [piece], models: [model] }
+    const now: Asks = { actions: { view: { ...run, fields: { n: { pattern: '.*' } } } }, pieces: [{ ...piece, state: false, height: 300 }], models: [{ ...model, files: [{ ...model.files[0], sha256: 'bb' }] }] }
+    expect(cardDiff(was, now).map((l) => [l.kind, l.change, ...(l.differs ?? []).map((d) => `${d.what}: ${d.was} > ${d.now}`)])).toEqual([
+      ['action', 'other', 'What may stand for {n}: ^[0-9]+$ > .*'],
+      ['piece', 'other', 'state: true > false', 'Its height: 200 > 300'],
+      ['model', 'other', 'Its files: aa > bb'],
+    ])
+  })
+
   it('shows a program PATH now finds elsewhere as a new line, with its actions', () => {
     const allowed: Asks = { permissions: { programs: ['gh'] }, actions: { view: asks.actions!.view }, paths: { gh: '/usr/bin/gh' } }
     const now: Asks = { ...allowed, paths: { gh: '/home/me/bin/gh' } }

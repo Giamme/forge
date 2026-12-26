@@ -11,9 +11,9 @@ export function placeOf({ width, height }) {
 const SCALE = Float32Array.from({ length: 256 }, (_, value) => value / 127.5 - 1)
 
 // planesOf turns pixels into the numbers the model was taught with: all reds, all greens, all blues, each from -1 to 1.
-export function planesOf(data, Numbers) {
+export function planesOf(data) {
   const n = data.length / 4
-  const out = new Numbers(3 * n)
+  const out = new Float32Array(3 * n)
   for (let i = 0, at = 0; i < n; i++, at += 4) {
     out[i] = SCALE[data[at]]
     out[i + n] = SCALE[data[at + 1]]
@@ -22,8 +22,8 @@ export function planesOf(data, Numbers) {
   return out
 }
 
-// see answers a picture's numbers; Numbers is the kind of array that the model takes.
-export function see({ bitmap, width, height }, Numbers) {
+// see answers a picture's numbers.
+export function see({ bitmap, width, height }) {
   const at = placeOf({ width, height })
   const to = new OffscreenCanvas(SIDE, SIDE).getContext('2d', { willReadFrequently: true })
   to.fillStyle = `rgb(${AROUND} ${AROUND} ${AROUND})`
@@ -32,5 +32,5 @@ export function see({ bitmap, width, height }, Numbers) {
   to.fillRect(at.x, at.y, at.width, at.height)
   to.imageSmoothingQuality = 'high'
   to.drawImage(bitmap, at.x, at.y, at.width, at.height)
-  return planesOf(to.getImageData(0, 0, SIDE, SIDE).data, Numbers)
+  return planesOf(to.getImageData(0, 0, SIDE, SIDE).data)
 }

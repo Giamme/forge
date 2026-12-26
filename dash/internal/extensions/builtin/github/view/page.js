@@ -689,7 +689,7 @@ export class Page {
   }
 
   async discard(form) {
-    if (!(await this.sure({ title: 'Discard it?', text: 'What you typed is gone then.', confirm: 'Discard', danger: true }))) return
+    if (!(await this.sure({ title: 'Discard it?', text: 'What is written in it is gone then.', confirm: 'Discard', danger: true }))) return
     await this.desk.drafts.drop(form)
     this.back()
   }
