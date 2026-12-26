@@ -60,6 +60,36 @@ it('shows the newest three at once: one before them could not be pressed', async
   expect(hidden[0]).toHaveClass('data-limited:hidden')
 })
 
+it('stays where it is under the pointer when one below it goes, until the pointer is off it', async () => {
+  const all = () => [...document.querySelectorAll<HTMLElement>('[data-slot=toast]')] // the newest first, 30 px each
+  const room = (el: HTMLElement) => parseFloat(el.style.paddingBottom) || 0
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+    return this.dataset.slot === 'toast' ? 30 : all().length * 30 + room(this)
+  })
+  vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
+    return all().indexOf(this) * 30
+  })
+  let on = ''
+  vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element) {
+    return !!on && !!this.textContent?.includes(on)
+  })
+  render(<Toaster />)
+  const ids: string[] = []
+  act(() => void ['One', 'Two', 'Three', 'Four'].forEach((title) => ids.push(toast.add({ title }))))
+  const notices = (await screen.findByText('Four')).closest<HTMLElement>('[data-slot=toast-viewport]')!
+  on = 'Three'
+  act(() => toast.close(ids[0]))
+  await waitFor(() => expect(room(notices)).toBe(30))
+  act(() => toast.close(ids[3])) // above it
+  await waitFor(() => expect(all()).toHaveLength(2))
+  expect(room(notices)).toBe(30)
+  act(() => toast.close(ids[1]))
+  await waitFor(() => expect(room(notices)).toBe(60))
+  on = ''
+  await waitFor(() => expect(room(notices)).toBe(0))
+  expect(screen.getByText('Three')).toBeInTheDocument()
+})
+
 it('goes by itself while the user works in an extension’s page, and waits for one who is in another program', () => {
   vi.useFakeTimers()
   const front = vi.spyOn(document, 'hasFocus').mockReturnValue(true)

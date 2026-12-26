@@ -534,6 +534,24 @@ try {
   if (aFolder.says !== itsFolder || !/^Back \S/.test(aKey.says) || aFolder.wrong || aKey.wrong) fail(`the tip of ${itsFolder} says ${aFolder.says} (${aFolder.wrong}), and that of Back, which is off, ${aKey.says} (${aKey.wrong})`)
   else step('a title, and what a key that is off is for, show in a tip of the app’s, and not in the browser’s')
 
+  // --- Two notices, one above the other. What the pointer is on stays there when the lower one goes: a press that had begun on
+  // the upper one came to the page beneath. It comes down once the pointer is off it. ---
+  const notices = page.locator('[data-slot=toast]')
+  for (const many of [1, 2]) {
+    await page.locator('[data-slot=status-address]').click()
+    await until(async () => (await notices.count()) === many)
+  }
+  await notices.first().hover()
+  const top = () => notices.first().evaluate((el) => el.getBoundingClientRect().top)
+  const upper = await top()
+  await notices.last().evaluate((el) => el.querySelector('[data-slot=toast-close]').click())
+  const alone = await until(async () => (await notices.count()) === 1)
+  const then = await top()
+  await page.mouse.move(1, 1)
+  const cameDown = await until(async () => (await top()) > upper)
+  if (!alone || Math.abs(then - upper) >= 1 || !cameDown) fail(`a notice with the pointer on it is at ${upper}, with the one below it gone (${!!alone}) at ${then}, and with the pointer off it it ${cameDown ? 'came down' : 'stayed'}`)
+  else step('a notice under the pointer stays in its place when the one below it goes, and comes down once the pointer is off it')
+
   // --- Open a run from Home's feed: each run is a link to its page. ---
   step(`opening the run “${firstLine.slice(0, 60)}”`)
   await page.locator('[data-slot=home]').getByRole('link', { name: firstLine.slice(0, 40) }).first().click()
