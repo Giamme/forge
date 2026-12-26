@@ -57,7 +57,7 @@ type repoLab struct {
 	dir string
 }
 
-func newRepo(t *testing.T) *repoLab {
+func newRepo(t *testing.T, how ...string) *repoLab {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -65,7 +65,7 @@ func newRepo(t *testing.T) *repoLab {
 	allowLocal = true
 	t.Cleanup(func() { allowLocal = false })
 	r := &repoLab{t: t, dir: t.TempDir()}
-	r.git("init", "--quiet", "--initial-branch=main")
+	r.git(append([]string{"init", "--quiet", "--initial-branch=main"}, how...)...)
 	return r
 }
 
@@ -223,6 +223,35 @@ func TestAnExtensionComesFromARepositoryPinnedToACommit(t *testing.T) {
 	pinned.Ref = first
 	if latest, err := Latest(context.Background(), pinned); err != nil || latest != first {
 		t.Errorf("pinned: %s %v", latest, err)
+	}
+}
+
+// A repository names its commits by SHA-1, as all on GitHub do, or by SHA-256, and git fetches only between two of a
+// kind. Which one it begins by itself is up to its version (SHA-256 from 3.0 on) and to the user's settings.
+func TestAnExtensionComesFromARepositoryOfEitherKind(t *testing.T) {
+	for kind, letters := range map[string]int{"sha1": 40, "sha256": 64} {
+		for _, own := range []string{"sha1", "sha256"} {
+			t.Run(kind+" to a git that begins "+own, func(t *testing.T) {
+				home := t.TempDir()
+				if err := os.WriteFile(filepath.Join(home, ".gitconfig"), []byte("[init]\n\tdefaultObjectFormat = "+own+"\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				t.Setenv("HOME", home)
+				r := newRepo(t, "--object-format="+kind)
+				commit := r.commit("", fromRepo)
+				for _, ref := range []string{"", "main", commit} {
+					o := Origin{Repo: "acme/shared", URL: r.dir, Ref: ref}
+					dir, err := FetchRepo(context.Background(), &o, t.TempDir())
+					if err != nil {
+						t.Errorf("%q: %v", ref, err)
+						continue
+					}
+					if _, err := os.Stat(filepath.Join(dir, "forge-extension.json")); err != nil || o.Commit != commit || len(commit) != letters {
+						t.Errorf("%q: %v, %q of %q", ref, err, o.Commit, commit)
+					}
+				}
+			})
+		}
 	}
 }
 
