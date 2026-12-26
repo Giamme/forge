@@ -92,7 +92,7 @@ type localMessage struct {
 const localPiece = 512 << 10
 
 func (s *Server) callLocal(w http.ResponseWriter, r *http.Request) {
-	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{CompressionMode: websocket.CompressionDisabled})
+	conn, err := accept(w, r)
 	if err != nil {
 		return // Accept has answered the request
 	}

@@ -158,7 +158,7 @@ func (s *Server) streamTerminal(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	hidden := r.URL.Query().Get("hidden") == "1"
-	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{CompressionMode: websocket.CompressionDisabled})
+	conn, err := accept(w, r)
 	if err != nil {
 		return // Accept has answered the request
 	}

@@ -198,7 +198,7 @@ func (h *Hub) Clients() int {
 // ServeHTTP upgrades the request and serves the page until it goes. The server's checks (token,
 // origin) have already passed; Accept checks the origin against the host once more.
 func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	conn, err := websocket.Accept(w, r, nil)
+	conn, err := accept(w, r)
 	if err != nil {
 		return // Accept has answered the request
 	}

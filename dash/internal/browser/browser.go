@@ -228,7 +228,7 @@ a{color:inherit;animation:late 1.5s}
 `))
 
 // writePage writes the page that sends a browser on to link into dir, readable by this user only, and
-// returns its file address. The link carries the launch's token, and a command line can be read by
+// returns its path. The link carries the launch's token, and a command line can be read by
 // every user of the machine, so a browser is given this file instead (as Jupyter does).
 func (m Machine) writePage(dir, link string) (string, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -246,14 +246,16 @@ func (m Machine) writePage(dir, link string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return fileURL(m.OS, page), nil
+	return page, nil
 }
 
+// fileURL is path as an address, whatever is in the names of its folders. Chrome takes only ASCII after --app=, and opened
+// an empty window for the page of somebody whose folder is C:\Users\Zoë.
 func fileURL(goos, path string) string {
 	if goos == "windows" {
-		return "file:///" + filepath.ToSlash(path)
+		path = "/" + strings.ReplaceAll(path, `\`, "/")
 	}
-	return "file://" + filepath.ToSlash(path)
+	return (&url.URL{Scheme: "file", Path: path}).String()
 }
 
 // WindowSize is the window's size the first time it opens; the browser keeps the size it is given
@@ -268,11 +270,11 @@ func (m Machine) Window(c *Chromium, stateDir, link string) error {
 	if c.Snap != "" {
 		dir = m.snapDir(c.Snap)
 	}
-	target, err := m.writePage(dir, link)
+	page, err := m.writePage(dir, link)
 	if err != nil {
 		return err
 	}
-	return m.Start(m.windowCommand(c, target, filepath.Join(dir, "window")))
+	return m.Start(m.windowCommand(c, fileURL(m.OS, page), filepath.Join(dir, "window")))
 }
 
 func (m Machine) windowCommand(c *Chromium, target, profile string) []string {
@@ -287,7 +289,7 @@ func (m Machine) windowCommand(c *Chromium, target, profile string) []string {
 		args = append(args, "--window-size="+WindowSize)
 	}
 	if m.OS != "darwin" && m.OS != "windows" {
-		// The profile holds the app's cookie only: no keyring for it, and so no prompt to unlock one.
+		// The profile holds nothing but the app's page: no keyring for it, and so no prompt to unlock one.
 		args = append(args, "--password-store=basic")
 	}
 	if m.OS == "darwin" && strings.HasSuffix(c.Path, ".app") {
@@ -303,9 +305,13 @@ func (m Machine) Tab(stateDir, link string) error {
 	if snap := m.tabSnap(); snap != "" {
 		dir = m.snapDir(snap)
 	}
-	target, err := m.writePage(dir, link)
+	page, err := m.writePage(dir, link)
 	if err != nil {
 		return err
+	}
+	target := fileURL(m.OS, page)
+	if m.OS == "windows" { // which takes the letters as they are, and their numbers for those of its own old alphabet
+		target = "file:///" + strings.ReplaceAll(page, `\`, "/")
 	}
 	return m.Start(m.openCommand(target))
 }

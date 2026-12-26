@@ -50,6 +50,12 @@ import time
 import urllib.request
 import zipfile
 
+_SCRIPTS = str(Path(__file__).resolve().parent)
+if _SCRIPTS not in sys.path:
+    sys.path.insert(0, _SCRIPTS)
+import forge_certs  # noqa: E402
+import forge_reach  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 DASH = ROOT / 'dash'
 GO_SITE = 'https://go.dev/dl'
@@ -218,15 +224,12 @@ class _HttpsHandler(urllib.request.HTTPSHandler):
         return self.do_open(_Https, req, context=self._context)
 
 
-_OPENER = urllib.request.build_opener(_HttpsHandler())  # a proxy from the environment still applies
-
-
 def _open(url: str):
     if re.match(r'^[A-Za-z][A-Za-z0-9+.-]*://', url):
         if not url.startswith('https://'):
             raise Refused('%s is not an https:// address or a folder' % url)
-        return _OPENER.open(urllib.request.Request(url, headers={'User-Agent': 'forge-dash-build'}),
-                            timeout=TIMEOUT_S)
+        opener = urllib.request.build_opener(_HttpsHandler(context=forge_certs.context()))  # a proxy from the environment still applies
+        return opener.open(urllib.request.Request(url, headers={'User-Agent': 'forge-dash-build'}), timeout=TIMEOUT_S)
     return open(url, 'rb')
 
 
@@ -328,7 +331,7 @@ def _read(url: str, limit: int = MAX_INDEX) -> bytes:
     except Refused:
         raise
     except Exception as error:  # noqa: BLE001 - offline, a proxy's refusal: said in words
-        raise Refused('cannot read %s (%s)' % (url, str(getattr(error, 'reason', None) or error)[:200])) from None
+        raise Refused('%s could not be read: %s' % (url, forge_reach.words(url, error))) from None
     if len(data) > limit:
         raise Refused('%s is larger than it can be' % url)
     return data
@@ -475,8 +478,8 @@ def fetch(download: dict, kind: str, status: Status | None = None) -> Path:
         except Refused:
             raise
         except Exception as error:  # noqa: BLE001
-            raise Refused('cannot download %s (%s): nothing was installed'
-                          % (download['file'], str(getattr(error, 'reason', None) or error)[:200])) from None
+            raise Refused('%s could not be fetched: %s. Nothing was installed'
+                          % (download['file'], forge_reach.words(download['url'], error))) from None
         if not hmac.compare_digest(digest.hexdigest(), download['sha256']):
             raise Refused('%s does not match its checksum (expected %s, got %s): nothing was installed'
                           % (download['file'], download['sha256'], digest.hexdigest()))

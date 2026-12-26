@@ -113,6 +113,8 @@ async function open({ chats = [], one = chat(), projects = [SHOP], design = DESI
         '/app/setup': { profiles: { default: { name: 'b' }, profiles: [{ name: 'b', default: true, body: { routing: { planner: 'opus:high', dwarf: { low: ['sol'] } } } }] } },
         'GET /app/chats': () => ({ chats: list }),
         'GET /app/chats/c1?events=40': () => now,
+        // (jsdom reads its own Blob, and a Response's is Node's)
+        'GET /app/chats/c1/picture?name=turns%2F1%2Fpicture-1.png': () => Object.assign(new Response(), { blob: async () => new Blob(['pixels'], { type: 'image/png' }) }),
         'POST /app/chats': (body: Record<string, unknown>) => {
           sent.push({ path: 'new', body })
           const images = ((body.pictures ?? []) as unknown[]).map((_, i) => `turns/1/picture-${i + 1}.png`)
@@ -230,7 +232,7 @@ describe("an extension's chat", () => {
       chats: [summary({ key: 'x1', about: { ...about, chat: 'other' } }), summary({ key: 'x2', repo: '/src/blog' }), summary({ key: 'x3', about: null }), summary()],
     })
     expect(await screen.findByText('form')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Show picture 1' }).querySelector('img')).toHaveAttribute('src', '/app/chats/c1/picture?name=turns%2F1%2Fpicture-1.png')
+    expect(await screen.findByRole('img', { name: 'Picture 1' })).toHaveAttribute('src', `data:image/png;base64,${btoa('pixels')}`)
     expect(screen.getByText('Page: Shop')).toBeInTheDocument()
     // The steps are folded to a line that says one failed.
     expect(screen.queryByText('Add a frame')).not.toBeInTheDocument()

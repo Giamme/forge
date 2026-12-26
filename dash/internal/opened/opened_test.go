@@ -1,6 +1,7 @@
 package opened
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -73,7 +74,7 @@ func TestAFileThatIsNoListIsMovedAsideAndOneThatCannotBeReadStays(t *testing.T) 
 	if err := s.Add("/code/shop"); err != nil {
 		t.Fatal(err)
 	}
-	if aside, _ := filepath.Glob(path + ".broken-*"); len(aside) != 1 {
+	if aside, _ := fs.Glob(os.DirFS(filepath.Dir(path)), filepath.Base(path)+".broken-*"); len(aside) != 1 {
 		t.Fatalf("moved aside: %v", aside)
 	}
 	if err := os.WriteFile(path, make([]byte, MaxBytes+1), 0o600); err != nil {

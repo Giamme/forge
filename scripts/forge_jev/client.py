@@ -24,6 +24,7 @@ from . import (CLOUDFLARE_CONTEXT, CLOUDFLARE_MAX_QUESTIONS, CLOUDFLARE_MODEL, _
 _SCRIPTS = str(Path(__file__).resolve().parent.parent)
 if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
+import forge_certs  # noqa: E402
 from forge_decide import SITE_GATE, budget as _budget, cache as _cache, providers as _providers  # noqa: E402
 from forge_decide.resolve import resolve as _resolve  # noqa: E402
 
@@ -205,7 +206,7 @@ def _cloudflare_post(url: str, body: bytes, token: str | None, deadline_at: floa
         request = urllib.request.Request(url, data=body, method='POST', headers=_headers(token))
         wait = None
         try:
-            with urllib.request.urlopen(request, timeout=remaining) as response:
+            with urllib.request.urlopen(request, timeout=remaining, context=forge_certs.context()) as response:
                 raw = response.read()
             try:
                 envelope = json.loads(raw.decode())
@@ -312,7 +313,7 @@ def _transport(spec: dict, state, questions: dict, canonical: bytes, deadline_at
                 return None, reason, None
             request = urllib.request.Request(url, data=canonical, method='POST', headers=_headers(spec['key']))
             try:
-                with urllib.request.urlopen(request, timeout=remaining) as response:
+                with urllib.request.urlopen(request, timeout=remaining, context=forge_certs.context()) as response:
                     payload = json.loads(response.read().decode())
                 break
             except urllib.error.HTTPError as error:

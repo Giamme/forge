@@ -24,6 +24,9 @@ from pathlib import Path, PurePosixPath
 import subprocess
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import forge_git  # noqa: E402
+
 DEFAULT_DEP_DIRS = (
     'node_modules', 'bower_components', '.venv', 'venv', 'vendor',
     '.bundle', 'Pods', 'deps', '_build', '.dart_tool', 'elm-stuff', '.build',
@@ -91,8 +94,7 @@ def _git_dir(checkout: Path) -> Path | None:
 
 def _ignored_paths(checkout: Path) -> list[str]:
     done = subprocess.run(
-        ['git', '-C', str(checkout), '-c', 'core.quotepath=off',
-         'status', '--ignored', '--porcelain', '-z'],
+        forge_git.command('-C', checkout, '-c', 'core.quotepath=off', 'status', '--ignored', '--porcelain', '-z'),
         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=False,
     )
     if done.returncode != 0:

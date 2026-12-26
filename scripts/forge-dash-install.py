@@ -40,6 +40,12 @@ import tempfile
 import time
 import urllib.request
 
+_SCRIPTS = str(Path(__file__).resolve().parent)
+if _SCRIPTS not in sys.path:
+    sys.path.insert(0, _SCRIPTS)
+import forge_certs  # noqa: E402
+import forge_reach  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 RELEASES = 'https://github.com/Giamme/forge/releases/download'
 PAGE = 'https://github.com/Giamme/forge/releases/tag/'
@@ -47,6 +53,7 @@ CHECKSUMS = 'forge-dash-sha256.txt'
 RECORD = 'install.json'
 ASIDE = '.old-'  # after the name of a program that made room for a newer one while it ran
 TIMEOUT_S = 60
+FIRST_S = 20  # for the checksums, the first and smallest file: a network that never answers is told of by then
 SIZE = 'about 40 MB'  # the program and its window; `forge dash --help` and docs/commands.md say it too
 MAX_PROGRAM = 256 * 1024 * 1024  # far above the program's ~25 MB: a reply this big is not the program
 MAX_CHECKSUMS = 64 * 1024
@@ -134,21 +141,21 @@ def where(version: str) -> str:
     return '%s/v%s' % (named.rstrip('/\\'), version) if named else PAGE + 'v' + version
 
 
-def _open(place: str, version: str, name: str):
+def _open(place: str, version: str, name: str, timeout: float = TIMEOUT_S):
     """A file of a release, to read: over HTTPS, or from a local folder laid out the same way."""
     if re.match(r'^[A-Za-z][A-Za-z0-9+.-]*://', place):
         if not place.startswith('https://'):
             raise Refused('%s is not an https:// address or a folder' % place)
         url = '%s/v%s/%s' % (place.rstrip('/'), version, name)
         return urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'forge-dash-install'}),
-                                      timeout=TIMEOUT_S)
+                                      timeout=timeout, context=forge_certs.context())
     return open(Path(place) / ('v' + version) / name, 'rb')
 
 
 def expected_digest(place: str, version: str, name: str) -> str:
     """The SHA-256 the release's checksums file gives for one of its files."""
     try:
-        with _open(place, version, CHECKSUMS) as reply:
+        with _open(place, version, CHECKSUMS, FIRST_S) as reply:
             text = reply.read(MAX_CHECKSUMS + 1)
     except Refused:
         raise
@@ -158,7 +165,7 @@ def expected_digest(place: str, version: str, name: str) -> str:
             raise Refused('the forge %s release carries no dashboard app. A release that has just come out gets it some '
                           'minutes later: try again then. Otherwise update forge, or build the app in a checkout of forge '
                           'with `forge dash build`' % version) from None
-        raise Refused('cannot read the checksums of forge %s (%s)' % (version, _short(error))) from None
+        raise Refused('the release of forge %s could not be read: %s' % (version, forge_reach.words(place, error))) from None
     if len(text) > MAX_CHECKSUMS:
         raise Refused('the checksums file of forge %s is too large to be one' % version)
     for line in text.decode('utf-8', 'replace').splitlines():
@@ -166,10 +173,6 @@ def expected_digest(place: str, version: str, name: str) -> str:
         if match and match.group(2) == name:
             return match.group(1).lower()
     raise Refused('the forge %s release has no checksum for %s: nothing was installed' % (version, name))
-
-
-def _short(error: Exception) -> str:
-    return str(getattr(error, 'reason', None) or error)[:200]
 
 
 def install(version: str | None = None, system_arch: tuple[str, str] | None = None) -> Path:
@@ -227,8 +230,8 @@ def _fetch(place: str, version: str, name: str, want: str, target: Path) -> None
         except Refused:
             raise
         except Exception as error:  # noqa: BLE001
-            raise Refused('cannot download %s of forge %s (%s): nothing was installed'
-                          % (name, version, _short(error))) from None
+            raise Refused('%s of forge %s could not be fetched: %s. Nothing was installed'
+                          % (name, version, forge_reach.words(place, error))) from None
         got = digest.hexdigest()
         if not hmac.compare_digest(got, want):
             raise Refused('%s does not match its checksum (expected %s, got %s): nothing was installed'
@@ -261,7 +264,7 @@ def _put(fresh: str, target: Path) -> None:
             raise
     except OSError as error:
         raise Refused('cannot replace %s (%s): nothing was installed. Is the app running from it? `forge dash stop`, then '
-                      'try again' % (target, _short(error))) from None
+                      'try again' % (target, str(error)[:200])) from None
 
 
 def icon_place() -> str:
@@ -281,7 +284,7 @@ def add_icon(program: Path) -> None:
     try:
         subprocess.run([str(program), 'icon', '--once'], stdin=subprocess.DEVNULL, stdout=sys.stderr, timeout=120)
     except (OSError, subprocess.SubprocessError) as error:
-        print('forge dash install: the app has no icon yet (%s): `forge dash icon` adds it' % _short(error), file=sys.stderr)
+        print('forge dash install: the app has no icon yet (%s): `forge dash icon` adds it' % str(error)[:200], file=sys.stderr)
 
 
 def installed_version() -> str | None:

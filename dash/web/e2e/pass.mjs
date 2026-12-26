@@ -21,7 +21,8 @@ import axe from 'axe-core'
 import { chromium } from 'playwright-core'
 import { appLog } from './app-log.mjs'
 import { desk as deskPart } from './desk.mjs'
-import { closing, oneStepBehind, soonOver, still, tipOver, uneven, until, wordsUnder } from './hands.mjs'
+import { askApp, closing, oneStepBehind, soonOver, still, tipOver, uneven, until, wordsUnder } from './hands.mjs'
+import { wayIn } from './way-in.mjs'
 
 const windows = process.platform === 'win32'
 const linux = process.platform === 'linux'
@@ -101,7 +102,7 @@ for (const name of ['FORGE_DASH_TOKEN', 'FORGE_UI_TOKEN', 'FORGE_DASH_BROWSER', 
 if (env.USERPROFILE === undefined) delete env.USERPROFILE
 
 step('making three demo runs')
-const runDirs = run(python, ['-I', join(root, 'ui', 'tools', 'demo_runs.py'), dirs.runs, '--runs', '3'], { env })
+const runDirs = run(python, ['-X', 'utf8', '-I', join(root, 'ui', 'tools', 'demo_runs.py'), dirs.runs, '--runs', '3'], { env })
   .split(/\r?\n/)
   .filter(Boolean)
 // Registered as forge registers a run: a file of run folders, one a line, in <config home>/forge/runs
@@ -130,7 +131,7 @@ let target
 const open = ['open']
 if (linux) {
   const recorder = join(box, 'browser.sh')
-  writeFileSync(recorder, `#!/bin/sh\nprintf '%s\\n' "$1" > '${join(box, 'browser.txt')}'\n`)
+  writeFileSync(recorder, '#!/bin/sh\nprintf "%s\\n" "$1" > "${0%/*}/browser.txt"\n')
   chmodSync(recorder, 0o700)
   env.BROWSER = recorder
   open.push('--tab')
@@ -155,7 +156,7 @@ const browser = await chromium.launch({
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
 })
 // Wide enough that no dock hides a tab behind its overflow menu.
-const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } })
+const page = await (await browser.newContext({ viewport: { width: 1920, height: 1080 } })).newPage()
 page.setDefaultTimeout(30_000)
 const slow = Number(process.env.FORGE_DASH_E2E_SLOW || 1)
 if (slow > 1) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: slow })
@@ -206,13 +207,7 @@ async function pause(ms) {
   await drawn()
 }
 
-async function put(key, value) {
-  const status = await page.evaluate(
-    async ([k, v]) => (await fetch(`/app/prefs/${k}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(v) })).status,
-    [key, value],
-  )
-  if (status !== 200) throw new Error(`PUT /app/prefs/${key}: ${status}`)
-}
+const put = (key, value) => askApp(page, `/app/prefs/${key}`, 'PUT', value)
 
 const brokenSeen = new Set()
 
@@ -231,14 +226,14 @@ const reported = new Set()
 // axeCheck runs axe over the page once nothing on it fades, which axe would read half drawn: a tooltip the
 // pointer left open after a click closes with the pointer off the keys, and a notice goes by itself after
 // 5 s. With notices, axe reads them too: they stay while the pointer is on one.
-async function axeCheck(where, { notices = false } = {}) {
-  if (notices) await page.locator('[data-slot=toast]').first().hover({ timeout: 2000 }).catch(() => {})
-  else await page.mouse.move(1, 1)
+async function axeCheck(where, { notices = false, of = page } = {}) {
+  if (notices) await of.locator('[data-slot=toast]').first().hover({ timeout: 2000 }).catch(() => {})
+  else await of.mouse.move(1, 1)
   const fading = notices ? '[data-slot=tooltip-content]' : '[data-slot=tooltip-content], [data-slot=toast]'
-  await page.waitForFunction((what) => !document.querySelector(what), fading, { timeout: 8000 }).catch(() => {})
-  await still(page)
-  await page.evaluate(axe.source)
-  const violations = await page.evaluate(
+  await of.waitForFunction((what) => !document.querySelector(what), fading, { timeout: 8000 }).catch(() => {})
+  await still(of)
+  await of.evaluate(axe.source)
+  const violations = await of.evaluate(
     async (tags) =>
       (await window.axe.run(document, { runOnly: { type: 'tag', values: tags }, resultTypes: ['violations'] })).violations
         .filter((v) => v.impact === 'critical' || v.impact === 'serious')
@@ -252,13 +247,13 @@ async function axeCheck(where, { notices = false } = {}) {
     reported.add(key)
     fail(`${where}: axe ${v.impact} ${v.id} (${v.help})\n      ${v.nodes.join('\n      ')}`)
   }
-  await clearOfTheEdge(where)
+  await clearOfTheEdge(where, of)
 }
 
 // clearOfTheEdge: the words of a question, a sheet or a card stand clear of the edge of their box. A title without its
 // padding is no fault to axe, and a test of the part has no pixels to see it by.
-async function clearOfTheEdge(where) {
-  const stuck = await page.evaluate(() => {
+async function clearOfTheEdge(where, of) {
+  const stuck = await of.evaluate(() => {
     const shown = (one) => one.checkVisibility({ visibilityProperty: true, opacityProperty: true })
     const box = [...document.querySelectorAll('[data-slot=alert-dialog-content], [data-slot=dialog-content], [data-slot=popover-content]')].filter(shown).at(-1)
     if (!box) return []
@@ -497,15 +492,15 @@ try {
   step(`opening ${linux ? 'the launcher’s page' : 'the link'}`)
   await page.goto(target)
   await page.waitForSelector('[data-slot=page-header]')
-  if ((await page.textContent('body')).includes('Open the dashboard with the link')) throw new Error('the app refused the page')
-  const runs = await page.evaluate(async () => (await (await fetch('/api/runs')).json()).runs)
+  const { runs } = await askApp(page, '/api/runs')
   if (runs.length !== runDirs.length) {
-    const data = await page.evaluate(async () => (await (await fetch('/app/status')).json()).data_server)
+    const data = (await askApp(page, '/app/status')).data_server
     fail(`the app lists ${runs.length} runs, ${runDirs.length} were registered; its data server: ${JSON.stringify(data)}`)
   }
   const picked = runs.find((r) => (r.kind ?? 'plan') === 'plan') ?? runs[0]
   const firstLine = (picked.goal ?? '').split('\n')[0].trim()
   await page.getByText(firstLine, { exact: false }).first().waitFor()
+  await wayIn(page, { step, fail, link, axeCheck })
 
   // --- The page that opens first has the keys, and no ring shows before one is pressed. Page Down reads on in a long page that
   // nobody has pressed on yet, and brings no ring either. ---
@@ -544,7 +539,7 @@ try {
   await page.locator('[data-slot=home]').getByRole('link', { name: firstLine.slice(0, 40) }).first().click()
   await page.getByRole('tab', { name: 'Controls' }).waitFor()
   if (!(await page.evaluate(() => window.location.hash)).startsWith(`#/runs/${picked.key}/`)) fail(`the run opened at ${await page.evaluate(() => window.location.hash)}`)
-  const detail = await page.evaluate(async (key) => (await (await fetch(`/api/runs/${key}`)).json()), picked.key)
+  const detail = await askApp(page, `/api/runs/${picked.key}`)
   const task = detail.tasks?.[0]?.id
   if (task) await page.getByText(task, { exact: true }).first().waitFor()
   await brokenPanels('the Run page')
@@ -612,6 +607,15 @@ try {
   await dialog.waitFor({ state: 'hidden' })
   const focused = await page.evaluate(() => document.activeElement?.textContent?.trim())
   if (focused !== 'Add note') fail(`after the dialog closed, focus is on “${focused}”, not on Add note`)
+
+  // --- The run as a file: the page asks for it, since a browser that follows a link has no token to show. ---
+  await page.getByRole('button', { name: 'Export', exact: true }).click()
+  const saving = page.waitForEvent('download')
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Export', exact: true }).click()
+  const file = await saving
+  if (!file.suggestedFilename().endsWith('.html') || !readFileSync(await file.path(), 'utf8').includes(firstLine)) fail(`the export of the run is ${file.suggestedFilename()}, without its goal`)
+  else step(`the run is saved as ${file.suggestedFilename()}`)
+  await page.getByRole('alertdialog').waitFor({ state: 'detached' })
 
   // --- Moving between panels with the keyboard: Alt Shift and an arrow, to the detail pane, the drawer and
   // the sidebar too. ---
@@ -684,16 +688,8 @@ try {
 
   // --- Twelve tiles in one view (Z20): each typed into, then retiled; no keystroke lost, none blank. ---
   step('twelve terminal tiles')
-  const opened = await page.evaluate(async () => {
-    const ids = []
-    for (let i = 0; i < 11; i++) {
-      const res = await fetch('/app/terminals', { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ title: `tile ${i + 2}` }) })
-      if (res.status !== 201 && res.status !== 200) return { error: `${res.status} ${await res.text()}` }
-      ids.push((await res.json()).id)
-    }
-    return { ids }
-  })
-  if (opened.error) fail(`the app opened no terminal: ${opened.error}`)
+  const opened = []
+  for (let i = 0; i < 11; i++) opened.push((await askApp(page, '/app/terminals', 'POST', { title: `tile ${i + 2}` })).id)
   const sidebar = page.getByRole('complementary', { name: 'Terminals sidebar' })
   for (let i = 0; i < 11; i++) {
     const row = sidebar.getByRole('group', { name: 'Other sessions' }).getByRole('link', { name: new RegExp(`tile ${i + 2}`) })
@@ -725,9 +721,7 @@ try {
     if (blank) fail(`${blank} tile(s) blank after ${preset}`)
   }
   await axeCheck('the Terminals view with twelve tiles', { notices: true })
-  await page.evaluate(async (ids) => {
-    for (const id of ids) await fetch(`/app/terminals/${id}`, { method: 'DELETE', headers: { Accept: 'application/json', 'Content-Type': 'application/json' } })
-  }, opened.ids ?? [])
+  for (const id of opened) await askApp(page, `/app/terminals/${id}`, 'DELETE')
 
   // --- The desk and its keys: tiles, the palette's dialogs, a locked page, the drawer, an empty workspace. ---
   await deskPart(page, { step, fail, go, drawn, run: picked.key })
@@ -960,11 +954,11 @@ try {
     for (const type of ['dragEnter', 'dragOver', 'drop']) await hand.send('Input.dispatchDragEvent', { type, x: x + width / 2, y: y + height / 2, data: { items: [], dragOperationsMask: 1, ...data } })
     await pause(150)
   }
-  const link = 'https://example.com/a'
-  for (const [what, types] of [['Add a filter', ['text/plain']], [link, ['text/uri-list', 'text/plain']]]) {
+  const address = 'https://example.com/a'
+  for (const [what, types] of [['Add a filter', ['text/plain']], [address, ['text/uri-list', 'text/plain']]]) {
     await letGo(goal, { items: types.map((mimeType) => ({ mimeType, data: what })) })
     if ((await goal.inputValue()) !== what) fail(`“${what}” let go of in the message box is “${await goal.inputValue()}” there`)
-    await goal.fill(what === link ? 'Not saved yet' : '')
+    await goal.fill(what === address ? 'Not saved yet' : '')
   }
   await letGo(page.locator('[data-slot=page-header] h1').first(), { files: [fileURLToPath(import.meta.url)] })
   if ((await goal.inputValue()) !== 'Not saved yet') fail(`a file let go of beside the message box left “${await goal.inputValue()}” in it`)
@@ -1009,7 +1003,7 @@ try {
 
   // --- Every panel of every page, in both themes; then the panels no page holds. ---
   await put('selection', { run: picked.key, task: task ?? null })
-  const projects = await page.evaluate(async () => (await (await fetch('/api/projects')).json()).projects ?? [])
+  const { projects = [] } = await askApp(page, '/api/projects')
   const params = { run: picked.key, project: projects[0]?.id }
   for (const theme of THEMES) {
     await put('theme', theme)

@@ -45,7 +45,7 @@ func (f *fixture) json(t *testing.T, method, path string, body any, want int, in
 		raw, _ := json.Marshal(body)
 		text = string(raw)
 	}
-	response := f.do(t, method, path, map[string]string{"Cookie": f.cookie(), "Content-Type": "application/json"}, text)
+	response := f.do(t, method, path, map[string]string{TokenHeader: token, "Content-Type": "application/json"}, text)
 	if response.StatusCode != want {
 		t.Fatalf("%s %s: %d, want %d", method, path, response.StatusCode, want)
 	}
@@ -72,7 +72,7 @@ func (f *fixture) stream(t *testing.T, id, query string) *stream {
 	defer cancel()
 	self := "http://127.0.0.1:" + strconv.Itoa(f.port)
 	conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(self, "http")+"/app/terminals/"+id+"/stream"+query,
-		&websocket.DialOptions{HTTPHeader: http.Header{"Cookie": {f.cookie()}, "Origin": {self}}})
+		&websocket.DialOptions{HTTPHeader: http.Header{TokenHeader: {token}, "Origin": {self}}})
 	if err != nil {
 		t.Fatalf("dial the stream: %v", err)
 	}
@@ -208,7 +208,7 @@ func TestATerminalOpensOverTheAPIAndStreams(t *testing.T) {
 	if len(list.Sessions) != 0 {
 		t.Fatalf("a closed terminal is listed: %+v", list)
 	}
-	if response := f.do(t, "GET", "/app/terminals/"+info.ID+"/stream", map[string]string{"Cookie": f.cookie()}, ""); response.StatusCode != http.StatusNotFound {
+	if response := f.do(t, "GET", "/app/terminals/"+info.ID+"/stream", map[string]string{TokenHeader: token}, ""); response.StatusCode != http.StatusNotFound {
 		t.Fatalf("the stream of a closed terminal: %d", response.StatusCode)
 	}
 }
@@ -232,23 +232,23 @@ func TestARequestForATerminalIsChecked(t *testing.T) {
 	f, _ := terminalFixture(t, false)
 	f.json(t, "POST", "/app/terminals", map[string]any{"command": []string{"forge-dash-no-such-program"}}, http.StatusBadRequest, nil)
 	f.json(t, "POST", "/app/terminals", map[string]any{"dir": "not/absolute"}, http.StatusBadRequest, nil)
-	if response := f.do(t, "POST", "/app/terminals", map[string]string{"Cookie": f.cookie(), "Content-Type": "application/json"}, "not json"); response.StatusCode != http.StatusBadRequest {
+	if response := f.do(t, "POST", "/app/terminals", map[string]string{TokenHeader: token, "Content-Type": "application/json"}, "not json"); response.StatusCode != http.StatusBadRequest {
 		t.Fatalf("a body that is not JSON: %d", response.StatusCode)
 	}
 	// The server's own guards apply: the token, JSON only, the page's origin.
 	if response := f.do(t, "POST", "/app/terminals", map[string]string{"Content-Type": "application/json"}, "{}"); response.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("without the token: %d", response.StatusCode)
 	}
-	if response := f.do(t, "POST", "/app/terminals", map[string]string{"Cookie": f.cookie(), "Content-Type": "text/plain"}, "{}"); response.StatusCode != http.StatusUnsupportedMediaType {
+	if response := f.do(t, "POST", "/app/terminals", map[string]string{TokenHeader: token, "Content-Type": "text/plain"}, "{}"); response.StatusCode != http.StatusUnsupportedMediaType {
 		t.Fatalf("not JSON: %d", response.StatusCode)
 	}
-	if response := f.do(t, "POST", "/app/terminals", map[string]string{"Cookie": f.cookie(), "Content-Type": "application/json", "Origin": "https://evil.example"}, "{}"); response.StatusCode != http.StatusForbidden {
+	if response := f.do(t, "POST", "/app/terminals", map[string]string{TokenHeader: token, "Content-Type": "application/json", "Origin": "https://evil.example"}, "{}"); response.StatusCode != http.StatusForbidden {
 		t.Fatalf("from another page: %d", response.StatusCode)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	self := "http://127.0.0.1:" + strconv.Itoa(f.port)
-	for _, headers := range []http.Header{{"Origin": {self}}, {"Origin": {"https://evil.example"}, "Cookie": {f.cookie()}}} {
+	for _, headers := range []http.Header{{"Origin": {self}}, {"Origin": {"https://evil.example"}, TokenHeader: {token}}} {
 		if conn, _, err := websocket.Dial(ctx, "ws://127.0.0.1:"+strconv.Itoa(f.port)+"/app/terminals/x/stream", &websocket.DialOptions{HTTPHeader: headers}); err == nil {
 			conn.CloseNow()
 			t.Fatalf("a stream opened with %v", headers)

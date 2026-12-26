@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/Giamme/forge/dash/internal/proc"
+	"github.com/Giamme/forge/dash/internal/reach"
 )
 
 // OriginName is the file an extension installed from a repository keeps beside its manifest: which
@@ -265,8 +266,11 @@ func notFetched(o Origin, err error) error {
 	case has("could not read Username", "Authentication failed", "' not found", "terminal prompts disabled", "error: 403", "error: 401"):
 		// Asked for a repository it does not show, GitHub asks for a password: it does not say which it is.
 		return fmt.Errorf("there is no public repository %s: its name is another, or it is private (clone it, and add the folder)", o.Repo)
-	case has("Could not resolve host", "Failed to connect", "Could not connect"):
-		return fmt.Errorf("%s could not be reached: %w", o.Repo, err)
+	}
+	for _, why := range []string{"Could not resolve host", "Failed to connect", "Could not connect", "timed out"} {
+		if has(why) {
+			return fmt.Errorf("%s could not be fetched: %s", o.Repo, reach.Say(host(o.URL), strings.ToLower(why)))
+		}
 	}
 	return fmt.Errorf("%s: %w", o.Repo, err)
 }

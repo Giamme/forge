@@ -305,7 +305,7 @@ export const METHODS: MethodDef[] = [
 ]
 
 export const EVENTS: EventDef[] = [
-  { name: 'theme.changed', permission: '', about: 'The theme again, after the user changed it or the system went dark or light' },
+  { name: 'theme.changed', permission: '', about: 'The theme again, after the user changed it or the system went dark or light. The kit sends the same one once more when the window comes to a screen with other dots' },
   { name: 'keys.changed', permission: '', about: "The app's keys, after an extension with keys of its own came or went: {keys}, each {code, letter, ctrl, alt, shift}, as hello.keys. The kit hands the app these, and leaves every other to the browser" },
   { name: 'openers.changed', permission: '', about: 'Another extension was turned on or off, or one of its pages came or went: ask ui.openers again' },
   { name: 'visible.changed', permission: '', about: 'The panel was shown or hidden: {visible}' },

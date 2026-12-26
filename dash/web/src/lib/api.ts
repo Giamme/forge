@@ -1,7 +1,7 @@
 // The app's own endpoints (/app/...) and forge's data (/api/..., forge-ui's JSON API through the app).
-// The page is signed in by a cookie the launcher's link set, so requests carry nothing else; writes
-// are JSON, which the server requires.
+// Writes are JSON, which the server requires.
 import { again, NO_ANSWER, unanswered } from './again'
+import { ask } from './token'
 
 export class RequestError extends Error {
   readonly status: number
@@ -19,10 +19,9 @@ async function request<T>(method: string, path: string, body?: unknown, signal?:
   // Every write is JSON, a DELETE with no body too: the server refuses any other content type.
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (method !== 'GET') headers['Content-Type'] = 'application/json'
-  const init: RequestInit = { method, headers, signal }
-  if (body !== undefined) init.body = JSON.stringify(body)
+  const init = { method, headers, signal, ...(body !== undefined && { body: JSON.stringify(body) }) }
   const send = async () => {
-    const response = await fetch(path, init)
+    const response = await ask(path, init)
     return { response, text: await response.text() }
   }
   // A read, or a value that is set, comes to the same when it is asked twice.

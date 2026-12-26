@@ -7,6 +7,7 @@ import { api } from './api'
 import type { ErrorKind } from './bridge-api'
 import { BridgeError } from './bridge-host'
 import { useTopic } from './live'
+import { openSocket } from './token'
 
 export type LocalPhase = '' | 'running' | 'missing' | 'locked' | 'off'
 
@@ -117,7 +118,7 @@ export function localCallURL(location: Location = window.location): string {
 
 // callLocal makes one call and tells of its answer as it comes. It answers whether the call went: false when it changes
 // something and the user is to say yes first. Ending the signal ends the call.
-export function callLocal(ask: LocalAsk, body: ArrayBuffer | null, hears: LocalHears, signal: AbortSignal, open: (url: string) => WebSocket = (url) => new WebSocket(url)): Promise<boolean> {
+export function callLocal(ask: LocalAsk, body: ArrayBuffer | null, hears: LocalHears, signal: AbortSignal, open: (url: string) => WebSocket = openSocket): Promise<boolean> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) return reject(new BridgeError('cancelled', 'the call was cancelled'))
     const socket = open(localCallURL())

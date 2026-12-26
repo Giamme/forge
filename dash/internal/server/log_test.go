@@ -27,7 +27,7 @@ func (l *lockedLog) String() string {
 }
 
 // The request log has the method, the path and the status: never the query, which can hold the link's
-// token, nor the cookie or the header that carry it.
+// token, nor a header that carries it.
 func TestTheRequestLogHoldsNoToken(t *testing.T) {
 	written := &lockedLog{}
 	f := newFixture(t, nil, func(o *Options) {
@@ -35,7 +35,7 @@ func TestTheRequestLogHoldsNoToken(t *testing.T) {
 		o.Logger = log.New(written, "", 0)
 	})
 	f.do(t, "GET", "/runs?token="+token+"&view=plan", nil, "")
-	f.do(t, "GET", "/app/status", map[string]string{"Cookie": f.cookie()}, "")
+	f.do(t, "GET", "/app/status", map[string]string{TokenHeader: token}, "")
 	f.do(t, "GET", "/app/status", map[string]string{TokenHeader: token}, "")
 	f.do(t, "GET", "/?token=wrong-"+token, nil, "")
 	deadline := time.Now().Add(5 * time.Second)

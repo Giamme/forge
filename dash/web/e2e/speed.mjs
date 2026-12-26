@@ -21,6 +21,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
+import { askApp } from './hands.mjs'
 
 const windows = process.platform === 'win32'
 const linux = process.platform === 'linux'
@@ -66,7 +67,7 @@ for (const name of ['FORGE_DASH_TOKEN', 'FORGE_UI_TOKEN', 'FORGE_DASH_BROWSER', 
 if (env.USERPROFILE === undefined) delete env.USERPROFILE
 
 step('making three demo runs')
-const runDirs = run(python, ['-I', join(root, 'ui', 'tools', 'demo_runs.py'), dirs.runs, '--runs', '3'], { env })
+const runDirs = run(python, ['-X', 'utf8', '-I', join(root, 'ui', 'tools', 'demo_runs.py'), dirs.runs, '--runs', '3'], { env })
   .split(/\r?\n/)
   .filter(Boolean)
 mkdirSync(join(dirs.config, 'forge', 'runs'), { recursive: true })
@@ -78,7 +79,7 @@ let target
 const open = ['open']
 if (linux) {
   const recorder = join(box, 'browser.sh')
-  writeFileSync(recorder, `#!/bin/sh\nprintf '%s\\n' "$1" > '${join(box, 'browser.txt')}'\n`)
+  writeFileSync(recorder, '#!/bin/sh\nprintf "%s\\n" "$1" > "${0%/*}/browser.txt"\n')
   chmodSync(recorder, 0o700)
   env.BROWSER = recorder
   open.push('--tab')
@@ -151,8 +152,8 @@ try {
   step('opening the app')
   await page.goto(target)
   await page.waitForSelector('[data-slot=page-header]')
-  const runs = await page.evaluate(async () => (await (await fetch('/api/runs')).json()).runs)
-  const projects = await page.evaluate(async () => (await (await fetch('/api/projects')).json()).projects ?? [])
+  const { runs } = await askApp(page, '/api/runs')
+  const { projects = [] } = await askApp(page, '/api/projects')
   const run = (runs.find((r) => (r.kind ?? 'plan') === 'plan') ?? runs[0])?.key
   const project = projects[0]?.id
   if (CPU > 1) {

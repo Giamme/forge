@@ -116,7 +116,7 @@ plans_undo() {
 $PLANS_U_JOURNAL
 EOF
   if [ -n "$PLANS_U_WT" ]; then
-    git -C "$PLANS_U_REPO" worktree remove --force "$PLANS_U_WT" >/dev/null 2>&1
+    forge_worktree_remove "$PLANS_U_REPO" --force "$PLANS_U_WT" >/dev/null 2>&1
     rm -rf "$PLANS_U_WT"
   fi
   [ -z "$PLANS_U_BR" ] || git -C "$PLANS_U_REPO" branch -D "$PLANS_U_BR" >/dev/null 2>&1
@@ -342,7 +342,7 @@ plans_chain_tree() { # plans_chain_tree <plan> <repo>
 
 plans_chain_tree_drop() { # plans_chain_tree_drop <plan> <repo>
   [ -e "$1/planner.tree" ] || return 0
-  git -C "$2" worktree remove --force "$1/planner.tree" >/dev/null 2>&1 \
+  forge_worktree_remove "$2" --force "$1/planner.tree" >/dev/null 2>&1 \
     || { rm -rf "$1/planner.tree"; git -C "$2" worktree prune >/dev/null 2>&1; }
   return 0
 }

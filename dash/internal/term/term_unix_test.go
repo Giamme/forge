@@ -159,11 +159,9 @@ func TestAHiddenPageDoesNotHoldTheProgramBackAndStartsAgain(t *testing.T) {
 	if back.resets[0] <= 0 || back.resets[0] > start {
 		t.Fatalf("reset to %d; the scrollback starts at %d", back.resets[0], start)
 	}
-	back.waitFor("seq-42")
-	// Its size is told again then, and the bash of a Mac draws its prompt once more for that.
-	if !regexp.MustCompile(`seq-42(?:[$ \r\n]|\x1b\[K)*$`).MatchString(back.out.String()) {
-		t.Fatalf("after the reset the page has %q", tail(back.out.String()))
-	}
+	// Its size is told again then, and the bash of a Mac draws its prompt once more for that, which comes in pieces.
+	whole := regexp.MustCompile(`seq-42(?:[$ \r\n]|\x1b\[K)*$`)
+	back.until("seq-42 at the end, before a prompt", func() bool { return whole.MatchString(back.out.String()) })
 }
 
 func TestAHiddenPageIsSentNoMoreThanItDraws(t *testing.T) {

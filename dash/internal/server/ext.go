@@ -30,8 +30,8 @@ import (
 //
 // The key is the extension's frame key (extensions.Manager.Frame): 32 random bytes, new each time the
 // extension comes on, one per extension. It opens that extension's files and the kit, by GET, and nothing else; it is not
-// the token and opens no /app/ or /api/ route. These routes skip the token, since a sandboxed frame
-// sends no cookie, and keep the Host check. Anything wrong (another extension's key, a path out of the
+// the token and opens no /app/ or /api/ route. These routes skip the token, which a sandboxed frame
+// never has, and keep the Host check. Anything wrong (another extension's key, a path out of the
 // folder, a link out of it, a file type not served, an extension turned off) answers 404 alike.
 //
 // A page of the extension's own gets the kit's watch.js at its head (live.go).

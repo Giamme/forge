@@ -422,7 +422,7 @@ func TestTheRealForgeUIListsRegisteredRuns(t *testing.T) {
 	if err != nil {
 		t.Fatalf("demo runs: %v", err)
 	}
-	dirs := strings.Fields(string(out))
+	dirs := strings.Split(strings.TrimSpace(strings.ReplaceAll(string(out), "\r\n", "\n")), "\n")
 	for _, dir := range dirs {
 		register := exec.Command(python, "-I", filepath.Join(root, "scripts", "forge_registry.py"), "register", dir)
 		register.Env = env

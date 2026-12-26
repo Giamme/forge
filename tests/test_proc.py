@@ -155,6 +155,25 @@ class ForgeProcTests(unittest.TestCase):
                 forge_proc.remove_tree(folder, wait=0.2)
             self.assertEqual(raised.exception.errno, errno.ENOTEMPTY)
 
+    @unittest.skipUnless(forge_proc.IS_WINDOWS, 'only Windows has links that git takes for folders')
+    def test_a_link_to_another_folder_goes_and_what_it_leads_to_stays(self) -> None:
+        from _winapi import CreateJunction
+        with tempfile.TemporaryDirectory() as tmp:
+            mine, tree = Path(tmp) / 'mine', '\\\\?\\' + os.path.join(os.path.realpath(tmp), 'tree')
+            deep = os.path.join(tree, *['a folder with a long name'] * 12)      # Windows' own limit is 260 letters
+            os.makedirs(deep)
+            mine.mkdir()
+            (mine / 'kept.txt').write_text('mine')
+            links = [os.path.join(tree, 'node_modules'), os.path.join(tree, 'a folder with a long name', 'one more'), os.path.join(deep, 'data')]
+            for link in links:
+                CreateJunction(str(mine), link)
+                self.assertEqual(os.listdir(link), ['kept.txt'])
+            forge_proc.unlink_junctions(Path(tmp) / 'tree')
+            self.assertEqual([link for link in links if os.path.lexists(link)], [])
+            self.assertEqual((mine / 'kept.txt').read_text(), 'mine')
+            forge_proc.unlink_junctions(Path(tmp) / 'gone already')
+            shutil.rmtree(tree)         # the temporary folder's own end does not reach that deep
+
     def test_mask_sigterm_and_install_signal(self) -> None:
         with forge_proc.mask_sigterm():
             called = True
@@ -320,9 +339,15 @@ class EndedNumberTests(unittest.TestCase):
         return forge_proc.process_start_time(self.app) == self.began
 
     def forget(self) -> int:
-        """The launcher's number, now that nobody holds it any more."""
-        number, self.launcher = self.launcher.pid, None
+        """The launcher's number, once nobody holds it any more: neither this test nor a virus scanner, which looks at each program
+        that starts and lets go of it a little later."""
+        number = self.launcher.pid
+        launched = forge_proc._win_times(number)[0]
+        self.launcher = None
         gc.collect()
+        until = time.monotonic() + 30
+        while launched and forge_proc._win_times(number)[0] == launched and time.monotonic() < until:
+            time.sleep(0.05)
         return number
 
     def ask(self, *words) -> str:
@@ -364,6 +389,35 @@ class EndedNumberTests(unittest.TestCase):
                 self.assertEqual(self.ask_here(*words), said)
                 self.assertTrue(self.there(), 'forge ended a program that is not its own')
         self.assertFalse((self.root / 'dwarf.orphans').exists())
+
+    def test_a_tracker_ends_with_its_harness(self) -> None:
+        harness = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(3)'])
+        (self.root / 'dwarf.harness').write_text(f'{harness.pid}\t{forge_proc.process_start_time(harness.pid)}\n')
+        tracker = subprocess.Popen([sys.executable, str(self.guard), 'track', str(harness.pid), str(self.root / 'dwarf.tracked'),
+                                    '--interval', '100'])
+        self.addCleanup(lambda: tracker.poll() is None and tracker.kill())
+        harness.wait(timeout=30)
+        self.assertEqual(tracker.wait(timeout=30), 0)
+
+    def test_a_shell_ends_a_native_program_by_forges_own_hand(self) -> None:
+        """Git Bash's own kill (it says 143) ends with it all that names its number as the parent's, whoever started that, so
+        now and then a program like this one. A shell of forge's still gets the signal, and may answer it."""
+        script = self.root / 'ends.sh'
+        script.write_bytes(b'''. "$1"
+"$2" -c 'import time; time.sleep(100)' &
+until forge_runs_native $!; do sleep 0.1; done
+forge_kill $!; wait $!; echo "native $?"
+( trap 'exit 7' TERM; : > "$3"; while :; do sleep 0.1; done ) &
+until [ -e "$3" ]; do sleep 0.1; done
+forge_kill $!; wait $!; echo "shell $?"
+# A program behind a script that gives its place to it, as forge's own python3 often is: Windows knows no parent of it.
+( bash -c 'exec "$0" -c "import time; time.sleep(100)"' "$2"; echo "child $?" ) &
+until forge_runs_native "$(ps -ef | awk -v p=$! '$3 == p { print $2 }')"; do sleep 0.1; done
+forge_kill_children $!; wait $!
+''')
+        done = subprocess.run(forge_proc.bash_cmd(script, (SCRIPTS / 'forge-lib-env.sh').as_posix(), Path(sys.executable).as_posix(),
+                                                  (self.root / 'ready').as_posix()), capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.stdout.splitlines(), ['native 15', 'shell 7', 'child 15'], done.stderr)
 
     def test_a_session_names_itself_and_ends_what_its_command_left(self) -> None:
         record, orphans, left = self.root / 'dwarf.harness', self.root / 'dwarf.orphans', self.root / 'left'

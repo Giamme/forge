@@ -2837,14 +2837,13 @@ def _fail_first(reader, name):
 
 def _published(reader):
     """realpath of the review the plan's `final-review` link names, if it stays inside the plan."""
-    link = reader.path / 'final-review'
+    link = os.path.join(reader.dir, 'final-review')
     try:
-        if not os.path.islink(link):
-            return None
         real = os.path.realpath(link)
     except (OSError, ValueError):
         return None
-    return real if executions.inside(reader.path, real) else None
+    # A junction, which it is on Windows, is no link to os.path.islink: it leads elsewhere, that is all.
+    return real if real != link and executions.inside(reader.path, real) else None
 
 
 def _review_clock(reader, name):

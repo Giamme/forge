@@ -86,8 +86,9 @@ forge dash icon                       # put it among your computer's programs; -
 
 There is one app per user. `open` starts it in the background, prints its link, and opens that link;
 a second `open` reuses the running app, and brings its desktop window forward rather than opening a
-second one. The link carries a token made for this launch, which the app swaps for a cookie on the
-first visit: anyone else on the machine can see the port, but not the token.
+second one. The link carries a token made for this launch, which only the app's own page in your browser
+keeps: anyone else on the machine can see the port, but not the token. A page of the app that was opened
+without the link says so, and goes on by itself once you open the link in the same browser.
 
 `open` replaces a running app that is another build (forge was updated or rebuilt), runs in the other
 mode (read-only or not) or reads another forge checkout; `stop` ends it. Either way the app's
@@ -908,7 +909,9 @@ from another host. It has no account and sends no telemetry. What leaves your ma
 - **The Chrome window's browser** keeps its own habits (its updates, Safe Browsing); the app's
   profile signs in to nothing. The desktop window loads only the app.
 
-forge itself, and the harnesses your runs call, reach the network as they always do.
+Without a network the app itself works as always. A list that comes from GitHub then says that GitHub cannot be reached and
+has a key to try again, or shows the copy kept from earlier and says so. forge itself, and the harnesses your runs call,
+reach the network as they always do.
 
 ## Files
 
@@ -991,6 +994,7 @@ waits.
 | The app shows "forge was not found" or "too old" | install or update forge as the page says, then `forge dash stop` and `forge dash open` |
 | An update of Forge fails | the question says which command failed and what it said; **Update…** tries again, and the app that is open goes on meanwhile |
 | "This window stopped" | **Load it again**; when it comes back, **Start without extensions** and turn off the one that does it |
+| It stopped, and says that the browser translated the page | turn the translation off for this page, then **Load it again**: the app writes its state into its words, which a translation puts others in place of |
 | A window that does not answer, or stays empty | close it, then `forge dash open --no-extensions`; `forge dash ext disable ID` turns one off without a window |
 | The status bar says "forge and the app differ" | forge answered in a way this app does not know, and the app goes on with a stand-in for that part: point at the words to see which. Bring forge and the app to the same version |
 | A banner says forge's data is down | the app restarts forge-ui's server by itself and says when it tries again; `server.log` in the state folder says why it stopped |

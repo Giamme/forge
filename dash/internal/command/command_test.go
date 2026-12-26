@@ -883,6 +883,22 @@ func TestQuote(t *testing.T) {
 	}
 }
 
+// A forge that PATH does not find is named by its path, in quotes where a shell needs them: once, so that a copy of the line
+// runs in a terminal.
+func TestALineHoldsForgesPathInQuotesOnce(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "Zoë's tools (2)")
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	h := newHarness(t, "", func(o *Options) {
+		_, o.Shown = Program(root, "linux", func(string) (string, error) { return "", errors.New("none") }, os.Getenv)
+	})
+	want := Quote(filepath.ToSlash(filepath.Join(root, "forge"))) + " control stop "
+	if state := h.prepare(`{"kind":"control.stop","run":"p1"}`); !strings.HasPrefix(state.Line, want) {
+		t.Errorf("the line %s, want it to start with %s", state.Line, want)
+	}
+}
+
 func TestProgramNamesForgeAsTheShellWouldFindIt(t *testing.T) {
 	root := t.TempDir()
 	script := filepath.Join(root, "forge")
@@ -898,29 +914,24 @@ func TestProgramNamesForgeAsTheShellWouldFindIt(t *testing.T) {
 	if !slices.Equal(argv, []string{script}) || shown != "forge" {
 		t.Errorf("the forge on PATH: %q, %s", argv, shown)
 	}
+	// npm puts a link to forge.js on PATH, not to the script that the app runs.
+	started := filepath.Join(root, "bin", "forge.js")
+	if err := os.MkdirAll(filepath.Dir(started), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(started, []byte("// starts forge\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, shown = Program(root, "linux", func(string) (string, error) { return started, nil }, getenv); shown != "forge" {
+		t.Errorf("npm's forge on PATH: shown %s", shown)
+	}
 	_, shown = Program(root, "linux", func(string) (string, error) { return other, nil }, getenv)
-	if shown != Quote(filepath.ToSlash(script)) {
+	if shown != filepath.ToSlash(script) {
 		t.Errorf("another forge on PATH: shown %s", shown)
 	}
 	_, shown = Program(root, "linux", func(string) (string, error) { return "", errors.New("none") }, getenv)
-	if shown != Quote(filepath.ToSlash(script)) {
+	if shown != filepath.ToSlash(script) {
 		t.Errorf("no forge on PATH: shown %s", shown)
-	}
-	prefix := t.TempDir()
-	npm := filepath.Join(prefix, "node_modules", "@giamme", "forge") // as on Windows, where npm's scripts stand beside its packages
-	if err := os.MkdirAll(filepath.Join(npm, "bin"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{filepath.Join(npm, "forge"), filepath.Join(npm, "bin", "forge.js"), filepath.Join(prefix, "forge.cmd")} {
-		if err := os.WriteFile(name, nil, 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	linked := filepath.Join(npm, "bin", "forge.js") // elsewhere the forge on PATH is a link to this one
-	for _, found := range []string{linked, filepath.Join(prefix, "forge.cmd")} {
-		if _, shown := Program(npm, "linux", func(string) (string, error) { return found, nil }, getenv); shown != "forge" {
-			t.Errorf("npm's forge on PATH, %s: shown %s", found, shown)
-		}
 	}
 	bash := filepath.Join(t.TempDir(), "bash.exe")
 	if err := os.WriteFile(bash, nil, 0o755); err != nil {
@@ -935,5 +946,63 @@ func TestProgramNamesForgeAsTheShellWouldFindIt(t *testing.T) {
 		})
 	if !slices.Equal(argv, []string{bash, script}) {
 		t.Errorf("on Windows forge runs through Git Bash: %q", argv)
+	}
+}
+
+// Git for Windows can be installed for one's own account, without an administrator, or on another drive. Every command of the
+// app runs through its bash, and Git puts only its folder cmd on PATH, where there is none.
+func TestGitBashIsFoundWhereverGitIsInstalled(t *testing.T) {
+	root := t.TempDir()
+	put := func(parts ...string) string {
+		path := filepath.Join(append([]string{root}, parts...)...)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, nil, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	windows := map[string]string{"ProgramFiles": filepath.Join(root, "Program Files"), "LocalAppData": filepath.Join(root, "AppData", "Local")}
+	onPath := map[string]string{}
+	find := func() string {
+		return windowsBash(func(name string) (string, error) {
+			if path, ok := onPath[name]; ok {
+				return path, nil
+			}
+			return "", errors.New("none")
+		}, func(name string) string { return windows[name] })
+	}
+	if got := find(); got != "bash" {
+		t.Errorf("no Git at all: %s", got)
+	}
+	// Where WSL is on, Windows has a bash.exe of its own, which is another one's.
+	for _, folder := range [][]string{{"Windows", "System32"}, {"Windows", "SysWOW64"}, {"AppData", "Local", "Microsoft", "WindowsApps"}} {
+		onPath["bash"] = put(append(folder, "bash.exe")...)
+		windows["BASH"] = onPath["bash"]
+		if got := find(); got != "bash" {
+			t.Errorf("the bash that starts WSL was taken: %s", got)
+		}
+	}
+	delete(windows, "BASH")
+	for _, c := range []struct{ name, git, bash string }{
+		{"on another drive", "D/Tools/Git/cmd/git.exe", "D/Tools/Git/bin/bash.exe"},
+		{"its inner folder on PATH", "E/Git/mingw64/bin/git.exe", "E/Git/bin/bash.exe"},
+		{"for one's own account", "AppData/Local/Programs/Git/cmd/git.exe", "AppData/Local/Programs/Git/bin/bash.exe"},
+		{"for everybody", "Program Files/Git/cmd/git.exe", "Program Files/Git/bin/bash.exe"},
+	} {
+		want := put(strings.Split(c.bash, "/")...)
+		onPath["git"] = put(strings.Split(c.git, "/")...)
+		if got := find(); got != want {
+			t.Errorf("%s: %s, want %s", c.name, got, want)
+		}
+	}
+	// Known by its place alone, where the app was started before Git was installed.
+	delete(onPath, "git")
+	if err := os.RemoveAll(filepath.Join(root, "Program Files")); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := find(), filepath.Join(root, "AppData", "Local", "Programs", "Git", "bin", "bash.exe"); got != want {
+		t.Errorf("for one's own account, git not on PATH: %s", got)
 	}
 }

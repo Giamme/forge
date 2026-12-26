@@ -1360,6 +1360,7 @@ class SessionToolsTests(DispatchBase):
 
     def test_a_repository_with_skills_of_its_own_keeps_the_skill_tool(self):
         self.advertise()
+        self.repo = self.repo.rename(self.root / 'shop [new]')   # a pattern, to a shell that looks for files
         skills = self.repo / '.claude/skills'
         skills.mkdir(parents=True)
         self.assertEqual(self.dispatch('dwarf', 'opus').returncode, 0)

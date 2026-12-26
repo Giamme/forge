@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -113,6 +115,69 @@ func TestTheNewestNvmNodeComesFirst(t *testing.T) {
 	}
 }
 
+// Of a user named node, as in the containers that Node gives out, whose home folder is /home/node.
+func TestTheNewestNodeIsFoundInAnyHome(t *testing.T) {
+	for _, name := range []string{"node", "Zoë's [work] (2) *"} {
+		if runtime.GOOS == "windows" && strings.ContainsAny(name, "*") {
+			continue
+		}
+		home := filepath.Join(t.TempDir(), name)
+		var want []string
+		for _, version := range []string{"v22.3.0", "v18.20.1", "v9.11.2"} {
+			node := filepath.Join(home, ".nvm", "versions", "node", version)
+			if err := os.MkdirAll(node, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			want = append(want, node)
+		}
+		if got := NvmNodes(home); !slices.Equal(got, want) {
+			t.Errorf("in %s: %q, want %q", home, got, want)
+		}
+	}
+	if got := NvmNodes(t.TempDir()); len(got) != 0 {
+		t.Errorf("without nvm: %q", got)
+	}
+}
+
+// What the package managers put on PATH, word for word where it names forge: npm's cmd-shim for Windows, pnpm 9 and pnpm 12.
+func TestWhichForgeAProgramOnPathStarts(t *testing.T) {
+	prefix := t.TempDir()
+	kept := filepath.Join("node_modules", "@giamme", "forge")
+	root, other := fakeForge(t, filepath.Join(prefix, kept), "0.50"), fakeForge(t, filepath.Join(prefix, "lib", kept), "0.50")
+	put := func(name, text string) string {
+		t.Helper()
+		file := filepath.Join(prefix, name)
+		if err := os.WriteFile(file, []byte(text), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return file
+	}
+	for _, tc := range []struct {
+		name, program string
+		here, there   bool
+	}{
+		{"the forge's own script", filepath.Join(root, "forge"), true, false},
+		{"npm on Windows", put("forge.cmd", "endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & \"%_prog%\"  \"%dp0%\\node_modules\\@giamme\\forge\\bin\\forge.js\" %*\r\n"), true, false},
+		{"npm 6 on Windows", put("forge6.cmd", "@\"%~dp0\\node.exe\"  \"%~dp0\\node_modules\\@giamme\\forge\\bin\\forge.js\" %*\r\n"), true, false},
+		{"pnpm 9", put("forge9", "#!/bin/sh\n  exec node  \"$basedir/lib/node_modules/@giamme/forge/bin/forge.js\" \"$@\"\n"), false, true},
+		{"pnpm 12", put("forge12", "#!/bin/sh\n  exec node  \"$basedir_abs\"/'lib/forge.js' \"$@\"\n# cmd-shim-target="+filepath.Join(root, "bin", "forge.js")+"\n"), true, false},
+		{"another forge", put("foundry", "\x7fELF and more of a program"), false, false},
+		{"another forge of npm's", put("atlassian.cmd", "\"%_prog%\"  \"%dp0%\\node_modules\\@forge\\cli\\out\\bin\\cli.js\" %*\r\n"), false, false},
+		{"none", filepath.Join(prefix, "gone"), false, false},
+	} {
+		if here, there := Starts(tc.program, root), Starts(tc.program, other); here != tc.here || there != tc.there {
+			t.Errorf("%s: starts the one %v, the other %v", tc.name, here, there)
+		}
+	}
+	link := filepath.Join(prefix, "linked")
+	if err := os.Symlink(filepath.Join(kept, "bin", "forge.js"), link); err != nil {
+		t.Skip(err)
+	}
+	if !Starts(link, root) || Starts(link, other) {
+		t.Error("npm's link is not taken for the forge that it starts")
+	}
+}
+
 func TestMissingForgeSaysWhereItLooked(t *testing.T) {
 	home := t.TempDir()
 	got := Find(env(home, t.TempDir()))
@@ -186,6 +251,60 @@ func TestFindPythonReadsAnyLetterOfItsPath(t *testing.T) {
 	python, err := FindPython("linux")
 	if err != nil || len(python.Command) != 1 || python.Command[0] != stand {
 		t.Fatalf("%q, %v", python.Command, err)
+	}
+}
+
+// Python's own site offers its install manager for Windows, whose commands are aliases in the folder WindowsApps, as those of a
+// Python from the Store are. The app passed that folder over: started from its icon, it said that there is no Python.
+func TestFindPythonTakesTheInstallManagersCommands(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-ins for Python are shell scripts")
+	}
+	root := t.TempDir()
+	apps := filepath.Join(root, "AppData", "Local", "Microsoft", "WindowsApps")
+	stand := func(folder, name, script string) string {
+		at := filepath.Join(folder, name)
+		if err := os.MkdirAll(folder, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(at, []byte("#!/bin/sh\n"+script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return at
+	}
+	python := func(version, own string) string {
+		return "printf '" + version + "\\n%s\\n' '" + own + "'\n"
+	}
+	manager := stand(apps, "py", "[ \"$PYTHON_MANAGER_AUTOMATIC_INSTALL\" = false ] || exit 1\n"+
+		python("3.14.1", filepath.Join(root, "pythoncore-3.14-64", "python.exe")))
+	store := stand(apps, "python3", "echo 'Python was not found; run without arguments to install from the Microsoft Store' >&2\nexit 49\n")
+	classic := stand(filepath.Join(root, "Python312"), "python", python("3.12.9", filepath.Join(root, "Python312", "python.exe")))
+	saved := LookPath
+	defer func() { LookPath = saved }()
+	for name, c := range map[string]struct {
+		commands map[string]string
+		version  string
+	}{
+		"the install manager's":              {map[string]string{"py": manager, "python3": store, "python": store}, "3.14.1"},
+		"one of its own first":               {map[string]string{"py": manager, "python3": store, "python": classic}, "3.12.9"},
+		"only the names that lead to a shop": {map[string]string{"python3": store, "python": store}, ""},
+	} {
+		LookPath = func(name string) (string, error) {
+			if at := c.commands[name]; at != "" {
+				return at, nil
+			}
+			return "", os.ErrNotExist
+		}
+		found, err := FindPython("windows")
+		if c.version == "" {
+			if err != ErrNoPython {
+				t.Errorf("%s: %+v, %v", name, found, err)
+			}
+			continue
+		}
+		if err != nil || found.Version != c.version || len(found.Command) != 1 || !strings.HasSuffix(found.Command[0], "python.exe") {
+			t.Errorf("%s: %+v, %v", name, found, err)
+		}
 	}
 }
 

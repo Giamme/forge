@@ -16,6 +16,7 @@ import (
 // and lists those that are kept.
 type projectFolders struct {
 	started func(context.Context) // waits for forge's data as the app starts
+	why     func() string         // why there is none, where there is none: no Python, say
 	library forgeLibrary
 	kept    *opened.Store
 	home    string
@@ -33,8 +34,16 @@ func (p projectFolders) Open(ctx context.Context, folder string) (server.OpenedP
 	p.started(ctx)
 	var project server.OpenedProject
 	if err := p.library.read(ctx, "/api/projects/of?folder="+url.QueryEscape(folder), &project); err != nil {
-		if errors.Is(err, command.ErrNoProject) {
+		switch {
+		case errors.Is(err, command.ErrNoProject):
 			return project, &command.Unavailable{Detail: "forge is older than the app: once it is updated, a folder opens as a project"}
+		case errors.Is(err, command.ErrNoData):
+			// Said in a terminal and in the note of a window that was opened with the folder: there, nothing else tells why.
+			detail := "forge's data cannot be read now, so " + folder + " cannot be opened"
+			if why := p.why(); why != "" {
+				detail += ": " + why
+			}
+			return project, &command.Unavailable{Detail: detail}
 		}
 		return project, err
 	}

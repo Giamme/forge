@@ -108,7 +108,7 @@ function installWhole(from, name) {
   renameSync(whole, join(dash, 'extensions', name))
 }
 // Three demo runs for the starter to list, registered as forge registers runs (as e2e/pass.mjs does).
-const made = spawnSync(python, ['-I', join(root, 'ui', 'tools', 'demo_runs.py'), dirs.runs, '--runs', '3'], { env, encoding: 'utf8', timeout: 120_000 })
+const made = spawnSync(python, ['-X', 'utf8', '-I', join(root, 'ui', 'tools', 'demo_runs.py'), dirs.runs, '--runs', '3'], { env, encoding: 'utf8', timeout: 120_000 })
 if (made.status !== 0) throw new Error(`demo runs: ${made.stdout}\n${made.stderr}`)
 const runDirs = made.stdout.split(/\r?\n/).filter(Boolean)
 mkdirSync(join(dirs.config, 'forge', 'runs'), { recursive: true })
@@ -514,7 +514,7 @@ try {
     const answering = starterFrame.evaluate(([run, task]) => window.answerTask(run, task), [waiting.run, waiting.task])
     const answerAsk = page.getByRole('alertdialog')
     await answerAsk.getByText('Starter asks to answer a task’s question').waitFor({ timeout: 10_000 })
-    await answerAsk.getByText(`forge control retry`).first().waitFor({ timeout: 10_000 })
+    await answerAsk.getByText(/forge'? control retry/).first().waitFor({ timeout: 10_000 })
     if (shots) await page.screenshot({ path: join(shots, 'extension-control-confirm.png') })
     await runIn(answerAsk, 'answerAsk')
     const answered = await answering
@@ -1266,7 +1266,7 @@ try {
   await page.getByRole('navigation', { name: 'Areas' }).getByRole('link', { name: 'Terminals' }).click()
   await page.waitForTimeout(500)
   const starterPanels = await page.locator('iframe[data-slot=extension-frame][data-extension=starter]').count()
-  const more = spawnSync(python, ['-I', join(root, 'ui', 'tools', 'demo_runs.py'), join(box, 'more-runs'), '--runs', '3'], { env, encoding: 'utf8', timeout: 120_000 })
+  const more = spawnSync(python, ['-X', 'utf8', '-I', join(root, 'ui', 'tools', 'demo_runs.py'), join(box, 'more-runs'), '--runs', '3'], { env, encoding: 'utf8', timeout: 120_000 })
   const moreDirs = more.stdout.split(/\r?\n/).filter(Boolean)
   // The second of them runs in the shop project too, for the triggers below. It and the one that is there began on
   // branches that are on GitHub without a pull request.

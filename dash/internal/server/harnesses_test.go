@@ -206,7 +206,7 @@ func TestAnUpdateWaitsForTheSessionsUsingItsHarness(t *testing.T) {
 	if prepared.State != command.Prepared || !slices.Equal(prepared.Steps, []string{"codex update", "codex --version"}) || prepared.Harness != "codex" {
 		t.Fatalf("prepared %+v", prepared)
 	}
-	response := r.do(t, "POST", "/app/commands/"+prepared.ID+"/run", map[string]string{"Cookie": r.cookie(), "Content-Type": "application/json"}, "{}")
+	response := r.do(t, "POST", "/app/commands/"+prepared.ID+"/run", map[string]string{TokenHeader: token, "Content-Type": "application/json"}, "{}")
 	var refused struct {
 		Error string   `json:"error"`
 		Uses  []string `json:"uses"`

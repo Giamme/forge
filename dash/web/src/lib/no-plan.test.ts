@@ -19,7 +19,7 @@ describe('why there is no plan', () => {
   })
 
   it('has every cause of its own answered', () => {
-    for (const cause of ['no_plan', 'refused', 'sent_back', 'unassigned', 'no_planner', 'not_git', 'no_commit', 'timeout', 'not_installed', 'unknown_model']) expect(failed({ text: 'x', cause }).why, cause).toBeTruthy()
+    for (const cause of ['no_plan', 'refused', 'sent_back', 'unassigned', 'no_planner', 'not_git', 'not_yours', 'no_commit', 'timeout', 'not_installed', 'unknown_model']) expect(failed({ text: 'x', cause }).why, cause).toBeTruthy()
   })
 
   it('passes by itself where a provider’s limit stopped it', () => {

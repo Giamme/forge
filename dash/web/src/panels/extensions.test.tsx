@@ -195,6 +195,28 @@ describe('from the index', () => {
     expect(h.store.address()).toEqual({ path: ['extensions', 'manage'], query: {} })
     expect(screen.getByText('No extensions yet')).toBeInTheDocument()
   })
+
+  it('says in words that nothing answered, and brings the list with Try again', async () => {
+    const reach = 'GitHub cannot be reached. This computer seems to be offline, or GitHub is down (no such host)'
+    const away = () => new Response(JSON.stringify({ error: 'the index of extensions could not be read', detail: `the index of extensions could not be read: ${reach}` }), { status: 502 })
+    const again = vi.fn(async (): Promise<unknown> => away())
+    await showManage([], { at, routes: { 'GET /app/extensions/index': away, 'GET /app/extensions/index?refresh=1': again } })
+    expect(await screen.findByText('The index could not be read')).toBeInTheDocument()
+    expect(screen.getByRole('alert').textContent).toBe(`${reach}.`)
+    expect(screen.queryByRole('button', { name: 'Read it again' })).toBeNull() // one key for it is enough
+    const key = screen.getByRole('button', { name: 'Try again' })
+    key.focus()
+    fireEvent.click(key)
+    expect(key).toHaveTextContent('Trying…')
+    expect(screen.queryByText('Reading the index.')).toBeNull()
+    await waitFor(() => expect(key).toHaveTextContent('Try again'))
+    expect(key).toHaveFocus()
+    again.mockImplementation(async () => ({ ...index([TAGGER]), note: reach }))
+    fireEvent.click(key)
+    expect(await screen.findByRole('button', { name: 'Install…' })).toBeInTheDocument()
+    expect(screen.getByText(`The index could not be read just now, so this is the copy from earlier: ${reach}.`)).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Read it again' })).toHaveFocus())
+  })
 })
 
 describe('from a repository', () => {

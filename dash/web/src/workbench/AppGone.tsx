@@ -58,7 +58,7 @@ export function AppGone({ gone: away, coming = '' }: { gone: Gone | null; coming
 }
 
 // GoOn is how to go on: the key of a window that can start the app, or the command that does.
-function GoOn({ stopped }: { stopped: boolean }) {
+export function GoOn({ stopped }: { stopped: boolean }) {
   const window = useDesktop()
   const why = window?.notStarted
   const [starting, setStarting] = useState(false)
