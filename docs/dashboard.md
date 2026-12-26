@@ -225,12 +225,13 @@ Two fingers that pinch, on a trackpad or on a screen, go nearer and farther on w
 Architecture map, a board, a drawing or a model. Everywhere else they leave the window as it is.
 
 On a Mac the window is a program like any other, **Forge**, with its icon in the Dock and a menu bar that has
-the app's commands with their keys. Closing the window leaves Forge in the Dock, with the number of what waits
-for you on its icon, and a press on the icon brings the window back. Cmd Q ends the whole app, and asks first
-only when something would end with it. To keep the icon in the Dock for good, choose so in its menu, under Options.
-The program is `Forge.app`, in Applications or, once you took it out there, in the app's state folder; each start
-brings it up to date. What you type stays as you type it: for Forge the smart quotes and dashes of macOS are off,
-which would make one long dash of the two in `--flag`.
+the app's commands with their keys. Closing the window leaves Forge in the Dock, and a press on the icon brings
+the window back. The icon has the number of what waits for you as well, once you let Forge notify you
+([Notifications](#notifications)): without that macOS shows none. Cmd Q ends the whole app, and asks first only
+when something would end with it. To keep the icon in the Dock for good, choose so in its menu, under Options.
+The program is `Forge.app`, in Applications or, once you took it out there, in the app's state folder; each
+start brings it up to date. What you type stays as you type it: for Forge the smart quotes and dashes of macOS
+are off, which would make one long dash of the two in `--flag`.
 
 On Windows the window's button in the taskbar has Forge's name and icon, and the number of what waits for you. Pinned
 (in its menu, **Pin to taskbar**), it opens the app as the one in the Start menu does. On Windows and Linux a right
@@ -832,13 +833,14 @@ also shows for some seconds on the middle of the status bar, where it covers not
 about the run, the plan or the chat in front of you shows there alone, and what comes into **Needs you** while you look
 at that list shows in it. The app tells each thing once.
 
-**Also as system notifications**, in Settings and at the foot of the bell's list, has your system show them too, while
-no window of the app is in front, and with them that an AI waits for you to confirm a change. It is off until you turn
-it on. A press on one leads to what it is about, and one that you have read or answered goes by itself. In the app's
+**Also as system notifications**, in Settings and at the foot of the bell's list, has your system show them too,
+while no window of the app is in front, and with them that an AI waits for you to confirm a change. It is off
+until you turn it on; when you come back to something that has waited for you meanwhile, Forge offers it, once.
+A press on one leads to what it is about, and one that you have read or answered goes by itself. In the app's
 own window they come in Forge's name: macOS asks you first whether Forge may, and keeps your answer in System
-Settings, under Notifications. On Linux the program that shows them for your desktop shows Forge's as well. GNOME looks
-up who a notification comes from in the entry that Forge has among your programs ([By its icon](#by-its-icon)). Without
-an icon the entry stays, in no list of programs.
+Settings, under Notifications. On Linux the program that shows them for your desktop shows Forge's as well.
+GNOME looks up who a notification comes from in the entry that Forge has among your programs
+([By its icon](#by-its-icon)). Without an icon the entry stays, in no list of programs.
 
 ## Read-only mode
 

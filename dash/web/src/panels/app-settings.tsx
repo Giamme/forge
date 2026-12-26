@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useAppIcon } from '@/lib/app-icon'
+import { useDesktop } from '@/lib/desktop'
 import { useAppStatus } from '@/lib/live'
 import { KIND_LABELS, kindKey, SYSTEM_KEY, useNotifications } from '@/lib/notifications'
 import { usePref, usePrefState } from '@/lib/prefs'
@@ -321,6 +322,7 @@ const ALSO_SYSTEM = 'Also as system notifications'
 function Notifications() {
   const list = useNotifications()
   const system = useSystemNotes()
+  const counts = useDesktop()?.os === 'darwin' // a Mac shows a number on the icon only of a program that may notify
   return (
     <Group id="notifications" about="The bell in the bar keeps them all. Tell me when:">
       {(list?.kinds ?? []).map((kind) => (
@@ -335,7 +337,7 @@ function Notifications() {
       ) : (
         <SwitchRow
           label={ALSO_SYSTEM}
-          about={system.says ?? 'Shown by the system while you look at something else.'}
+          about={system.says ?? `Shown by the system while you look at something else${counts ? ', and what waits for you is counted on the icon in the Dock' : ''}.`}
           setting={SYSTEM_KEY}
           checked={system.on}
           disabled={system.off}

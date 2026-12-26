@@ -47,6 +47,7 @@ import { BAR_TILE } from './bar-tile'
 import { useAddress, useWorkbench } from './context'
 import { goToNeed, goToPlan, needAt } from './go-to-need'
 import { shortcut } from './keys'
+import { useOfferNotes } from './offer-notes'
 import type { WorkbenchStore } from './store'
 import { showWhereItIs } from './terminal-for'
 
@@ -87,6 +88,7 @@ export function Bell({ bar = false }: { bar?: boolean }) {
 
   useAnnounce(store, ask)
   useReadHere(notes)
+  useOfferNotes(waiting)
   useEffect(() => titleUnread(unread), [unread])
   useNextWaiting(store, waiting, ask)
 
