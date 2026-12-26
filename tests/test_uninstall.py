@@ -30,7 +30,7 @@ exit "${APP_ANSWERS:-0}"
 
 # A window of the app that does not end when it is asked to, as a Mac's whose page wants an answer from the person first.
 WINDOW = '''
-import hashlib, hmac, http.server, json, os, signal, sys
+import hashlib, hmac, http.server, json, os, signal, socketserver, sys
 signal.signal(signal.SIGTERM, lambda *_: open(sys.argv[2], 'a').write('asked '))
 
 class Hello(http.server.BaseHTTPRequestHandler):
@@ -44,9 +44,12 @@ class Hello(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
 
-server = http.server.HTTPServer(('127.0.0.1', 0), Hello)
+class Server(http.server.HTTPServer):
+    server_bind = socketserver.TCPServer.server_bind    # http.server looks up its own name first, which takes a Mac half a minute
+
+server = Server(('127.0.0.1', 0), Hello)
 with open(sys.argv[1] + '.new', 'w') as live:
-    json.dump({'pid': os.getpid(), 'port': server.server_port, 'token': 'secret'}, live)
+    json.dump({'pid': os.getpid(), 'port': server.server_address[1], 'token': 'secret'}, live)
 os.replace(sys.argv[1] + '.new', sys.argv[1])
 server.serve_forever()
 '''
@@ -204,9 +207,11 @@ class UninstallTests(unittest.TestCase):
 
 def files_and_links(top):
     """Every file under ``top``, and every link to a folder, which is not gone into."""
-    for folder, folders, files in forge_posix.walk(top):
-        for name in files + [name for name in folders if forge_posix.is_link(os.path.join(folder, name))]:
-            yield Path(folder, name)
+    for path in Path(top).iterdir():
+        if path.is_dir() and not forge_posix.is_link(path):
+            yield from files_and_links(path)
+        else:
+            yield path
 
 
 if __name__ == '__main__':
