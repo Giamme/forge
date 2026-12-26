@@ -3,6 +3,7 @@
 // stay on a card that has room for them. On a smaller one they take turns, which costs some seconds for new words. What
 // they need again from step to step, the library keeps by itself.
 import { Card, regain } from '../~kit/card.js'
+import { Sweep } from '../~kit/memory.js'
 import { BLOCK, HALVES, isSmall, MODEL, STEPS, whyNot } from './about.js'
 import { diffusers } from './diffusers.js'
 import { Preview } from './preview.js'
@@ -137,17 +138,22 @@ export class Bonsai {
   // read puts one half on the card, and says how many bytes of it are there.
   async read(half, tell) {
     const [{ Flux2KleinPipeline }, files] = await Promise.all([this.library(), this.bridge.models.open(MODEL)])
+    const sweep = new Sweep() // of the parts in which a file came: the library copies each, and leaves it lying
     const came = {}
+    let there = 0
     const comes = Flux2KleinPipeline.from_pretrained(new URL(files.url, location.href).href.replace(/\/$/, ''), {
       device: this.card.device,
       ...Object.fromEntries(PARTS.filter((part) => !(part in HALVES[half])).map((part) => [part, null])),
       progress_callback: ({ phase, component, loaded }) => {
         if (phase !== 'download' || !(component in HALVES[half]) || !loaded) return
         came[component] = Math.max(came[component] ?? 0, loaded)
-        tell(sum(came))
+        sweep.lets(sum(came) - there)
+        there = sum(came)
+        tell(there)
       },
     })
     this.halves[half] = await this.card.during(comes)
+    await sweep.over()
   }
 
   async drop(half) {
@@ -171,6 +177,6 @@ export class Bonsai {
     const { card, halves } = this
     Object.assign(this, { card: null, halves: {}, said: new Map() })
     if (card && !card.gone) await Promise.all(Object.values(halves).map((pipe) => pipe.dispose().catch(() => {}))) // it may be gone by now
-    card?.close()
+    await card?.close()
   }
 }

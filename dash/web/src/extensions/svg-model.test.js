@@ -18,8 +18,9 @@ import { look, pick, Writer } from '../../../internal/extensions/builtin/svg/mod
 import { inWords, Told } from '../../../internal/extensions/builtin/svg/model/wrong.js'
 import { ByModel } from '../../../internal/extensions/builtin/svg/view/by-model.js'
 import { Model } from '../../../internal/extensions/builtin/svg/view/model.js'
+import { Sweep } from '../../../internal/extensions/kit/memory.js'
 import { fakeBridge } from './fake-bridge.js'
-import { FakeGpu, list } from './fake-gpu.js'
+import { FakeGpu, list, settled } from './fake-gpu.js'
 import { studioOn } from './svg-studio.js'
 
 const here = import.meta.url
@@ -165,16 +166,20 @@ describe('the model, on its way from the disk to the card', () => {
     vi.stubGlobal('fetch', vi.fn(async (address) => answer(address)))
     vi.spyOn(console, 'error').mockImplementation(() => {})
   })
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
 
   it('is read whole with what every browser has, says how far it is, and has its parts take turns on the card', async () => {
     const told = []
     const at = (stage, share) => told.push(stage === 'reads' ? share : stage)
+    vi.spyOn(Sweep.prototype, 'over').mockImplementation(async () => (await settled(), void notes.push('is empty')))
     const { spelling, write, close } = await open(bridge, at)
     expect(spelling.words).toEqual(['<svg'])
     expect(textOf(runtime.env.wasm.wasmBinary)).toBe(FILES.engine)
     expect(await tokensOf(write(pictureOf(1), { at }))).toEqual([5, 6])
-    expect(notes).toEqual(['has see', 'looks at 1', 'has know', 'has know and write'])
+    expect(notes).toEqual(['has see', 'looks at 1', 'is empty', 'has know', 'has know and write'])
     expect(told.filter((one, i) => typeof one === 'string' && one !== told[i - 1])).toEqual(['looks', 'looks'])
     const shares = told.filter((one) => typeof one === 'number')
     expect(shares).toEqual([...shares].sort((a, b) => a - b))
