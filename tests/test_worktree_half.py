@@ -81,6 +81,23 @@ class HalfMadeTests(unittest.TestCase):
         self.assertEqual(self.git('status', '--porcelain', cwd=wt), '')
         self.assertTrue((other / 'kept.txt').exists())
 
+    def test_git_forgets_the_one_that_is_named_and_no_other_whose_folder_is_out_of_sight(self):
+        """A person's worktree on a disk that is not plugged in, or on the computer around a container, is there again tomorrow."""
+        mine, ours = self.root / 'mine', self.root / 'run' / 'a'
+        kept, admin = self.worktree(mine), self.worktree(ours)
+        mine.rename(self.root / 'away')
+        call = 'forge_worktree_forget "%s" "%s"' % (to_bash(self.repo), to_bash(ours))
+        self.assertEqual(self.bash(call).returncode, 0)
+        self.assertTrue(admin.exists() and (ours / 'kept.txt').exists())        # it is there, so it stays
+        shutil.rmtree(ours)
+        (admin / 'locked').write_text('kept by hand\n')
+        self.assertEqual((self.bash(call).returncode, admin.exists()), (0, True))
+        (admin / 'locked').unlink()
+        self.assertEqual(self.bash(call).returncode, 0)
+        self.assertEqual((admin.exists(), kept.exists()), (False, True))
+        (self.root / 'away').rename(mine)
+        self.assertEqual(self.git('status', '--porcelain', cwd=mine), '')
+
 
 if __name__ == '__main__':
     unittest.main()

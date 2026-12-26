@@ -111,7 +111,7 @@ const (
 var (
 	projectID   = regexp.MustCompile(`^[0-9a-f]{8}$`)
 	fingerprint = regexp.MustCompile(`^[0-9a-f]{12}$`)
-	commitSHA   = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
+	commitSHA   = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
 	triageSpec  = regexp.MustCompile(`^[A-Za-z0-9._:/@+-]+$`)
 	triageN     = regexp.MustCompile(`^[0-9]{1,9}$`)
 	proposalID  = regexp.MustCompile(`^p[0-9]{1,4}$`)
@@ -344,7 +344,7 @@ func (r *Runner) planFindings(ctx context.Context, q *libraryRequest) (libraryPl
 			}
 			if q.Commit != nil {
 				if !commitSHA.MatchString(*q.Commit) {
-					return libraryPlan{}, invalid("commit must be 7 to 40 lowercase hex characters")
+					return libraryPlan{}, invalid("commit must be 7 to 64 lowercase hex characters")
 				}
 				args = append(args, "--commit", *q.Commit)
 			}

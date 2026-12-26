@@ -57,6 +57,8 @@ import os
 from pathlib import Path
 import uuid
 
+import forge_posix
+
 GATES = ('drift', 'forward', 'prompt', 'memory-curate', 'memory-slice', 'memory-stale',
          'verify-discover', 'coverage', 'retry-addressed', 'dwarf-message', 'attribution',
          'findings')
@@ -159,7 +161,7 @@ def save_user(data: dict) -> None:
     if not path.parent.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.parent.chmod(0o700)
-    _save(path, data, 0o600)
+    forge_posix.save_own(path, json.dumps(data, indent=2) + '\n')
 
 
 def save_repo(repo, data: dict) -> None:

@@ -61,7 +61,7 @@ const WORKTREES = {
     worktree('1f08/charts', 'missing', {
       repo: '/code/web-dashboard',
       size: null,
-      commands: [{ label: 'forget the missing folder', command: 'git -C /code/web-dashboard worktree prune' }],
+      commands: [{ label: 'forget the missing folder', command: `git -C /code/web-dashboard worktree remove ${WT}/1f08/charts` }],
     }),
     worktree('0aa1/old', 'removed', { size: null, derived: true }),
   ],
@@ -116,7 +116,7 @@ describe('Worktrees', () => {
     expect(within(row('1f08/charts')).getByText('missing on disk')).toBeInTheDocument()
     const boxes = within(grid()).getAllByRole('checkbox')
     expect(boxes.map((b) => b.getAttribute('aria-label'))).toEqual([`Select ${WT}/77b0/retry-backoff`, `Select ${WT}/9d42/exporter`, `Select ${WT}/9d42/docs`])
-    expect(within(row('1f08/charts')).getByRole('button', { name: 'Copy prune: git -C /code/web-dashboard worktree prune' })).toHaveTextContent('Copy prune')
+    expect(within(row('1f08/charts')).getByRole('button', { name: `Copy command: git -C /code/web-dashboard worktree remove ${WT}/1f08/charts` })).toHaveTextContent('Copy command')
     expect(within(row('3c1a/ledger-import')).getByRole('button', { name: 'Show status' })).toBeInTheDocument()
     expect(screen.getByText('Tick the failed and finished ones to remove them. Never with --force.')).toBeInTheDocument()
   })

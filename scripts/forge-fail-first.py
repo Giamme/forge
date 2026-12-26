@@ -33,6 +33,7 @@ from pathlib import Path
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -40,6 +41,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import forge_posix  # noqa: E402
+import forge_proc  # noqa: E402
 
 # Two conditions: a test path, and for the files that are run, a source suffix
 # (README.md and JSON fixtures under tests/ are carried over, never run).
@@ -93,16 +95,42 @@ def export(repo, tree, dest, overlay_from=None, overlay=(), deps_from=None):
 
 
 def run_one(command, cwd, timeout):
-    started = time.time()
-    try:
-        done = subprocess.run(command, shell=True, cwd=str(cwd), capture_output=True, text=True,
-                              stdin=subprocess.DEVNULL, timeout=timeout, errors='replace')
-    except subprocess.TimeoutExpired:
-        return dict(rc=None, seconds=round(time.time() - started, 3), tail='timed out')
-    except OSError as error:
-        return dict(rc=None, seconds=round(time.time() - started, 3), tail=str(error))
-    tail = ((done.stdout or '') + (done.stderr or ''))[-TAIL:]
-    return dict(rc=done.returncode, seconds=round(time.time() - started, 3), tail=tail)
+    """The project's command, by bash as forge's other checks start it: /bin/sh knows no `source .venv/bin/activate`. What it
+    leaves at work, or all of it when the time is up or a stop arrives, ends with it."""
+    started, rc, tail = time.time(), None, 'timed out'
+    with tempfile.TemporaryFile() as told:      # not a pipe, which a server that a test leaves would keep open
+        try:
+            run = subprocess.Popen(forge_proc.held(forge_proc.bash_cmd('-c', command), leaves_nothing=True), cwd=str(cwd),
+                                   stdin=subprocess.DEVNULL, stdout=told, stderr=subprocess.STDOUT,
+                                   **forge_proc.popen_group_kwargs())
+        except (OSError, ValueError) as error:
+            return dict(rc=None, seconds=round(time.time() - started, 3), tail=str(error))
+        try:
+            rc = run.wait(timeout)
+            told.seek(max(0, told.seek(0, os.SEEK_END) - 4 * TAIL))
+            tail = told.read().decode('utf-8', 'replace').replace('\r\n', '\n')[-TAIL:]
+        except subprocess.TimeoutExpired:
+            pass
+        finally:
+            end_all(run)
+    return dict(rc=rc, seconds=round(time.time() - started, 3), tail=tail)
+
+
+def end_all(run, wait=2):
+    """Ends the command with everything it started, and kills what is left after ``wait`` seconds."""
+    for force in (False, True):
+        if run.poll() is not None and not forge_proc.group_alive(run.pid):
+            return
+        forge_proc.kill_tree(run.pid, force=force)
+        deadline = time.monotonic() + wait
+        while (run.poll() is None or forge_proc.group_alive(run.pid)) and time.monotonic() < deadline:
+            time.sleep(0.02)
+
+
+def end_with_a_stop():
+    """A stop ends this program in order: its command, which has a group of its own, and the exported trees go with it."""
+    for name in ('SIGTERM', 'SIGHUP'):
+        forge_proc.install_signal(getattr(signal, name, None), lambda number, _frame: sys.exit(128 + number))
 
 
 def classify(with_change, without):
@@ -179,6 +207,7 @@ def main(argv=None):
     run.add_argument('--deps-from')
     run.add_argument('--timeout', type=float, default=float(os.environ.get('FORGE_FAIL_FIRST_TIMEOUT') or 600))
     args = parser.parse_args(argv)
+    end_with_a_stop()
     try:
         result = evaluate(args.repo, args.base, args.reviewed, args.command.strip(), max(1.0, args.timeout),
                           deps_from=args.deps_from)

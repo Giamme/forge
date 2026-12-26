@@ -32,7 +32,7 @@ by hand.
 | `forge skills scan [--json] [--quiet]` | rebuild the catalogue and print it |
 | `forge skills list [--harness H] [--json]` | every skill and the harnesses that load it (`yes`, `skip` with the reason, `-`); builds the catalogue first when there is none |
 | `forge skills show NAME [--json]` | one skill: its folder, version and license, which harnesses load it and under what name, why the others skip it; suggests close names for a typo |
-| `forge skills doctor` | the catalogue's age, skills no harness loads, broken links, name clashes, the agents and whether each harness can run them (also part of `forge doctor`) |
+| `forge skills doctor` | the catalogue's age, skills no harness loads, broken links, a harness whose link leads to another forge, name clashes, the agents and whether each harness can run them (also part of `forge doctor`) |
 
 `--repo DIR` adds a repository's own skills folders (inside a checkout that is the default);
 `--no-project` leaves them out. The catalogue is saved in `<config home>/forge/skills.json`, beside

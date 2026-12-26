@@ -548,9 +548,9 @@ _DISPATCHING_HOLDERS = ('run', 'retry')
 
 def _process(reader, name):
     """What a JSON file of the run dir says of the forge process it names ({pid, ...}) while that one runs, or None.
-    No file says that it ends, so an answer that found it alive is not kept."""
+    No file says that it ends, so an answer that found it alive is not kept. That process holds the run's lock."""
     record = (reader.object(name) or {}) if reader.exists(name) else {}
-    if not forge_proc.still_running(record.get('pid'), record.get('id')):
+    if not forge_proc.record_runs(record, os.path.join(reader.dir, 'pipeline.lock' if name == 'pipeline.holder' else 'schedule.lock')):
         return None
     _unsettled()
     return record
@@ -1646,7 +1646,8 @@ _SAID_BYTES = 16384
 
 
 # What git puts around the reason: lines for programs, and those that only say that it stopped.
-_GIT_ASIDE = ('[GNUPG:]', 'hint:', 'fatal: failed to write commit object', 'Not committing merge;')
+_GIT_ASIDE = ('[GNUPG:]', 'hint:', 'fatal: failed to write commit object', 'Not committing merge;', 'fatal: adding files failed',
+              'fatal: Could not reset index file to revision')
 
 
 def _plain_lines(text):

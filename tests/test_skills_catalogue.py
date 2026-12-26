@@ -4,6 +4,7 @@ the setup question; and that scanning writes nothing outside forge's config."""
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -301,6 +302,20 @@ class CatalogueTests(Home):
         self.assertIn('broken link', text)
         self.assertIn('clash', text)
         self.assertIn('pdf', text)
+
+    def test_the_doctor_says_what_mends_the_links_that_forge_made(self):
+        """A new Node brings folders of its own (nvm), and the agents' links lead to the old ones: gone with it, or an older forge."""
+        here = (ROOT / 'VERSION').read_text().strip()
+        for name, number in (('old', '0.1'), ('same', here)):
+            skill(self.root / name, 'forge', description=f'forge {number}')
+            (self.root / name / 'VERSION').write_text(f'{number}\n')
+        for agent, leads in (('.claude', 'old'), ('.codex', 'nowhere'), ('.openclaude', 'same')):
+            (self.home / agent / 'skills').mkdir(parents=True)
+            os.symlink(str(self.root / leads), str(self.home / agent / 'skills' / 'forge'))
+        lines = [line for line in forge_skills.doctor_lines(self.scan()) if '`forge install`' in line]
+        self.assertEqual(len(lines), 2, lines)
+        self.assertRegex(lines[0], r'^broken link  .*\.codex/skills/forge -> .*nowhere \(read by codex\): `forge install` mends it$')
+        self.assertRegex(lines[1], r'^other forge  .*\.claude/skills/forge is forge 0\.1 \(read by claude.*\), and this is %s: ' % re.escape(here))
 
     def test_project_folders_count_for_the_repository_in_hand(self):
         repo = self.root / 'repo'

@@ -11,6 +11,10 @@ forge runs on macOS, Linux, and Windows. It needs bash, git and Python 3.9 or la
 agent CLIs you route models through; the doctor below shows which ones it finds. Installing from
 npm brings none of these with it.
 
+With pyenv, asdf or mise a project can pin a Python that your computer does not have. forge then
+uses the one you have everywhere else, or the next `python3` on `PATH`, through a small wrapper in
+`~/.local/state/forge/bin`. Projects whose Python you have keep theirs for their checks.
+
 ### Windows
 
 On Windows, forge runs natively through Git Bash (`bin/forge.js` for npm, `forge.cmd` for CMD or
@@ -43,8 +47,8 @@ see [Windows: MSYS2 mode](#windows-msys2-mode).
     ended forcefully rather than via a graceful shutdown signal. Each model, check and set-up command
     gets a job of its own, which it joins before it starts anything, so whatever comes of it ends with
     it. forge ends nothing by its process number alone: Windows gives the number of an ended process
-    to a new one within seconds. Killing the scheduler abruptly ends running tasks attached to its
-    Job Object rather than leaving them in separate sessions as on macOS/Linux.
+    to a new one within seconds. Killing the scheduler abruptly ends its tasks with its Job Object. On
+    macOS and Linux each task's dispatch sees that the scheduler is gone, and ends its model and itself.
   - `O_NOFOLLOW` / `O_DIRECTORY` symlink checks fall back to `os.lstat` (reparse-point) checks
     before open, which is best-effort rather than kernel-atomic, and POSIX `chmod` permission bits
     are not enforced natively on Windows.
@@ -200,8 +204,8 @@ grok         found      /Users/you/.grok/bin/grok
 A `MISSING` harness is fine — forge only needs the ones you actually route models through.
 
 `forge doctor` runs the same check and ends with the skills part: the catalogue's age, skills no
-harness loads, broken links and name clashes, and which harnesses can run additive and isolated
-agents ([skills and agents](skills-and-agents.md#forge-doctor)).
+harness loads, broken links, a harness that still runs another forge, name clashes, and which
+harnesses can run additive and isolated agents ([skills and agents](skills-and-agents.md#forge-doctor)).
 
 **Binary presence is not reachability.** A harness can be installed and still fail on auth or
 billing (opencode in particular fails this way), and that failure only surfaces mid-dispatch.
@@ -287,7 +291,11 @@ silent offline, in a copied installation without Git, in CI (`CI` set) and with
 An npm installation has no Git upstream, so there the same daily check asks the npm registry
 for the package's `latest` (`npm_config_registry` when you set one, as npm does), and the line
 names npm's command instead: `forge 0.9.0 is available (you have 0.8): npm install -g
-@giamme/forge@latest && forge install`. `forge version` shows the same command.
+@giamme/forge@latest && forge install` (on Windows `npm.cmd install -g @giamme/forge@latest, then
+forge.cmd install`, which its own PowerShell takes too). `forge version` shows the same command.
+
+The first `forge install` after an update, and `forge update` itself, end with a line that says where
+the notes of the new version are.
 
 The default update requires a clean Git checkout and a branch with an upstream. Local
 changes, detached HEAD, fetch failures and diverged branches stop the update without
@@ -302,54 +310,32 @@ command [above](#from-npm) instead. `--local` still refreshes its harness instal
 
 ## Taking forge off again
 
-npm runs nothing of a package's own when it takes it away, so its links and the app would stay behind. Take
-those away first. If you have [the app](dashboard.md), begin with it, while `forge` is still there to do it:
-
 ```bash
-forge dash icon --remove    # out of Applications, the Start menu or the desktop's list
-forge dash stop
+forge uninstall                   # says what goes and what stays, and asks; --dry-run only says it
+npm uninstall -g @giamme/forge    # or delete the git checkout
 ```
 
-Close the app's window too. It stays open after a stop, to start the app again.
+npm runs nothing of a package's own when it takes it away, so `forge uninstall` comes first. What goes is
+what you can have again: the links that `forge install` made for your agents, and [the app](dashboard.md) with
+its icon, its window's browser data and what its extensions downloaded. It closes the app and its window
+before. It does nothing while a run is at work, and nothing when the app has terminals open and you don't let
+it close them.
 
-Then the links that `forge install` made for your agents, and forge itself. With a git checkout, delete its
-folder in place of the last line:
-
-```bash
-rm ~/.claude/skills/forge ~/.codex/skills/forge    # and ~/.openclaude/skills/forge if you use OpenClaude
-agy plugin uninstall forge                         # if you use Antigravity; then rm -r ~/.gemini/forge-plugin
-npm uninstall -g @giamme/forge
-```
-
-On Windows the links are directory junctions. `rmdir` takes such a link away and leaves alone what it leads to.
-The same in PowerShell:
-
-```powershell
-cmd /c rmdir "$HOME\.claude\skills\forge"
-cmd /c rmdir "$HOME\.codex\skills\forge"
-npm.cmd uninstall -g @giamme/forge
-```
-
-Antigravity has a copy there instead, `.gemini\config\skills\forge` in your home folder: delete it.
-
-Your runs, your settings and what forge remembers are still there, in case you come back. They are in three
-folders, the same on every system. Delete them once you need none of it any more:
+What was made stays, in case you come back. It is in three folders, the same on every system:
 
 | Folder | What is in it |
 |---|---|
-| `~/.local/share/forge` | the app's program, the models that its extensions downloaded, the runs you gave no folder of your own, and the [dataset](dataset.md), forge's record of every run |
+| `~/.local/share/forge` | the [dataset](dataset.md), forge's record of every run, and the runs you gave no folder of your own |
 | `~/.config/forge` | your settings, profiles and gates, the extensions you added, and the list of your runs |
 | `~/.local/state/forge` | what the app, its extensions and forge-ui keep between two starts, the findings you dismissed, and logs |
 
-`XDG_DATA_HOME`, `XDG_CONFIG_HOME` and `XDG_STATE_HOME` move them. A few things lie elsewhere:
+`XDG_DATA_HOME`, `XDG_CONFIG_HOME` and `XDG_STATE_HOME` move them. `forge uninstall --all` deletes them too,
+after it has said how large each one is.
 
-- on Linux, the browser data of the app's window: `~/.cache/forge-dash` and `~/.local/share/forge-dash`
-- on macOS the same: `~/Library/Caches/io.github.giamme.forge` and `~/Library/WebKit/io.github.giamme.forge`
-- on Windows, the small `python3` that forge may have made: `%LOCALAPPDATA%\forge`
-
-In a project, `.forge/` holds the project's memory, its check and its settings for forge; it is yours to keep
-or delete. A run that did not finish has its worktrees in `.forge-worktrees/` beside the project, and its work
-on branches that begin with `forge/`.
+forge never touches your projects for this. In a project, `.forge/` holds its memory, its check and its settings
+for forge; a run that did not finish has its worktrees in `.forge-worktrees/` beside the project, and its work
+on branches that begin with `forge/`. The command names the projects that have something of the kind, and the
+folders where you keep runs of your own.
 
 ## `scripts/forge-install.sh`
 

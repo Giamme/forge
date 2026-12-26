@@ -174,8 +174,8 @@ base and is not this task's bug. Without that, a wave-2 reviewer reports wave-1 
 defects in the diff it was handed.
 
 A run of **one** task has no other tasks to place it among. Its capsule holds only what the task
-does not say itself (the goal, the files when they are not the whole repository, submodules), and
-with nothing to add the section is left out of both prompts.
+does not say itself (the goal, the files when they are not the whole repository, submodules, folders
+that are not checked out), and with nothing to add the section is left out of both prompts.
 
 ## Planning
 
@@ -223,6 +223,9 @@ bash scripts/forge-parallel.sh run "$PLAN" --max-parallel 4 --yolo-dwarf
 bash scripts/forge-parallel.sh integrate "$PLAN" --approved
 ```
 
+The run is called `auth`, after its plan's folder, and its work lands on `forge/auth-integration`. If an earlier run has that name,
+this one is `auth-2`.
+
 `run` starts by printing a forecast for the plan from the dataset: likely tokens, time and
 first-try PASS rate per task, with tasks unlikely to pass first time flagged. It is advisory only,
 and `--no-forecast` turns it off. See [plan forecast](../references/dataset.md#plan-forecast).
@@ -254,7 +257,8 @@ takes in (`target`) and the `commit` your branch is at now. For `checks` and `re
 that did not pass, which no branch is at. After a conflict `conflict.files` lists the files, and `refused` is a
 merge git did not make for another reason, such as a signature it could not make (`merge.log`). The one that
 merged is kept as `integrated` in the plan dir: the run's work is all in that branch while its `target` is the
-commit in `accepted.integration`.
+commit in `accepted.integration`. Where git stops in the middle of your checkout, on a full disk or on Windows at a
+file that another program holds open, what it had written there is put back, and the same command can be run again.
 A task that turns out to be several pieces can be split into subtasks without editing the plan:
 see [Splitting a task into subtasks](#splitting-a-task-into-subtasks). `--max-parallel` bounds the
 whole run, subtasks included.
@@ -277,7 +281,7 @@ merge they failed on. See [Chained plans](../references/decompose-integration.md
 
 ## Resuming an interrupted run
 
-Ctrl-C (or a SIGTERM) on `run` stops the running tasks' process groups, waiting up to
+Ctrl-C, a closed terminal or a SIGTERM on `run` stops the running tasks' process groups, waiting up to
 `FORGE_INTERRUPT_GRACE` seconds (10 by default) before killing what is left, and stops any
 harness that outlived its dispatch. A task that had already finished is reaped first (a PASS
 still merges); only the tasks still running become `INTERRUPTED`, with their partial work kept
@@ -285,6 +289,9 @@ in the worktree. Verification is skipped, or stopped if it had started (`verific
 `INTERRUPTED`, not rerun). The summary lists each interrupted task with its `retry` command,
 the plan lock is released, and `run` exits 130. A task stopped while its committed attempt was
 under review is retried with that review only, when its worktree still matches the commit.
+A `retry` that is stopped ends its model the same way, and its task is `INTERRUPTED` again. A `run` that was
+killed outright does none of this: its tasks end by themselves within a second, and say `RUNNING` until the
+next `run` marks them `INTERRUPTED`.
 
 Run `run` again to skip MERGED tasks, merge saved PASS results after fingerprint checks,
 and dispatch eligible pending tasks. Tasks paused on an infrastructure failure (`INFRA`) are

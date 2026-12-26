@@ -71,7 +71,7 @@ export function Setting({ label, htmlFor, children }: { label: string; htmlFor: 
   )
 }
 
-// Copy is a small key that copies a command: its name says what the command does ("Copy prune"), the
+// Copy is a small key that copies a command: its name says what is copied ("Copy path"), the
 // command itself is its accessible name and its tip.
 // Its name begins with the words one sees, and says what is copied: the text itself where that is one line.
 export function Copy({ command, children = 'Copy command', title }: { command: string; children?: string; title?: string }) {

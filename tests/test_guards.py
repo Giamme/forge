@@ -25,14 +25,7 @@ guard = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(guard)
 
 
-def alive(pid):
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
+alive = guard.forge_proc.pid_alive
 
 
 def running(pid):
@@ -277,8 +270,8 @@ class TrackedReapTests(unittest.TestCase):
         path = Path(tmp) / 'dwarf.tracked'
         tracker = self.spawn([sys.executable, str(GUARD), 'track', str(harness.pid), str(path), '--interval', '0.2'])
         self.assertTrue(wait_until(lambda: path.exists() and str(tool) in path.read_text(), 5), 'the tracker never saw the tool')
-        tracker.terminate(); tracker.wait(timeout=10)
         harness.kill(); harness.wait()               # the harness ended: its tool is init's child now
+        tracker.terminate(); tracker.wait(timeout=10)
         return path
 
     def test_a_tracked_tool_in_a_session_of_its_own_is_reaped_and_an_unrelated_one_is_not(self):
@@ -313,6 +306,41 @@ class TrackedReapTests(unittest.TestCase):
             result = run('stop', record)
             self.assertEqual((result.returncode, result.stdout.strip()), (0, '1'), result.stderr)
         self.assertTrue(wait_until(lambda: not running(tool), 5))
+
+    def test_a_tracker_goes_on_after_a_question_without_an_answer(self):
+        asks = '''import importlib.util, sys
+spec = importlib.util.spec_from_file_location('forge_guard', sys.argv[1])
+guard = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(guard)
+asked, answers = guard.ps_table, []
+def ps_table():
+    answers.append(None if len(answers) % 2 else asked())
+    return answers[-1]
+guard.ps_table = ps_table
+guard.main(['track', *sys.argv[2:]])'''
+        harness = self.spawn(['/bin/sh', '-c', 'sleep 1; sleep 120 & echo $!; wait'], start_new_session=True, stdout=subprocess.PIPE, text=True)
+        self.addCleanup(harness.stdout.close)
+        self.addCleanup(lambda: os.killpg(harness.pid, signal.SIGKILL))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'dwarf.tracked'
+            self.spawn([sys.executable, '-c', asks, str(GUARD), str(harness.pid), str(path), '--interval', '0.1'])
+            tool = harness.stdout.readline().strip()
+            self.assertTrue(wait_until(lambda: path.exists() and f'{tool}\t' in path.read_text(), 10), 'the tracker has ended')
+
+    def test_whoever_takes_in_the_work_must_be_above_the_dispatch(self):
+        """An environment can have been kept by something else, a tmux server say: then the one that it names says nothing."""
+        other = self.spawn(['sleep', '120'])
+        with tempfile.TemporaryDirectory() as tmp:
+            dispatch = self.spawn(['/bin/bash', '-c', 'sleep 120 & "$0" "$1" track $! "$2" --interval 0.2 --of $$ --with "$3" & echo $!; wait',
+                                   sys.executable, str(GUARD), str(Path(tmp) / 'dwarf.tracked'), str(other.pid)],
+                                  stdout=subprocess.PIPE, text=True, start_new_session=True)
+            self.addCleanup(dispatch.stdout.close)
+            tracker = int(dispatch.stdout.readline())
+            time.sleep(0.6)
+            other.kill(); other.wait()
+            time.sleep(0.6)
+            self.assertTrue(running(tracker), 'it ended')
+            self.assertIsNone(dispatch.poll(), 'the dispatch was told to end')
 
 
 class IdentityStopTests(unittest.TestCase):
@@ -420,6 +448,7 @@ class IdentityStopTests(unittest.TestCase):
 
 
 class StopTreeTests(unittest.TestCase):
+    @unittest.skipIf(guard.forge_proc.IS_WINDOWS, 'there they end at once, and it looks for new ones: test_proc')
     def test_each_process_is_told_to_end_before_the_ones_it_started(self):
         # Told after it, a split's process wrote its planner down as failed when a person had stopped it.
         table = {48: (47, '1', 'its child'), 41: (48, '1', 'the child of that'), 47: (30, '1', 'the one named'),
@@ -431,6 +460,58 @@ class StopTreeTests(unittest.TestCase):
             guard.stop_tree(47, 0)
         self.assertEqual([pid for pid, force in told if not force], [47, 48, 41])
         self.assertEqual(said.getvalue(), '3\n')
+
+    def stops(self, *lists, wait=0):
+        """What `stop-tree 47` answers and tells whom, when that is what ps says, None for no answer."""
+        said, told, lists = io.StringIO(), [], iter(lists)
+        with patch.object(guard, 'ps_table', lambda: next(lists, None)), patch.object(guard, '_never', lambda table: {0, 1}), \
+                patch.object(guard.forge_proc, 'signal_pid', lambda pid, force: told.append((pid, force))), \
+                contextlib.redirect_stdout(said):
+            return guard.stop_tree(47, wait), said.getvalue().strip(), told
+
+    def test_no_list_is_an_error_so_that_its_caller_tells_the_job_itself(self):
+        self.assertEqual(self.stops(), (1, '0', []))
+
+    @unittest.skipIf(guard.forge_proc.IS_WINDOWS, 'there they end at once')
+    def test_what_nobody_has_seen_end_is_killed(self):
+        self.assertEqual(self.stops({47: (30, '1', 'takes no TERM')}, wait=0.3), (0, '1', [(47, False), (47, True)]))
+
+
+@unittest.skipIf(guard.forge_proc.IS_WINDOWS or sys.platform == 'cygwin', 'its terminals send no signals; MSYS2 ends a program that only begins')
+class ClosingTerminalTests(unittest.TestCase):
+    """Whoever clears up after a terminal that closed ignores its HUP, which comes twice, and so does all it starts: but for Linux'
+    own ps, which ended without a word. Then there was nothing to stop, and the model went on."""
+
+    CLOSES = '''import os, signal, subprocess, sys, threading, time
+signal.signal(signal.SIGHUP, signal.SIG_IGN)
+def closes():
+    while True:
+        os.killpg(0, signal.SIGHUP)
+        time.sleep(0.001)
+threading.Thread(target=closes, daemon=True).start()
+sys.exit(subprocess.run([sys.executable, *sys.argv[1:]]).returncode)'''
+
+    session = IdentityStopTests.session
+
+    def ask(self, *words):
+        done = subprocess.run([sys.executable, '-c', self.CLOSES, str(GUARD), *map(str, words)], stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, text=True, timeout=60, start_new_session=True)
+        return done.returncode, done.stdout.strip()
+
+    def test_the_guard_still_sees_what_runs(self):
+        process = self.session('exec sleep 120')
+        self.assertEqual(self.ask('identity', process.pid), (0, guard.identity(process.pid)))
+        self.assertEqual(self.ask('stop-tree', process.pid), (0, '1'))
+        self.assertEqual(process.wait(timeout=10), -signal.SIGTERM)
+
+    def test_what_a_command_left_in_its_group_is_reaped(self):
+        leader = self.session('sleep 120 >/dev/null 2>&1 </dev/null & echo $!')
+        orphan = int(leader.stdout.readline())
+        self.addCleanup(lambda: alive(orphan) and os.kill(orphan, signal.SIGKILL))
+        leader.wait(timeout=30)
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(self.ask('reap', leader.pid, Path(tmp) / 'orphans'), (0, '1'))
+        self.assertTrue(wait_until(lambda: not running(orphan), 5))
 
 
 class CygwinStartTests(unittest.TestCase):

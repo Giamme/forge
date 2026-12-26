@@ -107,7 +107,7 @@ func TestOpenSaysWhenABrowserGivesUp(t *testing.T) {
 		}
 		return path
 	}
-	noTab := "could not open a browser (xdg-open: exit status 3): use the link above"
+	noTab := "could not open a browser (xdg-open: exit status 3): use the link"
 	for _, c := range []struct {
 		name, chrome, browser string
 		tab                   bool

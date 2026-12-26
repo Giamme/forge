@@ -86,7 +86,7 @@ _PROFILE_NAME = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$')
 _PROFILE_KEY = re.compile(r'^(routing|policy)\.[a-z_.]+$')
 _PROFILE_ACTIONS = ('create', 'edit', 'set', 'unset', 'rm', 'use')
 FP_RE = re.compile(r'[0-9a-f]{12}')
-_COMMIT_RE = re.compile(r'[0-9a-f]{7,40}')
+_COMMIT_RE = re.compile(r'[0-9a-f]{7,64}')
 _TAG_RE = re.compile(r'[a-z][a-z0-9-]{0,23}')
 _FINDING_SEVERITIES = ('P0', 'P1', 'P2', 'P3')
 # Mirrored from forge_decide.GATES and MODES. The ui tests do not put scripts/ on the path, so this
@@ -1519,9 +1519,8 @@ def _scheduler_live(path):
     """Whether the plan's scheduler.live names a process that is alive (as reader._scheduler judges it)."""
     try:
         with open(os.path.join(path, 'scheduler.live'), encoding='utf-8') as handle:
-            live = json.load(handle)
-        return forge_proc.still_running(live.get('pid'), live.get('id'))
-    except (OSError, ValueError, AttributeError, RecursionError):
+            return forge_proc.record_runs(json.load(handle), os.path.join(path, 'schedule.lock'))
+    except (OSError, ValueError, RecursionError):
         return False
 
 
@@ -1672,7 +1671,7 @@ def _findings_request(op, body):
     if op == 'fix':
         commit = body['commit'] if 'commit' in body else None
         if commit is not None and (not isinstance(commit, str) or not _COMMIT_RE.fullmatch(commit)):
-            raise BadBody('commit must be 7 to 40 lowercase hex characters')
+            raise BadBody('commit must be 7 to 64 lowercase hex characters')
         reason = _optional_text(body, 'reason', MAX_REASON, _argv_text)
         if commit is None and reason is None:
             raise BadBody('fix needs a commit or a reason')

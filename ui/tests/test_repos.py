@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -24,6 +25,11 @@ def git(cwd, *args):
     return done.stdout.strip()
 
 
+# git 2.36 and newer list worktrees so that any path can be told: Ubuntu 22.04 has 2.34.
+VERSION = tuple(map(int, re.findall(r'\d+', git('.', 'version'))[:2]))
+KNOWS_Z = VERSION >= (2, 36)
+
+
 class ReposTest(unittest.TestCase):
     def setUp(self):
         # realpath: /tmp is a symlink on macOS and git reports physical paths.
@@ -33,12 +39,13 @@ class ReposTest(unittest.TestCase):
         repos._FALLTHROUGH.clear()
         self.addCleanup(repos._RESOLVED.clear)
         self.addCleanup(repos._FALLTHROUGH.clear)
+        self.addCleanup(repos._IN_TABLES.clear)
         self.n = 0
 
-    def make_repo(self, name):
+    def make_repo(self, name, *how):
         path = self.tmp / name
         path.mkdir()
-        git(path, 'init', '-q', '-b', 'main')
+        git(path, 'init', '-q', '-b', 'main', *how)
         (path / 'f').write_text(name)
         git(path, 'add', 'f')
         git(path, 'commit', '-q', '-m', 'init')
@@ -202,6 +209,7 @@ class ReposTest(unittest.TestCase):
         (Path(run) / 'repo.identity').mkdir()
         self.assertEqual(repos.resolve([(run, str(main), 'plan')])[run]['source'], 'live')
 
+    @unittest.skipUnless(KNOWS_Z, 'a git before 2.36 is asked twice, and splits a path at a newline')
     def test_a_base_commit_that_is_not_hex_never_reaches_git(self):
         main = self.make_repo('proj')
         out_file = self.tmp / 'x'
@@ -230,6 +238,7 @@ class ReposTest(unittest.TestCase):
         self.assertEqual(repos.resolve([(run, str(plain), 'plan')])[run],
                          dict(root=str(plain), worktree=None, branch=None, source='path'))
 
+    @unittest.skipUnless(KNOWS_Z, 'a git before 2.36 is asked twice, and splits a path at a newline')
     def test_second_resolve_makes_no_git_call_and_one_batch_asks_each_question_once(self):
         main = self.make_repo('proj')
         wt = self.tmp / 'wt'
@@ -262,6 +271,7 @@ class ReposTest(unittest.TestCase):
         self.assertEqual(calls, [])
         self.assertEqual(first, second)
 
+    @unittest.skipUnless(KNOWS_Z, 'a git before 2.36 is asked twice, and splits a path at a newline')
     def test_a_path_with_a_newline_is_not_cut_at_the_newline(self):
         main = self.make_repo('proj\nsuffix')
         wt = self.tmp / 'wt'
@@ -359,6 +369,24 @@ class ReposTest(unittest.TestCase):
                          [dict(root=str(main), worktree=str(wt), branch=None, source='live'),
                           dict(root=str(main), worktree=str(nested), branch=None, source='live'),
                           dict(root=str(main), worktree=None, branch=None, source='live')])
+
+    def test_a_legacy_listing_names_a_bare_repository_too(self):
+        bare = self.tmp / 'store.git'
+        git(self.make_repo('proj'), 'clone', '-q', '--bare', '.', str(bare))
+        wt = self.tmp / 'wt'
+        git(self.tmp, '--git-dir', str(bare), 'worktree', 'add', '-q', str(wt), 'main')
+        real = repos._run_git
+
+        def old_git(cwd, *args):
+            if args[-1] == '-z':
+                return subprocess.CompletedProcess(args, 129, b'', b'')
+            return real(cwd, *args)
+        run = self.make_run(wt)
+        told = repos.resolve([(run, str(wt), 'plan')])[run]
+        repos._RESOLVED.clear()
+        with patch.object(repos, '_run_git', old_git):
+            self.assertEqual(repos.resolve([(run, str(wt), 'plan')])[run], told)
+        self.assertEqual((told['root'], told['worktree'], told['source']), (str(bare), str(wt), 'live'))
 
     def test_a_restored_worktree_is_not_stuck_on_its_missing_path_answer(self):
         main = self.make_repo('proj')
@@ -468,6 +496,7 @@ class ReposTest(unittest.TestCase):
                 # A failed git call is not remembered: the next call finds the repository.
                 self.assertEqual(repos.resolve([(run, str(main), 'plan')])[run]['source'], 'live')
 
+    @unittest.skipUnless(KNOWS_Z, 'a git before 2.36 is asked twice, and splits a path at a newline')
     def test_git_is_called_without_a_shell_with_closed_stdin_and_a_timeout(self):
         main = self.make_repo('proj')
         run = self.make_run(main)
@@ -484,6 +513,23 @@ class ReposTest(unittest.TestCase):
         self.assertIs(kwargs['stdin'], subprocess.DEVNULL)
         self.assertFalse(kwargs.get('shell'))
         self.assertTrue(0 < kwargs['timeout'] <= 10)
+
+    @unittest.skipIf(VERSION < (2, 45), 'this git keeps its refs in files only')
+    def test_a_repository_with_its_refs_in_tables_says_its_branch_too(self):
+        main = self.make_repo('proj', '--ref-format=reftable')
+        side = self.tmp / 'side'
+        git(main, 'worktree', 'add', '-q', '-b', 'side', str(side))
+        calls, counting = self.git_calls()
+        with counting:
+            for _ in range(3):
+                self.assertEqual([repos.branch_now(str(path)) for path in (main, side)], [(True, 'main'), (True, 'side')])
+            self.assertEqual([cwd for cwd, _ in calls], [str(main), str(side)], 'git was asked again though nothing had changed')
+            git(main, 'checkout', '-q', '-b', 'fix/refunds')
+            self.assertEqual(repos.branch_now(str(main)), (True, 'fix/refunds'))
+            git(main, 'checkout', '-q', '--detach')
+            self.assertEqual(repos.branch_now(str(main)), (True, None))
+        shutil.rmtree(main / '.git' / 'reftable')
+        self.assertEqual(repos.branch_now(str(main)), (False, None))
 
     def test_resolving_writes_nothing(self):
         main = self.make_repo('proj')

@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -169,7 +170,7 @@ class WindowsEnvTests(unittest.TestCase):
     def test_install_junction_under_temp_is_idempotent_and_copy_preserves_checkout(self) -> None:
         checkout = self.tmp / 'checkout'
         (checkout / 'scripts').mkdir(parents=True)
-        for name in ('forge-install.sh', 'forge-lib-env.sh', 'forge-lib-git.sh'):
+        for name in ('forge-install.sh', 'forge-lib-env.sh', 'forge-lib-git.sh', 'forge_start.py', 'forge_proc.py', 'forge_posix.py'):
             shutil.copy2(SCRIPTS / name, checkout / 'scripts' / name)
         (checkout / 'SKILL.md').write_text('# Forge\n', encoding='utf-8')
         sentinel = checkout / 'SENTINEL.txt'
@@ -396,9 +397,10 @@ class WindowsEnvTests(unittest.TestCase):
             self.assertEqual(len(tried), 1)
 
     def test_every_worktree_is_removed_one_way(self) -> None:
-        """git for Windows goes into the links to other folders that a worktree holds, so forge takes them out first."""
+        """git for Windows goes into the links to other folders that a worktree holds, so forge takes them out first. And no script
+        prunes: that forgets a person's worktree too, where its disk is not plugged in."""
         found = []
-        for kind, call in (('*.sh', r'^[^#]*\bgit\b.* worktree remove '), ('*.py', "'worktree', 'remove'")):
+        for kind, call in (('*.sh', r'^[^#]*\bgit\b.* worktree (remove|prune) '), ('*.py', "'worktree', '(remove|prune)'")):
             for path in sorted(SCRIPTS.glob(kind)):
                 found += [path.name for line in path.read_text(encoding='utf-8').splitlines() if re.search(call, line)]
         self.assertEqual(found, ['forge-artifact.sh', 'forge-run.py', 'forge-runs-rm.py'])     # each after unlink_junctions
@@ -424,11 +426,89 @@ class OwnShellTests(unittest.TestCase):
         self.assertEqual((done.returncode, done.stderr), (0, ''))
         return done.stdout
 
+    def test_the_habits_of_ones_own_bash_stay_there(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            habits, file = Path(tmp) / 'habits', Path(tmp) / 'file'
+            habits.write_bytes(b'set -o noclobber\nshopt -s nullglob dotglob nocaseglob\n')
+            file.write_text('before')
+            said = self.says(f'cd {shlex.quote(Path(tmp).as_posix())}; echo after > file; touch .hidden; echo *.none *H* *i*',
+                             BASH_ENV=habits.as_posix())
+            self.assertEqual((file.read_text(), said), ('after\n', '*.none *H* file habits\n'))
+
     def test_a_repository_named_for_every_git_is_not_the_one_forge_means(self) -> None:
         named = ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY', 'GIT_NAMESPACE', 'GIT_PREFIX')
         said = self.says('env', GIT_EDITOR='mine', **{name: '/elsewhere' for name in named})
         self.assertEqual([line for line in said.splitlines() if line.split('=')[0] in named], [])
         self.assertIn('GIT_EDITOR=mine', said.splitlines())     # what a person chose for their own stays
+
+    def test_forges_commands_keep_their_usage_text(self) -> None:
+        self.assertEqual(self.says("""python3 -c 'def command(): "usage"
+print(command.__doc__)'""", PYTHONOPTIMIZE='2'), 'usage\n')
+
+
+@unittest.skipIf(os.name == 'nt', 'pyenv, asdf and mise put no python3 of theirs there')
+class PythonStarterTests(unittest.TestCase):
+    """python3 as pyenv, asdf and mise start it: the Python that the folder pins, or a message where the computer lacks it."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.home, self.shims, self.others = self.root / 'home', self.root / 'Jane Doe' / 'shims', self.root / 'others'
+        # A pin is the word that its Python says for itself, or `missing`. Without one it is the Python of everywhere else.
+        self.program(self.shims / 'python3', '''pin=everywhere at="$PWD"
+while [ -n "$at" ]; do [ ! -f "$at/.python-version" ] || { read -r pin < "$at/.python-version"; break; }; at="${at%/*}"; done
+[ "$pin" != missing ] || { echo "pyenv: version 3.12.99 is not installed (set by $at/.python-version)" >&2; exit 1; }
+export PYTHON_IS="$pin"
+exec ''' + shlex.quote(sys.executable) + ' "$@"')
+        self.program(self.others / 'python3', 'exec ' + shlex.quote(sys.executable) + ' "$@"')
+        self.home.mkdir()
+        for name in ('missing', 'pinned'):
+            (self.root / name).mkdir()
+            (self.root / name / '.python-version').write_text(name + '\n')
+        self.wrapper = self.home / '.local' / 'state' / 'forge' / 'bin' / 'python3'
+
+    def program(self, path: Path, text: str) -> None:
+        path.parent.mkdir(parents=True)
+        path.write_text('#!/bin/sh\n' + text + '\n')
+        path.chmod(0o755)
+
+    def says(self, *args: object, start: Path, folder: Path | None = None, before: str = '') -> str:
+        """Which Python python3 is in a folder, once a script of forge's has started in another with these arguments."""
+        done = subprocess.run(
+            ['bash', '-c', 'cd "$1"; . "$2"; ' + before + ' folder="$3"; shift 3; forge_ensure_python3 "$@"; cd "$folder" && '
+             'python3 -c \'import os, sys; print(os.environ.get("PYTHON_IS", "another"), *sys.argv[1:])\' "a b"',
+             'forge', str(start), str(ENV_LIB), str(folder or start), *map(str, args)],
+            env=dict(HOME=str(self.home), PATH=os.pathsep.join([str(self.shims), str(self.others), '/usr/bin', '/bin'])),
+            capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stderr, '')
+        said = done.stdout.split()
+        self.assertEqual(said[1:], ['a', 'b'])
+        return said[0]
+
+    def test_a_project_that_pins_a_python_the_computer_lacks(self) -> None:
+        missing, pinned, plan = self.root / 'missing', self.root / 'pinned', self.root / 'plan'
+        plan.mkdir()
+        (plan / 'repo').write_text(str(missing) + '\n')
+        with self.subTest('a project whose Python is here goes by it, and nothing is put on PATH'):
+            self.assertEqual(self.says('run', 'plan', '--repo', pinned, start=pinned), 'pinned')
+            self.assertFalse(self.wrapper.exists())
+        with self.subTest('forge started in the project'):
+            self.assertEqual(self.says(start=missing), 'another')
+        with self.subTest('forge started elsewhere, with the project or with a plan of it'):
+            self.assertEqual(self.says('plan', '--repo', missing, start=self.root, folder=missing), 'another')
+            self.assertEqual(self.says('run', plan, '--max-parallel', 2, start=self.root, folder=missing), 'another')
+        with self.subTest('the app was started there, and has other projects open too'):
+            self.assertEqual(self.says(start=missing, folder=pinned), 'pinned')
+            self.assertEqual(self.says(start=missing, folder=self.root), 'everywhere')
+        with self.subTest('a login shell of an agent puts the starters first again'):
+            again = f'PATH={shlex.quote(str(self.shims))}:{shlex.quote(str(self.wrapper.parent))}:$PATH;'
+            self.assertEqual(self.says(start=missing, before=again), 'another')
+        with self.subTest('none for everywhere else either: the next one on PATH'):
+            (self.home / '.python-version').write_text('missing\n')
+            self.assertEqual(self.says(start=missing), 'another')
+
 
 
 if __name__ == '__main__':

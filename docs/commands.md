@@ -13,6 +13,7 @@ also installs forge and drives its optional tools.
 | Command | Does |
 |---|---|
 | `forge install [--dry-run]` | link forge into each agent harness on this machine; see [install](install.md) |
+| `forge uninstall [--all] [--dry-run] [--yes]` | take forge off this machine: its links, and the app with its icon; your runs and settings stay unless `--all`; see [install](install.md#taking-forge-off-again) |
 | `forge setup [--defaults \| --from FILE]` / `forge setup show [--json]` / `forge setup export` / `forge setup set KEY VALUE` | what a first run needs, asked once and saved as defaults: models (the default profile), review threshold and shadow review, `--sweep`, `--file-issues` and `--reviewer-session` defaults, brief, summaries and retro with their models, forge-ui (ask, always or never; read-only or with controls), this repository's memory (commit, local or off), decision models, storage, the update check and Ripwire. On a terminal only (`--defaults` and `--from` never prompt; without a terminal plain `forge setup` exits 2). `show` lists every answer, where it is stored and the command that changes it; `export` prints them as JSON for `--from` on another machine. Never calls a model; nothing is downloaded or sent unless an answer says so. See [setup](../references/setup.md) |
 | `forge ripwire status [--check]` / `install` / `update [--version TAG]` | the optional Ripwire context engine: the installed and latest release (`--check` asks GitHub now), install the latest release, or replace the copy forge installed in `~/.local/bin`; see [Ripwire](../references/ripwire.md) |
 | `forge doctor [--spec SPEC [--role R] [--service-tier fast]]` | without `--spec`: the agent harnesses on `PATH`, Ripwire, the skill catalogue and the agents, and which harnesses run additive and isolated agents; with `--spec`, the preflight of one spec (see [forge-dispatch.sh](#scriptsforge-dispatchsh)). No model is called |
@@ -37,7 +38,7 @@ also installs forge and drives its optional tools.
 | `forge worktrees rm PATH… [--branches] [--dry-run] [--json] [--actor {cli,ui}]` | remove `failed` and `finished` worktrees, and leftover folders, by forge-ui's rules (never `--force`; `--branches` is `git branch -d` on a finished worktree's merged branch). Exit 0 when no row failed, 4 when one did, 2 usage. See [below](#forge-worktrees-rm) |
 | `forge runs rerun RUN_DIR --dwarf SPEC [--qa SPEC] [--to DIR] [--max-parallel N] [--dry-run] [--run --yes]` | set up the same plan again with another implementer, from the same starting commit; spends nothing unless `--run --yes`; never merges. See [below](#forge-runs-rerun-and-forge-runs-compare) |
 | `forge runs compare RUN_A RUN_B [--json] [--no-record]` | two runs of one plan, side by side, per task; records the pair in the dataset |
-| `forge memory show\|learnings\|prune\|spend\|forget\|add\|edit REPO …` | a repository's project memory. `learnings REPO --json` lists every learning with what forge does with it (`in_memory`, `waiting`, `stale`, `capped`, `muted`); a learning a person wrote has `manual: true` (the field is absent otherwise). `forget REPO KEY…` (`KEY` is `category:key`; `--dry-run`, `--json`, `--actor ui\|cli`) drops those ledger rows and rebuilds `memory.md`; a missing key is not an error. `add REPO --category verify\|trap\|finding --text T [--path P]…` appends one person row (kept at once). `edit REPO KEY --text T` replaces that learning and keeps its paths; a missing key is an error. `--json` on forget prints `{ok, dry_run, keys: [{key, rows, found}], memory_lines_removed}`; on add and edit `{ok, key, memory_lines_added, memory_lines_removed}`. Exit 0 ok, 2 usage. See [below](#forge-memory-forget) and [project memory](memory.md) |
+| `forge memory show\|where\|learnings\|prune\|spend\|forget\|add\|edit REPO …` | a repository's project memory; `where` is the checkout that has it. `learnings REPO --json` lists every learning with what forge does with it (`in_memory`, `waiting`, `stale`, `capped`, `muted`); a learning a person wrote has `manual: true` (the field is absent otherwise). `forget REPO KEY…` (`KEY` is `category:key`; `--dry-run`, `--json`, `--actor ui\|cli`) drops those ledger rows and rebuilds `memory.md`; a missing key is not an error. `add REPO --category verify\|trap\|finding --text T [--path P]…` appends one person row (kept at once). `edit REPO KEY --text T` replaces that learning and keeps its paths; a missing key is an error. `--json` on forget prints `{ok, dry_run, keys: [{key, rows, found}], memory_lines_removed}`; on add and edit `{ok, key, memory_lines_added, memory_lines_removed}`. Exit 0 ok, 2 usage. See [below](#forge-memory-forget) and [project memory](memory.md) |
 | `forge issues RUN [--apply] …` | file the review findings a run left open as GitHub issues; see [below](#forge-issues) |
 | `forge findings show\|fix\|dismiss\|reopen\|to-file\|dup\|tag\|note\|edit\|triage\|triage-status\|proposals\|apply\|reject REPO …` | every review finding of a repository and what happened to it. `REPO` is a checkout, a linked worktree, or a plan or solo run dir. `triage` is read-only and needs `--spec`. `--actor` is `cli` (default), `ui` or `triage`; `--json` is machine-readable. Exit 0 ok, 2 usage, 3 refused, 1 error. See [below](#forge-findings) |
 | `forge pr [RUN_DIR \| --repo DIR] [--texts] [--paths] [--out FILE] [--create [--base B] [--head B]]` | a draft pull-request description for a finished run, on stdout; `--create` opens it as a draft PR with `gh`; see [below](#forge-pr) |
@@ -250,6 +251,7 @@ reports, and the runs are read with forge-ui's own reader. The first look at eac
 baseline, so a run that was already over, or had not changed for two hours, says nothing. A run
 that stops is announced once it has stayed stopped for `--settle` seconds (10), so a task that
 fails and is retried automatically is not reported as a failed run (the `task-failed` event still is).
+A watch that nobody reads any more (`| head -3`) ends at its next line, with exit `141`.
 
 - **Desktop notification.** `notify-send` on Linux, `osascript` on macOS. With no notifier on the `PATH`, or on Linux
   with no desktop session (`DISPLAY`, `WAYLAND_DISPLAY` and `DBUS_SESSION_BUS_ADDRESS` all unset: a
@@ -281,7 +283,8 @@ solo run), so a run started meanwhile fails to start instead of racing the delet
 5. the run directory is removed, `run_deleted` is recorded and the run leaves the registry.
 
 What counts as the run's is decided from the run id, not read from the run directory: a worktree
-under `<repo>/../.forge-worktrees/<run id>/` on `forge/<run id>/<task>` or
+under `<repo>/../.forge-worktrees/<run id>/`, or in
+[forge's data folder](artifacts.md) where no folder can be made there, on `forge/<run id>/<task>` or
 `forge/<run id>-integration`, or a detached scratch worktree forge left there (`_candidate-<n>` from
 `integrate`, `_group-<group>` from a group's review, `_attribute[-<n>]` from `attribute`). forge-ui's
 Worktrees screen uses the same rule (`scripts/forge_worktrees.py`). Any other worktree there is
@@ -353,7 +356,7 @@ Removes worktrees by the rules of forge-ui's Worktrees screen (`ui/forge_ui/work
 
 - A `failed` or `finished` worktree whose repository is known is `git worktree remove`. `--branches` also runs `git branch -d` (never `-D`) on a `finished` worktree whose branch is merged. A `failed` worktree's branch stays, and so does an unmerged one: `-d` refuses it.
 - An `unknown` row that is a leftover folder (git no longer lists it as a worktree) is deleted as a folder, after checking again that git does not list it and that it still sits under `.forge-worktrees`.
-- Every other status is skipped with its reason: its run is active, it has uncommitted changes, it is locked by git, it is the integration worktree of a run not integrated yet, its folder is gone (`git worktree prune`), it is not forge's worktree, it is already removed, it is not a leftover, the path is not a worktree forge knows, or its repository is not known.
+- Every other status is skipped with its reason: its run is active, it has uncommitted changes, it is locked by git, it is the integration worktree of a run not integrated yet, its folder is gone (`git worktree remove` makes git forget it), it is not forge's worktree, it is already removed, it is not a leftover, the path is not a worktree forge knows, or its repository is not known.
 
 The same path given twice is one row. `--dry-run` computes the same actions and changes nothing. `--actor` is who asked, `cli` (the default) or `ui`, recorded with a real removal: a `worktree_removed` dataset event (the actor on the event) and a gone entry in the location list, `forge worktrees rm (<actor>)`. A skip and a dry run record nothing.
 
@@ -430,7 +433,7 @@ forge findings reject REPO N PID [--reason TEXT]
 
 `show` lists every run of the repository (the same collection as `forge issues --all-runs --include-plausible --include-dismissed`). It is offline unless `--online`, which asks GitHub which findings are already filed. `--status S` is repeatable; `open` keeps both `open` and `to-file`. Any other name keeps that status, and an unknown name keeps nothing. Rows are worst severity first, then the newest plan. A line is `fp  status  severity  tags  file:line  summary`. Tags are the record's tags when it has any, otherwise the default for the file.
 
-`fix` marks findings `fixed`. It needs `--commit` (7 to 40 lowercase hex characters), `--reason` (at most 500 characters), or both. `dismiss` marks them `dismissed` and requires `--reason` (at most 500). `reopen` marks them `open`. `to-file` keeps a draft issue: `--title` is at most 200 characters, `--body-file` is a file (not `-`) of at most 20000 characters. `dup` marks one finding a duplicate of `--of`; a finding cannot duplicate itself. A status change clears that entry's reason, commit, issue url and `duplicate_of`, and keeps its tags, note, edit and draft.
+`fix` marks findings `fixed`. It needs `--commit` (7 to 64 lowercase hex characters), `--reason` (at most 500 characters), or both. `dismiss` marks them `dismissed` and requires `--reason` (at most 500). `reopen` marks them `open`. `to-file` keeps a draft issue: `--title` is at most 200 characters, `--body-file` is a file (not `-`) of at most 20000 characters. `dup` marks one finding a duplicate of `--of`; a finding cannot duplicate itself. A status change clears that entry's reason, commit, issue url and `duplicate_of`, and keeps its tags, note, edit and draft.
 
 `tag` adds or removes tags. Exactly one of `--add` or `--remove`. `--` separates fingerprints from tags; without it, tags follow the flag and fingerprints precede it. A tag matches `^[a-z][a-z0-9-]{0,23}$`. A finding holds at most 8. `note` sets the note (at most 2000 characters); empty text clears it. `edit` needs `--severity`, `--text-file` (at most 4000 characters, not `-`), or both. The replacement is stored on the record as `edit` and does not rewrite the review. A repeated fingerprint counts once. One fingerprint that is not 12 hex characters refuses the whole command.
 
@@ -460,7 +463,7 @@ Each triage is `${XDG_STATE_HOME:-~/.local/state}/forge/triage/<identity key>/<N
 | Kind | Carries | Approving it |
 |---|---|---|
 | `duplicate` | `fp`, `of`, `why` | marks `fp` `duplicate` of `of`, reason `why` cut to 500 characters |
-| `fixed` | `fp`, `evidence`, `commit` | marks `fp` `fixed`, reason `evidence` cut to 500 characters; `commit` is kept when it is 7 to 40 lowercase hex characters |
+| `fixed` | `fp`, `evidence`, `commit` | marks `fp` `fixed`, reason `evidence` cut to 500 characters; `commit` is kept when it is 7 to 64 lowercase hex characters |
 | `tag` | `fps`, `tags` | adds those tags |
 | `issue` | `fps`, `title`, `body` | marks them `to-file` with that draft. GitHub is never contacted |
 | `plan` | `fps`, `title`, `request`, `plan` | writes a plan dir and prints the command that would run it. Nothing is dispatched |
@@ -776,9 +779,9 @@ file takes the flags on `run` or `retry` and freezes them then.
 0.23, as was `forge fractal`: each exits 2 with one line that says so. A task is split into
 subtasks by forge itself now.
 
-Before an interactive run, forge asks **“Open forge-ui to watch this run? [y/N]”** (`--ui` /
-`--no-ui`); on a yes, the [forge-ui](forge-ui.md) page opens as soon as the run exists. Resume
-and retry never ask.
+Before an interactive run, forge asks **“Open a live view of this run? [y/N]”** (`--ui` /
+`--no-ui`); on a yes, the run opens as soon as it exists: in the [dashboard app](dashboard.md) where
+you have it, else in [forge-ui](forge-ui.md). Resume and retry never ask.
 
 For what `--native-review` trades away, see [native review](reviews.md#native-review).
 
@@ -952,8 +955,15 @@ measurement cannot outlive the dispatch. The timeout watchdog and the exit trap 
 session too. A tool that leaves that session (a test runner's web server started in a session of
 its own) is still the harness's descendant: forge samples the harness's descendants every 2 s while
 it runs, and stops those still alive, with their children, after a timeout or exit as well. A
-process that double-forks away within those 2 s is not seen. A standalone `retry` that gets a TERM
-or Ctrl-C stops everything it dispatched the same way before it exits (`143`).
+process that double-forks away within those 2 s is not seen.
+
+**Stops.** Ctrl-C, a closed terminal and a TERM end the model that a command has at work, with everything the
+model started, and only then does the command return. That holds for `run`, `retry`, `plan`, `auto`, `next`, `review`,
+`integrate`, a solo run and a dispatch by itself, and also when it is an agent that ends its command. `run` exits `130`
+then, the others `129`, `130` or `143`, by the signal. A command that is killed outright, on Windows also one whose
+window is closed, can tell nobody. The dispatch that worked for it sees that it is gone and ends the model within a
+second, and its task says `RUNNING` until the next `run` or `retry`. What was told to outlive its terminal (`nohup`,
+`disown`, `forge run start`, a run of the app's) goes on.
 
 **Log clock.** Beside the log, `<role>.clock` records when it grew (one `<epoch> <bytes>` line for
 each second it did), so forge-ui can time the commands of a harness that logs no times (codex,
@@ -1043,7 +1053,8 @@ judged, fix the cause and run again. A dwarf that exits 0 with an empty answer *
 nothing is reported as `8`, not `5` — it never really ran. `129`, `130` and `143` are a **stop**: a closed
 terminal, Ctrl-C, or a TERM such as `forge control stop <run-dir> --now` sends. The dwarf or the
 reviewer ends first, with everything it started; what the dwarf changed so far stays in your files,
-and `changes.diff` has it.
+and `changes.diff` has it. A reader that goes away is no stop: a run whose output is cut (`2>&1 | head -20`),
+or whose terminal closed after a `disown`, goes on to its end, and `status` and `qa.last` say how it went.
 
 The dwarf is given the same implementer rules as in a decomposed run (no commits, no
 background processes, finish measurements before the last message). If it commits anyway, the
@@ -1224,9 +1235,14 @@ combined verification failed, or a task is still waiting for an answer or a deci
 `auth`, `network`, `provider_down`, `empty` or `cancelled`; an old run may say `quota`): no
 attempt was spent and nothing was judged — fix a "needs you" cause, or run the same command again.
 **`auto`:** the planner stopped on an infrastructure failure, and nothing was dispatched after it ·
-`130` **interrupted or stopped** (a signal, or `forge control stop`): the running tasks are
+`130` **interrupted or stopped** (a signal, a closed terminal's too, or `forge control stop`): the running tasks are
 `INTERRUPTED` and verification was skipped or stopped; the summary prints the `retry` for each. `verify` that was
-stopped exits `130` too.
+stopped exits `130` too. `retry`, `plan`, `auto`, `next`, `review` and `integrate` exit `129`, `130` or `143`, by the
+signal, and a stopped `retry` leaves its task `INTERRUPTED`, to be retried again.
+
+Nobody has to read on for a command that works on a plan to go on: with its output cut (`2>&1 | head -20`), or when
+whoever started it has ended, it goes to its end all the same. `forge runs` and `forge handoff show PLAN` say how it went. PowerShell's
+`Select-Object -First` is no such cut on Linux and macOS: there it kills the command, and the run is left where it was.
 
 `auto` also exits `0` when it stops at the approval table (or when the run exits 0), `2` for
 its own usage (no planner, a plan dir that already has `tasks.tsv`, a bad flag, an unknown

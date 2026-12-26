@@ -70,6 +70,8 @@ type Config struct {
 type Status struct {
 	App     string `json:"app"`
 	Version string `json:"version"`
+	// OS is this computer's system, as Go names it. The browser may be on another one: beside WSL, or at the end of a tunnel.
+	OS string `json:"os"`
 	// ReadOnly says the app changes nothing now: it was started read-only (ReadOnlyFlag, which the
 	// setting cannot undo), or the read-only setting is on.
 	ReadOnly     bool `json:"read_only"`
@@ -115,7 +117,7 @@ func Run(ctx context.Context, cfg Config) error {
 	stateDir := stateFolder(cfg)
 
 	var mu sync.Mutex
-	status := Status{App: "forge-dash", Version: buildinfo.Version(), ReadOnlyFlag: cfg.ReadOnly, Forge: found,
+	status := Status{App: "forge-dash", Version: buildinfo.Version(), OS: runtime.GOOS, ReadOnlyFlag: cfg.ReadOnly, Forge: found,
 		MinPython: forgefind.MinPython, Settings: tilde(settings.Path(), home), State: tilde(stateDir, home)}
 	// snapshot is the status as it is now; the caller holds mu.
 	snapshot := func() Status {

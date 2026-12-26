@@ -37,6 +37,7 @@ forge/
 │   ├── forge-ui.py              `forge ui open|status|stop`: the one shared forge-ui server
 │   ├── forge-ui-options.sh      `--ui|--no-ui` and the fail-open launch, sourced by the runners
 │   ├── forge-watch.py           `forge watch`: follow runs, notify, run hooks (reads with forge-ui's reader)
+│   ├── forge_start.py           how `forge` starts a command: its output may be cut, and Ctrl-C prints no traceback
 │   ├── forge_registry.py        the run registry: where run dirs are noted, read by forge-ui
 │   ├── forge-dataset.py         `forge dataset` entry point
 │   ├── forge_dataset/           the run dataset: capture hooks, readers, importer, status checks
@@ -61,6 +62,20 @@ forge/
 
 Run `bash tests/check.sh` for offline regression checks. See [tests](../tests/README.md) for skill
 invocation scenarios and verification limits. Three CI workflows: `.github/workflows/test.yml` runs `tests/check.sh` on every pull request (Ubuntu with Python 3.9, and Windows with Git Bash; documentation-only changes skip it) and on every push to `dev` (also the latest 3.x on Ubuntu, and macOS with the system Bash 3.2), `.github/workflows/pages.yml` builds and publishes the website ([site/README.md](../site/README.md)), and `.github/workflows/npm-publish.yml` publishes the package to npm when a GitHub Release is published (npm trusted publishing, no token).
+
+## When nobody reads what a command says
+
+Agents cut it short (`2>&1 | head -20`), and a terminal is closed under a run. No command that does work may end on that, nor take a
+line that could not be written for a failure of the work (`tests/test_reader_goes.py`):
+
+- A Bash script that works on a plan or on this computer is started with `forge_proc.exec_or_exit`, by the step that gets the plan's
+  lock or by `scripts/forge_start.py`. That puts a small process between the script and its reader.
+- What `forge` starts goes through `start` in `forge`. A Python program that starts in another way calls `forge_posix.let_words_go()`
+  before its first line.
+- A failed `echo` gives its status to the function or script that it is the last command of: end those with `return 0` or `exit 0`.
+- An EXIT trap of a script's own calls `forge_said` last, so that a caller that stops listening at its end has the last line too.
+- A Mac's bash 3.2 keeps a line that it could not write, and puts it in front of the next `$(…)` or file. The `echo` and `printf` of
+  `scripts/forge-lib-env.sh` take it out: a script that has that library writes with these, never with `builtin echo`.
 
 ## Runtime efficiency and measurement
 

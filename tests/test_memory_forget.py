@@ -286,7 +286,7 @@ class ForgetTests(unittest.TestCase):
         self.assertIn('category:key', bare.stderr)
         nope = self.launch('memory', 'nope')
         self.assertEqual(nope.returncode, 2)
-        self.assertIn('show, learnings, prune, spend, inject or forget', nope.stderr)
+        self.assertIn('show, where, learnings, prune, spend, inject or forget', nope.stderr)
 
 
 if __name__ == '__main__':

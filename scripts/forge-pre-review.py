@@ -420,6 +420,7 @@ def main(argv=None) -> int:
             p.add_argument('--for', dest='purpose', choices=('review', 'accept'), default='review',
                            help='what the check gates: a review (default), or an unattended accept (#263)')
     args = parser.parse_args(argv)
+    failfirst.end_with_a_stop()
     if args.cmd == 'select':
         work = Path(tempfile.mkdtemp(prefix='forge-prereview-'))
         try:

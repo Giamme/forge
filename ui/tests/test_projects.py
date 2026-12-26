@@ -109,8 +109,9 @@ class GroupingTests(unittest.TestCase):
                          ['fix/refunds', 'side'])
         git(root, 'checkout', '-q', '--detach')
         self.assertIsNone(branches()['app'])
-        # Refs kept in git's other format: HEAD does not name the branch, so the run's word stays.
+        # HEAD does not name the branch, and no table does: the run's word stays.
         (root / '.git' / 'HEAD').write_text('ref: refs/heads/.invalid\n')
+        shutil.rmtree(root / '.git' / 'reftable', ignore_errors=True)
         self.assertEqual(branches()['app'], 'then')
         self.assertEqual([r['repo_branch'] for r in screen.detail(catalog, pid)['runs']], ['then'] * 3)
 
@@ -204,7 +205,7 @@ class OpenedFolderTests(unittest.TestCase):
             self.assertEqual(P.of_folder(str(home / 'code'))['root'], (home / 'code').as_posix())
         bare = self.tmp / 'store.git'
         git(self.repository('app'), 'clone', '-q', '--bare', '.', str(bare))
-        git(bare, 'worktree', 'add', '-q', str(self.tmp / 'work'), 'main')
+        git(self.tmp, '--git-dir', str(bare), 'worktree', 'add', '-q', str(self.tmp / 'work'), 'main')
         (self.tmp / 'work' / 'src').mkdir()
         self.assertEqual(P.of_folder(str(self.tmp / 'work' / 'src'))['root'], (self.tmp / 'work').as_posix())
 

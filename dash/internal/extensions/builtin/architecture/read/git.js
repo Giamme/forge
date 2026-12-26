@@ -14,8 +14,9 @@ const FOLDERS = 15
 const FILES = 12
 const PIPED = 60_000 // or bytes of text, where it reads them
 const USUAL = 4000 // bytes a file is taken for whose size git was not asked for
-// The tree with nothing in it, which git knows by itself: by the length of its ids.
+// The tree with nothing in it, which git knows by itself, in the repository of a commit: by the length of its ids.
 const NOTHING = { 40: '4b825dc642cb6eb9a060e54bf8d69288fbee4904', 64: '6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321' }
+export const nothingOf = (commit) => NOTHING[commit.length]
 // How many commits of a branch one call lists, and how many are looked at in all.
 const PAGE = 9999
 const LONGEST = 200_000
@@ -153,7 +154,7 @@ export class Git {
       room -= size
     }
     try {
-      await Promise.all(calls.map((some) => this.ask('bring', { none: NOTHING[commit.length], commit, files: some })))
+      await Promise.all(calls.map((some) => this.ask('bring', { none: nothingOf(commit), commit, files: some })))
       this.alone = false
     } catch (error) {
       if (error.kind !== 'git' && error.kind !== 'timeout') throw error

@@ -73,15 +73,10 @@ forge install
 </ul>
 
 <h2 id="remove">Take it off again</h2>
-<p>npm runs nothing of a package's own when it takes it away, so take forge's links and the app away first.</p>
-<pre><span class="c"># if you have the app: its icon, then the app itself; close its window too</span>
-forge dash icon --remove
-forge dash stop
+<pre><span class="c"># says what goes and what stays, and asks</span>
+forge uninstall
 
-<span class="c"># the links for your agents; Antigravity has agy plugin uninstall forge</span>
-rm ~/.claude/skills/forge ~/.codex/skills/forge
-
-<span class="c"># forge; with a git checkout, delete its folder instead</span>
+<span class="c"># forge itself; with a git checkout, delete its folder instead</span>
 npm uninstall -g @giamme/forge</pre>
-<p>On Windows, in PowerShell, take each link away with <code>cmd /c rmdir "$HOME\.claude\skills\forge"</code>, which leaves alone what it leads to, and type <code>forge.cmd</code> and <code>npm.cmd</code>.</p>
-<p>Your runs, your settings and what forge remembers stay, in case you come back. They are in <code>~/.local/share/forge</code>, <code>~/.config/forge</code> and <code>~/.local/state/forge</code>, on Windows too. Delete these three once you need none of it any more. <a href="https://github.com/Giamme/forge/blob/main/docs/install.md#taking-forge-off-again">What is in each</a>.</p>
+<p>npm runs nothing of a package's own when it takes it away, so <code>forge uninstall</code> comes first. The links for your agents go, and the app with what its extensions downloaded. Your runs, your settings and what forge remembers stay, in case you come back; <code>forge uninstall --all</code> deletes those too. <a href="https://github.com/Giamme/forge/blob/main/docs/install.md#taking-forge-off-again">What is in which folder</a>.</p>
+<p>On Windows, in PowerShell, type <code>forge.cmd</code> and <code>npm.cmd</code>.</p>

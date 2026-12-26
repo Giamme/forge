@@ -249,7 +249,7 @@ function Card({ extension: e, busy, off, onAllow }: { extension: Extension; busy
 }
 
 const short = (commit: string) => commit.slice(0, 7)
-const pinned = (ref: string | undefined) => !!ref && /^[0-9a-f]{40}$/.test(ref)
+const pinned = (ref: string | undefined) => !!ref && /^([0-9a-f]{40}|[0-9a-f]{64})$/.test(ref)
 
 // Origin names the repository and commit an extension came from, and looks for a newer commit of its
 // ref. Putting one in is the user's click; one that asks for something else is off until its card is accepted.
