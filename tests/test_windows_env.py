@@ -385,7 +385,6 @@ class WindowsEnvTests(unittest.TestCase):
             self.assertEqual(forge_posix.path_pattern(name).sub('APP', f'{long}/src'), 'APP/src', name)
 
 
-@unittest.skipIf(os.name == 'nt', 'pyenv, asdf and mise put no python3 of theirs there')
 @unittest.skipUnless(_find_bash(), 'bash is required')
 class OwnShellTests(unittest.TestCase):
     """What a person's shell hands to every program is not forge's."""
@@ -412,6 +411,7 @@ class OwnShellTests(unittest.TestCase):
         self.assertIn('GIT_EDITOR=mine', said.splitlines())     # what a person chose for their own stays
 
 
+@unittest.skipIf(os.name == 'nt', 'pyenv, asdf and mise put no python3 of theirs there')
 class PythonStarterTests(unittest.TestCase):
     """python3 as pyenv, asdf and mise start it: the Python that the folder pins, or a message where the computer lacks it."""
 
