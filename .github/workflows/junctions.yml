@@ -6,14 +6,34 @@ permissions:
   contents: read
 jobs:
   junctions:
+    strategy:
+      fail-fast: false
+      matrix:
+        git: [newest, 2.53.0.3, 2.47.1]
+    name: git ${{ matrix.git }}
     runs-on: windows-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        shell: bash
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
           python-version: '3.x'
-      - run: bash ci-probe/junctions.sh
+      - name: An older Git for Windows in place of the one that is there
+        if: matrix.git != 'newest'
+        shell: pwsh
+        run: |
+          $v = '${{ matrix.git }}'
+          $p = $v.Split('.')
+          $tag = if ($p.Count -eq 4) { "v$($p[0]).$($p[1]).$($p[2]).windows.$($p[3])" } else { "v$v.windows.1" }
+          Invoke-WebRequest "https://github.com/git-for-windows/git/releases/download/$tag/MinGit-$v-64-bit.zip" -OutFile $env:RUNNER_TEMP\min.zip
+          Expand-Archive $env:RUNNER_TEMP\min.zip -DestinationPath $env:RUNNER_TEMP\mingit
+          Copy-Item $env:RUNNER_TEMP\mingit\mingw64\bin\* 'C:\Program Files\Git\mingw64\bin\' -Force -Recurse
+          Copy-Item $env:RUNNER_TEMP\mingit\mingw64\libexec\git-core\* 'C:\Program Files\Git\mingw64\libexec\git-core\' -Force -Recurse
+          git --version
+      - name: git alone
+        shell: bash
+        run: bash ci-probe/junctions.sh
+      - name: a whole run
+        if: always()
+        shell: bash
+        run: cd ci-probe && python -m unittest probe_junction.Look.test_junction
