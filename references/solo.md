@@ -136,8 +136,9 @@ or `FORGE_RIPWIRE=off` to disable preparation and installation offers.
 A closed terminal, Ctrl-C or a TERM stops the dwarf or the reviewer and everything it started, and only
 then does the run return (exit 129, 130 or 143, status `INTERRUPTED`). `forge control stop <run-dir> --now`
 stops it from anywhere else, as the app does. What the dwarf changed so far stays
-in the source tree, and no review has seen it. A run that was killed outright leaves `RUNNING` in `status`;
-the app and `forge runs` tell it from a live one by `pipeline.holder` and the lock.
+in the source tree, and no review has seen it. A run that was killed outright leaves `RUNNING` in `status`,
+though its model ends within a second; the app and `forge runs` tell it from a live one by `pipeline.holder` and the
+lock.
 
 ## Fractal, removed in 0.23
 

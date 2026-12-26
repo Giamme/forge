@@ -228,9 +228,15 @@ def wait_as_it(process: subprocess.Popen) -> int:
     """The exit code of ``process``, which this one stands for. A Ctrl-C in their console reached both, and is its to answer."""
     while True:
         try:
-            return process.wait()
+            return as_a_shell_says(process.wait())
         except KeyboardInterrupt:
             continue
+
+
+def as_a_shell_says(code: int) -> int:
+    """What a program of Git Bash's that a signal ended tells one of Windows' own is the signal times 256. A shell looks at the last
+    byte only, and would take that for a success."""
+    return 128 + code // 256 if IS_WINDOWS and code % 256 == 0 and 0 < code < 65 * 256 else code
 
 
 def _has_a_reader(number: int) -> bool:

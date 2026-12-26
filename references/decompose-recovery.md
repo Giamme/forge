@@ -420,19 +420,21 @@ review resumes as in [Groups and group review](decompose-opt-in.md#groups-and-gr
 
 From another session or harness, `forge handoff resume <plan>` follows a live scheduler and restarts a stopped run with its recorded flags; see [From another session or harness](../docs/decomposed-runs.md#from-another-session-or-harness). The `run` and per-task `retry` above remain the way to finish by hand.
 
-**Interrupts.** A SIGINT or SIGTERM to `run` (or to its scheduler), and `forge control stop
---now`, first reap the tasks that already ended (a PASS still merges), then send TERM to each
+**Interrupts.** A SIGINT, a SIGTERM or a closed terminal's SIGHUP to `run` (or to its scheduler), and `forge control
+stop --now`, first reap the tasks that already ended (a PASS still merges), then send TERM to each
 running task's process group, wait up to `FORGE_INTERRUPT_GRACE` seconds (default 10) for the
 group to empty and KILL what is left. Only those live tasks become `INTERRUPTED`; their worktree
 keeps the partial work. Each guarded dispatch records its harness in `tasks/<id>/<role>.harness`
 (pid and start time), and `forge-guard.py stop` ends a harness that outlived its dispatch, at
 the interrupt and again at the next scheduler start (a scheduler killed outright leaves tasks
-`RUNNING`; the next run stops their harnesses and marks them `INTERRUPTED`). An interrupted
+`RUNNING`: their dispatches see that it is gone and end within a second, and the next run marks
+them `INTERRUPTED`). An interrupted
 `run` skips verification and its rerun, prints `forge-parallel.sh retry <plan> <id>` for each
 interrupted task, releases the plan lock and exits **130**. A signal that arrives during
 verification stops the verify command's whole process tree (TERM, then KILL after a few
 seconds) and records `verification.status` `INTERRUPTED`; that verification is not rerun. The same holds for
-`verify`, which then exits 130 too.
+`verify`, which then exits 130 too. A signalled `retry` stops its dispatch first, leaves its task `INTERRUPTED` and
+exits 129, 130 or 143, by the signal; `plan`, `auto`, `next`, `review` and `integrate` end their model and exit so too.
 
 **A split task resumes with its subtasks.** `run <plan>` enters a split task again and runs its
 sub-plan (`<plan>/tasks/<id>/sub`) where it stands: merged subtasks are skipped, and no subtask

@@ -648,6 +648,7 @@ case "$PROMPT_FILE" in -|/dev/stdin) cat > "$RUN_DIR/$ROLE.prompt" ;;
        mv "$prompt_copy" "$RUN_DIR/$ROLE.prompt" || die "cannot install prompt copy"
      fi ;;
 esac
+forge_reads_no_more     # the harness gets its input from a file
 # Reusing the delivered prompt must not accumulate advisory sections or constraints.
 if [ -f "$RUN_DIR/$ROLE.delivered" ] && cmp -s "$RUN_DIR/$ROLE.prompt" "$RUN_DIR/$ROLE.delivered"; then
   cp "$RUN_DIR/$ROLE.original" "$RUN_DIR/$ROLE.prompt"
