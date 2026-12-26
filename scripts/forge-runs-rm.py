@@ -851,7 +851,7 @@ def execute(run, args, report, dest, fallbacks, keep):
 def confirm(run):
     sys.stderr.write('delete %s (%s, run id %s)?\ntype the run id to delete: ' % (run.path, size_text(run.size), run.run_id))
     sys.stderr.flush()
-    if sys.stdin.readline().strip() != run.run_id:
+    if forge_posix.typed_line().strip() != run.run_id:
         raise Refused('aborted: that is not the run id, nothing was changed')
 
 

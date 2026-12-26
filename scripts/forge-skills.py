@@ -176,9 +176,9 @@ def interactive() -> bool:
 
 def ask_yes(question: str, default: bool = False) -> bool:
     """A yes or no from the terminal; Enter takes the default, end of input says no."""
-    try:
-        reply = input(forge_skills._plain(f'{question} [{"Y/n" if default else "y/N"}] '))
-    except EOFError:
+    print(forge_skills._plain(f'{question} [{"Y/n" if default else "y/N"}] '), end='', flush=True)
+    reply = forge_posix.typed_line()
+    if not reply:
         print()
         return False
     reply = reply.strip().lower()

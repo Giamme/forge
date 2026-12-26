@@ -466,7 +466,7 @@ class Asker:
     def line(self, prompt: str) -> str:
         self.out.write(prompt)
         self.out.flush()
-        text = sys.stdin.readline()
+        text = forge_posix.typed_line()
         if not text:
             raise EOFError
         return text.strip()

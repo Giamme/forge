@@ -196,7 +196,7 @@ def yes(question: str) -> bool:
     sys.stderr.write(f'{question} [y/N] ')
     sys.stderr.flush()
     try:
-        answer = sys.stdin.readline()
+        answer = forge_posix.typed_line()
     except KeyboardInterrupt:
         answer = ''
     if not answer:                          # Ctrl-C and Ctrl-D leave the question's line open

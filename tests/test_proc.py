@@ -340,6 +340,47 @@ class ForgeProcTests(unittest.TestCase):
                     forge_proc.kill_tree(parent.pid, force=True)
                     parent.wait(timeout=5)
 
+    @unittest.skipUnless(forge_proc.IS_WINDOWS, 'a terminal is one to every program elsewhere')
+    def test_the_window_of_git_bash_is_a_terminal(self) -> None:
+        """To a program of Windows' own it is a pipe, and `forge setup` would not ask its questions in it."""
+        import _winapi
+        asks = ('import sys, time; sys.path.insert(0, sys.argv[1]); import forge_posix, forge_proc; forge_posix.let_words_go()\n'
+                'print(forge_posix.is_terminal(sys.stdin), forge_proc._has_a_reader(0))\n'
+                'time.sleep(1)\nprint("over")')
+        for name, told in ((f'msys-1888ae32e00d56aa-pty{os.getpid()}-to-master-nat', b'True False'), (f'forge-test-{os.getpid()}', b'False True')):
+            path = '\\\\.\\pipe\\' + name
+            pipe = _winapi.CreateNamedPipe(path, _winapi.PIPE_ACCESS_DUPLEX, 0, 1, 4096, 4096, 0, 0)
+            try:
+                with open(path, 'r+b', buffering=0) as window:
+                    program = subprocess.Popen([sys.executable, '-c', asks, str(SCRIPTS)], stdin=window, stdout=window)
+                    first = _winapi.ReadFile(pipe, 4096)[0].split()
+                    program.wait(60)
+            finally:
+                _winapi.CloseHandle(pipe)
+            # a line shows there at once, as on a terminal: it is on the way to a question
+            self.assertEqual(first, [*told.split(), *([b'over'] if name.startswith('forge') else [])])
+
+    @unittest.skipUnless(forge_proc.IS_WINDOWS, 'a question takes a Ctrl-C everywhere else')
+    def test_a_question_in_that_window_takes_answers_and_a_ctrl_c(self) -> None:
+        """Windows hands none to a program that waits in a pipe: it would count only after the next Enter."""
+        import _winapi
+        asks = ('import _thread, os, sys, threading; sys.path.insert(0, sys.argv[1]); import forge_posix\n'
+                'threading.Timer(30, os._exit, (1,)).start()\n'
+                'said = [forge_posix.typed_line(), forge_posix.typed_line()]\n'
+                'threading.Timer(0.5, _thread.interrupt_main).start()\n'
+                'try: said.append(forge_posix.typed_line())\n'
+                'except KeyboardInterrupt: said.append("stopped")\n'
+                'print(said, flush=True); os._exit(0)')
+        path = f'\\\\.\\pipe\\msys-1888ae32e00d56aa-pty{os.getpid()}-from-master-nat'
+        pipe = _winapi.CreateNamedPipe(path, _winapi.PIPE_ACCESS_DUPLEX, 0, 1, 4096, 4096, 0, 0)
+        try:
+            with open(path, 'r+b', buffering=0) as window:
+                program = subprocess.Popen([sys.executable, '-c', asks, str(SCRIPTS)], stdin=window, stdout=subprocess.PIPE, text=True)
+                _winapi.WriteFile(pipe, b'yes\r\nno\n')
+                self.assertEqual(program.communicate(timeout=60)[0].strip(), str(['yes\n', 'no\n', 'stopped']))
+        finally:
+            _winapi.CloseHandle(pipe)
+
     @unittest.skipUnless(forge_proc.IS_WINDOWS, 'npm installs a harness as a batch file on Windows only')
     def test_a_batch_file_starts_from_a_folder_with_a_space_in_its_name(self) -> None:
         with tempfile.TemporaryDirectory(prefix='Ada Byr\u00f6n ') as folder:

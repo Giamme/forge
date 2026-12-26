@@ -182,7 +182,7 @@ def _has_a_reader(number: int) -> bool:
         mode = os.fstat(number).st_mode
     except OSError:
         return False
-    return stat.S_ISFIFO(mode) or stat.S_ISSOCK(mode)
+    return (stat.S_ISFIFO(mode) or stat.S_ISSOCK(mode)) and not forge_posix.in_git_bash_window(number)
 
 
 def _one_reader() -> bool:

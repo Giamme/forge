@@ -44,19 +44,62 @@ SUPPORTS_DIR_FD = (
 
 def is_terminal(stream) -> bool:
     """Whether a person can answer on stream. On Windows it must be a console too: isatty() takes any
-    character device for a terminal, NUL included (bpo-28654), and a question asked there reads end of input."""
+    character device for a terminal, NUL included (bpo-28654), and a question asked there reads end of input.
+    Or it is the window of Git Bash, which hands over whole lines."""
     try:
-        if stream is None or not stream.isatty():
-            return False
-        if not IS_WINDOWS:
-            return True
+        if stream is None or not IS_WINDOWS:
+            return stream is not None and stream.isatty()
         import ctypes
         import msvcrt
         mode = ctypes.c_ulong()
         handle = ctypes.c_void_p(msvcrt.get_osfhandle(stream.fileno()))
-        return bool(ctypes.windll.kernel32.GetConsoleMode(handle, ctypes.byref(mode)))
+        return bool(ctypes.windll.kernel32.GetConsoleMode(handle, ctypes.byref(mode))) or in_git_bash_window(stream.fileno())
     except (AttributeError, OSError, ValueError):
         return False
+
+
+_typed = b''        # what came with the line that was read last, and is the next one's
+
+
+def typed_line() -> str:
+    """The next line of standard input, '' when none will come: what a person answers. In the window of Git Bash that is a pipe
+    (in_git_bash_window) it reads only what has come: Windows hands no Ctrl-C to a program that waits in a pipe, and the question
+    would go on until the next Enter."""
+    global _typed
+    if not in_git_bash_window(0):
+        return sys.stdin.readline()
+    import ctypes
+    import msvcrt
+    window, waiting = ctypes.c_void_p(msvcrt.get_osfhandle(0)), ctypes.c_ulong()
+    while b'\n' not in _typed and ctypes.windll.kernel32.PeekNamedPipe(window, None, 0, None, ctypes.byref(waiting), None):
+        if waiting.value:
+            _typed += os.read(0, waiting.value)
+        else:
+            time.sleep(0.05)
+    line, end, _typed = _typed.partition(b'\n')
+    return (line + end).decode(sys.stdin.encoding, 'replace').replace('\r\n', '\n')
+
+
+def in_git_bash_window(number: int) -> bool:
+    """Whether this file number leads to the window of Git Bash (mintty), where that is a pipe. Since Git for Windows 2.47 (October 2024) a
+    program of Windows' own has a console there. Before, and with MSYS=disable_pcon, nothing but the pipe's name tells it from others:
+    ``\\msys-1888ae32e00d56aa-pty0-from-master-nat``."""
+    if not IS_WINDOWS:
+        return False
+    import ctypes
+    import msvcrt
+
+    class Name(ctypes.Structure):       # FILE_NAME_INFO
+        _fields_ = [('length', ctypes.c_ulong), ('text', ctypes.c_wchar * 260)]
+    name = Name()
+    try:
+        if not stat.S_ISFIFO(os.fstat(number).st_mode):
+            return False
+        handle = ctypes.c_void_p(msvcrt.get_osfhandle(number))
+    except OSError:
+        return False
+    known = ctypes.windll.kernel32.GetFileInformationByHandleEx(handle, 2, ctypes.byref(name), ctypes.sizeof(name))
+    return bool(known) and re.match(r'\\(msys|cygwin)-.*-pty\d+-', name.text[:name.length // 2]) is not None
 
 
 class _Words(io.RawIOBase):
@@ -113,7 +156,8 @@ def let_words_go(whatever: bool = False) -> None:
             continue            # closed, or no file at all
         raw = _Words(number, whatever)
         setattr(sys, name, io.TextIOWrapper(raw if stream.write_through else io.BufferedWriter(raw), stream.encoding, stream.errors,
-                                            line_buffering=stream.line_buffering, write_through=stream.write_through))
+                                            line_buffering=stream.line_buffering or in_git_bash_window(number),
+                                            write_through=stream.write_through))
 
 
 def unread() -> bool:
