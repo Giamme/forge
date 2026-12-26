@@ -9,12 +9,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        git: [2.53.0.3, 2.47.1]
+        git: [newest, 2.53.0.3, 2.47.1]
     name: git ${{ matrix.git }}
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v6
         with:
           python-version: '3.x'
@@ -25,16 +27,23 @@ jobs:
           $v = '${{ matrix.git }}'
           $p = $v.Split('.')
           $tag = if ($p.Count -eq 4) { "v$($p[0]).$($p[1]).$($p[2]).windows.$($p[3])" } else { "v$v.windows.1" }
-          Get-ChildItem 'C:\Program Files\Git' | Select-Object -ExpandProperty Name
           Invoke-WebRequest "https://github.com/git-for-windows/git/releases/download/$tag/PortableGit-$v-64-bit.7z.exe" -OutFile $env:RUNNER_TEMP\git.7z.exe
           Rename-Item 'C:\Program Files\Git' 'Git-new'
           7z x $env:RUNNER_TEMP\git.7z.exe '-oC:\Program Files\Git' -y | Select-Object -Last 3
-          (Get-Command git).Source
-          git --version
-      - name: git alone
+      - name: With the mend, the tests that came with it
         shell: bash
-        run: bash ci-probe/junctions.sh
-      - name: a whole run
+        run: |
+          git --version
+          cd tests
+          python -m unittest -v test_harness_processes.WholeRunTests test_windows_env.WindowsEnvTests.test_every_worktree_is_removed_one_way test_proc.ForgeProcTests.test_a_link_to_another_folder_goes_and_what_it_leads_to_stays
+      - name: What a whole run leaves with the mend
         if: always()
         shell: bash
         run: cd ci-probe && python -m unittest probe_junction.Look.test_junction
+      - name: Without the mend, the same whole run fails
+        if: always()
+        shell: bash
+        run: |
+          git checkout a9d2f1cc4 -- scripts 2>/dev/null || git checkout a9d2f1cc -- scripts
+          cd tests
+          if python -m unittest test_harness_processes.WholeRunTests; then echo "WITHOUT: it went through"; exit 1; else echo "WITHOUT: it failed, as it should"; fi
