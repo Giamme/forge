@@ -633,9 +633,11 @@ which one.
 
 An install never turns anything on: the extension waits for its card. One from a repository is
 pinned to the commit its ref named at the install; `ext update` (or **Look for an update** on its
-page) puts in a newer commit when you ask. An update that asks for nothing new stays on; one that
-asks for more is off until you accept the difference; one that has a problem is not put in, and the
-app says which. One from the index follows the commit the index pins, never a newer one upstream.
+page) puts in a newer commit when you ask. An update that asks for the same stays on; one that asks
+for something else is off until you allow the change, and its card says what is new, what it no longer
+asks for, and what is different in the rest, such as the words of a tool for your AI; one that has a
+problem is not put in, and the app says which. One from the index follows the commit the index pins,
+never a newer one upstream.
 
 One that is made for a newer forge than yours is not put in either: the index says **Needs a newer
 forge** where it would offer the install, and the one that you have goes on as it is until you update

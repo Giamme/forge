@@ -100,7 +100,7 @@ describe('a layout with an extension’s panel', () => {
   it.each<[ExtensionState, string, string]>([
     ['off', 'Harbor is turned off', 'Turn it on'],
     ['consent', 'Harbor waits for your OK', 'Read what it asks'],
-    ['changed', 'Harbor asks for something new', 'Read what changed'],
+    ['changed', 'Harbor changed what it asks for', 'Read what changed'],
     ['problems', 'Harbor cannot run', 'See its problems'],
     ['on', 'Harbor has no such panel', 'Open its page'],
   ])('says why an extension that is here shows none: %s', async (state, words, key) => {
