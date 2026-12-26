@@ -459,15 +459,16 @@ views, an empty workspace) says what goes there, with a way to start.
 
 ## Runs
 
-The sidebar lists the runs that are working (or all of them), with a strip of each one's tasks. **All
-runs** has two tabs. **Table** has a row for each run: its state, its repository, its tasks, the final
-review, the checks after the last merge, its models, how long its agents worked and when it last changed.
-The rows stand under their repository, their state or their day, each heading with its totals. Find runs by
-the words of their goal, repository or branch, and keep one state with a press; **Filters**, beside the
-selected run, has the rest (repository, start, kind, model, final review), and each filter that is on stands
-over the table, to take off. **Columns** picks what the table shows, a heading sorts it, and an edge between
-two headings can be dragged. The same runs also show as blocks by repository, each with
-a mark for each task, how it ended and how long ago.
+The sidebar lists your plans, the runs at work, those that wait for you (a question, a decision, or a
+run that stopped before its work was done, as on Home) and the last thirty that ended. **All runs** has
+two tabs. **Table** has a row for each run: its state, its repository, its tasks, the final review, the
+checks after the last merge, its models, how long its agents worked and when it last changed. The rows
+stand under their repository, their state or their day, each heading with its totals. Find runs by the
+words of their goal, repository or branch, and keep one state with a press; **Filters**, beside the
+selected run, has the rest (repository, start, kind, model, final review), and each filter that is on
+stands over the table, to take off. **Columns** picks what the table shows, a heading sorts it, and an
+edge between two headings can be dragged. The same runs also show as blocks by repository, each with a
+mark for each task, how it ended and how long ago.
 **Cloud** is forge-ui's run cloud in its five layouts. Opening a run shows its page.
 
 ### What comes next
@@ -489,7 +490,8 @@ now** puts a run aside there until something changes in it, and a plan for good:
 | has a review of several tasks that is not clear | what it found | which of the tasks puts it right |
 | has several tasks that one review cannot read together | that they changed the same lines, or are too much for one | **Review each alone** |
 | has checks that fail, or a final review that asks for changes | how many | **Plan a fix**, with the goal written from what failed |
-| is done | the size of the change, and whether checks and review pass | **Take it into** your branch, a review of the whole, **Plan a follow-up** |
+| has a final review that says nothing clear, or that does not count since files changed while it read them | which of the two | **Review it again**, or **Take it into** your branch without one |
+| is done | the size of the change, whether checks and review pass, and what a review that passed it found all the same | **Take it into** your branch, a review of the whole, **Plan a follow-up** |
 | is the first part of a larger goal | which part comes next | **Plan the next stage** |
 | is in your branch | the branch | the next stage, if the goal has one |
 

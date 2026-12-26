@@ -34,6 +34,7 @@ import { PICKED_KEY as HARNESS_PICKED, useHarnessUpdates } from '@/lib/harnesses
 import { useKeysHome } from '@/lib/keys-home'
 import { arrowsGo, oneStop, plain } from '@/lib/one-stop'
 import { useRun, useRuns, useTopic } from '@/lib/live'
+import { stoppedOnYou, useAside } from '@/lib/needs'
 import { findTask } from '@/lib/parts'
 import { PLAN_LOOKS, planHref, planTitle, usePlans, useUnlistedPlans, type Plan } from '@/lib/plans'
 import { usePref } from '@/lib/prefs'
@@ -41,7 +42,7 @@ import { useProjectNow, useProjects, workFirst } from '@/lib/projects'
 import { runTag, runTitle } from '@/lib/runview'
 import { useSettled } from '@/lib/settled'
 import { SECTIONS, settingAddress, settingId, settingsNamed, TAB_SETTINGS, useSectionRead, type SettingName } from '@/lib/settings'
-import { countTasks, RUN_STATES, runState, taskLook } from '@/lib/status'
+import { countTasks, RUN_STATES, runState, taskLook, type RunState } from '@/lib/status'
 import { nowText } from '@/lib/tasknow'
 import { namesOf } from '@/lib/terminal-names'
 import { sessionOf, terminalLamp, turnSeconds, type TerminalInfo, type TerminalList } from '@/lib/terminals'
@@ -423,7 +424,7 @@ function AreaList({ area, store, filter }: { area: AreaId; store: WorkbenchStore
   }
 }
 
-const RUN_GROUPS: { id: string; title: string; states: string[] }[] = [
+const RUN_GROUPS: { id: string; title: string; states: RunState[] }[] = [
   { id: 'runs.planned', title: 'Plans', states: ['planned'] },
   { id: 'runs.working', title: 'At work', states: ['running'] },
   { id: 'runs.waiting', title: 'Waiting for you', states: ['needs-you'] },
@@ -433,6 +434,10 @@ const RUN_GROUPS: { id: string; title: string; states: string[] }[] = [
 function RunsList({ store, filter }: { store: WorkbenchStore; filter: string }) {
   const runs = useRuns()
   const all = runs.value?.runs
+  const now = useNow(3_600_000) / 1000
+  const [aside] = useAside()
+  // A run that stopped before its work was done waits for you for as long as Home says so.
+  const placeOf = (run: RunSummary): RunState => (stoppedOnYou(run, now, aside) ? 'needs-you' : runState(run))
   // Being made: a run once it is planned and approved, so it is listed here from the start.
   const making = useUnlistedPlans().filter((plan) => plan.state === 'planning' && planMatches(plan, filter))
   const r = store.resolved
@@ -452,7 +457,7 @@ function RunsList({ store, filter }: { store: WorkbenchStore; filter: string }) 
           const plans = group.id === 'runs.planned' ? making : []
           // The newest 30 of what has ended, and the one that is open, however old it is.
           const rows = shown
-            .filter((run) => group.states.includes(runState(run)))
+            .filter((run) => group.states.includes(placeOf(run)))
             .sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0))
             .filter((run, index) => group.id !== 'runs.recent' || filter || index < 30 || run.key === current)
           if (!rows.length && !plans.length) return null

@@ -49,11 +49,12 @@ import {
 } from '@/lib/diff'
 import { FilesAnswer } from '@/lib/files'
 import { useOverscan } from '@/lib/finding'
-import { repoOf, type RunDetail } from '@/lib/forge'
+import { repoOf, type RunDetail, type Task } from '@/lib/forge'
 import { spelled } from '@/lib/hidden'
 import { useRead, useRun } from '@/lib/live'
 import { everyTask, findTask, ownName } from '@/lib/parts'
 import { said } from '@/lib/results'
+import { verdictLook, verdictOn } from '@/lib/status'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { upper } from '@/lib/words'
@@ -182,13 +183,12 @@ const WHICH: Record<string, string> = {
   existing: 'Changes found before the run',
 }
 
-const SAID: Record<string, string> = { PASS: 'passed', FAIL: 'failed' }
-
-// sourceLabel names one of a task's diffs: "Latest try", or "Try 1 as reviewed · failed".
-function sourceLabel(source: DiffSource): string {
+// sourceLabel names one of a task's diffs: "Latest try", or "Try 1 as reviewed · asks for changes".
+function sourceLabel(source: DiffSource, task?: Task): string {
   if (WHICH[source.id]) return WHICH[source.id]
   const words = source.attempt ? `Try ${source.attempt} as ${source.kind === 'shadow' ? 'a second reviewer read it' : 'reviewed'}` : source.label.charAt(0).toUpperCase() + source.label.slice(1)
-  return [words, source.verdict && (SAID[source.verdict] ?? source.verdict.toLowerCase())].filter(Boolean).join(' · ')
+  const verdict = (source.kind !== 'shadow' && task && verdictOn(task, source.attempt ?? null)) || source.verdict
+  return [words, verdict && verdictLook(verdict).word].filter(Boolean).join(' · ')
 }
 
 function Sources({
@@ -269,7 +269,7 @@ function Sources({
         >
           {others.map((source) => (
             <NativeSelectOption key={source.id} value={source.id}>
-              {sourceLabel(source)}
+              {sourceLabel(source, findTask(run, where?.task ?? null))}
             </NativeSelectOption>
           ))}
         </NativeSelect>

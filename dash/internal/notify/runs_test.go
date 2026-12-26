@@ -124,9 +124,12 @@ func TestTheEndOfARunSaysHowItWent(t *testing.T) {
 		want string
 		kind string
 	}{
-		"all is well":   {end: run{tasks: three("MERGED", "MERGED", "MERGED"), verification: "PASS"}, want: "green | Finished: Orders | shop · 3 tasks · the checks pass"},
-		"no checks":     {end: run{tasks: three("MERGED", "NOCHANGES", "MERGED")}, want: "green | Finished: Orders | shop · 3 tasks"},
-		"only a review": {end: run{tasks: three("MERGED", "MERGED", "MERGED"), review: "PASS"}, want: "green | Finished: Orders | shop · 3 tasks · the final review passes"},
+		"all is well":                  {end: run{tasks: three("MERGED", "MERGED", "MERGED"), verification: "PASS"}, want: "green | Finished: Orders | shop · 3 tasks · the checks pass"},
+		"no checks":                    {end: run{tasks: three("MERGED", "NOCHANGES", "MERGED")}, want: "green | Finished: Orders | shop · 3 tasks"},
+		"only a review":                {end: run{tasks: three("MERGED", "MERGED", "MERGED"), review: "PASS"}, want: "green | Finished: Orders | shop · 3 tasks · the final review passes"},
+		"a review with small findings": {end: run{tasks: three("MERGED", "MERGED", "MERGED"), review: "ACCEPTED"}, want: "green | Finished: Orders | shop · 3 tasks · the final review passes"},
+		"a review with no clear verdict": {end: run{tasks: three("MERGED", "MERGED", "MERGED"), review: "UNKNOWN"}, kind: Review,
+			want: "hollow-amber | The final review has no clear verdict: Orders | shop · all 3 tasks are in"},
 		"an old review": {end: run{tasks: three("MERGED", "MERGED", "MERGED"), review: "FAIL", outdated: true}, want: "green | Finished: Orders | shop · 3 tasks"},
 		"its checks were stopped": {end: run{tasks: three("MERGED", "MERGED", "MERGED"), verification: "INTERRUPTED"}, more: exit(130, "forge: stopped"),
 			want: "green | Finished: Orders | shop · 3 tasks · its checks were stopped"},
@@ -498,15 +501,22 @@ func TestWhatTheUserHasDoneWithADoneRunIsTold(t *testing.T) {
 			more: map[string]any{"final_review": map[string]any{"findings": map[string]any{"confirmed": 1, "worst": ""}}},
 			want: "red | The final review asks for changes" + goal + " · 1 finding", kind: Review, outcome: stateFailed},
 		"the review could not start": {command: "review", exit: 8, said: "forge: claude: usage limit reached", want: "red | The final review could not start" + goal + " · Claude: usage limit reached", kind: Review},
-		"the review is unclear":      {command: "review", exit: 5, end: func(r *run) { r.review = "UNKNOWN" }, want: "red | The final review has no clear verdict" + goal, kind: Review, outcome: stateFailed},
-		"taken in":                   {command: "integrate", exit: 0, end: func(r *run) { r.landed = "main" }, want: "green | Taken into main" + goal + " · 1 task", kind: RunEnded},
-		"the same lines":             {command: "integrate", exit: 6, more: landing("conflict"), want: "red | Not taken into main" + goal + " · main and this run changed the same lines", kind: RunEnded},
+		"the review found small things": {command: "review", exit: 0, end: func(r *run) { r.review = "ACCEPTED" },
+			more: map[string]any{"final_review": map[string]any{"findings": map[string]any{"confirmed": 1, "worst": "P3"}}},
+			want: "green | The final review passes" + goal + " · 1 finding, a P3", kind: Review},
+		"the review is unclear": {command: "review", exit: 5, end: func(r *run) { r.review = "UNKNOWN" }, want: "hollow-amber | The final review has no clear verdict" + goal, kind: Review, outcome: stateStopped},
+		"files changed under the review": {command: "review", exit: 5, end: func(r *run) { r.review = "INVALIDATED" },
+			want: "hollow-amber | The final review does not count" + goal + " · files changed while it read them", kind: Review, outcome: stateStopped},
+		"taken in":       {command: "integrate", exit: 0, end: func(r *run) { r.landed = "main" }, want: "green | Taken into main" + goal + " · 1 task", kind: RunEnded},
+		"the same lines": {command: "integrate", exit: 6, more: landing("conflict"), want: "red | Not taken into main" + goal + " · main and this run changed the same lines", kind: RunEnded},
 		"git says no": {command: "integrate", exit: 6, more: map[string]any{"integration": map[string]any{
 			"integrations": []map[string]any{{"at": t0.Unix(), "state": "refused", "branch": "main", "said": "gpg: signing failed: No secret key"}}}},
 			want: "red | Not taken into main" + goal + " · git could not merge it: gpg: signing failed: No secret key", kind: RunEnded},
 		"fail together": {command: "integrate", exit: 5, more: landing("checks"), want: "red | Not taken into main" + goal + " · the checks fail on both together", kind: RunEnded},
 		"asks for changes first": {command: "integrate", exit: 5, more: landing("review"), end: func(r *run) { r.review = "FAIL" },
 			want: "red | Not taken into main" + goal + " · the final review asks for changes", kind: RunEnded, outcome: stateFailed},
+		"nobody can say first": {command: "integrate", exit: 5, more: landing("review"), end: func(r *run) { r.review = "UNKNOWN" },
+			want: "hollow-amber | Not taken into main" + goal + " · the final review has no clear verdict", kind: RunEnded, outcome: stateStopped},
 		"main moved on": {command: "integrate", exit: 3, more: landing("moved"), want: "red | Not taken into main" + goal + " · main moved on while the checks ran", kind: RunEnded},
 		"not even tried": {command: "integrate", exit: 3, said: "forge: commit or stash your changes first", more: map[string]any{"integration": map[string]any{
 			"integrations": []map[string]any{{"at": t0.Unix() - 3600, "state": "conflict", "branch": "old"}}}},
@@ -809,7 +819,7 @@ func TestTheRunEventsHaveEachThingAsItHappens(t *testing.T) {
 		{tasks: []task{{"t1", "RUNNING", ""}, {"t2", "FAIL", ""}, {"t3", "EXTERNAL", ""}}},
 		{tasks: []task{{"t1", "MERGED", ""}, {"t2", "MERGED", ""}, {"t3", "MERGED", ""}}},
 		{tasks: []task{{"t1", "MERGED", ""}, {"t2", "MERGED", ""}, {"t3", "MERGED", ""}}, verification: "FAIL"},
-		{tasks: []task{{"t1", "MERGED", ""}, {"t2", "MERGED", ""}, {"t3", "MERGED", ""}}, verification: "FAIL", review: "PASS"},
+		{tasks: []task{{"t1", "MERGED", ""}, {"t2", "MERGED", ""}, {"t3", "MERGED", ""}}, verification: "FAIL", review: "ACCEPTED"},
 	} {
 		step.key, step.goal, step.repo, step.branch, step.atWork = plan.key, plan.goal, plan.repo, "main", "run"
 		f.look(step)

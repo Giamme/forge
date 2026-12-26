@@ -113,7 +113,7 @@ describe('Run map', () => {
     expect(bars('token-model')).toEqual(['work'])
     expect(bars('tests')).toEqual(['work', 'failed', 'now'])
     expect(within(screen.getByRole('list', { name: 'What the bars say' })).getAllByRole('listitem').map((item) => item.textContent)).toContain('review or step failed')
-    await userEvent.click(within(lanes).getByRole('button', { name: /^running\s*tests: try 1, work by sonnet:high, 30s; try 1, review by sonnet:high, failed, 10s/ }))
+    await userEvent.click(within(lanes).getByRole('button', { name: /^running\s*tests: try 1, work by sonnet:high, 30s; try 1, review by sonnet:high, asks for changes, 10s/ }))
     expect(m.store.selection.get().task).toBe('tests')
     // back at the start only the first task's dwarf was at work
     const slider = await screen.findByLabelText('Replay time', {}, { timeout: 5000 })
