@@ -373,7 +373,7 @@ def scheduler_pid(run):
         return None
     try:
         live = json.loads(read_text(os.path.join(run.path, 'scheduler.live'), 64 * 1024) or '')
-        return live['pid'] if forge_proc.still_running(live['pid'], live.get('id')) else None
+        return live['pid'] if forge_proc.record_runs(live, run.lock_path) else None
     except (ValueError, KeyError, TypeError, AttributeError, Refused):
         return None
 

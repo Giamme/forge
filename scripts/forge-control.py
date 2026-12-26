@@ -441,20 +441,20 @@ def require_task(rows, task):
 
 
 def is_live(plan):
-    """scheduler.live names a live process. Nothing probes schedule.lock: a probe could fail a starting run."""
+    """scheduler.live names a live process."""
     try:
-        live = json.loads(read_file(plan, 'scheduler.live') or '')
-        return forge_proc.still_running(live['pid'], live.get('id'))
-    except (ValueError, KeyError, TypeError, AttributeError):
+        return forge_proc.record_runs(json.loads(read_file(plan, 'scheduler.live') or ''), os.path.join(plan, 'schedule.lock'))
+    except ValueError:
         return False
 
 
 def holder_of(plan, name='schedule.holder'):
     """The forge command at work on the plan, from what each one that takes the plan lock writes down: {command, pid, at,
-    id}. None when none is. A solo run names itself in pipeline.holder."""
+    id, space}. None when none is. A solo run names itself in pipeline.holder."""
     try:
         holder = json.loads(read_file(plan, name) or '')
-        if holder['command'].isidentifier() and forge_proc.still_running(holder['pid'], holder.get('id')):
+        lock = os.path.join(plan, name.partition('.')[0] + '.lock')
+        if holder['command'].isidentifier() and forge_proc.record_runs(holder, lock):
             return holder
     except (ValueError, KeyError, TypeError, AttributeError):
         pass

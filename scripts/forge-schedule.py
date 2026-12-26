@@ -395,7 +395,7 @@ def _asked(plan: object, above: object, name: str) -> list:
         text = _read_small(other, name)
         if text is not None:
             live = _json_object(Path(other) / 'scheduler.live') or {}
-            if forge_proc.still_running(live.get('pid'), live.get('id')):
+            if forge_proc.record_runs(live, Path(other) / 'schedule.lock'):
                 found.append((other, text))
     return [(asked, text) for asked, text in found if text is not None]
 
@@ -696,8 +696,7 @@ def live_start(plan: object, names: object, retry_failed: int, infra_retries: in
         refuse_requests(plan, 'left by an earlier run')
         _write_atomic(plan, str(retry_failed), 'retry_budget')
         _write_atomic(plan, str(infra_retries), 'infra_budget')
-        _write_atomic(plan, json.dumps(dict(pid=os.getpid(), started=time.time(),
-                                            id=forge_proc.process_identity(os.getpid()))), 'scheduler.live')
+        _write_atomic(plan, json.dumps(dict(forge_proc.named(os.getpid()), started=time.time())), 'scheduler.live')
 
 
 def live_stop(plan: object, names: object) -> None:
@@ -2486,14 +2485,13 @@ def main() -> None:
             # preflight, setup, scheduling, verification and cleanup.
             lock = open(Path(plan) / 'schedule.lock', 'a')
             try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.take(lock)
             except BlockingIOError:
                 print(lock_refusal(Path(plan), command), file=sys.stderr)
                 sys.exit(3)
             os.set_inheritable(lock.fileno(), True)
             # Who holds it, for the next command the lock refuses. exec keeps this pid.
-            _write_atomic(plan, json.dumps(dict(pid=os.getpid(), command=command, at=time.time(),
-                                                id=forge_proc.process_identity(os.getpid()))) + '\n', HOLDER)
+            _write_atomic(plan, json.dumps(dict(forge_proc.named(os.getpid()), command=command, at=time.time())) + '\n', HOLDER)
             env = dict(os.environ, FORGE_PLAN_LOCK=plan, FORGE_LOCK_FD=str(lock.fileno()))
             forge_proc.exec_or_exit(forge_proc.bash_cmd(script, command, plan, *args), env=env, inherit_fds=True)
         parser = argparse.ArgumentParser(prog='forge-schedule.py')

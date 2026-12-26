@@ -201,7 +201,7 @@ plans_live_pid() { # plans_live_pid <plan dir>
 sys.path.insert(0, sys.argv[1])
 import forge_proc
 live = json.load(open(sys.argv[2]))
-if forge_proc.still_running(live["pid"], live.get("id")): print(live["pid"])' "$SKILL_DIR/scripts" "$1/scheduler.live" 2>/dev/null
+if forge_proc.record_runs(live, sys.argv[3]): print(live["pid"])' "$SKILL_DIR/scripts" "$1/scheduler.live" "$1/schedule.lock" 2>/dev/null
   return 0
 }
 

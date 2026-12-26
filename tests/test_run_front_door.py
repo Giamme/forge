@@ -322,10 +322,10 @@ class StandTests(unittest.TestCase):
             self.assertEqual(front.describe(self.plan)['state'], 'waiting')
 
     def test_a_command_has_its_exit_code(self):
-        def ends(*_):
+        def ends(*_, **__):
             self.done.write_text('5\n')
             return False
-        with mock.patch.object(front, 'alive', ends):
+        with mock.patch.object(front.forge_proc, 'record_runs', ends):
             told = front.launched(dict(pid=os.getpid(), done=str(self.done)))
         self.assertEqual((told['exit'], told['alive']), (5, False))
 

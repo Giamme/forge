@@ -23,6 +23,7 @@ SCRIPTS = ROOT / 'scripts'
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
+import forge_flock  # noqa: E402
 import forge_proc  # noqa: E402
 
 # A program that starts another one and ends, as an installer does. It prints the other's number.
@@ -75,6 +76,49 @@ class ForgeProcTests(unittest.TestCase):
         self.assertTrue(forge_proc.still_running(child.pid, theirs))
         child.communicate(timeout=10)
         self.assertFalse(forge_proc.still_running(child.pid, theirs))
+
+    @unittest.skipIf(forge_proc.IS_WINDOWS, 'a computer with Windows has one list of processes')
+    def test_a_process_of_another_list_is_told_by_the_lock_that_it_holds(self) -> None:
+        """Codex and Claude Code can run an agent's commands in a sandbox whose list has no number of what runs outside."""
+        outside = dict(pid=2 ** 22 + 12345, id='this-boot:1', space='pid:[1]')
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        lock = Path(temp.name) / 'schedule.lock'
+        with patch.object(forge_proc, 'process_space', lambda: 'pid:[2]'), patch.object(forge_proc, '_boot', lambda: 'this-boot'):
+            self.assertFalse(forge_proc.record_runs(outside, lock))     # there is no such file
+            with open(lock, 'w') as held:
+                forge_flock.take(held)
+                self.assertTrue(forge_proc.record_runs(outside, lock))
+                self.assertTrue(forge_proc.record_runs(outside, lock, group=True))
+                self.assertFalse(forge_proc.record_runs(dict(outside, id='an-earlier-boot:1'), lock))
+                self.assertFalse(forge_proc.record_runs(dict(outside, id=None), lock))
+                # Of this list the number tells, whoever holds the lock: what the command had started can hold it on.
+                for mine in (dict(outside, space='pid:[2]'), dict(pid=outside['pid'], id=outside['id'])):
+                    self.assertTrue(forge_proc.within_reach(mine))
+                    self.assertFalse(forge_proc.record_runs(mine, lock))
+            self.assertFalse(forge_proc.record_runs(outside, lock))     # it ended
+            self.assertTrue(forge_proc.record_runs(outside))            # nobody can say from here
+            self.assertFalse(forge_proc.within_reach(outside))
+        self.assertFalse(forge_proc.record_runs(None, lock))
+
+    @unittest.skipIf(forge_proc.IS_WINDOWS, 'a computer with Windows has one list of processes')
+    def test_who_asks_for_the_lock_stops_no_command_that_takes_it(self) -> None:
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        lock = Path(temp.name) / 'schedule.lock'
+        with open(lock, 'w') as run, open(lock, 'rb') as asks:
+            forge_flock.flock(asks, forge_flock.LOCK_SH)
+            with patch.object(forge_flock.time, 'sleep', lambda seconds: forge_flock.flock(asks, forge_flock.LOCK_UN)):
+                forge_flock.take(run)
+            with open(lock, 'w') as another, self.assertRaises(BlockingIOError):
+                forge_flock.take(another)
+
+    def test_a_file_keeps_the_list_that_a_number_is_of(self) -> None:
+        mine = forge_proc.named(os.getpid())
+        self.assertEqual((mine['pid'], mine['id']), (os.getpid(), forge_proc.process_identity(os.getpid())))
+        self.assertEqual(mine.get('space'), os.readlink('/proc/self/ns/pid') if sys.platform.startswith('linux') else None)
+        self.assertTrue(forge_proc.within_reach(mine))
+        self.assertTrue(forge_proc.record_runs(mine))
 
     @unittest.skipIf(forge_proc.IS_WINDOWS, 'a process that ended leaves no entry on Windows')
     def test_a_process_that_ended_and_waits_for_its_parent_does_not_run(self) -> None:

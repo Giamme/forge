@@ -360,6 +360,12 @@ def process_start_time(pid: int) -> str | None:
     return started if runs else None
 
 
+def _boot() -> str:
+    """What Linux calls the time since the computer was started: another text after each start."""
+    with open('/proc/sys/kernel/random/boot_id') as boot:
+        return boot.read().strip()
+
+
 def process_identity(pid: int) -> str | None:
     """What tells a process from a later one with the same number: text that stays the same while it runs, '' for one
     that ended and still waits for its parent, None when this system does not say. A file that names a forge process
@@ -369,9 +375,8 @@ def process_identity(pid: int) -> str | None:
     if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
         return None
     try:
-        with open('/proc/sys/kernel/random/boot_id') as boot:
-            stat = _stat(pid)
-            return '' if _ended(stat) else f'{boot.read().strip()}:{int(stat[19])}'
+        boot, stat = _boot(), _stat(pid)
+        return '' if _ended(stat) else f'{boot}:{int(stat[19])}'
     except (OSError, ValueError, IndexError):
         pass
     try:
@@ -392,6 +397,61 @@ def still_running(pid: int, identity: str | None = None) -> bool:
         return True
     now = process_identity(pid)
     return now is None or now == identity
+
+
+def process_space() -> str | None:
+    """The list of processes that this program sees, where a computer has several: on Linux a container has one of its own, and so
+    has the sandbox in which Codex and Claude Code run the commands of an agent. What runs outside has no number in it. None where
+    there is one list for all."""
+    try:
+        return os.readlink('/proc/self/ns/pid')
+    except OSError:
+        return None
+
+
+def named(pid: int) -> dict[str, object]:
+    """What a file of forge's keeps of a process, for record_runs."""
+    space = process_space()
+    return dict(pid=pid, id=process_identity(pid), **({'space': space} if space else {}))
+
+
+def within_reach(record: dict[str, object]) -> bool:
+    """Whether the number in this record (`named`) is of the list of processes that this program sees, and can be ended by it."""
+    space, here = record.get('space'), process_space()
+    return here is None or not isinstance(space, str) or space == here
+
+
+def record_runs(record: object, lock: str | os.PathLike[str] | None = None, *, group: bool = False) -> bool:
+    """Whether the process that a file names (`named`) still runs; with ``group``, anything of the group that it leads.
+
+    Its number says nothing in another list of processes (process_space): a run at work read as one that was killed when an agent looked
+    at it from its sandbox. ``lock`` is the file that the process holds locked for as long as it runs, and tells it there. Without
+    one it counts as running, as nobody can say otherwise. In the same list the lock is not asked: what a command that was killed had
+    started can hold it on, and whoever asks has it for an instant, in which a run that starts is refused (forge_flock.take)."""
+    if not isinstance(record, dict):
+        return False
+    pid, identity = record.get('pid'), record.get('id')
+    if within_reach(record):
+        return (group_running if group else still_running)(pid, identity)
+    try:
+        if not isinstance(identity, str) or identity.partition(':')[0] != _boot():
+            return False    # the computer was started again since
+    except OSError:
+        return False
+    return lock is None or _locked(lock)
+
+
+def _locked(path: str | os.PathLike[str]) -> bool:
+    """Whether somebody holds this file locked."""
+    import forge_flock
+    try:
+        with open(path, 'rb') as file:
+            forge_flock.flock(file, forge_flock.LOCK_SH | forge_flock.LOCK_NB)
+    except BlockingIOError:
+        return True
+    except OSError:         # not there, or not to be read
+        pass
+    return False
 
 
 def win_ps_table() -> dict[int, tuple[int, str, str]]:

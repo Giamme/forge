@@ -224,7 +224,7 @@ def read_state(dest) -> dict | None:
     if not isinstance(state, dict):
         return {"state": "failed", "reason": "lost"}
     if state.get("state") == "running" and ((dest / "done").exists()
-                                            or not forge_proc.still_running(state.get("pid"), state.get("id"))):
+                                            or not forge_proc.record_runs(state)):
         lost = dict(state)
         lost["state"] = "failed"
         lost["reason"] = "lost"
@@ -528,8 +528,8 @@ def start(ident, rows, spec, checkout, max_findings=DEFAULT_MAX_FINDINGS, actor=
         write_json(findings_path, {"triage": n, "findings": chosen})
         write_atomic(dest / "prompt.txt", build_prompt(findings_path, checkout, len(chosen)))
         write_json(dest / "state.json", {
-            "state": "running", "spec": spec, "started": now(), "pid": os.getpid(),
-            "id": forge_proc.process_identity(os.getpid()), "findings": len(chosen), "actor": actor})
+            "state": "running", "spec": spec, "started": now(), **forge_proc.named(os.getpid()),
+            "findings": len(chosen), "actor": actor})
     finally:
         gate.__exit__(None, None, None)
     return n, dest
@@ -549,7 +549,7 @@ def detach(dest, argv):
     with _Lock(dest / "state.lock"):
         state = read_json(dest / "state.json")
         if isinstance(state, dict) and state.get("state") == "running":
-            state.update(pid=process.pid, id=forge_proc.process_identity(process.pid))
+            state.update(forge_proc.named(process.pid))
             write_json(dest / "state.json", state)
     return process.pid
 

@@ -39,7 +39,7 @@ HOLDER = 'pipeline.holder'
 
 def name_holder(run: str) -> None:
     """exec keeps this pid. A record that cannot be written stops no run: the lock itself tells as much."""
-    record = dict(pid=os.getpid(), command='solo', at=time.time(), id=forge_proc.process_identity(os.getpid()))
+    record = dict(forge_proc.named(os.getpid()), command='solo', at=time.time())
     path = Path(run) / HOLDER
     draft = path.with_name('.' + HOLDER + '.tmp')
     try:
@@ -111,7 +111,7 @@ def main(argv: list) -> int:
         return 2
     try:
         handle = (Path(run) / 'pipeline.lock').open('a')
-        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fcntl.take(handle)
     except BlockingIOError:
         print('forge: another forge-solo.sh run of ' + run + ' is still going; wait for it to end, '
               'or use a new run directory', file=sys.stderr)

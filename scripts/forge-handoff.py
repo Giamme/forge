@@ -266,11 +266,11 @@ def flags_section(plan):
 
 
 def scheduler_section(plan):
-    """scheduler.live names the pid; nothing here probes schedule.lock (a probe could fail a starting run)."""
+    """scheduler.live names the pid."""
     live = plan.json('scheduler.live') or {}
     holder = plan.json('schedule.holder') or {}
     pid = live.get('pid') if type(live.get('pid')) is int else None
-    return dict(live=forge_proc.still_running(pid, live.get('id')), pid=pid, started=live.get('started'),
+    return dict(live=forge_proc.record_runs(live, os.path.join(str(plan.path), 'schedule.lock')), pid=pid, started=live.get('started'),
                 holder=dict(pid=holder.get('pid'), command=holder.get('command'), at=holder.get('at')) if holder else None)
 
 
@@ -1219,7 +1219,7 @@ def lock_holder(plan):
     except (OSError, ValueError):
         holder = None
     if isinstance(holder, dict) and isinstance(holder.get('command'), str) and holder['command'].isidentifier() \
-            and type(holder.get('pid')) is int and forge_proc.still_running(holder['pid'], holder.get('id')):
+            and type(holder.get('pid')) is int and forge_proc.record_runs(holder, os.path.join(str(plan), 'schedule.lock')):
         return f'forge-parallel.sh {holder["command"]} (pid {holder["pid"]})'
     return 'another forge command'
 

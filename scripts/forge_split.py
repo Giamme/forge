@@ -64,7 +64,7 @@ def state_of(told) -> str | None:
         return told['outcome']
     if told.get('pid') is None:
         return 'working' if 0 <= time.time() - told['at'] < BEGINS_S else 'stopped'
-    return 'working' if forge_proc.still_running(told['pid'], told.get('id')) else 'stopped'
+    return 'working' if forge_proc.record_runs(told) else 'stopped'
 
 
 def _told(run):
@@ -106,8 +106,8 @@ def _working(plan, name) -> dict | None:
     """The forge process that `name` in the plan's folder names, while it runs."""
     try:
         told = json.loads((Path(plan) / name).read_text(encoding='utf-8'))
-        return told if forge_proc.still_running(told['pid'], told.get('id')) else None
-    except (OSError, ValueError, KeyError, TypeError):
+        return told if forge_proc.record_runs(told, Path(plan) / 'schedule.lock') else None
+    except (OSError, ValueError):
         return None
 
 
@@ -162,6 +162,8 @@ def stop(run) -> dict:
         told = read(run)
     if not told or told['state'] != 'working':
         raise Refused('no planner is asked to split a task of this run')
+    if not forge_proc.within_reach(told):
+        raise Refused(f"the planner that is asked to split {told['task']} cannot be ended from in here: do this outside of the sandbox")
     if told.get('pid') is None or not end(told):
         raise Refused(f"the planner that is asked to split {told['task']} was told to end, and still runs")
     return read(run)
@@ -289,8 +291,7 @@ class Split:
 
     def work(self) -> int:
         """All of it. The exit code."""
-        pid = os.getpid()
-        self.tell(pid=pid, id=forge_proc.process_identity(pid))
+        self.tell(**forge_proc.named(os.getpid()))
         if stopped_since(self.run, self.told['at'], now=True):
             return 130          # by somebody who could not see this process yet
         try:

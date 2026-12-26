@@ -100,3 +100,13 @@ def flock(fd_or_file, operation: int) -> None:
             if nonblocking:
                 raise BlockingIOError(errno.EAGAIN, exc.strerror or 'Resource temporarily unavailable') from exc
             time.sleep(0.05)
+
+
+def take(fd_or_file) -> None:
+    """``LOCK_EX | LOCK_NB`` for a command that gives up where another one holds the lock. Who only asks whether somebody does
+    (``forge_proc.record_runs``) has it for an instant: a second try tells that one from a command at work."""
+    try:
+        flock(fd_or_file, LOCK_EX | LOCK_NB)
+    except BlockingIOError:
+        time.sleep(0.05)
+        flock(fd_or_file, LOCK_EX | LOCK_NB)

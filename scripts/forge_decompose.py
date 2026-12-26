@@ -377,7 +377,7 @@ def asked_of(plan, task: str):
     """{planner, at, pid, id} while a planner is asked about the task (by a run with --auto-split, a retry or `forge run
     split`), else None."""
     told = _read_json(Path(plan) / 'tasks' / task / ASKED)
-    return told if isinstance(told, dict) and forge_proc.still_running(told.get('pid'), told.get('id')) else None
+    return told if forge_proc.record_runs(told) else None
 
 
 def ask(plan, task: str, planner: str, pid: int) -> None:
@@ -387,7 +387,7 @@ def ask(plan, task: str, planner: str, pid: int) -> None:
     if other and other['pid'] != pid:
         raise Invalid('the planner (%s) is asked about %s already' % (other.get('planner'), task))
     _write_atomic(Path(plan) / 'tasks' / task / ASKED,
-                  json.dumps(dict(planner=planner, at=time.time(), pid=pid, id=forge_proc.process_identity(pid))) + '\n')
+                  json.dumps(dict(forge_proc.named(pid), planner=planner, at=time.time())) + '\n')
 
 
 # --- validation ----------------------------------------------------------------------------
@@ -751,8 +751,7 @@ def went_on(plan, task: str):
     if not waited:
         return ()
     sub = sub_dir(plan, task)
-    holder = _read_json(sub / 'schedule.holder')
-    if isinstance(holder, dict) and forge_proc.still_running(holder.get('pid'), holder.get('id')):
+    if forge_proc.record_runs(_read_json(sub / 'schedule.holder'), sub / 'schedule.lock'):
         return None
     for part, was in waited:
         now, here = status_of(sub, part), sub / 'tasks' / part

@@ -233,13 +233,12 @@ def last_change(path) -> float:
 
 def held(path) -> str | None:
     """Why `compact --repo` and `--all` would leave this run dir for later: 'active' (its scheduler lives) or 'recent'
-    (it changed less than an hour ago); None when they would take it. No lock is probed: a probe could fail a run
-    that starts, and one at work without a scheduler has just changed."""
+    (it changed less than an hour ago); None when they would take it. One at work without a scheduler has just changed."""
     try:
         live = json.loads(_first_line(os.path.join(path, 'scheduler.live')) or '')
-        if forge_proc.still_running(live['pid'], live.get('id')):
+        if forge_proc.record_runs(live, os.path.join(path, 'schedule.lock')):
             return 'active'
-    except (ValueError, KeyError, TypeError, AttributeError):
+    except ValueError:
         pass
     return 'recent' if time.time() - last_change(path) < RECENT_S else None
 

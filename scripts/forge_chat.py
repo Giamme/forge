@@ -386,7 +386,7 @@ def settle(folder: Path, chat: dict) -> dict:
         # say is starting it: a few seconds' grace, then it is lost
         if time.time() - (turn.get('started') or 0) < 30:
             return chat
-    elif forge_proc.group_running(turn['pid'], turn.get('id')):
+    elif forge_proc.record_runs(turn, group=True):
         return chat
     steps = work_of(folder / 'turns' / str(turn.get('n')), turn, chat, folder)['steps']
     failure = forge_failure.of_gone('The answer was cut off: its process is gone.')
@@ -828,7 +828,7 @@ def begin(folder: Path, kind: str | None, text: str | None, model, detach: bool,
     with locked(folder):
         chat = read_chat(folder)
         if isinstance(chat.get('turn'), dict) and chat['turn'].get('n') == n:
-            chat['turn'].update(pid=process.pid, id=forge_proc.process_identity(process.pid))
+            chat['turn'].update(forge_proc.named(process.pid))
             write_chat(folder, chat)
     if detach:
         print_json(describe(folder, read_chat(folder)))
@@ -851,6 +851,8 @@ def stop_turn(folder: Path) -> dict:
     if not isinstance(turn, dict):
         return chat
     if turn.get('pid') is not None:
+        if not forge_proc.within_reach(turn):
+            raise Refused('the model answers in a program that cannot be ended from in here: do this outside of the sandbox')
         forge_proc.end_group(turn['pid'], turn.get('id'))
     with locked(folder):
         chat = read_chat(folder)

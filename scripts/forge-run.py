@@ -218,15 +218,6 @@ def exit_code(done) -> int | None:
         return None
 
 
-def named(pid: int) -> dict:
-    """What is kept of a process that was started, for `alive`: its number may be another's one day."""
-    return dict(pid=pid, id=forge_proc.process_identity(pid))
-
-
-def alive(entry: dict) -> bool:
-    return forge_proc.group_running(entry.get('pid'), entry.get('id'))
-
-
 def quoted(argv) -> str:
     return ' '.join(shlex.quote(str(arg)) for arg in argv)
 
@@ -302,7 +293,7 @@ def stands(entry: dict) -> tuple[int | None, bool]:
     """The exit code of a process that was started, and whether it is still at work. It writes the code down and ends, maybe
     between the two looks: when it is gone and had left none, that is read once more."""
     code = exit_code(entry.get('done') or '')
-    if code is not None or alive(entry):
+    if code is not None or forge_proc.record_runs(entry, group=True):
         return code, code is None
     return exit_code(entry.get('done') or ''), False
 
@@ -398,7 +389,7 @@ def detach(argv, plan: Path, log: Path, done: Path) -> dict:
         process = subprocess.Popen(forge_proc.held(forge_proc.bash_cmd('-c', WRAPPER, 'forge-run', str(done), *map(str, argv))),
                                    stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, cwd=str(plan),
                                    **forge_proc.popen_group_kwargs())
-    return named(process.pid)
+    return forge_proc.named(process.pid)
 
 
 def follow(argv, plan: Path, log: Path, done: Path) -> int:
@@ -408,7 +399,7 @@ def follow(argv, plan: Path, log: Path, done: Path) -> int:
                                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                    cwd=str(plan))
         state = read_state(plan) or {}
-        state.setdefault('plan', {}).update(named(process.pid))
+        state.setdefault('plan', {}).update(forge_proc.named(process.pid))
         write_state(plan, state)
         for chunk in iter(lambda: process.stdout.readline(), b''):
             out.write(chunk)
@@ -744,6 +735,8 @@ def throw_away(now: dict) -> None:
     plan = Path(now['plan_dir'])
     if now['state'] == 'planning':
         process = read_state(plan)['plan']
+        if not forge_proc.within_reach(process):
+            raise Refused('it is being planned by a program that cannot be ended from in here: do this outside of the sandbox', now)
         forge_proc.end_group(process['pid'], process.get('id'))
     repo = str(now['repo'])
 
