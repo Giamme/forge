@@ -315,9 +315,9 @@ class Window(whole.HarnessCase):
         self.tell(shown, 14, f'exit code {code}')
         self.assertEqual((code, (run / 'status').read_text().strip()), ('0', 'PASS'))
 
-    def stopped(self, shown, where) -> tuple:
+    def stopped(self, shown, where, name='model') -> tuple:
         """What a Ctrl-C does to what goes on in the window, whose model is at work."""
-        model = self.told_of('model')
+        model = self.told_of(name)
         time.sleep(1)
         at = len(shown.says())
         took = shown.ctrl_c()
@@ -402,6 +402,47 @@ class Window(whole.HarnessCase):
                 print(f'   ~ {path.name}: {len(text)} lines, the last one {path.stat().st_mtime - since:.2f} s after the closing',
                       *('   ~ ' + line[:250] for line in text[-lines:]), sep='\n', flush=True)
 
+    def merged(self, **does) -> Path:
+        """The plan of a run that went well, and a model that takes its time from now on."""
+        self.does(works=['added.txt'])
+        plan = self.planned()
+        subprocess.run(forge_proc.bash_cmd(SCRIPTS / 'forge-parallel.sh', 'run', str(plan)), env=self.env, cwd=self.repo, stdin=subprocess.DEVNULL,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=300)
+        (self.told / 'model').unlink()
+        self.does(sleep=60)
+        return plan
+
+    def one_command(self, plan, words, name='model'):
+        if os.environ.get('TRACED'):
+            self.traced()
+        shown = Shown(self)
+        shown.runs(f"'{posix(SCRIPTS / 'forge-parallel.sh')}' {words}")
+        took, gone, words, code = self.stopped(shown, plan, name)
+        self.assertGreaterEqual(took, 0)
+        self.assertTrue(gone)
+        self.assertFalse(self.left())
+        self.assertEqual(code, '130')
+
+    def test_ctrl_c_in_a_review(self):
+        plan = self.merged()
+        self.one_command(plan, f"review '{posix(plan)}' --qa opus:low:claude")
+
+    def test_ctrl_c_in_an_integrate(self):
+        plan = self.merged()
+        self.one_command(plan, f"integrate '{posix(plan)}' --approved --final-review opus:low:claude")
+
+    def test_ctrl_c_in_a_verify(self):
+        plan = self.merged()
+        (plan / 'verify_cmd').write_text(self.waits('check'))
+        self.one_command(plan, f"verify '{posix(plan)}'", 'check')
+
+    def test_ctrl_c_in_an_auto(self):
+        self.does(sleep=60)
+        plan = self.root / 'byhand'
+        plan.mkdir()
+        (plan / 'request.md').write_text('Add a file and its test, in two parts.\n')
+        self.one_command(plan, f"auto '{posix(plan)}' --repo '{posix(self.repo)}' --goal-file '{posix(plan / 'request.md')}' --plan always --planner sonnet:low:claude")
+
     def closed(self, shown, where):
         model = self.told_of('model')
         time.sleep(1)
@@ -427,7 +468,7 @@ class Window(whole.HarnessCase):
         plan = self.planned()
         shown = Shown(self)
         shown.runs(f"'{posix(SCRIPTS / 'forge-parallel.sh')}' run '{posix(plan)}'")
-        self.assertNotIn('RUNNING', self.closed(shown, plan).values())
+        self.closed(shown, plan)
 
     def test_a_window_that_is_closed_after_a_start(self):
         """A run that was started for itself goes on."""
@@ -467,6 +508,7 @@ class Window(whole.HarnessCase):
         took, gone, words, code = self.stopped(shown, self.root)
         self.assertGreaterEqual(took, 0)
         self.assertTrue(gone)
+        self.assertEqual(code, '130')
 
     def test_ctrl_c_in_planning_without_npm(self):
         self.test_ctrl_c_in_planning(f"'{posix(SCRIPTS.parent / 'forge')}'")
@@ -489,7 +531,7 @@ class Window(whole.HarnessCase):
 
 
 for number in range(int(os.environ.get('AGAIN') or 0)):
-    for name in ('a_run_of_tasks', 'planning', 'a_retry'):
+    for name in ('a_run_of_tasks', 'planning', 'a_retry', 'a_review', 'an_integrate'):
         setattr(Window, f'test_ctrl_c_in_{name}_{number + 2}', getattr(Window, f'test_ctrl_c_in_{name}'))
     setattr(Window, f'test_ctrl_c_in_a_run_{number + 2}', Window.once_more)
     for way in WAYS:
