@@ -809,6 +809,8 @@ pre:hover .copy, .copy:focus-visible, .copy[data-state] { opacity: 1; }
   .terms dt { border-bottom: 0; padding-bottom: 0; }
   .pager { grid-template-columns: minmax(0, 1fr); }
   :not(pre) > code { white-space: normal; overflow-wrap: anywhere; }
+  .doc th, .doc td { padding: 9px; }
+  .doc td code { white-space: normal; overflow-wrap: break-word; }
   .close { padding: 80px 16px; }
 }
 
