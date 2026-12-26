@@ -1,0 +1,19 @@
+name: Junctions
+on:
+  push:
+    branches: [ci/windows-probe-junctions]
+permissions:
+  contents: read
+jobs:
+  junctions:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.x'
+      - run: bash ci-probe/junctions.sh
