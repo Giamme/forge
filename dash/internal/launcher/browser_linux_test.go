@@ -2,6 +2,7 @@ package launcher
 
 import (
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,13 +10,16 @@ import (
 	"time"
 )
 
+// fileURL is the address of a page on this computer, a folder's own signs written as an address has them.
+func fileURL(path string) string { return (&url.URL{Scheme: "file", Path: path}).String() }
+
 // recorder is a program that writes the arguments it was started with to a file, for a test to read.
 func recorder(t *testing.T) (program string, read func() []string) {
 	t.Helper()
 	dir := t.TempDir()
 	saw := filepath.Join(dir, "args")
 	program = filepath.Join(dir, "browser")
-	script := "#!/bin/sh\nprintf '%s\\n' \"$@\" > " + saw + ".tmp && mv " + saw + ".tmp " + saw + "\n"
+	script := "#!/bin/sh\ncd \"${0%/*}\" && printf '%s\\n' \"$@\" > args.tmp && mv args.tmp args\n"
 	if err := os.WriteFile(program, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +45,7 @@ func TestOpenShowsTheAppInAWindowOfItsOwn(t *testing.T) {
 	o.show(link)
 	args := read()
 	page := filepath.Join(state, "open.html")
-	want := []string{"--app=file://" + page, "--user-data-dir=" + filepath.Join(state, "window"), "--no-first-run"}
+	want := []string{"--app=" + fileURL(page), "--user-data-dir=" + filepath.Join(state, "window"), "--no-first-run"}
 	for i, arg := range want {
 		if i >= len(args) || args[i] != arg {
 			t.Fatalf("the browser was given %q, want it to start with %q", args, want)
@@ -83,7 +87,7 @@ func TestOpenShowsTheAppInATab(t *testing.T) {
 			var said strings.Builder
 			o := Options{StateDir: state, Stderr: &said, Tab: c.tab}
 			o.show(link)
-			if got := read(); len(got) != 1 || got[0] != "file://"+filepath.Join(state, "open.html") {
+			if got := read(); len(got) != 1 || got[0] != fileURL(filepath.Join(state, "open.html")) {
 				t.Fatalf("the browser was given %q, want the page", got)
 			}
 			if c.said != "" && !strings.Contains(said.String(), c.said) {

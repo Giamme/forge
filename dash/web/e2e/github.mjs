@@ -82,7 +82,7 @@ export async function github({ page, app, step, fail, shots, bin, env, projectDi
   await number.scrollIntoViewIfNeeded()
   await number.click()
   await frame.getByRole('textbox', { name: 'A comment on line 19' }).fill('What if the bank never answers?')
-  await page.keyboard.press('Control+Enter')
+  await page.keyboard.press('ControlOrMeta+Enter') // Control Return is the key for the menu on a Mac
   await picture('changes')
   await frame.getByRole('button', { name: 'Review 1' }).click()
   await frame.getByRole('radio', { name: 'Ask for changes' }).click()

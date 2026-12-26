@@ -15,6 +15,7 @@
 import { LIMITS, METHODS } from './api.js'
 import './elements.js'
 import './controls.js'
+import { beatAsOne } from './beat.js'
 import { comeIn } from './come-in.js'
 import { mendDrags } from './drags.js'
 import { bringsFiles, mendDrops } from './drops.js'
@@ -103,15 +104,24 @@ window.addEventListener('beforeunload', () => (window.name ||= worn))
 let scale = 1
 
 // dots says how many dots of the screen a px of this page is. A canvas is sharp with that many for each of its px:
-// canvas.width = Math.round(canvas.clientWidth * dots()). Look again on theme.changed: the interface size may be another.
+// canvas.width = Math.round(canvas.clientWidth * dots()). Look again on theme.changed: the interface size may be another, or
+// the window has come to a screen with other dots.
 export const dots = () => (window.devicePixelRatio || 1) * scale
 
 // countDots says how many dots of the screen a px of this page is: less than one at the app's usual interface size. Words
-// stand in the middle of their line where it is made of whole dots, which the stylesheet counts with this.
+// stand in the middle of their line where it is made of whole dots, which the stylesheet counts with this. A canvas has to be
+// drawn anew when there are others, as after a change of the look, so the page hears of it in the same way.
 function countDots() {
   const dots = window.devicePixelRatio || 1
   document.documentElement.style.setProperty('--fd-zoom', String(+dots.toFixed(4)))
-  window.matchMedia?.(`(resolution: ${dots}dppx)`)?.addEventListener?.('change', countDots, { once: true })
+  window.matchMedia?.(`(resolution: ${dots}dppx)`)?.addEventListener?.(
+    'change',
+    () => {
+      countDots()
+      if (worn) emit('theme.changed', JSON.parse(worn))
+    },
+    { once: true },
+  )
 }
 countDots()
 
@@ -767,7 +777,8 @@ function worker(path, { name } = {}) {
 
 // forge.models.open(id) answers a model that is ready as { url, file(path) }: fetch(model.file('x.onnx'))
 // reads it, with ranges. forge.models.device() says what this frame can run one on, and how many GB of memory the
-// computer has: a page cannot ask how much its graphics card has.
+// computer has: a page cannot ask how much its graphics card has. Its name is a sentence's, after "the" or "your": "NVIDIA
+// graphics card", or all of it where the browser tells ("NVIDIA GeForce RTX 3070").
 forge.models.open = async (id) => {
   const { models } = await forge.models.list()
   const model = models.find((m) => m.id === id)
@@ -776,6 +787,9 @@ forge.models.open = async (id) => {
   const url = new URL(model.url, document.baseURI).href
   return { ...model, url, file: (path) => new URL(path, url).href }
 }
+// WebGPU writes the makers of graphics cards small, and one capital does for those that are not here. Safari makes "intelr"
+// of Intel(R), and has the maker again where the card would be described.
+const MAKERS = { amd: 'AMD', intelr: 'Intel', nvidia: 'NVIDIA', 'img-tec': 'Imagination' }
 forge.models.device = async () => {
   // Several threads need memory that they share, which only a page with the capability threads has, in Chrome and Edge.
   const processor = { wasm: typeof WebAssembly === 'object', threads: window.crossOriginIsolated ? navigator.hardwareConcurrency : 1 }
@@ -783,13 +797,14 @@ forge.models.device = async () => {
   if (!navigator.gpu) return { ...none, reason: 'This window has no WebGPU. Chrome and Edge have it; on a Mac so have Safari and Forge’s own window, from macOS 26 on.' }
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null)
   if (!adapter) return { ...none, reason: 'The browser found no graphics card it can use for WebGPU.' }
-  const { vendor, architecture, description } = adapter.info ?? {}
+  const { vendor, description } = adapter.info ?? {}
+  const maker = vendor && (MAKERS[vendor] ?? vendor[0].toUpperCase() + vendor.slice(1))
   const { memory } = await forge.models.list().catch(() => ({})) // the app may be away: the card is there all the same
   return {
     gpu: true,
     ...processor,
     software: !!adapter.info?.isFallbackAdapter,
-    name: description || [vendor, architecture].filter(Boolean).join(' ') || 'a graphics card',
+    name: description && description !== vendor ? description : maker ? `${maker} graphics card` : 'graphics card',
     half: adapter.features.has('shader-f16'),
     buffer: adapter.limits.maxBufferSize,
     binding: adapter.limits.maxStorageBufferBindingSize,
@@ -1011,6 +1026,7 @@ mendDrags(window)
 mendDrops(window)
 mendPastes(window)
 mendPinches(window)
+beatAsOne(window)
 growBoxes()
 
 // A menu or a question of the app takes the keyboard out of the page, and the browser forgets which element had it.

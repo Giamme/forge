@@ -2200,7 +2200,7 @@ def cmd_retry(args):
     return queue(args, plan, 'retry', args.task, dwarf, decision)
 
 
-ACCEPTABLE = ('FAIL', 'UNKNOWN', 'NEEDS_DECISION')   # what plain `accept` takes: a verdict to override
+ACCEPTABLE = ('FAIL', 'UNKNOWN', 'NEEDS_INPUT', 'NEEDS_DECISION')   # what plain `accept` takes
 
 
 def accept_now(args, plan, reason):
@@ -2236,7 +2236,7 @@ def cmd_accept(args):
     status = task_status(plan, args.task, strict=True)
     if status not in ACCEPTABLE:
         raise Refused(f'task {args.task} is {status}: accept overrides a reviewer\'s verdict, so it takes a FAIL, '
-                      'UNKNOWN or NEEDS_DECISION task')
+                      'UNKNOWN, NEEDS_INPUT or NEEDS_DECISION task')
     if not is_live(plan):
         return accept_now(args, plan, reason)
     return queue(args, plan, 'accept', args.task, None, accept_reason=reason)
@@ -2484,7 +2484,7 @@ def parser():
     p.add_argument('plan')
     p.add_argument('task')
     p.set_defaults(func=cmd_steer_close)
-    p = sub.add_parser('accept', help="accept a FAIL or NEEDS_DECISION task's work as it is, queued into the live run "
+    p = sub.add_parser('accept', help="accept the work of a task that failed or waits for you as it is, queued into the live run "
                        "or now: its findings become known issues and it merges (the user's decision only)")
     common(p)
     p.add_argument('task')

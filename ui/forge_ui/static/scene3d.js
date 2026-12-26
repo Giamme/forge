@@ -34,6 +34,8 @@ const KIND_H = { dwarf: 24, qa: 13, shadow: 12 };
 
 export async function createStage(host, cb = {}) {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // from when to when an attempt ran, in the words of the page that holds the stage; no end: it runs now
+  const between = cb.between || ((from, to) => [from, to].map(t => t === null ? 'now' : new Date(t * 1000).toLocaleTimeString()).join(' → '));
   const E = await createEngine(host, { reduceMotion: reduce, alone: cb.alone });
   const { THREE, W, TS } = E;
   const TMP = new THREE.Color(), TMP2 = new THREE.Color();
@@ -102,16 +104,17 @@ export async function createStage(host, cb = {}) {
     el.col = col || E.statusColor(el.status);
     el.pulse = el.status === 'RUNNING';
   }
-  const PLAIN = new Set(['PENDING', 'NONE', 'UNKNOWN', 'OUTDATED']);   // unlit: no glow and no tint
+  const PLAIN = new Set(['PENDING', 'NONE', 'OUTDATED']);   // unlit: no glow and no tint
   function baseTargets(el) {
     const T = el.tgt, s = el.status, light = E.theme === 'light', hollow = E.isHollow(s);
-    T.lit = PLAIN.has(s) ? 0 : hollow ? .9 : .32;          // a hollow state is all in its edge
-    T.tint = PLAIN.has(s) || hollow ? 0 : light ? .34 : .1;   // a pale panel shows a lit section by its colour: no glow to carry it
+    const plain = PLAIN.has(s) || (s === 'UNKNOWN' && !hollow);   // a page with hollow lamps has one for a review without a verdict
+    T.lit = plain ? 0 : hollow ? .9 : .32;          // a hollow state is all in its edge
+    T.tint = plain || hollow ? 0 : light ? .34 : .1;   // a pale panel shows a lit section by its colour: no glow to carry it
     T.vis = 1; T.op = 1; T.opB = 1;
     // Not started yet. OUTDATED is a finished review that is no longer current, so it stays solid.
     if (s === 'PENDING' || s === 'NONE') { T.opB = .55; T.op = .8; }
     // parts are small: their status has to read from the colour of the whole piece
-    if (el.kind === 'part' && !PLAIN.has(s) && !hollow) { T.tint = light ? .5 : .32; T.lit = .55; }
+    if (el.kind === 'part' && !plain && !hollow) { T.tint = light ? .5 : .32; T.lit = .55; }
   }
   // a label plane on the roof or the front, redrawn only when what it shows changes
   function label(el, w, h, P, draw, where, at) {
@@ -271,7 +274,7 @@ export async function createStage(host, cb = {}) {
       const f = tk.findings;
       if (f && (f.confirmed || f.plausible)) {
         for (const sev of ['P0', 'P1', 'P2', 'P3']) if (f[sev]) bx += chip(cx, s, C, bx, 64, `${sev}×${f[sev]}`, E.sevHex(sev)) + 3;
-        if (f.unlabelled) bx += chip(cx, s, C, bx, 64, `?×${f.unlabelled}`, E.statusHex('unknown')) + 3;
+        if (f.unlabelled) bx += chip(cx, s, C, bx, 64, `?×${f.unlabelled}`, E.statusHex('none')) + 3;
       }
       if (tk.gate && tk.gate.decision === 'accept') bx += chip(cx, s, C, bx, 64, 'gate ok', E.statusHex('pass')) + 3;
       if (st.overlay.arcs && list(tk.shadow).some(x => x.agreement === 'disagree')) bx += chip(cx, s, C, bx, 64, 'shadow ≠', E.statusHex('conflict')) + 3;
@@ -405,7 +408,7 @@ export async function createStage(host, cb = {}) {
       const line = E.polyLine(pts, mat, G); if (l.kind === 'retry' || l.kind === 'shadow') line.computeLineDistances();
       const am = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, transparent: true });
       const cn = E.cone(pts, 1.6, am, G);
-      const col = l.kind === 'escalation' ? E.accent : l.kind === 'shadow' ? E.statusColor(l.agree === 'disagree' ? 'conflict' : l.agree === 'agree' ? 'pass' : 'unknown') : null;
+      const col = l.kind === 'escalation' ? E.accent : l.kind === 'shadow' ? E.statusColor(l.agree === 'disagree' ? 'conflict' : l.agree === 'agree' ? 'pass' : 'none') : null;
       const f = { kind: l.kind, line, mat, cone: cn, am, pts, cum: E.cumLen(pts), col, a: a.id, b: b.id };
       if (l.label) {
         const nm = l.label, fz = 4.2, tw = nm.length * fz * E.CW + 4;
@@ -440,7 +443,7 @@ export async function createStage(host, cb = {}) {
     const stem = E.lmat({ dashed: true, dashSize: 4 * TS, gapSize: 3 * TS }); stem.color.copy(cable.color);
     for (const n of nodes) if (T.pos[n.id] && T.pos[n.id].depth === 0) { const A = at(n.id); E.polyLine([[x + w / 2, y + d / 2, 1], [A.x + S / 2, A.y + S / 2, z0]], stem, G).computeLineDistances(); }
     for (const n of nodes) {
-      const b = at(n.id), M = E.mats(), col = E.statusColor(n.status || 'unknown');
+      const b = at(n.id), M = E.mats(), col = E.statusColor(n.status);
       const m = E.solid(b.x, b.y, z0, b.w, b.d, b.h, 6, M, G, { subtask: { task: tid, node: n.id, run: n.run, id: n.task } });
       E.paint(M, 1, .6, 0, 1, 1, col, .3);
       PICK.push(m);
@@ -460,8 +463,8 @@ export async function createStage(host, cb = {}) {
     E.disposeGroup(el.inner); el.inner = null; el.kids = []; el.innerFlows = [];
   }
 
-  /* ---------- exec: attempts on wall-clock time ---------- */
-  function execSig(X) { return JSON.stringify([X.items.map(i => [i.id, i.lane, i.ghost ? 1 : 0, i.segs.length]), X.extra.map(e => e.id), X.lanes, X.t0, X.t1]); }
+  /* ---------- exec: attempts on the run's clock (runmodel.js clockOf) ---------- */
+  function execSig(X) { return JSON.stringify([X.items.map(i => [i.id, i.lane, i.ghost ? 1 : 0, i.segs.length]), X.extra.map(e => e.id), X.lanes, X.t0, X.t1, X.folds.map(f => [f.from, f.to])]); }
   function buildExec(g) {
     const X = RM.execModel(st.run, { now: nowSec(), ghosts: st.overlay.ghosts }); st.exec = X;
     st.execSig = execSig(X);
@@ -476,6 +479,12 @@ export async function createStage(host, cb = {}) {
     for (const r of X.ruler) {
       const t = E.tplane(40, 10, 4, (cx, s, C) => { E.font(cx, 7, s); cx.fillStyle = C.ink; cx.fillText('+' + r.label, 1 * s, 8 * s); }, X.plateG);
       E.roofAt(t, r.x + 2, 30, .1);
+    }
+    // where nothing ran for long the axis is folded: a band across the lanes that says for how long, at its near end
+    for (const f of X.folds) {
+      E.seg([f.x, f.x + f.w].map(x => [[x, 30, .3], [x, X.py - 6, .3]]), X.plateG, E.majorMat);
+      const t = E.tplane(f.w, 10, 4, (cx, s, C) => { E.font(cx, 7, s); cx.fillStyle = C.ink; cx.textAlign = 'center'; cx.fillText(f.label, f.w / 2 * s, 8 * s); }, X.plateG);
+      E.roofAt(t, f.x, X.py - 26, .1);
     }
     if (!X.items.length && !X.extra.length) {
       const t = E.tplane(400, 20, 3, (cx, s, C) => E.line(cx, s, 12, 'Nothing has run yet: no attempt timings recorded.', 4, 14, C.ink, 392), X.plateG);
@@ -918,7 +927,7 @@ export async function createStage(host, cb = {}) {
       else ring(el, green, r0, r0 + 60, 900);
     } else if (ev.kind === 'attempt') ring(el, E.statusColor('fail'), r0, r0 + 220, 1400);
     else if (ev.kind === 'escalation') hop(el, `${RM.alias(ev.from) || ev.from || '?'} → ${RM.alias(ev.to) || ev.to || '?'}`);
-    else if (ev.kind === 'review') ring(el, E.statusColor(['PASS', 'ACCEPT', 'APPROVE'].includes(String(ev.verdict || '').toUpperCase()) ? 'pass' : 'fail'), r0, r0 + 120, 1200);
+    else if (ev.kind === 'review') ring(el, E.statusColor(ev.verdict || 'unknown'), r0, r0 + 120, 1200);
     E.invalidate(100);
     return true;
   }
@@ -1067,7 +1076,7 @@ export async function createStage(host, cb = {}) {
     const it = el.data.item; if (!it) return null;
     if (it.kind === 'verification') return { meta: 'verification', title: 'Verification', body: attemptLine(el) };
     if (it.kind === 'review') return { meta: 'final review', title: it.review, body: attemptLine(el) };
-    return { meta: it.ghost ? 'projected by forge-schedule rules' : `attempt ${it.attempt ?? '—'} · lane ${it.lane + 1}`, title: it.task, body: attemptLine(el), foot: new Date(it.start * 1000).toLocaleTimeString() + ' → ' + new Date(it.end * 1000).toLocaleTimeString() };
+    return { meta: it.ghost ? 'projected by forge-schedule rules' : `attempt ${it.attempt ?? '—'} · lane ${it.lane + 1}`, title: it.task, body: attemptLine(el), foot: between(it.start, it.running ? null : it.end) };
   }
   // what a finding says after its "- [P1][CONFIRMED] path:line —" head
   function said(f) {
@@ -1361,7 +1370,7 @@ export async function createStage(host, cb = {}) {
           const sig = JSON.stringify([finishInfo(el.id), el.status]); if (sig !== el.sig) { el.sig = sig; redraw(el); }
         }
       }
-      const X = RM.execModel(run, { now: nowSec(), ghosts: st.overlay.ghosts, scale: st.exec && { t0: st.exec.t0, t1: st.exec.t1 } });
+      const X = RM.execModel(run, { now: nowSec(), ghosts: st.overlay.ghosts, scale: st.exec });
       // the hidden view is rebuilt when it is next shown, not on every poll that changes its shape
       if (execSig(X) !== st.execSig) { if (st.mode === 'exec' || st.fade) rebuildExec(); else st.execDirty = true; }
       else {
@@ -1424,9 +1433,9 @@ export async function createStage(host, cb = {}) {
       }
       placeNow(); retarget();
       // playing forward: what the replay just passed happens again; a jump across the run plays nothing
-      const R = st.run && RM.timeRange(st.run, nowSec());
+      const C = st.run && RM.runClock(st.run, { now: nowSec() });
       if (st.replay === null) evAt = null;
-      else syncEvents({ replayFrom: from !== null && R && st.replay - from <= .1 * Math.max(1, R.end - R.start) ? from : null });
+      else syncEvents({ replayFrom: from !== null && C && C.at(st.replay) - C.at(from) <= .1 * Math.max(1, C.total) ? from : null });
     },
     select(s, { frame = true } = {}) {
       const same = JSON.stringify(s || null) === JSON.stringify(st.sel || null);

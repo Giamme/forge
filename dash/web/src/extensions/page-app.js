@@ -13,7 +13,7 @@ const TAKES = {
   'ui.prompt': { title: 200, text: 2000, label: 80, value: 500, confirm: 40 },
   'ui.confirm': { title: 200, text: 2000, confirm: 40 },
   'ui.save': { name: 120 },
-  'ui.startRun': { goal: 10_000 },
+  'ui.startRun': { goal: 10_000, branch: 250 },
   'ui.openUrl': { url: 4096 },
   'ui.copy': { text: 1 << 20 },
   'terminal.open': { line: 1000, title: 80 },

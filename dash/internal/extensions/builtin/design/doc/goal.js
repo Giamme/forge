@@ -36,7 +36,7 @@ export function goalOf(board, frames = board.frames) {
   const at = `${FOLDER}/${board.name}`
   const mine = frames.filter(isScreen)
   const all = mine.length === board.frames.filter(isScreen).length
-  const lines = [all ? `Build the screens of the design board "${board.title}" (${at}).` : `Build ${mine.length === 1 ? 'a screen' : `${mine.length} screens`} of the design board "${board.title}" (${at}).`]
+  const lines = [all ? `Build the screens of the design board "${board.title}" (${at})` : `Build ${mine.length === 1 ? 'a screen' : `${mine.length} screens`} of the design board "${board.title}" (${at})`]
   if (board.data.about) lines.push('', String(board.data.about))
   lines.push('', `Its frames are the reference, an HTML page each in ${at}/frames, in the order of the flow:`)
   lines.push(...mine.map((frame) => `- ${lineOf(at, frame)}`), ...rest(board, mine))

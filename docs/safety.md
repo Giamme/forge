@@ -24,7 +24,8 @@ What forge never does to your branch and working tree, what it refuses to run on
   worktrees, which is why worktrees are mandatory there rather than an optimization.
 - A failed task's branch and worktree are **never** deleted — they're the only record of what
   went wrong and the only thing to retry from. A successful task's worktree is removed only
-  after `results.tsv` is written and read back.
+  after `results.tsv` is written and read back. Of a link in it, such as one to the project's
+  `node_modules`, only the link goes, on Windows (`mklink /J`) too.
 - QA runs in a disposable repository. Mutations to the source or review snapshot invalidate
   acceptance. Disabled editing tools alone do not prevent writes through Bash.
 - A review snapshot is as large as the repository's tree, so forge removes it once its review
@@ -85,6 +86,15 @@ up for those stays out of it:
 `FORGE_COMMIT_HOOKS=on` in forge's environment leaves hooks and signatures to git, as for any commit. A commit that a
 hook then refuses fails its task (`ERROR`), with the hook's words in `tasks/<id>/commit.out`.
 
+## Your own git settings
+
+What git prints in a run is for forge and the agents to read: the patch that a reviewer judges, the names of what changed.
+So forge asks for it as git writes it by default, whatever your `~/.gitconfig` says of prefixes (`diff.mnemonicPrefix`,
+`diff.noprefix`), colors, a diff viewer (`diff.external`, `textconv`), lines of context, signatures in a log or new files left
+out of a status. Your name, your signature on the merge into your branch, line endings and filters such as Git LFS go by
+your settings as ever, and so does each `git` that an agent or your check command runs. If you take in signed commits only
+(`merge.verifySignatures`), `integrate` keeps to it and does not make the merge, for forge's commits are not signed.
+
 ## Preconditions
 
 - Not a git repo → decomposed runs refuse. Worktrees are impossible and there's no honest
@@ -108,7 +118,8 @@ CLI help. Solo and parallel runners preflight the whole selected pipeline before
 These checks do not establish authentication, billing or live model availability.
 
 Use `forge-parallel.sh run <plan> --verify 'your check command'` or put the command in
-`.forge/verify` to verify the combined result. Output and exit status are saved with the plan.
+`.forge/verify` to verify the combined result. Of a file with several commands, one on each line, all have to pass.
+Output and exit status are saved with the plan.
 Integration checks a candidate containing the current user branch before updating it. A missing
 command is reported as UNVERIFIED; a failing configured check blocks integration. The project's
 own test suites that the command does not run are named as warnings (advisory), and a failing

@@ -314,13 +314,15 @@ class Sheet {
       const page = frame && this.board.page(frame.file)
       return frame ? [{ frame: id, refs: page ? inOrder(page, keys).slice(0, 12).map((node) => refOf(page, node)) : [] }] : []
     })
-    this.tell(title, marks, all)
+    this.tell(title, marks, { all })
     return { grown }
   }
 
-  // tell has the page of the extension, if it is open, take in what was done and show where.
-  tell(title, marks = [], all = false) {
-    this.call.bus.send({ topic: 'done', data: { project: this.project.id, board: this.board.name, by: this.by, title, marks, ...(all && { all }) } }).catch(() => {}) // it is closed
+  // tell has the page of the extension, if it is open, take in what was done and show where. all is for a change of the
+  // whole board, and fresh for a board that was just made.
+  tell(title, marks = [], { all = false, fresh = false } = {}) {
+    const data = { project: this.project.id, board: this.board.name, by: this.by, title, marks, ...(all && { all }), ...(fresh && { fresh }) }
+    this.call.bus.send({ topic: 'done', data }).catch(() => {}) // it is closed
   }
 }
 

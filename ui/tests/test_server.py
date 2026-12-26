@@ -13,7 +13,7 @@ import tempfile
 import threading
 import time
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout, suppress
 from unittest.mock import patch
 
 from forge_ui import __version__, build_id, read_version, reader
@@ -140,7 +140,8 @@ class ServerTestCase(TempCase):
         (self.static / 'sub' / 'x.js').write_text('x')
         secret = self.base / 'secret.js'
         secret.write_text('secret')
-        os.symlink(secret, self.static / 'outside.js')
+        with suppress(OSError):     # Windows lets a person make none without Developer Mode; then there is none to refuse
+            os.symlink(secret, self.static / 'outside.js')
         self.catalog = reader.Catalog(roots=[FIXTURES], registry=False)
         self.server = self.start(self.catalog)
 
@@ -691,6 +692,31 @@ class MainTests(TempCase):
         self.assertTrue(server.shut_down.wait(IDLE_DONE), 'idle exit never fired once the lock was free')
         watcher.join(IDLE_DONE)
         self.assertTrue(server.locked_at_shutdown, 'shutdown was called after busy_lock was released')
+
+    def test_a_night_in_which_the_computer_slept_is_not_idle_time(self):
+        # Windows' clock goes on while the computer sleeps. When it wakes, the last request is hours old, and nobody
+        # had the time to ask again.
+        class Server:
+            busy = 0
+            last_request = time.monotonic() - 8 * 3600
+            busy_lock = threading.Lock()
+            looks_at_shutdown = None
+
+            def shutdown(self):
+                self.looks_at_shutdown = looks.count
+
+        class Looks:  # a stop event whose one-second wait returns at once; the app asks once, at the third look
+            count = 0
+
+            def wait(self, timeout):
+                self.count += 1
+                if self.count == 3:
+                    server.last_request = time.monotonic()
+                return self.count > 20
+
+        server, looks = Server(), Looks()
+        _watch_idle(server, 5, looks)
+        self.assertEqual(server.looks_at_shutdown, 8)   # five looks after the one that saw a request
 
     def test_idle_exit_zero_is_accepted_and_does_not_stop_the_server(self):
         # Positive control for the negative-value case: 0 is a real value, not a usage error.

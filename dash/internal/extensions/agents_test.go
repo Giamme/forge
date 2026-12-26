@@ -2,6 +2,7 @@ package extensions
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -64,7 +65,7 @@ func TestAChatsAgentComesWithItsInstructionsSkillsAndTools(t *testing.T) {
 	if err != nil || again.Skills[0].Path != chat.Skills[0].Path {
 		t.Errorf("the skill moved: %q, then %q (%v)", chat.Skills[0].Path, again.Skills[0].Path, err)
 	}
-	if left, _ := filepath.Glob(filepath.Join(m.dataDir(e), "skills", ".making-*")); len(left) > 0 {
+	if left, _ := fs.Glob(os.DirFS(m.dataDir(e)), "skills/.making-*"); len(left) > 0 {
 		t.Errorf("left behind: %q", left)
 	}
 

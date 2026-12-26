@@ -44,7 +44,7 @@ forge.on('run.ended', async ({ data: { run, project, goal } }) => {
       return pair && pair.from !== pair.to ? desk.told(pair) : null
     })
     if (!said?.bad) return
-    const title = `${(goal ?? 'The run').split('\n')[0].slice(0, 120)} goes against the architecture`
+    const title = `${(goal ?? 'The run').split('\n')[0].replace(/([^.])\.$/, '$1').slice(0, 120)} goes against the architecture`
     await forge.store.set({ key: 'ended', scope: 'project', value: { run, title } })
     await forge.ui.notify({ key: `run ${run}`, title, meta: `${said.words}${said.first ? `: ${said.first}` : ''}`.slice(0, 200), panel: 'map', context: { run } })
   } catch (error) {

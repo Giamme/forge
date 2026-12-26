@@ -24,13 +24,21 @@ function findBash() {
     }
   }
   const candidates = [];
+  const besideGit = [];
   for (const dir of (process.env.PATH || '').split(path.delimiter)) {
     if (!dir) continue;
     const p = path.join(dir, 'bash.exe');
     if (fs.existsSync(p) && !isWindowsBashStub(p)) {
       candidates.push(p);
     }
+    // Git for Windows puts only its folder cmd on PATH, which has no bash, and it can be on any drive.
+    if (fs.existsSync(path.join(dir, 'git.exe'))) {
+      for (const up of ['..', path.join('..', '..')]) {
+        besideGit.push(path.join(dir, up, 'bin', 'bash.exe'), path.join(dir, up, 'usr', 'bin', 'bash.exe'));
+      }
+    }
   }
+  candidates.push(...besideGit);
   for (const envRoot of [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LocalAppData]) {
     if (!envRoot) continue;
     candidates.push(path.join(envRoot, 'Git', 'bin', 'bash.exe'));

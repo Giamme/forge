@@ -63,6 +63,7 @@ SCRIPTS = Path(__file__).resolve().parent
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 import forge_flock as fcntl  # noqa: E402
+import forge_git  # noqa: E402
 import forge_legacy  # noqa: E402
 import forge_posix  # noqa: E402
 SEVERITIES = ('P0', 'P1', 'P2', 'P3')
@@ -160,7 +161,7 @@ def is_sweep_task(plan: Path, task: str) -> bool:
 
 
 def git(cwd, *args) -> tuple:
-    result = subprocess.run(['git', '-C', str(cwd), *args], capture_output=True)
+    result = subprocess.run(forge_git.command('-C', cwd, *args), capture_output=True)
     return result.returncode, result.stdout
 
 

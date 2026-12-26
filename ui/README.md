@@ -14,7 +14,8 @@ blocks on a plate, with cables between them and lamps that light up as things ha
   one block per attempt, in the lane it really ran in, with its dwarf and review inside, the
   attempts that have not started projected by forge-schedule's own rules, a strip of how
   many slots were busy against `--max-parallel`, and the verification's lanes and reruns on
-  rows of their own. Switching between the two moves each task from its wave to where it ran.
+  rows of their own. Hours in which nothing ran (a night, a usage limit) are folded to a narrow
+  band. Switching between the two moves each task from its wave to where it ran.
 - **Verification as it happens:** the step each lane is in, its last line, the failing tests
   first (new or known, from the lanes' test reports) with a link into the log at each one, and
   every lane's output a click away.

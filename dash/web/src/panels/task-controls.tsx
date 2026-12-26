@@ -273,7 +273,7 @@ function Told({ run, task, now, children }: { run: RunDetail; task: Task; now: n
   const asks = task.status === 'NEEDS_INPUT' || task.status === 'NEEDS_DECISION' || task.status === 'EXTERNAL'
   if (asks && sent !== asked) {
     const above = area === 'runs' && shown === run.key && nextOf(run, now)?.ask === task.id
-    if (!above) return <TaskAsk run={run} task={task} onSent={() => setSent(asked)} small={null} />
+    if (!above) return <TaskAsk run={run} task={task} onSent={() => setSent(asked)} small={null} bare />
     return (
       <p className="m-0 text-body text-ink-2">
         {ended(askOf(task).title)} <span className="text-muted-foreground">Answer it at the top of the page.</span>

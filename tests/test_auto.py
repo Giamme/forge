@@ -100,6 +100,14 @@ class ValidReplyTests(AutoCase):
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual((plan / 'goal.txt').read_text(), 'Add a limits section\n')
         self.assertIn('goal: Add a limits section', result.stdout)
+        # A long one ends at a word, and says that it goes on.
+        goal = self.root / 'long.md'
+        goal.write_text('Prüfe die Größe der Datei. ' * 12 + '\n', encoding='utf-8')
+        result, plan = self.auto('long', '--plan', 'never', goal=goal)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        line = (plan / 'goal.txt').read_text(encoding='utf-8')
+        self.assertTrue(line.endswith('Größe der Datei. Prüfe die…\n'), line)
+        self.assertLessEqual(len(line), 202)
 
     def test_two_branches_are_kept_and_the_printed_command_carries_the_run_flags(self):
         self.planner_says(reply(task('a'), task('b')))

@@ -93,7 +93,7 @@ export class Engines {
       does: 'It looks at a picture and writes a drawing of what it sees: whole shapes, one over the other, in named layers.',
       good: ['Illustrations and photos that are to become clean layers', 'Drawings that somebody goes on with by hand', 'On this computer: nothing is sent anywhere'],
       more: ready ? model.about() : html`<div class="getting">${model.getting()}${model.about()}</div>`,
-      facts: [['Runs', card ? `on ${card}` : 'on the graphics card'], ...(ready && file.size ? [['On the disk', bytes(file.size)]] : []), ['Drew', this.drew('model')]],
+      facts: [['Runs', `on the ${card || 'graphics card'}`], ...(ready && file.size ? [['On the disk', bytes(file.size)]] : []), ['Drew', this.drew('model')]],
       keys: ready ? [{ title: 'Draw from a picture', icon: 'image', run: locked ? null : () => this.start('model'), primary: true }] : [],
     }
   }

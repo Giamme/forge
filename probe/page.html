@@ -1,0 +1,13 @@
+<!doctype html><meta charset="utf-8"><title>Forge</title><body style="margin:0;background:#f7f6f3;font:20px sans-serif"><div id="root"><header style="height:60px;background:#ddd"></header><main style="padding:40px;height:300px">A page</main></div>
+<script>
+const hear = (what) => fetch('/heard', { method: 'POST', body: what }).catch(() => {})
+let key = ''
+window.__forgeWindowState = (s) => { key = s.key || key; hear('state ' + JSON.stringify({ ...s, key: s.key ? 'a key' : 'none' })) }
+window.__forgeCommand = (c) => hear('command ' + JSON.stringify(c))
+const say = (w) => window._wails.invoke('forge:notes:' + key + ':' + JSON.stringify(w))
+const show = (id, title, body) => say({ show: { id, title, body } })
+setInterval(async () => { const t = await (await fetch('/todo')).text(); if (t) { hear('doing ' + t); try { eval(t) } catch (e) { hear('threw ' + e) } } }, 400)
+const ready = () => (window._wails?.invoke ? (hear('loaded'), window._wails.invoke('wails:event:emit:forge:window:ready'), window._wails.invoke('forge:menu:{"can":["app","page"],"waiting":2}')) : setTimeout(ready, 100))
+ready()
+addEventListener('focus', () => hear('focus')); addEventListener('blur', () => hear('blur'))
+</script>

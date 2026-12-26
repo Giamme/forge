@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toast } from '@/components/ui/toast'
 import { watchDesktop } from '@/lib/desktop'
 import type { TerminalInfo } from '@/lib/terminals'
+import { stubFetch } from '@/test/fakes'
 import { mountWorkbench, where, type Mounted } from '@/test/workbench'
 import { format, parse } from './address'
 import { crumbs, PAGES, resolve } from './pages'
@@ -263,6 +264,15 @@ describe('pages and regions (Z2, Z3)', () => {
     for (let left = drawer.group.panels.length; left; left--) m.store.run({ kind: 'close' })
     expect(m.store.regionShown('drawer')).toBe(false)
     expect(m.api.activePanel?.id).toBe('tasks')
+  })
+
+  it('looks for a newer Forge on the page that says what is known of it', async () => {
+    const fetch = stubFetch({ 'POST /app/harnesses/check': () => new Response('{"error":"busy","detail":"a check is under way"}', { status: 409 }) })
+    const m = mount()
+    m.store.run({ kind: 'updates' })
+    expect(hash()).toMatch(/^#\/settings\/about/)
+    await vi.waitFor(() => expect(fetch.mock.calls.some(([path]) => path === '/app/harnesses/check')).toBe(true))
+    vi.unstubAllGlobals()
   })
 
   it('opens the settings by a key, and closes by another the terminal in front, or else the window', () => {

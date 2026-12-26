@@ -216,7 +216,7 @@ export class Changes {
     const { studio } = this
     const on = studio.change === one.id
     return html`<li class="item" ?data-on=${on}>
-      <button type="button" class="row say" data-was=${one.tone === 'bad' ? 'bad' : one.was} aria-expanded=${on} @click=${() => (on ? studio.pickChange(null, { show: false }) : studio.pickChange(one.id))}>
+      <button type="button" class="row say" data-was=${one.tone || one.was} aria-expanded=${on} @click=${() => (on ? studio.pickChange(null, { show: false }) : studio.pickChange(one.id))}>
         <fd-icon name=${iconOfChange(one)} size="15"></fd-icon><span>${sentence(studio, one.say)}</span>
       </button>
       ${on ? html`<div class="more-of">${this.detail(one)}</div>` : nothing}
@@ -286,7 +286,7 @@ export class Changes {
         if (this.steps?.of !== of) return
         const end = commits.findIndex((one) => one.commit === compare.one)
         const own = end < 0 ? [] : commits.slice(0, end)
-        this.steps.rows = own.filter((one) => one.parent).map((one) => ({ id: `commit ${one.commit}`, title: titles.get(taskOf(one.about)) || titleOfCommit(one.about), note: ago(one.time), icon: 'git-commit-horizontal', step: true, spec: { from: one.parent, to: one.commit, direct: true } }))
+        this.steps.rows = own.filter((one) => one.parent).map((one) => ({ id: `commit ${one.commit}`, title: titles.get(taskOf(one.about)) || titleOfCommit(one.about), note: ago(one.time), icon: 'git-commit-horizontal', step: true, spec: { from: one.parent, to: one.commit, direct: true, run: compare.run, branch: compare.branch } }))
         studio.draw()
       })
       .catch(() => {})

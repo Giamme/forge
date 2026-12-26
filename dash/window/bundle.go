@@ -246,6 +246,7 @@ var asks = [][2]string{
 	{"NSDesktopFolderUsageDescription", "Forge works with the projects that you keep on your desktop."},
 	{"NSDocumentsFolderUsageDescription", "Forge works with the projects that you keep in your documents."},
 	{"NSDownloadsFolderUsageDescription", "Forge works with the projects that you keep in your downloads."},
+	{"NSLocalNetworkUsageDescription", "A program in one of Forge’s terminals wants to find devices on your network."},
 	{"NSMicrophoneUsageDescription", "A program in one of Forge’s terminals wants to use the microphone."},
 	{"NSNetworkVolumesUsageDescription", "Forge works with the projects that you keep on a network volume."},
 	{"NSRemovableVolumesUsageDescription", "Forge works with the projects that you keep on a removable volume."},

@@ -85,7 +85,8 @@ PP_LANES_FRESH=0   # the first --verify-lane of an invocation, or the first afte
 # --verify-lane 'name[opt,opt]=command' -> $PLAN/verify.d/name: the options become the lane
 # file's first line, `#forge: opt opt`, and the command follows, as in a lane file.
 pp_lane() { # pp_lane <plan> <argument>
-  local plan="$1" arg="$2" re='^([A-Za-z0-9][A-Za-z0-9_-]{0,63})(\[([^]]*)\])?=(.*)$'
+  # (I, i, Y and y by themselves: a few languages do not have them between A and Z.)
+  local plan="$1" arg="$2" re='^([A-Za-zIiYy0-9][A-Za-zIiYy0-9_-]{0,63})(\[([^]]*)\])?=(.*)$'
   [[ "$arg" =~ $re ]] \
     || die "--verify-lane '$arg': expected name[options]=command (a name of letters, digits, _ and -, at most 64; options in closed brackets)"
   local name="${BASH_REMATCH[1]}" opts="${BASH_REMATCH[3]}" cmd="${BASH_REMATCH[4]}"

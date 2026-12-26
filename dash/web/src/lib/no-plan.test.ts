@@ -14,17 +14,18 @@ describe('why there is no plan', () => {
       passes: false,
     })
     expect(failed({ text: 'Grok is not installed.', cause: 'not_installed' }).why).toBe('Another planner can do it: pick one in Plan settings.')
-    expect(failed({ text: 'Claude is not signed in.', cause: 'auth', harness: 'claude', hint: 'log in to claude again' }).why).toBe('Log in to Claude again. Another planner can do it: pick one in Plan settings.')
+    expect(failed({ text: 'Claude is not signed in.', cause: 'auth', harness: 'claude', hint: 'log in to claude again' })).toMatchObject({ why: 'Log in to Claude again. Another planner can do it: pick one in Plan settings.', account: 'claude' })
+    expect(failed({ text: 'Claude is not installed.', cause: 'not_installed', harness: 'claude' })).not.toHaveProperty('account')
     expect(failed({ text: 'Claude stopped with an error.', words: 'No reply', log: 'No reply' })).toEqual({ text: 'Claude stopped with an error.', passes: false, why: undefined, words: 'No reply', said: undefined, log: undefined })
   })
 
   it('has every cause of its own answered', () => {
-    for (const cause of ['no_plan', 'refused', 'sent_back', 'unassigned', 'no_planner', 'not_git', 'no_commit', 'timeout', 'not_installed', 'unknown_model']) expect(failed({ text: 'x', cause }).why, cause).toBeTruthy()
+    for (const cause of ['no_plan', 'refused', 'sent_back', 'unassigned', 'no_planner', 'not_git', 'not_yours', 'no_commit', 'timeout', 'not_installed', 'unknown_model']) expect(failed({ text: 'x', cause }).why, cause).toBeTruthy()
   })
 
   it('passes by itself where a provider’s limit stopped it', () => {
     const limit = { text: 'Claude’s usage limit is reached.', cause: 'usage_limit', harness: 'claude' }
-    expect(failed({ ...limit, reset_at: now + 600 })).toMatchObject({ passes: true, why: expect.stringMatching(/^It lifts at .*, in 10m\. Another planner/) })
+    expect(failed({ ...limit, reset_at: now + 600, hint: "wait for the reset, or add another harness to this tier's pool" })).toMatchObject({ passes: true, why: expect.stringMatching(/^It lifts at .*, in 10m\. Another planner/) })
     expect(failed({ ...limit, reset_at: now - 1 }).why).toBe('It has lifted since.')
   })
 

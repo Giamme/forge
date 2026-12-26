@@ -17,6 +17,8 @@ describe('countGroups', () => {
     const of = (...statuses: string[]) => countGroups(statuses.map((status) => task({ status, now: null }))).map(({ word, lamp, n }) => [word, lamp, n])
     expect(of('MERGED', 'INTERRUPTED', 'INTERRUPTED', 'PENDING')).toEqual([['Stopped', 'hollow-amber', 2], ['Waiting', 'off', 1], ['Done', 'green', 1]])
     expect(of('INTERRUPTED', 'FAIL')).toEqual([['Stopped', 'red', 2]])
+    // What stopped a run is not among the tasks that wait for it.
+    expect(of('UNKNOWN', 'PENDING')).toEqual([['Stopped', 'hollow-amber', 1], ['Waiting', 'off', 1]])
     expect(countGroups([task({ status: 'MERGED' })], ['you']).map(({ id, n }) => [id, n])).toEqual([['you', 0], ['done', 1]])
   })
 })
@@ -117,6 +119,9 @@ describe('nowText', () => {
     expect(nowText(waits({ ...pause, until: NOW - 1 }), NOW).detail).toContain('goes on now')
     expect(nowText(waits({ ...pause, exhausted: true }), NOW).detail).toBe('sonnet:high on claude rate limited')
     expect(nowText(waits({ ...pause, needs_you: true, hint: 'log in to claude' }), NOW).detail).toContain('needs you: log in to claude')
+    const limit: TaskWaiting = { kind: 'infra', scope: 'harness:claude', harness: 'claude', class: 'usage_limit', needs_you: true, exhausted: true, hint: "wait for the reset, or add another harness to this tier's pool" }
+    expect(nowText(waits({ ...limit, reset_at: NOW + 3 * 86400 + 60 }), NOW).detail).toMatch(/ · lifts in 3d00h$/)
+    expect(nowText(waits(limit), NOW).detail).toMatch(/ · needs you$/)
     expect(nowText(waits({ kind: 'infra', scope: 'all', class: 'network' }), NOW).detail).toBe('every model network down')
     expect(nowText(waits({ kind: 'infra', scope: 'harness:codex', class: null }), NOW).detail).toBe('codex')
   })

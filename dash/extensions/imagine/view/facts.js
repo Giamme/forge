@@ -104,7 +104,7 @@ export class Facts {
   place(path, item) {
     const { studio } = this
     return html`<li><fd-icon name="folder-check" size="14"></fd-icon><button type="button" class="link" title=${path} @click=${() => studio.open(path)}><b>${nameOf(path)}</b></button>
-      <button type="button" class="fd-tool" aria-label=${`More for ${nameOf(path)}`} data-tip="Copy, or have it put in a page" @click=${(event) => this.on.placed(event, path, item)}><fd-icon name="ellipsis" size="16"></fd-icon></button></li>`
+      <button type="button" class="fd-tool" aria-label=${`More for ${nameOf(path)}`} data-tip="Copy, or have a run put it in a page" @click=${(event) => this.on.placed(event, path, item)}><fd-icon name="ellipsis" size="16"></fd-icon></button></li>`
   }
 
   folder(value) {

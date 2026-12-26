@@ -190,6 +190,7 @@ export type TaskWaiting = Infer<typeof TaskWaiting>
 // Why the provider stopped a task (status INFRA); reset_at is when a limit lifts.
 const TaskInfra = obj('infra stop', {
   cause: nullable(str), // usage_limit, rate_limit, auth, network… (lib/status INFRA_CAUSES)
+  stage: optional(nullable(str)), // whose call it was: dwarf or qa
   harness: nullable(str),
   model: nullable(str),
   reset_at: nullable(num),
@@ -291,6 +292,7 @@ const taskFields = {
   verdict: nullable(str),
   accepted: bool,
   explored: bool,
+  route: optional(arr(obj('model pick', { chosen: optional(nullable(str)), default: optional(nullable(str)), explored: optional(nullable(bool)) }))),
   shadow: arr(ShadowReview),
   executions: arr(Execution),
   merged_at: nullable(num),
@@ -460,12 +462,14 @@ const Integration = obj('integration', {
       ended: nullable(num),
       state: nullable(str), // trying, conflict, refused, checks, review, moved, merged; null from an older forge
       branch: nullable(str),
-      commit: nullable(str),
+      commit: nullable(str), // the merge: the branch is at it once it merged, and one that failed is where a fix can start
       conflicts: arr(str),
       said: optional(nullable(str)), // of one that git refused: git's reason
+      checks: optional(nullable(Verification)), // of the newest: the checks of the branch and the run together
     }),
   ),
 })
+export type TakeIn = Infer<typeof Integration>['integrations'][number]
 
 // PlanGroup is some of a plan's tasks that belong together: their name, and what they make. review is `group` when one
 // review covers them all: status is that review's, and decision what it asks a person.

@@ -1,0 +1,32 @@
+# A throwaway probe: when the number stands on Forge's icon in the Dock. The branch goes when it has answered.
+name: The number in the Dock
+on:
+  push:
+    branches: [ci/mac-lights]
+permissions:
+  contents: read
+concurrency:
+  group: mac-lights
+  cancel-in-progress: true
+jobs:
+  probe:
+    name: The number in the Dock, on ${{ matrix.on }}
+    strategy:
+      fail-fast: false
+      matrix:
+        on: [macos-26, macos-15]
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: |
+            probe
+            dash/window
+            dash/web/src/theme
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: dash/window/go.mod
+          cache-dependency-path: dash/window/go.sum
+      - name: Look
+        run: bash probe/probe.sh

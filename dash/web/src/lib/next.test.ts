@@ -1,6 +1,7 @@
 // What comes next on a run: the sentence, the reason and the key, from its state alone.
 import { describe, expect, it } from 'vitest'
 import { beingSplit, execution, finding, partTask, runDetail, splitOver, splitTask, task } from '@/test/runs'
+import { actLabel } from './acts'
 import type { Chain, Link } from './chain'
 import type { PlanGroup, RunDetail, RunLanding, RunSplit, Task } from './forge'
 import { driverOf, heldBy, nextOf, whatHolds } from './next'
@@ -65,6 +66,9 @@ describe('what comes next on a run', () => {
     expect(text({ status: 'TIMEOUT' })).toBe('cart ran out of time.')
     expect(text({ status: 'UNKNOWN' })).toBe('cart got a review with no clear verdict.')
     expect(text({ status: 'INVALIDATED' })).toBe('cart changed after its review and needs a new one.')
+    // Red is for work that somebody found wanting.
+    const lamp = (...states: string[]) => nextOf(run(states.map((status, i) => failed(`t${i}`, { status }))), NOW)?.lamp
+    expect([lamp('UNKNOWN'), lamp('INVALIDATED', 'UNKNOWN'), lamp('UNKNOWN', 'FAIL')]).toEqual(['hollow-amber', 'hollow-amber', 'red'])
     expect(nextOf(run([failed('cart', { status: 'ERROR', stopped: { why: 'error', said: 'Error: segmentation fault' } })]), NOW)).toMatchObject({
       text: 'cart stopped with an error.',
       words: 'Error: segmentation fault',
@@ -168,8 +172,25 @@ describe('what comes next on a run', () => {
     expect(limited({ reset_at: NOW + 4320 })?.text).toBe("Claude's usage limit is reached.")
     expect(limited({ reset_at: NOW + 4320 })?.why).toMatch(/^1 task of 2 is left\. It lifts at .*, in 1h12m\. A run that goes on waits for it\.$/)
     expect(limited({ reset_at: NOW - 60 })).toMatchObject({ lamp: 'hollow-amber', text: "Claude's usage limit stopped the run. It has lifted since.", why: '1 task of 2 is left.', act: { do: 'go-on', retry: [] } })
-    expect(limited({ cause: 'auth', needs_you: true, hint: 'log in to claude again' })).toMatchObject({ lamp: 'hollow-red', text: 'Claude is not signed in.', why: 'Log in to Claude again. 1 task of 2 is left.' })
     expect(limited({ cause: 'network', harness: null, model: null })?.text).toBe('The network failed on the way to the provider.')
+    // One that ends in days, or nobody knows when, is not waited for: forge's advice is about its own pools of models.
+    const long = { needs_you: true, hint: "wait for the reset, or add another harness to this tier's pool" }
+    expect(limited({ ...long, reset_at: NOW + 3 * 86400 })).toMatchObject({ lamp: 'hollow-red', why: expect.stringMatching(/^It lifts at .*, in 3d00h\. Go on then, or give its tasks another model\. 1 task of 2 is left\.$/), act: { do: 'go-on', retry: [] } })
+    expect(limited(long)?.why).toBe('Go on once it has lifted, or give its tasks another model. 1 task of 2 is left.')
+    expect(limited({ ...long, stage: 'dwarf' })?.why).toBe('Go on once it has lifted, or give its tasks another model. 1 task of 2 is left.')
+    // A review keeps its model.
+    expect(limited({ ...long, stage: 'qa' })?.why).toBe('Go on once it has lifted: the work is done, and waits for its review. 1 task of 2 is left.')
+    expect(limited({ ...long, reset_at: NOW - 60 })).toMatchObject({ text: "Claude's usage limit stopped the run. It has lifted since.", why: '1 task of 2 is left.' })
+  })
+
+  it('signs you in to a harness that lost its account, and goes on after it', () => {
+    const lost = (harness: string) =>
+      nextOf(run([merged('a'), task({ id: 'b', status: 'INFRA', infra: { cause: 'auth', harness, model: null, reset_at: null, detail: null, needs_you: true, hint: `log in to ${harness} again` } })]), NOW)
+    const next = lost('claude')
+    expect(next).toMatchObject({ lamp: 'hollow-red', text: 'Claude is not signed in.', why: 'Log in to Claude again. 1 task of 2 is left.', act: { do: 'sign-in', harness: 'claude' }, also: [{ do: 'go-on', retry: [] }] })
+    expect(actLabel(next!.act!, run([]))).toBe('Sign in to Claude')
+    // Grok has no command for it that the app knows.
+    expect(lost('grok')).toMatchObject({ why: 'Log in to Grok again. 1 task of 2 is left.', act: { do: 'go-on', retry: [] } })
   })
 
   it('says so when the run ended before its first task, or its process is gone', () => {
@@ -211,7 +232,7 @@ describe('what comes next on a run', () => {
     const live = (scheduler: Partial<NonNullable<RunDetail['scheduler']>>, tasks = waiting) => nextOf(run(tasks, { at_work: { command: 'run', at: NOW }, scheduler: { ...LIVE, ...scheduler } }), NOW)
     const pause = { scope: 'harness:claude', class: 'usage_limit', harness: 'claude', model: null, until: NOW + 60, exhausted: false, reset_at: NOW + 3600, needs_you: false, hint: null }
     expect(live({ pauses: [pause] })).toMatchObject({ lamp: 'hollow-amber', text: "Claude's usage limit is reached.", why: expect.stringMatching(/, in 1h00m\. The run goes on by itself then\.$/) })
-    expect(live({ pauses: [{ ...pause, needs_you: true, class: 'auth', hint: 'log in to claude again' }] })).toMatchObject({ lamp: 'hollow-red', why: 'Log in to Claude again.' })
+    expect(live({ pauses: [{ ...pause, until: null, reset_at: null, needs_you: true, class: 'auth', hint: 'log in to claude again' }] })).toMatchObject({ lamp: 'hollow-red', why: 'Log in to Claude again.', act: { do: 'sign-in', harness: 'claude' } })
     // With a task at work, the table says who waits.
     expect(live({ pauses: [pause] }, [task({ id: 'a', status: 'RUNNING' }), ...waiting])).toBeNull()
     expect(live({ drained: true })).toMatchObject({ text: 'Nothing new starts until you let the run go on.', act: { do: 'carry-on' } })
@@ -311,6 +332,18 @@ describe('what comes next on a run', () => {
       act: { do: 'fix', of: 'review' },
       also: [{ do: 'see', tab: 'changes', findings: true }, { do: 'take-in' }],
     })
+    // forge lets it in: what was found is too small to hold it back, and is there to be read.
+    expect(done({ final_review: { verdict: 'ACCEPTED', published: true, findings: { confirmed: 1, plausible: 0, decision: 1, worst: 'P3' } } as RunDetail['final_review'] })).toMatchObject({
+      lamp: 'green',
+      text: 'Both tasks are in. The checks and the final review pass.',
+      why: expect.stringMatching(/^Its reviewer confirmed 1 finding, a P3, and leaves 1 for you to decide\./),
+      act: { do: 'take-in' },
+      also: [{ do: 'see', tab: 'changes', findings: true }, { do: 'follow-up' }],
+    })
+    // A review that settles nothing says nothing against the work either.
+    const unclear = { lamp: 'hollow-amber', why: 'Both tasks are in and the checks pass.', act: { do: 'review' }, also: [{ do: 'take-in' }, { do: 'see', tab: 'changes' }] }
+    expect(done({ final_review: { verdict: 'UNKNOWN', published: true } as RunDetail['final_review'] })).toMatchObject({ text: 'The final review has no clear verdict.', ...unclear })
+    expect(done({ final_review: { verdict: 'INVALIDATED', published: true } as RunDetail['final_review'] })).toMatchObject({ text: 'The final review does not count: files changed while it read them.', ...unclear })
     // The branch has it already: forge took it in, or somebody merged it.
     expect(done({}, landing({ has: true, branch: 'dev' }))).toMatchObject({ lamp: 'green', text: 'Both tasks are in dev.', also: [{ do: 'see' }] })
     expect(done({}, landing({ has: true }))?.act).toBeUndefined()
@@ -362,6 +395,9 @@ describe('what comes next on a run', () => {
       text: 'Both tasks are in, and the final review asks for changes.',
       also: [{ do: 'fix', of: 'review' }, see],
     })
+    const apart = { integration: { base: null, accepted: null, integrations: [{ name: 'integrate-1', at: NOW, ended: NOW, state: 'checks', branch: 'main', commit: null, conflicts: [] }] } }
+    expect(done('running', apart)).toMatchObject({ text: 'Both tasks are in, but the checks fail on main and this run together.', also: [see] })
+    expect(done('failed', apart)?.also).toEqual([{ do: 'fix', of: 'together' }, see])
     // In your branch already, with more on the way.
     expect(done('running', {}, landing({ has: true }))).toMatchObject({ lamp: 'amber', text: 'Both tasks are in main.', act: { do: 'run' }, also: [see] })
     expect(nextOf(run([merged('a')], { landed: { branch: 'main', at: NOW } }), NOW, undefined, chain('finished', { landed: true }))).toEqual({ lamp: 'green', text: "The run's work is in main.", why: undefined, also: [see] })
@@ -441,7 +477,14 @@ describe('what comes next on a run', () => {
         landing(),
       )
     expect(tried('conflict', { conflicts: ['src/cart.py'] })).toMatchObject({ lamp: 'red', text: 'main and this run changed the same lines.', why: expect.stringContaining('In src/cart.py.'), tried: NOW, act: { do: 'by-hand' }, also: [{ do: 'take-in' }, { do: 'see' }] })
-    expect(tried('checks')).toMatchObject({ text: 'The checks fail on main and this run together.', why: 'Nothing changed in main.' })
+    const fails = (known: boolean) => ({ name: 'test_total', suite: null, file: null, message: null, excerpt: null, known, log_line: null, lane: 'unit' })
+    expect(tried('checks', { checks: { status: 'FAIL', command: null, state: 'done', mode: 'lanes', failing: [fails(false), fails(true)] } })).toMatchObject({
+      text: 'The checks fail on main and this run together.',
+      why: '1 test fails. Nothing changed in main.',
+      act: { do: 'fix', of: 'together' },
+      also: [{ do: 'see', tab: 'verification', label: 'See what failed' }, { do: 'take-in' }],
+    })
+    expect(tried('checks')?.why).toBe('Nothing changed in main.')
     expect(tried('refused', { said: 'gpg: signing failed: No secret key' })).toMatchObject({
       lamp: 'red',
       text: 'git could not merge this run into main.',

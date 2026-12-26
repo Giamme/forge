@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -385,10 +386,9 @@ func fakeBrowser(t *testing.T) (string, string) {
 		t.Skip("no sh")
 	}
 	dir := t.TempDir()
-	picture := filepath.Join(dir, "picture.png")
 	write(t, dir, "picture.png", "\x89PNG\r\n\x1a\nstand-in")
 	args := filepath.Join(dir, "args.txt")
-	script := "#!/bin/sh\nfor a in \"$@\"; do echo \"$a\" >> '" + args + "'; case \"$a\" in --screenshot=*) cp '" + picture + "' \"${a#--screenshot=}\";; esac; done\n"
+	script := "#!/bin/sh\nhere=\"${0%/*}\"\nfor a in \"$@\"; do echo \"$a\" >> \"$here/args.txt\"; case \"$a\" in --screenshot=*) cp \"$here/picture.png\" \"${a#--screenshot=}\";; esac; done\n"
 	program := filepath.Join(dir, "chrome")
 	if err := os.WriteFile(program, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
@@ -440,7 +440,7 @@ func TestAShotDrawsTheFrameAtItsSizeWithNoNetwork(t *testing.T) {
 	args, _ := os.ReadFile(argsFile)
 	real, _ := filepath.EvalSymlinks(dir) // macOS's temp folder is behind a link
 	for _, want := range []string{"--headless=new", "--window-size=390,844", "--force-device-scale-factor=2", "--host-resolver-rules=MAP * ~NOTFOUND",
-		"file://" + filepath.ToSlash(filepath.Join(real, "frames", "home.html"))} {
+		(&url.URL{Scheme: "file", Path: filepath.ToSlash(filepath.Join(real, "frames", "home.html"))}).String()} {
 		if !strings.Contains(string(args), want+"\n") {
 			t.Errorf("no %s in %s", want, args)
 		}

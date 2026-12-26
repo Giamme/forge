@@ -1,20 +1,20 @@
 // The replay of a run on the Run map, as forge-ui replays one (app.js): Replay plays the run from its
 // start, or from where it was paused, at the chosen speed; the slider jumps to a moment; Live goes back
-// to the run as it is now. The stage moves every frame, the panel's readouts four times a second, and
-// the time range is forge-ui's own (runmodel.js timeRange).
+// to the run as it is now. The stage moves every frame, the panel's readouts four times a second. All of it
+// goes by the run's own clock (runmodel.js runClock), which passes over the hours in which nothing ran.
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import type { Stage } from '@/stage/load'
 import type { RunDetail } from './forge'
-import type { RunModel } from './runmap'
+import type { RunClock, RunModel } from './runmap'
 
 export interface Replay {
   // seconds since the epoch, or null: the run as it is now
   at: number | null
   playing: boolean
   // what the slider spans, or null while the run has not started
-  range: { start: number; end: number } | null
+  clock: RunClock | null
   toggle(): void
-  // jumps to a share of the range, from 0 (its start) to 1 (its end); stops a replay that plays
+  // jumps to a share of the clock, from 0 (its start) to 1 (its end); stops a replay that plays
   scrub(share: number): void
   live(): void
 }
@@ -52,7 +52,7 @@ export function useReplay(run: RunDetail | null, model: RunModel, speed: number,
 
   useEffect(() => stop, [stop])
 
-  const range = run ? model.timeRange(run, now()) : null
+  const clock = run ? model.runClock(run, { now: now() }) : null
 
   const toggle = useCallback(() => {
     if (frame.current !== null) {
@@ -62,24 +62,24 @@ export function useReplay(run: RunDetail | null, model: RunModel, speed: number,
       return
     }
     const { run: shown, model: rm } = current.current
-    const span = shown ? rm.timeRange(shown, now()) : null
-    if (!span) return
+    const from = shown ? rm.runClock(shown, { now: now() }) : null
+    if (!from) return
     const playedKey = shown!.key
-    let t = time.current === null || time.current >= span.end ? span.start : time.current
+    let t = time.current === null || time.current >= from.end ? from.start : time.current
     let last = performance.now()
     let painted = 0
     const step = (stamp: number) => {
       const { run: latest, speed: pace } = current.current
-      const bounds = latest && latest.key === playedKey ? rm.timeRange(latest, now()) : null
-      if (!bounds) {
+      const clock = latest && latest.key === playedKey ? rm.runClock(latest, { now: now() }) : null
+      if (!clock) {
         stop()
         return
       }
-      t = Math.min(bounds.end, t + pace * Math.min(0.25, (stamp - last) / 1000))
+      t = Math.min(clock.end, clock.time(clock.at(t) + pace * Math.min(0.25, (stamp - last) / 1000)))
       last = stamp
       time.current = t
       stageRef.current?.setReplay(t)
-      const ended = t >= bounds.end
+      const ended = t >= clock.end
       if (ended || stamp - painted > 250) {
         painted = stamp
         setAt(t)
@@ -100,10 +100,10 @@ export function useReplay(run: RunDetail | null, model: RunModel, speed: number,
   const scrub = useCallback(
     (share: number) => {
       const { run: shown, model: rm } = current.current
-      const span = shown ? rm.timeRange(shown, now()) : null
-      if (!span) return
+      const clock = shown ? rm.runClock(shown, { now: now() }) : null
+      if (!clock) return
       stop()
-      const t = span.start + (span.end - span.start) * Math.min(1, Math.max(0, share))
+      const t = clock.time(clock.total * Math.min(1, Math.max(0, share)))
       time.current = t
       setAt(t)
     },
@@ -116,5 +116,5 @@ export function useReplay(run: RunDetail | null, model: RunModel, speed: number,
     setAt(null)
   }, [stop])
 
-  return { at, playing, range, toggle, scrub, live }
+  return { at, playing, clock, toggle, scrub, live }
 }

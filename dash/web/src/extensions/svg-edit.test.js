@@ -246,6 +246,12 @@ describe('the drawing itself', () => {
     expect(draft.drawing.text).toBe('<svg viewBox="0 0 12 12" stroke-width=".5"><g clip-path="url(#c)"><path d="M0 0h12" stroke="url(#g)"/></g><defs><clipPath id="c"><path d="M0 0h12v12H0z"/></clipPath><linearGradient id="g" x1="0" y1="0" x2="12" y2="0" gradientUnits="userSpaceOnUse"/></defs></svg>')
   })
 
+  it('gets another size too while it has only what it will be made with', () => {
+    const draft = of('<defs><g id="a"><path d="M0 0h4v4H0z"/></g><filter id="f"><feOffset dx="1"/></filter></defs>', '<svg viewBox="0 0 24 24" width="24" height="24">')
+    edit.rescale(draft, { width: 48, height: 48 })
+    expect(draft.drawing.text).toMatch(/^<svg viewBox="0 0 48 48" width="48" height="48"><defs>.*<\/defs><\/svg>$/)
+  })
+
   it('is wrapped where its numbers cannot say it, and fills its size without the empty edge', () => {
     const draft = of('<defs><path id="p" d="M0 0h4v4H0z"/></defs><use href="#p" x="4"/>')
     edit.rescale(draft, { width: 48, height: 48 })

@@ -3,7 +3,6 @@
 // and home are. It names folders only, never files, and a read-only app answers too.
 import { useEffect, useState } from 'react'
 import { api, RequestError } from './api'
-import { repoName } from './forge'
 
 export interface FolderEntry {
   name: string
@@ -33,12 +32,12 @@ export function folderURL(path: string, hidden: boolean): string {
 // wholePath says that a text is written like the whole path of a folder.
 export const wholePath = (text: string): boolean => /^(~|[A-Za-z]:[\\/]|\/|\\\\)/.test(text)
 
-// repoAt is the repository a typed folder is in, or what is wrong with the folder.
-export async function repoAt(typed: string): Promise<{ repo: string } | { problem: string }> {
+// repoAt is the repository a typed folder is in, the folder itself where it is in none, or what is wrong with it.
+export async function repoAt(typed: string): Promise<{ repo: string } | { plain: string } | { problem: string }> {
   if (!wholePath(typed)) return { problem: 'Write the whole path of the folder, as in /home/you/src/shop.' }
   try {
     const { path, top } = await api.get<FolderListing>(folderURL(typed, false))
-    return top ? { repo: top } : { problem: `${repoName(path)} is not a git repository, and a run needs one. Run git init in it first.` }
+    return top ? { repo: top } : { plain: path }
   } catch (error) {
     if (!(error instanceof RequestError)) return { problem: 'The app did not answer. Try again.' }
     return { problem: error.status === 404 ? `There is no folder at ${typed}.` : `This folder cannot be used: ${error.message}.` }

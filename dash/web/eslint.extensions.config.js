@@ -27,6 +27,10 @@ export default defineConfig([
           selector: "CallExpression[callee.property.name='scrollTo'][arguments.0.value=0][arguments.1.value=0]",
           message: 'In WebKit scrollTo(0, 0) does nothing to a box that was hidden and is shown again: set its scrollTop.',
         },
+        {
+          selector: "ForOfStatement[await=true] > MemberExpression.right[property.name='body']",
+          message: 'WebKit, which draws forge’s own window on a Mac and on Linux, has no loop over a body: read it by body.getReader().',
+        },
         ...inEnglish,
       ],
     },

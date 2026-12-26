@@ -323,6 +323,7 @@ its last 20,000 behind a leading `…`. Their `truncated` lists the field names 
 | `GET /api/runs/<key>/verification/retry/log[/lines/<n>]` | `200 VerificationLog` of `verification.retry.log`, a single command's rerun |
 | `GET /api/runs/<key>/verification/lanes/<lane>/log[/lines/<n>]` | `200 VerificationLog` of `verification.lane.<lane>.log` |
 | `GET /api/runs/<key>/verification/lanes/<lane>/runs/<k>/log[/lines/<n>]` | `200 VerificationLog` of `verification.lane.<lane>.run-<k>.log` |
+| `GET /api/runs/<key>/integrations/<name>/verification/…` | the four above for a try to take the run in: the same files in its folder `<name>` (`integrate-<e>-<p>`) |
 | `GET /api/models` | `200 Models` |
 | `GET /api/health` | `200 {"app": "forge-ui", "version", "build", "pid", "controls": true\|false}`; `version` is forge's own (the root `VERSION` file, read when this server started), `null` when that file cannot be read; `controls` is `false` in read-only mode |
 | `GET /api/runs/<key>/controls` | `200` the `forge control show --json` object of a plan run (see Controls); `404` for a solo or unknown run |
@@ -354,6 +355,8 @@ its last 20,000 behind a leading `…`. Their `truncated` lists the field names 
 | `POST /api/storage/compact` | compact one run or all (`forge runs compact --logs`); authenticated, 900 s timeout |
 | `GET /api/models/reviewers` | `200` the `forge dataset reviewers --json` report (how each reviewer's PASSed work held up); no parameters |
 | `GET /api/projects` | `200 {projects: [ProjectRow]}`: one row per repository (see Projects) |
+| `GET /api/projects/of?folder=<absolute path>` | `200 {id, root, name, git}`: the project a folder is in, or would be; `400` when it is no folder |
+| `GET /api/projects/checkout?folder=<absolute path>` | `200 {branch, dirty}`: what a run that starts in a folder begins with, which is the last commit of its repository. `branch` is the one checked out there, `null` when none is; `dirty` is what is not committed, which such a run does not see: `{paths, total}`, the first 2,000 files by their paths from the repository's top, forge's own memory left out, or `null` when git did not say; `400` when it is no folder |
 | `GET /api/projects/<id>` | `200 Project`, `404` for an unknown id |
 | `GET /api/projects/<id>/findings[?refresh=1]` | `200 ProjectFindings`: every review's findings with status, tags, record and draft |
 | `GET /api/projects/<id>/memories[?refresh=1]` | `200 ProjectMemories`: what each checkout's memory gives models and every learning's state |
@@ -548,7 +551,7 @@ Every RunSummary field, plus:
                                     "verification_status": "PASS",
                                     "final_review": "integrate-1760622000-4300/final-review",
                                     "ended": 1760622300.0, "state": "merged", "branch": "main",
-                                    "commit": "5e6f...", "conflicts": []}]},
+                                    "commit": "5e6f...", "conflicts": [], "checks": Verification}]},
   "final_review": FinalReviewSummary,
   "final_reviews": [FinalReviewSummary, ...],
   "adoptions": [{"at": 1760621000.0, "base": "...", "tip": "...", "verdict": "PASS", "approved": false,
@@ -667,8 +670,10 @@ Every RunSummary field, plus:
   executions (`null` while one is unfinished or there is none).
   `state`, `branch` and `commit` come from `integrate.result` and `conflicts` (at most 50 paths) from
   `conflict.files`: the three are `null` and `conflicts` is `[]` for one that did not get that far or was made by an
-  older forge. With the state `refused` (git did not make the merge, though no file conflicts) `said` is its reason,
-  the last line of `merge.log`, or `null`.
+  older forge. With the states `checks` and `review` the `commit` is the merge that did not pass, which no branch is at
+  (`null` from an older forge). With the state `refused` (git did not make the merge, though no file conflicts) `said` is
+  its reason, the last line of `merge.log`, or `null`. The newest has its `checks` as well, those of your branch and the
+  run together, in the shape of `verification` above, or `null` when it ran none; the others have `null`.
 - `final_review` is the newest FinalReviewSummary (review and integrate dirs together, by the
   epoch in the name), or `null`; `final_reviews` lists the newest 20, newest first. That newest
   review's `outdated` is its own. `final_review_outdated` stays the published review's flag, so
@@ -889,9 +894,10 @@ Every RunSummary field, plus:
   changed that the task does not declare, `owner` the task that declares one, or `null`.
 - `decisions`: the rows of `tasks/<id>/decisions.tsv` as `{at, attempt, choice, reason}`, `reason` `null` when
   empty; `[]` without the file. A human's `retry=N` grants N more attempts (see `attempt_cap`).
-- `attempts_total`: the number of `attempts.tsv` rows whose status is not `INFRA`: an infrastructure stop
-  spends no attempt. A `MERGED` row of an attempt that has one already is not counted either: the merge came after
-  it (`accept`, or a retry of the merge alone). `attempt` is still the highest attempt number.
+- `attempts_total`: the number of `attempts.tsv` rows whose status is not `INFRA` or `STALE`: an infrastructure stop
+  spends no attempt, nor does one whose prompt changed while it ran. A `MERGED` row of an attempt that has one already
+  is not counted either: the merge came after it (`accept`, or a retry of the merge alone). A review made again of the
+  same attempt has a row and spends one, as the cap has it. `attempt` is still the highest attempt number.
 - `attempt_cap`: the attempt cap of the task: the plan's `max_attempts` (`8` without the file, `null` when it
   is `0`, no cap) plus the N of each `retry=N` decision; `null` when there is no cap. Solo runs have `null`.
 - `known_issues`: whether `known_issues.md` is a non-empty file.
@@ -911,7 +917,8 @@ Every RunSummary field, plus:
   attempt before it had (`said`: the first line of its implementer's last message, past a heading and without Markdown's
   marks, `null` when no model worked on it; with `asks`, the first sentence of that message that ends with a question
   mark, when one does), `{"why": "error", "said"}` for `ERROR`: the last line of its `task.out`, followed
-  through each `see FILE` to the log of the task that has the reason, or `null`.
+  through each `see FILE` to the log of the task that has the reason, or `null`. A `NEEDS_INPUT` task whose last
+  attempt left nothing new has `empty` or `same` too, with `said` `null`: its question is `needs_input`.
 - `waiting`: why a task that is not running waits, as far as the run dir says, or `null`:
   `{"kind": "stale", "status": "RUNNING", "command": "forge handoff resume <plan>"}` for a task a forge
   process that is gone left `RUNNING` (#229); else
@@ -2416,8 +2423,8 @@ Plain scripts unless noted; each defines one global and none parses API text as 
 
 | File | Global | What it is |
 |---|---|---|
-| `runmodel.js` | `ForgeRunModel` | pure data, no DOM: the plate layout (archivision's `plate()`), the atlas, plan and execution models, forge-schedule's rules projected forward, the critical path, concurrency, the state of every node at a time `t` (replay, verification lanes included), the finish node's verification LEDs (`verifyLeds`: one per lane in lanes mode, else one per run), filters. Also a CommonJS module, for `node --test` |
-| `gantt.js` | `ForgeGantt` | `render(container, run, {now, onSelect, sel, replay, critical, ghosts})`: attempts on wall-clock time in lanes; `strip(container, run, {now, replay})`: busy attempts and model calls against `max_parallel`. Under the attempts, the finish rows: `verify` (single-command verifications; the newest split into its runs back to back from its start, dashed because that placement is approximate), a `verify · <lane>` row per lane of a lanes verification (each run and rerun at its own time; a run with no exit is UNKNOWN once it ended, never FAIL) and `final review`. A lane or run item opens the verification inspector |
+| `runmodel.js` | `ForgeRunModel` | pure data, no DOM: the plate layout (archivision's `plate()`), the atlas, plan and execution models, forge-schedule's rules projected forward, the critical path, concurrency, the run's clock (`runClock`: it runs as time does while anything ran and folds a long stretch in which nothing did; the execution and the replay go by it), the state of every node at a time `t` (replay, verification lanes included), the finish node's verification LEDs (`verifyLeds`: one per lane in lanes mode, else one per run), filters. Also a CommonJS module, for `node --test` |
+| `gantt.js` | `ForgeGantt` | `render(container, run, {now, onSelect, sel, replay, critical, ghosts})`: attempts on the run's clock in lanes; `strip(container, run, {now, replay})`: busy attempts and model calls against `max_parallel`. Under the attempts, the finish rows: `verify` (single-command verifications; the newest split into its runs back to back from its start, dashed because that placement is approximate), a `verify · <lane>` row per lane of a lanes verification (each run and rerun at its own time; a run with no exit is UNKNOWN once it ended, never FAIL) and `final review`. A lane or run item opens the verification inspector |
 | `panel.js` | `ForgePanel` | `render(host, ctx)`: the inspector for a run, task, execution, final review, verification or integration; a split task's `Decomposition` section lists its subtasks (`decompositionSection`); for a task it opens on its `header` (its Prompt, Approach and Acceptance criteria texts, from the lazy detail once loaded), then its `trail`, its `summary` with the `summaries_override` switch, and `ForgeBrief`'s questions; fetches the lazy endpoints once per node; `ctx.diffHash(spec)` links into the diff viewer, `ctx.onFractal(task, TaskFractal)` hands a task's tree to the stage |
 | `verifyview.js` | `ForgeVerify` | `render(host, {run, now, fetchJSON, rerender})`: the verification inspector panel.js delegates to: while it runs, the elapsed time, step, last line and a flag past 5 minutes without output, and a live tail of the followed lane's log (or the single log) read again each poll; when it failed, the failing tests first, grouped by lane with new or known, each opening its lane's log at its line (in an export, the tail); a lanes table (state, time, reruns, counts). Pure helpers (`model`, `laneRow`, `groupFailing`, `idleWarning`, `openStep`, `tailLane`, `logPath`, `linesPath`, `tailLines`) are a CommonJS module too |
 | `checksview.js` | `ForgeChecks` | where each task stands and the checks its agents ran: `cell(task, now, ctx)` (the task table's Now column: the running call and for how long, a `quiet N min` flag past 5 minutes without output, or why it waits), `nowSection`, `execSection` and the attempts' checks and acceptance-criteria lines (`taskChecks`, `underExecution`, `attemptCriteria`) for panel.js, `schedulerFields` (the run inspector), `banner(head, ctx)` (the run header: environment problems more than one task met, read again at most every 15 s while tasks run) and `tick(root, now)`, which app.js calls each refresh to move `data-since`, `data-until` and `data-quiet` times. Pure helpers (`nowModel`, `waitingModel`, `nowRank`, `checkRow`, `countsText`, `coverageModel`, `bannerProblems`, `schedulerModel`, `quietText`, `untilText`) are a CommonJS module too |
@@ -2436,7 +2443,7 @@ Plain scripts unless noted; each defines one global and none parses API text as 
 | `search.js` | `ForgeSearch` | `init({runs, commands, go, cloudFilter})`: the quick jump (Ctrl/⌘ K, `/`), ranked by `ForgeRunModel.searchRank` |
 | `notify.js` | `ForgeNotify` | `init({go})`, `observe(runs)` on each poll of the run list (`ForgeRunModel.statusEvents`), `open()`, `background()`: the bell, its log, the title count, the favicon dot and browser notifications |
 | `map3d.js` | `ForgeMap3D` | `load()` imports `scene3d.js` (and so three.js) on first use, with a 12 s timeout, or in an export the bundled stage from a `blob:` URL; `state` is `idle`, `loading`, `ready` or `unavailable`, `message()` says why |
-| `scene3d.js` | (ES module) | `createStage(host, {onSelect, onOpenRun, onBack, onMode, cloud})`: the atlas, plan and execution scenes, live status updates without rebuilding, overlays, replay, Fractal trees over opened tasks (`setFractal`), and `showCloud(runs, opts)` |
+| `scene3d.js` | (ES module) | `createStage(host, {onSelect, onOpenRun, onBack, onMode, alone, between, cloud})` (`alone`: the wheel is the stage's before a press on it; `between(from, to)`: how the page writes from when to when, in epoch seconds, `to` null for what runs now): the atlas, plan and execution scenes, live status updates without rebuilding, overlays, replay, Fractal trees over opened tasks (`setFractal`), and `showCloud(runs, opts)` |
 | `cloud3d.js` | (ES module) | `createCloud(engine, host, callbacks)`: the run cloud on the stage's engine (blocks or orbs, labels, frames, drag and drop kept per layout in this browser) |
 | `iso.js` | (ES module) | the iso-glow engine ported from archivision: renderer, materials, blocks, labels, cables, camera (plate and free profiles), picking and grabbing, shared solids, sprites, drawn on demand |
 

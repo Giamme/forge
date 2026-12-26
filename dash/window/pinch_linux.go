@@ -47,9 +47,9 @@ func (d *desktop) takePinch(window uintptr) func(event uintptr, kind int32) bool
 	}
 }
 
-// keepSize has the web view leave the page as large as it is, for fingers on a screen too: the page hears those itself, as
+// restZoom has the web view leave the page as large as it is, for fingers on a screen too: the page hears those itself, as
 // pointers.
-func (d *desktop) keepSize() {
+func (d *desktop) restZoom() {
 	var (
 		watchers func(widget uintptr) uintptr
 		many     func(list uintptr) uint32

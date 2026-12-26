@@ -598,7 +598,7 @@ async function thatMoves({ page, step, fail, picture, bin, env, dir, at, write, 
 // aFile looks at a 3D file of the project as it is, which writes nothing, and makes a model of its parts. In another model
 // it comes in one piece, and is taken apart there; its movement comes with it.
 async function aFile({ page, step, fail, picture, at, read, frame, studio, wall, view, keys }) {
-  // The crane's own .glb is one that another program could have written.
+  // The crane's own .glb is one that another program could have written, but for the word in it on whose it is.
   const [glb, old] = ['models/crane/crane.glb', 'assets/old-crane.glb']
   await studio(() => window.model.studio.open('models/crane'))
   await view.focus()
@@ -606,7 +606,7 @@ async function aFile({ page, step, fail, picture, at, read, frame, studio, wall,
   const bytes = await until(() => existsSync(at(glb)) && readFileSync(at(glb)), 20)
   await keys('Control+KeyZ')
   if (!bytes || !(await until(() => !existsSync(at(glb))))) return fail(`the crane written as a .glb, and taken back: ${!!bytes}`)
-  writeFileSync(at(old), bytes)
+  writeFileSync(at(old), Buffer.from(bytes.toString('latin1').replace('"of":"models/crane"', '"by":"models/crane"'), 'latin1'))
   await studio(() => window.model.studio.go('wall'))
   const models = readdirSync(at('models')).join()
   // The card is new: its picture comes while a hand is still down on it, and the press counts all the same.
@@ -1003,7 +1003,7 @@ async function inTabs({ page, step, fail, picture, at, goTo, keys, bin, env, dir
   await shows('the middle button', 'Model,Crane*')
   await tab('Model').click()
   await card('models/buoy').focus()
-  await keys('Control+Enter')
+  await keys('ControlOrMeta+Enter')
   await its('Buoy')
   await shows('Ctrl Enter', 'Model,Crane,Buoy*')
   await tab('Model').click()

@@ -661,6 +661,15 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
   const inList = await until(() => page.locator('[data-piece="architecture/runs-mark"]').first().textContent({ timeout: 500 }).catch(() => ''), 150)
   await goTo(`#/runs/${encodeURIComponent(key)}`)
   const inHeader = await until(() => page.locator('[data-piece="architecture/run-mark"]').first().textContent({ timeout: 500 }).catch(() => ''), 150)
+  // Its title is cut when it is long, and never the mark beside it.
+  const uncut = await page.locator('[data-slot=run-strip] h1').evaluate((title) => {
+    const [text, marks] = [title.firstChild, title.nextElementSibling]
+    const words = text.nodeValue
+    text.nodeValue = `${words} `.repeat(20)
+    const fits = title.scrollWidth > title.clientWidth && marks.scrollWidth <= marks.clientWidth
+    text.nodeValue = words
+    return fits
+  })
   await runFacts(page)
   const ofIt = await sectionOf('run-part')
   await picture('architecture-run-section')
@@ -671,8 +680,8 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
   })
   const address = await page.evaluate(() => location.hash)
   await picture('architecture-run-tab')
-  if (!inList?.endsWith('1 broken rule') || !inHeader?.endsWith('1 broken rule') || !ofIt.words.includes('web now uses Storage, against a rule') || led?.tone !== 'bad' || led.run !== key || led.leaves || address !== `#/runs/${key}/architecture.run`) {
-    fail(`on the run: ${JSON.stringify({ inList, inHeader, words: ofIt.words.slice(0, 300), led, address })}`)
+  if (!inList?.endsWith('1 broken rule') || !inHeader?.endsWith('1 broken rule') || !uncut || !ofIt.words.includes('web now uses Storage, against a rule') || led?.tone !== 'bad' || led.run !== key || led.leaves || address !== `#/runs/${key}/architecture.run`) {
+    fail(`on the run: ${JSON.stringify({ inList, inHeader, uncut, words: ofIt.words.slice(0, 300), led, address })}`)
   } else step("a run says '1 broken rule' in its header, in the list and in its Run tab; a press on the line leads to its own map, at that change")
   await goTo(`#/projects/${encodeURIComponent(project.id)}/runs`)
   const ofProject = await sectionOf('project-part')

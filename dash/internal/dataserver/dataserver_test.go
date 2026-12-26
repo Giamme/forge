@@ -329,6 +329,22 @@ func TestForgeUpdatedUnderItRestartsOnTheNewCode(t *testing.T) {
 	}
 }
 
+// npm puts another folder in the place of forge's, which on Windows no program may stand in.
+func TestForgesFolderIsReplacedWhileItsServerRuns(t *testing.T) {
+	root, next := fakeRoot(t), fakeRoot(t)
+	os.WriteFile(filepath.Join(next, "ui", "forge_ui", "server.py"), []byte("the next one"), 0o644)
+	s, _, _, _ := supervise(t, root)
+	waitFor(t, "up", func() bool { return s.Status().State == Up })
+	first := s.Status()
+	if err := os.Rename(root, root+"-before"); err != nil {
+		t.Fatalf("forge's folder does not make room: %v", err)
+	}
+	if err := os.Rename(next, root); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the next forge's server", func() bool { st := s.Status(); return st.State == Up && st.PID != first.PID && st.Build != first.Build })
+}
+
 func TestFailedSupervisorsStayFailed(t *testing.T) {
 	var got []Status
 	s := Fail(NoPython, "no Python 3.9 or later was found", func(st Status) { got = append(got, st) })
@@ -406,7 +422,7 @@ func TestTheRealForgeUIListsRegisteredRuns(t *testing.T) {
 	if err != nil {
 		t.Fatalf("demo runs: %v", err)
 	}
-	dirs := strings.Fields(string(out))
+	dirs := strings.Split(strings.TrimSpace(strings.ReplaceAll(string(out), "\r\n", "\n")), "\n")
 	for _, dir := range dirs {
 		register := exec.Command(python, "-I", filepath.Join(root, "scripts", "forge_registry.py"), "register", dir)
 		register.Env = env

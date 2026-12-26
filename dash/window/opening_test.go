@@ -4,6 +4,8 @@ import (
 	"io"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -110,6 +112,19 @@ func TestTheWindowIsThereBeforeTheApp(t *testing.T) {
 	<-over
 	if got := w.done(); got != "" {
 		t.Errorf("a second open had brought the app: did %q", got)
+	}
+}
+
+// A window that another one makes room for is up with its own page, whether the app starts or not. It says so once.
+func TestTheWindowIsUpWithItsOwnPage(t *testing.T) {
+	w := tryDesktop("darwin")
+	w.link, w.o.readyFile = nil, filepath.Join(t.TempDir(), "ready")
+	for i := range 2 {
+		w.opened()
+		if _, err := os.Stat(w.o.readyFile); (err == nil) != (i == 0) {
+			t.Errorf("after its page %d: %v", i+1, err)
+		}
+		_ = os.Remove(w.o.readyFile)
 	}
 }
 

@@ -189,7 +189,7 @@ function stateLine(e: Extension, app: boolean): string {
     case 'consent':
       return 'It waits for your OK: nothing of it runs yet.'
     case 'changed':
-      return 'It asks for something new, and stays off until you allow it.'
+      return 'It changed what it asks for, and stays off until you allow that.'
     case 'problems':
       if (e.problems.some((p) => p.newer)) return 'It is made for a newer forge than this one. It can run once you have updated forge (forge update).'
       return 'It has problems, so it cannot run. Fix them in its folder; the app reads it again on its own.'
@@ -206,12 +206,14 @@ function Card({ extension: e, busy, off, onAllow }: { extension: Extension; busy
   const diff = changed ? cardDiff(e.allowed, e.asks, e.programs, e.unsure, panels) : []
   const moved = diff.filter((line) => line.change)
   const same = diff.filter((line) => !line.change)
+  // One that asks for no more and no less, but has changed the words of a tool, say, is told as that.
+  const more = moved.some((line) => line.change !== 'other')
   return (
     <section aria-labelledby={id} data-slot="consent-card" className="rounded-panel border border-rule-2 bg-module-2">
       <div className="sticky top-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-t-panel border-b border-rule bg-module-2 px-3.5 py-2.5">
         <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-0.5">
           <h3 id={id} className="m-0 text-item text-ink-strong">
-            {changed ? `${e.name} now asks for something else` : `${e.name} asks to`}
+            {!changed ? `${e.name} asks to` : more ? `${e.name} now asks for something else` : `${e.name} changed some of what you allowed`}
           </h3>
           <p className="m-0 text-body text-muted-foreground">{changed ? 'It stays off until you allow the change.' : 'You can turn it off or remove it at any time.'}</p>
         </div>
@@ -222,7 +224,11 @@ function Card({ extension: e, busy, off, onAllow }: { extension: Extension; busy
       <div className="flex flex-col gap-4 px-3.5 py-3">
         {changed ? (
           <>
-            <ChangedLines lines={moved} />
+            {moved.length ? (
+              <ChangedLines lines={moved} />
+            ) : (
+              <p className="m-0 text-body text-ink">It asks for the same as before. Only the order in which its file says so changed.</p>
+            )}
             {same.length > 0 && (
               <details>
                 <summary className="text-body text-ink-2 hover:text-ink-strong">
@@ -246,7 +252,7 @@ const short = (commit: string) => commit.slice(0, 7)
 const pinned = (ref: string | undefined) => !!ref && /^[0-9a-f]{40}$/.test(ref)
 
 // Origin names the repository and commit an extension came from, and looks for a newer commit of its
-// ref. Putting one in is the user's click; one that asks for more is off until its card is accepted.
+// ref. Putting one in is the user's click; one that asks for something else is off until its card is accepted.
 function Origin({ extension: e, off }: { extension: Extension; off?: string }) {
   const origin = e.origin!
   const [found, setFound] = useState<ExtensionUpdate | null>(null)
@@ -301,7 +307,7 @@ function Origin({ extension: e, off }: { extension: Extension; off?: string }) {
           Look for an update
         </Button>
       )}
-      {newer && <span className="text-body text-ink-2">A newer commit is there. If it asks for more than now, it stays off until you accept the difference.</span>}
+      {newer && <span className="text-body text-ink-2">A newer commit is there. If it asks for anything else than now, it stays off until you allow the change.</span>}
       {said && (
         <span role="status" className="text-body text-ink-2">
           {said}

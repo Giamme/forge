@@ -315,6 +315,23 @@ describe('Chat', () => {
     expect(screen.getByRole('button', { name: 'Draft the goal' })).toBeDisabled()
   })
 
+  it('an answer that failed for want of an account opens a terminal to sign in', async () => {
+    const asked: unknown[] = []
+    await panel(<ChatPanel />, {
+      routes: {
+        [PATH]: ended({ text: 'Claude is not signed in.', failure: { code: 8, cause: 'auth', harness: 'claude', hint: 'log in to claude again' } }),
+        'POST /app/terminals': (body: unknown) => {
+          asked.push(body)
+          return { id: 't1', title: 'Sign in to Claude', command: ['sh'], dir: '/r', opener: 'you', cols: 80, rows: 24, pid: 1, started: '', running: true, attached: 0 }
+        },
+      },
+    })
+    const said = (await screen.findByText('Claude is not signed in.')).closest('[data-slot="chat-failed"]') as HTMLElement
+    expect(within(said).getByRole('button', { name: 'Try again' })).toBeEnabled()
+    await userEvent.click(within(said).getByRole('button', { name: 'Sign in to Claude' }))
+    await waitFor(() => expect(asked).toEqual([{ typed: 'claude auth login', title: 'Sign in to Claude' }]))
+  })
+
   it('an answer you stopped keeps what it had written, and only the newest has a Try again', async () => {
     const talk = ended({ kind: 'stopped', text: 'Stopped before it answered.' })
     talk.messages.push(

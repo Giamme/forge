@@ -1,6 +1,7 @@
 package extensions
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -134,11 +135,11 @@ func TestAStoreThatCannotBeReadIsNotEmpty(t *testing.T) {
 	if _, err := l.call(e.Key, "store.set", `{"key": "b", "value": 3}`); err != nil {
 		t.Fatal(err)
 	}
-	aside, _ := filepath.Glob(file + ".broken-*")
+	aside, _ := fs.Glob(os.DirFS(filepath.Dir(file)), filepath.Base(file)+".broken-*")
 	if len(aside) != 1 {
 		t.Fatalf("aside: %v", aside)
 	}
-	if data, _ := os.ReadFile(aside[0]); string(data) != broken {
+	if data, _ := os.ReadFile(filepath.Join(filepath.Dir(file), aside[0])); string(data) != broken {
 		t.Fatal("what was in it is lost")
 	}
 }
@@ -164,7 +165,7 @@ func TestSecretsThatCannotBeReadAreNotLost(t *testing.T) {
 	if _, err := l.m.SetSecret(e.Key, "", "token", "new"); err != nil {
 		t.Fatal(err)
 	}
-	if left, _ := filepath.Glob(l.m.secretsFile(e) + "?*"); len(left) != 0 {
+	if left, _ := fs.Glob(os.DirFS(filepath.Dir(l.m.secretsFile(e))), filepath.Base(l.m.secretsFile(e))+"?*"); len(left) != 0 {
 		t.Fatalf("left beside it: %v", left)
 	}
 }

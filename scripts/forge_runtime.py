@@ -442,7 +442,12 @@ def _finish(attempt: Path, root: Path, role: str, harness: str, rc: str) -> None
 # behaviour. So every pattern is a strong phrase, and prose is never scanned when the
 # harness exited 0 with a real final message.
 INFRA_TAIL_BYTES = 2048
-RETRY_CAP_S = 24 * 3600
+RETRY_CAP_S = 31 * 24 * 3600     # the furthest end of a limit that is believed: a month's
+# "try again at 5:11 PM" is any moment of that minute: what told it left the seconds out.
+CLOCK_STEP_S = 60
+# A time that has just passed is still the one that was meant: two clocks differ, or the limit lifts a little late. The
+# same words are taken for tomorrow's only once this is over.
+CLOCK_LATE_S = 300
 DETAIL_MAX = 200
 
 
@@ -532,7 +537,8 @@ _WAIT_RE = _P(r"\bwait(?:ing)?\s+(?P<d>%s)" % _DURATION, re.I)
 _AFTER_RE = _P(r"\bretry[ _-]?after\W{0,4}(?P<d>%s|\d+(?:\.\d+)?)" % _DURATION, re.I)
 _CLOCK_RE = _P(
     r"\b(?:resets?|try again|available again|retry)\s*(?:at|on|after)?\s*"
-    r"(?:(?P<mon>jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(?P<day>\d{1,2})(?:st|nd|rd|th)?,?\s*(?:at\s+)?)?"
+    r"(?:(?P<mon>jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(?P<day>\d{1,2})(?:st|nd|rd|th)?"
+    r"(?:,?\s+(?P<year>20\d{2})\b)?,?\s*(?:at\s+)?)?"
     r"(?P<h>\d{1,2})(?::(?P<m>\d{2}))?\s*(?:(?P<ap>[ap]\.?m\.?)(?![A-Za-z]))?"
     r"(?:\s*\((?P<tz>[A-Za-z0-9_/+-]+)\))?", re.I)
 
@@ -566,19 +572,26 @@ def _clock_seconds(match: 're.Match', now: float) -> float | None:
         except Exception:
             tz = None            # unknown zone name or no tz database: fall back to local time
     current = datetime.datetime.fromtimestamp(now, tz)
+    named = dict(hour=hour, minute=minute, second=0, microsecond=0)
     if match.group('mon'):
-        try:
-            target = current.replace(month=_MONTHS[match.group('mon').lower()[:3]], day=int(match.group('day')),
-                                     hour=hour, minute=minute, second=0, microsecond=0)
-        except ValueError:
-            return None
-        if target <= current:
-            target = target.replace(year=target.year + 1)
-    else:
-        target = current.replace(hour=hour, minute=minute, second=0, microsecond=0)
-        if target <= current:
-            target += datetime.timedelta(days=1)
-    return target.timestamp() - now
+        named.update(month=_MONTHS[match.group('mon').lower()[:3]], day=int(match.group('day')))
+        if match.group('year'):
+            named.update(year=int(match.group('year')))
+    try:
+        target = current.replace(**named)
+        over = now - target.timestamp()
+        if not match.group('mon') and over < CLOCK_LATE_S - 86400:
+            over += 86400        # 11:59 PM, read just after midnight
+        if over < CLOCK_STEP_S:
+            return CLOCK_STEP_S - over
+        if over < CLOCK_LATE_S:
+            return CLOCK_LATE_S - over
+        if match.group('year'):
+            return 0.0
+        target = target.replace(year=target.year + 1) if match.group('mon') else target + datetime.timedelta(days=1)
+    except ValueError:           # no such day, or none next year
+        return None
+    return target.timestamp() + CLOCK_STEP_S - now
 
 
 def retry_after(text: str, now: float | None = None) -> int | None:
@@ -967,8 +980,10 @@ def cutoff_command(log: str, harness: str) -> None:
 
 
 def report(root: str) -> None:
+    import forge_posix
     records = []
-    for path in sorted(Path(root).rglob('attempts/*/metrics.json')):
+    kept = (Path(folder, 'metrics.json') for folder, _, files in forge_posix.walk(root) if 'metrics.json' in files)
+    for path in sorted(one for one in kept if one.parent.parent.name == 'attempts'):
         record = json.loads(path.read_text())
         record['artifact'] = str(path)
         # The attempt's agent and skills (#238), when it had any.

@@ -185,6 +185,15 @@ class NodeTests(Case):
             self.assertIn(needle, text)
         self.assertNotIn('set aside', text)
 
+    def test_a_last_try_that_changed_nothing_does_not_hide_what_the_review_found(self):
+        folder = self.plan / 'tasks/whole'
+        (folder / 'qa.last').write_text('The retry changed nothing: the diff is byte-identical to the previous attempt.\n')
+        (folder / 'noretry').write_text('')
+        (folder / 'retry_findings.md').write_text('- [P2] docs/a.md:3 — The docs half is missing.\nFORGE_VERDICT: FAIL\n')
+        text = self.node_prompt()
+        self.assertIn('# The last try\n\nThe retry changed nothing', text)
+        self.assertIn('# The last review of the work so far\n\n- [P2] docs/a.md:3 — The docs half is missing.', text)
+
     def test_the_question_follows_the_start_and_the_runs_limit(self):
         (self.plan / 'decomposition.json').write_text(json.dumps({'version': 1, 'nodes': {}, 'limits': {
             'depth': 2, 'children': 3, 'nodes': 24}}))

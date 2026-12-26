@@ -742,6 +742,42 @@ func TestALinkToAnotherSiteOpensInTheUsersBrowser(t *testing.T) {
 	}
 }
 
+// A page is gone once it has stayed away, whatever other page is there: one that connects again by its own mark is the same.
+func TestAPageThatStaysAwayIsGone(t *testing.T) {
+	f := newFixture(t, nil, func(o *Options) { o.Hub.PageAway = 200 * time.Millisecond })
+	headers := http.Header{"Origin": {"http://127.0.0.1:" + strconv.Itoa(f.port)}, TokenHeader: {token}}
+	open := func(mark string) *websocket.Conn {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		conn, _, err := websocket.Dial(ctx, "ws://127.0.0.1:"+strconv.Itoa(f.port)+"/app/ws?page="+mark, &websocket.DialOptions{HTTPHeader: headers})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { conn.CloseNow() })
+		read(t, conn) // hello
+		return conn
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	first, again := open("first"), open("first")
+	open("second")
+	gone, unknown := f.hub.Gone(ctx, "first"), f.hub.Gone(ctx, "")
+	first.CloseNow()
+	select {
+	case <-gone:
+		t.Fatal("a page that is connected again was taken for gone")
+	case <-unknown:
+		t.Fatal("a page that names no mark was taken for gone")
+	case <-time.After(3 * f.hub.PageAway):
+	}
+	again.CloseNow()
+	select {
+	case <-gone:
+	case <-time.After(10 * time.Second):
+		t.Fatal("a page that stays away was not taken for gone")
+	}
+}
+
 // One page runs the extensions' background pages: the oldest subscribed; when it leaves, the next.
 func TestOnePageRunsTheBackgroundPages(t *testing.T) {
 	f := newFixture(t, nil)

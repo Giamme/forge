@@ -105,7 +105,8 @@ export async function createEngine(host, { reduceMotion = false, alone = false }
   const box = () => { const r = host.getBoundingClientRect(); return [Math.max(1, Math.round(r.width)), Math.max(1, Math.round(r.height))]; };
   let [VW, VH] = box();
   const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  const sharp = () => Math.min(devicePixelRatio || 1, 2);   // as many points as the screen has: more than two cost much and show nothing
+  renderer.setPixelRatio(sharp());
   renderer.setSize(VW, VH);
   const canvas = renderer.domElement;
   canvas.className = 'stage-canvas';
@@ -496,11 +497,11 @@ export async function createEngine(host, { reduceMotion = false, alone = false }
     return COLORS.get(key);
   }
   // a state's lamp as lit on the plate (--st-lit), and as ink for print on it (--st)
-  const stClass = s => 'st-' + String(s || 'unknown').toLowerCase().replace(/[^a-z0-9_-]/g, '');
+  const stClass = s => 'st-' + String(s || 'none').toLowerCase().replace(/[^a-z0-9_-]/g, '');
   const statusColor = s => cssColor(stClass(s), '--st-lit') || cssColor(stClass(s), '--st') || new THREE.Color('#888888');
   const statusHex = s => '#' + (cssColor(stClass(s), '--st') || statusColor(s)).getHexString();
   // a finding severity's colour (--sev on .sev-P0…P3): a ramp of its own, never a status lamp
-  const sevColor = p => cssColor('sev-' + String(p).replace(/[^A-Za-z0-9]/g, ''), '--sev') || statusColor('unknown');
+  const sevColor = p => cssColor('sev-' + String(p).replace(/[^A-Za-z0-9]/g, ''), '--sev') || statusColor('none');
   const sevHex = p => '#' + sevColor(p).getHexString();
   // A state whose lamp is hollow (--st-fill: transparent) waits for somebody, or was cut short. On a page that sets
   // --stage-hollow its part in 3D is hollow too: an edge in the state's colour, and a body without a tint.
@@ -720,9 +721,14 @@ export async function createEngine(host, { reduceMotion = false, alone = false }
   const io = typeof IntersectionObserver === 'function' ? new IntersectionObserver(es => { onScreen = es.some(e => e.isIntersecting); if (onScreen) { if (unread) setTheme(theme); invalidate(); } }) : null;
   if (io) io.observe(host);
   function resize() {
-    const [w, h] = box(); if (w === VW && h === VH) return;
+    const [w, h] = box(), ratio = sharp(), other = ratio !== renderer.getPixelRatio();
+    if (w === VW && h === VH && !other) return;
     VW = w; VH = h;
     persp.aspect = VW / VH; persp.updateProjectionMatrix(); orthoFrustum();
+    if (other) {
+      renderer.setPixelRatio(ratio); composer.setPixelRatio(ratio);
+      for (const t of SCREEN) { t.measure(); t.tex.dispose(); t.gone = true; }
+    }
     renderer.setSize(VW, VH); composer.setSize(VW, VH);
     const res = devRes();
     outlineMat.uniforms.res.value.copy(res); lineMat.resolution.copy(res); majorMat.resolution.copy(res); accentLineMat.resolution.copy(res);
@@ -731,6 +737,14 @@ export async function createEngine(host, { reduceMotion = false, alone = false }
   }
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(resize) : null;
   if (ro) ro.observe(host);
+  // A window that is carried to a screen with other points keeps its size, and only this tells of it.
+  let points = null;
+  const onPoints = () => { heedPoints(); resize(); };
+  function heedPoints() {
+    points?.removeEventListener('change', onPoints);
+    points = matchMedia(`(resolution: ${devicePixelRatio || 1}dppx)`); points.addEventListener('change', onPoints);
+  }
+  heedPoints();
 
   /* ---------- pointer: picking, click (not drag) and hover ---------- */
   const RAY = new THREE.Raycaster(), NDC = new THREE.Vector2();
@@ -760,6 +774,12 @@ export async function createEngine(host, { reduceMotion = false, alone = false }
   function inPlane(cx, cy) {
     const facing = new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()), controls.target);
     return rayAt(cx, cy).ray.intersectPlane(facing, new THREE.Vector3());
+  }
+  // The same on the ground, where the plates lie, so that the camera stays on them. Near the horizon that is far away, and
+  // above it nowhere: there it is the camera's plane again.
+  function onGround(cx, cy) {
+    const at = rayAt(cx, cy).ray.intersectPlane(new THREE.Plane(UP, -controls.target.y), new THREE.Vector3());
+    return at && at.distanceTo(controls.target) < 2 * camera.position.distanceTo(controls.target) ? at : inPlane(cx, cy);
   }
   /* Control profiles: 'plate' is the run and map views (orbit above the plate, zoom only once the stage
      is engaged, so the page still scrolls, unless the stage is alone); 'free' is the full-screen cloud (look
@@ -830,7 +850,7 @@ export async function createEngine(host, { reduceMotion = false, alone = false }
     e.preventDefault(); e.stopPropagation(); cancelCam();
     const px = e.deltaY * [1, 16, 100][e.deltaMode], pinched = e.ctrlKey && Math.abs(px) < 50;
     const k = Math.exp(-(pinched ? px * .01 : THREE.MathUtils.clamp(px, -240, 240) * .0016));
-    if (px) zoomBy(k, 0, profile === 'free' ? inPlane(e.clientX, e.clientY) : null);
+    if (px) zoomBy(k, 0, (profile === 'free' ? inPlane : onGround)(e.clientX, e.clientY));
   }, { capture: true, passive: false });
   canvas.addEventListener('keydown', e => {
     if (grab && e.key === 'Escape') { e.preventDefault(); endGrab(e, 'cancel'); return; }
@@ -867,19 +887,22 @@ export async function createEngine(host, { reduceMotion = false, alone = false }
   // screen: true keeps a constant size in pixels (px tall), else the sprite is w × h plan units in the world
   const SCREEN = new Set(), AT = new THREE.Vector3();
   function sprite(w, h, P, draw, { screen = false, px = 14 } = {}) {
-    // one of a constant size has one point for each of the screen's: made finer, it would come out soft
-    const ratio = renderer.getPixelRatio(), finest = screen ? px / h * ratio : P;
-    const s = Math.max(.6, Math.min(finest, 1024 / w, 1024 / h)), cw = Math.max(2, Math.ceil(w * s)), ch = Math.max(2, Math.ceil(h * s));
-    const c = document.createElement('canvas'); c.width = cw; c.height = ch;
+    const c = document.createElement('canvas'); let cw = 2, ch = 2;
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
     if (screen) { tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; }
     const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false, sizeAttenuation: !screen });
     const sp = new THREE.Sprite(mat); sp.renderOrder = 4;
-    const t = { c, x: c.getContext('2d'), tex, s, w, h, mesh: sp, mat, gone: false, px: s === finest ? [cw / ratio, ch / ratio] : [px * w / h, px], at: null };
-    t.redraw = () => { if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; } const x = t.x; x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, cw, ch); draw(x, s, PALC, t); t.gone = false; tex.needsUpdate = true; };
+    const t = { c, x: c.getContext('2d'), tex, s: 0, w, h, mesh: sp, mat, gone: false, px: null, at: null };
+    // one of a constant size has one point for each of the screen's: made finer, it would come out soft
+    t.measure = () => {
+      const ratio = renderer.getPixelRatio(), finest = screen ? px / h * ratio : P, s = t.s = Math.max(.6, Math.min(finest, 1024 / w, 1024 / h));
+      cw = Math.max(2, Math.ceil(w * s)); ch = Math.max(2, Math.ceil(h * s));
+      t.px = s === finest ? [cw / ratio, ch / ratio] : [px * w / h, px];
+    };
+    t.redraw = () => { if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; } const x = t.x; x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, cw, ch); draw(x, t.s, PALC, t); t.gone = false; tex.needsUpdate = true; };
     tex.onUpdate = () => { c.width = c.height = 1; };
     sp.onBeforeRender = () => { if (t.gone) t.redraw(); if (screen) onPixels(t); };
-    sp.userData.tp = t;
+    sp.userData.tp = t; t.measure();
     if (screen) { SCREEN.add(t); screenScale(t); } else sp.scale.set(w * TS, h * TS, 1);
     t.redraw(); TXT.add(t); return t;
   }
@@ -948,7 +971,7 @@ export async function createEngine(host, { reduceMotion = false, alone = false }
   function dispose() {
     disposed = true; if (raf) cancelAnimationFrame(raf); raf = 0;
     media.removeEventListener('change', onScheme); window.removeEventListener('forge-theme', onScheme); document.removeEventListener('visibilitychange', onVisibility);
-    if (io) io.disconnect(); if (ro) ro.disconnect();
+    if (io) io.disconnect(); if (ro) ro.disconnect(); points.removeEventListener('change', onPoints);
     controls.dispose(); disposeGroup(scene); target.dispose(); composer.dispose && composer.dispose(); renderer.dispose();
     canvas.remove(); probe.remove();
   }

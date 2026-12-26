@@ -5,6 +5,7 @@ import '../~kit/controls.js'
 import { forge } from '../~kit/forge-kit.js'
 import { html, nothing, render, repeat } from '../~kit/html.js'
 import { toBlob } from '../~kit/picture.js'
+import { following } from '../~kit/run-files.js'
 import { count, headOf } from '../ai/words.js'
 import { Library, wordsOf } from '../doc/library.js'
 import { HOW, changesOf, textsOf } from '../doc/run.js'
@@ -24,7 +25,7 @@ const hello = await forge.hello
 const slot = hello.piece?.slot
 let context = hello.context ?? {}
 
-const library = new Library(forge)
+const library = new Library(forge, { exports: false })
 // show brings Model before the person. A model that has a tab of its own shows there; what a run changed of it is Model's own
 // page.
 const show = (about) => forge.ui.open({ panel: 'studio', ...(about.model && !about.run && { document: about.model, tab: false }), context: about })
@@ -90,6 +91,7 @@ const all = (n, press) => html`<button type="button" class="fd-key" data-size="s
 
 const versions = new Shots(new Album(forge, 'versions', { most: 32 }))
 
+const follow = following(forge)
 const ofRun = {
   run: null,
   list: null,
@@ -100,7 +102,7 @@ const ofRun = {
     const { run } = context
     if (run !== this.run) {
       Object.assign(this, { run, list: null })
-      await forge.runs.follow({ run })
+      await follow(run)
     }
     const { list } = await changesOf(forge, { run })
     if (run !== this.run) return // the panel shows another by now

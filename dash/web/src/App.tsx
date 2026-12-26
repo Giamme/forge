@@ -8,6 +8,7 @@ import { CommandDialogProvider } from '@/components/command-dialog'
 import { TitleTip } from '@/components/title-tip'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Toaster } from '@/components/ui/toast'
+import { beatAsOne } from '@/lib/beat'
 import { keepComposing } from '@/lib/composing'
 import { mendDrags } from '@/lib/drags'
 import { working as isWorking } from '@/lib/forge'
@@ -22,6 +23,7 @@ import { heedPresses } from '@/lib/pressed'
 import { newestFirst, useProjects } from '@/lib/projects'
 import { isDone, SETUP_DONE_KEY } from '@/lib/setup'
 import type { Socket } from '@/lib/socket'
+import { useStartingAgain } from '@/lib/start-again'
 import { runState } from '@/lib/status'
 import { nameTab } from '@/lib/tab-key'
 import { useNow } from '@/lib/time'
@@ -120,11 +122,12 @@ function Desk({ ended }: { ended: number }) {
   usePalettes({ apply: true }) // applies the chosen theme's palette
   useAppearance() // and the text size and motion
   const gone = useAppGone(useSocketState())
+  const coming = useStartingAgain()
   if (!loaded) return <div className="h-full bg-desk" data-window-drag aria-busy="true" />
   return (
     <>
       <LoadedDesk layouts={layouts} gone={gone} />
-      <AppGone gone={gone} />
+      <AppGone gone={gone} coming={coming} />
       <AppUpdated />
       {ended > 0 && <PageEnded />}
     </>
@@ -195,7 +198,7 @@ function LoadedDesk({ layouts, gone }: { layouts: LayoutsStore; gone: Gone | nul
     const onPointer = () => delete root.dataset.keyboard
     // A panel in a window of its own has the same keys.
     const hear = (win: Window) => {
-      const stops = [keepComposing(win), mendDrags(win), mendPastes(win), mendPinches(win), nameTab(win), heedPresses(win), heedMenuKey(win), markWithin(win), watchTitles(win), readOn(win)]
+      const stops = [keepComposing(win), mendDrags(win), mendPastes(win), mendPinches(win), nameTab(win), heedPresses(win), heedMenuKey(win), markWithin(win), watchTitles(win), readOn(win), beatAsOne(win)]
       win.addEventListener('keydown', onKey)
       win.addEventListener('pointerdown', onPointer, true)
       return () => {

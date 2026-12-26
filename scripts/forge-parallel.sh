@@ -100,6 +100,9 @@
 #                           fully merged, on its accepted tip, not running, and in the same repo.
 #                           Kept in `after` (PREV's path) and `integration.base`; plan creates
 #                           forge/<run>-integration there. A re-plan without the flag keeps it
+#   --at COMMIT             with --after: start from COMMIT, which has all of PREV's work in it, and not
+#                           from that work alone. The merge with your branch that failed its checks is
+#                           one: `integrate` names it as `commit` in its integrate.result
 #   --retro | --no-retro   agents record what got in their way (retro, #132); plan file `retro_mode`
 #   --retro=on|deep|off     (on, deep or off; not `retro`, the notes directory). `--retro` is on;
 #                           deep (#275) adds forge's own check of the run's records at the end.
@@ -792,7 +795,7 @@ forge_groups_flags_early() {
         printf '%s' "${2:-}" | grep -Eq '^[0-9]{1,9}$' && [ "$((10#$2))" -ge 1 ] \
           || die "--group-max-diff-kb needs a positive integer"
         shift 2 ;;
-      --repo|--after|--planner|--decompose-level|--profile|--shadow-qa|--shadow-rate|--explore|--dwarf|--dwarf-high|--dwarf-medium|--dwarf-low|--qa|--qa-high|--qa-medium|--qa-low|--dwarf-agent|--dwarf-agent-high|--dwarf-agent-medium|--dwarf-agent-low|--qa-agent|--qa-agent-high|--qa-agent-medium|--qa-agent-low|--task-agent|--task-skills|--pre-review-parallel|--reviewer-session-rate|--fast|--brief|--brief-scope|--brief-model|--summaries|--summaries-model|--qa-threshold|--max-attempts|--converge-window|--gate|--decide-budget)
+      --repo|--after|--at|--planner|--decompose-level|--profile|--shadow-qa|--shadow-rate|--explore|--dwarf|--dwarf-high|--dwarf-medium|--dwarf-low|--qa|--qa-high|--qa-medium|--qa-low|--dwarf-agent|--dwarf-agent-high|--dwarf-agent-medium|--dwarf-agent-low|--qa-agent|--qa-agent-high|--qa-agent-medium|--qa-agent-low|--task-agent|--task-skills|--pre-review-parallel|--reviewer-session-rate|--fast|--brief|--brief-scope|--brief-model|--summaries|--summaries-model|--qa-threshold|--max-attempts|--converge-window|--gate|--decide-budget)
         if [ $# -ge 2 ]; then shift 2; else shift; fi ;;
       *) shift ;;
     esac
@@ -850,14 +853,14 @@ do_plan() {
   local RETRO_FLAG="" BRIEF_FLAG="" BRIEF_SCOPE_FLAG="" BRIEF_MODEL_FLAG="" SUMM_FLAG="" SUMM_MODEL_FLAG=""
   local RETRY_PER_MODEL=""
   local COLLAPSE=0 COLLAPSED_NOW=0 FEAT_ERR="" GRP_SRC="" GRP_REVIEW=0 GRP_MAX="" GRP_DIFF=""
-  local CHAIN_PREV="" CHAIN_BASE="" CHAIN_MOVE=0
+  local CHAIN_PREV="" CHAIN_BASE="" CHAIN_ACC="" CHAIN_MOVE=0
   local SPLIT_DEPTH="" SPLIT_CHILDREN="" SPLIT_NODES="" DECOMPOSE_LINES=""
   # The retro, brief and summaries choices, settled before anything is written: a refusal
   # (a bad value, no model, a spec that does not resolve) leaves the plan dir as it was.
   forge_features_scan "$@"
   [ -d "$PLAN" ] || die "plan dir '$PLAN' does not exist"
   forge_features_resolve "$PLAN" || die "$FEAT_ERR" 2
-  # --after (#143), settled before anything is written: every refusal leaves the plan dir and the
+  # --after (#143) and --at, settled before anything is written: every refusal leaves the plan dir and the
   # branches as they were. Its files and the integration branch are written below, once the repo is known.
   plans_chain_early "$PLAN" "$@"
   # Before the loop: --qa-threshold and --max-attempts write their files while parsing,
@@ -867,6 +870,7 @@ do_plan() {
     case "$1" in
       --repo)         REPO="${2:?}"; shift 2 ;;
       --after)        [ -n "${2:-}" ] || die "--after needs a plan directory" 2; shift 2 ;;
+      --at)           [ -n "${2:-}" ] || die "--at needs a commit" 2; shift 2 ;;
       --planner)      PLANNER="${2:?}"; shift 2 ;;
       --decompose-level)
         case "${2:-}" in low|medium|high) DLEVEL="$2"; shift 2 ;;
@@ -1058,8 +1062,7 @@ do_plan() {
   # repo: from flag on first plan, remembered afterwards
   if [ -n "$REPO" ]; then
     [ -d "$REPO" ] || die "--repo '$REPO' is not a directory"
-    (cd "$REPO" && git rev-parse --git-dir >/dev/null 2>&1) \
-      || die "'$REPO' is not a git repository. Decomposed runs need worktrees, and there is no honest fallback without them." 3
+    forge_need_repo "$REPO" ". Decomposed runs need worktrees, and there is no honest fallback without them."
     # As every program of this system reads it: on Windows Git Bash's own /c/Users/... is no folder to Python or to git.
     forge_host_path "$(cd "$REPO" && pwd)" > "$PLAN/repo"
   fi
@@ -2503,6 +2506,7 @@ do_task_body() (
         none) echo "Implement this task in the repository." ;;
         *) echo "Implement this task in the repository. Keep what is already done of it, and act on what is said above." ;;
       esac
+      ! unfinished_work "$tdir" "$wt" || echo "An earlier start of this task was stopped. What it had changed is in the working tree, not committed (\`git status\`, \`git diff\`): keep what is right of it and go on from there."
       [ ! -s "$tdir/approach.md" ] || echo "Follow the intended approach unless it is wrong; explain deviations."
       # With repository verification configured, the whole suite runs once at the end of the run, never per attempt.
       echo; python3 "$SKILL_DIR/scripts/forge-contract.py" dwarf $([ ! -f "$PLAN/pre_review_tests" ] || echo --pre-review) \
@@ -2655,6 +2659,7 @@ do_task_body() (
       if [ "$is_script" != 1 ] && [ "$is_split" != 1 ] && [ -s "$tdir/dwarf.cutoff" ]; then
         send_back_cutoff "$tdir" "$id"; return 1
       fi
+      if [ "$is_script" != 1 ] && [ "$is_split" != 1 ] && asked_instead "$PLAN" "$tdir" "$id"; then return 1; fi
       echo FAIL > "$tdir/status"
       : > "$tdir/noretry"
       if [ "$is_script" = 1 ]; then
@@ -2688,6 +2693,7 @@ do_task_body() (
           send_back_cutoff "$tdir" "$id"; return 1
         fi
         if [ "$is_script" = 1 ] || [ -n "$grp_id" ] || [ -e "$tdir/answer.judged" ] || ! answers_review "$tdir"; then
+          if [ "$is_script" != 1 ] && asked_instead "$PLAN" "$tdir" "$id"; then return 1; fi
           echo FAIL > "$tdir/status"
           : > "$tdir/noretry"
           echo "The retry changed nothing: the diff is byte-identical to the previous attempt." \
@@ -3800,6 +3806,7 @@ with open(out + "/verification.jev.json", "w") as fh:
     return 0
   fi
   printf '%s\n' "$cmd" > "$out/verification.command"
+  cmd="$(verify_text "$cmd")"
   before="$(forge_fingerprint "$wt")" || return 1
   local vt0; vt0="$(date +%s)"
   verify_stopped "$out" && return 130
@@ -4347,7 +4354,7 @@ do_run() {
   if [ -s "$PLAN/results.tsv" ]; then
     for id in $(awk -F'\t' '$2=="MERGED" {print $1}' "$PLAN/results.tsv"); do
       [ -e "$wt_root/$id" ] || continue
-      (cd "$REPO" && git worktree remove --force "$wt_root/$id" >/dev/null 2>&1) \
+      forge_worktree_remove "$REPO" --force "$wt_root/$id" >/dev/null 2>&1 \
         && forge_worktree_event removed "$PLAN" "$REPO" "$wt_root/$id" "forge/$run_id/$id" task "$id"
     done
     # What the one review of a group read. The integration branch has it now.
@@ -4416,7 +4423,7 @@ do_run() {
   if [ -n "$waiting" ]; then
     echo "waiting for your answer:"
     for id in $waiting; do
-      printf '  %s: %s\n' "$id" "$(awk 'NF { print substr($0, 1, 120); exit }' "$PLAN/tasks/$id/needs_input.md" 2>/dev/null)"
+      printf '  %s: %s\n' "$id" "$(asked_line "$PLAN/tasks/$id/needs_input.md")"
       echo "    answer with: forge-parallel.sh retry $PLAN $id --answer \"<text>\""
     done
     echo
@@ -4530,7 +4537,8 @@ do_run() {
 # repository by forge and never committed by it, so they must not block forge's own integrate, nor be
 # what a person is told to commit or stash.
 user_tree_changes() { # user_tree_changes <repo>
-  git -C "$1" status --porcelain -- . ':(exclude).forge/memory.md' ':(exclude).forge/ledger.tsv' 2>/dev/null
+  # By the person's own settings here: who has git leave out new files (status.showUntrackedFiles) is not asked about them.
+  command git -C "$1" status --porcelain -- . ':(exclude).forge/memory.md' ':(exclude).forge/ledger.tsv' 2>/dev/null
 }
 
 # --- verify -------------------------------------------------------------------
@@ -4582,7 +4590,9 @@ do_verify() {
 # in its folder, key=value lines. state: trying, then one of conflict (conflict.files lists where), refused (git did
 # not make the merge for another reason, such as a signature it could not make: merge.log), checks (the combined
 # work failed its verification), review (the final review stopped it), moved (your branch or working tree changed
-# meanwhile) or merged, with the commit your branch is at. target is the run's own commit it takes in.
+# meanwhile) or merged. target is the run's own commit it takes in. commit is the merge itself: your branch is at it once
+# it merged; one that failed its checks or its review is kept in the candidate's worktree, and a plan can start from it to
+# put that right (`plan --after PLAN --at COMMIT`).
 # The one that merged is kept as `integrated` in the plan too: while its target is the commit the run accepted, all
 # of the run's work is in that branch.
 integrate_record() { # integrate_record <integrate dir> <state> <branch> <parent> <target> [<commit>]
@@ -4644,9 +4654,12 @@ $(printf '%s\n' "$dirty" | head -10)"
   forge_worktree_add "$REPO" "$candidate" --detach "$parent" > "$out/setup.log" 2>&1 || return 3
   forge_worktree_event created "$PLAN" "$REPO" "$candidate" - candidate
   integrate_record "$out" trying "$cur" "$parent" "$target"
-  # This merge is the user's, on their own branch: signed when they sign their commits.
-  local sign=(); [ "$(git -C "$REPO" config --bool --get commit.gpgsign 2>/dev/null)" != true ] || sign=(-S)
-  if ! forge_merge "$candidate" ${sign[@]+"${sign[@]}"} --no-ff -m "forge: integrate run $run_id" "$target" > "$out/merge.log" 2>&1; then
+  # This merge is the user's, on their own branch: signed when they sign their commits, and refused where they take in only
+  # what is signed, for forge's commits are not.
+  local own=()
+  [ "$(git -C "$REPO" config --bool --get commit.gpgsign 2>/dev/null)" != true ] || own+=(-S)
+  [ "$(git -C "$REPO" config --bool --get merge.verifySignatures 2>/dev/null)" != true ] || own+=(--verify-signatures)
+  if ! forge_merge "$candidate" ${own[@]+"${own[@]}"} --no-ff -m "forge: integrate run $run_id" "$target" > "$out/merge.log" 2>&1; then
     git -C "$candidate" diff --name-only --diff-filter=U > "$out/conflict.files" 2>/dev/null
     if [ ! -s "$out/conflict.files" ]; then
       integrate_record "$out" refused "$cur" "$parent" "$target"
@@ -4660,7 +4673,8 @@ $(printf '%s\n' "$dirty" | head -10)"
   fi
   run_worktree_setup "$PLAN" "$REPO" "$candidate" "$out" integration-candidate
   verify_result "$PLAN" "$candidate" "$out" || {
-    integrate_record "$out" checks "$cur" "$parent" "$target"; report_verify_notes "$out"; return 5; }
+    integrate_record "$out" checks "$cur" "$parent" "$target" "$(git -C "$candidate" rev-parse HEAD 2>/dev/null)"
+    report_verify_notes "$out"; return 5; }
   candidate_sha="$(git -C "$candidate" rev-parse HEAD)" || return 3
   report_verify_notes "$out"
   report_known_issues "$PLAN"
@@ -4681,7 +4695,7 @@ $(printf '%s\n' "$dirty" | head -10)"
     declare -F final_review_for_integrate >/dev/null || die "the final review is not available in this build" 3
     local frc=0
     final_review_for_integrate "$PLAN" "$parent" "$candidate_sha" "$candidate" "$out" "$PP_FINAL_REVIEW" || frc=$?
-    [ "$frc" = 0 ] || { integrate_record "$out" review "$cur" "$parent" "$target"; return "$frc"; }
+    [ "$frc" = 0 ] || { integrate_record "$out" review "$cur" "$parent" "$target" "$candidate_sha"; return "$frc"; }
   fi
   [ "$(git -C "$REPO" rev-parse --abbrev-ref HEAD)" = "$cur" ] &&
     [ "$(git -C "$REPO" rev-parse HEAD)" = "$parent" ] &&
@@ -4701,7 +4715,7 @@ $(printf '%s\n' "$dirty" | head -10)"
   # can still fail and make the command's exit code say otherwise.
   forge_dataset_event integrate_advanced --dir "$PLAN" --set branch="$cur" --set parent="$parent" \
     --set candidate="$candidate_sha" --set target="$target" --set verification="$(cat "$out/verification.status" 2>/dev/null)"
-  git -C "$REPO" worktree remove "$candidate" || return 3
+  forge_worktree_remove "$REPO" "$candidate" || return 3
   forge_worktree_event removed "$PLAN" "$REPO" "$candidate" - candidate
   echo "merged candidate of $int_br into $cur (verification: $(cat "$out/verification.status"))"
 }
@@ -4717,6 +4731,7 @@ forge_auto_profile() { # forge_auto_profile <plan-dir> <repo> <profile name or e
 import sys
 from pathlib import Path
 from forge_decide import profiles
+sys.stdout.reconfigure(newline='\n')  # read line by line by bash, which keeps a \r
 plan, repo, name, none = Path(sys.argv[1]), sys.argv[2] or None, sys.argv[3] or None, sys.argv[4] == '1'
 try:
     action, chosen = profiles._choose(repo, name, none, plan / profiles.FROZEN, False, False)
@@ -4830,8 +4845,7 @@ do_auto() {
   [ -n "$GOAL" ] || die "auto needs --goal-file FILE"
   [ -f "$GOAL" ] && [ -r "$GOAL" ] || die "--goal-file '$GOAL' is not a readable file"
   [ ! -e "$PLAN/tasks.tsv" ] || die "auto starts a new plan; use plan and run on an existing one"
-  (cd "$REPO" && git rev-parse --git-dir >/dev/null 2>&1) \
-    || die "'$REPO' is not a git repository. Decomposed runs need worktrees, and there is no honest fallback without them." 3
+  forge_need_repo "$REPO" ". Decomposed runs need worktrees, and there is no honest fallback without them."
   has_a_commit "$REPO"          # before the planner is paid for
   plans_name_check "$PLAN"
   mkdir -p "$PLAN" || die "could not create plan dir '$PLAN'" 3
@@ -4843,12 +4857,9 @@ do_auto() {
   fi
   printf 'auto\n' > "$PLAN/orchestrator" || die "could not write $PLAN/orchestrator" 3
   # The goal line the table, every task's "Overall goal", the final review and the dataset read:
-  # the request's first non-empty line, a heading's marks dropped. One the user wrote stays.
-  if [ ! -s "$PLAN/goal.txt" ]; then
-    awk 'NF { sub(/^#+[[:space:]]*/, ""); print substr($0, 1, 200); exit }' "$PLAN/request.md" > "$PLAN/goal.txt" \
-      || die "could not write $PLAN/goal.txt" 3
-  fi
+  # the request's first non-empty line, a heading's marks dropped, a long one cut. One the user wrote stays.
   local PLANNER_PY="$SKILL_DIR/scripts/forge-planner.py" REQUEST="$PLAN/request.md" rc=0 from_planner=0 fast_tier=""
+  [ -s "$PLAN/goal.txt" ] || python3 "$PLANNER_PY" title --plan "$PLAN" --goal-file "$REQUEST" || die "could not write $PLAN/goal.txt" 3
   PLAN_ARGS=(--repo "$REPO" ${PLAN_ARGS[@]+"${PLAN_ARGS[@]}"})
   # What `plan` refuses of --after is refused before the planner is paid for.
   plans_chain_early "$PLAN" "${PLAN_ARGS[@]}"

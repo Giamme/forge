@@ -1,6 +1,6 @@
 // Times as the panels say them: short ones to the second or the minute, long ones in days.
 import { describe, expect, it, vi } from 'vitest'
-import { ago, agoSaid, clock, duration, hourOf, span, waited } from './time'
+import { ago, agoSaid, between, clock, duration, hourOf, span, waited } from './time'
 
 const HOUR = 3600
 const DAY = 86400
@@ -57,6 +57,16 @@ describe('clock', () => {
     expect(clock(at(2026, 11, 23, 9, 5) / 1000, now)).toBe('09:05')
     expect(clock(at(2026, 11, 2, 18, 40) / 1000, now)).toBe('2 Dec 18:40')
     expect(clock(null, now)).toBe('—')
+  })
+
+  it('says a stretch by its ends, with a day where the hours alone would mislead', () => {
+    const to = (from: number, until: number | null) => between(from / 1000, until && until / 1000, now)
+    expect(to(at(2026, 11, 23, 8, 1), at(2026, 11, 23, 8, 2))).toBe('08:01 to 08:02')
+    expect(to(at(2026, 11, 22, 8, 1), at(2026, 11, 22, 8, 2))).toBe('22 Dec 08:01 to 08:02')
+    expect(to(at(2026, 11, 22, 8, 3), at(2026, 11, 23, 10, 11))).toBe('22 Dec 08:03 to 23 Dec 10:11')
+    expect(to(at(2026, 11, 23, 8, 1), at(2026, 11, 23, 8, 1) + 29_000)).toBe('08:01') // not 08:01 to 08:01
+    expect(to(at(2026, 11, 22, 8, 1), at(2026, 11, 22, 8, 1) + 29_000)).toBe('22 Dec 08:01')
+    expect(to(at(2026, 11, 23, 8, 1), null)).toBe('08:01 to now')
   })
 
   it('makes no formatter for each date: a list writes hundreds', () => {

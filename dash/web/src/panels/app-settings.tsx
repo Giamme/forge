@@ -32,6 +32,7 @@ import {
   type Shell,
 } from '@/lib/terminals'
 import { SETUP_DONE_KEY } from '@/lib/setup'
+import { bringIntoView } from '@/lib/stays-in-view'
 import { upper } from '@/lib/words'
 import { DEFAULT_UI_SCALE, isMotion, isUIScale, MOTION_KEY, UI_SCALE_KEY, UI_SCALES, useTheme, type Motion, type UIScale } from '@/theme/theme'
 import { FOUND_BY } from '@/workbench/blockers'
@@ -39,6 +40,7 @@ import { useCommands, useWorkbench } from '@/workbench/context'
 import { written } from '@/workbench/keys'
 import { KeyboardMap } from '@/workbench/KeysSheet'
 import { tour } from '@/workbench/tour'
+import { ForgeVersion } from './forge-version'
 import { SettingRow, SettingsColumn, SettingsGroup, SwitchRow } from './setting-parts'
 import { LIT, LIT_KEY } from './setting-shown'
 import { ThemeMode } from './theme-mode'
@@ -93,13 +95,14 @@ function useSections(page: RefObject<HTMLDivElement | null>) {
   useEffect(() => {
     const box = page.current
     if (!box) return
+    let stop: (() => void) | undefined
     const show = (id: SectionId) => {
       const element = document.getElementById(sectionElementId(id))
       if (!element) return
-      element.scrollIntoView?.({ block: 'start' })
+      stop?.()
+      stop = bringIntoView(element, box.firstElementChild ?? box, 'start', () => arrived(page, place, element))
       element.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true })
       sectionShown(id)
-      arrived(page, place, element)
     }
     const read = () => {
       if (place.current && Math.abs(box.scrollTop - place.current.at) < 2) return
@@ -115,6 +118,7 @@ function useSections(page: RefObject<HTMLDivElement | null>) {
     const sizes = new ResizeObserver(read)
     sizes.observe(box)
     return () => {
+      stop?.()
       sizes.disconnect()
       box.removeEventListener('scroll', read)
       off()
@@ -391,8 +395,8 @@ function Layouts() {
   )
 }
 
-// About: forge, where it was found, where the app keeps what it remembers; the first-launch setup, the tour and what
-// moved again, and Quit.
+// About: Forge and its updates; where forge was found and where the app keeps what it remembers; the first-launch setup, the
+// tour and what moved again, and Quit.
 function About() {
   const status = useAppStatus()
   const icon = useAppIcon()
@@ -401,6 +405,7 @@ function About() {
   const forge = status?.forge
   return (
     <Group id="about">
+      <ForgeVersion />
       {forge && (
         <Fact name="forge" path={forge.root} what="forge" meta={forge.source && upper(FOUND_BY[forge.source] ?? '')}>
           {forge.state === 'missing' ? 'Not found' : `forge ${forge.version}`}

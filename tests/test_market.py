@@ -2,14 +2,19 @@
 claude, codex and opencode on PATH. Install puts a skill where those three load it, checks every file and
 runs none; update follows the index to a new commit; a folder installed by hand or changed since is never
 replaced without --force; remove takes only marketplace copies; the end-of-run notice tells once a day."""
+import errno
 import json
 import os
 from pathlib import Path
+import socket
+import ssl
 import stat
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
+import urllib.error
 
 import dataset_isolation  # noqa: F401  (throwaway config and data homes for this process)
 
@@ -139,6 +144,48 @@ class IndexTests(Market):
         with self.assertRaisesRegex(forge_market.MarketError, 'forge update'):
             forge_market.parse_index(b'{"version": 2, "skills": []}')
 
+    def test_an_address_that_does_not_answer_is_said_in_words(self):
+        github = 'GitHub cannot be reached. This computer seems to be offline, or GitHub is down '
+        here = 'https://raw.githubusercontent.com/acme/skills/main/index.json'
+        cases = {
+            github + '(Name or service not known)': (here, socket.gaierror(-2, 'Name or service not known')),
+            github + '(Network is unreachable)': (here, OSError(errno.ENETUNREACH, 'Network is unreachable')),
+            github + '(Connection refused)': (here, ConnectionRefusedError(errno.ECONNREFUSED, 'Connection refused')),
+            github + '(no answer in time)': (here, socket.timeout('timed out')),
+            'skills.example cannot be reached. This computer seems to be offline, or skills.example is down (no answer in time)':
+                ('https://skills.example/index.json', TimeoutError('timed out')),
+            # A proxy or a certificate did answer: what they say is what helps.
+            f'{here}: Tunnel connection failed: 403 Forbidden': (here, OSError('Tunnel connection failed: 403 Forbidden')),
+            f'{here}: certificate verify failed': (here, ssl.SSLCertVerificationError(1, 'certificate verify failed')),
+        }
+        for said, (where, reason) in cases.items():
+            for error in (urllib.error.URLError(reason), reason):   # while it connects, and while it reads
+                with self.subTest(said, error=type(error).__name__), \
+                        mock.patch('urllib.request.urlopen', side_effect=error):
+                    with self.assertRaises(forge_market.MarketError) as raised:
+                        forge_market.fetch(where)
+                    self.assertEqual(str(raised.exception), said)
+
+    def test_the_kept_copy_says_why_it_is_shown(self):
+        self.publish()
+        self.assertNotIn('could not be read', self.ok('search').stdout)
+        kept = self.root / 'state' / 'forge' / 'skills-index.json'
+        copy = json.loads(kept.read_text(encoding='utf-8'))
+        kept.write_text(json.dumps(dict(copy, fetched=copy['fetched'] - 2 * 3600)), encoding='utf-8')
+        self.index_file.unlink()
+        note = 'The index could not be read just now, so this is the copy fetched 2 hours ago: '
+        found = self.ok('search').stdout.splitlines()
+        self.assertRegex(found[0], r'1 of 1 skills \(index fetched 2 hours ago\)$')
+        self.assertTrue(found[1].startswith(note), found[1])
+        self.assertIn(f'  note     {note}', self.ok('install', 'tidy', '--dry-run').stdout)
+
+    def test_one_reason_for_every_file_is_said_once(self):
+        entry = self.publish()
+        with mock.patch.object(forge_market, 'fetch', side_effect=forge_market.MarketError('GitHub cannot be reached')):
+            with self.assertRaises(forge_market.MarketError) as raised:
+                forge_market.download(entry, self.root / 'staged')
+        self.assertEqual(str(raised.exception), 'tidy: 3 of 3 files could not be fetched or failed their check: GitHub cannot be reached')
+
     def test_an_entry_not_pinned_yet_is_listed_but_not_installed(self):
         self.publish()
         self.entries['fresh'] = {'name': 'fresh', 'repo': 'acme/fresh', 'path': '.', 'license': 'MIT',
@@ -261,7 +308,7 @@ class InstallTests(Market):
         self.assertEqual(installed, {'lint': [], 'tidy': ['1.0.0', '1.0.0']})
         self.index_file.unlink()                       # offline: the hour-old cache still answers
         offline = self.ok('search', '--refresh')
-        self.assertIn('could not be reached', offline.stdout)
+        self.assertIn('could not be read just now', offline.stdout)
         self.assertIn('[installed]', offline.stdout)
 
 

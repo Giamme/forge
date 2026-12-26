@@ -67,7 +67,7 @@ export function projectEntries(project: ProjectRow, open: () => void, startHere:
   const show = project.exists && showWords()
   return [
     { title: 'Open', icon: 'arrow', keys: 'Enter', run: open },
-    ...(project.exists && project.git !== false ? [{ title: 'New run here', icon: 'plus' as const, run: startHere }] : []),
+    ...(project.exists ? [{ title: 'New run here', icon: 'plus' as const, run: startHere }] : []),
     ...(show ? [{ title: show, icon: 'folder' as const, run: () => void showIn(project.root) }] : []),
     { title: 'Copy its folder', icon: 'copy', run: () => copy(project.root, 'The folder') },
     ...(off ? [{ title: 'Take it off the list', icon: 'close' as const, run: off }] : []),
