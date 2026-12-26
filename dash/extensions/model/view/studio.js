@@ -12,7 +12,6 @@ import { Bench } from '../geo/bench.js'
 import { Builder } from '../geo/build.js'
 import { clamp } from '../geo/vec.js'
 import { Shelf } from '../in/files.js'
-import { Stamps } from '../out/stamp.js'
 import { Pictures } from './pictures.js'
 import { soon } from './soon.js'
 
@@ -41,7 +40,6 @@ export class Studio {
     this.wanted = null // { why, went, choose }: what did not come in without the folder that it lies in (files.js)
     this.bench = new Bench(() => bridge.worker('./geo/worker.js', { name: 'joins' }))
     this.shelf = new Shelf((path) => this.library.bytes(path), () => bridge.worker('./in/worker.js', { name: 'files' }), () => (this.scene ? filesOf(this.scene) : []))
-    this.stamps = new Stamps((file, many) => this.library.bytes(file.path, many), () => this.draw())
     this.builder = new Builder({
       join: (tree, scene) => this.bench.join(tree, scene.materials),
       load: (...of) => this.shelf.load(...of),
@@ -123,7 +121,7 @@ export class Studio {
     if (!project || project.missing) return
     const own = this.bridge.for(project) // what is still on its way when another one is picked goes to this one
     const [library, steps] = [new Library(own), new Steps(own)]
-    library.heard = (paths) => this.forget(paths)
+    Object.assign(library, { heard: (paths) => this.forget(paths), learned: () => this.draw() })
     await Promise.all([library.load(), steps.load()])
     if (this.project !== project) return
     Object.assign(this, { library, steps, loaded: true })

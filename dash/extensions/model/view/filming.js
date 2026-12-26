@@ -104,7 +104,7 @@ export function openFilming(studio) {
           </div>
         </div>
         <footer>
-          <button type="button" class="fd-key" ?disabled=${!made || studio.readOnly} data-tip=${studio.readOnly ? nothing : `As ${doc.folder}/${name()}`} @click=${out((file, data) => intoProject(studio, doc, file, data))}>Into the project</button>
+          <button type="button" class="fd-key" ?disabled=${!made || studio.readOnly} data-tip=${studio.readOnly ? nothing : `As ${doc.folder}/${name()}`} @click=${out((file, data) => intoProject(studio, [`${doc.folder}/${file}`], data))}>Into the project</button>
           <button type="button" class="fd-key" data-variant="primary" ?disabled=${!made} @click=${out((file, data) => give(studio, { name: file, data }))}>Download</button>
         </footer>`,
       dialog,

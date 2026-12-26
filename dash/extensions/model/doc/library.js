@@ -1,6 +1,7 @@
 // library.js: what a project has of 3D: its models, each a folder in models/ with a scene.json, and the .glb, .gltf
 // and .obj files it keeps, wherever they are.
 import { fileName } from '../~kit/names.js'
+import { Stamps, stampOf } from '../out/stamp.js'
 import { FILE } from './doc.js'
 import { EMPTY, readScene } from './scene.js'
 import { FOLDER, at } from './steps.js'
@@ -8,6 +9,7 @@ import { FOLDER, at } from './steps.js'
 export const FILES = ['glb', 'gltf', 'obj']
 const PARTS = ['bin', 'mtl', 'png', 'jpg', 'jpeg', 'webp'] // what lies beside them, and the pictures of materials
 const FULL = 2000 // entries the app lists at once
+const MOMENT = 400 // ms that the project's .glb files get to say of which model they are, before the rest goes on
 
 export const baseOf = (path) => path.slice(path.lastIndexOf('/') + 1)
 export const folderOf = (path) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '')
@@ -27,6 +29,13 @@ export const wordsOf = (name) => {
 const SAYS_NOTHING = /^(scene|models?|mesh|objects?|untitled|export|source|assets|gltf|glb|obj)$/i
 export const titleOf = (path) => wordsOf([stemOf(path), ...folderOf(path).split('/').reverse()].find((name) => name && !SAYS_NOTHING.test(name)) ?? stemOf(path))
 
+// placeOf is where in the project somebody means, by a path as they write it.
+export function placeOf(said) {
+  const path = String(said).trim().replace(/[\\/]+/g, '/').replace(/^(\.?\/)+/, '')
+  if (path.split('/').some((one) => one === '..' || !one)) throw new Error(`${said} is not in the project.`)
+  return path
+}
+
 // modelsIn are the models among files of models/, the last one first.
 const modelsIn = (files) =>
   files
@@ -35,13 +44,16 @@ const modelsIn = (files) =>
     .sort((a, b) => b.modified - a.modified || (a.name < b.name ? -1 : 1))
 
 export class Library {
-  constructor(bridge) {
+  // Without exports nobody asks it which files the models were written out as.
+  constructor(bridge, { exports = true } = {}) {
     this.bridge = bridge
+    this.stamps = exports ? new Stamps((file, many) => this.bytes(file.path, many, file.href)) : null
     this.models = [] // { path: 'models/desk-lamp', name, file, size, modified }
     this.files = [] // { path, name, kind, size, modified, href }
     this.now = new Map() // the path of each file that a model is or may be made of -> which it is: when it changed, and its size
     this.late = false // whether the app took too long to look through the project, and left out what git does not know
     this.heard = () => {} // is told the paths of those that came, changed or went, as who keeps what was read has to know
+    this.learned = () => {} // is told when more is known of whose the .glb files are than load waited for
     this.asked = 0 // how often it was read what is there
     this.told = 0 // and the last of those times that an answer came
   }
@@ -53,6 +65,7 @@ export class Library {
     const [held, { files, late }] = await Promise.all([this.held(), this.findFiles(FILES)])
     const models = modelsIn(held)
     const { files: parts } = models.length || files.length ? await this.findFiles(PARTS) : { files: [] }
+    if (models.length && this.stamps) await this.learn(files)
     if (time < this.told) return false
     this.told = time
     const now = new Map([...held, ...parts, ...files].map((one) => [one.path, `${one.modified} ${one.size}`]))
@@ -61,6 +74,13 @@ export class Library {
     Object.assign(this, { models, files, now, late })
     if (others.length) this.heard(others)
     return changed
+  }
+
+  // learn has the .glb files say of which model they are. Of very many it waits for those that do so in a moment.
+  async learn(files) {
+    const all = this.stamps.learn(files.filter(({ kind }) => kind === 'glb'))
+    const late = await Promise.race([all, new Promise((done) => setTimeout(done, MOMENT, true))])
+    if (late) all.then(() => this.learned())
   }
 
   // missing says why these may not be all 3D files of the project, where that is so.
@@ -109,13 +129,30 @@ export class Library {
   model = (path) => this.models.find((one) => one.path === path) ?? null
   file = (path) => this.files.find((one) => one.path === path) ?? null
 
-  // exported is the .glb that a model was saved as beside its scene, if it was.
-  exported = (model) => this.file(`${model.path}/${model.name}.glb`)
+  // madeOf is the model that a file was written out of, null where that is none of this project: a .glb of its name beside
+  // its scene, or one that says so itself, wherever it lies.
+  madeOf(file) {
+    if (file.kind !== 'glb') return null
+    const beside = this.model(folderOf(file.path))
+    return beside?.name === stemOf(file.path) ? beside : this.model(this.stamps?.of(file)?.of)
+  }
+
+  // exports are the .glb files that a model was written out as.
+  exports = ({ path }) => this.files.filter((one) => this.madeOf(one)?.path === path).sort((a, b) => (a.path < b.path ? -1 : 1))
+  // goesTo is where its .glb is written: where the project has it already, or else beside its scene.
+  goesTo(model) {
+    const paths = this.exports(model).map(({ path }) => path)
+    return paths.length ? paths : [`${model.path}/${model.name}.glb`]
+  }
+  // isOlder says that a .glb was made of another text of its model than this. What nobody knows is no.
+  isOlder(file, text) {
+    const { scene } = this.stamps?.of(file) ?? {}
+    return !!scene && scene !== stampOf(text)
+  }
 
   // others are the 3D files that no model of this project made.
   get others() {
-    const own = new Set(this.models.map((model) => `${model.path}/${model.name}.glb`))
-    return this.files.filter((one) => !own.has(one.path))
+    return this.files.filter((one) => !this.madeOf(one))
   }
 
   // freshPath is a folder for a new model that is not there yet, nor taken.
@@ -135,9 +172,7 @@ export class Library {
   }
 
   // bytes reads a file of any size, or as many bytes of its beginning.
-  async bytes(path, many = null) {
-    const known = this.file(path)
-    let href = known?.href
+  async bytes(path, many = null, href = this.file(path)?.href) {
     if (!href) {
       const told = await this.bridge.files.read(at(path))
       if (told.data !== undefined && !told.href) return typeof told.data === 'string' ? Uint8Array.from(atob(told.data), (c) => c.charCodeAt(0)) : new Uint8Array(told.data)

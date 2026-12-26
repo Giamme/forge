@@ -104,6 +104,7 @@ function bodied({ scene }) {
 // exportMenu is the open model as something else.
 export const exportMenu = (studio) => [
   { title: 'Into the project, as .glb', icon: 'package', keys: 'Ctrl E', disabled: studio.readOnly, run: run(studio, () => files.exportInto(studio)) },
+  { title: 'Into another folder of it…', icon: 'folder-input', disabled: studio.readOnly, run: run(studio, () => files.exportTo(studio)) },
   { title: 'Download .glb', icon: 'download', run: run(studio, () => files.save(studio, 'glb')) },
   { title: 'Download .stl, to print', icon: 'download', run: run(studio, () => files.save(studio, 'stl')) },
   null,

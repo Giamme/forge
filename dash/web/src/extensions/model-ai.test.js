@@ -504,6 +504,10 @@ describe('an AI brings things in and out', () => {
     await expect(call('export', { model: 'desk-lamp', file: '../lamp' })).rejects.toThrow('../lamp is not in the project.')
     await expect(call('export', { model: 'desk-lamp', as: 'png' })).rejects.toThrow('There is no picture: this window has no WebGL.')
     expect((await steps()).map((one) => one.title)).toEqual(['Export desk-lamp.glb', 'Export lamp.glb', 'Export desk-lamp.stl'])
+    // Where nothing is said it goes where the project has it, so that what a page shows does not stay old.
+    expect(await call('export', { model: 'desk-lamp' })).toMatch(/^models\/desk-lamp\/desk-lamp\.glb, public\/lamp\.glb are written: /)
+    expect(await call('models')).toMatch(/desk-lamp.*; models\/desk-lamp\/desk-lamp\.glb, \d+ KB; public\/lamp\.glb, \d+ KB\n/)
+    expect(await call('export', { model: 'desk-lamp', file: 'assets/' })).toContain('assets/desk-lamp.glb is written')
   })
 
   it('and hears when the .glb beside a model is not what the model is any more, whatever the files’ times say', async () => {
