@@ -152,7 +152,7 @@ class FindingsActionTests(ActionCase):
             ('fix', {'fps': [f'{n:012x}' for n in range(201)], 'commit': COMMIT}),
             ('fix', {'fps': [FP]}),
             ('fix', {'fps': [FP], 'commit': 'abc123'}),
-            ('fix', {'fps': [FP], 'commit': 'a' * 41}),
+            ('fix', {'fps': [FP], 'commit': 'a' * 65}),
             ('fix', {'fps': [FP], 'commit': 'ABC1234'}),
             ('fix', {'fps': [FP], 'reason': 'x' * 501}),
             ('fix', {'fps': [FP], 'commit': COMMIT, 'extra': 1}),
@@ -203,9 +203,9 @@ class FindingsActionTests(ActionCase):
     def test_limits_at_the_boundary_are_accepted(self):
         root = str(self.root)
         fps = [f'{n:012x}' for n in range(200)]
-        self.assertEqual(self.post({'fps': fps, 'commit': 'a' * 40}, self.path('fix'))[0], 200)
+        self.assertEqual(self.post({'fps': fps, 'commit': 'a' * 64}, self.path('fix'))[0], 200)
         self.assertEqual(self.last_argv(),
-                         ['findings', 'fix', root, *fps, '--commit', 'a' * 40, '--actor', 'ui', '--json'])
+                         ['findings', 'fix', root, *fps, '--commit', 'a' * 64, '--actor', 'ui', '--json'])
         reason = 'r' * 500
         self.assertEqual(self.post({'fps': [FP], 'reason': reason}, self.path('dismiss'))[0], 200)
         self.assertEqual(self.last_argv(),

@@ -9,7 +9,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from forge_ui import reader, server, transcripts
+from forge_ui import control, reader, server, transcripts
 import run_fixture as F
 
 BRIEF = '''Read forge run dirs into plain dicts.
@@ -181,6 +181,23 @@ class Waiting(Rows):
         self.assertEqual((scheduler['live'], scheduler['stale'], waiting['t1']['kind']), (False, ['t1'], 'stale'))
         self.assertNotIn('at_work', reader.summarize(self.base / 'plan'))
 
+    @unittest.skipIf(os.name == 'nt', 'a computer with Windows has one list of processes')
+    def test_a_run_at_work_reads_so_from_an_agents_sandbox(self):
+        """Codex and Claude Code can run an agent's commands with a list of processes of their own: `forge runs` told of a run at
+        work that it was interrupted, as its number is in no such list. The lock that it holds tells it there."""
+        outside = {'pid': self.GONE, 'id': 'this-boot:1', 'space': 'pid:[1]'}
+        proc = reader.forge_proc
+        with patch.object(proc, 'process_space', lambda: 'pid:[2]'), patch.object(proc, '_boot', lambda: 'this-boot'):
+            for held in (True, False):
+                F.write(self.base / 'plan/schedule.lock', '')
+                with open(self.base / 'plan/schedule.lock', 'r+') as lock:
+                    if held:
+                        reader.forge_flock.take(lock)
+                    _, scheduler = self.plan(self.ROWS, live=False, scheduler_dot_live=outside,
+                                             schedule_dot_holder=dict(outside, command='run', at=F.T0))
+                    self.assertEqual((scheduler['live'], self.statuses()['t1']), (held, 'RUNNING' if held else 'INTERRUPTED'))
+                    self.assertEqual(control._scheduler_live(self.base / 'plan'), held)
+
 
 class AtWork(Rows):
     """What forge does with a run now, how the last command started on its own ended, and why a task stopped."""
@@ -306,6 +323,9 @@ class AtWork(Rows):
         (plan / 'tasks/t3/dwarf.log').unlink()                                               # the last word that is left
         (plan / 'tasks/t3/dwarf.out').unlink()
         self.assertEqual(reader.detail(plan)['tasks'][2]['stopped']['said'], 'forge: t3: dwarf dispatch failed')
+        F.write(plan / 'tasks/t3/task.out', f'forge: t3: git could not take up its changes \u2014 see {here}/changes.out\n')
+        F.write(plan / 'tasks/t3/changes.out', "error: 'made/' does not have a commit checked out\nfatal: adding files failed\n")
+        self.assertEqual(reader.detail(plan)['tasks'][2]['stopped']['said'], "error: 'made/' does not have a commit checked out")
 
     def test_a_task_that_asked_in_place_of_working_says_what_it_left(self):
         plan, asked = self.base / 'plan', 'The implementer asked:\n\nDollars, or euros?\n'

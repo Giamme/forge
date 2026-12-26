@@ -55,13 +55,12 @@ group_size_limit() { # group_size_limit <plan> -> the diff size bound in KB
 
 group_candidate_remove() { # group_candidate_remove <plan> <repo> <path>: any earlier candidate, registered or not
   local plan="$1" repo="$2" path="$3"
-  git -C "$repo" worktree prune >/dev/null 2>&1
-  [ -e "$path" ] || [ -L "$path" ] || return 0
+  [ -e "$path" ] || [ -L "$path" ] || { forge_worktree_forget "$repo" "$path"; return 0; }
   if forge_worktree_remove "$repo" --force "$path" >/dev/null 2>&1; then
     forge_worktree_event removed "$plan" "$repo" "$path" - candidate
   fi
   rm -rf "$path"
-  git -C "$repo" worktree prune >/dev/null 2>&1
+  forge_worktree_forget "$repo" "$path"
 }
 
 # A group merges whole: only a member that was accepted is merged by itself before that. The review is about the others.
@@ -184,7 +183,7 @@ do_group() (
   snap="$G/review-$round-$$"     # not `local`: the trap needs it (see forge_tree)
   for stale in "$G"/review-*; do forge_drop_snapshot "$stale"; done
   trap 'forge_drop_snapshot "$snap"' EXIT
-  trap 'exit 143' TERM INT
+  trap 'exit 143' HUP TERM INT
   if ! forge_review_snapshot "$cand" "$base" "$commit" "$snap" 2>> "$G/merge.out"; then
     note "group $gid: could not make the reviewer's copy of the files — see $G/merge.out"
     group_end "$G" "$round" ERROR "$qa"; return 0

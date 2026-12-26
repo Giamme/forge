@@ -331,15 +331,18 @@ describe('Findings', () => {
     expect(screen.getByLabelText('Why it needs no work')).toHaveValue('covered by')
   })
 
-  it('marks a finding fixed by a commit when the reason is one', async () => {
+  it.each([
+    ['', '3f9a0c1'],
+    [' of SHA-256', '3f9a0c1b'.repeat(8)],
+  ])('marks a finding fixed by a commit%s when the reason is one', async (_, commit) => {
     const { bodies } = await render(<FindingsPanel />)
     await screen.findByLabelText('payments-api findings', { selector: 'table' })
     fireEvent.click(screen.getByRole('checkbox', { name: 'Pick: Refund retries reuse the key' }))
     fireEvent.click(screen.getByRole('button', { name: 'Mark fixed' }))
-    fireEvent.change(screen.getByLabelText('Why, or the commit that fixed it'), { target: { value: '3f9a0c1' } })
+    fireEvent.change(screen.getByLabelText('Why, or the commit that fixed it'), { target: { value: commit } })
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
     await screen.findByRole('alertdialog')
-    expect(bodies).toEqual([{ kind: 'findings.fix', project: ID, fps: ['aaaaaaaaaaaa'], commit: '3f9a0c1' }])
+    expect(bodies).toEqual([{ kind: 'findings.fix', project: ID, fps: ['aaaaaaaaaaaa'], commit }])
   })
 })
 

@@ -51,7 +51,7 @@ TAB="$(printf '\t')"
 # curation below silently disabled instead of visibly broken.
 SKILL_DIR="${SKILL_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 source "$SKILL_DIR/scripts/forge-lib-env.sh"
-forge_ensure_python3
+forge_ensure_python3 "$@"
 
 # Writing files into someone's repo automatically needs an escape hatch that does
 # not require editing the skill.
@@ -191,13 +191,14 @@ section_title() {
 # --- rebuild ------------------------------------------------------------------
 # memory.md is regenerated from the whole ledger rather than mutated in place.
 # Rebuilding is idempotent and order-independent, so a crashed or concurrent run
-# cannot leave memory half-updated — it can only leave the ledger short a row.
+# cannot leave memory half-updated — it can only leave the ledger short a row. Where the disk is
+# full, memory.md stays as it is and the exit code is 1: the next row builds it anew.
 # With <out>, the memory is written there instead of the repo's .forge/memory.md, and the repo is
 # only read: `learnings` uses that to say what a rebuild keeps without changing anything.
 # With <ledger>, that file is read instead of the repo's ledger. `forget --dry-run` passes a
 # scratch copy that already has the rows removed, and a scratch <out>, so the repo is not touched.
 rebuild() { # rebuild <repo> [<out> [<ledger>]] -> prints "kept<TAB>pruned_stale<TAB>pruned_cap"
-  local repo="$1" led mem tmp cand jev_loaded=0 personf tmproles
+  local repo="$1" led mem tmp cand jev_loaded=0 personf tmproles short=0
   if [ "${FORGE_MEMORY_DEEP_PRUNE:-0}" = 1 ] && [ -f "$SKILL_DIR/scripts/forge-jev-options.sh" ]; then
     source "$SKILL_DIR/scripts/forge-jev-options.sh" 2>/dev/null && jev_loaded=1
   fi
@@ -209,7 +210,7 @@ rebuild() { # rebuild <repo> [<out> [<ledger>]] -> prints "kept<TAB>pruned_stale
   # extra column would reshuffle two facts that share a count and a timestamp.
   personf="$mem.person.$$"; tmproles="$mem.roles.$$"
   rm -f "$personf" "$tmproles"
-  : > "$tmproles"
+  : > "$tmproles" || short=1
 
   # Group by (category, key). count = number of DISTINCT runs the key appeared in,
   # which is what makes a recurrence threshold meaningful: one run emitting the
@@ -234,10 +235,10 @@ rebuild() { # rebuild <repo> [<out> [<ledger>]] -> prints "kept<TAB>pruned_stale
       for (k in cnt) printf "%s\t%d\t%s\t%s\n", catof[k], cnt[k], lastts[k], last[k]
       for (k in cnt) if (person[k]) printf "%s\t%s\t%s\n", catof[k], lastts[k], last[k] > personfile
     }
-  ' "$led" > "$cand" 2>/dev/null
+  ' "$led" > "$cand" 2>/dev/null || short=1
 
   local kept=0 stale=0 capped=0
-  : > "$tmp"
+  : > "$tmp" || short=1
   local sec cat count ts text anchor line person browns
   for sec in verify trap finding; do
     local body="$mem.sec.$$"; : > "$body"
@@ -277,21 +278,22 @@ rebuild() { # rebuild <repo> [<out> [<ledger>]] -> prints "kept<TAB>pruned_stale
         fi
       fi
       if [ "$sec" = finding ]; then
-        printf '%s\t- %sx: %s\n' "$count" "$count" "$text" >> "$body"
+        printf '%s\t- %sx: %s\n' "$count" "$count" "$text" >> "$body" || short=1
       else
-        printf '%s\t- %s\n' "$count" "$text" >> "$body"
+        printf '%s\t- %s\n' "$count" "$text" >> "$body" || short=1
       fi
       if [ "$person" = 1 ]; then printf 'p\n' >> "$browns"; else printf 'n\n' >> "$browns"; fi
     done < <(sort -t"$TAB" -k2,2nr -k3,3r "$cand")
 
     if [ -s "$body" ]; then
-      { section_title "$sec"; cut -f2- "$body"; echo; } >> "$tmp"
-      { printf '.\n'; cat "$browns"; printf '.\n'; } >> "$tmproles"
+      { section_title "$sec"; cut -f2- "$body"; echo; } >> "$tmp" || short=1
+      { printf '.\n'; cat "$browns"; printf '.\n'; } >> "$tmproles" || short=1
       kept=$((kept + $(wc -l < "$body" | tr -d ' ')))
     fi
     rm -f "$body" "$browns"
   done
   rm -f "$cand" "$personf"
+  [ "$short" = 0 ] || { rm -f "$tmp" "$tmproles"; return 1; }
 
   if [ ! -s "$tmp" ]; then rm -f "$tmp" "$tmproles" "$mem"; printf '0\t%s\t0\n' "$stale"; return 0; fi
 
@@ -303,21 +305,21 @@ rebuild() { # rebuild <repo> [<out> [<ledger>]] -> prints "kept<TAB>pruned_stale
     echo "     overwritten. Facts only, one per line. -->"
     echo
     cat "$tmp"
-  } > "$header"
+  } > "$header" || short=1
   # One role per header line, in lockstep: n a run fact, p a person's fact, . the rest.
   # The five dots are the header lines above. With no person rows every fact is n, so the
   # trim below still deletes the last fact line and memory.md stays byte-identical.
   {
     printf '.\n.\n.\n.\n.\n'
     cat "$tmproles"
-  } > "$roles"
+  } > "$roles" || short=1
 
   # Cap enforcement. Everything above already dropped stale entries and unpromoted
   # findings, so what is left is real. A run fact is trimmed from the bottom, which the
   # sort above has arranged to be the lowest-count, least-recent. A person's fact goes
   # only once no run fact is left.
-  while [ "$(wc -l < "$header" | tr -d ' ')" -gt "$MAX_LINES" ] || \
-        [ "$(wc -c < "$header" | tr -d ' ')" -gt "$MAX_BYTES" ]; do
+  while [ "$short" = 0 ] && { [ "$(wc -l < "$header" | tr -d ' ')" -gt "$MAX_LINES" ] || \
+        [ "$(wc -c < "$header" | tr -d ' ')" -gt "$MAX_BYTES" ]; }; do
     local last_fact
     last_fact="$(awk '
       { role[NR] = $0 }
@@ -333,12 +335,13 @@ rebuild() { # rebuild <repo> [<out> [<ledger>]] -> prints "kept<TAB>pruned_stale
     ' "$roles")"
     [ -n "$last_fact" ] || break
     [ -z "$MEMORY_DROPS" ] || printf 'cap\t-\t%s\n' "$(sed -n "${last_fact}p" "$header")" >> "$MEMORY_DROPS"
-    sed "${last_fact}d" "$header" > "$header.x" && mv "$header.x" "$header"
-    sed "${last_fact}d" "$roles" > "$roles.x" && mv "$roles.x" "$roles"
+    { sed "${last_fact}d" "$header" > "$header.x" && mv "$header.x" "$header" &&
+      sed "${last_fact}d" "$roles" > "$roles.x" && mv "$roles.x" "$roles"; } || short=1
     capped=$((capped+1)); kept=$((kept-1))
   done
   # The cap can eat a section's last fact, leaving a heading over nothing.
-  drop_empty_sections "$header"
+  drop_empty_sections "$header" || short=1
+  [ "$short" = 0 ] || { rm -f "$tmp" "$tmproles" "$header" "$header.x" "$roles" "$roles.x"; return 1; }
 
   [ -n "${2:-}" ] || mkdir -p "$(dir_for "$repo")"
   mv "$header" "$mem"
@@ -363,9 +366,9 @@ drop_empty_sections() {
         print l[i]
       }
     }
-  ' "$f" > "$out"
+  ' "$f" > "$out" &&
   # Collapse any run of blank lines to a single one.
-  awk '{ if ($0 == "") blank++; else blank = 0; if (blank < 2) print }' "$out" > "$f"
+  awk '{ if ($0 == "") blank++; else blank = 0; if (blank < 2) print }' "$out" > "$f" || { rm -f "$out"; return 1; }
   rm -f "$out"
 }
 
@@ -373,8 +376,9 @@ drop_empty_sections() {
 # Slices differ by role because every injected line is paid for on every dispatch:
 # QA is not building anything, so the build command is dead weight in its prompt.
 do_inject() {
-  local repo="${1:?inject needs a repo}" role="${2:?inject needs a role}"
-  shift 2 2>/dev/null || true
+  [ -n "${1:-}" ] && [ -n "${2:-}" ] || die "inject: usage: inject <repo> <planner|dwarf|qa>"
+  local repo="$1" role="$2"
+  shift 2
   local TASKFILE=""
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -510,7 +514,8 @@ do_record() {
   mkdir -p "$(dir_for "$repo")"
   if [ ! -f "$led" ]; then
     printf '# ts\trun_id\ttask\trole\tmodel\tverdict\tcategory\tkey\ttext\tduration_s\tinjectable\n' > "$led"
-  fi
+  # A disk that was full can have cut the last row short: the next one begins on a line of its own.
+  elif [ -s "$led" ] && [ -n "$(tail -c 1 "$led")" ]; then echo >> "$led"; fi
 
   local jev_loaded=0 cur=""
   if [ -f "$SKILL_DIR/scripts/forge-jev-options.sh" ]; then
@@ -579,7 +584,7 @@ do_record() {
   fi
 
   local out kept stale capped
-  out="$(rebuild "$repo")"
+  out="$(rebuild "$repo")" || printf 'forge: could not write %s: it stays as it is\n' "$(memory_for "$repo")" >&2
   kept="$(printf '%s' "$out" | cut -f1)"; stale="$(printf '%s' "$out" | cut -f2)"
   capped="$(printf '%s' "$out" | cut -f3)"
   memory_dataset_event memory_record "$repo" "$JEV_RUN_DIR" --set role="$ROLE" --set run_id="$RUN_ID" \
@@ -600,7 +605,8 @@ do_prune() { # do_prune <repo>
   if memory_dataset_on; then
     MEMORY_DROPS="$(mktemp "${TMPDIR:-/tmp}/forge-memory-drops.XXXXXX" 2>/dev/null)" || MEMORY_DROPS=""
   fi
-  out="$(FORGE_MEMORY_DEEP_PRUNE=1 rebuild "$repo")"
+  out="$(FORGE_MEMORY_DEEP_PRUNE=1 rebuild "$repo")" || {
+    rm -f ${MEMORY_DROPS:+"$MEMORY_DROPS"}; die "could not write $(memory_for "$repo"): it stays as it is" 3; }
   memory_dataset_event memory_prune "$repo" "" --set kept="$(printf '%s' "$out" | cut -f1)" \
     --set stale="$(printf '%s' "$out" | cut -f2)" --set capped="$(printf '%s' "$out" | cut -f3)" \
     ${MEMORY_DROPS:+--file drops="$MEMORY_DROPS"} --file memory="$(memory_for "$repo")"
@@ -1331,6 +1337,9 @@ do_edit() { # do_edit <repo> <category:key> --text TEXT [--path P]... [--actor u
 }
 
 # --- main ---------------------------------------------------------------------
+# No answer at all reads as a command that did not work.
+nothing_yet() { printf 'forge: nothing is remembered in %s yet\n' "$1" >&2; }
+
 memory_usage() {
   cat <<'USAGE'
 usage: forge memory <command> <repo> [...]   (scripts/forge-memory.sh)
@@ -1355,6 +1364,11 @@ USAGE
 }
 [ $# -ge 1 ] || die "usage: forge-memory.sh <inject|note|record|show|prune|spend|learnings|forget|add|edit|where> [repo] [...]"
 CMD="$1"; shift
+case "$CMD" in
+  show|spend|prune|where)
+    [ -n "${1:-}" ] || die "$CMD needs a repository: forge memory $CMD REPO"
+    [ -d "$1" ] || die "$CMD: '$1' is not a directory" ;;
+esac
 # The repository named first: where its memory lives is decided once (#159), and memory a linked
 # worktree kept of its own is moved there before anything reads it.
 case "$CMD" in
@@ -1366,15 +1380,16 @@ case "$CMD" in
 esac
 case "$CMD" in
   -h|--help|help) memory_usage; exit 0 ;;
-  where)  [ -n "${1:-}" ] || die "where needs a repo"; memory_root "$1" ;;
+  where)  memory_root "$1" ;;
   inject) do_inject "$@" ;;
   note)   do_note "$@" ;;
   record) do_record "$@" ;;
-  show)   mem="$(memory_for "${1:?show needs a repo}")"; [ -s "$mem" ] && cat "$mem" ;;
+  show)   mem="$(memory_for "$1")"
+          if [ -s "$mem" ]; then cat "$mem"; else nothing_yet "$1"; fi ;;
   spend)  do_spend "$@" ;;
   learnings) [ "${2:-}" = --json ] || [ $# -eq 1 ] || die "learnings: usage: learnings <repo> [--json]"; do_learnings "$1" ;;
-  prune)  do_prune "${1:?prune needs a repo}" >/dev/null
-          do_inject "${1}" dwarf ;;
+  prune)  do_prune "$1" >/dev/null
+          if [ -s "$(memory_for "$1")" ]; then do_inject "$1" dwarf; else nothing_yet "$1"; fi ;;
   forget) do_forget "$@" ;;
   add)    do_add "$@" ;;
   edit)   do_edit "$@" ;;

@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Source in runners (forge-solo.sh, forge-parallel.sh plan and run). Compatible with macOS Bash 3.2.
 #
-# forge-ui is opt-in per run: the orchestrator asks the user and passes the answer as
-# --ui. The flag is never persisted, and launching never decides whether the run goes on.
+# A live view of the run is opt-in per run: the orchestrator asks the user and passes the answer as
+# --ui. The flag is never persisted, and launching never decides whether the run goes on. The view is
+# the dashboard app where that is installed, else forge-ui.
+#
 # Registering a run (forge_ui_register) is not part of that choice: it happens on every
 # run, so forge-ui can later show all of a repo's runs, including those never opened in it.
 FORGE_UI_WANTED=0
@@ -16,18 +18,35 @@ forge_ui_flag() {
   esac
 }
 
-# forge_ui_launch DIR — open DIR in the shared forge-ui server when --ui was given.
+# forge_ui_launch DIR — show DIR live when --ui was given: in the dashboard app where that is installed,
+# else (or with FORGE_UI=forge-ui) in the shared forge-ui server.
 # Always returns 0: a UI that cannot start must not change the run's exit code. The
 # launcher's stdin is /dev/null so it can never wait for a terminal.
 forge_ui_launch() {
   [ "${FORGE_UI_WANTED:-0}" = 1 ] || return 0
   if [ "${FORGE_UI:-}" = off ]; then
-    printf 'forge: FORGE_UI=off; not starting forge-ui\n' >&2
+    printf 'forge: FORGE_UI=off; no live view is opened\n' >&2
     return 0
   fi
+  [ "${FORGE_UI:-}" = forge-ui ] || ! forge_app_shows "$1" || return 0
   python3 "$SKILL_DIR/scripts/forge-ui.py" open "$1" </dev/null \
     || printf 'forge: forge-ui did not start; the run goes on (later: %s/forge ui open %s)\n' "$SKILL_DIR" "$1" >&2
   return 0
+}
+
+# forge_app_shows DIR — show DIR in the dashboard app. Returns 1 where the app is not installed, and
+# where it could not show the run, with a line on why. The app stays open after the run, so it is
+# started without the run's lock, and what is started in it later does not end with the run.
+forge_app_shows() {
+  local said code=0
+  said="$( (forge_unlock; unset FORGE_ENDS_WITH; exec bash "$SKILL_DIR/forge" dash show "$1" 2>&1 </dev/null) )" || code=$?
+  case "$code" in
+    0) printf '%s\n' "$said"; return 0 ;;
+    127) ;;     # not installed
+    2) printf 'forge: the app is older than this forge; `forge dash open` offers the one that matches\n' >&2 ;;
+    *) printf 'forge: the app did not show the run (%s)\n' "${said%%$'\n'*}" >&2 ;;
+  esac
+  return 1
 }
 
 # forge_ui_register DIR — note DIR in forge's run registry ($XDG_CONFIG_HOME/forge/runs),

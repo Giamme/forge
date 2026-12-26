@@ -29,6 +29,7 @@ PARALLEL = ROOT / 'scripts' / 'forge-parallel.sh'
 PLAN_FLAGS = ('--planner', 'sol', '--plan', 'always', '--dwarf', 'sol', '--qa', 'opus', '--explore', '0', '--no-memory')
 sys.path.insert(0, str(ROOT / 'scripts'))
 
+import forge_proc  # noqa: E402
 import forge_registry  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location('forge_run', FRONT)
@@ -334,10 +335,10 @@ class StandTests(unittest.TestCase):
             self.assertEqual(front.describe(self.plan)['state'], 'waiting')
 
     def test_a_command_has_its_exit_code(self):
-        def ends(*_):
+        def ends(*_, **__):
             self.done.write_text('5\n')
             return False
-        with mock.patch.object(front, 'alive', ends):
+        with mock.patch.object(front.forge_proc, 'record_runs', ends):
             told = front.launched(dict(pid=os.getpid(), done=str(self.done)))
         self.assertEqual((told['exit'], told['alive']), (5, False))
 
@@ -550,8 +551,7 @@ class DiscardTests(FrontDoorCase):
         self.assertEqual(gone.returncode, 0, gone.stderr)
         self.assertLess(time.time() - started, 30)
         self.assertFalse(plan.exists())
-        with self.assertRaises(ProcessLookupError):
-            os.killpg(pid, 0)
+        self.assertFalse(forge_proc.group_alive(pid))
 
     def test_discard_keeps_a_plan_that_ran(self):
         plan, _ = self.planned(task('a'), task('b'))

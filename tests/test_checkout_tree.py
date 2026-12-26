@@ -159,7 +159,8 @@ class CopyTests(Checkout):
         super().setUp()
         self.write({**self.NAMES, 'same.txt': 'one\n'}); self.git('add', '-A'); self.git('commit', '-qm', 'more')
         # A submodule's commit is no object of this repository.
-        self.git('update-index', '--add', '--cacheinfo', '160000,' + '1' * 40 + ',module'); self.git('commit', '-qm', 'module')
+        away = '1' * len(self.git('rev-parse', 'HEAD'))
+        self.git('update-index', '--add', '--cacheinfo', f'160000,{away},module'); self.git('commit', '-qm', 'module')
         self.base = self.git('rev-parse', 'HEAD')
         self.write({'a.txt': 'changed\n', 'fresh/new.txt': 'new\n'}); (self.repo / 'b.txt').unlink()
         self.git('add', '-A', '--', '.', ':(exclude)module'); self.git('commit', '-qm', 'attempt')

@@ -40,7 +40,8 @@ class HistoryTests(test_dataset.StoreCase):
         got = self.history()
         self.assertTrue(got['enabled'])
         [run] = [r for r in got['runs'] if r['run'] == uid]
-        self.assertEqual((run['run_id'], run['repo_path'], len(run['base'] or '')), ('plan', str(self.repo.resolve()), 40))
+        self.assertEqual((run['run_id'], run['repo_path'], len(run['base'] or '')),
+                         ('plan', str(self.repo.resolve()), len(self.git('rev-parse', 'HEAD').strip())))
         [review] = [f for f in got['findings'] if f['run'] == uid]
         self.assertEqual((review['task'], review['attempt'], review['role'], review['verdict']), ('a', 1, 'qa', 'FAIL'))
         self.assertEqual(review['findings'], [dict(head=P1, severity=1, status='CONFIRMED', line=review['findings'][0]['line'])])

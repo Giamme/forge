@@ -37,7 +37,8 @@ echo copied >> "$HOME/agy.calls"
         self.seed = self.root / 'seed'; self.seed.mkdir()
         self.git(self.seed, 'init', '-q')
         (self.seed / 'scripts').mkdir()
-        for name in ['forge-update.sh', 'forge-install.sh', 'forge-install-ripwire.sh', 'forge-lib-env.sh', 'forge-lib-git.sh']:
+        for name in ['forge-update.sh', 'forge-install.sh', 'forge-install-ripwire.sh', 'forge-lib-env.sh', 'forge-lib-git.sh',
+                     'forge_start.py', 'forge_proc.py', 'forge_posix.py']:
             shutil.copyfile(ROOT / 'scripts' / name, self.seed / 'scripts' / name)
         (self.seed / 'SKILL.md').write_text('old skill\n')
         self.git(self.seed, 'add', '.'); self.git(self.seed, 'commit', '-qm', 'initial')
@@ -145,6 +146,8 @@ echo copied >> "$HOME/agy.calls"
         self.assertEqual(result.returncode, 2, result.stdout)
         self.assertIn('npm install -g @giamme/forge@latest', result.stdout)
         self.assertFalse((self.home / 'agy.calls').exists())
+        self.env['OSTYPE'] = 'msys'         # as bash says it on Windows
+        self.assertIn('update with: npm.cmd install -g @giamme/forge@latest, then forge.cmd install\n', self.update(source=package).stdout)
 
 class VersionTests(unittest.TestCase):
     """`forge update` / `forge version` from the launcher, and the once-a-day notice the runners print."""
@@ -160,7 +163,9 @@ class VersionTests(unittest.TestCase):
         self.env.pop('FORGE_UPDATE_CHECK', None); self.env.pop('CI', None)
         self.seed = self.root / 'seed'; (self.seed / 'scripts').mkdir(parents=True)
         shutil.copyfile(ROOT / 'forge', self.seed / 'forge'); (self.seed / 'forge').chmod(0o755)
-        for name in ['forge-update.sh', 'forge-install.sh', 'forge-install-ripwire.sh', 'forge-version.py', 'forge_certs.py']:
+        shutil.copyfile(ROOT / '.gitignore', self.seed / '.gitignore')      # what Python leaves beside its programs is no change
+        for name in ['forge-win.sh', 'forge-lib-env.sh', 'forge-lib-git.sh', 'forge-update.sh', 'forge-install.sh', 'forge-install-ripwire.sh',
+                     'forge-version.py', 'forge_certs.py', 'forge_start.py', 'forge_proc.py', 'forge_posix.py']:
             shutil.copyfile(ROOT / 'scripts' / name, self.seed / 'scripts' / name)
         (self.seed / 'SKILL.md').write_text('skill\n')
         (self.seed / 'VERSION').write_text('0.7\n')
@@ -227,6 +232,22 @@ class VersionTests(unittest.TestCase):
         self.assertEqual(self.notice().stdout, '')  # positive control: reachable, and already the newest
 
 
+    def test_the_install_after_an_update_says_once_where_the_notes_are(self):
+        (self.home / '.claude/skills').mkdir(parents=True)
+
+        def told(version):
+            (self.source / 'VERSION').write_text(version + '\n')
+            done = self.forge('install', FORGE_SETUP='off', FORGE_RIPWIRE='off')
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            return [line for line in done.stdout.splitlines() if 'New in' in line]
+
+        notes = ['New in forge 0.8: https://github.com/Giamme/forge/releases/tag/v0.8']
+        self.assertEqual(told('0.7'), [])                               # a new person
+        self.assertEqual((told('0.8'), told('0.8')), (notes, []))
+        self.assertEqual((told('0.7'), told('0.8')), ([], notes))       # the older one again, and back
+        (self.state / 'forge/installed').unlink()                       # as after a forge that did not keep it
+        self.assertEqual((told('0.8'), told('0.8')), (notes, []))
+
     def npm_registry(self, version):
         """A local npm registry answering `<package>/latest`; returns its URL and the paths it was asked for."""
         asked = []
@@ -264,6 +285,13 @@ class VersionTests(unittest.TestCase):
         self.assertEqual(shown.returncode, 0, shown.stderr)
         self.assertIn(npm, shown.stdout)
         self.assertNotIn('--source <checkout>', shown.stdout)  # the advice for a copy without git, not for npm
+
+    def test_on_windows_it_is_a_line_that_every_shell_there_takes(self):
+        """The PowerShell that Windows opens by itself knows no `&&`, and starts npm's commands only by the names that end in .cmd."""
+        words = ('import importlib, forge_posix; forge_posix.IS_WINDOWS = True; '
+                 'print(importlib.import_module("forge-version").update_command({"npm": "@giamme/forge"}))')
+        shown = subprocess.run(['python3', '-c', words], cwd=self.source / 'scripts', env=self.env, capture_output=True, text=True)
+        self.assertEqual(shown.stdout, 'npm.cmd install -g @giamme/forge@latest, then forge.cmd install\n', shown.stderr)
 
 
 class RunnerNoticeTests(unittest.TestCase):

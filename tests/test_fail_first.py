@@ -8,14 +8,20 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import signal
 import sqlite3
 import subprocess
+import sys
 import tempfile
+import time
 import unittest
 
 import test_forge as fixtures
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+import forge_proc  # noqa: E402
+
 SCRIPT = ROOT / 'scripts' / 'forge-fail-first.py'
 # A test file is a script that exits non-zero when its assertion fails.
 CHECK = "import sys; sys.path.insert(0, '.'); import app\n"
@@ -94,6 +100,39 @@ class ScriptTests(unittest.TestCase):
         result, prompt = self.run_script(with_tests)  # positive control
         self.assertEqual([t['result'] for t in result['tests']], ['proven'])
         self.assertNotIn('[P2]', prompt)
+
+    def proven(self):
+        self.write({'app.py': 'VALUE = 2\n', 'tests/needed': 'export NEEDED=1\n',
+                    'tests/test_proven.py': CHECK + "import os; assert app.VALUE == 2 and os.environ['NEEDED'] == '1'\n"})
+        return self.commit('change')
+
+    def test_the_command_is_for_bash_as_the_projects_other_checks_are(self):
+        # Debian's and Ubuntu's /bin/sh knows neither: "source: not found", and no test was ever judged
+        result, _ = self.run_script(self.proven(), '[[ -f {files} ]] && source tests/needed && python3 {files}')
+        self.assertEqual([(t['result'], t['with_change']['tail']) for t in result['tests']], [('proven', '')])
+
+    def test_what_a_test_leaves_at_work_is_not_waited_for_and_ends(self):
+        server = Path(self.tmp.name) / 'server'
+        began = time.monotonic()
+        result, _ = self.run_script(self.proven(), f'sleep 60 & echo $! >> "{server}"; NEEDED=1 python3 {{files}}')
+        self.assertEqual([t['result'] for t in result['tests']], ['proven'])
+        self.assertLess(time.monotonic() - began, 30)
+        self.assertEqual([pid for pid in server.read_text().split() if forge_proc.pid_alive(int(pid))], [])
+
+    def test_a_stop_ends_the_command_and_leaves_no_exported_tree(self):
+        at_work, temp = Path(self.tmp.name) / 'at_work', Path(self.tmp.name) / 'tmp'
+        temp.mkdir()
+        run = subprocess.Popen([sys.executable, str(SCRIPT), 'run', '--repo', str(self.repo), '--base', self.base,
+                                '--reviewed', self.proven(), '--command', f'echo $$ > "{at_work}"; sleep 60; : {{files}}',
+                                '--out', str(temp / 'failfirst.json')], env=dict(self.env, TMPDIR=str(temp)))
+        self.addCleanup(run.wait); self.addCleanup(run.kill)
+        deadline = time.monotonic() + 30
+        while not (at_work.exists() and at_work.read_text().strip()) and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertEqual(os.listdir(temp)[0][:15], 'forge-failfirst')
+        run.send_signal(signal.SIGTERM)
+        self.assertEqual(run.wait(30), 128 + signal.SIGTERM)
+        self.assertEqual((forge_proc.pid_alive(int(at_work.read_text())), os.listdir(temp)), (False, []))
 
 
 class RunnerTests(unittest.TestCase):

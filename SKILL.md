@@ -85,9 +85,9 @@ apart. Offer the leftover findings as issues ([findings](references/findings.md)
   asks for speed).
 - **Setup.** If `forge setup show --json` says `done: false`, offer `forge setup` once before the first
   run. Its saved answers ([setup](references/setup.md)) are the user's word for what they cover.
-- Ask **"Open forge-ui to watch this run? [y/N]"** once when a new interactive run starts,
-  unless a flag or setup answered it, and pass the answer on ([forge-ui](references/ui.md)). Never ask on
-  resume or retry; unattended runs leave it off. Relay the `forge-ui:` URL; a UI failure never changes a run.
+- Ask **"Open a live view of this run? [y/N]"** once when a new interactive run starts, unless a flag or
+  setup answered it, and pass the answer on ([live view](references/ui.md)). Never ask on resume or
+  retry; unattended runs leave it off. Relay the line it prints; a UI failure never changes a run.
 - One implementer per tree. Solo edits stay uncommitted; decomposed runs commit only on forge's task and
   integration branches. Updating the user's branch needs its own approval and `integrate --approved`.
   Never push.

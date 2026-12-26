@@ -233,7 +233,7 @@ press the button, with no dry run. The HTTP shapes are in
   that a filed finding may show as open. When the server can write, select findings (a row with no
   record key cannot) and confirm one action. There is no dry run. Each runs
   [`forge findings`](commands.md#forge-findings) on the repository root with `--actor ui`: *Mark fixed*
-  is `forge findings fix REPO FP…` with `--commit` (7 to 40 hex characters), `--reason`, or both;
+  is `forge findings fix REPO FP…` with `--commit` (7 to 64 hex characters), `--reason`, or both;
   *Dismiss* is `forge findings dismiss REPO FP… --reason TEXT` (the reason is required); *Reopen* is
   `forge findings reopen REPO FP…`; *Mark to file* is `forge findings to-file REPO FP…` with an
   optional `--title` and keeps a draft, it does not open a GitHub issue; *Duplicate of…* is
@@ -292,8 +292,8 @@ press the button, with no dry run. The HTTP shapes are in
   run, task, branch, last commit, size and status (in use, uncommitted changes, locked, needed by
   the run, failed task, finished, missing on disk, not forge's, unknown to git, removed), and the
   command that removes it safely, to copy. Those copied commands never use `--force` (`git worktree
-  remove`, `git branch -d` for a finished merged branch, `rm -rf` for a leftover folder, `git status`
-  or `git worktree prune` when that is the safe next step). The per-run `forge runs rm … --dry-run`
+  remove`, also for one whose folder is gone, `git branch -d` for a finished merged branch, `rm -rf`
+  for a leftover folder, or `git status` when that is the safe next step). The per-run `forge runs rm … --dry-run`
   line is still only copied: it would delete the run directory as well. When the server can write,
   the filtered view adds a checkbox and *Remove* on each row that can go, *Select all* for those
   rows, *Remove selected*, and *Delete merged branches too*. *Remove* and *Remove selected* both
@@ -363,8 +363,9 @@ browser notifications), and a run exported as one HTML file that opens without f
 prompts, diffs and local paths left out unless you choose them.
 
 Offline (it loads three.js from a CDN for the 3D view) the same page works in 2D. It is opt-in.
-The `/forge` skill asks "Open forge-ui to watch this run? [y/N]" at the start of every new
-interactive run, or you pass it yourself:
+The `/forge` skill asks "Open a live view of this run? [y/N]" at the start of every new
+interactive run, or you pass `--ui` yourself. Where the [dashboard app](dashboard.md) is installed the
+run opens there; with `FORGE_UI=forge-ui` in your environment it opens here all the same.
 
 ```sh
 bash scripts/forge-solo.sh "$RUN" --repo "$REPO" --dwarf sol --ui

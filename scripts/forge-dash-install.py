@@ -44,6 +44,7 @@ _SCRIPTS = str(Path(__file__).resolve().parent)
 if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
 import forge_certs  # noqa: E402
+import forge_posix  # noqa: E402
 import forge_reach  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -297,7 +298,7 @@ def installed_version() -> str | None:
 
 
 def interactive() -> bool:
-    return not os.environ.get('CI') and sys.stdin.isatty() and sys.stderr.isatty()
+    return not os.environ.get('CI') and forge_posix.is_terminal(sys.stdin) and forge_posix.is_terminal(sys.stderr)
 
 
 def drop_typed_ahead() -> None:
@@ -323,7 +324,7 @@ def ask(question: str, default: bool) -> bool:
     sys.stderr.write(question + (' [Y/n] ' if default else ' [y/N] '))
     sys.stderr.flush()
     try:
-        reply = sys.stdin.readline()
+        reply = forge_posix.typed_line()
     except (EOFError, KeyboardInterrupt):
         sys.stderr.write('\n')
         return False

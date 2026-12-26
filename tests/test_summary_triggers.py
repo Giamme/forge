@@ -56,6 +56,22 @@ SUMMARIZE = textwrap.dedent('''\
         out.write(task + ' ' + state + '\\n')
     if os.environ.get('SUMMARIZE_FAIL'):
         sys.exit(7)
+    if os.environ.get('SUMMARIZE_SLOWLY'):
+        import time
+        time.sleep(float(os.environ['SUMMARIZE_SLOWLY']))
+        with open(os.path.join(plan, 'summarize.ends'), 'a') as out:
+            out.write(task + ' ' + state + '\\n')
+    ''')
+
+# Runs a command where nobody collects a program that ended after its starter, as in a container whose first program is `sleep infinity`:
+# all of them become this one's, which waits for the command alone. It ends when nobody holds its input any more.
+UNCOLLECTED = textwrap.dedent('''\
+    import ctypes, subprocess, sys
+    if ctypes.CDLL(None).prctl(36, 1):   # PR_SET_CHILD_SUBREAPER
+        sys.exit('no prctl')
+    code = subprocess.run(sys.argv[1:], stdin=subprocess.DEVNULL).returncode
+    print('ended', code, flush=True)
+    sys.stdin.read()
     ''')
 
 
@@ -102,6 +118,12 @@ class SummaryTriggerTests(unittest.TestCase):
         while not self.calls(task) and time.monotonic() < end:
             time.sleep(0.1)
         self.settle()
+
+    def wait_until(self, there):
+        import time
+        end = time.monotonic() + 20
+        while not there() and time.monotonic() < end:
+            time.sleep(0.1)
 
     def settle(self):
         """The triggers are detached: let the last one record itself."""
@@ -184,6 +206,22 @@ class SummaryTriggerTests(unittest.TestCase):
         self.wait_for_handoff('a')
         self.assertTrue(self.calls('a'), 'the blocked admission check was dropped at shutdown')
         self.assertTrue((self.plan / 'summaries.out').exists())
+
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'only Linux lets a program stand in for the first one')
+    def test_the_last_summary_waits_for_the_one_before_it_and_no_longer(self):
+        self.on(); self.task('a', ['PASS'])
+        (self.plan / 'tasks.tsv').write_text('\n'.join(self.rows) + '\n')
+        # Longer than the task's own four pauses: the summary of its first change goes on when the run ends.
+        first = subprocess.Popen([sys.executable, '-c', UNCOLLECTED, sys.executable, str(ROOT / 'scripts/forge-schedule.py'),
+                                  str(self.worker), str(self.plan), '3'], env=dict(self.env, SUMMARIZE_SLOWLY='6'), text=True,
+                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.addCleanup(lambda: first.poll() is None and first.communicate(timeout=30))
+        self.assertEqual(first.stdout.readline(), 'ended 0\n')
+        self.assertEqual(len(self.calls('a')), 1)
+        self.wait_until(lambda: len(self.calls('a')) > 1)
+        self.assertEqual(self.calls('a')[1:], ['a MERGED'])
+        self.assertEqual((self.plan / 'summarize.ends').read_text().splitlines()[:1], self.calls('a')[:1])
+        self.wait_until(lambda: len((self.plan / 'summarize.ends').read_text().splitlines()) > 1)   # it writes into the plan
 
     def test_a_task_added_during_the_run_gets_its_summaries_even_when_it_finishes_fast(self):
         import json, time

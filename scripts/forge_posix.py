@@ -8,9 +8,14 @@ symlinks and NTFS reparse points (junctions) via ``os.lstat`` before opening
 from __future__ import annotations
 
 import errno
+import io
 import os
+import pathlib
 import re
+import select
 import stat
+import sys
+import tempfile
 import time
 
 IS_WINDOWS = os.name == 'nt'
@@ -39,19 +44,126 @@ SUPPORTS_DIR_FD = (
 
 def is_terminal(stream) -> bool:
     """Whether a person can answer on stream. On Windows it must be a console too: isatty() takes any
-    character device for a terminal, NUL included (bpo-28654), and a question asked there reads end of input."""
+    character device for a terminal, NUL included (bpo-28654), and a question asked there reads end of input.
+    Or it is the window of Git Bash, which hands over whole lines."""
     try:
-        if stream is None or not stream.isatty():
-            return False
-        if not IS_WINDOWS:
-            return True
+        if stream is None or not IS_WINDOWS:
+            return stream is not None and stream.isatty()
         import ctypes
         import msvcrt
         mode = ctypes.c_ulong()
         handle = ctypes.c_void_p(msvcrt.get_osfhandle(stream.fileno()))
-        return bool(ctypes.windll.kernel32.GetConsoleMode(handle, ctypes.byref(mode)))
+        return bool(ctypes.windll.kernel32.GetConsoleMode(handle, ctypes.byref(mode))) or in_git_bash_window(stream.fileno())
     except (AttributeError, OSError, ValueError):
         return False
+
+
+_typed = b''        # what came with the line that was read last, and is the next one's
+
+
+def typed_line() -> str:
+    """The next line of standard input, '' when none will come: what a person answers. In the window of Git Bash that is a pipe
+    (in_git_bash_window) it reads only what has come: Windows hands no Ctrl-C to a program that waits in a pipe, and the question
+    would go on until the next Enter."""
+    global _typed
+    if not in_git_bash_window(0):
+        return sys.stdin.readline()
+    import ctypes
+    import msvcrt
+    window, waiting = ctypes.c_void_p(msvcrt.get_osfhandle(0)), ctypes.c_ulong()
+    while b'\n' not in _typed and ctypes.windll.kernel32.PeekNamedPipe(window, None, 0, None, ctypes.byref(waiting), None):
+        if waiting.value:
+            _typed += os.read(0, waiting.value)
+        else:
+            time.sleep(0.05)
+    line, end, _typed = _typed.partition(b'\n')
+    return (line + end).decode(sys.stdin.encoding, 'replace').replace('\r\n', '\n')
+
+
+def in_git_bash_window(number: int) -> bool:
+    """Whether this file number leads to the window of Git Bash (mintty), where that is a pipe. Since Git for Windows 2.47 (October 2024) a
+    program of Windows' own has a console there. Before, and with MSYS=disable_pcon, nothing but the pipe's name tells it from others:
+    ``\\msys-1888ae32e00d56aa-pty0-from-master-nat``."""
+    if not IS_WINDOWS:
+        return False
+    import ctypes
+    import msvcrt
+
+    class Name(ctypes.Structure):       # FILE_NAME_INFO
+        _fields_ = [('length', ctypes.c_ulong), ('text', ctypes.c_wchar * 260)]
+    name = Name()
+    try:
+        if not stat.S_ISFIFO(os.fstat(number).st_mode):
+            return False
+        handle = ctypes.c_void_p(msvcrt.get_osfhandle(number))
+    except OSError:
+        return False
+    known = ctypes.windll.kernel32.GetFileInformationByHandleEx(handle, 2, ctypes.byref(name), ctypes.sizeof(name))
+    return bool(known) and re.match(r'\\(msys|cygwin)-.*-pty\d+-', name.text[:name.length // 2]) is not None
+
+
+class _Words(io.RawIOBase):
+    """Standard output or standard error of a program that goes on when nobody reads it any more (``let_words_go``)."""
+
+    def __init__(self, number: int, whatever: bool) -> None:
+        super().__init__()
+        self._number, self._whatever = number, whatever
+        self.unread = False
+
+    def fileno(self) -> int:
+        return self._number
+
+    def isatty(self) -> bool:
+        return os.isatty(self._number)
+
+    def writable(self) -> bool:
+        return True
+
+    def write(self, words) -> int:
+        rest = memoryview(words).cast('B')
+        count = len(rest)
+        while len(rest):
+            try:
+                rest = rest[os.write(self._number, rest):]
+            except BlockingIOError:     # a program that shares it can have said that nobody waits for it
+                select.select([], [self._number], [])
+            except OSError as error:
+                # Windows says EINVAL of a pipe that has no reader.
+                if isinstance(error, (BrokenPipeError, ConnectionResetError)) or IS_WINDOWS and error.errno == errno.EINVAL:
+                    self.unread = True
+                    nowhere = os.open(os.devnull, os.O_WRONLY)
+                    os.dup2(nowhere, self._number)      # for what is started from here too
+                    os.close(nowhere)
+                elif not self._whatever:
+                    raise
+                break
+        return count
+
+
+def let_words_go(whatever: bool = False) -> None:
+    """From here on a line that nobody reads any more ends no work. ``forge skills update | head -3`` stopped in the middle, and a
+    command that only had more to say answered with a page of Python. With ``whatever``, neither does one that cannot be written
+    for another reason: a log on a full disk, a terminal that is gone. That is for a run alone, whose work is worth more than the
+    line on it: elsewhere the words are what was asked for."""
+    for name in ('stdout', 'stderr'):
+        stream = getattr(sys, name)
+        try:
+            number = stream.fileno()
+            if IS_WINDOWS and stream.isatty():
+                continue        # a console is written to in another way, and has no reader that could go
+            stream.flush()
+        except (AttributeError, OSError, ValueError):
+            continue            # closed, or no file at all
+        raw = _Words(number, whatever)
+        setattr(sys, name, io.TextIOWrapper(raw if stream.write_through else io.BufferedWriter(raw), stream.encoding, stream.errors,
+                                            line_buffering=stream.line_buffering or in_git_bash_window(number),
+                                            write_through=stream.write_through))
+
+
+def unread() -> bool:
+    """Whether the reader of this program's words has gone, for one that would go on for ever. Told after ``let_words_go`` only."""
+    words = getattr(sys.stdout, 'buffer', None)
+    return getattr(getattr(words, 'raw', words), 'unread', False)
 
 
 def _is_link_or_reparse(st: os.stat_result) -> bool:
@@ -173,6 +285,33 @@ def replace(src: os.PathLike | str, dst: os.PathLike | str, wait: float = 2) -> 
             if not IS_WINDOWS or time.monotonic() >= deadline:
                 raise
         time.sleep(0.02)
+
+
+def save_own(path: os.PathLike | str, text: str, shared: bool = False) -> None:
+    """Replace a file that a person keeps for themselves, whole or not at all. It may be a link into a folder of dotfiles: a file
+    put in the link's place would be cut off from that folder, so the one that it leads to is replaced. Not for a repository's
+    files, whose links can lead anywhere. It is for its owner alone; `shared`, for one that is there and that others may read,
+    keeps its mode. An OSError names the file that could not be saved."""
+    target = pathlib.Path(os.path.realpath(path) if os.path.islink(path) else path)
+    tmp = None
+    try:
+        fd, tmp = tempfile.mkstemp(prefix=f'.{target.name}.', suffix='.tmp', dir=target.parent)      # 0600
+        with os.fdopen(fd, 'w', encoding='utf-8') as out:
+            if shared:
+                os.fchmod(fd, stat.S_IMODE(target.stat().st_mode))
+            out.write(text)
+            out.flush()
+            os.fsync(out.fileno())
+        replace(tmp, target)
+    except BaseException as error:
+        if tmp:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+        if isinstance(error, OSError):
+            raise OSError(error.errno, error.strerror, os.fspath(target)) from None
+        raise
 
 
 def link_folder(target: os.PathLike | str, at: os.PathLike | str) -> None:

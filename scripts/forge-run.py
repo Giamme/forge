@@ -117,6 +117,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import unicodedata
 
@@ -128,10 +129,12 @@ import forge_failure  # noqa: E402
 import forge_infra  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
+import forge_sandbox  # noqa: E402
 import forge_split  # noqa: E402
 
 ROOT = _SCRIPTS.parent
 PARALLEL = _SCRIPTS / 'forge-parallel.sh'
+GUARD = _SCRIPTS / 'forge-guard.py'
 STATE = 'frontdoor.json'          # what plan and start recorded, in the plan dir
 START_MARK = 'run.start'          # made once, by the first start: a second one is refused
 PLAN_LOG, PLAN_DONE = 'plan.log', 'plan.done'
@@ -142,6 +145,7 @@ WRAPPER = '"${@:2}"; rc=$?; printf "%s\\n" "$rc" > "$1.tmp" && mv -f "$1.tmp" "$
 VALUE_FLAGS = ('--repo', '--goal-file', '--after', '--at', '--plan-dir', '--replace')   # plan's own, with --detach; the others are auto's
 AFTER = ('verify', 'review', 'integrate')   # what ends a run, each a command of forge-parallel.sh
 AT_ONCE = 2.0                     # seconds a command that ends a run is watched for a refusal before it is left to work
+LOOKS_S = 0.2                     # how often a planning in front looks whether it is asked to stop
 FIRST_SIGN = dict(review='final-review-*', integrate='integrate-*/integrate.result')   # what each makes once it is not refused
 ANSWERS = (5, 6)                  # how one of them ends that did its work and says no: the checks or the review, a conflict
 SPLIT = ('task', 'planner', 'at', 'state', 'waits', 'ended', 'parts', 'text', 'words', 'failure')   # of split.json, forge_split.py
@@ -224,15 +228,6 @@ def exit_code(done) -> int | None:
         return None
 
 
-def named(pid: int) -> dict:
-    """What is kept of a process that was started, for `alive`: its number may be another's one day."""
-    return dict(pid=pid, id=forge_proc.process_identity(pid))
-
-
-def alive(entry: dict) -> bool:
-    return forge_proc.group_running(entry.get('pid'), entry.get('id'))
-
-
 def quoted(argv) -> str:
     return ' '.join(shlex.quote(str(arg)) for arg in argv)
 
@@ -308,7 +303,7 @@ def stands(entry: dict) -> tuple[int | None, bool]:
     """The exit code of a process that was started, and whether it is still at work. It writes the code down and ends, maybe
     between the two looks: when it is gone and had left none, that is read once more."""
     code = exit_code(entry.get('done') or '')
-    if code is not None or alive(entry):
+    if code is not None or forge_proc.record_runs(entry, group=True):
         return code, code is None
     return exit_code(entry.get('done') or ''), False
 
@@ -409,25 +404,45 @@ def detach(argv, plan: Path, log: Path, done: Path) -> dict:
     with open(log, 'ab') as out:
         process = subprocess.Popen(forge_proc.held(forge_proc.bash_cmd('-c', WRAPPER, 'forge-run', str(done), *map(str, argv))),
                                    stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, cwd=str(plan),
-                                   **forge_proc.popen_group_kwargs())
-    return named(process.pid)
+                                   **forge_proc.popen_group_kwargs(env=forge_proc.going_on_alone()))
+    return forge_proc.named(process.pid)
 
 
 def follow(argv, plan: Path, log: Path, done: Path) -> int:
-    """Run argv as detach does, copying its output to stderr until it ends. Its exit code."""
+    """Run argv as detach does, copying its output to stderr until it ends. Its exit code. What asks this process to stop ends the
+    planning with it, whoever was asked besides: a Ctrl-C reaches both, a TERM only this one."""
+    asked: list[int] = []
+    forge_proc.on_stop(lambda number, _frame: asked.append(number))
     with open(log, 'ab') as out:
         process = subprocess.Popen(forge_proc.held(forge_proc.bash_cmd('-c', WRAPPER, 'forge-run', str(done), *map(str, argv))),
                                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                   cwd=str(plan))
+                                   cwd=str(plan), env=forge_proc.ending_with_this())
         state = read_state(plan) or {}
-        state.setdefault('plan', {}).update(named(process.pid))
+        state.setdefault('plan', {}).update(forge_proc.named(process.pid))
         write_state(plan, state)
-        for chunk in iter(lambda: process.stdout.readline(), b''):
-            out.write(chunk)
-            out.flush()
-            with contextlib.suppress(OSError, ValueError):
-                sys.stderr.buffer.write(chunk)
-                sys.stderr.flush()
+
+        def pass_on() -> None:
+            for line in iter(process.stdout.readline, b''):
+                out.write(line)
+                out.flush()
+                with contextlib.suppress(OSError, ValueError):
+                    sys.stderr.buffer.write(line)
+                    sys.stderr.flush()
+
+        # In a thread: Windows lets nothing through to one that reads a pipe.
+        reader = threading.Thread(target=pass_on, daemon=True)
+        reader.start()
+        while reader.is_alive() and not asked:
+            reader.join(LOOKS_S)
+        if asked:
+            subprocess.run([sys.executable, str(GUARD), 'stop-tree', str(process.pid)], stdin=subprocess.DEVNULL,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            process.wait()
+            reader.join(LOOKS_S)
+            done.unlink(missing_ok=True)        # a planning that was stopped has no code to go by, whichever of them was faster
+            forge_proc.drop_what_was_typed()
+            print('forge: the planning is stopped; nothing was started', file=sys.stderr)
+            return 128 + asked[0]
         return process.wait()
 
 
@@ -501,7 +516,7 @@ def cmd_plan(argv) -> int:
         try:
             goal = Path(own['goal_file']).read_text(encoding='utf-8')
         except (OSError, UnicodeDecodeError) as error:
-            raise Usage(f'--goal-file {own["goal_file"]} could not be read: {error}') from None
+            raise Usage(f'--goal-file {own["goal_file"]} could not be read: {getattr(error, "strerror", None) or error}') from None
     if not goal.strip():
         raise Usage('the goal is empty')
     after = plan_dir(own['after']) if own.get('after') else None
@@ -758,6 +773,8 @@ def throw_away(now: dict) -> None:
     plan = Path(now['plan_dir'])
     if now['state'] == 'planning':
         process = read_state(plan)['plan']
+        if not forge_proc.within_reach(process):
+            raise Refused('it is being planned by a program that cannot be ended from in here: do this outside of the sandbox', now)
         forge_proc.end_group(process['pid'], process.get('id'))
     repo = str(now['repo'])
 
@@ -841,6 +858,12 @@ def main(argv=None) -> int:
         out = dict(error.plan or {}, error=str(error))
         print_json(out)
         return 3
+    except OSError as error:
+        why = forge_sandbox.refusal(error)
+        if why is None:
+            raise
+        print(f'forge run {command}: {why}', file=sys.stderr)
+        return 1
 
 
 if __name__ == '__main__':

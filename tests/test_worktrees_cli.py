@@ -144,7 +144,7 @@ class RemoveTests(Fixture):
         code, report, _ = self.rm_json(self.root / 'bad')
         self.assertEqual(code, 0)
         self.assertEqual(by_path(report)['bad']['status'], 'skipped')
-        self.assertIn('git worktree prune', by_path(report)['bad']['reason'])
+        self.assertIn('git worktree remove', by_path(report)['bad']['reason'])
 
     def test_a_path_that_is_no_row_is_skipped(self):
         stranger = self.tmp / 'elsewhere'

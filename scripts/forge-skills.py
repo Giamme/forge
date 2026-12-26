@@ -46,6 +46,8 @@ import forge_skills  # noqa: E402
 def repo_for(args) -> str | None:
     if getattr(args, 'no_project', False):
         return None
+    if args.repo and not os.path.isdir(args.repo):
+        say_err(f'{args.repo} is not a folder: no project of its own is in this')
     if getattr(args, 'as_saved', False) and not args.repo:   # the one the saved catalogue covers, if any (forge-ui)
         return (forge_skills.load() or {}).get('repo')
     return forge_skills.git_top(args.repo or os.getcwd())
@@ -174,9 +176,9 @@ def interactive() -> bool:
 
 def ask_yes(question: str, default: bool = False) -> bool:
     """A yes or no from the terminal; Enter takes the default, end of input says no."""
-    try:
-        reply = input(forge_skills._plain(f'{question} [{"Y/n" if default else "y/N"}] '))
-    except EOFError:
+    print(forge_skills._plain(f'{question} [{"Y/n" if default else "y/N"}] '), end='', flush=True)
+    reply = forge_posix.typed_line()
+    if not reply:
         print()
         return False
     reply = reply.strip().lower()

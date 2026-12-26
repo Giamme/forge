@@ -36,7 +36,7 @@ class Fixture(unittest.TestCase):
         git(self.repo, 'init', '-q', '-b', 'main')
         (self.repo / 'f.txt').write_text('one\n')
         git(self.repo, 'add', 'f.txt'); git(self.repo, 'commit', '-qm', 'base')
-        self.root = self.base / '.forge-worktrees' / 'r1'
+        self.root = self.place()
         self.root.mkdir(parents=True)
         git(self.repo, 'branch', 'forge/r1-integration')
         self.add('_integration', 'forge/r1-integration', new=False)
@@ -69,6 +69,10 @@ class Fixture(unittest.TestCase):
                 (self.plan / 'tasks' / task / 'status').write_text(status + '\n')
         self.catalog = reader.Catalog(plans=[self.plan], registry=False)
 
+    def place(self):
+        """The folder of the run's worktrees."""
+        return self.base / '.forge-worktrees' / 'r1'
+
     def add(self, name, branch, new=True):
         args = ['worktree', 'add', '-q'] + (['-b', branch, str(self.root / name)] if new else [str(self.root / name), branch])
         git(self.repo, *args)
@@ -94,6 +98,21 @@ class StatusTests(Fixture):
         self.assertEqual(rows['locked']['locked'], 'on a usb disk')
         self.assertEqual(rows['bad']['commit']['subject'], 'work on bad')
         self.assertEqual((rows['done']['kind'], rows['_integration']['kind'], rows['stranger']['kind']), ('task', 'integration', None))
+
+    def test_those_of_a_bare_repository_where_git_finds_none_by_itself(self):
+        """As Git 3.0 does, and an older one with safe.bareRepository = explicit."""
+        store, desk = self.base / 'store.git', self.base / 'desk'
+        (self.repo / '.git').rename(store)
+        in_store = ('--git-dir', str(store))
+        git(self.base, *in_store, 'config', 'core.bare', 'true')
+        git(self.base, *in_store, 'worktree', 'repair', *(str(one) for one in self.root.iterdir() if one.name != 'orphan'))
+        git(self.base, *in_store, 'worktree', 'add', '-q', str(desk), 'main')
+        (self.plan / 'repo').write_text(f'{desk}\n')
+        with patch.dict(os.environ, GIT_CONFIG_COUNT='1', GIT_CONFIG_KEY_0='safe.bareRepository', GIT_CONFIG_VALUE_0='explicit'):
+            rows, _ = self.rows()
+        self.assertEqual({name: rows[name]['status'] for name in ('done', 'bad', 'dirty', 'gone')},
+                         {'done': 'finished', 'bad': 'failed', 'dirty': 'dirty', 'gone': 'missing'})
+        self.assertEqual((rows['done']['merged'], rows['bad']['merged'], rows['bad']['commit']['subject']), (True, False, 'work on bad'))
 
     def test_the_commit_of_one_who_signs_them_and_has_git_say_so(self):
         key = self.base / 'key'
@@ -168,6 +187,36 @@ class StatusTests(Fixture):
         self.assertEqual(rows['stranger']['status'], 'foreign')
 
 
+class OwnPlaceTests(Fixture):
+    """The same run in a dev container, where nothing can be made beside the project: forge has its worktrees in its own data
+    folder."""
+
+    def place(self):
+        data = patch.dict(os.environ, {'FORGE_DATA_HOME': str(self.tmp / 'data')})
+        data.start(); self.addCleanup(data.stop)
+        return Path(worktrees.rules().wt_roots(str(self.repo), 'r1')[1])
+
+    def test_each_worktree_gets_the_same_status_there(self):
+        StatusTests.test_each_worktree_gets_the_status_of_its_state(self)
+        rows, found = self.rows()
+        self.assertEqual({rows[name]['run_path'] for name in ('done', 'bad', 'gone', 'orphan')}, {str(self.plan)})
+        self.assertEqual([run['run_id'] for run in found['runs']], ['r1'])
+
+    def test_what_is_gone_from_there_is_not_said_to_have_been_beside_the_project(self):
+        history = dict(enabled=True, since=1.0, integrated=[], repos=[],
+                       attempts=[dict(repo_path=str(self.repo), run_id='r1', task='done')],
+                       events=[dict(name=name, ts=ts, run='u', run_id='r1', task='done', path=str(self.root / 'done'),
+                                    branch='forge/r1/done', kind='task', repo_path=str(self.repo), by=None)
+                               for name, ts in (('worktree_created', 10.0), ('worktree_removed', 20.0))])
+        shutil.rmtree(self.root)
+        git(self.repo, 'worktree', 'unlock', str(self.root / 'locked'))
+        git(self.repo, 'worktree', 'prune')
+        rows, found = self.rows(history)
+        self.assertEqual({(Path(row['path']).parent, row['status']) for row in found['rows'] if row['run_id'] == 'r1'},
+                         {(self.root, 'removed')})
+        self.assertEqual((rows['done']['removed'], rows['bad']['derived']), (20.0, True))
+
+
 class CommandTests(Fixture):
     def test_each_status_offers_its_command_quoted_and_never_forced(self):
         rows, found = self.rows()
@@ -178,7 +227,7 @@ class CommandTests(Fixture):
         self.assertEqual([c['command'] for c in rows['bad']['commands']], [f'git -C {repo} worktree remove {q(self.root / "bad")}'])
         self.assertIn('branch stays', rows['bad']['note'])
         self.assertEqual([c['command'] for c in rows['dirty']['commands']], [f'git -C {q(self.root / "dirty")} status'])
-        self.assertEqual([c['command'] for c in rows['gone']['commands']], [f'git -C {repo} worktree prune'])
+        self.assertEqual([c['command'] for c in rows['gone']['commands']], [f'git -C {repo} worktree remove {q(self.root / "gone")}'])
         for name in ('locked', '_integration', 'stranger', 'mine'):
             self.assertEqual(rows[name]['commands'], [], name)
         self.assertIn("'", repo)                          # the space in the path is quoted

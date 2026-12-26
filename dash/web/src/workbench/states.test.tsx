@@ -50,8 +50,8 @@ describe('the page in the workbench place', () => {
     const page = screen.getByRole('region', { name: 'forge was not found' })
     expect(within(page).getByRole('list', { name: 'It looked in' })).toHaveTextContent('/opt/forge/home/me/.local/share/forge')
     expect(within(page).getByRole('heading', { name: 'Install forge' })).toBeInTheDocument()
-    // Without forge, `forge dash stop` cannot run: the app's own program stops it.
-    expect(commands(page)).toEqual(['npm install -g @giamme/forge && forge install', 'forge-dash stop && forge dash open'])
+    // By the second step there is a forge. The app's own program would stop it too, but it is on nobody's PATH.
+    expect(commands(page)).toEqual(['npm install -g @giamme/forge && forge install', 'forge dash stop && forge dash open'])
     expect(within(within(page).getByRole('list', { name: 'What to do' })).getAllByRole('listitem')).toHaveLength(2)
   })
 
@@ -64,11 +64,24 @@ describe('the page in the workbench place', () => {
     expect(commands(page)).toEqual(['npm install -g @giamme/forge@latest && forge install', 'forge update', 'forge dash stop && forge dash open'])
   })
 
-  it('says which Python forge needs when there is none', () => {
-    render(<BlockedPage status={status({ data_server: { state: 'no-python' } })} blocker="no-python" />)
+  it.each([
+    ['linux', ['sudo apt install python3', 'sudo dnf install python3', 'forge dash stop && forge dash open']],
+    ['darwin', ['xcode-select --install', 'brew install python', 'forge dash stop && forge dash open']],
+    ['windows', ['winget install 9NQ7512CXL7T -e', 'py install default', 'forge.cmd dash stop', 'forge.cmd dash open']],
+  ])('says which Python forge needs when there is none, and what installs one on %s', (os, says) => {
+    render(<BlockedPage status={{ ...status({ data_server: { state: 'no-python' } }), os }} blocker="no-python" />)
     const page = screen.getByRole('region', { name: 'Python was not found' })
-    expect(page).toHaveTextContent('forge reads its runs with Python 3.9 or later, and the app found none on PATH.')
-    expect(within(page).queryByRole('heading', { name: 'Update forge' })).toBeNull()
+    expect(page).toHaveTextContent('forge reads its runs with Python 3.9 or later, and the app found none on this computer.')
+    expect(within(page).getByRole('heading', { name: 'Install Python' })).toBeInTheDocument()
+    expect(commands(page)).toEqual(says)
+  })
+
+  // PowerShell 5.1, which Windows opens by itself, has no `&&`, and as it comes it runs no script, which npm's commands are there.
+  it('hands over commands that every shell of Windows takes', () => {
+    render(<BlockedPage status={{ ...missing, os: 'windows' }} blocker="forge-missing" />)
+    expect(commands(screen.getByRole('region', { name: 'forge was not found' }))).toEqual([
+      'npm.cmd install -g @giamme/forge', 'forge.cmd install', 'forge.cmd dash stop', 'forge.cmd dash open',
+    ])
   })
 })
 

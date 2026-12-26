@@ -29,7 +29,7 @@ from types import SimpleNamespace
 
 import forge_posix
 
-from . import (BUSY_TIMEOUT_S, DatasetError, config_runs_dir, connect, dataset_dir, enabled,
+from . import (DatasetError, config_runs_dir, connect, dataset_dir, enabled, for_reading,
                location_refused, put_blob, put_file, record, record_strict, repo_id, sha256, watch_blob_failures)
 from . import harvest as h
 from . import capture
@@ -374,7 +374,7 @@ def _stored_interventions(uid: str | None, repo: str | None) -> dict:
         return {}
     found = {}
     try:
-        db = sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True, timeout=BUSY_TIMEOUT_S)
+        db = for_reading(path)
         try:
             for name in h.INTERVENTIONS:
                 for rid, task, data in db.execute(

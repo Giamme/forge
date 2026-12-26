@@ -205,6 +205,8 @@ class GroupsTests(unittest.TestCase):
         F.write(ship / 'group.out', f'forge: group ship: could not create the candidate worktree \u2014 see {ship}/merge.out\n')
         F.write(ship / 'merge.out', "Preparing worktree (detached HEAD 4f1c2ab)\nfatal: could not create work tree dir 'x': No space left on device\n")
         self.assertEqual(said()['said'], "fatal: could not create work tree dir 'x': No space left on device")
+        F.write(ship / 'merge.out', "error: unable to create file a/b.txt: Filename too long\nfatal: Could not reset index file to revision 'HEAD'.\n")
+        self.assertEqual(said()['said'], 'error: unable to create file a/b.txt: Filename too long')
         F.write(ship / 'group.out', f'forge: group ship: qa dispatch failed \u2014 see {ship}/qa.out\n')
         F.write(ship / 'qa.out', "forge: harness 'claude' is not installed\n")
         self.assertEqual(said()['said'], "forge: harness 'claude' is not installed")

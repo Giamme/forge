@@ -1091,9 +1091,17 @@ def show_lines(entry: dict, catalogue: dict) -> list:
     return lines
 
 
+def _forge_at(folder: str | Path) -> str | None:
+    """The number of the forge in a folder, None where there is none."""
+    try:
+        return (Path(folder) / 'VERSION').read_text(encoding='utf-8').strip() or None
+    except (OSError, ValueError):
+        return None
+
+
 def doctor_lines(catalogue: dict | None, now: float | None = None, live: bool = False) -> list:
-    """`forge doctor`'s skills section: the catalogue's age, skills no harness loads, broken links and
-    clashes. live: the catalogue was scanned for this report, none being saved."""
+    """`forge doctor`'s skills section: the catalogue's age, skills no harness loads, broken links, another forge than this one in a
+    harness's folder and clashes. live: the catalogue was scanned for this report, none being saved."""
     now = time.time() if now is None else now
     home = str(Path.home())
     rows = []
@@ -1113,7 +1121,16 @@ def doctor_lines(catalogue: dict | None, now: float | None = None, live: bool = 
         rows.append(('no harness', f'{entry["name"]}  {short(entry["installs"][0]["path"], home)}: {why}'))
     for item in catalogue.get('broken') or []:
         readers = f' (read by {", ".join(item["readers"])})' if item.get('readers') else ''
-        rows.append(('broken link', f'{short(item["path"], home)} -> {item.get("target") or "?"}{readers}'))
+        # The links that forge itself made: a new Node brings folders of its own (nvm), and the old forge goes with the old one.
+        mend = ': `forge install` mends it' if os.path.basename(item['path']) == 'forge' else ''
+        rows.append(('broken link', f'{short(item["path"], home)} -> {item.get("target") or "?"}{readers}{mend}'))
+    here = _forge_at(Path(__file__).resolve().parent.parent)
+    for install in [i for e in catalogue.get('skills') or [] if e['name'] == 'forge' for i in e['installs']]:
+        there = _forge_at(install['path'])
+        if there and there != here:
+            readers = f' (read by {", ".join(install["readers"])})' if install['readers'] else ''
+            rows.append(('other forge', f'{short(install["path"], home)} is forge {there}{readers}, and this is {here}: `forge install` puts '
+                         'this one there'))
     clashed = sorted({e['name'] for e in catalogue.get('skills') or [] if e['clash'] or e['clash_in']})
     for name in clashed:
         rows.append(('clash', f'{name}: more than one skill answers to it (forge skills show {name})'))

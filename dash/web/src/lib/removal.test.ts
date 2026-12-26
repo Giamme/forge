@@ -28,7 +28,7 @@ describe('what a delete takes', () => {
 
   it('warns of the work on branches that never got anywhere', () => {
     const text = printed(
-      'would remove 1 clean worktree(s), keep 1 dirty, then git worktree prune',
+      'would remove 1 clean worktree(s), keep 1 dirty',
       'would delete forge/shop-integration, forge/shop/prices; keep forge/shop/cart (checked out in /w/shop/cart)',
       `  worktree  /w/shop/_integration  forge/shop-integration  (run)
   worktree  /w/shop/cart  forge/shop/cart  (run, dirty)

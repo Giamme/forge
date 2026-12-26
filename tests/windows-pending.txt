@@ -16,6 +16,7 @@
 forge:test_addressed_gate
 forge:test_adopt
 forge:test_agent_runs
+forge:test_agents_sandbox
 forge:test_attempt_cap
 forge:test_attribute
 forge:test_attribution_gate
@@ -66,6 +67,7 @@ forge:test_interrupt
 forge:test_interrupt_harness
 forge:test_issues
 forge:test_lateral
+forge:test_left_at_work
 forge:test_locations
 forge:test_memory_checkout
 forge:test_message_gate
@@ -100,6 +102,7 @@ forge:test_review_sessions
 forge:test_ripwire
 forge:test_setup_stale.SetupStaleRunTests
 forge:test_run_front_door
+forge:test_run_names
 forge:test_run_chat
 forge:test_run_flags
 forge:test_run_split
@@ -108,12 +111,14 @@ forge:test_schedule_live
 forge:test_screenshots
 forge:test_script_plan
 forge:test_script_run
+forge:test_disk_was_full
 forge:test_side
 forge:test_side_triage
 forge:test_snapshot_cleanup
 forge:test_solo_gate
 forge:test_solo_request
 forge:test_solo_stop
+forge:test_sparse_checkout
 forge:test_steer
 forge:test_live_steer
 forge:test_summaries
@@ -134,6 +139,7 @@ forge:test_worktree_events
 forge:test_config
 forge:test_agents.LauncherTests
 forge:test_decide_flags.OptionsShellTests
+forge:test_filtered_files
 forge:test_findings_cli
 forge:test_guards.IdentityStopTests
 forge:test_guards.ReapTests

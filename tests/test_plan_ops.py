@@ -461,7 +461,8 @@ class PlanOpsTests(unittest.TestCase):
 
         r = self.forge('combine', new, p1, p2, '--dry-run')
         self.assertEqual(r.returncode, 0, r.stdout)
-        self.assertIn('WOULD CONFLICT', r.stdout)            # predicted without touching anything
+        # predicted without touching anything; a git before 2.38 cannot
+        self.assertRegex(r.stdout, 'plan1 and plan2(?: WOULD CONFLICT|: git cannot tell)')
         self.assertEqual(self.snapshot(p1, p2), before)
 
         r = self.forge('combine', new, p1, p2)

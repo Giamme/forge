@@ -163,6 +163,15 @@ class LevelTests(AgentHome):
         self.assertIn('roles        dwarf', shown.stdout)
         self.assertIn('openclaude   refused', shown.stdout)
 
+    def test_an_agent_that_is_a_link_is_saved_where_it_leads_but_not_a_repositorys(self):
+        kept = self.root / 'dots.md'
+        for level, folder in (('repo', self.repo / '.forge' / 'agents'), ('user', self.config / 'forge' / 'agents')):
+            folder.mkdir(parents=True)
+            (folder / 'ui.md').symlink_to(kept)               # what a repository brings can lead anywhere
+            done = self.cli('create', 'ui', '--skill', 'impeccable', '--level', level)
+            self.assertEqual((done.returncode, (folder / 'ui.md').is_symlink(), kept.exists()), (0, level == 'user', level == 'user'), done.stderr)
+        self.assertIn('impeccable', kept.read_text())
+
     def test_unknown_skill_refused_and_nothing_saved(self):
         done = self.cli('create', 'ui', '--skill', 'impecable')
         self.assertEqual(done.returncode, 2)

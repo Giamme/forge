@@ -27,7 +27,7 @@ export function gitBridge(folder, { actions }, { most = 4 << 20 } = {}) {
 }
 
 // A git repository in a folder of its own: write puts files (null takes one away), commit answers the commit's id.
-export function tinyRepo() {
+export function tinyRepo(...how) {
   const folder = mkdtempSync(join(tmpdir(), 'forge-architecture-'))
   const git = (...args) =>
     execFileSync('git', ['-c', 'user.name=Tester', '-c', 'user.email=tester@example.test', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], {
@@ -38,7 +38,7 @@ export function tinyRepo() {
       .toString()
       .trim()
   let clock = 0
-  git('init', '-q', '-b', 'main')
+  git('init', '-q', '-b', 'main', ...how)
   const write = (files) => {
     for (const [path, text] of Object.entries(files)) {
       if (text === null) rmSync(join(folder, path))
