@@ -5192,7 +5192,7 @@ case "$CMD" in
     trap - HUP TERM INT
     if [ "$retry_signalled" != 0 ]; then
       rc="$retry_signalled"
-      # As the scheduler does: no other retry takes a task that is RUNNING, and nothing works on this one any more.
+      # As the scheduler does: nothing works on this one any more.
       if [ -f "$retry_dir/status" ] && [ "$(task_status "$1" "$2")" = RUNNING ]; then
         echo INTERRUPTED > "$retry_dir/status"
         note "retry: '$2' is stopped; it goes on with: forge-parallel.sh retry $1 $2"
