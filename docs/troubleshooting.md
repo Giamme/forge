@@ -13,6 +13,7 @@ Symptoms, causes and fixes, from a skill a harness cannot see to a task that wil
 | agy: `Find command timed out` | missing `--add-dir <repo>` — forge passes it; a hand-built command must too |
 | agy dwarf ends with an error and an empty diff | it tried to run a shell command without yolo. A single denial aborts the run — use `--yolo-dwarf` |
 | dwarf produced no changes | usually an ambiguous prompt it couldn't resolve headlessly. Nobody can answer a question mid-run |
+| PowerShell: `forge.ps1 cannot be loaded because running scripts is disabled on this system` | so it answers for every command that npm installs, until scripts are allowed. Type `forge.cmd`, or allow them for your own account once: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`. CMD and Git Bash run `forge` as it is |
 | task status `ERROR` | worktree creation or a dispatch failed — read `tasks/<id>/dwarf.out` / `qa.out` |
 | task status `UNKNOWN` | QA never emitted a verdict line; read `tasks/<id>/qa.last`. `retry` (or `run --retry-failed N`) asks QA again on the unchanged work — no dwarf runs, no attempt is spent |
 | task status `INVALIDATED`, "artifact changed during review" | the reviewer changed a tracked file in its review copy, so its verdict counts for nothing. `retry` (or `run --retry-failed N`) reviews the unchanged work again — no dwarf runs, no attempt is spent. Untracked leftovers such as `__pycache__/` never cause this. If every task ends so with forge 0.24 or older, look for `diff.mnemonicPrefix = true` in your git settings: update forge, or take that line out |
