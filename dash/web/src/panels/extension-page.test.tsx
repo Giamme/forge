@@ -351,6 +351,23 @@ describe('its permissions, beside', () => {
     expect(pane).toHaveTextContent('Its pages run in a sandbox')
   })
 
+  it('have what an update of forge changed in one of its own, which stays on', async () => {
+    const tool = (description: string) => ({ export: { handler: 'page' as const, title: 'Export a model', description } })
+    const allowed = { permissions: MANIFEST.permissions, tools: tool('It lies beside the model.') }
+    const asks = { ...allowed, actions: { list: { title: 'List them', run: ['gh', 'pr', 'list'] } }, tools: tool('It goes where your game has it.') }
+    await showManage([extension({ state: 'on', source: 'built-in', files_changed: true, allowed, asks })], { at })
+    const pane = screen.getByRole('complementary', { name: 'Permissions' })
+    expect(pane).toHaveTextContent('What you allowed. An update of forge changed some of it since. It still reaches nothing that you did not allow.')
+    const changed = within(pane).getByText(/What the update changed/).closest('details')!
+    expect(changed).not.toHaveAttribute('open')
+    expect(changed).toHaveTextContent('What the update changed 2')
+    expect([...changed.querySelectorAll('li')].map((line) => line.textContent)).toEqual([
+      expect.stringMatching(/^New.*gh pr list/),
+      expect.stringMatching(/^Changed.*Export a model.*It lies beside the model\..*It goes where your game has it\./),
+    ])
+    expect(screen.queryByRole('button', { name: /^Allow/ })).toBeNull()
+  })
+
   it('are of the extension picked in the pane itself on a page about something else', async () => {
     const h = await renderPanel(<ExtensionPermissionsPanel />)
     h.event('extensions', { dir: '/x', extensions: [extension({ state: 'on' }), extension({ key: 'user:ci', id: 'ci', name: 'CI', state: 'off' })] })
