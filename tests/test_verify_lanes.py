@@ -151,6 +151,13 @@ class SchedulingTests(VerifyLanesCase):
 
 
 class ResultTests(VerifyLanesCase):
+    def test_a_lane_fails_with_any_of_its_commands(self):
+        self.lane('unit', '#forge: retries=0\nfalse\necho fine\n')
+        self.assertEqual(self.run_verify().returncode, 1)
+        lane = self.lane_doc('unit')
+        self.assertEqual((lane['state'], lane['command']), ('fail', 'false\necho fine'))
+        self.assertIn('fine\n\nforge: 1 of 2 commands failed:\n  false (exit code 1)', (self.out / lane['log']).read_text())
+
     def test_failure_exits_1_and_rows_have_eight_columns(self):
         self.lane('bad', 'echo broken; exit 4')
         self.lane('good', 'echo fine')

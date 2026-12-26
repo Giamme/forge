@@ -24,6 +24,12 @@ so `forge run plan --after`) lets its planner read that commit, not your checkou
 files and the branch. A chained plan skips the warning about uncommitted changes in the
 repository: its worktrees start from the previous plan's accepted tip.
 
+`plan <dir> --after <prev> --at <commit>` (and `auto` and `forge run plan` with the same two) starts from a commit that
+has `<prev>`'s accepted work in it. `integrate` writes one down when the run passed by itself and its checks, or its
+final review, failed on it together with your branch: `commit` in `integrate-<epoch>-<pid>/integrate.result`, the
+merge of the two. A plan that starts there can put right what fails only there, and `integrate` of it brings `<prev>`
+too. `integration.base` is that commit, and `after.accepted` keeps `<prev>`'s accepted commit of that moment.
+
 `<prev>` has to be a plan of the same repository. Every refusal below is exit 2, and it leaves
 the plan directory and the branches as they were:
 
@@ -36,6 +42,7 @@ the plan directory and the branches as they were:
   branch tip is not that accepted commit. Extra commits on the branch are adopted into
   `<prev>` first (`forge-parallel.sh adopt <prev> --head --reason "…"`)
 - `<prev>`'s scheduler is live (`scheduler.live` names a pid that is still running)
+- `--at` without `--after`, or its commit is none of the repository's or does not have `<prev>`'s accepted commit in it
 - this plan's own `forge/<run>-integration` is at another commit: it is checked out, it is
   not still at the recorded `integration.base`, or this plan already has merged work
 
@@ -252,8 +259,12 @@ nothing). INVALIDATED results never merge; `retry` re-runs only QA while the wor
 
 Configure combined executable checks with `run <plan> --verify '<command>'` (also accepted by
 `retry`), or a shell command file at `<repo>/.forge/verify`. Commands execute under Bash from
-the integration checkout. Forge records `verification.command`, `.log`, `.exit`, `.fingerprint`
-and `.status` in the plan directory. Failed checks or source changes fail the run. With no
+the integration checkout. Of a text with several lines each command has to pass: all of them run, in one shell, the
+exit code is that of the first that failed, and the log ends with those that did (`npm run lint || true` may fail). A line
+can ask first whether there is something to do (`[ -d web ] && npm test`, `command -v shellcheck >/dev/null && …`): where
+the answer is no, nothing failed. The last line counts as Bash has it, so there such a line fails. A text that says by
+itself when it fails is run as it is: one with `set -e`, `exit`, `$?` or a here-document. Forge records
+`verification.command`, `.log`, `.exit`, `.fingerprint` and `.status` in the plan directory. Failed checks or source changes fail the run. With no
 command, the result is explicitly UNVERIFIED. A `retry` that leaves tasks still to run
 (PENDING or BLOCKED) skips its verification and says so: the `run` that dispatches them verifies
 the integration branch at its end, and `integrate` verifies its candidate. Neither verifies a
@@ -275,7 +286,7 @@ a command that changes the tree is never retried.
 **Verification lanes.** Instead of one command, verification can be several named **lanes**
 that run side by side, each rerun on its own. A lane is a file whose name is the lane's name
 (letters, digits, `_` and `-`, at most 64) and whose text is a Bash command, run from the
-integration checkout like the single command; leading `#forge:` lines give it options. Declare
+integration checkout like the single command, with the same rule for several lines; leading `#forge:` lines give it options. Declare
 them in the repository as `.forge/verify.d/<name>` files, or for one plan with
 `run --verify-lane 'name[opt,opt]=command'` (also `retry`; repeatable, written to
 `<plan>/verify.d/`; the first one of an invocation replaces the plan's earlier lanes and its

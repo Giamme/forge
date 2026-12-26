@@ -5,16 +5,20 @@ import { Button } from '@/components/ui/button'
 import { failureOf } from '@/lib/chat-failure'
 import type { ChatMessage } from '@/lib/chats'
 import { useNow } from '@/lib/time'
-import { WhyNot } from './failure'
+import { SignInKey, WhyNot } from './failure'
 
 export function Failed({ message, name, onRetry }: { message: ChatMessage; name: string; onRetry?: () => void }) {
+  const failure = failureOf(message, useNow(30_000) / 1000)
   return (
     <div data-slot="chat-failed">
-      <WhyNot failure={failureOf(message, useNow(30_000) / 1000)} name={`chat-log:${name}:${message.n}`} log="What it said">
+      <WhyNot failure={failure} name={`chat-log:${name}:${message.n}`} log="What it said">
         {onRetry && (
-          <Button size="sm" variant="outline" className="mt-1.5" onClick={onRetry} data-goes-on>
-            Try again
-          </Button>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            <SignInKey failure={failure} />
+            <Button size="sm" variant="outline" onClick={onRetry} data-goes-on>
+              Try again
+            </Button>
+          </div>
         )}
       </WhyNot>
     </div>

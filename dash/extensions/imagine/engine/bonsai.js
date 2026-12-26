@@ -1,8 +1,10 @@
 // bonsai.js: the model on the graphics card. It is read when a picture is first wanted, which takes some seconds, and
 // draws one picture at a time. It has two halves: one reads the words, the other paints what the first made of them. Both
-// stay on a card that has room for them. On a smaller one they take turns, which costs some seconds for new words.
+// stay on a card that has room for them. On a smaller one they take turns, which costs some seconds for new words. What
+// they need again from step to step, the library keeps by itself.
+import { Card, regain } from '../~kit/card.js'
+import { Sweep } from '../~kit/memory.js'
 import { BLOCK, HALVES, isSmall, MODEL, STEPS, whyNot } from './about.js'
-import { Card } from './card.js'
 import { diffusers } from './diffusers.js'
 import { Preview } from './preview.js'
 
@@ -14,12 +16,13 @@ const PARTS = Object.values(HALVES).flatMap(Object.keys)
 const sum = (numbers) => Object.values(numbers).reduce((a, b) => a + b, 0)
 
 export class Bonsai {
-  constructor(bridge, { library = diffusers, open = Card.open } = {}) {
+  constructor(bridge, { library = diffusers, open = () => Card.open('Imagine', { spare: 0 }), again = regain } = {}) {
     this.id = 'bonsai'
     this.name = 'Bonsai'
     this.bridge = bridge
     this.library = library
     this.open = open
+    this.again = again
     this.card = null // the graphics card, while something of the model is on it
     this.halves = {} // what is on it: {words, paints}, each a pipeline of the library
     this.said = new Map() // what it read, by the words: more pictures of the same words need no second reading
@@ -29,7 +32,9 @@ export class Bonsai {
   // missing says why it cannot draw now, or null: the window's fault, or the model is not on this computer yet.
   async missing() {
     const { models } = this.bridge
-    const why = whyNot(await models.device())
+    const device = await models.device()
+    if (!device.gpu) await this.again() // it may have been taken away while the model rested
+    const why = whyNot(device)
     if (why) return `Imagine’s own model cannot run here. ${why}`
     const { models: all } = await models.list()
     const { state } = all.find(({ id }) => id === MODEL) ?? {}
@@ -61,9 +66,11 @@ export class Bonsai {
         if (how.signal?.aborted || !(await this.card?.gaveUp())) throw error
         console.error('The graphics card gave up:', this.card.gone ?? 'it has no memory left', error)
         await this.close()
-        if (turns) throw new Error('The graphics card gave up while it drew. Close other programs that use it, or draw a smaller picture.', { cause: error })
-        this.gaveUp = Date.now()
-        await this.bridge.store.set({ key: GAVE_UP, scope: 'global', value: this.gaveUp }).catch(() => {}) // it knows until the app ends
+        if (!turns) {
+          this.gaveUp = Date.now()
+          await this.bridge.store.set({ key: GAVE_UP, scope: 'global', value: this.gaveUp }).catch(() => {}) // it knows until the app ends
+        }
+        if (!(await this.again()) || turns) throw new Error('The graphics card gave up while it drew. Close other programs that use it, or draw a smaller picture.', { cause: error })
       } finally {
         how.signal?.removeEventListener('abort', skip)
       }
@@ -93,8 +100,8 @@ export class Bonsai {
     if (unread) {
       const reader = await read('words')
       if (!wanted.includes('paints')) tell({ stage: 'words' })
-      const { prompt_embeds: states } = await reader.encode_prompt(words)
-      await card.idle() // the library does not wait for it
+      const { prompt_embeds: states } = await card.during(reader.encode_prompt(words))
+      await card.during(card.idle()) // the library does not wait for it
       if (signal?.aborted) states.destroy() // the card left them in the middle
       else this.keep(words, states)
       if (turns) await this.drop('words')
@@ -107,7 +114,7 @@ export class Bonsai {
     const { Generator } = await this.library()
     const start = new Generator().manual_seed(seed).randn((128 * width * height) / BLOCK ** 2)
     const preview = new Preview(start, { width, height, steps })
-    const { images } = await painter({
+    const drawing = painter({
       prompt_embeds: this.said.get(words),
       width,
       height,
@@ -121,6 +128,7 @@ export class Bonsai {
         tell(step === steps ? { stage: 'ends' } : { stage: 'draws', step, steps, picture: preview.after(before, latents) })
       },
     })
+    const { images } = await card.during(drawing)
     signal?.throwIfAborted()
     if (card.full) throw new Error('The graphics card has no memory left.')
     const { data } = images[0].rgba()
@@ -130,16 +138,22 @@ export class Bonsai {
   // read puts one half on the card, and says how many bytes of it are there.
   async read(half, tell) {
     const [{ Flux2KleinPipeline }, files] = await Promise.all([this.library(), this.bridge.models.open(MODEL)])
+    const sweep = new Sweep() // of the parts in which a file came: the library copies each, and leaves it lying
     const came = {}
-    this.halves[half] = await Flux2KleinPipeline.from_pretrained(new URL(files.url, location.href).href.replace(/\/$/, ''), {
+    let there = 0
+    const comes = Flux2KleinPipeline.from_pretrained(new URL(files.url, location.href).href.replace(/\/$/, ''), {
       device: this.card.device,
       ...Object.fromEntries(PARTS.filter((part) => !(part in HALVES[half])).map((part) => [part, null])),
       progress_callback: ({ phase, component, loaded }) => {
         if (phase !== 'download' || !(component in HALVES[half]) || !loaded) return
         came[component] = Math.max(came[component] ?? 0, loaded)
-        tell(sum(came))
+        sweep.lets(sum(came) - there)
+        there = sum(came)
+        tell(there)
       },
     })
+    this.halves[half] = await this.card.during(comes)
+    await sweep.over()
   }
 
   async drop(half) {
@@ -163,6 +177,6 @@ export class Bonsai {
     const { card, halves } = this
     Object.assign(this, { card: null, halves: {}, said: new Map() })
     if (card && !card.gone) await Promise.all(Object.values(halves).map((pipe) => pipe.dispose().catch(() => {}))) // it may be gone by now
-    card?.close()
+    await card?.close()
   }
 }

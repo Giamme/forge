@@ -9,7 +9,7 @@ import { noPlan } from '@/lib/no-plan'
 import type { Plan } from '@/lib/plans'
 import { useNow } from '@/lib/time'
 import { useReadyForRuns } from '@/workbench/ready-for-runs'
-import { WhyNot } from './failure'
+import { SignInKey, WhyNot } from './failure'
 import { DiscardKey } from './plan-keys'
 import { PlannerLog } from './planner'
 import { usePlanAgain } from './use-next-run'
@@ -37,6 +37,7 @@ export function PlanFailed({ plan }: { plan: Plan }) {
             </Clamp>
           )}
           <div className="mt-3 flex flex-wrap gap-1.5">
+            <SignInKey failure={failure} size="default" />
             {make && (
               <Button onClick={() => makeReady(plan.repo!, { commit: cause === 'no_commit', onDone: () => setReady(true), goOn: () => again?.() })} data-goes-on>
                 {make}

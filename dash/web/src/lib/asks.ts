@@ -27,6 +27,12 @@ const plain = (text: string) =>
 
 const LONG = 240 // characters: a longer sentence is no title
 
+// The question a model ends with, after the one it has and the answers to pick from: "Which one do you want?"
+const PICK = [
+  /^(?:so,? )?(?:which|what) (?:one|way|option|approach|of (?:the|these|those|them))\b.{0,60}\?\W*$/i,
+  /^(?:so,? )?(?:which|what|how) (?:do|would|should|shall) (?:you|i|we) (?:prefer|want|like|choose|pick|do|proceed|go on|go ahead|continue)(?: me to (?:do|take|use|pick|proceed|go on|go with|build|write))?\?\W*$/i,
+]
+
 // questionOf splits forge's needs_input text ("The implementer asked:", then the end of the implementer's last
 // message) into the question and what was said around it. With several questions all of them are read, in their order.
 export function questionOf(task: Pick<Task, 'id' | 'needs_input'>): Asked {
@@ -39,6 +45,7 @@ export function questionOf(task: Pick<Task, 'id' | 'needs_input'>): Asked {
     if (/^\s*(```|~~~)/.test(line)) code = !code
     else if (!code) for (const sentence of sentencesOf(line)) if (/\?["'”’)*_`]*$/.test(sentence)) found.push({ line: i, sentence })
   })
+  if (found.length > 1 && PICK.some((words) => words.test(plain(found[found.length - 1].sentence)))) found.pop()
   if (found.length > 1) return { title: `${task.id} has ${found.length} questions`, body: text }
   const [one] = found
   if (!one || one.sentence.length > LONG) return { title: `${task.id} has a question`, body: text }

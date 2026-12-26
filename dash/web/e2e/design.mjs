@@ -601,7 +601,7 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
     const said = await goalBox.inputValue().catch(() => '')
     return said.includes('frames/pay.html') && said
   })) ?? ''
-  const wanted = ['Build the screens of the design board "Checkout" (design/boards/checkout).', '- Screen 1: design/boards/checkout/frames/f01.html (1280 × 800)', 'design/boards/checkout/tokens.css', 'The links between the pages are the flow']
+  const wanted = ['Build the screens of the design board "Checkout" (design/boards/checkout)\n', '- Screen 1: design/boards/checkout/frames/f01.html (1280 × 800)', 'design/boards/checkout/tokens.css', 'The links between the pages are the flow']
   if (!goal.startsWith(wanted[0]) || !wanted.every((words) => goal.includes(words))) fail(`Start a run from the board: ${goal.slice(0, 400)}`)
   else step('Start a run writes a goal that names the board, its frames, links and tokens, unsent')
   await goalBox.fill('')

@@ -330,12 +330,13 @@ class ClassifyTests(unittest.TestCase):
         import datetime
         retry = self.runtime.retry_after
         local = lambda h, m=0, day=5: datetime.datetime(2026, 10, day, h, m).timestamp()
-        # Wall-clock resets: the next occurrence, today or tomorrow, in local time.
-        self.assertEqual(retry('resets 3pm', local(14)), 3600)
-        self.assertEqual(retry('resets 3pm', local(16)), 23 * 3600)
-        self.assertEqual(retry('Resets at 15:30', local(15, 0)), 1800)
-        self.assertEqual(retry('try again at 11:03 AM', local(10, 0)), 63 * 60)
-        self.assertEqual(retry('resets 12am', local(23, 30)), 1800)
+        # Wall-clock resets: the next occurrence, today or tomorrow, in local time. The seconds are never told, so
+        # it is the end of the minute that is named.
+        self.assertEqual(retry('resets 3pm', local(14)), 3600 + 60)
+        self.assertEqual(retry('resets 3pm', local(16)), 23 * 3600 + 60)
+        self.assertEqual(retry('Resets at 15:30', local(15, 0)), 1800 + 60)
+        self.assertEqual(retry('try again at 11:03 AM', local(10, 0)), 64 * 60)
+        self.assertEqual(retry('resets 12am', local(23, 30)), 1800 + 60)
         self.assertEqual(retry('resets 3', local(1)), None)                     # not a time
         self.assertEqual(retry('resets 25:99', local(1)), None)
         # Durations.
@@ -347,12 +348,45 @@ class ClassifyTests(unittest.TestCase):
         self.assertEqual(retry('try again after 1h30m'), 5400)
         self.assertEqual(retry('resets in 1 day'), 86400)
         self.assertIsNone(retry('the tests ran in 5 minutes'))
-        # `|epoch`, and the 24h sanity cap.
+        # `|epoch`, and the sanity cap: a month.
         self.assertEqual(retry('Claude usage limit reached|1760000600', 1760000000), 600)
         self.assertEqual(retry('limit reached|1760000600000', 1760000000), 600)           # milliseconds
         self.assertEqual(retry('limit reached|1700000000', 1760000000), 0)                # already past
-        self.assertEqual(retry('limit reached|1860000000', 1760000000), 86400)
-        self.assertEqual(retry('try again in 10 days'), 86400)
+        self.assertEqual(retry('limit reached|1860000000', 1760000000), 31 * 86400)
+        self.assertEqual(retry('try again in 10 days'), 10 * 86400)
+        self.assertEqual(retry('try again in 100 days'), 31 * 86400)
+
+    def test_a_limit_whose_minute_has_just_passed_is_not_tomorrows(self):
+        import datetime
+        retry = self.runtime.retry_after
+        at = lambda h, m, s=0: datetime.datetime(2026, 12, 26, h, m, s).timestamp()
+        # (real) Codex names the minute alone. The limit of this one lifted at 17:11:30.
+        said = "You've hit your usage limit. Upgrade to Pro or try again at 5:11 PM."
+        self.assertEqual(retry(said, at(17, 10)), 120)
+        self.assertEqual(retry(said, at(17, 11)), 60)
+        self.assertEqual(retry(said, at(17, 11, 20)), 40)
+        # Lifts late, or this clock is ahead: once more when five minutes are over, and tomorrow's after that.
+        self.assertEqual(retry(said, at(17, 12)), 240)
+        self.assertEqual(retry(said, at(17, 15, 59)), 1)
+        self.assertEqual(retry(said, at(17, 16)), 24 * 3600 - 5 * 60 + 60)
+        # Over midnight.
+        self.assertEqual(retry('resets 11:59pm', datetime.datetime(2026, 12, 27, 0, 1).timestamp()), 180)
+        self.assertEqual(retry('resets 11:59pm', datetime.datetime(2026, 12, 27, 0, 4).timestamp()), 24 * 3600 - 4 * 60)
+
+    def test_a_limit_that_lifts_on_another_day(self):
+        import datetime
+        retry = self.runtime.retry_after
+        now = datetime.datetime(2026, 12, 26, 17, 11).timestamp()
+        until = lambda *when: datetime.datetime(*when).timestamp() - now + 60
+        # (real) how Codex and Claude Code say it
+        self.assertEqual(retry("You've hit your usage limit. Try again at Dec 27th, 2026 6:11 PM.", now), until(2026, 12, 27, 18, 11))
+        self.assertEqual(retry('try again at Jan 2nd, 2027 9:05 AM.', now), until(2027, 1, 2, 9, 5))
+        self.assertEqual(retry("You've hit your weekly limit · resets Dec 29, 5pm", now), until(2026, 12, 29, 17))
+        self.assertEqual(retry('resets Jan 2, 2027, 5:30pm', now), until(2027, 1, 2, 17, 30))
+        self.assertEqual(retry('resets Jan 2, 5pm', now), until(2027, 1, 2, 17))
+        # A day that is told with its year and is over does not come again; no such day is no time.
+        self.assertEqual(retry('try again at Dec 25th, 2026 6:11 PM', now), 0)
+        self.assertIsNone(retry('resets Feb 30, 5pm', now))
 
     def test_retry_after_honours_the_zone_in_parentheses(self):
         try:
@@ -363,8 +397,8 @@ class ClassifyTests(unittest.TestCase):
         except Exception:
             self.skipTest('no zoneinfo database')
         hit = self.classify(json.dumps(CLAUDE_SESSION_LIMIT), 'claude', 1, now=now)
-        self.assertEqual(hit[:2], ('usage_limit', 3 * 3600 + 10 * 60))
-        self.assertEqual(self.runtime.retry_after('resets 3pm (Europe/Rome)', late), 23 * 3600)
+        self.assertEqual(hit[:2], ('usage_limit', 3 * 3600 + 11 * 60))
+        self.assertEqual(self.runtime.retry_after('resets 3pm (Europe/Rome)', late), 23 * 3600 + 60)
         # An unknown zone falls back to local time instead of failing.
         self.assertIsNotNone(self.runtime.retry_after('resets 3pm (Nowhere/Land)', now))
 

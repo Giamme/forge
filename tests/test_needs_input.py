@@ -1,9 +1,9 @@
 """NEEDS_INPUT (#44): a task stopped for the user's answer.
 
-The stop itself is built here; the dwarf-message gate that will cause it comes later, so a test
-puts a task in the state by writing its `status` and `needs_input.md`, as the gate will. Run
-cases drive forge-parallel.sh with the fake agent CLI from test_forge.py; the scheduler cases use
-the stand-in worker from test_control_requests.py. Fixtures are borrowed, not inherited."""
+An implementer that changed nothing and asks something stops its task so (AskedTests), and so does the
+dwarf-message gate (test_message_gate.py). The other tests put a task in the state by writing its `status`
+and `needs_input.md`. Run cases drive forge-parallel.sh with the fake agent CLI from test_forge.py; the
+scheduler cases use the stand-in worker from test_control_requests.py. Fixtures are borrowed, not inherited."""
 import dataset_isolation  # noqa: F401  keeps forge's dataset and config out of the developer's home
 import json
 import os
@@ -44,7 +44,7 @@ class NeedsInputCase(unittest.TestCase):
         return p
 
     def ask(self, p, question=QUESTION):
-        """What the gate will do: the question on disk and the status."""
+        """What the gate does: the question on disk and the status."""
         (p / 'tasks/a/needs_input.md').write_text(question)
         (p / 'tasks/a/status').write_text('NEEDS_INPUT\n')
 
@@ -80,17 +80,19 @@ class SummaryTests(NeedsInputCase):
         self.assertEqual(self.read(p, 'status'), 'NEEDS_INPUT')
         self.assertEqual(self.read(p, 'status', 'b'), 'BLOCKED')        # and its dependent never starts
         self.assertIn('waiting for your answer:\n'
-                      '  a: The implementer asked:\n'
+                      '  a: Should the report use UTC or local time?\n'
                       f'    answer with: forge-parallel.sh retry {p} a --answer "<text>"\n', r.stdout)
         self.assertNotIn('retry a failed task', r.stdout)
 
-    def test_the_question_line_is_the_first_non_empty_one_cut_at_120_characters(self):
+    def test_the_question_line_is_the_question_or_the_first_words_cut_at_120_characters(self):
         p = self.failed_plan()
-        self.ask(p, '\n\n' + 'q' * 200 + '\nsecond line\n')
+        self.ask(p, 'The implementer asked:\n\n' + 'q' * 200 + '\nsecond line\n')
         r = self.run_script('forge-parallel.sh', 'run', p)
         self.assertIn('  a: ' + 'q' * 120 + '\n', r.stdout)
         self.assertNotIn('q' * 121, r.stdout)
         self.assertNotIn('second line', r.stdout)
+        self.ask(p, 'The implementer asked:\n\nI read `report.py`. It has two clocks.\n\nWhich one is **meant**?\n1. UTC\n')
+        self.assertIn('  a: Which one is meant?\n', self.run_script('forge-parallel.sh', 'run', p).stdout)
 
     def test_another_failed_task_keeps_the_retry_hint(self):
         p = self.failed_plan()
@@ -200,6 +202,77 @@ class AnswerTests(NeedsInputCase):
         r = self.run_script('forge-parallel.sh', 'run', p, '--retry-failed', 5)
         self.assertEqual(r.returncode, 5, r.stdout)
         return p
+
+
+class AskedTests(NeedsInputCase):
+    """An implementer that changed nothing and asks something: no gate and no decision model needed."""
+    ASKS = 'I read `report.py`, and it has two clocks.\n\nWhich one should the report use?\n\n1. UTC\n2. local time'
+
+    def asked_plan(self, **scenario):
+        p = self.plan_of()
+        self.scenario({'a.dwarf.1': {'no_edit': True, 'message': self.ASKS}, 'a.dwarf.2': {'content': 'in UTC'}, **scenario})
+        r = self.run_script('forge-parallel.sh', 'run', p, '--retry-failed', 1)
+        self.assertEqual(r.returncode, 5, r.stdout)
+        return p, r
+
+    def test_it_waits_for_the_answer_and_its_next_try_gets_the_question_with_it(self):
+        p, r = self.asked_plan()
+        self.assertEqual(self.read(p, 'status'), 'NEEDS_INPUT')
+        self.assertEqual(self.dwarf_count(), 1)                          # nobody answered, so it is not tried again
+        self.assertEqual(self.read(p, 'needs_input.md'), 'The implementer asked:\n\n' + self.ASKS)
+        self.assertIn('  a: Which one should the report use?\n', r.stdout)
+        r = self.run_script('forge-parallel.sh', 'retry', p, 'a', '--answer', 'The first one.')
+        self.assertTrue((p / 'tasks/a/merged').exists(), r.stdout)
+        dwarf = (p / 'tasks/a/dwarf.input').read_text()
+        self.assertIn('> Which one should the report use?\n>\n> 1. UTC\n> 2. local time\n', dwarf.replace('> \n', '>\n'))
+        self.assertLess(dwarf.index('> 1. UTC'), dwarf.index('The first one.'))
+        self.assertIn('The first one.', self.read(p, 'qa.input'))         # and so does the reviewer of that try
+        self.assertNotIn('on earlier attempts', dwarf)                    # said once
+
+    def test_words_without_a_question_fail_as_before(self):
+        p, _r = self.asked_plan(**{'a.dwarf.1': {'no_edit': True, 'message': 'The report uses UTC already.\n```\nutc ? 1 : 0;\n```'}})
+        self.assertEqual(self.read(p, 'status'), 'FAIL')
+        self.assertEqual(self.read(p, 'qa.last'), 'The dwarf produced no changes at all.')
+        self.assertFalse((p / 'tasks/a/needs_input.md').exists())
+
+    def test_a_question_beside_work_goes_to_its_review(self):
+        p = self.plan_of()
+        self.scenario({'a.dwarf.1': {'content': 'work', 'message': self.ASKS}})
+        self.run_script('forge-parallel.sh', 'run', p)
+        self.assertEqual(self.read(p, 'status'), 'PASS')
+
+    def test_a_try_that_keeps_a_judged_answer_and_asks_waits_too_with_its_findings(self):
+        """The reviewer upheld its finding against the implementer's first reply: the second one is for the user."""
+        p = self.plan_of()
+        same = {'content': 'one way', 'message': 'The finding contradicts the task. ' + self.ASKS}
+        failed = {'verdict': 'FAIL', 'findings': FINDING}
+        self.scenario({'a.dwarf.1': {'content': 'one way'}, 'a.dwarf.2': same, 'a.dwarf.3': same, 'a.qa.1': failed, 'a.qa.2': failed})
+        self.run_script('forge-parallel.sh', 'run', p, '--retry-failed', 2)
+        self.assertEqual((self.read(p, 'status'), self.dwarf_count()), ('NEEDS_INPUT', 3))
+        self.assertIn('Which one should the report use?', self.read(p, 'needs_input.md'))
+        self.assertIn(FINDING, self.read(p, 'retry_findings.md'))
+        # The user may side with the implementer: the work that was reviewed is taken as it is.
+        r = self.run_script('forge-parallel.sh', 'accept', p, 'a', '--reason', 'The task is right', '--approved')
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertTrue((p / 'tasks/a/merged').exists())
+        self.assertIn(FINDING, self.read(p, 'known_issues.md'))
+        self.assertIn('status=FAIL', self.read(p, 'accepted.by'))
+        self.assertFalse((p / 'tasks/a/needs_input.md').exists())
+
+    def test_one_with_nothing_to_change_is_taken_as_done(self):
+        p, _r = self.asked_plan()
+        r = self.run_script('forge-parallel.sh', 'accept', p, 'a', '--reason', 'It is in the code already', '--approved')
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn('a had nothing to change: taken as done by a human, and merged', r.stdout)
+        self.assertTrue((p / 'tasks/a/merged').exists())
+        self.assertIn('change=none', self.read(p, 'accepted.by'))
+        self.assertFalse((p / 'tasks/a/needs_input.md').exists())
+
+    def test_where_nobody_is_there_to_decide_nobody_is_asked(self):
+        p = self.plan_of()
+        self.scenario({'a.dwarf.1': {'no_edit': True, 'message': self.ASKS}})
+        self.run_script('forge-parallel.sh', 'run', p, '--on-decision', 'accept')
+        self.assertEqual(self.read(p, 'status'), 'FAIL')
 
 
 class RefusalTests(NeedsInputCase):

@@ -7,10 +7,10 @@ import { findTask, ownName, partsLeft, partsOf, triesOn, workedOn } from './part
 import { splittingText } from './splits'
 import { movedUnder } from './solo'
 import { isBroken, isDone, judgedBy, taskThatStopped, verdictLook, verdictOn } from './status'
-import { hintText, liftsAt, providerOf, stopText, toldBy } from './stops'
+import { helpText, liftsAt, providerOf, stopText, toldBy } from './stops'
 import { nowText, partsNow, taskTime } from './tasknow'
 import { atWork, ofTheWhole, sessionSteps, startsAgain, stepEnd, stepVerdict, tryName } from './transcript'
-import { joined, listed, quoted } from './words'
+import { ended, joined, listed, quoted } from './words'
 
 // taskToShow is the task, or the part of one, that a run's page is about while the user has picked none: one that asks
 // something, one that broke, one that a planner splits, else the first at work or about to start again, or the one you had
@@ -43,7 +43,8 @@ function howItWasDone(task: Task, solo: boolean): string {
 function neverRead({ steer_waiting: kept = [] }: Task): string {
   if (!kept.length) return ''
   if (kept.length > 1) return `It never read the ${kept.length} messages kept for its next try.`
-  return `It never read what was kept for its next try${kept[0].text ? `: ${quoted(kept[0].text.trim().replace(/\s+/g, ' '))}` : ''}.`
+  const text = kept[0].text?.trim().replace(/\s+/g, ' ')
+  return `It never read what was kept for its next try${text ? `: ${quoted(ended(text))}` : '.'}`
 }
 
 // whatOff says of a task that was stopped by no fault of its own what stopped it, and when it goes on.
@@ -52,7 +53,7 @@ function whatOff({ status, infra }: Task, now: number, solo: boolean): string {
   if (!infra) return 'It was stopped by the provider.'
   const { cause, reset_at: lifts, needs_you, hint, harness } = infra
   const over = !!lifts && lifts <= now
-  return ['It was stopped by the provider.', stopText(cause, providerOf(infra), over), needs_you ? hintText(hint, harness) : !!lifts && !over && liftsAt(lifts, now)].filter(Boolean).join(' ')
+  return ['It was stopped by the provider.', stopText(cause, providerOf(infra), over), needs_you ? helpText({ cause, hint, harness, lifts }, now) : !!lifts && !over && liftsAt(lifts, now)].filter(Boolean).join(' ')
 }
 
 // storyOf says where a task is, in sentences: what it does, what it waits for, or how it ended. solo: it is the one of a run
@@ -134,6 +135,8 @@ function howItEnded(task: Task, n: number, last: boolean, steps: Execution[]): {
   if (broke?.timed_out) return ENDED.TIMEOUT
   if (broke?.infra_class) return ENDED.INFRA
   if (broke) return ENDED.ERROR
+  // forge writes down how a try ended, and has no word of one that a stop cut off between its steps.
+  if (!last && task.attempts?.length) return ENDED.INTERRUPTED
   return { lamp: 'off', words: !last ? 'changed nothing' : isDone(task.status) ? 'had no review' : 'has no review yet' }
 }
 
@@ -212,13 +215,15 @@ export function stepLook(step: Execution, task: Task | null): { state: LampState
 
 // The ways on for one task that stopped: another try, with its model or with another, or its work as it stands, which is
 // none for one that had nothing to change. What a person has to answer has a form of its own (lib/asks.ts), and what
-// forge starts by itself needs none.
+// forge starts by itself needs none. One that asked instead of working may have nothing left to do: then it needs no
+// answer either.
 export type TaskWay = 'retry' | 'dwarf' | 'accept' | 'as-done'
 
 const AGAIN = ['FAIL', 'UNKNOWN', 'TIMEOUT', 'ERROR', 'CONFLICT', 'INVALIDATED']
 
 export function waysOn(task: Pick<Task, 'status' | 'waiting' | 'stopped'>): TaskWay[] {
   if (task.status === 'NEEDS_DECISION') return []
+  if (task.status === 'NEEDS_INPUT') return task.stopped?.why === 'empty' ? ['as-done'] : task.stopped?.why === 'same' ? ['accept'] : []
   if (task.waiting?.kind === 'escalation') return ['retry', 'dwarf']
   if (!AGAIN.includes(task.status)) return []
   if (task.status === 'CONFLICT') return ['retry']

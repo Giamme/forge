@@ -83,6 +83,18 @@ class BranchLanesTests(unittest.TestCase):
         plan = self.root / 'p'; plan.mkdir()
         self.assertEqual(self.source(plan, self.repo, wt)[0], 'command:checkout')
 
+    def test_a_run_fails_with_any_command_of_its_check(self):
+        self.scenario({})
+        (self.repo / '.forge').mkdir()
+        (self.repo / '.forge' / 'verify').write_text('test ! -f a.txt\necho clean\n')
+        self.git('add', '.forge/verify'); self.git('commit', '-qm', 'verify')
+        p = self.one_task_plan()
+        r = self.run_script('forge-parallel.sh', 'run', p, '--verify-retries', '0')
+        self.assertEqual(r.returncode, 5, r.stdout)
+        self.assertEqual((p / 'verification.status').read_text().strip(), 'FAIL')
+        self.assertEqual((p / 'verification.command').read_text(), 'test ! -f a.txt\necho clean\n')       # as it was written
+        self.assertIn('clean\n\nforge: 1 of 2 commands failed:\n  test ! -f a.txt (exit code 1)', (p / 'verification.log').read_text())
+
     def test_an_uncommitted_edit_of_the_roots_lane_is_not_what_runs(self):
         # The issue's shape, reversed: the root's copy is stale (here: broken), the branch's is right.
         self.scenario({})

@@ -162,7 +162,9 @@ export function nowText(task: Task, now: number, all: readonly Task[] = []): Now
       case 'infra': {
         const cause = w.class ? (INFRA_CAUSES[w.class] ?? w.class) : null
         const until = w.exhausted ? null : w.until
-        const when = w.needs_you ? (w.hint ? `needs you: ${w.hint}` : 'needs you') : until ? (until > now ? `goes on in ${duration(until - now)}` : 'goes on now') : null
+        const limit = w.class === 'usage_limit' // forge's advice on one is about its own pools of models
+        const needs = limit && w.reset_at && w.reset_at > now ? `lifts in ${duration(w.reset_at - now)}` : !limit && w.hint ? `needs you: ${w.hint}` : 'needs you'
+        const when = w.needs_you ? needs : until ? (until > now ? `goes on in ${duration(until - now)}` : 'goes on now') : null
         return { text: 'Paused', detail: [`${scopeText(w.scope, w.model, w.harness)}${cause ? ` ${cause}` : ''}`, when].filter(Boolean).join(' · '), tone: 'stop' }
       }
       case 'escalation':

@@ -314,6 +314,7 @@ export function headline(atlas, changes = changesOf(atlas)) {
   const words = [
     ...some(count('rule', 'new'), 'broken rule'),
     ...some(count('cycle', 'new'), 'new circle'),
+    ...some(count('rule', 'gone'), 'rule holds again', 'rules hold again'),
     ...some(count('part', 'new'), 'new part'),
     ...some(count('part', 'gone'), 'part gone', 'parts gone'),
     ...some(count('system', 'new'), 'new system'),
