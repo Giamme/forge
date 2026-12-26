@@ -12,7 +12,7 @@ import { askStartAgain } from '@/lib/quit'
 import { FORGE_UPDATES, settingId } from '@/lib/settings'
 import { agoSaid, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
-import { sentence, upper } from '@/lib/words'
+import { joined, sentence, upper } from '@/lib/words'
 import { ByHandKey, ManualNote, Source } from './harness-parts'
 import { LIT } from './setting-shown'
 
@@ -101,8 +101,8 @@ function said(news: News, report: Report | undefined, now: number, canStart: boo
     case 'skipped':
       return `${news.version} is out. You skipped it.`
     case 'current':
-      return `There is no newer one${report?.last_check ? `, as of ${agoSaid(now - report.last_check)}` : ''}.`
+      return joined(`There is no newer one${news.read ? `, as of ${agoSaid(now - news.read)}` : ''}.`, news.missed && sentence(news.missed))
     case 'unsaid':
-      return news.why ? `It is not known whether a newer one is out: ${sentence(news.why)}` : 'It has not looked for a newer one yet.'
+      return news.why ? `It is not known whether a newer one is out. ${sentence(news.why)}` : 'It has not looked for a newer one yet.'
   }
 }

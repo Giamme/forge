@@ -78,6 +78,7 @@ type Manager struct {
 	self      Self
 	newest    map[string]Newest
 	lastCheck int64
+	noAnswer  bool // the last check of all of them reached no channel
 	scanning  bool
 	again     bool // a scan was asked for while one ran
 	checking  bool
@@ -95,6 +96,7 @@ type Report struct {
 	Checks    string              `json:"checks"`
 	Updates   string              `json:"updates"`
 	LastCheck int64               `json:"last_check,omitempty"`
+	NoAnswer  bool                `json:"no_answer,omitempty"` // the last check reached no channel: what Newest has is from before
 	Newest    map[string]Newest   `json:"newest"`
 	Update    map[string]*Action  `json:"update"`  // each installed harness's update
 	Install   map[string][]Action `json:"install"` // each missing harness's installs, one per channel
@@ -108,6 +110,7 @@ type cache struct {
 	Scan      Scan              `json:"scan"`
 	Newest    map[string]Newest `json:"newest"`
 	LastCheck int64             `json:"last_check"`
+	NoAnswer  bool              `json:"no_answer,omitempty"`
 }
 
 // NewManager returns a Manager with the last scan and checks it kept, if any.
@@ -144,7 +147,7 @@ func NewManager(opts Options) *Manager {
 		// start makes a new one.
 		mine := func(f Found, id string) bool { return f.ID == id }
 		if json.Unmarshal(data, &kept) == nil && slices.EqualFunc(kept.Scan.Harnesses, IDs, mine) {
-			m.scan, m.lastCheck = kept.Scan, kept.LastCheck
+			m.scan, m.lastCheck, m.noAnswer = kept.Scan, kept.LastCheck, kept.NoAnswer
 			if kept.Newest != nil {
 				m.newest = kept.Newest
 			}
@@ -188,10 +191,12 @@ func (m *Manager) Run(ctx context.Context) {
 	}
 }
 
+// checkDue says whether to ask the channels now: a day after they were asked, or at the next look where none of them answered. The
+// computer was offline then, and what is new need not wait for another day.
 func (m *Manager) checkDue() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.checksSetting() == "daily" && m.opts.Now().Sub(time.UnixMilli(m.lastCheck)) >= m.opts.CheckEvery
+	return m.checksSetting() == "daily" && (m.noAnswer || m.opts.Now().Sub(time.UnixMilli(m.lastCheck)) >= m.opts.CheckEvery)
 }
 
 func (m *Manager) checksSetting() string {
@@ -331,7 +336,10 @@ func (m *Manager) check(ctx context.Context, force bool, only ...string) {
 		m.mu.Unlock()
 		return
 	}
+	silent, answered := false, false
 	for id, newest := range results {
+		silent = silent || newest.State == Offline
+		answered = answered || newest.State != Offline && newest.Source != ""
 		if prev, ok := m.newest[id]; ok && newest.State == Offline && prev.Version != "" {
 			prev.Detail = "not checked again: " + newest.Detail
 			newest = prev // what was read last stays, with its time
@@ -339,7 +347,7 @@ func (m *Manager) check(ctx context.Context, force bool, only ...string) {
 		m.newest[id] = newest
 	}
 	if len(only) == 0 {
-		m.lastCheck = m.opts.Now().UnixMilli()
+		m.lastCheck, m.noAnswer = m.opts.Now().UnixMilli(), silent && !answered
 	}
 	m.checking = false
 	m.mu.Unlock()
@@ -381,7 +389,7 @@ func (m *Manager) save() {
 		return
 	}
 	m.mu.Lock()
-	data, err := json.Marshal(cache{Scan: m.scan, Newest: m.newest, LastCheck: m.lastCheck})
+	data, err := json.Marshal(cache{Scan: m.scan, Newest: m.newest, LastCheck: m.lastCheck, NoAnswer: m.noAnswer})
 	m.mu.Unlock()
 	if err != nil {
 		return
@@ -406,7 +414,7 @@ func (m *Manager) Report() Report {
 	defer m.mu.Unlock()
 	r := Report{
 		Scan: m.scan, Scanning: m.scanning, Checking: m.checking, Checks: m.checksSetting(), Updates: m.updatesSetting(),
-		LastCheck: m.lastCheck, Newest: map[string]Newest{}, Update: map[string]*Action{}, Install: map[string][]Action{},
+		LastCheck: m.lastCheck, NoAnswer: m.noAnswer, Newest: map[string]Newest{}, Update: map[string]*Action{}, Install: map[string][]Action{},
 		Platform: m.opts.System.GOOS, ReadOnly: m.readOnly(), Forge: m.opts.Forge,
 	}
 	if r.Harnesses == nil {

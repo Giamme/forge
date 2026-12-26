@@ -192,6 +192,37 @@ func TestChecksAskOnlyAboutInstalledHarnessesAndOnlyWhenAllowed(t *testing.T) {
 	}
 }
 
+// What a computer without a network could not ask is asked at the next look, not a day later, and what was read before keeps the
+// time it was read at.
+func TestACheckThatNothingAnsweredIsMadeAgainSoon(t *testing.T) {
+	r := newRig(t, nil)
+	ctx, npm := context.Background(), r.opts.Checker.NPM
+	r.m.Scan(ctx)
+	r.m.Check(ctx, false)
+	read := r.clock().UnixMilli()
+	if r.m.Report().NoAnswer || r.m.checkDue() {
+		t.Error("the channel answered: it is asked again in a day")
+	}
+	r.advance(25 * time.Hour)
+	r.opts.Checker.NPM = "http://127.0.0.1:1/npm" // nobody is there
+	r.m.Check(ctx, false)
+	report := r.m.Report()
+	if !report.NoAnswer || report.LastCheck != r.clock().UnixMilli() || !r.m.checkDue() {
+		t.Errorf("nothing answered, and it is due %v: %+v", r.m.checkDue(), report)
+	}
+	if got := report.Newest["claude"]; got.State != Current || got.Checked != read {
+		t.Errorf("what was read before: %+v, and it was read at %d", got, read)
+	}
+	if again := NewManager(r.opts); !again.Report().NoAnswer || !again.checkDue() {
+		t.Error("after a restart nobody knows that nothing answered")
+	}
+	r.opts.Checker.NPM = npm
+	r.m.Check(ctx, false)
+	if r.m.Report().NoAnswer || r.m.checkDue() {
+		t.Error("the channel answers again")
+	}
+}
+
 func TestTheLastScanAndChecksOutliveARestart(t *testing.T) {
 	r := newRig(t, nil)
 	r.m.Scan(context.Background())
