@@ -10,6 +10,16 @@
 
 source "${BASH_SOURCE[0]%/*}/forge-lib-git.sh"
 
+# BASH_ENV, or SHELLOPTS exported, gives the habits of one's own shell to every script: a file is not written over, a
+# pattern that finds nothing vanishes. forge's scripts are written for bash as it comes.
+set +o noclobber +o noglob
+shopt -u nullglob failglob dotglob nocaseglob nocasematch xpg_echo
+
+# One repository can be named for every git: in a shell of yadm's or vcsh's, by git for an alias in a worktree and for a hook, in
+# the terminal of the editor that a commit opened. A git in a task's worktree would work on that one, and forge's own commits came
+# onto the user's branch. forge says itself which folder it means.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE GIT_PREFIX
+
 forge_is_windows() {
   case "${OSTYPE:-}" in
     msys*|cygwin*) [ "${FORGE_WIN_MODE:-native}" != msys2 ] ;;   # MSYS2 mode (#164) runs forge as on POSIX

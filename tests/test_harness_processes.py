@@ -342,8 +342,11 @@ class WholeRunTests(HarnessCase):
         self.assertEqual(self.front('show', plan)['after'][verb]['exit'], 0, self.log())
 
     def test_a_run_goes_from_its_goal_into_main_and_is_deleted(self):
-        """With a saved profile: its answers come to bash in several lines. And with the prefixes that many people have git write."""
+        """With a saved profile: its answers come to bash in several lines. With the prefixes that many people have git write. And in
+        a shell whose bash writes over no file, and that names one repository for every git, as those of yadm and vcsh do."""
         self.git('config', 'diff.mnemonicPrefix', 'true')
+        (self.root / 'habits').write_bytes(b'set -o noclobber\nshopt -s nullglob\n')
+        self.env.update(BASH_ENV=(self.root / 'habits').as_posix(), GIT_DIR=str(self.repo / '.git'), GIT_WORK_TREE=str(self.repo))
         settings = self.root / 'config' / 'forge'
         settings.mkdir(parents=True)
         tiers = ('low', 'medium', 'high')

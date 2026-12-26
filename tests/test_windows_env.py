@@ -386,6 +386,32 @@ class WindowsEnvTests(unittest.TestCase):
 
 
 @unittest.skipIf(os.name == 'nt', 'pyenv, asdf and mise put no python3 of theirs there')
+@unittest.skipUnless(_find_bash(), 'bash is required')
+class OwnShellTests(unittest.TestCase):
+    """What a person's shell hands to every program is not forge's."""
+
+    def says(self, words: str, **env: str) -> str:
+        done = subprocess.run([_find_bash(), '-c', f'. "$1"; {words}', 'forge', ENV_LIB.as_posix()], env=dict(os.environ, **env),
+                              capture_output=True, text=True, timeout=60)
+        self.assertEqual((done.returncode, done.stderr), (0, ''))
+        return done.stdout
+
+    def test_the_habits_of_ones_own_bash_stay_there(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            habits, file = Path(tmp) / 'habits', Path(tmp) / 'file'
+            habits.write_bytes(b'set -o noclobber\nshopt -s nullglob dotglob nocaseglob\n')
+            file.write_text('before')
+            said = self.says(f'cd {shlex.quote(Path(tmp).as_posix())}; echo after > file; touch .hidden; echo *.none *H* *i*',
+                             BASH_ENV=habits.as_posix())
+            self.assertEqual((file.read_text(), said), ('after\n', '*.none *H* file habits\n'))
+
+    def test_a_repository_named_for_every_git_is_not_the_one_forge_means(self) -> None:
+        named = ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY', 'GIT_NAMESPACE', 'GIT_PREFIX')
+        said = self.says('env', GIT_EDITOR='mine', **{name: '/elsewhere' for name in named})
+        self.assertEqual([line for line in said.splitlines() if line.split('=')[0] in named], [])
+        self.assertIn('GIT_EDITOR=mine', said.splitlines())     # what a person chose for their own stays
+
+
 class PythonStarterTests(unittest.TestCase):
     """python3 as pyenv, asdf and mise start it: the Python that the folder pins, or a message where the computer lacks it."""
 
