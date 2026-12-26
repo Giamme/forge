@@ -18,7 +18,6 @@ import type { RunSummary } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
 import { useForgeData, useRuns } from '@/lib/live'
 import { onlyOpened } from '@/lib/opened-folders'
-import { useDraft } from '@/lib/plans'
 import { runsIn, useProjectNow, useProjects, workFirst, type ProjectNow, type ProjectRow } from '@/lib/projects'
 import { countWords, ENDINGS, endingOf, ENDING_LAMP } from '@/lib/results'
 import { shortPath } from '@/lib/short-path'
@@ -30,6 +29,7 @@ import { BELOW_PIECES } from '@/workbench/mark-room'
 import { openDropped, takeOff } from '@/workbench/open-folder'
 import { projectHref } from '@/workbench/pages'
 import { RowPieces } from '@/workbench/Pieces'
+import { useRunHere } from '@/workbench/ready-for-runs'
 import { projectEntries } from '@/workbench/row-entries'
 import { useRowSlot } from '@/workbench/use-pieces'
 import { useRowMenu } from '@/workbench/use-row-menu'
@@ -57,7 +57,7 @@ function ProjectsList() {
   const runs = useRuns().value?.runs
   const commands = useCommands()
   const data = useForgeData()
-  const [, change] = useDraft()
+  const runHere = useRunHere(commands)
   const [text, setText] = useKept('projects:words', '')
   const [picked, pick] = useKept<string | null>('projects:row', null)
   const nowOf = useProjectNow()
@@ -76,12 +76,8 @@ function ProjectsList() {
     (id) => {
       const project = projects?.find((p) => p.id === id)
       if (!project) return null
-      const startHere = () => {
-        change({ repo: project.root })
-        commands.go('#/new/describe')
-      }
       const off = onlyOpened(project) ? () => void takeOff(commands, data, project) : undefined
-      return { context: aboutProject(project.root), own: projectEntries(project, () => open(id), startHere, off) }
+      return { context: aboutProject(project.root), own: projectEntries(project, () => open(id), () => runHere(project), off) }
     },
     picked,
   )

@@ -789,6 +789,31 @@ describe('Approval', () => {
     await waitFor(() => expect(window.location.hash).toBe('#/new/plan?plan=p2'))
   })
 
+  it.each([
+    ['no_commit', 'shop has no commit yet.', 'Make the first commit', 'Make the commit'],
+    ['not_git', 'shop is not a git repository.', 'Make it a repository', 'Make it one'],
+  ])('makes the folder ready where that kept it from being planned (%s), and plans it again', async (cause, text, key, action) => {
+    const asked: { kind: string }[] = []
+    const { h } = await panel(<ApprovalPanel />, {
+      values: { 'newrun.plan': 'p1' },
+      routes: {
+        [PLAN_PATH]: failed({ failure: { text, code: 3, cause } }),
+        'POST /app/commands': (body: { kind: string }) => prepared(body, { id: `c${asked.push(body)}` }),
+      },
+    })
+    await userEvent.click(await screen.findByRole('button', { name: key }))
+    await waitFor(() => expect(asked).toEqual([{ kind: 'repository.start', dir: '/src/shop' }]))
+    await waitFor(() => expect(screen.getByRole('button', { name: action })).toBeEnabled())
+    await confirm(h, action)
+    expect(await screen.findByRole('alertdialog', { name: 'Plan this goal again?' })).toBeInTheDocument()
+    await waitFor(() => expect(asked[1]).toMatchObject({ kind: 'run.plan', replaces: 'p1' }))
+    // Whoever does not plan it now is not asked for the same once more.
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(screen.queryByRole('button', { name: key })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Plan again' })).toBeEnabled()
+  })
+
   it('plans a stage again as that stage, and any other on the same run’s work', async () => {
     const follows = { key: 'k0', plan_dir: '/plans/k0', goal: 'Carts that remember', stage: 2 }
     const { bodies } = await panel(<ApprovalPanel />, { values: { 'newrun.plan': 'p1' }, routes: { [PLAN_PATH]: failed({ follows }) } })

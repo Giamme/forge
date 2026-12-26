@@ -1,11 +1,12 @@
 // open-folder.mjs: a folder that no run was ever in becomes the project an extension works in, picked by hand from the
-// extension's own header; and it is taken off the list again. For the extensions' pass (extensions.mjs runs it), since a
-// project's folder has to be spelled the same by the picker, by forge and by the app, on Windows too.
+// extension's own header; it is made a git repository, as a run needs one; and it is taken off the list again. For the
+// extensions' pass (extensions.mjs runs it), since a project's folder has to be spelled the same by the picker, by git, by
+// forge and by the app, on Windows too.
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { asGit, pageOf, projectAt, shown, until } from './asks.mjs'
-import { pressOn, still } from './hands.mjs'
+import { contentsOf, pressOn, still } from './hands.mjs'
 
 const DESIGN = 'built-in:design'
 
@@ -42,6 +43,24 @@ export async function openFolder({ page, app, step, fail, shots, bin, env, home,
   await picture('design')
   if (wholeHome || !said || !reads || worksIn !== root) fail(`a folder opened as a project: the home folder may be used ${wholeHome}, the header says it ${!!said}, the page shows its board ${!!reads} and works in ${worksIn}, not ${root}`)
   else step('a folder no run was in is opened from an extension’s header, whose page stays and works in it; the home folder is refused')
+
+  // One question makes it a repository with a first commit, without what no commit should hold, and a run can start there.
+  writeFileSync(join(folder, '.env'), 'KEY=1\n')
+  await page.evaluate((id) => (location.hash = `#/projects/${id}/runs`), (await listed())?.id)
+  const runs = page.locator('[data-slot=project-runs]')
+  await pressOn(page, runs.getByRole('button', { name: 'Make it a repository' }))
+  const asks = page.getByRole('alertdialog', { name: 'Make atlas a git repository?' })
+  const takesIn = await shown(asks, /The first commit takes in \d+ files?, .* leaves out \.env\./)
+  const itsLines = await shown(asks, /init .*\.gitignore.* add .* commit /)
+  await picture('repository')
+  await pressOn(page, asks.getByRole('button', { name: 'Make it one' }))
+  const starts = await until(() => runs.getByRole('button', { name: 'New run here' }).count(), 60)
+  const git = (...args) => spawnSync('git', ['-C', folder, ...args], { env, encoding: 'utf8', timeout: 60_000 }).stdout
+  const holds = git('ls-files').trim().split('\n')
+  const clean = git('status', '--porcelain') === ''
+  const ignores = contentsOf(join(folder, '.gitignore'))
+  if (!takesIn || !itsLines || !starts || !clean || ignores !== '.env\n' || !holds.includes('design/boards/harbour/board.json') || holds.includes('.env')) fail(`a folder made a repository: ${await asks.allInnerTexts()}; a run can start there ${!!starts}, nothing is left to commit ${clean}, the commit holds ${holds}, .gitignore ${JSON.stringify(ignores)}`)
+  else step('one question makes it a git repository with a first commit, without its .env, and a run can start there')
 
   // Off the list, back by Undo, and off again. The folder stays as it was.
   await page.evaluate((id) => (location.hash = `#/projects/${id}`), (await listed())?.id)
