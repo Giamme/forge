@@ -336,11 +336,9 @@ class ExecutionTests(FixtureCase):
         # A link that leaves the plan publishes nothing.
         outside = self.base / 'elsewhere'
         outside.mkdir()
-        (self.plan / 'final-review').unlink()
-        (self.plan / 'final-review').symlink_to(outside)
+        F.link_folder(outside, self.plan / 'final-review')
         self.assertEqual([item['published'] for item in detail(self.plan)['final_reviews']], [False, False, False])
-        (self.plan / 'final-review').unlink()
-        (self.plan / 'final-review').symlink_to(F.INTEGRATE + '/final-review')
+        F.link_folder(F.INTEGRATE + '/final-review', self.plan / 'final-review')
         self.assertEqual([item['published'] for item in detail(self.plan)['final_reviews']], [False, False, True])
         # Only the newest review can be in flight: an older one with a prompt and no verdict never finished.
         self.write(self.plan / 'final-review-1760602500-1' / 'qa.input', 'Review the combined result.\n')
@@ -550,9 +548,7 @@ class ExecutionTests(FixtureCase):
         payload['wall_started'] = at + 0.2  # inside the review's first second, before the merge below
         metrics.write_text(json.dumps(payload))
         F.set_merged_at(self.plan, 'reader', at + 0.5)
-        link = self.plan / 'final-review'
-        link.unlink()
-        link.symlink_to(F.INTEGRATE + '/final-review')
+        F.link_folder(F.INTEGRATE + '/final-review', self.plan / 'final-review')
 
         data = detail(self.plan)
         review = self._review(data, F.INTEGRATE)
