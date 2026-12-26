@@ -18,8 +18,10 @@ work or the app has terminals open.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import hmac
+import http.client
 import json
 import os
 from pathlib import Path
@@ -30,7 +32,6 @@ import signal
 import subprocess
 import sys
 import time
-import urllib.request
 
 SKILL = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SKILL / 'scripts'))
@@ -138,10 +139,9 @@ def close_window(state: Path) -> None:
     try:
         live = json.loads((state / 'dash' / 'window.json').read_text(encoding='utf-8'))
         pid, token, nonce = int(live['pid']), str(live['token']), secrets.token_hex(24)
-        ask = urllib.request.Request(f'http://127.0.0.1:{int(live["port"])}/hello', json.dumps({'nonce': nonce}).encode(),
-                                     {'X-Forge-Window-Token': token})
-        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(ask, timeout=3) as answer:
-            proof = json.load(answer)['proof']
+        with contextlib.closing(http.client.HTTPConnection('127.0.0.1', int(live['port']), timeout=3)) as window:    # direct: no proxy
+            window.request('POST', '/hello', json.dumps({'nonce': nonce}), {'X-Forge-Window-Token': token})
+            proof = json.load(window.getresponse())['proof']
         if not hmac.compare_digest(proof, hmac.new(token.encode(), nonce.encode(), hashlib.sha256).hexdigest()):
             return
         for end in (signal.SIGTERM, getattr(signal, 'SIGKILL', signal.SIGTERM)):
@@ -151,7 +151,7 @@ def close_window(state: Path) -> None:
                 time.sleep(0.1)
             if not forge_proc.pid_alive(pid):
                 return
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
         pass            # no window is open
 
 
