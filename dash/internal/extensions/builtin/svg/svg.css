@@ -847,7 +847,10 @@ h3 > .more {
 }
 .strip small {
   display: block;
-  font: 11px / 1.45 var(--fd-font-mono);
+  font-size: 11px;
+}
+.strip[role='alert'] small {
+  font-family: var(--fd-font-mono);
   overflow-wrap: anywhere;
 }
 kbd {
@@ -1212,6 +1215,7 @@ svg-compare .says {
   animation: late 0.15s 0.3s both;
 }
 .strip > fd-progress {
+  flex: none;
   width: 72px;
 }
 @keyframes late {

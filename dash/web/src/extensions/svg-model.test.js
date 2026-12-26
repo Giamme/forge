@@ -18,6 +18,7 @@ import { look, pick, Writer } from '../../../internal/extensions/builtin/svg/mod
 import { inWords, Told } from '../../../internal/extensions/builtin/svg/model/wrong.js'
 import { ByModel } from '../../../internal/extensions/builtin/svg/view/by-model.js'
 import { Model } from '../../../internal/extensions/builtin/svg/view/model.js'
+import { render } from '../../../internal/extensions/kit/html.js'
 import { Sweep } from '../../../internal/extensions/kit/memory.js'
 import { fakeBridge } from './fake-bridge.js'
 import { FakeGpu, list, settled } from './fake-gpu.js'
@@ -53,6 +54,7 @@ describe('the model', () => {
     expect(createHash('sha256').update(script).digest('hex')).toBe('c90275ffcd0e74e8929f527840ce9339399bfd45f11a74887e4b81a893907b70')
     const [, version] = /ONNX Runtime Web v([\d.]+)/.exec(script.toString('utf8'))
     expect(files.find((file) => file.path === FILES.engine).url).toContain(`onnxruntime-web@${version}/`)
+    expect(version, 'model/engine.js names functions by their number: find them anew, as it says there').toBe('1.31.1')
   })
 
   it('sees a picture whole, in the middle of a square', () => {
@@ -682,6 +684,20 @@ describe('the small model on the studio’s page', () => {
     await studio.model.load()
     await vi.waitFor(() => expect(other.other?.name).toBe('boat'))
     expect(studio.model.stands).toMatchObject({ state: 'Draws boat', lamp: 'amber' })
+  })
+
+  it('says what helps when a picture takes long', async () => {
+    await start(says(CUP))
+    const drawer = new ByModel(pageOf())
+    drawer.id = 'cup'
+    const strip = (tokens) => {
+      studio.model.now = { id: 'cup', stage: 'draws', text: '', tokens, speed: 31 }
+      const place = document.createElement('div')
+      render(drawer.strip(), place)
+      return place.querySelector('.strip > span').textContent
+    }
+    expect(strip(2999)).toBe('2,999 tokens, 31 a second')
+    expect(strip(3000)).toBe('3,000 tokens, 31 a secondIt draws all that is in the picture, which takes minutes. Stop keeps what is there. The tracer is quicker.')
   })
 
   it('draws for a second window after the first, and what is stopped before its turn ends at once', async () => {

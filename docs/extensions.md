@@ -552,6 +552,11 @@ a library, `~kit/memory.js` does the same: `const sweep = new Sweep()` before, a
 A model that writes gives back a hundred megabytes with each word, so the card keeps them for the next word: up to 256 MB,
 or as many bytes as `Card.open('Tracer', { spare })` says. For a library that uses its buffers again by itself that is 0.
 
+ONNX Runtime takes more with each word there for a reason of its own. WebKit compiles what runs often once more, on the side,
+and at the build that `ort.webgpu` brings it takes gigabytes over that ([bug 304810](https://bugs.webkit.org/show_bug.cgi?id=304810)).
+SVG Studio's `model/engine.js` gives the library a program that WebKit leaves alone. The build with JSPI (`ort.jspi`) does not
+have the fault, but runs in Safari from version 27 on, and in forge's own window from macOS 27 on.
+
 The extension's page under Manage lists its models with the room they take, and deletes them. `forge dash ext models`
 lists those of all extensions in a terminal.
 

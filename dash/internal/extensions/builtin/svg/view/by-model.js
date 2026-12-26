@@ -7,6 +7,7 @@ import { YOU } from './studio.js'
 import { bytes, lasting, many } from './words.js'
 
 const PEN = '#2f7de1' // the line that it is at
+const LONG = 3000 // tokens: a picture that takes more is a very full one
 // Why it ended before it was done.
 const ENDED = {
   stopped: 'You stopped it here: this is as far as it was.',
@@ -117,7 +118,10 @@ export class ByModel {
     const say = (words, share) => html`<div class="strip" role="status"><fd-progress value=${share ?? nothing} label="How far it is"></fd-progress><span>${words}</span><button type="button" class="fd-key" data-size="small" @click=${this.stop}>Stop</button></div>`
     if (now?.stage === 'reads') return say(now.share < 1 ? 'Reading the model' : 'Making the model ready', now.share < 1 ? now.share : undefined)
     if (now?.stage === 'looks') return say('Looking at the picture')
-    if (now) return say(`${many(now.tokens)} tokens${now.speed ? `, ${many(now.speed)} a second` : ''}`)
+    if (now) {
+      const at = `${many(now.tokens)} tokens${now.speed ? `, ${many(now.speed)} a second` : ''}`
+      return say(now.tokens < LONG ? at : html`${at}<small>It draws all that is in the picture, which takes minutes. Stop keeps what is there. The tracer is quicker.</small>`)
+    }
     if (id) return html`<div class="strip" role="status"><fd-progress label="It waits"></fd-progress><span>Waits its turn</span></div>`
     if (wrong) {
       const [words, ...cause] = wrong.split('\n')

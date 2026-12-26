@@ -4,6 +4,7 @@
 import { Card } from '../~kit/card.js'
 import { partsOf } from '../~kit/memory.js'
 import { FILES, MODEL, WEIGHTS, whyNot } from './about.js'
+import { fitted } from './engine.js'
 import { exact } from './graph.js'
 import { Spelling } from './spell.js'
 import { look, Writer } from './writer.js'
@@ -112,7 +113,7 @@ export async function open(bridge, at = () => {}) {
   const ort = await import('../vendor/ort.webgpu.bundle.min.mjs')
   const parts = new Parts(ort, await bridge.models.open(MODEL))
   const spelling = new Spelling(JSON.parse(new TextDecoder().decode(await parts.bytes(FILES.spell, at))))
-  if (!ort.env.wasm.wasmBinary) Object.assign(ort.env.wasm, { wasmBinary: await parts.bytes(FILES.engine, at), numThreads: 1 })
+  if (!ort.env.wasm.wasmBinary) Object.assign(ort.env.wasm, { wasmBinary: fitted(await parts.bytes(FILES.engine, at)), numThreads: 1 })
   parts.kept = parts.have
   // What it saw of the last picture, for who wants that one drawn once more.
   let seen = { mark: null, pieces: null }

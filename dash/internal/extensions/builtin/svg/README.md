@@ -72,7 +72,9 @@ pages and not for workers. The app has one such page, in the window that was ope
 model once, and every window asks there (`model/door.js`, on the kit's `background.js`). One whose graphics card has no
 16-bit floats says so: the build for such cards is 3.5 GB, and is not offered. What sees the picture computes in 32 bits all
 the same: in 16 it saw badly. `model/graph.js` changes its file for that as it is read, and goes by the names that things
-have in it. To take another build, change its files in the manifest and in `about.js` together, and look there.
+have in it. `model/engine.js` changes ONNX Runtime's program, for WebKit alone, which takes gigabytes over it as it comes,
+and goes by the numbers of its functions. To take another build of either, change its files in the manifest and in
+`about.js` together, and look there.
 
 **From elsewhere.** Another extension opens the studio with `ui.open {extension: 'svg', panel: 'studio', context}`, and
 the app itself does when a person opens an `.svg` file, from a diff for example. Others may count on these:
