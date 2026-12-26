@@ -5,6 +5,7 @@ An agent stops a command in these ways too. Codex kills all of its process group
 the time that it gives a command is up. On Windows a job object ends what a process started (test_harness_processes, test_proc), and a
 closed window is a kill."""
 import dataset_isolation  # noqa: F401  keeps forge's dataset and config out of the developer's home
+import ctypes
 import os
 from pathlib import Path
 import signal
@@ -245,12 +246,14 @@ time.sleep(1)'''
 
     def setUp(self):
         super().setUp()
+        # Whoever runs the tests can have it that Ctrl-C is ignored, as GitHub's runner does, and a program hands that on.
+        ctypes.WinDLL('kernel32').SetConsoleCtrlHandler(None, False)
         self.where = dict(creationflags=subprocess.CREATE_NEW_CONSOLE,
                           startupinfo=subprocess.STARTUPINFO(dwFlags=subprocess.STARTF_USESHOWWINDOW, wShowWindow=subprocess.SW_HIDE))
 
     def ended(self, command) -> tuple:
         """What it says stands in a window that is gone with it."""
-        return command.wait(timeout=120), self.log()
+        return forge_proc.as_a_shell_says(command.wait(timeout=120)), self.log()
 
     def model(self) -> list:
         return self.told_of('model')
