@@ -74,12 +74,12 @@ class EntrypointTests(unittest.TestCase):
                     'require("child_process").spawn = () => { const child = new (require("events"))();'
                     'setImmediate(() => child.emit("exit", Number(process.env.ENDS_WITH), null)); return child; };'
                     'require(process.argv[1]);')
-        for code in (256, 0xC0000142, 1, 0):
+        for code, ends_with in ((256, 0), (0xC0000142, 0x42), (1, 1), (0, 0), (512, 130), (3840, 143), (3, 3)):
             with self.subTest(code=code):
                 done = subprocess.run([node, '-e', stand_in, str(FORGE_JS)], capture_output=True, text=True, timeout=60,
                                       env=dict(os.environ, FORGE_BASH=sys.executable, ENDS_WITH=str(code)))
-                self.assertEqual(done.stderr.count(NOT_STARTED), int(code > 1), done.stderr)
-                self.assertEqual(done.returncode & 0xff, code & 0xff)
+                self.assertEqual(done.stderr.count(NOT_STARTED), int(code in (256, 0xC0000142)), done.stderr)
+                self.assertEqual(done.returncode & 0xff, ends_with)
 
     @unittest.skipUnless(os.name == 'nt', 'Windows CMD entrypoint test')
     def test_both_doors_tell_a_git_bash_that_could_not_start(self) -> None:
@@ -93,10 +93,10 @@ class EntrypointTests(unittest.TestCase):
             if shutil.which('node'):
                 doors.append([shutil.which('node'), str(root / 'bin/forge.js')])
             for door in doors:
-                for code, ends_with in (('256', 256), ('-1073741502', 0xC0000142), ('2', 2)):
+                for code, ends_with, told in (('256', 256, 1), ('-1073741502', 0xC0000142, 1), ('2', 2, 0), ('512', 130, 0), ('3840', 143, 0)):
                     with self.subTest(door=door[0], code=code):
                         done = subprocess.run([*door, code], capture_output=True, text=True, timeout=60, env=dict(os.environ, FORGE_BASH=sys.executable))
-                        self.assertEqual((done.returncode, done.stderr.count(NOT_STARTED)), (ends_with, int(code != '2')), done.stderr)
+                        self.assertEqual((done.returncode, done.stderr.count(NOT_STARTED)), (ends_with, told), done.stderr)
 
     @unittest.skipUnless(os.name == 'nt', 'Windows CMD entrypoint test')
     def test_forge_cmd_help_and_exit_code_on_windows(self) -> None:
