@@ -336,6 +336,32 @@ describe('App', () => {
     expect(fetch).toHaveBeenCalledWith('/app/prefs/setup.done', expect.objectContaining({ method: 'PUT', body: 'false' }))
   })
 
+  it('shows a run that it was opened for before the first setup', async () => {
+    const shows = (name: string) => screen.findByRole('main', { name })
+    const open = (hash: string, prefs = {}) => {
+      cleanup()
+      window.history.replaceState(null, '', `/${hash}`)
+      stubFetch({ '/app/prefs': prefs })
+      render(<App socket={fakeSocket()} prefs={new PrefsStore()} />)
+    }
+    open('#/runs/r1')
+    await shows('Workbench')
+    fireEvent.click(areaOn('Projects')) // and the setup does not take the place of what one goes to from there
+    await waitFor(() => expect(areaOn('Projects')).toHaveAttribute('aria-current', 'page'))
+    expect(screen.queryByRole('main', { name: 'Setup' })).not.toBeInTheDocument()
+
+    open('', { 'nav.last': { address: '#/runs/r1' } }) // the next time, opened for itself
+    await shows('Setup')
+    act(() => {
+      window.location.hash = '#/runs/r2' // what the window is given that is open already
+      window.dispatchEvent(new HashChangeEvent('hashchange'))
+    })
+    await shows('Workbench')
+
+    open('#/runs/r1', { 'setup.done': false }) // asked for again in Settings
+    await shows('Setup')
+  })
+
   it('ends the setup on what one picked to do first, not on the last page', async () => {
     window.history.replaceState(null, '', '/')
     stubFetch({ '/app/prefs': { 'nav.last': { address: '#/runs/all' } } })
