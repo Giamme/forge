@@ -112,9 +112,13 @@ child.on('exit', (code, signal) => {
       process.exit(128);
     }
   }
+  let ends = code == null ? 1 : code;
   if (process.platform === 'win32' && NOT_STARTED.includes(code)) {
     console.error("forge: Git Bash could not start, and forge needs it. Codex's sandbox on Windows does not let it: " +
       'run this outside of the sandbox.');
+  } else if (process.platform === 'win32' && ends > 0 && ends % 256 === 0 && ends < 65 * 256) {
+    // A signal ended bash, Ctrl-C say: it tells Windows the signal times 256, which Git Bash's prompt takes for a success.
+    ends = 128 + ends / 256;
   }
-  process.exit(code == null ? 1 : code);
+  process.exit(ends);
 });

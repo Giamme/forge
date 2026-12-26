@@ -57,6 +57,9 @@ set "CODE=%ERRORLEVEL%"
 rem What Git Bash ends with when it could not start itself: bin/forge.js tells the same.
 if "%CODE%"=="256" goto :not_started
 if "%CODE%"=="-1073741502" goto :not_started
+rem A signal ended it: 512 is Ctrl-C, 3840 a TERM.
+if "%CODE%"=="512" exit /b 130
+if "%CODE%"=="3840" exit /b 143
 exit /b %CODE%
 
 :not_started

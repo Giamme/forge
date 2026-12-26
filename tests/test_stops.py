@@ -2,7 +2,8 @@
 closes, and by a kill, which it hears nothing of. The model must end each time: it costs, and nobody takes its work in any more.
 
 An agent stops a command in these ways too. Codex kills all of its process group 50 ms after it asked it to end, and at once when
-the time that it gives a command is up. On Windows a job object ends what a process started (test_harness_processes, test_proc)."""
+the time that it gives a command is up. On Windows a job object ends what a process started (test_harness_processes, test_proc), and a
+closed window is a kill."""
 import dataset_isolation  # noqa: F401  keeps forge's dataset and config out of the developer's home
 import os
 from pathlib import Path
@@ -18,14 +19,15 @@ import forge_proc
 DWARF, QA = 'sonnet:low:claude', 'opus:low:claude'
 
 
-@unittest.skipIf(forge_proc.IS_WINDOWS, 'there a job object ends all that a process started')
 class StopsCase(HarnessCase):
+    # A process group of its own, as in a terminal, and somebody who reads what it says.
+    where = dict(stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace',
+                 start_new_session=True)
+
     def begins(self, script, *args, **how) -> subprocess.Popen:
-        """The command in a process group of its own, as in a terminal, with somebody who reads what it says."""
         argv = [sys.executable, str(SCRIPTS / script)] if script.endswith('.py') else forge_proc.bash_cmd(SCRIPTS / script)
-        command = subprocess.Popen([*argv, *map(str, args)], cwd=self.repo, env=self.env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                   stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace', start_new_session=True, **how)
-        self.addCleanup(command.stdout.close)
+        command = subprocess.Popen([*argv, *map(str, args)], cwd=self.repo, env=self.env, **self.where, **how)
+        self.addCleanup(lambda: command.stdout and command.stdout.close())
         self.addCleanup(command.wait)
         self.addCleanup(lambda: command.poll() is None and forge_proc.kill_tree(command.pid, force=True))
         return command
@@ -51,6 +53,12 @@ class StopsCase(HarnessCase):
     def status(self, plan) -> str:
         task = Path(plan) / 'tasks' / 'task'
         return 'MERGED' if (task / 'merged').exists() else (task / 'status').read_text().strip()
+
+    def goes_on(self, plan):
+        """At once: nothing of the command that was stopped holds the plan any more."""
+        self.does(works=['added.txt'])
+        code, said = self.ended(self.begins('forge-parallel.sh', 'retry', plan, 'task'))
+        self.assertEqual((code, self.status(plan)), (0, 'MERGED'), said)
 
     # --- the commands, each with its model at work ---
 
@@ -104,6 +112,7 @@ class StopsCase(HarnessCase):
         return plan, self.begins('forge-parallel.sh', 'integrate', plan, '--approved', '--final-review', QA)
 
 
+@unittest.skipIf(forge_proc.IS_WINDOWS, 'there a job object ends all that a process started')
 class KilledTests(StopsCase):
     """Nobody is asked: the process that follows the model sees that the command is gone."""
 
@@ -146,18 +155,13 @@ class KilledTests(StopsCase):
         self.killed(self.review())
 
 
+@unittest.skipIf(forge_proc.IS_WINDOWS, 'in its console: ConsoleTests')
 class StoppedTests(StopsCase):
     def closes(self, command):
         """The terminal: all that runs in it hears so, and again from the shell when that ends."""
         os.killpg(command.pid, signal.SIGHUP)
         time.sleep(0.05)
         os.killpg(command.pid, signal.SIGHUP)
-
-    def goes_on(self, plan):
-        """At once: nothing of the command that was stopped holds the plan any more."""
-        self.does(works=['added.txt'])
-        code, said = self.ended(self.begins('forge-parallel.sh', 'retry', plan, 'task'))
-        self.assertEqual((code, self.status(plan)), (0, 'MERGED'), said)
 
     def test_a_closed_terminal_stops_a_run_whose_task_can_be_done_again(self):
         plan, command = self.run_of_one()
@@ -220,6 +224,73 @@ class StoppedTests(StopsCase):
                 self.assertEqual(code, 130, said)
                 self.assertIn(word, said)
                 self.assertNotIn('findings', said)
+
+
+@unittest.skipUnless(forge_proc.IS_WINDOWS, 'a console is Windows\' own')
+class ConsoleTests(StopsCase):
+    """Each command in a console of its own, as in Windows Terminal, whose windows nobody sees here."""
+
+    # What a person does there, by a program that goes into that console for it.
+    DOES = '''import ctypes, sys, time
+kernel32, user32 = ctypes.WinDLL('kernel32', use_last_error=True), ctypes.WinDLL('user32', use_last_error=True)
+kernel32.GetConsoleWindow.restype = ctypes.c_void_p
+user32.PostMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t]
+kernel32.FreeConsole()
+if not kernel32.AttachConsole(int(sys.argv[1])):
+    raise ctypes.WinError(ctypes.get_last_error())
+kernel32.SetConsoleCtrlHandler(None, True)      # Ctrl-C is not for this one
+if not (kernel32.GenerateConsoleCtrlEvent(0, 0) if sys.argv[2] == 'ctrl-c' else user32.PostMessageW(kernel32.GetConsoleWindow(), 0x10, 0, 0)):
+    raise ctypes.WinError(ctypes.get_last_error())
+time.sleep(1)'''
+
+    def setUp(self):
+        super().setUp()
+        self.where = dict(creationflags=subprocess.CREATE_NEW_CONSOLE,
+                          startupinfo=subprocess.STARTUPINFO(dwFlags=subprocess.STARTF_USESHOWWINDOW, wShowWindow=subprocess.SW_HIDE))
+
+    def ended(self, command) -> tuple:
+        """What it says stands in a window that is gone with it."""
+        return command.wait(timeout=120), self.log()
+
+    def model(self) -> list:
+        return self.told_of('model')
+
+    def person(self, command, does):
+        done = subprocess.run([sys.executable, '-c', self.DOES, str(command.pid), does], capture_output=True, text=True, timeout=60)
+        self.assertTrue(done.returncode == 0 or does == 'closes', done.stderr)      # it goes with the window
+
+    def stopped(self, begun) -> tuple:
+        folder, command = begun
+        model = self.model()
+        self.person(command, 'ctrl-c')
+        self.assertGone(model)
+        return folder, *self.ended(command)
+
+    def test_ctrl_c_stops_a_run_whose_task_can_be_done_again(self):
+        plan, code, said = self.stopped(self.run_of_one())
+        self.assertEqual((code, self.status(plan)), (130, 'INTERRUPTED'), said)
+        self.goes_on(plan)
+
+    def test_ctrl_c_stops_a_retry_which_can_be_done_again(self):
+        plan, code, said = self.stopped(self.retry())
+        self.assertEqual((code, self.status(plan)), (130, 'INTERRUPTED'), said)
+        self.goes_on(plan)
+
+    def test_ctrl_c_stops_a_solo_run(self):
+        run, code, said = self.stopped(self.solo())
+        self.assertEqual((code, (run / 'status').read_text().strip()), (130, 'INTERRUPTED'), said)
+
+    def test_ctrl_c_stops_a_planning(self):
+        plan, code, said = self.stopped(self.planning())
+        self.assertEqual((code, self.front('show', plan)['state']), (130, 'stopped'), said)
+
+    def test_a_window_that_is_closed_on_a_run_ends_its_model(self):
+        plan, command = self.run_of_one()
+        model = self.model()
+        self.person(command, 'closes')
+        self.assertGone(model)
+        self.ended(command)
+        self.goes_on(plan)
 
 
 if __name__ == '__main__':

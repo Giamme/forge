@@ -472,6 +472,31 @@ class ForgeProcTests(unittest.TestCase):
                 if grandchild_pid is not None and forge_proc.pid_alive(grandchild_pid):
                     forge_proc.signal_pid(grandchild_pid, force=True)
 
+    @unittest.skipUnless(forge_proc.IS_WINDOWS, 'elsewhere a signal goes to a whole group')
+    def test_a_tree_ends_with_what_it_starts_in_that_moment(self) -> None:
+        """A list of the processes is old by the time somebody goes by it. What was started since went on, for ever if it was one of
+        Git Bash's in the middle of its start."""
+        starts = ('import pathlib, subprocess, sys, time\n'
+                  'while not pathlib.Path(sys.argv[1]).exists(): pass\n'
+                  'for _ in range(40): subprocess.Popen([sys.executable, "-S", "-c", "import time; time.sleep(60)"])\n'
+                  'time.sleep(60)')
+        with tempfile.TemporaryDirectory() as tmp:
+            for number in range(5):
+                with self.subTest(number=number):
+                    go, job = Path(tmp) / str(number), forge_proc.ProcessJob()
+                    self.addCleanup(job.close)          # what is left of them ends with the test
+                    program = subprocess.Popen([sys.executable, '-S', '-c', starts, str(go)], stdin=subprocess.DEVNULL,
+                                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    self.assertTrue(job.attach(program.pid))
+                    go.touch()
+                    time.sleep(0.05 * number)
+                    forge_proc.kill_tree(program.pid, force=True)
+                    program.wait(timeout=30)
+                    until = time.monotonic() + 5
+                    while job.others() and time.monotonic() < until:
+                        time.sleep(0.05)
+                    self.assertEqual(job.others(), set())
+
 
 @unittest.skipUnless(forge_proc.IS_WINDOWS, 'elsewhere what an ended process started has another parent, or a group')
 class EndedNumberTests(unittest.TestCase):
