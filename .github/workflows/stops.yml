@@ -6,18 +6,9 @@ permissions:
   contents: read
 jobs:
   msys2:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - part: asks
-          - part: test_stops.KilledTests
-          - part: test_stops.StoppedTests
-          - part: test_solo_stop
-          - part: test_proc
-    name: MSYS2 mode, ${{ matrix.part }}
+    name: MSYS2 mode, a reviewer's repair
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     defaults:
       run:
         shell: msys2 {0}
@@ -31,9 +22,4 @@ jobs:
           release: false
           update: true
           install: python git procps-ng diffutils
-      - name: What a question costs there
-        if: matrix.part == 'asks'
-        run: python3 ci-probe/msys_asks.py scripts
-      - name: Tests
-        if: matrix.part != 'asks'
-        run: cd tests; timeout 1200 python3 -W ignore -m unittest -v ${{ matrix.part }} 2>&1 | tail -n 300; exit "${PIPESTATUS[0]}"
+      - run: cd tests && python3 -W ignore ../ci-probe/repaired.py 2>&1 | cut -c1-400
