@@ -5,6 +5,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -372,6 +373,14 @@ class WindowsEnvTests(unittest.TestCase):
             with self.assertRaises(PermissionError):
                 control.read_file(str(self.tmp), 'infra_budget')
             self.assertEqual(len(tried), 1)
+
+    def test_every_worktree_is_removed_one_way(self) -> None:
+        """git for Windows goes into the links to other folders that a worktree holds, so forge takes them out first."""
+        found = []
+        for kind, call in (('*.sh', r'^[^#]*\bgit\b.* worktree remove '), ('*.py', "'worktree', 'remove'")):
+            for path in sorted(SCRIPTS.glob(kind)):
+                found += [path.name for line in path.read_text(encoding='utf-8').splitlines() if re.search(call, line)]
+        self.assertEqual(found, ['forge-artifact.sh', 'forge-run.py', 'forge-runs-rm.py'])     # each after unlink_junctions
 
     @unittest.skipUnless(os.name == 'nt', 'only Windows has short names')
     def test_a_path_is_found_by_its_short_names_too(self) -> None:

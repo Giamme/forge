@@ -179,6 +179,18 @@ forge_worktree_half() (
   exit 1
 )
 
+# forge_worktree_remove <repo> <options of git worktree remove> <worktree>: every worktree that forge removes goes this way. On
+# Windows the links to other folders in it go first, or git would follow them (forge_proc.unlink_junctions).
+forge_worktree_remove() {
+  local repo="$1"; shift
+  if declare -F forge_is_windows >/dev/null && forge_is_windows; then
+    python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import forge_proc
+try: forge_proc.unlink_junctions(sys.argv[2])
+except OSError as error: sys.exit("%s: %s" % (error.filename, error.strerror))' "$_FORGE_ARTIFACT_DIR" "${!#}" || return 1
+  fi
+  git -C "$repo" worktree remove "$@"
+}
+
 # forge_worktree_add <repo> <worktree> <the rest of git worktree add's arguments>: a post-checkout hook does run, for it
 # may be what sets a worktree up. git passes its failure on as its own, though the worktree is there and whole by then:
 # that is a hook that failed, not a worktree that is missing. What an earlier git left half made there goes first: nothing
@@ -187,8 +199,8 @@ forge_worktree_add() {
   local repo="$1" wt="$2" had=0; shift 2
   if forge_worktree_half "$repo" "$wt"; then
     # Twice --force: it is locked. The second time for one whose .git git cannot read: its folder has to go first.
-    git -C "$repo" worktree remove --force --force "$wt" >/dev/null 2>&1 \
-      || { rm -rf "$wt"; git -C "$repo" worktree remove --force --force "$wt" >/dev/null 2>&1; }
+    forge_worktree_remove "$repo" --force --force "$wt" >/dev/null 2>&1 \
+      || { rm -rf "$wt"; forge_worktree_remove "$repo" --force --force "$wt" >/dev/null 2>&1; }
   fi
   [ ! -e "$wt/.git" ] || had=1
   git -C "$repo" worktree add "$wt" "$@" && return 0
