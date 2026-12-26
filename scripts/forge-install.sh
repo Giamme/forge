@@ -15,7 +15,7 @@ set -uo pipefail
 
 SKILL_DIR="$(cd -P "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$SKILL_DIR/scripts/forge-lib-env.sh"
-forge_ensure_python3
+forge_ensure_python3 "$@"
 RESULT=0
 DRY=0
 # `forge install --help` must never install; nor may a mistyped --dry-run.

@@ -3,7 +3,7 @@
 set -uo pipefail
 
 source "$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)/forge-lib-env.sh"
-forge_ensure_python3
+forge_ensure_python3 "$@"
 
 main() {
   local source_dir dry=0 local_only=0 upstream remote branch before after changes

@@ -96,7 +96,7 @@ SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Windows: re-run inside MSYS2 when started from Git Bash (no-op elsewhere).
 . "$SKILL_DIR/scripts/forge-win.sh"
 source "$SKILL_DIR/scripts/forge-lib-env.sh"
-forge_ensure_python3
+forge_ensure_python3 "$@"
 REGISTRY="${FORGE_REGISTRY:-$SKILL_DIR/registry.tsv}"
 RUNTIME="$SKILL_DIR/scripts/forge-runtime.py"
 GUARD="$SKILL_DIR/scripts/forge-guard.py"

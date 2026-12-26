@@ -10,6 +10,10 @@ forge runs on macOS, Linux, and Windows. It needs bash, git and Python 3.9 or la
 agent CLIs you route models through; the doctor below shows which ones it finds. Installing from
 npm brings none of these with it.
 
+With pyenv, asdf or mise a project can pin a Python that your computer does not have. forge then
+uses the one you have everywhere else, or the next `python3` on `PATH`, through a small wrapper in
+`~/.local/state/forge/bin`. Projects whose Python you have keep theirs for their checks.
+
 ### Windows
 
 On Windows, forge runs natively through Git Bash (`bin/forge.js` for npm, `forge.cmd` for CMD or

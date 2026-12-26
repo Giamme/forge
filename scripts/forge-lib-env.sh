@@ -3,9 +3,10 @@
 #
 # On Windows (Git Bash / MSYS2), `python3` on PATH is often the Microsoft Store
 # execution alias in WindowsApps while a real Python 3.9+ lives at `python` or
-# `py -3`. Prepending a small per-user wrapper directory to PATH fixes every
-# downstream `python3` call (in bash scripts and Windows subprocesses) with zero
-# overhead or external commands on macOS/Linux.
+# `py -3`. On macOS and Linux it can be a starter of pyenv, asdf or mise that has no
+# Python to start in this project. Prepending a small per-user wrapper directory to PATH
+# fixes every downstream `python3` call (in bash scripts and Windows subprocesses), with
+# zero overhead or external commands on macOS/Linux where no such starter is on PATH.
 
 source "${BASH_SOURCE[0]%/*}/forge-lib-git.sh"
 
@@ -57,62 +58,89 @@ forge_repo_memory_off() {
   [ "$(git -C "${1:-.}" config --get forge.memory 2>/dev/null)" = off ]
 }
 
-forge_ensure_python3() {
-  forge_is_windows || return 0
+# The program behind a command that starts Python, nothing where it does not start or is older than forge needs.
+_forge_python_of() { # _forge_python_of <command> [arg...]
+  "$@" -c 'import sys; sys.stdout.write(sys.executable if sys.version_info >= (3, 9) else "")' 2>/dev/null || true
+}
 
-  local current exe win_exe cand base shim_dir shim cmd_shim expected cmd_expected
-  current="$(command -v python3 2>/dev/null || true)"
-  case "$current" in
+# Written beside its place and then moved there: another script of forge's may start it at this moment.
+_forge_python_wrapper() { # _forge_python_wrapper <file> <text>
+  if [ "$(cat "$1" 2>/dev/null)" = "${2%$'\n'}" ]; then return 0; fi
+  { printf '%s' "$2" > "$1.$$" && chmod +x "$1.$$" && mv -f "$1.$$" "$1"; } 2>/dev/null || { rm -f "$1.$$"; return 1; }
+}
+
+# On Windows python3 can be the Store's alias, or missing. The Python behind `python` or `py -3` does then.
+_forge_python3_windows() {
+  local exe="" win_exe cand dir text
+  case "$(command -v python3 2>/dev/null || true)" in
     '') ;;
     *[Ww]indows[Aa]pps*) ;;
     */forge/bin/python3) ;;
     *) return 0 ;;
   esac
-
-  exe=""
   for cand in python python3; do
-    command -v "$cand" >/dev/null 2>&1 || continue
     case "$(command -v "$cand" 2>/dev/null || true)" in
-      *[Ww]indows[Aa]pps*) continue ;;
+      ''|*[Ww]indows[Aa]pps*) continue ;;
     esac
-    exe="$("$cand" -c 'import sys; print(sys.executable if sys.version_info >= (3, 9) else "")' 2>/dev/null || true)"
+    exe="$(_forge_python_of "$cand")"
     [ -n "$exe" ] && break
   done
-  if [ -z "$exe" ] && command -v py >/dev/null 2>&1; then
-    exe="$(py -3 -c 'import sys; print(sys.executable if sys.version_info >= (3, 9) else "")' 2>/dev/null || true)"
-  fi
+  if [ -z "$exe" ] && command -v py >/dev/null 2>&1; then exe="$(_forge_python_of py -3)"; fi
   [ -n "$exe" ] || return 0
 
-  exe="${exe%$'\r'}"
   win_exe="$exe"
   if command -v cygpath >/dev/null 2>&1; then
     win_exe="$(cygpath -w "$exe" 2>/dev/null || printf '%s' "$exe")"
     exe="$(cygpath -u "$exe" 2>/dev/null || printf '%s' "$exe")"
   fi
 
-  base="${LOCALAPPDATA:-${XDG_STATE_HOME:-${HOME:-}/.local/state}}"
-  [ -n "$base" ] || return 0
-  base="$(forge_posix_path "$base")"
-  shim_dir="$base/forge/bin"
-  ( umask 077 && mkdir -p "$shim_dir" ) 2>/dev/null || return 0
-
-  shim="$shim_dir/python3"
-  printf -v expected '#!/usr/bin/env bash\nexec %q "$@"\n' "$exe"
-  if [ ! -x "$shim" ] || [ "$(cat "$shim" 2>/dev/null)" != "${expected%$'\n'}" ]; then
-    printf '%s' "$expected" > "$shim" 2>/dev/null || return 0
-    chmod +x "$shim" 2>/dev/null || true
-  fi
-
-  cmd_shim="$shim_dir/python3.cmd"
-  printf -v cmd_expected '@echo off\r\n"%s" %%*\r\n' "$win_exe"
-  if [ ! -f "$cmd_shim" ] || [ "$(cat "$cmd_shim" 2>/dev/null)" != "${cmd_expected%$'\n'}" ]; then
-    printf '%s' "$cmd_expected" > "$cmd_shim" 2>/dev/null || true
-  fi
-
+  dir="${LOCALAPPDATA:-${XDG_STATE_HOME:-${HOME:-}/.local/state}}"
+  dir="$(forge_posix_path "$dir")/forge/bin"
+  ( umask 077 && mkdir -p "$dir" ) 2>/dev/null || return 0
+  printf -v text '#!/usr/bin/env bash\nexec %q "$@"\n' "$exe"
+  _forge_python_wrapper "$dir/python3" "$text" || return 0
+  printf -v text '@echo off\r\n"%s" %%*\r\n' "$win_exe"
+  _forge_python_wrapper "$dir/python3.cmd" "$text" || true
   case ":$PATH:" in
-    *":$shim_dir:"*) ;;
-    *) export PATH="$shim_dir:$PATH" ;;
+    *":$dir:"*) ;;
+    *) export PATH="$dir:$PATH" ;;
   esac
+}
+
+# On macOS and Linux python3 can be a starter of pyenv, asdf or mise, in a folder of theirs called shims. It goes by the folder that
+# one is in, and where a project pins a Python that this computer does not have it starts none. (uv pins one in each project
+# that it makes, and gets it by itself.) For forge any Python does: the one that the person has everywhere else, or the next one
+# on PATH. The wrapper asks the starter first each time, since the checks of a project that has its Python run with that one.
+_forge_python3_starters() { # _forge_python3_starters [argument...]: a folder among them, and a plan's repository, is looked at too
+  local starter exe="" dir text missing=0
+  case ":$PATH:" in */shims:*) ;; *) return 0 ;; esac
+  starter="$(command -v python3 2>/dev/null || true)"
+  case "$starter" in */shims/python3) ;; *) return 0 ;; esac
+  for dir in . "$@"; do
+    [ -d "$dir" ] || continue
+    (cd "$dir" && "$starter" -c '') </dev/null >/dev/null 2>&1 || missing=1
+    [ ! -f "$dir/repo" ] || (cd "$(cat "$dir/repo")" 2>/dev/null || exit 0; "$starter" -c '') </dev/null >/dev/null 2>&1 || missing=1
+    [ "$missing" = 0 ] || break
+  done
+  [ "$missing" = 1 ] || return 0
+
+  exe="$(cd "${HOME:-/}" 2>/dev/null && _forge_python_of "$starter")"
+  while [ -z "$exe" ] && IFS= read -r -d : dir; do
+    case "$dir" in */shims) continue ;; esac
+    [ ! -x "$dir/python3" ] || exe="$(_forge_python_of "$dir/python3")"
+  done <<< "$PATH:"
+  [ -n "$exe" ] || return 0
+
+  dir="${XDG_STATE_HOME:-${HOME:-}/.local/state}/forge/bin"
+  ( umask 077 && mkdir -p "$dir" ) 2>/dev/null || return 0
+  printf -v text '#!/usr/bin/env bash\n! %q -c "" </dev/null >/dev/null 2>&1 || exec %q "$@"\nexec %q "$@"\n' "$starter" "$starter" "$exe"
+  _forge_python_wrapper "$dir/python3" "$text" || return 0
+  export PATH="$dir:$PATH"
+}
+
+# A python3 on PATH that starts, for forge's scripts and for the Python programs that start others.
+forge_ensure_python3() { # forge_ensure_python3 [argument...]: those of the script
+  if forge_is_windows; then _forge_python3_windows; else _forge_python3_starters "$@"; fi
 }
 
 _FORGE_ENV_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

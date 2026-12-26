@@ -5,6 +5,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
@@ -382,6 +383,71 @@ class WindowsEnvTests(unittest.TestCase):
         for name in names:
             self.assertEqual(forge_posix.path_pattern(long).sub('APP', name + '/src'), 'APP/src', name)
             self.assertEqual(forge_posix.path_pattern(name).sub('APP', f'{long}/src'), 'APP/src', name)
+
+
+@unittest.skipIf(os.name == 'nt', 'pyenv, asdf and mise put no python3 of theirs there')
+class PythonStarterTests(unittest.TestCase):
+    """python3 as pyenv, asdf and mise start it: the Python that the folder pins, or a message where the computer lacks it."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.home, self.shims, self.others = self.root / 'home', self.root / 'Jane Doe' / 'shims', self.root / 'others'
+        # A pin is the word that its Python says for itself, or `missing`. Without one it is the Python of everywhere else.
+        self.program(self.shims / 'python3', '''pin=everywhere at="$PWD"
+while [ -n "$at" ]; do [ ! -f "$at/.python-version" ] || { read -r pin < "$at/.python-version"; break; }; at="${at%/*}"; done
+[ "$pin" != missing ] || { echo "pyenv: version 3.12.99 is not installed (set by $at/.python-version)" >&2; exit 1; }
+export PYTHON_IS="$pin"
+exec ''' + shlex.quote(sys.executable) + ' "$@"')
+        self.program(self.others / 'python3', 'exec ' + shlex.quote(sys.executable) + ' "$@"')
+        self.home.mkdir()
+        for name in ('missing', 'pinned'):
+            (self.root / name).mkdir()
+            (self.root / name / '.python-version').write_text(name + '\n')
+        self.wrapper = self.home / '.local' / 'state' / 'forge' / 'bin' / 'python3'
+
+    def program(self, path: Path, text: str) -> None:
+        path.parent.mkdir(parents=True)
+        path.write_text('#!/bin/sh\n' + text + '\n')
+        path.chmod(0o755)
+
+    def says(self, *args: object, start: Path, folder: Path | None = None, before: str = '') -> str:
+        """Which Python python3 is in a folder, once a script of forge's has started in another with these arguments."""
+        done = subprocess.run(
+            ['bash', '-c', 'cd "$1"; . "$2"; ' + before + ' folder="$3"; shift 3; forge_ensure_python3 "$@"; cd "$folder" && '
+             'python3 -c \'import os, sys; print(os.environ.get("PYTHON_IS", "another"), *sys.argv[1:])\' "a b"',
+             'forge', str(start), str(ENV_LIB), str(folder or start), *map(str, args)],
+            env=dict(HOME=str(self.home), PATH=os.pathsep.join([str(self.shims), str(self.others), '/usr/bin', '/bin'])),
+            capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stderr, '')
+        said = done.stdout.split()
+        self.assertEqual(said[1:], ['a', 'b'])
+        return said[0]
+
+    def test_a_project_that_pins_a_python_the_computer_lacks(self) -> None:
+        missing, pinned, plan = self.root / 'missing', self.root / 'pinned', self.root / 'plan'
+        plan.mkdir()
+        (plan / 'repo').write_text(str(missing) + '\n')
+        with self.subTest('a project whose Python is here goes by it, and nothing is put on PATH'):
+            self.assertEqual(self.says('run', 'plan', '--repo', pinned, start=pinned), 'pinned')
+            self.assertFalse(self.wrapper.exists())
+        with self.subTest('forge started in the project'):
+            self.assertEqual(self.says(start=missing), 'another')
+        with self.subTest('forge started elsewhere, with the project or with a plan of it'):
+            self.assertEqual(self.says('plan', '--repo', missing, start=self.root, folder=missing), 'another')
+            self.assertEqual(self.says('run', plan, '--max-parallel', 2, start=self.root, folder=missing), 'another')
+        with self.subTest('the app was started there, and has other projects open too'):
+            self.assertEqual(self.says(start=missing, folder=pinned), 'pinned')
+            self.assertEqual(self.says(start=missing, folder=self.root), 'everywhere')
+        with self.subTest('a login shell of an agent puts the starters first again'):
+            again = f'PATH={shlex.quote(str(self.shims))}:{shlex.quote(str(self.wrapper.parent))}:$PATH;'
+            self.assertEqual(self.says(start=missing, before=again), 'another')
+        with self.subTest('none for everywhere else either: the next one on PATH'):
+            (self.home / '.python-version').write_text('missing\n')
+            self.assertEqual(self.says(start=missing), 'another')
+
 
 
 if __name__ == '__main__':
