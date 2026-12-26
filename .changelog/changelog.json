@@ -1,6 +1,1407 @@
 {
   "versions": [
     {
+      "version": "0.50",
+      "date": "2026-12-26",
+      "summary": "Forge has an app of its own. In one window, opened by its icon, a goal becomes a plan that you approve, a run that you follow, and reviewed code on your branch, with no agent session open. Its extensions are apps as well: a canvas to design on, a map of your architecture, a studio for your icons, GitHub, CI, and small models that draw and speak on your own computer. Beside it, runs cost less, `forge run` does all of it from a plain terminal, and runs on Windows start, stop and are deleted as they should. Nothing breaks what you have: plans, runs, profiles and settings of 0.24 go on as they were.",
+      "entries": [
+        {
+          "type": "added",
+          "text": "**The dashboard app.** `forge dash install` fetches it for macOS, Linux or Windows, and from then on it opens by its icon. Say what you want, or talk it over first; read the plan and approve it; follow each task's session and tell it something while it works; answer what it asks; and take the result into your branch once the checks pass on both together. Beside that: terminals that keep running after the window closes, workspaces you arrange yourself, every agent CLI on your computer with its models, skills and updates, and all that forge-ui shows. Every change it makes is a command that you see in full and confirm before it runs. It is optional: forge and forge-ui work without it. See [The dashboard app](https://github.com/Giamme/forge/blob/main/docs/dashboard.md).",
+          "breaking": false,
+          "audience": "user",
+          "highlight": true,
+          "commits": [
+            "0736de606",
+            "e9a919a2c",
+            "9e611fdd0",
+            "7dd1e292e",
+            "81e91dd37",
+            "b82afb4f2",
+            "1d0cd0187",
+            "5eb03aaec",
+            "b2c599dc4",
+            "e5275fd21",
+            "b0f0282d7",
+            "39c23bf0f",
+            "c4363478e",
+            "68f03423f",
+            "78d909a5b",
+            "c5c23197e",
+            "b505df3ec",
+            "f1947ad9a",
+            "621f86fb2",
+            "f8817dbc2",
+            "ac7158967",
+            "27618d0f7",
+            "9a7bb8ccf",
+            "802058e9f",
+            "4116a48a0",
+            "3920c3970",
+            "a66a5424e"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "**Extensions that are apps.** Design, SVG Studio, Architecture, GitHub and CI come with the dashboard app. Each has its page, tools for any AI, and an agent of its own that works beside you. None does anything until you accept its card, which lists every command, host and folder it may use, and none gets the app's token. An extension is a folder of plain web files, with no build step: `forge dash ext new` writes a starter, and your AI can make one. See [Extensions](https://github.com/Giamme/forge/blob/main/docs/extensions.md).",
+          "breaking": false,
+          "audience": "user",
+          "highlight": true,
+          "commits": [
+            "09cf49d24",
+            "ada5a5491",
+            "e8c7414f6",
+            "4542f2ab4",
+            "145760c8a",
+            "33e3dcdc9",
+            "84a2d0cc4",
+            "9e40e7abf",
+            "fd54a2e98",
+            "6d7c690ae"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "**Small models on your own computer.** Imagine draws pictures from words on your graphics card, Speak reads aloud with ten voices, and SVG Studio redraws a picture as clean shapes. A model is fetched only once you say yes to it, with its size and license in front of you, each file is checked against its SHA-256, and what you write or draw stays on your computer. Imagine, Speak and Model, a 3D modeller for you and your AI, are in the app's list of extensions.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": true,
+          "commits": [
+            "5da4be4bf"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "**Runs from a plain terminal.** `forge run plan` plans a goal and stops at the table; `start`, `show`, `verify`, `review` and `integrate --approved` take it from there to your branch, in the background, with a log and an exit code beside the plan; `discard` drops one that never ran, and `chat` talks a goal over first with a model that reads the repository. A task that failed or stopped can be split, answered, tried again with other words or taken as it is, also once the run has ended. See [forge run](https://github.com/Giamme/forge/blob/main/docs/commands.md#forge-run).",
+          "breaking": false,
+          "audience": "user",
+          "highlight": true,
+          "commits": [
+            "b312896e6",
+            "ddf879d0c",
+            "118f2bd55",
+            "1599c153a",
+            "9e2ed96ab",
+            "795d96c32"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "**Reviewers that repair.** With `--review-fixes`, on `plan` and on a run of one task, a reviewer mends the small problems it confirms, in its own copy of the change, and forge takes that as one more commit instead of sending the task back. A fix over 200 changed lines or outside the task's files is refused, and `review.fixes.diff` beside the review shows it. A finding that another try could not settle is marked `[DECISION]` and listed for you, except a P0, which holds the task back as before. A reviewer also sees what a claude, openclaude or codex implementer ran on its finished change, copied by forge from the session's log. In `balanced` and `lite` this is on, `forge config profile set NAME policy.review_fixes on` turns it on in a profile of yours, and `--no-review-fixes` leaves the code to the implementers alone.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": true,
+          "commits": [
+            "ed252ffbf",
+            "6d81a37e7",
+            "2d4f04f5d",
+            "3bb7e79d4",
+            "128fa9104",
+            "2fef8f219",
+            "ca5d2a7fb",
+            "da775084c",
+            "554579da5",
+            "d5cb82129",
+            "e57ae0a00",
+            "e1f5116af",
+            "44580373e",
+            "971be42f3"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "**The app opens like any other program**, from Applications on a Mac, the Start menu on Windows and your desktop's programs on Linux, in a window of its own that comes back where you closed it, at the page where you were. `forge dash open` opens it from a terminal, `forge dash open .` the folder you are in as a project, and a folder dropped on the icon opens too. `forge dash install` checks each download against the SHA-256 that the release lists, `forge dash build` builds the app from a checkout and offers what the build needs, and `forge dash icon --remove` takes the icon away. On Linux the window needs GTK 4 and WebKitGTK 6.0; without them the app opens in a Chrome window or a browser tab.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "226543ec3",
+            "055160d24",
+            "dce319246",
+            "bdae4e374",
+            "a75467399",
+            "edec2724f",
+            "d7e1e5082",
+            "d3680a96b",
+            "513fe495d",
+            "f4bfb9085",
+            "05c89403c",
+            "70e43a970",
+            "d0ecd82f8",
+            "f3aac99e6",
+            "f66b91175",
+            "700d91a16",
+            "4cfb8aec3",
+            "9a4a3f8d1",
+            "c04f2a35f",
+            "afa149b07",
+            "f61d1130f",
+            "2db5df534",
+            "624af20a9",
+            "c5293eafe"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "**From a goal to your branch, in the app.** Describe the goal in one box, with the repository, the profile and the model beside it, or talk it over with a model that reads the project and drafts it. A plan reads task by task, as a list or drawn, with what each agent will be told, and you can change its models before you approve it. The run's page says in one sentence where the run stands and has the key that moves it on. **Take it into** merges the run with a copy of your branch, runs the checks on both together, and moves your branch only when they pass; when both changed the same lines, a terminal opens with the merge typed for you. A fix, a follow-up or the next stage of a large goal starts from the finished run.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "fe3669890",
+            "21294e278",
+            "7cce7b64f",
+            "b2c265c07",
+            "22c68b3b1",
+            "41c35a2c0",
+            "1f4151cfb",
+            "3c0c60da2",
+            "a6b3e43e4",
+            "fb88d7ddd",
+            "ee167a7a3",
+            "1916d1176",
+            "711aa1e4e",
+            "fcad3f1c8",
+            "bcfce9886",
+            "1f6ebbaf9",
+            "cb2d4cf10",
+            "3f7c91242"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "**Every task of a run, in the app**, says in words where it is, what its review found and what came of each try. Work that forge let through with small findings reads \"passed with findings\", and they are one press away. Follow its agent's session, send it a message while it works, answer what it asks, try it again with a word on what to do differently, have a planner split it, or take its work as it is. **Changes** shows a run as one diff or task by task, with each finding under its line, and names letters that do not show or only look like others. The run is drawn as well: in 3D with a replay, as a plan with its lines, or as a timeline of what ran when.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "e421a041a",
+            "b5fe254a2",
+            "580d9c6e7",
+            "42f813a3d",
+            "2bbab5788",
+            "4eee0a297",
+            "6a22ee444",
+            "9efc478fa",
+            "bdc03e75d",
+            "19ccecb21",
+            "e5c055e82",
+            "9b7dabf13",
+            "c2c456300",
+            "7d9f8f939",
+            "a630582e7",
+            "86a252f7d",
+            "a8c65bbdd",
+            "405f8ae7b",
+            "8ee84c257",
+            "c4f96fb91",
+            "202434574",
+            "266607c70",
+            "5dbf0e944",
+            "216536984",
+            "281b05cd4",
+            "8f7e30959",
+            "41e330847",
+            "3e5f4d517",
+            "1eaa21f98",
+            "285b059b5",
+            "91ea4184e",
+            "21689aca4",
+            "3530d73ff",
+            "10ceb1fc8"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "**What waits for you is in one place in the app**, on Home and in the bell: questions, decisions, plans to approve, runs that stopped, and terminals whose program asks something. **Alt Shift A** goes from one to the next. A run tells you once, when nothing works on it any more, how it ended and what its checks and its review said. With system notifications on, your system tells you while the window is out of sight.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "5f803438c",
+            "5d07a6255",
+            "e2c45cd1a",
+            "3a013459d",
+            "dc9bec733",
+            "cb8791c76",
+            "b76b7e294",
+            "bc75f4604",
+            "60c97f8bf",
+            "d7f527c5a",
+            "1d0b0ba82",
+            "9294c4c56",
+            "792394831",
+            "8c008dfa4"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "**The app's terminals** are tiles that you drag, split, tab, float or pop out, in views of your own or in one that follows a run, with a tile for each task at work. They go on when the window closes and come back as they were. Each says what its program is doing and whose turn it is: Claude Code, Codex or Gemini at work, done, or asking you something. Shift Enter writes a new line in a harness, links open from the terminal, and files dropped on one write where they are.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "338712556",
+            "e5e3e3302",
+            "6ba9b1270",
+            "9f8629062",
+            "cd77d9797",
+            "0a870dfc5",
+            "be4c99325",
+            "3883794c8",
+            "50f163490",
+            "570191867",
+            "c3e29782e",
+            "1e8b507a4"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "**All of the app works by the keyboard.** **Ctrl K** finds runs, tasks, projects, settings by any word for them, commands and what your extensions offer. Each area has a key, panels are arranged by keys, and Ctrl F searches the page. Everything has a name for a screen reader, and the app follows your system's high contrast and its wish for less motion. It has interface sizes from 75% to 125%, fits half of a laptop's screen, and shows names and texts in any script as they should read.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "1ca0429d0",
+            "6036a0cbb",
+            "c3d44dd8f",
+            "da7c55d55",
+            "2d69cab4d",
+            "13a9728cb",
+            "4c0779652",
+            "5993bb8d2",
+            "b9ddfb086",
+            "a841e9025",
+            "dbc124a12",
+            "71d31d1e9",
+            "dc5fb5d53",
+            "5f63a3b31",
+            "184bf3ac2",
+            "d1e4831f3",
+            "c04c4fb85"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "**The app's pages are yours to arrange.** Drag a panel to where it says that it will land, keep two side by side, float one or give it a window of its own. Moving around never rearranges anything, every change can be undone, and a page can be locked or put back. Workspaces are pages that you make yourself, and the bar takes views of your own: a workspace, a page, a filter of the runs or a project.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "2a6bc5ae0",
+            "a2767b622",
+            "04d1034a5",
+            "a5567f60a",
+            "3a512e3e1",
+            "2d2b2f183",
+            "49306ecf4",
+            "dc393429b",
+            "cb17424bf",
+            "caa0b06da",
+            "c3f6dd0bf",
+            "d60c27c4b",
+            "fc637bf6c",
+            "d5331fa86",
+            "64f568d8d",
+            "4819356c2"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "**The app's Library** has what your runs are made of. It finds the agent CLIs on your computer, installs, updates and links them, and says which are behind. It lists the models that each offers, with how they did here by difficulty and as reviewers. It makes, copies and changes model profiles, also from what this computer can run. And it has the skills that each harness loads, the skills marketplace and your named agents.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "e5460b819",
+            "46304232f",
+            "7dd3475cf",
+            "b72cbbf92",
+            "6a9a88af6",
+            "317172e0b",
+            "e78672b98",
+            "23e89b35c",
+            "9046dffd4"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "**Each project has a page in the app**, with its runs, its open findings, its worktrees and its memory. A model can go through the findings and propose what to do, and what you approve becomes a plan that is ready to start. A line that somebody wrote into `.forge/memory.md` by hand shows there and can be kept. Any folder opens as a project, also before forge ran in it.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "bc153b57f",
+            "26a4591ab",
+            "aacfca23a",
+            "d95a5d5e6",
+            "cc2c826ee",
+            "252bacc2b",
+            "d51d08558",
+            "5ddc42440",
+            "38b344616"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "**The app's themes and settings.** There are four themes, each light and dark, and room for one of your own: from an accent, a tint and a few choices, with the text kept readable, or made by an AI (`forge dash theme` and the `forge-theme` skill). Settings are found by name, by another word for them or by forge's own key, each says what it does, and one that you changed has a key that puts it back. forge's own configuration is there in words, and Storage says what takes the space and what can go.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "975c68111",
+            "5a2658fbf",
+            "33015170a",
+            "a4ea048b3",
+            "fe185ad75",
+            "315b0f0f5",
+            "b95c8bad6",
+            "75d388560",
+            "e79bc7451"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "**The app is made to stay open.** Thousands of runs and runs of hundreds of tasks stay quick, what you are writing is there when you come back to a page, and a page whose data does not come says so. A window that stops says what went wrong and loads again, without extensions if you like (`forge dash open --no-extensions`), and one that was open while forge was updated offers the new version. Quitting lists what would end with it.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "765677bd9",
+            "ba6428eff",
+            "49724798b",
+            "d712865c1"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "**The app answers only you.** It listens on your own computer, and every request needs a token that its own page alone has: not a website, not another server on the same computer, not an extension. An action that an AI or an extension asks for waits for your yes, shows letters that would not show, and cannot be answered by what you are typing. `forge dash open --read-only` shows everything and changes nothing.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "dedeabe01",
+            "4e7fc8fcc",
+            "b6edfc231"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "**Design**, built into the app: a canvas for screens, by hand and with an AI. A board is a folder of plain HTML and CSS in your project, so git keeps it and a run can build from it. It has layers, auto layout, grids, components with variants, tokens, gradients, turning and sizing by hand, words with a look or a link of their own within a text, your project's icons, pictures and fonts, and a prototype in the light and the dark. **Phone** and **Tablet** make a page that fits there, and a check finds what is hard to read or to press, cut off or in the way. The Designer works beside the canvas with 25 tools. `forge dash board new`, `check` and `shot` do it from a terminal, and the `forge-design-board` skill tells an AI there how.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "a47a305a3",
+            "578be5921",
+            "ce1fdb3ab",
+            "7c4f0cf87",
+            "06bf1e3c6",
+            "784c6c674",
+            "bb7a537f1",
+            "743f85dae",
+            "5d037062c",
+            "c158f8e6b",
+            "422e644c9",
+            "798e8b917",
+            "2db7619fc",
+            "c4bdb373a",
+            "67641c82b",
+            "8f02872b8",
+            "5efca88ca",
+            "c9db53f02",
+            "a189ce702",
+            "0b764d89a",
+            "1ef9f4ff3",
+            "9cf38bf41",
+            "e727a72c5",
+            "74f850ff1",
+            "4c9477a23",
+            "deb05c348",
+            "5118c1e44",
+            "262f895ba",
+            "f57c16015",
+            "6b1398eac",
+            "bb8bc71a5",
+            "2099a425f",
+            "b42f8433b",
+            "aeedb039a",
+            "bd7cb4b3a"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "**SVG Studio**, built into the app: every icon, logo and illustration of a project on one wall, with an editor for each. A hand edit changes only the characters it is about. Draw with a pen, points and gradients, turn a picture into shapes, or have a small model on your graphics card redraw it in named layers. It says what sets a drawing apart from its folder, makes the version for a dark ground and all icons of an app from one drawing, and copies as React, Vue, Svelte, CSS or Android. A run shows the drawings it changed, before and after. The Illustrator has 26 tools, and the `forge-svg-studio` skill tells an AI in a terminal how to use them.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "a290184f9",
+            "f5919a298",
+            "140625295",
+            "4c03c6e9d",
+            "394cc8204",
+            "f11970f0d",
+            "e3de9a316",
+            "b93d9e309",
+            "6cafd13de",
+            "553e5cdbb",
+            "fd37d0cee",
+            "d819995e5",
+            "6c45195c9",
+            "2380346c0",
+            "5ee113c47",
+            "f71da5a2a",
+            "7f536a8e2",
+            "1f4b8f2a9",
+            "2e78d0a4f",
+            "7385c8468",
+            "9ab6bd5ba",
+            "1e546e727",
+            "b40c9a749",
+            "c93fd943b",
+            "f8d38b9e8",
+            "33f88dc4e",
+            "647c2c253",
+            "29366cd50",
+            "083d82638",
+            "6a44686a0",
+            "0d292e1c4"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "**Architecture**, built into the app: your project as a map read from its code, at any commit, flat or in 3D, down to the functions and the lines where one part uses another. It compares two versions and says in words what a change does to the architecture: new and gone parts and links, circles, and what goes against your layers and rules. Every run has it as a tab. It follows an address, a page or a command through the code to the tables and services it reaches, says who would feel a change, and shows how the project grew. Names, layers and rules are one file of the project. The Architect has 22 tools, and the `forge-architecture` skill has an AI in a terminal read the map before it changes code.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "2676aed4d",
+            "aff0cb8b5",
+            "f26e66391",
+            "3b55ac359",
+            "f44040350",
+            "10f023546",
+            "a0474746f",
+            "96b0ec138",
+            "03eba5863",
+            "fe3924587",
+            "d948d2760",
+            "05b487ae6",
+            "8adbe1046",
+            "24b6157c7",
+            "5e84f6b13",
+            "668424a90",
+            "1d0a2bb81",
+            "46f2858d8",
+            "834eb98cf",
+            "5be0d6bea",
+            "f8469f616",
+            "66c056a02",
+            "7594537c8",
+            "ff0451876",
+            "d05b80467",
+            "01e31f732",
+            "ef51ac9a9",
+            "7b99df717",
+            "03fce223b"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "**GitHub**, built into the app: your project's pull requests and issues, through `gh`. It begins with what waits for you. A pull request is one conversation with its changes, your review on the lines, its checks with the end of a failed log, and what stands between it and its merge. A run pushes its branch and opens its pull request from its page, a finding becomes an issue, and an issue a run's goal. The Maintainer reads and reviews with you, with 32 tools; its answers wait as drafts.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "273b1ce41",
+            "828d69f33",
+            "c87434ab9",
+            "bb53ff02b",
+            "6092ea85f",
+            "8954887cc",
+            "817c32ee5",
+            "f90bc58cd"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "**CI**, built into the app: whether your branches pass, and why not, with GitHub Actions. A run that failed begins with the reason, read in its log, with the file and the line it names, since when it fails and what was committed since it last passed. Runs can be tried again, cancelled and approved, workflows started with their inputs, and a failure can become the goal of a run that mends it. The Mechanic finds out why something failed, with 18 tools.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "fd0d0db4d",
+            "795f5da69",
+            "cb81ac0d2",
+            "41b11f3ae"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "**Speak**, from the app's list of extensions: what is said aloud, with ten voices that run on your computer (Kale TTS, 111 MB) and need no graphics card. Write a script like a screenplay in a Markdown file, give each person a voice, hear it while you write, and save it as a sound with captions. It reads a document aloud, too, and can tell you that a run has ended or has a question. The Narrator writes with you, with 14 tools.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "20bfd94d2",
+            "8217a2743",
+            "2cc453b27",
+            "87efb85a6",
+            "6b561d403",
+            "7f792f93c",
+            "30ff8bcc6",
+            "b0f41c4b1",
+            "c165ae43f",
+            "dc65e6af0"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "**Imagine**, from the app's list of extensions: pictures from words, drawn on your computer by a model of its own (Bonsai Image 4B, 3.9 GB, on a graphics card with WebGPU, also a small or slow one) or by ComfyUI while you run it. Say what should be on the picture, take one of sixteen looks and a shape, and see it become. A picture goes into the project as a file of the right shape and weight that says of itself that a model made it, and the project's heavy pictures get light with one press. The Art director works with you, with 14 tools.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "4592da1c9",
+            "85ab5a654",
+            "309c0d76e",
+            "a217f1fbe",
+            "27ebb457c",
+            "9dc0af787",
+            "11a9c02c0"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "**Model**, from the app's list of extensions: a 3D modeller for you and your AI. Put shapes together, join them and cut them, give them materials and light, have them move on a timeline, and take the model out as a `.glb` for a web page, a game or Blender, as an `.stl` for a printer, or as a picture. It opens the `.glb`, `.gltf` and `.obj` files of the project too. A model is one readable file, so git shows what changed. The Modeller builds with you, with 25 tools.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "021da1669",
+            "e4874cade",
+            "16f29283a",
+            "5948810b7",
+            "1794d72ab",
+            "c925414f7",
+            "babc8c951",
+            "528b80074",
+            "ef1104d49",
+            "a14ccf17f",
+            "bb5d38ff9",
+            "a6d9a7aba",
+            "9e411fe90",
+            "2966faa99",
+            "d7bfb9122",
+            "ee67565d0",
+            "ec0220180",
+            "9d52282c5",
+            "b69d5a1d0",
+            "4dd4e8c3d",
+            "5defa3b32",
+            "2edba4b2d"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "**The extensions' tools are there for any AI.** In an extension's own chat an agent on claude, openclaude, codex, opencode or grok reads the project and changes things only through those tools. What it does to the extension's document is one step at a time that you can take back, and anything beyond that waits until you confirm its exact line in the app. In your harness sessions `forge dash mcp` is an MCP server for them, and `forge dash ext tools` and `call` use them from a shell.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "6fc0c3a59",
+            "690d39871",
+            "3a9177ab7",
+            "bcd9fcac4",
+            "5e150d5d8"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "**Extensions show in the app's own pages as well**: a section or a tab on a run or a project, a mark on a row, an entry in a menu, a command in Ctrl K, something to attach to a message. What you attach can be looked at as the model will get it. Several boards, drawings or models can be open at once, each in a tab with its name, side by side if you drag one.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "a6cfd3a98",
+            "f626ff259",
+            "b905f8ecd",
+            "a5611415a",
+            "a868cd19e",
+            "39cb75112",
+            "ea5fc6424",
+            "af342bc48",
+            "598788e65",
+            "b6014339c",
+            "0947a9e1b",
+            "cb8926fdd",
+            "3e0043b5f",
+            "ac05ae741"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "**Where extensions come from.** Beside the built-in ones they come from the index in [forge-skills](https://github.com/Giamme/forge-skills), from a repository or from a folder. Before an install the app says what each one brings: its commands, hosts and folders, its models with their size and license, the programs on your computer that it talks to, and how many tools your AI gets. One that needs a newer forge is not put in. Each can be turned off or hidden place by place, says what it did, and is updated when you ask. `forge dash ext add`, `update`, `list`, `index`, `models` and `rm` do the same in a terminal.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "c47872e51",
+            "ea2fd6deb",
+            "35bdafc2d",
+            "8dff8cb76",
+            "03ca3f7e9",
+            "2451842cf",
+            "5ac526028",
+            "f4ec72529",
+            "7247c1de6",
+            "2d42ec5b8"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "**Making an extension.** `forge dash ext new` writes a panel or a whole app, `ext dev` shows it live and prints its mistakes with the file and the line, `ext check --live` tries it, and `ext schema --types` prints the kit's types. **New extension** has your AI build one beside the live panel, by the `forge-extension` skill. The kit has the app's own controls, a canvas to pan and zoom, undo, files of an extension's own and safe writes when two change the same thing.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "e5eaa5d6d",
+            "8ddd1ba0b",
+            "ae83dbf2d",
+            "71b4a5784",
+            "d7e250248",
+            "070a495cf",
+            "a09c57a05",
+            "63075439d",
+            "27ebb457c",
+            "2744a6824",
+            "437431a15",
+            "48d0ff71f",
+            "d2994ae8b",
+            "5206b6f09",
+            "ac15f7d3a",
+            "f45717e91",
+            "a7ceb8c75",
+            "a0ee30c20",
+            "48e7fefa0",
+            "d8c67836c",
+            "7f916b34c",
+            "d9a5332db",
+            "0d072b33f",
+            "9ec904fd4",
+            "0896ba04f",
+            "23bf73aff",
+            "335e74418"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "**An extension can talk to a program that you already run**, such as Ollama, LM Studio or ComfyUI. Its card names the program, the port and each call. The app makes the calls itself, to your own computer only, and starts and installs none of these programs.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "b07d13fca",
+            "87550018d"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "`forge models` lists the models this computer can run: forge's own, with the harnesses that serve them, and those of the providers in opencode's config, such as a local Ollama. `--scan` asks the harnesses what they offer now, `--refresh` has opencode update its list first, and `--latest` keeps the newest of each family.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "4f0fcface",
+            "bf29d3236"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "**A run goes on from a finished one.** `forge run plan --after PLAN_DIR` plans a fix or a follow-up on top of its work, and `forge run next PLAN_DIR` the next stage of a goal that is too large for one plan. When no plan comes of a goal, `forge run show` says why and what helps, such as a usage limit and when it lifts, a harness that is not signed in or a question of the planner, and `--replace PLAN_DIR` plans it again in the place of the one that failed.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "8d6890639",
+            "3aea652dc",
+            "34248272a",
+            "cc80f501f"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "**A task that waits for you has a way on**, also once its run has stopped. `forge control retry` takes your answer, your decision, files that the task may change as well, and with `--steer TEXT` a word on what to do differently; `accept` takes the work as it is; and with `--wait` both say what came of it. What a task asked and what you answered is kept in `tasks/<id>/answers.jsonl`, where the next review wrote over it before.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "c1ffb0795",
+            "cd4d0fd83",
+            "e5f84d5a7",
+            "3ffef78a7",
+            "9cd71f773"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "`forge run split PLAN TASK --reason \"…\"` has a planner split a task that keeps failing into parts, while the rest of its run goes on. The run takes the parts up by itself, on top of the work done so far. A planner that keeps the task whole, or gives no answer, says why, and `--stop` ends it.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "f4389e6c5",
+            "c192c5eb7",
+            "e03dc3409",
+            "6245c7e5d",
+            "4d6687f26",
+            "665a294a5",
+            "68eac3ff3"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "`forge control stop PLAN --now` also ends what works on a plan while no task does: its checks, `verify`, `review`, or `integrate` until it begins to merge into your branch. With a run directory it ends a run of one task. Checks that hang could not be stopped before; checks that were stopped say `INTERRUPTED`.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "668d19f29",
+            "68feb31f8"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "`forge findings apply --prepare` runs forge's plan step on a plan that you approve, so that `forge run start` is all that is left to do. `triage` is refused when no finding is open for it to read, and `triage-status` keeps what the harness said of a triage that failed.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "f2c2a0c1d"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "The app lives in `dash/`: a Go program with its page in React and TypeScript built in, and forge's data server behind it. `forge dash build` or `make -C dash` builds it, `make -C dash check` checks it, and in `dash/web` `npm run e2e` drives it in Chrome, `e2e:webkit` in the engine of its own window and `e2e:extensions` its extensions. On GitHub its checks run only when `dash/` changes. See [dash/README.md](https://github.com/Giamme/forge/blob/main/dash/README.md).",
+          "breaking": false,
+          "audience": "internal",
+          "highlight": false,
+          "commits": [
+            "eb592c0be",
+            "8d7fb80ba"
+          ]
+        },
+        {
+          "type": "added",
+          "text": "`forge run plan --after PLAN --at COMMIT` plans a run that starts from a commit that has the work of PLAN in it, such as the merge of that run and your branch. Where a run passes its checks alone and fails them together with your branch, `integrate` keeps that merge and names it in `integrate.result`: a run that starts there can put right what fails only there. `forge-parallel.sh plan` and `auto` take `--at` too.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "bf0d79e1"
+          ]
+        },
+        {
+          "type": "changed",
+          "text": "**Runs that cost less.** The built-in profiles follow a benchmark loop now. On 129 tasks that forge was not tuned on, `balanced` scored level with plain Claude Code or better, for a third less money on a subscription, a fifth less with an API key, and in a fifth less time. A run also spends about half as much time in forge itself, and that time no longer grows with the repository. How it was measured: [the benchmark loop](https://github.com/Giamme/forge/blob/main/docs/bench-loop.md).",
+          "breaking": false,
+          "audience": "user",
+          "highlight": true,
+          "commits": [
+            "9afe79a08",
+            "a145b4514"
+          ]
+        },
+        {
+          "type": "changed",
+          "text": "**Opus 5.6 and Sonnet 5.6.** `opus` and `sonnet` run them now on claude, openclaude and opencode. They need Claude Code 2.1.354 or later (`claude update`), and on an Enterprise plan an admin has to allow them. The models before stay as `opus-5.5` and `sonnet-5.5`, and what ran on them is counted under those names. Opus 5.6 has no fast mode on a Claude plan or the Claude API, so name `opus-5.5` for a role that `--fast` covers.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": true,
+          "commits": [
+            "f086d7e78"
+          ]
+        },
+        {
+          "type": "changed",
+          "text": "The built-in profiles have other models. `balanced` builds medium tasks with `sonnet:low` and high ones with `opus:low` (before: `sonnet:medium` and `opus:high`), `lite` builds both with `sonnet:low`, and in both `sonnet:low` reviews every task and repairs what it confirms. A task that failed twice gets its third try one effort higher. In the benchmark `lite` cost a third of a plain Claude Code session and scored level too, except on whole programs, where it was 7.6 points behind. To keep the old routing, save it as a profile of your own (`forge config profile create`).",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "3514596e6",
+            "2fc1bcb49"
+          ]
+        },
+        {
+          "type": "changed",
+          "text": "`forge auto` and `forge plan` build a request of up to 30,000 characters as one task; before, they planned anything over 1,500 characters or 6 requirements. On every benchmark that ran the same requests both ways, one task scored at least as high, and on the largest ones for less than half the cost and time. `--plan always` and `--decompose-level` still split a goal. The one task is `medium` when the request has at most 3,000 characters outside of its code blocks, and `high` otherwise (`--one-task-difficulty`).",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "84e21b327",
+            "a83bdc6ad",
+            "d41578862"
+          ]
+        },
+        {
+          "type": "changed",
+          "text": "`/forge \"<goal>\"` hands your request to the implementer word for word and starts at once. The session no longer reads the repository, rewrites the request and checks the result a second time, which cost as much as the run itself. `forge-solo.sh` takes the request with `--request` (a file, or `-` for stdin), makes its own run directory when you give none, and prints the implementer's report and the review in full at the end, as a plan of one task does. With a profile, the size of the request picks the tier.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "8f5a79259",
+            "18f37d93d"
+          ]
+        },
+        {
+          "type": "changed",
+          "text": "Claude Code and openclaude sessions that forge starts carry only the tools a worker uses, which makes each about 19,000 tokens smaller, and on a Claude subscription they write their prompt cache for five minutes instead of an hour, which made the same runs 14 to 19% cheaper. `FORGE_SESSION_TOOLS=full` and `FORGE_CACHE_TTL=1h` choose the old ways. A role with an agent or forced skills has the whole set as before.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "7a9235302",
+            "3e85ba104"
+          ]
+        },
+        {
+          "type": "changed",
+          "text": "Implementers build what the task asks for and no more: every name, place, size and count as it is given, the plainest reading where something is left open, and each requirement tried before they finish. A button shows only once it works, and only to whom it applies. In a repository that holds no program yet they build a whole one, with example data and a finished look. They give each test run three minutes and report in 120 words at most, and planners know the same rules. On three benchmark projects with forms the same model scored 95, 95 and 90 with them, one run each, against 90, 65 and 70 before.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "1ed53899d",
+            "780149b31",
+            "7d8047d43",
+            "eb4c2b3e2",
+            "89dcaf128",
+            "57415bc90",
+            "535823de6",
+            "77a93ef4d",
+            "abb278d32",
+            "1761d8dbe",
+            "a841ce660",
+            "d22961753",
+            "ca63dd520"
+          ]
+        },
+        {
+          "type": "changed",
+          "text": "Implementers and reviewers ask what a hostile value can do, for everything that comes from outside of the program: a request, a file, a template, a model's answer. Free text is escaped, only the names and paths that the feature needs are let in, and nobody may hang the program, fill it up, or find a key or another user's data in an answer. Reviewers try such values, and a way in is a finding at P1 or worse even when the task does not mention security. Where old users need the unsafe way, the safe one becomes the default and the old one stays behind a setting.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "10667d3aa",
+            "ba7c19f65",
+            "f9bec61d8",
+            "670ce1857",
+            "66d8e4c55",
+            "934ef7872"
+          ]
+        },
+        {
+          "type": "changed",
+          "text": "A run that ends with none of its work merged, because its one task asks or fails, no longer runs the project's checks. They told how the code was before the run, and an answer had to wait for them.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "793f29a4d"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "**A check of several commands passes only when each of them does.** With `npm test` on the first line of `.forge/verify` and the linter on the second, only the linter decided: tests that failed counted as passed, and the work was merged. All of them run as before, and the check fails when one did; its log ends with their names. Let a command that may fail end with `|| true`. A script with `set -e` or `exit` decides by itself, as it did. The same goes for `--verify` and for verification lanes.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": true,
+          "commits": [
+            "6db2dc6e9"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "**Runs work with your own git settings.** With `diff.mnemonicPrefix = true` in one's git settings, as many guides recommend, no task was ever accepted: each ended as `INVALIDATED`. A diff viewer of one's own, colors that are always on, or a line about each signature changed what the reviewer was shown. forge now asks git for its plain answers, whatever you have set for the ones that you read yourself.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "8abe38754"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "**A run no longer throws away uncommitted work where your shell names one repository for every git.** With `GIT_DIR` and `GIT_WORK_TREE` set to the project, every git of a run worked in your own folder: a scripted task emptied it of what was not committed, and forge's commits came onto the branch you were on, while the run said that it had touched neither. `GIT_DIR` alone, as git sets it for hooks and for its own aliases in a worktree, moved the branch too. forge goes by its own folders now, whatever the shell names.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "b41faba42"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "**On Windows a run no longer empties a folder that a worktree links to.** A task's worktree can hold a link to another folder (`mklink /J`), as a `.forge/setup` or an agent makes one to the project's `node_modules`. When forge removed that worktree, git for Windows before 2.54 went through the link and deleted what is in there; a later one left the link, and the worktree's folder with it. forge takes such links out first now, and what they lead to stays.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "769fb0212"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "**On Windows nothing of a run needs Developer Mode or an administrator any more.** Windows makes no symbolic link for anybody else, and forge took one to a run's newest final review: the run's page showed no final review, `forge issues` found nothing of it, no change of a running plan could be taken over, the check that new tests fail without the change went without the project's dependencies, and a submodule that has a link was left out. forge makes junctions there now, which need no right.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "df03b423c"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "**On Windows no letter costs you a plan or a review any more.** A planner's plan or a reviewer's reply with a curly quote or an arrow in it was lost after the model was paid, since Python goes by Windows' own alphabet there. A planner or a model that a profile names is no longer refused as an unrecognized effort. Thanks to Kratoswer-byte, who found and mended both. The commands that an agent starts by itself, such as a planner's prompt and `forge issues`, read and write every letter too.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "4636148a6",
+            "81db29bf6",
+            "caccc1862"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "**Runs on Windows.** On native Windows a run can be stopped as a whole and deleted, with Python 3.9 or later, in folders and for users whose names have a space, without an administrator's rights, and forge ends only programs that it started itself: before, clearing up after a model could end others of yours, because Windows gives the number of a program that has ended to another one within seconds.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": true,
+          "commits": [
+            "471579dd9",
+            "aafb2e657",
+            "203d466f2",
+            "a7a2830eb",
+            "badf41f9c"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "A repository's commit hooks (husky, pre-commit, commitlint) and signed commits no longer make every task of a run fail. forge's own commits and merges run no hook and are not signed, `plan` names the hooks it finds, and what one checks belongs in the run's check command. `integrate` still signs when you sign your commits, and `FORGE_COMMIT_HOOKS=on` leaves both to git, as before. When git does not make a merge for another reason, forge gives that reason instead of a conflict.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "f9cc5f837"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "A run goes on well after a stop or a crash. A stop in the moment a model is started ends that model too, a setup command that was cut off is done again, a worktree that git could not finish is made anew, an answer that you give in the second a run ends is taken up, and a program that got the process number of a dead run is no longer taken for the run, which refused every start.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "41bf7d74f",
+            "42d50add8",
+            "e6478004c",
+            "8a10cf7b2",
+            "499f3d72a"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "Stopping a run of one task ends its model too, with everything it had started. A closed terminal, Ctrl-C or a TERM left it at work in your own files, with nothing that showed it. The run says what stays in your files, keeps that change to look at, and writes down why it ended.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "cc263c084"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "The subtasks of a split task follow their run. It takes a subtask up again as soon as you answer, retry or accept it, holds them all when you pause or stop it, gives them what `forge control` sets, and has them wait for a free place under `--max-parallel` instead of marking them `BLOCKED`. It says at once which subtask needs you, by its path (`cart/cart-code`).",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "e481061ef",
+            "b918fb52c",
+            "d7ba8f7dc",
+            "12a43a49e",
+            "794132faa"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "Tasks that are reviewed as one (`plan --group-review`) no longer get stuck when they changed the same lines or when their diff is too large for one review: `forge group set PLAN GROUP --review task` has each reviewed alone, with no attempt spent. Accepting one of them leaves the others their review, a review that could not run says why, and the copy of the project that it read goes when the run ends.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "ec8ced08d",
+            "250f6409e",
+            "b26640bdc",
+            "ce25ce9ce",
+            "e0e9df229"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "A task whose work is in the code already no longer holds up its run: `accept` takes it as done, and the tasks that wait for it start. Another try ended the same way, and `accept` refused it.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "ce25ce9ce"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "`forge auto` sends a planner reply that it cannot use back to the planner once, with the reason, instead of ending the run with nothing built. When a code block left open hides the acceptance criteria, the refusal says which line opened it (#452).",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "4d4918b62"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "A task whose request says that some old tests describe the old behavior, and are to be left as they are, no longer fails for them, and an unattended run (`--on-decision accept`) merges its reviewed work. A run of one task, which owns the whole repository, no longer lists every file it touched as undeclared.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "eb4c2b3e2",
+            "adfe90bab",
+            "ca63dd520"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "Agents on Claude Code can open the screenshots that they take into `/tmp`. `Read` was refused outside of the worktree, so that an implementer or a reviewer never saw the picture of its own page.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "5d9d77df1"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "A session that forge starts no longer sits for two to ten minutes on a command that waits for input nobody sends, such as a stray `cat > file` in front of a heredoc. It happened in about one run of 80.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "02ab09473"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "Taking a run into your branch waits a few seconds for another git program that is at work in the repository, such as an editor, and names the lock file to remove when one was left behind. Before, forge said that your branch had moved on.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "a6a93f68b",
+            "e5a12d55c"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "What you decided about a repository's findings stays when the repository is pushed to GitHub, renamed there or moved to another owner. Each finding that was dismissed, tagged or kept for an issue showed as open again, and `forge issues --apply` filed the ones it had filed before a second time.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "6ecc75355",
+            "095d066a4"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "`forge du` and forge-ui's Disk screen tell what `forge runs compact` can take back now from what has to wait, such as a run of the last hour. A compact says how many runs it left out and why.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "53fa0c0e1"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "forge-ui stays quick with thousands of runs, since what a run's files said is kept until one of them changes. A run of 300 tasks is there again in a quarter of a second instead of four, a project with tens of thousands of findings lists them in a third of a second instead of two and a half, and the 3D map of a large run no longer stops the window for seconds.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "0401cce13",
+            "34dc82ecc",
+            "167455815",
+            "844e3dcca",
+            "4479a0465",
+            "f47fed2c1",
+            "19ea64188",
+            "b585abcff",
+            "3a087413a",
+            "c175fcf8b"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "forge-ui's 3D map and cloud show each run and task in the colour and with the word that every list has for it, also with less motion and after another tab was in front. A run that failed its checks was green there, and one at work was called interrupted. A review that ended without a clear verdict sent out the red ring of one that failed. The map is sharp on each screen that you carry the window to, from a monitor to a laptop say, and not only after the page is loaded again. A try that forge began anew, since its instructions had changed while it ran, no longer counts as one of its task's tries.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "367e3ead8",
+            "5868217a0",
+            "162fb07b7",
+            "4b87ca9b4",
+            "2166c0b53",
+            "db958b24f",
+            "4134cfb13",
+            "10ceb1fc8",
+            "8c1b659c9"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "One bad file no longer takes the rest down. forge-ui keeps its Worktrees screen with a damaged run, and opens a session whose log holds JSON nested thousands of levels deep. `forge du` and `forge skills` wait for no pipe and read no device. `forge skills list` shows what it found on a full disk. `forge config profile list` and `forge agents list` say which file cannot be used and why, beside all the others.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "d9887e0dc",
+            "3417bee1d",
+            "828433bd0",
+            "24b347b82",
+            "85909b75a",
+            "b391e7961",
+            "273174d0b",
+            "213ddec6e",
+            "fab7d39d2"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "forge-ui shows a skill that you add, change or delete by hand without **Rescan**. An agent of a repository finds the skills of that repository, where it read \"unknown skill\", and `forge skills list --repo DIR` includes them.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "bdb78da0c"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "forge runs in a repository whose folder has a name that git cannot use in a branch, such as `caffè & crème (v2)`: it was planned and then never ran. A repository without a commit, and a folder that is no repository, are refused before the planner is paid for. `forge runs rerun --run` works with a space in the path, and forge-ui finds a project whose folder ends with one.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "bfcd9200b",
+            "e1ff865f0",
+            "bb69a0678"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "`forge install` makes the skills folder of a harness that is installed and has none yet, and links forge there. It skipped such a harness, and `/forge` was missing in it.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "b3cc568b7"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "`forge handoff show` knows a run that `integrate` has merged: it names the branch and the commit, and no longer says to integrate it.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "cb5ecbcb1"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "On a Mac whose Python comes from python.org, forge no longer fails with `CERTIFICATE_VERIFY_FAILED` when it fetches skills or looks for a newer release: it goes by the Mac's own certificates there. It also leaves no temporary file behind when git cannot read a checkout's files.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "5a2df7b95",
+            "6be3bf0e5"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "On native Windows a run can use a profile that you saved, and a step no longer fails because another part of forge is just reading or replacing the same file. What you share of a run, as a page or as the text of a pull request, holds no paths of your computer with your user name in them any more.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "139c1f95a",
+            "a791b4d45",
+            "966eccaa7",
+            "bfcd9200b",
+            "6e1c6e055"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "On Windows a `forge ui` that you left open is still there after the computer has slept. The sleep counted as time in which nobody used it, and it had ended by the morning.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "2c35364d4"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "Without a network `forge skills` and forge-ui's marketplace say in words that GitHub cannot be reached. They showed the computer's own error, such as `Temporary failure in name resolution`.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "3aafb4897"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "The record of how merged work fared is read with a `#` in the path of the folder that keeps it, too. It could not be read there.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "cbd584092"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "A check that failed is tried once more with only the test files that failed. With Node's tests, in a repository with a blank in its path such as `~/Jane Doe/app`, it ran all of them.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "dca73da6a"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "Installed from npm, forge finds Git for Windows on any drive. It looked for Git Bash in the usual folders and on `PATH`, where Git puts only its folder `cmd`, which has none.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "ff1ffea43"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "**Computers in other languages.** Where a language has its own i or y, as Turkish, Azerbaijani, Kurdish, Tatar and Latvian do, what an agent noted for later runs was dropped or kept without these letters, and a verification lane could not be called `unit`. Where numbers have a comma, as in Italian and German, a run of subtasks could outlast the Ctrl-C that ended the run above it.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "df741e72"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "**A repository that belongs to another user**, as one made with `sudo` or on a network disk, was called “not a git repository”. forge now says that git leaves it alone, and gives the line that allows it.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "891a4464"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "forge knows when a usage limit lifts that is days away. A date with its year, as Codex names it (\"try again at Dec 27th, 2026 6:11 PM\"), was not understood, and a limit of several days, such as a weekly one, was said to lift within a day. A time without seconds counts to the end of its minute now: a run that waits (`--infra-retries`) went on some seconds too soon, met the limit again, and took the same words for those of the next day.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "1c0521f9"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "**An agent that asks something in place of working gets an answer.** When it had changed nothing and its last message asked you something, the task failed with \"produced no changes at all\", and the next try asked the same again. Such a task waits for you now (`NEEDS_INPUT`): its question stands where the task does, and the next try reads your answer. You can also take the task as it is.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "4d4f9d80"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "What you tell a task holds for all its later tries, and so do your answers to its questions. Only the next try and its reviewer read them: after that the same question came again, or a review failed work for doing what you had said.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "4d4f9d80"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "The title of a run with a long goal ends at a word, with \"…\". It broke off after 200 letters, in the middle of a word.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "20499895"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "A planner that splits a task reads what the last review found, also when the try after that review changed nothing. In its place it read forge's own line about that try.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "20499895"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "With Codex 0.180 a session no longer starts with warnings about `model_reasoning_effort` and approvals, and each command and edit stands in it once. Before each of them was a line that said only `exec`.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "626f6e1e"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "**An agent that starts a task again knows what is there already.** After a stop, a usage limit or a timeout the next start got the same words as the first, and nothing said that half of the work was in its folder. It is told now, and goes on from there.",
+          "breaking": false,
+          "audience": "user",
+          "highlight": false,
+          "commits": [
+            "8a0d1e60"
+          ]
+        }
+      ]
+    },
+    {
       "version": "0.24",
       "date": "2026-12-14",
       "summary": "Forge now manages agent skills: it catalogues the skills each harness loads, installs and updates them from the forge-skills marketplace, and lets a plan's implementers and reviewers run as named agents with exactly the skills you pick. UI tasks are reviewed with before/after screenshots, and an unattended run can split or accept a task that stops for a decision instead of ending with nothing merged.",
