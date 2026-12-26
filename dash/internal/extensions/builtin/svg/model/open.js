@@ -3,16 +3,18 @@ import { FILES, MODEL, WEIGHTS, whyNot } from './about.js'
 import { Spelling } from './spell.js'
 import { Writer } from './writer.js'
 
-// bytesOf reads a file whole; read is told of each part that came.
+// bytesOf reads a file whole; read is told of each part that came. It reads by a reader: WebKit, which draws forge's own
+// window on a Mac and on Linux, has no `for await` over what an answer brings.
 async function bytesOf(address, read) {
   const answer = await fetch(address)
   if (!answer.ok) throw new Error(`The model’s file ${address.split('/').at(-1)} cannot be read`)
   const all = new Uint8Array(Number(answer.headers.get('content-length')))
+  const parts = answer.body.getReader()
   let at = 0
-  for await (const part of answer.body) {
-    all.set(part, at)
-    at += part.length
-    read(part.length)
+  for (let part = await parts.read(); !part.done; part = await parts.read()) {
+    all.set(part.value, at)
+    at += part.value.length
+    read(part.value.length)
   }
   return all
 }
