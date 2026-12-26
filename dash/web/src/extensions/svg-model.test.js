@@ -87,6 +87,8 @@ const runtime = vi.hoisted(() => {
   return { env: { wasm: {}, webgpu: {} }, Tensor, create: null }
 })
 vi.mock('../../../internal/extensions/builtin/svg/vendor/ort.webgpu.bundle.min.mjs', () => ({ ...runtime, InferenceSession: { create: (...what) => runtime.create(...what) } }))
+// What sees is made exact as its file is read (svg-graph.test.js): a file of that name stands in for it here.
+vi.mock('../../../internal/extensions/builtin/svg/model/graph.js', () => ({ exact: (file) => new TextEncoder().encode(`exact ${new TextDecoder().decode(file)}`) }))
 const { Tensor } = runtime
 
 // partsOf is a model that says these tokens, one after the other. It keeps what its parts gave (out), and what the one that
@@ -146,7 +148,9 @@ describe('the model, on its way from the disk to the card', () => {
     model.see = { run: async (feeds) => (notes.push(`looks at ${feeds.pixel_values.data[0]}`), see.run()) }
     Object.assign(runtime.env, { wasm: {}, webgpu: {} })
     runtime.create = async (graph, { externalData: [weights], ...how }) => {
-      const part = Object.keys(FILES).find((one) => FILES[one] === textOf(graph))
+      const [, isExact, path] = /^(exact )?(.*)$/.exec(textOf(graph))
+      const part = Object.keys(FILES).find((one) => FILES[one] === path)
+      expect(!!isExact).toBe(part === 'see')
       expect([weights.path, textOf(weights.data)]).toEqual([`${FILES[part].split('/').at(-1)}${WEIGHTS}`, FILES[part] + WEIGHTS])
       if (!cards.at(-1)?.on.size) cards.push((runtime.env.webgpu.device = Object.assign(new FakeGpu(), { on: new Set() })))
       const card = cards.at(-1)
@@ -178,6 +182,8 @@ describe('the model, on its way from the disk to the card', () => {
     // The first has its card to itself, and nothing of it is left there. Nor are gigabytes of files left on the page.
     expect(cards.map(({ on, gone }) => [on.size, !!gone])).toEqual([[0, true], [2, false]])
     for (const { bytes } of Object.values(model.sessions)) expect(bytes.map(({ length }) => length)).toEqual([0, 0])
+    // Nor does the first lie on the card twice as large as in its file, which is what the runtime makes of it by itself.
+    expect(model.sessions.see.how).toMatchObject({ graphOptimizationLevel: 'layout', extra: { optimization: { constant_folding_max_output_size_in_bytes: '1000000' } } })
     await close()
     expect([cards[1].on.size, cards[1].gone, model.out.filter(({ gone }) => !gone)]).toEqual([0, true, []])
   })

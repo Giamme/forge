@@ -70,8 +70,9 @@ manifest names its files with their hashes, the app fetches and checks them when
 `model/about.js` has the numbers it was made with. It works on the page that runs unseen, because WebGPU is there for
 pages and not for workers. The app has one such page, in the window that was opened first, so the graphics card has the
 model once, and every window asks there (`model/door.js`, on the kit's `background.js`). One whose graphics card has no
-16-bit floats says so: the build for such cards is 3.5 GB, and is not offered. To take another build, change its files in the
-manifest and in `about.js` together.
+16-bit floats says so: the build for such cards is 3.5 GB, and is not offered. What sees the picture computes in 32 bits all
+the same: in 16 it saw badly. `model/graph.js` changes its file for that as it is read, and goes by the names that things
+have in it. To take another build, change its files in the manifest and in `about.js` together, and look there.
 
 **From elsewhere.** Another extension opens the studio with `ui.open {extension: 'svg', panel: 'studio', context}`, and
 the app itself does when a person opens an `.svg` file, from a diff for example. Others may count on these:
