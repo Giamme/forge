@@ -152,7 +152,8 @@ function LoadedDesk({ layouts, gone }: { layouts: LayoutsStore; gone: Gone | nul
     place.current = { ask, project: root }
   }, [ask, root])
   const blocker = blockerOf(status)
-  const [setupDone] = usePref(SETUP_DONE_KEY, false, isDone)
+  const [setupDone] = usePref<boolean | undefined>(SETUP_DONE_KEY, undefined, isDone) // false: asked for again
+  const forRun = useSyncExternalStore(store.history.subscribe, () => store.forRun)
   // Counted from the live run list while the data server is up; unknown otherwise.
   const list = status?.data_server.state === 'up' ? runs.value?.runs : undefined
   const now = useNow(3_600_000) / 1000
@@ -231,8 +232,9 @@ function LoadedDesk({ layouts, gone }: { layouts: LayoutsStore; gone: Gone | nul
     store.setProjects(newestFirst(projects).map((project) => project.id), Object.fromEntries(folders))
   }, [store, projects])
 
-  // Not when the settings could not be read: the setup would come back on every load.
-  const firstSteps = !setupDone && !blocker && !prefs.failed
+  // Who opened the app to watch a run sees the run: the setup comes the next time. Not when the settings could not be read
+  // either: it would come back on every load.
+  const firstSteps = !(setupDone ?? forRun) && !blocker && !prefs.failed
   useWindowMenu(store, { desk: !firstSteps && !blocker, waiting: waiting ?? 0, gone })
   if (firstSteps) {
     return (
