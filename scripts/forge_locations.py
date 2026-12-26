@@ -322,8 +322,7 @@ def _import() -> dict:
             continue
         root = forge_worktrees.wt_root(checkout, record['run_id'])
         if checkout not in seen_repos:
-            code, out = _git(checkout, 'worktree', 'list', '--porcelain', '-z')
-            seen_repos[checkout] = forge_worktrees.parse_porcelain(out, z=True) if code == 0 else []
+            seen_repos[checkout] = forge_worktrees.listed(_git, checkout)[1]
         tasks = _tasks(run_dir)
         for wt in seen_repos[checkout]:
             kind = forge_worktrees.owner(wt['path'], wt['branch'], record['run_id'], tasks, root)

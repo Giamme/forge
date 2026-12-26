@@ -116,14 +116,8 @@ def plan(path, row, branches):
 
 def is_registered(repo, path):
     """True when git lists `path` as a worktree of `repo`; True too when git cannot say (never delete then)."""
-    code, out = worktrees._git(repo, 'worktree', 'list', '--porcelain', '-z')
-    z = True
-    if code == 129:
-        code, out = worktrees._git(repo, 'worktree', 'list', '--porcelain')
-        z = False
-    if code != 0:
-        return True
-    return any(real(wt['path']) == real(path) for wt in forge_worktrees.parse_porcelain(out, z=z))
+    code, found = forge_worktrees.listed(worktrees._git, repo)
+    return code != 0 or any(real(wt['path']) == real(path) for wt in found)
 
 
 def record(rm, row, actor):

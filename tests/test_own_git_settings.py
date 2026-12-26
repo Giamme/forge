@@ -18,10 +18,10 @@ import forge_proc  # noqa: E402
 BASH = forge_proc.bash_executable() if os.name == 'nt' else 'bash'
 LIBRARY = (SCRIPTS / 'forge-lib-git.sh').as_posix()
 VIEWER = '#!/bin/sh\necho "$1 as a viewer draws it"\n'
-# It signs, and says so.
+# It signs, and says so in gpg's two lines: a git of 2022 does not see the second one alone.
 KEY = '''#!/bin/sh
 cat >/dev/null
-echo "[GNUPG:] SIG_CREATED D 1 8 00 1 X" >&2
+printf '%s\\n' '[GNUPG:] BEGIN_SIGNING H8' '[GNUPG:] SIG_CREATED D 1 8 00 1 X' >&2
 printf -- '-----BEGIN PGP SIGNATURE-----\\n\\nSIGNED\\n-----END PGP SIGNATURE-----\\n'
 '''
 SETTINGS = {

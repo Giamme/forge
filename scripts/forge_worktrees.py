@@ -60,6 +60,16 @@ def owner(path, branch, run_id, tasks, root):
     return None
 
 
+def listed(git, repo):
+    """(git's exit code, the worktrees of this repository as parse_porcelain has them). `git(repo, *words)` answers with its exit
+    code and what it wrote. A git before 2.36, such as Ubuntu 22.04's, does not know -z here and says 129."""
+    code, out = git(repo, 'worktree', 'list', '--porcelain', '-z')
+    z = code != 129
+    if not z:
+        code, out = git(repo, 'worktree', 'list', '--porcelain')
+    return code, parse_porcelain(out, z=z) if code == 0 else []
+
+
 def parse_porcelain(out, z=True):
     """`git worktree list --porcelain [-z]` output (text) as a list of dicts:
     {path, head, branch (full ref or None), detached, bare, locked (reason or None), prunable (reason or None)}.

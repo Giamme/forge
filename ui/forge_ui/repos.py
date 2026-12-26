@@ -254,7 +254,8 @@ def _legacy_identity(repo):
     look like porcelain fields or whole entries, including a path that names another repository.
     No reading of the lines can tell, so the shape is not trusted at all: the first line's path is
     taken as the main working tree only when its git dir is the common dir of ``repo``'s
-    repository. The checkout holding ``repo`` comes from ``--show-toplevel``, which prints one path.
+    repository, or it is that dir itself, as of a bare one. The checkout holding ``repo`` comes from
+    ``--show-toplevel``, which prints one path.
     """
     done = _run_git(repo, 'worktree', 'list', '--porcelain')
     if done is None:
@@ -265,9 +266,7 @@ def _legacy_identity(repo):
     root = first[len('worktree '):] if first.startswith('worktree ') else ''
     if not os.path.isabs(root):
         return True, None
-    root_git_dir = _git_dir_of(root)
-    if root_git_dir is None:
-        return True, None
+    root_git_dir = _git_dir_of(root) or root
     ran, common = _rev_parse_path(repo, '--git-common-dir')
     if common is None or _real(common) != _real(root_git_dir):
         return ran, None

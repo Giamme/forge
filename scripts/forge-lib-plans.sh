@@ -816,7 +816,7 @@ env = dict(os.environ, FORGE_COMBINE_LOCKED="1")
 forge_proc.exec_or_exit(forge_proc.bash_cmd(script, "combine", *sys.argv[3 + count:]), env=env, inherit_fds=True)
 '
 
-plans_predict_conflict() { # 0 merges cleanly, 1 would conflict, 2 cannot tell (old git)
+plans_predict_conflict() { # 0 merges cleanly, 1 would conflict, 2 cannot tell (git before 2.38)
   git -C "$1" merge-tree --write-tree "$2" "$3" >/dev/null 2>&1
   case "$?" in 0) return 0 ;; 1) return 1 ;; *) return 2 ;; esac
 }
@@ -964,6 +964,7 @@ Retry or accept them (or split them off into their own plan) first." 3
         case "$?" in
           0) echo "  merge check: ${S_NAME[$i]} and ${S_NAME[$j]} merge cleanly" ;;
           1) echo "  merge check: ${S_NAME[$i]} and ${S_NAME[$j]} WOULD CONFLICT; the real run would stop with exit 6" ;;
+          *) echo "  merge check: ${S_NAME[$i]} and ${S_NAME[$j]}: git cannot tell before the merge (2.38 and newer can)" ;;
         esac
         j=$((j+1))
       done
