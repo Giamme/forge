@@ -112,7 +112,7 @@ func callToolOf(ctx context.Context, app *launcher.State, project, name string, 
 func (c *extCmd) tools(ctx context.Context, project string) int {
 	app := running()
 	if app == nil {
-		return c.fail(exitNoApp, "the app is not running: start it with forge dash open; tools are reached through it")
+		return c.fail(exitNoApp, "%s", noApp("forge dash open; tools are reached through it"))
 	}
 	root, err := projectOf(project)
 	if err != nil {
@@ -187,7 +187,7 @@ func (c *extCmd) call(ctx context.Context, name string, pairs []string, how tool
 	}
 	app := running()
 	if app == nil {
-		return c.fail(exitNoApp, "the app is not running: start it with forge dash open; tools are reached through it")
+		return c.fail(exitNoApp, "%s", noApp("forge dash open; tools are reached through it"))
 	}
 	root, err := projectOf(how.project)
 	if err != nil {

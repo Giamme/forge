@@ -20,6 +20,7 @@ import (
 	"github.com/Giamme/forge/dash/internal/forgefind"
 	"github.com/Giamme/forge/dash/internal/launcher"
 	"github.com/Giamme/forge/dash/internal/paths"
+	"github.com/Giamme/forge/dash/internal/proc"
 )
 
 const usage = `usage: forge dash <command> [options]
@@ -280,7 +281,7 @@ func base(stdout, stderr io.Writer) (launcher.Options, error) {
 	}
 	return launcher.Options{
 		StateDir: state, Self: self, Build: buildinfo.BuildID(), Version: buildinfo.Version(),
-		Forge: forgeHint(), Stdout: stdout, Stderr: stderr,
+		Forge: forgeHint(), Sandbox: proc.AgentSandbox(), Stdout: stdout, Stderr: stderr,
 	}, nil
 }
 

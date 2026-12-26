@@ -1,8 +1,11 @@
 """`forge ui open|status|stop`: one shared, detached forge-ui server for every run."""
 import dataset_isolation  # noqa: F401  keeps forge's dataset and config out of the developer's home
+from contextlib import redirect_stderr, redirect_stdout
 import fcntl
 import http.client
 from http.server import BaseHTTPRequestHandler, HTTPServer
+import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -16,6 +19,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
 
 import test_forge
 
@@ -206,6 +210,32 @@ class UiLauncherTests(unittest.TestCase):
             port = self.server_json()['port']
             self.assertNotEqual(port, taken)
             self.assertEqual(get_json(port, '/api/health')['app'], 'forge-ui')
+
+    def test_from_an_agents_sandbox_nothing_starts_and_nothing_is_forgotten(self):
+        """What starts in there ends with the command, and its record would take the place of the open server's."""
+        spec = importlib.util.spec_from_file_location('forge_ui_launcher', LAUNCHER)
+        launcher = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(launcher)
+        self.open(self.plan)
+        recorded = self.server_json()
+
+        def inside(*command):
+            out, err = io.StringIO(), io.StringIO()
+            with patch.dict(os.environ, self.env), patch.object(launcher.forge_sandbox, 'agents', lambda: "Codex's sandbox"), \
+                    redirect_stdout(out), redirect_stderr(err):
+                return launcher.main([str(word) for word in command]), out.getvalue(), err.getvalue()
+
+        for command in (['open', self.solo], ['stop']):
+            self.assertEqual(inside(*command), (4, '', f'forge-ui: error: `forge ui {command[0]}` does not work in Codex\'s sandbox. '
+                                                       'Run it outside of the sandbox.\n'))
+        self.assertEqual(inside('status')[0], 0)  # its number says nothing in there, but it answers
+        with patch.object(launcher, 'health', lambda port: None):
+            code, out, _ = inside('status')
+            self.assertEqual((code, out), (1, "forge-ui: cannot be reached from Codex's sandbox; `forge ui status` outside of it tells "
+                                              'whether it runs\n'))
+            self.assertEqual(json.loads(inside('status', '--json')[1]), {'running': False, 'sandbox': "Codex's sandbox"})
+        self.assertEqual(self.server_json(), recorded)
+        self.assertTrue(alive(recorded['pid']))
 
     def test_a_live_pid_that_is_not_forge_ui_is_never_signalled(self):
         bystander = subprocess.Popen(['sleep', '60'])

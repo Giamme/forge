@@ -20,6 +20,7 @@ import (
 	"github.com/Giamme/forge/dash/internal/extensions"
 	"github.com/Giamme/forge/dash/internal/launcher"
 	"github.com/Giamme/forge/dash/internal/paths"
+	"github.com/Giamme/forge/dash/internal/proc"
 )
 
 // ExitProblems is an ext command's exit code when an extension has problems (check, add, enable).
@@ -215,6 +216,15 @@ func running() *launcher.State {
 	return state
 }
 
+// noApp says why the app cannot be asked: from the sandbox of an agent it is out of reach, whether it runs or not. start is how to
+// go on where it does not.
+func noApp(start string) string {
+	if sandbox := proc.AgentSandbox(); sandbox != "" {
+		return "the app cannot be reached from " + sandbox + ": run this outside of the sandbox"
+	}
+	return "the app is not running: start it with " + start
+}
+
 // local opens the extensions as the app would, for when it is not running.
 func local() (*extensions.Manager, error) {
 	config, err := paths.ConfigDir()
@@ -396,7 +406,7 @@ func (c *extCmd) report(out io.Writer, path string, r checked) {
 func liveProblems(ctx context.Context, dir string) ([]extensions.Problem, string) {
 	app := running()
 	if app == nil {
-		return nil, "the app is not running: start it with forge dash, then check again with --live"
+		return nil, noApp("forge dash, then check again with --live")
 	}
 	list, err := installed("")
 	if err != nil {
@@ -998,7 +1008,7 @@ func (c *extCmd) remove(name string) int {
 func (c *extCmd) dev(ctx context.Context, folder string) int {
 	app := running()
 	if app == nil {
-		return c.fail(launcher.ExitNotRunning, "the app is not running: start it with forge dash open, then run this again")
+		return c.fail(launcher.ExitNotRunning, "%s", noApp("forge dash open, then run this again"))
 	}
 	abs, err := filepath.Abs(folder)
 	if err != nil {
