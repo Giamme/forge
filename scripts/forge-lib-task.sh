@@ -11,6 +11,8 @@
 # bash runs a trap only between commands. A script that runs a dispatch in the foreground ends alone
 # when it gets a TERM, and leaves the dispatch, its harness and the tools they started at work (#129).
 # So a dispatch is started as a job and waited for, and the trap ends the job with all it started.
+# A terminal that closes sends its HUP to all of them at once, and a bash in the middle ends of that before what it waits for:
+# nobody would find the dispatch below it then. So the job ignores HUP, and the trap tells it.
 
 # Waits for a background job and, when a trapped signal ends the wait early, waits again
 # until the job is gone; its exit code is left in run_rc.

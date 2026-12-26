@@ -204,7 +204,7 @@ def check(run, plan, task: str) -> None:
 def said(argv) -> tuple:
     """Runs a forge command: (its exit code, its output, what it said besides). All of it goes to the log too."""
     done = subprocess.run(list(map(str, argv)), stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding='utf-8',
-                          errors='replace')
+                          errors='replace', env=forge_proc.ending_with_this())
     print(done.stdout + done.stderr, end='', flush=True)
     return done.returncode, done.stdout, done.stderr
 
