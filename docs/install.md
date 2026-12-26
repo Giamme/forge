@@ -51,7 +51,8 @@ checkout below. It is a step of its own rather than an npm install script, so it
 scripts are turned off (`--ignore-scripts`). To update:
 
 ```bash
-npm install -g @giamme/forge@latest && forge install
+npm install -g @giamme/forge@latest
+forge install
 ```
 
 The links point into npm's global package directory, so they keep working across updates;

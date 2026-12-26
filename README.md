@@ -79,7 +79,7 @@ forge install                  # links forge into every agent CLI it finds, then
 forge-ui, project memory, add-ons) and saves the answers as defaults; `forge setup show` lists them
 and `forge setup --defaults` takes the recommended ones. → [Setup](references/setup.md)
 
-Update with `npm install -g @giamme/forge@latest && forge install`. Or install from a git
+Update with `npm install -g @giamme/forge@latest`, then `forge install`. Or install from a git
 checkout:
 
 ```bash
@@ -214,7 +214,8 @@ so is all that forge-ui shows. Every change the app makes is a `forge` command, 
 read-only mode changes nothing. It is one program that forge fetches for you:
 
 ```sh
-forge dash install && forge dash open
+forge dash install
+forge dash open
 ```
 
 From then on it opens by its icon as well, like any other program on your computer.

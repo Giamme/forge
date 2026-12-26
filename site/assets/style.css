@@ -368,6 +368,7 @@ pre:hover .copy, .copy:focus-visible, .copy[data-state] { opacity: 1; }
   color-scheme: dark;
 }
 .install code { flex: 1; min-width: 0; white-space: normal; overflow-wrap: normal; word-break: normal; background: none; border: 0; padding: 0; font-size: inherit; }
+.install .line { display: block; }
 .install .nw { white-space: nowrap; }
 .install .p { color: var(--lit-amber); user-select: none; }
 .install .key { height: 30px; background: var(--glass-2); color: var(--glass-ink); border-color: var(--glass-line); box-shadow: none; font-size: 0.85rem; }

@@ -12,8 +12,8 @@ description: forge is a skill for Claude Code, Codex, OpenCode, OpenClaude, Anti
     <h1>One command. Many models. Every diff reviewed.</h1>
     <p class="lede">forge is a skill for your coding agent. It plans your goal into tasks, sends each one to the model and CLI you choose, has a second model read every real diff, and merges only what passes.</p>
     <div class="install">
-      <code><span class="nw"><span class="p">$ </span>npm install -g</span> <span class="nw">@giamme/forge &amp;&amp;</span> <span class="nw">forge install</span></code>
-      <button class="key" type="button" data-copy="npm install -g @giamme/forge &amp;&amp; forge install">Copy</button>
+      <code><span class="line"><span class="nw"><span class="p">$ </span>npm install -g</span> <span class="nw">@giamme/forge</span></span><span class="line"><span class="p">$ </span>forge install</span></code>
+      <button class="key" type="button" data-copy="npm install -g @giamme/forge&#10;forge install">Copy</button>
     </div>
     <div class="intro-keys">
       <a class="key is-primary" href="docs/first-run.html">Your first run</a>
@@ -405,7 +405,8 @@ FORGE_VERDICT: <span class="bad">FAIL</span></div>
       <p>Install it, open your agent CLI in a repo, and give it something small you'd normally do yourself. Pick the builder; the reviewer defaults to opus.</p>
       <div class="close-keys"><a class="key" href="docs/first-run.html">Your first run</a><a class="key ghost" href="docs/index.html">How forge works</a></div>
     </div>
-<pre><span class="p">$ </span>npm install -g @giamme/forge &amp;&amp; forge install
+<pre><span class="p">$ </span>npm install -g @giamme/forge
+<span class="p">$ </span>forge install
 
 <span class="c"># then, inside Claude Code, Codex or any CLI forge found</span>
 /forge "make the cache key include the tenant id" --dwarf sol:high</pre>
