@@ -2,6 +2,7 @@
 // while it looks at a picture, and what writes 2 GB, or 2.8 for a very long drawing. They take turns, so that a computer
 // with 8 GB has room for them.
 import { Card } from '../~kit/card.js'
+import { partsOf } from '../~kit/memory.js'
 import { FILES, MODEL, WEIGHTS, whyNot } from './about.js'
 import { exact } from './graph.js'
 import { Spelling } from './spell.js'
@@ -24,22 +25,16 @@ const HOW = {
   write: STAYS,
 }
 
-// bytesOf reads a file whole; read is told of each part that came. It reads by a reader: WebKit, which draws forge's own
-// window on a Mac and on Linux, has no `for await` over what an answer brings.
+// bytesOf reads a file whole; read is told of each part that came.
 async function bytesOf(address, read) {
   const answer = await fetch(address)
   if (!answer.ok) throw new Told(`The model’s file ${address.split('/').at(-1)} cannot be read. Delete the model under Manage, then get it again.`)
   const all = new Uint8Array(Number(answer.headers.get('content-length')))
-  const parts = answer.body.getReader()
   let at = 0
-  try {
-    for (let part = await parts.read(); !part.done; part = await parts.read()) {
-      all.set(part.value, at)
-      at += part.value.length
-      read(part.value.length)
-    }
-  } finally {
-    parts.cancel().catch(() => {}) // of the rest, when read had enough
+  for await (const part of partsOf(answer)) {
+    all.set(part, at)
+    at += part.length
+    read(part.length)
   }
   return all
 }
@@ -92,7 +87,7 @@ class Parts {
     Object.assign(this, { card: null, there: {} })
     const all = Promise.allSettled(Object.values(there).map((part) => part.release()))
     await (card ? card.during(all).catch(() => {}) : all) // from a card that is lost there may come no answer
-    card?.close()
+    await card?.close()
   }
 }
 

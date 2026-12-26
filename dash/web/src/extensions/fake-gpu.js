@@ -8,6 +8,10 @@ const putAt = (list, at, one) => Object.assign([...list], { [at]: one })
 const numbersOf = (data) => (data instanceof Uint8Array ? new Float64Array(data.slice().buffer) : data.slice())
 export const settled = () => new Promise((done) => setImmediate(done))
 
+// jsdom calls itself a WebKit, which has to be made to collect what a page let go of (kit-memory.test.js). With this card
+// the page is in a browser that does so by itself.
+Object.defineProperty(navigator, 'vendor', { configurable: true, value: 'Google Inc.' })
+
 // list has a card do programs over a size, one after the other, as a library asks for them.
 export function list(gpu, programs, { group = [], size = [1, 1, 1] } = {}) {
   const encoder = gpu.createCommandEncoder({ label: 'compute-dispatch' })
@@ -70,6 +74,9 @@ export class FakeGpu extends EventTarget {
     this.made.push(buffer)
     return buffer
   }
+
+  // createBindGroup says which buffers a program works on: here the list of them.
+  createBindGroup = ({ entries }) => entries.map(({ resource }) => resource.buffer)
 
   // program is a pipeline: does is called with the numbers of its groups' buffers, the values, the size and the offsets.
   program = (name, ms, does = () => {}) => ({ name, ms, does })

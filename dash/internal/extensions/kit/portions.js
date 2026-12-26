@@ -3,12 +3,15 @@
 // Stop has to wait. Nor may anybody keep a card for so long: macOS and Windows take it away, and so does Safari from 27.2
 // on, when something is not done three seconds after the card was given it, with all that lay before it. Here the card gets
 // no more at once than it does in a moment, and the next while it is still at that.
+import { Sweep } from './memory.js'
+
 const MOMENT = 50 // ms
 const AHEAD = 2 // so many portions the card has at once, and never waits for the next
 const LONG = 50 // commands. A step of a picture has hundreds, what prepares it has a few.
 const LEAST = 0.01 // ms
 const SPARE = 2 ** 28 // bytes of buffers that lie ready to be used again
 const SMALL = 2 ** 16 // bytes. A smaller one is as well made anew.
+const GROUP = 2 ** 14 // bytes that a Mac's card has for each bind group
 
 const NOTHING = { ms: 0 } // what moving numbers costs
 const [MAPS, FILLS] = [3, 8] // how a buffer may be used: MAP_READ and MAP_WRITE, and COPY_DST, in the browser's own numbers
@@ -59,9 +62,8 @@ class List {
 }
 
 // Spare has the buffers that the library gave back, for when it asks for one like them again. What writes a text does so with
-// every word, for a hundred megabytes. Safari, and forge's own window on a Mac, have the memory of a buffer back only when
-// they next sweep up, half a minute later, and they end a page that takes more than 8 GB by then. A spare one is {buffer,
-// destroy (the browser's own)}.
+// every word, for a hundred megabytes, and Safari, and forge's own window on a Mac, have the memory of a buffer back only once
+// they collected it (memory.js). A spare one is {buffer, destroy (the browser's own)}.
 class Spare {
   constructor(room) {
     this.room = room
@@ -101,13 +103,19 @@ class Spare {
     if (one) this.size -= size
     return one
   }
+
+  // ends is for a card that is gone.
+  ends() {
+    this.room = this.size = 0
+    this.kinds.clear()
+  }
 }
 
 export class Portions {
   // tell hears how much of a long list the card has done, from 0 to 1. spare is how many bytes of buffers may lie ready.
-  constructor(device, { moment = MOMENT, ahead = AHEAD, spare = SPARE, clock = () => performance.now(), tell = () => {} } = {}) {
+  constructor(device, { moment = MOMENT, ahead = AHEAD, spare = SPARE, sweep = new Sweep(), clock = () => performance.now(), tell = () => {} } = {}) {
     const { queue } = device
-    Object.assign(this, { moment, ahead, clock, tell })
+    Object.assign(this, { moment, ahead, sweep, clock, tell })
     this.spare = new Spare(spare)
     this.line = [] // what waits: lists, and what has its turn between them, {does}
     this.out = 0 // so many portions the card has
@@ -122,8 +130,13 @@ export class Portions {
       idle: queue.onSubmittedWorkDone.bind(queue),
     }
     // From here on the library finds these in the place of the browser's own.
-    const [createBuffer, writeBuffer] = [device.createBuffer.bind(device), queue.writeBuffer.bind(queue)]
+    const [createBuffer, createBindGroup] = [device.createBuffer.bind(device), device.createBindGroup.bind(device)]
+    const writeBuffer = queue.writeBuffer.bind(queue)
     device.createCommandEncoder = () => new List()
+    device.createBindGroup = (how) => {
+      sweep.lets(GROUP) // each command has one of its own, which nobody wants after it
+      return createBindGroup(how)
+    }
     device.createBuffer = (how) => {
       const one = this.spare.take(how)
       if (!one) return this.follow(createBuffer(how))
@@ -150,7 +163,7 @@ export class Portions {
   follow(buffer) {
     const [mapAsync, destroy] = [buffer.mapAsync.bind(buffer), buffer.destroy.bind(buffer)]
     buffer.mapAsync = (...how) => this.after(() => mapAsync(...how))
-    return this.lend({ buffer, destroy })
+    return this.lend({ buffer, destroy: () => (destroy(), this.sweep.lets(buffer.size)) })
   }
 
   // lend answers the buffer of {buffer, destroy}. Once the library gives it back it lies ready for the next time.
@@ -300,6 +313,7 @@ export class Portions {
   // end is once the card is gone: nobody waits for it for ever.
   end() {
     this.gone = true
+    this.spare.ends()
     this.line = this.line.filter(({ does }) => does)
     this.next()
   }
