@@ -872,9 +872,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     def interrupt(signum, frame):
         verification.stop = True
 
-    signal.signal(signal.SIGTERM, interrupt)
-    signal.signal(signal.SIGINT, interrupt)
-    forge_proc.install_signal(forge_proc.SIGBREAK, interrupt)
+    forge_proc.on_stop(interrupt)
     return verification.run()
 
 

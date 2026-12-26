@@ -133,6 +133,17 @@ def install_signal(sig: int | None, handler) -> None:
         signal.signal(sig, handler)
 
 
+def on_stop(handler) -> None:
+    """Have `handler` called for each way in which this process is asked to stop: a TERM, Ctrl-C, on Windows Ctrl-Break and a
+    window that closes, elsewhere a terminal that closes. The last one stays ignored where whoever began this had it so, as
+    nohup does."""
+    hangs_up = getattr(signal, 'SIGHUP', None)
+    if hangs_up is not None and signal.getsignal(hangs_up) == signal.SIG_IGN:
+        hangs_up = None
+    for sig in (signal.SIGTERM, signal.SIGINT, hangs_up, SIGBREAK):
+        install_signal(sig, handler)
+
+
 @contextlib.contextmanager
 def mask_sigterm():
     """Block SIGTERM around non-interruptible writes on POSIX; no-op on Windows."""

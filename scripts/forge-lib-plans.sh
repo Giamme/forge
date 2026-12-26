@@ -134,7 +134,7 @@ plans_reset_undo() {
 # on the way out of a failure that has already been reported.
 plans_undo() {
   local kind a b line
-  trap - INT TERM
+  trap '' HUP INT TERM      # a second signal must not cut it short: a terminal that closes sends two
   while IFS="$(printf '\t')" read -r kind a b; do
     case "$kind" in
       head)   git -C "$a" symbolic-ref HEAD "refs/heads/$b" >/dev/null 2>&1 ;;
@@ -1038,7 +1038,7 @@ Retry or accept them (or split them off into their own plan) first." 3
   # --- build ----------------------------------------------------------------------
   plans_reset_undo
   PLANS_U_REPO="$REPO"; PLANS_U_PLAN="$NEW"; PLANS_U_WTR="$NEWWTR"
-  trap 'plans_undo; exit 130' INT TERM
+  trap 'plans_undo; exit 130' HUP INT TERM
   if [ -d "$NEW" ]; then PLANS_U_PLAN_NEW=0
   else mkdir -p "$NEW" || { plans_undo; die "could not create '$NEW'" 3; }; PLANS_U_PLAN_NEW=1
   fi
@@ -1061,7 +1061,7 @@ Retry or accept them (or split them off into their own plan) first." 3
       forge_dataset_event combine_conflict --dir "${SRC[0]}" --set new_plan="$NEW" \
         --set plans="${SRC[*]}" --set failed="${S_NAME[$i]}" --set into="$merged_names" --set conflicts="$files"
       plans_undo
-      trap - INT TERM
+      trap - HUP INT TERM
       if [ -n "$files" ]; then
         die "plans conflict: '${S_NAME[$i]}' cannot be merged with $merged_names (conflicting files: $files). Nothing was created; split the overlapping work into one plan or run it in sequence." 6
       fi
@@ -1091,7 +1091,7 @@ Retry or accept them (or split them off into their own plan) first." 3
       plans_copy_taskdir "$p/tasks/$id" "$NEW/tasks/$id" || ok=0
     done
   done
-  [ "$ok" = 1 ] || { plans_undo; trap - INT TERM; die "could not write the combined plan" 3; }
+  [ "$ok" = 1 ] || { plans_undo; trap - HUP INT TERM; die "could not write the combined plan" 3; }
 
   # Options: a plan-wide choice carries over when every source made it identically; the
   # permission flags, session continuation, pre-review tests and review fixes only when every source chose them.
@@ -1174,7 +1174,7 @@ sys.exit(0 if key(sys.argv[1]) == key(sys.argv[2]) else 1)' "$p/profile.json" "$
 
   compute_waves "$NEW"
   write_results "$NEW"
-  trap - INT TERM
+  trap - HUP INT TERM
   # The integration worktree validates the combined result, so it needs what a task
   # worktree gets: whatever setup the repository asks for. Never fatal.
   mkdir -p "$NEW/tasks/_integration"
@@ -1307,7 +1307,7 @@ do_split() {
   # --- copy ------------------------------------------------------------------------
   plans_reset_undo
   PLANS_U_REPO="$REPO"; PLANS_U_PLAN="$NEW"; PLANS_U_WTR="$NEWWTR"
-  trap 'plans_undo; exit 130' INT TERM
+  trap 'plans_undo; exit 130' HUP INT TERM
   if [ -d "$NEW" ]; then PLANS_U_PLAN_NEW=0
   else mkdir -p "$NEW" || { plans_undo; die "could not create '$NEW'" 3; }; PLANS_U_PLAN_NEW=1
   fi
@@ -1315,7 +1315,7 @@ do_split() {
   else mkdir -p "$NEWWTR" || { plans_undo; die "could not create '$NEWWTR'" 3; }; PLANS_U_WTR_NEW=1
   fi
   plans_make_integration "$REPO" "$NEWBR" "$acc" "$NEWINT" \
-    || { plans_undo; trap - INT TERM; die "could not create $NEWBR and its worktree: $PLANS_U_WHY" 3; }
+    || { plans_undo; trap - HUP INT TERM; die "could not create $NEWBR and its worktree: $PLANS_U_WHY" 3; }
 
   local oldbr newbr oldwt newwt head_ref old_branches="" moved_wts=""
   for id in $(all_ids "$T"); do
@@ -1324,20 +1324,20 @@ do_split() {
     oldwt="$old_wtr/$id"; newwt="$NEWWTR/$id"
     git -C "$REPO" show-ref --verify --quiet "refs/heads/$oldbr" || continue   # never ran
     git -C "$REPO" branch "$newbr" "$oldbr" >/dev/null 2>&1 \
-      || { plans_undo; trap - INT TERM; die "could not create branch $newbr" 3; }
+      || { plans_undo; trap - HUP INT TERM; die "could not create branch $newbr" 3; }
     plans_journal branch "$newbr" ""
     old_branches="$old_branches $oldbr"
     if [ -e "$oldwt/.git" ]; then
       head_ref="$(git -C "$oldwt" symbolic-ref -q HEAD 2>/dev/null)"
       forge_worktree_forget "$REPO" "$newwt"
       git -C "$REPO" worktree move "$oldwt" "$newwt" >/dev/null 2>&1 \
-        || { plans_undo; trap - INT TERM; die "could not move worktree $oldwt to $newwt" 3; }
+        || { plans_undo; trap - HUP INT TERM; die "could not move worktree $oldwt to $newwt" 3; }
       plans_journal move "$oldwt" "$newwt"
       moved_wts="$moved_wts $id"
       # Same commit, same index, same working tree: only the name HEAD points at changes.
       if [ "$head_ref" = "refs/heads/$oldbr" ]; then
         git -C "$newwt" symbolic-ref HEAD "refs/heads/$newbr" >/dev/null 2>&1 \
-          || { plans_undo; trap - INT TERM; die "could not switch $newwt to branch $newbr" 3; }
+          || { plans_undo; trap - HUP INT TERM; die "could not switch $newwt to branch $newbr" 3; }
         plans_journal head "$newwt" "$oldbr"
       fi
     fi
@@ -1382,14 +1382,14 @@ do_split() {
     plans_copy_taskdir "$PLAN/tasks/$id" "$NEW/tasks/$id" || ok=0
   done
   { echo "split from $PLAN"; echo "run_id $run_id"; echo "tasks $PICKED"; } > "$NEW/split-from.txt" || ok=0
-  [ "$ok" = 1 ] || { plans_undo; trap - INT TERM; die "could not write the new plan" 3; }
+  [ "$ok" = 1 ] || { plans_undo; trap - HUP INT TERM; die "could not write the new plan" 3; }
   compute_waves "$NEW"
   write_results "$NEW"
 
   # --- delete ----------------------------------------------------------------------
   # Only now does the source lose anything. From here an interrupt must NOT undo the move:
   # the new plan is complete, and undoing it would leave the source without its rows.
-  trap - INT TERM
+  trap - HUP INT TERM
   local srctmp="$PLAN/.tasks.tsv.split" marker="$PLAN/split-$(basename "$NEW").txt"
   # The source's groups lose the moved tasks, and are frozen again, before its tasks.tsv does: the
   # members that stay have the same rows in both. A failure puts them back.
@@ -1398,11 +1398,11 @@ do_split() {
     rm -rf "$gbak"; mkdir "$gbak" && cp -p "$PLAN/groups.tsv" "$gbak/groups.tsv" \
       && { [ ! -e "$PLAN/groups.frozen" ] || cp -p "$PLAN/groups.frozen" "$gbak/groups.frozen"; } \
       && plans_groups_py staying "$PLAN" "$PLAN" "$PICKED" >/dev/null 2>&1 \
-      || { plans_groups_restore "$PLAN" "$gbak"; plans_undo; trap - INT TERM; die "could not update the groups of '$PLAN'; nothing was moved" 3; }
+      || { plans_groups_restore "$PLAN" "$gbak"; plans_undo; trap - HUP INT TERM; die "could not update the groups of '$PLAN'; nothing was moved" 3; }
   fi
   if ! awk -F'\t' -v ids="$SEL" '/^#/ || !NF {print; next} index(ids, " " $1 " ") {next} {print}' "$T" > "$srctmp" \
      || ! mv "$srctmp" "$T"; then
-    rm -f "$srctmp"; plans_groups_restore "$PLAN" "$gbak"; plans_undo; trap - INT TERM
+    rm -f "$srctmp"; plans_groups_restore "$PLAN" "$gbak"; plans_undo; trap - HUP INT TERM
     die "could not update '$T'; nothing was moved" 3
   fi
   rm -rf "$gbak"

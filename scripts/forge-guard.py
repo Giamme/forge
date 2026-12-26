@@ -30,11 +30,11 @@
       <pid>, and of every process already recorded and still alive, as
       `<pid><TAB><start time><TAB><command>`. A tool that starts a session of its own (a
       test runner's web server) leaves the harness's group, but not its ancestry, so this is
-      how `reap --tracked` finds it. Runs until TERM, or until its dispatch (--of, else its
-      parent) is gone. On Windows, where nobody can ask a process to end, it runs until the
-      harness has ended.
-      A dispatch that ends sends that TERM. One that is gone without it was killed, and could
-      stop nothing: then this ends the harness and what it started, as `stop` does. --with
+      how `reap --tracked` finds it. Runs until its dispatch (--of, else its parent) sends a
+      TERM, once the harness has ended, or is gone. On Windows, where nobody can ask a process
+      to end, it runs until the harness has ended.
+      A dispatch that is gone while its harness works was killed, and could stop nothing: then
+      this ends the harness and what it started, as `stop` does. --with
       names the commands that take in what the dispatch does (forge_proc.owners): once one of
       them is gone, the dispatch and what stands between the two get a TERM. In a session of
       its own, for a kill often goes to a whole process group.
@@ -88,6 +88,7 @@ PS_CANDIDATES = ('/bin/ps', '/usr/bin/ps')
 TERM_WAIT_S = 2.0
 KILL_WAIT_S = 1.0
 LEFT_WAIT_S = 1.0       # what ends with its command, a console say, takes a moment longer
+ENDS_WAIT_S = 15.0      # a dispatch that is stopped takes some seconds to end its harness
 
 
 # --- session ------------------------------------------------------------------
@@ -371,9 +372,9 @@ def track(root: int, path: str, interval: float = TRACK_INTERVAL_S, dispatch: in
     else:
         with contextlib.suppress(OSError):      # it leads a group already
             os.setsid()
-    stopping, line, helpers = [], None, {}
-    signal.signal(signal.SIGTERM, lambda *_: stopping.append(1))
-    while not stopping:
+    told, line, helpers = [], None, {}
+    signal.signal(signal.SIGTERM, lambda *_: told.append(time.monotonic()))
+    while True:
         table = ps_table()
         if table is None:
             return 0
@@ -400,19 +401,19 @@ def track(root: int, path: str, interval: float = TRACK_INTERVAL_S, dispatch: in
         if not forge_proc.IS_WINDOWS:
             helpers = {pid: table[pid][1] for pid in descendants(table, {parent}) - descendants(table, {root}) - {root, os.getpid()}}
         deadline = time.monotonic() + interval
-        while not stopping and time.monotonic() < deadline:
+        while time.monotonic() < deadline:
             if forge_proc.IS_WINDOWS:
                 if not (began and forge_proc.still_running(root, began)):
                     return 0                          # what the harness left has ended with it, see `session`
             elif os.getppid() != parent:
-                if not stopping:
-                    _end_left(root, began, known, helpers, path)
+                _end_left(root, began, known, helpers, path)
                 return 0
+            elif told and (not _pid_alive(root) or time.monotonic() - told[0] > ENDS_WAIT_S):
+                return 0      # not at once: a stop tells this process with all the others, and a kill of the dispatch may follow
             elif owners and (gone := [pid for pid in owners if not forge_proc.pid_alive(pid)]):
                 _tell(line, gone)
-                owners = ()                           # the dispatch ends the harness, and this process first of all
+                owners = ()
             time.sleep(0.05)
-    return 0
 
 
 def _tell(line: dict, gone: list) -> None:
