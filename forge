@@ -251,7 +251,8 @@ case "${1:-}" in
     # A program can be there and not start: Windows' Smart App Control lets none without a signature.
     dash_refused() { exec python3 "$ROOT/scripts/forge-dash-install.py" refused "$dash_bin"; }
     if [ $# -eq 0 ]; then
-      "$dash_bin" --help >&2 || [ $? -ne 126 ] || dash_refused
+      "$dash_bin" --help >&2
+      case $? in 126|127) dash_refused ;; esac
       exit 2
     fi
     shopt -s execfail
