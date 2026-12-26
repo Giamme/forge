@@ -845,6 +845,11 @@ h3 > .more {
   color: var(--fd-ink-strong);
   font-weight: 600;
 }
+.strip small {
+  display: block;
+  font: 11px / 1.45 var(--fd-font-mono);
+  overflow-wrap: anywhere;
+}
 kbd {
   display: inline-block;
   min-width: 18px;

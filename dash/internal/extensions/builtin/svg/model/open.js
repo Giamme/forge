@@ -1,49 +1,129 @@
-// open.js: the model, from the disk onto the graphics card.
+// open.js: the model, from the disk onto the graphics card and off it again. What sees takes 3.6 GB of the card's memory
+// while it looks at a picture, and what writes takes 2 GB. They take turns, so that a computer with 8 GB has room for them.
+import { Card } from '../~kit/card.js'
 import { FILES, MODEL, WEIGHTS, whyNot } from './about.js'
 import { Spelling } from './spell.js'
-import { Writer } from './writer.js'
+import { look, Writer } from './writer.js'
+import { Told } from './wrong.js'
 
-// bytesOf reads a file whole; read is told of each part that came.
+// bytesOf reads a file whole; read is told of each part that came. It reads by a reader: WebKit, which draws forge's own
+// window on a Mac and on Linux, has no `for await` over what an answer brings.
 async function bytesOf(address, read) {
   const answer = await fetch(address)
-  if (!answer.ok) throw new Error(`The model’s file ${address.split('/').at(-1)} cannot be read`)
+  if (!answer.ok) throw new Told(`The model’s file ${address.split('/').at(-1)} cannot be read. Delete the model under Manage, then get it again.`)
   const all = new Uint8Array(Number(answer.headers.get('content-length')))
+  const parts = answer.body.getReader()
   let at = 0
-  for await (const part of answer.body) {
-    all.set(part, at)
-    at += part.length
-    read(part.length)
+  try {
+    for (let part = await parts.read(); !part.done; part = await parts.read()) {
+      all.set(part.value, at)
+      at += part.value.length
+      read(part.value.length)
+    }
+  } finally {
+    parts.cancel().catch(() => {}) // of the rest, when read had enough
   }
   return all
 }
 
-// open answers {writer, spelling, close}; on is told how much of it is read, from 0 to 1.
-export async function open(bridge, on = () => {}) {
-  const why = whyNot(await bridge.models.device())
-  if (why) throw new Error(why)
-  const { size, files, file } = await bridge.models.open(MODEL)
-  let have = 0
-  const bytes = (path) => bytesOf(file(path), (n) => on(Math.min(1, (have += n) / size)))
-  const spelling = new Spelling(JSON.parse(new TextDecoder().decode(await bytes(FILES.spell))))
-  const ort = await import('../vendor/ort.webgpu.bundle.min.mjs')
-  if (!ort.env.wasm.wasmBinary) Object.assign(ort.env.wasm, { wasmBinary: await bytes(FILES.engine), numThreads: 1 })
-  const parts = {}
-  const close = () => Promise.all(Object.values(parts).map((part) => part.release()))
-  try {
-    for (const name of ['know', 'see', 'write']) {
-      const graph = FILES[name]
-      const weights = graph + WEIGHTS
-      parts[name] = await ort.InferenceSession.create(await bytes(graph), {
+// Parts are the model's parts that are on the card.
+class Parts {
+  constructor(ort, { size, file }) {
+    Object.assign(this, { ort, size, file })
+    this.card = null
+    this.there = {}
+    this.have = 0 // how much of the model is read for this drawing
+    this.kept = 0 // and how much of it is read once for all of them
+  }
+
+  // bytes reads a file of the model; at hears how much of the whole model is read by then.
+  bytes(path, at) {
+    return bytesOf(this.file(path), (n) => at('reads', Math.min(1, (this.have += n) / this.size)))
+  }
+
+  // on answers these parts by name, once they are on the card and no others are. ONNX Runtime asks the browser for the card
+  // itself, anew when it had none any more: on one that it is given it can leave nothing (1.31).
+  async on(names, at) {
+    if (names.every((name) => this.there[name])) return this.there
+    await this.close()
+    if (names.includes('see')) this.have = this.kept
+    for (const name of names) {
+      const graph = await this.bytes(FILES[name], at)
+      const weights = await this.bytes(FILES[name] + WEIGHTS, at)
+      const opens = this.ort.InferenceSession.create(graph, {
         executionProviders: ['webgpu'],
         logSeverityLevel: 3, // errors: it warns of every small part that it leaves to the processor
-        ...(files.includes(weights) && { externalData: [{ path: weights.split('/').at(-1), data: await bytes(weights) }] }),
+        externalData: [{ path: `${FILES[name]}${WEIGHTS}`.split('/').at(-1), data: weights }],
         // What it sees is put together with what it is asked, here; all else stays on the card.
         ...(name !== 'see' && { preferredOutputLocation: 'gpu-buffer' }),
       })
+      this.there[name] = await (this.card ? this.card.during(opens) : opens)
+      this.card ??= new Card(this.ort.env.webgpu.device, 'SVG Studio')
+      for (const { buffer } of [graph, weights]) buffer.transfer(0) // the card has them: up to 1.6 GB that are not needed here
     }
-    return { writer: new Writer(ort, parts), spelling, close }
-  } catch (error) {
-    await close()
-    throw error
+    return this.there
   }
+
+  // sound throws where the card had no room for something: what it answers then may be anything.
+  sound() {
+    if (this.card.full) throw new Error('The graphics card has no memory left.')
+  }
+
+  // close gives the card back.
+  async close() {
+    const { card, there } = this
+    Object.assign(this, { card: null, there: {} })
+    const all = Promise.allSettled(Object.values(there).map((part) => part.release()))
+    await (card ? card.during(all).catch(() => {}) : all) // from a card that is lost there may come no answer
+    card?.close()
+  }
+}
+
+// each yields what the model says, one after the other, for as long as it has the card.
+async function* each(card, says) {
+  try {
+    for (let one = await card.during(says.next()); !one.done; one = await card.during(says.next())) yield one.value
+  } finally {
+    if (!card.gone) await says.return()
+  }
+}
+
+const markOf = async (picture) => String(new Uint8Array(await crypto.subtle.digest('SHA-256', picture)))
+
+// open answers the model: {write, spelling, gaveUp, close}. write yields the tokens of a drawing. at hears what the model is
+// at until the first one: at(stage, share), where it reads itself, with a share from 0 to 1, or looks at the picture; when
+// at throws, the model leaves off there. With signal it leaves off looking, which takes a slow card half a minute. gaveUp
+// says, once something failed, whether that was since the card gave up.
+export async function open(bridge, at = () => {}) {
+  const why = whyNot(await bridge.models.device())
+  if (why) throw new Told(why)
+  const ort = await import('../vendor/ort.webgpu.bundle.min.mjs')
+  const parts = new Parts(ort, await bridge.models.open(MODEL))
+  const spelling = new Spelling(JSON.parse(new TextDecoder().decode(await parts.bytes(FILES.spell, at))))
+  if (!ort.env.wasm.wasmBinary) Object.assign(ort.env.wasm, { wasmBinary: await parts.bytes(FILES.engine, at), numThreads: 1 })
+  parts.kept = parts.have
+  // What it saw of the last picture, for who wants that one drawn once more.
+  let seen = { mark: null, pieces: null }
+
+  async function* write(picture, { freedom = 0, at = () => {}, signal } = {}) {
+    const mark = await markOf(picture)
+    if (seen.mark !== mark) {
+      const { see } = await parts.on(['see'], at)
+      at('looks')
+      const leave = () => parts.card.skip(1)
+      signal?.addEventListener('abort', leave)
+      const pieces = await parts.card.during(look(ort, see, picture)).finally(() => signal?.removeEventListener('abort', leave))
+      if (signal?.aborted) await parts.close() // nobody knows what is left on it of what it was at
+      at('looks')
+      parts.sound()
+      seen = { mark, pieces }
+    }
+    const writer = new Writer(ort, await parts.on(['know', 'write'], at))
+    at('looks')
+    for await (const token of each(parts.card, writer.write(seen.pieces, { freedom }))) {
+      parts.sound()
+      yield token
+    }
+  }
+  return { write, spelling, gaveUp: async () => !!(await parts.card?.gaveUp()), close: () => parts.close() }
 }
