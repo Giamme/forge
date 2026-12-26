@@ -99,7 +99,7 @@ up() { for _ in $(seq 60); do grep -q loaded "$log" && break; sleep 0.5; done; s
 sleep 2; say "what the machine itself says is closed: $(others)"
 echo "http://127.0.0.1:8821/?token=x" | FORGE_DASH_PROGRAM="$out/forge-dash" FORGE_DASH_VERSION=0.25 "$out/window" --state "$out/state" 2>> "$out/err" &
 up
-state 1-never-asked 2
+state 1-never-asked 1
 do_ "say({ ask: true })" 3
 state 2-asked 1
 said=$(act Allow Forge); say "$said"
