@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -110,6 +112,69 @@ func TestTheNewestNvmNodeComesFirst(t *testing.T) {
 	got := Find(env(home, ""))
 	if want := filepath.Join(home, ".nvm", "versions", "node", "v22.3.0", "lib", "node_modules", "@giamme", "forge"); got.Root != want {
 		t.Fatalf("root %s, want %s", got.Root, want)
+	}
+}
+
+// Of a user named node, as in the containers that Node gives out, whose home folder is /home/node.
+func TestTheNewestNodeIsFoundInAnyHome(t *testing.T) {
+	for _, name := range []string{"node", "Zoë's [work] (2) *"} {
+		if runtime.GOOS == "windows" && strings.ContainsAny(name, "*") {
+			continue
+		}
+		home := filepath.Join(t.TempDir(), name)
+		var want []string
+		for _, version := range []string{"v22.3.0", "v18.20.1", "v9.11.2"} {
+			node := filepath.Join(home, ".nvm", "versions", "node", version)
+			if err := os.MkdirAll(node, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			want = append(want, node)
+		}
+		if got := NvmNodes(home); !slices.Equal(got, want) {
+			t.Errorf("in %s: %q, want %q", home, got, want)
+		}
+	}
+	if got := NvmNodes(t.TempDir()); len(got) != 0 {
+		t.Errorf("without nvm: %q", got)
+	}
+}
+
+// What the package managers put on PATH, word for word where it names forge: npm's cmd-shim for Windows, pnpm 9 and pnpm 12.
+func TestWhichForgeAProgramOnPathStarts(t *testing.T) {
+	prefix := t.TempDir()
+	kept := filepath.Join("node_modules", "@giamme", "forge")
+	root, other := fakeForge(t, filepath.Join(prefix, kept), "0.50"), fakeForge(t, filepath.Join(prefix, "lib", kept), "0.50")
+	put := func(name, text string) string {
+		t.Helper()
+		file := filepath.Join(prefix, name)
+		if err := os.WriteFile(file, []byte(text), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return file
+	}
+	for _, tc := range []struct {
+		name, program string
+		here, there   bool
+	}{
+		{"the forge's own script", filepath.Join(root, "forge"), true, false},
+		{"npm on Windows", put("forge.cmd", "endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & \"%_prog%\"  \"%dp0%\\node_modules\\@giamme\\forge\\bin\\forge.js\" %*\r\n"), true, false},
+		{"npm 6 on Windows", put("forge6.cmd", "@\"%~dp0\\node.exe\"  \"%~dp0\\node_modules\\@giamme\\forge\\bin\\forge.js\" %*\r\n"), true, false},
+		{"pnpm 9", put("forge9", "#!/bin/sh\n  exec node  \"$basedir/lib/node_modules/@giamme/forge/bin/forge.js\" \"$@\"\n"), false, true},
+		{"pnpm 12", put("forge12", "#!/bin/sh\n  exec node  \"$basedir_abs\"/'lib/forge.js' \"$@\"\n# cmd-shim-target="+filepath.Join(root, "bin", "forge.js")+"\n"), true, false},
+		{"another forge", put("foundry", "\x7fELF and more of a program"), false, false},
+		{"another forge of npm's", put("atlassian.cmd", "\"%_prog%\"  \"%dp0%\\node_modules\\@forge\\cli\\out\\bin\\cli.js\" %*\r\n"), false, false},
+		{"none", filepath.Join(prefix, "gone"), false, false},
+	} {
+		if here, there := Starts(tc.program, root), Starts(tc.program, other); here != tc.here || there != tc.there {
+			t.Errorf("%s: starts the one %v, the other %v", tc.name, here, there)
+		}
+	}
+	link := filepath.Join(prefix, "linked")
+	if err := os.Symlink(filepath.Join(kept, "bin", "forge.js"), link); err != nil {
+		t.Skip(err)
+	}
+	if !Starts(link, root) || Starts(link, other) {
+		t.Error("npm's link is not taken for the forge that it starts")
 	}
 }
 

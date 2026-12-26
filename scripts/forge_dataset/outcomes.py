@@ -112,7 +112,7 @@ def read_store():
     path = dataset_dir() / 'dataset.sqlite'
     if not path.exists():
         return None
-    db = sqlite3.connect('file:%s?mode=ro' % path, uri=True, timeout=5)
+    db = sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True, timeout=5)
     try:
         rows = db.execute("SELECT kind, run, task, repo, ts, data FROM events WHERE kind IN ('event', 'attempt')"
                           ).fetchall()

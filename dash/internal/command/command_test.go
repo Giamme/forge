@@ -883,6 +883,22 @@ func TestQuote(t *testing.T) {
 	}
 }
 
+// A forge that PATH does not find is named by its path, in quotes where a shell needs them: once, so that a copy of the line
+// runs in a terminal.
+func TestALineHoldsForgesPathInQuotesOnce(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "Zoë's tools (2)")
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	h := newHarness(t, "", func(o *Options) {
+		_, o.Shown = Program(root, "linux", func(string) (string, error) { return "", errors.New("none") }, os.Getenv)
+	})
+	want := Quote(filepath.ToSlash(filepath.Join(root, "forge"))) + " control stop "
+	if state := h.prepare(`{"kind":"control.stop","run":"p1"}`); !strings.HasPrefix(state.Line, want) {
+		t.Errorf("the line %s, want it to start with %s", state.Line, want)
+	}
+}
+
 func TestProgramNamesForgeAsTheShellWouldFindIt(t *testing.T) {
 	root := t.TempDir()
 	script := filepath.Join(root, "forge")
@@ -898,12 +914,23 @@ func TestProgramNamesForgeAsTheShellWouldFindIt(t *testing.T) {
 	if !slices.Equal(argv, []string{script}) || shown != "forge" {
 		t.Errorf("the forge on PATH: %q, %s", argv, shown)
 	}
+	// npm puts a link to forge.js on PATH, not to the script that the app runs.
+	started := filepath.Join(root, "bin", "forge.js")
+	if err := os.MkdirAll(filepath.Dir(started), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(started, []byte("// starts forge\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, shown = Program(root, "linux", func(string) (string, error) { return started, nil }, getenv); shown != "forge" {
+		t.Errorf("npm's forge on PATH: shown %s", shown)
+	}
 	_, shown = Program(root, "linux", func(string) (string, error) { return other, nil }, getenv)
-	if shown != Quote(filepath.ToSlash(script)) {
+	if shown != filepath.ToSlash(script) {
 		t.Errorf("another forge on PATH: shown %s", shown)
 	}
 	_, shown = Program(root, "linux", func(string) (string, error) { return "", errors.New("none") }, getenv)
-	if shown != Quote(filepath.ToSlash(script)) {
+	if shown != filepath.ToSlash(script) {
 		t.Errorf("no forge on PATH: shown %s", shown)
 	}
 	bash := filepath.Join(t.TempDir(), "bash.exe")

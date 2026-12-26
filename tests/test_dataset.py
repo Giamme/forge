@@ -85,6 +85,15 @@ class StorePrimitiveTests(StoreCase):
         # The same original under another cap is a different stored blob, never a collision.
         self.assertNotEqual(store.put_blob(data, 'prompt')['sha'], ref['sha'])
 
+    def test_the_store_is_read_whatever_the_folder_is_called(self):
+        # SQLite is given an address to read without writing, and in an address a # ends the path.
+        from forge_dataset import outcomes
+        home = Path(self.tmp.name) / '100% #1'
+        with patch.dict(os.environ, {'FORGE_DATA_HOME': str(home)}):
+            self.assertEqual(store.record([dict(rid='outcome:a', kind='outcome')]), 1)
+            self.assertEqual(outcomes.read_store()['have'], {'outcome:a'})
+        self.assertEqual([p.name for p in Path(self.tmp.name).iterdir()], [home.name])
+
     def test_concurrent_writers_lose_and_duplicate_nothing(self):
         # Parallel tasks capture at the same moment, from several processes
         # and threads; every distinct event lands once and a repeated rid is ignored.
