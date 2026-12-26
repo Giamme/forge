@@ -1,0 +1,74 @@
+# forge's tests as a person of their own (not root) on systems that the checks do not have: the Ubuntu of 2022 with a git without `merge-tree
+# --write-tree`, the newest one with coreutils written anew in Rust, the newest Fedora. And in folders with every sign that a folder's
+# name may have. A throwaway branch, not for a merge.
+name: Other systems and other folders
+
+on:
+  push:
+    branches: [ci/windows-probe-systems]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: other-systems
+  cancel-in-progress: true
+
+jobs:
+  system:
+    name: ${{ matrix.system }} ${{ matrix.shard }}/4
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    container: ${{ matrix.system }}
+    strategy:
+      fail-fast: false
+      matrix:
+        system: ["ubuntu:26.04", "ubuntu:22.04", "fedora:latest"]
+        shard: [1, 2, 3, 4]
+    steps:
+      - name: What a person has there
+        run: |
+          if command -v apt-get >/dev/null; then
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update -qq
+            apt-get install -y -qq git python3 procps psmisc curl ca-certificates sudo xz-utils file locales >/dev/null
+          else
+            dnf install -y -q git python3 procps-ng psmisc curl sudo xz file gawk findutils diffutils which tar glibc-langpack-en >/dev/null
+          fi
+          useradd -m -s /bin/bash person
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          cp -a . /home/person/forge
+          chown -R person /home/person/forge
+          node="$(dirname "$(command -v node)")"
+          cat > /home/person/go.sh <<'S'
+          export PATH="$1:$PATH" CI=1; cd ~/forge
+          git --version; python3 --version; bash --version | head -1; sort --version | head -1; awk -W version 2>&1 | head -1; node --version
+          exec python3 tests/run_tests.py --shard "$2/4"
+          S
+          chmod -R a+rX "$(dirname "$node")"
+          for up in /__t /__t/node; do chmod a+rx "$up" 2>/dev/null || true; done
+          sudo -u person -H bash /home/person/go.sh "$node" "${{ matrix.shard }}"
+
+  folders:
+    name: Folders with other names ${{ matrix.shard }}/4
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: |
+          odd="$HOME/Zoë's (2) [a] & 5% #1, b+c ~d"
+          mkdir -p "$odd/tmp"
+          cp -a . "$odd/forge"
+          cd "$odd/forge"
+          TMPDIR="$odd/tmp" python3 tests/run_tests.py --shard ${{ matrix.shard }}/4
