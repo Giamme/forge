@@ -138,7 +138,20 @@ async function isOver(page, target, how) {
     if (!is) await page.locator('[data-slot=toast]:hover [data-slot=toast-close]').click({ timeout: 500 }).catch(() => {})
     return false
   }, 16)
-  if (!on) throw new Error(`the pointer never came to ${target}`)
+  if (!on) throw new Error(`the pointer never came to ${target}: ${await inTheWay(target)}`)
+}
+
+// inTheWay says for the log what keeps the pointer from something: what lies where it is, and what the page takes the pointer
+// to be on.
+function inTheWay(target) {
+  const look = (el) => {
+    const said = (one) => (one ? `<${one.localName} class="${one.className}"> ${one.textContent.trim().slice(0, 60)}` : 'nothing')
+    const { x, y, width, height } = el.getBoundingClientRect()
+    const there = el.ownerDocument.elementFromPoint(x + width / 2, y + height / 2)
+    const lies = el.contains(there) ? `it lies free${el.disabled ? ', and is off' : ''}` : `${said(there)} is there`
+    return `at ${Math.round(x)}, ${Math.round(y)} ${lies}, and the pointer is on ${said([...el.ownerDocument.querySelectorAll(':hover')].at(-1))}`
+  }
+  return target.evaluate(look, null, { timeout: 500 }).catch(() => 'it is gone')
 }
 
 // wordsUnder gives the words in a row that a key lies over which only shows as the pointer comes: whoever reads the row has
