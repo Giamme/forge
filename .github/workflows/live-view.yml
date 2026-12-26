@@ -1,0 +1,35 @@
+name: A run with a live view, on Windows
+on:
+  push:
+    branches: [ci/windows-probe-put-back]
+permissions:
+  contents: read
+jobs:
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: dash/window/go.mod
+          cache: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: 3.x
+      - name: Build the app
+        run: |
+          (cd dash/web && npm ci --silent && npm run -s build | tail -1)
+          (cd dash && go build -trimpath -o bin/forge-dash.exe .)
+          (cd dash/window && CGO_ENABLED=0 go build -trimpath -tags production -ldflags '-s -w -H windowsgui' -o ../bin/forge-dash-window.exe .)
+          ls -l dash/bin
+      - name: Runs with a live view
+        run: python ci-probe/live_view_on_windows.py "$(cygpath -w "$RUNNER_TEMP/live")"
