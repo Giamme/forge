@@ -1,0 +1,31 @@
+name: Forge in Codex's sandbox, on Windows
+on:
+  push:
+    branches: [ci/windows-probe-agents-sandbox]
+permissions:
+  contents: read
+jobs:
+  windows:
+    name: ${{ matrix.mode }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [unelevated, elevated, mxc]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: 3.x
+      - name: Codex
+        run: npm install -g --silent @openai/codex@0.180.0
+      - name: Forge's commands from inside
+        run: python ci-probe/codex_sandbox_on_windows.py ${{ matrix.mode }}
