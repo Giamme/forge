@@ -285,6 +285,9 @@ names npm's command instead: `forge 0.9.0 is available (you have 0.8): npm insta
 @giamme/forge@latest && forge install` (on Windows `npm.cmd install -g @giamme/forge@latest, then
 forge.cmd install`, which its own PowerShell takes too). `forge version` shows the same command.
 
+The first `forge install` after an update, and `forge update` itself, end with a line that says where
+the notes of the new version are.
+
 The default update requires a clean Git checkout and a branch with an upstream. Local
 changes, detached HEAD, fetch failures and diverged branches stop the update without
 resetting or stashing your work. `--local` deliberately allows current local edits.

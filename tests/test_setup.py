@@ -331,6 +331,9 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(install.returncode, 0, install.stdout + install.stderr)
         self.assertIn('Next: forge setup', install.stdout)
         self.assertIn('Optional: forge dash open, the dashboard app', install.stdout)
+        windows = subprocess.run(['bash', str(ROOT / 'scripts/forge-install.sh')], capture_output=True, text=True, timeout=120,
+                                 env=dict(self.env, OSTYPE='msys', FORGE_WIN_MODE='msys2'), stdin=subprocess.DEVNULL)
+        self.assertIn('Next: forge.cmd setup (', windows.stdout, windows.stderr)
         self.assertEqual(self.setup('--defaults').returncode, 0)
         again = subprocess.run(['bash', str(ROOT / 'scripts/forge-install.sh')], capture_output=True, text=True,
                                env=self.env, stdin=subprocess.DEVNULL, timeout=120)

@@ -14,6 +14,9 @@ changes a run's outcome. The last check is cached in
 An npm installation (the package sits under a `node_modules` folder, the same rule as
 forge-update.sh) has no git upstream: there the newest release is the package's `latest` on the
 npm registry (`npm_config_registry` when set, as npm reads it), and the update command is npm's.
+
+`installed` is how `forge install` ends: the first time after an update it prints where the notes of
+the new version are. The version that was installed last is kept in `installed`, beside that cache.
 """
 from __future__ import annotations
 
@@ -41,6 +44,7 @@ _TAG = re.compile(r'^refs/tags/v(\d+(?:\.\d+)*)$')
 _OFF = ('off', '0', 'false', 'no')
 NPM_PACKAGE = '@giamme/forge'
 NPM_REGISTRY = 'https://registry.npmjs.org/'
+RELEASE_NOTES = 'https://github.com/Giamme/forge/releases/tag/v%s'
 
 
 def state_file() -> Path:
@@ -207,6 +211,22 @@ def notice(source: Path) -> None:
         print(available_line(entry['latest'], current, info))
 
 
+def installed(source: Path, again: bool) -> None:
+    """The line on what is new. `again`: a harness had its link to forge already, which tells an update from the first
+    install where the last version is not known, as after a forge that kept none."""
+    current, kept = local_version(source), state_file().with_name('installed')
+    try:
+        last = kept.read_text(encoding='utf-8').strip()
+    except (OSError, UnicodeDecodeError):
+        last = ''
+    if not current or current == last:
+        return
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    kept.write_text(current + '\n', encoding='utf-8')
+    if newer(current, last) if last else again:
+        print(f'New in forge {current}: {RELEASE_NOTES % current}')
+
+
 def show(source: Path, ask: bool) -> int:
     current = local_version(source)
     print(f'forge {current or "unknown"}')
@@ -244,13 +264,20 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog='forge version', description='Show the forge version and check for a newer one.')
     parser.add_argument('--check', action='store_true', help='ask the upstream for its newest release now')
     parser.add_argument('--source', type=Path, default=SKILL, help=argparse.SUPPRESS)
-    parser.add_argument('mode', nargs='?', choices=['notice'], help=argparse.SUPPRESS)
+    parser.add_argument('mode', nargs='?', choices=['notice', 'installed'], help=argparse.SUPPRESS)
+    parser.add_argument('--again', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     source = args.source.resolve()
     if args.mode == 'notice':
         try:
             notice(source)
         except Exception:  # never let the notice change a run's outcome
+            pass
+        return 0
+    if args.mode == 'installed':
+        try:
+            installed(source, args.again)
+        except OSError:  # nowhere to keep it: the line would come after every install
             pass
         return 0
     return show(source, args.check)

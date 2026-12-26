@@ -229,6 +229,22 @@ class VersionTests(unittest.TestCase):
         self.assertEqual(self.notice().stdout, '')  # positive control: reachable, and already the newest
 
 
+    def test_the_install_after_an_update_says_once_where_the_notes_are(self):
+        (self.home / '.claude/skills').mkdir(parents=True)
+
+        def told(version):
+            (self.source / 'VERSION').write_text(version + '\n')
+            done = self.forge('install', FORGE_SETUP='off', FORGE_RIPWIRE='off')
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            return [line for line in done.stdout.splitlines() if 'New in' in line]
+
+        notes = ['New in forge 0.8: https://github.com/Giamme/forge/releases/tag/v0.8']
+        self.assertEqual(told('0.7'), [])                               # a new person
+        self.assertEqual((told('0.8'), told('0.8')), (notes, []))
+        self.assertEqual((told('0.7'), told('0.8')), ([], notes))       # the older one again, and back
+        (self.state / 'forge/installed').unlink()                       # as after a forge that did not keep it
+        self.assertEqual((told('0.8'), told('0.8')), (notes, []))
+
     def npm_registry(self, version):
         """A local npm registry answering `<package>/latest`; returns its URL and the paths it was asked for."""
         asked = []

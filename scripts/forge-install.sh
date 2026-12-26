@@ -18,6 +18,7 @@ source "$SKILL_DIR/scripts/forge-lib-env.sh"
 forge_ensure_python3 "$@"
 RESULT=0
 DRY=0
+AGAIN=''    # --again once a harness has its link already: this is no first install
 # `forge install --help` must never install; nor may a mistyped --dry-run.
 case "${1:-}" in
   '') ;;
@@ -46,6 +47,7 @@ link_dir() { # link_dir <target-parent> <label> [<harness binary>]
     # Canonicalize physically so /tmp mounts, 8.3 short names, and relative symlinks match SKILL_DIR.
     target="$(cd -P -- "$dest" 2>/dev/null && pwd -P || true)"
     if [ -n "$target" ] && [ "$target" = "$SKILL_DIR" ]; then
+      AGAIN=--again
       say "$label: already linked"; return
     fi
   fi
@@ -197,8 +199,13 @@ elif [ -t 0 ] && [ -t 1 ]; then
   say
   python3 "$SKILL_DIR/scripts/forge-setup.py" --after-install || true
 elif ! python3 "$SKILL_DIR/scripts/forge_prefs.py" done 2>/dev/null; then
-  say "Next: forge setup (models, reviews and add-ons, asked once), or forge setup --defaults"
-  say "Optional: forge dash open, the dashboard app: runs, terminals and extensions in a window of their own"
+  # Windows' own PowerShell refuses the `forge` that npm makes, as a script; `forge.cmd` works in every shell there.
+  me=forge; ! forge_on_windows_host || me=forge.cmd
+  say "Next: $me setup (models, reviews and add-ons, asked once), or $me setup --defaults"
+  say "Optional: $me dash open, the dashboard app: runs, terminals and extensions in a window of their own"
 fi
+
+# After an update, once: where to read what is new.
+[ "$DRY" = 1 ] || python3 "$SKILL_DIR/scripts/forge-version.py" installed $AGAIN 2>/dev/null || true
 
 exit "$RESULT"

@@ -600,7 +600,8 @@ def interview(found: list, rows: list, repo, earlier: dict, asker: Asker) -> dic
         ('ask', 'ask at each run'), ('always', 'open it for every run'), ('never', 'never open it')], a['ui'])
     if a['ui'] != 'never':
         if not app_installed():
-            asker.say('  The app is optional, and not installed yet: forge dash open offers to get it.')
+            asker.say('  The app is optional, and not installed yet: %s dash open offers to get it.'
+                      % ('forge.cmd' if forge_posix.IS_WINDOWS else 'forge'))
         a['ui_controls'] = asker.choice("  forge-ui's controls (change a threshold, pin a model, retry):", [
             ('on', 'with controls'), ('off', 'read-only')], a['ui_controls'])
     asker.say()
