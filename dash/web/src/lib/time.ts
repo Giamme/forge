@@ -81,10 +81,12 @@ export function clock(epoch: number | null | undefined, now = Date.now()): strin
 }
 
 // between is a stretch of time by its two ends: 08:01 to 08:02, 25 Dec 08:01 to 08:02 for another day, and each end with its
-// day where it goes over one: 25 Dec 23:50 to 26 Dec 00:10.
-export function between(from: number, to: number, now = Date.now()): string {
+// day where it goes over one: 25 Dec 23:50 to 26 Dec 00:10. One within a minute is that minute, and one without an end goes
+// on to now.
+export function between(from: number, to: number | null, now = Date.now()): string {
+  if (to === null) return `${clock(from, now)} to now`
   const day = (epoch: number) => new Date(epoch * 1000).toDateString()
-  if (day(from) === day(to)) return `${clock(from, now)} to ${hourOf(to)}`
+  if (day(from) === day(to)) return hourOf(from) === hourOf(to) ? clock(from, now) : `${clock(from, now)} to ${hourOf(to)}`
   return [from, to].map((epoch) => `${shortDay(epoch * 1000)} ${hourOf(epoch)}`).join(' to ')
 }
 

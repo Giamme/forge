@@ -9,7 +9,7 @@ import type { RunDetail } from '@/lib/forge'
 import type { RunClock } from '@/lib/runmap'
 import { taskLook } from '@/lib/status'
 import { nowText, taskTime } from '@/lib/tasknow'
-import { between, clock as hourOfDay, duration, span } from '@/lib/time'
+import { between, duration, span } from '@/lib/time'
 import { lanesOf, laneWords, stepOf, tickWords, type Bar, type BarKind, type Lane } from '@/lib/timeline'
 import { cn } from '@/lib/utils'
 
@@ -198,7 +198,7 @@ function LaneRow({ lane, now, picked, critical, share, ticks, idle, line, onPick
 function BarMark({ bar, share }: { bar: Bar; share: (time: number) => number }) {
   const from = share(bar.start)
   return (
-    <Tip label={`${bar.words} · ${duration(bar.end - bar.start)} · ${bar.kind === 'now' ? `${hourOfDay(bar.start)} to now` : between(bar.start, bar.end)}`}>
+    <Tip label={`${bar.words} · ${duration(bar.end - bar.start)} · ${between(bar.start, bar.kind === 'now' ? null : bar.end)}`}>
       <i
         data-bar={bar.kind}
         className={cn('absolute top-1/2 box-border h-3.5 min-w-[3px] -translate-y-1/2 rounded-[3px]', FILL[bar.kind])}
