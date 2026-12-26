@@ -502,9 +502,9 @@ a computer that is short of memory, it goes on from there. `for await (const par
 in Safari or in forge's own window on a Mac and on Linux; and these two keep the parts that their `getReader()` gave for
 minutes, gigabytes of them.
 
-`forge.models.device()` says what this window can run one on: whether there is a graphics card, its name and
-largest buffer, how many threads WebAssembly can have, and how many GB of memory the computer has. No page can ask
-how much of it a graphics card has.
+`forge.models.device()` says what this window can run one on: whether there is a graphics card, its name (as a
+sentence has it: "runs on the *NVIDIA graphics card*") and largest buffer, how many threads WebAssembly can have, and
+how many GB of memory the computer has. No page can ask how much of it a graphics card has.
 
 | Where the app is open | Graphics card (WebGPU) | Several threads (`threads`) |
 |---|---|---|
