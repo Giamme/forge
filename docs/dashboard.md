@@ -173,7 +173,8 @@ and in the menu bar under **File, Open Recent**.
 
 Once a day the app looks for a newer Forge. When one is out the bell tells you, once, and the status bar goes on
 saying so. A press there leads to Settings, About, which says which Forge you have and what is new in the next one. In
-a Mac's menu bar **Check for Updates…** looks at once, and so does "update" in Ctrl K.
+a Mac's menu bar **Check for Updates…** looks at once, and so does "update" in Ctrl K. Where nothing answers, as on a
+computer that is offline, About says how old the last answer is, and the app looks again within half an hour.
 
 **Update…** shows the exact commands and runs them once you agree. They go the way that Forge came to you:
 

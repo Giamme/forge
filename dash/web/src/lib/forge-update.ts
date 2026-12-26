@@ -13,18 +13,18 @@ export const FORGE_ID = 'forge'
 //   ready    one is out
 //   apart    forge is another one than this app came with, which can come too
 //   skipped  one is out, and the person does not want it
-//   current  there is none
+//   current  there was none as it was last read, and missed says why it was not read again since
 //   unsaid   nobody was asked yet, or could say: why is what stood in the way
 export type News =
   | { kind: 'next' | 'ready' | 'apart' | 'skipped'; version: string }
-  | { kind: 'current' }
+  | { kind: 'current'; read?: number; missed?: string }
   | { kind: 'unsaid'; why?: string }
 
 export function newsOf(report: Report | undefined, skipped: string): News {
   const self = report?.self
   if (self?.next) return { kind: 'next', version: self.next }
   const newest = report?.newest[FORGE_ID]
-  if (newest?.state === 'current') return { kind: 'current' }
+  if (newest?.state === 'current') return { kind: 'current', read: newest.checked, missed: newest.detail }
   if (newest?.state !== 'ready' || !newest.version) return { kind: 'unsaid', why: newest?.detail }
   const { version } = newest
   if (version === skipped) return { kind: 'skipped', version }

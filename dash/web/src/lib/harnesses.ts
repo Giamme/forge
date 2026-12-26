@@ -110,6 +110,7 @@ export interface Report {
   checks: 'daily' | 'off'
   updates: 'ask' | 'idle'
   last_check?: number
+  no_answer?: boolean // the last check reached nobody: what newest has is from before
   newest: Record<string, Newest>
   update: Record<string, Action | null>
   install: Record<string, Action[] | null>

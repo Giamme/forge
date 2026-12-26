@@ -10,12 +10,14 @@ describe('the news of Forge', () => {
     expect(newsOf(withForge(), '')).toEqual({ kind: 'ready', version: '0.25' })
     expect(newsOf(withForge(), '0.25')).toEqual({ kind: 'skipped', version: '0.25' })
     expect(newsOf(withForge({}, { version: '0.26' }), '0.25')).toEqual({ kind: 'ready', version: '0.26' }) // a skip is of one version
-    expect(newsOf(withForge({}, { version: '0.24', state: 'current' }), '')).toEqual({ kind: 'current' })
+    expect(newsOf(withForge({}, { version: '0.24', state: 'current', checked: 7 }), '')).toEqual({ kind: 'current', read: 7 })
     expect(newsOf(withForge({ version: '0.25' }), '')).toEqual({ kind: 'apart', version: '0.25' }) // forge was updated in a terminal
     expect(newsOf(withForge({ version: '0.25', next: '0.25' }), '')).toEqual({ kind: 'next', version: '0.25' })
   })
 
-  it('says why nobody knows', () => {
+  it('says why nobody knows, or knows only what was so before', () => {
+    const missed = 'not checked again: npm could not be reached'
+    expect(newsOf(withForge({}, { version: '0.24', state: 'current', checked: 7, detail: missed }), '')).toEqual({ kind: 'current', read: 7, missed })
     expect(newsOf(withForge({}, { state: 'offline', detail: 'npm could not be reached' }), '')).toEqual({ kind: 'unsaid', why: 'npm could not be reached' })
     expect(newsOf({ ...withForge(), newest: {} }, '')).toEqual({ kind: 'unsaid', why: undefined })
   })

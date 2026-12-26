@@ -75,11 +75,16 @@ describe('Forge in About', () => {
     expect(m.part).toHaveTextContent('Looking for a newer one…')
   })
 
+  it('says how old its answer is when nothing answers now', async () => {
+    const m = await show(withForge({}, { version: '0.24', state: 'current', checked: Date.now() - 50 * 3_600_000, detail: 'not checked again: npm could not be reached' }))
+    expect(m.part).toHaveTextContent('There is no newer one, as of 2 d ago. Not checked again: npm could not be reached. What is in it')
+  })
+
   it('says why nobody knows, and why it could not look', async () => {
     const m = await show(withForge({}, { state: 'offline', detail: 'npm could not be reached' }), {
       'POST /app/harnesses/check': () => new Response('{"error":"busy","detail":"a check is under way"}', { status: 409 }),
     })
-    expect(m.part).toHaveTextContent('It is not known whether a newer one is out: npm could not be reached.')
+    expect(m.part).toHaveTextContent('It is not known whether a newer one is out. npm could not be reached.')
     fireEvent.click(within(m.part).getByRole('button', { name: 'Check for updates' }))
     expect(await within(m.part).findByRole('alert')).toHaveTextContent('It could not look: a check is under way.')
   })
