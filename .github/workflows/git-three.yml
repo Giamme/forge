@@ -13,10 +13,6 @@ concurrency:
   group: git-three
   cancel-in-progress: true
 
-env:
-  GIT_DEFAULT_HASH: sha256
-  GIT_DEFAULT_REF_FORMAT: reftable
-
 jobs:
   tests:
     name: forge ${{ matrix.shard }}/4
@@ -36,7 +32,11 @@ jobs:
           sudo git config --system safe.bareRepository explicit
           sudo git config --system init.defaultBranch main
           git --version
-          git init -q /tmp/look && git -C /tmp/look rev-parse --show-object-format --show-ref-format
+          GIT_DEFAULT_HASH=sha256 GIT_DEFAULT_REF_FORMAT=reftable git init -q /tmp/look
+          git -C /tmp/look rev-parse --show-object-format --show-ref-format
+          # from here on: the checkout of forge itself comes from GitHub, which has SHA-1 only
+          echo GIT_DEFAULT_HASH=sha256 >> "$GITHUB_ENV"
+          echo GIT_DEFAULT_REF_FORMAT=reftable >> "$GITHUB_ENV"
       - run: python3 tests/run_tests.py --shard ${{ matrix.shard }}/4
 
   app:
@@ -77,4 +77,6 @@ jobs:
           sudo git config --system init.defaultBranch main
           git --version
           git config --global user.name x && git config --global user.email x@example.invalid
+          echo GIT_DEFAULT_HASH=sha256 >> "$GITHUB_ENV"
+          echo GIT_DEFAULT_REF_FORMAT=reftable >> "$GITHUB_ENV"
       - run: ${{ matrix.run }}
