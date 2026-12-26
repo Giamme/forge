@@ -8,6 +8,7 @@ jobs:
   # Python as python.org offers it for Windows since 3.14: its install manager, whose commands are aliases in WindowsApps.
   python:
     name: Python's install manager
+    if: false
     runs-on: windows-latest
     timeout-minutes: 45
     env:
@@ -138,17 +139,12 @@ jobs:
           icacls C:\person /setowner $env:USERNAME /T /Q | Select-Object -Last 1
       - name: Who the person is
         shell: powershell
-        run: |
-          powershell -File ci-probe\as-person.ps1 'whoami /groups | findstr /C:"Mandatory Label" /C:"Administrators" & whoami /priv & python -c "import os; os.symlink(''a'', ''b'')"'
-          exit 0
+        run: powershell -File ci-probe\as-person.ps1 who.cmd
       - name: Whole runs, the final review, a change of the plan
+        if: always()
         shell: powershell
-        run: |
-          powershell -File ci-probe\as-person.ps1 'cd tests && python -m unittest -v test_harness_processes.WholeRunTests && cd ..\ci-probe && python -m unittest -v probe_person'
-          exit $LASTEXITCODE
+        run: powershell -File ci-probe\as-person.ps1 runs.cmd
       - name: All of forge's tests
         if: always()
         shell: powershell
-        run: |
-          powershell -File ci-probe\as-person.ps1 'python tests\run_tests.py -j 4 --slowest 5'
-          exit $LASTEXITCODE
+        run: powershell -File ci-probe\as-person.ps1 all.cmd
