@@ -5,6 +5,7 @@ An agent stops a command in these ways too. Codex kills all of its process group
 the time that it gives a command is up. On Windows a job object ends what a process started (test_harness_processes, test_proc), and a
 closed window is a kill."""
 import dataset_isolation  # noqa: F401  keeps forge's dataset and config out of the developer's home
+import ctypes
 import os
 from pathlib import Path
 import signal
@@ -155,7 +156,7 @@ class KilledTests(StopsCase):
         self.killed(self.review())
 
 
-@unittest.skipIf(forge_proc.IS_WINDOWS, 'its terminals send no signals')
+@unittest.skipIf(forge_proc.IS_WINDOWS, 'in its console: ConsoleTests')
 class StoppedTests(StopsCase):
     def closes(self, command):
         """The terminal: all that runs in it hears so, and again from the shell when that ends."""
@@ -224,6 +225,75 @@ class StoppedTests(StopsCase):
                 self.assertEqual(code, 130, said)
                 self.assertIn(word, said)
                 self.assertNotIn('findings', said)
+
+
+@unittest.skipUnless(forge_proc.IS_WINDOWS, 'a console is Windows\' own')
+class ConsoleTests(StopsCase):
+    """Each command in a console of its own, as in Windows Terminal, whose windows nobody sees here."""
+
+    # What a person does there, by a program that goes into that console for it.
+    DOES = '''import ctypes, sys, time
+kernel32, user32 = ctypes.WinDLL('kernel32', use_last_error=True), ctypes.WinDLL('user32', use_last_error=True)
+kernel32.GetConsoleWindow.restype = ctypes.c_void_p
+user32.PostMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t]
+kernel32.FreeConsole()
+if not kernel32.AttachConsole(int(sys.argv[1])):
+    raise ctypes.WinError(ctypes.get_last_error())
+kernel32.SetConsoleCtrlHandler(None, True)      # Ctrl-C is not for this one
+if not (kernel32.GenerateConsoleCtrlEvent(0, 0) if sys.argv[2] == 'ctrl-c' else user32.PostMessageW(kernel32.GetConsoleWindow(), 0x10, 0, 0)):
+    raise ctypes.WinError(ctypes.get_last_error())
+time.sleep(1)'''
+
+    def setUp(self):
+        super().setUp()
+        # Whoever runs the tests can have it that Ctrl-C is ignored, as GitHub's runner does, and a program hands that on.
+        ctypes.WinDLL('kernel32').SetConsoleCtrlHandler(None, False)
+        self.where = dict(creationflags=subprocess.CREATE_NEW_CONSOLE,
+                          startupinfo=subprocess.STARTUPINFO(dwFlags=subprocess.STARTF_USESHOWWINDOW, wShowWindow=subprocess.SW_HIDE))
+
+    def ended(self, command) -> tuple:
+        """What it says stands in a window that is gone with it."""
+        return forge_proc.as_a_shell_says(command.wait(timeout=120)), self.log()
+
+    def model(self) -> list:
+        return self.told_of('model')
+
+    def person(self, command, does):
+        done = subprocess.run([sys.executable, '-c', self.DOES, str(command.pid), does], capture_output=True, text=True, timeout=60)
+        self.assertTrue(done.returncode == 0 or does == 'closes', done.stderr)      # it goes with the window
+
+    def stopped(self, begun) -> tuple:
+        folder, command = begun
+        model = self.model()
+        self.person(command, 'ctrl-c')
+        self.assertGone(model)
+        return folder, *self.ended(command)
+
+    def test_ctrl_c_stops_a_run_whose_task_can_be_done_again(self):
+        plan, code, said = self.stopped(self.run_of_one())
+        self.assertEqual((code, self.status(plan)), (130, 'INTERRUPTED'), said)
+        self.goes_on(plan)
+
+    def test_ctrl_c_stops_a_retry_which_can_be_done_again(self):
+        plan, code, said = self.stopped(self.retry())
+        self.assertEqual((code, self.status(plan)), (130, 'INTERRUPTED'), said)
+        self.goes_on(plan)
+
+    def test_ctrl_c_stops_a_solo_run(self):
+        run, code, said = self.stopped(self.solo())
+        self.assertEqual((code, (run / 'status').read_text().strip()), (130, 'INTERRUPTED'), said)
+
+    def test_ctrl_c_stops_a_planning(self):
+        plan, code, said = self.stopped(self.planning())
+        self.assertEqual((code, self.front('show', plan)['state']), (130, 'stopped'), said)
+
+    def test_a_window_that_is_closed_on_a_run_ends_its_model(self):
+        plan, command = self.run_of_one()
+        model = self.model()
+        self.person(command, 'closes')
+        self.assertGone(model)
+        self.ended(command)
+        self.goes_on(plan)
 
 
 if __name__ == '__main__':

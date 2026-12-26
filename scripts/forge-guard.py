@@ -507,6 +507,8 @@ def _end_tree(root: int, wait: float) -> int | None:
     table = ps_table()
     if table is None:
         return None
+    if forge_proc.IS_WINDOWS:       # its programs know no TERM: they end at once
+        return forge_proc.win_end_tree(root) if _tree(table, root) else 0
     targets = _tree(table, root)
     for pid in forge_proc.top_down(table, root, targets):
         forge_proc.signal_pid(pid, force=False)
