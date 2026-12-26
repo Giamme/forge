@@ -1930,6 +1930,12 @@ populate_submodules() { # populate_submodules <repo> <wt> <tdir> <id>
 # One that never came to its end is another matter: the run was stopped meanwhile, or the
 # computer went off. <tdir>/setup.unfinished is there until it did, and a run that goes on
 # later sets the worktree up once more (ensure_worktree, and run for the integration one).
+worktree_setup_exec() { # worktree_setup_exec <wt> <command> <log>
+  # A signal to the run passes by a program that is just being started. This shell ends only after what it waits for, so such a
+  # program does not go on alone, in a worktree where the next run sets up anew.
+  (forge_unlock; trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM; cd "$1" && eval "$2") > "$3" 2>&1
+}
+
 run_worktree_setup() { # run_worktree_setup <plan> <repo> <wt> <tdir> <id>
   local PLAN="$1" REPO="$2" wt="$3" tdir="$4" id="$5" cmd before="$4/setup.before" rc=0
   : > "$tdir/setup.unfinished"
@@ -1940,7 +1946,7 @@ run_worktree_setup() { # run_worktree_setup <plan> <repo> <wt> <tdir> <id>
   if [ -n "$cmd" ]; then
     # The list of the first time counts: what a setup that was cut short made is the setup's too.
     [ -e "$before" ] || forge_capture_ignored_before "$wt" "$before"
-    (cd "$wt" && eval "$cmd") >"$tdir/setup.out" 2>&1 || rc=$?
+    worktree_setup_exec "$wt" "$cmd" "$tdir/setup.out" || rc=$?
     if [ "$rc" = 0 ]; then
       note "$id: worktree setup ok"
       python3 "$SKILL_DIR/scripts/forge-setup-stale.py" record-commit "$wt" --out "$tdir/setup.commit" 2>/dev/null || true
@@ -3597,7 +3603,7 @@ verify_signal() { # trap handler of a stoppable verification
 verify_exec() { # verify_exec <checkout> <command> <log> [grace seconds, default 5] -> the command's exit code, 130 when stopped
   local wt="$1" cmd="$2" log="$3" rc=0 group deadline guard_py="$SKILL_DIR/scripts/forge-guard.py"
   if [ "${FORGE_RUN_STOPPABLE:-0}" != 1 ]; then
-    (cd "$wt" && /bin/bash -c "$cmd") > "$log" 2>&1
+    (forge_unlock; cd "$wt" && /bin/bash -c "$cmd") > "$log" 2>&1
     return $?
   fi
   FORGE_VERIFY_GRACE="${4:-5}"
@@ -3605,7 +3611,7 @@ verify_exec() { # verify_exec <checkout> <command> <log> [grace seconds, default
   ! forge_is_windows || guard_py="$(forge_host_path "$guard_py")"
   # A background job ignores SIGINT and SIGQUIT, and the command would inherit that; the
   # wrapper restores both before the guard puts the command in a session of its own.
-  (cd "$wt" && { ! forge_is_windows || export MSYS_NO_PATHCONV=1; } && exec python3 -c 'import os, signal, subprocess, sys
+  (forge_unlock; cd "$wt" && { ! forge_is_windows || export MSYS_NO_PATHCONV=1; } && exec python3 -c 'import os, signal, subprocess, sys
 for sig_name in ("SIGINT", "SIGQUIT"):
     sig = getattr(signal, sig_name, None)
     if sig is not None:
@@ -3620,8 +3626,11 @@ os.execv(sys.executable, [sys.executable] + sys.argv[1:])' \
   # `wait` returns at once when a trapped signal arrives, so wait again until the job is gone.
   wait "$group" || rc=$?
   while kill -0 "$group" 2>/dev/null; do rc=0; wait "$group" || rc=$?; done
+  # What a check leaves at work, such as a server for its tests, ends with it, as in a verification lane and on Windows: the next
+  # check would find its port taken, or ask the old one. A set-up's stays, for the checks after it.
+  [ "${FORGE_VERIFY_KEEPS:-0}" = 1 ] || ! forge_group_runs "$group" || verify_group_stop
   if [ "$FORGE_VERIFY_STOP" = 1 ]; then
-    # Members that outlived the leader hold the plan lock; the KILL timer ends them.
+    # Members that outlived the leader are still at work in the checkout; the KILL timer ends them.
     deadline=$((SECONDS + FORGE_VERIFY_GRACE + 5))
     while forge_group_runs "$group" && [ "$SECONDS" -lt "$deadline" ]; do sleep 0.1; done
   fi
@@ -3748,7 +3757,7 @@ verify_result_body() { # plan, checkout, artifact directory[, fixed source]
       note "setup: re-running before verification ($stale_reason)"
       local setup_log="$out/setup.verify.out"
       [ -d "$out/tasks/_integration" ] && setup_log="$out/tasks/_integration/setup.verify.out"
-      if (cd "$wt" && eval "$setup_cmd_now") >"$setup_log" 2>&1; then
+      if worktree_setup_exec "$wt" "$setup_cmd_now" "$setup_log"; then
         note "setup before verification ok"
         local commit_out="$out/setup.commit"
         [ -d "$out/tasks/_integration" ] && commit_out="$out/tasks/_integration/setup.commit"

@@ -129,7 +129,8 @@ root, at creation time only:
 
 A resumed run or a `retry` reuses the existing worktree and does not pay it again. The integration
 worktree gets the same treatment, since that is where a merged result is validated — without it the
-one checkout holding every task's merged work is the one checkout that cannot build it.
+one checkout holding every task's merged work is the one checkout that cannot build it. A server that
+it starts in the background (`npm run db &`) stays, for the checks after it; forge does not end it.
 
 When tasks add dependencies or change code-generation schemas after the integration worktree was
 created, setup files generated earlier (for example `node_modules` or generated sources) predate
@@ -273,7 +274,8 @@ command, the result is explicitly UNVERIFIED. A `retry` that leaves tasks still 
 (PENDING or BLOCKED) skips its verification and says so: the `run` that dispatches them verifies
 the integration branch at its end, and `integrate` verifies its candidate. Neither verifies a
 branch that is still where it started, with tasks left and none merged: the result would be that of
-the code before the run.
+the code before the run. What a command of a run leaves at work, such as a server that it started for
+its tests, ends with it.
 
 A failed command whose source fingerprint is unchanged is rerun (`--verify-retries N`, default
 `1`, `0` = strict single run). When the repository has `.forge/verify-subset` (a test command

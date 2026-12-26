@@ -66,6 +66,7 @@ forge:test_interrupt
 forge:test_interrupt_harness
 forge:test_issues
 forge:test_lateral
+forge:test_left_at_work
 forge:test_locations
 forge:test_memory_checkout
 forge:test_message_gate

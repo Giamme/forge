@@ -215,6 +215,12 @@ forge_kill_group() {
   fi
 }
 
+# What a person's own command leaves at work, such as a server for its tests, must not keep the lock of the run that started it:
+# before that ended, nobody could take the run into their branch or start it again. The shell that waits for the command keeps it.
+forge_unlock() {
+  case "${FORGE_LOCK_FD:-}" in ''|*[!0-9]*) ;; *) eval "exec $FORGE_LOCK_FD>&-" ;; esac
+}
+
 # Whether anything of a process group still runs. A signal reaches a program that has ended too, until its parent collects it, and
 # in a container whose first program is `sleep infinity` nobody ever does. Linux says in /proc which those are.
 forge_group_runs() { # forge_group_runs <group>

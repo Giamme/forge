@@ -88,7 +88,7 @@ attribute_verify() { # attribute_verify <k>
   setup_cmd="$(worktree_setup_command "$ATTR_PLAN" "$ATTR_REPO")"
   if [ -n "$setup_cmd" ]; then
     # Stoppable like the verification: a stop reaches the setup command's whole group.
-    ( FORGE_RUN_STOPPABLE=1 FORGE_VERIFY_STOP=0 FORGE_VERIFY_GROUP="" FORGE_VERIFY_TIMER=""
+    ( FORGE_RUN_STOPPABLE=1 FORGE_VERIFY_STOP=0 FORGE_VERIFY_GROUP="" FORGE_VERIFY_TIMER="" FORGE_VERIFY_KEEPS=1
       trap verify_signal TERM INT
       verify_exec "$ATTR_SCRATCH" "$setup_cmd" "$dir/setup.out" ) <&0 &
     ATTR_CHILD=$!

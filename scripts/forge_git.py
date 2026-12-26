@@ -10,6 +10,9 @@ So a git whose words forge reads goes by git's own defaults for these, and for t
 their merges, their signature, their hooks and their network stays as it is. forge-lib-git.sh has the same for the shell scripts
 (`git`), and tests/test_own_git_settings.py holds the two lists together.
 
+git's housekeeping (`git gc --auto`) is left to the person's own next commit: a commit begins it in the background where it is due,
+and it keeps every file open that the shell has, the lock of the run among them.
+
 And `add` and `rm` take a file that a sparse checkout left out as any other: git passes over a change there, or stops at it.
 """
 from __future__ import annotations
@@ -25,6 +28,7 @@ DEFAULTS = (
     'color.ui=auto', 'color.diff=auto', 'diff.mnemonicPrefix=false', 'diff.noprefix=false', 'diff.srcPrefix=a/', 'diff.dstPrefix=b/',
     'diff.context=3', 'diff.interHunkContext=0', 'diff.renames=true', 'diff.relative=false', 'diff.submodule=short',
     'diff.ignoreSubmodules=untracked', 'log.showSignature=false', 'status.showUntrackedFiles=normal', 'submodule.recurse=false',
+    'gc.auto=0', 'maintenance.auto=false',
 )
 _WITH_A_VALUE = ('-C', '-c', '--git-dir', '--work-tree', '--namespace')
 

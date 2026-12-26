@@ -88,6 +88,13 @@ class DefaultsTests(unittest.TestCase):
             for way, command in (('git as it is', ['git', *words]), ('shell', shell), ('python', forge_git.command(*words))):
                 with self.subTest(way, words=words[:2]):
                     (self.assertNotEqual if way == 'git as it is' else self.assertEqual)(says(command, theirs), plain)
+        # Housekeeping that a commit begins in the background keeps the files open that forge has, the lock of its run among them.
+        for way, command in (('git as it is', ['git']), ('shell', shell[:-len(words)]), ('python', forge_git.command())):
+            with self.subTest(way, words=['commit']):
+                trace = root / (way + '.trace')
+                says([*command, 'commit', '-q', '--allow-empty', '-m', way], dict(theirs, GIT_TRACE=str(trace)))
+                begun = 'maintenance run --auto' in trace.read_text() or 'gc --auto' in trace.read_text()
+                self.assertEqual(begun, way == 'git as it is', trace.read_text())
 
 
 if __name__ == '__main__':
