@@ -150,6 +150,15 @@ class Landing(unittest.TestCase):
                          [('modified', 1, 1, 1), ('added', 1, 0, 1), ('added', 1, 0, 1), ('deleted', 0, 3, 1)])
         self.assertEqual(data['findings'], [])
 
+    def test_a_persons_own_git_settings_change_nothing_of_the_diff(self):
+        mine = self.repo.parent / 'gitconfig'
+        for key, value in (('color.ui', 'always'), ('diff.noprefix', 'true'), ('diff.srcPrefix', 'old/'), ('diff.dstPrefix', 'new/')):
+            self.git('config', '--file', str(mine), key, value)
+        with patch.dict(os.environ, GIT_CONFIG_GLOBAL=str(mine)):
+            data = self.get('diff')
+        self.assertEqual([(f['old'], f['new'], f['additions'], f['deletions']) for f in data['files']],
+                         [('a.txt', 'a.txt', 1, 1), (None, 'caf\u00e9.txt', 1, 0)])
+
     def test_the_list_says_where_it_landed_until_the_run_does_more(self):
         self.assertNotIn('landed', self.catalog.runs()[0])
         F.write(self.plan / 'integrated', f'state=merged\nbranch=main\nparent={self.base}\ntarget={self.accepted}\ncommit={self.accepted}\nat=1760621000\n')

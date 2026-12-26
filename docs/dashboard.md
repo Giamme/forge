@@ -872,7 +872,9 @@ from another host. It has no account and sends no telemetry. What leaves your ma
 - **The Chrome window's browser** keeps its own habits (its updates, Safe Browsing); the app's
   profile signs in to nothing. The desktop window loads only the app.
 
-forge itself, and the harnesses your runs call, reach the network as they always do.
+Without a network the app itself works as always. A list that comes from GitHub then says that GitHub cannot be reached and
+has a key to try again, or shows the copy kept from earlier and says so. forge itself, and the harnesses your runs call,
+reach the network as they always do.
 
 ## Files
 
@@ -954,6 +956,7 @@ waits.
 | `make -C dash` fails with no Go or no Node | `forge dash build`: it offers both |
 | The app shows "forge was not found" or "too old" | install or update forge as the page says, then `forge dash stop` and `forge dash open` |
 | "This window stopped" | **Load it again**; when it comes back, **Start without extensions** and turn off the one that does it |
+| It stopped, and says that the browser translated the page | turn the translation off for this page, then **Load it again**: the app writes its state into its words, which a translation puts others in place of |
 | A window that does not answer, or stays empty | close it, then `forge dash open --no-extensions`; `forge dash ext disable ID` turns one off without a window |
 | The status bar says "forge and the app differ" | forge answered in a way this app does not know, and the app goes on with a stand-in for that part: point at the words to see which. Bring forge and the app to the same version |
 | A banner says forge's data is down | the app restarts forge-ui's server by itself and says when it tries again; `server.log` in the state folder says why it stopped |

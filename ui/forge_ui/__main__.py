@@ -66,13 +66,18 @@ def _watch_idle(server, seconds, stop):
     # About once a second. shutdown() deadlocks unless serve_forever() is running in
     # another thread, so when main leaves that loop another way (Ctrl-C) it sets `stop`
     # and this thread must not call shutdown().
+    # The idle seconds are these looks, not what the clock says: on Windows it goes on while the computer sleeps, and
+    # after each night the server ended under the app that had it open.
+    seen, idle = server.last_request, 0
     while not stop.wait(1):
         # The decision and the shutdown happen under the lock a request takes to be counted, so no request
         # can be admitted between "idle" and the stop: one that arrives meanwhile waits for the lock and
         # then reaches a server that is already stopping, like one that arrives just after the exit.
         # shutdown() only waits for serve_forever() to leave its loop, which never needs this lock.
         with server.busy_lock:
-            if server.busy == 0 and time.monotonic() - server.last_request >= seconds:
+            idle = 0 if server.busy or server.last_request != seen else idle + 1
+            seen = server.last_request
+            if idle >= seconds:
                 server.shutdown()
                 return
 

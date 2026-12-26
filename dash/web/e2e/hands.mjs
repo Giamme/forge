@@ -116,7 +116,13 @@ export async function pressOn(page, target, times = 1, meanwhile = null, button 
     }
     // A page that went away with the press heard it.
     const all = { presses: times, ends: times }
-    const heard = ears ? await Promise.race([ears.evaluate((so) => so).catch(() => all), new Promise((done) => setTimeout(done, 1000, all))]) : all
+    const ask = () => (ears ? Promise.race([ears.evaluate((so) => so).catch(() => all), new Promise((done) => setTimeout(done, 1000, all))]) : all)
+    let heard = await ask()
+    // The app hands on to the page what the browser gave it in the page's place (workbench/stray-press.ts), a moment later.
+    for (let wait = 0; !heard.presses && wait < 10; wait++) {
+      await new Promise((done) => setTimeout(done, 50))
+      heard = await ask()
+    }
     if (heard.presses && !heard.ends && !meanwhile) console.log(`  note: the way up of a press on ${target} came to something else`)
     if (heard.presses) return
     console.log(`  note: the browser lost a press on ${target}: pressed again`)
@@ -132,7 +138,20 @@ async function isOver(page, target, how) {
     if (!is) await page.locator('[data-slot=toast]:hover [data-slot=toast-close]').click({ timeout: 500 }).catch(() => {})
     return false
   }, 16)
-  if (!on) throw new Error(`the pointer never came to ${target}`)
+  if (!on) throw new Error(`the pointer never came to ${target}: ${await inTheWay(target)}`)
+}
+
+// inTheWay says for the log what keeps the pointer from something: what lies where it is, and what the page takes the pointer
+// to be on; or that there is nothing of the kind, or more than one.
+function inTheWay(target) {
+  const look = (el) => {
+    const said = (one) => (one ? `<${one.localName} class="${one.className}"> ${one.textContent.trim().slice(0, 60)}` : 'nothing')
+    const { x, y, width, height } = el.getBoundingClientRect()
+    const there = el.ownerDocument.elementFromPoint(x + width / 2, y + height / 2)
+    const lies = el.contains(there) ? `it lies free${el.disabled ? ', and is off' : ''}` : `${said(there)} is there`
+    return `at ${Math.round(x)}, ${Math.round(y)} ${lies}, and the pointer is on ${said([...el.ownerDocument.querySelectorAll(':hover')].at(-1))}`
+  }
+  return target.evaluate(look, null, { timeout: 500 }).catch((error) => error.message.split('\n')[0])
 }
 
 // wordsUnder gives the words in a row that a key lies over which only shows as the pointer comes: whoever reads the row has

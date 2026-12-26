@@ -1058,8 +1058,7 @@ do_plan() {
   # repo: from flag on first plan, remembered afterwards
   if [ -n "$REPO" ]; then
     [ -d "$REPO" ] || die "--repo '$REPO' is not a directory"
-    (cd "$REPO" && git rev-parse --git-dir >/dev/null 2>&1) \
-      || die "'$REPO' is not a git repository. Decomposed runs need worktrees, and there is no honest fallback without them." 3
+    forge_need_repo "$REPO" ". Decomposed runs need worktrees, and there is no honest fallback without them."
     # As every program of this system reads it: on Windows Git Bash's own /c/Users/... is no folder to Python or to git.
     forge_host_path "$(cd "$REPO" && pwd)" > "$PLAN/repo"
   fi
@@ -4530,7 +4529,8 @@ do_run() {
 # repository by forge and never committed by it, so they must not block forge's own integrate, nor be
 # what a person is told to commit or stash.
 user_tree_changes() { # user_tree_changes <repo>
-  git -C "$1" status --porcelain -- . ':(exclude).forge/memory.md' ':(exclude).forge/ledger.tsv' 2>/dev/null
+  # By the person's own settings here: who has git leave out new files (status.showUntrackedFiles) is not asked about them.
+  command git -C "$1" status --porcelain -- . ':(exclude).forge/memory.md' ':(exclude).forge/ledger.tsv' 2>/dev/null
 }
 
 # --- verify -------------------------------------------------------------------
@@ -4644,9 +4644,12 @@ $(printf '%s\n' "$dirty" | head -10)"
   forge_worktree_add "$REPO" "$candidate" --detach "$parent" > "$out/setup.log" 2>&1 || return 3
   forge_worktree_event created "$PLAN" "$REPO" "$candidate" - candidate
   integrate_record "$out" trying "$cur" "$parent" "$target"
-  # This merge is the user's, on their own branch: signed when they sign their commits.
-  local sign=(); [ "$(git -C "$REPO" config --bool --get commit.gpgsign 2>/dev/null)" != true ] || sign=(-S)
-  if ! forge_merge "$candidate" ${sign[@]+"${sign[@]}"} --no-ff -m "forge: integrate run $run_id" "$target" > "$out/merge.log" 2>&1; then
+  # This merge is the user's, on their own branch: signed when they sign their commits, and refused where they take in only
+  # what is signed, for forge's commits are not.
+  local own=()
+  [ "$(git -C "$REPO" config --bool --get commit.gpgsign 2>/dev/null)" != true ] || own+=(-S)
+  [ "$(git -C "$REPO" config --bool --get merge.verifySignatures 2>/dev/null)" != true ] || own+=(--verify-signatures)
+  if ! forge_merge "$candidate" ${own[@]+"${own[@]}"} --no-ff -m "forge: integrate run $run_id" "$target" > "$out/merge.log" 2>&1; then
     git -C "$candidate" diff --name-only --diff-filter=U > "$out/conflict.files" 2>/dev/null
     if [ ! -s "$out/conflict.files" ]; then
       integrate_record "$out" refused "$cur" "$parent" "$target"
@@ -4830,8 +4833,7 @@ do_auto() {
   [ -n "$GOAL" ] || die "auto needs --goal-file FILE"
   [ -f "$GOAL" ] && [ -r "$GOAL" ] || die "--goal-file '$GOAL' is not a readable file"
   [ ! -e "$PLAN/tasks.tsv" ] || die "auto starts a new plan; use plan and run on an existing one"
-  (cd "$REPO" && git rev-parse --git-dir >/dev/null 2>&1) \
-    || die "'$REPO' is not a git repository. Decomposed runs need worktrees, and there is no honest fallback without them." 3
+  forge_need_repo "$REPO" ". Decomposed runs need worktrees, and there is no honest fallback without them."
   has_a_commit "$REPO"          # before the planner is paid for
   plans_name_check "$PLAN"
   mkdir -p "$PLAN" || die "could not create plan dir '$PLAN'" 3

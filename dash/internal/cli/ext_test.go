@@ -312,8 +312,12 @@ func TestExtCommandsGoThroughTheRunningApp(t *testing.T) {
 		t.Fatalf("dev: %d %q", code, errOut.String())
 	}
 	got := app.calls()[2:]
-	load := `dev {"dir":` + strconv.Quote(folder) + `}`
-	if len(got) != 3 || got[0] != load || got[1] != load || got[2] != `dev {"dir":`+strconv.Quote(folder)+`,"drop":true}` {
+	named, err := json.Marshal(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	load := `dev {"dir":` + string(named) + `}`
+	if len(got) != 3 || got[0] != load || got[1] != load || got[2] != `dev {"dir":`+string(named)+`,"drop":true}` {
 		t.Fatalf("dev sent %q", got)
 	}
 	lines := out.lines()

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"net"
 	"net/http"
 	"os"
@@ -144,7 +145,7 @@ func TestStateRoundTripIsPrivateToTheUser(t *testing.T) {
 			t.Fatalf("server.json is %o, want 600: it holds the token", mode)
 		}
 	}
-	if leftovers, _ := filepath.Glob(filepath.Join(dir, stateFile+".*")); len(leftovers) != 0 {
+	if leftovers, _ := fs.Glob(os.DirFS(dir), stateFile+".*"); len(leftovers) != 0 {
 		t.Fatalf("temporary files left behind: %v", leftovers)
 	}
 }

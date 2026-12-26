@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Shared artifact operations. A private index never stages or unstages user work.
 _FORGE_ARTIFACT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$_FORGE_ARTIFACT_DIR/forge-lib-git.sh"
 
 _forge_links_script() {
   if [ -n "${SKILL_DIR:-}" ] && [ -f "$SKILL_DIR/scripts/forge-review-links.py" ]; then
@@ -122,16 +123,29 @@ _forge_copy_objects() (
     git -C "$dest" index-pack --stdin >/dev/null
 )
 
+# forge_need_repo <folder> <why it takes one>: ends the script (3) where the folder is no git repository, or is one that git leaves
+# alone, as another user's or on a disk that does not say whose it is; then with the line that allows it.
+forge_need_repo() {
+  local said allow
+  said="$(cd "$1" && LC_ALL=C git rev-parse --git-dir 2>&1)" && return 0
+  allow="$(printf '%s\n' "$said" | sed -n 's/^[[:space:]]*\(git config .*safe\.directory .*\)/\1/p' | head -1)"
+  [ -z "$allow" ] || die "'$1' belongs to another user of this computer, so git leaves it alone. If you trust what is in it, run this and try again: $allow" 3
+  die "'$1' is not a git repository$2" 3
+}
+
 # --- the commits forge makes ---
 # Its commits and merges are the record of a run: made by itself, on forge/ branches, in worktrees of its own, and
 # judged by the task's review and the run's checks. What a repository sets up for the commits of a person stays out of
 # them. A commit hook looks for tools a worktree may not have, wants another kind of message, or changes files after
 # their diff was taken for the review, and one that lives in the repository may be one the task has just written; a
 # signature says that the user made the commit, and can ask for a passphrase while nobody is there; a resolution that
-# git remembers (rerere) is one that nobody reviewed. FORGE_COMMIT_HOOKS=on leaves the hooks and the signature to git.
+# git remembers (rerere) is one that nobody reviewed. What a person allows for merges of their own (merge.ff = only, or signed
+# commits alone) would refuse these. FORGE_COMMIT_HOOKS=on leaves the hooks and the signatures to git. Why git made none is
+# read out of its English words (_GIT_ASIDE in ui/forge_ui/reader.py).
 forge_git() { # forge_git <git arguments>: git for a commit or a merge of forge's own
-  if [ "${FORGE_COMMIT_HOOKS:-off}" = on ]; then git -c rerere.enabled=false "$@"
-  else git -c rerere.enabled=false -c core.hooksPath=/dev/null -c commit.gpgsign=false "$@"; fi
+  local own=(-c rerere.enabled=false -c merge.ff=true)
+  [ "${FORGE_COMMIT_HOOKS:-off}" = on ] || own+=(-c core.hooksPath=/dev/null -c commit.gpgsign=false -c merge.verifySignatures=false)
+  LANGUAGE=en git "${own[@]}" "$@"
 }
 
 # forge_merge <worktree> <git merge arguments>: a merge in the user's name, or in forge's where git knows no name for

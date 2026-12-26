@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Giamme/forge/dash/internal/command"
@@ -100,8 +101,11 @@ func TestAFolderIsOpenedAsTheProjectItIsIn(t *testing.T) {
 		t.Errorf("a forge that cannot say: %v", err)
 	}
 	failure = live.ErrDown
-	if _, err := folders.Open(ctx, root); !errors.Is(err, command.ErrNoData) {
-		t.Errorf("while the data server is down: %v", err)
+	for _, why := range []string{"no Python 3.9 or later was found", ""} { // the words are all that a window opened with the folder shows
+		folders.why = func() string { return why }
+		if _, err := folders.Open(ctx, root); !errors.As(err, &missing) || !strings.Contains(missing.Detail, root) || !strings.HasSuffix(missing.Detail, why) {
+			t.Errorf("while there is no data server (%q): %v", why, err)
+		}
 	}
 	if told != 1 {
 		t.Errorf("told %d times after what failed", told)

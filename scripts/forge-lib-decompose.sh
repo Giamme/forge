@@ -283,13 +283,13 @@ except Exception:
     || { echo ERROR > "$tdir/status"; note "$id: its sub-plan has no valid task order (see $sub/tasks.tsv)"; return 1; }
   # The run's own budgets, as they are now (`forge control set` changes them in a run at work), and its bound apply
   # to the subtasks too. A nested run gets a shorter grace on an interrupt than the run above it, so it has ended
-  # before that one stops waiting for it.
+  # before that one stops waiting for it. (LC_ALL=C: "6,0" is no number to forge-schedule.py.)
   args=(--no-forecast --max-parallel "${FORGE_TREE_CAP:-$(cat "$PLAN/max_parallel" 2>/dev/null || echo 3)}")
   retry="$(cat "$PLAN/retry_budget" 2>/dev/null || echo "${FORGE_RUN_RETRY_FAILED:-0}")"
   infra="$(cat "$PLAN/infra_budget" 2>/dev/null || echo "${FORGE_RUN_INFRA_RETRIES:-0}")"
   [ "$retry" -gt 0 ] 2>/dev/null && args+=(--retry-failed "$retry")
   [ "$infra" -gt 0 ] 2>/dev/null && args+=(--infra-retries "$infra")
-  grace="$(awk -v g="${FORGE_INTERRUPT_GRACE:-10}" 'BEGIN { g += 0; if (g <= 0) g = 10; printf "%.1f", g * 0.6 }')"
+  grace="$(LC_ALL=C awk -v g="${FORGE_INTERRUPT_GRACE:-10}" 'BEGIN { g += 0; if (g <= 0) g = 10; printf "%.1f", g * 0.6 }')"
   note "$id: running its $(all_ids "$sub/tasks.tsv" | grep -c .) subtasks (their plan: $sub)"
   FORGE_INTERRUPT_GRACE="$grace" FORGE_PLAN_LOCK="" FORGE_DATASET_TRIGGER="" \
     /bin/bash "$SELF" run "$sub" "${args[@]}" > "$tdir/sub.out" 2>&1 </dev/null || rc=$?

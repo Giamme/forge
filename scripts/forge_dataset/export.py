@@ -32,6 +32,8 @@ import time
 from collections import Counter, defaultdict
 from pathlib import Path
 
+import forge_git
+
 from . import SKILL, connect, data_home, is_side_role, read_blob
 from .harvest import review_completeness
 from .states import assemble, retry, siblings, task_size
@@ -84,7 +86,7 @@ def forge_rev_estimate(ts: float) -> str | None:
     key = int(ts)
     if key not in _ESTIMATES:
         try:
-            out = subprocess.run(['git', '-C', str(SKILL), 'log', '-1', '--format=%H', '--before=@%d' % key],
+            out = subprocess.run(forge_git.command('-C', SKILL, 'log', '-1', '--format=%H', '--before=@%d' % key),
                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=10,
                                  env=dict(os.environ, GIT_OPTIONAL_LOCKS='0'))
             rev = out.stdout.decode().strip() if out.returncode == 0 else ''

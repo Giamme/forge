@@ -513,7 +513,8 @@ case "${FORGE_SESSION_TOOLS:-lean}" in
   lean)
     case "$HARNESS" in claude|openclaude) [ -n "$AGENT_SPEC" ] || LEAN=1 ;; esac
     # A repository that keeps skills of its own wrote them for whoever works in it.
-    [ "$LEAN" != 1 ] || ! compgen -G "$REPO/.$HARNESS/skills/*/SKILL.md" >/dev/null || LEAN_TOOLS="$LEAN_TOOLS,Skill" ;;
+    # From inside the folder: a [ in the path of the repository would be read as part of the pattern.
+    [ "$LEAN" != 1 ] || ! (cd "$REPO/.$HARNESS/skills" 2>/dev/null && compgen -G '*/SKILL.md' >/dev/null) || LEAN_TOOLS="$LEAN_TOOLS,Skill" ;;
   full) ;;
   *) die "FORGE_SESSION_TOOLS must be lean or full" ;;
 esac

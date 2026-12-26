@@ -65,6 +65,20 @@ describe('a window in which the app stopped', () => {
     await waitFor(() => expect(ws.readyState).toBe(3))
   })
 
+  it('says that the browser translated the page, and blames no extension for it', async () => {
+    document.documentElement.lang = 'it' // Chrome's translation writes its own language there
+    try {
+      await open('/#/home')
+      const page = screen.getByRole('alert')
+      expect(page).toHaveTextContent('Turn the translation off, then load it again.')
+      expect(page).not.toHaveTextContent('extension may be the cause')
+      expect(within(page).queryByRole('button', { name: 'Start without extensions' })).toBeNull()
+      expect(within(page).getByRole('button', { name: 'Load it again' })).toBeInTheDocument()
+    } finally {
+      document.documentElement.removeAttribute('lang')
+    }
+  })
+
   it('copies what someone who looks for the cause needs', async () => {
     await open('/#/library/skills')
     fireEvent.click(screen.getByRole('button', { name: 'Copy the details' }))

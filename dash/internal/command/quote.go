@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/Giamme/forge/dash/internal/forgefind"
 )
 
 // safe are the words a POSIX shell (bash, zsh) reads as they are.
@@ -31,14 +33,14 @@ func Line(argv []string) string {
 	return strings.Join(words, " ")
 }
 
-// Program is the argv that starts the forge at root, and how a command line names it: `forge` when
-// the forge on PATH is that one, so the line pasted in a terminal runs the same forge, else its path.
-// forge is a bash script; on Windows it runs through Git Bash, as forge-ui's calls do
+// Program is the argv that starts the forge at root, and the word that names it in a command line, which Line quotes as
+// any other: `forge` when the forge on PATH starts that one, so the line pasted in a terminal runs the same forge, else its
+// path. forge is a bash script; on Windows it runs through Git Bash, as forge-ui's calls do
 // (scripts/forge_proc.py resolve_win_command).
 func Program(root, goos string, look func(file string) (string, error), getenv func(string) string) ([]string, string) {
 	script := filepath.Join(root, "forge")
-	shown := Quote(filepath.ToSlash(script))
-	if found, err := look("forge"); err == nil && samePath(found, script) {
+	shown := filepath.ToSlash(script)
+	if found, err := look("forge"); err == nil && forgefind.Starts(found, root) {
 		shown = "forge"
 	}
 	if goos == "windows" {
@@ -78,15 +80,6 @@ func ProgramEnv(env []string, goos string) []string {
 		return out
 	}
 	return append(out, "MSYS="+strings.Join(kept, " "))
-}
-
-func samePath(a, b string) bool {
-	first, err := os.Stat(a)
-	if err != nil {
-		return false
-	}
-	second, err := os.Stat(b)
-	return err == nil && os.SameFile(first, second)
 }
 
 // windowsBash is Git Bash: FORGE_BASH or BASH when set, the usual install, then bash on PATH, but not

@@ -85,6 +85,15 @@ up for those stays out of it:
 `FORGE_COMMIT_HOOKS=on` in forge's environment leaves hooks and signatures to git, as for any commit. A commit that a
 hook then refuses fails its task (`ERROR`), with the hook's words in `tasks/<id>/commit.out`.
 
+## Your own git settings
+
+What git prints in a run is for forge and the agents to read: the patch that a reviewer judges, the names of what changed.
+So forge asks for it as git writes it by default, whatever your `~/.gitconfig` says of prefixes (`diff.mnemonicPrefix`,
+`diff.noprefix`), colors, a diff viewer (`diff.external`, `textconv`), lines of context, signatures in a log or new files left
+out of a status. Your name, your signature on the merge into your branch, line endings and filters such as Git LFS go by
+your settings as ever, and so does each `git` that an agent or your check command runs. If you take in signed commits only
+(`merge.verifySignatures`), `integrate` keeps to it and does not make the merge, for forge's commits are not signed.
+
 ## Preconditions
 
 - Not a git repo → decomposed runs refuse. Worktrees are impossible and there's no honest

@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -198,9 +199,11 @@ func folders(env Env) []string {
 			filepath.Join(env.Home, ".claude", "skills", "forge"),
 			filepath.Join(env.Home, ".npm-global", "lib", pkg),
 			filepath.Join(env.Home, ".local", "lib", pkg))
-		nvm, _ := filepath.Glob(filepath.Join(env.Home, ".nvm", "versions", "node", "*", "lib", pkg))
-		sort.Slice(nvm, func(i, j int) bool { return nodeVersion(nvm[i]) > nodeVersion(nvm[j]) })
-		out = append(out, nvm...)
+		for _, node := range NvmNodes(env.Home) {
+			if dir := filepath.Join(node, "lib", pkg); isDir(dir) {
+				out = append(out, dir)
+			}
+		}
 	}
 	if env.GOOS == "windows" {
 		if env.AppData != "" {
@@ -212,20 +215,63 @@ func folders(env Env) []string {
 	return unique(out)
 }
 
-// nodeVersion orders nvm folders newest first: ".../node/v22.3.1/lib/..." gives a sortable key.
-func nodeVersion(path string) string {
-	parts := strings.Split(filepath.ToSlash(path), "/")
-	for i, part := range parts {
-		if part == "node" && i+1 < len(parts) {
-			var key strings.Builder
-			for _, number := range strings.Split(strings.TrimPrefix(parts[i+1], "v"), ".") {
-				n, _ := strconv.Atoi(number)
-				key.WriteString(strconv.Itoa(100000 + n))
-			}
-			return key.String()
-		}
+// NvmNodes are the folders of the Nodes that nvm keeps in a home folder, the newest first. The folder is read, not looked
+// through by a pattern: the way to it may hold a sign that means something in one, as "[" does.
+func NvmNodes(home string) []string {
+	kept := filepath.Join(home, ".nvm", "versions", "node")
+	entries, _ := os.ReadDir(kept) // none for a person without nvm
+	sort.SliceStable(entries, func(i, j int) bool {
+		return CompareVersions(strings.TrimPrefix(entries[i].Name(), "v"), strings.TrimPrefix(entries[j].Name(), "v")) > 0
+	})
+	nodes := make([]string, len(entries))
+	for i, entry := range entries {
+		nodes[i] = filepath.Join(kept, entry.Name())
 	}
-	return ""
+	return nodes
+}
+
+// Starts says whether program, a `forge` that PATH finds, starts the forge at root: it is root's own script, npm's link to
+// its forge.js, or the small script that npm on Windows, and pnpm everywhere, put there in place of a link.
+func Starts(program, root string) bool {
+	entry := filepath.Join(root, "bin", "forge.js")
+	if sameFile(program, filepath.Join(root, "forge")) || sameFile(program, entry) {
+		return true
+	}
+	if info, err := os.Stat(program); err != nil || !info.Mode().IsRegular() || info.Size() > shimSize {
+		return false
+	}
+	text, err := os.ReadFile(program)
+	if err != nil {
+		return false
+	}
+	if named := beside.FindSubmatch(text); named != nil {
+		return sameFile(filepath.Join(filepath.Dir(program), filepath.FromSlash(strings.ReplaceAll(string(named[1]), `\`, "/"))), entry)
+	}
+	named := target.FindSubmatch(text)
+	return named != nil && sameFile(string(named[1]), entry)
+}
+
+// How such a script names the program it starts: npm's, and pnpm's up to 11, from the script's own folder, pnpm's since 12 in
+// a line for programs that read it. They are shorter than shimSize.
+var (
+	beside = regexp.MustCompile(`"(?:%~?dp0%?|\$basedir)[\\/]([^"\r\n]*[\\/]bin[\\/]forge\.js)"`)
+	target = regexp.MustCompile(`(?m)^# cmd-shim-target=([^\r\n]*[\\/]bin[\\/]forge\.js)\r?$`)
+)
+
+const shimSize = 16 << 10
+
+func sameFile(a, b string) bool {
+	first, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	second, err := os.Stat(b)
+	return err == nil && os.SameFile(first, second)
+}
+
+func isDir(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
 }
 
 func unique(paths []string) []string {

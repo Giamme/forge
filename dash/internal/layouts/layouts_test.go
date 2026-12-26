@@ -3,6 +3,7 @@ package layouts
 import (
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -232,7 +233,7 @@ func TestMovesABrokenFileAside(t *testing.T) {
 	if !strings.Contains(note, "was moved to") || len(s.List()) != 0 {
 		t.Fatalf("%q %v", note, s.List())
 	}
-	aside, _ := filepath.Glob(filepath.Join(dir, "layouts.json.broken-*"))
+	aside, _ := fs.Glob(os.DirFS(dir), "layouts.json.broken-*")
 	if len(aside) != 1 {
 		t.Fatalf("moved aside: %v", aside)
 	}

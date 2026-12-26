@@ -320,9 +320,15 @@ class EndedNumberTests(unittest.TestCase):
         return forge_proc.process_start_time(self.app) == self.began
 
     def forget(self) -> int:
-        """The launcher's number, now that nobody holds it any more."""
-        number, self.launcher = self.launcher.pid, None
+        """The launcher's number, once nobody holds it any more: neither this test nor a virus scanner, which looks at each program
+        that starts and lets go of it a little later."""
+        number = self.launcher.pid
+        launched = forge_proc._win_times(number)[0]
+        self.launcher = None
         gc.collect()
+        until = time.monotonic() + 30
+        while launched and forge_proc._win_times(number)[0] == launched and time.monotonic() < until:
+            time.sleep(0.05)
         return number
 
     def ask(self, *words) -> str:
