@@ -2211,7 +2211,7 @@ class IndependenceTests(unittest.TestCase):
             if path.parent.name == 'forge_decide' and path.name == 'labels.py':
                 # `forge decide report`/`replay` measure gates on the store, read-only; no prompt is built there.
                 imports = [line.strip() for line in text.splitlines() if 'forge_dataset' in line and 'import' in line]
-                self.assertEqual(imports, ['from forge_dataset import dataset_dir', 'from forge_dataset import export'])
+                self.assertEqual(imports, ['from forge_dataset import dataset_dir, for_reading', 'from forge_dataset import export'])
                 continue
             if path.name == 'forge-compare.py':
                 # `forge runs compare` reads tokens/time and the forecast for the operator's screen and records one

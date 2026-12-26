@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -103,9 +104,10 @@ class Base(unittest.TestCase):
         for name in VARIABLES:
             self.env.pop(name, None)
 
-    def closed(self, folder):
+    def closed(self, folder, *inner):
         """Keeps every program from writing in this folder, as the sandbox of an agent does. What it gives goes before a command, and
-        self.way_out is what forge says of the sandbox."""
+        self.way_out is what forge says of the sandbox. ``inner`` are the folders in it that have to be closed one by one where only
+        their permissions can do that."""
         unshare, mount, first = shutil.which('unshare'), shutil.which('mount'), self.root / 'bwrap'
         if unshare and mount:
             first.symlink_to('/bin/sh')
@@ -116,8 +118,9 @@ class Base(unittest.TestCase):
                 return before
         if not os.geteuid():
             self.skipTest('root writes everywhere, and may not mount here')
-        os.chmod(folder, 0o555)
-        self.addCleanup(os.chmod, folder, 0o755)
+        for path in (folder, *inner):
+            os.chmod(path, 0o500)
+            self.addCleanup(os.chmod, path, 0o755)
         if sys.platform == 'darwin':
             self.env['CODEX_SANDBOX'], self.way_out = 'seatbelt', WAY_OUT
         return []
@@ -166,6 +169,36 @@ class ClosedTests(Base):
         self.assertEqual(self.git('for-each-ref', 'refs/heads/forge'), b'')
         done = self.forge('forge-parallel.sh', 'run', plan, '--dry-run', before=before)
         self.assertEqual(done.returncode, 0, done.stderr)
+
+    def test_the_dataset_is_read_where_its_folder_takes_no_files(self):
+        data = self.root / 'data'
+        self.env['FORGE_DATA_HOME'] = str(data)
+        self.plan()                     # with what it planned an event in there
+        before = self.closed(data, data / 'dataset')
+        asked = [['dump'], ['status', '--json'], ['routing'], ['history'], ['outcomes', '--dry-run']]
+        outside = [self.forge('forge', 'dataset', *words) for words in asked]
+        self.assertIn('"kind": "plan"', outside[0].stdout, outside[0].stderr)
+        for words, was in zip(asked, outside):
+            with self.subTest(words[0]):
+                done = self.forge('forge', 'dataset', *words, before=before)
+                self.assertEqual((done.returncode, done.stdout, done.stderr), (0, was.stdout, was.stderr))
+        for words in (['import', '--registry'], ['outcomes'], ['export']):
+            with self.subTest(words[0]):
+                self.assertIn(str(data), self.one_line(1, 'forge', 'dataset', *words, before=before))
+
+    def test_a_dataset_that_somebody_has_open_is_read_whole(self):
+        """What was written last is not in the file yet then, but in one beside it."""
+        data = self.root / 'data'
+        self.env['FORGE_DATA_HOME'] = str(data)
+        self.plan()
+        db = sqlite3.connect(data / 'dataset/dataset.sqlite', isolation_level=None)
+        self.addCleanup(db.close)
+        db.execute("INSERT INTO meta(key, value) VALUES ('last', 'written')")
+        self.assertTrue((data / 'dataset/dataset.sqlite-wal').stat().st_size)
+        script = ('import sys; sys.path.insert(0, sys.argv[1]); import forge_dataset as f; '
+                  "print(f.connect().execute(\"SELECT value FROM meta WHERE key = 'last'\").fetchone())")
+        done = subprocess.run([*self.closed(data, data / 'dataset'), sys.executable, '-c', script, str(SCRIPTS)], env=self.env, capture_output=True, text=True)
+        self.assertEqual(done.stdout, "('written',)\n", done.stderr)
 
     def test_a_sandbox_that_lets_forge_write_is_none_of_its_business(self):
         plan, before = self.plan(), self.closed(self.root / 'bin')

@@ -95,13 +95,21 @@ def unreadable(path: str | os.PathLike[str]) -> str | None:
     return None
 
 
-def main(argv) -> int:
-    probe = os.path.join(argv[0], '.forge-%d' % os.getpid())
+def closed(folder: str | os.PathLike[str]) -> OSError | None:
+    """What keeps this user from making something in ``folder``, None where it can."""
+    probe = os.path.join(folder, '.forge-%d' % os.getpid())
     try:
         os.mkdir(probe)
         os.rmdir(probe)
     except OSError as error:
-        print('forge: cannot write in ' + words(OSError(error.errno, error.strerror, argv[0])), file=sys.stderr)
+        return OSError(error.errno, error.strerror, os.fspath(folder))
+    return None
+
+
+def main(argv) -> int:
+    error = closed(argv[0])
+    if error:
+        print('forge: cannot write in ' + words(error), file=sys.stderr)
         return 3
     return 0
 

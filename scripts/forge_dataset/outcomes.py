@@ -40,7 +40,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import sqlite3
 import subprocess
 import time
 from collections import Counter, defaultdict
@@ -48,7 +47,7 @@ from pathlib import Path
 
 import forge_git
 
-from . import dataset_dir, record, sha256
+from . import dataset_dir, for_reading, record, sha256
 
 HORIZON_DAYS = 14
 GIT_TIMEOUT_S = 120
@@ -112,7 +111,7 @@ def read_store():
     path = dataset_dir() / 'dataset.sqlite'
     if not path.exists():
         return None
-    db = sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True, timeout=5)
+    db = for_reading(path, 5)
     try:
         rows = db.execute("SELECT kind, run, task, repo, ts, data FROM events WHERE kind IN ('event', 'attempt')"
                           ).fetchall()
