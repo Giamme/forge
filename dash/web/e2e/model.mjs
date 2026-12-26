@@ -1003,7 +1003,7 @@ async function inTabs({ page, step, fail, picture, at, goTo, keys, bin, env, dir
   await shows('the middle button', 'Model,Crane*')
   await tab('Model').click()
   await card('models/buoy').focus()
-  await keys('Control+Enter')
+  await keys('ControlOrMeta+Enter')
   await its('Buoy')
   await shows('Ctrl Enter', 'Model,Crane,Buoy*')
   await tab('Model').click()
