@@ -158,7 +158,7 @@ def act(rm, row, action, actor):
             return '%s: %s' % (path, error.strerror or error)
         record(rm, row, actor)
         return None
-    code, _, err = rm.git(repo, 'worktree', 'remove', path)
+    code, _, err = rm.remove_worktree(repo, path)
     if code != 0:
         return first_line(err) or 'git worktree remove exit %d' % code
     record(rm, row, actor)

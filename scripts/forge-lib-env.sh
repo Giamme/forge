@@ -16,8 +16,8 @@ set +o noclobber +o noglob
 shopt -u nullglob failglob dotglob nocaseglob nocasematch xpg_echo
 
 # One repository can be named for every git: in a shell of yadm's or vcsh's, by git for an alias in a worktree and for a hook, in
-# the terminal of the editor that a commit opened. A git in a task's worktree would work on that one, and forge's own commits came
-# onto the user's branch. forge says itself which folder it means.
+# the terminal of the editor that a commit opened. A git in a task's worktree would work on that one: a scripted task emptied the
+# user's own folder, and forge's commits came onto their branch. forge says itself which folder it means.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE GIT_PREFIX
 
 forge_is_windows() {

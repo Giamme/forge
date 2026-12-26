@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import time
@@ -572,6 +573,27 @@ def end_group(pid: int, identity: str | None = None, wait: float = 5) -> None:
             kill_tree(pid, force=True)
             return
         time.sleep(0.1)
+
+
+def unlink_junctions(folder: str | os.PathLike[str]) -> None:
+    """Takes the links to other folders out of a worktree that git is about to remove. A junction (`mklink /J`, as a set-up or an
+    agent gives a worktree the project's node_modules) is a folder like any other to git for Windows: before 2.54 it deleted what the
+    link leads to, and a later one leaves the link where it is, and so the worktree's folder too."""
+    if not IS_WINDOWS:
+        return
+    top = os.path.abspath(folder)
+    folders = [top if top.startswith('\\\\') else '\\\\?\\' + top]       # so written, a path may have more than 260 letters
+    while folders:
+        try:
+            with os.scandir(folders.pop()) as listing:
+                entries = list(listing)
+        except FileNotFoundError:
+            continue        # it is gone already
+        for entry in entries:
+            if entry.stat(follow_symlinks=False).st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT:
+                os.rmdir(entry.path)        # the link alone
+            elif entry.is_dir(follow_symlinks=False):
+                folders.append(entry.path)
 
 
 def remove_tree(path: str | os.PathLike[str], wait: float = 5) -> None:

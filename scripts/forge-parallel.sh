@@ -4349,7 +4349,7 @@ do_run() {
   if [ -s "$PLAN/results.tsv" ]; then
     for id in $(awk -F'\t' '$2=="MERGED" {print $1}' "$PLAN/results.tsv"); do
       [ -e "$wt_root/$id" ] || continue
-      (cd "$REPO" && git worktree remove --force "$wt_root/$id" >/dev/null 2>&1) \
+      forge_worktree_remove "$REPO" --force "$wt_root/$id" >/dev/null 2>&1 \
         && forge_worktree_event removed "$PLAN" "$REPO" "$wt_root/$id" "forge/$run_id/$id" task "$id"
     done
     # What the one review of a group read. The integration branch has it now.
@@ -4707,7 +4707,7 @@ $(printf '%s\n' "$dirty" | head -10)"
   # can still fail and make the command's exit code say otherwise.
   forge_dataset_event integrate_advanced --dir "$PLAN" --set branch="$cur" --set parent="$parent" \
     --set candidate="$candidate_sha" --set target="$target" --set verification="$(cat "$out/verification.status" 2>/dev/null)"
-  git -C "$REPO" worktree remove "$candidate" || return 3
+  forge_worktree_remove "$REPO" "$candidate" || return 3
   forge_worktree_event removed "$PLAN" "$REPO" "$candidate" - candidate
   echo "merged candidate of $int_br into $cur (verification: $(cat "$out/verification.status"))"
 }

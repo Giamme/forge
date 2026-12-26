@@ -198,6 +198,25 @@ class ForgeProcTests(unittest.TestCase):
                 forge_proc.remove_tree(folder, wait=0.2)
             self.assertEqual(raised.exception.errno, errno.ENOTEMPTY)
 
+    @unittest.skipUnless(forge_proc.IS_WINDOWS, 'only Windows has links that git takes for folders')
+    def test_a_link_to_another_folder_goes_and_what_it_leads_to_stays(self) -> None:
+        from _winapi import CreateJunction
+        with tempfile.TemporaryDirectory() as tmp:
+            mine, tree = Path(tmp) / 'mine', '\\\\?\\' + os.path.join(os.path.realpath(tmp), 'tree')
+            deep = os.path.join(tree, *['a folder with a long name'] * 12)      # Windows' own limit is 260 letters
+            os.makedirs(deep)
+            mine.mkdir()
+            (mine / 'kept.txt').write_text('mine')
+            links = [os.path.join(tree, 'node_modules'), os.path.join(tree, 'a folder with a long name', 'one more'), os.path.join(deep, 'data')]
+            for link in links:
+                CreateJunction(str(mine), link)
+                self.assertEqual(os.listdir(link), ['kept.txt'])
+            forge_proc.unlink_junctions(Path(tmp) / 'tree')
+            self.assertEqual([link for link in links if os.path.lexists(link)], [])
+            self.assertEqual((mine / 'kept.txt').read_text(), 'mine')
+            forge_proc.unlink_junctions(Path(tmp) / 'gone already')
+            shutil.rmtree(tree)         # the temporary folder's own end does not reach that deep
+
     def test_mask_sigterm_and_install_signal(self) -> None:
         with forge_proc.mask_sigterm():
             called = True

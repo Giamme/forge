@@ -24,7 +24,8 @@ What forge never does to your branch and working tree, what it refuses to run on
   worktrees, which is why worktrees are mandatory there rather than an optimization.
 - A failed task's branch and worktree are **never** deleted — they're the only record of what
   went wrong and the only thing to retry from. A successful task's worktree is removed only
-  after `results.tsv` is written and read back.
+  after `results.tsv` is written and read back. Of a link in it, such as one to the project's
+  `node_modules`, only the link goes, on Windows (`mklink /J`) too.
 - QA runs in a disposable repository. Mutations to the source or review snapshot invalidate
   acceptance. Disabled editing tools alone do not prevent writes through Bash.
 - A review snapshot is as large as the repository's tree, so forge removes it once its review
