@@ -287,7 +287,8 @@ decomposed task then ends as **`INFRA`**, not `ERROR`/`FAIL`, and:
   needs a paused model or harness waits; the others keep running. Unstarted tasks stay
   `PENDING` (never `BLOCKED`), and once nothing else can run `run` exits **8**: fix the cause,
   then run the same command again;
-- `run --infra-retries M` waits instead — up to `M` waits per paused scope, using the provider's
+- `run --infra-retries M` waits instead (a run that the dashboard app or `forge run start` starts has
+  `M` = 5, since nobody watches it) — up to `M` waits per paused scope, using the provider's
   retry-after hint when it gave one (capped at 6 hours) and otherwise the backoff shape — and
   resumes that scope's tasks in the same run. `--infra-backoff` picks the shape: `exp:60` by
   default (60 s doubling to 30 min; `FORGE_INFRA_BACKOFF` sets that base), `exp:<base>,<cap>`,

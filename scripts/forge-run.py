@@ -34,7 +34,9 @@ next     Plans the next stage of a goal that PLAN_DIR's planner found larger tha
          prints, waits and exits as plan does.
 show     The plan's state, as below. Works on any plan dir, made here or not.
 start    Starts the run of a plan that waits for approval, detached: `forge-parallel.sh run PLAN_DIR` with
-         the run flags plan kept, then the ones given here (of a flag given twice, the later wins). Its
+         the run flags plan kept, then the ones given here (of a flag given twice, the later wins). Nobody
+         watches such a run, so it waits out a usage limit, a rate limit or a lost network up to five times and
+         goes on by itself; --infra-retries, or infra_retries in the profile's policy, says otherwise. Its
          output goes to <plan dir>/run-<epoch>.log and its exit code to run-<epoch>.done. The run registers
          itself as every run does, so forge-ui and the dashboard app list it. Prints the state (`started`)
          and exits 0 once the run is started.
@@ -120,6 +122,7 @@ if str(_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS))
 import forge_decompose  # noqa: E402
 import forge_failure  # noqa: E402
+import forge_infra  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
 import forge_split  # noqa: E402
@@ -322,6 +325,12 @@ def planned_by(plan: Path):
     return first_line(plan / 'planner')
 
 
+def run_flags(plan: Path, given: list) -> list:
+    """The flags a run starts with. Nobody watches it, so it waits out a limit unless the ones given say otherwise: of a
+    flag given twice, the later wins."""
+    return [*forge_infra.unwatched(plan), *given]
+
+
 def describe(plan: Path, log_lines=LOG_LINES, planner_events=PLANNER_EVENTS) -> dict:
     """The plan's state (see the module doc)."""
     state = read_state(plan) or {}
@@ -348,7 +357,7 @@ def describe(plan: Path, log_lines=LOG_LINES, planner_events=PLANNER_EVENTS) -> 
         out['waves'] = len({task['wave'] for task in out['tasks'] if task['wave'] is not None})
         start = ['forge', 'run', 'start', str(plan)]
         out['start'] = dict(argv=start, line=quoted(start))
-        command = [str(PARALLEL), 'run', str(plan), *state.get('run_args', [])]
+        command = [str(PARALLEL), 'run', str(plan), *run_flags(plan, state.get('run_args', []))]
         out['run_command'] = dict(argv=command, line=quoted(command))
         out['planner_events'] = planner_transcript(plan, planner_events)
         return out
@@ -607,8 +616,7 @@ def cmd_start(argv) -> int:
     with os.fdopen(fd, 'w', encoding='utf-8') as handle:
         handle.write(f'{stamp}\n')
     state = read_state(plan) or dict(v=1)
-    args = [*state.get('run_args', []), *extra]
-    command = [str(PARALLEL), 'run', str(plan), *args]
+    command = [str(PARALLEL), 'run', str(plan), *run_flags(plan, [*state.get('run_args', []), *extra])]
     log, done = plan / f'run-{stamp}.log', plan / f'run-{stamp}.done'
     process = detach(command, plan, log, done)
     state['run'] = dict(process, log=str(log), done=str(done), at=stamp, argv=command)

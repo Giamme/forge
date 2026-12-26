@@ -93,7 +93,10 @@ forge run discard PLAN_DIR
   no stage left to plan, or tasks that are not merged, it is refused (exit 3) and leaves nothing behind.
 - **`show`** prints the plan's state, as below. It works on any plan dir, made by `plan` or by a `/forge` session.
 - **`start`** runs a plan that waits for approval, detached: `forge-parallel.sh run PLAN_DIR` with the run flags
-  `plan` kept, then the ones given here (of a flag given twice, the later wins). Its output goes to
+  `plan` kept, then the ones given here (of a flag given twice, the later wins). Nobody watches such a run, so it
+  starts with `--infra-retries 5`: it waits until a usage limit has lifted, and goes on by itself. Your own
+  `--infra-retries`, or `infra_retries` in the policy of the plan's profile, says otherwise. A limit that lifts in more than
+  six hours is not waited for. Its output goes to
   `run-<epoch>.log` in the plan dir and its exit code to `run-<epoch>.done`. The run registers itself as every
   run does, so forge-ui, `forge runs` and the dashboard app list it as they list a run started from a harness.
   It exits 0 once the run started; a second `start` of the same plan is refused, and so is one of a plan whose

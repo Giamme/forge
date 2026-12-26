@@ -93,7 +93,8 @@ class PlanTests(FrontDoorCase):
                          [('a', [], ['a.txt'], 'sol', 'opus', 1), ('b', [], ['b.txt'], 'sol', 'opus', 1)])
         self.assertEqual((shown['waves'], shown['groups']), (1, []))
         self.assertEqual(shown['start']['argv'], ['forge', 'run', 'start', str(plan)])
-        self.assertEqual(shown['run_command']['argv'], [str(PARALLEL), 'run', str(plan), '--max-parallel', '2'])
+        # Nobody watches the run it starts: it waits out a limit.
+        self.assertEqual(shown['run_command']['argv'], [str(PARALLEL), 'run', str(plan), '--infra-retries', '5', '--max-parallel', '2'])
         # The planner was the only model called, and the request is kept verbatim.
         self.assertEqual(self.calls(), ['qa'])
         self.assertEqual((plan / 'request.md').read_text(), auto.SMALL_GOAL)
