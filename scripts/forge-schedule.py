@@ -2062,16 +2062,12 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
         that process is gone: the run is ending and the earlier summarize of this task still holds its lock."""
         command = [sys.executable, os.environ.get('FORGE_SUMMARIZE') or SUMMARIZE, str(plan), '--task', name]
         if after is not None:
-            if forge_proc.IS_WINDOWS:
-                waiter = ('import os, subprocess, sys, time; sys.path.insert(0, sys.argv[1]); '
-                          'import forge_proc\n'
-                          'pid = int(sys.argv[2])\n'
-                          'while forge_proc.pid_alive(pid): time.sleep(1)\n'
-                          'sys.exit(subprocess.run(sys.argv[3:]).returncode)')
-                command = [sys.executable, '-c', waiter, str(Path(__file__).resolve().parent), str(after), *command]
-            else:
-                command = ['/bin/sh', '-c', 'while kill -0 "$0" 2>/dev/null; do sleep 1; done; exec "$@"',
-                           str(after)] + command
+            # Not a shell with `kill -0`: that waits for ever where nobody collects what has ended (forge_proc.pid_alive).
+            goes_on = ('sys.exit(subprocess.run(sys.argv[3:]).returncode)' if forge_proc.IS_WINDOWS
+                       else 'os.execv(sys.argv[3], sys.argv[3:])')
+            waiter = ('import os, subprocess, sys, time; sys.path.insert(0, sys.argv[1]); import forge_proc\n'
+                      'while forge_proc.pid_alive(int(sys.argv[2])): time.sleep(1)\n' + goes_on)
+            command = [sys.executable, '-c', waiter, str(Path(__file__).resolve().parent), str(after), *command]
         out = open(plan / 'summaries.out', 'ab')
         try:
             process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=out, stderr=out,

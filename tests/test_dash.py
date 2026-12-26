@@ -13,6 +13,7 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -22,14 +23,9 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
 FORGE = str(ROOT / 'forge')
+sys.path.insert(0, str(ROOT / 'scripts'))
 
-
-def alive(pid):
-    try:
-        os.kill(pid, 0)
-    except (ProcessLookupError, OverflowError, PermissionError):
-        return False
-    return True
+from forge_proc import pid_alive as alive  # noqa: E402
 
 
 class DashCommandTests(unittest.TestCase):

@@ -2322,7 +2322,7 @@ run_script_task() { # run_script_task <plan> <id> <tdir> <wt> <base>
   if [ "$timed_out" = 1 ]; then
     # TERM the group, KILL after 10 s whatever is left of it (timeout(1) is not on macOS).
     kill -TERM -- "-$pid" 2>/dev/null || forge_kill "$pid" TERM
-    while kill -0 -- "-$pid" 2>/dev/null && [ "$waited" -lt 50 ]; do sleep 0.2; waited=$(( waited + 1 )); done
+    while forge_group_runs "$pid" && [ "$waited" -lt 50 ]; do sleep 0.2; waited=$(( waited + 1 )); done
     kill -KILL -- "-$pid" 2>/dev/null || forge_kill "$pid" KILL
     wait "$pid" 2>/dev/null
   else
@@ -3544,7 +3544,7 @@ verify_group_stop() { # TERM the verify command's group; KILL it after FORGE_VER
   # the plan lock it inherited.
   ( trap - TERM INT
     ticks=$((FORGE_VERIFY_GRACE * 10))
-    while kill -0 -- "-$group" 2>/dev/null || { [ "$termed" = 0 ] && kill -0 "$group" 2>/dev/null; } || { forge_is_windows && [ -r "/proc/$group/winpid" ] && kill -0 "$group" 2>/dev/null; }; do
+    while forge_group_runs "$group" || { [ "$termed" = 0 ] && kill -0 "$group" 2>/dev/null; } || { forge_is_windows && [ -r "/proc/$group/winpid" ] && kill -0 "$group" 2>/dev/null; }; do
       if [ "$termed" = 0 ] && kill -TERM -- "-$group" 2>/dev/null; then termed=1; fi
       if [ "$ticks" -le 0 ]; then
         if forge_is_windows && [ -r "/proc/$group/winpid" ]; then
@@ -3597,7 +3597,7 @@ os.execv(sys.executable, [sys.executable] + sys.argv[1:])' \
   if [ "$FORGE_VERIFY_STOP" = 1 ]; then
     # Members that outlived the leader hold the plan lock; the KILL timer ends them.
     deadline=$((SECONDS + FORGE_VERIFY_GRACE + 5))
-    while kill -0 -- "-$group" 2>/dev/null && [ "$SECONDS" -lt "$deadline" ]; do sleep 0.1; done
+    while forge_group_runs "$group" && [ "$SECONDS" -lt "$deadline" ]; do sleep 0.1; done
   fi
   FORGE_VERIFY_GROUP=""
   if [ -n "$FORGE_VERIFY_TIMER" ]; then

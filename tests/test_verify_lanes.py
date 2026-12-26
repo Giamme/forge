@@ -14,6 +14,9 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / 'scripts/forge-verify.py'
+sys.path.insert(0, str(ROOT / 'scripts'))
+
+import forge_proc  # noqa: E402
 
 
 def alive(pgid):
@@ -22,7 +25,7 @@ def alive(pgid):
         os.killpg(pgid, 0)
     except (ProcessLookupError, PermissionError):
         return False
-    return True
+    return forge_proc.group_alive(pgid)
 
 
 class VerifyLanesCase(unittest.TestCase):

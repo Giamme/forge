@@ -724,7 +724,6 @@ class Verification:
                 os.killpg(pgid, 0)
             except (ProcessLookupError, PermissionError):
                 return False
-            return True
         return forge_proc.group_alive(pgid)
 
     # the whole verification ------------------------------------------------------------

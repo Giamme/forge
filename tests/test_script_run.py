@@ -14,6 +14,7 @@ import time
 import unittest
 
 import test_forge as fixtures
+from test_dispatch import alive
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTRACT = ROOT / 'scripts' / 'forge-contract.py'
@@ -162,14 +163,10 @@ class RunTests(ScriptRunCase):
         self.assertIsNone(metrics['exit_code'])
         self.assertEqual(metrics['role'], 'script')
         child = int(marker.read_text())
-        for _ in range(50):
-            try:
-                os.kill(child, 0)
-            except ProcessLookupError:
-                break
+        late = time.monotonic() + 5
+        while alive(child) and time.monotonic() < late:
             time.sleep(0.1)
-        with self.assertRaises(ProcessLookupError):
-            os.kill(child, 0)
+        self.assertFalse(alive(child))
 
     def test_a_timeout_with_a_leading_zero_is_read_as_decimal(self):
         # bash reads 08 as octal and fails: the deadline was lost and the script never timed out.

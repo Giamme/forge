@@ -9,7 +9,7 @@ import tempfile
 import time
 import unittest
 
-from test_dispatch import CODEX_MCP_STDERR, CODEX_NO_ROUTE
+from test_dispatch import CODEX_MCP_STDERR, CODEX_NO_ROUTE, alive
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -584,14 +584,7 @@ class ClockTests(unittest.TestCase):
         self.assertTrue(self.wait(lambda: bool(self.samples())))
         parent.kill()
         parent.wait(timeout=10)
-
-        def gone():
-            try:
-                os.kill(pid, 0)
-            except ProcessLookupError:
-                return True
-            return False
-        self.assertTrue(self.wait(gone), 'the clock outlived its dispatch')
+        self.assertTrue(self.wait(lambda: not alive(pid)), 'the clock outlived its dispatch')
 
 
 class FastTierTests(unittest.TestCase):

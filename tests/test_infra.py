@@ -14,7 +14,7 @@ import time
 import unittest
 
 import test_forge as fixtures
-from test_dispatch import CODEX_CAPACITY, CODEX_NO_ROUTE, GROK_CANCELLED
+from test_dispatch import CODEX_CAPACITY, CODEX_NO_ROUTE, GROK_CANCELLED, alive
 from test_infra_causes import module as script_module
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -275,9 +275,7 @@ class InfraTests(unittest.TestCase):
         self.assertIn('Implementer guard notes', (p / 'tasks/a/qa.input').read_text())
         self.assertIn('implementer guard notes', r.stdout)
         # the stray process was stopped, not left behind
-        pid = int((self.root / 'scenario.json.bgpid').read_text())
-        with self.assertRaises(ProcessLookupError):
-            os.kill(pid, 0)
+        self.assertFalse(alive(int((self.root / 'scenario.json.bgpid').read_text())))
 
     def test_a_clean_implementer_leaves_no_guard_file(self):
         p = self.plan_of([('a', '-', 'a.txt')])

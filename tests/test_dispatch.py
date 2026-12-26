@@ -10,6 +10,7 @@ import shlex
 import shutil
 import signal
 import subprocess
+import sys
 import time
 import unittest
 from pathlib import Path
@@ -20,6 +21,10 @@ import test_forge as fixtures
 from test_forge import PS  # noqa: E402
 
 ROOT = fixtures.ROOT
+sys.path.insert(0, str(ROOT / 'scripts'))
+
+from forge_proc import pid_alive as alive  # noqa: E402
+
 DISPATCH = ROOT / 'scripts' / 'forge-dispatch.sh'
 # --fast-mode is omitted on purpose, matching FAKE: claude's help does not list it.
 HELP = ('-p --model --add-dir --effort --permission-mode --allowedTools --disallowed-tools '
@@ -62,17 +67,6 @@ GROK_CANCELLED = '\n'.join([
 OPENCODE_UNAUTHORIZED = json.dumps({'type': 'error', 'timestamp': 1792605283944, 'sessionID': 'ses_ea066217bfferXT11J1xZ27NMf',
                                     'error': {'name': 'APIError', 'data': {'message': 'Unauthorized: unauthorized: token authentication failed',
                                                                            'statusCode': 401, 'isRetryable': False}}})
-
-
-def alive(pid):
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    # A zombie still answers kill(0); ps knows better, but its parent is init and it is reaped fast.
-    return True
 
 
 def wait_until(predicate, seconds=10.0):

@@ -25,6 +25,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))  # forge_registry
 
 from forge_ui import build_id  # noqa: E402
 from forge_ui.reader import run_key  # noqa: E402
+from forge_proc import pid_alive as alive  # noqa: E402
 import forge_registry  # noqa: E402
 
 LAUNCHER = ROOT / 'scripts/forge-ui.py'
@@ -38,14 +39,6 @@ def get_json(port, path):
         return json.loads(conn.getresponse().read())
     finally:
         conn.close()
-
-
-def alive(pid):
-    try:
-        os.kill(pid, 0)
-    except (ProcessLookupError, OverflowError):  # OverflowError: a pid no process can have
-        return False
-    return True
 
 
 class UiLauncherTests(unittest.TestCase):

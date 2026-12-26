@@ -287,6 +287,22 @@ if IS_WINDOWS:
     _kernel32.Process32NextW.restype = _wintypes.BOOL
 
 
+def _stat(pid: int | str) -> list[bytes]:
+    """What Linux says of a process behind its name: its state, its parent, its group... Nothing where it cannot be read."""
+    try:
+        with open(f'/proc/{pid}/stat', 'rb') as stat:
+            return stat.read().rpartition(b')')[2].split()   # the program's name, in brackets, can hold anything
+    except OSError:
+        return []
+
+
+def _ended(stat: list[bytes]) -> bool:
+    """Whether these are the words (_stat) of a process that has ended and is only still listed, until its parent collects it. Where
+    nobody does, as in a container whose first program is `sleep infinity`, that is for ever, and a signal can be sent to it all the while.
+    The first thread of a process can end and others go on: then it runs."""
+    return stat[:1] in ([b'Z'], [b'X']) and stat[17:18] in ([b'0'], [b'1'])
+
+
 def pid_alive(pid: int, *, min_pid: int = 1) -> bool:
     """Return True iff ``pid`` names a running OS process (with ``pid >= min_pid``)."""
     if not isinstance(pid, int) or isinstance(pid, bool) or pid < min_pid:
@@ -297,10 +313,10 @@ def pid_alive(pid: int, *, min_pid: int = 1) -> bool:
         except (ProcessLookupError, OverflowError):
             return False
         except PermissionError:
-            return True
+            pass
         except OSError:
             return False
-        return True
+        return not _ended(_stat(pid))
 
     if pid > 0xFFFFFFFF:
         return False
@@ -350,9 +366,9 @@ def process_identity(pid: int) -> str | None:
     if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
         return None
     try:
-        with open(f'/proc/{pid}/stat', 'rb') as stat, open('/proc/sys/kernel/random/boot_id') as boot:
-            fields = stat.read().rpartition(b')')[2].split()   # the program's name, in brackets, can hold anything
-            return '' if fields[0] in (b'Z', b'X') else f'{boot.read().strip()}:{int(fields[19])}'
+        with open('/proc/sys/kernel/random/boot_id') as boot:
+            stat = _stat(pid)
+            return '' if _ended(stat) else f'{boot.read().strip()}:{int(stat[19])}'
     except (OSError, ValueError, IndexError):
         pass
     try:
@@ -517,11 +533,23 @@ def group_alive(pgid: int) -> bool:
         except ProcessLookupError:
             return False
         except PermissionError:
-            return True
+            pass
         except OSError:
             return False
-        return True
+        return not _group_ended(pgid)
     return pid_alive(pgid)
+
+
+def _group_ended(pgid: int) -> bool:
+    """Whether every process of this group has ended and is only still listed (_ended)."""
+    leader = _stat(pgid)
+    if leader and not _ended(leader):
+        return False
+    try:
+        listed = [stat for stat in map(_stat, filter(str.isdigit, os.listdir('/proc'))) if stat[2:3] == [b'%d' % pgid]]
+    except OSError:
+        return False    # not Linux
+    return bool(listed) and all(map(_ended, listed))
 
 
 def group_running(pid: int, identity: str | None = None) -> bool:

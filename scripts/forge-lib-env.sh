@@ -174,6 +174,20 @@ forge_kill_group() {
   fi
 }
 
+# Whether anything of a process group still runs. A signal reaches a program that has ended too, until its parent collects it, and
+# in a container whose first program is `sleep infinity` nobody ever does. Linux says in /proc which those are.
+forge_group_runs() { # forge_group_runs <group>
+  local one line stat ended=0
+  kill -0 -- "-$1" 2>/dev/null || return 1
+  for one in /proc/[0-9]*/stat; do
+    { read -r line < "$one"; } 2>/dev/null || continue
+    stat=(${line##*) })   # behind the program's name, which can hold anything: its state, its parent, its group, ... its threads
+    [ "${stat[2]:-}" = "$1" ] || continue
+    case "${stat[0]}${stat[17]:-}" in Z[01]|X[01]) ended=1 ;; *) return 0 ;; esac   # its first thread can end and others go on
+  done
+  [ "$ended" = 0 ]   # none of it is listed there: the signal's word stands
+}
+
 # Create a live directory link (<src> -> <dest>). Uses NTFS directory junctions on Windows
 # (no admin/Developer Mode required; unlike MSYS `ln -sfn`, edits remain live and `-L` works).
 forge_link_dir() {

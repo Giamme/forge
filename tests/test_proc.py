@@ -85,8 +85,51 @@ class ForgeProcTests(unittest.TestCase):
         until = time.time() + 10
         while forge_proc.process_identity(child.pid) != '' and time.time() < until:
             time.sleep(0.02)
-        self.assertTrue(forge_proc.pid_alive(child.pid))   # its number is still taken
+        os.kill(child.pid, 0)   # its number is still taken
         self.assertFalse(forge_proc.still_running(child.pid, theirs))
+        if sys.platform.startswith('linux'):   # a Mac's first program collects what has ended
+            self.assertFalse(forge_proc.pid_alive(child.pid))
+            self.assertFalse(forge_proc.still_running(child.pid))
+
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'the others do not list a thread as if it were the program')
+    def test_a_program_runs_on_when_its_first_thread_has_ended(self) -> None:
+        child = subprocess.Popen([sys.executable, '-c', 'import ctypes, sys, threading; threading.Thread(target=sys.stdin.read).start(); '
+                                  'ctypes.CDLL(None).pthread_exit(None)'], stdin=subprocess.PIPE, preexec_fn=os.setpgrp)
+        self.addCleanup(child.wait)
+        self.addCleanup(child.stdin.close)
+        until = time.time() + 10
+        while Path(f'/proc/{child.pid}/stat').read_text().rpartition(')')[2].split()[0] != 'Z' and time.time() < until:
+            time.sleep(0.02)
+        theirs = forge_proc.process_identity(child.pid)
+        self.assertTrue(theirs)
+        self.assertTrue(forge_proc.still_running(child.pid, theirs))
+        self.assertEqual(self.group_runs(child.pid), (True, True))
+
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'a Mac\'s first program collects what has ended, and Windows lists nothing')
+    def test_a_group_runs_while_one_of_it_does_and_not_while_all_have_ended(self) -> None:
+        """In a container whose first program is `sleep infinity` nobody ever collects them, and a signal reaches them for ever."""
+        # The other one's parent is here too, so that nobody else collects it.
+        leader = subprocess.Popen(['sleep', '60'], preexec_fn=os.setpgrp)
+        other = subprocess.Popen(['sleep', '60'], preexec_fn=lambda: os.setpgid(0, leader.pid))
+        self.addCleanup(lambda: [(one.kill(), one.wait()) for one in (leader, other)])
+        self.assertEqual(self.group_runs(leader.pid), (True, True))
+        for one, still in ((leader, True), (other, False)):
+            one.kill()
+            late = time.monotonic() + 10
+            while forge_proc.process_identity(one.pid) != '' and time.monotonic() < late:
+                time.sleep(0.02)
+            os.killpg(leader.pid, 0)   # a signal reaches it all the same
+            self.assertEqual(self.group_runs(leader.pid), (still, still))
+        leader.wait()
+        other.wait()
+        self.assertEqual(self.group_runs(leader.pid), (False, False))
+
+    def group_runs(self, group: int) -> tuple[bool, bool]:
+        """What forge says of a process group in Python and in a shell."""
+        shell = subprocess.run([forge_proc.bash_executable(), '-c', '. "$1"; forge_group_runs "$2"', 'sh',
+                                str(SCRIPTS / 'forge-lib-env.sh'), str(group)], capture_output=True, text=True)
+        self.assertEqual(shell.stderr, '')
+        return forge_proc.group_alive(group), shell.returncode == 0
 
     def test_win_descendants_ignores_stale_ppid_before_parent_start(self) -> None:
         table = {

@@ -506,9 +506,9 @@ def identity(pid: int) -> str | None:
 def _pid_alive(pid: int) -> bool:
     if not forge_proc.pid_alive(pid):
         return False
-    if forge_proc.IS_WINDOWS:
+    if forge_proc.IS_WINDOWS or sys.platform.startswith('linux'):
         return True
-    # A zombie still answers kill(0) until its parent waits for it.
+    # Elsewhere a zombie still answers kill(0) until its parent waits for it.
     return not (_ps_field(pid, 'stat') or 'Z').startswith('Z')
 
 
