@@ -98,7 +98,7 @@ class WindowsEnvTests(unittest.TestCase):
         for name, does in (('python3', 'exit 49'), ('python', 'exit 49'),
                            ('py', f'[ "$PYTHON_MANAGER_AUTOMATIC_INSTALL" = false ] || : > "{self._to_bash_path(fetched)}"\n'
                                   f'[ -n "$INSTALLED" ] || exit 1\nshift\nexec "{python}" "$@"')):
-            (apps / name).write_text(f'#!/usr/bin/env bash\n{does}\n', encoding='utf-8', newline='\n')
+            (apps / name).write_bytes(f'#!/usr/bin/env bash\n{does}\n'.encode())
             os.chmod(apps / name, 0o755)
         cmd = (f'OSTYPE=msys; export PATH="{self._to_bash_path(apps)}:/usr/bin:/bin"; source "{self._to_bash_path(ENV_LIB)}"; '
                'forge_ensure_python3; python3 -c "import sys; print(sys.version_info[0])"')
