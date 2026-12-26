@@ -276,7 +276,8 @@ solo run), so a run started meanwhile fails to start instead of racing the delet
 5. the run directory is removed, `run_deleted` is recorded and the run leaves the registry.
 
 What counts as the run's is decided from the run id, not read from the run directory: a worktree
-under `<repo>/../.forge-worktrees/<run id>/` on `forge/<run id>/<task>` or
+under `<repo>/../.forge-worktrees/<run id>/`, or in
+[forge's data folder](artifacts.md) where no folder can be made there, on `forge/<run id>/<task>` or
 `forge/<run id>-integration`, or a detached scratch worktree forge left there (`_candidate-<n>` from
 `integrate`, `_group-<group>` from a group's review, `_attribute[-<n>]` from `attribute`). forge-ui's
 Worktrees screen uses the same rule (`scripts/forge_worktrees.py`). Any other worktree there is

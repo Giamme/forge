@@ -108,6 +108,9 @@ forge/<run-id>--<task-id>-integration                        the subtasks' integ
 refs/forge/kept/<run-id>/<task-id>                           the task's earlier work, after --decide split=fresh
 ```
 
+Where nothing can be made beside the project (a dev container mounts it in `/workspaces`, which is root's), `.forge-worktrees` is in
+`~/.local/share/forge/worktrees/<project>-<key>/` instead. `<plan-dir>/wt_root` always has the run's folder.
+
 A deeper level repeats the pattern (`<run-id>--<task-id>--<subtask-id>`). `forge runs rm
 --worktrees --branches` on the root run removes all of them; a sub-plan is not deleted by itself.
 

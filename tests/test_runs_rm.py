@@ -26,6 +26,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 
 import forge_proc  # noqa: E402
 import forge_registry  # noqa: E402
+import forge_worktrees  # noqa: E402
 from forge_dataset import importer  # noqa: E402
 
 RM = ROOT / 'scripts' / 'forge-runs-rm.py'
@@ -342,6 +343,21 @@ class DeleteTests(RmCase):
         done, _ = self.rmj(self.plan, '--yes', '--worktrees', '--branches')
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertFalse(self.wt_root.exists())
+
+    def test_worktrees_in_forges_own_data_folder_go_too_also_those_that_a_rebuilt_container_took(self):
+        """Where nothing can be made beside the project, a run has them there: scripts/forge_worktrees.py."""
+        with patch.dict(os.environ, {'FORGE_DATA_HOME': str(self.data)}):
+            beside, own = (Path(root) for root in forge_worktrees.wt_roots(str(self.repo), RUN_ID))
+        self.assertEqual(beside, self.wt_root)
+        for name in ('a', 'b'):
+            self.worktree(name, 'forge/%s/%s' % (RUN_ID, name), root=own)
+        shutil.rmtree(own / 'b')
+        strange = self.worktree('foreign', 'other/feature', root=own)
+        done, result = self.rmj(self.plan, '--yes', '--worktrees', '--branches')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual({Path(w['path']).name: w['kind'] for w in result['worktrees']}, {'a': 'run', 'b': 'run', 'foreign': 'foreign'})
+        self.assertEqual(sorted(self.branches()), ['main', 'other/feature'])
+        self.assertEqual([Path(p) for p in self.worktree_paths()], [self.repo, strange])
 
     def test_a_branch_checked_out_in_a_remaining_worktree_is_kept(self):
         wts = self.make_worktrees()

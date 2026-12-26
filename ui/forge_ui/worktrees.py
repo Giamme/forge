@@ -304,7 +304,10 @@ def compute(catalog, history):
     runs = _runs(catalog)
     by_root = {}                     # real wt_root -> run
     for run in runs:
-        by_root[R.wt_root(run['repo'], run['run_id'])] = run
+        beside, own = R.wt_roots(run['repo'], run['run_id'])
+        by_root[own] = run
+        if not _isdir(own):          # else a run of the project beside this one may have the other
+            by_root[beside] = run
     integrated = {(_real(i['repo_path']), i['run_id']) for i in (hist or {}).get('integrated') or []
                   if isinstance(i, dict) and i.get('repo_path') and i.get('run_id')}
     dataset_tasks = {}               # (real wt_root) -> set of task ids with an attempt
@@ -336,7 +339,7 @@ def compute(catalog, history):
     known_folders = set()
     for repo in candidates:
         if repo and os.path.isabs(repo):
-            known_folders.add(os.path.join(os.path.dirname(_real(repo)), '.forge-worktrees'))
+            known_folders.update(map(_real, R.folders(_real(repo))))
     for e in events:
         where = _layout(e['path']) if os.path.isabs(e['path']) else None
         if where:
@@ -458,12 +461,12 @@ def compute(catalog, history):
     folders = set()
     for info in roots.values():
         for wt in info['worktrees']:
-            folders.add(os.path.join(os.path.dirname(_real(wt['path'])), '.forge-worktrees'))
+            folders.update(map(_real, R.folders(_real(wt['path']))))
             where = _layout(wt['path'])
             if where:
                 folders.add(where[0])
     for run in runs:
-        folders.add(os.path.join(os.path.dirname(_real(run['repo'])), '.forge-worktrees'))
+        folders.update(map(_real, R.folders(_real(run['repo']))))
     folders |= {_real(f) for f in known_folders if _isdir(f)}
     for folder in sorted(folders):
         for first in _children(folder):
@@ -527,14 +530,21 @@ def compute(catalog, history):
                           run_path=run['path'] if run else None, task=e.get('task'), branch=e.get('branch'),
                           kind=e.get('wt_kind'), status='removed', merged=None, head=None, commit=None,
                           created=e.get('created'), removed=e.get('gone'), derived=False, locked=None, size=None, why=None)
+    used = {os.path.dirname(real) for real in rows}
+
+    def root_of(repo, run_id):       # of a run that may have no worktree left: where the others of its rows are
+        beside, own = R.wt_roots(repo, run_id)
+        return own if own in used else beside
+
     for run in runs:
-        wroot = R.wt_root(run['repo'], run['run_id'])
+        wroot = root_of(run['repo'], run['run_id'])
         names = [t for t, s in run['tasks'].items() if s not in ('PENDING', 'BLOCKED', None)]
         if run['integration']:
             names.append('_integration')
         for name in names:
             _derived(rows, os.path.join(wroot, name), run['repo'], run['run_id'], name, run)
-    for (wroot, repo, run_id), ids in sorted(dataset_tasks.items()):
+    for (_wroot, repo, run_id), ids in sorted(dataset_tasks.items()):
+        wroot = root_of(repo, run_id)
         run = by_root.get(wroot)
         for name in sorted(ids) + ['_integration']:
             _derived(rows, os.path.join(wroot, name), repo, run_id, name, run)

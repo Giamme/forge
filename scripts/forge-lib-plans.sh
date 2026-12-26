@@ -49,8 +49,8 @@ plans_name_check() { # plans_name_check <plan dir>
     die "'$rid' (from '$1') cannot be part of a branch name, and a run's branches carry its plan folder's name; use a folder name of plain letters, digits, '-' and '_'" 3
 }
 
-# Whether no run has left anything under this name: no branch here, and no worktree beside this project, where those of the projects
-# around it stand too.
+# Whether no run has left anything under this name: no branch here, and no worktree in the place for them, which beside this project is
+# also that of the projects around it.
 plans_name_free() { # plans_name_free <repo> <run id>
   local root; root="$(plans_wt_root_for "$1" "$2")"
   [ -z "$(git -C "$1" for-each-ref --count=1 --format=x "refs/heads/forge/$2" "refs/heads/forge/$2-integration" 2>/dev/null)" ] &&
@@ -77,9 +77,12 @@ plans_name_take() { # plans_name_take <plan dir> <repo>
 
 plans_short() { printf '%s' "${1:0:7}"; }
 
-# What `run` would call this plan's worktree root: beside the repository, never in TMPDIR.
+# The folder of a run's worktrees: beside the repository or, where this user cannot make a folder there, in forge's own data folder
+# (scripts/forge_worktrees.py has the rule). Never in TMPDIR: isolated worktrees are never pushed, so when that folder went, as it once
+# did, the only copy of real work went with it.
 plans_wt_root_for() { # plans_wt_root_for <repo path as written in a plan> <run id>
-  printf '%s/.forge-worktrees/%s' "$(cd "$1/.." && pwd)" "$2"
+  local own; own="$(python3 -S "$SKILL_DIR/scripts/forge_worktrees.py" own "$1" "$2" 2>/dev/null)"
+  if [ -n "$own" ]; then printf '%s' "$own"; else printf '%s/.forge-worktrees/%s' "$(cd "$1/.." && pwd)" "$2"; fi
 }
 
 # Refuses (exit 3, nothing touched) unless <new-plan> and its git names are free to use.

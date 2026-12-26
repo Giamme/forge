@@ -11,12 +11,14 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
 
 import test_forge as fixtures
 from test_dispatch import alive
+from test_worktrees_place import close, forge_worktrees
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTRACT = ROOT / 'scripts' / 'forge-contract.py'
@@ -299,6 +301,39 @@ class ContractTests(unittest.TestCase):
             tail = contract('--part', 'tail', '--kind', 'script', '--threshold', threshold)
             self.assertEqual(tail, contract('--part', 'tail', '--kind', 'task', '--threshold', threshold))
         self.assertIn('{outside=', tail)
+
+
+class PlaceTests(ScriptRunCase):
+    def forge(self, *words):
+        done = self.run_script('forge-parallel.sh', *words)
+        self.assertEqual(done.returncode, 0, done.stdout)
+        return done.stdout
+
+    def test_a_whole_run_where_nothing_can_be_made_beside_the_project(self):
+        """As in a dev container, which mounts the project in /workspaces: that folder is root's."""
+        work = self.root / 'workspaces'
+        work.mkdir()
+        self.repo = self.repo.rename(work / 'repo')
+        close(self, work)
+        plan = self.plan_of(WRITES_A, with_b=True)
+        said = self.forge('run', plan)
+        root = Path((plan / 'wt_root').read_text().strip())
+        self.assertEqual(root, Path(forge_worktrees.wt_roots(str(self.repo), 'plan')[1]))
+        self.assertIn("no folder can be made beside %s: this run's worktrees are in %s" % (self.repo, root), said)
+        self.assertEqual([self.status(plan, task) for task in 'ab'], ['PASS', 'PASS'])
+        self.assertTrue((root / '_integration' / 'b.txt').is_file())
+        self.assertNotIn('no folder can be made', self.forge('run', plan))        # once is enough
+        self.forge('integrate', plan, '--approved')
+        self.assertEqual((self.repo / 'a.txt').read_text(), 'generated line\n')
+
+        done = subprocess.run([sys.executable, str(ROOT / 'scripts' / 'forge-runs-rm.py'), str(plan), '--worktrees', '--branches',
+                               '--yes', '--json'], env=self.env, capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual([(Path(w['path']).name, w['kind'], w['removed']) for w in json.loads(done.stdout)['worktrees']],
+                         [('_integration', 'run', True)])
+        self.assertFalse(root.exists())
+        self.assertEqual(self.git('worktree', 'list', '--porcelain').count(b'worktree '), 1)
+        self.assertEqual(self.git('for-each-ref', 'refs/heads/forge/'), b'')
 
 
 if __name__ == '__main__':

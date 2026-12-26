@@ -320,12 +320,12 @@ def _import() -> dict:
         checkout = record['checkout']
         if not checkout or not os.path.isdir(checkout) or not forge_worktrees.RUN_ID.fullmatch(record['run_id'] or ''):
             continue
-        root = forge_worktrees.wt_root(checkout, record['run_id'])
+        roots = forge_worktrees.wt_roots(checkout, record['run_id'])
         if checkout not in seen_repos:
             seen_repos[checkout] = forge_worktrees.listed(_git, checkout)[1]
         tasks = _tasks(run_dir)
         for wt in seen_repos[checkout]:
-            kind = forge_worktrees.owner(wt['path'], wt['branch'], record['run_id'], tasks, root)
+            kind = forge_worktrees.owner(wt['path'], wt['branch'], record['run_id'], tasks, roots)
             if kind and ('worktree', _real(wt['path'])) not in known:
                 branch = (wt['branch'] or '').replace('refs/heads/', '', 1) or None
                 records.append(worktree_record('add', wt['path'], checkout, run_dir=run_dir, run_id=record['run_id'],

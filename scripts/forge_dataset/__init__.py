@@ -41,6 +41,7 @@ import uuid
 from pathlib import Path
 
 import forge_registry
+from forge_registry import data_home
 
 SCHEMA = 2
 SCRIPTS = Path(__file__).resolve().parent.parent
@@ -98,19 +99,6 @@ def is_side_role(role) -> bool:
 
 def enabled() -> bool:
     return os.environ.get('FORGE_DATASET', 'on').strip().lower() not in OFF
-
-
-def data_home() -> Path:
-    explicit = os.environ.get('FORGE_DATA_HOME')
-    if explicit:
-        return Path(explicit).expanduser()
-    # An empty or relative XDG_DATA_HOME counts as unset, as the XDG spec says; taken
-    # literally it named a directory below the current one, usually the user's repo.
-    value = os.environ.get('XDG_DATA_HOME') or ''
-    base = Path(value).expanduser() if value else None
-    if base is None or not base.is_absolute():
-        base = Path.home() / '.local' / 'share'
-    return base / 'forge'
 
 
 def dataset_dir() -> Path:

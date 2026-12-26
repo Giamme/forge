@@ -460,6 +460,8 @@ def data_home_parts(home: Path, deadline=None) -> dict:
             info = entry.stat(follow_symlinks=False)
         except OSError:
             continue
+        if entry.name == 'worktrees':
+            continue    # the runs' own: report() has them among the worktrees
         if entry.name == 'dataset' and stat.S_ISDIR(info.st_mode):
             for inner in os.scandir(entry.path):
                 try:

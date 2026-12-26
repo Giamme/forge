@@ -55,7 +55,6 @@ import copy
 import json
 import math
 import os
-from pathlib import Path
 import re
 import stat
 import subprocess
@@ -65,6 +64,7 @@ SKILL = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, os.path.join(SKILL, 'scripts'))
 
 import forge_posix  # noqa: E402
+import forge_registry  # noqa: E402
 from forge_decide import GATES, MODES, load_repo, load_user, save_repo, save_user, user_path
 from forge_decide import profiles
 from forge_decide.migrate import run as migrate_run
@@ -292,19 +292,10 @@ def forge_dir_ok(root):
 
 
 def dataset_block():
-    # Mirrors the dataset package's data_home(), dataset_dir() and enabled() without importing it:
+    # Mirrors the dataset package's dataset_dir() and enabled() without importing it:
     # outside its package the dataset is only written to, through capture (tests/test_dataset.py).
-    explicit = os.environ.get('FORGE_DATA_HOME')
-    if explicit:
-        home = Path(explicit).expanduser()
-    else:
-        value = os.environ.get('XDG_DATA_HOME') or ''  # an empty or relative value counts as unset
-        base = Path(value).expanduser() if value else None
-        if base is None or not base.is_absolute():
-            base = Path.home() / '.local' / 'share'
-        home = base / 'forge'
     enabled = os.environ.get('FORGE_DATASET', 'on').strip().lower() not in ('off', '0', 'no', 'false')
-    return dict(path=str(home / 'dataset'), enabled=enabled)
+    return dict(path=str(forge_registry.data_home() / 'dataset'), enabled=enabled)
 
 
 def env_block():

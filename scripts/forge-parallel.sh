@@ -4217,10 +4217,7 @@ do_run() {
       forge_decompose_py freeze "$PLAN" >/dev/null 2>&1 || note "could not freeze the decomposition limits (decomposition.json)"
     fi
   fi
-  # Durable, beside the repo — never TMPDIR. A temp worktree root has destroyed
-  # real work here before: isolated worktrees are never pushed, so when the root
-  # goes, the only copy of that work goes with it.
-  wt_root="$(forge_host_path "$(cd "$REPO/.." && pwd)/.forge-worktrees/$run_id")"
+  wt_root="$(forge_host_path "$(plans_wt_root_for "$REPO" "$run_id")")"
   echo "$wt_root" > "$PLAN/wt_root"
   # Sibling, not parent: git refs are files, so a branch `forge/<run>` makes
   # `forge/<run>/<task>` impossible ("cannot lock ref ... exists; cannot create").
@@ -4268,7 +4265,10 @@ do_run() {
   qa_threshold_notice "$PLAN"
   /bin/bash "$SKILL_DIR/scripts/forge-install-ripwire.sh" || true
   forge_metric_phase preparation
-  mkdir -p "$wt_root"
+  extra_spec="$(mkdir -p "$wt_root" 2>&1)" || die "could not make the folder for this run's worktrees, $wt_root: ${extra_spec##*: }" 3
+  # Who looks for them looks beside the project first.
+  [ -e "$int_wt" ] || [ "$wt_root/.." -ef "$(cd "$REPO/.." && pwd)/.forge-worktrees" ] ||
+    note "no folder can be made beside $REPO: this run's worktrees are in $wt_root"
   # A branch named exactly forge/<run-id> would occupy refs/heads/forge/<run-id> as a
   # file and make every task branch below it impossible to create. Catch it here with
   # an actionable message rather than letting all N tasks fail identically at dispatch.

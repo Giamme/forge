@@ -38,6 +38,7 @@ sys.path.insert(0, str(SKILL / 'ui'))
 import forge_git  # noqa: E402
 import forge_legacy  # noqa: E402
 import forge_proc  # noqa: E402
+import forge_worktrees  # noqa: E402
 
 # Plan options that travel with a rerun, so it is judged the way the original was. Not the ones
 # `plan` writes itself (routing, Jev's frozen selection) or that a fresh plan decides (exploration).
@@ -172,7 +173,7 @@ def target(src: dict, to, spec: str) -> dict:
                 'refs/heads/forge/%s-integration' % rid, 'refs/heads/forge/%s/' % rid)[1]
     if clash:
         raise Refusal('branches already exist for run id %s (%s); pick another directory with --to' % (rid, clash.splitlines()[0]))
-    wt_root = Path(os.path.dirname(os.path.abspath(repo))) / '.forge-worktrees' / rid
+    wt_root = Path(forge_worktrees.wt_root_to_use(repo, rid))
     if wt_root.exists() and any(wt_root.iterdir()):
         raise Refusal("worktree root '%s' already exists; pick another directory with --to" % wt_root)
     return dict(plan=new, run_id=rid, branch='forge/%s-integration' % rid, wt_root=wt_root)

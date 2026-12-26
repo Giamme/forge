@@ -36,7 +36,7 @@ class Fixture(unittest.TestCase):
         git(self.repo, 'init', '-q', '-b', 'main')
         (self.repo / 'f.txt').write_text('one\n')
         git(self.repo, 'add', 'f.txt'); git(self.repo, 'commit', '-qm', 'base')
-        self.root = self.base / '.forge-worktrees' / 'r1'
+        self.root = self.place()
         self.root.mkdir(parents=True)
         git(self.repo, 'branch', 'forge/r1-integration')
         self.add('_integration', 'forge/r1-integration', new=False)
@@ -68,6 +68,10 @@ class Fixture(unittest.TestCase):
             else:
                 (self.plan / 'tasks' / task / 'status').write_text(status + '\n')
         self.catalog = reader.Catalog(plans=[self.plan], registry=False)
+
+    def place(self):
+        """The folder of the run's worktrees."""
+        return self.base / '.forge-worktrees' / 'r1'
 
     def add(self, name, branch, new=True):
         args = ['worktree', 'add', '-q'] + (['-b', branch, str(self.root / name)] if new else [str(self.root / name), branch])
@@ -181,6 +185,36 @@ class StatusTests(Fixture):
         # dirty had no attempt on record, but its folder and branch carry forge's names for the run's task dirty
         self.assertEqual((rows['dirty']['kind'], rows['dirty']['status']), ('task', 'dirty'))
         self.assertEqual(rows['stranger']['status'], 'foreign')
+
+
+class OwnPlaceTests(Fixture):
+    """The same run in a dev container, where nothing can be made beside the project: forge has its worktrees in its own data
+    folder."""
+
+    def place(self):
+        data = patch.dict(os.environ, {'FORGE_DATA_HOME': str(self.tmp / 'data')})
+        data.start(); self.addCleanup(data.stop)
+        return Path(worktrees.rules().wt_roots(str(self.repo), 'r1')[1])
+
+    def test_each_worktree_gets_the_same_status_there(self):
+        StatusTests.test_each_worktree_gets_the_status_of_its_state(self)
+        rows, found = self.rows()
+        self.assertEqual({rows[name]['run_path'] for name in ('done', 'bad', 'gone', 'orphan')}, {str(self.plan)})
+        self.assertEqual([run['run_id'] for run in found['runs']], ['r1'])
+
+    def test_what_is_gone_from_there_is_not_said_to_have_been_beside_the_project(self):
+        history = dict(enabled=True, since=1.0, integrated=[], repos=[],
+                       attempts=[dict(repo_path=str(self.repo), run_id='r1', task='done')],
+                       events=[dict(name=name, ts=ts, run='u', run_id='r1', task='done', path=str(self.root / 'done'),
+                                    branch='forge/r1/done', kind='task', repo_path=str(self.repo), by=None)
+                               for name, ts in (('worktree_created', 10.0), ('worktree_removed', 20.0))])
+        shutil.rmtree(self.root)
+        git(self.repo, 'worktree', 'unlock', str(self.root / 'locked'))
+        git(self.repo, 'worktree', 'prune')
+        rows, found = self.rows(history)
+        self.assertEqual({(Path(row['path']).parent, row['status']) for row in found['rows'] if row['run_id'] == 'r1'},
+                         {(self.root, 'removed')})
+        self.assertEqual((rows['done']['removed'], rows['bad']['derived']), (20.0, True))
 
 
 class CommandTests(Fixture):

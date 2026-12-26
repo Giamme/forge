@@ -22,7 +22,8 @@ finishes the job. `forge runs rm` on a path that no longer exists only unregiste
 
 What the run owns on the repo's side is decided here, not read from the run dir, by the rule in
 forge_worktrees.py that forge-ui's Worktrees screen shares: a worktree is the run's only under
-<repo>/../.forge-worktrees/<run id>/ (as forge-parallel.sh derives it, not from the `wt_root` file)
+<repo>/../.forge-worktrees/<run id>/ or the project's own such folder in forge's data folder (both
+derived as forge-parallel.sh derives them, not from the `wt_root` file)
 on a branch forge/<run id>/<task> for a task in tasks.tsv or forge/<run id>-integration, or detached
 and named like a scratch worktree forge left there (`_candidate-<n>`, `_group-<group>`, `_attribute[-<n>]`).
 Any other worktree in that place is `foreign`, and never touched. Each worktree removed is recorded in the
@@ -256,10 +257,10 @@ class Run:
         self.branches = []
         self.removable = set()   # paths of the worktrees --worktrees removes (or prunes, when missing on disk)
         self.half = set()        # those of them that git never finished: locked by git itself
-        self.wt_root = None
+        self.wt_roots = ()
         self.owners = {}         # worktree path -> forge_worktrees kind (None: foreign), for the dataset events
         # The run and, after it, every sub-plan under it (#153: the subtasks of a split task run as a plan of
-        # their own, with its own run id, branches and worktree folder): dict(run_id, tasks, wt_root, path).
+        # their own, with its own run id, branches and worktree folder): dict(run_id, tasks, wt_roots, path).
         self.members = []
 
 
@@ -282,6 +283,11 @@ def plan_tasks(path, ignored=None):
     return tasks
 
 
+def overlap(path, roots):
+    """The one of a run's worktree folders that is there and is inside `path`, or around it."""
+    return next((root for root in roots if os.path.isdir(root) and (contains(path, root) or contains(root, path))), None)
+
+
 def sub_members(run, path, tasks, depth=0):
     """The sub-plans under a plan dir, as members. One whose run id is not safe, or whose worktree folder
     would overlap the run dir, is left out: nothing of it is touched."""
@@ -295,11 +301,11 @@ def sub_members(run, path, tasks, depth=0):
         run_id = first_line(os.path.join(sub, 'run_id')) or ''
         if not RUN_ID.fullmatch(run_id) or not run_id.startswith(run.run_id + '--'):
             continue
-        root = forge_worktrees.wt_root(run.repo, run_id)
-        if contains(run.path, root) or contains(root, run.path):
+        roots = forge_worktrees.wt_roots(run.repo, run_id)
+        if overlap(run.path, roots):
             continue
         below = plan_tasks(sub)
-        found.append(dict(run_id=run_id, tasks=below, wt_root=root, path=sub))
+        found.append(dict(run_id=run_id, tasks=below, wt_roots=roots, path=sub))
         found += sub_members(run, sub, below, depth + 1)
     return found
 
@@ -332,11 +338,11 @@ def identify(target):
         raise Refused('refusing to delete %s: it is, or contains, the run\'s repo %s' % (path, run.repo))
     if run.kind == 'plan':
         run.tasks = plan_tasks(path, run.ignored_tasks)
-    # forge-parallel.sh: wt_root="$(cd "$REPO/.." && pwd)/.forge-worktrees/$run_id", a logical cd
-    run.wt_root = forge_worktrees.wt_root(run.repo, run.run_id)
-    if contains(path, run.wt_root) or contains(run.wt_root, path):
-        raise Refused('refusing to delete %s: it overlaps the run\'s worktree root %s' % (path, run.wt_root))
-    run.members = [dict(run_id=run.run_id, tasks=run.tasks, wt_root=run.wt_root, path=path)]
+    run.wt_roots = forge_worktrees.wt_roots(run.repo, run.run_id)
+    root = overlap(path, run.wt_roots)
+    if root:
+        raise Refused('refusing to delete %s: it overlaps the run\'s worktree root %s' % (path, root))
+    run.members = [dict(run_id=run.run_id, tasks=run.tasks, wt_roots=run.wt_roots, path=path)]
     if run.kind == 'plan':
         run.members += sub_members(run, path, run.tasks)
     return run
@@ -528,7 +534,7 @@ def inspect_git(run):
         branch_refs.add('refs/heads/forge/%s-integration' % member['run_id'])
     for wt in listed:
         real = os.path.realpath(wt['path'])
-        in_root = any(real != member['wt_root'] and contains(member['wt_root'], real) for member in run.members)
+        in_root = any(real != root and contains(root, real) for member in run.members for root in member['wt_roots'])
         ours = wt['branch'] in branch_refs
         if not in_root and not ours:
             continue   # the main worktree, or another run's: not this command's business
@@ -536,7 +542,7 @@ def inspect_git(run):
         # the run's folder, or a scratch worktree integrate or the culprit search left there.
         kind = None
         for member in run.members:
-            kind = forge_worktrees.owner(wt['path'], wt['branch'], member['run_id'], member['tasks'], member['wt_root'])
+            kind = forge_worktrees.owner(wt['path'], wt['branch'], member['run_id'], member['tasks'], member['wt_roots'])
             if kind:
                 break
         run.owners[wt['path']] = kind
@@ -721,8 +727,7 @@ def remove_worktrees(run):
         else:
             entry['note'] = (err or 'git worktree remove exit %d' % code).splitlines()[0]
             problems.append('%s: %s' % (entry['path'], entry['note']))
-    for member in run.members:
-        root = member['wt_root']
+    for root in (root for member in run.members for root in member['wt_roots']):
         if os.path.isdir(root) and not os.path.islink(root):
             try:
                 os.rmdir(root)   # only succeeds when it is empty: a foreign worktree keeps it
