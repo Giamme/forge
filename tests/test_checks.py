@@ -27,6 +27,17 @@ LISTS = {
     '[ -d /none ] && false\ntrue': 0,                    # not asked for: nothing failed
     '[ -d / ] && false\ntrue': 1,
     '[[ -d / && -z "" ]] && false\ntrue': 1,
+    '[ -d / ] && [ -d /none ] && false\ntrue': 0,
+    '[ -d / ] && [ -d /none ]\ntrue': 1,                 # it only asks: a check
+    'command -v no-such-program >/dev/null && false\ntrue': 0,
+    'command -v ls >/dev/null && false\ntrue': 1,
+    '! [ -d / ] && false;  # without a root\ntrue': 0,
+    '[ -d /none ] && true; false\ntrue': 1,              # the last list of a line says how it ended
+    'false; [ -d /none ] && false\ntrue': 0,
+    '[ -d /none ] && true || false\ntrue': 1,
+    'true\n[ -d /none ] && true': 1,                     # the last line counts as Bash has it
+    'true\ntest -f /none &&\n  true': 1,
+    'set -u; false --coverage\ntrue': 1,
     'if [ -d /none ]; then\n  false\nelse\n  true\nfi\ntrue': 0,
     'for i in 1 2; do\n  false\ndone\ntrue': 1,
     'case b in\n  a|b) false ;;\n  *) true ;;\nesac\ntrue': 1,
@@ -40,6 +51,7 @@ OWN = {
     'false; true': 0,
     'false \\\n  || true': 0,
     'set -euo pipefail\nfalse\ntrue': 1,
+    'set -u -o errexit; true\nfalse\ntrue': 1,
     'false\ncode=$?\ntrue\nexit $code': 1,
     'false\nexit 0': 0,
     'true\nexec false': 1,
@@ -59,6 +71,16 @@ class TextTests(unittest.TestCase):
                 run = forge_checks.every_command(text)
                 self.assertNotEqual(run, text)
                 self.assertEqual(self.ends(run).returncode, code)
+
+    def test_it_runs_what_bash_alone_runs_and_never_passes_where_that_fails(self):
+        for asked in ('[ -d /none ]', '[ -d / ]', '! test -d /none', '[[ -d / ]] && [ -d /none ]', 'command -v no-such-program'):
+            for line in ('? && echo a', '? && echo a; echo b', 'echo a; ? && echo b;', '? && echo a || echo b', '? &&\n echo a | cat',
+                         'if ?; then echo a; fi'):
+                text = '\n'.join([line.replace('?', asked)] * 2)
+                with self.subTest(text):
+                    alone, each = self.ends(text), self.ends(forge_checks.every_command(text))
+                    self.assertEqual(each.stdout.split('\nforge: ')[0].rstrip(), alone.stdout.rstrip())
+                    self.assertTrue(each.returncode or not alone.returncode)
 
     def test_a_text_that_decides_by_itself_stays_as_it_is(self):
         for text, code in OWN.items():
