@@ -239,6 +239,9 @@ func (c *Center) endNote(run summary, state string, own *launch, read func() *de
 	case state == stateFailed && done == total:
 		n.Kind, n.Title = or(Review), "The final review asks for changes: "+goal
 		n.Meta = join(repo, firstNonEmpty(read().findings(), allIn(total)))
+	case state == stateStopped && done == total && run.judged() == reviewUnclear:
+		n.Kind, n.Title, n.Lamp = or(Review), "The final review "+unclear(run)+": "+goal, "hollow-amber"
+		n.Meta = join(repo, unclearWhy(run), allIn(total))
 	case state == stateFailed:
 		n.Title, n.Meta = "Failed: "+goal, join(repo, brokenIn(run, read))
 	case own != nil && own.refused() && (own.Exit != nil || run.count("PENDING") == total):
@@ -262,7 +265,7 @@ func refusalNote(run summary, own *launch, at int64) *Note {
 }
 
 func wellWords(run summary) string {
-	checked, reviewed := run.Verification == "PASS", strings.EqualFold(run.FinalReview, "PASS") && !run.Outdated
+	checked, reviewed := run.Verification == "PASS", run.judged() == reviewPassed
 	switch {
 	case run.Verification == "INTERRUPTED":
 		return "its checks were stopped"
@@ -414,7 +417,7 @@ func (d *detail) stuck() (string, string) {
 		case "CONFLICT":
 			return "the tasks of " + name + " changed the same lines", "red"
 		case "UNKNOWN":
-			return "the review of " + name + " has no clear verdict", "red"
+			return "the review of " + name + " has no clear verdict", "hollow-amber"
 		case "ERROR":
 			return "the review of " + name + " stopped with an error", "red"
 		}
@@ -502,21 +505,37 @@ func checksNote(run summary, own *launch, d *detail, at int64) *Note {
 // reviewNote is what a final review that ran by itself said.
 func reviewNote(run summary, own *launch, d *detail, at int64) *Note {
 	n := &Note{Kind: Review, Lamp: "red", Meta: repoName(run), At: at, Run: run.Key}
-	switch goal := goalOf(run); {
+	switch goal, review := goalOf(run), judgedBy(run.FinalReview); {
 	case own != nil && own.cut():
 		n.Title, n.Lamp = "The final review was stopped: "+goal, "hollow-amber"
 	case own != nil && own.refused():
 		n.Title, n.Meta = "The final review could not start: "+goal, join(n.Meta, lastWord(own.Said))
-	case strings.EqualFold(run.FinalReview, "PASS"):
-		n.Title, n.Lamp = "The final review passes: "+goal, "green"
-	case strings.EqualFold(run.FinalReview, "FAIL"):
+	case review == reviewPassed: // one that found something has it told, though it held nothing back
+		n.Title, n.Lamp, n.Meta = "The final review passes: "+goal, "green", join(n.Meta, d.findings())
+	case review == reviewChanges:
 		n.Title, n.Meta = "The final review asks for changes: "+goal, join(n.Meta, d.findings())
-	case run.FinalReview != "":
-		n.Title = "The final review has no clear verdict: " + goal
+	case review == reviewUnclear:
+		n.Title, n.Lamp, n.Meta = "The final review "+unclear(run)+": "+goal, "hollow-amber", join(n.Meta, unclearWhy(run))
 	default:
 		return nil
 	}
 	return n
+}
+
+// unclear says after "The final review" that it settled nothing.
+func unclear(run summary) string {
+	if strings.EqualFold(run.FinalReview, "INVALIDATED") {
+		return "does not count"
+	}
+	return "has no clear verdict"
+}
+
+// unclearWhy is why, where forge wrote that down.
+func unclearWhy(run summary) string {
+	if strings.EqualFold(run.FinalReview, "INVALIDATED") {
+		return "files changed while it read them"
+	}
+	return ""
 }
 
 // landNote says that a run is in the user's branch, or why it did not get there; nil when only an agent tried, which
@@ -549,6 +568,9 @@ func landNote(run summary, own *launch, d *detail, at int64) *Note {
 		why = "the checks fail on both together"
 	case "review":
 		why = "the final review asks for changes"
+		if judgedBy(run.FinalReview) == reviewUnclear {
+			n.Lamp, why = "hollow-amber", "the final review "+unclear(run)
+		}
 	case "moved":
 		why = branchOf(branch) + " moved on while the checks ran"
 	default:

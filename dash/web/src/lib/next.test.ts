@@ -65,6 +65,9 @@ describe('what comes next on a run', () => {
     expect(text({ status: 'TIMEOUT' })).toBe('cart ran out of time.')
     expect(text({ status: 'UNKNOWN' })).toBe('cart got a review with no clear verdict.')
     expect(text({ status: 'INVALIDATED' })).toBe('cart changed after its review and needs a new one.')
+    // Red is for work that somebody found wanting.
+    const lamp = (...states: string[]) => nextOf(run(states.map((status, i) => failed(`t${i}`, { status }))), NOW)?.lamp
+    expect([lamp('UNKNOWN'), lamp('INVALIDATED', 'UNKNOWN'), lamp('UNKNOWN', 'FAIL')]).toEqual(['hollow-amber', 'hollow-amber', 'red'])
     expect(nextOf(run([failed('cart', { status: 'ERROR', stopped: { why: 'error', said: 'Error: segmentation fault' } })]), NOW)).toMatchObject({
       text: 'cart stopped with an error.',
       words: 'Error: segmentation fault',
@@ -311,6 +314,18 @@ describe('what comes next on a run', () => {
       act: { do: 'fix', of: 'review' },
       also: [{ do: 'see', tab: 'changes', findings: true }, { do: 'take-in' }],
     })
+    // forge lets it in: what was found is too small to hold it back, and is there to be read.
+    expect(done({ final_review: { verdict: 'ACCEPTED', published: true, findings: { confirmed: 1, plausible: 0, decision: 1, worst: 'P3' } } as RunDetail['final_review'] })).toMatchObject({
+      lamp: 'green',
+      text: 'Both tasks are in. The checks and the final review pass.',
+      why: expect.stringMatching(/^Its reviewer confirmed 1 finding, a P3, and leaves 1 for you to decide\./),
+      act: { do: 'take-in' },
+      also: [{ do: 'see', tab: 'changes', findings: true }, { do: 'follow-up' }],
+    })
+    // A review that settles nothing says nothing against the work either.
+    const unclear = { lamp: 'hollow-amber', why: 'Both tasks are in and the checks pass.', act: { do: 'review' }, also: [{ do: 'take-in' }, { do: 'see', tab: 'changes' }] }
+    expect(done({ final_review: { verdict: 'UNKNOWN', published: true } as RunDetail['final_review'] })).toMatchObject({ text: 'The final review has no clear verdict.', ...unclear })
+    expect(done({ final_review: { verdict: 'INVALIDATED', published: true } as RunDetail['final_review'] })).toMatchObject({ text: 'The final review does not count: files changed while it read them.', ...unclear })
     // The branch has it already: forge took it in, or somebody merged it.
     expect(done({}, landing({ has: true, branch: 'dev' }))).toMatchObject({ lamp: 'green', text: 'Both tasks are in dev.', also: [{ do: 'see' }] })
     expect(done({}, landing({ has: true }))?.act).toBeUndefined()

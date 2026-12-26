@@ -497,11 +497,11 @@ export async function createEngine(host, { reduceMotion = false, alone = false }
     return COLORS.get(key);
   }
   // a state's lamp as lit on the plate (--st-lit), and as ink for print on it (--st)
-  const stClass = s => 'st-' + String(s || 'unknown').toLowerCase().replace(/[^a-z0-9_-]/g, '');
+  const stClass = s => 'st-' + String(s || 'none').toLowerCase().replace(/[^a-z0-9_-]/g, '');
   const statusColor = s => cssColor(stClass(s), '--st-lit') || cssColor(stClass(s), '--st') || new THREE.Color('#888888');
   const statusHex = s => '#' + (cssColor(stClass(s), '--st') || statusColor(s)).getHexString();
   // a finding severity's colour (--sev on .sev-P0…P3): a ramp of its own, never a status lamp
-  const sevColor = p => cssColor('sev-' + String(p).replace(/[^A-Za-z0-9]/g, ''), '--sev') || statusColor('unknown');
+  const sevColor = p => cssColor('sev-' + String(p).replace(/[^A-Za-z0-9]/g, ''), '--sev') || statusColor('none');
   const sevHex = p => '#' + sevColor(p).getHexString();
   // A state whose lamp is hollow (--st-fill: transparent) waits for somebody, or was cut short. On a page that sets
   // --stage-hollow its part in 3D is hollow too: an edge in the state's colour, and a body without a tint.

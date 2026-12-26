@@ -251,7 +251,7 @@ describe('diff sources', () => {
     expect(label('FAIL', 'done')).toBe('Final review · asks for changes')
     expect(label(null, 'running', 'integrate-1')).toBe('Review on the way in · at work')
     expect(label(null, 'orphaned')).toBe('Final review · cut off')
-    expect(label('UNKNOWN', 'done')).toBe('Final review · unknown')
+    expect(label('UNKNOWN', 'done')).toBe('Final review · no clear verdict')
   })
 
   it('has a shape the test answers meet', () => {

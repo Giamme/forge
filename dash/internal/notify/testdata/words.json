@@ -40,8 +40,13 @@
     {"group": {"id": "w1", "title": "The cart", "review": "group", "status": "CONFLICT"}, "says": "The tasks of “The cart” changed the same lines", "lamp": "red"},
     {"group": {"id": "w1", "title": "The cart", "review": "group", "status": "NEEDS_DECISION", "decision": "reasons: oversized"}, "says": "“The cart” is too much for one review", "lamp": "hollow-red"},
     {"group": {"id": "w1", "title": null, "review": "group", "status": "NEEDS_DECISION", "decision": "reasons: ambiguous"}, "says": "The review of “w1” waits for your decision", "lamp": "hollow-red"},
-    {"group": {"id": "w1", "title": "The cart", "review": "group", "status": "UNKNOWN"}, "says": "The review of “The cart” has no clear verdict", "lamp": "red"},
+    {"group": {"id": "w1", "title": "The cart", "review": "group", "status": "UNKNOWN"}, "says": "The review of “The cart” has no clear verdict", "lamp": "hollow-amber"},
     {"group": {"id": "w1", "title": "The cart", "review": "group", "status": "ERROR"}, "says": "The review of “The cart” stopped with an error", "lamp": "red"}
+  ],
+  "reviews": [
+    {"verdict": "FAIL", "says": "The final review asks for changes", "lamp": "red"},
+    {"verdict": "UNKNOWN", "says": "The final review has no clear verdict", "lamp": "hollow-amber"},
+    {"verdict": "INVALIDATED", "says": "The final review does not count", "lamp": "hollow-amber"}
   ],
   "states": [
     {"name": "a task works", "run": {"counts": {"RUNNING": 1, "PENDING": 2}}, "state": "running"},
@@ -65,6 +70,11 @@
     {"name": "the checks fail", "run": {"counts": {"MERGED": 3}, "verification_status": "FAIL"}, "state": "failed"},
     {"name": "the final review asks for changes", "run": {"counts": {"MERGED": 3}, "final_review": "FAIL"}, "state": "failed"},
     {"name": "and the run did more since", "run": {"counts": {"MERGED": 3}, "final_review": "FAIL", "final_review_outdated": true}, "state": "finished"},
+    {"name": "the final review found only what is too small to hold it back", "run": {"counts": {"MERGED": 3}, "final_review": "ACCEPTED"}, "state": "finished"},
+    {"name": "the final review has no clear verdict", "run": {"counts": {"MERGED": 3}, "verification_status": "PASS", "final_review": "UNKNOWN"}, "state": "stopped"},
+    {"name": "files changed while the final review read them", "run": {"counts": {"MERGED": 3}, "final_review": "INVALIDATED"}, "state": "stopped"},
+    {"name": "no clear verdict, and the checks fail", "run": {"counts": {"MERGED": 3}, "verification_status": "FAIL", "final_review": "UNKNOWN"}, "state": "failed"},
+    {"name": "no clear verdict, and it is in all the same", "run": {"counts": {"MERGED": 3}, "final_review": "UNKNOWN", "landed": {"branch": "main", "at": 1}}, "state": "finished"},
     {"name": "the checks fail, and it is in all the same", "run": {"counts": {"MERGED": 3}, "verification_status": "FAIL", "landed": {"branch": "main", "at": 1}}, "state": "finished"},
     {"name": "the checks fail, and another run puts it right", "run": {"counts": {"MERGED": 3}, "verification_status": "FAIL", "followed_by": [{"key": "k2", "run_id": null}]}, "state": "finished"}
   ],
