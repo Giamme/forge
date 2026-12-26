@@ -393,5 +393,22 @@ class WindowsEnvTests(unittest.TestCase):
             self.assertEqual(forge_posix.path_pattern(name).sub('APP', f'{long}/src'), 'APP/src', name)
 
 
+@unittest.skipUnless(_find_bash(), 'bash is required')
+class OwnShellTests(unittest.TestCase):
+    """What a person's shell hands to every program is not forge's."""
+
+    def says(self, words: str, **env: str) -> str:
+        done = subprocess.run([_find_bash(), '-c', f'. "$1"; {words}', 'forge', ENV_LIB.as_posix()], env=dict(os.environ, **env),
+                              capture_output=True, text=True, timeout=60)
+        self.assertEqual((done.returncode, done.stderr), (0, ''))
+        return done.stdout
+
+    def test_a_repository_named_for_every_git_is_not_the_one_forge_means(self) -> None:
+        named = ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY', 'GIT_NAMESPACE', 'GIT_PREFIX')
+        said = self.says('env', GIT_EDITOR='mine', **{name: '/elsewhere' for name in named})
+        self.assertEqual([line for line in said.splitlines() if line.split('=')[0] in named], [])
+        self.assertIn('GIT_EDITOR=mine', said.splitlines())     # what a person chose for their own stays
+
+
 if __name__ == '__main__':
     unittest.main()
