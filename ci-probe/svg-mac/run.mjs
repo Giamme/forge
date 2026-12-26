@@ -1,0 +1,227 @@
+// run.mjs OUT PART: SVG Studio's small model, the real one, on this Mac: in forge's own window (window), in Safari (safari) or in
+// Chrome (chrome). It is fetched as a person gets it, and asked for drawings through the tool that an AI has, or by presses.
+import { spawn, spawnSync } from 'node:child_process'
+import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { createServer } from 'node:net'
+import { totalmem } from 'node:os'
+import { delimiter, dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const mac = process.platform === 'darwin'
+const here = dirname(fileURLToPath(import.meta.url))
+const root = resolve(process.cwd())
+const [out, part] = process.argv.slice(2)
+const asked = (process.env.DRAW ?? 'key house map').split(' ')
+const bin = join(root, 'dash/bin/forge-dash')
+const wait = (ms) => new Promise((done) => setTimeout(done, ms))
+const began = Date.now()
+const clock = () => `[${((Date.now() - began) / 1000).toFixed(1).padStart(6)}s]`
+const say = (...words) => console.log(clock(), ...words.map((one) => (typeof one === 'string' ? one : JSON.stringify(one))))
+const until = async (ask, seconds = 10, every = 250) => {
+  for (const end = Date.now() + seconds * 1000; ; await wait(every)) {
+    const answer = await ask()
+    if (answer || Date.now() > end) return answer
+  }
+}
+
+const box = resolve(out)
+const dirs = Object.fromEntries(['home', 'config', 'state', 'data', 'cache', 'bin', 'shop', 'pictures'].map((name) => [name, join(box, name)]))
+for (const dir of Object.values(dirs)) mkdirSync(dir, { recursive: true })
+const env = { ...process.env, XDG_CONFIG_HOME: dirs.config, XDG_STATE_HOME: dirs.state, XDG_DATA_HOME: dirs.data, XDG_CACHE_HOME: dirs.cache,
+  PATH: `${dirs.bin}${delimiter}${process.env.PATH}`, FORGE_DASH_FORGE: root, FORGE_DASH_PORT: '0' }
+for (const name of ['FORGE_DASH_TOKEN', 'FORGE_UI_TOKEN', 'FORGE_DASH_BROWSER', 'FORGE_DASH_READONLY', 'FORGE_DASH_BIN']) delete env[name]
+const run = (program, args, options) => {
+  const { status, stdout, stderr, error } = spawnSync(program, args, { env, encoding: 'utf8', timeout: 300_000, maxBuffer: 1 << 26, ...options })
+  if (status !== 0) throw new Error(`${program} ${args.slice(0, 4).join(' ')}: ${error ?? `${stdout}\n${stderr}`}`.slice(0, 900))
+  return stdout
+}
+for (const name of ['claude', 'codex', 'gh']) {
+  writeFileSync(join(dirs.bin, name), '#!/bin/sh\necho "0.0.0 (the trial)"\n')
+  chmodSync(join(dirs.bin, name), 0o755)
+}
+// A project with the pictures in it.
+for (const name of readdirSync(join(here, 'pictures'))) copyFileSync(join(here, 'pictures', name), join(dirs.shop, name))
+copyFileSync(join(root, 'ui/docs/media/map.png'), join(dirs.shop, 'map.png'))
+const git = (...args) => run('git', ['-C', dirs.shop, '-c', 'user.name=T', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args])
+git('init', '-q')
+git('add', '.')
+git('commit', '-q', '-m', 'pictures')
+mkdirSync(join(dirs.config, 'forge/dash'), { recursive: true })
+writeFileSync(join(dirs.config, 'forge/dash/prefs.json'), JSON.stringify({ 'harnesses.checks': 'off', 'setup.done': true, 'app.close-noticed': true, 'terminal.shell': '/bin/sh' }))
+
+// Here the model's files are there already: SEED is the folder that has them, ENGINE the runtime's.
+if (process.env.SEED) {
+  const store = join(dirs.data, 'forge/dash/models')
+  mkdirSync(store, { recursive: true })
+  const { models } = JSON.parse(readFileSync(join(root, 'dash/internal/extensions/builtin/svg/forge-extension.json'), 'utf8'))
+  for (const { path, sha256 } of models[0].files) {
+    mkdirSync(join(store, sha256.slice(0, 2)), { recursive: true })
+    linkSync(path.endsWith('.wasm') ? process.env.ENGINE : join(process.env.SEED, path), join(store, sha256.slice(0, 2), sha256))
+  }
+}
+
+const link = run(bin, ['open', '--no-browser'], { cwd: dirs.shop }).match(/http:\/\/127\.0\.0\.1:\d+\/\?token=\S+/)?.[0]
+if (!link) throw new Error('no link')
+const app = async (method, path, body) => {
+  const headers = { 'X-Forge-Dash-Token': new URL(link).searchParams.get('token'), 'Content-Type': 'application/json' }
+  const answer = await fetch(new URL(link).origin + path, { method, headers, body: body && JSON.stringify(body) })
+  return answer.json().catch(() => ({ status: answer.status }))
+}
+say(`${process.platform} ${process.arch}, ${Math.round(totalmem() / 2 ** 30)} GB`)
+const all = (await app('GET', '/app/extensions')).extensions
+for (const { key, digest, state } of all) if (state === 'consent' || state === 'changed' || key.startsWith('built-in:')) await app('POST', '/app/extensions/allow', { key, digest })
+const extensions = (await app('GET', '/app/extensions')).extensions
+say('extensions:', extensions.map(({ id, state }) => `${id} ${state}`).join(', '))
+say('the folder as a project:', await app('POST', '/app/projects/open', { path: dirs.shop }))
+const project = await until(async () => (await app('GET', '/api/projects')).projects?.find((one) => one.root === dirs.shop || one.root.endsWith(dirs.shop))?.id, 20)
+say('project', String(project))
+await app('PUT', '/app/prefs/projects.picked', project)
+
+// The model, as a person gets it.
+{
+  const { key } = extensions.find((one) => one.id === 'svg')
+  const state = async () => (await app('GET', '/app/extensions/models')).models.find((one) => one.id === 'unlimited-svg' || one.model === 'unlimited-svg')
+  if ((await state())?.state !== 'ready') {
+    await app('POST', '/app/extensions/models', { key, model: 'unlimited-svg', do: 'get' })
+    let last
+    await until(async () => ['ready', 'failed', 'wrong'].includes((last = await state())?.state), 900, 1000)
+    say(`the model is ${last?.state}`, last?.error ?? '')
+    if (last?.state !== 'ready') process.exit(1)
+  }
+}
+
+// What the extension's page notes while it works (note.js, in this trial only).
+const kept = join(dirs.state, 'forge/dash/extensions/svg/store.json')
+let told = 0
+const notes = () => {
+  try {
+    const list = JSON.parse(readFileSync(kept, 'utf8')).probe ?? []
+    for (const [n, at, ...words] of list) {
+      if (n < told) continue
+      told = n + 1
+      console.log(`   | ${(at / 1000).toFixed(1).padStart(7)} ${words.join(' ').slice(0, 900)}`)
+    }
+  } catch {}
+}
+setInterval(notes, 2000).unref()
+const memory = () => {
+  if (!mac) return ''
+  const top = run('sh', ['-c', "sysctl -n vm.swapusage | sed 's/ (.*//'; memory_pressure -Q 2>/dev/null | tail -1 | sed 's/.*percentage: //'; ps -axo rss,comm | sort -rn | head -4 | awk '{n=split($2\" \"$3\" \"$4,p,\"/\"); printf \"%d MB %s, \", $1/1024, p[n]}'"])
+  return top.replace(/\s*\n\s*/g, ' | ').slice(0, 330)
+}
+
+const tool = (name, fields, seconds) =>
+  new Promise((done, failed) => {
+    const child = spawn(bin, ['ext', 'call', name, '--fields', JSON.stringify(fields), '--by', 'Trial'], { env, cwd: dirs.shop })
+    let said = ''
+    const over = setTimeout(() => (child.kill(), failed(new Error(`no answer in ${seconds} s: ${said}`))), seconds * 1000)
+    for (const stream of [child.stdout, child.stderr]) stream.on('data', (data) => (said += data))
+    child.on('close', (code) => (clearTimeout(over), code ? failed(new Error(said.slice(0, 1200))) : done(said)))
+  })
+// picture prints one as text, small: the log is what comes back from here.
+function picture(name, file, width = 1200) {
+  if (!existsSync(file)) return
+  const small = join(dirs.pictures, `${name}.small.jpg`)
+  const { status } = mac
+    ? spawnSync('sips', ['-Z', String(width), '-s', 'format', 'jpeg', '-s', 'formatOptions', '50', file, '--out', small])
+    : spawnSync('convert', [file, '-resize', `${width}x${width}>`, '-quality', '50', small])
+  if (status !== 0) return say(`no small ${name}`)
+  const text = readFileSync(small).toString('base64')
+  console.log(`PICTURE ${name} ${text.length}`)
+  for (let i = 0; i < text.length; i += 8000) console.log(`P>${name}>${text.slice(i, i + 8000)}`)
+}
+const screen = (name) => {
+  const file = join(dirs.pictures, `${name}.png`)
+  if (mac) spawnSync('screencapture', ['-x', file])
+  picture(name, file)
+}
+
+async function draw(where, shot) {
+  await until(async () => (await tool('svg__drawings', {}, 30).then(() => true, (error) => (say('not yet:', error.message.slice(0, 200)), false))), 60, 2000)
+  for (const name of asked) {
+    const since = Date.now()
+    say(`${where}: ${name}.png by the small model. Memory: ${memory()}`)
+    const watch = setInterval(() => say('  ', memory()), 20_000)
+    const looks = setTimeout(() => shot(`${where}-${name}-at-work`), 45_000)
+    try {
+      const answer = await tool('svg__trace', { picture: `${name}.png`, by: 'model', as: 'results', look: false }, 600)
+      say(`${where}: ${name} after ${((Date.now() - since) / 1000).toFixed(1)} s:`, answer.trim().slice(0, 1500))
+    } catch (error) {
+      say(`${where}: ${name} FAILED after ${((Date.now() - since) / 1000).toFixed(1)} s: ${error.message}`)
+    }
+    clearInterval(watch)
+    clearTimeout(looks)
+    await wait(2500)
+    notes()
+    await shot(`${where}-${name}`)
+  }
+}
+
+const parts = {
+  async window() {
+    const child = spawn(`${bin}-window`, ['--state', join(box, 'window'), '--ready-file', join(box, 'ready')], { env, stdio: ['pipe', 'inherit', 'inherit'] })
+    child.stdin.end(`${link}#/extensions/svg/studio\n`)
+    say('own window: up', !!(await until(() => existsSync(join(box, 'ready')), 40)))
+    await wait(4000)
+    await draw('window', screen)
+    child.kill()
+    await wait(1500)
+  },
+  async chrome() {
+    const { chromium } = createRequire(join(root, 'dash/web/package.json'))('playwright-core')
+    const browser = await chromium.launch(mac ? { channel: 'chrome', headless: false } : { executablePath: '/opt/pw-browsers/chromium', args: ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--ignore-gpu-blocklist'] })
+    const tab = await browser.newPage({ viewport: { width: 1400, height: 860 } })
+    tab.on('console', (message) => ['error', 'warning'].includes(message.type()) && !message.text().includes('Permissions-Policy') && say('console:', message.text().slice(0, 500)))
+    await tab.goto(`${link}#/extensions/svg/studio`)
+    await wait(4000)
+    await draw('chrome', async (name) => {
+      const file = join(dirs.pictures, `${name}.png`)
+      await tab.screenshot({ path: file })
+      picture(name, file)
+    })
+    await browser.close()
+  },
+  async safari() {
+    const port = await new Promise((done) => {
+      const server = createServer().listen(0, '127.0.0.1', () => {
+        const { port } = server.address()
+        server.close(() => done(port))
+      })
+    })
+    const driver = spawn('safaridriver', ['-p', String(port)], { stdio: 'ignore' })
+    const call = async (method, path, body) => {
+      const { value } = await (await fetch(`http://127.0.0.1:${port}${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) })).json()
+      if (value?.error) throw new Error(`${method} ${path.replace(/^\/session\/[^/]+/, '')}: ${value.error}: ${value.message}`.slice(0, 400))
+      return value
+    }
+    await until(() => call('GET', '/status').then(() => true, () => false), 20)
+    const { sessionId, capabilities } = await call('POST', '/session', { capabilities: { alwaysMatch: { browserName: 'safari' } } })
+    const s = `/session/${sessionId}`
+    say('engine:', capabilities.browserName, capabilities.browserVersion, capabilities.platformName ?? '')
+    await call('POST', `${s}/window/rect`, { width: 1440, height: 900 }).catch((error) => say(String(error)))
+    await call('POST', `${s}/url`, { url: `${link}#/extensions/svg/studio` })
+    await wait(6000)
+    await draw('safari', async (name) => {
+      const file = join(dirs.pictures, `${name}.png`)
+      writeFileSync(file, Buffer.from(await call('GET', `${s}/screenshot`), 'base64'))
+      picture(name, file)
+    }).finally(() => call('DELETE', s).catch(() => {}))
+    driver.kill()
+  },
+}
+try {
+  await parts[part]()
+} catch (error) {
+  say(`${part} stopped: ${error.stack?.slice(0, 900)}`)
+}
+notes()
+// What was drawn, whole.
+const drawn = spawnSync('sh', ['-c', `find '${dirs.state}' -name '*.json' -path '*svg*' -size +1k | head -20`], { encoding: 'utf8' }).stdout.split('\n').filter(Boolean)
+for (const file of drawn) {
+  const found = [...readFileSync(file, 'utf8').matchAll(/<svg.*?<\/svg>/gs)].map(([text]) => text.replace(/\\"/g, '"').replace(/\\n/g, '\n'))
+  for (const text of found.slice(0, 6)) console.log(`DRAWN ${text.length} ${text.slice(0, 6000)}`)
+}
+spawnSync(bin, ['stop'], { env })
+say('done')
+process.exit(0)
