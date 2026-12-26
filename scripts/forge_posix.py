@@ -151,6 +151,31 @@ def replace(src: os.PathLike | str, dst: os.PathLike | str, wait: float = 2) -> 
         time.sleep(0.02)
 
 
+def link_folder(target: os.PathLike | str, at: os.PathLike | str) -> None:
+    """Make ``at`` a link to the folder ``target``, in the place of an older link; a relative ``target`` is seen from ``at``'s folder.
+    Windows lets a person make a symbolic link only in Developer Mode or as an administrator, so there it is always a junction,
+    which needs no such right. (With one, forge's own checks went through, and a person's computer refused.)"""
+    target, at = os.fspath(target), os.fspath(at)
+    if IS_WINDOWS:
+        import _winapi
+        try:
+            os.unlink(at)        # nothing replaces a link to a folder there; a real folder is not taken away
+        except FileNotFoundError:
+            pass
+        _winapi.CreateJunction(os.path.abspath(os.path.join(os.path.dirname(at), target)), at)
+        return
+    fresh = '%s.tmp%d' % (at, os.getpid())
+    try:
+        os.symlink(target, fresh)
+        os.replace(fresh, at)
+    except OSError:
+        try:
+            os.unlink(fresh)
+        except OSError:
+            pass
+        raise
+
+
 def open_read(path: os.PathLike | str, mode: str = 'r', *, wait: float = 0.3, **how):
     """open, to read: on Windows a file that is just being replaced or taken away is waited for (_when_free)."""
     return _when_free(path, lambda: open(path, mode, **how), wait)
