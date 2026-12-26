@@ -1,7 +1,7 @@
 // An extension's consent card, as lines: what it asks to do, in words, with each program's full path
 // and each action as its command line (reads included). For an extension that asks for something else
-// since it was allowed, the lines say what is new, what it no longer asks for, and what changed behind a
-// line that reads as before (extension-differs.ts).
+// since it was allowed, the lines say what is new, what it no longer asks for, and what changed of a thing
+// that it had before (extension-differs.ts).
 import { ROLE_OF_HOME } from '@/workbench/panels'
 import SLOTS from '@/workbench/slots.json'
 import { differences, type Difference } from './extension-differs'
@@ -33,6 +33,7 @@ export type CardKind =
 
 export interface CardLine {
   key: string // the same thing asked again has the same key, so a difference can be told
+  same?: string // its name in the extension's file, and how it runs: one line stands for it, whatever else of it changed
   kind: CardKind
   text: string
   title?: string // an action's or a tool's own name: enough where a heading says how all below it run
@@ -40,7 +41,7 @@ export interface CardLine {
   tone?: 'reads' | 'changes' | 'destructive' // an action's, or a call's to a local program
   tool?: 'own' | 'asks' | 'reads' // a tool's: it changes the extension's own documents, asks first, or reads
   of?: unknown // what the extension's file says of it: more than the line does
-  change?: 'new' | 'gone' | 'other' // other: the line reads as before, and what is behind it does not
+  change?: 'new' | 'gone' | 'other' // other: it was there before, and is not all the same
   differs?: Difference[] // of an other one: what is different
 }
 
@@ -140,14 +141,17 @@ export function cardLines(asks: Asks | undefined, programs?: Record<string, stri
     const tone = action.destructive ? 'destructive' : action.changes ? 'changes' : 'reads'
     const where = action.cwd === 'none' ? 'in an empty folder' : 'in the picked project'
     const how = tone === 'reads' ? 'runs at once' : 'asks you first, with this line'
-    lines.push({ key: `action:${name}:${code}:${tone}`, kind: 'action', text: `${action.title}: ${how}, ${where}`, title: action.title, code, tone, of: action })
+    const program = programs?.[action.run[0]] || action.run[0]
+    lines.push({ key: `action:${name}:${code}:${tone}`, same: `action:${name}:${tone}:${where}:${program}`, kind: 'action', text: `${action.title}: ${how}, ${where}`, title: action.title, code, tone, of: action })
   }
   for (const [name, secret] of Object.entries(asks?.secrets ?? {}).sort(([a], [b]) => a.localeCompare(b))) {
     const place = secretPlace(secret, asks?.local)
-    lines.push({ key: `secret:${name}:${secret.header}:${place}`, kind: 'secret', text: `Keep a secret, ${secret.title}, that you type in; it goes only in the ${secret.header} header to ${place}`, of: secret })
+    const key = `secret:${name}:${secret.header}:${place}`
+    lines.push({ key, same: key, kind: 'secret', text: `Keep a secret, ${secret.title}, that you type in; it goes only in the ${secret.header} header to ${place}`, of: secret })
   }
   for (const [i, t] of (asks?.on ?? []).entries()) {
-    lines.push({ key: `trigger:${t.event}:${JSON.stringify(t.when ?? {})}:${t.act}:${i}`, kind: 'trigger', text: `${whenWords(t.event, t.when)}: ${t.title}`, code: t.act, of: t })
+    const same = `trigger:${t.event}:${JSON.stringify(t.when ?? {})}:${t.act}`
+    lines.push({ key: `${same}:${i}`, same, kind: 'trigger', text: `${whenWords(t.event, t.when)}: ${t.title}`, code: t.act, of: t })
   }
   // Tools (X26): an AI in a harness session may call these actions; a change still asks you first. A
   // live one (handler page) changes nothing but the extension's own documents, and asks nothing.
@@ -162,45 +166,47 @@ export function cardLines(asks: Asks | undefined, programs?: Record<string, stri
         : action?.changes
           ? 'it asks you first, as the extension does'
           : 'it runs at once'
-    lines.push({ key: `tool:${name}:${tool.action ?? tool.handler ?? ''}:${tool.changes ?? ''}:${tool.description}`, kind: 'tool', text: `Your AI may call ${title} (${how})`, title, code: name, tool: tool.handler === 'page' ? (tool.changes ? 'own' : 'reads') : action?.changes ? 'asks' : 'reads', of: tool })
+    lines.push({ key: `tool:${name}:${tool.action ?? tool.handler ?? ''}:${tool.changes ?? ''}:${tool.description}`, same: `tool:${name}:${how}`, kind: 'tool', text: `Your AI may call ${title} (${how})`, title, code: name, tool: tool.handler === 'page' ? (tool.changes ? 'own' : 'reads') : action?.changes ? 'asks' : 'reads', of: tool })
   }
   // What makes it an app of its own (round 2): its page, its agents and chats, its pieces, its models.
   if (asks?.app) {
     const { title, icon, opens = [] } = asks.app
-    lines.push({ key: `app:${title ?? ''}:${icon}`, kind: 'app', text: `Have an icon of its own on the bar${title ? `, ${title},` : ''} and a page that fills the window`, of: { ...asks.app, opens: undefined } })
+    lines.push({ key: `app:${title ?? ''}:${icon}`, same: 'app', kind: 'app', text: `Have an icon of its own on the bar${title ? `, ${title},` : ''} and a page that fills the window`, of: { ...asks.app, opens: undefined } })
     if (opens.length) lines.push({ key: `opens:${opens.join(',')}`, kind: 'app', text: `Be offered where the app shows a ${kinds(opens)} file, to open it` })
   }
   for (const [name, agent] of Object.entries(asks?.agents ?? {}).sort(([a], [b]) => a.localeCompare(b))) {
     const skills = agent.skills?.length ? ` and ${count(agent.skills.length, 'skill')} of its own` : ''
-    lines.push({ key: `agent:${name}:${agent.file}:${(agent.skills ?? []).join(',')}`, kind: 'agent', text: `Bring an agent, ${agent.title}, with its instructions${skills}`, code: agent.file, of: agent })
+    lines.push({ key: `agent:${name}:${agent.file}:${(agent.skills ?? []).join(',')}`, same: `agent:${name}`, kind: 'agent', text: `Bring an agent, ${agent.title}, with its instructions${skills}`, code: agent.file, of: agent })
   }
   for (const chat of asks?.chats ?? []) {
     const agent = asks?.agents?.[chat.agent]?.title ?? chat.agent
     const tools = chat.tools?.length ?? Object.keys(asks?.tools ?? {}).length
     const what = tools ? `reads your project and uses ${count(tools, 'tool')} of the extension` : 'only reads your project'
-    lines.push({ key: `chat:${chat.id}:${chat.agent}:${(chat.tools ?? []).join(',')}`, kind: 'chat', text: `Have a chat, ${chat.title}, where ${agent} answers on the harness you pick: it ${what}`, code: chat.id, of: chat })
+    lines.push({ key: `chat:${chat.id}:${chat.agent}:${(chat.tools ?? []).join(',')}`, same: `chat:${chat.id}`, kind: 'chat', text: `Have a chat, ${chat.title}, where ${agent} answers on the harness you pick: it ${what}`, code: chat.id, of: chat })
   }
   for (const p of asks?.pieces ?? []) {
     const slot = SLOTS.find((s) => s.name === p.slot)
     const where = slot ? slot.where.replace(/^(A|An|The) /, (w) => w.toLowerCase()) : p.slot
-    lines.push({ key: `piece:${p.id}:${p.slot}:${p.kind}:${p.act ?? p.open ?? p.page ?? ''}`, kind: 'piece', text: `${PIECES[p.kind] ?? 'Add something'}, ${p.title}: ${where}`, code: p.slot, of: p })
+    const same = `piece:${p.id}:${p.slot}:${p.kind}`
+    lines.push({ key: `${same}:${p.act ?? p.open ?? p.page ?? ''}`, same, kind: 'piece', text: `${PIECES[p.kind] ?? 'Add something'}, ${p.title}: ${where}`, code: p.slot, of: p })
   }
   for (const m of asks?.models ?? []) {
     const size = m.files.reduce((sum, f) => sum + (f.url ? (f.size ?? 0) : 0), 0)
     const from = [...new Set(m.files.flatMap((f) => (f.url ? [hostOf(f.url)] : [])))].join(', ')
     const text = size ? `Ask you to get the model ${m.title}, ${sizeText(size)} from ${from}. It runs on this computer` : `Run the model ${m.title}, which comes with it, on this computer`
-    lines.push({ key: `model:${m.id}:${m.files.map((f) => f.sha256 ?? f.path).join(',')}`, kind: 'model', text, code: m.license, of: m })
+    lines.push({ key: `model:${m.id}:${m.files.map((f) => f.sha256 ?? f.path).join(',')}`, same: `model:${m.id}:${from}`, kind: 'model', text, code: m.license, of: m })
   }
   // The app checks what is said to a program, not what the program does with it: the card says so.
   for (const p of asks?.local ?? []) {
     const about = p.about ? ` ${p.about.replace(/[.\s]*$/, '.')}` : ''
     const without = p.optional ? ' It works without it, too.' : ''
     const text = `Talk to ${p.title} on this computer, port ${p.port}, while you run it.${about} What ${p.title} does with what it hears is up to ${p.title}.${without}`
-    lines.push({ key: `local:${p.id}:${p.port}:${p.probe.path}:${p.probe.has}`, kind: 'local', text, title: p.title, code: `127.0.0.1:${p.port}`, of: { ...p, calls: undefined } })
+    lines.push({ key: `local:${p.id}:${p.port}:${p.probe.path}:${p.probe.has}`, same: `local:${p.id}:${p.port}`, kind: 'local', text, title: p.title, code: `127.0.0.1:${p.port}`, of: { ...p, calls: undefined } })
     for (const c of p.calls) {
       const code = `${c.method} ${c.path}`
       lines.push({
         key: `call:${p.id}:${code}:${c.changes ? 'changes' : 'reads'}:${c.stream ? 'stream' : ''}`,
+        same: `call:${p.id}:${code}:${c.changes ? 'changes' : 'reads'}`,
         kind: 'call',
         text: `${c.title ?? code}: ${c.changes ? 'asks you first, each time' : 'goes at once'}`,
         title: c.title,
@@ -235,18 +241,32 @@ function hostOf(url: string): string {
 }
 
 // cardDiff is the card of an extension that asks for something else than what was allowed: every line
-// it asks for now, the new ones marked, and those that read as before with something else behind them; what
-// it no longer asks for is at the end.
+// it asks for now, the new ones marked, and those of a thing that it had before and that changed. What it
+// no longer asks for is at the end. An action that asked you first and now runs at once, in another
+// folder or by another program, is a new one, and the one that you allowed is gone.
 export function cardDiff(allowed: Asks | undefined, asks: Asks | undefined, programs?: Record<string, string>, unsure: string[] = [], panels: ManifestPanel[] = []): CardLine[] {
+  const had = cardLines(allowed, programs, unsure, panels)
+  const now = cardLines(asks, programs, unsure, panels)
+  const was: (CardLine | undefined)[] = now.map(() => undefined)
   const reads = (l: CardLine) => `${l.kind}\n${l.code ?? ''}\n${l.text}`
-  const had = new Map<string, CardLine[]>()
-  for (const l of cardLines(allowed, programs, unsure, panels)) had.set(reads(l), [...(had.get(reads(l)) ?? []), l])
-  const now = cardLines(asks, programs, unsure, panels).map((l): CardLine => {
-    const alike = had.get(reads(l)) ?? []
-    const [was] = alike.splice(Math.max(0, alike.findIndex((one) => one.key === l.key)), 1)
-    if (!was) return { ...l, change: 'new' }
-    const differs = differences(l.kind, was.of, l.of)
-    return differs.length ? { ...l, change: 'other', differs } : l
-  })
-  return [...now, ...[...had.values()].flat().map((l): CardLine => ({ ...l, change: 'gone' }))]
+  // Each finds what it was: itself, else one that reads the same, else the one of its name.
+  for (const mark of [(l: CardLine) => `${l.key}\n${reads(l)}`, reads, (l: CardLine) => l.same]) {
+    now.forEach((l, i) => {
+      const at = was[i] || mark(l) === undefined ? -1 : had.findIndex((one) => mark(one) === mark(l))
+      if (at >= 0) was[i] = had.splice(at, 1)[0]
+    })
+  }
+  return [
+    ...now.map((l, i): CardLine => {
+      const before = was[i]
+      if (!before) return { ...l, change: 'new' }
+      const differs = differences(before, l)
+      return differs.length ? { ...l, change: 'other', differs } : l
+    }),
+    ...had.map((l): CardLine => ({ ...l, change: 'gone' })),
+  ]
 }
+
+// asksElse says of a line of cardDiff that it asks for something else than you allowed: a new line, one that is gone, or another
+// command. In all others only the words around it changed.
+export const asksElse = (line: CardLine): boolean => line.change !== 'other' || !!line.differs?.some((one) => one.command)

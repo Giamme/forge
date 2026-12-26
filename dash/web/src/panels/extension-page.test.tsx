@@ -55,6 +55,20 @@ describe('the consent card', () => {
     expect(within(card).getByRole('button', { name: 'Allow the change' })).toBeEnabled()
   })
 
+  it('has another command of an action once, with what it was, in sight however much else changed', async () => {
+    const asks = (limit: string, words: string) => ({
+      actions: { list: { title: 'List them', run: ['gh', 'pr', 'list', '--limit', limit] } },
+      tools: Object.fromEntries([1, 2, 3, 4, 5].map((n) => [`tool-${n}`, { handler: 'page' as const, title: `Tool ${n}`, description: words }])),
+    })
+    await showManage([extension({ state: 'changed', allowed: asks('30', 'Draws.'), asks: asks('50', 'Paints.') })], { at })
+    const card = screen.getByRole('region', { name: 'GitHub now asks for something else' })
+    const [command, ...others] = card.querySelectorAll('li')
+    expect(command).toHaveTextContent(/^ChangedList them: runs at once, in the picked project.*gh pr list --limit 50.*Its commandwas… --limit 30now… --limit 50$/)
+    expect(command.querySelector('details')).toHaveAttribute('open')
+    expect(others.map((line) => [line.textContent.slice(0, 7), line.querySelector('details')!.open])).toEqual(others.map(() => ['Changed', false]))
+    expect(others).toHaveLength(5)
+  })
+
   it('cannot be accepted in read-only mode', async () => {
     await showManage([extension()], { at, status: { read_only: true } })
     expect(screen.getByRole('button', { name: 'Allow and turn on' })).toBeDisabled()
