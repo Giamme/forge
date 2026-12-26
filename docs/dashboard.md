@@ -593,10 +593,10 @@ last days that stopped or whose tasks, checks or final review failed. Each is an
 Home and the **New run** page start a run with no agent session. Write the goal, pick the repository
 (from the ones runs worked in, with a field that finds one when there are many; by the whole path of any other
 folder; or with **Browse folders**: a folder inside a repository will do) and press **Plan it**: the app
-runs `forge run plan` there. A folder without git is said there at once, and a repository without a commit is
-refused before a model is called. New run also lists the goals of earlier runs, to start from one. **Plan settings**
-beside it has the profile, the planner, how far to split the work, the tasks at once and the time limit, and sends only
-what you change. forge takes any goal of up to 30,000 characters for one task: pick a **Split**, or **Make a plan: Always**,
+runs `forge run plan` there. A folder that is no repository yet [is made one](#a-folder-that-is-no-repository-yet)
+first, and a repository without a commit is refused before a model is called, with a key that makes the first one. New run
+also lists the goals of earlier runs, to start from one. **Plan settings** beside it has the profile, the planner, how far
+to split the work, the tasks at once and the time limit, and sends only what you change. forge takes any goal of up to 30,000 characters for one task: pick a **Split**, or **Make a plan: Always**,
 to have a planner split it. A model is picked from those this machine has, with its effort.
 
 While forge plans, the page shows what the planner reads and says. Then it shows the plan, wave by wave,
@@ -716,9 +716,10 @@ A project is a repository that a run worked in, or any folder that you opened as
 page, in its sidebar, in Ctrl K, and in the menu behind the project's name in the header of an extension. A browser shows a
 list of your folders to pick from. In the app's own window the system asks, with the dialog of your other programs, and you
 can also drop folders on that page. Without going there, let go of one on [Forge's icon](#by-its-icon), or run
-`forge dash open FOLDER`. A folder inside a repository opens the repository. One that is no repository is a project for extensions and terminals, and a run can
-start there once you ran `git init`. The home folder and those above it are refused: they hold everything of yours. While
-no run was in a project, **Take it off the list** in its menu takes it away again, and nothing in the folder changes.
+`forge dash open FOLDER`. A folder inside a repository opens the repository. One that is no repository is a project for
+extensions and terminals, and for runs too [once it is made one](#a-folder-that-is-no-repository-yet). The home folder and
+those above it are refused: they hold everything of yours. While no run was in a project, **Take it off the list** in its
+menu takes it away again, and nothing in the folder changes.
 
 | Page | What it has |
 |---|---|
@@ -742,6 +743,22 @@ here, what you did not touch follows the file, and the app says so where both ch
 profile that was deleted meanwhile keeps what you wrote, and Save makes it again. A project's findings, memory and
 branch follow what you do in a terminal the same way, and what its runs add while they go on. A file that forge cannot
 read, or a part of one, is named with what is wrong with it and where it is, and the rest goes on working.
+
+### A folder that is no repository yet
+
+Each task of a run works on a copy of a repository's last commit. For a plain folder that you opened as a project,
+**Make it a repository** on its page has git do what a run needs. So does **New run here**, a folder that you pick for a new run,
+and the page of a planning that failed for want of a repository or of a commit. Forge shows the exact lines first (`git init`,
+`git add --all` and `git commit`), how many files the first commit takes in, and which of them may hold a password, as a
+`server.pem` does.
+
+- What no commit should hold stays out of it: `node_modules`, `.venv`, `.env` and caches. The ones that are there go into a
+  new `.gitignore`. A `.gitignore` of yours is left as it is.
+- The commit has your name, as git knows it, or else forge's. It is not signed.
+- Some folders are refused, with the reason: your home folder, one that holds repositories of its own, and one with more than
+  20,000 files or 1 GB in it, for each task would get a copy of that.
+
+Nothing leaves your computer: the new repository has no remote.
 
 ## Extensions
 

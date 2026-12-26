@@ -205,7 +205,7 @@ describe('All projects', () => {
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
     const own = await entries((await lines())[1])
-    expect(names(own)).not.toContain('New run here') // a run needs a repository
+    expect(names(own)).toContain('New run here') // which makes the folder a repository first
     await userEvent.click(own.find((item) => item.textContent === 'Take it off the list')!)
     await waitFor(async () => expect(await lines()).toHaveLength(2))
     expect(screen.queryByText('/work/notes')).toBeNull()

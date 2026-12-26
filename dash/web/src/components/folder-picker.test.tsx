@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { crumbs, folderURL, holds, startAt, type FolderListing } from '@/lib/folders'
 import { appWindow, type AppWindow } from '@/test/app-window'
 import { FakeWebSocket } from '@/test/fakes'
-import { renderPanel } from '@/test/panel'
+import { renderPanel, type PanelHarness } from '@/test/panel'
 import { runSummary } from '@/test/runs'
 import { RepoChip } from '@/panels/chat-parts'
 
@@ -43,6 +43,15 @@ const src: FolderListing = {
 }
 
 const at = (path: string, top: string): FolderListing => ({ ...home, path, top, folders: [] })
+// The question that makes a folder a repository: makes prepares its command, makeIt says yes, and it is one.
+const command = (root: string) => ({ id: 'c1', kind: 'repository.start', line: `git init ${root}`, copy: '', state: 'prepared', output: [], prepared: 1, timeout: 300, takes: { root, new: true, files: 1, bytes: 1 } })
+const makes = (root: string) => ({ 'POST /app/commands': command(root), 'POST /app/commands/c1/run': command(root) })
+const makeIt = async (h: PanelHarness, root: string) => {
+  const key = await screen.findByRole('button', { name: 'Make it one' })
+  await waitFor(() => expect(key).toBeEnabled()) // once its command is prepared
+  await userEvent.click(key)
+  h.event('command:c1', { ...command(root), state: 'done', exit: 0 })
+}
 const runs = (many: number) => ({ runs: Array.from({ length: many }, (_, i) => runSummary({ key: `k${i}`, repo: `/src/r${i}`, repo_root: `/src/r${i}`, updated: 100 - i })) })
 const options = () => within(screen.getByRole('listbox', { name: 'Repositories' })).getAllByRole('option').map((o) => o.textContent)
 
@@ -77,13 +86,13 @@ describe('Folder picker', () => {
   // In the app's own window the system asks, as in any other program.
   const browse = async (repo: string, routes: Record<string, unknown>) => {
     const picked: string[] = []
-    await renderPanel(<RepoChip repo={repo} onPick={(path) => picked.push(path)} />, { routes })
+    const h = await renderPanel(<RepoChip repo={repo} onPick={(path) => picked.push(path)} />, { routes })
     const press = async () => {
       if (!screen.queryByRole('dialog')) await userEvent.click(screen.getByRole('button', { name: /repository/i }))
       await userEvent.click(await screen.findByRole('button', { name: /Browse folders/ }))
     }
     await press()
-    return { picked, press }
+    return { h, picked, press }
   }
   const question = (own: AppWindow) => {
     const [said, ...more] = own.said('forge:folder:KEY7:')
@@ -105,12 +114,22 @@ describe('Folder picker', () => {
     await waitFor(() => expect(picked).toEqual(['/home/me/src/shop']))
   })
 
-  it('says of a folder picked there that it is no repository, where one can be typed', async () => {
+  it('makes a folder picked there a repository first, where it is none', async () => {
     const own = appWindow('windows', { folders: true })
-    const { picked } = await browse('', { [folderURL('/home/me/notes', false)]: at('/home/me/notes', '') })
+    const { h, picked } = await browse('', { [folderURL('/home/me/notes', false)]: at('/home/me/notes', ''), ...makes('/home/me/notes') })
+    await act(async () => own.asks({ kind: 'folder', id: question(own).id, paths: ['/home/me/notes'] }))
+    await screen.findByRole('alertdialog', { name: 'Make notes a git repository?' })
+    expect(picked).toEqual([])
+    await makeIt(h, '/home/me/notes')
+    await waitFor(() => expect(picked).toEqual(['/home/me/notes']))
+  })
+
+  it('says of a folder that is gone meanwhile what is wrong with it, where one can be typed', async () => {
+    const own = appWindow('windows', { folders: true })
+    const { picked } = await browse('', {})
     await act(async () => own.asks({ kind: 'folder', id: question(own).id, paths: ['/home/me/notes'] }))
     const popover = await screen.findByRole('dialog', { name: 'The folder of your repository' })
-    expect(within(popover).getByRole('alert')).toHaveTextContent('notes is not a git repository, and a run needs one. Run git init in it first.')
+    expect(within(popover).getByRole('alert')).toHaveTextContent('There is no folder at /home/me/notes.')
     const field = within(popover).getByRole('textbox', { name: 'Another folder' })
     expect(field).toHaveValue('/home/me/notes')
     await waitFor(() => expect(field).toHaveFocus())
@@ -179,7 +198,7 @@ describe('Folder picker', () => {
     expect(height()).toBe(all)
   })
 
-  it('looks at a typed folder before it takes it: the repository it is in, or what is wrong', async () => {
+  it('looks at a typed folder before it takes it: the repository it is in, or what is missing or wrong', async () => {
     const picked: string[] = []
     let slow: (listing: object) => void = () => {}
     await renderPanel(<RepoChip repo="" onPick={(path) => picked.push(path)} />, {
@@ -187,18 +206,26 @@ describe('Folder picker', () => {
         [folderURL('~/notes', false)]: at('/home/me/notes', ''),
         [folderURL('/home/me/src/shop/api', false)]: at('/home/me/src/shop/api', '/home/me/src/shop'),
         [`GET ${folderURL('/home/me/src/blog', false)}`]: () => new Promise((done) => (slow = done)),
+        ...makes('/home/me/notes'),
       },
     })
-    await userEvent.click(screen.getByRole('button', { name: 'Pick a repository' }))
-    const field = await screen.findByRole('textbox', { name: 'Another folder' })
-    await userEvent.type(field, '~/notes{Enter}')
-    expect(await screen.findByRole('alert')).toHaveTextContent('notes is not a git repository, and a run needs one. Run git init in it first.')
-    expect(field).toHaveAttribute('aria-invalid', 'true')
-    // Typing on takes the words away. A folder that is not there has its own.
-    await userEvent.type(field, 'x')
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    await userEvent.type(field, '{Enter}')
+    const open = async () => {
+      await userEvent.click(screen.getByRole('button', { name: 'Pick a repository' }))
+      return screen.findByRole('textbox', { name: 'Another folder' })
+    }
+    // Whoever does not want notes to be a repository picks another folder.
+    await userEvent.type(await open(), '~/notes{Enter}')
+    await screen.findByRole('alertdialog', { name: 'Make notes a git repository?' })
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(picked).toEqual([])
+    const field = await open()
+    await userEvent.type(field, '~/notesx{Enter}')
     expect(await screen.findByRole('alert')).toHaveTextContent('There is no folder at ~/notesx.')
+    expect(field).toHaveAttribute('aria-invalid', 'true')
+    // Typing on takes the words away.
+    await userEvent.type(field, 'y')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     // An answer that comes after one went on typing changes nothing.
     await userEvent.clear(field)
     await userEvent.type(field, '/home/me/src/blog{Enter}/')
@@ -212,10 +239,7 @@ describe('Folder picker', () => {
   it('takes the path of any other folder in the field that finds one of many', async () => {
     const picked: string[] = []
     const h = await renderPanel(<RepoChip repo="/src/r3" onPick={(path) => picked.push(path)} />, {
-      routes: {
-        [folderURL('/home/me/notes', false)]: at('/home/me/notes', ''),
-        [folderURL('/home/me/src/shop/api', false)]: at('/home/me/src/shop/api', '/home/me/src/shop'),
-      },
+      routes: { [folderURL('/home/me/src/shop/api', false)]: at('/home/me/src/shop/api', '/home/me/src/shop') },
     })
     h.send('runs', runs(12))
     const open = async () => {
@@ -229,17 +253,32 @@ describe('Folder picker', () => {
     await userEvent.keyboard('{Escape}')
     const find = await open()
     expect(find).toHaveValue('')
-    await userEvent.type(find, '/home/me/notes{Enter}')
-    expect(await screen.findByRole('alert')).toHaveTextContent('notes is not a git repository, and a run needs one. Run git init in it first.')
+    await userEvent.type(find, '/home/me/gone{Enter}')
+    expect(await screen.findByRole('alert')).toHaveTextContent('There is no folder at /home/me/gone.')
     expect(find).toHaveAttribute('aria-invalid', 'true')
     await userEvent.keyboard('{Escape}')
     const again = await open()
-    expect(again).toHaveValue('/home/me/notes')
+    expect(again).toHaveValue('/home/me/gone')
     await userEvent.clear(again)
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     await userEvent.type(again, '/home/me/src/shop/api{Enter}')
     await waitFor(() => expect(picked).toEqual(['/home/me/src/shop']))
     expect(screen.queryByRole('combobox', { name: 'Find a repository' })).not.toBeInTheDocument()
+  })
+
+  it('has the projects that are plain folders too, last, and makes one a repository before it takes it', async () => {
+    const row = (name: string, git: boolean) => ({ id: name, name, root: `/w/${name}`, exists: true, runs: 0, live: 0, git })
+    const picked: string[] = []
+    const h = await renderPanel(<RepoChip repo="" onPick={(path) => picked.push(path)} />, {
+      routes: { '/api/projects': { projects: [row('notes', false), row('shop', true)] }, ...makes('/w/notes') },
+    })
+    h.send('runs', { runs: [] })
+    await userEvent.click(screen.getByRole('button', { name: 'Pick a repository' }))
+    const plain = await screen.findByRole('button', { name: /^notes.*no repository yet$/ })
+    expect(screen.getByRole('button', { name: 'shop' }).compareDocumentPosition(plain)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    await userEvent.click(plain)
+    await makeIt(h, '/w/notes')
+    await waitFor(() => expect(picked).toEqual(['/w/notes']))
   })
 
   it('names the repository that a folder is in, and takes that one', async () => {
