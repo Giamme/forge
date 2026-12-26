@@ -50,15 +50,11 @@ export default function SkillMarketPanel() {
   const ask = useAsk()
   const now = useNow(60_000)
   const againKey = useRef<HTMLButtonElement>(null)
-  // Once the cards are here, the key that brought them is gone: the one that reads them again has the keyboard then.
-  const tryAgain = async () => {
-    if ((await readNow()).value) requestAnimationFrame(() => againKey.current?.focus())
-  }
 
   if (view && !market.value && market.error)
     return (
       <div data-slot="skill-market" className="flex h-full min-h-0 flex-col">
-        <Unread title="The marketplace could not be read" why={view.whyUnread(market.error)} onAgain={tryAgain} />
+        <Unread title="The marketplace could not be read" why={view.whyUnread(market.error)} onAgain={readNow} then={againKey} />
       </div>
     )
   if (!view || !market.value) return <Reading what="the marketplace" failure={failure} />

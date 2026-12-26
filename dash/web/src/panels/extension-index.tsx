@@ -37,7 +37,6 @@ export function IndexBrowser({ extensions, readOnly, onClose, onInstalled }: { e
     try {
       setIndex(await api.get<ExtensionIndex>('/app/extensions/index?refresh=1'))
       setState({})
-      if (!index) requestAnimationFrame(() => againKey.current?.focus())
     } catch (error) {
       setState({ error: message(error) })
     }
@@ -106,7 +105,7 @@ export function IndexBrowser({ extensions, readOnly, onClose, onInstalled }: { e
         )
       }
     >
-      {unread && <Unread title="The index could not be read" why={whyUnread(unread)} onAgain={read} />}
+      {unread && <Unread title="The index could not be read" why={whyUnread(unread)} onAgain={read} then={againKey} />}
       {state.busy === 'read' && !unread && <Reading what="the index" className="p-0" />}
       {index?.note && <p className="m-0 text-body text-ink-2">The index could not be read just now, so this is the copy from earlier: {sentence(index.note)}</p>}
       <Problem text={!unread && !state.about && state.error} />
