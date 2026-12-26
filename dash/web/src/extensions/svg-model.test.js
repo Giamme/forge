@@ -352,6 +352,26 @@ describe('a drawing that is being written', () => {
     expect(shown('<svg><!-- a <b> --><text x="1">a > b</text>')).toBe('<svg><!-- a <b> --><text x="1">a > b</text></svg>')
   })
 
+  // These slips it really made, in a long drawing of a picture of forge's own (docs/media/map.png).
+  it('goes on past a slip of the model: what closes nothing, a tag that broke off, a thing said twice', () => {
+    const lit = '<linearGradient id="a" x2="0" y2="1"><stop stop-color="#1b2421"/></linearGradient>'
+    const chip = '<g font-size="3"><rect width="20" height="20" rx="2" y="188"/>'
+    const said = `<svg viewBox="0 0 2048 2048"><defs>${lit}</g></defs>${chip}<text x="4" y="196" data-ocr="C</text><text x="4" y="201" fill="#aaa" data-ocr="16" fill="#aaa">16 & up</text></g><path d="M0 188 8 184`
+    const read = `<svg viewBox="0 0 2048 2048"><defs>${lit}</defs>${chip}<text x="4" y="201" fill="#aaa" data-ocr="16">16 &amp; up</text></g></svg>`
+    expect(shown(said)).toBe(read)
+    expect(half(said, PICTURE)).toMatch(/viewBox="0 512 2048 1024"/)
+    expect(finished(said, PICTURE)).toMatch(/^<svg viewBox="0 0 400 200">.*16 &amp; up<\/text>.*<\/svg>$/s)
+    // One that closes more than one thing closes them all.
+    expect(shown('<svg><g id="a"><g id="b"><path d="M0 0h1"/></g></svg>')).toBe('<svg><g id="a"><g id="b"><path d="M0 0h1"/></g></g></svg>')
+  })
+
+  it('is nothing yet while only what it is made with is there', () => {
+    const begun = '<svg viewBox="0 0 2048 2048"><defs><linearGradient id="a"><stop stop-color="#1b2421"/></linearGradient><g id="b"><path d="M0 0h1v1z"/></g></defs><g id="floor">'
+    expect(shown(begun)).toBe(`${begun}</g></svg>`)
+    expect([half(begun, PICTURE), finished(begun, PICTURE)]).toEqual([null, null])
+    expect(finished(`${begun}<path d="M0 0h9v9z"/>`, PICTURE)).toContain('<g id="floor">')
+  })
+
   it('lies over the picture, of which the model saw a square', () => {
     expect(half('<sv', PICTURE)).toBeNull()
     expect(half(CUP.slice(0, 200), PICTURE)).toMatch(/viewBox="0 512 2048 1024"/)
