@@ -368,6 +368,7 @@ pre:hover .copy, .copy:focus-visible, .copy[data-state] { opacity: 1; }
   color-scheme: dark;
 }
 .install code { flex: 1; min-width: 0; white-space: normal; overflow-wrap: normal; word-break: normal; background: none; border: 0; padding: 0; font-size: inherit; }
+.install .line { display: block; }
 .install .nw { white-space: nowrap; }
 .install .p { color: var(--lit-amber); user-select: none; }
 .install .key { height: 30px; background: var(--glass-2); color: var(--glass-ink); border-color: var(--glass-line); box-shadow: none; font-size: 0.85rem; }
@@ -428,6 +429,26 @@ pre:hover .copy, .copy:focus-visible, .copy[data-state] { opacity: 1; }
 .band .lede { font-size: 1.12rem; color: var(--ink-2); max-width: 60ch; margin-bottom: 0; }
 .band-head { margin-bottom: 44px; }
 .band-head h2 { margin-bottom: 16px; }
+
+.band-head .install { max-width: 380px; margin-top: 22px; }
+.band-more { margin: 22px 0 0; }
+
+/* the app and its extensions: a picture for each theme, of which a page fetches one */
+.shot { margin: 0; overflow: hidden; }
+.shot img { display: block; width: 100%; height: auto; }
+.shot .in-light, :root[data-theme="light"] .shot .in-dark { display: none; }
+:root[data-theme="light"] .shot .in-light { display: block; }
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) .shot .in-light { display: block; }
+  :root:not([data-theme="dark"]) .shot .in-dark { display: none; }
+}
+.shot-notes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 28px; margin-top: 22px; }
+.shot-notes b, .shot figcaption b { display: block; font: 700 1.05rem/1.15 var(--din); letter-spacing: 0.04em; text-transform: uppercase; margin-bottom: 4px; }
+.shot-notes span, .shot figcaption span { color: var(--ink-2); font-size: 0.92rem; line-height: 1.45; }
+.shelf { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 18px; }
+.shelf .shot { grid-column: span 2; }
+.shelf .shot:nth-child(-n + 2) { grid-column: span 3; }
+.shot figcaption { padding: 13px 15px 15px; border-top: 1px solid var(--rule); }
 
 /* the claim and the diff */
 .ledger { display: grid; grid-template-columns: minmax(0, 0.8fr) 230px minmax(0, 1.3fr); align-items: stretch; }
@@ -639,6 +660,9 @@ pre:hover .copy, .copy:focus-visible, .copy[data-state] { opacity: 1; }
 .doc { max-width: 72ch; }
 .doc h1 { font: 700 clamp(2.5rem, 4.4vw, 3.5rem)/0.95 var(--din); letter-spacing: 0.01em; text-transform: uppercase; margin-bottom: 16px; }
 .doc .lede { font-size: 1.15rem; color: var(--ink-2); margin-bottom: 30px; }
+.doc > .shot { margin-bottom: 34px; }
+.doc .shelf { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 26px; }
+.doc .shelf .shot { grid-column: auto; }
 .doc h2 { font: 700 1.85rem/1 var(--din); letter-spacing: 0.02em; text-transform: uppercase; margin: 52px 0 14px; }
 .doc h3 { font: 700 1.3rem/1.1 var(--din); letter-spacing: 0.03em; text-transform: uppercase; margin: 32px 0 10px; }
 .doc ul, .doc ol { padding-left: 1.25em; margin: 0 0 1.1em; }
@@ -715,6 +739,9 @@ pre:hover .copy, .copy:focus-visible, .copy[data-state] { opacity: 1; }
   .clis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .map-wrap { grid-template-columns: minmax(0, 1fr); }
   .routemap { border-right: 0; border-bottom: 1px solid var(--rule); }
+  .shot-notes, .shelf { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .shot-notes { row-gap: 20px; }
+  .shelf .shot, .shelf .shot:nth-child(-n + 2) { grid-column: auto; }
 }
 
 @media (max-width: 900px) {
@@ -774,7 +801,7 @@ pre:hover .copy, .copy:focus-visible, .copy[data-state] { opacity: 1; }
   .icon-bank { display: none; }
   .brand .describer { display: none; }
   .band { padding: 72px 16px; }
-  .facts, .screens, .never, .clis { grid-template-columns: minmax(0, 1fr); }
+  .facts, .screens, .never, .clis, .shot-notes, .shelf, .doc .shelf { grid-template-columns: minmax(0, 1fr); }
   .steer-list li { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .cloud { height: 460px; }
   .cloud-card { display: none; }
@@ -782,6 +809,8 @@ pre:hover .copy, .copy:focus-visible, .copy[data-state] { opacity: 1; }
   .terms dt { border-bottom: 0; padding-bottom: 0; }
   .pager { grid-template-columns: minmax(0, 1fr); }
   :not(pre) > code { white-space: normal; overflow-wrap: anywhere; }
+  .doc th, .doc td { padding: 9px; }
+  .doc td code { white-space: normal; overflow-wrap: break-word; }
   .close { padding: 80px 16px; }
 }
 

@@ -22,6 +22,7 @@ import { chromium } from 'playwright-core'
 import { appLog } from './app-log.mjs'
 import { desk as deskPart } from './desk.mjs'
 import { askApp, closing, oneStepBehind, soonOver, still, tipOver, uneven, until, wordsUnder } from './hands.mjs'
+import { ownSkills } from './skill-list.mjs'
 import { wayIn } from './way-in.mjs'
 
 const windows = process.platform === 'win32'
@@ -111,6 +112,7 @@ const runDirs = run(python, ['-X', 'utf8', '-I', join(root, 'ui', 'tools', 'demo
 // does not count as an absolute path, so it would register none there.
 mkdirSync(join(dirs.config, 'forge', 'runs'), { recursive: true })
 writeFileSync(join(dirs.config, 'forge', 'runs', 'e2e.txt'), `# the end-to-end pass's demo runs\n${runDirs.join('\n')}\n`)
+const skills = ownSkills(root, (args) => run(python, args, { env }))
 
 // The app's settings: no update checks (they would ask npm and GitHub), no first-launch setup, and a
 // shell whose output the pass knows.
@@ -163,12 +165,13 @@ if (slow > 1) await (await page.context().newCDPSession(page)).send('Emulation.s
 // The page's errors, each with when it came and the address the page was at.
 const pageErrors = []
 const erred = (text) => pageErrors.push(`${text} (after ${((Date.now() - started) / 1000).toFixed(1)}s, at ${page.url().split('#')[1] ?? 'no address'})`)
+// forge-ui answers 404 for a project with no triage yet, and the page says so in words.
+const noTriage = /\/api\/projects\/[0-9a-f]+\/triage/
 page.on('pageerror', (error) => erred(`page error: ${String(error).slice(0, 300)}`))
 page.on('console', (message) => {
   if (message.type() !== 'error') return
   const where = message.location()?.url ?? ''
-  // forge-ui answers 404 for a project with no triage yet, and the page says so in words.
-  if (/\/api\/projects\/[0-9a-f]+\/triage/.test(where)) return
+  if (noTriage.test(where)) return
   erred(`console error: ${message.text().slice(0, 300)} ${where}`)
 })
 // What the page asked for and has no answer to yet: a step that saw too little on a slow machine says so.
@@ -179,11 +182,11 @@ const waitsFor = () => {
   const late = [...asked].map(([request, at]) => `${new URL(request.url()).pathname} (${((Date.now() - at) / 1000).toFixed(1)} s)`)
   return late.length ? `; still waits for ${late.join(', ')}` : ''
 }
-// What the app said with each answer that is an error of its own: the console tells only its number.
+// What the app said with each answer that is an error: the console tells only its number.
 const refusals = []
 page.on('response', (response) => {
-  if (response.status() < 500) return
   const { pathname } = new URL(response.url())
+  if (response.status() < 400 || noTriage.test(pathname)) return
   refusals.push(response.text().then((text) => `${pathname} answered ${response.status()}: ${text.trim().slice(0, 400)}`, () => ''))
 })
 
@@ -792,6 +795,13 @@ try {
     await link.click()
     if (!(await reached(address))) fail(`the ${title} sidebar's row went to ${await hash()}, not ${address}`)
   }
+
+  // --- The marketplace shows the list of this pass: were it GitHub's, the pass would hang on GitHub's answer. ---
+  await go('#/library/skills/marketplace')
+  const cards = page.getByRole('list', { name: 'Marketplace skills' }).getByRole('listitem')
+  const offered = () => cards.evaluateAll((all) => all.map((card) => card.getAttribute('aria-label')).join(', '))
+  if (await until(async () => (await offered()) === skills.join(', '))) step(`the marketplace lists ${skills.length} skills of this pass`)
+  else fail(`the marketplace lists ${(await offered()) || 'nothing'}, not the skills of this pass: ${skills.join(', ')}`)
 
   // --- The keyboard alone: each area by its key, a run from the sidebar, a split, Undo (Z31). ---
   step('the keyboard alone: each area, a run from the sidebar, a split, Undo')

@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { heldBack, mine } from './asks.mjs'
+import { ownSkills } from './skill-list.mjs'
 
 const mac = process.platform === 'darwin'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
@@ -73,6 +74,7 @@ step('making its machine')
 const runDirs = run(python, ['-X', 'utf8', '-I', join(root, 'ui', 'tools', 'demo_runs.py'), dirs.runs, '--runs', '3']).split('\n').filter(Boolean)
 mkdirSync(join(dirs.config, 'forge', 'runs'), { recursive: true })
 writeFileSync(join(dirs.config, 'forge', 'runs', 'e2e.txt'), `# the WebKit pass's demo runs\n${runDirs.join('\n')}\n`)
+ownSkills(root, (args) => run(python, args))
 writeFileSync(join(runDirs[0], 'repo'), `${dirs.shop}\n`)
 writeFileSync(join(runDirs[0], 'repo.identity'), JSON.stringify({ root: dirs.shop, branch: 'fix/login' }))
 mkdirSync(join(dirs.config, 'forge', 'dash'), { recursive: true })

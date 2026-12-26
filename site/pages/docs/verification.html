@@ -36,6 +36,8 @@ bash scripts/forge-parallel.sh verify "$PLAN"</pre>
 <pre>bash scripts/forge-parallel.sh review "$PLAN" --qa opus                         <span class="c"># read-only look</span>
 bash scripts/forge-parallel.sh integrate "$PLAN" --approved --final-review opus  <span class="c"># gate on it</span></pre>
 
+<p>From a plain terminal, <code>forge run verify</code>, <code>forge run review</code> and <code>forge run integrate --approved</code> do the same in the background, and <code>forge run show</code> says how each ended. In the <a href="dashboard.html">app</a> they are keys on the run's page.</p>
+
 <h2>A pull request instead</h2>
 <p><code>forge pr</code> writes the description a finished run deserves from what it recorded: the goal, a table of tasks with their builders and reviewers, what didn't merge, the verification result and the final review's open findings. Private text and local paths stay out.</p>
 <pre>forge pr "$PLAN" --out pr.md

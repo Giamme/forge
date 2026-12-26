@@ -1,6 +1,6 @@
 <!--
 title: Extensions of the dashboard app
-description: Panels and apps of your own in the dashboard app, with their own chats, tools for AIs and local models: they read forge's runs, run only the commands they declare, ask before any change, and never get the app's token. GitHub, CI, Design, a design tool for screens, and Architecture, a map of the project, come built in.
+description: Panels and apps of your own in the dashboard app, with their own chats, tools for AIs and local models: they read forge's runs, run only the commands they declare, ask before any change, and never get the app's token. Design, SVG Studio, Architecture, GitHub and CI come built in; Imagine, Speak and Model are a press away.
 source: docs/extensions.md
 station: plan,approve,build,review,merge
 side: the dashboard app
@@ -29,12 +29,46 @@ side: the dashboard app
 </dl>
 
 <h2>Built in</h2>
+<div class="shelf">
+  <figure class="shot module">
+    <img class="in-dark" src="../assets/app/ext-design.webp" width="1440" height="900" loading="lazy" alt="Design: a shop's home page picked on the canvas, the layers on the left, its size and styles on the right, and the Designer's chat beside them.">
+    <img class="in-light" src="../assets/app/ext-design-light.webp" width="1440" height="900" loading="lazy" alt="Design: a shop's home page picked on the canvas, the layers on the left, its size and styles on the right, and the Designer's chat beside them.">
+    <figcaption><b>Design</b></figcaption>
+  </figure>
+  <figure class="shot module">
+    <img class="in-dark" src="../assets/app/ext-architecture.webp" width="1440" height="900" loading="lazy" alt="Architecture: a project as a map of its parts with the lines between them, and its layers and rules on the right.">
+    <img class="in-light" src="../assets/app/ext-architecture-light.webp" width="1440" height="900" loading="lazy" alt="Architecture: a project as a map of its parts with the lines between them, and its layers and rules on the right.">
+    <figcaption><b>Architecture</b></figcaption>
+  </figure>
+</div>
 <dl class="terms">
   <dt>GitHub</dt><dd>The project's pull requests, issues and milestones as an app of its own, through <code>gh</code>, which you are already signed in to: what waits for you, the conversations, the changes with your review on their lines, and the checks. A maintainer in the chat beside it reads and writes with you. A run shows its pull request on its page, a finding can be filed as an issue, and an issue can become a run. Every change asks first, with its exact command.</dd>
   <dt>CI</dt><dd>The project's GitHub Actions as an app of its own, through <code>gh</code>: which branches pass, why something failed and since when, each log cut into its steps, and how every workflow goes. A mechanic in the chat beside it finds out why with you. A run shows the checks of its branch on its page, and a failure can become the goal of a run that mends it. Every change asks first, with its exact command.</dd>
-  <dt>Design</dt><dd>Where you draw screens, by hand and with an AI on the same canvas: layers, styles, tokens, components, a prototype and notes. A board is a folder of plain HTML and CSS in <code>design/boards/</code>, so git keeps it and a run can build from it. The Designer works beside the canvas with 24 tools; each of its changes is one step you can take back.</dd>
-  <dt>Architecture</dt><dd>The project as a map, read from its code at any commit: its parts and what uses what, from the whole down to a line. It says what a branch or a run does to the architecture (new parts and links, circles, what goes against your layers and rules), and each run has it as a tab. The Architect works beside the map with 19 tools; names, layers, rules and flows are one file of the project, <code>docs/architecture/map.json</code>.</dd>
+  <dt>Design</dt><dd>Where you draw screens, by hand and with an AI on the same canvas: layers, styles, tokens, components, a prototype and notes. A board is a folder of plain HTML and CSS in <code>design/boards/</code>, so git keeps it and a run can build from it. The Designer works beside the canvas with tools of its own; each of its changes is one step you can take back.</dd>
+  <dt>SVG Studio</dt><dd>Every icon, logo and illustration of the project on one wall, and an editor for each: shapes, paths, text and gradients. It says what is wrong with a drawing, such as a logo that can hardly be seen on a dark ground. New ones come from your hand, from a picture it traces, from your AI, or from a small model on your graphics card (2.5 GB, fetched when you ask for it).</dd>
+  <dt>Architecture</dt><dd>The project as a map, read from its code at any commit: its parts and what uses what, from the whole down to a line. It says what a branch or a run does to the architecture (new parts and links, circles, what goes against your layers and rules), and each run has it as a tab. The map stands up in 3D, too. The Architect works beside it with tools of its own; names, layers, rules and flows are one file of the project, <code>docs/architecture/map.json</code>.</dd>
 </dl>
+
+<h2>From the index</h2>
+<p>These are a press away in the Extensions area, under <strong>From the index</strong>. Imagine and Speak bring a model that runs on your computer, so nothing you write leaves it.</p>
+<div class="shelf">
+  <figure class="shot module">
+    <img class="in-dark" src="../assets/app/ext-imagine.webp" width="1240" height="775" loading="lazy" alt="Imagine: the pictures it drew from words, day by day, under the box for the next one.">
+    <img class="in-light" src="../assets/app/ext-imagine-light.webp" width="1240" height="775" loading="lazy" alt="Imagine: the pictures it drew from words, day by day, under the box for the next one.">
+    <figcaption><b>Imagine</b></figcaption>
+  </figure>
+  <figure class="shot module">
+    <img class="in-dark" src="../assets/app/ext-model.webp" width="1240" height="775" loading="lazy" alt="Model: a small robot put together from shapes, its parts on the left and its light on the right.">
+    <img class="in-light" src="../assets/app/ext-model-light.webp" width="1240" height="775" loading="lazy" alt="Model: a small robot put together from shapes, its parts on the left and its light on the right.">
+    <figcaption><b>Model</b></figcaption>
+  </figure>
+</div>
+<dl class="terms">
+  <dt>Imagine</dt><dd>Pictures from words: say what should be on one, pick a look, draw it, and keep it in the project in the shape and the weight that the page needs. Its model is 3.9 GB and wants a graphics card; with ComfyUI running, it draws there instead.</dd>
+  <dt>Speak</dt><dd>What is said aloud, with ten voices that need no graphics card (111 MB): write a script, give its people voices, and save it as a sound with captions. It can tell you aloud when a run ends or asks you something.</dd>
+  <dt>Model</dt><dd>A 3D modeller: put shapes together, join and cut them, give them materials and light, have them move, and take the model out as a <code>.glb</code>. A model is a file that a diff can show.</dd>
+</dl>
+<p>In all of them your AI does the same work through tools, on the same document, where you can see it.</p>
 
 <h2>Make one, or have your AI make one</h2>
 <pre>forge dash ext new my-panel                  <span class="c"># a starter that passes the check</span>

@@ -29,11 +29,12 @@ before it runs, and run only once you confirm. Read-only mode turns every change
 
 ## Install
 
-You need forge 0.24 or later, with Python 3.9 or later as forge itself needs, on macOS, Linux or
-Windows. The app opens in a desktop window of its own, with no title bar of the system's; on Linux that
-window needs GTK 4 and WebKitGTK 6.0 (`sudo apt install libgtk-4-1 libwebkitgtk-6.0-4` on Debian and
-Ubuntu). Without them it opens in a window of Google Chrome, Microsoft Edge, Brave or Chromium, and
-with none of those in a browser tab.
+The app is for macOS, Linux and Windows, with Python 3.9 or later as forge itself needs. forge 0.24
+and older have no `forge dash`: [update forge](install.md#updating-all-harness-installations) first.
+The app opens in a desktop window of its own, with no title bar of the system's; on Linux that window
+needs GTK 4 and WebKitGTK 6.0 (`sudo apt install libgtk-4-1 libwebkitgtk-6.0-4` on Debian and Ubuntu).
+Without them it opens in a window of Google Chrome, Microsoft Edge, Brave or Chromium, and with none
+of those in a browser tab.
 
 ```sh
 forge dash install    # download the program for this machine from forge's GitHub release
@@ -47,10 +48,9 @@ a Mac, in the Start menu on Windows and among your desktop's programs on Linux (
 fetches the program for your system and processor from the release of the forge you have, checks it
 against the SHA-256 the release lists, and puts it in `<data home>/forge/dash/forge-dash` (`~/.local/
 share` unless `XDG_DATA_HOME` says otherwise); a file that does not match is not installed. The
-releases carry it for macOS (Apple silicon and Intel), Linux (x86_64 and arm64) and Windows (x86_64),
-from the first release after 0.24; with an older forge, build it. When `forge dash open` finds no
-program, it offers the download on a terminal; after a forge update it offers the program that
-matches.
+releases carry it for macOS (Apple silicon and Intel), Linux (x86_64 and arm64) and Windows (x86_64).
+When `forge dash open` finds no program, it offers the download on a terminal; after a forge update it
+offers the program that matches.
 
 From a git checkout you can build it instead:
 
@@ -964,6 +964,7 @@ waits.
 | Forge is not among your computer's programs | `forge dash icon` |
 | `make -C dash` fails with no Go or no Node | `forge dash build`: it offers both |
 | The app shows "forge was not found" or "too old" | install or update forge as the page says, then `forge dash stop` and `forge dash open` |
+| npm says `EBUSY: resource busy or locked` when you update forge on Windows | the app runs from forge's folder, and Windows lets nobody replace that meanwhile. Nothing was changed: `forge.cmd dash stop`, update forge, then `forge.cmd dash open` |
 | "This window stopped" | **Load it again**; when it comes back, **Start without extensions** and turn off the one that does it |
 | It stopped, and says that the browser translated the page | turn the translation off for this page, then **Load it again**: the app writes its state into its words, which a translation puts others in place of |
 | A window that does not answer, or stays empty | close it, then `forge dash open --no-extensions`; `forge dash ext disable ID` turns one off without a window |

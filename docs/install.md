@@ -2,7 +2,8 @@
 
 [← README](../README.md) · [All docs](README.md)
 
-Install forge from npm or a git checkout, check which agent CLIs it can reach, and keep every harness installation current.
+Install forge from npm or a git checkout, check which agent CLIs it can reach, keep every harness installation current, and
+take forge off again.
 
 ## Requirements
 
@@ -60,8 +61,13 @@ checkout below. It is a step of its own rather than an npm install script, so it
 scripts are turned off (`--ignore-scripts`). To update:
 
 ```bash
-npm install -g @giamme/forge@latest && forge install
+npm install -g @giamme/forge@latest
+forge install
 ```
+
+On Windows, stop [the app](dashboard.md) first if you have it, with `forge.cmd dash stop`: npm cannot
+replace forge's folder while the app runs. It says `EBUSY: resource busy or locked` then, and leaves
+what is there as it was. Your runs go on without the app.
 
 The links point into npm's global package directory, so they keep working across updates;
 `forge install` refreshes antigravity's copied plugin. Under nvm, that directory belongs to
@@ -293,6 +299,57 @@ for optional Ripwire installation.
 
 An npm installation is not a Git checkout, so the updater stops there and prints the npm
 command [above](#from-npm) instead. `--local` still refreshes its harness installations.
+
+## Taking forge off again
+
+npm runs nothing of a package's own when it takes it away, so its links and the app would stay behind. Take
+those away first. If you have [the app](dashboard.md), begin with it, while `forge` is still there to do it:
+
+```bash
+forge dash icon --remove    # out of Applications, the Start menu or the desktop's list
+forge dash stop
+```
+
+Close the app's window too. It stays open after a stop, to start the app again.
+
+Then the links that `forge install` made for your agents, and forge itself. With a git checkout, delete its
+folder in place of the last line:
+
+```bash
+rm ~/.claude/skills/forge ~/.codex/skills/forge    # and ~/.openclaude/skills/forge if you use OpenClaude
+agy plugin uninstall forge                         # if you use Antigravity; then rm -r ~/.gemini/forge-plugin
+npm uninstall -g @giamme/forge
+```
+
+On Windows the links are directory junctions. `rmdir` takes such a link away and leaves alone what it leads to.
+The same in PowerShell:
+
+```powershell
+cmd /c rmdir "$HOME\.claude\skills\forge"
+cmd /c rmdir "$HOME\.codex\skills\forge"
+npm.cmd uninstall -g @giamme/forge
+```
+
+Antigravity has a copy there instead, `.gemini\config\skills\forge` in your home folder: delete it.
+
+Your runs, your settings and what forge remembers are still there, in case you come back. They are in three
+folders, the same on every system. Delete them once you need none of it any more:
+
+| Folder | What is in it |
+|---|---|
+| `~/.local/share/forge` | the app's program, the models that its extensions downloaded, the runs you gave no folder of your own, and the [dataset](dataset.md), forge's record of every run |
+| `~/.config/forge` | your settings, profiles and gates, the extensions you added, and the list of your runs |
+| `~/.local/state/forge` | what the app, its extensions and forge-ui keep between two starts, the findings you dismissed, and logs |
+
+`XDG_DATA_HOME`, `XDG_CONFIG_HOME` and `XDG_STATE_HOME` move them. A few things lie elsewhere:
+
+- on Linux, the browser data of the app's window: `~/.cache/forge-dash` and `~/.local/share/forge-dash`
+- on macOS the same: `~/Library/Caches/io.github.giamme.forge` and `~/Library/WebKit/io.github.giamme.forge`
+- on Windows, the small `python3` that forge may have made: `%LOCALAPPDATA%\forge`
+
+In a project, `.forge/` holds the project's memory, its check and its settings for forge; it is yours to keep
+or delete. A run that did not finish has its worktrees in `.forge-worktrees/` beside the project, and its work
+on branches that begin with `forge/`.
 
 ## `scripts/forge-install.sh`
 

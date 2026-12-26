@@ -46,9 +46,22 @@ station: review,retry
   <thead><tr><th>Problem</th><th>Fix</th></tr></thead>
   <tbody>
     <tr><td><code>/forge</code> missing in a CLI</td><td>Run <code>forge install</code> again and restart the session.</td></tr>
+    <tr><td>PowerShell says <code>forge.ps1 cannot be loaded</code></td><td>It runs no scripts until you allow them. Type <code>forge.cmd</code>, or run <code>Set-ExecutionPolicy -Scope CurrentUser RemoteSigned</code> once.</td></tr>
+    <tr><td>npm says <code>EBUSY: resource busy or locked</code> as you update, on Windows</td><td>The app is running, and Windows lets nobody replace forge's folder meanwhile. Nothing was changed. Run <code>forge.cmd dash stop</code>, update, then <code>forge.cmd dash open</code>.</td></tr>
     <tr><td>Antigravity runs an old version</td><td>It copies forge's files. Run <code>forge install</code> after every update.</td></tr>
     <tr><td>Antigravity dwarf ends with an empty diff</td><td>It tried a shell command without <code>--yolo-dwarf</code>; one refusal ends its run.</td></tr>
     <tr><td>OpenCode shows forge twice</td><td>It finds forge in <code>~/.claude/</code> on its own. Remove the extra copy.</td></tr>
+  </tbody>
+</table>
+
+<h2>The dashboard app</h2>
+<table>
+  <thead><tr><th>Problem</th><th>Fix</th></tr></thead>
+  <tbody>
+    <tr><td>On Linux it opens in a Chrome window or a tab</td><td>Its own window needs GTK 4 and WebKitGTK 6.0: <code>sudo apt install libgtk-4-1 libwebkitgtk-6.0-4</code> on Debian and Ubuntu.</td></tr>
+    <tr><td>A link is not valid any more</td><td>Each start of the app makes a new one. Run <code>forge dash open</code>, or press its icon.</td></tr>
+    <tr><td>A window has stopped</td><td>It says what went wrong; your runs and terminals go on. Press <strong>Load it again</strong>. If it stops each time, <strong>Start without extensions</strong> and turn off the one that did it.</td></tr>
+    <tr><td>An extension stays off after an update</td><td>It asks for something new. Its card shows only the difference; accept it or leave it off.</td></tr>
   </tbody>
 </table>
 

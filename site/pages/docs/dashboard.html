@@ -7,6 +7,10 @@ side: the dashboard app
 -->
 <h1>The dashboard app</h1>
 <p class="lede">The dashboard app is an optional workbench on your own machine, in a window of its own: your runs as forge-ui draws them, a terminal for each harness session, runs started without an agent session, and your harnesses kept up to date. Areas on a bar down the left, a sidebar that lists what each holds, an address for every page, and workspaces you arrange as you like.</p>
+<figure class="shot module">
+  <img class="in-dark" src="../assets/app/run.webp" width="2880" height="1800" alt="A run's page in the dashboard app: its stages from goal to shipped, eight tasks with the model that builds each, the picked task beside them, and its reviewer's session at work below.">
+  <img class="in-light" src="../assets/app/run-light.webp" width="2880" height="1800" alt="The same page in the light theme.">
+</figure>
 
 <h2>Opening it</h2>
 <pre>forge dash install   <span class="c"># once: the program for this machine, from forge's release</span>
@@ -25,11 +29,13 @@ forge dash stop</pre>
   <dt>Runs</dt><dd>Every run and the run cloud; a run on forge-ui's 3D plate or a flat plan, as planned or as it ran, with a replay; its tasks, the inspector (attempts, the run's critical path, the exact prompts), the finish line, verification, diffs with findings on their lines, the files and each agent's conversation.</dd>
   <dt>New run</dt><dd>A goal and a repository: the app runs <code>forge run plan</code>, shows the planner, then the plan with its tasks and models, and <code>forge run start</code> runs it once you approve. No agent session needed.</dd>
   <dt>Talk it over first</dt><dd>Start a run is a chat box: talk the run over with the model you pick, which reads the repository (read-only) and asks what is unclear, then have it draft the goal and plan it (<code>forge run chat</code>).</dd>
+  <dt>To your branch</dt><dd>A run's page says in one sentence where it stands, with the key that moves it on: answer, decide, split a task into parts, try again with a word on what to do differently. When the work is done, <strong>Take it into</strong> your branch merges it with a copy of the branch, runs the checks on both together, and moves your branch only when they pass.</dd>
   <dt>Projects</dt><dd>Every repository runs worked in, with how each is doing; a project's runs, open findings, memory and worktrees, and the one you pick in full beside its list.</dd>
   <dt>Terminals</dt><dd>A shell or a harness session, kept running when the page reloads, each with what its program says it is doing. The Terminals area tiles them in views of your own; <strong>Follow a run</strong> makes a view of a run's tasks at work, each with the line to steer it.</dd>
   <dt>Harnesses</dt><dd>forge's six agent CLIs on this machine, their versions, whether forge's skill is in each, and their updates, through the channel each was installed with, checked once a day.</dd>
   <dt>Models and profiles</dt><dd>Every model the harnesses on this machine can run, as forge's registry and the harnesses' own lists name them (<code>forge models --scan</code>), shown at the first launch and in Models with a filter and <strong>Latest only</strong>, and <strong>New profile</strong> to pick which of them writes and which reviews a task at each difficulty.</dd>
-  <dt>Needs you and the bell</dt><dd>Questions to answer, decisions on a failed task, plans to approve; notifications, each told once.</dd>
+  <dt>Needs you and the bell</dt><dd>Questions to answer, decisions on a failed task, plans to approve; notifications, each told once, and in your system's own if you turn that on.</dd>
+  <dt>Extensions</dt><dd>Apps inside the app, each with its page, its tools and an AI of its own: Design, SVG Studio, Architecture, GitHub and CI come with it, Imagine, Speak and Model are a press away, and you can make one. See <a href="extensions.html">Extensions</a>.</dd>
 </dl>
 
 <h2>Changing things from the app</h2>

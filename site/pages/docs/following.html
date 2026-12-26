@@ -1,12 +1,20 @@
 <!--
 title: From the terminal
-description: Follow, list, compare and report on forge runs without opening forge-ui: forge watch, forge runs, rerun and compare, forge issues and forge pr.
+description: Start, follow, list, compare and report on forge runs from a plain terminal: forge run, forge watch, forge runs, rerun and compare, forge issues and forge pr.
 source: docs/commands.md
 station: build,merge
 side: the terminal
 -->
 <h1>From the terminal</h1>
-<p class="lede">Everything forge-ui shows, you can also get in a terminal: follow runs live, get notified, list them, rerun a plan on another model and compare.</p>
+<p class="lede">Everything forge-ui shows, you can also get in a terminal: start a run, follow it live, get notified, list your runs, rerun a plan on another model and compare.</p>
+
+<h2 id="run">A run with no agent session</h2>
+<pre>forge run plan --repo . --goal-file goal.md --planner opus   <span class="c"># plan it, print the table, stop</span>
+forge run start "$PLAN"                  <span class="c"># you approve: it runs in the background</span>
+forge run show "$PLAN"                   <span class="c"># where it stands</span>
+forge run review "$PLAN" --qa opus       <span class="c"># one model reads everything it changed</span>
+forge run integrate "$PLAN" --approved   <span class="c"># into your branch, once the checks pass there</span></pre>
+<p>These are the steps of a <code>/forge</code> run, cut at the approval table, for a plain terminal or a script: each prints one JSON object. A goal of up to 30,000 characters becomes one task with no planner, unless you ask for a split with <code>--decompose-level</code>. <code>forge run discard</code> drops a plan that never ran, and <code>forge run chat</code> talks a goal over with a model that reads the repo, then has it write the goal down. The <a href="dashboard.html">dashboard app</a> uses these same commands.</p>
 
 <h2>Follow runs live</h2>
 <pre>forge watch                      <span class="c"># this repo's runs, new ones too</span>

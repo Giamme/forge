@@ -1,6 +1,6 @@
 <!--
 title: forge: multi-model coding where a second model reviews every diff
-description: forge is a skill for Claude Code, Codex, OpenCode, OpenClaude, Antigravity and Grok. It plans your goal into tasks, routes each to the model and CLI you choose, has a second model review every real diff, and merges only what passes.
+description: forge is a skill for Claude Code, Codex, OpenCode, OpenClaude, Antigravity and Grok. It plans your goal into tasks, routes each to the model and CLI you choose, has a second model review every real diff, and merges only what passes. From your agent, a terminal, or an app of its own.
 -->
 <section class="stage" aria-label="A forge run, replayed">
   <div class="stage-canvas" aria-hidden="true"><div class="stage-tags"></div></div>
@@ -12,13 +12,14 @@ description: forge is a skill for Claude Code, Codex, OpenCode, OpenClaude, Anti
     <h1>One command. Many models. Every diff reviewed.</h1>
     <p class="lede">forge is a skill for your coding agent. It plans your goal into tasks, sends each one to the model and CLI you choose, has a second model read every real diff, and merges only what passes.</p>
     <div class="install">
-      <code><span class="nw"><span class="p">$ </span>npm install -g</span> <span class="nw">@giamme/forge &amp;&amp;</span> <span class="nw">forge install</span></code>
-      <button class="key" type="button" data-copy="npm install -g @giamme/forge &amp;&amp; forge install">Copy</button>
+      <code><span class="line"><span class="nw"><span class="p">$ </span>npm install -g</span> <span class="nw">@giamme/forge</span></span><span class="line"><span class="p">$ </span>forge install</span></code>
+      <button class="key" type="button" data-copy="npm install -g @giamme/forge&#10;forge install">Copy</button>
     </div>
     <div class="intro-keys">
       <a class="key is-primary" href="docs/first-run.html">Your first run</a>
       <a class="key" href="docs/index.html">How it works</a>
-      <span class="works">Runs inside Claude Code, Codex, OpenCode, OpenClaude, Antigravity and Grok.</span>
+      <a class="key" href="#app">The app</a>
+      <span class="works">Runs inside Claude Code, Codex, OpenCode, OpenClaude, Antigravity and Grok, or in an app of its own.</span>
     </div>
   </div>
 
@@ -31,6 +32,82 @@ description: forge is a skill for Claude Code, Codex, OpenCode, OpenClaude, Anti
     </div>
     <div class="session-pin" aria-live="polite"><span class="lamp is-red"></span><span data-pin></span></div>
     <div class="session-body" role="log" aria-live="off"></div>
+  </div>
+</section>
+
+<section class="band" id="app">
+  <div class="band-inner">
+    <div class="band-head">
+      <h2>Or run it all from one window</h2>
+      <p class="lede">The dashboard app takes a goal from a sentence to reviewed code on your branch, with no agent session open. It opens by its own icon, runs on your computer alone, and forge works the same without it.</p>
+      <div class="install">
+        <code><span class="p">$ </span><span class="nw">forge dash install</span></code>
+        <button class="key" type="button" data-copy="forge dash install">Copy</button>
+      </div>
+    </div>
+    <figure class="shot module">
+      <img class="in-dark" src="assets/app/run.webp" width="2880" height="1800" loading="lazy" alt="A run's page in the dashboard app: its stages from goal to shipped, eight tasks with the model that builds each, the picked task beside them, and its reviewer's session at work below.">
+      <img class="in-light" src="assets/app/run-light.webp" width="2880" height="1800" loading="lazy" alt="The same page in the light theme.">
+    </figure>
+    <div class="shot-notes">
+      <div><b>From goal to branch</b><span>Say what you want, read the plan, approve it, follow each task, and take the work in once its checks pass on your branch. Every step is a forge command, shown before it runs.</span></div>
+      <div><b>What needs you</b><span>Questions, decisions and plans in one place, answered where they stand, and in your system's notifications if you like.</span></div>
+      <div><b>Your terminals</b><span>Shells and agent sessions as tiles, still running when the window closes. Follow a run and each task at work gets one, with a line to steer it.</span></div>
+      <div><b>Every CLI and model</b><span>What each agent CLI on this machine can run, its skills, its updates, and the profiles that say who builds and who reviews.</span></div>
+    </div>
+    <p class="band-more"><a href="docs/dashboard.html">The dashboard app</a></p>
+  </div>
+</section>
+
+<section class="band" id="extensions">
+  <div class="band-inner">
+    <div class="band-head">
+      <h2>Its extensions are apps of their own</h2>
+      <p class="lede">Each has its page, its tools, and an AI that works on the same thing as you, step by step, with undo. None does anything until you accept its card, which lists every command, host and folder it may use.</p>
+    </div>
+    <div class="shelf">
+      <figure class="shot module">
+        <img class="in-dark" src="assets/app/ext-design.webp" width="1440" height="900" loading="lazy" alt="Design: a shop's home page picked on the canvas, the layers on the left, its size and styles on the right, and the Designer's chat beside them.">
+        <img class="in-light" src="assets/app/ext-design-light.webp" width="1440" height="900" loading="lazy" alt="Design: a shop's home page picked on the canvas, the layers on the left, its size and styles on the right, and the Designer's chat beside them.">
+        <figcaption><b>Design</b><span>Draw screens by hand and with an AI on one canvas. A board is plain HTML and CSS in your repo, so a run can build from it.</span></figcaption>
+      </figure>
+      <figure class="shot module">
+        <img class="in-dark" src="assets/app/ext-architecture.webp" width="1440" height="900" loading="lazy" alt="Architecture: a project as a map of its parts with the lines between them, and its layers and rules on the right.">
+        <img class="in-light" src="assets/app/ext-architecture-light.webp" width="1440" height="900" loading="lazy" alt="Architecture: a project as a map of its parts with the lines between them, and its layers and rules on the right.">
+        <figcaption><b>Architecture</b><span>Your project as a map, read from its code: who uses what, down to the line, and what a branch or a run does to it.</span></figcaption>
+      </figure>
+      <figure class="shot module">
+        <img class="in-dark" src="assets/app/ext-svg.webp" width="1240" height="775" loading="lazy" alt="SVG Studio: the labels, logos and icons of a project on one wall, by folder.">
+        <img class="in-light" src="assets/app/ext-svg-light.webp" width="1240" height="775" loading="lazy" alt="SVG Studio: the labels, logos and icons of a project on one wall, by folder.">
+        <figcaption><b>SVG Studio</b><span>Every icon and logo of the project on one wall, an editor for each, and an AI that draws new ones.</span></figcaption>
+      </figure>
+      <figure class="shot module">
+        <img class="in-dark" src="assets/app/ext-github.webp" width="1240" height="775" loading="lazy" alt="GitHub: the pull requests by what they wait for, and one of them open beside the list.">
+        <img class="in-light" src="assets/app/ext-github-light.webp" width="1240" height="775" loading="lazy" alt="GitHub: the pull requests by what they wait for, and one of them open beside the list.">
+        <figcaption><b>GitHub</b><span>Pull requests, issues and milestones, beginning with what waits for you. Any issue can become a run.</span></figcaption>
+      </figure>
+      <figure class="shot module">
+        <img class="in-dark" src="assets/app/ext-ci.webp" width="1240" height="775" loading="lazy" alt="CI: a failed run that begins with its reason, read in the log, and since when it fails.">
+        <img class="in-light" src="assets/app/ext-ci-light.webp" width="1240" height="775" loading="lazy" alt="CI: a failed run that begins with its reason, read in the log, and since when it fails.">
+        <figcaption><b>CI</b><span>Which branches pass, why something failed and since when. A failure can become the goal that mends it.</span></figcaption>
+      </figure>
+      <figure class="shot module">
+        <img class="in-dark" src="assets/app/ext-imagine.webp" width="1240" height="775" loading="lazy" alt="Imagine: the pictures it drew from words, day by day, under the box for the next one.">
+        <img class="in-light" src="assets/app/ext-imagine-light.webp" width="1240" height="775" loading="lazy" alt="Imagine: the pictures it drew from words, day by day, under the box for the next one.">
+        <figcaption><b>Imagine</b><span>Pictures from words, drawn on your graphics card, and kept in the project at the weight a page needs.</span></figcaption>
+      </figure>
+      <figure class="shot module">
+        <img class="in-dark" src="assets/app/ext-speak.webp" width="1240" height="775" loading="lazy" alt="Speak: a script for two voices, each line with its sound, while it plays.">
+        <img class="in-light" src="assets/app/ext-speak-light.webp" width="1240" height="775" loading="lazy" alt="Speak: a script for two voices, each line with its sound, while it plays.">
+        <figcaption><b>Speak</b><span>Ten voices on your computer. Write a script, hear it, save it with captions, or have runs tell you how they ended.</span></figcaption>
+      </figure>
+      <figure class="shot module">
+        <img class="in-dark" src="assets/app/ext-model.webp" width="1240" height="775" loading="lazy" alt="Model: a small robot put together from shapes, its parts on the left and its light on the right.">
+        <img class="in-light" src="assets/app/ext-model-light.webp" width="1240" height="775" loading="lazy" alt="Model: a small robot put together from shapes, its parts on the left and its light on the right.">
+        <figcaption><b>Model</b><span>A 3D modeller for you and your AI: shapes, materials, light and motion, out as a <code>.glb</code>.</span></figcaption>
+      </figure>
+    </div>
+    <p class="band-more"><a href="docs/extensions.html">Extensions, and how to make one</a></p>
   </div>
 </section>
 
@@ -296,18 +373,18 @@ FORGE_VERDICT: <span class="bad">FAIL</span></div>
   <div class="band-inner">
     <div class="band-head">
       <h2>What's coming</h2>
-      <p class="lede">forge moves fast and in the open. Here is what 0.23 brought and what's planned next, straight from the issue tracker.</p>
+      <p class="lede">forge moves fast and in the open. Here is what the latest release brought, and what's planned next, straight from the issue tracker.</p>
     </div>
     <div class="next">
       <div class="next-col">
-        <h3><span class="lamp is-green"></span>New in 0.24</h3>
+        <h3><span class="lamp is-green"></span>New in 0.50</h3>
         <ul>
-          <li><b>A catalogue of your skills</b><span><code>forge skills</code> lists every skill each agent CLI loads, under what name, and flags two skills that clash.</span><a href="https://github.com/Giamme/forge/issues/235">#235</a></li>
-          <li><b>A skills marketplace</b><span>Search, install and update skills from forge-skills, with every folder shown before anything is written.</span><a href="https://github.com/Giamme/forge/issues/236">#236</a></li>
-          <li><b>Named agents</b><span>Group skills into an agent and give it to a plan's implementers or reviewers: each attempt loads exactly that set.</span><a href="https://github.com/Giamme/forge/issues/237">#237</a></li>
-          <li><b>UI tasks with screenshots</b><span>Captures as each UI task merges, and reviewers who see the before and after next to the design.</span><a href="https://github.com/Giamme/forge/issues/272">#272</a></li>
-          <li><b>Unattended runs that ship</b><span>With nobody there to decide, <code>run --on-decision</code> splits or accepts a stuck task, after the tests it touches pass.</span><a href="https://github.com/Giamme/forge/issues/263">#263</a></li>
-          <li><b>Steps forge can't run</b><span>A plan tracks a sign-off, a spike or a deploy, and the tasks after it wait until you mark it done.</span><a href="https://github.com/Giamme/forge/issues/227">#227</a></li>
+          <li><b>An app of its own</b><span>forge in a window, opened by its icon: plan, approve, follow and ship a run with no agent session.</span><a href="https://github.com/Giamme/forge/pull/354">#354</a></li>
+          <li><b>Extensions that are apps</b><span>Design, SVG Studio, Architecture, GitHub and CI come with it. Imagine, Speak and Model are a press away.</span><a href="https://github.com/Giamme/forge/pull/459">#459</a></li>
+          <li><b>Models on your computer</b><span>Pictures, drawings and voices made by small models on your own machine. Nothing you write leaves it.</span><a href="https://github.com/Giamme/forge/pull/476">#476</a></li>
+          <li><b>Runs from a plain terminal</b><span><code>forge run</code> plans, starts, checks, reviews and integrates a run, for you or for a script.</span><a href="https://github.com/Giamme/forge/pull/483">#483</a></li>
+          <li><b>Runs that cost less</b><span>On 129 benchmark tasks forge wasn't tuned on, the <code>balanced</code> profile scored level with plain Claude Code or better, for a third less on a subscription and a fifth less with an API key.</span><a href="https://github.com/Giamme/forge/pull/458">#458</a></li>
+          <li><b>Reviewers that repair</b><span>With <code>--review-fixes</code> the reviewer mends the small things it confirms, and saves the task another attempt.</span><a href="https://github.com/Giamme/forge/pull/458">#458</a></li>
         </ul>
       </div>
       <div class="next-col">
@@ -328,7 +405,8 @@ FORGE_VERDICT: <span class="bad">FAIL</span></div>
       <p>Install it, open your agent CLI in a repo, and give it something small you'd normally do yourself. Pick the builder; the reviewer defaults to opus.</p>
       <div class="close-keys"><a class="key" href="docs/first-run.html">Your first run</a><a class="key ghost" href="docs/index.html">How forge works</a></div>
     </div>
-<pre><span class="p">$ </span>npm install -g @giamme/forge &amp;&amp; forge install
+<pre><span class="p">$ </span>npm install -g @giamme/forge
+<span class="p">$ </span>forge install
 
 <span class="c"># then, inside Claude Code, Codex or any CLI forge found</span>
 /forge "make the cache key include the tenant id" --dwarf sol:high</pre>
