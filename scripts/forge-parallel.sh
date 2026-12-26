@@ -2654,6 +2654,7 @@ do_task_body() (
       if [ "$is_script" != 1 ] && [ "$is_split" != 1 ] && [ -s "$tdir/dwarf.cutoff" ]; then
         send_back_cutoff "$tdir" "$id"; return 1
       fi
+      if [ "$is_script" != 1 ] && [ "$is_split" != 1 ] && asked_instead "$PLAN" "$tdir" "$id"; then return 1; fi
       echo FAIL > "$tdir/status"
       : > "$tdir/noretry"
       if [ "$is_script" = 1 ]; then
@@ -2687,6 +2688,7 @@ do_task_body() (
           send_back_cutoff "$tdir" "$id"; return 1
         fi
         if [ "$is_script" = 1 ] || [ -n "$grp_id" ] || [ -e "$tdir/answer.judged" ] || ! answers_review "$tdir"; then
+          if [ "$is_script" != 1 ] && asked_instead "$PLAN" "$tdir" "$id"; then return 1; fi
           echo FAIL > "$tdir/status"
           : > "$tdir/noretry"
           echo "The retry changed nothing: the diff is byte-identical to the previous attempt." \
@@ -4415,7 +4417,7 @@ do_run() {
   if [ -n "$waiting" ]; then
     echo "waiting for your answer:"
     for id in $waiting; do
-      printf '  %s: %s\n' "$id" "$(awk 'NF { print substr($0, 1, 120); exit }' "$PLAN/tasks/$id/needs_input.md" 2>/dev/null)"
+      printf '  %s: %s\n' "$id" "$(asked_line "$PLAN/tasks/$id/needs_input.md")"
       echo "    answer with: forge-parallel.sh retry $PLAN $id --answer \"<text>\""
     done
     echo

@@ -598,6 +598,8 @@ Four subcommands act on plans after tasks have run. Full usage and refusal condi
   and restores the prior state if the merge fails. The orchestrator never runs it unprompted.
   A task whose last attempt changed nothing (`noretry` with an empty `changes.diff`) is taken as done
   while its worktree still is its base: an empty commit merges for it, and `accepted.by` says `change=none`.
+  Both hold for a `NEEDS_INPUT` task whose last attempt left nothing new: accepting it is the user's word in
+  place of an answer.
   Tell the user what the implementer said (`dwarf.last`) before asking for this. An accepted member of a
   `review=group` group is merged by itself, and the group's review goes on with the others.
 - **`review <plan> [--qa <spec>]`** and **`integrate --final-review <spec>`** run one QA dispatch

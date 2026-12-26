@@ -1149,7 +1149,7 @@ forge-parallel.sh next      <plan-dir> [<new-plan-dir>] [--planner <spec>] [plan
 | `adopt` | review a range made outside forge on its own and bring it into the integration branch. A range that extends a refused one (or `--resubmit <adopt-dir>`) is reviewed as the next submission: the reviewer gets the previous findings, the commits and diff since, and settles each finding and its siblings first. After `--escalate-after` refusals (3 by default) the work waits for a decision: `--decide resubmit`, `--approved`, or adopt it in parts |
 | `verify` | run the plan's verification of its integration branch again, and nothing else: after a lane was fixed, or to tell a flaky failure from a real one. Dispatches no model; refuses a branch that moved outside the run (adopt it first) |
 | `integrate` | **never automatic** — merge the integration branch into your branch |
-| `accept` | **only on your explicit instruction** — merge a `FAIL`/`UNKNOWN` task's reviewed work anyway, recording why |
+| `accept` | **only on your explicit instruction** — merge the reviewed work of a `FAIL`, `UNKNOWN`, `NEEDS_DECISION` or `NEEDS_INPUT` task anyway, recording why |
 | `review` | **opt-in, spends QA quota** — one reviewer reads the whole combined result; read-only |
 | `split` / `combine` | move tasks into a plan of their own / join fully merged plans into one |
 | `next` | plan the next stage of a goal larger than one plan, once `<plan-dir>` has merged: the new plan starts from its integration branch with its pools, options and limits, and stops at its table. See [A goal larger than one plan](decomposed-runs.md#a-goal-larger-than-one-plan) |
@@ -1468,8 +1468,10 @@ the way `retry … --answer-file --no-dispatch` does. The question and the answe
 join the findings of the next attempt, a normal new attempt. Without an answer, or with one older
 than the question, `retry` exits `2` and changes nothing; if escalation refuses the retry, the
 question and the answer stay for the same `--answer` to be tried again. A run that ends with such a
-task unmerged exits `5`, as it does for a task that failed. Only the `dwarf-message` gate, when `on`,
-sets this status.
+task unmerged exits `5`, as it does for a task that failed. An implementer that left nothing new and asks
+something in its last message gets this status, except in a run with `--on-decision accept`, which nobody
+watches. The `dwarf-message` gate, when `on`, sets it for an attempt that did change something, too. `accept` takes
+the work its last review judged as it is, or the task as done when there is none, in place of an answer.
 
 **`NEEDS_DECISION`** is the same kind of stop for a choice rather than a question. The reviews in
 the last window all failed and kept finding new problems, or the retry policy has no stronger

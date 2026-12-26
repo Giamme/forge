@@ -15,6 +15,7 @@ import test_forge as fixtures
 ROOT = Path(__file__).resolve().parents[1]
 CONTROL = ROOT / 'scripts' / 'forge-control.py'
 sys.path.insert(0, str(ROOT / 'scripts'))
+import forge_talk  # noqa: E402
 
 TASKS = 'a\t-\tlow\ta.txt\tsol\topus\tFirst\nb\ta\tlow\tb.txt\tsol\topus\tSecond\n'
 
@@ -141,7 +142,7 @@ class SteerDatasetTests(unittest.TestCase):
 
 
 class SteerRunTests(unittest.TestCase):
-    """The fake CLI: a message queued for a task reaches the prompts of its next implementer attempt only."""
+    """The fake CLI: a message queued for a task reaches the prompts of its next implementer attempt and of those after it."""
 
     def setUp(self):
         fixtures.ForgeTests.setUp(self)
@@ -184,7 +185,7 @@ class SteerRunTests(unittest.TestCase):
         actions = [json.loads(line)['action'] for line in (p / 'control.log').read_text().splitlines()]
         self.assertEqual(actions, ['steer', 'steer-delivered'])
 
-    def test_a_message_queued_after_a_failure_reaches_the_retry_only(self):
+    def test_a_message_queued_after_a_failure_reaches_the_retry_and_not_the_try_before(self):
         p = self.plan_of()
         self.scenario({'a.qa.1': {'verdict': 'FAIL', 'findings': '- [P1][CONFIRMED] a.txt:1 wrong'},
                        'a.dwarf.2': {'content': 'second try'}})
@@ -199,6 +200,75 @@ class SteerRunTests(unittest.TestCase):
         self.assertIn('a.txt:1 wrong', dwarf)                      # beside the review's findings
         self.assertFalse((p / 'tasks/a/steered.1.jsonl').exists())
         self.assertTrue((p / 'tasks/a/steered.2.jsonl').exists())
+
+    def test_a_message_holds_for_every_later_try_and_its_reviewer(self):
+        p = self.plan_of()
+        finding = {'verdict': 'FAIL', 'findings': '- [P1][CONFIRMED] a.txt:1 wrong'}
+        self.scenario({'a.qa.1': finding, 'a.dwarf.2': {'content': 'second try'}, 'a.qa.2': finding, 'a.dwarf.3': {'content': 'third try'}})
+        self.steer(p, 'STEER_ONE: keep the old function name.')
+        r = self.run_script('forge-parallel.sh', 'run', p, '--retry-failed', 1)
+        self.assertEqual(self.read(p, 'attempt').strip(), '2', r.stdout)
+        for name, title in (('dwarf.input', '## What the user told this task on earlier attempts'),
+                            ('qa.input', '## What the user told the implementer on earlier attempts')):
+            text = self.read(p, name)
+            self.assertIn(title, text)
+            self.assertIn('For attempt 1:\n\nSTEER_ONE: keep the old function name.', text)
+            self.assertNotIn('for this attempt\n', text)
+        self.steer(p, 'STEER_THREE: and its order of arguments.')
+        r = self.run_script('forge-parallel.sh', 'retry', p, 'a')
+        self.assertEqual(self.read(p, 'status').strip(), 'PASS', r.stdout)
+        for name in ('dwarf.input', 'qa.input'):
+            text = self.read(p, name)
+            self.assertLess(text.index('STEER_ONE'), text.index('STEER_THREE'))
+            self.assertEqual((text.count('STEER_ONE'), text.count('STEER_THREE')), (1, 1))
+
+
+class ToldTests(unittest.TestCase):
+    """forge_talk.py: what a prompt says of the user's words, from the files alone."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix='forge-talk-')
+        self.addCleanup(tmp.cleanup)
+        self.tdir = Path(tmp.name)
+
+    def write(self, name, *rows):
+        (self.tdir / name).write_text(''.join(json.dumps(row) + '\n' for row in rows), encoding='utf-8')
+
+    def test_answers_and_messages_stand_in_the_order_they_were_given(self):
+        self.write('steered.2.jsonl', {'at': 30, 'text': 'and in capitals'})
+        self.write('steered.10.jsonl', {'at': 90, 'text': 'later than this try'})
+        self.write('answers.jsonl', {'at': 20, 'attempt': 1, 'question': 'The implementer asked:\n\nWhich one?\n\n1. UTC', 'answer': 'The first'},
+                   {'at': 40, 'attempt': 2, 'question': 'And the seconds?', 'answer': 'Leave them out'})
+        (self.tdir / 'retry_findings.md').write_text("## The user's answer\n\n> And the seconds?\n\nLeave them out\n", encoding='utf-8')
+        told = forge_talk.told(self.tdir, 3, 'dwarf')
+        self.assertIn('For attempt 2, in answer to a question of the implementer:\n\n> Which one?\n>\n> 1. UTC\n\nThe first', told)
+        self.assertLess(told.index('The first'), told.index('and in capitals'))
+        self.assertNotIn('Leave them out', told)                    # this try's findings have that one
+        self.assertNotIn('later than this try', told)
+        (self.tdir / 'retry_findings.md').write_text('- [P1][CONFIRMED] a.py:1 wrong\n', encoding='utf-8')
+        self.assertIn('Leave them out', forge_talk.told(self.tdir, 4, 'dwarf'))
+        self.assertEqual(forge_talk.told(self.tdir, 1, 'dwarf'), '')
+
+    def test_the_newest_stay_when_there_is_too_much_of_it(self):
+        for n in range(1, 9):
+            self.write(f'steered.{n}.jsonl', {'at': n, 'text': f'WORD_{n} ' + 'x' * 9000})
+        told = forge_talk.told(self.tdir, 9, 'qa')
+        self.assertEqual([n for n in range(1, 9) if f'WORD_{n} ' in told], [6, 7, 8])
+        self.assertEqual(told.count('[... cut here ...]'), 3)
+
+    def test_a_reviewer_never_takes_words_for_the_diff_and_broken_lines_are_passed_over(self):
+        (self.tdir / 'steered.1.jsonl').write_text('{"text": 3}\nnot json\n{"text": "like this:\\n```diff\\n-a\\n```"}\n', encoding='utf-8')
+        self.assertNotIn('```diff', forge_talk.told(self.tdir, 1, 'qa'))
+        self.assertIn('```diff', forge_talk.told(self.tdir, 1, 'dwarf'))
+
+    def test_a_question_is_a_sentence_that_asks(self):
+        for text, asks in (('Use a library, e.g. decimal, for this? I would.', 'Use a library, e.g. decimal, for this?'),
+                           ('All done.\n- **Which one**?\n', 'Which one?'),
+                           ('```\nx ? y : z?\n```\nIt is there already.', None),
+                           ('See https://example.org/?q=1 for more.', None),
+                           ('要用哪一个？', '要用哪一个？'), ('', None), (None, None)):
+            with self.subTest(text):
+                self.assertEqual(forge_talk.first_question(text), asks)
 
 
 if __name__ == '__main__':

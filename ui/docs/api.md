@@ -914,7 +914,8 @@ Every RunSummary field, plus:
   attempt before it had (`said`: the first line of its implementer's last message, past a heading and without Markdown's
   marks, `null` when no model worked on it; with `asks`, the first sentence of that message that ends with a question
   mark, when one does), `{"why": "error", "said"}` for `ERROR`: the last line of its `task.out`, followed
-  through each `see FILE` to the log of the task that has the reason, or `null`.
+  through each `see FILE` to the log of the task that has the reason, or `null`. A `NEEDS_INPUT` task whose last
+  attempt left nothing new has `empty` or `same` too, with `said` `null`: its question is `needs_input`.
 - `waiting`: why a task that is not running waits, as far as the run dir says, or `null`:
   `{"kind": "stale", "status": "RUNNING", "command": "forge handoff resume <plan>"}` for a task a forge
   process that is gone left `RUNNING` (#229); else

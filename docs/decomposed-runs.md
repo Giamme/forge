@@ -420,7 +420,9 @@ A retry can carry the message with it: `forge control retry <plan-dir> docs --st
 A message starts nothing. It waits in `tasks/<id>/steer.jsonl` until the task's next implementer
 attempt starts, whatever starts it (the run's own retry, `forge control retry`, a resume), and goes
 into that attempt's prompt beside any review findings; the reviewer of that attempt sees it too, as
-part of the requirements. A running attempt is not interrupted. `control.log` records `steer` (the
+part of the requirements. It holds for the attempts after that one as well: their implementers and reviewers
+read it as said before, with the answers you gave, up to 16 KB of it, the newest kept. A running attempt is
+not interrupted. `control.log` records `steer` (the
 length and a hash, never the text) and `steer-delivered` with the attempt.
 
 A claude or openclaude implementer also takes a message **while it runs** (#252):

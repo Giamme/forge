@@ -307,6 +307,16 @@ class AtWork(Rows):
         (plan / 'tasks/t3/dwarf.out').unlink()
         self.assertEqual(reader.detail(plan)['tasks'][2]['stopped']['said'], 'forge: t3: dwarf dispatch failed')
 
+    def test_a_task_that_asked_in_place_of_working_says_what_it_left(self):
+        plan, asked = self.base / 'plan', 'The implementer asked:\n\nDollars, or euros?\n'
+        [task] = self.detail([('t1', '-', 'a.py', 'NEEDS_INPUT')], tasks__t1__needs_input_dot_md=asked, tasks__t1__changes_dot_diff='')['tasks']
+        self.assertEqual(task['stopped'], {'why': 'empty', 'said': None})
+        for name in ('changes.diff', 'changes.prev.diff'):
+            F.write(plan / 'tasks/t1' / name, 'diff --git a/a.py b/a.py\n')                   # it left what the try before had
+        self.assertEqual(reader.detail(plan)['tasks'][0]['stopped'], {'why': 'same', 'said': None})
+        F.write(plan / 'tasks/t1/changes.diff', 'diff --git a/a.py b/a.py\n+1\n')
+        self.assertNotIn('stopped', reader.detail(plan)['tasks'][0])
+
     def test_a_task_taken_as_done_with_no_change_says_so(self):
         rows = [('t1', '-', 'a.py', 'MERGED'), ('t2', '-', 'b.py', 'MERGED')]
         tasks = self.detail(rows, tasks__t1__accepted_dot_by='task=t1\nstatus=FAIL\nreason=it is there\nchange=none\n',

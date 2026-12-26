@@ -508,7 +508,7 @@ plans_why_not() { # plans_why_not <plan> <id> <status>: exit 3 with advice for a
     ERROR|TIMEOUT|INFRA|INTERRUPTED) die "task '$id' is $st: no reviewer verdict exists to override. Use 'forge-parallel.sh retry $plan $id' (or 'run')" 3 ;;
     BLOCKED|PENDING) die "task '$id' is $st: it has not been reviewed yet, so there is nothing to override" 3 ;;
     RUNNING) die "task '$id' is RUNNING (or a run was killed): re-run 'forge-parallel.sh run $plan' so it settles first" 3 ;;
-    *) die "task '$id' has status '$st'; only a FAIL, UNKNOWN or NEEDS_DECISION task can be accepted" 3 ;;
+    *) die "task '$id' has status '$st'; only a FAIL, UNKNOWN, NEEDS_INPUT or NEEDS_DECISION task can be accepted" 3 ;;
   esac
 }
 
@@ -570,6 +570,9 @@ do_accept() {
   st="$(task_status "$PLAN" "$id")"
   case "$st" in
     FAIL|UNKNOWN) ;;
+    # Its implementer asks something and left nothing new (asked_instead): what the user takes is the work its last review
+    # judged, or none at all. The checks below refuse work that no reviewer saw.
+    NEEDS_INPUT) st=FAIL ;;
     NEEDS_DECISION)
       # The attempt cap stops a task from any status: only a reviewed one has a verdict to override.
       st="$(decision_from "$tdir")"
@@ -673,7 +676,7 @@ do_accept() {
     write_results "$PLAN"
     die "task '$id' could not be merged (status now $(task_status "$PLAN" "$id")); nothing was accepted. See 'git -C $int_wt status' and the task branch $br" 6
   fi
-  rm -f "$kibak" "$tdir/decision.md" "$tdir/decision.from"
+  rm -f "$kibak" "$tdir/decision.md" "$tdir/decision.from" "$tdir/needs_input.md"
   record_attempt "$PLAN" "$id"
   write_results "$PLAN"
   if [ "$unchanged" = 1 ]; then

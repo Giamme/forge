@@ -27,6 +27,7 @@ try:
     import forge_posix  # noqa: E402
     import forge_proc  # noqa: E402
     import forge_split  # noqa: E402
+    import forge_talk  # noqa: E402
 finally:
     if _inserted and _SCRIPTS in sys.path:
         sys.path.remove(_SCRIPTS)
@@ -1348,9 +1349,14 @@ def _gate(reader, name):
     return gate
 
 
-def _nonempty(reader, name):
+def _size(reader, name):
+    """The bytes of a regular file of the run dir; 0 when there is none."""
     info = reader.stat(name)
-    return info is not None and stat.S_ISREG(info.st_mode) and info.st_size > 0
+    return info.st_size if info is not None and stat.S_ISREG(info.st_mode) else 0
+
+
+def _nonempty(reader, name):
+    return _size(reader, name) > 0
 
 
 _REMERGE = 'remerge.d'         # a task's dir of the retry that merges what it conflicted with into it (#271)
@@ -1672,49 +1678,20 @@ def _last_said(reader, prefix, name='task.out', base=None):
     return reader.cap(said, prefix + '/stopped_said', _DETAIL_CAP)
 
 
-_MARKS = re.compile(r'^(?:[>*+-]+\s+|\d+[.)]\s+)+')
-_SENTENCE = re.compile(r'''\S.*?(?:[.!?]+["'”’)*_`]*(?=\s|$)|$)''')
-_ASKS = re.compile(r'''\?["'”’)*_`]*$''')
-
-
 def _told(reader, name, prefix):
     """How an implementer that changed nothing explains it in its last message, for task['stopped']: {said, asks}."""
     text = reader.text(name)
-    asks = _first_question(text)
+    asks = forge_talk.first_question(text)
     return dict(dict(asks=reader.cap(asks, prefix + '/stopped_asks', _DETAIL_CAP)) if asks else {},
                 said=reader.cap(_first_words(text), prefix + '/stopped_said', _DETAIL_CAP))
-
-
-def _unmarked(line):
-    """A line without Markdown's marks."""
-    return _MARKS.sub('', line).replace('**', '').replace('`', '').strip()
 
 
 def _first_words(text):
     """The first line a message says something with, past a heading, or None."""
     for line in map(str.strip, (text or '').splitlines()):
-        said = _unmarked(line)
+        said = forge_talk.unmarked(line)
         if any(char.isalnum() for char in said) and not line.startswith(('#', '```')):
             return said
-    return None
-
-
-def _first_question(text):
-    """The first sentence of a message that asks something, or None. A question mark in code asks nothing."""
-    code = False
-    for line in map(str.strip, (text or '').splitlines()):
-        if line.startswith(('```', '~~~')):
-            code = not code
-        elif not code:
-            sentences = []
-            for part in _SENTENCE.findall(line):
-                if sentences and part[0].islower():       # "Use a library, e.g. decimal, for this?" is one
-                    sentences[-1] += ' ' + part
-                else:
-                    sentences.append(part)
-            for sentence in sentences:
-                if _ASKS.search(sentence):
-                    return _unmarked(sentence)
     return None
 
 
@@ -1724,7 +1701,8 @@ def _stopped(reader, prefix, status):
     together either) and {why: 'conflict', files: [], tried, said} for one that git did not make for another reason,
     {why: 'empty', said} for a last attempt that left no change at all and {why: 'same', said} for one that left what the
     one before it had (forge retries neither by itself; `said` is how its implementer explains it, with `asks` when it asks
-    something), {why: 'error', said} for the last words of one that broke."""
+    something), {why: 'error', said} for the last words of one that broke. A task that waits for an answer has the same
+    two, without `said`, when it asked instead of working: its question is needs_input."""
     if status == 'CONFLICT':
         files = [line.strip() for line in (reader.text(prefix + '/conflict.files') or '').splitlines() if line.strip()]
         said = None if files else _git_said(reader, prefix + '/merge.out')
@@ -1735,6 +1713,11 @@ def _stopped(reader, prefix, status):
         by_model = (reader.text(prefix + '/qa.last') or '').startswith(('The dwarf ', 'The retry '))
         return dict(_told(reader, prefix + '/dwarf.last', prefix) if by_model else dict(said=None),
                     why='same' if _nonempty(reader, prefix + '/changes.diff') else 'empty')
+    if status == 'NEEDS_INPUT' and reader.exists(prefix + '/changes.diff'):
+        # The dwarf-message gate stops one that did work too, before its changes are read: these are an earlier try's then.
+        left, before = _size(reader, prefix + '/changes.diff'), _size(reader, prefix + '/changes.prev.diff')
+        if not left or left == before:
+            return dict(why='same' if left else 'empty', said=None)
     if status == 'ERROR':
         return dict(why='error', said=_last_said(reader, prefix))
     return None
