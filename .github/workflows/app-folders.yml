@@ -1,0 +1,48 @@
+# The app's browser steps and its own tests in folders with every sign that a folder's name may have. A throwaway branch, not for a merge.
+name: The app in folders with other names
+
+on:
+  push:
+    branches: [ci/windows-probe-app-folders]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-folders
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [once]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: dash/web/package-lock.json
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: dash/window/go.mod
+          cache-dependency-path: dash/go.sum
+      - run: npm ci && npm run build
+        working-directory: dash/web
+      - run: go build -trimpath -ldflags "-X github.com/Giamme/forge/dash/internal/buildinfo.ForgeVersion=$(cat ../VERSION)" -o bin/forge-dash .
+        working-directory: dash
+      - run: |
+          odd="$HOME/Zoë's (2) [a] & 5% #1, b+c ~d"
+          mkdir -p "$odd/tmp"
+          cp -a . "$odd/forge"
+          export TMPDIR="$odd/tmp"
+          cd "$odd/forge/dash"
+          export FORGE_DASH_E2E_FAILURES="$odd/failures"
+          cd web && npm run e2e:extensions && exit 0
+          for picture in "$odd/failures"/*.png; do echo "PICTURE $(basename "$picture")"; base64 -w 4000 "$picture" | sed 's/^/PNG /'; done
+          exit 1
