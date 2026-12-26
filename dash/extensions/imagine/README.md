@@ -96,9 +96,9 @@ answers the tools, whichever window asked.
 
 What holds it together:
 
-- **The card gets short portions.** The library asks for a whole step of a picture at once. `engine/portions.js` hands it
-  to the card in parts of a twentieth of a second: the screen stays quick, Stop works at once, and no system takes the
-  card away from a slow computer for keeping it too long.
+- **The card gets short portions.** The library asks for a whole step of a picture at once. The kit's `card.js` hands it
+  to the card in parts of a twentieth of a second: the screen stays quick, Stop works at once, and neither the system nor
+  the browser takes the card away from a slow computer for keeping it too long.
 - **One page draws.** The model fills the graphics card's memory once, however many windows are open. The others ask it
   over the extension's bus (`door.js`, on the kit's `background.js`), and a question that came too early is asked again.
 - **What was drawn is there.** Each picture is a file before the next one begins. A failure loses the one that failed.

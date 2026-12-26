@@ -1,7 +1,9 @@
 // fake-gpu.js: a graphics card for tests, as far as a page's engine uses WebGPU. Its programs are functions over the
 // numbers in its buffers, and each says how long it takes. It does what it was handed in that order, when the test has it
 // work, and has a clock of its own.
+export const USES = { MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST: 8, STORAGE: 128 } // GPUBufferUsage
 const sum = (numbers) => numbers.reduce((a, b) => a + b, 0)
+const putAt = (list, at, one) => Object.assign([...list], { [at]: one })
 // numbersOf is what a call hands over, as numbers or as their bytes: as it is now.
 const numbersOf = (data) => (data instanceof Uint8Array ? new Float64Array(data.slice().buffer) : data.slice())
 export const settled = () => new Promise((done) => setImmediate(done))
@@ -25,7 +27,9 @@ export class FakeGpu extends EventTarget {
     this.now = 0 // ms
     this.handed = [] // what it has not done yet: {does}, and {ms, names} of what it was given to work on
     this.portions = [] // each thing that was handed over at once: the names of its programs
+    this.made = [] // its buffers, also those that are gone
     this.most = 0 // so many of them it had at the same time
+    this.longest = 0 // ms of work it had at the same time
     this.lost = new Promise((done) => {
       const goes = (how) => {
         this.gone = true
@@ -44,6 +48,7 @@ export class FakeGpu extends EventTarget {
         this.portions.push(names)
         this.handed.push({ names, ms: sum(commands.map(({ ms }) => ms)), does: () => commands.forEach(({ does }) => does()) })
         this.most = Math.max(this.most, this.handed.filter(({ names: some }) => some).length)
+        this.longest = Math.max(this.longest, sum(this.handed.map(({ ms = 0 }) => ms)))
       },
       writeBuffer: (buffer, at, data, from = 0, size = data.length - from) => {
         const numbers = numbersOf(data.subarray(from, from + size))
@@ -59,28 +64,32 @@ export class FakeGpu extends EventTarget {
   }
 
   // createBuffer makes a buffer of numbers of eight bytes each.
-  createBuffer = ({ size, label = 'a buffer' }) => {
-    const buffer = { label, numbers: new Float64Array(size / 8), gone: false, destroy: () => (buffer.gone = true) }
+  createBuffer = ({ size, usage = USES.STORAGE | USES.COPY_DST | USES.COPY_SRC, mappedAtCreation = false, label = 'a buffer' }) => {
+    const buffer = { size, usage, mapState: mappedAtCreation ? 'mapped' : 'unmapped', label, numbers: new Float64Array(size / 8), gone: false, destroy: () => (buffer.gone = true) }
     buffer.mapAsync = () => this.after(() => (buffer.read = buffer.numbers.slice()))
+    this.made.push(buffer)
     return buffer
   }
 
-  // program is a pipeline: does is called with the numbers of its group's buffers, the values and the size.
+  // program is a pipeline: does is called with the numbers of its groups' buffers, the values, the size and the offsets.
   program = (name, ms, does = () => {}) => ({ name, ms, does })
 
   createCommandEncoder = () => {
     const commands = []
     return {
       beginComputePass: () => {
-        let [pipeline, group, values] = []
+        let [pipeline, values] = []
+        let [groups, offsets] = [[], []]
+        const runs = (size, from = []) => {
+          const [{ name, ms, does }, uses, with_, past] = [pipeline, groups.flat(), values, offsets.flat()]
+          commands.push({ name, ms, uses: [...uses, ...from], does: () => does(uses.map(({ numbers }) => numbers), with_, size(), past) })
+        }
         return {
           setPipeline: (one) => (pipeline = one),
-          setBindGroup: (_, one) => (group = one),
+          setBindGroup: (at, one, past = [], from = 0, many = past.length) => ([groups, offsets] = [putAt(groups, at, one), putAt(offsets, at, [...past.slice(from, from + many)])]),
           setImmediates: (_, one) => (values = numbersOf(one)),
-          dispatchWorkgroups: (...size) => {
-            const [{ name, ms, does }, uses, with_] = [pipeline, group, values]
-            commands.push({ name, ms, uses, does: () => does(uses.map(({ numbers }) => numbers), with_, size) })
-          },
+          dispatchWorkgroups: (...size) => runs(() => size),
+          dispatchWorkgroupsIndirect: (from, at) => runs(() => [...from.numbers.slice(at / 8, at / 8 + 3)], [from]),
           end: () => {},
         }
       },
