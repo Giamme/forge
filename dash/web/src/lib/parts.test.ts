@@ -2,7 +2,7 @@
 // The parts of a task that was split: each is a task of the run, by its path in it, and is read in the plan of its own.
 import { describe, expect, it } from 'vitest'
 import { partTask, splitTask, task } from '@/test/runs'
-import { everyTask, findTask, homeOf, ownName, partsLeft, partsOf, wholeOf, withParts, workedOn } from './parts'
+import { everyTask, findTask, homeOf, ownName, partsLeft, partsOf, triesOn, wholeOf, withParts, workedOn } from './parts'
 
 const ids = (tasks: readonly { id: string }[]) => tasks.map(({ id }) => id)
 const run = { key: 'k1' }
@@ -77,5 +77,17 @@ describe('a task by its path', () => {
   it('has a name of its own, and the task it is a part of', () => {
     expect([ownName('prices'), ownName('cart/cart-code'), ownName('cart/cart-code/add')]).toEqual(['prices', 'cart-code', 'add'])
     expect([wholeOf('prices'), wholeOf('cart/cart-code'), wholeOf('cart/cart-code/add')]).toEqual([null, 'cart', 'cart/cart-code'])
+  })
+})
+
+describe('the tries of a task', () => {
+  const tried = (...rows: [number, string][]) => ({ attempts: rows.map(([attempt, status]) => ({ attempt, status, infra: null })), attempts_total: rows.length })
+  it('are one however often its review was made again, and none where nothing was tried', () => {
+    const twice = tried([1, 'UNKNOWN'], [1, 'UNKNOWN'], [1, 'PASS'])
+    expect(triesOn(task({ ...twice, attempt: 1 }))).toBe(1)
+    expect(triesOn(task({ ...tried([1, 'FAIL'], [2, 'INFRA'], [2, 'STALE'], [2, 'PASS'], [2, 'MERGED']), attempt: 2 }))).toBe(2)
+    expect(triesOn(task({ ...tried([1, 'INFRA']), status: 'INFRA', attempt: 0 }))).toBe(0)
+    expect(triesOn(task({ ...twice, status: 'RUNNING', attempt: 2 }))).toBe(2) // the one at work has no row yet
+    expect(triesOn(task({ attempts: undefined, attempts_total: 3, attempt: 3 }))).toBe(3) // an older forge
   })
 })

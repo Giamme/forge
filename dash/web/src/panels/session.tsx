@@ -26,7 +26,7 @@ import { answerAsk, retryAsk, sayAsk, sayLine, STEER_MAX, STEER_QUEUE } from '@/
 import { isDone } from '@/lib/status'
 import { stepLook, storyOf } from '@/lib/task-story'
 import { duration, useNow } from '@/lib/time'
-import { atWorkIn, currentStep, readFor, reviewsToRead, sessionSteps, stepOption, stepWords, taskToRead, transcriptLines } from '@/lib/transcript'
+import { atWorkIn, currentStep, readFor, reviewsToRead, sessionSteps, stepEnd, stepOption, stepWords, taskToRead, transcriptLines } from '@/lib/transcript'
 import { cn } from '@/lib/utils'
 import { useCommands, usePickToDraw } from '@/workbench/context'
 import { PickTask } from '@/workbench/PickInPlace'
@@ -104,7 +104,7 @@ function Session({ run, task, name, steps, others, named = false }: { run: RunDe
             ))}
           </NativeSelect>
         )}
-        {step && steps.length === 1 && task && <span className="mono-meta text-muted-foreground">{stepOption(step, task)}</span>}
+        {step && steps.length === 1 && <span className="mono-meta text-muted-foreground">{task ? stepOption(step, task) : stepEnd(step)}</span>}
         {step?.model?.alias && <ModelPlate model={step.model.alias} effort={step.model.effort ?? undefined} />}
         <span className="ml-auto flex min-w-0 items-center gap-2.5">
           {step && <StepTime step={step} />}
