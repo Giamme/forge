@@ -198,6 +198,7 @@ elif [ -t 0 ] && [ -t 1 ]; then
   python3 "$SKILL_DIR/scripts/forge-setup.py" --after-install || true
 elif ! python3 "$SKILL_DIR/scripts/forge_prefs.py" done 2>/dev/null; then
   say "Next: forge setup (models, reviews and add-ons, asked once), or forge setup --defaults"
+  say "Optional: forge dash open, the dashboard app: runs, terminals and extensions in a window of their own"
 fi
 
 exit "$RESULT"

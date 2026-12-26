@@ -577,7 +577,7 @@ class UiRunnerTests(unittest.TestCase):
         self.state = self.root / 'state'
         self.config = self.root / 'config'  # private: every run now registers itself there
         self.env.update(XDG_STATE_HOME=str(self.state), XDG_CONFIG_HOME=str(self.config), FORGE_UI_BROWSER='off',
-                        FORGE_UI_PORT='0', FORGE_UI_IDLE_S='120')
+                        FORGE_UI_PORT='0', FORGE_UI_IDLE_S='120', FORGE_DASH_BIN=str(self.root / 'no-app'))
         self.env.pop('FORGE_RUN_REGISTRY', None)
         self.addCleanup(self._stop_server)
         self.run_dir = self.root / 'solo'
@@ -639,6 +639,46 @@ class UiRunnerTests(unittest.TestCase):
         # The lock a solo run holds on its whole pipeline: a server that inherited it would pin the run dir.
         with open(self.run_dir / 'pipeline.lock', 'a') as handle:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    def app(self, does):
+        """A stand-in for the installed dashboard app. It notes what it was asked for in `asked`."""
+        program, asked = self.root / 'forge-dash', self.root / 'asked'
+        program.write_text(f'#!/bin/sh\nprintf "%s\\n" "$*" >> "{asked}"\n{does}\n')
+        program.chmod(0o755)
+        self.env['FORGE_DASH_BIN'] = str(program)
+        return asked
+
+    def test_where_the_app_is_installed_a_run_opens_there(self):
+        stays = self.root / 'stays'
+        asked = self.app(f'sleep 100 >/dev/null 2>&1 &\necho $! >> "{stays}"\necho "forge dash: the run is open in the app"')
+        self.addCleanup(lambda: [os.kill(int(pid), signal.SIGKILL) for pid in stays.read_text().split()])
+        rc, out = self.solo('--ui')
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(out.count('forge dash: the run is open in the app\n'), 1, out)
+        # The app stays open after the run: it must not hold the run's lock.
+        with open(self.run_dir / 'pipeline.lock', 'a') as handle:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        plan = self.plan()
+        result = self.run_script('forge-parallel.sh', 'plan', plan, '--repo', self.repo, '--no-memory', '--ui')
+        self.assertEqual(result.stdout.splitlines()[-1], 'forge dash: the run is open in the app', result.stdout)
+        self.assertEqual(asked.read_text().splitlines(), [f'show {self.run_dir}', f'show {plan}'])
+        self.assertFalse((self.state / 'forge/ui').exists())
+
+    def test_forge_ui_shows_a_run_that_the_app_does_not_show(self):
+        plan = self.plan()
+        for does, extra, note in (('echo "forge dash: error: no room" >&2; echo more >&2; exit 4', {}, 'forge: the app did not show the run (forge dash: error: no room)'),
+                                  ('echo "forge dash: unknown command: show" >&2; exit 2', {}, 'forge: the app is older than this forge'),
+                                  ('exit 1', {'FORGE_UI': 'forge-ui'}, '')):
+            with self.subTest(does):
+                self.app(does)
+                self.env.pop('FORGE_UI', None)
+                self.env.update(extra)
+                result = self.run_script('forge-parallel.sh', 'plan', plan, '--repo', self.repo, '--no-memory', '--ui')
+                self.assertEqual(result.returncode, 0, result.stdout)
+                self.assertIn(note, result.stdout)
+                self.assertNotIn('more', result.stdout.splitlines())
+                self.assertEqual(result.stdout.count('forge-ui: http://'), 1, result.stdout)
+                self.assertEqual('the app' in result.stdout, bool(note), result.stdout)
 
     def test_plan_ui_prints_the_url_under_the_table_and_run_refuses_the_flag(self):
         plan = self.plan()

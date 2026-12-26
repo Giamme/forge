@@ -363,8 +363,9 @@ browser notifications), and a run exported as one HTML file that opens without f
 prompts, diffs and local paths left out unless you choose them.
 
 Offline (it loads three.js from a CDN for the 3D view) the same page works in 2D. It is opt-in.
-The `/forge` skill asks "Open forge-ui to watch this run? [y/N]" at the start of every new
-interactive run, or you pass it yourself:
+The `/forge` skill asks "Open a live view of this run? [y/N]" at the start of every new
+interactive run, or you pass `--ui` yourself. Where the [dashboard app](dashboard.md) is installed the
+run opens there; with `FORGE_UI=forge-ui` in your environment it opens here all the same.
 
 ```sh
 bash scripts/forge-solo.sh "$RUN" --repo "$REPO" --dwarf sol --ui
