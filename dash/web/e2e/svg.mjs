@@ -698,7 +698,7 @@ async function inTabs({ page, step, fail, picture, at, goTo, ask }) {
   check('what the middle button brought', (await page.locator('[data-slot=toast]').allInnerTexts()).filter((text) => text.includes('copied')).join(), '')
   await tab('SVG Studio').click()
   await pressOn(page, await tile('leaf'))
-  await page.keyboard.press('Control+Enter')
+  await page.keyboard.press('ControlOrMeta+Enter')
   let leaf = await its('leaf')
   await shows('Ctrl Enter', 'SVG Studio,logo,leaf*')
 

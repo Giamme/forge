@@ -29,7 +29,8 @@ func newGitLab(t *testing.T, settings string) gitLab {
 		t.Fatal(err)
 	}
 	home := filepath.Join(top, "home")
-	put(t, home, map[string]string{".gitconfig": settings})
+	// Nobody is known unless the settings say so: on a Mac git makes up a name and an address from the account's.
+	put(t, home, map[string]string{".gitconfig": "[user]\nuseConfigOnly = true\n" + settings})
 	env := append(os.Environ(), "HOME="+home, "USERPROFILE="+home, "XDG_CONFIG_HOME="+home, "GIT_CONFIG_NOSYSTEM=1")
 	lab := gitLab{env: env, dir: filepath.Join(top, "my shop")}
 	lab.harness = newHarness(t, "", func(o *Options) {
