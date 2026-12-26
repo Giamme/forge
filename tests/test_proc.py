@@ -272,10 +272,10 @@ class ForgeProcTests(unittest.TestCase):
             if forge_proc.SIGUSR1 is not None and prev is not None:
                 signal.signal(forge_proc.SIGUSR1, prev)
 
-    def said_by(self, code: str, **how) -> str:
+    def said_by(self, code: str, through=(), **how) -> str:
         env = dict(how.pop('env', os.environ), PYTHONPATH=str(SCRIPTS))
-        return subprocess.run([sys.executable, '-c', 'import os, signal, time, forge_proc\n' + code], env=env, capture_output=True, text=True,
-                              timeout=30, **how).stdout.strip()
+        return subprocess.run([*through, sys.executable, '-c', 'import os, signal, time, forge_proc\n' + code], env=env, capture_output=True,
+                              text=True, timeout=30, **how).stdout.strip()
 
     @unittest.skipIf(forge_proc.IS_WINDOWS, 'there a job object ends what a process started')
     def test_what_a_command_starts_is_told_who_waits_for_it(self) -> None:
@@ -285,6 +285,9 @@ class ForgeProcTests(unittest.TestCase):
         self.assertEqual(self.said_by(who, env=env), str(os.getpid()))
         self.assertEqual(self.said_by('print(forge_proc.ending_with_this()[forge_proc.ENDS_WITH] == f"{os.getppid()} {os.getpid()}")', env=env), 'True')
         self.assertEqual(self.said_by(who, env=forge_proc.going_on_alone(env)), '')
+        shells = ('/bin/sh', '-c', '"$@"; exit $?', 'sh') * 2       # in between, as Linux says it and as a Mac does, without /proc
+        self.assertEqual(self.said_by(who, shells, env=env), str(os.getpid()))
+        self.assertEqual(self.said_by('forge_proc._stat = lambda pid: []\n' + who, shells, env=env), str(os.getpid()))
         # an environment that something else kept: whoever it names did not start this
         other = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'], stdin=subprocess.DEVNULL)
         self.addCleanup(other.wait)

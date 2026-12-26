@@ -318,12 +318,14 @@ def ps_table():
     return answers[-1]
 guard.ps_table = ps_table
 guard.main(['track', *sys.argv[2:]])'''
-        harness = self.spawn(['/bin/sh', '-c', 'sleep 1; sleep 120 & wait'], start_new_session=True)
+        harness = self.spawn(['/bin/sh', '-c', 'sleep 1; sleep 120 & echo $!; wait'], start_new_session=True, stdout=subprocess.PIPE, text=True)
+        self.addCleanup(harness.stdout.close)
         self.addCleanup(lambda: os.killpg(harness.pid, signal.SIGKILL))
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'dwarf.tracked'
             self.spawn([sys.executable, '-c', asks, str(GUARD), str(harness.pid), str(path), '--interval', '0.1'])
-            self.assertTrue(wait_until(lambda: path.exists() and 'sleep 120' in path.read_text(), 10), 'the tracker has ended')
+            tool = harness.stdout.readline().strip()
+            self.assertTrue(wait_until(lambda: path.exists() and f'{tool}\t' in path.read_text(), 10), 'the tracker has ended')
 
     def test_whoever_takes_in_the_work_must_be_above_the_dispatch(self):
         """An environment can have been kept by something else, a tmux server say: then the one that it names says nothing."""
@@ -475,7 +477,7 @@ class StopTreeTests(unittest.TestCase):
         self.assertEqual(self.stops({47: (30, '1', 'takes no TERM')}, wait=0.3), (0, '1', [(47, False), (47, True)]))
 
 
-@unittest.skipIf(guard.forge_proc.IS_WINDOWS, 'its terminals send no signals')
+@unittest.skipIf(guard.forge_proc.IS_WINDOWS or sys.platform == 'cygwin', 'its terminals send no signals; MSYS2 ends a program that only begins')
 class ClosingTerminalTests(unittest.TestCase):
     """Whoever clears up after a terminal that closed ignores its HUP, which comes twice, and so does all it starts: but for Linux'
     own ps, which ended without a word. Then there was nothing to stop, and the model went on."""

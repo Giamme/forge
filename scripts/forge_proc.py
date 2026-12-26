@@ -170,19 +170,19 @@ def popen_group_kwargs(*, detached: bool = False, env: dict[str, str] | None = N
     return {'start_new_session': True, **given}
 
 
-def ancestors() -> list[int]:
-    """The process that started this one, the one that started that, and so on, as far as this system says it."""
-    found: list[int] = []
-    pid, parents = os.getppid(), {}
-    while pid > 0 and pid not in found:
-        found.append(pid)
+def came_of(other: int) -> bool:
+    """Whether ``other`` started this process, or the one that started it, and so on up, as far as this system says it. It asks no
+    further than it has to: each one costs MSYS2 half a second, and a Mac, which has no /proc, its `ps`."""
+    pid, seen, parents = os.getppid(), set(), {}
+    while pid > 0 and pid != other and pid not in seen:
+        seen.add(pid)
         stat = _stat(pid)
         if not stat and not parents:        # no /proc, as on a Mac
             with contextlib.suppress(OSError, ValueError, subprocess.SubprocessError):
                 said = subprocess.run(['/bin/ps', '-axo', 'pid=,ppid='], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=5).stdout
                 parents = dict(tuple(map(int, line.split())) for line in said.splitlines())
         pid = int(stat[1]) if stat else parents.get(pid, 0)
-    return found
+    return 0 < pid == other
 
 
 def owners() -> list[int]:
@@ -191,7 +191,7 @@ def owners() -> list[int]:
     is an ancestor of this process."""
     told = [int(number) for number in os.environ.get(ENDS_WITH, '').split() if number.isdigit()]
     above = [number for number in told if number != os.getpid()]       # itself, where a script starts again to get its lock
-    return above if above and above[-1] in ancestors() else []
+    return above if above and came_of(above[-1]) else []
 
 
 ENDS_WITH = 'FORGE_ENDS_WITH'
