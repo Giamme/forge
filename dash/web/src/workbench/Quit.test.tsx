@@ -155,6 +155,22 @@ describe('Quit from the menu bar of a Mac', () => {
     await waitFor(() => expect(words().at(-1)).toBe('forge:quit'))
   })
 
+  it('closes the window of an app that was stopped in a shell a moment ago', async () => {
+    const m = await inWindow()
+    m.fetch.mockRejectedValue(new TypeError('Load failed'))
+    act(() => window.__forgeCommand!({ kind: 'quit' }))
+    await waitFor(() => expect(words()).toEqual(['forge:took', 'forge:quit']), { timeout: 3000 }) // a second for what is at work
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
+  it('keeps the window of an app that is there, when its word alone got lost', async () => {
+    const m = await inWindow()
+    m.fetch.mockImplementation((path) => (path === '/app/shutdown' ? Promise.reject(new TypeError('Load failed')) : Promise.resolve(Response.json({ commands: [] }))))
+    act(() => window.__forgeCommand!({ kind: 'quit' }))
+    expect(await screen.findByRole('alertdialog', { name: 'Quit the app?' })).toHaveTextContent('It did not quit: the app did not answer')
+    expect(words()).toEqual(['forge:took', 'forge:front'])
+  })
+
   it('counts a command that the app runs, which only the app knows of', async () => {
     const m = await inWindow(['npm install -g @openai/codex@latest'])
     act(() => window.__forgeCommand!({ kind: 'quit' }))
