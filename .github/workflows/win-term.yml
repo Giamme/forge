@@ -1,0 +1,30 @@
+name: The app's terminals on Windows
+on:
+  push:
+    branches: [ci/windows-probe-terminals]
+permissions:
+  contents: read
+jobs:
+  go:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: dash/go.mod
+          cache: false
+      - name: The terminals, the commands and the status
+        shell: pwsh
+        working-directory: dash
+        run: |
+          go test -v -run 'GitBash|Shell' ./internal/term
+          go test ./internal/term ./internal/command ./internal/app
+      - name: Only Git's folder cmd on PATH, as on a person's computer
+        if: always()
+        shell: pwsh
+        working-directory: dash
+        run: |
+          $go = Split-Path (Get-Command go).Source
+          $env:PATH = "C:\Windows\system32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0;C:\Program Files\Git\cmd;$go"
+          go test -count=1 -v -run 'GitBash|Shell' ./internal/term
