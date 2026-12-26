@@ -299,6 +299,35 @@ for optional Ripwire installation.
 An npm installation is not a Git checkout, so the updater stops there and prints the npm
 command [above](#from-npm) instead. `--local` still refreshes its harness installations.
 
+## Taking forge off again
+
+```bash
+forge uninstall                   # says what goes and what stays, and asks; --dry-run only says it
+npm uninstall -g @giamme/forge    # or delete the git checkout
+```
+
+npm runs nothing of a package's own when it takes it away, so `forge uninstall` comes first. What goes is
+what you can have again: the links that `forge install` made for your agents, and [the app](dashboard.md) with
+its icon, its window's browser data and what its extensions downloaded. It closes the app and its window
+before. It does nothing while a run is at work, and nothing when the app has terminals open and you don't let
+it close them.
+
+What was made stays, in case you come back. It is in three folders, the same on every system:
+
+| Folder | What is in it |
+|---|---|
+| `~/.local/share/forge` | the [dataset](dataset.md), forge's record of every run, and the runs you gave no folder of your own |
+| `~/.config/forge` | your settings, profiles and gates, the extensions you added, and the list of your runs |
+| `~/.local/state/forge` | what the app, its extensions and forge-ui keep between two starts, the findings you dismissed, and logs |
+
+`XDG_DATA_HOME`, `XDG_CONFIG_HOME` and `XDG_STATE_HOME` move them. `forge uninstall --all` deletes them too,
+after it has said how large each one is.
+
+forge never touches your projects for this. In a project, `.forge/` holds its memory, its check and its settings
+for forge; a run that did not finish has its worktrees in `.forge-worktrees/` beside the project, and its work
+on branches that begin with `forge/`. The command names the projects that have something of the kind, and the
+folders where you keep runs of your own.
+
 ## `scripts/forge-install.sh`
 
 ```

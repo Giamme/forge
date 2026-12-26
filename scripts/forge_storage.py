@@ -231,16 +231,22 @@ def last_change(path) -> float:
     return newest
 
 
+def at_work(path) -> bool:
+    """Whether a command of forge's works on this run now: its scheduler, one that holds the plan, or a solo run's."""
+    for name, lock in (('scheduler.live', 'schedule.lock'), ('schedule.holder', 'schedule.lock'), ('pipeline.holder', 'pipeline.lock')):
+        try:
+            record = json.loads(_first_line(os.path.join(path, name)) or '')
+        except ValueError:
+            continue
+        if isinstance(record, dict) and forge_proc.record_runs(record, os.path.join(path, lock)):
+            return True
+    return False
+
+
 def held(path) -> str | None:
-    """Why `compact --repo` and `--all` would leave this run dir for later: 'active' (its scheduler lives) or 'recent'
-    (it changed less than an hour ago); None when they would take it. One at work without a scheduler has just changed."""
-    try:
-        live = json.loads(_first_line(os.path.join(path, 'scheduler.live')) or '')
-        if forge_proc.record_runs(live, os.path.join(path, 'schedule.lock')):
-            return 'active'
-    except ValueError:
-        pass
-    return 'recent' if time.time() - last_change(path) < RECENT_S else None
+    """Why `compact --repo` and `--all` would leave this run dir for later: 'active' (forge works on it) or 'recent'
+    (it changed less than an hour ago); None when they would take it."""
+    return 'active' if at_work(path) else 'recent' if time.time() - last_change(path) < RECENT_S else None
 
 
 def remove_snapshot(path, run_dir) -> str | None:

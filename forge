@@ -22,6 +22,7 @@ usage() {
     '' \
     'commands:' \
     '  install   link forge into each agent harness on this machine; --dry-run previews' \
+    '  uninstall take forge off this machine: its links and the app; runs and settings stay unless --all' \
     '  setup     what forge needs to get started, asked once: models, reviews, add-ons; show, export' \
     '  ripwire   the optional Ripwire context engine: status [--check], install, update [--version TAG]' \
     '  doctor    the harnesses on PATH, Ripwire, and the skills and agents forge can use' \
@@ -82,6 +83,10 @@ case "${1:-}" in
   install)
     shift
     exec /bin/bash "$ROOT/scripts/forge-install.sh" "$@"
+    ;;
+  uninstall)
+    shift
+    exec python3 "$ROOT/scripts/forge-uninstall.py" "$@"
     ;;
   setup)
     shift
