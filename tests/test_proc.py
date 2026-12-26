@@ -406,6 +406,24 @@ class ForgeProcTests(unittest.TestCase):
         finally:
             _winapi.CloseHandle(pipe)
 
+    @unittest.skipUnless(forge_proc.IS_WINDOWS, 'a terminal does it itself everywhere else')
+    def test_what_was_typed_before_a_ctrl_c_goes_to_nobody(self) -> None:
+        """Git Bash's own window waited for ever over a key that was left there. What is typed ahead of a prompt stays."""
+        types = ("import ctypes, msvcrt, os, struct, subprocess, sys; sys.path.insert(0, sys.argv[1]); import forge_proc\n"
+                 "kernel32, count, left = ctypes.WinDLL('kernel32'), ctypes.c_ulong(), []\n"
+                 "console = ctypes.c_void_p(msvcrt.get_osfhandle(os.open('CONIN$', os.O_RDWR)))\n"
+                 "for code in (0, 130):\n"
+                 "    kernel32.WriteConsoleInputW(console, struct.pack('<HxxiHHHHI', 1, 1, 1, 88, 45, 120, 0), 1, ctypes.byref(count))\n"
+                 "    forge_proc.wait_as_it(subprocess.Popen([sys.executable, '-c', f'raise SystemExit({code})']))\n"
+                 "    kernel32.GetNumberOfConsoleInputEvents(console, ctypes.byref(count))\n"
+                 "    left.append(count.value > 0)\n"
+                 "open(sys.argv[2], 'w').write(str(left))")
+        with tempfile.TemporaryDirectory() as folder:
+            done = subprocess.run([sys.executable, '-c', types, str(SCRIPTS), os.path.join(folder, 'left')], timeout=60,
+                                  creationflags=subprocess.CREATE_NEW_CONSOLE,
+                                  startupinfo=subprocess.STARTUPINFO(dwFlags=subprocess.STARTF_USESHOWWINDOW, wShowWindow=subprocess.SW_HIDE))
+            self.assertEqual((done.returncode, Path(folder, 'left').read_text()), (0, '[True, False]'))
+
     @unittest.skipUnless(forge_proc.IS_WINDOWS, 'npm installs a harness as a batch file on Windows only')
     def test_a_batch_file_starts_from_a_folder_with_a_space_in_its_name(self) -> None:
         with tempfile.TemporaryDirectory(prefix='Ada Byr\u00f6n ') as folder:

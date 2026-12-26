@@ -226,11 +226,32 @@ def held(argv: list[str], *, leaves_nothing: bool = False) -> list[str]:
 
 def wait_as_it(process: subprocess.Popen) -> int:
     """The exit code of ``process``, which this one stands for. A Ctrl-C in their console reached both, and is its to answer."""
-    while True:
+    code, interrupted = None, False
+    while code is None:
         try:
-            return as_a_shell_says(process.wait())
+            code = as_a_shell_says(process.wait())
         except KeyboardInterrupt:
-            continue
+            interrupted = True
+    if interrupted or code == 128 + signal.SIGINT:
+        drop_what_was_typed()
+    return code
+
+
+def drop_what_was_typed() -> None:
+    """For the end of a program that Ctrl-C has stopped: what was typed before that is read by nobody, as in every other terminal.
+
+    In Windows' console the key can stay there itself, when shells were at work in it. In Git Bash's own window it did, and the
+    prompt never came back: as a native program ends, Git Bash hands the window what it had not read, holds a lock until the window
+    has taken it, and for Ctrl-C the window wants that lock."""
+    if not IS_WINDOWS:
+        return
+    import msvcrt
+    with contextlib.suppress(OSError):      # without a console there is nothing to drop
+        console = os.open('CONIN$', os.O_RDWR)
+        try:
+            _kernel32.FlushConsoleInputBuffer(msvcrt.get_osfhandle(console))
+        finally:
+            os.close(console)
 
 
 def as_a_shell_says(code: int) -> int:
@@ -456,6 +477,8 @@ if IS_WINDOWS:
     _kernel32.WaitForSingleObject.argtypes = [_wintypes.HANDLE, _wintypes.DWORD]
     _kernel32.WaitForSingleObject.restype = _wintypes.DWORD
     _kernel32.TerminateProcess.restype = _wintypes.BOOL
+    _kernel32.FlushConsoleInputBuffer.argtypes = [_wintypes.HANDLE]
+    _kernel32.FlushConsoleInputBuffer.restype = _wintypes.BOOL
     _kernel32.CreateToolhelp32Snapshot.argtypes = [_wintypes.DWORD, _wintypes.DWORD]
     _kernel32.CreateToolhelp32Snapshot.restype = _wintypes.HANDLE
     _kernel32.Process32FirstW.argtypes = [_wintypes.HANDLE, ctypes.POINTER(_PROCESSENTRY32W)]
@@ -713,7 +736,7 @@ def win_end_tree(root: int) -> int:
             for pid in top_down(table, root, found):
                 handle = _kernel32.OpenProcess(_PROCESS_TERMINATE | _PROCESS_QUERY_LIMITED_INFORMATION | _SYNCHRONIZE, False, pid)
                 if handle and _win_times(pid)[0] == table[pid][1]:      # still the one in the list
-                    _kernel32.TerminateProcess(handle, 1)
+                    _kernel32.TerminateProcess(handle, signal.SIGTERM)      # its exit code, as os.kill gives it
                     ended[pid] = handle
                     continue
                 strangers.add(pid)
