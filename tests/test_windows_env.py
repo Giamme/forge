@@ -420,6 +420,10 @@ class OwnShellTests(unittest.TestCase):
         self.assertEqual([line for line in said.splitlines() if line.split('=')[0] in named], [])
         self.assertIn('GIT_EDITOR=mine', said.splitlines())     # what a person chose for their own stays
 
+    def test_forges_commands_keep_their_usage_text(self) -> None:
+        self.assertEqual(self.says("""python3 -c 'def command(): "usage"
+print(command.__doc__)'""", PYTHONOPTIMIZE='2'), 'usage\n')
+
 
 @unittest.skipIf(os.name == 'nt', 'pyenv, asdf and mise put no python3 of theirs there')
 class PythonStarterTests(unittest.TestCase):

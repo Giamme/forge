@@ -20,6 +20,9 @@ shopt -u nullglob failglob dotglob nocaseglob nocasematch xpg_echo
 # user's own folder, and forge's commits came onto their branch. forge says itself which folder it means.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE GIT_PREFIX
 
+# With 2, Python drops the docstrings, and forge's commands take their usage text from there. 1 does all the rest of it.
+case "${PYTHONOPTIMIZE:-0}" in 0|1) ;; *) export PYTHONOPTIMIZE=1 ;; esac
+
 forge_is_windows() {
   case "${OSTYPE:-}" in
     msys*|cygwin*) [ "${FORGE_WIN_MODE:-native}" != msys2 ] ;;   # MSYS2 mode (#164) runs forge as on POSIX
