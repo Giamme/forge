@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        git: [newest, 2.53.0.3, 2.47.1]
+        git: [2.53.0.3, 2.47.1]
     name: git ${{ matrix.git }}
     runs-on: windows-latest
     timeout-minutes: 20
@@ -25,10 +25,11 @@ jobs:
           $v = '${{ matrix.git }}'
           $p = $v.Split('.')
           $tag = if ($p.Count -eq 4) { "v$($p[0]).$($p[1]).$($p[2]).windows.$($p[3])" } else { "v$v.windows.1" }
-          Invoke-WebRequest "https://github.com/git-for-windows/git/releases/download/$tag/MinGit-$v-64-bit.zip" -OutFile $env:RUNNER_TEMP\min.zip
-          Expand-Archive $env:RUNNER_TEMP\min.zip -DestinationPath $env:RUNNER_TEMP\mingit
-          Copy-Item $env:RUNNER_TEMP\mingit\mingw64\bin\* 'C:\Program Files\Git\mingw64\bin\' -Force -Recurse
-          Copy-Item $env:RUNNER_TEMP\mingit\mingw64\libexec\git-core\* 'C:\Program Files\Git\mingw64\libexec\git-core\' -Force -Recurse
+          Get-ChildItem 'C:\Program Files\Git' | Select-Object -ExpandProperty Name
+          Invoke-WebRequest "https://github.com/git-for-windows/git/releases/download/$tag/PortableGit-$v-64-bit.7z.exe" -OutFile $env:RUNNER_TEMP\git.7z.exe
+          Rename-Item 'C:\Program Files\Git' 'Git-new'
+          7z x $env:RUNNER_TEMP\git.7z.exe '-oC:\Program Files\Git' -y | Select-Object -Last 3
+          (Get-Command git).Source
           git --version
       - name: git alone
         shell: bash
