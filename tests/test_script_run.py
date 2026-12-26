@@ -9,7 +9,9 @@ import dataset_isolation  # noqa: F401  keeps forge's dataset and config out of 
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
+import tempfile
 import time
 import unittest
 
@@ -213,6 +215,29 @@ class RunTests(ScriptRunCase):
         self.assertEqual(self.read(p, 'qa.last').strip(), 'The script produced no changes.')
         self.assertTrue((p / 'tasks/a/noretry').exists())
         self.assertEqual(self.calls(), [])
+
+
+class StartTests(unittest.TestCase):
+    def words(self, run, before=''):
+        """The words that start `run`; None where it cannot start."""
+        script = (ROOT / 'scripts' / 'forge-parallel.sh').read_text()
+        own = re.search(r'^script_words\(\) \{\n.*?^\}\n', script, re.M | re.S).group()
+        done = subprocess.run(['bash', '-c', before + own + 'script_words "$1" && printf "%s\\n" "${SCRIPT_WORDS[@]}"', '_', str(run)],
+                              capture_output=True, text=True)
+        self.assertEqual(done.stderr, '')
+        return done.stdout.splitlines() or None
+
+    def test_where_no_program_may_start_the_one_of_the_first_line_gets_the_file(self):
+        noexec = '[() { builtin [ "$1" != -x ] && builtin [ "$@"; }\n'     # what bash finds of every file on a disk mounted noexec
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Path(tmp) / 'run'
+            for line, here, there in (('#!/bin/sh', [], ['/bin/sh']), ('echo hi', ['/bin/bash'], ['/bin/bash']),
+                                      ('#! /usr/bin/env -S python3 -u ', [], ['/usr/bin/env', '-S python3 -u'])):
+                run.write_text(line + '\n')
+                run.chmod(0o755)
+                self.assertEqual((self.words(run), self.words(run, noexec)), ([*here, str(run)], [*there, str(run)]))
+            run.chmod(0o644)
+            self.assertEqual((self.words(run), self.words(run, noexec)), (None, None))
 
 
 class RetryTests(ScriptRunCase):

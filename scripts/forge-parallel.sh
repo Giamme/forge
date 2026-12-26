@@ -1258,7 +1258,7 @@ EOF
       continue
     fi
     if [ "$dw" = "script" ]; then
-      [ -x "$PLAN/tasks/$id/run" ] \
+      script_words "$PLAN/tasks/$id/run" \
         || die "task '$id' is a script task but tasks/$id/run is missing or not executable"
     elif [ "$dw" = "-" ] || [ -z "$dw" ]; then
       case "$diff" in
@@ -2289,6 +2289,26 @@ print(fence)
 PY
 }
 
+# script_words <file>: SCRIPT_WORDS, the words that start a task's run. Without a first line for the system (#!) it is bash's.
+# Where no program may start from the plan's disk (a /tmp mounted noexec), the program that the line names is started, and
+# given the file. Returns 1 when there is no file, or its mode does not let it start.
+script_words() {
+  local line name
+  SCRIPT_WORDS=("$1")
+  [ -f "$1" ] || return 1
+  if [ -x "$1" ]; then
+    head -c 2 "$1" | grep -q '^#!' || SCRIPT_WORDS=(/bin/bash "$1")
+    return 0
+  fi
+  [ -n "$(find "$1" -prune -perm -u+x 2>/dev/null)" ] || return 1
+  line=""; IFS= read -r line < "$1"
+  case "$line" in '#!'*) ;; *) line='#!/bin/bash' ;; esac
+  line="$(printf '%s\n' "$line" | sed 's/^#![[:blank:]]*//; s/[[:blank:]]*$//')"
+  name="${line%%[[:blank:]]*}"
+  line="$(printf '%s\n' "${line#"$name"}" | sed 's/^[[:blank:]]*//')"        # all that follows is one word, as the system has it
+  SCRIPT_WORDS=("$name" ${line:+"$line"} "$1")
+}
+
 # Runs a scripted task's command from the task's base and records the run. Returns 0 when the command
 # exited 0 (the caller goes on to the snapshot and the review); otherwise the status and qa.last are
 # written and it returns 1: no review, no noretry (a person may edit run, and the next attempt resets
@@ -2299,13 +2319,11 @@ run_script_task() { # run_script_task <plan> <id> <tdir> <wt> <base>
   # As for a dispatch: 0 is no limit, and a leading zero is decimal (bash would read 08 as octal).
   case "$limit" in ''|*[!0-9]*) limit=2700 ;; esac
   limit=$(( 10#$limit ))
-  local cmd=("$run")
-  if [ ! -f "$run" ] || [ ! -x "$run" ]; then
+  if ! script_words "$run"; then
     echo FAIL > "$tdir/status"
     echo "tasks/$id/run is missing or not executable." > "$tdir/qa.last"
     note "$id: tasks/$id/run is missing or not executable"; return 1
   fi
-  head -c 2 "$run" | grep -q '^#!' || cmd=(/bin/bash "$run")
   # Every attempt starts from the base, so the cumulative diff is what the command produced. The branch
   # history stays; .forge is forge's own.
   if ! { git -C "$wt" read-tree -u --reset "$base" && git -C "$wt" clean -fdq -e .forge; } >"$tdir/script.reset.out" 2>&1; then
@@ -2317,7 +2335,7 @@ run_script_task() { # run_script_task <plan> <id> <tdir> <wt> <base>
   # exec keeps the pid: forge-guard.py session makes it a process group leader, so pid is the group id. On native
   # Windows, where it says nothing, the session itself ends what the command leaves running.
   ( cd "$wt" && export FORGE_TASK_ID="$id" FORGE_PLAN="$PLAN" FORGE_WORKTREE="$wt" FORGE_BASE_REF="$base" \
-      && exec python3 "$SKILL_DIR/scripts/forge-guard.py" session --orphans "$tdir/script.orphans" -- "${cmd[@]}" \
+      && exec python3 "$SKILL_DIR/scripts/forge-guard.py" session --orphans "$tdir/script.orphans" -- "${SCRIPT_WORDS[@]}" \
       ) </dev/null >"$tdir/script.log" 2>&1 &
   pid=$!
   deadline=$(( SECONDS + limit ))
