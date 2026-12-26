@@ -75,7 +75,8 @@ the task's base plus only the change's test-path files (tests, their fixtures an
 then runs `.forge/verify-subset` (a per-file test command that contains `{files}`, such as
 `pytest -q {files}` or `npm test -- {files}`; it is a separate file from `.forge/verify` because
 there is no general way to restrict an arbitrary command to a file list) once per new or
-edited test file in each. Every file gets one result in
+edited test file in each. Bash runs it, as it runs `.forge/verify`, and what it leaves at work ends
+with it. Every file gets one result in
 `tasks/<id>/failfirst.json` (solo: `<run>/failfirst.json`):
 
 - `proven`: passes with the change, fails without it;
