@@ -270,9 +270,12 @@ class SetupTests(unittest.TestCase):
     def test_memory_is_per_repository_and_the_runners_read_it(self):
         repo = self.repo()
         exclude = repo / '.git/info/exclude'
+        exclude.unlink()
         self.assertEqual(self.setup('set', 'memory', 'local', cwd=repo).returncode, 0)
         self.assertEqual(self.git_memory(repo), 'local')
         self.assertIn('.forge/', exclude.read_text().splitlines())
+        # Others who share the repository can read it, as what git makes.
+        self.assertEqual(exclude.stat().st_mode & 0o044, (repo / '.git/config').stat().st_mode & 0o044)
         self.assertEqual(self.setup('set', 'memory', 'off', cwd=repo).returncode, 0)
         self.assertEqual(self.git_memory(repo), 'off')
         self.assertNotIn('.forge/', exclude.read_text().splitlines())

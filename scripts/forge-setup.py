@@ -399,11 +399,12 @@ def apply_memory(value: str, repo, report: list) -> None:
             marked = EXCLUDE_MARK in lines
             if value == 'local' and not marked:
                 exclude.parent.mkdir(parents=True, exist_ok=True)
-                exclude.write_text('\n'.join(lines + [EXCLUDE_MARK, '.forge/']) + '\n', encoding='utf-8')
+                exclude.touch()         # a new one is not for its owner alone: several people can share a repository
+                forge_posix.save_own(exclude, '\n'.join(lines + [EXCLUDE_MARK, '.forge/']) + '\n')
             elif value != 'local' and marked:
                 at = lines.index(EXCLUDE_MARK)
                 del lines[at:at + 2]
-                exclude.write_text('\n'.join(lines) + ('\n' if lines else ''), encoding='utf-8')
+                forge_posix.save_own(exclude, '\n'.join(lines) + ('\n' if lines else ''))
         except OSError as error:
             rc, text = 1, str(error)
     words = {'commit': 'commit .forge/ yourself to share it (forge never commits)',

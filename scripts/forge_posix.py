@@ -180,12 +180,15 @@ def replace(src: os.PathLike | str, dst: os.PathLike | str, wait: float = 2) -> 
 def save_own(path: os.PathLike | str, text: str) -> None:
     """Replace a file that a person keeps for themselves, whole or not at all. It may be a link into a folder of dotfiles: a file
     put in the link's place would be cut off from that folder, so the one that it leads to is replaced. Not for a repository's
-    files, whose links can lead anywhere. An OSError names the file that could not be saved."""
+    files, whose links can lead anywhere. It keeps its mode; a new one is for its owner alone. An OSError names the file that
+    could not be saved."""
     target = pathlib.Path(os.path.realpath(path) if os.path.islink(path) else path)
     tmp = None
     try:
         fd, tmp = tempfile.mkstemp(prefix=f'.{target.name}.', suffix='.tmp', dir=target.parent)      # 0600
         with os.fdopen(fd, 'w', encoding='utf-8') as out:
+            if target.exists():
+                os.fchmod(fd, stat.S_IMODE(target.stat().st_mode))
             out.write(text)
             out.flush()
             os.fsync(out.fileno())
