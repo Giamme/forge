@@ -72,6 +72,7 @@ sys.path.insert(0, str(SKILL / 'scripts'))
 
 import forge_locations  # noqa: E402
 import forge_registry  # noqa: E402
+import forge_sandbox  # noqa: E402
 import forge_split  # noqa: E402
 import forge_worktrees  # noqa: E402
 from forge_worktrees import contains  # noqa: E402
@@ -394,7 +395,7 @@ def take_lock(run):
             0o644,
         )
     except OSError as error:
-        raise Failed('cannot open %s: %s' % (run.lock_path, error.strerror or error))
+        raise Failed('cannot write to ' + forge_sandbox.words(error))
     try:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             raise Refused('%s is not a regular file' % run.lock_path)

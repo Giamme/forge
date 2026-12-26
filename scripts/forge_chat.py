@@ -100,6 +100,7 @@ import forge_failure  # noqa: E402
 import forge_flock  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
+import forge_sandbox  # noqa: E402
 
 ROOT = _SCRIPTS.parent
 DISPATCH = _SCRIPTS / 'forge-dispatch.sh'
@@ -1047,3 +1048,9 @@ def main(argv) -> int:
         print(f'forge run chat {command}: {error}', file=sys.stderr)
         print_json(dict(error.chat or {}, error=str(error)))
         return 3
+    except OSError as error:
+        why = forge_sandbox.refusal(error)
+        if why is None:
+            raise
+        print(f'forge run chat {command}: {why}', file=sys.stderr)
+        return 1

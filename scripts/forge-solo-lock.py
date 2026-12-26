@@ -33,6 +33,7 @@ if _SCRIPTS not in sys.path:
 import forge_flock as fcntl  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
+import forge_sandbox  # noqa: E402
 
 HOLDER = 'pipeline.holder'
 
@@ -75,7 +76,9 @@ def new_run(repo: str) -> str:
     front = script('forge-run')
     try:
         run = os.path.abspath(front.new_plan_dir(Path(repo).resolve()))
-    except (OSError, front.Usage) as error:
+    except OSError as error:
+        raise Stop(f'could not make a run directory: {forge_sandbox.words(error)}') from None
+    except front.Usage as error:
         raise Stop(f'could not make a run directory: {error}') from None
     print('forge: run directory ' + run, file=sys.stderr)
     return run
@@ -117,7 +120,7 @@ def main(argv: list) -> int:
               'or use a new run directory', file=sys.stderr)
         return 3
     except OSError as error:
-        print('forge: could not take the lock of ' + run + ': ' + str(error), file=sys.stderr)
+        print('forge: could not take the lock of ' + run + ': ' + forge_sandbox.words(error), file=sys.stderr)
         return 3
     name_holder(run)
     if text is not None:

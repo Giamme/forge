@@ -4253,6 +4253,8 @@ do_run() {
     return 0
   fi
 
+  forge_need_writing_for "$PLAN"
+  forge_need_writing "$wt_root"
   # run.flags.json describes this run of the plan, not a choice a split or rerun copies.
   forge_run_flags_write "$PLAN" "$MAXP" ${run_argv[@]+"${run_argv[@]}"}
 
@@ -4906,6 +4908,8 @@ do_auto() {
   forge_need_repo "$REPO" ". Decomposed runs need worktrees, and there is no honest fallback without them."
   has_a_commit "$REPO"          # before the planner is paid for
   plans_name_check "$PLAN"
+  forge_need_writing "$PLAN"
+  forge_need_writing_for "$REPO"
   mkdir -p "$PLAN" || die "could not create plan dir '$PLAN'" 3
   PLAN="$(cd "$PLAN" && pwd)"
 
@@ -5087,6 +5091,12 @@ case "$CMD" in
     if [ "$(forge_posix_path "${FORGE_PLAN_LOCK:-}")" != "${1:-}" ]; then
       exec python3 "$SKILL_DIR/scripts/forge-schedule.py" lock "$SELF" "$CMD" "$@"
     fi ;;
+esac
+# Before anything is done: in an agent's sandbox a command would stop half way. `run`, `auto` and `combine` ask by themselves.
+case "$CMD $*" in
+  *' --dry-run'*) ;;
+  plan\ ?*|next\ ?*) forge_need_writing "$1" ;;
+  retry\ ?*|integrate\ ?*|accept\ ?*|adopt\ ?*|review\ ?*|split\ ?*|attribute\ ?*|verify\ ?*) forge_need_writing_for "$1" ;;
 esac
 # Every user-facing subcommand leaves one record in the run dataset, whatever its exit
 # path (die included). Installed after the lock re-exec, so it fires once, in the process

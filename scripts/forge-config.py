@@ -65,6 +65,7 @@ sys.path.insert(0, os.path.join(SKILL, 'scripts'))
 
 import forge_posix  # noqa: E402
 import forge_registry  # noqa: E402
+import forge_sandbox  # noqa: E402
 from forge_decide import GATES, MODES, load_repo, load_user, save_repo, save_user, user_path
 from forge_decide import profiles
 from forge_decide.migrate import run as migrate_run
@@ -1279,7 +1280,7 @@ def main(argv=None):
             print(json.dumps(dict(ok=False, key=args.key, error=str(err))))
         return 3
     except OSError as err:                # a full disk, a folder that takes no files
-        print('forge config: %s: %s' % (err.filename, err.strerror), file=sys.stderr)
+        print('forge config: ' + forge_sandbox.words(err), file=sys.stderr)
         if getattr(args, 'json', False):
             print(json.dumps(dict(ok=False, error='%s: %s' % (err.filename, err.strerror))))
         return 1

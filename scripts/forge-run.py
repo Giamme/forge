@@ -122,6 +122,7 @@ import forge_decompose  # noqa: E402
 import forge_failure  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
+import forge_sandbox  # noqa: E402
 import forge_split  # noqa: E402
 
 ROOT = _SCRIPTS.parent
@@ -820,6 +821,12 @@ def main(argv=None) -> int:
         out = dict(error.plan or {}, error=str(error))
         print_json(out)
         return 3
+    except OSError as error:
+        why = forge_sandbox.refusal(error)
+        if why is None:
+            raise
+        print(f'forge run {command}: {why}', file=sys.stderr)
+        return 1
 
 
 if __name__ == '__main__':

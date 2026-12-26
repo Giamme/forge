@@ -16,6 +16,7 @@
 forge:test_addressed_gate
 forge:test_adopt
 forge:test_agent_runs
+forge:test_agents_sandbox
 forge:test_attempt_cap
 forge:test_attribute
 forge:test_attribution_gate

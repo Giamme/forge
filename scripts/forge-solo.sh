@@ -284,6 +284,10 @@ EOF
 [ -n "$DWARF" ] || die "--dwarf is required"
 [ -d "$REPO" ] || die "--repo '$REPO' is not a directory"
 forge_need_repo "$REPO" " — there is no way to capture a diff to review"
+if [ "$DRY" != 1 ]; then
+  [ -z "$RUN" ] || forge_need_writing "$RUN"
+  forge_need_writing_for "$REPO"
+fi
 if [ -z "$RUN" ]; then
   [ -z "$PF_LINE" ] || echo "$PF_LINE"
   solo_lock --new

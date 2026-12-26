@@ -142,6 +142,7 @@ import forge_legacy  # noqa: E402
 import forge_models  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
+import forge_sandbox  # noqa: E402
 import forge_side  # noqa: E402
 import forge_split  # noqa: E402
 
@@ -2556,7 +2557,7 @@ def main(argv=None) -> int:
         print(f'forge control: {error}', file=sys.stderr)
         return 3
     except OSError as error:
-        print(f'forge control: {error}', file=sys.stderr)
+        print(f'forge control: {forge_sandbox.words(error, args.plan)}', file=sys.stderr)
         return 1
 
 
