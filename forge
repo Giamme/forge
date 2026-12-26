@@ -248,8 +248,16 @@ case "${1:-}" in
       "$dash_data/forge/dash/"*) if [ "${1:-}" = open ] && [ -z "${FORGE_DASH_BIN:-}" ]; then python3 "$ROOT/scripts/forge-dash-install.py" check || true; fi ;;
     esac
     [ -n "$own_utf8" ] || unset PYTHONUTF8   # the person's own terminals open in the app
-    help_if_bare $# "$dash_bin"
+    # A program can be there and not start: Windows' Smart App Control lets none without a signature.
+    dash_refused() { exec python3 "$ROOT/scripts/forge-dash-install.py" refused "$dash_bin"; }
+    if [ $# -eq 0 ]; then
+      "$dash_bin" --help >&2
+      case $? in 126|127) dash_refused ;; esac
+      exit 2
+    fi
+    shopt -s execfail
     exec "$dash_bin" "$@"
+    dash_refused
     ;;
   run)
     shift
