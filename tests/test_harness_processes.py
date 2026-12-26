@@ -373,8 +373,11 @@ class WholeRunTests(HarnessCase):
         self.assertEqual([one.read_text().strip() for one in plan.glob('tasks/*/status')], ['PASS'])
         self.after(plan, 'verify')
         self.after(plan, 'review')
+        newest = plan / 'final-review'      # a link, also where Windows lets nobody make a symbolic one
+        self.assertRegex(newest.resolve().name, r'^final-review-\d+-\d+$')
         self.assertFalse((self.repo / 'added.txt').exists())
         self.after(plan, 'integrate', '--approved')
+        self.assertRegex(newest.resolve().parent.name, r'^integrate-\d+-\d+$')
         self.assertEqual((self.repo / 'added.txt').read_text(), 'here\n')
         self.assertEqual(self.git('status', '--porcelain'), '')
         worktrees = Path((plan / 'wt_root').read_text().strip())

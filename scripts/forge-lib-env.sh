@@ -84,7 +84,8 @@ forge_ensure_python3() {
     [ -n "$exe" ] && break
   done
   if [ -z "$exe" ] && command -v py >/dev/null 2>&1; then
-    exe="$(py -3 -c 'import sys; print(sys.executable if sys.version_info >= (3, 9) else "")' 2>/dev/null || true)"
+    # Python's install manager would fetch a Python for this one, unseen. Called by python3 later on, it says what it does.
+    exe="$(PYTHON_MANAGER_AUTOMATIC_INSTALL=false py -3 -c 'import sys; print(sys.executable if sys.version_info >= (3, 9) else "")' 2>/dev/null || true)"
   fi
   [ -n "$exe" ] || return 0
 

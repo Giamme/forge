@@ -26,6 +26,7 @@ if not hasattr(os, 'fchmod'):
     os.fchmod = lambda fd, mode: None
 
 _REPARSE_ATTR = getattr(stat, 'FILE_ATTRIBUTE_REPARSE_POINT', 0x400)
+_JUNCTION = 0xA0000003      # the kind of reparse point that `mklink /J` makes: IO_REPARSE_TAG_MOUNT_POINT
 
 SUPPORTS_DIR_FD = (
     os.open in os.supports_dir_fd
@@ -55,6 +56,29 @@ def is_terminal(stream) -> bool:
 
 def _is_link_or_reparse(st: os.stat_result) -> bool:
     return stat.S_ISLNK(st.st_mode) or bool(getattr(st, 'st_file_attributes', 0) & _REPARSE_ATTR)
+
+
+def is_folder(info: os.stat_result) -> bool:
+    """Whether what lstat told is a folder itself. A junction, the link to a folder that anybody may make on Windows, is one
+    as well to Python (S_ISDIR, os.walk; no is_symlink says otherwise): who went into it read what it leads to twice."""
+    return stat.S_ISDIR(info.st_mode) and getattr(info, 'st_reparse_tag', 0) != _JUNCTION
+
+
+def is_link(path: os.PathLike | str) -> bool:
+    """Whether ``path`` itself is a link: a symbolic one, or a junction."""
+    try:
+        info = os.lstat(path)
+    except (OSError, ValueError):
+        return False
+    return stat.S_ISLNK(info.st_mode) or getattr(info, 'st_reparse_tag', 0) == _JUNCTION
+
+
+def walk(top: os.PathLike | str, onerror=None):
+    """os.walk, which goes into no junction either, as it goes into no symbolic link."""
+    for directory, folders, files in os.walk(top, onerror=onerror):
+        if IS_WINDOWS:
+            folders[:] = [name for name in folders if not is_link(os.path.join(directory, name))]
+        yield directory, folders, files
 
 
 def _reject_symlink(path: os.PathLike | str) -> None:

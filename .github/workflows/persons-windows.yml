@@ -8,7 +8,6 @@ jobs:
   # Python as python.org offers it for Windows since 3.14: its install manager, whose commands are aliases in WindowsApps.
   python:
     name: Python's install manager
-    if: false
     runs-on: windows-latest
     timeout-minutes: 45
     env:
@@ -26,9 +25,9 @@ jobs:
         run: |
           cd dash
           go build -o "$RUNNER_TEMP/mended.exe" ./ci-probe
-          git show origin/dev:dash/internal/forgefind/python.go > internal/forgefind/python.go
+          for f in forgefind/python.go command/quote.go; do git show origin/dev:dash/internal/$f > internal/$f; done
           go build -o "$RUNNER_TEMP/dev.exe" ./ci-probe
-          git checkout HEAD -- internal/forgefind/python.go
+          git checkout HEAD -- internal
       - name: The install manager, and a person's PATH
         shell: powershell
         run: |
@@ -39,43 +38,68 @@ jobs:
           if (Test-Path C:\Windows\py.exe) { Rename-Item C:\Windows\py.exe py-legacy.exe; 'the old launcher was there: taken away' }
           $person = "C:\Windows\system32;C:\Windows;C:\Windows\System32\Wbem;C:\Windows\System32\WindowsPowerShell\v1.0\;C:\Windows\System32\OpenSSH\;C:\Program Files\Git\cmd;C:\Program Files\nodejs\;$env:LOCALAPPDATA\Microsoft\WindowsApps;$env:APPDATA\npm"
           "PERSON=$person" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-      - name: 1. Before any Python is there
+      - name: 1. A classic Python is there, and the commands are the install manager's
         shell: powershell
         run: |
           $env:PATH = $env:PERSON
           foreach ($c in 'python','python3','py','pymanager') { "$c -> " + (Get-Command $c -ErrorAction SilentlyContinue).Source }
           foreach ($p in 'dev','mended') { "== the app as in $p"; $t = Get-Date; & "$env:RUNNER_TEMP\$p.exe"; "took $([int]((Get-Date) - $t).TotalMilliseconds) ms" }
-          '== what is installed after that'
-          Get-ChildItem $env:LOCALAPPDATA\Python -ErrorAction SilentlyContinue | Format-Table Name
           exit 0
-      - name: 2. The first command of forge then
+      - name: 2. No Python at all, only the install manager
         shell: cmd
         run: |
           set "PATH=%PERSON%"
-          echo %TIME%
-          call forge.cmd version
-          echo exit %ERRORLEVEL% at %TIME%
-          call forge.cmd doctor
-          echo exit %ERRORLEVEL% at %TIME%
+          for %%K in (HKLM\Software\Python HKCU\Software\Python HKLM\Software\WOW6432Node\Python) do reg delete %%K /f 2>nul
+          echo == what the manager knows now
+          set PYTHON_MANAGER_AUTOMATIC_INSTALL=false
+          call :show py list
+          call :show py -3 --version
+          call :show python3 --version
+          call :show python --version
+          set PYTHON_MANAGER_AUTOMATIC_INSTALL=
+          echo == the app as in dev
+          call :show "%RUNNER_TEMP%\dev.exe"
+          echo == the app as in mended
+          call :show "%RUNNER_TEMP%\mended.exe"
+          echo == installed by that
+          dir /b "%LOCALAPPDATA%\Python"
+          echo == forge asks as the branch does, no Python is fetched in silence
+          call :show forge.cmd version
+          echo == installed by that
+          dir /b "%LOCALAPPDATA%\Python"
+          exit /b 0
+          :show
+          echo --- %* at %TIME%
+          call %*
+          echo --- ended with %ERRORLEVEL% at %TIME%
           exit /b 0
       - name: 3. With a Python installed as python.org says, and no to the question about PATH
-        shell: powershell
+        shell: cmd
         run: |
-          $env:PATH = $env:PERSON
-          py install 3.14 -y 2>&1 | Select-Object -Last 15
-          py list
-          python --version; python3 --version; py -3 --version
+          set "PATH=%PERSON%"
+          py install 3.14 -y 2>&1
+          py list 2>&1
+          python --version
+          python3 --version
+          py -3 --version
           py -3 -c "import sys, os; print(sys.executable, os.environ.get('LOCALAPPDATA'))"
-          Get-ChildItem $env:LOCALAPPDATA\Python, $env:LOCALAPPDATA\Python\bin -ErrorAction SilentlyContinue | Format-Table Name
-          foreach ($p in 'dev','mended') { "== the app as in $p, started from its icon"; & "$env:RUNNER_TEMP\$p.exe" }
-          $env:PATH = "$env:LOCALAPPDATA\Python\bin;$env:PERSON"
-          foreach ($p in 'dev','mended') { "== the app as in $p, yes to PATH"; & "$env:RUNNER_TEMP\$p.exe" }
-          exit 0
+          dir /b "%LOCALAPPDATA%\Python" "%LOCALAPPDATA%\Python\bin"
+          for %%P in (dev mended) do echo == the app as in %%P, started from its icon & "%RUNNER_TEMP%\%%P.exe"
+          set "PATH=%LOCALAPPDATA%\Python\bin;%PERSON%"
+          for %%P in (dev mended) do echo == the app as in %%P, yes to PATH & "%RUNNER_TEMP%\%%P.exe"
+          exit /b 0
       - name: 4. Git Bash, and the app started from there
-        shell: powershell
+        shell: bash
         run: |
-          $env:PATH = $env:PERSON
-          & 'C:\Program Files\Git\bin\bash.exe' -c 'type -a python3 python py; source scripts/forge-lib-env.sh; forge_ensure_python3; command -v python3; python3 -c "import sys; print(sys.version, sys.executable)"; cat "$(command -v python3)"; "$RUNNER_TEMP/dev.exe"; "$RUNNER_TEMP/mended.exe"'
+          set +e
+          export PATH="/mingw64/bin:/usr/bin:$(cygpath -u -p "$PERSON")"
+          type -a python3 python py
+          source scripts/forge-lib-env.sh
+          forge_ensure_python3
+          command -v python3
+          python3 -c "import sys; print(sys.version, sys.executable)"
+          cat "$(command -v python3)"
+          for p in dev mended; do echo "== the app as in $p"; "$RUNNER_TEMP/$p.exe"; done
           exit 0
       - name: 5. What this Python writes, others see
         shell: powershell
@@ -86,12 +110,40 @@ jobs:
           "folder: " + (Test-Path $env:LOCALAPPDATA\forge-probe\x)
           exit 0
       - name: 6. Whole runs of forge with it
+        shell: cmd
+        run: |
+          set "PATH=%PERSON%"
+          cd tests
+          python -m unittest -v test_harness_processes.WholeRunTests test_windows_env
+          exit /b %ERRORLEVEL%
+      - name: 7. PowerShell as Windows comes, and npm's command
+        if: always()
+        shell: cmd
+        run: |
+          set "PATH=%PERSON%"
+          set "npm_config_prefix=%APPDATA%\npm"
+          call npm pack --silent --ignore-scripts > pack.txt
+          for /f %%F in (pack.txt) do call npm install -g --no-audit --no-fund "%CD%\%%F"
+          dir /b "%APPDATA%\npm"
+          powershell -NoProfile -ExecutionPolicy Restricted -Command "forge version; 'ended with ' + $LASTEXITCODE; forge.cmd version; 'ended with ' + $LASTEXITCODE"
+          exit /b 0
+      - name: 8. Git for one's own account, and Git on another drive
+        if: always()
         shell: powershell
         run: |
-          $env:PATH = $env:PERSON
-          Set-Location tests
-          python -m unittest -v test_harness_processes.WholeRunTests test_windows_env
-          exit $LASTEXITCODE
+          $own = "$env:LOCALAPPDATA\Programs\Git"; $far = 'D:\Tools\Git'
+          robocopy 'C:\Program Files\Git' $own /E /MT:16 /NFL /NDL /NJH /NJS /NP | Out-Null
+          Rename-Item 'C:\Program Files\Git' 'Git-away'
+          foreach ($place in $own, $far) {
+            if ($place -eq $far) { New-Item -ItemType Directory -Force D:\Tools | Out-Null; robocopy $own $far /E /MOVE /MT:16 /NFL /NDL /NJH /NJS /NP | Out-Null }
+            "== Git at $place"
+            $env:PATH = $env:PERSON.Replace('C:\Program Files\Git\cmd', "$place\cmd")
+            foreach ($p in 'dev','mended') { "-- the app as in $p"; & "$env:RUNNER_TEMP\$p.exe" "$PWD" }
+            "-- npm's forge"; cmd /c "`"$env:APPDATA\npm\forge.cmd`" version 2>&1"
+            "-- the checkout's forge.cmd"; cmd /c ".\forge.cmd version 2>&1"
+          }
+          Rename-Item 'C:\Program Files\Git-away' 'Git'
+          exit 0
 
   # As a person's own account works: no administrator, no Developer Mode, paths of 260 letters, PowerShell's rule for scripts.
   person:
@@ -99,7 +151,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tree: [dev, mended]
+        tree: [mended]
     runs-on: windows-latest
     timeout-minutes: 60
     steps:

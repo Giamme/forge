@@ -137,7 +137,7 @@ class Landing(unittest.TestCase):
         F.write(self.plan / review / 'qa.last', 'VERDICT: FAIL\n- [P1] [CONFIRMED] a.txt:2 shouts\n')
         F.write(self.plan / review / 'verdict', 'FAIL\n')
         F.write(self.plan / review / 'review.meta', f'source=review\nintegration={self.accepted}\n')
-        (self.plan / 'final-review').symlink_to(review)
+        F.link_folder(review, self.plan / 'final-review')
         [found] = self.get('diff')['findings']
         self.assertEqual((found['severity'], found['pin']['path'], found['pin']['line']), ('P1', 'a.txt', 2))
         # What is merged since is not what that review read. A file that went shows the lines it had.

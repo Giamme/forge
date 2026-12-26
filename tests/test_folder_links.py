@@ -3,11 +3,13 @@ GitHub's Windows is both: there everything went through, and on people's own com
 page, `forge issues` found nothing of it, and no change of a running plan could be taken over. This runs on every system."""
 import dataset_isolation  # noqa: F401  keeps forge's dataset and config out of the developer's home
 import importlib.util
+import json
 import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from unittest import mock
@@ -18,7 +20,9 @@ sys.path[:0] = [str(SCRIPTS), str(ROOT / 'ui')]
 import forge_groups  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
+import forge_storage  # noqa: E402
 from forge_brief import proposals  # noqa: E402
+from forge_dataset import importer  # noqa: E402
 from forge_ui import reader  # noqa: E402
 
 REFUSED = OSError(22, 'A required privilege is not held by the client')
@@ -71,6 +75,54 @@ class FolderLinkCase(unittest.TestCase):
             self.assertEqual(reader._published(reader._Read(self.plan)), str(out))
             self.assertEqual(issues.whole_run_review(self.plan), out)
             self.assertEqual((self.plan / 'final-review.verdict').read_text().strip(), verdict)
+
+    def test_what_a_link_leads_to_is_there_once(self):
+        """To Python a junction is a folder like any other: who goes into it counts a review's attempts and sizes twice, and
+        a run that has one could not be deleted."""
+        review = self.folder('final-review-1-1', **{'qa.last': 'seen', 'verdict': 'PASS'})
+        attempt = self.folder('final-review-1-1/attempts/qa-1', **{'metrics.json': '{}', 'qa.log': 'x' * 5000})
+        self.folder('tasks/a/attempts/dwarf-1', **{'metrics.json': '{}'})
+        runs_rm = script('forge-runs-rm')
+
+        def told():
+            report = subprocess.run([sys.executable, SCRIPTS / 'forge-runtime.py', 'report', self.plan], capture_output=True, text=True)
+            run = mock.Mock(path=str(self.plan))
+            runs_rm.scan(run)
+            return (forge_storage.scan(self.plan)['total'], forge_storage.tree_usage(self.plan), run.size, run.estimate,
+                    importer.walk_attempts(self.plan), len(json.loads(report.stdout)['attempts']))
+
+        before = told()
+        self.assertEqual((before[4], before[5]), ([attempt, self.plan / 'tasks/a/attempts/dwarf-1'], 2))
+        latest = self.plan / 'final-review'
+        forge_posix.link_folder(review.name, latest)
+        self.assertTrue(forge_posix.is_link(latest))
+        self.assertFalse(forge_posix.is_link(review) or forge_posix.is_link(self.plan / 'nothing'))
+        self.assertEqual(told()[4:], before[4:])
+        if forge_posix.IS_WINDOWS:      # a symbolic link has a size of its own
+            self.assertEqual(told(), before)
+        packed = self.root / 'run.tar.gz'
+        self.assertEqual(importer.archive_run(self.plan, packed)['excluded'], ['final-review'])
+        with tarfile.open(packed) as tar:
+            self.assertEqual([name for name in tar.getnames() if name.startswith('plan/final-review/')], [])
+        forge_proc.remove_tree(latest)
+        self.assertFalse(os.path.lexists(latest))
+        self.assertEqual((review / 'qa.last').read_text(), 'seen')
+
+    def test_the_dependencies_that_a_check_borrows_stay_in_the_project(self):
+        fail_first, project = script('forge-fail-first'), self.folder('project', **{'.gitignore': 'node_modules\n'})
+        git = lambda *args: subprocess.run(['git', '-c', 'user.name=a', '-c', 'user.email=a@example.invalid', *args], cwd=project,
+                                           check=True, capture_output=True, text=True).stdout.strip()
+        git('init', '-q')
+        for text in ('before', 'after'):
+            (project / 'tests').mkdir(exist_ok=True)
+            (project / 'tests' / 'test_dep.py').write_text('# %s\nopen("node_modules/dep/index.js").close()\n' % text)
+            git('add', '.')
+            git('commit', '-qm', text)
+        self.folder('project/node_modules/dep', **{'index.js': 'mine'})
+        with mock.patch.object(os, 'symlink', side_effect=REFUSED) if forge_posix.IS_WINDOWS else mock.MagicMock():
+            told = fail_first.evaluate(project, git('rev-parse', 'HEAD~1'), git('rev-parse', 'HEAD'), '"%s" {files}' % sys.executable, 60, project)
+        self.assertEqual([one['with_change']['rc'] for one in told['tests']], [0], told)
+        self.assertEqual((project / 'node_modules' / 'dep' / 'index.js').read_text(), 'mine')
 
     def test_a_folder_of_that_name_is_no_link_to_a_review(self):
         self.folder('final-review', **{'qa.last': 'seen'})

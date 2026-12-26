@@ -254,6 +254,60 @@ func TestFindPythonReadsAnyLetterOfItsPath(t *testing.T) {
 	}
 }
 
+// Python's own site offers its install manager for Windows, whose commands are aliases in the folder WindowsApps, as those of a
+// Python from the Store are. The app passed that folder over: started from its icon, it said that there is no Python.
+func TestFindPythonTakesTheInstallManagersCommands(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-ins for Python are shell scripts")
+	}
+	root := t.TempDir()
+	apps := filepath.Join(root, "AppData", "Local", "Microsoft", "WindowsApps")
+	stand := func(folder, name, script string) string {
+		at := filepath.Join(folder, name)
+		if err := os.MkdirAll(folder, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(at, []byte("#!/bin/sh\n"+script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return at
+	}
+	python := func(version, own string) string {
+		return "printf '" + version + "\\n%s\\n' '" + own + "'\n"
+	}
+	manager := stand(apps, "py", "[ \"$PYTHON_MANAGER_AUTOMATIC_INSTALL\" = false ] || exit 1\n"+
+		python("3.14.1", filepath.Join(root, "pythoncore-3.14-64", "python.exe")))
+	store := stand(apps, "python3", "echo 'Python was not found; run without arguments to install from the Microsoft Store' >&2\nexit 49\n")
+	classic := stand(filepath.Join(root, "Python312"), "python", python("3.12.9", filepath.Join(root, "Python312", "python.exe")))
+	saved := LookPath
+	defer func() { LookPath = saved }()
+	for name, c := range map[string]struct {
+		commands map[string]string
+		version  string
+	}{
+		"the install manager's":              {map[string]string{"py": manager, "python3": store, "python": store}, "3.14.1"},
+		"one of its own first":               {map[string]string{"py": manager, "python3": store, "python": classic}, "3.12.9"},
+		"only the names that lead to a shop": {map[string]string{"python3": store, "python": store}, ""},
+	} {
+		LookPath = func(name string) (string, error) {
+			if at := c.commands[name]; at != "" {
+				return at, nil
+			}
+			return "", os.ErrNotExist
+		}
+		found, err := FindPython("windows")
+		if c.version == "" {
+			if err != ErrNoPython {
+				t.Errorf("%s: %+v, %v", name, found, err)
+			}
+			continue
+		}
+		if err != nil || found.Version != c.version || len(found.Command) != 1 || !strings.HasSuffix(found.Command[0], "python.exe") {
+			t.Errorf("%s: %+v, %v", name, found, err)
+		}
+	}
+}
+
 func TestFindPythonWithoutPython(t *testing.T) {
 	saved := LookPath
 	defer func() { LookPath = saved }()
