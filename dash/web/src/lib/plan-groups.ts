@@ -25,7 +25,7 @@ const REVIEWS: Record<string, { lamp: LampState; word: string }> = {
   REVIEWING: { lamp: 'amber', word: 'in review' },
   NEEDS_DECISION: { lamp: 'hollow-red', word: 'needs your decision' },
   CONFLICT: { lamp: 'red', word: 'same lines changed' },
-  UNKNOWN: { lamp: 'red', word: 'no clear verdict' },
+  UNKNOWN: { lamp: 'hollow-amber', word: 'no clear verdict' },
   ERROR: { lamp: 'red', word: 'review broke off' },
 }
 

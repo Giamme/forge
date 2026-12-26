@@ -145,6 +145,12 @@ function TimeCell({ task }: { task: Task }) {
   return <span className="mono-meta text-muted-foreground">{time === null ? '' : duration(time)}</span>
 }
 
+// capText is how many of the tries that forge gives a task it has spent.
+function capText({ attempt_cap: cap, attempts_total: spent }: Task, tries: number): string | undefined {
+  if (!cap) return undefined
+  return `${Math.max(tries, spent)} of ${cap} tries at most${spent > tries ? ': a review that is made again counts too' : ''}`
+}
+
 const stateWord = (row: TaskRow) => (row.task ? taskLook(row.task).word : look(row.node?.status).word)
 const stateRank = (row: TaskRow) => (row.task ? nowRank(row.task) : 9)
 
@@ -234,7 +240,7 @@ function taskColumns(summaries: boolean, where: Where, says: Says): GridColumn<T
         const task = row.original.task
         const tries = getValue() as number
         return (
-          <span className="text-[13px] tabular-nums text-ink" title={tries && task?.attempt_cap ? `${tries} of ${task.attempt_cap} tries at most` : undefined}>
+          <span className="text-[13px] tabular-nums text-ink" title={task && tries ? capText(task, tries) : undefined}>
             {tries || ''}
           </span>
         )
