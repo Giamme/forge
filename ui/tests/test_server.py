@@ -13,7 +13,7 @@ import tempfile
 import threading
 import time
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout, suppress
 from unittest.mock import patch
 
 from forge_ui import __version__, build_id, read_version, reader
@@ -140,7 +140,8 @@ class ServerTestCase(TempCase):
         (self.static / 'sub' / 'x.js').write_text('x')
         secret = self.base / 'secret.js'
         secret.write_text('secret')
-        os.symlink(secret, self.static / 'outside.js')
+        with suppress(OSError):     # Windows lets a person make none without Developer Mode; then there is none to refuse
+            os.symlink(secret, self.static / 'outside.js')
         self.catalog = reader.Catalog(roots=[FIXTURES], registry=False)
         self.server = self.start(self.catalog)
 

@@ -948,3 +948,61 @@ func TestProgramNamesForgeAsTheShellWouldFindIt(t *testing.T) {
 		t.Errorf("on Windows forge runs through Git Bash: %q", argv)
 	}
 }
+
+// Git for Windows can be installed for one's own account, without an administrator, or on another drive. Every command of the
+// app runs through its bash, and Git puts only its folder cmd on PATH, where there is none.
+func TestGitBashIsFoundWhereverGitIsInstalled(t *testing.T) {
+	root := t.TempDir()
+	put := func(parts ...string) string {
+		path := filepath.Join(append([]string{root}, parts...)...)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, nil, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	windows := map[string]string{"ProgramFiles": filepath.Join(root, "Program Files"), "LocalAppData": filepath.Join(root, "AppData", "Local")}
+	onPath := map[string]string{}
+	find := func() string {
+		return windowsBash(func(name string) (string, error) {
+			if path, ok := onPath[name]; ok {
+				return path, nil
+			}
+			return "", errors.New("none")
+		}, func(name string) string { return windows[name] })
+	}
+	if got := find(); got != "bash" {
+		t.Errorf("no Git at all: %s", got)
+	}
+	// Where WSL is on, Windows has a bash.exe of its own, which is another one's.
+	for _, folder := range [][]string{{"Windows", "System32"}, {"Windows", "SysWOW64"}, {"AppData", "Local", "Microsoft", "WindowsApps"}} {
+		onPath["bash"] = put(append(folder, "bash.exe")...)
+		windows["BASH"] = onPath["bash"]
+		if got := find(); got != "bash" {
+			t.Errorf("the bash that starts WSL was taken: %s", got)
+		}
+	}
+	delete(windows, "BASH")
+	for _, c := range []struct{ name, git, bash string }{
+		{"on another drive", "D/Tools/Git/cmd/git.exe", "D/Tools/Git/bin/bash.exe"},
+		{"its inner folder on PATH", "E/Git/mingw64/bin/git.exe", "E/Git/bin/bash.exe"},
+		{"for one's own account", "AppData/Local/Programs/Git/cmd/git.exe", "AppData/Local/Programs/Git/bin/bash.exe"},
+		{"for everybody", "Program Files/Git/cmd/git.exe", "Program Files/Git/bin/bash.exe"},
+	} {
+		want := put(strings.Split(c.bash, "/")...)
+		onPath["git"] = put(strings.Split(c.git, "/")...)
+		if got := find(); got != want {
+			t.Errorf("%s: %s, want %s", c.name, got, want)
+		}
+	}
+	// Known by its place alone, where the app was started before Git was installed.
+	delete(onPath, "git")
+	if err := os.RemoveAll(filepath.Join(root, "Program Files")); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := find(), filepath.Join(root, "AppData", "Local", "Programs", "Git", "bin", "bash.exe"); got != want {
+		t.Errorf("for one's own account, git not on PATH: %s", got)
+	}
+}

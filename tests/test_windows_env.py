@@ -89,6 +89,27 @@ class WindowsEnvTests(unittest.TestCase):
         self.assertTrue((localappdata / 'forge' / 'bin' / 'python3').is_file())
         self.assertTrue((localappdata / 'forge' / 'bin' / 'python3.cmd').is_file())
 
+    def test_the_install_managers_python_is_taken_and_none_is_fetched_unseen(self) -> None:
+        """Python's own site offers its install manager: `python3`, `python` and `py` are in WindowsApps then, where a missing Python
+        has its stand-ins, and `py` fetches a Python by itself where there is none yet."""
+        apps, home, fetched = self.tmp / 'WindowsApps', self.tmp / 'localappdata', self.tmp / 'fetched'
+        apps.mkdir()
+        python = self._to_bash_path(Path(sys.executable))
+        for name, does in (('python3', 'exit 49'), ('python', 'exit 49'),
+                           ('py', f'[ "$PYTHON_MANAGER_AUTOMATIC_INSTALL" = false ] || : > "{self._to_bash_path(fetched)}"\n'
+                                  f'[ -n "$INSTALLED" ] || exit 1\nshift\nexec "{python}" "$@"')):
+            (apps / name).write_bytes(f'#!/usr/bin/env bash\n{does}\n'.encode())
+            os.chmod(apps / name, 0o755)
+        cmd = (f'OSTYPE=msys; export PATH="{self._to_bash_path(apps)}:/usr/bin:/bin"; source "{self._to_bash_path(ENV_LIB)}"; '
+               'forge_ensure_python3; python3 -c "import sys; print(sys.version_info[0])"')
+        for installed, answer in (('', (49, '')), ('yes', (0, '3'))):
+            with self.subTest(installed=installed):
+                done = subprocess.run([self.bash, '-c', cmd], capture_output=True, text=True,
+                                      env=dict(os.environ, LOCALAPPDATA=str(home), INSTALLED=installed))
+                self.assertEqual((done.returncode, done.stdout.strip()), answer, done.stderr)
+                self.assertFalse(fetched.exists(), 'a Python was fetched, and nobody was told')
+                self.assertEqual((home / 'forge' / 'bin' / 'python3').is_file(), bool(installed))
+
     def test_posix_ensure_python3_runs_zero_external_commands(self) -> None:
         env_lib = self._to_bash_path(ENV_LIB)
         done = subprocess.run(
