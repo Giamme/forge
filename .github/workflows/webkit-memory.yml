@@ -1,0 +1,24 @@
+name: What the web view of an app on a Mac can do
+on:
+  push:
+    branches: ['ci/mac-webkit-memory']
+permissions:
+  contents: read
+concurrency:
+  group: webkit-memory
+  cancel-in-progress: true
+jobs:
+  look:
+    name: ${{ matrix.on }}
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        on: [macos-latest, macos-26, macos-15]
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          sw_vers; defaults read /Applications/Safari.app/Contents/Info CFBundleShortVersionString; defaults read /Applications/Safari.app/Contents/Info CFBundleVersion
+          for of in -g com.apple.WebKit.GPU com.apple.Safari look; do defaults write $of WebKitAllowWebGPUOnVMs -bool YES || true; done
+          swiftc -o "$RUNNER_TEMP/look" heap/window.swift && "$RUNNER_TEMP/look"
