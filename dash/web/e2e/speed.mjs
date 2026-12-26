@@ -79,7 +79,7 @@ let target
 const open = ['open']
 if (linux) {
   const recorder = join(box, 'browser.sh')
-  writeFileSync(recorder, `#!/bin/sh\nprintf '%s\\n' "$1" > '${join(box, 'browser.txt')}'\n`)
+  writeFileSync(recorder, '#!/bin/sh\nprintf "%s\\n" "$1" > "${0%/*}/browser.txt"\n')
   chmodSync(recorder, 0o700)
   env.BROWSER = recorder
   open.push('--tab')

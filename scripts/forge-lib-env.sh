@@ -7,6 +7,13 @@
 # downstream `python3` call (in bash scripts and Windows subprocesses) with zero
 # overhead or external commands on macOS/Linux.
 
+source "${BASH_SOURCE[0]%/*}/forge-lib-git.sh"
+
+# One repository can be named for every git: in a shell of yadm's or vcsh's, by git for an alias in a worktree and for a hook, in
+# the terminal of the editor that a commit opened. A git in a task's worktree would work on that one: a scripted task emptied the
+# user's own folder, and forge's commits came onto their branch. forge says itself which folder it means.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE GIT_PREFIX
+
 forge_is_windows() {
   case "${OSTYPE:-}" in
     msys*|cygwin*) [ "${FORGE_WIN_MODE:-native}" != msys2 ] ;;   # MSYS2 mode (#164) runs forge as on POSIX
@@ -77,7 +84,8 @@ forge_ensure_python3() {
     [ -n "$exe" ] && break
   done
   if [ -z "$exe" ] && command -v py >/dev/null 2>&1; then
-    exe="$(py -3 -c 'import sys; print(sys.executable if sys.version_info >= (3, 9) else "")' 2>/dev/null || true)"
+    # Python's install manager would fetch a Python for this one, unseen. Called by python3 later on, it says what it does.
+    exe="$(PYTHON_MANAGER_AUTOMATIC_INSTALL=false py -3 -c 'import sys; print(sys.executable if sys.version_info >= (3, 9) else "")' 2>/dev/null || true)"
   fi
   [ -n "$exe" ] || return 0
 

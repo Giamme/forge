@@ -11,6 +11,7 @@ const HELPS: Record<string, string> = {
   unassigned: 'The profile has none for their difficulty: pick another profile in Plan settings, or change this one.',
   no_planner: 'Pick one in Plan settings, or a profile that has one.',
   not_git: 'forge gives each task its own copy of a repository: run git init in the folder, or pick another.',
+  not_yours: 'If you trust what is in it, run this in a terminal, then plan it again:',
   no_commit: 'Every task starts from the last commit: make the first one, then plan it again.',
   timeout: 'Give it more minutes in Plan settings, or a smaller goal.',
 }

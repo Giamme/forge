@@ -29,7 +29,9 @@ function MarketSkill() {
   const [name, setName] = usePickedSkill()
 
   if (!name) return <Say>Pick a skill in the marketplace: what it holds and how it would install show here.</Say>
-  if (!view || !market.value) return <Reading what="the marketplace" error={market.error} failure={failure} />
+  // Why it could not be read, and the key to try again, stand in the marketplace beside this.
+  if (view && !market.value && market.error) return <Say>{`The marketplace could not be read, so there is nothing to show of ${name}.`}</Say>
+  if (!view || !market.value) return <Reading what="the marketplace" failure={failure} />
   const entry = market.value.skills.find((e) => e.name === name)
   if (!entry) return <Say>{`The marketplace lists no skill named ${name} now.`}</Say>
   return (

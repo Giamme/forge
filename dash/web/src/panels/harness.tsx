@@ -37,7 +37,7 @@ import { agoSaid, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import type { PanelProps } from '@/workbench/panels'
 import { harnessLamp, installAsk, linkAsk, updateAsk, useInstall, usePicked, usesText } from './harness-logic'
-import { ManualNote, Source, Steps, WillRun } from './harness-parts'
+import { ByHandKey, ManualNote, Source, Steps, WillRun } from './harness-parts'
 import { OpenSession } from './open-session'
 
 const SHOWN_MODELS = 6
@@ -89,7 +89,7 @@ function newestText(newest: Newest | undefined, now: number): string {
     case 'ready':
       return `${newest.version} is out${when}`
     case 'current':
-      return `${newest.version ? `${newest.version}, ` : ''}the newest${newest.detail ? ` (${newest.detail})` : ''}${when}`
+      return `${newest.version ?? 'this one'}${newest.detail ? ` (${newest.detail})` : ''}${when}`
     case 'offline':
       return `the channel could not be reached${when}: it is asked again later`
     case 'error':
@@ -113,7 +113,10 @@ function InstalledView({ found, report, entry, uses }: { found: Found; report: R
   const update: Action | null | undefined = report.update[found.id]
   const ready = newest?.state === 'ready'
   const lamp = harnessLamp(found)
-  const canUpdate = !!update?.lines?.length && !update.manual && newest?.state !== 'current'
+  // One that has just come is asked for at once (internal/harness checkNew). Until the answer is there, nothing says that there is anything to update.
+  const settled = newest ? newest.state === 'current' : report.checks === 'daily'
+  const canUpdate = !!update?.lines?.length && !update.manual && !settled
+  const manual = update?.manual?.runs && settled ? undefined : update?.manual
   const label = ready ? 'Update ready' : newest?.state === 'current' ? 'Up to date' : lamp.word === 'found' ? 'Installed' : lamp.word
   const models = found.models ?? []
   return (
@@ -136,10 +139,10 @@ function InstalledView({ found, report, entry, uses }: { found: Found; report: R
             {canUpdate ? `The update waits for ${uses.length === 1 ? 'it' : 'them'}.` : ''}
           </Banner>
         )}
-        {update?.manual ? (
+        {manual ? (
           <div className="flex flex-col gap-1">
             <span className="label-small text-muted-foreground">Update by hand</span>
-            <ManualNote manual={update.manual} />
+            <ManualNote manual={manual} />
           </div>
         ) : canUpdate ? (
           <>
@@ -211,13 +214,14 @@ function InstalledView({ found, report, entry, uses }: { found: Found; report: R
             {uses.length ? 'Update when idle' : 'Update'}
           </Button>
         )}
+        <ByHandKey manual={manual} title={`Update ${found.id}`} />
         {ready && newest?.version && (
           <Button variant="outline" onClick={() => prefs.set(skipKey(found.id), newest.version!)} title="Not offered again until a newer version is out">
             Skip {newest.version}
           </Button>
         )}
         {skillNeedsLink(found.skill) && report.link && (
-          <Button variant={canUpdate ? 'outline' : 'default'} onClick={() => ask(linkAsk())}>
+          <Button variant={canUpdate || manual?.runs ? 'outline' : 'default'} onClick={() => ask(linkAsk())}>
             Link forge
           </Button>
         )}
@@ -298,6 +302,7 @@ function InstallView({ found, report, entry }: { found: Found; report: Report; e
         {action && !action.manual && (
           <Button onClick={() => ask(installAsk(found.id, action))}>Install</Button>
         )}
+        <ByHandKey manual={action?.manual} title={`Install ${found.id}`} />
       </Keys>
     </>
   )

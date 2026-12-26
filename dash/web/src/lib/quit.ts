@@ -1,4 +1,4 @@
-// Quit, and the first close of the desktop window (workbench/Quit.tsx shows both questions).
+// Quit, the start of the app again, and the first close of the desktop window (workbench/Quit.tsx shows the questions).
 import { useSyncExternalStore } from 'react'
 import type { LampState } from '@/components/forge/states'
 import { api } from './api'
@@ -14,9 +14,10 @@ import { busyWith, terminalLamp, type TerminalInfo } from './terminals'
 // The setting that says the first close of the window was explained.
 export const CLOSE_NOTICED_KEY = 'app.close-noticed'
 
-export type Asked = 'quit' | 'close' | null
+export type Asked = 'quit' | 'close' | 'start-again' | null
 let asked: Asked = null
-let commands: readonly string[] = [] // that the app ran for the person as Quit was asked
+let commands: readonly string[] = [] // that the app ran for the person as it was asked
+let brought = '' // the version of the Forge that is to start, by the update that has just ended
 const listeners = new Set<() => void>()
 export function setAsked(next: Asked, atWork: readonly string[] = []) {
   asked = next
@@ -27,6 +28,13 @@ export function setAsked(next: Asked, atWork: readonly string[] = []) {
 // askQuit opens the Quit question, once it is known what would end with the app.
 export async function askQuit() {
   setAsked('quit', await commandsAtWork())
+}
+
+// askStartAgain opens the question of whether the app may start again, for the Forge that came while it ran. Which one that is the
+// app says itself, a moment after an update that brought it.
+export async function askStartAgain(version = '') {
+  brought = version
+  setAsked('start-again', await commandsAtWork())
 }
 
 const PATIENCE = 1_000 // ms: an app that does not answer can be ended too
@@ -40,11 +48,16 @@ export async function commandsAtWork(): Promise<string[]> {
 
 const LIMIT = 10_000 // ms for the app's word that it ends
 
-// endApp ends the app, and its window with it. The pages of the extensions write first what the person did last in them.
-export async function endApp() {
+// stopApp ends the app. The pages of the extensions write first what the person did last in them.
+export async function stopApp() {
   await lastWords()
   const late = new Promise((_, reject) => setTimeout(() => reject(new Error('the app does not answer')), LIMIT))
   await Promise.race([api.post('/app/shutdown', {}), late])
+}
+
+// endApp ends the app, and its window with it.
+export async function endApp() {
+  await stopApp()
   tellWindow('quit')
 }
 
@@ -101,6 +114,11 @@ function subscribe(listener: () => void) {
 // useAsked is which question is open, if any.
 export function useAsked(): Asked {
   return useSyncExternalStore(subscribe, () => asked)
+}
+
+// useBrought is the version that the update before the question brought, or ''.
+export function useBrought(): string {
+  return useSyncExternalStore(subscribe, () => brought)
 }
 
 // useCommandsAtWork are the commands that ran as Quit was asked.

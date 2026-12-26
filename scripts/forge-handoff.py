@@ -71,6 +71,7 @@ import time
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 import forge_external  # noqa: E402
+import forge_git  # noqa: E402
 import forge_infra  # noqa: E402
 import forge_registry  # noqa: E402
 import forge_flock  # noqa: E402
@@ -981,7 +982,7 @@ def git_env():
 
 
 def git(wt, *args, env=None, check=False):
-    result = subprocess.run(['git', '-C', str(wt), *args], capture_output=True, env=env or git_env(), timeout=600)
+    result = subprocess.run(forge_git.command('-C', wt, *args), capture_output=True, env=env or git_env(), timeout=600)
     if check and result.returncode != 0:
         raise OSError(f'git {args[0]} failed: {result.stderr.decode("utf-8", "replace").strip()[:200]}')
     return result

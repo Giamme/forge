@@ -458,7 +458,7 @@
     {
       "name": "theme.changed",
       "permission": "",
-      "about": "The theme again, after the user changed it or the system went dark or light"
+      "about": "The theme again, after the user changed it or the system went dark or light. The kit sends the same one once more when the window comes to a screen with other dots"
     },
     {
       "name": "keys.changed",

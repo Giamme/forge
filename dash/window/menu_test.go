@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"io"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -71,6 +73,11 @@ func tryDesktop(goos string) *tried {
 	w.paint = func(g ground) { w.note("paint " + g.Colour) }
 	w.turn = func(g ground) {
 		w.note(map[bool]string{true: "dark", false: "light"}[g.dark()] + map[bool]string{true: " as the system"}[g.System])
+	}
+	w.inDock = func(stands bool) {
+		if w.goos == "darwin" {
+			w.note(map[bool]string{true: "in the Dock", false: "out of the Dock"}[stands])
+		}
 	}
 	w.ready.Do(func() {}) // the launcher knows already that the window is up
 	return w
@@ -350,6 +357,20 @@ func TestQuitAsksThePage(t *testing.T) {
 	w.leaving.Store(true)
 	if !w.mayQuit() || !w.mayClose() {
 		t.Error("it asks again on its way out")
+	}
+}
+
+// A program that is told to end by a signal ends, and nobody is asked; the second signal waits for nothing.
+func TestASignalEndsTheWindowWithoutAQuestion(t *testing.T) {
+	w := tryDesktop("darwin")
+	w.hear(pageState, pageItself)
+	signals := make(chan os.Signal, 2)
+	go w.heedSignals(signals, func() { w.note("at once") })
+	for _, want := range []string{"end", "at once"} {
+		signals <- syscall.SIGTERM
+		if got := ""; !waitFor(func() bool { got += w.done(); return got == want }) {
+			t.Errorf("after a signal: %q, not %q", got, want)
+		}
 	}
 }
 

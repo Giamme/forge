@@ -131,6 +131,7 @@ func Run(ctx context.Context, cfg Config) error {
 	publish := func(data dataserver.Status) {
 		mu.Lock()
 		status.DataServer = data
+		status.Forge = asItStands(status.Forge)
 		snapshot := snapshot()
 		mu.Unlock()
 		hub.Publish("status", snapshot)
@@ -139,6 +140,17 @@ func Run(ctx context.Context, cfg Config) error {
 		}
 		if data.State == dataserver.Up {
 			poller.Back() // read at once what waited while it was down
+		}
+	}
+	// lookAtForge tells the pages when an update has changed forge, sooner than the data server notices it.
+	lookAtForge := func() {
+		mu.Lock()
+		was := status.Forge
+		status.Forge = asItStands(was)
+		changed, snapshot := status.Forge.Version != was.Version, snapshot()
+		mu.Unlock()
+		if changed {
+			hub.Publish("status", snapshot)
 		}
 	}
 
@@ -265,9 +277,21 @@ func Run(ctx context.Context, cfg Config) error {
 	center.DataServer(supervisor.Status().State, "")
 	poller.OnList = center.Runs
 
-	// The agent harnesses on this machine, and their updates. Installing, updating and linking one are
+	// New run: the plans the app started, which forge plans in the background.
+	planned := planManager(found, stateDir, hub, fetch, center, logger)
+
+	// Start a run's planning chat: forge keeps the chats, and writes each answer in the background.
+	talks := chatManager(found, hub, center)
+
+	// The agent harnesses on this machine and forge itself, and their updates. Installing, updating and linking one are
 	// commands like forge's: an automatic update (only when the user chose it) waits for its sessions.
-	harnesses := harnessManager(cfg, found, catalogue, stateDir, hub, settings, terminals, fetch, center, func(id string) error {
+	working := func() []string { return atWork(planned.Planning(), talks.Waiting()) }
+	told := func(report harness.Report) {
+		center.Updates(readyUpdates(report, settings.String), settledUpdates(report, settings.String))
+		lookAtForge()
+	}
+	changing := func(id string) bool { return commands.Changing(id) }
+	harnesses := harnessManager(cfg, found, catalogue, stateDir, hub, settings, terminals, fetch, told, working, changing, func(id string) error {
 		body, _ := json.Marshal(map[string]string{"kind": "harness.update", "harness": id})
 		state, err := commands.Prepare(ctx, body)
 		if err != nil {
@@ -276,12 +300,6 @@ func Run(ctx context.Context, cfg Config) error {
 		_, err = commands.StartWhenIdle(state.ID)
 		return err
 	})
-
-	// New run: the plans the app started, which forge plans in the background.
-	planned := planManager(found, stateDir, hub, fetch, center, logger)
-
-	// Start a run's planning chat: forge keeps the chats, and writes each answer in the background.
-	talks := chatManager(found, hub, center)
 
 	// Every change the app makes is a command the user saw first.
 	commandLog, commands = commandRunner(cfg, found, home, stateDir, hub, fetch, harnesses, planned, locked, extensionActs{installed}, poller.Again)
@@ -327,7 +345,7 @@ func Run(ctx context.Context, cfg Config) error {
 				hub.Publish("terminals", server.Terminals(terminals))
 				harnesses.SettingsChanged()
 			}
-			if strings.HasPrefix(key, "harnesses.") {
+			if strings.HasPrefix(key, "harnesses.") || strings.HasPrefix(key, harness.SkipSetting) {
 				harnesses.SettingsChanged()
 			}
 			if strings.HasPrefix(key, notify.SettingPrefix) {
@@ -347,7 +365,8 @@ func Run(ctx context.Context, cfg Config) error {
 		Program:    program(),
 		ProgramEnv: programEnv(),
 		Layouts:    saved,
-		Projects: projectFolders{started: supervisor.Started, library: forgeLibrary{fetch: fetch}, kept: opened.New(folders), home: home,
+		Projects: projectFolders{started: supervisor.Started, why: func() string { return supervisor.Status().Error },
+			library: forgeLibrary{fetch: fetch}, kept: opened.New(folders), home: home,
 			changed: func() { hub.Publish("projects", map[string]int64{"at": time.Now().UnixMilli()}) }},
 		Notes:      center,
 		OpenURL:    browser.This(runtime.GOOS).OpenURL,
@@ -479,7 +498,8 @@ func commandRunner(cfg Config, found forgefind.Result, home, stateDir string, hu
 	}
 	commandLog := command.OpenLog(logPath)
 	opts := command.Options{
-		Env: command.ProgramEnv(dataserver.ForgeEnv(os.Environ()), runtime.GOOS), Dir: home, ReadOnly: cfg.ReadOnly, Locked: locked, Locate: locateRun(fetch),
+		Env: command.ProgramEnv(append(dataserver.ForgeEnv(os.Environ()), ownReleases(os.Getenv)...), runtime.GOOS), Dir: home,
+		ReadOnly: cfg.ReadOnly, Locked: locked, Locate: locateRun(fetch),
 		Publish: hub.Publish, Forget: hub.Forget, Log: commandLog, Harnesses: harnesses, Plans: planned,
 		Library: forgeLibrary{fetch: fetch}, Extensions: acts,
 		Acted: func(end command.ActEnd) { hub.PublishStream(server.ActsTopic, map[string]any{}, end) },
@@ -567,19 +587,39 @@ func readyUpdates(report harness.Report, setting func(string) string) []notify.U
 		}
 		ready = append(ready, notify.Update{Harness: f.ID, Version: newest.Version, Installed: f.Version, Channel: f.Channel.Name})
 	}
+	if newest := report.Newest[harness.ForgeID]; newest.State == harness.UpdateReady && setting(harness.SkipSetting+harness.ForgeID) != newest.Version {
+		update := notify.Update{Harness: harness.ForgeID, Name: "Forge", Version: newest.Version, Installed: report.Self.Version}
+		if newest.Version == report.Self.Version { // forge is up to date, and this app is not
+			update.Name, update.Installed = "The app of forge", report.Self.App
+		}
+		ready = append(ready, update)
+	}
 	return ready
 }
 
-// harnessManager is the app's view of the agent harnesses: discovery, which agrees with forge doctor;
-// update checks through each one's own channel; the plans of the commands that change them. Each
-// report also tells the notifications which updates are ready.
+// settledUpdates are the harnesses, and Forge itself, that nothing is left to do about: the newest one is here, in whatever way it
+// came, or the user skipped it.
+func settledUpdates(report harness.Report, setting func(string) string) []string {
+	var settled []string
+	for id, newest := range report.Newest {
+		if newest.State == harness.Current || (newest.State == harness.UpdateReady && setting(harness.SkipSetting+id) == newest.Version) {
+			settled = append(settled, id)
+		}
+	}
+	return settled
+}
+
+// harnessManager is the app's view of the agent harnesses and of forge itself: discovery, which agrees with forge doctor;
+// update checks through each one's own channel; the plans of the commands that change them. told
+// gets each report too.
 func harnessManager(cfg Config, found forgefind.Result, catalogue *harness.Catalogue, stateDir string, hub *server.Hub,
 	settings *prefs.Store, terminals *term.Manager, fetch func(context.Context, string) ([]byte, error),
-	center *notify.Center, autoUpdate func(string) error) *harness.Manager {
+	told func(harness.Report), working func() []string, changing func(string) bool, autoUpdate func(string) error) *harness.Manager {
 	var doctor func(context.Context) (string, error)
 	if reader, ok := newForgeReader(found); ok {
 		doctor = func(ctx context.Context) (string, error) { return reader.read(ctx, ReadTimeout, "doctor") }
 	}
+	downloads, _ := paths.DataDir()
 	return harness.NewManager(harness.Options{
 		Catalogue: catalogue,
 		System:    harness.HostSystem(found.Root, doctor),
@@ -588,16 +628,20 @@ func harnessManager(cfg Config, found forgefind.Result, catalogue *harness.Catal
 		Publish: func(topic string, value any) {
 			hub.Publish(topic, value)
 			if report, ok := value.(harness.Report); ok {
-				center.Updates(readyUpdates(report, settings.String))
+				told(report)
 			}
 		},
-		Setting:    settings.String,
-		Sessions:   func() []harness.Use { return harnessSessions(terminals.List()) },
-		Fetch:      fetch,
-		Forge:      found.State == forgefind.Found,
-		ReadOnly:   cfg.ReadOnly,
-		Locked:     lockedBy(settings),
-		AutoUpdate: autoUpdate,
+		Setting:      settings.String,
+		Sessions:     func() []harness.Use { return harnessSessions(terminals.List()) },
+		Fetch:        fetch,
+		Forge:        found.State == forgefind.Found,
+		App:          harness.App{Version: buildinfo.Version(), Program: program(), Downloads: downloads},
+		ForgeUnasked: func() bool { return updateCheckOff(os.Getenv, paths.SetupFile) },
+		Working:      working,
+		Changing:     changing,
+		ReadOnly:     cfg.ReadOnly,
+		Locked:       lockedBy(settings),
+		AutoUpdate:   autoUpdate,
 	})
 }
 

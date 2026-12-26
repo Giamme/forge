@@ -23,6 +23,7 @@ import { heedPresses } from '@/lib/pressed'
 import { newestFirst, useProjects } from '@/lib/projects'
 import { isDone, SETUP_DONE_KEY } from '@/lib/setup'
 import type { Socket } from '@/lib/socket'
+import { useStartingAgain } from '@/lib/start-again'
 import { runState } from '@/lib/status'
 import { nameTab } from '@/lib/tab-key'
 import { useNow } from '@/lib/time'
@@ -121,11 +122,12 @@ function Desk({ ended }: { ended: number }) {
   usePalettes({ apply: true }) // applies the chosen theme's palette
   useAppearance() // and the text size and motion
   const gone = useAppGone(useSocketState())
+  const coming = useStartingAgain()
   if (!loaded) return <div className="h-full bg-desk" data-window-drag aria-busy="true" />
   return (
     <>
       <LoadedDesk layouts={layouts} gone={gone} />
-      <AppGone gone={gone} />
+      <AppGone gone={gone} coming={coming} />
       <AppUpdated />
       {ended > 0 && <PageEnded />}
     </>

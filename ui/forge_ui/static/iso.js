@@ -105,7 +105,8 @@ export async function createEngine(host, { reduceMotion = false, alone = false }
   const box = () => { const r = host.getBoundingClientRect(); return [Math.max(1, Math.round(r.width)), Math.max(1, Math.round(r.height))]; };
   let [VW, VH] = box();
   const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  const sharp = () => Math.min(devicePixelRatio || 1, 2);   // as many points as the screen has: more than two cost much and show nothing
+  renderer.setPixelRatio(sharp());
   renderer.setSize(VW, VH);
   const canvas = renderer.domElement;
   canvas.className = 'stage-canvas';
@@ -720,9 +721,14 @@ export async function createEngine(host, { reduceMotion = false, alone = false }
   const io = typeof IntersectionObserver === 'function' ? new IntersectionObserver(es => { onScreen = es.some(e => e.isIntersecting); if (onScreen) { if (unread) setTheme(theme); invalidate(); } }) : null;
   if (io) io.observe(host);
   function resize() {
-    const [w, h] = box(); if (w === VW && h === VH) return;
+    const [w, h] = box(), ratio = sharp(), other = ratio !== renderer.getPixelRatio();
+    if (w === VW && h === VH && !other) return;
     VW = w; VH = h;
     persp.aspect = VW / VH; persp.updateProjectionMatrix(); orthoFrustum();
+    if (other) {
+      renderer.setPixelRatio(ratio); composer.setPixelRatio(ratio);
+      for (const t of SCREEN) { t.measure(); t.tex.dispose(); t.gone = true; }
+    }
     renderer.setSize(VW, VH); composer.setSize(VW, VH);
     const res = devRes();
     outlineMat.uniforms.res.value.copy(res); lineMat.resolution.copy(res); majorMat.resolution.copy(res); accentLineMat.resolution.copy(res);
@@ -731,6 +737,14 @@ export async function createEngine(host, { reduceMotion = false, alone = false }
   }
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(resize) : null;
   if (ro) ro.observe(host);
+  // A window that is carried to a screen with other points keeps its size, and only this tells of it.
+  let points = null;
+  const onPoints = () => { heedPoints(); resize(); };
+  function heedPoints() {
+    points?.removeEventListener('change', onPoints);
+    points = matchMedia(`(resolution: ${devicePixelRatio || 1}dppx)`); points.addEventListener('change', onPoints);
+  }
+  heedPoints();
 
   /* ---------- pointer: picking, click (not drag) and hover ---------- */
   const RAY = new THREE.Raycaster(), NDC = new THREE.Vector2();
@@ -867,19 +881,22 @@ export async function createEngine(host, { reduceMotion = false, alone = false }
   // screen: true keeps a constant size in pixels (px tall), else the sprite is w × h plan units in the world
   const SCREEN = new Set(), AT = new THREE.Vector3();
   function sprite(w, h, P, draw, { screen = false, px = 14 } = {}) {
-    // one of a constant size has one point for each of the screen's: made finer, it would come out soft
-    const ratio = renderer.getPixelRatio(), finest = screen ? px / h * ratio : P;
-    const s = Math.max(.6, Math.min(finest, 1024 / w, 1024 / h)), cw = Math.max(2, Math.ceil(w * s)), ch = Math.max(2, Math.ceil(h * s));
-    const c = document.createElement('canvas'); c.width = cw; c.height = ch;
+    const c = document.createElement('canvas'); let cw = 2, ch = 2;
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
     if (screen) { tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; }
     const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false, sizeAttenuation: !screen });
     const sp = new THREE.Sprite(mat); sp.renderOrder = 4;
-    const t = { c, x: c.getContext('2d'), tex, s, w, h, mesh: sp, mat, gone: false, px: s === finest ? [cw / ratio, ch / ratio] : [px * w / h, px], at: null };
-    t.redraw = () => { if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; } const x = t.x; x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, cw, ch); draw(x, s, PALC, t); t.gone = false; tex.needsUpdate = true; };
+    const t = { c, x: c.getContext('2d'), tex, s: 0, w, h, mesh: sp, mat, gone: false, px: null, at: null };
+    // one of a constant size has one point for each of the screen's: made finer, it would come out soft
+    t.measure = () => {
+      const ratio = renderer.getPixelRatio(), finest = screen ? px / h * ratio : P, s = t.s = Math.max(.6, Math.min(finest, 1024 / w, 1024 / h));
+      cw = Math.max(2, Math.ceil(w * s)); ch = Math.max(2, Math.ceil(h * s));
+      t.px = s === finest ? [cw / ratio, ch / ratio] : [px * w / h, px];
+    };
+    t.redraw = () => { if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; } const x = t.x; x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, cw, ch); draw(x, t.s, PALC, t); t.gone = false; tex.needsUpdate = true; };
     tex.onUpdate = () => { c.width = c.height = 1; };
     sp.onBeforeRender = () => { if (t.gone) t.redraw(); if (screen) onPixels(t); };
-    sp.userData.tp = t;
+    sp.userData.tp = t; t.measure();
     if (screen) { SCREEN.add(t); screenScale(t); } else sp.scale.set(w * TS, h * TS, 1);
     t.redraw(); TXT.add(t); return t;
   }
@@ -948,7 +965,7 @@ export async function createEngine(host, { reduceMotion = false, alone = false }
   function dispose() {
     disposed = true; if (raf) cancelAnimationFrame(raf); raf = 0;
     media.removeEventListener('change', onScheme); window.removeEventListener('forge-theme', onScheme); document.removeEventListener('visibilitychange', onVisibility);
-    if (io) io.disconnect(); if (ro) ro.disconnect();
+    if (io) io.disconnect(); if (ro) ro.disconnect(); points.removeEventListener('change', onPoints);
     controls.dispose(); disposeGroup(scene); target.dispose(); composer.dispose && composer.dispose(); renderer.dispose();
     canvas.remove(); probe.remove();
   }

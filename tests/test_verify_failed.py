@@ -16,7 +16,7 @@ class CommandTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.repo = Path(self.tmp.name) / 'repo'
+        self.repo = Path(self.tmp.name) / 'my repo'
         self.repo.mkdir()
         subprocess.run(['git', 'init', '-q', str(self.repo)], check=True)
         for name in TRACKED:
@@ -42,6 +42,8 @@ class CommandTests(unittest.TestCase):
             ('node spec (node 24)', '✖ failing tests:\n\ntest at ui/tests/js/panel.test.js:1:63\n✖ adds (0.7ms)\n',
              'run ui/tests/js/panel.test.js'),
             ('node TAP, an absolute location', "not ok 1 - adds\n  ---\n  location: '{repo}/ui/tests/js/panel.test.js:1:63'\n",
+             'run ui/tests/js/panel.test.js'),
+            ('node TAP, for a path with a single quote', 'not ok 1 - adds\n  ---\n  location: "{repo}/ui/tests/js/panel.test.js:1:63"\n',
              'run ui/tests/js/panel.test.js'),
             ('two failures in one file, then another file',
              'FAIL: a (test_alpha.C.a)\nFAIL: b (test_alpha.C.b)\nFAIL: c (test_beta.C.c)\n',
