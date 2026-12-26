@@ -9,6 +9,11 @@
 
 source "${BASH_SOURCE[0]%/*}/forge-lib-git.sh"
 
+# One repository can be named for every git: in a shell of yadm's or vcsh's, by git for an alias in a worktree and for a hook, in
+# the terminal of the editor that a commit opened. A git in a task's worktree would work on that one: a scripted task emptied the
+# user's own folder, and forge's commits came onto their branch. forge says itself which folder it means.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE GIT_PREFIX
+
 forge_is_windows() {
   case "${OSTYPE:-}" in
     msys*|cygwin*) [ "${FORGE_WIN_MODE:-native}" != msys2 ] ;;   # MSYS2 mode (#164) runs forge as on POSIX

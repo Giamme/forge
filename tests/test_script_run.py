@@ -112,6 +112,21 @@ class RunTests(ScriptRunCase):
         self.assertEqual(lines[4], base)
         self.assertEqual(len(lines), 5)          # stdin was empty
 
+    def test_what_the_user_has_not_committed_stays_where_a_shell_names_one_repository_for_every_git(self):
+        """Each attempt begins by emptying the task's worktree. With GIT_DIR and GIT_WORK_TREE set, that was the user's own folder."""
+        p = self.plan_of(WRITES_A)
+        (self.repo / 'new.txt').write_text('not added yet\n')
+        (self.repo / 'base.txt').write_text('not committed yet\n')
+        head = self.git('rev-parse', 'HEAD')
+        named = dict(GIT_DIR=str(self.repo / '.git'), GIT_WORK_TREE=str(self.repo))
+        self.env.update(named)
+        r = self.only_a(p)
+        for name in named:
+            del self.env[name]
+        self.assertEqual(((self.repo / 'new.txt').exists(), (self.repo / 'base.txt').read_text()), (True, 'not committed yet\n'), r.stdout)
+        self.assertEqual((r.returncode, self.git('rev-parse', 'HEAD')), (0, head), r.stdout)
+        self.assertEqual(self.branch_file(p, 'a.txt'), 'generated line\n')
+
     def test_a_file_without_a_shebang_runs_under_bash(self):
         p = self.plan_of('x=(one two)\necho "${x[1]}" > a.txt\n')
         self.assertEqual(self.only_a(p).returncode, 0)
