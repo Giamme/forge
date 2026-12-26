@@ -26,11 +26,13 @@ station: install
 <p>Clone it anywhere; <code>~/.claude/skills/forge</code> is just the tidiest home, because Claude Code reads it directly. <code>--dry-run</code> shows what the installer would do. It never overwrites a real folder.</p>
 
 <h2 id="windows">On Windows</h2>
-<p>forge runs natively: in Git Bash, with Windows' own Python 3.9 or later on <code>PATH</code> (or reachable as <code>py -3</code>). Install it from npm as above, then start it with <code>forge</code> from Git Bash, or with <code>forge.cmd</code> from CMD or PowerShell.</p>
+<p>forge runs natively: in Git Bash, with Windows' own Python 3.9 or later on <code>PATH</code> (or reachable as <code>py -3</code>). Install it from npm as above, then start it with <code>forge</code> from Git Bash or CMD, or with <code>forge.cmd</code> from PowerShell.</p>
 <ul>
-  <li><code>forge install</code> links forge into each agent CLI with directory junctions instead of symlinks, so it needs neither Administrator rights nor Developer Mode.</li>
+  <li>You need neither an administrator nor Developer Mode, not to install forge and not for its runs: it links folders with directory junctions instead of symlinks.</li>
+  <li>Any <a href="https://www.python.org/downloads/windows/">Python for Windows</a> will do. If you have its install manager, from python.org or from the Microsoft Store, <code>py install default</code> gets you a Python.</li>
+  <li>PowerShell runs no scripts until you allow them, and npm's <code>forge</code> is one there, so it says that <code>forge.ps1 cannot be loaded</code>. Type <code>forge.cmd</code>, or allow scripts for your own account once: <code>Set-ExecutionPolicy -Scope CurrentUser RemoteSigned</code>.</li>
   <li>If <code>python3</code> opens the Microsoft Store, forge writes its own small <code>python3</code> wrapper that points at your real Python.</li>
-  <li>If Git Bash isn't where Git for Windows normally puts it, set <code>FORGE_BASH</code> to your <code>bash.exe</code>.</li>
+  <li>Git for Windows can be installed for everybody or only for you, on any drive. If forge still doesn't find its Git Bash, set <code>FORGE_BASH</code> to your <code>bash.exe</code>.</li>
   <li>A run's processes are stopped together through Windows Job Objects. That's forceful rather than graceful: on a timeout or Ctrl-C, helpers are ended at once instead of being asked to shut down.</li>
 </ul>
 <div class="callout"><span class="lamp is-amber"></span><div><p><strong>Prefer Linux behaviour?</strong> MSYS2 mode runs forge inside <a href="https://www.msys2.org/">MSYS2</a>, where process groups, signals, file locks and symlinks work as on Linux. Set <code>FORGE_WIN_MODE=msys2</code> and start forge from Git Bash as usual, or start it from an MSYS2 shell. It needs a little setup (packages, Git 2.48 or newer, Developer Mode) and has only been tried from a git checkout: the steps are in the <a href="https://github.com/Giamme/forge/blob/main/docs/install.md#windows-msys2-mode">full reference</a>.</p></div></div>
