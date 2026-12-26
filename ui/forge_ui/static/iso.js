@@ -775,6 +775,12 @@ export async function createEngine(host, { reduceMotion = false, alone = false }
     const facing = new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()), controls.target);
     return rayAt(cx, cy).ray.intersectPlane(facing, new THREE.Vector3());
   }
+  // The same on the ground, where the plates lie, so that the camera stays on them. Near the horizon that is far away, and
+  // above it nowhere: there it is the camera's plane again.
+  function onGround(cx, cy) {
+    const at = rayAt(cx, cy).ray.intersectPlane(new THREE.Plane(UP, -controls.target.y), new THREE.Vector3());
+    return at && at.distanceTo(controls.target) < 2 * camera.position.distanceTo(controls.target) ? at : inPlane(cx, cy);
+  }
   /* Control profiles: 'plate' is the run and map views (orbit above the plate, zoom only once the stage
      is engaged, so the page still scrolls, unless the stage is alone); 'free' is the full-screen cloud (look
      from anywhere, always zoom). */
@@ -844,7 +850,7 @@ export async function createEngine(host, { reduceMotion = false, alone = false }
     e.preventDefault(); e.stopPropagation(); cancelCam();
     const px = e.deltaY * [1, 16, 100][e.deltaMode], pinched = e.ctrlKey && Math.abs(px) < 50;
     const k = Math.exp(-(pinched ? px * .01 : THREE.MathUtils.clamp(px, -240, 240) * .0016));
-    if (px) zoomBy(k, 0, profile === 'free' ? inPlane(e.clientX, e.clientY) : null);
+    if (px) zoomBy(k, 0, (profile === 'free' ? inPlane : onGround)(e.clientX, e.clientY));
   }, { capture: true, passive: false });
   canvas.addEventListener('keydown', e => {
     if (grab && e.key === 'Escape') { e.preventDefault(); endGrab(e, 'cancel'); return; }

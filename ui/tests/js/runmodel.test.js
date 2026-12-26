@@ -417,6 +417,11 @@ test('a ruler names round times and the first moment after a fold', () => {
   assert.deepEqual(named, ['0s', '5m00s', '10m00s', '23h00m', '23h05m', '25h00m'], 'no tick that touches the next fold (15m00s, 23h10m)');
   const plain = RM.clockOf([[T0, T0 + 1000]]);
   assert.deepEqual(plain.ticks(300, 1300).map(t => t - T0), [0, 300, 600, 900, 1200], 'the axis can go on after the last end');
+  const short = RM.clockOf([[T0, T0 + 60], [T0 + 4500, T0 + 4600]]);
+  assert.deepEqual(short.ticks(30, short.total).map(t => RM.fmtDur(t - T0)), ['0s', '30s', '1h15m', '1h16m'], 'no moment is named twice: after an hour there are no half minutes');
+  assert.deepEqual(short.ticks(30, short.total, s => String(s)).map(t => t - T0), [0, 30, 4500, 4530, 4560, 4590]);
+  const twice = RM.clockOf([[T0, T0 + 600], [T0 + 2 * H, T0 + 2 * H + 5], [T0 + 9 * H, T0 + 9 * H + 600]]);
+  assert.deepEqual(twice.ticks(300, twice.total).map(t => RM.fmtDur(t - T0)), ['0s', '5m00s', '9h00m', '9h05m', '9h10m'], 'five seconds between two pauses have no room for a name');
 });
 
 test('the execution model folds a night, and keeps its axis while a run that was taken up again grows', () => {

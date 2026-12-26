@@ -574,13 +574,16 @@
       return out;
     };
     // The moments a ruler names, up to `until` on this clock: every `step` seconds from the start, and the first after
-    // each fold, with room for both to be read.
-    const ticks = (step, until) => {
-      const out = [];
+    // each fold, all with room to be read; of two folds close together the later one has the name, for more follows it.
+    // words(seconds): how the ruler says a moment. It says nothing twice: after an hour there are no half minutes in it.
+    const ticks = (step, until, words = fmtDur) => {
+      const room = .6 * step, named = [], out = [start];
+      for (const { to } of folds.slice().reverse()) if (!named.length || at(named[0]) - at(to) >= room) named.unshift(to);
+      const add = t => { if (words(t - start) !== words(out[out.length - 1] - start)) out.push(t); };
       for (let i = 0; i <= folds.length; i++) {
         const from = i ? folds[i - 1].to : start, to = i < folds.length ? folds[i].from - step / 3 : time(until);
-        out.push(from);
-        for (let n = Math.ceil((from - start) / step + .6); start + n * step <= to; n++) out.push(start + n * step);
+        if (named.includes(from)) add(from);
+        for (let n = Math.ceil((from - start + room) / step); start + n * step <= to; n++) add(start + n * step);
       }
       return out;
     };

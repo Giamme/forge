@@ -34,6 +34,8 @@ const KIND_H = { dwarf: 24, qa: 13, shadow: 12 };
 
 export async function createStage(host, cb = {}) {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // from when to when an attempt ran, in the words of the page that holds the stage; no end: it runs now
+  const between = cb.between || ((from, to) => [from, to].map(t => t === null ? 'now' : new Date(t * 1000).toLocaleTimeString()).join(' → '));
   const E = await createEngine(host, { reduceMotion: reduce, alone: cb.alone });
   const { THREE, W, TS } = E;
   const TMP = new THREE.Color(), TMP2 = new THREE.Color();
@@ -1074,7 +1076,7 @@ export async function createStage(host, cb = {}) {
     const it = el.data.item; if (!it) return null;
     if (it.kind === 'verification') return { meta: 'verification', title: 'Verification', body: attemptLine(el) };
     if (it.kind === 'review') return { meta: 'final review', title: it.review, body: attemptLine(el) };
-    return { meta: it.ghost ? 'projected by forge-schedule rules' : `attempt ${it.attempt ?? '—'} · lane ${it.lane + 1}`, title: it.task, body: attemptLine(el), foot: new Date(it.start * 1000).toLocaleTimeString() + ' → ' + new Date(it.end * 1000).toLocaleTimeString() };
+    return { meta: it.ghost ? 'projected by forge-schedule rules' : `attempt ${it.attempt ?? '—'} · lane ${it.lane + 1}`, title: it.task, body: attemptLine(el), foot: between(it.start, it.running ? null : it.end) };
   }
   // what a finding says after its "- [P1][CONFIRMED] path:line —" head
   function said(f) {

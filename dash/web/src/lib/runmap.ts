@@ -92,7 +92,9 @@ export interface RunClock {
   folds: { from: number; to: number }[]
   at(time: number): number // where a moment is on it, in its seconds since the start
   time(at: number): number // the moment there
-  ticks(step: number, until: number): number[] // the moments a scale names: one every `step` seconds, and the first after each fold
+  // The moments a scale names: one every `step` seconds, and the first after each fold. It says none twice, by `words`,
+  // which gets the seconds since the start.
+  ticks(step: number, until: number, words?: (seconds: number) => string): number[]
 }
 
 // What the app calls of forge-ui's run model (runmodel.js).

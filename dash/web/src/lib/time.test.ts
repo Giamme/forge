@@ -60,10 +60,13 @@ describe('clock', () => {
   })
 
   it('says a stretch by its ends, with a day where the hours alone would mislead', () => {
-    const to = (from: number, until: number) => between(from / 1000, until / 1000, now)
+    const to = (from: number, until: number | null) => between(from / 1000, until && until / 1000, now)
     expect(to(at(2026, 11, 23, 8, 1), at(2026, 11, 23, 8, 2))).toBe('08:01 to 08:02')
     expect(to(at(2026, 11, 22, 8, 1), at(2026, 11, 22, 8, 2))).toBe('22 Dec 08:01 to 08:02')
     expect(to(at(2026, 11, 22, 8, 3), at(2026, 11, 23, 10, 11))).toBe('22 Dec 08:03 to 23 Dec 10:11')
+    expect(to(at(2026, 11, 23, 8, 1), at(2026, 11, 23, 8, 1) + 29_000)).toBe('08:01') // not 08:01 to 08:01
+    expect(to(at(2026, 11, 22, 8, 1), at(2026, 11, 22, 8, 1) + 29_000)).toBe('22 Dec 08:01')
+    expect(to(at(2026, 11, 23, 8, 1), null)).toBe('08:01 to now')
   })
 
   it('makes no formatter for each date: a list writes hundreds', () => {

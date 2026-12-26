@@ -9,7 +9,7 @@ import type { RunDetail } from '@/lib/forge'
 import type { RunClock } from '@/lib/runmap'
 import { taskLook } from '@/lib/status'
 import { nowText, taskTime } from '@/lib/tasknow'
-import { between, clock as hourOfDay, duration, span } from '@/lib/time'
+import { between, duration, span } from '@/lib/time'
 import { lanesOf, laneWords, stepOf, tickWords, type Bar, type BarKind, type Lane } from '@/lib/timeline'
 import { cn } from '@/lib/utils'
 
@@ -55,7 +55,7 @@ export function RunTimeline({ run, now, at, clock, task: picked, critical, onPic
   // A task that waited while nothing ran did not wait for a slot.
   const waits = ({ ready, bars }: Lane) => ready !== null && share(bars[0].start) - share(ready) >= LEAST_WAIT && !clock.folds.some((fold) => fold.from >= ready && fold.to <= bars[0].start)
   const lanes = lanesOf(run, now, at).map((lane) => (waits(lane) ? lane : { ...lane, ready: null }))
-  const ticks = clock.ticks(stepOf(seconds), seconds).map((time) => ({ at: share(time), words: tickWords(Math.round(time - clock.start)), after: clock.folds.some((fold) => fold.to === time) }))
+  const ticks = clock.ticks(stepOf(seconds), seconds, tickWords).map((time) => ({ at: share(time), words: tickWords(time - clock.start), after: clock.folds.some((fold) => fold.to === time) }))
   const kinds = new Set(lanes.flatMap((lane) => lane.bars.map((bar) => bar.kind)))
   const waited = lanes.some((lane) => lane.ready !== null)
 
@@ -198,7 +198,7 @@ function LaneRow({ lane, now, picked, critical, share, ticks, idle, line, onPick
 function BarMark({ bar, share }: { bar: Bar; share: (time: number) => number }) {
   const from = share(bar.start)
   return (
-    <Tip label={`${bar.words} · ${duration(bar.end - bar.start)} · ${bar.kind === 'now' ? `${hourOfDay(bar.start)} to now` : between(bar.start, bar.end)}`}>
+    <Tip label={`${bar.words} · ${duration(bar.end - bar.start)} · ${between(bar.start, bar.kind === 'now' ? null : bar.end)}`}>
       <i
         data-bar={bar.kind}
         className={cn('absolute top-1/2 box-border h-3.5 min-w-[3px] -translate-y-1/2 rounded-[3px]', FILL[bar.kind])}
