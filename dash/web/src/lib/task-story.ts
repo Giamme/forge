@@ -6,10 +6,10 @@ import { whatBroke, whatHolds } from './next'
 import { findTask, ownName, partsLeft, partsOf, triesOn, workedOn } from './parts'
 import { splittingText } from './splits'
 import { movedUnder } from './solo'
-import { isBroken, isDone, taskThatStopped } from './status'
+import { isBroken, isDone, judgedBy, taskThatStopped, verdictLook, verdictOn } from './status'
 import { hintText, liftsAt, providerOf, stopText, toldBy } from './stops'
 import { nowText, partsNow, taskTime } from './tasknow'
-import { atWork, ofTheWhole, sessionSteps, startsAgain, stepEnd, tryName } from './transcript'
+import { atWork, ofTheWhole, sessionSteps, startsAgain, stepEnd, stepVerdict, tryName } from './transcript'
 import { joined, listed, quoted } from './words'
 
 // taskToShow is the task, or the part of one, that a run's page is about while the user has picked none: one that asks
@@ -109,6 +109,7 @@ const ENDED: Record<string, { lamp: LampState; words: string }> = {
   CUTOFF: { lamp: 'red', words: 'ran out of room to finish' },
   NOCHANGES: { lamp: 'hollow-green', words: 'changed nothing' },
   INVALIDATED: { lamp: 'hollow-amber', words: 'has no review that counts' },
+  UNKNOWN: { lamp: 'hollow-amber', words: 'got no clear verdict' },
 }
 
 const WENT_IN = ['PASS', 'ACCEPTED', 'MERGED']
@@ -151,13 +152,14 @@ export function triesOf(task: Task, now: number): Try[] {
     const whole = ofTheWhole({ attempt: n }, task)
     const latest = (role: string) => mine.filter((step) => step.role === role).sort((a, b) => (b.started ?? 0) - (a.started ?? 0))[0]
     const running = mine.some((step) => step.state === 'running')
+    const verdict = verdictOn(task, n)
     const end: { lamp: LampState; words: string } = running
       ? { lamp: 'amber', words: latest('qa')?.state === 'running' ? 'is in review' : 'is at work' }
       : task.status === 'INVALIDATED' && n === numbers[0]
         ? ENDED.INVALIDATED
-        : trail?.verdict === 'PASS'
-          ? { lamp: 'green', words: 'passed its review' }
-          : trail?.verdict === 'FAIL'
+        : verdict === 'PASS' || verdict === 'ACCEPTED'
+          ? { lamp: verdictLook(verdict).lamp, words: 'passed its review' }
+          : verdict === 'FAIL'
             ? { lamp: 'red', words: 'failed its review' }
             : howItEnded(task, n, n === numbers[0], mine)
     return {
@@ -199,10 +201,13 @@ export function triesOf(task: Task, now: number): Try[] {
 export function stepLook(step: Execution, task: Task | null): { state: LampState; label: string } {
   const its = task && step.role === 'dwarf' && step.state !== 'running' ? triesOf(task, 0).find((one) => one.dwarf === step.id) : undefined
   if (its) return { state: its.lamp, label: its.words }
-  const label = stepEnd(step) || 'done'
+  const label = stepEnd(step, task) || 'done'
   if (step.state === 'running') return { state: 'amber', label }
   if (cutOff(step)) return { state: 'hollow-amber', label }
-  return { state: step.timed_out || step.exit_code || (step.verdict && step.verdict !== 'PASS') ? 'red' : 'green', label }
+  if (step.timed_out) return { state: 'red', label }
+  if (step.infra_class) return { state: 'hollow-amber', label }
+  const verdict = stepVerdict(step, task)
+  return { state: verdict ? verdictLook(verdict).lamp : step.exit_code ? 'red' : 'green', label }
 }
 
 // The ways on for one task that stopped: another try, with its model or with another, or its work as it stands, which is
@@ -222,6 +227,22 @@ export function waysOn(task: Pick<Task, 'status' | 'waiting' | 'stopped'>): Task
   return task.status === 'FAIL' || task.status === 'UNKNOWN' ? ['retry', 'dwarf', 'accept'] : ['retry', 'dwarf']
 }
 
+// reviewVerdict is what one of a task's reviews came to, as forge took it.
+export function reviewVerdict(review: Pick<Review, 'kind' | 'execution' | 'attempt' | 'verdict'>, task: Task): string | null {
+  if (review.kind === 'shadow') return review.verdict
+  const step = task.executions.find((one) => one.id === review.execution)
+  return step ? stepVerdict(step, task) : (verdictOn(task, review.attempt) ?? review.verdict)
+}
+
+// ownWord is a reviewer's own word in a sentence, where forge took its review for something else.
+export function ownWord(step: Execution, judged: string | null): string | undefined {
+  const own = stepVerdict(step)
+  if (!own || own === judged) return undefined
+  if (own === 'FAIL') return judged === 'ACCEPTED' ? 'It asked for changes, but for nothing that holds the work back.' : 'It asked for changes.'
+  if (own === 'PASS') return judged === 'FAIL' ? 'It passed the work, but lists something that holds it back.' : 'It passed the work.'
+  return 'It came to no clear verdict.'
+}
+
 export interface LastReview {
   title: string
   review: Review
@@ -235,5 +256,5 @@ export function lastReview(detail: TaskDetail | undefined, task: Task): LastRevi
   const reviews = (detail?.reviews ?? []).filter((review) => review.kind !== 'shadow' && review.verdict && isTold(review.attempt))
   const review = reviews.reduce<Review | null>((last, one) => (!last || (one.attempt ?? 0) >= (last.attempt ?? 0) ? one : last), null)
   if (!review?.findings?.length) return null
-  return { review, title: review.verdict === 'PASS' ? 'What its review noted' : 'What its last review found' }
+  return { review, title: judgedBy(reviewVerdict(review, task) ?? '') === 'passed' ? 'What its review noted' : 'What its last review found' }
 }

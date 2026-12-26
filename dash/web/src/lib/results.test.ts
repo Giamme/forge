@@ -13,6 +13,8 @@ describe('how a run ended', () => {
     expect(reviewOf(runSummary({ final_review: 'PASS' }))).toMatchObject({ text: 'Review passed', alert: false })
     expect(reviewOf(runSummary({ final_review: 'PASS', final_review_outdated: true }))).toMatchObject({ text: 'Review outdated' })
     expect(reviewOf(runSummary({ final_review: 'FAIL' }))).toMatchObject({ text: 'Review asks for changes', alert: true })
+    expect(reviewOf(runSummary({ final_review: 'ACCEPTED' }))).toMatchObject({ text: 'Review passed', lamp: 'hollow-green', alert: false })
+    for (const final_review of ['UNKNOWN', 'INVALIDATED']) expect(reviewOf(runSummary({ final_review }))).toMatchObject({ word: 'No verdict', lamp: 'hollow-amber', alert: false })
     expect(verificationOf(runSummary({ ...done, verification_status: 'PASS' }))).toMatchObject({ text: 'Checks pass', word: 'Passed' })
     // With tasks to come, they are about what is merged so far.
     expect(verificationOf(runSummary({ verification_status: 'PASS' }))).toMatchObject({ text: 'Checks pass so far', word: 'So far' })
@@ -76,6 +78,8 @@ describe('how a run ended', () => {
     expect(foundWords({ confirmed: 2, plausible: 0, worst: null })).toBe('confirmed 2 findings') // none has a severity
     expect(foundWords({ confirmed: 0, plausible: 1, worst: null })).toBe('is not sure of its one finding')
     expect(foundWords({ confirmed: 0, plausible: 2, worst: null })).toBe('is not sure of any of its 2 findings')
+    expect(foundWords({ confirmed: 1, plausible: 2, decision: 1, worst: 'P3' })).toBe('confirmed 1 finding, a P3, suspects 2 more, and leaves 1 for you to decide')
+    expect(foundWords({ confirmed: 0, plausible: 0, decision: 2, worst: null })).toBe('leaves 2 findings for you to decide')
     expect(foundWords({ confirmed: 0, plausible: 0, worst: null })).toBeUndefined()
     expect(foundWords(null)).toBeUndefined()
   })
