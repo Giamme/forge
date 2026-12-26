@@ -55,7 +55,8 @@ class NameTests(scripted.ScriptRunCase):
         self.assertIn('later.txt', self.files(self.repo, 'forge/auth-2-integration'))
         self.assertEqual(self.of(self.repo, 'rev-parse', 'forge/auth-integration'), before)
         self.assertEqual(kept.read_text(), 'first\n')           # what the first run's failed task had left
-        # The plan has run: it keeps its name, whatever happens to it next.
+        # The plan has run: it keeps its name, whatever happens to it next, also one that a forge of before October 2026 began.
+        (plan / 'integration.base').unlink()
         self.run_script('forge-parallel.sh', 'plan', plan, '--no-memory')
         self.run_of(plan)
         self.assertEqual(self.name(plan), 'auth-2')
