@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import errno
 import os
+import pathlib
 import re
 import stat
+import tempfile
 import time
 
 IS_WINDOWS = os.name == 'nt'
@@ -149,6 +151,30 @@ def replace(src: os.PathLike | str, dst: os.PathLike | str, wait: float = 2) -> 
             if not IS_WINDOWS or time.monotonic() >= deadline:
                 raise
         time.sleep(0.02)
+
+
+def save_own(path: os.PathLike | str, text: str) -> None:
+    """Replace a file that a person keeps for themselves, whole or not at all. It may be a link into a folder of dotfiles: a file
+    put in the link's place would be cut off from that folder, so the one that it leads to is replaced. Not for a repository's
+    files, whose links can lead anywhere. An OSError names the file that could not be saved."""
+    target = pathlib.Path(os.path.realpath(path) if os.path.islink(path) else path)
+    tmp = None
+    try:
+        fd, tmp = tempfile.mkstemp(prefix=f'.{target.name}.', suffix='.tmp', dir=target.parent)      # 0600
+        with os.fdopen(fd, 'w', encoding='utf-8') as out:
+            out.write(text)
+            out.flush()
+            os.fsync(out.fileno())
+        replace(tmp, target)
+    except BaseException as error:
+        if tmp:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+        if isinstance(error, OSError):
+            raise OSError(error.errno, error.strerror, os.fspath(target)) from None
+        raise
 
 
 def open_read(path: os.PathLike | str, mode: str = 'r', *, wait: float = 0.3, **how):

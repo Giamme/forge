@@ -427,7 +427,10 @@ def apply_actions(answers: dict, before: dict, interactive: bool, report: list) 
 
 
 def apply(answers: dict, repo, interactive: bool) -> list:
-    before = forge_prefs.prefs()
+    try:
+        before = forge_prefs.prefs(forge_prefs.load(strict=True))
+    except ValueError as error:
+        raise Invalid(error)
     report = []
     apply_models(answers, repo, report)
     apply_features(answers, report)
@@ -835,6 +838,9 @@ def main(argv=None) -> int:
     except Invalid as error:
         print('forge setup: %s' % error, file=sys.stderr)
         return 2
+    except OSError as error:              # a full disk, a folder that takes no files
+        print('forge setup: %s: %s' % (error.filename, error.strerror), file=sys.stderr)
+        return 1
 
 
 if __name__ == '__main__':

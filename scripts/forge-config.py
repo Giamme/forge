@@ -1287,6 +1287,11 @@ def main(argv=None):
         if getattr(args, 'json', False):
             print(json.dumps(dict(ok=False, key=args.key, error=str(err))))
         return 3
+    except OSError as err:                # a full disk, a folder that takes no files
+        print('forge config: %s: %s' % (err.filename, err.strerror), file=sys.stderr)
+        if getattr(args, 'json', False):
+            print(json.dumps(dict(ok=False, error='%s: %s' % (err.filename, err.strerror))))
+        return 1
 
 
 if __name__ == '__main__':

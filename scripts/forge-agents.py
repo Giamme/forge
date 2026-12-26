@@ -358,6 +358,9 @@ def main(argv=None) -> int:
     except forge_agents.AgentError as exc:
         say_err(str(exc))
         return 2
+    except OSError as exc:                # a full disk, a folder that takes no files
+        say_err(f'{exc.filename}: {exc.strerror}')
+        return 1
 
 
 if __name__ == '__main__':

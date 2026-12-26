@@ -4,6 +4,7 @@ the runners and helpers read back from setup.json."""
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -69,6 +70,19 @@ class SetupTests(unittest.TestCase):
         finally:
             os.close(master)
         return proc.returncode, out
+
+    def test_answers_that_cannot_be_read_are_not_written_over(self):
+        own, kept = self.config / 'forge' / 'setup.json', self.root / 'dots.json'
+        own.parent.mkdir()
+        own.symlink_to(kept)
+        done = self.setup('set', 'ui', 'never')
+        self.assertEqual((done.returncode, own.is_symlink()), (0, True), done.stderr)
+        text = kept.read_text()
+        self.assertEqual(json.loads(text)['prefs']['ui'], 'never')
+        kept.write_text(text.replace('{', '{ // mine', 1))     # edited by hand
+        done = self.setup('set', 'ui', 'always')
+        self.assertEqual((done.returncode, kept.read_text()), (2, text.replace('{', '{ // mine', 1)))
+        self.assertRegex(done.stderr, r'^forge setup: %s: .*; fix or remove it before changing settings\n$' % re.escape(str(own)))
 
     def show(self, cwd=None):
         done = self.setup('show', '--json', cwd=cwd)
