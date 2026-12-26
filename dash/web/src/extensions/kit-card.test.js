@@ -1,7 +1,8 @@
 // The graphics card of the kit, for models that a page runs itself: against a card of the test's own.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Card, regain } from '../../../internal/extensions/kit/card.js'
-import { FakeGpu, list } from './fake-gpu.js'
+import { Sweep } from '../../../internal/extensions/kit/memory.js'
+import { FakeGpu, list, settled } from './fake-gpu.js'
 
 describe('the graphics card', () => {
   let device, asked, card
@@ -20,7 +21,10 @@ describe('the graphics card', () => {
     card = await Card.open('Tracer', { gpu: browser() })
     card.patience = 20
   })
-  afterEach(() => vi.useRealTimers())
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
 
   it('is asked for what models use, as far as this one has it, and for all the room it gives', () => {
     expect(asked).toMatchObject({ label: 'Tracer', requiredFeatures: ['shader-f16', 'subgroups'], requiredLimits: { maxBufferSize: 1000, maxComputeWorkgroupSizeX: 1000 } })
@@ -57,6 +61,19 @@ describe('the graphics card', () => {
     card.close()
     await card.lost
     expect([device.gone, card.gone, await card.gaveUp()]).toEqual([true, null, false])
+  })
+
+  it('is given back once the browser has collected what was on it', async () => {
+    let collected
+    const over = vi.spyOn(Sweep.prototype, 'over').mockReturnValue(new Promise((done) => (collected = done)))
+    const closed = vi.fn()
+    card.close().then(closed)
+    expect([device.gone, over.mock.calls.length]).toEqual([true, 1])
+    await settled()
+    expect(closed).not.toHaveBeenCalled()
+    collected()
+    await settled()
+    expect(closed).toHaveBeenCalledOnce()
   })
 
   it('is full once something found no memory', async () => {

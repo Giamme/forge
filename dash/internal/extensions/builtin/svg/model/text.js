@@ -54,21 +54,26 @@ export function shown(text, color = null) {
   return so
 }
 
-const LOOK = 1200 // characters at the end of a text
+const LOOK = 24_000 // characters at the end of a text
+const LONG = 1200 // so many of them that say a few words again and again are no pattern any more
 const PIECE = 24
 const SHORT = 20 // an element that says no more than <g> can stand in itself three times
+const NAMES = / id="[^"]*"/g // they draw nothing, and the model counts them on
 
-// loops says whether a text goes round in circles at its end, as a small model does when it is lost: the same few words
-// again and again, or the same element three times.
+// loops says whether a text goes round in circles at its end, as a small model does when it is lost: the same element three
+// times, or the same few of them or words.
 export function loops(text) {
-  const elements = text.slice(-10 * LOOK).split(/(?=<\w)/).slice(-4, -1)
+  const end = text.slice(-LOOK).replace(NAMES, '').replace(/\s+/g, ' ')
+  const elements = end.split(/(?=<\w)/).slice(-4, -1)
   if (elements.length === 3 && elements[0].length > SHORT && elements.every((one) => one === elements[0])) return true
-  const end = text.slice(-LOOK)
-  if (end.length < LOOK) return false
+  // Where its last few characters stood before, as much as lies between is there three times.
   const last = end.slice(-PIECE)
-  for (let at = end.lastIndexOf(last, LOOK - PIECE - 1); at >= 0.75 * LOOK; at = end.lastIndexOf(last, at - 1)) {
-    const by = LOOK - PIECE - at
-    if (end.slice(by) === end.slice(0, -by)) return true
+  const start = end.length - PIECE
+  for (let at = end.lastIndexOf(last, start - 1); at > 0; at = end.lastIndexOf(last, at - 1)) {
+    const by = start - at
+    const all = Math.max(LONG, 3 * by)
+    if (all > end.length) return false
+    if (end.slice(by - all) === end.slice(-all, -by)) return true
   }
   return false
 }

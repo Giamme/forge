@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HALVES } from '../../../extensions/imagine/engine/about.js'
 import { Bonsai } from '../../../extensions/imagine/engine/bonsai.js'
 import { Card } from '../../../internal/extensions/kit/card.js'
+import { Sweep } from '../../../internal/extensions/kit/memory.js'
 import { Comfy } from '../../../extensions/imagine/engine/comfy.js'
 import { answers } from '../../../extensions/imagine/engine/diffusers.js'
 import { filled, plain, sameWay, understand } from '../../../extensions/imagine/engine/graph.js'
@@ -213,7 +214,10 @@ describe('its own model', () => {
     world.bridge.models.open = async () => ({ url: 'http://127.0.0.1:8766/models/x/' })
     engine = begin()
   })
-  afterEach(() => vi.useRealTimers())
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
 
   it('says why it cannot draw: the card, or the model', async () => {
     expect(await engine.missing()).toBeNull()
@@ -248,6 +252,16 @@ describe('its own model', () => {
     expect(noted()).toEqual(['drops words', 'drops paints', 'gives the card back'])
     await engine.draw(WHAT)
     expect([noted(), cards.length]).toEqual([['reads words', 'A red kettle', 'reads paints', 'seed 7'], 2])
+  })
+
+  // The library copies each part of a file, and leaves it lying: gigabytes, which WebKit would keep for minutes.
+  it('leaves nothing of its files on the page', async () => {
+    let came = 0
+    vi.spyOn(Sweep.prototype, 'lets').mockImplementation((size) => (came += size))
+    vi.spyOn(Sweep.prototype, 'over').mockImplementation(async () => (await settled(), void notes.push('collected')))
+    await engine.draw(WHAT)
+    expect(noted()).toEqual(['reads words', 'collected', 'A red kettle', 'reads paints', 'collected', 'seed 7'])
+    expect(came).toBe(Object.values(HALVES).flatMap(Object.values).reduce((all, size) => all + size))
   })
 
   it('keeps what it read of the last six words, and no more', async () => {

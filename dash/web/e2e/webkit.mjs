@@ -322,6 +322,17 @@ try {
     await look(id)
   }
 
+  // --- This engine leaves lying for minutes what a page let go of, and ends a page that takes too much. So the kit has it
+  // collect that (kit/memory.js), and only here does it show whether the engine tells of it. ---
+  await inside('svg', () => webkit.script(`import(new URL('~kit/memory.js', document.baseURI)).then(async ({ Sweep }) => {
+    let bytes = 0
+    await new Sweep({ asks: (size) => ((bytes += size), new ArrayBuffer(size)) }).over()
+    window.asked = bytes / 2 ** 20
+  })`))
+  const megabytes = await until(() => inside('svg', () => webkit.script('return window.asked ?? null')))
+  if (megabytes && megabytes < 4096) step('what a page let go of is collected once the kit asks for it')
+  else fail(`the kit asked for ${megabytes ?? 'nobody knows how many'} MB, and the engine did not say that it collected what the page had let go of`)
+
   const command = async (words, by) => {
     const instead = async () => `${await webkit.script(INSTEAD)}; windows: ${await webkit.windows()}`
     await press('[data-slot=page-header] button', 'Search or go to')
