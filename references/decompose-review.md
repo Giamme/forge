@@ -304,7 +304,7 @@ regressions as findings. It passes when at least one finding is fixed and there 
 regression. When a fix task merges, its review's lines go to `tasks/<id>/sweep.outcome.json`, and
 `forge issues` leaves out what it fixed (`swept` in `--json`). Each finding that review marked fixed
 also gets a `fixed` record, actor `sweep`, reason `sweep <task>`, and the merge commit when
-`<plan>/accepted.integration` is 7 to 40 lowercase hex characters. A fix task that fails leaves its
+`<plan>/accepted.integration` is 7 to 64 lowercase hex characters. A fix task that fails leaves its
 findings for `forge issues` and does not fail the run. The run's summary says what each round fixed,
 and the whole-run review that follows reads the sweep's changes like any other task's.
 
