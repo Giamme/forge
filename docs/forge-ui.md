@@ -233,7 +233,7 @@ press the button, with no dry run. The HTTP shapes are in
   that a filed finding may show as open. When the server can write, select findings (a row with no
   record key cannot) and confirm one action. There is no dry run. Each runs
   [`forge findings`](commands.md#forge-findings) on the repository root with `--actor ui`: *Mark fixed*
-  is `forge findings fix REPO FP…` with `--commit` (7 to 40 hex characters), `--reason`, or both;
+  is `forge findings fix REPO FP…` with `--commit` (7 to 64 hex characters), `--reason`, or both;
   *Dismiss* is `forge findings dismiss REPO FP… --reason TEXT` (the reason is required); *Reopen* is
   `forge findings reopen REPO FP…`; *Mark to file* is `forge findings to-file REPO FP…` with an
   optional `--title` and keeps a draft, it does not open a GitHub issue; *Duplicate of…* is

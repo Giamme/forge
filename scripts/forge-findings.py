@@ -114,7 +114,7 @@ def build_parser():
     fix = sub.add_parser("fix", parents=[common], help="mark findings fixed")
     fix.add_argument("repo")
     fix.add_argument("fp", nargs="+", metavar="FP")
-    fix.add_argument("--commit", help="7 to 40 lowercase hex characters")
+    fix.add_argument("--commit", help="7 to 64 lowercase hex characters")
     fix.add_argument("--reason", help="at most 500 characters")
 
     dismiss = sub.add_parser("dismiss", parents=[common], help="mark findings as needing no work")

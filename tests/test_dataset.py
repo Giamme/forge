@@ -1504,6 +1504,23 @@ class OutcomeFollowTests(StoreCase):
         self.assertLess(time.monotonic() - started, 60)
 
 
+class LongerNamesTests(StoreCase):
+    """The same in a repository of SHA-256, whose commits have names of 64 letters. Git 3.0 makes them so unless told otherwise."""
+    (setUp_fixture, git, run_script, scenario, plan_of, commit_at, merge_at, two_tasks, harvest) = (
+        getattr(OutcomeFollowTests, name) for name in ('setUp_fixture', 'git', 'run_script', 'scenario', 'plan_of', 'commit_at', 'merge_at',
+                                                       'two_tasks', 'harvest'))
+    test_an_integration_is_followed = (
+        OutcomeFollowTests.test_an_integration_whose_branch_was_deleted_is_followed_through_the_merge_that_took_it)
+
+    def setUp(self):
+        StoreCase.setUp(self)
+        with patch.dict(os.environ, GIT_DEFAULT_HASH='sha256'):
+            self.setUp_fixture()
+        self.env['FORGE_DATA_HOME'] = str(self.home)
+        self.assertEqual(len(self.git('rev-parse', 'HEAD').strip()), 64)
+
+
+
 class ImportTests(StoreCase):
     def test_an_old_run_gets_one_attempt_per_execution_with_its_own_diff(self):
         # A run dir from before live capture: no dataset.json, no attempts.tsv. Earlier

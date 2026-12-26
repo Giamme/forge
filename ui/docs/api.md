@@ -2023,7 +2023,7 @@ token. Unknown fields are `400`.
 
 | `<op>` | Body | What the CLI receives |
 | --- | --- | --- |
-| `fix` | `{fps, commit?, reason?}`. At least one of `commit` (7 to 40 lowercase hex) and `reason` (at most 500 characters, no NUL) | `--commit`, `--reason` |
+| `fix` | `{fps, commit?, reason?}`. At least one of `commit` (7 to 64 lowercase hex) and `reason` (at most 500 characters, no NUL) | `--commit`, `--reason` |
 | `dismiss` | `{fps, reason}` (`reason` required, same limit) | `--reason` |
 | `reopen` | `{fps}` | the fingerprints only |
 | `to-file` | `{fps, title?, body?}`. `title` at most 200 characters, no NUL. `body` at most 20000 characters, written to a private file | `--title`, `--body-file` |
