@@ -1,0 +1,56 @@
+name: SVG Studio's model on a Mac
+on:
+  push:
+    branches: ['ci/mac-svg-model*']
+permissions:
+  contents: read
+concurrency:
+  group: svg-on-a-mac-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  try:
+    name: ${{ matrix.part }}
+    runs-on: macos-latest
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [safari, window, chrome]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: dash/web/package-lock.json
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: dash/window/go.mod
+          cache-dependency-path: |
+            dash/go.sum
+            dash/window/go.sum
+      - name: This machine
+        run: |
+          sw_vers; sysctl -n hw.memsize hw.model machdep.cpu.brand_string kern.hv_vmm_present || true; df -h / | tail -1
+          sudo safaridriver --enable && echo "Safari's driver is on"
+          # WebKit gives a page no graphics card on a virtual computer unless it is told to (its GPU process asks for this word).
+          for of in -g com.apple.WebKit.GPU com.apple.Safari io.github.giamme.forge; do defaults write $of WebKitAllowWebGPUOnVMs -bool YES || true; done
+          defaults write -g WebKit2UseRemoteLayerTreeDrawingArea -bool YES
+          defaults read -g WebKitAllowWebGPUOnVMs
+      - name: The page
+        working-directory: dash/web
+        run: npm ci && npm run build
+      - name: What the trial notes
+        run: python3 ci-probe/svg-mac/patch.py .
+      - name: The app and its window
+        working-directory: dash
+        run: |
+          go build -trimpath -o bin/forge-dash .
+          cd window && CGO_ENABLED=0 go build -trimpath -tags 'purego production' -ldflags '-s -w -macsdk=26.6.0' -o ../bin/forge-dash-window .
+      - name: The trial
+        env:
+          DRAW: key
+        run: node ci-probe/svg-mac/run.mjs "$RUNNER_TEMP/try" ${{ matrix.part }} 2>&1 | sed 's/token=[A-Za-z0-9_-]*/token=…/g'
