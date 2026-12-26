@@ -177,6 +177,7 @@ class StoppedTests(StopsCase):
         self.assertIsNone(command.poll())
         os.killpg(command.pid, signal.SIGTERM)
         self.assertGone(model)
+        self.assertEqual(self.ended(command)[0], 130)
 
     def test_a_closed_terminal_stops_a_retry_which_can_be_done_again(self):
         plan, command = self.retry()
