@@ -292,6 +292,7 @@ const taskFields = {
   verdict: nullable(str),
   accepted: bool,
   explored: bool,
+  route: optional(arr(obj('model pick', { chosen: optional(nullable(str)), default: optional(nullable(str)), explored: optional(nullable(bool)) }))),
   shadow: arr(ShadowReview),
   executions: arr(Execution),
   merged_at: nullable(num),

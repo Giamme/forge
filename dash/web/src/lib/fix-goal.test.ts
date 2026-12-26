@@ -66,6 +66,32 @@ describe('the goal of a fix for failed checks', () => {
     expect([atOf(older), atOf(null)]).toEqual([{}, {}])
   })
 
+  it('of a fix that did not do it is about the same run, counted, and says so', () => {
+    const first = (goal: string, tried?: Parameters<typeof checksGoal>[1]) => checksGoal(run(null, { goal }), tried).split('\n\n')
+    const [title, why] = first('Make the checks pass after "Carts that remember"')
+    expect(title).toBe('Make the checks pass after "Carts that remember" (2)')
+    expect(why).toBe(
+      'The checks fail on the work of that run, which this plan starts from. A run before this one was to put them right, and they still fail: what it changed is in that work too, right or not. Find out why, and put it right without weakening or skipping a test.',
+    )
+    expect(first(title)[0]).toBe('Make the checks pass after "Carts that remember" (3)')
+    // What fails with your branch is counted with what fails alone; a fix of another kind is not.
+    const tried = { name: 'integrate-9-1', at: 9, ended: 9, state: 'checks', branch: 'main', commit: '3c'.repeat(20), conflicts: [], checks: null }
+    expect(first('Make the checks pass with "Say "hello" twice" in main (2)', tried)[0]).toBe('Make the checks pass with "Say "hello" twice" in main (3)')
+    const [after, plain] = first('Fix what the final review found in "Carts that remember" (2)')
+    expect([after, plain.includes('they still fail')]).toEqual(['Make the checks pass after "Carts that remember"', false])
+    expect(reviewGoal(run(null, { goal: 'Fix what the final review found in "Carts that remember"' }), []).split('\n\n')[0]).toBe('Fix what the final review found in "Carts that remember" (2)')
+  })
+
+  it('has a long name cut, also of a fix whose own title was', () => {
+    const long = 'Carts that remember what was in them, for a week, on every device that somebody signs in with, and in every shop'
+    const [title] = checksGoal(run(null, { goal: long })).split('\n\n')
+    expect(title).toBe('Make the checks pass after "Carts that remember what was in them, for a week, on every device that…"')
+    expect(checksGoal(run(null, { goal: title })).split('\n\n')[0]).toBe('Make the checks pass after "Carts that remember what was in them, for a week, on every device that…" (2)')
+    expect(checksGoal(run(null, { goal: 'Make the checks pass after "Carts that remember…' })).split('\n\n')[0]).toBe('Make the checks pass after "Carts that remember…" (2)')
+    // One that somebody wrote anew is a name like any other.
+    expect(checksGoal(run(null, { goal: 'Make the checks pass after "Carts", and faster' })).split('\n\n')[0]).toBe('Make the checks pass after "Make the checks pass after "Carts", and faster"')
+  })
+
   it('says what to do also when nothing is known of them', () => {
     expect(checksGoal(run(null)).split('\n\n')).toHaveLength(2)
   })

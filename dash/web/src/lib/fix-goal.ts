@@ -4,13 +4,26 @@
 import type { Finding, RunDetail, TakeIn, Verification } from './forge'
 import { said } from './results'
 import { runTitle } from './runview'
+import { shortened } from './words'
 
 const MOST = 12 // tests or findings told one by one
 const LINES = 40 // of what the checks printed last
 
 type Failing = NonNullable<Verification['failing']>[number]
 
-const named = (run: Parameters<typeof runTitle>[0]) => `"${runTitle(run)}"`
+// A run that was itself a fix is called as this file has it, or forge cut that short. The fix after it is about the same
+// run, and is counted.
+const FIX = /^(Make the checks pass (?:after|with)|Fix what the final review found in) "(?:(.*?)"(?: in \S+)?(?: \((\d+)\))?|(.*…))$/s
+
+type Titled = Parameters<typeof runTitle>[0]
+
+// about is the run that a fix is for, by its name in quotes, and which fix of its kind it is: "" for the first.
+function about(run: Titled, kind: 'Make' | 'Fix'): { name: string; count: string; again: boolean } {
+  const title = runTitle(run)
+  const [, begins, whole, count, cut] = FIX.exec(title) ?? []
+  const again = !!begins?.startsWith(kind)
+  return { name: `"${shortened(whole ?? cut ?? title)}"`, count: again ? ` (${Number(count ?? 1) + 1})` : '', again }
+}
 const more = (all: readonly unknown[]) => (all.length > MOST ? [`- and ${all.length - MOST} more`] : [])
 
 // The checks ran in a copy of the whole run, or of the branch with it: its paths are the repository's own.
@@ -43,15 +56,17 @@ export const atOf = (tried: Pick<TakeIn, 'commit'> | null | undefined) => (tried
 export function checksGoal(run: Pick<RunDetail, 'goal' | 'run_id' | 'key' | 'verification'>, together?: TakeIn | null): string {
   const checks = together ? together.checks : run.verification
   const branch = together?.branch ?? 'the branch it goes into'
+  const { name, count, again } = about(run, 'Make')
   const where = !together
     ? 'The checks fail on the work of that run, which this plan starts from.'
     : `The checks fail on ${branch} and the work of that run together, ${together.commit ? 'which this plan starts from' : `though this plan starts from that work alone: first merge what is new in ${branch}`}.`
+  const tried = again ? ' A run before this one was to put them right, and they still fail: what it changed is in that work too, right or not.' : ''
   const tests = (checks?.failing ?? []).filter((test) => !test.known)
   const ran = checks ? whatRan(checks) : []
   const printed = tests.length ? '' : own(checks?.log_tail ?? '', run).trimEnd().split('\n').slice(-LINES).join('\n').trim()
   return [
-    `Make the checks pass ${together ? `with ${named(run)} in ${branch}` : `after ${named(run)}`}`,
-    `${where} Find out why, and put it right without weakening or skipping a test.`,
+    `Make the checks pass ${together ? `with ${name} in ${branch}` : `after ${name}`}${count}`,
+    `${where}${tried} Find out why, and put it right without weakening or skipping a test.`,
     ...(ran.length ? [ran.length === 1 ? 'What ran:' : 'What ran and failed:', fenced(ran.join('\n'))] : []),
     ...(tests.length ? ['What fails:', [...tests.slice(0, MOST).map((test) => testLine(test, run)), ...more(tests)].join('\n')] : []),
     ...(printed ? ['How it ended:', fenced(printed)] : []),
@@ -65,13 +80,14 @@ function findingLine(finding: Finding): string {
 const rank = (finding: Finding) => finding.severity ?? 'P9'
 
 // The findings its reviewer is sure of come first, the worst on top; one it only holds possible is said to be that.
-export function reviewGoal(run: Parameters<typeof runTitle>[0], findings: readonly Finding[]): string {
+export function reviewGoal(run: Titled, findings: readonly Finding[]): string {
   const sorted = [...findings].sort((a, b) => rank(a).localeCompare(rank(b)))
   const sure = sorted.filter((finding) => finding.status !== 'PLAUSIBLE')
   const maybe = sorted.filter((finding) => finding.status === 'PLAUSIBLE')
   const list = (some: Finding[]) => [...some.slice(0, MOST).map(findingLine), ...more(some)].join('\n')
+  const { name, count } = about(run, 'Fix')
   return [
-    `Fix what the final review found in ${named(run)}`,
+    `Fix what the final review found in ${name}${count}`,
     'A reviewer read all the work of that run, which this plan starts from, and asks for changes before it is taken in.',
     ...(sure.length ? ['What it found:', list(sure)] : []),
     ...(maybe.length ? ['What it holds possible, to look into:', list(maybe)] : []),

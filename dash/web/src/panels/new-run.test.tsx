@@ -608,6 +608,28 @@ describe('Approval', () => {
     expect((await brief.findAllByRole('region')).map((part) => part.getAttribute('aria-label'))).toEqual(['The approach', 'What its dwarf is told'])
   })
 
+  it('says of a model that forge tries on a task which one it stands in for', async () => {
+    const [first] = plan().tasks!
+    const route = [
+      { chosen: first.dwarf, default: 'sol:low', explored: false },
+      { chosen: first.dwarf, default: 'opus:xhigh', explored: true },
+    ]
+    const shown = async (picks: typeof route) => {
+      cleanup()
+      const { h } = await panel(<ApprovalPanel />, { values: { 'newrun.plan': 'p1' }, routes: { [PLAN_PATH]: plan(), 'GET /api/runs/p1/tasks/api-cursor': taskDetail({ run: 'p1', id: 'api-cursor' }) } })
+      await screen.findByText('Waits for your approval')
+      const run = detail()
+      h.send('run:p1', { ...run, tasks: run.tasks.map((t) => (t.id === 'api-cursor' ? { ...t, explored: true, route: picks } : t)) })
+      const brief = await screen.findByRole('region', { name: 'The task api-cursor' })
+      await within(brief).findByRole('region', { name: 'What its dwarf is told' })
+      return brief.textContent
+    }
+    expect(await shown(route)).toContain('in place of opus xhigh: forge tries another model now and then, to learn how it does')
+    // A model that somebody chose since, and one that forge would have picked anyway.
+    expect(await shown([{ ...route[1], chosen: 'haiku:low' }])).not.toContain('in place of')
+    expect(await shown(route.slice(0, 1))).not.toContain('in place of')
+  })
+
   it('shows the tasks in the groups their planner made, with what each makes', async () => {
     const groups = [
       { id: 'search', title: 'The search', goal: 'Results come page by page.', members: ['ui-pager', 'api-cursor'], review: 'task' },
