@@ -1,0 +1,54 @@
+name: Windows refuses a program
+on:
+  push:
+    branches: [ci/windows-policy]
+permissions:
+  contents: read
+jobs:
+  refused:
+    name: Windows refuses the app
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: 3.x
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+      - name: Two programs without a signature, laid out as a release has them
+        shell: bash
+        run: |
+          version="$(cat VERSION)"; release="$RUNNER_TEMP/releases/v$version"; mkdir -p "$release"
+          (cd ci-probe/app && go build -o "$release/forge-dash-windows-amd64.exe" . && go build -ldflags -s -o "$release/forge-dash-window-windows-amd64.exe" .)
+          grep -n "^CHECKSUMS" scripts/forge-dash-install.py
+          (cd "$release" && sha256sum forge-dash-*.exe | tee "$(cd "$GITHUB_WORKSPACE" && python -c "import re; print(re.search(r'^CHECKSUMS = .(.+?).$', open('scripts/forge-dash-install.py', encoding='utf-8').read(), re.M).group(1))")"; ls -la)
+          "$release/forge-dash-windows-amd64.exe" before the policy
+      - name: Windows' own policy
+        shell: powershell
+        run: |
+          $release = "$env:RUNNER_TEMP\releases\v$(Get-Content VERSION)"
+          .\ci-probe\deny.ps1 -Programs "$release\forge-dash-windows-amd64.exe", "$release\forge-dash-window-windows-amd64.exe"
+      - name: Who says what
+        shell: bash
+        run: |
+          python ci-probe/who_says_what.py "$(cygpath -w "$RUNNER_TEMP/releases/v$(cat VERSION)/forge-dash-windows-amd64.exe")"
+      - name: forge, as it is
+        if: always()
+        shell: bash
+        env:
+          FORGE_DASH_RELEASES: ${{ runner.temp }}\releases
+        run: |
+          unset CI
+          echo "## install"; ./forge dash install --yes; echo "exit $?"
+          ls -la "$HOME/.local/share/forge/dash"
+          for ask in open status "ext --help" "--help"; do echo "## forge dash $ask, in Git Bash"; ./forge dash $ask < /dev/null; echo "exit $?"; done
+          echo "## forge.cmd dash open"; cmd //d //c forge.cmd dash open < /dev/null; echo "exit $?"
+          echo "## npm's forge"; node bin/forge.js dash open < /dev/null; echo "exit $?"
+      - name: What Windows wrote down
+        if: always()
+        shell: powershell
+        run: |
+          Get-WinEvent -LogName 'Microsoft-Windows-CodeIntegrity/Operational' -MaxEvents 6 | Format-List Id, Message | Out-String -Width 220
