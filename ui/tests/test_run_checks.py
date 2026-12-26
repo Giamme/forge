@@ -306,6 +306,9 @@ class AtWork(Rows):
         (plan / 'tasks/t3/dwarf.log').unlink()                                               # the last word that is left
         (plan / 'tasks/t3/dwarf.out').unlink()
         self.assertEqual(reader.detail(plan)['tasks'][2]['stopped']['said'], 'forge: t3: dwarf dispatch failed')
+        F.write(plan / 'tasks/t3/task.out', f'forge: t3: git could not take up its changes \u2014 see {here}/changes.out\n')
+        F.write(plan / 'tasks/t3/changes.out', "error: 'made/' does not have a commit checked out\nfatal: adding files failed\n")
+        self.assertEqual(reader.detail(plan)['tasks'][2]['stopped']['said'], "error: 'made/' does not have a commit checked out")
 
     def test_a_task_taken_as_done_with_no_change_says_so(self):
         rows = [('t1', '-', 'a.py', 'MERGED'), ('t2', '-', 'b.py', 'MERGED')]

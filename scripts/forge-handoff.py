@@ -1028,7 +1028,7 @@ def save_diff(wt, dest):
     scratch = tempfile.mkdtemp(prefix='forge-handoff-index.')
     try:
         env = dict(git_env(), GIT_INDEX_FILE=os.path.join(scratch, 'index'))
-        git(wt, 'read-tree', 'HEAD', env=env, check=True)
+        forge_git.index_to_fill(wt, env['GIT_INDEX_FILE'], git_env())
         git(wt, 'add', '-A', env=env, check=True)
         diff = git(wt, 'diff', '--cached', '--binary', 'HEAD', env=env, check=True).stdout
         tmp = f'{dest}.{os.getpid()}.tmp'

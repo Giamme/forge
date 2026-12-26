@@ -1812,6 +1812,7 @@ write_capsule() { # write_capsule <plan> <id> <role>
       fi
       [ "$(field "$T" "$me" files)" = . ] || echo "Files this task owns: $(field "$T" "$me" files)"
       capsule_submodules "$PLAN/tasks/$me/submodules.txt"
+      capsule_sparse "$(cat "$PLAN/wt_root")/$me"
     } > "$out"
     echo "$out"
     return 0
@@ -1848,6 +1849,7 @@ write_capsule() { # write_capsule <plan> <id> <role>
     echo "- The review diff is only this task's work against that baseline."
     echo "- Implementation must respect other tasks' ownership; report necessary scope changes."
     capsule_submodules "$PLAN/tasks/$me/submodules.txt"
+    capsule_sparse "$(cat "$PLAN/wt_root")/$me"
   } > "$out"
   echo "$out"
 }
@@ -1862,6 +1864,12 @@ capsule_submodules() { # capsule_submodules <submodules.txt>
       echo "- \`$sm_path\` is a submodule: its files are here to read and build with. Changes there are not part of your change and are never committed or reviewed."
     fi
   done < "$1"
+}
+
+capsule_sparse() { # capsule_sparse <worktree>: it has the folders that the user's own checkout has
+  [ "$(git -C "$1" config --bool core.sparseCheckout 2>/dev/null)" = true ] || return 0
+  echo "- Only some folders of this repository are checked out here (git sparse-checkout): a file that is not here may exist."
+  echo "  \`git ls-files\` names all of them, \`git show HEAD:PATH\` shows one, \`git sparse-checkout add FOLDER\` brings a folder in."
 }
 
 # --- one task -----------------------------------------------------------------
@@ -2636,8 +2644,10 @@ do_task_body() (
     # files touched it would collide with every other task in the wave planner.
     [ -s "$tdir/changes.diff" ] && mv "$tdir/changes.diff" "$tdir/changes.prev.diff"
     # An edit of a file a later task owns is dropped first (#276), so nothing below sees it.
-    (cd "$wt" && git add -A -- . ":(exclude).forge") >/dev/null 2>&1 \
-      && drop_owned_drift "$T" "$id" "$tdir" "$wt" "$base" \
+    (cd "$wt" && git add -A -- . ":(exclude).forge") >"$tdir/changes.out" 2>&1 \
+      || { echo ERROR > "$tdir/status"; note "$id: git could not take up its changes — see $tdir/changes.out"; return 1; }
+    rm -f "$tdir/changes.out"
+    drop_owned_drift "$T" "$id" "$tdir" "$wt" "$base" \
       && (cd "$wt" && git diff --cached --binary "$base" -- . ":(exclude).forge") > "$tdir/changes.diff" 2>/dev/null || { echo ERROR > "$tdir/status"; return 1; }
     if [ ! -s "$tdir/changes.diff" ]; then
       # A harness that exited 0 with an empty final message and changed nothing did not

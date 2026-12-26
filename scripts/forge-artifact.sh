@@ -63,15 +63,19 @@ forge_tree() (
   local tree actual_index f add=-A
   [ "${2:-}" = --tracked ] && add=-u
   idx="$(mktemp "${TMPDIR:-/tmp}/forge-index.XXXXXX")" || exit 1
-  trap 'rm -f "$idx" "$idx.lock"' EXIT
+  trap 'rm -f "$idx" "$idx.lock" "$idx.out"' EXIT
   actual_index="$(git rev-parse --git-path index)" || exit 1
   export GIT_INDEX_FILE="$idx"
   # HEAD goes on top of a copy of the checkout's own index, whose sizes and times tell git which files changed since:
   # with nothing to go by it reads the whole repository again, a second or more for some thousand files, and a review
   # takes six fingerprints. `cp -p` keeps the time by which git knows a file written in the same second as the index.
-  # An entry git was told not to look at (assume-unchanged, skip-worktree) could hide a change: then all is read.
-  { cp -p "$actual_index" "$idx" && git -c core.fsmonitor=false read-tree --reset HEAD &&
-      git ls-files -v | awk '!/^H / { exit 1 }'; } 2>/dev/null || { rm -f "$idx" && git read-tree HEAD; } || exit 1
+  # An entry git was told not to look at (assume-unchanged, skip-worktree) could hide a change: then all is read. One that a
+  # sparse checkout left out hides none, for its file is not there. It stays marked, or `add` would take it for deleted.
+  : > "$idx.out"
+  { cp -p "$actual_index" "$idx" && git -c core.fsmonitor=false read-tree --reset HEAD && {
+      git ls-files -v | awk '!/^H / { exit 1 }' || { [ "$(git config --bool core.sparseCheckout)" = true ] &&
+        git ls-files -v -z | python3 "$_FORGE_ARTIFACT_DIR/forge_git.py" > "$idx.out"; }; }; } 2>/dev/null ||
+    { rm -f "$idx" && git read-tree HEAD && git update-index -z --skip-worktree --stdin < "$idx.out"; } || exit 1
   git add "$add" -- . ':(exclude).forge' || exit 1
   # Force-added ignored files are tracked in the real index, but not in HEAD yet.
   GIT_INDEX_FILE="$actual_index" git diff --cached --name-only --diff-filter=A -z HEAD |

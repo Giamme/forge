@@ -161,6 +161,11 @@ tells the dwarf which submodules are present. Integration worktrees (`run`, `int
 `split`) get the same treatment. Out of scope: a task that moves a gitlink's recorded commit (its
 worktree keeps the old content) and nested submodules (left empty).
 
+**Sparse checkouts.** With `git sparse-checkout` the worktrees of a run have the folders that your own checkout has (since git 2.36;
+an older git makes them whole). A task's work counts in every folder: what it adds or changes in one that is not checked out is
+reviewed and merged as anything else, and your checkout stays as it is. The capsule tells the dwarf that a file which is not there
+may exist, and how to see it.
+
 **Reviewers get the same dependencies.** A review snapshot holds committed files only, so forge
 links the directories package managers install into (`node_modules`, `bower_components`, `.venv`,
 `venv`, `vendor`, `.bundle`, `Pods`, Mix's `deps` and `_build`, `.dart_tool`, `elm-stuff` and
