@@ -270,8 +270,8 @@ class TrackedReapTests(unittest.TestCase):
         path = Path(tmp) / 'dwarf.tracked'
         tracker = self.spawn([sys.executable, str(GUARD), 'track', str(harness.pid), str(path), '--interval', '0.2'])
         self.assertTrue(wait_until(lambda: path.exists() and str(tool) in path.read_text(), 5), 'the tracker never saw the tool')
-        tracker.terminate(); tracker.wait(timeout=10)
         harness.kill(); harness.wait()               # the harness ended: its tool is init's child now
+        tracker.terminate(); tracker.wait(timeout=10)
         return path
 
     def test_a_tracked_tool_in_a_session_of_its_own_is_reaped_and_an_unrelated_one_is_not(self):
@@ -306,6 +306,22 @@ class TrackedReapTests(unittest.TestCase):
             result = run('stop', record)
             self.assertEqual((result.returncode, result.stdout.strip()), (0, '1'), result.stderr)
         self.assertTrue(wait_until(lambda: not running(tool), 5))
+
+
+    def test_whoever_takes_in_the_work_must_be_above_the_dispatch(self):
+        """An environment can have been kept by something else, a tmux server say: then the one that it names says nothing."""
+        other = self.spawn(['sleep', '120'])
+        with tempfile.TemporaryDirectory() as tmp:
+            dispatch = self.spawn(['/bin/bash', '-c', 'sleep 120 & "$0" "$1" track $! "$2" --interval 0.2 --of $$ --with "$3" & echo $!; wait',
+                                   sys.executable, str(GUARD), str(Path(tmp) / 'dwarf.tracked'), str(other.pid)],
+                                  stdout=subprocess.PIPE, text=True, start_new_session=True)
+            self.addCleanup(dispatch.stdout.close)
+            tracker = int(dispatch.stdout.readline())
+            time.sleep(0.6)
+            other.kill(); other.wait()
+            time.sleep(0.6)
+            self.assertTrue(running(tracker), 'it ended')
+            self.assertIsNone(dispatch.poll(), 'the dispatch was told to end')
 
 
 class IdentityStopTests(unittest.TestCase):

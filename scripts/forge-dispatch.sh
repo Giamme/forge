@@ -1231,6 +1231,15 @@ if forge_is_windows && [ "$GUARD_ON" = 1 ]; then
 else
   hwinpid="$(forge_winpid "$hpid")"
 fi
+# The harness's descendants, sampled while it runs (#129). A tool that starts a session of its
+# own (a test runner's web server) leaves the group the reap below signals, but the tracker saw
+# it as a descendant, so the reap finds it by pid and start time. Advisory, like the guard.
+# The same process ends the harness where this dispatch cannot: when it was killed, and when whoever takes in its work was. So it
+# is there from the start.
+tpid=""
+if [ "$GUARD_ON" = 1 ] && [ -n "$hwinpid" ]; then
+  python3 "$GUARD" track "$hwinpid" "$RUN_DIR/$ROLE.tracked" --of $$ --with "$OWNERS" </dev/null >/dev/null 2>&1 & tpid=$!
+fi
 # Log clock: when the log grew, so forge-ui can time the commands of a harness whose events
 # carry no time (codex, grok). Advisory and off with FORGE_LOG_CLOCK=off; it ends on its own
 # if this dispatch dies first.
@@ -1249,15 +1258,6 @@ if [ "$GUARD_ON" = 1 ] && ! forge_is_windows; then
       && mv -f "$RUN_DIR/.$ROLE.harness.tmp" "$RUN_DIR/$ROLE.harness"
   fi
 fi
-# The harness's descendants, sampled while it runs (#129). A tool that starts a session of its
-# own (a test runner's web server) leaves the group the reap below signals, but the tracker saw
-# it as a descendant, so the reap finds it by pid and start time. Advisory, like the guard.
-# The same process ends the harness where this dispatch cannot: when it was killed, and when whoever takes in its work was.
-tpid=""
-if [ "$GUARD_ON" = 1 ] && [ -n "$hwinpid" ]; then
-  python3 "$GUARD" track "$hwinpid" "$RUN_DIR/$ROLE.tracked" --of $$ --with "$OWNERS" </dev/null >/dev/null 2>&1 & tpid=$!
-fi
-
 stop_feeder() {
   local fp n=0
   : > "$FEED_STOP" 2>/dev/null

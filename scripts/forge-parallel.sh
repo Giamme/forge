@@ -5160,14 +5160,21 @@ case "$CMD" in
     # job it waits for. A signal stops that job's whole tree (forge_stop_tree, #129), and the retry
     # returns only once what it dispatched has stopped.
     retry_signalled=0 retry_job="" retry_dir="${1:+${2:+$1/tasks/$2}}"
-    trap 'trap "" HUP TERM INT; retry_signalled=1; [ -n "$retry_job" ] && forge_stop_tree "$retry_job" "$retry_dir"' HUP TERM INT
+    retry_stopped() { # retry_stopped <exit code>; a second signal must not cut it short
+      trap '' HUP TERM INT
+      retry_signalled="$1"
+      [ -z "$retry_job" ] || forge_stop_tree "$retry_job" "$retry_dir"
+    }
+    trap 'retry_stopped 129' HUP
+    trap 'retry_stopped 130' INT
+    trap 'retry_stopped 143' TERM
     ( do_retry "$@" ) <&0 &
     retry_job=$!
-    [ "$retry_signalled" = 1 ] && forge_stop_tree "$retry_job" "$retry_dir"
+    [ "$retry_signalled" = 0 ] || forge_stop_tree "$retry_job" "$retry_dir"
     run_wait "$retry_job"; rc=$run_rc
     trap - HUP TERM INT
-    if [ "$retry_signalled" = 1 ]; then
-      [ "$rc" -gt 128 ] || rc=143
+    if [ "$retry_signalled" != 0 ]; then
+      rc="$retry_signalled"
       # As the scheduler does: no other retry takes a task that is RUNNING, and nothing works on this one any more.
       if [ -f "$retry_dir/status" ] && [ "$(task_status "$1" "$2")" = RUNNING ]; then
         echo INTERRUPTED > "$retry_dir/status"
