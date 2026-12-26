@@ -71,3 +71,17 @@ forge install
   <li><strong>Ripwire</strong> adds repository evidence to every planner, dwarf and reviewer prompt. Turn it off with <code>--no-ripwire</code>.</li>
   <li><strong>Decision gates</strong> (<code>forge decide</code>) let a small external model advise on things like scope drift or a vague prompt. Off by default; each gate you enable sends a narrow slice of the run to an external API, so read what it sends first.</li>
 </ul>
+
+<h2 id="remove">Take it off again</h2>
+<p>npm runs nothing of a package's own when it takes it away, so take forge's links and the app away first.</p>
+<pre><span class="c"># if you have the app: its icon, then the app itself; close its window too</span>
+forge dash icon --remove
+forge dash stop
+
+<span class="c"># the links for your agents; Antigravity has agy plugin uninstall forge</span>
+rm ~/.claude/skills/forge ~/.codex/skills/forge
+
+<span class="c"># forge; with a git checkout, delete its folder instead</span>
+npm uninstall -g @giamme/forge</pre>
+<p>On Windows, in PowerShell, take each link away with <code>cmd /c rmdir "$HOME\.claude\skills\forge"</code>, which leaves alone what it leads to, and type <code>forge.cmd</code> and <code>npm.cmd</code>.</p>
+<p>Your runs, your settings and what forge remembers stay, in case you come back. They are in <code>~/.local/share/forge</code>, <code>~/.config/forge</code> and <code>~/.local/state/forge</code>, on Windows too. Delete these three once you need none of it any more. <a href="https://github.com/Giamme/forge/blob/main/docs/install.md#taking-forge-off-again">What is in each</a>.</p>

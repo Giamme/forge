@@ -6,7 +6,7 @@ The README is the short overview. These pages hold the rest, one topic each.
 
 | Page | What's in it |
 |---|---|
-| [Install and update](install.md) | npm or a git checkout, the doctor, what the installer does per CLI, updating |
+| [Install and update](install.md) | npm or a git checkout, the doctor, what the installer does per CLI, updating, taking forge off |
 | [Command reference](commands.md) | every `/forge` flag with examples, the `forge` command, the runner scripts and their exit codes |
 | [Models, efforts and harnesses](models.md) | the `alias:effort:harness` spec, effort ladders and clamping, yolo mode, the model registry |
 | [Decomposed runs](decomposed-runs.md) | decompose levels and difficulty, routing, waves, capsules, planning, splitting a task into subtasks, resuming, split and combine, `tasks.tsv` |
