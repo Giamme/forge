@@ -216,7 +216,7 @@ export class Changes {
     const { studio } = this
     const on = studio.change === one.id
     return html`<li class="item" ?data-on=${on}>
-      <button type="button" class="row say" data-was=${one.tone === 'bad' ? 'bad' : one.was} aria-expanded=${on} @click=${() => (on ? studio.pickChange(null, { show: false }) : studio.pickChange(one.id))}>
+      <button type="button" class="row say" data-was=${one.tone || one.was} aria-expanded=${on} @click=${() => (on ? studio.pickChange(null, { show: false }) : studio.pickChange(one.id))}>
         <fd-icon name=${iconOfChange(one)} size="15"></fd-icon><span>${sentence(studio, one.say)}</span>
       </button>
       ${on ? html`<div class="more-of">${this.detail(one)}</div>` : nothing}

@@ -32,6 +32,21 @@ export async function read(bridge, name, fields, options) {
   }
 }
 
+// following hears of one run after another, for a page that shows the run that is picked: each call lets go of the run
+// before, for a frame hears of eight at most.
+export function following(bridge) {
+  let now = null
+  let last = Promise.resolve()
+  const turn = async (run) => {
+    if (run === now) return
+    if (now) await bridge.runs.follow({ run: now, on: false })
+    now = null
+    if (run) await bridge.runs.follow({ run })
+    now = run
+  }
+  return (run) => (last = last.catch(() => {}).then(() => turn(run)))
+}
+
 // commitOf is the commit of the first of some names that leads to one, or null.
 export async function commitOf(bridge, names) {
   for (const ref of names) {

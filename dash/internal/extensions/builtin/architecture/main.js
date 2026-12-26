@@ -54,7 +54,7 @@ const map = (studio.map = new MapView($('map'), {
   hover,
   leave: () => {
     lists.parts.mark(null)
-    $('tip').hidden = true
+    hush()
   },
   open: (part) => studio.attempt(() => studio.go(part)),
   near: (file) => studio.attempt(() => studio.enter([file], { by: file })),
@@ -380,6 +380,11 @@ function missing() {
 // ---- the pointer on the map
 
 let waits = 0
+// hush takes the tip away, and the one that is about to come.
+function hush() {
+  clearTimeout(waits)
+  $('tip').hidden = true
+}
 function hover(under, event, news) {
   const box = $('tip')
   if (news) {
@@ -410,12 +415,7 @@ function place() {
   const [w, h] = [box.offsetWidth, box.offsetHeight]
   box.style.transform = `translate(${Math.round(x + 16 + w > width - 8 ? Math.max(8, x - w - 12) : x + 16)}px, ${Math.round(y + 18 + h > height - 8 ? Math.max(8, y - h - 12) : y + 18)}px)`
 }
-for (const type of ['pointerdown', 'wheel']) {
-  $('map').addEventListener(type, () => {
-    clearTimeout(waits)
-    $('tip').hidden = true
-  }, { capture: true, passive: true })
-}
+for (const type of ['pointerdown', 'wheel']) $('map').addEventListener(type, hush, { capture: true, passive: true })
 
 // ---- what the app shows of it: the tab, the keys in the header, the palette, what the chat is about
 
