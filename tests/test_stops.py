@@ -49,7 +49,8 @@ class StopsCase(HarnessCase):
         self.assertTrue(self.gone(process), f'{what} goes on: {self.log()}')
 
     def status(self, plan) -> str:
-        return (Path(plan) / 'tasks' / 'task' / 'status').read_text().strip()
+        task = Path(plan) / 'tasks' / 'task'
+        return 'MERGED' if (task / 'merged').exists() else (task / 'status').read_text().strip()
 
     # --- the commands, each with its model at work ---
 
@@ -152,13 +153,20 @@ class StoppedTests(StopsCase):
         time.sleep(0.05)
         os.killpg(command.pid, signal.SIGHUP)
 
-    def test_a_closed_terminal_stops_a_run(self):
+    def goes_on(self, plan):
+        """At once: nothing of the command that was stopped holds the plan any more."""
+        self.does(works=['added.txt'])
+        code, said = self.ended(self.begins('forge-parallel.sh', 'retry', plan, 'task'))
+        self.assertEqual((code, self.status(plan)), (0, 'MERGED'), said)
+
+    def test_a_closed_terminal_stops_a_run_whose_task_can_be_done_again(self):
         plan, command = self.run_of_one()
         model = self.model()
         self.closes(command)
         self.assertGone(model)
         self.assertEqual(self.ended(command)[0], 130)
         self.assertEqual(self.status(plan), 'INTERRUPTED')
+        self.goes_on(plan)
 
     def test_a_run_that_was_told_to_outlive_its_terminal_does(self):
         _, command = self.run_of_one(preexec_fn=lambda: signal.signal(signal.SIGHUP, signal.SIG_IGN))      # as nohup does
@@ -178,9 +186,7 @@ class StoppedTests(StopsCase):
         code, said = self.ended(command)
         self.assertEqual((code, self.status(plan)), (129, 'INTERRUPTED'), said)
         self.assertIn(f'it goes on with: forge-parallel.sh retry {plan} task', said)
-        self.does(works=['added.txt'])
-        code, said = self.ended(self.begins('forge-parallel.sh', 'retry', plan, 'task'))
-        self.assertEqual((code, self.status(plan)), (0, 'MERGED'), said)
+        self.goes_on(plan)
 
     def test_a_closed_terminal_stops_a_check(self):
         plan = self.ran()

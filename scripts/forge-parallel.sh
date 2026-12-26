@@ -5146,7 +5146,7 @@ case "$CMD" in
     # Older integrations' outcomes that came due (#120), read beside the run: bounded, never the exit code.
     forge_outcomes_harvest "${1:-}" </dev/null >/dev/null 2>&1 &
     outcomes_job=$!
-    ( do_run "$@" ) <&0 &
+    ( trap '' HUP; do_run "$@" ) <&0 &   # a closed terminal: see run_wait
     run_job=$!
     [ "$run_signalled" = 1 ] && kill -TERM "$run_job" 2>/dev/null
     run_wait "$run_job"; rc=$run_rc
@@ -5168,7 +5168,7 @@ case "$CMD" in
     trap 'retry_stopped 129' HUP
     trap 'retry_stopped 130' INT
     trap 'retry_stopped 143' TERM
-    ( do_retry "$@" ) <&0 &
+    ( trap '' HUP; do_retry "$@" ) <&0 &   # a closed terminal: see run_wait
     retry_job=$!
     [ "$retry_signalled" = 0 ] || forge_stop_tree "$retry_job" "$retry_dir"
     run_wait "$retry_job"; rc=$run_rc
