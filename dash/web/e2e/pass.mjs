@@ -543,7 +543,19 @@ try {
   }
   await notices.first().hover()
   const top = () => notices.first().evaluate((el) => el.getBoundingClientRect().top)
-  const upper = await top()
+  // It is still on its way up when the one below it has come: its place is the one where it stays for ten frames.
+  const upper = await notices.first().evaluate((el) => new Promise((done) => {
+    let last = NaN
+    let still = 0
+    const look = () => {
+      const now = el.getBoundingClientRect().top
+      still = now === last ? still + 1 : 0
+      last = now
+      if (still < 10) requestAnimationFrame(look)
+      else done(now)
+    }
+    look()
+  }))
   await notices.last().evaluate((el) => el.querySelector('[data-slot=toast-close]').click())
   const alone = await until(async () => (await notices.count()) === 1)
   const then = await top()
