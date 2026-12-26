@@ -149,8 +149,9 @@ solo_signalled() { # solo_signalled <exit code>
 }
 solo_step() { # solo_step <command...>: runs it as a job; its exit code
   solo_busy=1
-  # A subshell: a plain job, and all it starts, would ignore Ctrl-C from then on. A closed terminal: see run_wait.
-  ( trap '' HUP; "$@" ) <&0 &
+  # A subshell: a plain job, and all it starts, would ignore Ctrl-C from then on. A closed terminal: see run_wait. A script takes
+  # the subshell's place: told to stop with all the others, a shell in between ends at once, and the run then before its dispatch.
+  ( trap '' HUP; declare -F "$1" >/dev/null || exec "$@"; "$@" ) <&0 &
   solo_job=$!
   [ -z "$solo_signal" ] || forge_stop_tree "$solo_job" "$RUN"
   run_wait "$solo_job"
