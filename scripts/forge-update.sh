@@ -32,8 +32,10 @@ main() {
     if [ "$(forge_posix_path "$git_top")" != "$(forge_posix_path "$source_dir")" ]; then
       case "$source_dir" in
         */node_modules/*)
-          # @latest, because older npm updated a global package within ^version: never 0.7 -> 0.8.
-          echo 'forge: installed with npm; update with: npm install -g @giamme/forge@latest && forge install' >&2; return 2 ;;
+          # @latest, because older npm updated a global package within ^version: never 0.7 -> 0.8. forge-version.py says it too.
+          local with='npm install -g @giamme/forge@latest && forge install'
+          ! forge_on_windows_host || with='npm.cmd install -g @giamme/forge@latest, then forge.cmd install'
+          echo "forge: installed with npm; update with: $with" >&2; return 2 ;;
       esac
       echo 'forge: update needs the original Git checkout; use --source <checkout> or --local' >&2; return 2
     fi

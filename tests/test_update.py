@@ -145,6 +145,8 @@ echo copied >> "$HOME/agy.calls"
         self.assertEqual(result.returncode, 2, result.stdout)
         self.assertIn('npm install -g @giamme/forge@latest', result.stdout)
         self.assertFalse((self.home / 'agy.calls').exists())
+        self.env['OSTYPE'] = 'msys'         # as bash says it on Windows
+        self.assertIn('update with: npm.cmd install -g @giamme/forge@latest, then forge.cmd install\n', self.update(source=package).stdout)
 
 class VersionTests(unittest.TestCase):
     """`forge update` / `forge version` from the launcher, and the once-a-day notice the runners print."""
@@ -160,7 +162,7 @@ class VersionTests(unittest.TestCase):
         self.env.pop('FORGE_UPDATE_CHECK', None); self.env.pop('CI', None)
         self.seed = self.root / 'seed'; (self.seed / 'scripts').mkdir(parents=True)
         shutil.copyfile(ROOT / 'forge', self.seed / 'forge'); (self.seed / 'forge').chmod(0o755)
-        for name in ['forge-update.sh', 'forge-install.sh', 'forge-install-ripwire.sh', 'forge-version.py', 'forge_certs.py']:
+        for name in ['forge-update.sh', 'forge-install.sh', 'forge-install-ripwire.sh', 'forge-version.py', 'forge_certs.py', 'forge_posix.py']:
             shutil.copyfile(ROOT / 'scripts' / name, self.seed / 'scripts' / name)
         (self.seed / 'SKILL.md').write_text('skill\n')
         (self.seed / 'VERSION').write_text('0.7\n')
@@ -264,6 +266,13 @@ class VersionTests(unittest.TestCase):
         self.assertEqual(shown.returncode, 0, shown.stderr)
         self.assertIn(npm, shown.stdout)
         self.assertNotIn('--source <checkout>', shown.stdout)  # the advice for a copy without git, not for npm
+
+    def test_on_windows_it_is_a_line_that_every_shell_there_takes(self):
+        """The PowerShell that Windows opens by itself knows no `&&`, and starts npm's commands only by the names that end in .cmd."""
+        words = ('import importlib, forge_posix; forge_posix.IS_WINDOWS = True; '
+                 'print(importlib.import_module("forge-version").update_command({"npm": "@giamme/forge"}))')
+        shown = subprocess.run(['python3', '-c', words], cwd=self.source / 'scripts', env=self.env, capture_output=True, text=True)
+        self.assertEqual(shown.stdout, 'npm.cmd install -g @giamme/forge@latest, then forge.cmd install\n', shown.stderr)
 
 
 class RunnerNoticeTests(unittest.TestCase):

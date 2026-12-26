@@ -32,6 +32,7 @@ _SCRIPTS = str(Path(__file__).resolve().parent)
 if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
 import forge_certs  # noqa: E402
+import forge_posix  # noqa: E402
 
 SKILL = Path(__file__).resolve().parent.parent
 DAY_S = 24 * 3600
@@ -110,7 +111,12 @@ def npm_install(source: Path) -> dict:
 
 
 def update_command(info: dict) -> str:
-    return f'npm install -g {info["npm"]}@latest && forge install' if info.get('npm') else 'forge update'
+    """What brings the newest one, in one line. The PowerShell that Windows opens by itself knows no `&&`, and starts npm's commands
+    only by the names that end in .cmd."""
+    if not info.get('npm'):
+        return 'forge update'
+    line = f'npm install -g {info["npm"]}@latest && forge install'
+    return line.replace('npm ', 'npm.cmd ').replace(' && forge ', ', then forge.cmd ') if forge_posix.IS_WINDOWS else line
 
 
 def npm_latest(url: str) -> str | None:
