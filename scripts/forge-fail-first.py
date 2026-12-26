@@ -40,6 +40,7 @@ import tempfile
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
 
 # Two conditions: a test path, and for the files that are run, a source suffix
@@ -88,7 +89,7 @@ def export(repo, tree, dest, overlay_from=None, overlay=(), deps_from=None):
         source = Path(deps_from) / name if deps_from else None
         if source and source.is_dir() and not (Path(dest) / name).exists():
             try:
-                os.symlink(source, Path(dest) / name)
+                forge_posix.link_folder(source, Path(dest) / name)
             except OSError:
                 pass
 

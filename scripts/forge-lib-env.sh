@@ -98,7 +98,10 @@ _forge_python3_windows() {
     exe="$(_forge_python_of "$cand")"
     [ -n "$exe" ] && break
   done
-  if [ -z "$exe" ] && command -v py >/dev/null 2>&1; then exe="$(_forge_python_of py -3)"; fi
+  if [ -z "$exe" ] && command -v py >/dev/null 2>&1; then
+    # Python's install manager would fetch a Python for this one, unseen. Called by python3 later on, it says what it does.
+    exe="$(PYTHON_MANAGER_AUTOMATIC_INSTALL=false; export PYTHON_MANAGER_AUTOMATIC_INSTALL; _forge_python_of py -3)"
+  fi
   [ -n "$exe" ] || return 0
 
   win_exe="$exe"

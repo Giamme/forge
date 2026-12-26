@@ -82,26 +82,44 @@ func ProgramEnv(env []string, goos string) []string {
 	return append(out, "MSYS="+strings.Join(kept, " "))
 }
 
-// windowsBash is Git Bash: FORGE_BASH or BASH when set, the usual install, then bash on PATH, but not
-// System32's bash.exe, which starts WSL.
+// windowsBash is Git Bash, looked for where forge itself looks (scripts/forge_proc.py bash_executable): FORGE_BASH or BASH
+// when set, Git for Windows as it is installed for everybody or, without an administrator, for one's own account, then the
+// folder of the git on PATH, then bash on PATH. PATH alone does not do: Git puts only its folder cmd there, without a bash.
 func windowsBash(look func(string) (string, error), getenv func(string) string) string {
 	for _, name := range []string{"FORGE_BASH", "BASH"} {
-		if value := strings.TrimSpace(getenv(name)); value != "" && isFile(value) {
+		if value := strings.TrimSpace(getenv(name)); value != "" && isFile(value) && !startsWSL(value) {
 			return value
 		}
 	}
-	for _, base := range []string{getenv("ProgramFiles"), getenv("ProgramW6432"), `C:\Program Files`} {
-		if base == "" {
-			continue
-		}
-		if candidate := filepath.Join(base, "Git", "bin", "bash.exe"); isFile(candidate) {
-			return candidate
+	programs := getenv("ProgramFiles")
+	if programs == "" {
+		programs = `C:\Program Files`
+	}
+	gits := []string{filepath.Join(programs, "Git")}
+	for _, own := range [][]string{{getenv("ProgramW6432"), "Git"}, {getenv("LocalAppData"), "Programs", "Git"}, {getenv("ProgramFiles(x86)"), "Git"}} {
+		if own[0] != "" {
+			gits = append(gits, filepath.Join(own...))
 		}
 	}
-	if found, err := look("bash"); err == nil && !strings.Contains(strings.ToLower(filepath.ToSlash(found)), "/windows/system32/") {
+	if git, err := look("git"); err == nil {
+		folder := filepath.Dir(filepath.Dir(git))         // of cmd\git.exe, bin\git.exe
+		gits = append(gits, folder, filepath.Dir(folder)) // and of mingw64\bin\git.exe
+	}
+	for _, git := range gits {
+		if bash := filepath.Join(git, "bin", "bash.exe"); isFile(bash) {
+			return bash
+		}
+	}
+	if found, err := look("bash"); err == nil && !startsWSL(found) {
 		return found
 	}
 	return "bash"
+}
+
+// startsWSL says whether path is one of the programs named bash.exe that Windows itself has: they start WSL, not Git Bash.
+func startsWSL(path string) bool {
+	low := strings.ToLower(filepath.ToSlash(path))
+	return strings.Contains(low, "/system32/") || strings.Contains(low, "/syswow64/") || strings.Contains(low, "/windowsapps/")
 }
 
 func isFile(path string) bool {

@@ -18,6 +18,8 @@ import subprocess
 import sys
 import time
 
+import forge_posix
+
 IS_WINDOWS = os.name == 'nt'
 
 SIGKILL = getattr(signal, 'SIGKILL', signal.SIGTERM)
@@ -599,7 +601,7 @@ def unlink_junctions(folder: str | os.PathLike[str]) -> None:
 def remove_tree(path: str | os.PathLike[str], wait: float = 5) -> None:
     """Removes a folder with all in it, or a file; of a link only the link. A process that was ended a moment ago may still
     write into the folder, and Windows deletes no file that is open: it is tried again for ``wait`` seconds."""
-    remove = shutil.rmtree if os.path.isdir(path) and not os.path.islink(path) else os.unlink
+    remove = shutil.rmtree if os.path.isdir(path) and not forge_posix.is_link(path) else os.unlink
     deadline = time.monotonic() + wait
     while True:
         try:

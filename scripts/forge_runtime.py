@@ -959,8 +959,10 @@ def cutoff_command(log: str, harness: str) -> None:
 
 
 def report(root: str) -> None:
+    import forge_posix
     records = []
-    for path in sorted(Path(root).rglob('attempts/*/metrics.json')):
+    kept = (Path(folder, 'metrics.json') for folder, _, files in forge_posix.walk(root) if 'metrics.json' in files)
+    for path in sorted(one for one in kept if one.parent.parent.name == 'attempts'):
         record = json.loads(path.read_text())
         record['artifact'] = str(path)
         # The attempt's agent and skills (#238), when it had any.

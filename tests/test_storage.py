@@ -21,6 +21,7 @@ from test_runs_rm import ROOT, RmCase
 
 sys.path.insert(0, str(ROOT / 'scripts'))
 import forge_flock  # noqa: E402
+import forge_posix  # noqa: E402
 import forge_storage  # noqa: E402
 import forge_worktrees  # noqa: E402
 
@@ -37,7 +38,8 @@ def snapshot(parent, name):
     (path / '.git' / 'objects').mkdir(parents=True)
     (path / '.git' / 'objects' / 'pack').write_bytes(os.urandom(256 << 10))
     (path / 'a.txt').write_bytes(os.urandom(128 << 10))
-    (path / 'node_modules').symlink_to(Path(parent) / 'elsewhere')   # forge_review_deps links, never followed
+    (Path(parent) / 'elsewhere').mkdir(exist_ok=True)
+    forge_posix.link_folder(Path(parent) / 'elsewhere', path / 'node_modules')   # as forge_review_deps links, never followed
     (Path(parent) / 'review.base').write_text('0' * 40 + '\n')
     return path
 

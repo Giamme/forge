@@ -445,7 +445,7 @@ def scan(run):
                 info = entry.stat(follow_symlinks=False)
             except OSError:
                 continue
-            if stat.S_ISDIR(info.st_mode):
+            if forge_posix.is_folder(info):
                 stack.append((entry.path, included and entry.name not in importer.SKIP_DIRS
                               and not entry.name.startswith('review-')))
                 continue
@@ -658,7 +658,7 @@ def event(run, name, **values):
 
 def remove_entry(entry, errors):
     try:
-        forge_proc.remove_tree(entry.path)   # never follows a symlink
+        forge_proc.remove_tree(entry.path)   # never follows a link
     except OSError as error:
         errors.append('%s: %s' % (entry.path, error.strerror or error))
 
