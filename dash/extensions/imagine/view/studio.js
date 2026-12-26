@@ -1,6 +1,7 @@
 // studio.js: what the parts of the page share: what Imagine made, the project's pictures, what is being drawn, what the
 // person is about to draw, and where on the page they are. left.js, ask.js, wall.js, one.js and the others show it.
 import { Background } from '../~kit/background.js'
+import { following } from '../~kit/run-files.js'
 import { whyNot } from '../engine/about.js'
 import { Library, OWN } from '../library/library.js'
 import { titleOf } from '../library/names.js'
@@ -35,6 +36,7 @@ export class Studio {
     this.looks = new Looks(bridge)
     this.files = null // the project's pictures (pictures/project.js)
     this.changed = null // those that a run of the project changed, once somebody came for them (pictures/run.js)
+    this.hears = following(bridge) // of that run
     this.loaded = false
     this.orders = [] // what is being drawn, and what waits, as the page that runs unseen says it
     this.word = 0 // how often that page said so
@@ -135,7 +137,7 @@ export class Studio {
     const { changed } = this
     this.go('run')
     const { went } = this
-    await this.bridge.runs.follow({ run })
+    await this.hears(run)
     await changed.load()
     if (changed !== this.changed) return
     this.draw()

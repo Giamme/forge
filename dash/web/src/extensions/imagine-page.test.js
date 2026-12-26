@@ -50,7 +50,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   Object.assign(painter, { wrong: null, hold: null, lacks: null, asked: [] })
   world.state = 'ready'
-  world.menus.length = world.toasts.length = world.chats.length = 0
+  world.menus.length = world.toasts.length = world.chats.length = world.runs.length = 0
   studio.locked = false
 })
 
@@ -287,7 +287,9 @@ describe('one picture', () => {
     await until(() => expect(named('#right .kept b')).toEqual(['harbor-dawn.webp']))
     // From there it goes into a page.
     press('More for harbor-dawn.webp')
-    await until(() => expect(world.menus.at(-1)?.map(({ title }) => title)).toEqual(['Copy the path', 'Copy as HTML', 'Copy as Markdown', 'Have it put in a page…']))
+    await until(() => expect(world.menus.at(-1)?.map(({ title }) => title)).toEqual(['Copy the path', 'Copy as HTML', 'Copy as Markdown', 'Have a run put it in a page…']))
+    world.menus.at(-1).at(-1).run()
+    await until(() => expect(world.runs).toEqual([{ goal: expect.stringMatching(/^Put the picture public\/img\/harbor-dawn\.webp into the page where it belongs\n\nIt shows this: A harbor at dawn\n\nGive it /) }]))
     press($('#right .kept .link'))
     await drawn()
     expect([studio.one, words($('#right h2'))]).toEqual(['public/img/harbor-dawn.webp', 'harbor-dawn.webp'])
