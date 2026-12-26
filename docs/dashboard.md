@@ -961,6 +961,7 @@ waits.
 | It opens in a Chrome window, not the desktop window | `open` says why; on Linux, install GTK 4 and WebKitGTK 6.0 (`sudo apt install libgtk-4-1 libwebkitgtk-6.0-4`); `window.log` in the state folder has the window's own words |
 | It opens in a tab, not a window | install Chrome, Edge, Brave or Chromium, or name your Chromium-based browser in `FORGE_DASH_CHROME` |
 | Port 8766 is taken | nothing to do: the app takes a free port and prints its link |
+| On Windows `forge dash` says `Permission denied`, or that a policy has blocked the file | Windows does not let the app start. Its programs carry no signature, and Smart App Control, which is on in many a Windows 11, blocks such a one until Microsoft knows it. It makes no exception for a single program: to have the app, turn it off in **Windows Security**, under **App & browser control**. A Windows 11 that is up to date lets you turn it on again. On a computer that others manage, it is theirs to allow `forge-dash.exe` and `forge-dash-window.exe`. Without the app, `forge ui` shows your runs in the browser |
 | `forge dash` says that the running app does not answer | wait a moment and try again; when it stays so, `forge dash stop --force` ends it and what runs in its terminals |
 
 The app's security review is [dash/SECURITY-REVIEW.md](../dash/SECURITY-REVIEW.md), its
