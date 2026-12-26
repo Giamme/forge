@@ -424,15 +424,16 @@ views, an empty workspace) says what goes there, with a way to start.
 
 ## Runs
 
-The sidebar lists the runs that are working (or all of them), with a strip of each one's tasks. **All
-runs** has two tabs. **Table** has a row for each run: its state, its repository, its tasks, the final
-review, the checks after the last merge, its models, how long its agents worked and when it last changed.
-The rows stand under their repository, their state or their day, each heading with its totals. Find runs by
-the words of their goal, repository or branch, and keep one state with a press; **Filters**, beside the
-selected run, has the rest (repository, start, kind, model, final review), and each filter that is on stands
-over the table, to take off. **Columns** picks what the table shows, a heading sorts it, and an edge between
-two headings can be dragged. The same runs also show as blocks by repository, each with
-a mark for each task, how it ended and how long ago.
+The sidebar lists your plans, the runs at work, those that wait for you (a question, a decision, or a
+run that stopped before its work was done, as on Home) and the last thirty that ended. **All runs** has
+two tabs. **Table** has a row for each run: its state, its repository, its tasks, the final review, the
+checks after the last merge, its models, how long its agents worked and when it last changed. The rows
+stand under their repository, their state or their day, each heading with its totals. Find runs by the
+words of their goal, repository or branch, and keep one state with a press; **Filters**, beside the
+selected run, has the rest (repository, start, kind, model, final review), and each filter that is on
+stands over the table, to take off. **Columns** picks what the table shows, a heading sorts it, and an
+edge between two headings can be dragged. The same runs also show as blocks by repository, each with a
+mark for each task, how it ended and how long ago.
 **Cloud** is forge-ui's run cloud in its five layouts. Opening a run shows its page.
 
 ### What comes next
