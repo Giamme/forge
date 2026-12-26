@@ -262,7 +262,9 @@ class PlanTests(FrontDoorCase):
             plain = self.root / 'plain'
             plain.mkdir()
             self.assertEqual(failure('--planner', 'sol', *crew, repo=plain)['text'], 'plain is not a git repository.')
-        with self.subTest('a repository of another user'), mock.patch.dict(self.env, GIT_TEST_ASSUME_DIFFERENT_OWNER='1'):
+        # With no settings of git's: GitHub's computers allow every folder in the system's.
+        with self.subTest('a repository of another user'), mock.patch.dict(
+                self.env, GIT_TEST_ASSUME_DIFFERENT_OWNER='1', GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1'):
             why = failure('--planner', 'sol', *crew)
             self.assertEqual((why['text'], why['cause']), ('repo belongs to another user of this computer, so git leaves it alone.', 'not_yours'))
             self.assertRegex(why['words'], r"^git config --global --add safe\.directory .*/repo'?$")   # git puts signs where a name needs them

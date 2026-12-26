@@ -2,6 +2,7 @@ package userfile
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -41,9 +42,9 @@ func TestAStateFileThatIsNoGoodGoesAside(t *testing.T) {
 		if err := do(); err != nil {
 			t.Fatal(err)
 		}
-		before, _ := filepath.Glob(f.Path + ".broken-*")
+		before, _ := fs.Glob(os.DirFS(filepath.Dir(f.Path)), filepath.Base(f.Path)+".broken-*")
 		note := f.Load(parse, now)
-		after, _ := filepath.Glob(f.Path + ".broken-*")
+		after, _ := fs.Glob(os.DirFS(filepath.Dir(f.Path)), filepath.Base(f.Path)+".broken-*")
 		if !strings.Contains(note, "it was moved to "+f.Path+".broken-20261223-040506") || len(after) != len(before)+1 {
 			t.Errorf("%s: %q, aside %v", name, note, after)
 		}

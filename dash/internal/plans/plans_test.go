@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -455,7 +456,7 @@ func TestABrokenListOfPlansGoesAsideAndTheAppStarts(t *testing.T) {
 		t.Fatal(err)
 	}
 	m, note := New(Options{File: file})
-	if aside, _ := filepath.Glob(file + ".broken-*"); len(aside) != 1 || !strings.Contains(note, aside[0]) {
+	if aside, _ := fs.Glob(os.DirFS(filepath.Dir(file)), filepath.Base(file)+".broken-*"); len(aside) != 1 || !strings.Contains(note, aside[0]) {
 		t.Fatalf("aside %v, and it says %q", aside, note)
 	}
 	dir := t.TempDir()
