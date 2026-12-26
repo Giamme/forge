@@ -49,8 +49,9 @@ const device = await forge.models.device()            // { gpu, name, half, buff
 - On a Mac with 16 GB or less, Safari and forge's own window end a page that takes more than 8 GB, and what lies on the
   graphics card counts. Stay well below: there the memory that a page lets go of is free only once the browser collected
   it, maybe minutes later. A `Card` has that done in time for what a library has on it. For the rest there is
-  `~kit/memory.js`: `for await (const part of partsOf(weights))` reads a large file and leaves nothing of it behind, and
-  `new Sweep()` before with `await sweep.over()` after has the browser collect what the page let go of in between.
+  `~kit/memory.js`: `for await (const part of partsOf(weights))` reads a large file and leaves nothing of it behind (and
+  goes on where the reading broke off), and `new Sweep()` before with `await sweep.over()` after has the browser collect
+  what the page let go of in between.
 - ONNX Runtime with WebGPU (`ort.webgpu`) grows there with each word: WebKit compiles its program once more on the side,
   which takes gigabytes. SVG Studio's `model/engine.js` keeps it from that. The build with JSPI (`ort.jspi`) has not got
   the fault, but asks for macOS 27.

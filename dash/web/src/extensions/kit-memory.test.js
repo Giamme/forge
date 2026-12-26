@@ -1,6 +1,6 @@
 // What has the browser give back the memory that a page let go of: against a browser of the test's own, which collects once
 // it was asked for so much.
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const MB = 2 ** 20
 const [WEBKIT, CHROME] = ['Apple Computer, Inc.', 'Google Inc.']
@@ -98,6 +98,51 @@ describe('what a page let go of', () => {
     }
     expect(read).toEqual([1, 2, 3, 4, 5, 6])
     expect(parts.map(({ length }) => length)).toEqual([0, 0, 0])
+  })
+
+  // As on a Mac that is short of memory: the app's answer ends before all of the file is there.
+  describe('of a file whose reading breaks off', () => {
+    const file = [1, 2, 3, 4, 5, 6]
+    const url = 'https://example.invalid/model.onnx'
+    // It breaks off after so many bytes each time, and from the last one on it does not.
+    const breaksOff = (...after) => (from) => {
+      const most = after.shift()
+      const parts = most === undefined ? [file.slice(from)] : most ? [file.slice(from, from + most)] : []
+      const read = async () => {
+        if (parts.length) return { done: false, value: new Uint8Array(parts.shift()) }
+        if (most === undefined) return { done: true }
+        throw new TypeError('Load failed')
+      }
+      return { url, status: from ? 206 : 200, body: { getReader: () => ({ read, cancel: async () => {} }) } }
+    }
+    const readAll = async (answers) => {
+      vi.useFakeTimers({ toFake: ['setTimeout'] })
+      vi.stubGlobal('fetch', vi.fn(async (_, { headers }) => answers(Number(/^bytes=(\d+)-$/.exec(headers.Range)[1]))))
+      const read = []
+      const reads = (async () => {
+        for await (const part of partsOf(answers(0))) read.push(...part)
+        return read
+      })().catch((error) => error)
+      await vi.advanceTimersByTimeAsync(60_000)
+      return reads
+    }
+    afterEach(() => vi.useRealTimers())
+
+    it('is what is there already: it goes on after that', async () => {
+      expect(await readAll(breaksOff(2, 3))).toEqual(file)
+      expect(fetch.mock.calls.map(([address, { headers }]) => [address, headers.Range])).toEqual([[url, 'bytes=2-'], [url, 'bytes=5-']])
+    })
+
+    it('is all of it once nothing more comes, a few times in a row', async () => {
+      expect((await readAll(breaksOff(2, 0, 0, 0, 0))).message).toBe('Load failed')
+      expect(fetch).toHaveBeenCalledTimes(3)
+      expect(await readAll(breaksOff(2, 0, 0, 1, 0, 0))).toEqual(file)
+    })
+
+    it('is never mixed with a file from its beginning, which a server may answer that knows no parts', async () => {
+      const answers = breaksOff(2)
+      expect((await readAll((from) => ({ ...answers(from), status: 200 }))).message).toBe('The rest of the file cannot be read.')
+    })
   })
 
   it('is no more of a file than what was read of it, when who reads had enough', async () => {
