@@ -1,15 +1,15 @@
 // bonsai.js: the model on the graphics card. It is read when a picture is first wanted, which takes some seconds, and
 // draws one picture at a time. It has two halves: one reads the words, the other paints what the first made of them. Both
-// stay on a card that has room for them. On a smaller one they take turns, which costs some seconds for new words. What
-// they need again from step to step, the library keeps by itself.
+// stay where there is room for them. Else they take turns, and the one that paints can go even before the picture is made of
+// its numbers (WAYS in about.js). What they need again from step to step, the library keeps by itself.
 import { Card, regain } from '../~kit/card.js'
 import { Sweep } from '../~kit/memory.js'
-import { BLOCK, HALVES, isSmall, MODEL, STEPS, whyNot } from './about.js'
+import { BLOCK, HALVES, MODEL, mostOf, needs, STEPS, wayOf, whyNot } from './about.js'
 import { diffusers } from './diffusers.js'
 import { Preview } from './preview.js'
 
 const WORDS = 6 // of so many words it keeps what it read
-const GAVE_UP = 'card' // where it notes, in the extension's store, when the card last gave up with both halves on it
+const GAVE_UP = 'card' // where it notes, in the extension's store, when the card last gave up, and under how much: {at, gb}
 const MONTH = 30 * 86_400_000
 
 const PARTS = Object.values(HALVES).flatMap(Object.keys)
@@ -26,7 +26,7 @@ export class Bonsai {
     this.card = null // the graphics card, while something of the model is on it
     this.halves = {} // what is on it: {words, paints}, each a pipeline of the library
     this.said = new Map() // what it read, by the words: more pictures of the same words need no second reading
-    this.gaveUp = 0 // when the card last gave up with both halves on it
+    this.gaveUp = null // when the card last gave up
   }
 
   // missing says why it cannot draw now, or null: the window's fault, or the model is not on this computer yet.
@@ -42,48 +42,52 @@ export class Bonsai {
     return state === 'getting' || state === 'waiting' ? 'Imagine’s own model is still on its way to this computer.' : 'Imagine’s own model is not on this computer: the user gets it in Imagine, under Drawn by.'
   }
 
-  // turns says whether the halves take turns: on a computer with little memory, and for a month after a card gave up with
-  // both on it.
-  async turns() {
+  // way is how a picture is drawn now. What was too much for the card is not tried again for a month.
+  async way(picture) {
     const { models, store } = this.bridge
-    if (isSmall(await models.device())) return true
-    const { value } = await store.get({ key: GAVE_UP, scope: 'global' })
-    return Date.now() - Math.max(this.gaveUp, value ?? 0) < MONTH
+    this.gaveUp ??= (await store.get({ key: GAVE_UP, scope: 'global' })).value
+    const { at, gb } = this.gaveUp ?? {}
+    return wayOf(picture, await models.device(), Date.now() - at < MONTH ? gb : undefined)
   }
 
   // draw makes a picture, {data, width, height, model, turns}, of what is wanted, {words, width, height, seed, steps}. tell
   // is told how far it is: {stage: reads (with a share) | words | draws (with step, 1.5 in the middle of the second, steps
   // and, after each, the picture as it is) | ends}.
-  // Where the card gives up with both halves on it, they take turns and it draws once more.
+  // Where the card gives up it draws once more in a way that needs less, as long as there is one.
   async draw(what, how = {}) {
     for (;;) {
-      const turns = await this.turns()
+      const way = await this.way(what)
       const skip = () => this.card?.skip()
       how.signal?.addEventListener('abort', skip)
       try {
-        return await this.drawn(what, how, turns)
+        const picture = await this.drawn(what, how, way)
+        if (way !== 'apart' && needs(way, what) > mostOf(await this.bridge.models.device())) await this.close() // nobody sees the window any more
+        return picture
       } catch (error) {
         if (how.signal?.aborted || !(await this.card?.gaveUp())) throw error
         console.error('The graphics card gave up:', this.card.gone ?? 'it has no memory left', error)
         await this.close()
-        if (!turns) {
-          this.gaveUp = Date.now()
+        const last = way === 'apart'
+        if (!last) {
+          this.gaveUp = { at: Date.now(), gb: needs(way, what) }
           await this.bridge.store.set({ key: GAVE_UP, scope: 'global', value: this.gaveUp }).catch(() => {}) // it knows until the app ends
         }
-        if (!(await this.again()) || turns) throw new Error('The graphics card gave up while it drew. Close other programs that use it, or draw a smaller picture.', { cause: error })
+        if (!(await this.again()) || last) throw new Error('The graphics card gave up while it drew. Close other programs that use it, or draw a smaller picture.', { cause: error })
       } finally {
         how.signal?.removeEventListener('abort', skip)
       }
     }
   }
 
-  async drawn({ words, width, height, seed, steps = STEPS }, { signal, tell = () => {} }, turns) {
+  async drawn({ words, width, height, seed, steps = STEPS }, { signal, tell = () => {} }, way) {
     if (this.card?.gone) await this.close() // while it rested, as when the computer slept
     this.card ??= await this.open()
     const { card } = this
     card.tell = () => {}
+    const turns = way !== 'both'
     const unread = !this.said.has(words)
-    if (turns && unread && !this.halves.words) await this.drop('paints')
+    if (turns) await this.drop(unread ? 'paints' : 'words')
+    if (way === 'apart') await this.drop('paints') // it has something of the last picture still
     const wanted = [unread && 'words', 'paints'].filter((half) => half && !this.halves[half])
     const bytes = sum(wanted.map((half) => sum(HALVES[half])))
     let before = 0
@@ -120,6 +124,7 @@ export class Bonsai {
       height,
       num_inference_steps: steps,
       latents: start,
+      release_transformer_before_decode: way === 'apart',
       signal,
       callback_on_step_end_tensor_inputs: ['latents'],
       callback_on_step_end: (_, before, __, { latents }) => {
@@ -128,11 +133,15 @@ export class Bonsai {
         tell(step === steps ? { stage: 'ends' } : { stage: 'draws', step, steps, picture: preview.after(before, latents) })
       },
     })
-    const { images } = await card.during(drawing)
-    signal?.throwIfAborted()
-    if (card.full) throw new Error('The graphics card has no memory left.')
-    const { data } = images[0].rgba()
-    return { data, width: images[0].width, height: images[0].height, model: 'Bonsai Image 4B', turns }
+    try {
+      const { images } = await card.during(drawing)
+      signal?.throwIfAborted()
+      if (card.full) throw new Error('The graphics card has no memory left.')
+      const { data } = images[0].rgba()
+      return { data, width: images[0].width, height: images[0].height, model: 'Bonsai Image 4B', turns }
+    } finally {
+      if (way === 'apart') await card.during(this.drop('paints')).catch(() => {}) // the library does not draw with it again
+    }
   }
 
   // read puts one half on the card, and says how many bytes of it are there.

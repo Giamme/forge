@@ -108,6 +108,35 @@ describe('drawing', () => {
     await until(() => expect(app.badge).toBeNull())
   })
 
+  it('shows what a window left undone when it went away, with the keys to go on or to forget it', async () => {
+    const small = () => words($('.order small'))
+    for (const [does, count] of [['Go on', 3], ['Forget', 1]]) {
+      painter.asked = []
+      painter.hold = () => painter.asked.length === 2 && new Promise(() => {})
+      Object.assign(studio.draft, { look: null, shape: 'square', width: 256, height: 256, count: 3, seed: null })
+      await type(area(), 'A yellow boat')
+      await key(area(), 'Enter')
+      await until(() => expect(small()).toBe('Drawing 2 of 3'))
+      await until(() => expect(JSON.parse(world.own.text('wanted.json')).orders[0]).toMatchObject({ n: 2, stage: 'draws' }))
+      unseen.close()
+      // The app is opened again an hour later.
+      const note = JSON.parse(world.own.text('wanted.json'))
+      world.own.put('wanted.json', JSON.stringify({ ...note, when: note.when - 3_600_000 }))
+      painter.hold = null
+      unseen = world.unseen([painter])
+      await until(() => expect(small()).toBe('1 of 3 drawn. The window that drew went away.'))
+      expect([$$('.order .tile'), $('.order fd-lamp').getAttribute('state')]).toEqual([[], 'hollow-amber'])
+      // What it has is on the wall, where all can be done with it.
+      const boats = () => cells().filter((el) => option(el) === 'A yellow boat')
+      const [before] = [boats().length]
+      expect(option(cells()[0])).toBe('A yellow boat')
+      press(button(does))
+      await until(() => expect(studio.orders).toEqual([]))
+      await until(() => expect(boats().length).toBe(before + count - 1))
+      expect($('.order')).toBeNull()
+    }
+  })
+
   it('shows what was asked for, unless one has gone on elsewhere before the answer came', async () => {
     const { background } = studio
     const { ask } = background
@@ -201,7 +230,7 @@ describe('how it is drawn', () => {
     expect($('.shapes-pop .fd-caption')).toBeNull()
     await change($('.shapes-pop fd-number[label="W"]'), 1920)
     await change($('.shapes-pop fd-number[label="H"]'), 1088)
-    expect(words($('.shapes-pop .fd-caption'))).toBe('So large, it needs about 8 GB of the graphics card’s memory.')
+    expect(words($('.shapes-pop .fd-caption'))).toBe('So large, it needs at least 4 GB of the graphics card’s memory.')
     $('.shapes-pop').close()
   })
 })

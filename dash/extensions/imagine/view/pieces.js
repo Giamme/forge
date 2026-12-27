@@ -7,6 +7,7 @@ import { html, nothing, render, repeat } from '../~kit/html.js'
 import { following } from '../~kit/run-files.js'
 import { Library } from '../library/library.js'
 import { titleOf } from '../library/names.js'
+import { noteOnly } from '../library/wanted.js'
 import { canvasOf, smallOf } from '../pictures/canvas.js'
 import { nameOf, ofProduct, SHOWN } from '../pictures/project.js'
 import { Changed } from '../pictures/run.js'
@@ -236,7 +237,8 @@ forge.on('project.changed', () => {
   toAttach.marked.clear()
   return read()
 })
-forge.on('files.changed', () => {
+forge.on('files.changed', (what) => {
+  if (noteOnly(what)) return
   again()
   if (page === ofProject) forge.pieces.changed({ piece: 'pictures' }).catch(() => {}) // it shows nowhere by now
 })
