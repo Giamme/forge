@@ -1,10 +1,12 @@
 // The rulers along the canvas, and the guides that are pulled out of them.
+import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { copyFrame } from '../../../internal/extensions/builtin/design/doc/edit.js'
 import { guidesOf, setGuides } from '../../../internal/extensions/builtin/design/doc/guides.js'
-import { marksOf, rulesOf, stepOf } from '../../../internal/extensions/builtin/design/view/rulers.js'
+import { guides, marksOf, rulesOf, stepOf } from '../../../internal/extensions/builtin/design/view/rulers.js'
+import { render } from '../../../internal/extensions/kit/html.js'
 import { snap, spread } from '../../../internal/extensions/kit/snap.js'
-import { studioOf } from './drawn-frame.js'
+import { handsOn, studioOf } from './drawn-frame.js'
 
 const box = (x, y, width = 100, height = 50) => ({ x, y, width, height })
 let on
@@ -47,6 +49,16 @@ describe('guides', () => {
     let ids
     on.studio.act('Copy', (draft) => (ids = [copyFrame(draft, 'home'), copyFrame(draft, 'home', { width: 900 })]))
     expect(ids.map((id) => guidesOf(frame(id)))).toEqual([{ x: [24], y: [96] }, { x: [], y: [] }])
+  })
+  it('are drawn where they are, however many there are', () => {
+    set({ x: [24, 80], y: [96, 200, 300] })
+    const sheet = document.head.appendChild(document.createElement('style'))
+    sheet.textContent = readFileSync('../internal/extensions/builtin/design/design.css', 'utf8')
+    const layer = document.body.appendChild(document.createElement('div'))
+    render(guides(handsOn(on).canvas, [frame()]), layer)
+    const lines = [...layer.children].map((line) => [line.dataset.axis, getComputedStyle(line).marginTop])
+    sheet.remove()
+    expect(lines).toEqual(['x', 'x', 'y', 'y', 'y'].map((axis) => [axis, expect.toBeOneOf(['', '0px'])]))
   })
   it('hold what is moved near them while they show, and are no neighbours to stand between', () => {
     set({ x: [24], y: [] })
