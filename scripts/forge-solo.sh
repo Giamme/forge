@@ -65,7 +65,7 @@ SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Windows: re-run inside MSYS2 when started from Git Bash (no-op elsewhere).
 . "$SKILL_DIR/scripts/forge-win.sh"
 source "$SKILL_DIR/scripts/forge-lib-env.sh"
-forge_ensure_python3
+forge_ensure_python3 "$@"
 DISPATCH="$SKILL_DIR/scripts/forge-dispatch.sh"
 MEMORY="$SKILL_DIR/scripts/forge-memory.sh"
 source "$SKILL_DIR/scripts/forge-artifact.sh"
@@ -284,6 +284,10 @@ EOF
 [ -n "$DWARF" ] || die "--dwarf is required"
 [ -d "$REPO" ] || die "--repo '$REPO' is not a directory"
 forge_need_repo "$REPO" " — there is no way to capture a diff to review"
+if [ "$DRY" != 1 ]; then
+  [ -z "$RUN" ] || forge_need_writing "$RUN"
+  forge_need_writing_for "$REPO"
+fi
 if [ -z "$RUN" ]; then
   [ -z "$PF_LINE" ] || echo "$PF_LINE"
   solo_lock --new

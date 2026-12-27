@@ -64,6 +64,14 @@ record_judged_attempt() { # record_judged_attempt <plan> <id> <status>
     "$3" "" "$(field "$1/tasks.tsv" "$2" dwarf)" >> "$tdir/attempts.tsv"
 }
 
+# Whether anybody judged the attempt before this one: its row says how it ended. One that forge itself could not finish (a disk
+# that was full, git that failed), that was stopped, or whose review came to no verdict that counts says so there, or has no row.
+attempt_judged() { # attempt_judged <tdir> <this attempt's number>
+  case "$(awk -F'\t' -v n="$2" '$2 + 0 == n - 1 { st = $3 } END { print st }' "$1/attempts.tsv" 2>/dev/null)" in
+    ''|ERROR|TIMEOUT|PENDING|RUNNING|REVIEWING|INTERRUPTED|UNKNOWN|INVALIDATED) return 1 ;;
+  esac
+}
+
 # What follows every attempt that was judged: the escalation check, then the decision a FAIL may stop
 # for. do_task runs it after its own attempt, and a group verdict runs it after judging a member's.
 # An IMPLEMENTED or STALE attempt was not judged, so neither step runs for it.

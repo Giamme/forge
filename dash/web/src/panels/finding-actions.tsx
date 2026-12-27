@@ -71,7 +71,7 @@ export function FindingActions({
     const said = value.trim()
     const request: LibraryRequest =
       which === 'fix'
-        ? { kind: 'findings.fix', project, fps, ...(/^[0-9a-f]{7,40}$/.test(said) ? { commit: said } : { reason: value }) }
+        ? { kind: 'findings.fix', project, fps, ...(/^[0-9a-f]{7,64}$/.test(said) ? { commit: said } : { reason: value }) }
         : which === 'dismiss'
           ? { kind: 'findings.dismiss', project, fps, reason: value }
           : which === 'reopen'

@@ -380,7 +380,7 @@ class HookTests(RunCase):
         self.run_script('forge-parallel.sh', 'run', p)
         self.assertEqual(self.calls(), ['dwarf'])
         commit = self.text(p, 'reviewed.commit')
-        self.assertRegex(commit, r'^[0-9a-f]{40}$')
+        self.assertRegex(commit, r'^([0-9a-f]{40}|[0-9a-f]{64})$')
         self.assertEqual(self.logged(), ['addressed a attempt=1 reviewed=%s commit=%s' % (commit, commit)])
         self.assertEqual((self.text(p, 'status'), self.statuses(p)), ('FAIL', ['BOUNCED']))
 

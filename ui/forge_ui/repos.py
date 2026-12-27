@@ -66,6 +66,8 @@ _RESOLVED: dict = {}
 # (path, repo) -> (frozenset of known roots, repo was a directory, identity), for runs that fell
 # through to step 4.
 _FALLTHROUGH: dict = {}
+# root -> (its list of tables as it was, (known, branch)), for checkouts that keep their refs in tables.
+_IN_TABLES: dict = {}
 _LOCK = threading.Lock()
 
 
@@ -123,6 +125,14 @@ def _real(path):
         return path
 
 
+def place(folder):
+    """The words that take git to ``folder``. A bare repository, which can be the root of a project whose
+    checkouts are all linked worktrees, is named outright: Git 3.0 finds none by itself any more, nor does an
+    older one with ``safe.bareRepository = explicit``."""
+    has = lambda name: os.path.exists(os.path.join(folder, name))
+    return ['--git-dir' if has('HEAD') and has('objects') and has('refs') and not has('.git') else '-C', folder]
+
+
 def _run_git(cwd, *args):
     """CompletedProcess of ``git -C cwd <args>``, or None when git could not run or timed out.
 
@@ -130,7 +140,7 @@ def _run_git(cwd, *args):
     """
     try:
         return subprocess.run(
-            ['git', '-C', cwd, *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            ['git', *place(cwd), *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL, timeout=_GIT_TIMEOUT, check=False,
             env=dict(os.environ, GIT_TERMINAL_PROMPT='0'))
     except (OSError, ValueError, subprocess.SubprocessError):
@@ -235,16 +245,44 @@ def _git_dir_of(root):
 
 def branch_now(root):
     """``(known, branch)``: the branch the working tree ``root`` is on, read from its HEAD file, so
-    git does not run. branch is None on a detached HEAD; known is False when there is no HEAD to read
-    or it does not name the branch (a repository with the reftable format keeps it elsewhere)."""
+    git does not run. A repository with the reftable format, as Git 3.0 makes new ones, keeps it
+    elsewhere: there git is asked, and again only once one of its refs has changed. branch is None on a
+    detached HEAD; known is False when nothing names it."""
     git_dir = _git_dir_of(root)
     head = _read_line(os.path.join(git_dir, 'HEAD')) if git_dir else None
     if not head:
         return False, None
+    if head == 'ref: refs/heads/.invalid':      # what git writes there for programs that know no tables
+        return _branch_in_tables(root, git_dir)
     if not head.startswith('ref: '):
         return True, None
     branch = head[len('ref: refs/heads/'):] if head.startswith('ref: refs/heads/') else ''
-    return (True, branch) if branch and branch != '.invalid' else (False, None)
+    return (True, branch) if branch else (False, None)
+
+
+def _branch_in_tables(root, git_dir):
+    try:
+        now = os.stat(os.path.join(git_dir, 'reftable', 'tables.list'))
+    except OSError:
+        return False, None
+    now = (now.st_ino, now.st_mtime_ns, now.st_size)
+    with _LOCK:
+        then, said = _IN_TABLES.get(root, (None, None))
+    if then == now:
+        return said
+    done = _run_git(root, 'symbolic-ref', '--quiet', 'HEAD')
+    if done is None or done.returncode not in (0, 1):
+        return False, None
+    name = done.stdout.decode('utf-8', 'replace').rstrip('\n')
+    if done.returncode == 1:                    # detached
+        said = True, None
+    elif name.startswith('refs/heads/'):
+        said = True, name[len('refs/heads/'):]
+    else:
+        said = False, None
+    with _LOCK:
+        _IN_TABLES[root] = now, said
+    return said
 
 
 def _legacy_identity(repo):
@@ -254,7 +292,8 @@ def _legacy_identity(repo):
     look like porcelain fields or whole entries, including a path that names another repository.
     No reading of the lines can tell, so the shape is not trusted at all: the first line's path is
     taken as the main working tree only when its git dir is the common dir of ``repo``'s
-    repository. The checkout holding ``repo`` comes from ``--show-toplevel``, which prints one path.
+    repository, or it is that dir itself, as of a bare one. The checkout holding ``repo`` comes from
+    ``--show-toplevel``, which prints one path.
     """
     done = _run_git(repo, 'worktree', 'list', '--porcelain')
     if done is None:
@@ -265,9 +304,7 @@ def _legacy_identity(repo):
     root = first[len('worktree '):] if first.startswith('worktree ') else ''
     if not os.path.isabs(root):
         return True, None
-    root_git_dir = _git_dir_of(root)
-    if root_git_dir is None:
-        return True, None
+    root_git_dir = _git_dir_of(root) or root
     ran, common = _rev_parse_path(repo, '--git-common-dir')
     if common is None or _real(common) != _real(root_git_dir):
         return ran, None

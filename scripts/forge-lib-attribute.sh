@@ -40,7 +40,6 @@ attribute_commit() { # attribute_commit <k>
 # worktree at the path is a leftover of an earlier search and is reused.
 attribute_scratch_pick() { # attribute_scratch_pick <wt_root>
   local root="$1" name="_attribute" i=0
-  git -C "$ATTR_REPO" worktree prune >/dev/null 2>&1
   while :; do
     if ! { [ -s "$ATTR_PLAN/tasks.tsv" ] && all_ids "$ATTR_PLAN/tasks.tsv" | grep -qxF -- "$name"; } \
        && { [ ! -e "$root/$name" ] || { [ -e "$root/$name/.git" ] && ! git -C "$root/$name" symbolic-ref -q HEAD >/dev/null 2>&1; }; }; then
@@ -50,6 +49,7 @@ attribute_scratch_pick() { # attribute_scratch_pick <wt_root>
   done
   ATTR_SCRATCH="$root/$name"
   ATTR_SCRATCH_OWNED=1
+  forge_worktree_forget "$ATTR_REPO" "$ATTR_SCRATCH"
 }
 
 attribute_scratch_remove() {
@@ -58,7 +58,7 @@ attribute_scratch_remove() {
     forge_worktree_event removed "$ATTR_PLAN" "$ATTR_REPO" "$ATTR_SCRATCH" - attribute
   fi
   rm -rf "$ATTR_SCRATCH"
-  git -C "$ATTR_REPO" worktree prune >/dev/null 2>&1
+  forge_worktree_forget "$ATTR_REPO" "$ATTR_SCRATCH"
   return 0
 }
 
@@ -79,7 +79,7 @@ attribute_verify() { # attribute_verify <k>
   rm -rf "$dir"; mkdir -p "$dir" || { ATTR_REASON="could not create $dir"; return 2; }
   attribute_scratch_remove
   if ! forge_worktree_add "$ATTR_REPO" "$ATTR_SCRATCH" --detach "$commit" > "$dir/worktree.out" 2>&1; then
-    ATTR_REASON="could not create the scratch worktree for prefix $k: $(tail -1 "$dir/worktree.out")"
+    ATTR_REASON="could not create the scratch worktree for prefix $k: $(forge_worktree_why < "$dir/worktree.out")"
     return 2
   fi
   forge_worktree_event created "$ATTR_PLAN" "$ATTR_REPO" "$ATTR_SCRATCH" - attribute
@@ -88,7 +88,7 @@ attribute_verify() { # attribute_verify <k>
   setup_cmd="$(worktree_setup_command "$ATTR_PLAN" "$ATTR_REPO")"
   if [ -n "$setup_cmd" ]; then
     # Stoppable like the verification: a stop reaches the setup command's whole group.
-    ( FORGE_RUN_STOPPABLE=1 FORGE_VERIFY_STOP=0 FORGE_VERIFY_GROUP="" FORGE_VERIFY_TIMER=""
+    ( FORGE_RUN_STOPPABLE=1 FORGE_VERIFY_STOP=0 FORGE_VERIFY_GROUP="" FORGE_VERIFY_TIMER="" FORGE_VERIFY_KEEPS=1
       trap verify_signal TERM INT
       verify_exec "$ATTR_SCRATCH" "$setup_cmd" "$dir/setup.out" ) <&0 &
     ATTR_CHILD=$!

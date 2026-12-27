@@ -135,6 +135,19 @@ class ImportTests(Case):
         forge_locations.ensure_imported(force=True)
         self.assertEqual(len(forge_locations.entries()), 2)    # nothing twice
 
+    def test_a_git_that_lists_worktrees_in_lines_only_gives_them_too(self):
+        import forge_worktrees
+        self.worktree('p1', 'a')
+        asked = []
+
+        def older(repo, *words):    # git 2.34, as in Ubuntu 22.04
+            asked.append(words)
+            return (129, '') if '-z' in words else forge_locations._git(repo, *words)
+        found = forge_worktrees.listed(older, self.repo)
+        self.assertEqual(found, forge_worktrees.listed(forge_locations._git, self.repo))
+        self.assertEqual([wt['branch'] for wt in found[1]], ['refs/heads/main', 'refs/heads/forge/p1/a'])
+        self.assertEqual(len(asked), 2)
+
 
 class ReaderTests(Case):
     def test_storage_finds_a_run_and_a_worktree_folder_only_the_list_knows(self):

@@ -51,7 +51,7 @@ DOCTOR_TIMEOUT = 120
 NO_BLOCK = "no-proposals-block"
 SEVERITIES = ("P0", "P1", "P2", "P3")
 TAG_RE = re.compile(r"[a-z][a-z0-9-]{0,23}\Z")
-COMMIT_RE = re.compile(r"[0-9a-f]{7,40}\Z")
+COMMIT_RE = re.compile(r"[0-9a-f]{7,64}\Z")
 OPEN_RE = re.compile(r"^```forge-triage[ \t]*$")
 CLOSE_RE = re.compile(r"^```[ \t]*$")
 # Statuses that still need work: what a triage reads.
@@ -111,7 +111,7 @@ Rules for the block:
 - `tags`: at most {max_tags} per proposal, each matching ^[a-z][a-z0-9-]{{0,23}}$.
 - `title` at most {max_title} characters, `body` at most {max_body}, `why` and `evidence` at most
   {max_why}. None of them is empty.
-- `commit` is the full or abbreviated hash (7 to 40 lowercase hex characters) of the commit that
+- `commit` is the full or abbreviated hash (7 to 64 lowercase hex characters) of the commit that
   fixed the finding, or null when you do not know it.
 - A `plan` proposal's `plan` holds exactly what forge's planner accepts inside a `forge-plan`
   block: {{"tasks": [...]}} with 1 to {max_tasks} tasks, each with `id` (lowercase letters, digits
@@ -224,7 +224,7 @@ def read_state(dest) -> dict | None:
     if not isinstance(state, dict):
         return {"state": "failed", "reason": "lost"}
     if state.get("state") == "running" and ((dest / "done").exists()
-                                            or not forge_proc.still_running(state.get("pid"), state.get("id"))):
+                                            or not forge_proc.record_runs(state)):
         lost = dict(state)
         lost["state"] = "failed"
         lost["reason"] = "lost"
@@ -442,7 +442,7 @@ def parse_proposals(reply, fps):
     """`(proposals, None)` for a usable reply, else `(None, error)`; error is NO_BLOCK when there is no block.
 
     `fps` is every fp findings.json holds. Each proposal comes back with only the keys of its kind
-    (a commit that is not 7 to 40 lowercase hex characters becomes None). Never raises.
+    (a commit that is not 7 to 64 lowercase hex characters becomes None). Never raises.
     """
     known = set(fps)
     try:
@@ -528,8 +528,8 @@ def start(ident, rows, spec, checkout, max_findings=DEFAULT_MAX_FINDINGS, actor=
         write_json(findings_path, {"triage": n, "findings": chosen})
         write_atomic(dest / "prompt.txt", build_prompt(findings_path, checkout, len(chosen)))
         write_json(dest / "state.json", {
-            "state": "running", "spec": spec, "started": now(), "pid": os.getpid(),
-            "id": forge_proc.process_identity(os.getpid()), "findings": len(chosen), "actor": actor})
+            "state": "running", "spec": spec, "started": now(), **forge_proc.named(os.getpid()),
+            "findings": len(chosen), "actor": actor})
     finally:
         gate.__exit__(None, None, None)
     return n, dest
@@ -549,7 +549,7 @@ def detach(dest, argv):
     with _Lock(dest / "state.lock"):
         state = read_json(dest / "state.json")
         if isinstance(state, dict) and state.get("state") == "running":
-            state.update(pid=process.pid, id=forge_proc.process_identity(process.pid))
+            state.update(forge_proc.named(process.pid))
             write_json(dest / "state.json", state)
     return process.pid
 

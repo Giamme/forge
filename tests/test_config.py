@@ -46,6 +46,20 @@ class ConfigTests(unittest.TestCase):
         with mock.patch.dict(os.environ, XDG_STATE_HOME=self.env['XDG_STATE_HOME']):
             replay.record(gate, dict(at=0.0, site=gate, provider=provider, model=model, passes=True, reason='passes'))
 
+    def test_settings_that_are_a_link_into_a_folder_of_dotfiles_are_saved_there(self):
+        dots, own = self.base / 'dots', self.cfg / 'forge' / 'decide.json'
+        dots.mkdir()
+        own.parent.mkdir(parents=True)
+        own.symlink_to(dots / 'decide.json')
+        done = self.run_cfg('set', 'retro', 'on')
+        self.assertEqual((done.returncode, own.is_symlink()), (0, True), done.stderr)
+        self.assertEqual(json.loads((dots / 'decide.json').read_text())['features'], {'retro': 'on'})
+        self.assertEqual([p.name for p in dots.iterdir()], ['decide.json'])
+        dots.rename(self.base / 'away')                       # on a disk that is not there now
+        done = self.run_cfg('set', 'retro', 'off')
+        self.assertEqual((done.returncode, own.is_symlink()), (1, True))
+        self.assertEqual(done.stderr, 'forge config: %s: No such file or directory\n' % (dots / 'decide.json'))
+
     def test_show_symlinked_forge_dir_reports_files_without_reading(self):
         outside = self.base / 'elsewhere'
         outside.mkdir()

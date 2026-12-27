@@ -11,11 +11,13 @@ import ctypes
 import errno
 import os
 from pathlib import Path
+import select
 import shutil
 import signal
 import stat
 import subprocess
 import sys
+import threading
 import time
 
 import forge_posix
@@ -174,22 +176,129 @@ def wait_as_it(process: subprocess.Popen) -> int:
             continue
 
 
+def _has_a_reader(number: int) -> bool:
+    """Whether what is written to ``number`` goes to another program, which can end first. A file and a terminal have none."""
+    try:
+        mode = os.fstat(number).st_mode
+    except OSError:
+        return False
+    return (stat.S_ISFIFO(mode) or stat.S_ISSOCK(mode)) and not forge_posix.in_git_bash_window(number)
+
+
+def _one_reader() -> bool:
+    """Whether standard output and standard error lead to the same place, as with ``2>&1``."""
+    if not IS_WINDOWS:
+        return os.path.sameopenfile(1, 2)
+    import msvcrt
+    try:        # a pipe has no number of its own there
+        same = ctypes.WinDLL('kernelbase').CompareObjectHandles
+        return bool(same(ctypes.c_void_p(msvcrt.get_osfhandle(1)), ctypes.c_void_p(msvcrt.get_osfhandle(2))))
+    except (AttributeError, OSError):
+        return False
+
+
+class _Passing(threading.Thread):
+    """What comes from ``source`` goes to ``target`` until the last one that writes is gone. Once nobody reads there, the rest is
+    let go."""
+
+    def __init__(self, source: int, target: int) -> None:
+        super().__init__(daemon=True)
+        self._source, self._target = source, target
+        self.waits = False      # for its reader, with words that have come
+        self.start()
+
+    def run(self) -> None:
+        reads = True
+        while words := os.read(self._source, 65536):
+            self.waits = reads
+            while words and reads:
+                try:
+                    words = words[os.write(self._target, words):]
+                except BlockingIOError:     # whoever made the pipe can have said that nobody waits for it
+                    select.select([], [self._target], [])
+                except OSError:
+                    reads = False
+            self.waits = False
+
+
+def outlive_the_reader() -> int | None:
+    """From here on what this process prints, and what takes its place and all it starts print, goes through a process of its own.
+    That one passes it on for as long as somebody reads it, and lets the rest go. Without it the first line that nobody read ended
+    a run: an agent that starts one with ``| head -20`` had the models stopped at work and was not told.
+
+    The number of that process, for whoever must not end before the last line is out (``forge_said`` in forge-lib-env.sh). None
+    where nothing needs it, and on Windows, where exec_or_exit stays and does it itself."""
+    if IS_WINDOWS:
+        return None
+    numbers = [number for number in (1, 2) if _has_a_reader(number)]
+    places = [numbers] if len(numbers) == 2 and _one_reader() else [[number] for number in numbers]
+    if not places:
+        return None
+    sys.stdout.flush()
+    sys.stderr.flush()
+    lines: list[tuple[int, int, int]] = []       # what is written now, where it is read again, and where it went before
+    try:
+        for place in places:
+            taken, given = os.pipe()
+            lines.append((given, taken, os.dup(place[0])))
+        relay = os.fork()
+    except OSError:                             # as many files or processes as there may be: then without
+        for line in lines:
+            for number in line:
+                os.close(number)
+        return None
+    if not relay:
+        try:
+            for name in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):    # it ends with the last word of who is asked to stop
+                signal.signal(name, signal.SIG_IGN)
+            needed = {number for _, taken, target in lines for number in (taken, target)}
+            try:
+                there = [int(name) for name in os.listdir('/dev/fd') if name.isdigit()]
+            except OSError:                     # a chroot without /proc
+                there = list(range(256))
+            for number in there:
+                if number not in needed:        # a lock must not stay with it, and its own copy of `given` would keep it for ever
+                    with contextlib.suppress(OSError):
+                        os.close(number)
+            for helper in [_Passing(taken, target) for _, taken, target in lines]:
+                helper.join()
+        finally:
+            os._exit(0)
+    for place, (given, taken, target) in zip(places, lines):
+        for number in place:
+            os.dup2(given, number)
+        for number in (given, taken, target):
+            os.close(number)
+    return relay
+
+
 def exec_or_exit(argv: list[str], env: dict[str, str] | None = None, *, inherit_fds: bool = False) -> None:
     """Replace the current process on POSIX. On Windows it stays, so that inherited locks remain held, and is what the command
-    is elsewhere: ending it ends all that the command started."""
+    is elsewhere: ending it ends all that the command started. The command goes on when nobody reads any more what it prints
+    (``outlive_the_reader``): FORGE_HEARD_BY names the process that passes it on, 0 where there is none to wait for."""
+    env = dict(os.environ if env is None else env, FORGE_HEARD_BY=str(outlive_the_reader() or 0))
     if not IS_WINDOWS:
-        if env is not None:
-            os.execve(argv[0], argv, env)
-        else:
-            os.execvp(argv[0], argv)
+        os.execvpe(argv[0], argv, env)
         raise AssertionError('unreachable')
+    pipes: dict[str, int] = {}
+    if _has_a_reader(1):
+        pipes['stdout'] = subprocess.PIPE
+    if _has_a_reader(2):
+        pipes['stderr'] = subprocess.STDOUT if pipes and _one_reader() else subprocess.PIPE
     job = ProcessJob()
     job.attach(os.getpid())
     try:
-        code = wait_as_it(subprocess.Popen(argv, env=env, close_fds=not inherit_fds))
+        process = subprocess.Popen(argv, env=env, close_fds=not inherit_fds, **pipes)
+        helpers = [_Passing(pipe.fileno(), target) for pipe, target in ((process.stdout, 1), (process.stderr, 2)) if pipe is not None]
+        code = wait_as_it(process)
+        for helper in helpers:
+            quiet = 0
+            while helper.is_alive() and quiet < 2:  # a program that the command left at work can keep the pipe
+                helper.join(0.5)
+                quiet = 0 if helper.waits else quiet + 1    # but `| more` gets it all, however slowly a person reads
     finally:
         job.disarm()
-    sys.exit(code)
+    os._exit(ctypes.c_int(code).value)      # as after an exec: Python's own end would wait for a helper that still reads
 
 
 if IS_WINDOWS:
@@ -290,6 +399,22 @@ if IS_WINDOWS:
     _kernel32.Process32NextW.restype = _wintypes.BOOL
 
 
+def _stat(pid: int | str) -> list[bytes]:
+    """What Linux says of a process behind its name: its state, its parent, its group... Nothing where it cannot be read."""
+    try:
+        with open(f'/proc/{pid}/stat', 'rb') as stat:
+            return stat.read().rpartition(b')')[2].split()   # the program's name, in brackets, can hold anything
+    except OSError:
+        return []
+
+
+def _ended(stat: list[bytes]) -> bool:
+    """Whether these are the words (_stat) of a process that has ended and is only still listed, until its parent collects it. Where
+    nobody does, as in a container whose first program is `sleep infinity`, that is for ever, and a signal can be sent to it all the while.
+    The first thread of a process can end and others go on: then it runs."""
+    return stat[:1] in ([b'Z'], [b'X']) and stat[17:18] in ([b'0'], [b'1'])
+
+
 def pid_alive(pid: int, *, min_pid: int = 1) -> bool:
     """Return True iff ``pid`` names a running OS process (with ``pid >= min_pid``)."""
     if not isinstance(pid, int) or isinstance(pid, bool) or pid < min_pid:
@@ -300,10 +425,10 @@ def pid_alive(pid: int, *, min_pid: int = 1) -> bool:
         except (ProcessLookupError, OverflowError):
             return False
         except PermissionError:
-            return True
+            pass
         except OSError:
             return False
-        return True
+        return not _ended(_stat(pid))
 
     if pid > 0xFFFFFFFF:
         return False
@@ -344,6 +469,12 @@ def process_start_time(pid: int) -> str | None:
     return started if runs else None
 
 
+def _boot() -> str:
+    """What Linux calls the time since the computer was started: another text after each start."""
+    with open('/proc/sys/kernel/random/boot_id') as boot:
+        return boot.read().strip()
+
+
 def process_identity(pid: int) -> str | None:
     """What tells a process from a later one with the same number: text that stays the same while it runs, '' for one
     that ended and still waits for its parent, None when this system does not say. A file that names a forge process
@@ -353,9 +484,8 @@ def process_identity(pid: int) -> str | None:
     if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
         return None
     try:
-        with open(f'/proc/{pid}/stat', 'rb') as stat, open('/proc/sys/kernel/random/boot_id') as boot:
-            fields = stat.read().rpartition(b')')[2].split()   # the program's name, in brackets, can hold anything
-            return '' if fields[0] in (b'Z', b'X') else f'{boot.read().strip()}:{int(fields[19])}'
+        boot, stat = _boot(), _stat(pid)
+        return '' if _ended(stat) else f'{boot}:{int(stat[19])}'
     except (OSError, ValueError, IndexError):
         pass
     try:
@@ -376,6 +506,61 @@ def still_running(pid: int, identity: str | None = None) -> bool:
         return True
     now = process_identity(pid)
     return now is None or now == identity
+
+
+def process_space() -> str | None:
+    """The list of processes that this program sees, where a computer has several: on Linux a container has one of its own, and so
+    has the sandbox in which Codex and Claude Code run the commands of an agent. What runs outside has no number in it. None where
+    there is one list for all."""
+    try:
+        return os.readlink('/proc/self/ns/pid')
+    except OSError:
+        return None
+
+
+def named(pid: int) -> dict[str, object]:
+    """What a file of forge's keeps of a process, for record_runs."""
+    space = process_space()
+    return dict(pid=pid, id=process_identity(pid), **({'space': space} if space else {}))
+
+
+def within_reach(record: dict[str, object]) -> bool:
+    """Whether the number in this record (`named`) is of the list of processes that this program sees, and can be ended by it."""
+    space, here = record.get('space'), process_space()
+    return here is None or not isinstance(space, str) or space == here
+
+
+def record_runs(record: object, lock: str | os.PathLike[str] | None = None, *, group: bool = False) -> bool:
+    """Whether the process that a file names (`named`) still runs; with ``group``, anything of the group that it leads.
+
+    Its number says nothing in another list of processes (process_space): a run at work read as one that was killed when an agent looked
+    at it from its sandbox. ``lock`` is the file that the process holds locked for as long as it runs, and tells it there. Without
+    one it counts as running, as nobody can say otherwise. In the same list the lock is not asked: what a command that was killed had
+    started can hold it on, and whoever asks has it for an instant, in which a run that starts is refused (forge_flock.take)."""
+    if not isinstance(record, dict):
+        return False
+    pid, identity = record.get('pid'), record.get('id')
+    if within_reach(record):
+        return (group_running if group else still_running)(pid, identity)
+    try:
+        if not isinstance(identity, str) or identity.partition(':')[0] != _boot():
+            return False    # the computer was started again since
+    except OSError:
+        return False
+    return lock is None or _locked(lock)
+
+
+def _locked(path: str | os.PathLike[str]) -> bool:
+    """Whether somebody holds this file locked."""
+    import forge_flock
+    try:
+        with open(path, 'rb') as file:
+            forge_flock.flock(file, forge_flock.LOCK_SH | forge_flock.LOCK_NB)
+    except BlockingIOError:
+        return True
+    except OSError:         # not there, or not to be read
+        pass
+    return False
 
 
 def win_ps_table() -> dict[int, tuple[int, str, str]]:
@@ -520,11 +705,23 @@ def group_alive(pgid: int) -> bool:
         except ProcessLookupError:
             return False
         except PermissionError:
-            return True
+            pass
         except OSError:
             return False
-        return True
+        return not _group_ended(pgid)
     return pid_alive(pgid)
+
+
+def _group_ended(pgid: int) -> bool:
+    """Whether every process of this group has ended and is only still listed (_ended)."""
+    leader = _stat(pgid)
+    if leader and not _ended(leader):
+        return False
+    try:
+        listed = [stat for stat in map(_stat, filter(str.isdigit, os.listdir('/proc'))) if stat[2:3] == [b'%d' % pgid]]
+    except OSError:
+        return False    # not Linux
+    return bool(listed) and all(map(_ended, listed))
 
 
 def group_running(pid: int, identity: str | None = None) -> bool:

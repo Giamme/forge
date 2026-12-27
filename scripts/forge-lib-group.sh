@@ -55,13 +55,12 @@ group_size_limit() { # group_size_limit <plan> -> the diff size bound in KB
 
 group_candidate_remove() { # group_candidate_remove <plan> <repo> <path>: any earlier candidate, registered or not
   local plan="$1" repo="$2" path="$3"
-  git -C "$repo" worktree prune >/dev/null 2>&1
-  [ -e "$path" ] || [ -L "$path" ] || return 0
+  [ -e "$path" ] || [ -L "$path" ] || { forge_worktree_forget "$repo" "$path"; return 0; }
   if forge_worktree_remove "$repo" --force "$path" >/dev/null 2>&1; then
     forge_worktree_event removed "$plan" "$repo" "$path" - candidate
   fi
   rm -rf "$path"
-  git -C "$repo" worktree prune >/dev/null 2>&1
+  forge_worktree_forget "$repo" "$path"
 }
 
 # A group merges whole: only a member that was accepted is merged by itself before that. The review is about the others.

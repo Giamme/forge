@@ -4,6 +4,7 @@
 import { html, nothing } from '../~kit/html.js'
 import { countsOf, storyOf } from '../map/past.js'
 import { fileOf } from '../map/things.js'
+import { nothingOf } from '../read/git.js'
 import { heightsOfPast } from './heights.js'
 import { Scene } from './scene.js'
 import { day, number, plural } from './words.js'
@@ -11,8 +12,6 @@ import { day, number, plural } from './words.js'
 const BEAT = 1500 // ms, how long a stop stays while it plays
 const STILL = 900 // and after so long nothing moves any more
 const FLIGHT = 800 // ms, in which the view goes out to what is new
-// What git takes for a commit before the first: the tree with nothing in it.
-const NOTHING = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
 const YEARS = 3 * 365 * 86400 // seconds: a longer life is told by its years, a shorter one by its months
 
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -140,7 +139,7 @@ export class Film {
     const atlas = await past.at(to, this.how)
     if (this.wanted !== wanted || past !== this.past) return
     const [one, two] = [past.stops[to - 1], past.stops[to]]
-    const from = one?.commit ?? NOTHING
+    const from = one?.commit ?? nothingOf(two.commit) // which git takes for a commit before the first
     if (to !== this.at) this.wide = false
     this.at = to
     this.told[to] ??= this.wordsOf(to, atlas)

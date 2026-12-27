@@ -37,7 +37,8 @@ class SubmoduleRunTests(unittest.TestCase):
 
  def gitlink_without_files(self):
   # A gitlink whose commit exists nowhere offline and whose directory holds nothing.
-  self.git('update-index', '--add', '--cacheinfo', '160000,' + '1' * 40 + ',vendor/gone')
+  gone = '1' * len(self.git('rev-parse', 'HEAD').strip())
+  self.git('update-index', '--add', '--cacheinfo', f'160000,{gone},vendor/gone')
   self.git('commit', '-qm', 'gitlink')
 
  def worktrees(self, p):

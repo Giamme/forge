@@ -25,7 +25,27 @@ interface Page {
   title: string
   lead: ReactNode
   details?: ReactNode
-  steps: { label?: string; command: string | string[] }[]
+  fix?: { title: string; ways: { label?: string; command: string | string[] }[] }
+}
+
+// pythonBy is what puts a Python on the computer, by the system's own means.
+function pythonBy(os?: string): { label: string; command: string }[] {
+  if (os === 'windows') {
+    return [
+      { label: "Python's install manager, if you have none yet", command: 'winget install 9NQ7512CXL7T -e' },
+      { label: 'The newest Python, with it', command: 'py install default' },
+    ]
+  }
+  if (os === 'darwin') {
+    return [
+      { label: "Apple's command line tools, with git", command: 'xcode-select --install' },
+      { label: 'Or Homebrew', command: 'brew install python' },
+    ]
+  }
+  return [
+    { label: 'Debian, Ubuntu', command: 'sudo apt install python3' },
+    { label: 'Fedora', command: 'sudo dnf install python3' },
+  ]
 }
 
 function page(blocker: Blocker, status: AppStatus): Page {
@@ -53,7 +73,7 @@ function page(blocker: Blocker, status: AppStatus): Page {
             It looked on PATH and in the usual install folders, and found none.
           </p>
         ),
-        steps: [{ command: ['npm install -g @giamme/forge', 'forge install'] }],
+        fix: { title: 'Install forge', ways: [{ command: ['npm install -g @giamme/forge', 'forge install'] }] },
       }
     case 'forge-too-old':
       return {
@@ -65,22 +85,24 @@ function page(blocker: Blocker, status: AppStatus): Page {
             {forge.source && FOUND_BY[forge.source] ? `, ${FOUND_BY[forge.source]}.` : '.'}
           </p>
         ),
-        steps: [
-          { label: 'Installed with npm', command: ['npm install -g @giamme/forge@latest', 'forge install'] },
-          { label: 'A git checkout', command: 'forge update' },
-        ],
+        fix: {
+          title: 'Update forge',
+          ways: [
+            { label: 'Installed with npm', command: ['npm install -g @giamme/forge@latest', 'forge install'] },
+            { label: 'A git checkout', command: 'forge update' },
+          ],
+        },
       }
     case 'no-python':
       return {
         title: 'Python was not found',
-        lead: `forge reads its runs with Python ${status.min_python} or later, and the app found none on PATH.`,
-        steps: [],
+        lead: `forge reads its runs with Python ${status.min_python} or later, and the app found none on this computer.`,
+        fix: { title: 'Install Python', ways: pythonBy(status.os) },
       }
     case 'no-data':
       return {
         title: "forge's runs cannot be read",
         lead: sentence(status.data_server.error ?? 'The app cannot find where forge keeps its runs.'),
-        steps: [],
       }
   }
 }
@@ -130,8 +152,7 @@ function StartAgain() {
 }
 
 export function BlockedPage({ status, blocker }: { status: AppStatus; blocker: Blocker }) {
-  const { title, lead, details, steps } = page(blocker, status)
-  const more = steps.length > 0
+  const { title, lead, details, fix } = page(blocker, status)
   const canStart = !!useDesktop()?.canStart
   const again = canStart ? 'start Forge again' : 'open the app again'
   return (
@@ -146,9 +167,9 @@ export function BlockedPage({ status, blocker }: { status: AppStatus; blocker: B
           {details}
         </div>
         <ol aria-label="What to do" className="m-0 flex list-none flex-col gap-5 p-0">
-          {more && (
-            <Step number={1} title={blocker === 'forge-missing' ? 'Install forge' : 'Update forge'}>
-              {steps.map(({ label, command }) => (
+          {fix && (
+            <Step number={1} title={fix.title}>
+              {fix.ways.map(({ label, command }) => (
                 <div key={String(command)} className="flex flex-col gap-1">
                   {label && <span className="text-body text-ink-2">{label}</span>}
                   <CommandLine command={command} />
@@ -156,7 +177,7 @@ export function BlockedPage({ status, blocker }: { status: AppStatus; blocker: B
               ))}
             </Step>
           )}
-          <Step number={more ? 2 : undefined} title={`${more ? 'Then' : 'Fix it, then'} ${again}`}>
+          <Step number={fix ? 2 : undefined} title={`${fix ? 'Then' : 'Fix it, then'} ${again}`}>
             {canStart && <StartAgain />}
             <CommandLine command={REOPEN} />
           </Step>

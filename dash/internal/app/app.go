@@ -70,7 +70,7 @@ type Config struct {
 type Status struct {
 	App     string `json:"app"`
 	Version string `json:"version"`
-	// OS is the system that the app runs on, which a page in a browser on Windows cannot tell for an app in WSL.
+	// OS is this computer's system, as Go names it. The browser may be on another one: beside WSL, or at the end of a tunnel.
 	OS string `json:"os"`
 	// ReadOnly says the app changes nothing now: it was started read-only (ReadOnlyFlag, which the
 	// setting cannot undo), or the read-only setting is on.

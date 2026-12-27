@@ -53,4 +53,12 @@ exit /b 0
 
 :run
 "%BASH_EXE%" "%FORGE_SCRIPT%" %*
-exit /b %ERRORLEVEL%
+set "CODE=%ERRORLEVEL%"
+rem What Git Bash ends with when it could not start itself: bin/forge.js tells the same.
+if "%CODE%"=="256" goto :not_started
+if "%CODE%"=="-1073741502" goto :not_started
+exit /b %CODE%
+
+:not_started
+echo forge: Git Bash could not start, and forge needs it. Codex's sandbox on Windows does not let it: run this outside of the sandbox. 1>&2
+exit /b %CODE%

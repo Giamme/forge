@@ -34,6 +34,7 @@ import forge_models  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_prefs  # noqa: E402
 import forge_proc  # noqa: E402
+import forge_sandbox  # noqa: E402
 from forge_decide import profiles  # noqa: E402
 from forge_side import stored_features  # noqa: E402
 
@@ -85,6 +86,15 @@ class Invalid(Exception):
 
 
 # ------------------------------------------------------------------------------ what is here
+
+def app_installed() -> bool:
+    """Whether the dashboard app is on this machine. Its command leaves with 127 where it is not."""
+    command = forge_proc.bash_cmd(SCRIPTS.parent / 'forge', 'dash', 'status')
+    try:
+        return subprocess.run(command, capture_output=True, stdin=subprocess.DEVNULL, timeout=60).returncode != 127
+    except (OSError, subprocess.SubprocessError):
+        return True     # not known: nothing is said about it
+
 
 def detect() -> list:
     """The harnesses `forge-dispatch.sh doctor` finds on PATH. Offline: binaries only, no model call."""
@@ -399,11 +409,12 @@ def apply_memory(value: str, repo, report: list) -> None:
             marked = EXCLUDE_MARK in lines
             if value == 'local' and not marked:
                 exclude.parent.mkdir(parents=True, exist_ok=True)
-                exclude.write_text('\n'.join(lines + [EXCLUDE_MARK, '.forge/']) + '\n', encoding='utf-8')
+                exclude.touch()         # a new one is not for its owner alone: several people can share a repository
+                forge_posix.save_own(exclude, '\n'.join(lines + [EXCLUDE_MARK, '.forge/']) + '\n', shared=True)
             elif value != 'local' and marked:
                 at = lines.index(EXCLUDE_MARK)
                 del lines[at:at + 2]
-                exclude.write_text('\n'.join(lines) + ('\n' if lines else ''), encoding='utf-8')
+                forge_posix.save_own(exclude, '\n'.join(lines) + ('\n' if lines else ''), shared=True)
         except OSError as error:
             rc, text = 1, str(error)
     words = {'commit': 'commit .forge/ yourself to share it (forge never commits)',
@@ -427,7 +438,10 @@ def apply_actions(answers: dict, before: dict, interactive: bool, report: list) 
 
 
 def apply(answers: dict, repo, interactive: bool) -> list:
-    before = forge_prefs.prefs()
+    try:
+        before = forge_prefs.prefs(forge_prefs.load(strict=True))
+    except ValueError as error:
+        raise Invalid(error)
     report = []
     apply_models(answers, repo, report)
     apply_features(answers, report)
@@ -452,7 +466,7 @@ class Asker:
     def line(self, prompt: str) -> str:
         self.out.write(prompt)
         self.out.flush()
-        text = sys.stdin.readline()
+        text = forge_posix.typed_line()
         if not text:
             raise EOFError
         return text.strip()
@@ -583,10 +597,13 @@ def interview(found: list, rows: list, repo, earlier: dict, asker: Asker) -> dic
         ('deep', "on, and forge checks the run's own records for signs of a forge fault")], a['retro'])
     asker.say()
 
-    a['ui'] = asker.choice('forge-ui, the local run viewer in your browser:', [
+    a['ui'] = asker.choice('A live view of a run, in the dashboard app where you have it, else in your browser (forge-ui):', [
         ('ask', 'ask at each run'), ('always', 'open it for every run'), ('never', 'never open it')], a['ui'])
     if a['ui'] != 'never':
-        a['ui_controls'] = asker.choice('  Its controls (change a threshold, pin a model, retry):', [
+        if not app_installed():
+            asker.say('  The app is optional, and not installed yet: %s dash open offers to get it.'
+                      % ('forge.cmd' if forge_posix.IS_WINDOWS else 'forge'))
+        a['ui_controls'] = asker.choice("  forge-ui's controls (change a threshold, pin a model, retry):", [
             ('on', 'with controls'), ('off', 'read-only')], a['ui_controls'])
     asker.say()
 
@@ -786,6 +803,10 @@ def main(argv=None) -> int:
     if args.repo and not repo:
         print('forge setup: %s is not inside a git repository' % args.repo, file=sys.stderr)
         return 2
+    closed = forge_sandbox.unreadable(forge_prefs.path())
+    if closed:                            # else the answers would be the ones of somebody who gave none
+        print('forge setup: ' + closed, file=sys.stderr)
+        return 1
     rows = forge_models.registry_rows()
     try:
         if args.command == 'set':
@@ -835,6 +856,9 @@ def main(argv=None) -> int:
     except Invalid as error:
         print('forge setup: %s' % error, file=sys.stderr)
         return 2
+    except OSError as error:              # a full disk, a folder that takes no files
+        print('forge setup: ' + forge_sandbox.words(error), file=sys.stderr)
+        return 1
 
 
 if __name__ == '__main__':

@@ -10,6 +10,10 @@ forge runs on macOS, Linux, and Windows. It needs bash, git and Python 3.9 or la
 agent CLIs you route models through; the doctor below shows which ones it finds. Installing from
 npm brings none of these with it.
 
+With pyenv, asdf or mise a project can pin a Python that your computer does not have. forge then
+uses the one you have everywhere else, or the next `python3` on `PATH`, through a small wrapper in
+`~/.local/state/forge/bin`. Projects whose Python you have keep theirs for their checks.
+
 ### Windows
 
 On Windows, forge runs natively through Git Bash (`bin/forge.js` for npm, `forge.cmd` for CMD or
@@ -194,8 +198,8 @@ grok         found      /Users/you/.grok/bin/grok
 A `MISSING` harness is fine — forge only needs the ones you actually route models through.
 
 `forge doctor` runs the same check and ends with the skills part: the catalogue's age, skills no
-harness loads, broken links and name clashes, and which harnesses can run additive and isolated
-agents ([skills and agents](skills-and-agents.md#forge-doctor)).
+harness loads, broken links, a harness that still runs another forge, name clashes, and which
+harnesses can run additive and isolated agents ([skills and agents](skills-and-agents.md#forge-doctor)).
 
 **Binary presence is not reachability.** A harness can be installed and still fail on auth or
 billing (opencode in particular fails this way), and that failure only surfaces mid-dispatch.
@@ -281,7 +285,11 @@ silent offline, in a copied installation without Git, in CI (`CI` set) and with
 An npm installation has no Git upstream, so there the same daily check asks the npm registry
 for the package's `latest` (`npm_config_registry` when you set one, as npm does), and the line
 names npm's command instead: `forge 0.9.0 is available (you have 0.8): npm install -g
-@giamme/forge@latest && forge install`. `forge version` shows the same command.
+@giamme/forge@latest && forge install` (on Windows `npm.cmd install -g @giamme/forge@latest, then
+forge.cmd install`, which its own PowerShell takes too). `forge version` shows the same command.
+
+The first `forge install` after an update, and `forge update` itself, end with a line that says where
+the notes of the new version are.
 
 The default update requires a clean Git checkout and a branch with an upstream. Local
 changes, detached HEAD, fetch failures and diverged branches stop the update without
@@ -293,6 +301,35 @@ for optional Ripwire installation.
 
 An npm installation is not a Git checkout, so the updater stops there and prints the npm
 command [above](#from-npm) instead. `--local` still refreshes its harness installations.
+
+## Taking forge off again
+
+```bash
+forge uninstall                   # says what goes and what stays, and asks; --dry-run only says it
+npm uninstall -g @giamme/forge    # or delete the git checkout
+```
+
+npm runs nothing of a package's own when it takes it away, so `forge uninstall` comes first. What goes is
+what you can have again: the links that `forge install` made for your agents, and [the app](dashboard.md) with
+its icon, its window's browser data and what its extensions downloaded. It closes the app and its window
+before. It does nothing while a run is at work, and nothing when the app has terminals open and you don't let
+it close them.
+
+What was made stays, in case you come back. It is in three folders, the same on every system:
+
+| Folder | What is in it |
+|---|---|
+| `~/.local/share/forge` | the [dataset](dataset.md), forge's record of every run, and the runs you gave no folder of your own |
+| `~/.config/forge` | your settings, profiles and gates, the extensions you added, and the list of your runs |
+| `~/.local/state/forge` | what the app, its extensions and forge-ui keep between two starts, the findings you dismissed, and logs |
+
+`XDG_DATA_HOME`, `XDG_CONFIG_HOME` and `XDG_STATE_HOME` move them. `forge uninstall --all` deletes them too,
+after it has said how large each one is.
+
+forge never touches your projects for this. In a project, `.forge/` holds its memory, its check and its settings
+for forge; a run that did not finish has its worktrees in `.forge-worktrees/` beside the project, and its work
+on branches that begin with `forge/`. The command names the projects that have something of the kind, and the
+folders where you keep runs of your own.
 
 ## `scripts/forge-install.sh`
 

@@ -537,6 +537,6 @@ PY
 )
 FORGE_POOLS
   note "next: planning stage $(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("stage", "?"))' "$new/chain.json" 2>/dev/null) in $new, from the integration branch of $PLAN"
-  /bin/bash "$SELF" auto "$new" --repo "$repo" --goal-file "$new/request.md" --plan always --planner "$PLANNER" \
+  FORGE_HEARD_BY=0 /bin/bash "$SELF" auto "$new" --repo "$repo" --goal-file "$new/request.md" --plan always --planner "$PLANNER" \
     --after "$PLAN" ${pools[@]+"${pools[@]}"} ${EXTRA[@]+"${EXTRA[@]}"}
 }

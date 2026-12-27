@@ -186,6 +186,10 @@ forge/<run-id>--<task-id>/<subtask-id>           a subtask's branch
 forge/<run-id>--<task-id>-integration            the subtasks' integration branch, merged into forge/<run-id>/<task-id>
 ```
 
+Where you cannot make a folder beside the project, `.forge-worktrees` stands in forge's own data folder instead, one for each project:
+`~/.local/share/forge/worktrees/<project>-<key>/.forge-worktrees/` (`FORGE_DATA_HOME` moves it). So it is in a dev container, which
+mounts the project in `/workspaces`: that folder is root's. The plan's `wt_root` file has the folder of its run.
+
 A group review's files are what each outcome writes. The rules are in
 [Groups and group review](../references/decompose-opt-in.md#groups-and-group-review-opt-in).
 

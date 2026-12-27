@@ -96,7 +96,7 @@ SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Windows: re-run inside MSYS2 when started from Git Bash (no-op elsewhere).
 . "$SKILL_DIR/scripts/forge-win.sh"
 source "$SKILL_DIR/scripts/forge-lib-env.sh"
-forge_ensure_python3
+forge_ensure_python3 "$@"
 REGISTRY="${FORGE_REGISTRY:-$SKILL_DIR/registry.tsv}"
 RUNTIME="$SKILL_DIR/scripts/forge-runtime.py"
 GUARD="$SKILL_DIR/scripts/forge-guard.py"
@@ -1288,7 +1288,7 @@ if [ "${LIMIT:-0}" != "0" ]; then
   (
     # It outlives a dispatch that is killed outright. It must not hold the lock of the run until its time is up, nor
     # end a stranger then: the harness is gone, and its number may be somebody else's.
-    case "${FORGE_LOCK_FD:-}" in ''|*[!0-9]*) ;; *) eval "exec $FORGE_LOCK_FD>&-" ;; esac
+    forge_unlock
     sleep "$LIMIT"
     kill -0 "$hpid" 2>/dev/null || exit 0
     is="$( [ -z "${hident:-}" ] || python3 "$GUARD" identity "$hwinpid" 2>/dev/null )"
@@ -1453,4 +1453,5 @@ if [ "$rc" -ne 0 ]; then
   exit 4
 fi
 write_continue continued
-echo "forge: $ROLE done in ${DURATION}s -> $LAST" >&2
+note "$ROLE done in ${DURATION}s -> $LAST"
+exit 0      # also where that line could not be written: a caller takes the number for the model's
