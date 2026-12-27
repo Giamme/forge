@@ -11,7 +11,7 @@ import { useRun, useSteady } from '@/lib/live'
 import { arrowsGo, oneStop } from '@/lib/one-stop'
 import { runTitle } from '@/lib/runview'
 import { totalsOf } from '@/lib/runtotals'
-import { RUN_STATES, runState, stripOf } from '@/lib/status'
+import { runLook, stripOf } from '@/lib/status'
 import { clock, useNow } from '@/lib/time'
 import { useCommands } from '@/workbench/context'
 import { PieceSections } from '@/workbench/PieceSections'
@@ -27,7 +27,7 @@ export function RunPeek({ run }: { run: string | null }) {
   const now = useNow(1000)
   const detail = live.value
   if (!detail) return <Reading what="the run" error={live.error} />
-  const state = RUN_STATES[runState(detail)]
+  const state = runLook(detail)
   const totals = totalsOf(detail, now / 1000)
   return (
     <div data-slot="selected-run" className="flex h-full min-h-0 flex-col">

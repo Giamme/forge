@@ -124,6 +124,12 @@ describe('the palette by destination', () => {
     expect(n.pickTask).toHaveBeenCalledWith('cart/cart-code', 'k1')
   })
 
+  it('says of a run that it did not get into your branch', () => {
+    const kept = (state: string) => destinations(data({ runs: [runSummary({ key: 'k9', counts: { MERGED: 2 }, not_taken: { branch: 'main', state, at: 1 } })] }), nav()).find((item) => item.id === 'run:k9')
+    expect(kept('checks')).toMatchObject({ lamp: 'red', note: { text: 'Not in main', alert: true } })
+    expect(kept('moved')).toMatchObject({ lamp: 'hollow-amber', note: { text: 'Not in main', alert: false } })
+  })
+
   it('finds a setting by its name or by another word for it, and goes to it on its page', () => {
     const n = nav()
     const items = destinations(data(), n)

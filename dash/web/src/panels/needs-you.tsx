@@ -21,7 +21,7 @@ import { withParts } from '@/lib/parts'
 import { planHref, planTitle, usePlans, type Plan } from '@/lib/plans'
 import { runTitle } from '@/lib/runview'
 import { useSettled } from '@/lib/settled'
-import { RUN_STATES, runState, statusesOf } from '@/lib/status'
+import { notIn, runLook, statusesOf } from '@/lib/status'
 import { useNow, waited } from '@/lib/time'
 import { useCommands } from '@/workbench/context'
 import { PieceKeys } from '@/workbench/Pieces'
@@ -182,20 +182,21 @@ function ApprovalItem({ run, mine, onAside }: { run: RunSummary; mine?: Plan; on
   )
 }
 
-// StoppedItem is a run that stopped before its work was done: what stopped it, and the key that goes on.
+// StoppedItem is a run that stopped before its work was done, or that did not get into the branch it was wanted in: what
+// stopped it, and the key that goes on.
 function StoppedItem({ run: summary, onAside }: { run: RunSummary; onAside: () => void }) {
   const store = useCommands()
   const live = useRun(summary.key)
   const now = useNow(30_000) / 1000
   const next = live.value ? nextOf(live.value, now, null) : null
-  const state = RUN_STATES[runState(summary)]
+  const state = runLook(summary)
   return (
     <li className={ITEM} data-needs={summary.key} aria-busy={(!live.value && live.loading) || undefined}>
       <NextWords
         next={next ?? { lamp: state.lamp, text: runTitle(summary), also: [] }}
         now={now}
         small={
-          <From kind="Stopped" since={summary.updated} about={aboutItem(summary, '', 'STOPPED')}>
+          <From kind={notIn(summary) ? 'Not taken in' : 'Stopped'} since={summary.updated} about={aboutItem(summary, '', 'STOPPED')}>
             <AddressLink href={runHref(summary.key)} onOpen={() => store.openRun(summary.key)} title="Show this run">
               {next ? `${runTitle(summary)} · ${repoName(repoOf(summary))}` : repoName(repoOf(summary))}
             </AddressLink>

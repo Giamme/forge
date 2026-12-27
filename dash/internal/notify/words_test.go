@@ -35,6 +35,10 @@ func TestTheNotesSpeakOfARunAsItsPageDoes(t *testing.T) {
 		Reviews []struct {
 			Verdict, Says, Lamp string
 		} `json:"reviews"`
+		Unreviewed []struct {
+			Infra      stop `json:"infra"`
+			Says, Lamp string
+		} `json:"unreviewed"`
 		States []struct {
 			Name  string  `json:"name"`
 			Run   summary `json:"run"`
@@ -93,6 +97,17 @@ func TestTheNotesSpeakOfARunAsItsPageDoes(t *testing.T) {
 			t.Errorf("%s: %s %q, not %s %q", c.Verdict, n.Lamp, n.Title, c.Lamp, c.Says)
 		}
 	}
+	for _, c := range said.Unreviewed {
+		var d detail
+		if err := json.Unmarshal([]byte(`{"final_review": {}}`), &d); err != nil {
+			t.Fatal(err)
+		}
+		d.FinalReview.Infra = &c.Infra
+		n := reviewNote(summary{Goal: "Import the ledger"}, &launch{Command: "review"}, &d, 0)
+		if n.Title != "The final review did not take place: Import the ledger" || n.Meta != c.Says || n.Lamp != c.Lamp {
+			t.Errorf("%s: %s %q %q, not %s %q", c.Infra.Cause, n.Lamp, n.Title, n.Meta, c.Lamp, c.Says)
+		}
+	}
 	for _, c := range said.States {
 		if got := stateOf(c.Run); got != c.State {
 			t.Errorf("%s: %s, not %s", c.Name, got, c.State)
@@ -121,7 +136,7 @@ func TestTheNotesSpeakOfARunAsItsPageDoes(t *testing.T) {
 			t.Errorf("%s: %q, not %q", c.Name, got, c.Says)
 		}
 	}
-	if len(said.Solo) == 0 || len(said.Asks) == 0 || len(said.Waits) == 0 || len(said.Stops) == 0 || len(said.Groups) == 0 || len(said.Reviews) == 0 || len(said.States) == 0 || len(said.Logs) == 0 || len(said.Splits) == 0 {
+	if len(said.Solo) == 0 || len(said.Asks) == 0 || len(said.Waits) == 0 || len(said.Stops) == 0 || len(said.Groups) == 0 || len(said.Reviews) == 0 || len(said.Unreviewed) == 0 || len(said.States) == 0 || len(said.Logs) == 0 || len(said.Splits) == 0 {
 		t.Fatal("testdata/words.json has nothing to compare")
 	}
 }

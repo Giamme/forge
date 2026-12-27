@@ -472,15 +472,17 @@ views, an empty workspace) says what goes there, with a way to start.
 ## Runs
 
 The sidebar lists your plans, the runs at work, those that wait for you (a question, a decision, or a
-run that stopped before its work was done, as on Home) and the last thirty that ended. **All runs** has
-two tabs. **Table** has a row for each run: its state, its repository, its tasks, the final review, the
-checks after the last merge, its models, how long its agents worked and when it last changed. The rows
-stand under their repository, their state or their day, each heading with its totals. Find runs by the
-words of their goal, repository or branch, and keep one state with a press; **Filters**, beside the
-selected run, has the rest (repository, start, kind, model, final review), and each filter that is on
-stands over the table, to take off. **Columns** picks what the table shows, a heading sorts it, and an
-edge between two headings can be dragged. The same runs also show as blocks by repository, each with a
-mark for each task, how it ended and how long ago.
+run that stopped before its work was done or did not get into your branch, as on Home) and the last
+thirty that ended. A run whose work is done says where that is: **In main**, or **Not in main** once it
+was to go there and something stood in the way. **All runs** has two tabs. **Table** has a row for each
+run: its state, its repository, its tasks, the final review, the checks after the last merge, its
+models, how long its agents worked and when it last changed. The rows stand under their repository,
+their state or their day, each heading with its totals. Find runs by the words of their goal, repository
+or branch, and keep one state with a press; **Filters**, beside the selected run, has the rest
+(repository, start, kind, model, final review), and each filter that is on stands over the table, to
+take off. **Columns** picks what the table shows, a heading sorts it, and an edge between two headings
+can be dragged. The same runs also show as blocks by repository, each with a mark for each task, how it
+ended and how long ago.
 **Cloud** is forge-ui's run cloud in its five layouts. Opening a run shows its page.
 
 ### What comes next
@@ -505,6 +507,7 @@ now** puts a run aside there until something changes in it, and a plan for good:
 | has checks that fail, or a final review that asks for changes | how many | **Plan a fix**, with the goal written from what failed |
 | passes its checks alone, and fails them together with your branch | how many tests fail, and that your branch is as it was | **See what failed**, and **Plan a fix**, which starts where the two are together |
 | has a final review that says nothing clear, or that does not count since files changed while it read them | which of the two | **Review it again**, or **Take it into** your branch without one |
+| has a final review that never took place, since its model was not signed in or had no usage left | which of the two, and when a limit lifts | **Sign in to Claude** (or Codex), and the same once more |
 | is done | the size of the change, whether checks and review pass, and what a review that passed it found all the same | **Take it into** your branch, a review of the whole, **Plan a follow-up** |
 | is the first part of a larger goal | which part comes next | **Plan the next stage** |
 | is in your branch | the branch | the next stage, if the goal has one |
@@ -589,7 +592,8 @@ Such a run is not taken up again: to go on, start it again where you started it.
 
 **Needs you**, on Home and as a panel, collects what waits for a person: a question to answer, a decision on
 a failed task, a step outside forge to do, a plan to approve, a planning that failed, and the runs of the
-last days that stopped or whose tasks, checks or final review failed. Each is answered in its own row.
+last days that stopped, whose tasks, checks or final review failed, or that did not get into your branch. Each is
+answered in its own row.
 
 ### New run
 

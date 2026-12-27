@@ -490,7 +490,12 @@ nothing when there is none. Every other response keeps
   epoch or `null`. Absent before that, and again once the run accepted more work since. A run that another went on
   from (`followed_by`) lands with that one, which has its work: taking in the last of a chain brings all of it. A
   merge made any other way (by hand, through a pull request) is known here, with `at` `null`, once `GET
-  /api/runs/<key>/landing` found the work in the branch: this list asks git nothing itself.
+  /api/runs/<key>/landing` found the work in the branch: this list asks git nothing itself, but for a run that `forge
+  integrate` could not take in, at most every ten seconds.
+- `not_taken`: `{branch, state, at}` when the newest `forge integrate` did not take the run's work into `branch`: `state` is
+  how that ended (`conflict`, `refused`, `checks`, `review` or `moved`, from its `integrate.result`), `at` its epoch or
+  `null`. RunDetail's `integration` has the rest of it. Absent before any try, while one is on its way, once the work
+  `landed`, and once the run accepted more work since.
 - `after`: `{key, run_id, path}` of the plan this one goes on from (its `after` file, `plan --after`), else `null`;
   `run_id` is `null` once that one is gone. `followed_by`: `[{key, run_id}]`, the listed runs that go on from this one,
   without a plan whose planning failed. Both on RunDetail too.
@@ -1170,6 +1175,8 @@ RunFindings' Findings carry `facts` too.
   publishes nothing).
 - `state`: `done` with a verdict, `infra` with `qa.infra`, `running` when it is the newest
   review, has `qa.input` and is still in hand (below), else `orphaned`: it was stopped or killed.
+- `infra`: what stopped its reviewer, of a review whose `state` is `infra` (absent on any other): the record in
+  `qa.infra`, in the shape of a task's `infra` above.
 - `spec`, `threshold`, `base`, `tip`, `integration` come from `review.meta` (`threshold=none` is
   `null`). `integration` is the integration-branch commit the reviewed result contains, or `null`
   when missing, empty, or not a commit. A commit is the object name `git rev-parse` writes: 40
@@ -1555,8 +1562,8 @@ part of no summary: the branch and the changes nobody committed are the user's, 
 
 - `gone`: the run's repository is not there (the other fields are `null`).
 - `branch`: the one checked out in it, which `integrate` merges into; `null` when none is, and `integrate` refuses.
-- `has`: whether that branch holds all the work the run accepted, however it got there; `null` before the first merge
-  or when git did not say.
+- `has`: whether that branch holds all the work the run accepted, however it got there: its commit, or each file as the
+  run left it, as after a merge that squashes; `null` before the first merge or when git did not say.
 - `dirty`: what is changed and not committed, on which `integrate` refuses, without forge's own `.forge/memory.md` and
   `.forge/ledger.tsv`: how many paths, and the first 10. `null` when git did not say.
 - `change`: the files and lines the run changed in all, `.forge` left out; `null` before the first merge.

@@ -10,7 +10,7 @@ import { earlierGoals, useDraft } from '@/lib/plans'
 import { usePrefsStore } from '@/lib/prefs'
 import { sameFolder } from '@/lib/projects'
 import { runTitle } from '@/lib/runview'
-import { RUN_STATES, runState } from '@/lib/status'
+import { runLook } from '@/lib/status'
 import { ago, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { takeGoal } from './take-goal'
@@ -43,7 +43,7 @@ export function EarlierGoals() {
       ) : (
         <ul className="@container -mx-2 m-0 flex list-none flex-col p-0">
           {rows.map((run) => {
-            const look = RUN_STATES[runState(run)]
+            const look = runLook(run)
             return (
               <li key={run.key}>
                 <button

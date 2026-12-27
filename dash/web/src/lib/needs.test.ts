@@ -40,6 +40,10 @@ describe('what waits for you', () => {
     const wrong = { ...stopped, counts: { MERGED: 2 }, verification_status: 'FAIL' }
     expect(stoppedOnYou({ ...wrong, landed: { branch: 'main', at: 1 } }, now)).toBe(false)
     expect(stoppedOnYou({ ...wrong, followed_by: [{ key: 'k2', run_id: null }] }, now)).toBe(false)
+    // It is done, and did not get in.
+    const kept = { ...stopped, counts: { MERGED: 2 }, not_taken: { branch: 'main', state: 'checks', at: 1 } }
+    expect(stoppedOnYou(kept, now)).toBe(true)
+    expect(stoppedOnYou({ ...kept, landed: { branch: 'main', at: 2 } }, now)).toBe(false)
     // At work, finished, asking, or not the user's to go on with.
     expect(stoppedOnYou({ ...stopped, at_work: { command: 'run', at: now } }, now)).toBe(false)
     expect(stoppedOnYou({ ...stopped, counts: { MERGED: 2 } }, now)).toBe(false)
