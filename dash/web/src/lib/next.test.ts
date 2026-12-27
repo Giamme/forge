@@ -187,7 +187,7 @@ describe('what comes next on a run', () => {
     const lost = (harness: string) =>
       nextOf(run([merged('a'), task({ id: 'b', status: 'INFRA', infra: { cause: 'auth', harness, model: null, reset_at: null, detail: null, needs_you: true, hint: `log in to ${harness} again` } })]), NOW)
     const next = lost('claude')
-    expect(next).toMatchObject({ lamp: 'hollow-red', text: 'Claude is not signed in.', why: 'Log in to Claude again. 1 task of 2 is left.', act: { do: 'sign-in', harness: 'claude' }, also: [{ do: 'go-on', retry: [] }] })
+    expect(next).toMatchObject({ lamp: 'hollow-red', text: 'Claude is not signed in.', why: '1 task of 2 is left.', act: { do: 'sign-in', harness: 'claude' }, also: [{ do: 'go-on', retry: [] }] })
     expect(actLabel(next!.act!, run([]))).toBe('Sign in to Claude')
     // Grok has no command for it that the app knows.
     expect(lost('grok')).toMatchObject({ why: 'Log in to Grok again. 1 task of 2 is left.', act: { do: 'go-on', retry: [] } })
@@ -232,7 +232,7 @@ describe('what comes next on a run', () => {
     const live = (scheduler: Partial<NonNullable<RunDetail['scheduler']>>, tasks = waiting) => nextOf(run(tasks, { at_work: { command: 'run', at: NOW }, scheduler: { ...LIVE, ...scheduler } }), NOW)
     const pause = { scope: 'harness:claude', class: 'usage_limit', harness: 'claude', model: null, until: NOW + 60, exhausted: false, reset_at: NOW + 3600, needs_you: false, hint: null }
     expect(live({ pauses: [pause] })).toMatchObject({ lamp: 'hollow-amber', text: "Claude's usage limit is reached.", why: expect.stringMatching(/, in 1h00m\. The run goes on by itself then\.$/) })
-    expect(live({ pauses: [{ ...pause, until: null, reset_at: null, needs_you: true, class: 'auth', hint: 'log in to claude again' }] })).toMatchObject({ lamp: 'hollow-red', why: 'Log in to Claude again.', act: { do: 'sign-in', harness: 'claude' } })
+    expect(live({ pauses: [{ ...pause, until: null, reset_at: null, needs_you: true, class: 'auth', hint: 'log in to claude again' }] })).toMatchObject({ lamp: 'hollow-red', text: 'Claude is not signed in.', why: undefined, act: { do: 'sign-in', harness: 'claude' } })
     // With a task at work, the table says who waits.
     expect(live({ pauses: [pause] }, [task({ id: 'a', status: 'RUNNING' }), ...waiting])).toBeNull()
     expect(live({ drained: true })).toMatchObject({ text: 'Nothing new starts until you let the run go on.', act: { do: 'carry-on' } })

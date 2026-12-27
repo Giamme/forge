@@ -27,6 +27,7 @@ export function PlanFailed({ plan }: { plan: Plan }) {
   const trust = cause === 'not_yours' ? plan.failure?.words : undefined // has git read a folder of another user's
   const failure = noPlan(plan, useNow(30_000) / 1000)
   const worked = (plan.planner_events ?? []).some((event) => event.kind !== 'text')
+  const before = make || trust || failure.account // what to do first: planned again as it is, it fails again
   return (
     <>
       <section aria-label="Why there is no plan" data-needs={plan.key} className="flex max-h-[60%] flex-none flex-col overflow-auto px-3.5 py-4">
@@ -39,7 +40,7 @@ export function PlanFailed({ plan }: { plan: Plan }) {
             </Clamp>
           )}
           <div className="mt-3 flex flex-wrap gap-1.5">
-            <SignInKey failure={failure} size="default" />
+            <SignInKey failure={failure} first />
             {make && (
               <Button onClick={() => makeReady(plan.repo!, { commit: cause === 'no_commit', onDone: () => setReady(true), goOn: () => again?.() })} data-goes-on>
                 {make}
@@ -47,9 +48,9 @@ export function PlanFailed({ plan }: { plan: Plan }) {
               </Button>
             )}
             <ByHandKey manual={{ note: '', copy: trust, runs: true }} title="Trust this folder" />
-            <Button variant={make || trust ? 'outline' : 'default'} disabled={!again} onClick={() => again?.()} data-goes-on>
+            <Button variant={before ? 'outline' : 'default'} disabled={!again} onClick={() => again?.()} data-goes-on>
               Plan again
-              {!make && !trust && <Icon name="arrow" size={13} />}
+              {!before && <Icon name="arrow" size={13} />}
             </Button>
             <DiscardKey plan={plan} />
           </div>

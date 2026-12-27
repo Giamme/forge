@@ -52,9 +52,9 @@ export function hintText(hint: string | null, harness: string | null): string | 
 }
 
 // helpText is what helps against a stop that needs a person: when its limit lifts, and forge's advice. That for a usage
-// limit is about forge's own pools of models, so the keys beside it say it here.
+// limit is about forge's own pools of models, so the keys beside it say it here; and where a key signs one in, it says so.
 export function helpText({ cause, hint, harness, lifts }: { cause: string | null; hint: string | null; harness: string | null; lifts: number | null | undefined }, now: number): string | undefined {
-  return joined(!!lifts && lifts > now && liftsAt(lifts, now), cause !== 'usage_limit' && hintText(hint, harness))
+  return joined(!!lifts && lifts > now && liftsAt(lifts, now), cause !== 'usage_limit' && !signInTo(cause, harness) && hintText(hint, harness))
 }
 
 // The commands that sign a person in, of the harnesses that have one.

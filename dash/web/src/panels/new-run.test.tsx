@@ -894,6 +894,20 @@ describe('Approval', () => {
     await waitFor(() => expect(opened(h)).toEqual([{ typed: trust, title: 'Trust this folder' }]))
   })
 
+  it('signs in to a planner that is signed out before it plans again', async () => {
+    const { h } = await panel(<ApprovalPanel />, {
+      values: { 'newrun.plan': 'p1' },
+      routes: { [PLAN_PATH]: failed({ failure: { text: 'Claude is not signed in.', code: 8, cause: 'auth', harness: 'claude', hint: 'log in to claude again' } }), 'POST /app/terminals': TERMINAL },
+    })
+    const why = await screen.findByRole('region', { name: 'Why there is no plan' })
+    // Planned again as it is, it fails again: the key that signs in is the one that moves the page on.
+    expect(within(why).getByRole('button', { name: 'Sign in to Claude' })).toHaveAttribute('data-variant', 'default')
+    expect(within(why).getByRole('button', { name: 'Plan again' })).toHaveAttribute('data-variant', 'outline')
+    expect(within(why).getByText('Another planner can do it: pick one in Plan settings.')).toBeInTheDocument()
+    await userEvent.click(within(why).getByRole('button', { name: 'Sign in to Claude' }))
+    await waitFor(() => expect(opened(h)).toEqual([{ typed: 'claude auth login', title: 'Sign in to Claude' }]))
+  })
+
   it('says when a limit lifts, and gives the end of the log where the planner did nothing', async () => {
     const reset = Date.now() / 1000 + 1800
     await panel(<ApprovalPanel />, {

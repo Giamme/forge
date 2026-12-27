@@ -618,8 +618,9 @@ goal with the settings beside it, and **Discard** drops the plan. A plan waits a
 sidebar lists it with its size. Once you approve one plan of a goal, its other plans no longer ask for you.
 
 When no plan comes of a goal, the page says why in a sentence: a usage limit and when it lifts, a harness
-that is not signed in, a question the planner asks, a goal it had nothing to do for. What the planner said
-stands below it, the goal is kept, and **Plan again** takes the place of the planning that failed.
+that is not signed in, with the key that signs you in, a question the planner asks, a goal it had nothing to
+do for. What the planner said stands below it, the goal is kept, and **Plan again** takes the place of the
+planning that failed.
 
 A goal can be too large for one plan. The planner then plans its first part and names the rest, and the app
 offers **Plan the next stage** once the run is done.
