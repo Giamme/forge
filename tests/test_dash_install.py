@@ -138,6 +138,13 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual([f for f in files if f.lstrip('!').startswith('dash')], [])
 
 
+def windows_said(number, words='An Application Control policy has blocked this file'):
+    """What Python raises there for a program that Windows does not let start."""
+    error = OSError(22, words)
+    error.winerror = number
+    return error
+
+
 class InstallTests(unittest.TestCase):
     """install() against a local release folder, for every build the release carries."""
 
@@ -213,6 +220,36 @@ class InstallTests(unittest.TestCase):
         self.assertIn('nothing was installed', str(caught.exception))
         self.assertEqual((self.home / 'forge-dash').read_bytes(), before)
         self.assertEqual(self.leftovers(), [])
+
+    def test_an_update_that_windows_does_not_let_start_leaves_the_app_that_was_there(self):
+        release(self.tmp / 'releases', '10.0', {name: data + b'new' for name, data in self.programs.items()})
+        with mock.patch.object(INSTALL, 'start_error', return_value=windows_said(4551)) as tried:
+            INSTALL.install('9.9', ('windows', 'amd64'))    # there is nothing to lose yet
+            with self.assertRaises(INSTALL.Refused) as caught:
+                INSTALL.install('10.0', ('windows', 'amd64'))
+        tried.assert_called_once()
+        self.assertIn('Windows does not let the app start', str(caught.exception))
+        self.assertIn('The app that was there stays', str(caught.exception))
+        self.assertEqual((self.home / 'forge-dash.exe').read_bytes(), self.programs['forge-dash-windows-amd64.exe'])
+        self.assertEqual(INSTALL.installed_version(), '9.9')
+        self.assertEqual(self.leftovers(), [])
+        # Any other trouble with starting it, as a program for another system has here, does not keep an update out.
+        INSTALL.install('10.0', ('windows', 'amd64'))
+        self.assertEqual(INSTALL.installed_version(), '10.0')
+
+    def test_what_windows_has_against_the_app(self):
+        program = self.home / 'forge-dash.exe'
+        for number, smart, words in [
+                (4551, True, ['Smart App Control is on', 'under App & browser control']),
+                (4551, False, ['whoever manages this computer', 'forge-dash-window.exe in %s' % self.home]),
+                (1260, False, ['whoever manages this computer']),
+                (225, False, ['virus scanner', 'Protection history'])]:
+            with self.subTest(number=number, smart=smart), mock.patch.object(INSTALL, 'smart_app_control', return_value=smart):
+                said = INSTALL.windows_refuses(windows_said(number), program)
+                for part in ['(An Application Control policy has blocked this file)', *words]:
+                    self.assertIn(part, said)
+        for other in (None, OSError(8, 'Exec format error'), windows_said(5, 'Access is denied'), subprocess.TimeoutExpired('x', 1)):
+            self.assertEqual(INSTALL.windows_refuses(other, program), '')
 
     def test_a_wrong_checksum_on_a_fresh_machine_leaves_no_program(self):
         (self.place / 'forge-dash-darwin-arm64').write_bytes(b'tampered\n')
@@ -437,6 +474,28 @@ class CommandTests(unittest.TestCase):
             INSTALL.add_icon(self.program)
         self.assertIn('Exec format error', said.getvalue())
         self.assertIn('`forge dash icon` adds it', said.getvalue())
+
+    def test_an_app_that_windows_does_not_let_start_is_told_of_once(self):
+        for opens, count in ((False, 1), (True, 0)):    # when it opens right after, that says so
+            with self.subTest(opens=opens), mock.patch.object(INSTALL.subprocess, 'run', side_effect=windows_said(4551)), \
+                    mock.patch('sys.stderr', new_callable=io.StringIO) as said:
+                INSTALL.add_icon(self.program, opens)
+            self.assertEqual(said.getvalue().count('Windows does not let the app start'), count, said.getvalue())
+            self.assertNotIn('`forge dash icon`', said.getvalue())
+
+    def test_a_program_that_does_not_start_says_why(self):
+        self.assertEqual(self.forge('install', '--yes').returncode, 0)
+        self.program.write_bytes(b'#!/no/such/interpreter\n')
+        for args in (['open'], ['status'], []):
+            with self.subTest(args=args):
+                result = self.forge(*args)
+                self.assertEqual(result.returncode, 126, result.stderr)
+                self.assertIn('forge dash: the app does not start: ', result.stderr)
+                self.assertIn('`forge ui` shows your runs in the browser', result.stderr)
+        self.program.write_bytes(b'#!/bin/sh\necho "$*"; exit 3\n')   # and one that starts has the last word
+        self.assertEqual([self.forge('open').returncode, self.forge('open').stderr], [3, ''])
+        bare = self.forge()
+        self.assertEqual([bare.returncode, bare.stderr], [2, '--help\n'])
 
     def test_a_linux_without_a_desktop_is_promised_no_icon(self):
         with mock.patch.dict(os.environ, {'XDG_STATE_HOME': str(self.tmp / 'state')}), \
