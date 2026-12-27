@@ -90,7 +90,7 @@
       "name": "ui.toast",
       "permission": "",
       "answers": "page",
-      "about": "A toast: {title, description, lamp}, cut at 200 and 400 characters. Three of an extension show or wait at a time, and the next takes the place of one of them"
+      "about": "A toast: {title, description, lamp}, cut at 200 and 400 characters. Three of an extension show or wait at a time, and the next takes the place of one of them. The same words once more are the same toast"
     },
     {
       "name": "ui.status",
