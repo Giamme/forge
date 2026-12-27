@@ -23,17 +23,20 @@ const popup =
 // Where the tick of an entry is: the place of an icon, so that both stand in one line.
 const mark = 'pointer-events-none absolute left-2 inline-flex size-3.5 items-center justify-center'
 
+// A menu at a point is sticky: where it fits neither under the point nor over it, it lies beside it, whole. Without that
+// it is cut to the larger of the two rooms, and nothing says that there is more of it.
 function DropdownMenuContent({
   align = 'start',
   alignOffset = 0,
   side = 'bottom',
   sideOffset = 4,
+  sticky,
   anchor,
   container,
   className,
   ...props
 }: MenuPrimitive.Popup.Props &
-  Pick<MenuPrimitive.Positioner.Props, 'align' | 'alignOffset' | 'side' | 'sideOffset' | 'anchor'> &
+  Pick<MenuPrimitive.Positioner.Props, 'align' | 'alignOffset' | 'side' | 'sideOffset' | 'sticky' | 'anchor'> &
   Pick<MenuPrimitive.Portal.Props, 'container'>) {
   const home = usePopupHome()
   return (
@@ -46,6 +49,7 @@ function DropdownMenuContent({
         alignOffset={alignOffset}
         side={side}
         sideOffset={sideOffset}
+        sticky={sticky}
       >
         <MenuPrimitive.Popup data-slot="dropdown-menu-content" className={cn(popup, className)} {...props} />
       </MenuPrimitive.Positioner>
