@@ -188,11 +188,13 @@ export function toolsOf(desk, { forge, room, library }) {
       const comfy = room.engines.find(({ ways }) => ways)
       const ready = stands.filter(({ missing }) => !missing)
       const { ways, picked } = ready.some(({ one }) => one === comfy) ? await comfy.ways() : { ways: [] }
+      const [drawn, left] = [room.orders.filter(({ stage }) => stage !== 'left'), room.orders.filter(({ stage }) => stage === 'left')]
       return [
         ready.length ? `draw uses ${engineNames[ready[0].one.id]} now.` : 'Nothing can draw now.',
         ...stands.map(({ one, missing }) => `- ${engineNames[one.id]} (engine ${one.id}): ${missing ?? `ready, ${tookSay(library.pace[one.id])}`}`),
         ...(ways.length ? [`ComfyUI draws with ${ways.find(({ id }) => id === picked)?.title}; the user picks another of ${many(ways.length, 'way')} in Imagine, under what draws.`] : []),
-        ...(room.orders.length ? [`Being drawn, one after the other: ${listed(room.orders.map(({ words, count, n, by, stage }) => `${quoted(words, 60)} (${stage === 'waits' ? 'waits' : `${n} of ${count}`}, for ${by === 'You' ? 'the user' : by})`))}`] : []),
+        ...(drawn.length ? [`Being drawn, one after the other: ${listed(drawn.map(({ words, count, n, by, stage }) => `${quoted(words, 60)} (${stage === 'waits' ? 'waits' : `${n} of ${count}`}, for ${by === 'You' ? 'the user' : by})`))}`] : []),
+        ...(left.length ? [`Not done, since the window that drew went away: ${listed(left.map(({ words, count, n }) => `${quoted(words, 60)} (${n - 1} of ${count} drawn)`))}. Only the user has the rest drawn, or lets go of it, in Imagine.`] : []),
       ].join('\n')
     },
 

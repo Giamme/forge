@@ -30,4 +30,4 @@ forge.pieces.handle({
   },
 })
 
-await library.load()
+await door.open()

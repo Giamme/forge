@@ -284,6 +284,9 @@ describe('engines', () => {
     go()
     await Promise.all([first, second])
     expect(await call('engines')).toMatch(/ready, about .+ for a picture of 1024 × 1024 on this computer/)
+    room.orders.push({ id: 'k3f9', words: 'A yellow boat', count: 4, n: 3, by: 'You', stage: 'left', lasts: true })
+    expect(await call('engines')).toMatch(/\nNot done, since the window that drew went away: “A yellow boat” \(2 of 4 drawn\)\. Only the user has the rest drawn, or lets go of it, in Imagine\.$/)
+    room.orders.length = 0
     painter.lacks = 'The model is not on this computer.'
     expect(await call('engines')).toBe('Nothing can draw now.\n- Imagine’s own model (engine bonsai): The model is not on this computer.')
   })

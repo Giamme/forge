@@ -188,7 +188,7 @@ export class Studio {
       return some.toSorted(SORTS[this.sort]).map(fileItem)
     }
     if (place === 'run') return (this.changed.list ?? []).filter(({ path }) => fits(path)).map((one) => changeItem(this.changed, one))
-    const busy = new Set(this.orders.map(({ id }) => id))
+    const busy = new Set(this.orders.filter(({ stage }) => stage !== 'left').map(({ id }) => id))
     return library.pictures
       .filter(({ drawing, picture }) => !busy.has(drawing.id) && (place !== 'starred' || picture.star) && (place !== 'kept' || picture.kept?.some((one) => one.project === this.project?.id)) && fits(`${drawing.sent} ${drawing.id}`))
       .map(madeItem)
@@ -298,6 +298,7 @@ export class Studio {
   }
 
   stop = (id) => this.attempt(() => this.background.ask('stop', { id }))
+  goOn = (id) => this.attempt(() => this.background.ask('goOn', { id }))
 
   // use puts the words of a drawing before the person again, with its look and shape; same keeps its seed too, so that a
   // change of the words changes little else.
@@ -321,13 +322,22 @@ export class Studio {
 
   // ---- what the page that runs unseen tells
 
-  // anew is for when another window of the app draws from now on: what the last one was at has ended.
+  // anew is for when another page draws from now on: the last one's window was closed, or loaded again. It goes on with what
+  // a person ordered, where that could be noted. What an AI asked for ended with its call.
   anew() {
-    if (this.orders.length) this.say('The drawing ended early', 'The window that drew it was closed.', 'amber')
+    const were = this.orders
     this.word++
-    this.orders = []
     this.becoming.clear()
-    this.attempt(() => this.ask())
+    this.attempt(async () => {
+      await this.ask().catch((error) => {
+        this.orders = []
+        throw error
+      })
+      await this.library.load()
+      const done = ({ id, count }) => this.library.drawings.find((one) => one.id === id)?.pictures.some(({ n }) => n >= count)
+      const ended = were.filter((one) => !done(one) && !this.orders.some(({ id }) => id === one.id))
+      if (ended.length) this.say('The drawing ended early', 'The window that drew it was closed.', 'amber')
+    })
     this.draw()
   }
 

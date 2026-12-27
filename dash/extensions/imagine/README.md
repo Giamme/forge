@@ -26,7 +26,8 @@ forge dash ext add imagine      # from the index, or from a clone: forge dash ex
 **Draw.** Write what should be on the picture and press Enter. **Look** says how it is drawn: sixteen come with Imagine,
 each with the same lighthouse to compare, and you can write your own. **In all of** a project makes one look the look of
 everything new in it. You see the picture after the first of its four steps, and it is kept as soon as it is there: you
-need no project, and nothing has to be decided first.
+need no project, and nothing has to be decided first. A set that is not done when its window closes goes on: by itself in
+another window of the app, or once you say **Go on** when you open the app again later.
 
 **Go on from one.** **Change the words** puts them before you again. The seed keeps the composition, so where one word
 changes, little else does. **Compare** holds two of a kind against each other.
