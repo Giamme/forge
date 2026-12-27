@@ -194,6 +194,11 @@ jobs:
           # smoke.sh asks Go for the system's name, and not every machine has Go
           command -v go || { mkdir -p "$RUNNER_TEMP/go" && printf '#!/bin/sh\necho darwin\n' > "$RUNNER_TEMP/go/go" && chmod +x "$RUNNER_TEMP/go/go" && export PATH="$RUNNER_TEMP/go:$PATH"; }
           bash "$RUNNER_TEMP/smoke.sh" "$RUNNER_TEMP/window"
+      - uses: actions/setup-go@v6 # the steps in WebKit build a stand-in for gh, and not every machine has Go
+        if: ${{ !cancelled() && runner.os == 'macOS' && matrix.os != 'macos-latest' }}
+        with:
+          go-version-file: dash/go.mod
+          cache-dependency-path: dash/go.sum
       - name: The app in this system's WebKit, through Safari
         if: ${{ !cancelled() && runner.os == 'macOS' && matrix.os != 'macos-latest' }}
         timeout-minutes: 15
