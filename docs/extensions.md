@@ -151,11 +151,14 @@ own page, `#/extensions/<id>/<panel>`; `#/extensions/<id>` leads to its first), 
 detail pane, `stream` in the drawer and `tool` in the detail pane beside the page. A main panel with a
 `scope` of `project` or `run` is also a tab on every project page or run page, after the app's own tabs;
 `forge.scope.get()` gives it the project or run that page shows, and `scope.changed` tells it when the
-page shows another. Opened from elsewhere, such a tab comes up on the page of the project that is picked,
-or of the run that its `context` names: `forge.ui.open({ panel: 'checks', context: { run } })`. Role and
-scope are on the consent card. The older `home` still works and is read as a role; `ext check` warns
-about it. Under Extensions, Manage, an extension's page lists each of its panels, commands and workspaces
-with where it shows, and a switch hides any one of them.
+page shows another. Its project is that one, or the run's, whichever the person picked last:
+`forge.project.get()` gives it, every call about a project goes to it, and `project.changed` comes when the
+page shows a run of another. Until the app has read whose run it is, there is none. Opened from elsewhere,
+such a tab comes up on the page of the project that is picked, or of the run that its `context` names:
+`forge.ui.open({ panel: 'checks', context: { run } })`. Role and scope are on the consent card. The older
+`home` still works and is read as a role; `ext check` warns about it. Under Extensions, Manage, an
+extension's page lists each of its panels, commands and workspaces with where it shows, and a switch hides
+any one of them.
 
 A panel that is about a project says so with `"needs": "project"`. While there is none to work in, the app says that in
 its place, with **Open a folder**; when the project's folder was moved away, it says so too, with **Look again** and a
@@ -1722,11 +1725,11 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 
 | Method | Permission | Answered by | What it does |
 |---|---|---|---|
-| `hello` | none | the page | The contract version, the extension and panel, the theme, the granted permissions, the settings and the app's keys; the picked project and run when runs is granted |
+| `hello` | none | the page | The contract version, the extension and panel, the theme, the granted permissions, the settings and the app's keys; the project, as project.get answers it, and the picked run when runs is granted |
 | `runs.list` | runs | the page | Forge's runs, as the app's own panels read them. One is of the project whose root is its repo_root, or its repo where it has none: repo alone is the folder it was started in |
 | `runs.get` | runs | the page | One run with its tasks: {run}. The parts of a task that was split are in its decomposition.tasks. Wherever else a task is named, a part is by its path: cart/cart-code |
 | `runs.follow` | runs | the page | runs.changed for the list, or for one run with {run}; {on: false} stops it |
-| `project.get` | runs | the page | The picked project: {id, name, root}, with missing: true while its folder is not there; null when none is picked. A page that asks while it is missing has the app look again: project.changed says when the folder is back |
+| `project.get` | runs | the page | The picked project, or for a tab with a scope that of its page or run: {id, name, root}, with missing: true while its folder is not there; null when there is none. A page that asks while it is missing has the app look again: project.changed says when the folder is back |
 | `selection.get` | runs | the page | The picked run and task |
 | `selection.pick` | runs | the page | Picks a run, and a task in it, for the user who just did in the extension: {run, task} |
 | `scope.get` | runs | the page | What a tab with a scope is about: {scope: 'project', project: {id, name, root}} on a project page, {scope: 'run', run} on a run page; {scope: null} for a panel without one |
@@ -1799,7 +1802,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `focus.entered` | none | Tab brought the focus into the frame: {from: 'start' \| 'end'}; the kit puts it on the page's first or last control |
 | `press.passed` | none | The browser gave the app a press that was in the frame, or its way down, as it may while another frame comes or changes its size: {type, button, times, x, y, ctrl, alt, shift, meta}, type mousedown, click, dblclick or contextmenu, x and y as shares of its width and height. The kit does the press there |
 | `runs.changed` | runs | The run list, or the run followed: {runs} or {run, detail} |
-| `project.changed` | runs | The picked project, as project.get answers it |
+| `project.changed` | runs | Another project, as project.get answers it |
 | `selection.changed` | runs | The picked run and task |
 | `scope.changed` | runs | The project or run a tab with a scope is about, when the page shows another |
 | `settings.changed` | none | The settings, after the user changed them |

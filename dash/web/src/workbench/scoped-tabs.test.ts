@@ -276,6 +276,75 @@ describe('scope.get', () => {
   })
 })
 
+describe('the project that such a tab is about', () => {
+  const LIST = [
+    { key: 'k1', repo: '/work/shop' },
+    { key: 'k2', repo: '/work/site/.worktrees/a', repo_root: '/work/site' },
+    { key: 'k3', repo: null },
+  ]
+  const FOLDERS = { shop: '/work/shop', site: '/work/site' }
+  const begin = (hash: string) => {
+    registry.setExtension('ci', [RUNS])
+    registry.setExtension('github', [PRS, DETAIL])
+    return (mounted = mountWorkbench({ 'projects.picked': 'shop' }, [], hash))
+  }
+  const picked = (m: Mounted) => m.prefs.get('projects.picked')
+
+  it('is that of the page’s run, or the page’s own, whichever is picked', () => {
+    const m = begin('#/runs/k2/tasks')
+    expect(m.store.projectInScope('run')).toBeNull() // forge has not said yet whose run it is
+    m.store.setRuns(LIST)
+    expect(m.store.projectInScope('run')).toBe('/work/site')
+    m.store.go('#/runs/k3/tasks')
+    expect(m.store.projectInScope('run')).toBeUndefined() // nothing says where it ran
+    m.store.go('#/projects/site/runs')
+    expect(m.store.projectInScope('project')).toBe('site')
+    // Elsewhere, as in a workspace, it is that of the run that is picked, and the picked project.
+    m.store.selection.pickRun('k2')
+    m.store.go('#/home')
+    expect(m.store.projectInScope('run')).toBe('/work/site')
+    expect(m.store.projectInScope('project')).toBeUndefined()
+    // One that is gone stays picked, and the tab says of it what it can say in the picked project.
+    m.store.setRuns(LIST.slice(0, 1))
+    expect(m.store.projectInScope('run')).toBeUndefined()
+  })
+
+  it('is told to those who draw one as soon as forge’s list has the run', () => {
+    const m = begin('#/runs/k2/ci.runs')
+    const heard: unknown[] = []
+    const stop = m.store.subscribe(() => heard.push(m.store.projectInScope('run')))
+    m.store.setRuns(LIST)
+    expect(heard).toEqual(['/work/site'])
+    m.store.setRuns(LIST) // each second, while something runs
+    expect(heard).toHaveLength(1)
+    stop()
+  })
+
+  it('is the picked one once its tab is in front, for the chat beside it and what it opens', () => {
+    const m = begin('#/runs/k2/tasks')
+    m.store.setRuns(LIST)
+    m.store.setProjects(['shop', 'site'], FOLDERS)
+    expect(picked(m)).toBe('shop') // the app's own tabs leave the pick alone
+    m.store.go('#/runs/k2/ci.runs')
+    expect(picked(m)).toBe('site')
+    m.store.go('#/runs/k1/ci.runs')
+    expect(picked(m)).toBe('shop')
+  })
+
+  it('is picked too when forge’s lists come after the page, and once only', () => {
+    const m = begin('#/runs/k2/ci.runs')
+    m.store.setRuns(LIST)
+    m.store.setProjects(['shop', 'site'], FOLDERS)
+    expect(picked(m)).toBe('site')
+    // Another window goes to another project: this one, where nobody does anything, leaves it that.
+    void m.prefs.set('projects.picked', 'shop')
+    m.store.setRuns([...LIST, { key: 'k4', repo: '/work/shop' }])
+    m.store.setProjects(['site', 'shop'], FOLDERS)
+    expect(picked(m)).toBe('shop')
+    expect(m.store.projectInScope('run')).toBe('/work/site')
+  })
+})
+
 describe('a tab that is asked for from another page', () => {
   const begin = (hash: string, picked: Record<string, unknown> = {}) => {
     registry.setExtension('ci', [RUNS])
