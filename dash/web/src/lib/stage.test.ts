@@ -74,7 +74,8 @@ describe('stageOf', () => {
   it('is Shipped, with what stood in the way, once a try to take it in came to nothing', () => {
     const tried = (state: string, over = {}) => stageOf(run({ task_count: 1, counts: { MERGED: 1 }, verification_status: 'PASS', not_taken: { branch: 'main', state, at: 1 }, ...over }), 3)
     expect(['conflict', 'refused', 'checks'].map((state) => tried(state))).toEqual(['conflicts', 'git refused', 'checks fail'].map((note) => ({ stage: 'shipped', note, alert: true })))
-    expect(['moved', 'review'].map((state) => tried(state))).toEqual(['to take in again', 'not reviewed'].map((note) => ({ stage: 'shipped', note, alert: false })))
+    expect(tried('moved')).toEqual({ stage: 'shipped', note: 'to take in again', alert: false })
+    expect(tried('review')).toEqual({ stage: 'review', note: 'not reviewed', alert: false }) // its review never took place
     expect(tried('review', { final_review: 'FAIL' })).toEqual({ stage: 'review', note: 'failed', alert: true })
     expect(tried('checks', { landed: { branch: 'main', at: 2 } })).toEqual({ stage: 'shipped', alert: false })
   })

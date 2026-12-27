@@ -5,13 +5,13 @@
 //   Plan       the planner is at work: no task yet
 //   Approval   the plan waits for the user's approval
 //   Work       tasks are not all done; the note says how many are ("5/8")
-//   Review     every task is done: the checks or the final review are still to come, or ask for changes, or another
-//              run goes on from its work, or the run changed nothing
+//   Review     every task is done: the checks or the final review are still to come, or ask for changes, or the review of
+//              a try to take the work in never took place, or another run goes on from its work, or the run changed nothing
 //   Shipped    the final review passed, so the work can go into the user's branch, or it was to go there and did not get in;
 //              without a note, it is there
 //
-// forge's run list knows of a merge by hand, or through a pull request, once the run's page has asked git. So it is with
-// the files the run changed.
+// forge's run list knows of a merge by hand, or through a pull request, once the run's page has asked git, or at once
+// where a try to take the run in had failed before it. The files the run changed are known from the run's page alone.
 import { finalVerdict, working, type RunSummary } from './forge'
 import { countTasks, goesOn, hasBroken, judged, notIn, runWaitingWord, type Stated } from './status'
 
@@ -36,7 +36,7 @@ export interface StageOf {
 // What the current stage says while a command of forge's own works on the whole run.
 const AT_WORK: Record<string, string> = { review: 'under review', verify: 'checking', integrate: 'taking it in' }
 
-// What kept a run out of your branch, at the last stage: it did not get past it.
+// What kept a run out of your branch. All but the review that never took place stand at the last stage: the run got there.
 const KEPT_OUT: Record<string, string> = { conflict: 'conflicts', refused: 'git refused', checks: 'checks fail', review: 'not reviewed', moved: 'to take in again' }
 
 export function stageOf(run: Stated & Pick<RunSummary, 'goal'>, filesChanged?: number): StageOf {
@@ -49,7 +49,7 @@ export function stageOf(run: Stated & Pick<RunSummary, 'goal'>, filesChanged?: n
   if (run.landed) return { stage: 'shipped', alert: false }
   if (goesOn(run)) return { stage: 'review', note: 'goes on', alert: false }
   const out = notIn(run)
-  if (out) return { stage: 'shipped', note: KEPT_OUT[run.not_taken?.state ?? ''], alert: out.lamp === 'red' }
+  if (out) return { stage: run.not_taken?.state === 'review' ? 'review' : 'shipped', note: KEPT_OUT[run.not_taken?.state ?? ''], alert: out.lamp === 'red' }
   if (run.verification_status === 'FAIL') return { stage: 'review', note: 'checks fail', alert: true }
   if (run.verification_status === 'INTERRUPTED') return { stage: 'review', note: 'checks stopped', alert: false }
   const review = judged(run)

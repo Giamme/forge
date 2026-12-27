@@ -39,7 +39,7 @@ export function RunPeek({ run }: { run: string | null }) {
           </div>
           <Strip tasks={stripOf(detail)} room={180} className="pl-[17px]" />
           <div className="pl-[17px] mono-meta text-muted-foreground">
-            {[repoName(repoOf(detail)), detail.repo_branch, `started ${clock(totals.started, now)}`].filter(Boolean).join(' · ')}
+            <span className="text-ink-2">{state.word}</span> · {[repoName(repoOf(detail)), detail.repo_branch, `started ${clock(totals.started, now)}`].filter(Boolean).join(' · ')}
           </div>
         </div>
         <div className="px-3 pb-3">

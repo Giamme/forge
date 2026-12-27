@@ -322,6 +322,7 @@ describe('Selected run', () => {
     detail.tasks[0] = task({ attempts_total: 2, findings: { P0: 0, P1: 1, P2: 2, P3: 0, unlabelled: 0, plausible: 0, confirmed: 3, worst: 'P1' } })
     m.send('run:k1', detail)
     expect(screen.getByRole('heading', { name: 'Add auth: middleware, token model, login route, and docs' })).toBeInTheDocument()
+    expect(screen.getByText('Running').parentElement).toHaveTextContent(/^Running · payments-api · /)
     const totals = screen.getByLabelText('Run totals')
     expect(within(totals).getByText('tasks').nextElementSibling).toHaveTextContent('2')
     expect(within(totals).getByText('tries').nextElementSibling).toHaveTextContent('4')
