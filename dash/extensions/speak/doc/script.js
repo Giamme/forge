@@ -214,4 +214,8 @@ export function follow(before, text) {
 // titled names the parts of a script for the ear and the eye: how many lines, and how long they take about.
 const SPEED = 14.2 // characters a second, as the ten voices speak on average
 export const seconds = (text) => Math.max(0.6, text.length / SPEED)
-export const length = (script) => lines(script).reduce((sum, item, i, all) => sum + seconds(item.text) + (i < all.length - 1 ? pauseAfter(item) : 0), 0)
+// A line that has no word yet is not spoken.
+export const length = (script) =>
+  lines(script)
+    .filter(({ text }) => text.trim())
+    .reduce((sum, item, i, all) => sum + seconds(item.text) + (i < all.length - 1 ? pauseAfter(item) : 0), 0)
