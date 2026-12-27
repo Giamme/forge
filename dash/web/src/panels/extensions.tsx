@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { manageAddress, useInstalledExtensions, type Extension } from '@/lib/extensions'
 import { useAppStatus } from '@/lib/live'
+import { useTyped } from '@/lib/typed'
 import { upper } from '@/lib/words'
 import { useAddress, useWorkbench } from '@/workbench/context'
 import { useApps, usePanels } from '@/workbench/registry'
@@ -31,6 +32,7 @@ export default function ExtensionsPanel() {
   const store = useWorkbench()
   const list = useInstalledExtensions()
   const readOnly = !!useAppStatus()?.read_only
+  const make = useTyped('forge dash ext new NAME')
   const { path, query } = useAddress()
   const get = path[0] === 'extensions' && path[1] === 'manage' ? query.get : undefined
 
@@ -62,8 +64,8 @@ export default function ExtensionsPanel() {
           </span>
           <ShowKey path={list.dir} what="the folder of the extensions" className="-my-1 flex-none" />
         </span>
-        <code>forge dash ext new NAME</code>
-        <Copy command="forge dash ext new NAME" title="Make one">
+        <code>{make}</code>
+        <Copy command={make} title="Make one">
           Copy
         </Copy>
       </Foot>

@@ -1035,7 +1035,7 @@ waits.
 | `forge dash` says there is no program | `forge dash install`, or `forge dash build` in a checkout |
 | Forge is not among your computer's programs | `forge dash icon` |
 | `make -C dash` fails with no Go or no Node | `forge dash build`: it offers both |
-| The app shows "forge was not found" or "too old" | install or update forge as the page says, then `forge dash stop` and `forge dash open` |
+| The app shows "forge was not found" or "too old" | install or update forge as the page says, then have the app start again: by the page's key in Forge's own window, else by `forge dash stop` and `forge dash open` |
 | An update of Forge fails | the question says which command failed and what it said; **Update…** tries again, and the app that is open goes on meanwhile |
 | "This window stopped" | **Load it again**; when it comes back, **Start without extensions** and turn off the one that does it |
 | It stopped, and says that the browser translated the page | turn the translation off for this page, then **Load it again**: the app writes its state into its words, which a translation puts others in place of |
