@@ -1,0 +1,212 @@
+# A dry run of npm-publish.yml, on a branch of its own: its jobs as they are, but no release is made, none gets a file and nothing
+# goes to npm. Then what a release carries is installed as a person does it, on the systems that it is for.
+# Not for a merge.
+name: Release dry run
+
+on:
+  push:
+    branches: [ci/release-dry-run]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-dry-run
+  cancel-in-progress: true
+
+jobs:
+  # A Release made here with GITHUB_TOKEN doesn't trigger `release: published`, so the publish
+  # job below runs after it in this same workflow (which also keeps npm trusted publishing valid).
+  release:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.make.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: As the commit of a release is
+        run: bash .github/release-dry-run.sh
+      - name: Tag and create the GitHub Release unless it exists
+        id: make
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ver="$(tr -d '[:space:]' < VERSION)"
+          tag="v$ver"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+            echo "$tag already exists; nothing to release"; exit 0
+          fi
+          # The CHANGELOG.md section for this version, without its heading.
+          awk -v h="## [$ver]" 'index($0, h) == 1 { on = 1; next } on && /^## \[/ { exit } on' CHANGELOG.md > notes.md
+          [ -s notes.md ] || { echo "CHANGELOG.md has no section for $ver"; exit 1; }
+          # GitHub refuses a Release with more than 125,000 characters: longer notes end at a whole line, and say where the rest is.
+          if [ "$(wc -c < notes.md)" -gt 120000 ]; then
+            awk '{ size += length($0) + 1 } size > 119000 { exit } { print }' notes.md > cut.md
+            printf '\nThe rest is in [CHANGELOG.md](https://github.com/%s/blob/%s/CHANGELOG.md).\n' "$GITHUB_REPOSITORY" "$tag" >> cut.md
+            mv cut.md notes.md
+          fi
+          wc -m notes.md; tail -3 notes.md   # (dry run: no release is made)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  publish:
+    # After the app's programs are on the Release, so that who gets this version from npm finds them there. If they could
+    # not be built, forge is published without them: it works without the app, and that job can run again.
+    needs: [release, dash]
+    # On a push, only after the release job made a new tag; otherwise (release, dispatch) always.
+    if: ${{ !cancelled() && (needs.release.outputs.tag != '') }}
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: As the commit of a release is
+        run: bash .github/release-dry-run.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+      # Trusted publishing needs npm 11.5.1 or later.
+      - run: npm install -g npm@^11.5.1 && npm --version
+      - name: The tag, VERSION and package.json agree
+        run: |
+          ver="$(tr -d '[:space:]' < VERSION)"
+          pkg="$(node -p "require('./package.json').version")"
+          [ "$TAG" = "v$ver" ] || { echo "tag $TAG is not v$ver (VERSION)"; exit 1; }
+          case "$pkg" in "$ver"|"$ver".0) ;; *) echo "package.json $pkg does not match VERSION $ver"; exit 1 ;; esac
+          echo "PKG_VERSION=$pkg" >> "$GITHUB_ENV"
+      - name: Skip a version npm already has
+        id: seen
+        run: |
+          if npm view "@giamme/forge@$PKG_VERSION" version >/dev/null 2>&1; then
+            echo "@giamme/forge@$PKG_VERSION is already on npm"; echo "skip=1" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Publish
+        if: steps.seen.outputs.skip != '1'
+        run: npm publish --dry-run && npm pack
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package
+          path: giamme-forge-*.tgz
+          retention-days: 3
+
+  dash:
+    needs: release
+    # As for publish: after the release job made a new tag, or for a release or a dispatch.
+    if: ${{ !cancelled() && (needs.release.outputs.tag != '') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TAG: ${{ needs.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: As the commit of a release is
+        run: bash .github/release-dry-run.sh
+      - name: A release from before the app has no programs to build
+        id: app
+        run: if [ -f dash/Makefile ]; then echo "here=1" >> "$GITHUB_OUTPUT"; else echo "$TAG has no dash/"; fi
+      - uses: actions/setup-node@v4
+        if: steps.app.outputs.here == '1'
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: dash/web/package-lock.json
+      - uses: actions/setup-go@v6
+        if: steps.app.outputs.here == '1'
+        with:
+          go-version: stable
+          cache-dependency-path: dash/go.sum
+      - name: Build the programs and their checksums
+        if: steps.app.outputs.here == '1'
+        run: make -C dash release
+      - name: What would be attached to the release
+        run: ls -l dash/release/forge-dash-* && cd dash/release && sha256sum -c forge-dash-sha256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: programs
+          path: dash/release/forge-dash-*
+          retention-days: 3
+
+  installed:
+    name: Installed (${{ matrix.os }})
+    needs: [dash, publish]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # dev's own checks have macOS 26 (macos-latest), Windows and Linux on x64: here is what they do not have, and both usual ones
+        # with the release's own programs in place of ones that the machine built.
+        os: [macos-latest, macos-15, macos-26-intel, xcode-27, windows-latest, windows-11-arm, ubuntu-24.04-arm]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: As the commit of a release is
+        run: bash .github/release-dry-run.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v6 # a Mac keeps its own, which is Apple's 3.9
+        if: runner.os != 'macOS'
+        with:
+          python-version: "3.14"
+      - uses: actions/download-artifact@v4
+        with:
+          name: programs
+          path: ${{ runner.temp }}/releases/v0.25
+      - uses: actions/download-artifact@v4
+        with:
+          name: package
+          path: ${{ runner.temp }}/package
+      - name: forge from its npm package, and the app from the release
+        env:
+          FORGE_DASH_RELEASES: ${{ runner.temp }}/releases
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then sw_vers; fi
+          uname -a; command -v python3; python3 -VV
+          (cd "$RUNNER_TEMP/package" && npm install -g ./giamme-forge-*.tgz)
+          forge version
+          forge dash install --yes
+          data="$HOME/.local/share/forge/dash"; ls -l "$data"
+          if [ "$RUNNER_OS" = macOS ]; then
+            for one in "$data"/forge-dash "$data"/forge-dash-window; do file "$one"; codesign -dv "$one" 2>&1 | grep -i "signature\|identifier" || true; done
+          fi
+      - name: The app answers, and its page is there
+        working-directory: ${{ runner.temp }}
+        run: |
+          forge dash open > open.txt 2>&1 || true
+          sed 's/token=[A-Za-z0-9_-]*/token=…/g' open.txt
+          sleep 8
+          forge dash status 2>&1 | sed 's/token=[A-Za-z0-9_-]*/token=…/g'
+          curl -fsS "$(grep -ao 'http://[^ ]*' open.txt | head -1)" | head -c 400
+          forge dash ext index | head -20 || true
+          forge dash stop
+      - name: The app's window, both programs as the release has them
+        if: ${{ !cancelled() && runner.os != 'Linux' }}
+        run: |
+          mkdir -p dash/bin && cp "$HOME/.local/share/forge/dash/"forge-dash* dash/bin/ && ls -l dash/bin
+          sed '/^(cd dash\/window && CGO_ENABLED=0 go build/d' dash/window/smoke.sh > "$RUNNER_TEMP/smoke.sh"
+          ! grep -q "go build" "$RUNNER_TEMP/smoke.sh"
+          # smoke.sh asks Go for the system's name, and not every machine has Go
+          command -v go || { mkdir -p "$RUNNER_TEMP/go" && printf '#!/bin/sh\necho darwin\n' > "$RUNNER_TEMP/go/go" && chmod +x "$RUNNER_TEMP/go/go" && export PATH="$RUNNER_TEMP/go:$PATH"; }
+          bash "$RUNNER_TEMP/smoke.sh" "$RUNNER_TEMP/window"
+      - name: The app in this system's WebKit, through Safari
+        if: ${{ !cancelled() && runner.os == 'macOS' && matrix.os != 'macos-latest' }}
+        timeout-minutes: 15
+        working-directory: dash/web
+        env:
+          FORGE_DASH_E2E_SHOTS: ${{ runner.temp }}/webkit
+        run: defaults write -g WebKit2UseRemoteLayerTreeDrawingArea -bool YES && npm ci && sudo safaridriver --enable && npm run e2e:webkit
+      - name: The pictures, for one who reads only this
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        working-directory: ${{ runner.temp }}
+        run: |
+          for one in window/window.png $(ls webkit/*.png 2>/dev/null | grep -i "home\|design" | head -2); do
+            [ -s "$one" ] || continue
+            sips -s format jpeg -s formatOptions 55 -Z 1300 "$one" --out shot.jpg > /dev/null
+            echo "=== picture $one"; base64 -i shot.jpg | tr -d '\n' | fold -w 4000; echo; echo "=== end"
+          done
