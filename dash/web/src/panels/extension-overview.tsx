@@ -219,7 +219,7 @@ function Card({ extension: e, busy, off, onAllow }: { extension: Extension; busy
           <h3 id={id} className="m-0 text-item text-ink-strong">
             {!changed ? `${e.name} asks to` : more ? `${e.name} now asks for something else` : `${e.name} changed some of what you allowed`}
           </h3>
-          <p className="m-0 text-body text-muted-foreground">{changed ? 'It stays off until you allow the change.' : 'You can turn it off or remove it at any time.'}</p>
+          {!changed && <p className="m-0 text-body text-muted-foreground">You can turn it off or remove it at any time.</p>}
         </div>
         <Button disabled={busy || !!off} title={off} onClick={onAllow}>
           {changed ? 'Allow the change' : 'Allow and turn on'}

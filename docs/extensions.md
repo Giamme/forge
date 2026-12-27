@@ -1023,7 +1023,8 @@ in the app do: `var(--fd-motion-fast)` for an answer to the pointer, `--fd-motio
 steps (`animation-timing-function: steps(8)` in each keyframe, and `steps(1)` where it rests), as an amber `<fd-lamp>` does,
 or the app's own window draws your page anew at every refresh of the screen. In a list of your own, a row under the pointer
 has `var(--fd-row-hover)`, and the one that is picked `var(--fd-module-2)` with an edge in `var(--fd-tile-line)`, as in the
-kit's and the app's.
+kit's and the app's. A small tile with a fact on it has `var(--fd-chip)`, as `<fd-badge>` does, which shows on a picked row
+too.
 
 In high contrast, a setting of Windows, the browser takes a page's fills, rings, shadows and gradients away. What says of
 itself that it is on (`aria-selected`, `aria-pressed`, `aria-current`) has an outline there by the kit. What means nothing

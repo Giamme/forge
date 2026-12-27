@@ -11,8 +11,8 @@ const badgeVariants = cva(
   {
     variants: {
       variant: {
-        default: 'border-transparent bg-module-2 tabular-nums text-ink-2',
-        label: 'border-transparent bg-module-2 label-small text-[12px] text-ink-2',
+        default: 'border-transparent bg-chip tabular-nums text-ink-2',
+        label: 'border-transparent bg-chip label-small text-[12px] text-ink-2',
         warn: 'border-warn-rule bg-transparent label-small text-[12px] text-warn-ink',
         toggle:
           'cursor-pointer border-rule bg-transparent text-ink-2 transition-colors hover:bg-key-hover hover:text-ink-strong aria-pressed:border-transparent aria-pressed:tile-on',
