@@ -1926,6 +1926,12 @@ populate_submodules() { # populate_submodules <repo> <wt> <tdir> <id>
 # One that never came to its end is another matter: the run was stopped meanwhile, or the
 # computer went off. <tdir>/setup.unfinished is there until it did, and a run that goes on
 # later sets the worktree up once more (ensure_worktree, and run for the integration one).
+worktree_setup_exec() { # worktree_setup_exec <wt> <command> <log>
+  # A signal to the run passes by a program that is just being started. This shell ends only after what it waits for, so such a
+  # program does not go on alone, in a worktree where the next run sets up anew.
+  (trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM; cd "$1" && eval "$2") > "$3" 2>&1
+}
+
 run_worktree_setup() { # run_worktree_setup <plan> <repo> <wt> <tdir> <id>
   local PLAN="$1" REPO="$2" wt="$3" tdir="$4" id="$5" cmd before="$4/setup.before" rc=0
   : > "$tdir/setup.unfinished"
@@ -1936,7 +1942,7 @@ run_worktree_setup() { # run_worktree_setup <plan> <repo> <wt> <tdir> <id>
   if [ -n "$cmd" ]; then
     # The list of the first time counts: what a setup that was cut short made is the setup's too.
     [ -e "$before" ] || forge_capture_ignored_before "$wt" "$before"
-    (cd "$wt" && eval "$cmd") >"$tdir/setup.out" 2>&1 || rc=$?
+    worktree_setup_exec "$wt" "$cmd" "$tdir/setup.out" || rc=$?
     if [ "$rc" = 0 ]; then
       note "$id: worktree setup ok"
       python3 "$SKILL_DIR/scripts/forge-setup-stale.py" record-commit "$wt" --out "$tdir/setup.commit" 2>/dev/null || true
@@ -3729,7 +3735,7 @@ verify_result_body() { # plan, checkout, artifact directory[, fixed source]
       note "setup: re-running before verification ($stale_reason)"
       local setup_log="$out/setup.verify.out"
       [ -d "$out/tasks/_integration" ] && setup_log="$out/tasks/_integration/setup.verify.out"
-      if (cd "$wt" && eval "$setup_cmd_now") >"$setup_log" 2>&1; then
+      if worktree_setup_exec "$wt" "$setup_cmd_now" "$setup_log"; then
         note "setup before verification ok"
         local commit_out="$out/setup.commit"
         [ -d "$out/tasks/_integration" ] && commit_out="$out/tasks/_integration/setup.commit"
