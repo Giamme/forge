@@ -75,7 +75,7 @@ describe('stageOf', () => {
     const tried = (state: string, over = {}) => stageOf(run({ task_count: 1, counts: { MERGED: 1 }, verification_status: 'PASS', not_taken: { branch: 'main', state, at: 1 }, ...over }), 3)
     expect(['conflict', 'refused', 'checks'].map((state) => tried(state))).toEqual(['conflicts', 'git refused', 'checks fail'].map((note) => ({ stage: 'shipped', note, alert: true })))
     expect(tried('moved')).toEqual({ stage: 'shipped', note: 'to take in again', alert: false })
-    expect(tried('review')).toEqual({ stage: 'review', note: 'not reviewed', alert: false }) // its review never took place
+    expect(tried('review')).toEqual({ stage: 'review', note: 'to review', alert: false }) // its review never took place
     expect(tried('review', { final_review: 'FAIL' })).toEqual({ stage: 'review', note: 'failed', alert: true })
     expect(tried('checks', { landed: { branch: 'main', at: 2 } })).toEqual({ stage: 'shipped', alert: false })
   })
