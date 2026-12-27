@@ -145,9 +145,9 @@ func (m *Manager) PrepareAct(key, project string, raw json.RawMessage) (Act, *Ca
 	if abs, err := filepath.Abs(full); err == nil {
 		full = abs
 	}
-	if allowed := e.Programs[program]; full != allowed {
+	if allowed := e.Programs[program]; full != allowed && e.Source != SourceBuiltIn {
 		// PATH finds another program than the one on the card the user accepted: the next look at
-		// the extensions turns it off and shows the card again.
+		// the extensions turns it off and shows the card again. A built-in one goes on (reach.go).
 		return Act{}, callError(KindPermission, "%s is now %s, not %s that was allowed: accept the extension's card again", program, full, allowed)
 	}
 	args := make([]string, 0, len(a.Run)-1)

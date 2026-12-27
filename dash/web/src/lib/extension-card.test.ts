@@ -119,6 +119,68 @@ describe('the consent card', () => {
     ])
   })
 
+  it('has a changed command once, with what is different, and not as a new one and one that is gone', () => {
+    const list = { title: 'List them', run: ['gh', 'pr', 'list', '--state', 'open', '--limit', '30', '--repo', '{repo}', '--json', 'number,title'], timeout: 20 }
+    const now = { title: 'List the open ones', run: list.run.map((word) => (word === '30' ? '50' : word)), timeout: 30 }
+    const [line, ...others] = cardDiff({ actions: { list } }, { actions: { list: now } }, { gh: '/usr/bin/gh' })
+    expect(others).toEqual([])
+    expect(line).toMatchObject({ change: 'other', text: 'List the open ones: runs at once, in the picked project', code: '/usr/bin/gh pr list --state open --limit 50 --repo {repo} --json number,title' })
+    expect(line.differs).toEqual([
+      { what: 'Its command', command: true, was: '… --limit 30 --repo …', now: '… --limit 50 --repo …' },
+      { what: 'What it is called', was: 'List them', now: 'List the open ones' },
+      { what: 'Seconds it may take', was: '20', now: '30' },
+    ])
+    const [typed] = cardDiff({ actions: { list } }, { actions: { list: { ...list, stdin: 'text' } } })
+    expect(typed.differs).toEqual([{ what: 'Its command', command: true, was: '… number,title', now: '… number,title < {text}' }])
+  })
+
+  it('has an action that no longer asks first, or runs elsewhere, as a new one, and the one you allowed as gone', () => {
+    const run = ['make', 'clean']
+    const was: Asks = { actions: { a: { title: 'A', run, changes: true }, b: { title: 'B', run, cwd: 'none' }, c: { title: 'C', run } }, paths: { make: '/usr/bin/make' } }
+    const now: Asks = { actions: { a: { title: 'A', run }, b: { title: 'B', run }, c: { title: 'C', run: ['make', 'all'] } }, paths: { make: '/usr/bin/make' } }
+    const told = (asks: Asks) => cardDiff(was, asks).map((l) => `${l.change} ${l.text}`)
+    expect(told(now)).toEqual([
+      'new A: runs at once, in the picked project',
+      'new B: runs at once, in the picked project',
+      'other C: runs at once, in the picked project',
+      'gone A: asks you first, with this line, in the picked project',
+      'gone B: runs at once, in an empty folder',
+    ])
+    expect(told({ ...now, paths: { make: '/tmp/make' } }).filter((line) => line.includes(' C:'))).toEqual(['new C: runs at once, in the picked project', 'gone C: runs at once, in the picked project'])
+  })
+
+  it('has everything else with a name once, too, however it is called now', () => {
+    const agents = { helper: { title: 'Helper', file: 'agents/helper.md' } }
+    const page = { handler: 'page' as const, description: 'Draws.' }
+    const file = { path: 'a.onnx', url: 'https://huggingface.co/a.onnx', sha256: 'aa', size: 2_000_000 }
+    const was: Asks = {
+      app: { icon: 'pen', title: 'Design', open: 'canvas' },
+      agents,
+      chats: [{ id: 'helper', title: 'Helper', agent: 'helper' }],
+      tools: { draw: { ...page, title: 'Draw' } },
+      pieces: [{ id: 'mark', slot: 'runs.row', kind: 'mark', title: 'Rules' }],
+      models: [{ id: 'small', title: 'Small', license: 'MIT', files: [file] }],
+    }
+    const now: Asks = {
+      app: { ...was.app!, title: 'Drawing' },
+      agents: { helper: { ...agents.helper, skills: ['pictures'] } },
+      chats: was.chats,
+      tools: { draw: { ...page, title: 'Draw it' }, look: { ...page, title: 'Look' } },
+      pieces: [{ ...was.pieces![0], title: 'Checks' }],
+      models: [{ ...was.models![0], files: [{ ...file, size: 3_000_000 }] }],
+    }
+    expect(cardDiff(was, now).map((l) => [l.kind, l.change, ...(l.differs ?? []).map((d) => `${d.what}: ${d.was} > ${d.now}`)])).toEqual([
+      ['tool', 'other', 'What it is called: Draw > Draw it'],
+      ['tool', 'new'],
+      ['app', 'other', 'What it is called: Design > Drawing'],
+      ['agent', 'other', 'Its skills: undefined > pictures'],
+      // The chat's own words are the same, and there is one more tool that it may use.
+      ['chat', 'other', 'What this line says: … your project and uses 1 tool of the extension > … your project and uses 2 tools of the extension'],
+      ['piece', 'other', 'What it is called: Rules > Checks'],
+      ['model', 'other', 'Its files: 2000000 > 3000000'],
+    ])
+  })
+
   it('says what is different behind a line that reads as before', () => {
     const tool = { handler: 'page' as const, title: 'Export a model', description: 'Writes a .glb with all its objects, which every browser opens. It lies beside the model, unless you say another file.', changes: 'document' as const, input: { type: 'object', properties: { name: { type: 'string' }, as: { enum: ['glb', 'stl'] } }, required: ['name'] } }
     const chat = { id: 'modeller', title: 'Modeller', agent: 'modeller', starters: ['Build a lantern', 'Build a bench'] }

@@ -10,7 +10,8 @@
 // ones and above all a repository's own included, since cloning a repository must never turn code on.
 // The consent file, extensions.json beside the settings, keeps per extension where it came from, the
 // hash of its files and what it was allowed to do (its permissions, actions, secrets and triggers) when the card
-// was accepted. When what it asks for changes, it is off again until the new card is accepted.
+// was accepted. When what it asks for changes, it is off again until the new card is accepted. The built-in ones change with the
+// app, and stay on as long as they reach no further than what was allowed (reach.go).
 package extensions
 
 import (
@@ -118,7 +119,8 @@ type Extension struct {
 	Fired    []FiredRecord `json:"fired,omitempty"`
 	// Asks is what it asks to do (its permissions, actions, secrets and triggers) and Digest that text's hash:
 	// accepting the card sends the digest back, so a card shown before a change cannot allow the change.
-	// Allowed is what the user accepted, when it differs from Asks, for the card to show the difference.
+	// Allowed is what the user accepted, when it differs from Asks, for the card to show the difference. A built-in one can
+	// be on all the same (reach.go).
 	Asks     json.RawMessage `json:"asks,omitempty"`
 	Digest   string          `json:"digest,omitempty"`
 	Allowed  json.RawMessage `json:"allowed,omitempty"`
@@ -451,7 +453,7 @@ func (m *Manager) setOn(key, project string, on bool) (Extension, error) {
 			return e, ErrReplaced
 		case !allowed:
 			return e, ErrNoConsent
-		case r.Digest != e.Digest:
+		case e.State == StateChanged:
 			return e, ErrStale
 		}
 	}
@@ -833,17 +835,21 @@ func (m *Manager) load(source Source, key string, fsys fs.FS, dir, project strin
 	if allowed && r.Origin == TrustIndex {
 		e.Trust = TrustIndex
 	}
+	changed := allowed && r.Digest != e.Digest
 	switch {
 	case len(e.Problems) > 0:
 		e.State = StateProblems
 	case !allowed:
 		e.State = StateConsent
-	case r.Digest != e.Digest:
-		e.State, e.Allowed = StateChanged, r.Allowed
+	case changed && (source != SourceBuiltIn || !reachesNoFurther(e.Asks, r.Allowed)):
+		e.State = StateChanged
 	case !r.On:
 		e.State = StateOff
 	default:
 		e.State = StateOn
+	}
+	if changed && e.State != StateProblems {
+		e.Allowed = r.Allowed
 	}
 	e.FilesChanged = allowed && r.Hash != e.Hash
 	e.Runtime = m.runtimeOf(key, e.Hash)
