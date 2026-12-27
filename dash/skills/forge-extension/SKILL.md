@@ -51,8 +51,9 @@ Either may also have these. Read the page before you use one:
    (see below).
 4. **Write the manifest.**
    - `panels`: each with `id`, `title`, `summary`, `page`, `icon` and `role` (main, detail, stream or
-     tool). A main panel may add `scope` (project or run): it is then a tab on every project or run page
-     and `forge.scope.get()` gives it that project or run. A panel that is about a project says
+     tool). A main panel may add `scope` (project or run): it is then a tab on every project or run page,
+     `forge.scope.get()` gives it that project or run, and `forge.project.get()` the project of that one,
+     whichever the person picked last. A panel that is about a project says
      `needs: "project"`: while none is open, or its folder is gone, the app says so in the page's
      place, with keys that help, and the page draws nothing. `home` is the old way to say the role and
      `ext check` warns about it. Give `commands` an `open` entry for each panel, so the palette can open

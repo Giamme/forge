@@ -68,9 +68,9 @@ import {
 import { showLanding } from './landing'
 import { build as buildTemplate, DOCK_SIDES, ensureDock } from './layouts'
 import { planV1 } from './migrate-v1'
-import type { PanelDef } from './panels'
+import type { PanelDef, Scope } from './panels'
 import { documentKey, documentOf, documentsOf, MOST_DOCUMENTS, panelOf, type Document } from './documents'
-import { extensionOf, extensionPanelId, instanceId, instanceOf, isExtensionPanel, isExtensionPanelId, registry, type ExtensionApp } from './registry'
+import { extensionOf, extensionPanelId, instanceId, instanceOf, isExtensionPanel, isExtensionPanelId, registry, scopeOf, type ExtensionApp } from './registry'
 import {
   cleanName,
   exportText,
@@ -375,7 +375,7 @@ export class WorkbenchStore {
       }),
       api.onDidActivePanelChange(() => {
         this.activeChanged()
-        this.documentUsed()
+        this.projectUsed()
         changed()
       }),
       api.onDidActiveGroupChange((group) => {
@@ -618,6 +618,7 @@ export class WorkbenchStore {
       this.history.go(a, { replace: true })
     }
     if (other || !this.staying) this.bringFront(r, open)
+    this.projectUsed(this.frontPanel())
     this.remember(a, r)
     if (!other) {
       if (this.frontPanel()?.id !== front) this.keepKeysSoon()
@@ -995,19 +996,21 @@ export class WorkbenchStore {
   }
 
   // A document stays about its own project. The one in use has that picked: the chat beside it, and all else in the app, is
-  // about the picked one. Once another is picked, the page itself comes to the front, with what there is in that.
-  private documentUsed() {
+  // about the picked one. Once another is picked, the page itself comes to the front, with what there is in that. A tab of a
+  // run's page, or of a project's, stays about that one's in the same way.
+  private projectUsed(panel: IDockviewPanel | undefined = this.api?.activePanel) {
     if (this.loading) return
-    const of = documentOf(this.api?.activePanel)
-    if (of) this.pickProjectAt(of.project)
+    const scope = panel && scopeOf(panel.id)
+    const own = documentOf(panel)?.project ?? (scope && this.projectInScope(scope))
+    if (own) this.pickProjectAt(own)
   }
 
   // pickedFolder is the root folder of the project that the app is about now, or ''.
   pickedFolder = () => this.folders[this.projectToShow() ?? ''] ?? ''
 
-  // pickProjectAt picks the project with that root folder, when it is one of the app's.
-  pickProjectAt(root: string) {
-    const project = this.projectAt(root)
+  // pickProjectAt picks the project with that root folder, or that id, when it is one of the app's.
+  pickProjectAt(at: string) {
+    const project = this.knownProjects?.includes(at) ? at : this.projectAt(at)
     if (project) this.pickProject(project)
   }
 
@@ -2196,17 +2199,24 @@ export class WorkbenchStore {
 
   // setRuns tells the store each run's project, from the run list, and which runs there are.
   setRuns(runs: readonly RunProject[]) {
+    const was = this.projectInScope('run')
     this.projects = new Map(runs.map((run) => [run.key, run.repo_root ?? run.repo ?? '']))
     this.knownRuns = new Set(runs.map((r) => r.key))
     this.startedRuns = new Set(runs.filter((r) => r.state && r.state !== 'planned').map((r) => r.key))
     // With one arrangement per project, a run's page opened before the list came is of its project now.
-    if (this.api && this.resolved && this.key && this.arrangementKey(this.resolved) !== this.key) this.show(this.address())
+    if (this.api && this.resolved && this.key && this.arrangementKey(this.resolved) !== this.key) return this.show(this.address())
+    // And so are the tabs that extensions have there.
+    if (this.projectInScope('run') === was) return
+    if (!was) this.projectUsed(this.frontPanel())
+    this.changed()
   }
 
   // setProjects tells the store which projects there are, by id, the newest first, and their folders.
   setProjects(ids: readonly string[], folders: Record<string, string> = {}) {
+    const first = !this.knownProjects
     this.knownProjects = ids
     this.folders = folders
+    if (first) this.projectUsed(this.frontPanel())
     const r = this.resolved
     if (!this.api || r?.page.id !== 'projects/project') return
     // A page that names no project names the one it shows, and a project that is new to the list is picked.
@@ -2227,6 +2237,26 @@ export class WorkbenchStore {
 
   private projectOf(run: string | null): string | null {
     return (run && this.projects.get(run)) || null
+  }
+
+  // runInScope is the run that a tab of a run's page is about: the page's, or the one picked where the page names none.
+  runInScope(): string | null {
+    const r = this.resolved
+    return r?.page.id === 'runs/run' ? (r.params.run ?? null) : this.selection.get().run
+  }
+
+  // projectInScope is the project that a tab with a scope is about, whichever is picked: that of the page, by its id, or that of
+  // its run, by its root folder. It is null while the list does not have the run yet, and undefined where the tab goes by the
+  // picked project: the page names none, the run that is picked there is gone, or nothing says where it was.
+  projectInScope(scope: Scope): string | null | undefined {
+    const r = this.resolved
+    if (scope === 'project') return r?.page.id === 'projects/project' ? r.params.project : undefined
+    const run = this.runInScope()
+    if (!run) return undefined
+    const root = this.projects.get(run)
+    // A run's own page is left once the list shows that the run is gone.
+    if (root === undefined && (this.runShown() || !this.knownRuns)) return null
+    return root || undefined
   }
 
   // ---- panels
