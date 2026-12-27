@@ -24,6 +24,7 @@ import { cardDiff, cardLines } from '@/lib/extension-card'
 import { useExtensionProblems } from '@/lib/extension-problems'
 import { listedAddress, refreshExtensions, type Extension, type ExtensionUpdate } from '@/lib/extensions'
 import { extensionsOff } from '@/lib/extensions-off'
+import { UPDATES_ADDRESS } from '@/lib/settings'
 import { showTerminal, type TerminalInfo } from '@/lib/terminals'
 import { begun, whyOf } from '@/lib/words'
 import { useCommands } from '@/workbench/context'
@@ -115,6 +116,7 @@ function Head({ extension: e, building, busy, off, run, failure }: { extension: 
   usePanels() // what Open shows comes and goes with them
   const first = opensOn(e)
   const instead = e.replaced_by ? listedAddress(e.replaced_by) : null
+  const way = instead ? { href: instead, words: 'Go to it' } : waitsForForge(e) ? { href: UPDATES_ADDRESS, words: 'Update Forge' } : undefined
   return (
     <header className="flex flex-wrap items-start gap-x-3.5 gap-y-3">
       <ExtensionPlate extension={e} large />
@@ -128,9 +130,9 @@ function Head({ extension: e, building, busy, off, run, failure }: { extension: 
         <p className="m-0 flex items-center gap-2 text-body text-ink">
           <Lamp state={STATES[e.state].lamp} decorative />
           {stateLine(e, !!app)}
-          {instead && (
-            <AddressLink href={instead} className="text-ink underline">
-              Go to it
+          {way && (
+            <AddressLink href={way.href} className="text-ink underline">
+              {way.words}
             </AddressLink>
           )}
         </p>
@@ -179,6 +181,8 @@ function Head({ extension: e, building, busy, off, run, failure }: { extension: 
   )
 }
 
+const waitsForForge = (e: Extension) => e.state === 'problems' && e.problems.some((p) => p.newer)
+
 function stateLine(e: Extension, app: boolean): string {
   switch (e.state) {
     case 'on':
@@ -191,7 +195,7 @@ function stateLine(e: Extension, app: boolean): string {
     case 'changed':
       return 'It changed what it asks for, and stays off until you allow that.'
     case 'problems':
-      if (e.problems.some((p) => p.newer)) return 'It is made for a newer forge than this one. It can run once you have updated forge (forge update).'
+      if (waitsForForge(e)) return 'It is made for a newer Forge than this one, and can run once that one is here.'
       return 'It has problems, so it cannot run. Fix them in its folder; the app reads it again on its own.'
     case 'replaced':
       return 'It stands back while a copy of it is being written: that one runs in its place.'

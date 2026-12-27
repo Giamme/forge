@@ -6,6 +6,7 @@ import { ExtensionPrompts } from '@/components/extension-prompts'
 import type { CommandEntry } from '@/lib/commands'
 import { syncContributions } from '@/lib/extension-contributions'
 import { syncPanels } from '@/lib/extensions'
+import { UPDATES_ADDRESS } from '@/lib/settings'
 import { extension, MANIFEST, showManage } from '@/test/extensions'
 import { inFull } from '@/test/in-full'
 import { renderPanel } from '@/test/panel'
@@ -280,7 +281,8 @@ describe('its problems', () => {
   it('says of one for a newer forge that this is what it waits for', async () => {
     const problem = { file: 'forge-extension.json', field: '/forge_dash_extension', problem: 'it is made for a newer forge', fix: 'update forge', newer: true }
     await showManage([extension({ state: 'problems', problems: [problem] })], { at })
-    expect(screen.getByText('It is made for a newer forge than this one. It can run once you have updated forge (forge update).')).toBeInTheDocument()
+    expect(screen.getByText(/^It is made for a newer Forge than this one, and can run once that one is here\./)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Update Forge' })).toHaveAttribute('href', UPDATES_ADDRESS)
     expect(screen.queryByText(/Fix them in its folder/)).toBeNull()
   })
 

@@ -21,7 +21,9 @@ import { useKept } from '@/lib/kept'
 import { standingOf } from '@/lib/profile-words'
 import { useProjects, type ProjectRow } from '@/lib/projects'
 import { useProfileUse } from '@/lib/setup'
+import { useTyped } from '@/lib/typed'
 import { cn, shellWord } from '@/lib/utils'
+import { ByHandKey } from './harness-parts'
 import { TextLink } from './home-parts'
 import { Choices } from './library-parts'
 import { SettingRow, SettingsColumn, SettingsGroup, SettingsNote } from './setting-parts'
@@ -271,13 +273,18 @@ function TextEdit({ edit, named, project, known, onSet }: { edit: Edit; named: b
   )
 }
 
-// NoProvider says how to add one: it takes a key, which goes straight from you to forge.
+// NoProvider says how to add one. Its key goes straight from the person to forge, which asks for it and shows nothing of it. (With
+// --key-stdin it would wait without a word, and the key would stand on the screen.)
 function NoProvider() {
+  const line = useTyped('forge decide provider add jev --name typesafe')
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <span className="label-small text-muted-foreground">Provider</span>
       <span className="text-[12px] text-muted-foreground">None is set up. In a terminal, this adds one and asks for its key:</span>
-      <CommandLine command="forge decide provider add jev --name typesafe --key-stdin" />
+      <CommandLine command={line} />
+      <span>
+        <ByHandKey manual={{ note: '', copy: line, runs: true }} title="Add a provider" size="sm" />
+      </span>
     </div>
   )
 }

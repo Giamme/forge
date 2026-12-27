@@ -10,6 +10,7 @@ import type { Plan } from '@/lib/plans'
 import { useNow } from '@/lib/time'
 import { useReadyForRuns } from '@/workbench/ready-for-runs'
 import { SignInKey, WhyNot } from './failure'
+import { ByHandKey } from './harness-parts'
 import { DiscardKey } from './plan-keys'
 import { PlannerLog } from './planner'
 import { usePlanAgain } from './use-next-run'
@@ -23,6 +24,7 @@ export function PlanFailed({ plan }: { plan: Plan }) {
   const [ready, setReady] = useState(false)
   const cause = plan.failure?.cause ?? ''
   const make = !ready && plan.repo ? MAKES[cause] : undefined
+  const trust = cause === 'not_yours' ? plan.failure?.words : undefined // has git read a folder of another user's
   const failure = noPlan(plan, useNow(30_000) / 1000)
   const worked = (plan.planner_events ?? []).some((event) => event.kind !== 'text')
   return (
@@ -44,9 +46,10 @@ export function PlanFailed({ plan }: { plan: Plan }) {
                 <Icon name="arrow" size={13} />
               </Button>
             )}
-            <Button variant={make ? 'outline' : 'default'} disabled={!again} onClick={() => again?.()} data-goes-on>
+            <ByHandKey manual={{ note: '', copy: trust, runs: true }} title="Trust this folder" />
+            <Button variant={make || trust ? 'outline' : 'default'} disabled={!again} onClick={() => again?.()} data-goes-on>
               Plan again
-              {!make && <Icon name="arrow" size={13} />}
+              {!make && !trust && <Icon name="arrow" size={13} />}
             </Button>
             <DiscardKey plan={plan} />
           </div>

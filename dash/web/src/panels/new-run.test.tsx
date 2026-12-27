@@ -107,8 +107,14 @@ async function panel(ui: React.ReactNode, { values = {}, routes = {} }: { values
   return { h, bodies }
 }
 
+type Shown = Awaited<ReturnType<typeof panel>>['h']
+
+// TERMINAL is what the app answers to one that is opened, and opened what was asked of those.
+const TERMINAL = { id: 't1', title: 'Commit', dir: '/src/shop', command: [], opener: 'you', harness: '', cols: 80, rows: 24, pid: 1, started: NOW, exit: null, ended: null }
+const opened = (h: Shown) => h.fetch.mock.calls.filter(([path, init]) => path === '/app/terminals' && init?.method === 'POST').map(([, init]) => JSON.parse(String(init!.body)))
+
 // confirm presses the dialog's action and ends the command as forge would, with what it printed.
-async function confirm(h: Awaited<ReturnType<typeof panel>>['h'], action: string, end: Partial<CommandState> = {}) {
+async function confirm(h: Shown, action: string, end: Partial<CommandState> = {}) {
   const dialog = await screen.findByRole('alertdialog')
   fireEvent.click(await within(dialog).findByRole('button', { name: action }))
   await waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === '/app/commands/c1/run')).toBe(true))
@@ -232,11 +238,8 @@ describe('Start a run', () => {
 describe('What a run would not see', () => {
   const CHECKOUT = '/api/projects/checkout?folder=%2Fsrc%2Fshop'
   const left = (...paths: string[]) => ({ [CHECKOUT]: { branch: 'main', dirty: { total: paths.length, paths } } })
-  const TERMINAL = { id: 't1', title: 'Commit', dir: '/src/shop', command: [], opener: 'you', harness: '', cols: 80, rows: 24, pid: 1, started: NOW, exit: null, ended: null }
   const draft = (goal: string, more = {}) => ({ 'newrun.draft': { goal, repo: '/src/shop', ...more } })
-  type Shown = Awaited<ReturnType<typeof panel>>['h']
   const asked = (h: Shown) => h.fetch.mock.calls.some(([path]) => path === CHECKOUT)
-  const opened = (h: Shown) => h.fetch.mock.calls.filter(([path, init]) => path === '/app/terminals' && init?.method === 'POST').map(([, init]) => JSON.parse(String(init!.body)))
 
   it('is what the goal names and nobody committed, with a terminal that has the line to commit it', async () => {
     const { h } = await panel(<StartRunPanel />, {
@@ -877,6 +880,18 @@ describe('Approval', () => {
     // What it did until then, under it; forge's own log only where the planner left none.
     expect(screen.getByRole('log', { name: "The planner's log" })).toHaveTextContent('Reading the search module first.')
     expect(within(why).queryByText('What it said')).toBeNull()
+  })
+
+  it('has a terminal with the line typed that lets git read a folder of another user’s', async () => {
+    const trust = 'git config --global --add safe.directory /src/shop'
+    const { h } = await panel(<ApprovalPanel />, {
+      values: { 'newrun.plan': 'p1' },
+      routes: { [PLAN_PATH]: failed({ failure: { text: 'shop belongs to another user.', code: 3, cause: 'not_yours', words: trust } }), 'POST /app/terminals': TERMINAL },
+    })
+    const why = await screen.findByRole('region', { name: 'Why there is no plan' })
+    expect(within(why).getByText(trust)).toBeInTheDocument()
+    await userEvent.click(within(why).getByRole('button', { name: 'Open a terminal' }))
+    await waitFor(() => expect(opened(h)).toEqual([{ typed: trust, title: 'Trust this folder' }]))
   })
 
   it('says when a limit lifts, and gives the end of the log where the planner did nothing', async () => {
