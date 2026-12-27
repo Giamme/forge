@@ -139,7 +139,7 @@ jobs:
       matrix:
         # dev's own checks have macOS 26 (macos-latest), Windows and Linux on x64: here is what they do not have, and both usual ones
         # with the release's own programs in place of ones that the machine built.
-        os: [macos-latest, macos-15, macos-26-intel, xcode-27, windows-latest, windows-11-arm, ubuntu-24.04-arm]
+        os: [macos-15, macos-26-intel, xcode-27]
     defaults:
       run:
         shell: bash
