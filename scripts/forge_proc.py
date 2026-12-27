@@ -33,6 +33,7 @@ _STILL_ACTIVE = 259
 _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 _PROCESS_SET_QUOTA = 0x0100
 _PROCESS_TERMINATE = 0x0001
+_SYNCHRONIZE = 0x00100000
 _TH32CS_SNAPPROCESS = 0x00000002
 _ERROR_ACCESS_DENIED = 5
 _JOB_OBJECT_BASIC_PROCESS_ID_LIST = 3
@@ -133,6 +134,17 @@ def install_signal(sig: int | None, handler) -> None:
         signal.signal(sig, handler)
 
 
+def on_stop(handler) -> None:
+    """Have `handler` called for each way in which this process is asked to stop: a TERM, Ctrl-C, on Windows Ctrl-Break and a
+    window that closes, elsewhere a terminal that closes. The last one stays ignored where whoever began this had it so, as
+    nohup does."""
+    hangs_up = getattr(signal, 'SIGHUP', None)
+    if hangs_up is not None and signal.getsignal(hangs_up) == signal.SIG_IGN:
+        hangs_up = None
+    for sig in (signal.SIGTERM, signal.SIGINT, hangs_up, SIGBREAK):
+        install_signal(sig, handler)
+
+
 @contextlib.contextmanager
 def mask_sigterm():
     """Block SIGTERM around non-interruptible writes on POSIX; no-op on Windows."""
@@ -146,14 +158,58 @@ def mask_sigterm():
         yield
 
 
-def popen_group_kwargs(*, detached: bool = False) -> dict[str, object]:
-    """Keyword arguments placing a subprocess into its own group/session."""
+def popen_group_kwargs(*, detached: bool = False, env: dict[str, str] | None = None) -> dict[str, object]:
+    """Keyword arguments placing a subprocess into its own group/session. A detached one goes on when this process has ended, and
+    its environment, ``env`` or this one's, says so too (``going_on_alone``)."""
+    given: dict[str, object] = {'env': going_on_alone(env)} if detached else {} if env is None else {'env': env}
     if IS_WINDOWS:
         flags = getattr(subprocess, 'CREATE_NEW_PROCESS_GROUP', 0) | _CREATE_NO_WINDOW
         if detached:
             flags |= getattr(subprocess, 'DETACHED_PROCESS', 0)
-        return {'creationflags': flags}
-    return {'start_new_session': True}
+        return {'creationflags': flags, **given}
+    return {'start_new_session': True, **given}
+
+
+def came_of(other: int) -> bool:
+    """Whether ``other`` started this process, or the one that started it, and so on up, as far as this system says it."""
+    pid, seen, parents = os.getppid(), set(), {}
+    while pid > 0 and pid != other and pid not in seen:
+        seen.add(pid)
+        stat = _stat(pid)
+        if not stat and not parents:        # no /proc, as on a Mac
+            with contextlib.suppress(OSError, ValueError, subprocess.SubprocessError):
+                said = subprocess.run(['/bin/ps', '-axo', 'pid=,ppid='], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=5).stdout
+                parents = dict(tuple(map(int, line.split())) for line in said.splitlines())
+        pid = int(stat[1]) if stat else parents.get(pid, 0)
+    return 0 < pid == other
+
+
+def owners() -> list[int]:
+    """The commands of forge's that take in what this process does, the nearest one last (``ending_with_this``). Their names can also
+    have come here with an environment that something else kept, long after they had ended: so they count only while the nearest one
+    is an ancestor of this process."""
+    told = [int(number) for number in os.environ.get(ENDS_WITH, '').split() if number.isdigit()]
+    above = [number for number in told if number != os.getpid()]       # itself, where a script starts again to get its lock
+    return above if above and came_of(above[-1]) else []
+
+
+ENDS_WITH = 'FORGE_ENDS_WITH'
+
+
+def ending_with_this(env: dict[str, str] | None = None) -> dict[str, str]:
+    """The environment, ``env`` or this process's own, for what this process starts and waits for: a model that is called in it ends
+    when this process, or one of its ``owners``, is gone (``forge-guard.py track``). A kill tells nobody but the one it hits. Codex, for
+    one, kills a command 50 ms after it has asked it to end, and the model went on at the cost of whoever had stopped it, with nobody left
+    to take its work in. On Windows the job of whoever is killed ends all of it (``exec_or_exit``, ``held``)."""
+    env = dict(os.environ if env is None else env)
+    return env if IS_WINDOWS else {**env, ENDS_WITH: ' '.join(map(str, [*owners(), os.getpid()]))}
+
+
+def going_on_alone(env: dict[str, str] | None = None) -> dict[str, str]:
+    """The same for what goes on when this process has ended: a run in the background, an answer in a chat, a summary."""
+    env = dict(os.environ if env is None else env)
+    env.pop(ENDS_WITH, None)
+    return env
 
 
 def held(argv: list[str], *, leaves_nothing: bool = False) -> list[str]:
@@ -169,11 +225,38 @@ def held(argv: list[str], *, leaves_nothing: bool = False) -> list[str]:
 
 def wait_as_it(process: subprocess.Popen) -> int:
     """The exit code of ``process``, which this one stands for. A Ctrl-C in their console reached both, and is its to answer."""
-    while True:
+    code, interrupted = None, False
+    while code is None:
         try:
-            return process.wait()
+            code = as_a_shell_says(process.wait())
         except KeyboardInterrupt:
-            continue
+            interrupted = True
+    if interrupted or code == 128 + signal.SIGINT:
+        drop_what_was_typed()
+    return code
+
+
+def drop_what_was_typed() -> None:
+    """For the end of a program that Ctrl-C has stopped: what was typed before that is read by nobody, as in every other terminal.
+
+    In Windows' console the key can stay there itself, when shells were at work in it. In Git Bash's own window it did, and the
+    prompt never came back: as a native program ends, Git Bash hands the window what it had not read, holds a lock until the window
+    has taken it, and for Ctrl-C the window wants that lock."""
+    if not IS_WINDOWS:
+        return
+    import msvcrt
+    with contextlib.suppress(OSError):      # without a console there is nothing to drop
+        console = os.open('CONIN$', os.O_RDWR)
+        try:
+            _kernel32.FlushConsoleInputBuffer(msvcrt.get_osfhandle(console))
+        finally:
+            os.close(console)
+
+
+def as_a_shell_says(code: int) -> int:
+    """What a program of Git Bash's that a signal ended tells one of Windows' own is the signal times 256. A shell looks at the last
+    byte only, and would take that for a success."""
+    return 128 + code // 256 if IS_WINDOWS and code % 256 == 0 and 0 < code < 65 * 256 else code
 
 
 def _has_a_reader(number: int) -> bool:
@@ -276,7 +359,7 @@ def exec_or_exit(argv: list[str], env: dict[str, str] | None = None, *, inherit_
     """Replace the current process on POSIX. On Windows it stays, so that inherited locks remain held, and is what the command
     is elsewhere: ending it ends all that the command started. The command goes on when nobody reads any more what it prints
     (``outlive_the_reader``): FORGE_HEARD_BY names the process that passes it on, 0 where there is none to wait for."""
-    env = dict(os.environ if env is None else env, FORGE_HEARD_BY=str(outlive_the_reader() or 0))
+    env = dict(ending_with_this(env), FORGE_HEARD_BY=str(outlive_the_reader() or 0))
     if not IS_WINDOWS:
         os.execvpe(argv[0], argv, env)
         raise AssertionError('unreachable')
@@ -390,7 +473,11 @@ if IS_WINDOWS:
     ]
     _kernel32.GetProcessTimes.restype = _wintypes.BOOL
     _kernel32.TerminateProcess.argtypes = [_wintypes.HANDLE, _wintypes.UINT]
+    _kernel32.WaitForSingleObject.argtypes = [_wintypes.HANDLE, _wintypes.DWORD]
+    _kernel32.WaitForSingleObject.restype = _wintypes.DWORD
     _kernel32.TerminateProcess.restype = _wintypes.BOOL
+    _kernel32.FlushConsoleInputBuffer.argtypes = [_wintypes.HANDLE]
+    _kernel32.FlushConsoleInputBuffer.restype = _wintypes.BOOL
     _kernel32.CreateToolhelp32Snapshot.argtypes = [_wintypes.DWORD, _wintypes.DWORD]
     _kernel32.CreateToolhelp32Snapshot.restype = _wintypes.HANDLE
     _kernel32.Process32FirstW.argtypes = [_wintypes.HANDLE, ctypes.POINTER(_PROCESSENTRY32W)]
@@ -422,6 +509,8 @@ def pid_alive(pid: int, *, min_pid: int = 1) -> bool:
     if not IS_WINDOWS:
         try:
             os.kill(pid, 0)
+            if sys.platform == 'darwin':    # a signal reaches one that has ended and waits for its parent, and there is no /proc
+                os.getpgid(pid)             # says of that one that it is not there
         except (ProcessLookupError, OverflowError):
             return False
         except PermissionError:
@@ -630,6 +719,38 @@ def top_down(table, root: int, pids) -> list[int]:
     return sorted(pids, key=depth)
 
 
+def win_end_tree(root: int) -> int:
+    """Ends ``root`` and all that came of it on Windows; how many that were.
+
+    It looks again until nobody new is there: one that is ended in the middle of a start leaves what it has started. Git Bash makes a
+    process in two steps, and the new one, when its maker is ended between them, stays there asleep for ever, in the folder that it
+    was made in, which cannot be deleted then. Those that have ended are held on to meanwhile. Windows gives no number out again that
+    somebody holds, and tells when its process began."""
+    ended: dict[int, int] = {}
+    strangers = {os.getpid()}
+    try:
+        for _ in range(20):
+            table = win_ps_table()
+            found = (({root} if root in table else set()) | win_descendants(table, {root, *ended})) - ended.keys() - strangers
+            if not found:
+                break
+            for pid in top_down(table, root, found):
+                handle = _kernel32.OpenProcess(_PROCESS_TERMINATE | _PROCESS_QUERY_LIMITED_INFORMATION | _SYNCHRONIZE, False, pid)
+                if handle and _win_times(pid)[0] == table[pid][1]:      # still the one in the list
+                    _kernel32.TerminateProcess(handle, signal.SIGTERM)      # its exit code, as os.kill gives it
+                    ended[pid] = handle
+                    continue
+                strangers.add(pid)
+                if handle:
+                    _kernel32.CloseHandle(handle)
+            for handle in ended.values():
+                _kernel32.WaitForSingleObject(handle, 1000)
+    finally:
+        for handle in ended.values():
+            _kernel32.CloseHandle(handle)
+    return len(ended)
+
+
 def _win_terminate_pid(pid: int) -> bool:
     if pid <= 0 or pid > 0xFFFFFFFF:
         return False
@@ -688,11 +809,7 @@ def kill_tree(pid: int, force: bool = False) -> None:
                 pass
         return
 
-    table = win_ps_table()
-    targets = ({pid} if pid in table else set()) | win_descendants(table, {pid})
-    for target in top_down(table, pid, targets - {os.getpid()}):
-        if process_start_time(target) == table[target][1]:      # still the one in the snapshot
-            _win_terminate_pid(target)
+    win_end_tree(pid)
 
 
 def group_alive(pgid: int) -> bool:

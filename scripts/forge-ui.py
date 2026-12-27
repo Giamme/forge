@@ -228,7 +228,7 @@ def _spawn(state, port, registry, idle, read_only=False, cli_env=None):
         command.append('--read-only')
     with os.fdopen(open_regular(log, os.O_WRONLY | os.O_CREAT | os.O_TRUNC), 'w') as out:
         proc = subprocess.Popen(command, cwd=str(state), stdin=subprocess.DEVNULL, stdout=out, stderr=out,
-                                close_fds=True, env=env, **forge_proc.popen_group_kwargs(detached=True))
+                                close_fds=True, **forge_proc.popen_group_kwargs(detached=True, env=env))
     deadline = time.monotonic() + START_WAIT_S
     while time.monotonic() < deadline:
         try:

@@ -281,7 +281,7 @@ merge they failed on. See [Chained plans](../references/decompose-integration.md
 
 ## Resuming an interrupted run
 
-Ctrl-C (or a SIGTERM) on `run` stops the running tasks' process groups, waiting up to
+Ctrl-C, a closed terminal or a SIGTERM on `run` stops the running tasks' process groups, waiting up to
 `FORGE_INTERRUPT_GRACE` seconds (10 by default) before killing what is left, and stops any
 harness that outlived its dispatch. A task that had already finished is reaped first (a PASS
 still merges); only the tasks still running become `INTERRUPTED`, with their partial work kept
@@ -289,6 +289,9 @@ in the worktree. Verification is skipped, or stopped if it had started (`verific
 `INTERRUPTED`, not rerun). The summary lists each interrupted task with its `retry` command,
 the plan lock is released, and `run` exits 130. A task stopped while its committed attempt was
 under review is retried with that review only, when its worktree still matches the commit.
+A `retry` that is stopped ends its model the same way, and its task is `INTERRUPTED` again. A `run` that was
+killed outright does none of this: its tasks end by themselves within a second, and say `RUNNING` until the
+next `run` marks them `INTERRUPTED`.
 
 Run `run` again to skip MERGED tasks, merge saved PASS results after fingerprint checks,
 and dispatch eligible pending tasks. Tasks paused on an infrastructure failure (`INFRA`) are

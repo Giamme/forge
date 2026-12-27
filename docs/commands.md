@@ -955,8 +955,15 @@ measurement cannot outlive the dispatch. The timeout watchdog and the exit trap 
 session too. A tool that leaves that session (a test runner's web server started in a session of
 its own) is still the harness's descendant: forge samples the harness's descendants every 2 s while
 it runs, and stops those still alive, with their children, after a timeout or exit as well. A
-process that double-forks away within those 2 s is not seen. A standalone `retry` that gets a TERM
-or Ctrl-C stops everything it dispatched the same way before it exits (`143`).
+process that double-forks away within those 2 s is not seen.
+
+**Stops.** Ctrl-C, a closed terminal and a TERM end the model that a command has at work, with everything the
+model started, and only then does the command return. That holds for `run`, `retry`, `plan`, `auto`, `next`, `review`,
+`integrate`, a solo run and a dispatch by itself, and also when it is an agent that ends its command. `run` exits `130`
+then, the others `129`, `130` or `143`, by the signal. A command that is killed outright, on Windows also one whose
+window is closed, can tell nobody. The dispatch that worked for it sees that it is gone and ends the model within a
+second, and its task says `RUNNING` until the next `run` or `retry`. What was told to outlive its terminal (`nohup`,
+`disown`, `forge run start`, a run of the app's) goes on.
 
 **Log clock.** Beside the log, `<role>.clock` records when it grew (one `<epoch> <bytes>` line for
 each second it did), so forge-ui can time the commands of a harness that logs no times (codex,
@@ -1228,9 +1235,10 @@ combined verification failed, or a task is still waiting for an answer or a deci
 `auth`, `network`, `provider_down`, `empty` or `cancelled`; an old run may say `quota`): no
 attempt was spent and nothing was judged — fix a "needs you" cause, or run the same command again.
 **`auto`:** the planner stopped on an infrastructure failure, and nothing was dispatched after it ·
-`130` **interrupted or stopped** (a signal, or `forge control stop`): the running tasks are
+`130` **interrupted or stopped** (a signal, a closed terminal's too, or `forge control stop`): the running tasks are
 `INTERRUPTED` and verification was skipped or stopped; the summary prints the `retry` for each. `verify` that was
-stopped exits `130` too.
+stopped exits `130` too. `retry`, `plan`, `auto`, `next`, `review` and `integrate` exit `129`, `130` or `143`, by the
+signal, and a stopped `retry` leaves its task `INTERRUPTED`, to be retried again.
 
 Nobody has to read on for a command that works on a plan to go on: with its output cut (`2>&1 | head -20`), or when
 whoever started it has ended, it goes to its end all the same. `forge runs` and `forge handoff show PLAN` say how it went. PowerShell's

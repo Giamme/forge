@@ -86,6 +86,7 @@ note() { printf 'forge: %s\n' "$*" >&2; }
 forge_metric_on_exit() {
   local rc="${1:-}" status="" word="" cls="" n=0 pick=""
   trap '' HUP INT TERM      # a second signal must not cut the record short
+  forge_reads_no_more
   [ -n "${RUN:-}" ] || return 0
   if [ -f "$RUN/verdict" ]; then
     word=$(awk 'NF { print $1; exit }' "$RUN/verdict" 2>/dev/null || true)
@@ -141,13 +142,16 @@ solo_stopped() {
 solo_job="" solo_busy=0 solo_signal=""
 solo_signalled() { # solo_signalled <exit code>
   trap '' HUP INT TERM      # one is enough: Ctrl-C twice must not cut the stop short
+  forge_reads_no_more
   solo_signal="$1"
   [ "$solo_busy" = 1 ] || exit "$1"
   [ -z "$solo_job" ] || forge_stop_tree "$solo_job" "$RUN"
 }
 solo_step() { # solo_step <command...>: runs it as a job; its exit code
   solo_busy=1
-  ( "$@" ) <&0 &      # a subshell: a plain job, and all it starts, would ignore Ctrl-C from then on
+  # A subshell: a plain job, and all it starts, would ignore Ctrl-C from then on. A closed terminal: see run_wait. A script takes
+  # the subshell's place: told to stop with all the others, a shell in between ends at once, and the run then before its dispatch.
+  ( trap '' HUP; declare -F "$1" >/dev/null || exec "$@"; "$@" ) <&0 &
   solo_job=$!
   [ -z "$solo_signal" ] || forge_stop_tree "$solo_job" "$RUN"
   run_wait "$solo_job"

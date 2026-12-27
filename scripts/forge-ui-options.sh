@@ -36,10 +36,10 @@ forge_ui_launch() {
 
 # forge_app_shows DIR — show DIR in the dashboard app. Returns 1 where the app is not installed, and
 # where it could not show the run, with a line on why. The app stays open after the run, so it is
-# started without the run's lock.
+# started without the run's lock, and what is started in it later does not end with the run.
 forge_app_shows() {
   local said code=0
-  said="$( (forge_unlock; exec bash "$SKILL_DIR/forge" dash show "$1" 2>&1 </dev/null) )" || code=$?
+  said="$( (forge_unlock; unset FORGE_ENDS_WITH; exec bash "$SKILL_DIR/forge" dash show "$1" 2>&1 </dev/null) )" || code=$?
   case "$code" in
     0) printf '%s\n' "$said"; return 0 ;;
     127) ;;     # not installed

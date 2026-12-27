@@ -89,7 +89,7 @@ attribute_verify() { # attribute_verify <k>
   if [ -n "$setup_cmd" ]; then
     # Stoppable like the verification: a stop reaches the setup command's whole group.
     ( FORGE_RUN_STOPPABLE=1 FORGE_VERIFY_STOP=0 FORGE_VERIFY_GROUP="" FORGE_VERIFY_TIMER="" FORGE_VERIFY_KEEPS=1
-      trap verify_signal TERM INT
+      trap verify_signal HUP TERM INT
       verify_exec "$ATTR_SCRATCH" "$setup_cmd" "$dir/setup.out" ) <&0 &
     ATTR_CHILD=$!
     [ "$ATTR_STOP" = 1 ] && kill -TERM "$ATTR_CHILD" 2>/dev/null
@@ -343,7 +343,7 @@ attribute_search() { # attribute_search <plan> <force 0|1>
   ATTR_SCRATCH="" ATTR_SCRATCH_OWNED=0
   ATTR_STOP=0 ATTR_CHILD="" ATTR_STATUS="" ATTR_REASON="" ATTR_LO="" ATTR_HI="" ATTR_SOURCE=""
   ATTR_GATE_MODE="" ATTR_GATE_RANK="" ATTR_GATE_TRIED="" ATTR_GATE_OUTCOME="" ATTR_GUESS=""
-  trap 'ATTR_STOP=1; [ -n "$ATTR_CHILD" ] && kill -TERM "$ATTR_CHILD" 2>/dev/null' TERM INT
+  trap 'ATTR_STOP=1; [ -n "$ATTR_CHILD" ] && kill -TERM "$ATTR_CHILD" 2>/dev/null' HUP TERM INT
   trap 'attribute_scratch_remove' EXIT
   attribute_scratch_pick "$(cat "$ATTR_PLAN/wt_root")"
   rm -rf "$ATTR_DIR" "$ATTR_PLAN/attribution.json"
@@ -451,12 +451,12 @@ do_attribute() {
   # the gate resolves as it did in the run, never from whatever this shell has today.
   [ "${JEV_OPTS:-0}" = 1 ] && [ -d "$PLAN" ] && forge_jev_restore "$PLAN"
   # A job this shell can stop: a TERM here reaches the search, which stops its verification.
-  trap 'stopped=1; [ -n "$job" ] && kill -TERM "$job" 2>/dev/null' TERM INT
+  trap 'stopped=1; [ -n "$job" ] && kill -TERM "$job" 2>/dev/null' HUP TERM INT
   ( attribute_search "$PLAN" "$force" ) <&0 &
   job=$!
   [ "$stopped" = 1 ] && kill -TERM "$job" 2>/dev/null
   run_wait "$job"; rc=$run_rc
-  trap - TERM INT
+  trap - HUP TERM INT
   [ "$stopped" = 1 ] && [ "$rc" -gt 128 ] && rc=130
   return "$rc"
 }

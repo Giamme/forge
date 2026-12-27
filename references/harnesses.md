@@ -85,6 +85,12 @@ scheduler start for tasks a killed scheduler left `RUNNING`, `forge-guard.py sto
 signals the recorded group (TERM, about 2 s, KILL) only when the pid still has the recorded
 start time, so a reused pid is left alone.
 
+A kill of the dispatch, or of a command above it, tells nobody. `forge-guard.py track` looks out for that as well: it
+leads a session of its own, and when the dispatch is gone it ends the harness, what the harness started and the
+dispatch's helpers. A command that takes in the work of what it starts puts its pid into `FORGE_ENDS_WITH`, the nearest
+one last. The tracker is given those (`--of`, `--with`) and tells the dispatch to end as soon as one of them has ended.
+They count only while the nearest one is above the dispatch: a tmux server, say, can keep an old environment for days.
+
 Effort ladders, low to high:
 
 - codex — `low medium high xhigh max ultra`

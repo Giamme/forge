@@ -46,8 +46,8 @@ see [Windows: MSYS2 mode](#windows-msys2-mode).
     ended forcefully rather than via a graceful shutdown signal. Each model, check and set-up command
     gets a job of its own, which it joins before it starts anything, so whatever comes of it ends with
     it. forge ends nothing by its process number alone: Windows gives the number of an ended process
-    to a new one within seconds. Killing the scheduler abruptly ends running tasks attached to its
-    Job Object rather than leaving them in separate sessions as on macOS/Linux.
+    to a new one within seconds. Killing the scheduler abruptly ends its tasks with its Job Object. On
+    macOS and Linux each task's dispatch sees that the scheduler is gone, and ends its model and itself.
   - `O_NOFOLLOW` / `O_DIRECTORY` symlink checks fall back to `os.lstat` (reparse-point) checks
     before open, which is best-effort rather than kernel-atomic, and POSIX `chmod` permission bits
     are not enforced natively on Windows.

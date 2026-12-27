@@ -26,7 +26,7 @@ forge_metric_begin() {
   forge_beside_here
   # The hook, when the caller defines it, records status, before anything that takes time. A review
   # snapshot the runner names in FORGE_REVIEW_SNAPSHOT is removed on every way out (#139).
-  trap 'metric_rc=$?; ! declare -F forge_metric_on_exit >/dev/null || forge_metric_on_exit "$metric_rc"; forge_beside_wait; [ -z "${FORGE_REVIEW_SNAPSHOT:-}" ] || ! declare -F forge_drop_snapshot >/dev/null || forge_drop_snapshot "$FORGE_REVIEW_SNAPSHOT"; python3 "$SKILL_DIR/scripts/forge-runtime.py" finish "$FORGE_METRIC" "$FORGE_METRIC_ROOT" "$FORGE_METRIC_ROLE" pipeline "$metric_rc"; forge_said; exit "$metric_rc"' EXIT
+  trap 'metric_rc=$?; forge_reads_no_more; ! declare -F forge_metric_on_exit >/dev/null || forge_metric_on_exit "$metric_rc"; forge_beside_wait; [ -z "${FORGE_REVIEW_SNAPSHOT:-}" ] || ! declare -F forge_drop_snapshot >/dev/null || forge_drop_snapshot "$FORGE_REVIEW_SNAPSHOT"; python3 "$SKILL_DIR/scripts/forge-runtime.py" finish "$FORGE_METRIC" "$FORGE_METRIC_ROOT" "$FORGE_METRIC_ROLE" pipeline "$metric_rc"; forge_said; exit "$metric_rc"' EXIT
 }
 forge_metric_phase() {
   python3 "$SKILL_DIR/scripts/forge-runtime.py" phase "$FORGE_METRIC" "$1"

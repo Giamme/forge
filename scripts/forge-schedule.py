@@ -42,7 +42,6 @@ import re
 import shlex
 from pathlib import Path
 import posixpath
-import signal
 import stat
 import subprocess
 import sys
@@ -1822,7 +1821,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
         log = open(root / 'group.out', 'ab')
         process = subprocess.Popen(
             forge_proc.held(forge_proc.bash_cmd(script, '_group', str(plan), gid)),
-            stdout=log, stderr=subprocess.STDOUT, **forge_proc.popen_group_kwargs(),
+            stdout=log, stderr=subprocess.STDOUT, **forge_proc.popen_group_kwargs(env=forge_proc.ending_with_this()),
         )
         active[GROUP_KEY + gid] = process, log
         _track_job(GROUP_KEY + gid, process.pid)
@@ -1916,7 +1915,8 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
 
         Merging is serial and can take long enough for another task to finish, so
         repeat until a pass finds nothing. PASS is merged and a process that died
-        still RUNNING becomes ERROR. Once `interrupted` is set, every other status
+        still RUNNING becomes ERROR, or INTERRUPTED when the stop that ends the run had
+        ended it too. Once `interrupted` is set, every other status
         is kept and nothing is requeued: the next `run --retry-failed` decides.
         `finally` passes allow_requeue=False for the same reason. It also runs when
         the loop raises, and a retry prepared on the way out would clear a recorded
@@ -1949,7 +1949,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                 if state == 'PASS':
                     merge(name)
                 elif state == 'RUNNING':
-                    mark(name, 'ERROR')
+                    mark(name, 'INTERRUPTED' if interrupted and process.returncode < 0 else 'ERROR')
                 elif state == 'INFRA':
                     infra_stopped(name)
                 elif allow_requeue and not interrupted and not graceful \
@@ -2144,9 +2144,18 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
         nonlocal interrupted
         interrupted = True
 
-    signal.signal(signal.SIGTERM, stop)
-    signal.signal(signal.SIGINT, stop)
-    forge_proc.install_signal(forge_proc.SIGBREAK, stop)
+    forge_proc.on_stop(stop)
+    runners = forge_proc.owners()       # the command that runs this plan, and what that one is a part of
+
+    def told_to_stop() -> str | None:
+        """`now` or `graceful`, from `forge control stop`. A command that was killed could tell nobody, and nobody would take in
+        what comes of its run: that is a `now` too."""
+        if not all(map(forge_proc.pid_alive, runners)):
+            runners.clear()
+            print('forge: the command that runs this plan was killed; the run stops here', file=sys.stderr, flush=True)
+            return 'now'
+        return stop_mode(plan, above)
+
     try:
         live_start(plan, tasks, retry_failed, infra_retries, rgroups)
         summaries_on_change()
@@ -2213,7 +2222,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
             # a result; breaking first used to skip them and mark them INTERRUPTED.
             ended = set()
             # `stop --now` is SIGTERM by another route; a graceful stop lets the running finish.
-            mode = stop_mode(plan, above)
+            mode = told_to_stop()
             if mode == 'now':
                 interrupted = True
             graceful = graceful or mode == 'graceful'
@@ -2249,7 +2258,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                 write_paused(resume_at)
                 while time.time() < resume_at and not interrupted:
                     # A stop of either kind ends the wait: nothing is active, so it ends the run.
-                    mode = stop_mode(plan, above)
+                    mode = told_to_stop()
                     if mode:
                         interrupted = interrupted or mode == 'now'
                         graceful = graceful or mode == 'graceful'
@@ -2333,13 +2342,14 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                 if slot:
                     slot_of[name] = slot
                 # A retried task runs with the dataset trigger `retry` gives it.
-                env = (dict(os.environ, FORGE_DATASET_TRIGGER='human' if name in human else 'auto')
-                       if name in retried else None)
+                env = forge_proc.ending_with_this()
+                if name in retried:
+                    env['FORGE_DATASET_TRIGGER'] = 'human' if name in human else 'auto'
                 human.discard(name)
                 _remove(plan, 'tasks', name, 'retry.prepared')
                 process = subprocess.Popen(
                     forge_proc.held(forge_proc.bash_cmd(script, '_task', str(plan), name)),
-                    stdout=log, stderr=subprocess.STDOUT, env=env, **forge_proc.popen_group_kwargs(),
+                    stdout=log, stderr=subprocess.STDOUT, **forge_proc.popen_group_kwargs(env=env),
                 )
                 active[name] = process, log
                 _track_job(name, process.pid)
