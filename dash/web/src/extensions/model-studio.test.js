@@ -12,7 +12,7 @@ import { boxSize } from '../../../extensions/model/geo/vec.js'
 import { glbOf } from '../../../extensions/model/out/glb.js'
 import { canUnpack, unpackPicked } from '../../../extensions/model/view/commands.js'
 import { listed } from '../../../extensions/model/view/carried.js'
-import { bring, dropped, exportInto, exportTo, fileIn, folderLine, fresh, modelOf, projectMenu } from '../../../extensions/model/view/files.js'
+import { bring, dropped, exportInto, exportTo, fileIn, folderLine, fresh, modelOf, projectMenu, removeModels } from '../../../extensions/model/view/files.js'
 import { Inspector } from '../../../extensions/model/view/inspector.js'
 import { Studio, YOU } from '../../../extensions/model/view/studio.js'
 import { viewFile } from '../../../extensions/model/view/viewed.js'
@@ -411,9 +411,9 @@ describe('a model that gets another name', () => {
     expect(at(lab)).toEqual(['edit', 'models/lamp', ['Foot'], []])
   })
 
-  it('but one that somebody deletes is let go of, with a word; and what the person takes back themselves, without one', async () => {
+  it('but one that somebody deletes is let go of, with a word; and what the person takes back or deletes themselves, without one', async () => {
     const lab = await opened()
-    const { studio, other } = lab
+    const { studio, other, toasts } = lab
     await studio.open('models/desk-lamp')
     await remove(await other(), ['models/desk-lamp'], 'Claude')
     await studio.reload()
@@ -421,6 +421,14 @@ describe('a model that gets another name', () => {
     await fresh(studio, 'Box')
     await studio.back()
     expect(at(lab)).toEqual(['wall', undefined, [], ['desk-lamp is not there any more']])
+    toasts.length = 0
+    await fresh(studio, 'Box')
+    // The app tells of the file at any moment, also while the deletion is still on its way.
+    await Promise.all([removeModels(studio, [studio.library.model('models/box')]), studio.reload()])
+    await studio.reload()
+    expect(at(lab)).toEqual(['wall', undefined, [], ['Box is gone. Undo brings back what was there.']])
+    await studio.back()
+    expect([studio.place, [...studio.marked]]).toEqual(['wall', ['models/box']])
   })
 })
 

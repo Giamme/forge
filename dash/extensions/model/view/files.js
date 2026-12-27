@@ -198,7 +198,9 @@ export const copyModels = (studio, models) =>
     return made
   }, (made) => made)
 
+// removeModels goes back to the wall first, so that a model which was open there does not seem to be taken away by somebody else.
 export async function removeModels(studio, models) {
+  if (!studio.tab && models.some(({ path }) => path === studio.doc?.folder)) studio.turnTo('wall')
   await studio.act((on) => remove(on, models.map((model) => model.path), YOU), () => [])
   studio.say(models.length === 1 ? `${wordsOf(models[0].name)} is gone` : `${models.length} models are gone`, 'Undo brings back what was there.')
 }
