@@ -957,7 +957,8 @@ class RobustnessTests(FixtureCase):
                          ('- [P2][CONFIRMED] a.py:7 — y', 'a.py:7', dict(reach='unusual', origin='new', evidence='ran')))
         self.assertIsNone(findings.listing(text)[0]['facts'])
         self.assertEqual(findings.listing('- [P1][CONFIRMED] x — ' + 'w' * 300)[0]['summary'],
-                         ('- [P1][CONFIRMED] x — ' + 'w' * 300)[:240])
+                         ('- [P1][CONFIRMED] x — ' + 'w' * 300)[:239] + '…')
+        self.assertEqual(findings.listing('- [P1][CONFIRMED] x — ' + 'w' * 218)[0]['summary'], '- [P1][CONFIRMED] x — ' + 'w' * 218)
         for empty in (None, ''):
             self.assertIsNone(findings.summarize(empty))
             self.assertIsNone(findings.listing(empty))

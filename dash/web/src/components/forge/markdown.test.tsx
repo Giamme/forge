@@ -24,6 +24,21 @@ describe('a block of code in what a model wrote', () => {
   })
 })
 
+describe('names of code in what a model wrote', () => {
+  it('keep their underscores, and bold words are bold', () => {
+    const { container } = render(<Markdown text={'See tests/__init__.py and __main__, __Then this__ and **that**.'} />)
+    expect(container).toHaveTextContent('See tests/__init__.py and __main__, Then this and that.')
+    expect([...container.querySelectorAll('strong')].map((one) => one.textContent)).toEqual(['Then this', 'that'])
+  })
+})
+
+describe('a table in what a model wrote', () => {
+  it('has a pipe of a command in its cell', () => {
+    render(<Markdown text={'| Input | Result |\n|---|---|\n| `ls \\| wc` | 3 |'} />)
+    expect(screen.getAllByRole('cell').map((one) => one.textContent)).toEqual(['ls | wc', '3'])
+  })
+})
+
 describe('words that run from right to left', () => {
   const ways = (text: string) => {
     const { container } = render(<Markdown text={text} />)

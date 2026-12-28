@@ -2,6 +2,7 @@
 // from, how often it came back, what forge recorded of it, and what to do with it. With none picked, where
 // the open findings are: a press lists only those.
 import type { ReactNode } from 'react'
+import { Markdown } from '@/components/forge/markdown'
 import { PathName } from '@/components/forge/path-name'
 import { Severity } from '@/components/forge/severity'
 import { Icon } from '@/components/icons'
@@ -63,7 +64,7 @@ function FindingDetail({ project, finding, onChanged }: { project: ProjectRow; f
             <span className="flex-1" />
             {finding.at && <span className="mono-meta text-muted-foreground">{ago(now - finding.at * 1000)}</span>}
           </div>
-          <p className="m-0 text-[14px] leading-[21px] break-words whitespace-pre-line text-ink-strong">{textOf(finding)}</p>
+          <Markdown text={textOf(finding)} className="text-[14px] leading-[21px] text-ink-strong" />
           {MEANS[finding.status] && <p className="m-0 text-[12.5px] leading-[18px] text-muted-foreground">{MEANS[finding.status]}</p>}
         </section>
         <div className="border-t border-rule px-3 py-0.5">
@@ -127,7 +128,7 @@ function FindingDetail({ project, finding, onChanged }: { project: ProjectRow; f
   )
 }
 
-const SURE: Record<string, string> = { CONFIRMED: 'confirmed it', PLAUSIBLE: 'finds it plausible', UNSTATED: 'did not say how sure' }
+const SURE: Record<string, string> = { CONFIRMED: 'confirmed it', PLAUSIBLE: 'finds it plausible', UNSTATED: 'did not say how sure', DECISION: 'leaves it to you' }
 
 const FILES = 8
 

@@ -197,6 +197,45 @@ describe('Conversation', () => {
     expect(within(rows()[7]).getByText('tests/conftest.py')).toBeInTheDocument()
   })
 
+  // As real models work: one long command that changes the files and tests them, and an answer in Markdown.
+  it('shows a command with its lines, a long one folded, and sets what the agent wrote as Markdown', async () => {
+    const script = ["python3 - <<'E'", ...Array.from({ length: 30 }, (_, i) => `line_${i} = ${i}`), 'E', 'python3 -m unittest'].join('\n')
+    const events: TranscriptEvent[] = [
+      { kind: 'command', command: 'cd src\nls -la', output: 'cart.py', error: false },
+      { kind: 'command', command: script, output: 'OK', error: false },
+      { kind: 'message', text: 'It is **done** in `cart.py`.\n\n| Input | Result |\n|---|---|\n| none | exit 1 |' },
+      { kind: 'result', text: 'It is **done**.', same: true },
+    ]
+    await panel('tests', { routes: { '/api/runs/k1/executions/tests-dwarf-2/transcript': transcript({ events }) } })
+    await shows("python3 - <<'E'")
+    const [short, long, message] = rows()
+    expect(short.querySelector('code')!.textContent).toBe('cd src\nls -la')
+    expect(short.querySelector('details')).toBeNull()
+    expect(long.querySelector('code')!.textContent).toBe("python3 - <<'E'")
+    expect(long.querySelector('details')!.open).toBe(false)
+    await userEvent.click(within(long).getByText('Command · 33 lines'))
+    expect(within(long).getByRole('group', { name: 'Command' }).textContent).toBe(script)
+    expect(within(message).getByRole('columnheader', { name: 'Input' })).toBeInTheDocument()
+    expect(within(message).getByText('done').tagName).toBe('STRONG')
+    expect(within(message).getByText('Final answer')).toBeInTheDocument()
+  })
+
+  it('says of a step with no edit in it where to see what a command changed', async () => {
+    const h = await panel('tests', { routes: { '/api/runs/k1/executions/tests-dwarf-2/transcript': transcript({ events: [{ kind: 'command', command: 'sed -i s/a/b/ cart.py', error: false }] }) } })
+    await shows('sed -i s/a/b/ cart.py')
+    await userEvent.click(screen.getByRole('button', { name: 'Changed' }))
+    const openPanel = vi.spyOn(h.store, 'openPanel')
+    expect(screen.getByText(/^It made no edit with a tool for edits, but a command may have changed files\./)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'See what changed' }))
+    expect(h.store.selection.getDiff()).toMatchObject({ run: 'k1', url: '/api/runs/k1/executions/tests-dwarf-2/diff', file: null })
+    expect(openPanel).toHaveBeenCalledWith('diff')
+    // A reviewer has no diff of its own.
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Step' }), 'tests-qa-1')
+    await shows('git diff --stat')
+    await userEvent.click(screen.getByRole('button', { name: 'Changed' }))
+    expect(screen.getByText('It made no edit with a tool for edits.')).toBeInTheDocument()
+  })
+
   it('keeps one kind of event, and searches what it said and ran', async () => {
     await panel('tests')
     await shows('pytest tests/auth -q')
