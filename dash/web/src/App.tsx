@@ -17,7 +17,7 @@ import { readOn } from '@/lib/page-keys'
 import { mendPastes } from '@/lib/pastes'
 import { PrefsProvider, PrefsStore, usePref, usePrefsLoaded, usePrefsStore } from '@/lib/prefs'
 import { heedPresses } from '@/lib/pressed'
-import { newestFirst, useProjects } from '@/lib/projects'
+import { newestFirst, useProjects, useProjectsAgain } from '@/lib/projects'
 import { isDone, SETUP_DONE_KEY } from '@/lib/setup'
 import type { Socket } from '@/lib/socket'
 import { runState } from '@/lib/status'
@@ -225,6 +225,7 @@ function LoadedDesk({ layouts, gone }: { layouts: LayoutsStore; gone: Gone | nul
   }, [store, list])
   const page = useRef<HTMLDivElement>(null)
   const projects = useProjects()[0].value?.projects
+  useProjectsAgain(projects)
   useEffect(() => {
     if (!projects) return
     const folders = projects.flatMap((project) => (project.exists ? [[project.id, project.root]] : []))

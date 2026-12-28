@@ -2,11 +2,11 @@
 // (/api/projects...): each one's findings, every review finding and what happened to it, its memories
 // (the learnings forge gives its dwarves), and the triage of its findings. A project is named by
 // forge-ui's 8-hex id; the app finds its folders from that id (internal/command/library.go).
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import type { LampState } from '@/components/forge/states'
 import { repoOf, type RunSummary } from './forge'
 import type { Live } from './forgedata'
-import { useFresh } from './fresh'
+import { onComeBack, useFresh } from './fresh'
 import { useKept } from './kept'
 import { useFollow, useForgeData, useRead, useRuns, useTopic } from './live'
 import { inAll, needsOf, useAside, type Aside } from './needs'
@@ -212,6 +212,16 @@ export function useProjects() {
   const runs = useRuns().value?.runs
   const changed = useTopic<{ at: number }>('projects')?.at ?? ''
   return useRead(PROJECTS, ProjectList, runs && `${changed} ${progressOf(runs)}`)
+}
+
+// useProjectsAgain has the list read again for a project in which no run can start yet, when the person comes back to the
+// app and a moment after a line in one of its terminals: nothing else tells the app of a `git init`, or that the folder of
+// the picked one is back.
+export function useProjectsAgain(projects: readonly ProjectRow[] | undefined) {
+  const data = useForgeData()
+  const [picked] = usePref<string | null>(PICKED, null, isId)
+  const lacks = projects?.some(({ id, exists, git }) => (exists ? git === false : id === picked)) ?? false
+  useEffect(() => (lacks ? onComeBack((since) => data.refresh(PROJECTS, since)) : undefined), [data, lacks])
 }
 
 // useProject is a project's own answer, asked for again once the list has the project, or has it no more.
