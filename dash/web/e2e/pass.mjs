@@ -114,7 +114,7 @@ writeFileSync(join(dirs.config, 'forge', 'runs', 'e2e.txt'), `# the end-to-end p
 // Each of their tasks has pictures of its page, as forge takes them when a dwarf asks to see its work: one grey point, which
 // the app draws as large as the page.
 const POINT = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mN48eYFAAV8Ar0aDqV7AAAAAElFTkSuQmCC', 'base64')
-const images = [1280, 390].map((width) => ({ file: `start-${width}.png`, route: '/', width }))
+const images = [1280, 390].map((width) => ({ file: `start-${width}.png`, route: '/', width, state: 'default', notes: ['A click on “Buy” does not reach it.'] }))
 for (const tasks of runDirs.map((dir) => join(dir, 'tasks'))) {
   for (const id of readdirSync(tasks)) {
     const shots = join(tasks, id, 'capture-request')
