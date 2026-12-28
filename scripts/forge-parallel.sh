@@ -315,6 +315,15 @@ pool_pick() { # pool_pick <comma-list> <index>
   echo "$last"
 }
 
+# The reviewer whose turn it is in the pool, unless it runs the model that writes the task and another
+# of the pool does not (forge_models.py reviewer_for).
+reviewer_pick() { # reviewer_pick <comma-list> <index> <implementer>
+  case "$1" in
+    *,*) python3 "$SKILL_DIR/scripts/forge_models.py" reviewer "$1" "$2" "$3" 2>/dev/null || pool_pick "$1" "$2" ;;
+    *) pool_pick "$1" "$2" ;;
+  esac
+}
+
 # `script` is a task kind (tasks/<id>/run), not a model. A pool that can hand it out would
 # make a blank row look scripted without a run file, or run a model under that name.
 forge_refuse_script_pool() { # forge_refuse_script_pool <flag> <comma-list>
@@ -1292,17 +1301,18 @@ EOF
         [ -z "$assigned" ] || dw="$assigned"
       fi
     fi
-    # resolve qa: the same grammar as the dwarf, a comma-list round-robins within its tier.
+    # resolve qa: the same grammar as the dwarf, a comma-list round-robins within its tier, and
+    # passes over the model that writes this task where it has another.
     # Written verbatim, a list reached dispatch as one spec ('opus,sol' is not a known
     # alias) and every review of the run failed before a model was called.
     if [ "$qa" = "-" ] || [ -z "$qa" ]; then
       case "$diff" in
-        high)   if [ -n "$Q_HI" ]; then qa="$(pool_pick "$Q_HI" "$qhi_i")"; qhi_i=$((qhi_i+1)); fi ;;
-        medium) if [ -n "$Q_MD" ]; then qa="$(pool_pick "$Q_MD" "$qmd_i")"; qmd_i=$((qmd_i+1)); fi ;;
-        low)    if [ -n "$Q_LO" ]; then qa="$(pool_pick "$Q_LO" "$qlo_i")"; qlo_i=$((qlo_i+1)); fi ;;
+        high)   if [ -n "$Q_HI" ]; then qa="$(reviewer_pick "$Q_HI" "$qhi_i" "$dw")"; qhi_i=$((qhi_i+1)); fi ;;
+        medium) if [ -n "$Q_MD" ]; then qa="$(reviewer_pick "$Q_MD" "$qmd_i" "$dw")"; qmd_i=$((qmd_i+1)); fi ;;
+        low)    if [ -n "$Q_LO" ]; then qa="$(reviewer_pick "$Q_LO" "$qlo_i" "$dw")"; qlo_i=$((qlo_i+1)); fi ;;
       esac
       if [ "$qa" = "-" ] || [ -z "$qa" ]; then
-        if [ -n "$Q_ANY" ]; then qa="$(pool_pick "$Q_ANY" "$qan_i")"; qan_i=$((qan_i+1)); else qa="opus"; fi
+        if [ -n "$Q_ANY" ]; then qa="$(reviewer_pick "$Q_ANY" "$qan_i" "$dw")"; qan_i=$((qan_i+1)); else qa="opus"; fi
       fi
     else
       qa_flag_spec=""

@@ -161,6 +161,12 @@ model *and* the harness it runs through. A comma-list pools several models withi
 and round-robins across them — useful when a tier has more tasks than one provider should
 carry, since distinct harnesses have independent quotas.
 
+A task's reviewer is not the model that writes it, as long as its pool has another. With
+`--dwarf sonnet:low,terra:medium --qa sonnet:low,terra:medium` each task goes to the other of the
+two: a reviewer whose turn it is passes a task that it writes itself to the next of the pool. The
+model counts, not the alias or the harness. In a pool of one model at several efforts, the
+reviewer takes another effort than the implementer's. A reviewer written into a row stays.
+
 Resolution order per task: explicit column value → the tier's rule → plain `--dwarf` → and if
 none of those exist, `UNASSIGNED`. An `UNASSIGNED` task makes `plan` exit 2 and `run` refuse
 outright. Forge does not invent a model when the user has not said which one should spend

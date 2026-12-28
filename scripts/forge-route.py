@@ -62,12 +62,13 @@ bias (inverse-propensity weighting needs the probability each choice had).
       Never a model of another tier.
       The move is recorded by `lateral` below, not as an escalation.
 
-  forge-route.py qa-fallback --plan P --task ID [--exclude harness/model,...]
+  forge-route.py qa-fallback --plan P --task ID [--exclude harness/model,...] [--if-same]
       The lateral move of a review stopped on infrastructure: prints the peer reviewer from
       plan/qa-routing.json (the --qa, --qa-low, --qa-medium and --qa-high pools `plan` was given): the
       next member of the task's difficulty pool and then of `any`, never the stopped reviewer's model nor
       the implementer's (a task is not reviewed by the model that wrote it), or exits 1 when there is none.
-      A plan with no qa-routing.json, or a reviewer no pool lists, has no peer.
+      A plan with no qa-routing.json, or a reviewer no pool lists, has no peer. With `--if-same`, only for
+      a task whose implementer runs its reviewer's model: an escalation or a pin can move it there.
 
   forge-route.py record --plan P --task ID (--probe | --line TEXT)
       Internal. Probe or append tasks/<id>/escalations.tsv through forge-control.py, which
@@ -119,6 +120,7 @@ if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 import forge_flock as fcntl  # noqa: E402
 import forge_legacy  # noqa: E402
+import forge_models  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
 REGISTRY = SCRIPTS.parent / 'registry.tsv'
@@ -195,7 +197,7 @@ def model_key(spec: str, registry: dict) -> str:
     (`gpt-6.2-sol` on codex and `github-copilot/gpt-6.2-sol` on opencode): the id it resolves to, without
     its provider prefix and with dots and dashes alike. Two ids are compared, never two aliases: an
     alias names one model on every harness now (#187), but a literal id has no alias at all."""
-    return canonical(spec, registry).rsplit('/', 1)[-1].lower().replace('.', '-')
+    return forge_models.model_key(canonical(spec, registry))
 
 
 def same_model(a: str, b: str, registry: dict) -> bool:
@@ -500,10 +502,10 @@ def fallback(args) -> int:
 
 def qa_fallback(args) -> int:
     plan = Path(os.path.realpath(args.plan))
-    current, implementer = _row_cell(plan, args.task, 5), _dwarf_of(plan, args.task)
-    if not current or current in ('-', 'UNASSIGNED'):
+    current, implementer, registry = _row_cell(plan, args.task, 5), _dwarf_of(plan, args.task), registry_models()
+    if not current or current in ('-', 'UNASSIGNED') or (args.if_same and not same_model(current, implementer, registry)):
         return 1
-    pick = qa_fallback_pick(current, implementer, load_qa_pools(plan / 'qa-routing.json'), registry_models(),
+    pick = qa_fallback_pick(current, implementer, load_qa_pools(plan / 'qa-routing.json'), registry,
                             parse_excluded(args.exclude), _row_cell(plan, args.task, 2))
     if not pick:
         return 1
@@ -1256,6 +1258,7 @@ def main(argv=None) -> int:
     p.add_argument('--plan', required=True)
     p.add_argument('--task', required=True)
     p.add_argument('--exclude', default='', help='harness/model pairs to skip, comma-separated (harness/* for all)')
+    p.add_argument('--if-same', action='store_true', help="only where the implementer runs the reviewer's model")
     p = sub.add_parser('per-model', help='whether a task may retry under plan --retry-per-model (exit 2 without it)')
     p.add_argument('--plan', required=True)
     p.add_argument('--task', required=True)

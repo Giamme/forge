@@ -1303,7 +1303,7 @@ prepare_retry() { # prepare_retry <plan> <id> [new-dwarf [decided]]
 # Puts the next implementer in place: tasks.tsv, the escalations.tsv record and the dataset
 # event. Returns 1, with tasks.tsv and a claimed pin given back, when nothing was changed.
 write_escalation() { # write_escalation <plan> <id> <from> <to> <retry|pin|policy>
-  local PLAN="$1" id="$2" cur="$3" newdwarf="$4" esc_source="$5" tdir="$1/tasks/$2" line
+  local PLAN="$1" id="$2" cur="$3" newdwarf="$4" esc_source="$5" tdir="$1/tasks/$2" line qa
   # A pin is held to its record: whether the record can be written is learned before
   # anything is changed, so a failure there leaves tasks.tsv and the pin as they were.
   if [ "$esc_source" = pin ] && ! escalation_record_ok "$PLAN" "$id"; then
@@ -1319,6 +1319,12 @@ write_escalation() { # write_escalation <plan> <id> <from> <to> <retry|pin|polic
     set_dwarf "$PLAN" "$id" "$newdwarf" || {
       note "$id: could not write $newdwarf into tasks.tsv; nothing was retried"
       [ "$esc_source" = pin ] && settle_pin "$tdir" restore
+  # The move may have put the task on its reviewer's model. Then the next of the reviewer's own pool reads
+  # it, as `plan` hands reviewers out: a task is not reviewed by the model that wrote it where another is there.
+  if qa="$(python3 "$SKILL_DIR/scripts/forge-route.py" qa-fallback --plan "$PLAN" --task "$id" --if-same)" \
+      && [ -n "$qa" ] && set_qa "$PLAN" "$id" "$qa"; then
+    note "$id: its reviewer runs the model that writes it now, so $qa reviews it instead"
+  fi
       return 1
     }
   fi

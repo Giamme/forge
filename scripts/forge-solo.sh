@@ -252,7 +252,7 @@ case "$OUTPUT" in summary|full) ;; *) die "--output must be summary or full" ;; 
 pf_args=()
 [ -z "$PF_NAME" ] || pf_args+=(--profile "$PF_NAME")
 [ "$PF_NONE" = 0 ] || pf_args+=(--no-profile)
-[ -z "$DWARF" ] || pf_args+=(--given dwarf)
+[ -z "$DWARF" ] || pf_args+=(--given dwarf "--dwarf=$DWARF")
 [ "$QA_GIVEN" != 1 ] || pf_args+=(--given qa)
 [ -z "$QA_THR" ] || pf_args+=(--given qa_threshold)
 [ -z "$TIMEOUT" ] || pf_args+=(--given timeout)

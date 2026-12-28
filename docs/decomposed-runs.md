@@ -47,8 +47,12 @@ exist yet. Naming a dwarf per task would mean guessing how the goal will split. 
 --dwarf-high sol:xhigh,terra:xhigh
 ```
 
-`--qa`, `--qa-high`, `--qa-medium`, `--qa-low` mirror it exactly. QA has no tier rules by
-default and falls back to `opus` (at `high`). A light reviewer is the better deal: in the
+`--qa`, `--qa-high`, `--qa-medium`, `--qa-low` mirror it exactly, with one more rule: **a task is not
+reviewed by the model that writes it while the pool has another**. With `sonnet:low,terra:medium` for both,
+Terra reviews what Sonnet wrote, and Sonnet what Terra wrote. (`forge control models` hands reviewers out
+the same way, and a task that is escalated onto its reviewer's model gets the next reviewer of the pool.)
+
+QA has no tier rules by default and falls back to `opus` (at `high`). A light reviewer is the better deal: in the
 [benchmark loop](bench-loop.md#what-the-review-earns) a review by `sonnet:low` cost $0.14 against $0.32 for
 `opus:low`, for half a finding less, and a reviewer that fixes the small ones itself saves the retry. To
 start from:

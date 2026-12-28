@@ -77,6 +77,11 @@ class NodeModelTests(PlanCase):
                          {c: ('atomic', 'default', 'a', 'a/' + c) for c in ('one', 'two', 'three')})
         self.assertEqual(kids['two']['deps'], ['one'])
 
+    def test_a_subtask_is_not_reviewed_by_the_model_that_writes_it_where_the_pool_has_another(self):
+        (self.plan / 'qa-routing.json').write_text(json.dumps({'low': ['luna', 'terra']}))
+        rows = fd.read_rows(fd.split(self.plan, 'a', dict(tasks=self.kids(3)), reason='three separable parts', by='user'))
+        self.assertEqual([(r['dwarf'], r['qa']) for r in rows], [('luna', 'terra'), ('terra', 'luna'), ('luna', 'terra')])
+
     def test_the_tree_lists_every_level_in_order(self):
         fd.split(self.plan, 'a', dict(tasks=self.kids()), reason='r')
         sub = fd.sub_dir(self.plan, 'a')

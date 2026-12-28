@@ -152,6 +152,18 @@ class ProfileTests(SoloRequestCase):
         run, _said = self.ask(large, '--profile', 'P', '--dwarf', 'sol')
         self.assertEqual(self.specs(run), ['sol', 'opus:medium'], 'a flag wins over its pool')
 
+    def test_the_reviewer_is_the_first_of_its_pool_that_does_not_write(self):
+        path = self.root / 'config/forge/decide.json'
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({'version': 1, 'profiles': {
+            'P': {'routing': {'dwarf': {'medium': ['sonnet:low', 'sol']}, 'qa': {'medium': ['sonnet:low', 'sol']}}}}}))
+        for named, specs in (((), ['sonnet:low', 'sol']), (('--dwarf', 'sol:high'), ['sol:high', 'sonnet:low']),
+                             (('--qa', 'sonnet:low'), ['sonnet:low', 'sonnet:low'])):
+            with self.subTest(named=named):
+                run, _said = self.ask('Add a page\n', '--profile', 'P', *named)
+                self.assertEqual(self.specs(run), specs)
+                self.git('clean', '-qfd')
+
     def test_where_there_is_no_program_yet_the_request_is_for_a_whole_one(self):
         self.tiers()
         self.git('rm', '-q', '-r', '--cached', '.')

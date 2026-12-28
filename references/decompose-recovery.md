@@ -160,7 +160,9 @@ turns it off):
   or a change of model resets it. A lateral move does not: the streak carries across `tasks/<id>/lateral.tsv`.
 - **Escalation:** at the threshold, the next attempt goes to a different model in the next tier
   up of the pools given to `plan` (same position in the pool, as with exploration),
-  recorded in `escalations.tsv` and `tasks.tsv` like a `retry --dwarf`.
+  recorded in `escalations.tsv` and `tasks.tsv` like a `retry --dwarf`. Where that is the model of the
+  task's reviewer, the next of the reviewer's own pool that is neither takes over the review, and a note
+  says so; so it is after a pin and a `retry --dwarf`. With no other in the pool the reviewer stays.
 - **Stop:** when nothing is above (the model is in the top tier, or in no tier pool at
   all), the task stops as `NEEDS_DECISION` with reason `split` (see [When reviews don't converge](#when-reviews-dont-converge)).
   `tasks/<id>/split.suggested` still says to split it or name a model; the split is one choice
@@ -499,7 +501,8 @@ the next infrastructure stop. It runs at the dwarf stage and at the QA stage:
 - a **dwarf-stage** stop takes the next healthy model of the tier the task is running in: the tier
   recorded at its newest assignment (the plan's pick, explored or not, an escalation, a pin, a
   `retry --dwarf`, an earlier move), as long as it still runs that model; otherwise its difficulty.
-  A re-plan that keeps a row's model keeps its tier. A pinned implementer is not moved. No attempt
+  A re-plan that keeps a row's model keeps its tier. A pinned implementer is not moved, and none is
+  moved to the model of its reviewer: where two models are all there is, the task waits. No attempt
   is spent.
 - a **QA-stage** stop takes a reviewer of the same strength from `qa-routing.json`: the next member
   of the task's difficulty pool, then of `any`, on a pair nobody paused. Never the stopped
