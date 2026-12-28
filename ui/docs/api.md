@@ -489,8 +489,10 @@ nothing when there is none. Every other response keeps
 - `landed`: `{branch, at}` once `forge integrate` took all of the run's work into `branch` (`integrated`), `at` its
   epoch or `null`. Absent before that, and again once the run accepted more work since. A run that another went on
   from (`followed_by`) lands with that one, which has its work: taking in the last of a chain brings all of it. A
-  merge made any other way (by hand, through a pull request) is known here, with `at` `null`, once `GET
-  /api/runs/<key>/landing` found the work in the branch: this list asks git nothing itself.
+  merge made any other way (by hand, through a pull request) stands here with `at` `null`: git is asked whether the
+  branch the run began on, or the one checked out, has its work. It is asked once for all the runs of a repository that
+  are done and not older than 90 days, and again when one of these branches moved. Work that a pull request squashed or
+  rebased is not found: the branch has other commits then.
 - `after`: `{key, run_id, path}` of the plan this one goes on from (its `after` file, `plan --after`), else `null`;
   `run_id` is `null` once that one is gone. `followed_by`: `[{key, run_id}]`, the listed runs that go on from this one,
   without a plan whose planning failed. Both on RunDetail too.

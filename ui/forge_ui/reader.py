@@ -155,12 +155,6 @@ class _Keep:
                     del self.items[next(iter(self.items))]
         return value
 
-    def drop(self, real):
-        """Forget what is kept of one run, however it was found."""
-        with self.lock:
-            for key in [key for key in self.items if key[0] == real]:
-                del self.items[key]
-
 
 _SUMMARIES = _Keep(50000)
 
@@ -798,6 +792,30 @@ def _note_followers(runs):
     _land_before(runs)
 
 
+# A task with nothing left to take in: its work is merged into the run's own branch, or there was none.
+_TAKEN = frozenset(('MERGED', 'NOCHANGES'))
+# Git walks a branch back to the oldest run that it is asked about: the list asks about those of the last months.
+_ASKED_ABOUT_S = 90 * 86400
+
+
+def _note_taken(runs):
+    """Set `landed` on the runs that a branch of the user's has though forge did not take them there: they were merged by
+    hand, or through a pull request (landing.py)."""
+    wanted, since = {}, time.time() - _ASKED_ABOUT_S
+    for run in runs:
+        accepted = _ACCEPTED.get(run['path'])
+        if not accepted or 'landed' in run or not run['repo'] or (run['updated'] or 0) < since or not _TAKEN.issuperset(run['counts']):
+            continue
+        # A worktree that is gone has left its branches to the repository.
+        repo = run['repo'] if os.path.isdir(run['repo']) else run['repo_root']
+        wanted.setdefault(repo, {}).setdefault(accepted, []).append(run)
+    for repo, asked in wanted.items():
+        began = {accepted: same[0]['repo_branch'] for accepted, same in asked.items()}
+        for accepted, branch in landing.taken_into(repo, began).items():
+            for run in asked[accepted]:
+                run['landed'] = dict(branch=branch, at=None)
+
+
 def _land_before(runs):
     """A branch that took in a run has the work of the runs before it too: set their `landed`, along each chain."""
     by_path = {run['path']: run for run in runs}
@@ -1171,15 +1189,18 @@ def _summary(reader, source):
     return result, tasks
 
 
+# run dir -> the commit with the run's work, None while it has merged none: what a summary leaves out for _note_taken.
+_ACCEPTED = {}
+
+
 def _landed(reader):
     """{branch, at} of the last `forge integrate` that took this run in (`integrated`, a copy of its integrate.result),
-    while the commit it took is still all the run accepted. Else the branch it was seen in, merged by hand (landing.py),
-    with no `at`; else None."""
+    while the commit it took is still all the run accepted; else None. One that got there another way: _note_taken."""
     accepted = reader.line('accepted.integration')
+    _ACCEPTED[str(reader.path)] = landing.commit(accepted) if accepted != reader.line('integration.base') else None
     record = executions.parse_resolved(reader.text('integrated')) if reader.exists('integrated') else {}
     if not record.get('target') or record['target'] != accepted:
-        branch = landing.seen_in(accepted)
-        return dict(branch=branch, at=None) if branch else None
+        return None
     try:
         at = _finite(float(record.get('at') or ''))
     except ValueError:
@@ -4424,11 +4445,7 @@ def run_landing(path, source='plan'):
     kind = _kind(reader.path)
     if kind != 'plan':
         return _solo_landing(reader) if kind == 'solo' else None
-    accepted = reader.line('accepted.integration')
-    seen = landing.seen_in(accepted)
-    found = landing.landing(reader.line('repo'), reader.line('integration.base'), accepted)
-    if landing.seen_in(accepted) != seen:
-        _SUMMARIES.drop(reader.dir)     # its `landed`: no file of the run says that somebody merged it by hand
+    found = landing.landing(reader.line('repo'), reader.line('integration.base'), reader.line('accepted.integration'))
     return dict(found or dict(branch=None, has=None, dirty=None, change=None, hooks=None), run=run_key(reader.path),
                 gone=found is None)
 
@@ -4785,6 +4802,7 @@ class Catalog:
     def runs(self):
         runs = [_with_repo(summary, identity) for _path, _source, summary, identity in summaries(discover(**self.options))]
         runs = sorted(runs, key=lambda item: item['updated'] if item['updated'] is not None else float('-inf'), reverse=True)
+        _note_taken(runs)
         _note_followers(runs)
         return runs
 
@@ -4864,6 +4882,7 @@ class Catalog:
         with self._whole(key):
             result = _with_repo(detail(path, source=source), identity)
         result['followed_by'] = _followers(found, result['path'])
+        _note_taken([result])
         if result['followed_by'] and 'landed' not in result:
             landed = _landed_after(found, result['path'])
             if landed is not None:

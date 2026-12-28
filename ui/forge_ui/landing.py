@@ -3,7 +3,8 @@
 `forge integrate` merges a run into the branch that is checked out in the run's repository, and refuses while that
 has changes nobody committed. A solo run works in the user's own files, and its change is theirs to commit. All of
 this can change under a run that lies still, so these answers are read from git when they are asked for and stand in
-no run summary."""
+no run summary. The one thing that the run list goes by, which runs a branch has already, it asks for all the runs of a
+repository at once, and only when a branch moved (taken_into)."""
 import os
 import subprocess
 import threading
@@ -21,6 +22,8 @@ _MEMORY = ('/.forge/memory.md', '/.forge/ledger.tsv')
 _MAX_DIRTY = 10
 _MAX_OWN = 200      # of a solo run's own files: what a commit of them has to name
 _MAX_UNCOMMITTED = 2000  # of a folder's: a goal is searched for them
+_LIST_TIMEOUT_S = 5     # the run list waits for git no longer than this
+_MAX_LOOKED_UP = 500    # commits in one question: Windows takes a command of 32,767 characters
 
 
 class _Kept:
@@ -57,11 +60,11 @@ def _command(repo, args):
 _ENV = dict(GIT_TERMINAL_PROMPT='0', LC_ALL='C')
 
 
-def _git(repo, *args):
+def _git(repo, *args, timeout=_TIMEOUT_S):
     """(exit code, stdout) of `git -C repo args`; (None, b'') when git could not run or took too long."""
     try:
         done = subprocess.run(_command(repo, args), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                              stderr=subprocess.DEVNULL, timeout=_TIMEOUT_S, check=False, env=dict(os.environ, **_ENV))
+                              stderr=subprocess.DEVNULL, timeout=timeout, check=False, env=dict(os.environ, **_ENV))
     except (OSError, ValueError, subprocess.SubprocessError):
         return None, b''
     return done.returncode, done.stdout
@@ -79,13 +82,121 @@ def _has(repo, head, accepted):
     return _HAS.get((head, accepted), ask)
 
 
-# accepted commit -> the branch that was seen to have it: work merged by hand leaves no word in forge's own files.
-_SEEN = _Kept(_KEPT)
+# accepted commit -> the branch that was seen to have it: work merged by hand, or through a pull request, leaves no word
+# in forge's own files.
+_SEEN = _Kept(10000)
 
 
-def seen_in(accepted):
-    """The branch `landing` found this run's work in, else None. It is known from when somebody looked."""
-    return _SEEN.get(accepted, lambda: None) if commit(accepted) else None
+def _seen_in(accepted):
+    return _SEEN.get(accepted, lambda: None)
+
+
+def _saw(accepted, branch):
+    """Keep that `branch` has this commit. Every run is in its own branch, which a person may check out to try it."""
+    if not (branch.startswith('forge/') and branch.endswith('-integration')):
+        _SEEN.get(accepted, lambda: branch)
+
+
+def _line(*parts):
+    """The first line of one of git's own files, '' when it cannot be read."""
+    try:
+        with open(os.path.join(*parts), encoding='utf-8', errors='replace') as stream:
+            return stream.readline().strip()
+    except (OSError, ValueError):
+        return ''
+
+
+def _signed(*parts):
+    """What tells one of git's own files from what it was, None when it is not there. Git writes each of them anew."""
+    try:
+        info = os.stat(os.path.join(*parts))
+    except (OSError, ValueError):
+        return None
+    return info.st_mtime_ns, info.st_size, info.st_ino
+
+
+def _folders(repo):
+    """(where git keeps HEAD, where it keeps the branches) of the checkout that `repo` is in, or None when it is in none.
+    They are two folders in a linked worktree."""
+    top = os.path.abspath(repo)
+    while not os.path.lexists(os.path.join(top, '.git')):
+        if os.path.dirname(top) == top:
+            return None
+        top = os.path.dirname(top)
+    own = os.path.join(top, '.git')
+    if not os.path.isdir(own):      # a file that names the folder
+        own = os.path.join(top, _line(own).partition('gitdir:')[2].strip())
+    return own, os.path.join(own, _line(own, 'commondir'))
+
+
+# repository -> (git's own table of its branches, the branch that is checked out)
+_HEADS = {}
+
+
+def _checked_out(repo, own):
+    """The branch that is checked out, or None when none is."""
+    head = _line(own, 'HEAD').partition('ref: refs/heads/')[2]
+    if head != '.invalid':
+        return head or None
+    # So the file reads where git keeps its branches in tables (reftable).
+    at, kept = _signed(own, 'reftable', 'tables.list'), _HEADS.get(repo)
+    if kept is None or kept[0] != at:
+        _, out = _git(repo, 'symbolic-ref', '--short', '-q', 'HEAD', timeout=_LIST_TIMEOUT_S)
+        kept = _HEADS[repo] = at, out.decode('utf-8', 'replace').strip() or None
+    return kept[1]
+
+
+# (repository, branch) -> (what git's files of it were, the commits that git was asked about then)
+_LOOKED = {}
+
+
+def _look_in(repo, branch, commits, at):
+    """Bring _SEEN up to date with what `branch` has of `commits`. `at` changes when the branch moves."""
+    kept = _LOOKED.get((repo, branch))
+    looked = kept[1] if kept is not None and kept[0] == at else frozenset()
+    new = [one for one in commits if one not in looked][:_MAX_LOOKED_UP]
+    if not new:
+        return
+    _LOOKED[repo, branch] = at, looked.union(new)
+    # One answer for all of them: "<commit> main~3^2", or "<commit> undefined". One that git threw away has no line.
+    code, out = _git(repo, 'name-rev', f'--refs=refs/heads/{branch}', *new, timeout=_LIST_TIMEOUT_S)
+    if code != 0:
+        return
+    named = dict(line.split(' ', 1) for line in out.decode('utf-8', 'replace').splitlines() if ' ' in line)
+    for one in new:
+        if named.get(one, 'undefined') != 'undefined':
+            _saw(one, branch)
+        elif _seen_in(one) == branch:
+            # name-rev goes by the commits' dates, so where a clock was wrong it may miss one that is there.
+            if _git(repo, 'merge-base', '--is-ancestor', one, f'refs/heads/{branch}', timeout=_LIST_TIMEOUT_S)[0]:
+                _SEEN.drop(one)
+
+
+def taken_into(repo, runs):
+    """{accepted commit: the branch that has it} of `runs`, {accepted commit: the branch its run began on, or None}. A
+    commit is looked for in the branch it was seen in; where it is in none, in the one its run began on and in the one
+    that is checked out."""
+    folders = _folders(repo) if os.path.isabs(repo) and os.path.isdir(repo) else None
+    if folders is None:
+        return {}
+    own, common = folders
+    tables = [_signed(common, 'packed-refs'), _signed(common, 'reftable', 'tables.list')]
+    head = _checked_out(repo, own)
+
+    def look_for(commits):
+        places = {}
+        for one in commits:
+            seen = _seen_in(one)
+            for branch in [seen] if seen else dict.fromkeys((runs[one], head)):
+                if branch:
+                    places.setdefault(branch, []).append(one)
+        for branch, those in places.items():
+            _look_in(repo, branch, those, [*tables, _signed(common, 'refs', 'heads', branch)])
+
+    seen = [one for one in runs if _seen_in(one)]
+    look_for(runs)
+    look_for([one for one in seen if not _seen_in(one)])    # the branch that had it has it no more
+    return {one: _seen_in(one) for one in runs if _seen_in(one)}
 
 
 def _changed(repo, most, *args):
@@ -210,8 +321,8 @@ def landing(repo, base, accepted):
     branch = None if branch == 'HEAD' else branch
     has = _has(repo, head, accepted) if accepted else None
     if has and branch:
-        _SEEN.get(accepted, lambda: branch)
-    elif has is False and seen_in(accepted) == branch:
+        _saw(accepted, branch)
+    elif has is False and _seen_in(accepted) == branch:
         _SEEN.drop(accepted)
     return dict(branch=branch, has=has, dirty=_dirty(repo),
                 change=_size(repo, base, accepted) if base and accepted else None, hooks=_commit_hooks(repo))
