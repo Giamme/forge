@@ -27,6 +27,7 @@ import { useFindingsPick } from './use-project'
 // What forge means by a state that its word alone does not say.
 const MEANS: Record<string, string> = {
   'to-file': 'forge keeps a draft issue for it. “File as an issue” sends it to GitHub, once you have seen what it says.',
+  'to-file here': 'forge keeps a draft issue for it. This project is not on GitHub, so it stays here.',
   swept: 'The run fixed it itself, before it ended.',
   superseded: 'A later review of the same work did not find it again.',
   shadow: 'A second review found it: it checks the first, and holds nothing back.',
@@ -62,6 +63,13 @@ function FindingDetail({ project, repo, finding, onChanged }: DetailProps) {
   const { run, task, attempt, location } = finding
   const seen = finding.occurrences ?? []
   const at = [task ?? (finding.final_review ? 'final review' : null), attempt ? `try ${attempt}` : null].filter(Boolean).join(' · ')
+  const means = (repo === '' ? MEANS[`${finding.status} here`] : undefined) ?? MEANS[finding.status]
+  const inTheDiff = (asking: boolean) =>
+    run && (
+      <Button size="sm" variant={asking ? 'outline' : 'default'} onClick={() => openFinding(store, finding)}>
+        See it in the diff
+      </Button>
+    )
   return (
     <div data-slot="finding-detail" className="flex h-full min-h-0 flex-col">
       <div className="min-h-0 flex-1 overflow-auto">
@@ -73,7 +81,7 @@ function FindingDetail({ project, repo, finding, onChanged }: DetailProps) {
             {finding.at && <span className="mono-meta text-muted-foreground">{ago(now - finding.at * 1000)}</span>}
           </div>
           <p className="m-0 text-[14px] leading-[21px] break-words whitespace-pre-line text-ink-strong">{textOf(finding)}</p>
-          {MEANS[finding.status] && <p className="m-0 text-[12.5px] leading-[18px] text-muted-foreground">{MEANS[finding.status]}</p>}
+          {means && <p className="m-0 text-[12.5px] leading-[18px] text-muted-foreground">{means}</p>}
         </section>
         <div className="border-t border-rule px-3 py-0.5">
           {location && (
@@ -124,13 +132,8 @@ function FindingDetail({ project, repo, finding, onChanged }: DetailProps) {
           ))}
         </div>
       </div>
-      <div className="flex flex-none flex-col gap-2 border-t border-rule px-3 py-2.5">
-        {fpOf(finding) && <FindingActions project={project.id} repo={repo} id="detail" rows={[finding]} onDone={onChanged} />}
-        {run && (
-          <Button size="sm" className="self-start" onClick={() => openFinding(store, finding)}>
-            See it in the diff
-          </Button>
-        )}
+      <div className="flex-none border-t border-rule px-3 py-2.5 empty:hidden">
+        {fpOf(finding) ? <FindingActions project={project.id} repo={repo} id="detail" rows={[finding]} onDone={onChanged} after={inTheDiff} /> : inTheDiff(false)}
       </div>
     </div>
   )

@@ -492,7 +492,7 @@ describe('Memories', () => {
 
 describe('a project’s detail pane', () => {
   // beside draws a list of the project's page and the pane beside it, with that list's tab in front.
-  async function beside(list: React.ReactNode, panel: string, memories?: unknown): Promise<PanelHarness> {
+  async function beside(list: React.ReactNode, panel: string, memories?: unknown, findings?: unknown): Promise<PanelHarness> {
     const { h } = await render(
       <>
         {list}
@@ -501,6 +501,7 @@ describe('a project’s detail pane', () => {
       {},
       'projects/project',
       memories,
+      findings,
     )
     vi.spyOn(h.store, 'frontTab').mockReturnValue({ id: 'x', title: 'x', panel } as PageTab)
     h.send('runs', RUNS)
@@ -531,9 +532,26 @@ describe('a project’s detail pane', () => {
     expect(detail.getByRole('link', { name: 'Idempotent refunds' })).toHaveAttribute('href', '#/runs/k1/tasks?task=refund-keys')
     expect(detail.getByText('refund-keys · try 3')).toBeInTheDocument()
     expect(detail.getAllByRole('button').map((b) => b.textContent)).toEqual(['File as an issue', 'Dismiss', 'Mark fixed', 'See it in the diff'])
+    // One key is the main one: to see it, and to go on while a title or a reason is asked for.
+    const main = () => detail.getAllByRole('button').filter((b) => b.dataset.variant === 'default').map((b) => b.textContent)
+    expect(main()).toEqual(['See it in the diff'])
+    fireEvent.click(detail.getByRole('button', { name: 'Dismiss' }))
+    expect(main()).toEqual(['Continue'])
+    fireEvent.click(detail.getByRole('button', { name: 'Dismiss' }))
+    expect(main()).toEqual(['See it in the diff'])
     const open = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
     fireEvent.click(detail.getByRole('button', { name: 'See it in the diff' }))
     expect(open).toHaveBeenCalledWith('diff')
+  })
+
+  it.each([
+    ['ada/payments', 'forge keeps a draft issue for it. “File as an issue” sends it to GitHub, once you have seen what it says.'],
+    ['', 'forge keeps a draft issue for it. This project is not on GitHub, so it stays here.'],
+  ])('says where the draft of a finding goes, in a project on GitHub at "%s"', async (repo, said) => {
+    await beside(<FindingsPanel />, 'findings', undefined, { ...FINDINGS, repo })
+    await screen.findByLabelText('payments-api findings', { selector: 'table' })
+    fireEvent.click(screen.getByText('No test for the expired key'))
+    expect(pane('finding-detail').getByText(said)).toBeInTheDocument()
   })
 
   it('says how full the memory is and who is told what', async () => {

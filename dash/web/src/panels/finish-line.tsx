@@ -256,6 +256,7 @@ function ExportDialog({ run, open, onOpenChange }: { run: RunDetail; open: boole
           <AlertDialogTitle>Export this run</AlertDialogTitle>
           <AlertDialogDescription>
             One HTML file that opens in any browser, without the app: the goal, the tasks, their models and times, and each finding’s headline.
+            For its 3D map it loads three.js from cdn.jsdelivr.net and sends nothing of the run; without a network it shows the run in 2D.
           </AlertDialogDescription>
           <Check
             id={`export-texts-${run.key}`}

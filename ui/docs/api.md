@@ -484,6 +484,9 @@ nothing when there is none. Every other response keeps
   no task `RUNNING`; a run that stopped has not. `split` while nothing works on the run but a planner that
   `forge run split` asked. On a solo run it is `{command: "solo", at}` while the process that `pipeline.holder` names
   is there: `forge control stop --now` can end it. A run of an older forge names none.
+- `worked`: the seconds that the commands started on their own (the `<command>-<epoch>` files) worked on the run, those that
+  ended, without the hours in between. A run that worked in a terminal before the first of them has the time from its start to
+  its last step there in it. `null` for a run that only a terminal knows: `created` and `updated` tell of that one.
 - `split`: the last `forge run split` of the run, `{task, planner, at, state, waits, ended, parts, text, words, failure}`;
   absent when there was none, and on a sub-plan and a solo run. `task` is a path in the run (`page/markup`), `state`
   `working`, how it ended (`split`: the run has its subtasks; `whole`: the planner keeps the task in one piece;
