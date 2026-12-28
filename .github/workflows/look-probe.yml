@@ -14,20 +14,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: macOS
-            os: macos-latest
-            python: '3.9'
-            tests: test_look test_look_reviews test_packages test_screenshots test_dataset.EndToEndTests.test_a_qa_list_round_robins_within_its_tier
           - name: Windows, Edge
             os: windows-latest
             python: 3.x
             browser: C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe
             tests: test_look test_look_reviews test_packages
-          - name: Ubuntu, Chromium from its snap
-            os: ubuntu-latest
-            python: 3.x
-            browser: /snap/bin/chromium
-            tests: test_look test_look_reviews.ReviewTests test_packages
     defaults:
       run:
         shell: bash

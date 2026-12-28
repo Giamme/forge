@@ -21,7 +21,13 @@ npx --yes create-next-app@latest shop --yes > create.log 2>&1 || { tail -40 crea
 cd shop && rm -rf .git && git init -q . && git add -A && git -c user.name=t -c user.email=t@t commit -qm start
 echo "$(find node_modules -type f | wc -l) files in node_modules, $(du -sm node_modules | cut -f1) MB"
 try "$temp/probe-next/shop" "$RUNNER_TEMP/one"
-if [ "$RUNNER_OS" = Windows ]; then     # there the temp folder is on C: and the work on D:, so nothing can be linked
+echo "== the packages alone"
+"$python" "$GITHUB_WORKSPACE/probe/speed.py" "$temp/probe-next/shop/node_modules"
+echo "== where the time of a look goes"
+mkdir -p "$RUNNER_TEMP/traces"
+PYTHONPATH="$GITHUB_WORKSPACE/probe" PROBE_TRACE="$RUNNER_TEMP/traces" "$python" "$forge" try --out "$RUNNER_TEMP/traced" > /dev/null
+"$python" "$GITHUB_WORKSPACE/probe/where.py" "$RUNNER_TEMP/traces"
+if [ "$RUNNER_OS" = Windows ] && [ -n "${ACROSS:-}" ]; then     # there the temp folder is on C: and the work on D:, so nothing can be linked
   began=$SECONDS; cp -r "$temp/probe-next/shop" "$RUNNER_TEMP/shop"; echo "copied to $RUNNER_TEMP in $((SECONDS - began)) s"
   try "$RUNNER_TEMP/shop" "$RUNNER_TEMP/two"
   tasklist | grep -i 'node\|chrome\|msedge' | head
