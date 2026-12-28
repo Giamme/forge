@@ -1,4 +1,4 @@
-# Throwaway: forge's look at a page on systems and in browsers that the suite's machines do not use by themselves.
+# Throwaway: does the browser that forge opens show itself on a Mac?
 name: Look probe
 on:
   push:
@@ -6,49 +6,10 @@ on:
 permissions:
   contents: read
 jobs:
-  tests:
-    name: Tests · ${{ matrix.name }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Windows, Edge
-            os: windows-latest
-            python: 3.x
-            browser: C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe
-            tests: test_look test_look_reviews test_packages
-    defaults:
-      run:
-        shell: bash
-    env:
-      FORGE_BROWSER: ${{ matrix.browser }}
+  dock:
+    name: Dock
+    runs-on: macos-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with:
-          python-version: ${{ matrix.python }}
-      - if: runner.os == 'Linux'
-        run: sudo snap install chromium
-      - name: How long a look takes
-        run: bash probe/times.sh
-      - name: The tests
-        run: python probe/timed.py ${{ matrix.tests }}
-  next:
-    name: Next.js · ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, windows-latest]
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with:
-          python-version: 3.x
-      - run: bash probe/next.sh
+      - run: python3 probe/dock.py; lsappinfo list | grep -i -A8 chrome | head -60
