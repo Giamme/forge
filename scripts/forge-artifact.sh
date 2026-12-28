@@ -318,6 +318,14 @@ forge_take_fixes() { # snapshot, worktree, base, reviewed commit or tree, task d
   printf 'taken %s %s %s\n' "$(git -C "$wt" rev-parse HEAD)" "$files" "$lines" > "$dir/review.fixes"
 }
 
+# The next review replaces review.fixes. This log keeps what became of each attempt's repair, for whoever reads the run
+# afterwards:
+#   review.fixes.tsv   <unix time> <attempt> <the line of review.fixes>, one line for each, tab-separated
+forge_log_fixes() { # task or solo run dir, attempt
+  [ -s "$1/review.fixes" ] || return 0
+  printf '%s\t%s\t%s\n' "$(date +%s)" "$2" "$(head -n 1 "$1/review.fixes" | tr '\t' ' ')" >> "$1/review.fixes.tsv" 2>/dev/null || true
+}
+
 # A review snapshot is a full export of the reviewed tree plus a git store, as large as the repository's
 # tree, and nothing reads it once its review is over: the fingerprint check that ends the review is its
 # last use (#139). review.base, review.deps, the prompt, the log and the verdict sit beside it and stay.

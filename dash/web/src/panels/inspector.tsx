@@ -48,7 +48,7 @@ import { isDone, judgedBy, look, reviewLook, taskLook, verdictLook, verdictOn } 
 import { providerOf, stopText } from '@/lib/stops'
 import { taskTime } from '@/lib/tasknow'
 import { capital, ofTheWhole, stepWords } from '@/lib/transcript'
-import { ownWord, reviewVerdict, triesOf, type Try } from '@/lib/task-story'
+import { ownWord, repairWords, reviewVerdict, triesOf, type Try } from '@/lib/task-story'
 import { clock, duration, useNow } from '@/lib/time'
 import { compact } from '@/lib/models'
 import { cn } from '@/lib/utils'
@@ -302,7 +302,7 @@ function Step({ step, now, judged, onRead }: { step: Execution; now: number; jud
     .join('\n')
   const cut = cutOff(step)
   const broke = cut ? 'It was cut off.' : step.timed_out ? 'It ran out of time.' : step.infra_class ? stopText(step.infra_class, providerOf({ harness: model?.harness ?? null, model: model?.alias ?? null })) : step.exit_code ? `It ended with an error (exit ${step.exit_code}).` : null
-  const own = ownWord(step, judged)
+  const [repaired, own] = [repairWords(step), ownWord(step, judged)]
   const row = (
     <>
       <span className="flex min-w-0 items-center gap-1.5">
@@ -312,6 +312,7 @@ function Step({ step, now, judged, onRead }: { step: Execution; now: number; jud
       </span>
       {facts.length > 0 && <span className="mono-meta wrap-anywhere text-muted-foreground">{facts.join(' · ')}</span>}
       {broke && <span className={cn('text-[12.5px]', cut ? 'text-ink-2' : 'text-alert-ink')}>{broke}</span>}
+      {repaired && <span className="text-[12.5px] text-pretty text-ink-2">{repaired}</span>}
       {own && <span className="text-[12.5px] text-ink-2">{own}</span>}
     </>
   )

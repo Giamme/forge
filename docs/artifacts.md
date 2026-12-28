@@ -39,6 +39,7 @@ A solo run also records, for forge-ui and for you:
   qa.gate, known_issues.md  the gate's decision (accept, fail or keep) and the findings the threshold tolerated
   review_fixes        on when the reviewer may repair small findings (--review-fixes, or the profile)
   review.fixes{,.diff}  what forge took from the reviewer's copy into the working tree (`taken <tree> <files> <lines>`, `refused <why>`, or `left <lines>`), and the change
+  review.fixes.tsv    that line for every attempt: epoch, attempt, the line
   qa_threshold        only with --qa-threshold: P0-P3 or none; without it the default P2 applies
 ```
 
@@ -115,6 +116,8 @@ A decomposed run adds:
   tasks/<id>/changes.since.range       the two commits, full hashes
   tasks/<id>/changes.since.stat        diff --stat of that range
   tasks/<id>/review.fixes{,.diff}      what plan --review-fixes took from the reviewer's copy (`taken <commit> <files> <lines>`, `refused <why>`, or `left <lines>` when it reported no fix), and the change
+  tasks/<id>/review.fixes.tsv          that line for every attempt, since the next review replaces review.fixes: epoch, attempt, the line
+  tasks/<id>/retry_findings.fixes.diff what the last reviewer repaired and forge did not take, for the next attempt to go on from
   tasks/<id>/review_sessions.tsv       one row per review round while plan --reviewer-session is on: round, attempt, mode, reason (not-sampled for a task --reviewer-session-rate left out), session id
   tasks/<id>/implementer_sessions.tsv  one row per attempt while plan --implementer-session is on: row, attempt, mode (continued|fresh|failed), reason, session id
   tasks/<id>/reviewed.dwarf.{session,resolved}   the implementer session that made reviewed.commit, and what it ran as

@@ -1021,7 +1021,7 @@ Without `--request` you write two files into the run directory; forge does the r
 | `dwarf.last` / `qa.last` | each role's final message, also printed at the end (up to 12,000 characters each) |
 | `changes.diff` | exactly what the reviewer read, and the repair forge took from it; of a run that ended before its review, what the dwarf had changed until then |
 | `verdict` | `PASS`, `FAIL`, `UNKNOWN` or `NOCHANGES` |
-| `review.fixes`, `review.fixes.diff` | what the reviewer repaired: `taken`, `refused` with the reason, or `left` |
+| `review.fixes`, `review.fixes.diff` | what the reviewer repaired: `taken`, `refused` with the reason, or `left`; `review.fixes.tsv` keeps it of every attempt |
 | `<role>.{input,log,resolved,cmd}` | the prompt, the transcript, the resolution, the command |
 
 A solo run has one implementer: `--dwarf-low`, `--dwarf-medium` and `--dwarf-high`, which only

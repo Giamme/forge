@@ -434,7 +434,8 @@ retry_split() { # retry_split <plan> <id> <split|split=fresh> <reason> <file|"">
     || note "$id: could not record the decision in decisions.tsv"
   if [ "$start" = fresh ]; then
     rm -f "$tdir/retry_findings.md" "$tdir/retry_findings.commit" "$tdir/retry_findings.source" "$tdir/retry_findings.session" \
-          "$tdir/retry_findings.resolved" "$tdir/retry_findings.dwarf.session" "$tdir/retry_findings.dwarf.resolved"
+          "$tdir/retry_findings.resolved" "$tdir/retry_findings.dwarf.session" "$tdir/retry_findings.dwarf.resolved" \
+          "$tdir/retry_findings.fixes.diff"
   elif grep -q 'FORGE_VERDICT' "$tdir/qa.last" 2>/dev/null; then
     carry_findings "$tdir"   # the review of the whole task is told what the last one found
   fi

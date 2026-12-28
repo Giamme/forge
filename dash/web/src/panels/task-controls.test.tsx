@@ -159,6 +159,16 @@ describe('Task', () => {
     expect(screen.getAllByText('Its session')).toEqual([key])
   })
 
+  it('says under a try what its reviewer repaired itself, and why forge did not take it', async () => {
+    const trail = [{ attempt: 1, dwarf: 'sonnet:high', verdict: 'FAIL', findings: null, worst: null, reason: 'first', executions: [] }]
+    const repair = { taken: false, findings: 2, files: null, lines: null, why: 'it changed 240 lines, over the limit of 200' }
+    const steps = [execution({ id: 'dwarf-1', role: 'dwarf', attempt: 1, state: 'done' }), execution({ id: 'qa-1', role: 'qa', attempt: 1, state: 'done', verdict: 'PASS', repair })]
+    await panel('tests', controlsAnswer(), with_(task({ id: 'tests', status: 'FAIL', trail, executions: steps })))
+    const [one] = within(await screen.findByRole('region', { name: 'Its one try' })).getAllByRole('listitem')
+    expect(one).toHaveTextContent('Try 1 failed its review')
+    expect(within(one).getByText('Its reviewer repaired 2 findings itself, but forge did not take that: it changed 240 lines, over the limit of 200.')).toBeInTheDocument()
+  })
+
   it('says under a try what it asked, and what the person answered', async () => {
     const trail = [1, 2, 3].map((attempt) => ({ attempt, dwarf: 'sonnet:high', verdict: attempt === 3 ? 'PASS' : null, findings: null, worst: null, reason: attempt > 1 ? 'answer' : 'first', executions: [] }))
     const attempts = [

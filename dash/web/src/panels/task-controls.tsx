@@ -372,6 +372,7 @@ function Tries({ run, task, tries, answers }: { run: string; task: string; tries
               </span>
               <span className="ml-auto flex-none mono-meta text-muted-foreground">{one.time ? duration(one.time) : ''}</span>
             </div>
+            {one.repair && <p className="m-0 text-pretty text-body text-ink-2">{one.repair}</p>}
             {answers.map((answered, i) => answered.attempt === one.n && <Reply key={i} task={task} of={answered} />)}
             {/* Its model is known a moment after the try began: the keys stand still before it. */}
             <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">

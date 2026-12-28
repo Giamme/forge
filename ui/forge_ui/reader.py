@@ -1384,11 +1384,40 @@ def _nonempty(reader, name):
 _REMERGE = 'remerge.d'         # a task's dir of the retry that merges what it conflicted with into it (#271)
 
 
+def _note_repairs(reader, name, execs):
+    """What became of the changes by which a reviewer repaired what it found (plan --review-fixes), as `repair` on its
+    execution. forge logs a line for each attempt; the last word of an attempt counts. The findings of a repair that
+    forge did not take are open again, as in the task's own qa.last."""
+    for label, row in reader.rows(name, 3):
+        state, _, rest = row[2].strip().partition(' ')
+        item = next((one for one in reversed(execs) if one['role'] == 'qa' and one['state'] == 'done'
+                     and not one['shadow'] and str(one['attempt']) == row[1]), None)
+        if item is None or state not in ('taken', 'refused'):     # `left`: changes that nobody called a repair
+            continue
+        why = None if state == 'taken' else rest or 'forge gave no reason'
+        numbers = rest.split()[1:] if state == 'taken' else []
+        if state == 'taken' and not (len(numbers) == 2 and all(number.isdigit() for number in numbers)):
+            reader.warn(label, 'not `taken <commit> <files> <lines>`')
+            numbers = []
+        files, lines = map(int, numbers) if numbers else (None, None)
+        count, summary = executions.repair_result(reader, item.rel + '/qa.last', why)
+        item['repair'] = dict(taken=state == 'taken', findings=count, files=files, lines=lines, why=why)
+        if why:
+            item['findings'] = summary
+    return execs
+
+
+def _not_taken(item):
+    """Why forge did not take what this reviewer repaired itself, or None."""
+    return (item.get('repair') or {}).get('why')
+
+
 def _task_execs(reader, task):
     execs = executions.scan(reader, f'tasks/{task["id"]}/attempts', task['status'] == 'RUNNING',
                             ('task', 'dwarf', 'qa', 'script'))
     executions.nest(execs)
-    return executions.assign_attempts(execs, task['attempts'], task['attempt'])
+    executions.assign_attempts(execs, task['attempts'], task['attempt'])
+    return _note_repairs(reader, f'tasks/{task["id"]}/review.fixes.tsv', execs)
 
 
 def _merge_execs(reader, task):
@@ -1406,7 +1435,8 @@ def _solo_execs(reader, status, attempts):
     execs = executions.scan(reader, 'attempts', status == 'RUNNING', ('solo', 'dwarf', 'qa'))
     executions.nest(execs)
     # A solo run appends its attempts.tsv row on exit, so the running attempt is the next one.
-    return executions.assign_attempts(execs, attempts, len(attempts) + 1)
+    executions.assign_attempts(execs, attempts, len(attempts) + 1)
+    return _note_repairs(reader, 'review.fixes.tsv', execs)
 
 
 def _run_execs(reader):
@@ -3845,6 +3875,7 @@ def task_detail(path, task_id, source='plan'):
         if item['role'] == 'qa' and not item['shadow']:
             text = reader.text(item.rel + '/qa.last') if item['state'] == 'done' else None
             if text is not None:
+                text = findings.reopened(text, _not_taken(item))
                 seen.add(text)
             reviews.append(_review('primary', item, text))
     live = reader.text(base + 'qa.last')
@@ -3932,7 +3963,7 @@ def execution_detail(path, name, source='plan'):
             prompt = reader.excerpt(posixpath.join(owner_dir, f'{role}.{suffix}'), 40000, 20000, 'prompt')
         last = reader.cap(reader.text(f'{item.rel}/{role}.last', 4 * 20000 + 4), 'last', 20000, True)
         if role == 'qa' and item['state'] == 'done':
-            listed = findings.listing(reader.text(f'{item.rel}/qa.last'))
+            listed = findings.listing(findings.reopened(reader.text(f'{item.rel}/qa.last'), _not_taken(item)))
         # its agent and skills (#239): the attempt's copy of the record, else, while it runs, the owner dir's
         skills = skillsets.attempt_record(reader, f'{item.rel}/{role}.skills')
         if skills is None and running:
@@ -4209,7 +4240,7 @@ def _regular(reader, rel):
 
 def _diff_review(kind, item, attempt, spec, verdict, last, prompts, execution=None):
     return dict(kind=kind, item=item, execution=item['id'] if item is not None else execution, attempt=attempt,
-                spec=spec, verdict=verdict, last=last, prompts=prompts)
+                spec=spec, verdict=verdict, last=last, prompts=prompts, why=_not_taken(item or {}))
 
 
 def _prompts(item, owner_dir):
@@ -4244,7 +4275,7 @@ def _diff_task(reader, task_id, tasks=None):
     for item in execs:
         if item['role'] == 'qa' and not item['shadow']:
             last = item.rel + '/qa.last' if item['state'] == 'done' else None
-            copies.add(reader.text(last) if last else None)
+            copies.add(findings.reopened(reader.text(last), _not_taken(item)) if last else None)
             reviews.append(_diff_review('primary', item, item['attempt'], (item['model'] or {}).get('spec'),
                                         item['verdict'], last, _prompts(item, base)))
     live = posixpath.join(base, 'qa.last')
@@ -4310,7 +4341,7 @@ def _diff_detail(reader, key, origin, sources, loaded, reason, reviews):
     found = []
     for review in reviews:
         text = reader.text(review['last']) if review['last'] else None
-        for index, item in enumerate(findings.listing(text) or []):
+        for index, item in enumerate(findings.listing(findings.reopened(text, review['why'])) or []):
             found.append(dict(id=_finding_id(review, index), review={key: review[key] for key in ('kind', 'execution', 'attempt', 'spec')},
                               severity=item['severity'], status=item['status'], location=item['location'],
                               summary=item['summary'], facts=item['facts'], text=item['text']))
@@ -4479,7 +4510,7 @@ def _finding_id(review, index):
 
 
 def _findings_of(reader, review):
-    listed = executions.listed(reader, review['last']) if review['last'] else None
+    listed = executions.listed(reader, review['last'], review['why']) if review['last'] else None
     return [dict(id=_finding_id(review, index), severity=item['severity'], status=item['status'],
                  location=item['location'], summary=item['summary'], facts=item['facts'])
             for index, item in enumerate(listed or [])]

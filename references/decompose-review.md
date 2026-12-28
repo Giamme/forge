@@ -157,7 +157,9 @@ review that ends in a verdict, forge compares the copy's tracked content with th
   declare and the attempt did not change, anything under `.forge/`, a new file that the fix begins to use
   but the reviewer never added to git, a copy that no longer holds the
   reviewed change, or a patch that does not apply. The attempt stays as it was, and every `[FIXED]`
-  finding in `qa.last` is `[CONFIRMED]` again, so the gate reads it as open.
+  finding in `qa.last` is `[CONFIRMED]` again, so the gate reads it as open. A retry is told where the
+  reviewer's change is (`retry_findings.fixes.diff`) and goes on from it, except from a copy that no
+  longer held the reviewed change.
 
 `FIXED` findings do not count for the gate. A finding left `CONFIRMED` at the threshold or worse
 still fails the task; its retry starts from the fixed change and is told so. One marked
@@ -170,8 +172,8 @@ has to pass needs them open. Compatibility is no reason to leave one: the safe w
 and the old one stays behind a setting.
 `known_issues.md` keeps it, and the run's report lists it under "for you to decide". A review that stops
 without a verdict gives nothing to take. `tasks/<id>/review.fixes` holds the outcome,
-`review.fixes.diff` the change, and the dataset records a `review_fixes` event. No second reviewer
-reads the fix. A shadow reviewer of the same attempt is not asked to fix anything.
+`review.fixes.diff` the change, `review.fixes.tsv` the outcome of every attempt, and the dataset records a
+`review_fixes` event. No second reviewer reads the fix. A shadow reviewer of the same attempt is not asked to fix anything.
 `plan --no-review-fixes` turns it off.
 
 ### Implementer session (opt-in)

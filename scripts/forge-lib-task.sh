@@ -473,7 +473,7 @@ carry_findings() { # carry_findings <tdir>
   # The reviewer session that wrote these findings, and what it ran as, kept beside them for a
   # plan with --reviewer-session. Removed first, so an older session never sits next to newer
   # findings; a review that left no session leaves none here.
-  rm -f "$tdir/retry_findings.session" "$tdir/retry_findings.resolved"
+  rm -f "$tdir/retry_findings.session" "$tdir/retry_findings.resolved" "$tdir/retry_findings.fixes.diff"
   carry_implementer_session "$tdir"
   printf 'review\n' > "$tdir/retry_findings.source"
   local gthr='' gdec='' greason='' failed_names=''
@@ -501,6 +501,12 @@ carry_findings() { # carry_findings <tdir>
   # --review-fixes: the retry starts from the reviewer's repair, and only what it left open is to do.
   if grep -q '^taken ' "$tdir/review.fixes" 2>/dev/null; then
     { printf 'forge: the reviewer fixed the findings marked [FIXED] itself, and its changes are committed in your working tree. Address the ones still open.\n\n'
+      cat "$tdir/retry_findings.md"; } > "$tdir/.retry_findings.md.tmp" && mv "$tdir/.retry_findings.md.tmp" "$tdir/retry_findings.md"
+  # A repair that forge did not take, for its size say, is still work done: the retry reads it instead of doing it
+  # again. Only where the copy held other work is what changed there no repair of this one.
+  elif grep '^refused ' "$tdir/review.fixes" 2>/dev/null | grep -qv 'no longer holds the reviewed change' \
+      && [ -s "$tdir/review.fixes.diff" ] && cp "$tdir/review.fixes.diff" "$tdir/retry_findings.fixes.diff" 2>/dev/null; then
+    { printf "forge: the changes the reviewer made to repair these findings are in %s, as a diff on top of the work it reviewed. Take over what is right of them and belongs to this task instead of writing it again: all of it is reviewed once more.\n\n" "$tdir/retry_findings.fixes.diff"
       cat "$tdir/retry_findings.md"; } > "$tdir/.retry_findings.md.tmp" && mv "$tdir/.retry_findings.md.tmp" "$tdir/retry_findings.md"
   fi
   [ ! -f "$tdir/qa.session" ] || cp "$tdir/qa.session" "$tdir/retry_findings.session" 2>/dev/null || true
@@ -1736,6 +1742,7 @@ task_take_fixes() { # task_take_fixes <plan> <id> <tdir> <wt> <snapshot> <base> 
       --file fixes="$tdir/review.fixes.diff"
     note "$id: the reviewer's own fixes were not taken: $state (see $tdir/review.fixes.diff)"
   fi
+  forge_log_fixes "$tdir" "$attempt"
 }
 
 # --- report blocks ----------------------------------------------------------------

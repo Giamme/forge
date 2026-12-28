@@ -715,7 +715,9 @@ your working tree with the rest of the change, uncommitted.
 - The fix may lie in any file the task owns. For a request built as one task, and in a solo run, that
   is the whole repository.
 - forge refuses a fix that is too large (over 200 changed lines; `FORGE_FIX_MAX_LINES` in the
-  environment sets another limit) or that touches files outside the task. The attempt then stays as it was, and the findings are open again.
+  environment sets another limit) or that touches files outside the task. The attempt then stays as it was, and the findings are open
+  again. The next attempt gets the reviewer's change to go on from, so the work is not done twice.
+- The app says with each try what its reviewer repaired, and why forge did not take it.
 - No second reviewer reads the fix. `tasks/<id>/review.fixes.diff` (`review.fixes.diff` in a solo run
   directory) shows it, and a decomposed run's verification covers it like the rest of the task.
 
