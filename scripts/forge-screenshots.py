@@ -402,17 +402,18 @@ def run_look(way: Way, repo, commit, files, dest, log, phase, name, run_dir, dep
         ff = fail_first()
         linked = next((path for path in deps if any((path / folder).is_dir() for folder in ff.DEP_DIRS)), repo)
         try:
-            ff.export(repo, commit, checkout, deps_from=linked)
+            links = ff.export(repo, commit, checkout, deps_from=linked)
         except (subprocess.SubprocessError, OSError) as error:
             reason = f'could not check out {commit[:12]}: {error}'
             raise
-        link_modules(checkout, (*deps, repo))
+        links += link_modules(checkout, (*deps, repo))
         (work / 'screens.md').write_text(way.screens + '\n', encoding='utf-8')
         env = dict(os.environ, FORGE_SCREENSHOTS_TASK=name, FORGE_SCREENSHOTS_CHECKOUT=str(checkout),
                    FORGE_SCREENSHOTS_OUT=str(out), FORGE_SCREENSHOTS_COMMIT=commit,
                    FORGE_SCREENSHOTS_FILES='\n'.join(files), FORGE_SCREENSHOTS_SCREENS=str(work / 'screens.md'),
                    FORGE_SCREENSHOTS_RUN_DIR=str(run_dir), FORGE_SCREENSHOTS_PHASE=phase, FORGE_LOOK=str(LOOK),
-                   FORGE_SCREENSHOTS_TEMP=str(work), FORGE_SCREENSHOTS_PID=str(os.getpid()), **(extra_env or {}))
+                   FORGE_SCREENSHOTS_LINKED='\n'.join(links), FORGE_SCREENSHOTS_TEMP=str(work),
+                   FORGE_SCREENSHOTS_PID=str(os.getpid()), **(extra_env or {}))
         argv = [*way.run, name, str(checkout), str(out), *files]
         if forge_proc.IS_WINDOWS:
             argv = forge_proc.held(forge_proc.bash_cmd(*argv) if way.by == 'hook' else argv)
@@ -460,8 +461,10 @@ def end(proc: subprocess.Popen) -> None:
             proc.wait(timeout=15)
 
 
-def link_modules(checkout: Path, sources) -> None:
-    """Link what npm installed for the parts of a project that have a package.json of their own (a web app in web/)."""
+def link_modules(checkout: Path, sources) -> list:
+    """Link what npm installed for the parts of a project that have a package.json of their own (a web app in web/). -> the
+    links it made."""
+    made = []
     for name in forge_look.Folder(checkout).names:
         if name.endswith('/package.json'):
             there = Path(name).parent / 'node_modules'
@@ -469,8 +472,10 @@ def link_modules(checkout: Path, sources) -> None:
             if source and not (checkout / there).exists():
                 try:
                     forge_posix.link_folder(source, checkout / there)
+                    made.append(there.as_posix())
                 except OSError:
                     pass
+    return made
 
 
 def told_by(out: Path) -> dict:

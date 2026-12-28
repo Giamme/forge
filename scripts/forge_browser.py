@@ -91,6 +91,17 @@ def find_browser():
     return None
 
 
+def snapped(path: str):
+    """Where a browser out of a snap, as Ubuntu's Chromium is one, can write: it has a /tmp of its own, and nobody else sees what
+    it puts there. None for every other browser."""
+    named = re.match(r'/snap/bin/([\w-]+)', path)
+    if not named:
+        with contextlib.suppress(OSError), open(path, 'rb') as program:
+            head = program.read(4096)                 # /usr/bin/chromium-browser is a script there, which starts the snap's
+            named = head.startswith(b'#!') and re.search(r'/snap/bin/([\w-]+)', head.decode('utf-8', 'replace'))
+    return Path(os.path.expanduser('~')) / 'snap' / named.group(1) / 'common' if named else None
+
+
 # --- its DevTools -----------------------------------------------------------------------------------------------------
 
 class Wire:
@@ -189,7 +200,10 @@ class Browser:
     """A headless browser with an empty profile, driven over its DevTools."""
 
     def __init__(self, path: str):
-        self.home = Path(tempfile.mkdtemp(prefix='look-', dir=place()))
+        own = snapped(path)
+        if own:
+            own.mkdir(parents=True, exist_ok=True)
+        self.home = Path(tempfile.mkdtemp(prefix='look-', dir=own or place()))
         self.windows, self.replies, self.last = {}, {}, 0
         extra = shlex.split(os.environ.get('FORGE_BROWSER_ARGS', ''), posix=os.name != 'nt')
         self.errors = open(self.home / 'browser.log', 'wb')
