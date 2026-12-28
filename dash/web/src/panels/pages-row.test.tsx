@@ -45,12 +45,13 @@ async function draw(now: ProjectScreens, routes: Record<string, unknown> = {}) {
 const press = async (name: string) => userEvent.click(await screen.findByRole('button', { name }))
 const picked = () => within(screen.getByRole('group', { name: 'Pages in its reviews' })).getAllByRole('button').map((one) => (one.getAttribute('aria-pressed') === 'true' ? `[${one.textContent}]` : one.textContent))
 const START = 'The command that starts its server'
+const KEY = `${START}: npm run dev` // with the words on it
 
 describe('how the reviews of a repository see its pages', () => {
   it.each([
     ['its files', seen(), ['Off', '[Files]', 'Server'], ['Look now']],
-    ['its server', served(), ['Off', 'Files', '[Server]'], ['Look now', START]],
-    ['nobody, for its server', unseen(), ['Off', '[Files]', 'Server'], ['Look now', START]],
+    ['its server', served(), ['Off', 'Files', '[Server]'], ['Look now', KEY]],
+    ['nobody, for its server', unseen(), ['Off', '[Files]', 'Server'], ['Look now', KEY]],
     ['nobody, for the browser', unseen({ browser: null, offer: null }), ['Off', '[Files]', 'Server'], []],
     ['nobody, as you said', unseen({ off: true, offer: null, setting: 'off' }), ['[Off]', 'Files', 'Server'], []],
     ['a script of its own', seen({ by: 'hook', offer: 'npm run dev' }), ['Off', '[On]'], []],
@@ -58,7 +59,7 @@ describe('how the reviews of a repository see its pages', () => {
     await draw(now)
     expect(picked()).toEqual(bank)
     const all = screen.getAllByRole('button').map((one) => one.getAttribute('aria-label') ?? one.textContent)
-    expect(all.filter((name) => name === 'Look now' || name === START)).toEqual(keys)
+    expect(all.filter((name) => name === 'Look now' || name === KEY)).toEqual(keys)
   })
 
   it('asks for each change with its command, and goes back to how forge comes', async () => {
@@ -103,7 +104,7 @@ describe('how the reviews of a repository see its pages', () => {
 
   it('changes the command that starts it, and keeps no draft of it then', async () => {
     const { bodies, confirm } = await draw(served())
-    await press(START)
+    await press(KEY)
     const field = screen.getByRole('textbox', { name: 'Command' })
     expect(field).toHaveValue('npm run dev')
     expect(screen.getByRole('button', { name: 'Let forge start it' })).toBeDisabled() // that is what it does already
@@ -112,7 +113,7 @@ describe('how the reviews of a repository see its pages', () => {
     await confirm('Let forge start it', ended('screens.on', 0))
     expect(bodies).toEqual([{ kind: 'screens.on', project: 'p1', start: 'npm run dev:docs' }])
     await waitFor(() => expect(screen.queryByRole('form')).toBeNull())
-    await press(START)
+    await press(KEY)
     expect(screen.getByRole('textbox', { name: 'Command' })).toHaveValue('npm run dev') // what the app is told that it is
   })
 })

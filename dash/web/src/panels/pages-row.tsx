@@ -81,7 +81,7 @@ export function PagesRow({ project, now, onChanged }: PagesRowProps) {
                 </Button>
               )}
               {serves && (
-                <Button variant="ghost" size="sm" aria-expanded={open} aria-label="The command that starts its server" onClick={() => setOpen(!open)}>
+                <Button variant="ghost" size="sm" aria-expanded={open} aria-label={`The command that starts its server${command ? `: ${command}` : ''}`} onClick={() => setOpen(!open)}>
                   <span className="max-w-[260px] truncate font-mono">{command ?? 'Its server'}</span>
                   <Icon name="chev-d" size={12} className={cn('transition-transform', open && 'rotate-180')} />
                 </Button>
