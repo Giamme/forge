@@ -2128,7 +2128,7 @@ record_retry_source() { # record_retry_source <tdir> <attempt>
   trail="$tdir/retry_sources.tsv"; tmp="$tdir/.retry_sources.tsv.tmp"
   [ -s "$tdir/retry_findings.md" ] || return 0
   src="$(cat "$tdir/retry_findings.source" 2>/dev/null)"
-  case "$src" in review|prereview|bounce|message|answer|prompt) ;; *) src=review ;; esac
+  case "$src" in review|prereview|bounce|message|cutoff|answer|prompt) ;; *) src=review ;; esac
   if [ -e "$trail" ]; then
     [ -f "$trail" ] && [ -r "$trail" ] || return 1
     awk -F'\t' -v n="$n" '$1 != n' "$trail" > "$tmp" 2>/dev/null || { rm -f "$tmp"; return 1; }

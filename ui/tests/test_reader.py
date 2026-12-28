@@ -1163,6 +1163,11 @@ class ReaderTests(unittest.TestCase):
             self.assertEqual(reader['trail'][1]['reason'], 'review')
             self.assertTrue(any('unknown retry source' in warning for warning in data['warnings']))
 
+    def test_forge_ui_knows_every_reason_that_forge_records(self):
+        script = Path(__file__).resolve().parents[2] / 'scripts' / 'forge-parallel.sh'
+        words = re.search(r'^record_retry_source\(\) .*?case "\$src" in ([a-z|]+)\)', script.read_text(), re.M | re.S)
+        self.assertEqual(set(words[1].split('|')), reader._RETRY_SOURCES)
+
 
 class WholeRunTests(unittest.TestCase):
     """Who reads every task of a run: its page, its environment, its files and its findings."""

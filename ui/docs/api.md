@@ -857,9 +857,11 @@ Every RunSummary field, plus:
   `null`). With no such execution all three are `null` — the task's `qa.last` is not a fallback.
   `findings` is a FindingsSummary. `executions` is the ids of that attempt's executions, in the
   order of `executions`. `reason` is why the attempt ran: `first` for attempt 1; otherwise the
-  source recorded in `tasks/<id>/retry_sources.tsv` (`<attempt>`, `<source>`, `<epoch>`), one of
-  `review`, `prereview`, `bounce`, `message`, `answer` (the last known source for that attempt;
-  an unknown source is warned and skipped); otherwise `escalation` when this row's dwarf differs
+  source recorded in `tasks/<id>/retry_sources.tsv` (`<attempt>`, `<source>`, `<epoch>`; the last
+  known source for that attempt, and an unknown one is warned and skipped), one of `review`,
+  `prereview`, `bounce`, `message`, `cutoff` (the attempt before hit its output limit before it
+  wrote anything), `answer` and `prompt` (the brief was edited while the attempt before worked);
+  otherwise `escalation` when this row's dwarf differs
   from the previous row's and `escalations` is not empty; otherwise `manual` when a `control.log`
   line queued a `retry` for this task (actor `cli` or `ui`, no `outcome`) and this row is the
   attempt that ends at or after that queue (a scheduler line, which carries `outcome`, does not);
