@@ -530,6 +530,15 @@ export function toolsOf(desk, { picture, shown }) {
         const name = (word) => (word.startsWith('--') ? word : `--${word}`)
         const has = (word) => list.some((token) => token.name === name(word))
         for (const word of [...Object.keys(rename), ...remove]) if (!has(word)) throw new Error(`There is no token ${name(word)}.`)
+        // One that gets another name in the same call goes by either of them in the rest of it.
+        const newly = new Map(Object.entries(rename).map(([from, to]) => [name(from), name(to)]))
+        const now = (word) => newly.get(name(word)) ?? name(word)
+        const told = Object.keys(set).map(now)
+        const twice = told.find((word, i) => told.indexOf(word) < i)
+        if (twice) throw new Error(`set says ${twice} twice, once by its old name: say it once.`)
+        const gone = new Set(remove.map(name))
+        const torn = [...newly.keys(), ...told.filter((word) => ![...newly.values()].includes(word))].find((word) => gone.has(word))
+        if (torn) throw new Error(`${torn} is in remove and in ${newly.has(torn) ? 'rename' : 'set'}: say one of them.`)
         const n = [set, rename, colors].reduce((sum, one) => sum + Object.keys(one).length, 0) + remove.length
         if (!n && !asked.length) throw new Error('Say what to do: set, rename, remove, name_colors or fonts.')
         const here = (file) => sheet.board.assets.some((asset) => asset.path === file)
@@ -543,17 +552,17 @@ export function toolsOf(desk, { picture, shown }) {
         if (!n && !loose.length) return 'Nothing changed: every page can use these already.'
         const path = tokensFile(draft)
         const families = addFonts(draft, loose)
-        for (const [color, to] of Object.entries(colors)) nameColor(draft, color, name(to))
+        for (const word of remove) dropToken(draft, path, name(word))
+        for (const [from, to] of newly) renameToken(draft, path, from, to)
+        for (const [color, to] of Object.entries(colors)) nameColor(draft, color, now(to))
         for (const [word, to] of Object.entries(set)) {
           const { value, dark } = typeof to === 'object' && to ? to : { value: to }
-          if (value !== undefined) setToken(draft, path, name(word), String(value))
-          if (dark !== undefined) setToken(draft, path, name(word), String(dark), 'dark')
+          if (value !== undefined) setToken(draft, path, now(word), String(value))
+          if (dark !== undefined) setToken(draft, path, now(word), String(dark), 'dark')
         }
-        for (const [from, to] of Object.entries(rename)) renameToken(draft, path, name(from), name(to))
-        for (const word of remove) dropToken(draft, path, name(word))
         const what = [n && `set ${count(n, 'token')}`, families.length && `add the font${families.length > 1 ? 's' : ''} ${families.join(', ')}`].filter(Boolean).join(' and ')
         if (!(await sheet.commit(draft, title ?? what.replace(/^./, (first) => first.toUpperCase()), []))) return 'Nothing changed: the tokens said this already.'
-        return tokensSay(sheet.board, [...Object.keys(set).map(name), ...Object.values(rename).map(name), ...Object.values(colors).map(name)])
+        return tokensSay(sheet.board, [...told, ...newly.values(), ...Object.values(colors).map(now)])
       })
     },
 

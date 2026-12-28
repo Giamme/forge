@@ -232,11 +232,31 @@ describe('tokens, components, notes and frames', () => {
   it('sets, renames, names and removes tokens', async () => {
     await use('set_tokens', { set: { accent: { value: '#00f', dark: '#8af' }, '--gap': '8px' }, rename: { '--ink': '--text' }, name_colors: { '#222': '--text' } })
     expect(text('tokens.css')).toMatch(/--text: #222;\s*--accent: #00f;\s*--gap: 8px;/)
+    expect(text('tokens.css').match(/--text:/g)).toHaveLength(1)
     expect(text('tokens.css')).toMatch(/prefers-color-scheme: dark\) \{\s*:root \{\s*--accent: #8af/)
     expect(text('frames/home.html')).toContain('color: var(--text)')
     await use('set_tokens', { remove: ['--gap'] })
     expect(text('tokens.css')).not.toContain('--gap')
     await expect(use('set_tokens', { remove: ['--none'] })).rejects.toThrow('There is no token --none.')
+  })
+  it('renames a token and gives it a value in one call, and leaves no second line of it', async () => {
+    const lines = (name) => text('tokens.css').match(new RegExp(`${name}:[^;]*`, 'g')) ?? []
+    await use('set_tokens', { set: { '--lamp': { value: '#fc0', dark: '#fd4' } }, rename: { '--ink': '--lamp' } })
+    expect([lines('--lamp'), lines('--ink')]).toEqual([['--lamp: #fc0', '--lamp: #fd4'], []])
+    expect(await use('set_tokens', { set: { '--lamp': '#fb0' }, rename: { '--lamp': '--beam' } })).toContain('- --beam: #fb0 / #fd4')
+    expect(lines('--lamp')).toEqual([])
+    // What stood under the new name makes room for it.
+    await use('set_tokens', { set: { '--sea': '#036' } })
+    await use('set_tokens', { rename: { '--beam': '--sea' }, remove: ['--sea'] })
+    expect([lines('--sea'), lines('--beam')]).toEqual([['--sea: #fb0', '--sea: #fd4'], []])
+    await use('set_tokens', { set: { '--sky': '#9cf' } })
+    const refused = (input) => expect(use('set_tokens', input)).rejects
+    await refused({ rename: { '--sea': '--sky' } }).toThrow('There is a token --sky already')
+    await refused({ rename: { '--sea': '--deep', '--sky': '--deep' } }).toThrow('There is a token --deep already')
+    await refused({ rename: { '--sea': '--deep' }, set: { '--sea': '#000', '--deep': '#111' } }).toThrow('set says --deep twice, once by its old name')
+    await refused({ set: { '--sea': '#000' }, remove: ['--sea'] }).toThrow('--sea is in remove and in set')
+    await refused({ rename: { '--sea': '--deep' }, remove: ['--sea'] }).toThrow('--sea is in remove and in rename')
+    expect(lines('--sea')).toEqual(['--sea: #fb0', '--sea: #fd4'])
   })
   it('makes a component whose copies follow it', async () => {
     expect(await use('make_component', { frame: 'home', element: '.card:nth-of-type(1)', name: 'Tea card' })).toContain('tea-card is a component')

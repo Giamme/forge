@@ -81,6 +81,9 @@ export function tokensOf(board) {
   return { path, list, dark: switchOf(sheet.items) }
 }
 
+// tokensIn reads them as a draft has them by now: what one change of several makes, the next one goes by.
+export const tokensIn = (draft, path = draft.board.tokensPath ?? 'tokens.css') => tokensOf({ tokensPath: path, sheet: () => ({ items: css.parse(draft.text(path) ?? '').items }) })
+
 // stepsOf are the board's tokens of a kind that are plain lengths, in pixels: {name, n}.
 export const stepsOf = ({ tokens }, kind) =>
   tokens.list.flatMap((token) => {
@@ -141,7 +144,7 @@ export function setToken(draft, path, name, value, mode = 'base') {
 
 // dropToken takes a token away. Where the board uses it, what it was stands from then on.
 export function dropToken(draft, path, name) {
-  const { list } = tokensOf(draft.board)
+  const { list } = tokensIn(draft, path)
   const { value } = list.find((token) => token.name === name) ?? {}
   const used = new RegExp(`var\\(\\s*${name}\\s*(,[^()]*)?\\)`, 'g')
   if (value !== undefined) {
@@ -161,7 +164,7 @@ export function dropToken(draft, path, name) {
 // renameToken gives a token another name, in its file and wherever the board uses it.
 export function renameToken(draft, path, name, to) {
   if (!/^--[A-Za-z0-9_-]+$/.test(to)) throw new Error(`${to} is not a token's name: use --words-with-dashes`)
-  if (tokensOf(draft.board).list.some((t) => t.name === to)) throw new Error(`There is a token ${to} already`)
+  if (tokensIn(draft, path).list.some((t) => t.name === to)) throw new Error(`There is a token ${to} already`)
   const used = new RegExp(`${name}(?![\\w-])`, 'g')
   for (const file of draft.board.texts.keys()) {
     if (!/\.(css|html)$/.test(file)) continue
@@ -223,8 +226,8 @@ export function rawColors(from) {
 
 // nameColor makes a colour that is written out a token, or uses the one there is, wherever the board has it.
 export function nameColor(draft, color, name) {
-  const { path, list } = tokensOf(draft.board)
+  const { path, list } = tokensIn(draft)
   const places = Map.groupBy(writtenColors(draft, path).filter((place) => place.text.toLowerCase() === color.toLowerCase()), (place) => place.file)
   for (const [file, all] of places) draft.edit(file, all.map(({ start, end }) => ({ start, end, text: `var(${name})` })))
-  if (!list.some((token) => token.name === name)) setToken(draft, path ?? 'tokens.css', name, color)
+  if (!list.some((token) => token.name === name)) setToken(draft, path, name, color)
 }
