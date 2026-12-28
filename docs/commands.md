@@ -556,7 +556,8 @@ tasks that merged after it. Each issue carries a hidden
 fingerprint, so a finding is never filed twice, by this command or by gh-proman, also when
 the repository was renamed on GitHub in between. Also:
 `--min-severity`, `--repo`, `--lang`, `--label`, `--confirm-new`, `--max-issues` (default 10; pass
-the size of a `--only` selection).
+the size of a `--only` selection), `--title` (one issue of all that is drafted, with that title).
+Findings kept to file with the same draft, as a triage's issue keeps them, are one issue too.
 
 | Flag | Does |
 |---|---|

@@ -4,7 +4,8 @@
 A run can end with findings nobody will act on: CONFIRMED findings `--qa-threshold` tolerated
 (`tasks/<id>/known_issues.md`), PLAUSIBLE findings in a passed task's `qa.last` (with
 `--include-plausible`), and whatever a whole-run review left open. This drafts one issue per
-finding (or per task/run with `--group`) and creates them only with `--apply`.
+finding (or per task/run with `--group`) and creates them only with `--apply`. Findings that were kept to
+file with one draft, the same title and text (`forge findings to-file`, a triage's issue), are one issue.
 
 A whole-run review whose integration branch has moved is marked outdated: its findings stay
 listed (a later merge may have fixed only some of them) and the issue names the tasks that
@@ -28,7 +29,8 @@ One the sweep did not fix is drafted as before.
 --json lists every finding in `findings` (fp, severity, origin, plan, task, text, `filed`, `review`, `swept`, ...), and
 `online`: true when GitHub was asked for the filed state. --offline never runs `gh` (no filed state, publication of
 commits judged from local refs only), and neither does a repository with no GitHub name; both list with `online` false. --only FP[,FP] keeps those
-fingerprints. --all-runs reads <run> as a repository (or a plan dir naming one) and collects every run of that
+fingerprints. --title T makes one issue of all that is drafted, with that title.
+--all-runs reads <run> as a repository (or a plan dir naming one) and collects every run of that
 repository, whichever checkout started it (the main working tree, a linked worktree, one that is removed), the newest
 plan winning for a finding present in several. --to-file keeps only the findings whose record status is `to-file`. A caller filing an explicit selection
 passes `--max-issues <len(selection)>`; the default is 10.
@@ -121,6 +123,7 @@ TEXT = {
         "plausible_ctx": "PLAUSIBLE forge review finding (low confidence): verify it before fixing. If it turns out "
                          "to be wrong, close the issue saying why.",
         "group": "Forge review findings left open in run `{plan}` ({n}).",
+        "group_runs": "Forge review findings left open in the runs {plans} ({n}).",
         "group_title": "Non-blocking forge findings: {scope}",
         "group_title_accepted": "Accepted forge findings: {scope}",
         "origin": "Origin: forge `{plan}`, task `{task}`, severity {severity}, reviewed by `{reviewer}`{commit}.",
@@ -149,6 +152,7 @@ TEXT = {
         "plausible_ctx": "Segnalazione PLAUSIBILE della review di forge (confidenza bassa): va verificata prima di "
                          "correggere. Se risulta infondata, chiudi l'issue spiegando perché.",
         "group": "Segnalazioni della review di forge rimaste aperte nel run `{plan}` ({n}).",
+        "group_runs": "Segnalazioni della review di forge rimaste aperte nei run {plans} ({n}).",
         "group_title": "Segnalazioni forge non bloccanti: {scope}",
         "group_title_accepted": "Segnalazioni forge accettate: {scope}",
         "origin": "Origine: forge `{plan}`, task `{task}`, gravità {severity}, review di `{reviewer}`{commit}.",
@@ -890,7 +894,10 @@ def body_for(slug, repo_path, items, lang, offline=False):
     plan = first["plan"]
     plausible = all(f["origin"] == "plausible" for f in items)
     accepted = acceptance_lines(lang, items)
-    if len(items) > 1:
+    plans = list(dict.fromkeys(f["plan"] for f in items))
+    if len(plans) > 1:
+        context = t["group_runs"].format(plans=", ".join(f"`{name}`" for name in plans), n=len(items))
+    elif len(items) > 1:
         context = t["group"].format(plan=plan, n=len(items))
     elif plausible:
         context = t["plausible_ctx"]
@@ -1323,6 +1330,8 @@ def build_parser():
     ap.add_argument("--repo", help="owner/repo (default: the run's repository, from its origin remote)")
     ap.add_argument("--lang", choices=sorted(TEXT), default="en", help="language of the issue text (default en)")
     ap.add_argument("--label", action="append", default=[], help="label to add if the repo has it; repeatable")
+    ap.add_argument("--title", metavar="T",
+                    help=f"make one issue of it all, with this title (at most {record_store.MAX_TITLE} characters)")
     ap.add_argument("--apply", action="store_true", help="create the issues (default: show drafts only)")
     ap.add_argument("--confirm-new", action="store_true", help="create even when an issue with the same title exists")
     ap.add_argument("--max-issues", type=int, default=10,
@@ -1361,6 +1370,12 @@ def main(argv=None):
         ap.error("--dismiss and --undismiss cannot be combined with --apply")
     if set(args.dismiss) & set(args.undismiss):
         ap.error("a fingerprint cannot be both --dismiss and --undismiss")
+    if args.title is not None:
+        args.title = args.title.strip()
+        if dismissing:
+            ap.error("--title goes with the draft of an issue, not with --dismiss or --undismiss")
+        if not 1 <= len(args.title) <= record_store.MAX_TITLE or not args.title.isprintable():
+            ap.error(f"--title is one line of 1 to {record_store.MAX_TITLE} characters")
     if args.reason is not None:
         if not args.dismiss:
             ap.error("--reason goes with --dismiss")
@@ -1502,13 +1517,24 @@ def list_and_file(args, meta, found, notes, repo_path, slug, warnings, ident):
             todo = [f for f in todo if f["fp"] not in {c["fp"] for c in comments}]
     keyed = {}
     for f in todo:
-        key = id(f) if args.group == "finding" else (f["plan"], f["origin"], f["task"] if args.group == "task" else "")
+        if args.title:
+            key = "all"
+        elif args.group == "finding":
+            kept = draft_notes(record.get(f["fp"]))
+            key = kept if kept[0] else id(f)     # kept together under one title: one issue
+        else:
+            key = (f["plan"], f["origin"], f["task"] if args.group == "task" else "")
         keyed.setdefault(key, []).append(f)
     t = TEXT[args.lang]
     drafts = []
     for items in keyed.values():
         items.sort(key=lambda f: SEVERITIES.index(f["severity"]))
-        if len(items) == 1:
+        written = [draft_notes(record.get(f["fp"])) for f in items]
+        if args.title:
+            title = args.title
+        elif written[0][0] and len({name for name, _text in written}) == 1:
+            title = written[0][0]          # the title a person wrote for it in the record
+        elif len(items) == 1:
             title = title_for(items[0], args.lang)
         else:
             scope = (items[0]["task"] or items[0]["plan"]) if args.group == "task" else items[0]["plan"]
@@ -1518,11 +1544,8 @@ def list_and_file(args, meta, found, notes, repo_path, slug, warnings, ident):
             else:
                 prefix = t["plausible"] if origin == "plausible" else ""
                 title = f"[{items[0]['severity']}] {prefix}{t['group_title'].format(scope=scope)}"
-        written = [draft_notes(record.get(f["fp"])) for f in items]
-        if len(items) == 1 and written[0][0]:
-            title = written[0][0]          # the title a person wrote for it in the record
         body = body_for(slug, repo_path if meta["repo_path"] else None, items, args.lang, offline)
-        extra = [text for _title, text in written if text]
+        extra = list(dict.fromkeys(text for _title, text in written if text))
         if extra:
             body = "\n".join([body, "", f"## {t['notes']}", *[escape(text) for text in extra]])
         drafts.append({"title": title, "severity": items[0]["severity"], "origin": items[0]["origin"],
