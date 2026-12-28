@@ -4,6 +4,7 @@ import { beingSplit, execution, finding, partTask, runDetail, splitOver, splitTa
 import { actLabel } from './acts'
 import type { Chain, Link } from './chain'
 import type { PlanGroup, RunDetail, RunLanding, RunSplit, Task } from './forge'
+import type { Note } from './looks'
 import { driverOf, heldBy, nextOf, whatHolds } from './next'
 import { lastWord } from './stops'
 
@@ -317,6 +318,21 @@ describe('what comes next on a run', () => {
     expect(does(pictured, { final_review: { verdict: 'ACCEPTED', published: true, findings: { confirmed: 1, worst: 'P3' } } as RunDetail['final_review'] })).toEqual(['see', 'look', 'follow-up'])
     expect(does(pictured, { launch: { command: 'review', at: NOW - 9, ended: NOW - 8, exit: 143, said: null } })).toEqual(['take-in', 'see', 'look'])
     expect(does(pictured, {}, landing({ has: true }))).toEqual(['see', 'look'])
+  })
+
+  it('says what stands out on its pages before it is taken in', () => {
+    const note = { text: 'A click on "Pay" does not reach it.', screens: [], before: false }
+    const tasks = [merged('a'), merged('b', { screens: { images: 1, taking: null, at: NOW - 50, notes: [note.text] } })]
+    const says = (over: Partial<RunDetail> = {}, where = landing(), notes: Note[] = [note]) => nextOf(run(tasks, { verification_status: 'PASS', ...over }), NOW, where, undefined, notes)
+    const one = 'One thing stands out on its pages: A click on "Pay" does not reach it.'
+    expect(says()).toMatchObject({ lamp: 'green', text: 'Both tasks are in and the checks pass.', why: `${one} 12 files, 340 lines added and 25 removed.`, act: { do: 'take-in' }, held: false })
+    expect(says({}, landing(), [{ ...note, before: true }])?.why).toBe('12 files, 340 lines added and 25 removed.')
+    // Beside what stands in the way, and where its final review could not tell.
+    expect(says({}, landing({ dirty: { total: 1, paths: ['README.md'] } }))).toMatchObject({ held: true, why: expect.stringMatching(/^One thing stands out on its pages: .* Commit or stash/) })
+    expect(says({ final_review: { verdict: 'UNKNOWN', published: true } as RunDetail['final_review'] })?.why).toContain(one)
+    // What its review refused comes first, and what is in is in.
+    expect(says({ final_review: { verdict: 'FAIL', published: true, findings: { confirmed: 1, worst: 'P0' } } as RunDetail['final_review'] })?.why ?? '').not.toContain('stands out')
+    expect(says({}, landing({ has: true }))?.why ?? '').not.toContain('stands out')
   })
 
   it('takes a finished run in, once its checks pass', () => {

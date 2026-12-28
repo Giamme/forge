@@ -101,6 +101,27 @@ describe('what comes next, on the run page', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
+  it('says what stands out on its pages, once it has read their pictures', async () => {
+    const covered = 'A click on "Pay" does not reach it.'
+    const noted = (notes: string[]) => ({ '/api/runs/k1/tasks/cart': taskDetail({ screenshots: pictures([{ ...shot('1-cart.png', { title: 'The cart' }), notes }]) }) })
+    const run = (notes?: number) => done({ tasks: [merged('prices'), merged('cart', { screens: { images: 1, taking: null, at: 1, notes: notes ? [covered] : [] } })] })
+    const { h } = await next(run(1), LANDING, noted([covered]))
+    h.send('run:k1', run(1))
+    expect(await screen.findByText(`One thing stands out on its pages: ${covered}`, { exact: false })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Take it into main' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'See how it looks' })).toBeInTheDocument()
+    cleanup()
+    // Nothing is asked for where nothing stands out, or where the run is in main.
+    for (const [shown, landing] of [[run(), LANDING], [run(1), { ...LANDING, has: true }]] as const) {
+      const { h } = await next(shown, landing, noted([covered]))
+      h.send('run:k1', shown)
+      expect(await key('See how it looks')).toBeInTheDocument()
+      expect(h.fetch.mock.calls.filter(([path]) => path.includes('/tasks/cart'))).toEqual([])
+      expect(screen.queryByText(/stands out/)).toBeNull()
+      cleanup()
+    }
+  })
+
   it('promises no checks on the way in where the project has none', async () => {
     for (const [verification_status, said] of [['PASS', 'runs the checks on both together. main moves only when they pass.'], ['UNVERIFIED', 'main moves once that went well. The project has no checks to run on the two.']] as const) {
       await next(done({ verification_status }))

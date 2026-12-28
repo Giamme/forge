@@ -486,7 +486,13 @@ page small, and whole after a press, with a key for each time it was taken. **Be
 **Merged**, and **Wanted**, the picture that its brief names. They lie on one another, so what changed shows as you go from
 one to the other; hold the picture down to see for a moment how it was, and go from page to page with `←` and `→`. The
 run's own page has the same for all of its tasks, before the run and now, and a run that is done has **See how it looks**
-among its keys. Where the script failed, the task says how, and where to read what it printed.
+among its keys. Groups with [a review of their own](reviews.md#group-review-opt-in) and the review of the whole run bring
+their pictures to the run's page too. Where a script failed, the task says how, and where to read what it printed.
+
+Under the pages stands what stood out on them: a button that a click does not reach, a file that did not load, an empty
+page. What the change brought comes first, and what was so before is one press away. A press on one shows its page, where
+the same stands beside the picture. A run that is ready to be taken in says it in a sentence, so you know before you take
+it. None of it stops a run: it is for you and the reviewers to judge.
 
 **Inspector** has the numbers: each try with its models, times, tokens and verdict, the checks its criteria
 name, the run's goal, totals and critical path, and the exact prompt of each step, to copy. **Change log**

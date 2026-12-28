@@ -1,7 +1,8 @@
 // The pictures that forge took of a page, whole (lib/looks.ts): one page at a time, as wide as it was taken, with a key
 // for each of its looks. The looks lie on each other, so what differs between two shows as one goes from one to the
 // other. A press on the picture shows how it was before for as long as it is held, as a program for photographs does.
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
+// Beside it, or under it where there is little room, is what stood out as the picture was taken.
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
 import { Icon } from '@/components/icons'
 import { Reading, Say } from '@/components/say'
 import { Tip } from '@/components/tooltip-button'
@@ -9,9 +10,10 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { usePicture } from '@/lib/app-picture'
-import type { Look, Screen } from '@/lib/looks'
+import { oldNotes, type Look, type Screen } from '@/lib/looks'
 import { saveBytes } from '@/lib/save'
 import { cn } from '@/lib/utils'
+import { PictureNotes } from './look-notes'
 
 export const GONE = 'These pictures are not there any more.'
 
@@ -59,6 +61,9 @@ function Whole({ screens, screen, page, onAt }: { screens: readonly Screen[]; sc
   const other = chosen.of === 'before' || chosen.of === 'wanted' ? newest : before
   const beside = other && other !== chosen ? other : undefined
   const look = held && beside ? beside : chosen
+  const old = useMemo(() => oldNotes(screens), [screens])
+  // Its room is there for all of the pages or for none, so that each picture stands where the one before it was.
+  const noted = screens.some(({ looks }) => looks.some(({ notes }) => notes.length))
 
   // It may come in place of the words that the pictures are read, and the focus went with their key.
   useEffect(() => {
@@ -144,12 +149,21 @@ function Whole({ screens, screen, page, onAt }: { screens: readonly Screen[]; sc
           </Tip>
         </div>
       </header>
-      <div ref={page} tabIndex={0} role="group" aria-label="The page" className="min-h-0 flex-1 overflow-auto bg-desk outline-none focus-visible:-outline-offset-2">
-        <div onPointerDown={hold} className={cn('grid w-full justify-items-center p-4 select-none', beside && 'cursor-pointer')}>
-          {looks.map((one) => (
-            <Picture key={one.address} look={one} screen={screen} shown={one === look} />
-          ))}
+      <div className="flex min-h-0 flex-1 flex-col @min-[860px]:flex-row">
+        <div ref={page} tabIndex={0} role="group" aria-label="The page" className="min-h-0 min-w-0 flex-1 overflow-auto bg-desk outline-none focus-visible:-outline-offset-2">
+          <div onPointerDown={hold} className={cn('grid w-full justify-items-center p-4 select-none', beside && 'cursor-pointer')}>
+            {looks.map((one) => (
+              <Picture key={one.address} look={one} screen={screen} shown={one === look} />
+            ))}
+          </div>
         </div>
+        {noted && (
+          <PictureNotes
+            look={look}
+            old={old}
+            className="max-h-[36%] flex-none border-t border-rule @min-[860px]:max-h-none @min-[860px]:w-[288px] @min-[860px]:border-t-0 @min-[860px]:border-l"
+          />
+        )}
       </div>
       <footer className="flex flex-none flex-wrap items-center justify-between gap-x-4 border-t border-rule px-4 py-1.5 mono-meta text-muted-foreground">
         <span>{look.about}</span>

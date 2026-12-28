@@ -272,6 +272,23 @@ const Pause = obj('pause', {
 })
 export type Pause = Infer<typeof Pause>
 
+// Why nobody saw the pages of a change: the reason, a clause, and the command that would start the project's own server,
+// where `forge screens on` could allow it.
+const Unseen = obj('why nobody saw its pages', { reason: nullable(str), offer: nullable(str) })
+export type Unseen = Infer<typeof Unseen>
+
+// Screens is what there is of pictures of the pages of a task, of a group with one review, or of a final review, whose
+// details have them: how many show it as it is now, since when forge takes more, and when the last were there; what stands
+// out in them and did not before (sentences); and, where there are none for that reason, why nobody could look.
+const Screens = obj('pictures of its pages', {
+  images: int,
+  taking: nullable(num),
+  at: nullable(num),
+  notes: optional(arr(str)), // absent from an older forge, and so is unseen
+  unseen: optional(nullable(Unseen)),
+})
+export type Screens = Infer<typeof Screens>
+
 // What the scheduler of a plan does.
 const Scheduler = obj('scheduler', { live: bool, drained: bool, stopping: nullable(str), max_parallel: nullable(int), pauses: arr(Pause) })
 
@@ -314,7 +331,17 @@ const taskFields = {
       reasons: arr(str), // converging, split, plan, cap
       text: nullable(str),
       // plan: the files its last review wants changed that it does not have, and the task that has them.
-      outside: optional(arr(obj('outside file', { path: str, owner: nullable(str), owner_status: nullable(str) }))),
+      outside: optional(
+        arr(
+          obj('outside file', {
+            path: str,
+            owner: nullable(str),
+            owner_status: nullable(str),
+            came_in: optional(arr(obj('change since its review', { task: nullable(str), commit: str }))), // it is no longer as it was reviewed
+            waits: optional(literal('owner', 'task')), // owner: forge reviews the task again once the owner's change is in; task: the owner starts after this one
+          }),
+        ),
+      ),
     }),
   ),
   infra: optional(nullable(TaskInfra)),
@@ -328,9 +355,7 @@ const taskFields = {
   steer_sending: optional(arr(SteerMessage)),
   steer_live: optional(nullable(int)), // the attempt whose implementer takes messages now (claude, openclaude)
   group: optional(nullable(str)),
-  // The pictures there are of its pages (TaskDetail has them): how many show it as it is now, since when forge takes more,
-  // and when the last were there. Absent when forge took none.
-  screens: optional(obj('pictures of its pages', { images: int, taking: nullable(num), at: nullable(num) })),
+  screens: optional(Screens), // of its pages; absent when forge never looked for one
 }
 
 // What was decided about splitting a task into parts and, for one that was, the plan they are in (sub).
@@ -370,6 +395,7 @@ export const FinalReviewSummary = obj('FinalReviewSummary', {
   started: nullable(num),
   ended: nullable(num),
   duration_s: nullable(num),
+  screens: optional(Screens),
 })
 export type FinalReviewSummary = Infer<typeof FinalReviewSummary>
 
@@ -494,6 +520,7 @@ export const PlanGroup = obj('PlanGroup', {
   decision: optional(nullable(str)),
   asks: optional(nullable(arr(Finding))), // while it waits for a decision: what no task of it owns
   said: optional(nullable(str)), // of a review that could not run: the last thing said before it stopped
+  screens: optional(Screens),
 })
 export type PlanGroup = Infer<typeof PlanGroup>
 
@@ -577,19 +604,41 @@ const Answered = obj('answer', {
 })
 export type Answered = Infer<typeof Answered>
 
-// Shot is a picture of one of a task's pages, with what the project's own .forge/screenshots said of it.
+// Shot is a picture of a page, with what was said of it by the project's own .forge/screenshots or by forge, whichever took
+// it. notes is what stood out as it was taken, in sentences: a button that a click does not reach, a script error.
 export const Shot = obj('picture', {
   file: str,
   route: nullable(str),
   width: nullable(union(num, str)), // of the window it was taken in
   state: nullable(str),
   title: nullable(str),
+  notes: optional(arr(str)),
 })
 export type Shot = Infer<typeof Shot>
 
 // Shots is a set of them taken in one go. status is ok, failed, timeout or, while they are taken, running.
 const Shots = obj('pictures', { status: nullable(str), reason: nullable(str), images: arr(Shot) })
 export type Shots = Infer<typeof Shots>
+
+// ReviewScreens is what a review was given to see: the pages with the change and without it, and the pictures that a task's
+// brief names. Two more words of status come without a picture: same, for a page that looks the same with the change and
+// without it, and unseen, where nobody could look (see Unseen).
+const ReviewScreens = obj('pictures for a review', {
+  status: nullable(str),
+  reason: optional(nullable(str)), // absent from an older forge, and so is offer
+  offer: optional(nullable(str)),
+  attempt: nullable(str),
+  started: nullable(num),
+  ended: nullable(num),
+  after: Shots,
+  before: Shots,
+  references: arr(obj('reference', { file: str, path: nullable(str), note: nullable(str) })),
+  missing_references: arr(obj('missing reference', { path: nullable(str), reason: nullable(str) })),
+})
+
+// GroupDetail is what the app reads of a group beyond what its run tells of it.
+export const GroupDetail = obj('GroupDetail', { id: str, review_screens: optional(nullable(ReviewScreens)) })
+export type GroupDetail = Infer<typeof GroupDetail>
 
 // TaskDetail: the lazy part of a task, read when its inspector tab opens.
 export const TaskDetail = obj('TaskDetail', {
@@ -609,20 +658,7 @@ export const TaskDetail = obj('TaskDetail', {
   // The pictures of its pages, each null when there was no such capture: after its merge, for its last review with what it
   // was like before the task and the pictures that its brief names, and for its implementer, who asked to see it.
   screenshots: optional(nullable(obj('pictures after the merge', { ...Shots.fields, started: nullable(num), ended: nullable(num) }))),
-  review_screens: optional(
-    nullable(
-      obj('pictures for a review', {
-        status: nullable(str),
-        attempt: nullable(str),
-        started: nullable(num),
-        ended: nullable(num),
-        after: Shots,
-        before: Shots,
-        references: arr(obj('reference', { file: str, path: nullable(str), note: nullable(str) })),
-        missing_references: arr(obj('missing reference', { path: nullable(str), reason: nullable(str) })),
-      }),
-    ),
-  ),
+  review_screens: optional(nullable(ReviewScreens)),
   capture_request: optional(nullable(obj('pictures an implementer asked for', { ...Shots.fields, attempt: nullable(str), request: nullable(str), ended: nullable(num) }))),
   truncated: arr(str),
   warnings: arr(str),
@@ -647,6 +683,7 @@ export const FinalReviewDetail = obj('FinalReviewDetail', {
   ...FinalReviewSummary.fields,
   findings: nullable(arr(Finding)),
   tests: optional(nullable(obj('tests', { status: str, reason: nullable(str) }))),
+  review_screens: optional(nullable(ReviewScreens)),
   truncated: arr(str),
   warnings: arr(str),
 })

@@ -68,6 +68,7 @@ written), and the reader must never raise because of one.
 | `groups/<gid>/group.out` | what forge itself said while it reviewed the group. Of a group whose status is `ERROR` its last line, followed through each `see FILE` of the group's folder, is returned as `said` |
 | `groups/<gid>/qa.input`, `qa.out`, `qa.log` (or `.gz`), `qa.clock` | the group's QA dispatch, sitting in the group dir as a task's sit in its task dir |
 | `groups/<gid>/attempts/qa-<uuid>/` | that dispatch's execution, the same dir a task's QA dispatch writes |
+| `groups/<gid>/screens/` | what the group's review saw of its pages, as in `tasks/<id>/qa-screens/` below, without references. Returned on the group detail as `review_screens` |
 | `retro.md`, `retro/notes.jsonl` | written when retro mode is on: the report (Markdown) and one JSON note per line (`fixable_by` `user`, `forge` or `unsure`, `check` `verified` or `claimed`, `blocking` a boolean). Returned as `retro`, see RunDetail |
 | `integration.base`, `accepted.integration` | one commit each: where the integration branch started, the revision the run accepted |
 | `attempts/<role>-<uuid>/` | one *execution* (below) of the run itself: `parallel` (a `run`) or `verification` |
@@ -120,6 +121,7 @@ written), and the reader must never raise because of one.
 | `screenshots.lock` | there from the first capture of the plan on: one runs at a time |
 | `attempts/qa-<uuid>/qa.prompt` | the copy of the prompt a reviewer read; the diff it reviewed is its **last** fenced block: a line exactly ` ```diff `, the diff, a line exactly ` ``` ` (a section may follow) |
 | `final-review-*/combined.diff` | the diff a final review read, absent when larger than 400 KB (then not inlined in `qa.input`) |
+| `final-review-*/screens/`, `integrate-*/final-review/screens/` | what the review of the whole run saw of its pages, as in `tasks/<id>/qa-screens/`, without references. Returned as FinalReviewDetail `review_screens` |
 | `fractal-selection.json` | written by forge before 0.23 only: `{"enabled": true, …}` marks a run made with Fractal, which is read and never run again (RunSummary `removed`) |
 | `decomposition.json` | `{version, nodes: {<task id>: {decision, reason, by, at, limits_used}}}`, and in a root plan also `limits: {depth, children, nodes}` and `frozen`: the split decisions of this plan's tasks (Decomposition below) |
 | `split.json`, `split-<epoch>.log`, `.done` | the last `forge run split` of the run, in its root plan: `{task, planner, at, asked, pid, id, waits, ended, outcome, parts, text, words, failure}` as scripts/forge_split.py describes it (RunSummary `split`); its output and its exit code |
@@ -202,6 +204,7 @@ raise because of one. Older solo dirs have `verdict` and not `status`.
 | `dwarf.head.before`, `reviewed.tree` | the commit the run began on, and the tree its review read |
 | `fractal-selection.json` | as for a plan |
 | `retro.md`, `retro/notes.jsonl` | as for a plan; `retro` in the detail is read the same way |
+| `screens/` | what the run's review saw of its pages, as in a plan's `tasks/<id>/qa-screens/`. Returned as `review_screens` |
 
 **Solo status** is the first word of `status`, otherwise the first word of `verdict`, otherwise
 `UNKNOWN`. `RUNNING` reads as `INTERRUPTED` when the process in `pipeline.holder` is gone (or the dir has no
@@ -312,6 +315,8 @@ its last 20,000 behind a leading `…`. Their `truncated` lists the field names 
 | `GET /api/runs/<key>/final-reviews/<name>` | `200 FinalReviewDetail`; `<name>` is `final-review-<e>-<p>` or `integrate-<e>-<p>` |
 | `GET /api/runs/<key>/tasks/<id>/diff[/<which>]` | `200 DiffDetail`; `<which>` is `current` (the default: `changes.diff`), `prev`, `committed` (plan tasks), `existing` (solo) |
 | `GET /api/runs/<key>/tasks/<id>/screenshots/<file>` | the PNG of that name that TaskDetail `screenshots` lists; so do `…/qa-screens/after/<file>`, `…/qa-screens/before/<file>`, `…/qa-screens/reference/<file>` (a PNG or a JPEG) and `…/capture-request/<file>`. A query such as `?v=<ended>` tells a newer picture of the same name from the one before |
+| `GET /api/runs/<key>/groups/<gid>/qa-screens/<after, before or reference>/<file>` | the same of a picture that the group's `review_screens` lists |
+| `GET /api/runs/<key>/final-reviews/<name>/qa-screens/<after, before or reference>/<file>` | the same of a picture that FinalReviewDetail `review_screens` lists |
 | `GET /api/runs/<key>/executions/<qa-or-dwarf>/diff` | `200 DiffDetail` of the diff that review read (a dwarf: its attempt's primary review) |
 | `GET /api/runs/<key>/final-reviews/<name>/diff` | `200 DiffDetail` |
 | `GET /api/runs/<key>/adoptions/<name>` | `200 AdoptionDetail`; `<name>` is the `adopt-<e>-<p>` an `adoptions.tsv` row names: `{name, adoption, verdict, threshold, gate, started, ended, duration_s, qa_input, qa_last, known_issues, findings, tests, diff}` (`adoption` is its row in `RunDetail.adoptions`; `diff` says the range's diff is there) |
@@ -904,7 +909,11 @@ Every RunSummary field, plus:
   like `needs_input` (`null` when the file is missing). `null` for every other status. Its `text` is blanked
   by the export unless texts are chosen; `reasons` stay. With the reason `plan` it also has
   `outside: [{path, owner, owner_status}]` (`tasks/<id>/outside.json`, at most 20): the files its last review wants
-  changed that the task does not declare, `owner` the task that declares one, or `null`.
+  changed that the task does not declare, `owner` the task that declares one, or `null`. A file has `came_in` too,
+  `[{task, commit}]`, where the integration branch has changed it since the copy that was reviewed was made (`task` is
+  `null` for a commit that is no merge of a task), and `waits` where it has not and its owner has not merged: `owner` when
+  forge reviews the task again by itself once the owner's change has merged, `task` when the owner starts only once this
+  task has merged. Each key is absent otherwise.
 - `decisions`: the rows of `tasks/<id>/decisions.tsv` as `{at, attempt, choice, reason}`, `reason` `null` when
   empty; `[]` without the file. A human's `retry=N` grants N more attempts (see `attempt_cap`).
 - `attempts_total`: the number of `attempts.tsv` rows whose status is not `INFRA` or `STALE`: an infrastructure stop
@@ -932,11 +941,14 @@ Every RunSummary field, plus:
   mark, when one does), `{"why": "error", "said"}` for `ERROR`: the last line of its `task.out`, followed
   through each `see FILE` to the log of the task that has the reason, or `null`. A `NEEDS_INPUT` task whose last
   attempt left nothing new has `empty` or `same` too, with `said` `null`: its question is `needs_input`.
-- `screens`: what there is of pictures of the task's pages, absent when forge never took one: `{"images", "taking", "at"}`.
-  `images` is how many show it as it is now: after its merge, else in its last review, else while it was worked on;
-  `taking` is since when forge takes more (an epoch), or `null`; `at` is when the last capture ended, or `null`. A capture
-  after the merge that says for 15 minutes that it runs has ended with the computer and is not told of. TaskDetail has the
-  pictures.
+- `screens`: what there is of pictures of the task's pages, absent when forge never looked for one:
+  `{"images", "taking", "at", "notes", "unseen"}`. `images` is how many show it as it is now: after its merge, else in its
+  last review, else while it was worked on. `notes` is what stands out in those and did not before the change, each sentence
+  once, at most 20 (a button that a click does not reach, a script error), `[]` for nothing. `taking` is since when forge
+  takes more (an epoch), or `null`; `at` is when the last capture ended, or `null`. A capture after the merge that says for
+  15 minutes that it runs has ended with the computer and is not told of. `unseen` is `{"reason", "offer"}` when there is no
+  picture since nobody could look (see `review_screens` of TaskDetail), else `null`. TaskDetail has the pictures. A solo
+  run's one task has it too, and so have a `review=group` group and a final review, each of what its own review saw.
 - `waiting`: why a task that is not running waits, as far as the run dir says, or `null`:
   `{"kind": "stale", "status": "RUNNING", "command": "forge handoff resume <plan>"}` for a task a forge
   process that is gone left `RUNNING` (#229); else
@@ -1046,6 +1058,7 @@ empty cell.
   lists none, as for a group that is too large for one review.
 - `said` is there only while `status` is `ERROR`, for a review that could not run: the last thing said
   before it stopped (see `group.out` above), or `null` when nothing was.
+- `screens` is what the group's review saw of its pages, in the form of a task's, absent when it did not look for any.
 - A `review` other than `task` or `group` is warned and the row is still returned, without the
   review-state fields. `review` of `-` is `null` and warned the same way. A bad id and a repeated id are warned and skipped; the first copy wins.
   Missing files are `null` or `[]` or `false`, not warnings. Nothing in a malformed file raises.
@@ -1090,6 +1103,8 @@ The group endpoint returns that summary plus the review itself:
   `groups.tsv` row, and another group's files, are warnings of the run read, not of this group.
   `truncated` names the texts this read cut (`qa_last`, `known_issues`). A `review=task` group
   has the same detail fields; with no review dir they are `null` or `[]`, and `warnings` is `[]`.
+- `review_screens` is the pictures that the review of the group's candidate was given, in the form of TaskDetail's, or
+  `null`.
 
 ## Execution
 
@@ -1222,6 +1237,7 @@ threshold is `P3`. A diff's and a RunFindings' Findings carry `facts` too.
   the user's own branch after an integrate are not tracked.
 - `execution` is its newest `attempts/qa-*`; `started`, `ended`, `duration_s` are that
   execution's.
+- `screens` is what this review saw of the run's pages, in the form of a task's, absent when it did not look for any.
 
 ## Lazy details
 
@@ -1315,8 +1331,8 @@ isolated agent hid. `loaded` and `unexpected` are what claude said it loaded and
 
 FinalReviewDetail: the FinalReviewSummary, plus `meta` (every `review.meta` key),
 `tasks_summary`, `qa_input`, `qa_last`, `known_issues` (texts or `null`), `findings` (a list
-of Findings, in place of the summary), `tests` (as on a TaskDetail review), `truncated` and
-`warnings`.
+of Findings, in place of the summary), `tests` (as on a TaskDetail review), `review_screens` (the
+pictures it was given, as on a TaskDetail, or `null`), `truncated` and `warnings`.
 
 ## DiffDetail (`forge_ui/diffs.py`)
 

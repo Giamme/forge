@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { Shot, TaskDetail } from '@/lib/forge'
-import { askedFor, merged, partTask, reviewed, runDetail, shot, shots, splitTask, task, taskDetail } from '@/test/runs'
-import { aboutPictures, pictured, screensOf, screensOfRun } from './looks'
+import { askedFor, merged, partTask, planGroup, reviewed, finalReview, runDetail, shot, shots, splitTask, task, taskDetail } from '@/test/runs'
+import { aboutPictures, notesInWords, notesOf, pictured, screensOf, screensOfRun, unseenIn, unseenOf, whereOf, type Pictures } from './looks'
 
-const place = { run: 'k1', task: 'cart' }
+const place = '/api/runs/k1/tasks/cart'
 const start = shot('1-start.png', { title: 'The start page', state: 'empty' })
 const phone = shot('2-phone.png', { width: 390, title: 'The start page on a phone' })
+const cart = shot('3-cart.png', { title: 'The cart', route: '/cart' })
 const seen = (over: Partial<TaskDetail>) => screensOf(place, taskDetail(over))
 const there = { images: 1, taking: null, at: 1 }
 
@@ -25,11 +26,13 @@ describe('the pages of a task', () => {
       ['merged', 'Merged', 'With the task merged, and all that was merged before it.'],
     ])
     expect(screens[0].looks.map(({ state }) => state)).toEqual(Array(4).fill('empty'))
+    // A state that says nothing is none.
+    expect(seen({ screenshots: merged([shot('1.png', { state: 'default' })]) }).screens[0].looks[0].state).toBeNull()
   })
 
   it('are read at addresses that change with each new capture', () => {
     const at = (ended: number) =>
-      screensOf({ run: 'k 1', task: 'cart/a' }, taskDetail({ screenshots: merged([shot('1 a&b.png')], { ended }), review_screens: reviewed({ before: [shot('1 a&b.png')] }, { ended }) })).screens[0].looks.map(
+      screensOf('/api/runs/k%201/tasks/cart%2Fa', taskDetail({ screenshots: merged([shot('1 a&b.png')], { ended }), review_screens: reviewed({ before: [shot('1 a&b.png')] }, { ended }) })).screens[0].looks.map(
         ({ address }) => address,
       )
     expect(at(7)).toEqual(['/api/runs/k%201/tasks/cart%2Fa/qa-screens/before/1%20a%26b.png?v=7', '/api/runs/k%201/tasks/cart%2Fa/screenshots/1%20a%26b.png?v=7'])
@@ -48,6 +51,14 @@ describe('the pages of a task', () => {
     ['7.png', { route: '/cart' }, '/cart'],
     ['screenshot-2.png', { route: '/cart' }, '/cart'],
     ['12.png', { route: null }, '12.png'],
+    ['7.png', {}, 'Start page'],
+    // As forge names those it takes itself: after the page's address, the window and what was pressed.
+    ['index-1280.png', {}, 'Start page'],
+    ['index-390-after-pressing-start-night.png', { width: 390 }, 'Start page'],
+    ['about-html-1280.png', { route: '/about.html' }, 'About'],
+    ['shop-cart-390.png', { route: '/shop/cart', width: 390 }, 'Shop cart'],
+    ['year-2012-1280.png', { route: '/year/2012' }, 'Year 2012'],
+    ['board-12800.png', {}, 'Board 12800'],
   ])('are named so that one knows them: %s %j', (file, over, name) => {
     expect(seen({ screenshots: merged([shot(file, over)]) }).screens[0].name).toBe(name)
   })
@@ -122,6 +133,21 @@ describe('what there is to say of the pictures', () => {
     ])
   })
 
+  it('is that there was nothing to see, until something newer shows it', () => {
+    const same = { ...reviewed({})!, status: 'same' }
+    expect(about({ review_screens: same })).toEqual(['Its reviewer got no pictures: the pages look the same with the change and without it.'])
+    expect(about({ review_screens: same, screenshots: merged([start]) })).toEqual([])
+  })
+
+  it('is not that nobody could look, which is told apart, with what would let forge do it', () => {
+    const unseen = { ...reviewed({})!, status: 'unseen', reason: 'its pages need a server', offer: 'npm run dev' }
+    expect(about({ review_screens: unseen })).toEqual([])
+    expect(unseenOf(taskDetail({ review_screens: unseen }))).toEqual({ reason: 'its pages need a server', offer: 'npm run dev' })
+    expect(unseenOf(taskDetail({ review_screens: unseen, screenshots: merged([start]) }))).toBeNull()
+    expect(unseenOf(taskDetail({ review_screens: reviewed({ after: [start] }) }))).toBeNull()
+    expect(unseenOf(taskDetail({}))).toBeNull()
+  })
+
   it('is which picture of its brief is not there', () => {
     const missing_references = [
       { path: 'docs/design.png', reason: 'no such file' },
@@ -131,6 +157,50 @@ describe('what there is to say of the pictures', () => {
       'Its brief names docs/design.png, which cannot be shown: no such file.',
       'Its brief names a picture, which cannot be shown: it was not found.',
     ])
+  })
+})
+
+describe('what stands out on the pages', () => {
+  const noted = (shown: Shot, ...notes: string[]): Shot => ({ ...shown, notes })
+  const covered = 'A click on "Start" does not reach it.'
+  const missing = 'A file did not load: /logo.png (404).'
+  const words = (screens: ReturnType<typeof screensOf>['screens']) => notesOf(screens).map(({ text, screens, before }) => [text, whereOf(screens), before])
+
+  it('is told once for all of them, first what did not before', () => {
+    const { screens } = seen({
+      screenshots: merged([noted(start, missing, covered), noted(phone, covered)]),
+      review_screens: reviewed({ before: [noted(phone, missing, 'The page is empty.')], after: [noted(start, 'Only its review saw this.')] }),
+    })
+    expect(words(screens)).toEqual([
+      [covered, 'The start page and The start page on a phone', false],
+      [missing, 'The start page, 1280 wide, empty', true], // it did on another page
+    ])
+  })
+
+  it('is of the pages as they are now: not of how one was, nor of what its brief shows', () => {
+    const { screens, wanted } = seen({ review_screens: reviewed({ before: [noted(start, covered)] }, { references: [{ file: 'design.png', path: null, note: null }] }) })
+    expect(notesOf([...screens, ...wanted])).toEqual([])
+    expect(notesOf(seen({ screenshots: merged([start]) }).screens)).toEqual([])
+  })
+
+  it('names the pages it is on', () => {
+    const page = (name: string, width: number, state: string | null = null) => shot(`${name}-${width}${state ?? ''}.png`, { width, state })
+    const where = (...shown: Shot[]) => whereOf(seen({ screenshots: merged(shown) }).screens)
+    expect(where(page('index', 1280))).toBe('Start page, 1280 wide')
+    expect(where(page('index', 1280), page('index', 390))).toBe('Start page, 1280 and 390 wide')
+    expect(where(page('index', 390, 'after pressing "Menu"'))).toBe('Start page, 390 wide, after pressing "Menu"')
+    expect(where(page('index', 390), page('index', 390, 'after pressing "Menu"'))).toBe('Start page, 390 wide')
+    expect(where(page('cart', 390), page('mail', 390))).toBe('Cart and Mail')
+    expect(where(...['cart', 'mail', 'shop', 'team'].map((name) => page(name, 390)))).toBe('Cart, Mail and 2 more')
+    expect(where(shot('board.png', { width: null }))).toBe('Board')
+  })
+
+  it('is one sentence at the finish line', () => {
+    const note = (text: string, before = false) => ({ text, before, screens: [] })
+    expect(notesInWords([])).toBeNull()
+    expect(notesInWords([note(missing, true)])).toBeNull()
+    expect(notesInWords([note(covered), note(missing, true)])).toBe('One thing stands out on its pages: A click on "Start" does not reach it.')
+    expect(notesInWords([note(covered), note(missing)])).toBe('2 things stand out on its pages that did not before.')
   })
 })
 
@@ -146,11 +216,13 @@ describe('the pages of a run', () => {
     expect(pictured(run).map(({ id }) => id)).toEqual(['early', 'cart/totals', 'late'])
   })
 
+  const at = (task: string) => `/api/runs/k1/tasks/${task}`
+
   it('show each page before the first task that has it, and as it is now', () => {
     const run = runDetail({ tasks: [pictures('two', 2), pictures('one', 1)] })
-    const details = new Map([
-      ['one', taskDetail({ screenshots: merged([start]), review_screens: reviewed({ before: [start], after: [start] }) })],
-      ['two', taskDetail({ screenshots: merged([phone, start]), review_screens: reviewed({ before: [start], after: [start, phone] }) })],
+    const details = new Map<string, Pictures>([
+      [at('one'), taskDetail({ screenshots: merged([start]), review_screens: reviewed({ before: [start], after: [start] }) })],
+      [at('two'), taskDetail({ screenshots: merged([phone, start]), review_screens: reviewed({ before: [start], after: [start, phone] }) })],
     ])
     const screens = screensOfRun(run, details)
     expect(looks(screens)).toEqual([
@@ -159,16 +231,16 @@ describe('the pages of a run', () => {
     ])
     expect(screens[1].looks.map(({ address }) => address)).toEqual(['/api/runs/k1/tasks/one/qa-screens/before/1-start.png?v=1765900320', '/api/runs/k1/tasks/two/screenshots/1-start.png?v=1765900440'])
     // What is not read yet is left out.
-    details.delete('two')
+    details.delete(at('two'))
     expect(looks(screensOfRun(run, details))).toEqual([['The start page', 'Before: As it was before one.', 'Now: With one merged.']])
   })
 
   it('keep pages apart that only share the name of a file, and take a review where nothing came after the merge', () => {
     const run = runDetail({ tasks: [pictures('one', 1), pictures('two', 2)] })
     const other = shot('1-start.png', { route: '/cart', title: 'The cart' })
-    const details = new Map([
-      ['one', taskDetail({ screenshots: merged([start]) })],
-      ['two', taskDetail({ screenshots: merged([]), review_screens: reviewed({ before: [shot('9-gone.png')], after: [other] }) })],
+    const details = new Map<string, Pictures>([
+      [at('one'), taskDetail({ screenshots: merged([start]) })],
+      [at('two'), taskDetail({ screenshots: merged([]), review_screens: reviewed({ before: [shot('9-gone.png')], after: [other] }) })],
     ])
     expect(looks(screensOfRun(run, details))).toEqual([
       ['The start page', 'Now: With one merged.'],
@@ -178,7 +250,74 @@ describe('the pages of a run', () => {
 
   it("of a part are read where the part's own plan is", () => {
     const parts = splitTask([partTask('totals', { status: 'MERGED', merged_at: 3, screens: there })])
-    const [screen] = screensOfRun(runDetail({ tasks: [parts] }), new Map([['cart/totals', taskDetail({ screenshots: merged([start]) })]]))
+    const [screen] = screensOfRun(runDetail({ tasks: [parts] }), new Map([['/api/runs/cart-parts/tasks/totals', taskDetail({ screenshots: merged([start]) })]]))
     expect(screen.looks[0].address).toBe('/api/runs/cart-parts/tasks/totals/screenshots/1-start.png?v=1765900440')
+  })
+
+  it('are those of the reviews of a group and of the whole run too, each in its place among the tasks', () => {
+    const run = runDetail({
+      tasks: [pictures('one', 1), pictures('two', 6)],
+      groups: [
+        planGroup({ id: 'look', title: 'The look', review: 'group', members: ['one'], merged: true, screens: { ...there, at: 4 } }),
+        planGroup({ id: 'open', review: 'group', members: ['two'], merged: false, screens: { ...there, at: 5 } }),
+      ],
+      final_reviews: [finalReview({ name: 'final-review-9-1', at: 9, screens: { ...there, at: 9.5 } }), finalReview({ name: 'final-review-7-1', at: 7, screens: { ...there, at: 7.5 } })],
+    })
+    expect(pictured(run).map(({ is, id, path }) => [is, id, path])).toEqual([
+      ['task', 'one', at('one')],
+      ['group', 'look', '/api/runs/k1/groups/look'],
+      ['task', 'two', at('two')],
+      ['run', 'final-review-9-1', '/api/runs/k1/final-reviews/final-review-9-1'],
+    ])
+    const details = new Map<string, Pictures>([
+      [at('one'), taskDetail({ capture_request: askedFor([start]) })],
+      ['/api/runs/k1/groups/look', { review_screens: reviewed({ before: [start, phone], after: [phone] }) }],
+      [at('two'), taskDetail({ screenshots: merged([start]) })],
+      ['/api/runs/k1/final-reviews/final-review-9-1', { review_screens: reviewed({ before: [cart], after: [cart, phone] }) }],
+    ])
+    const screens = screensOfRun(run, details)
+    expect(looks(screens)).toEqual([
+      ['The start page', 'Now: With two merged.'],
+      ['The cart', 'Before: As it was before the run.', 'Now: In the review of the whole run.'],
+      ['The start page on a phone', 'Before: As it was before the group “The look”.', 'Now: In the review of the whole run.'],
+    ])
+    expect(screens[2].looks.map(({ address }) => address)).toEqual([
+      '/api/runs/k1/groups/look/qa-screens/before/2-phone.png?v=1765900320',
+      '/api/runs/k1/final-reviews/final-review-9-1/qa-screens/after/2-phone.png?v=1765900320',
+    ])
+    for (const id of ['/api/runs/k1/groups/look', at('two'), '/api/runs/k1/final-reviews/final-review-9-1']) details.delete(id)
+    expect(looks(screensOfRun(run, details))).toEqual([['The start page', 'Now: As the dwarf of one saw it.']])
+  })
+
+  it('of a run of one task speak of the run', () => {
+    const run = runDetail({ kind: 'solo', tasks: [pictures('solo', 0, { status: 'PASS', merged_at: null })] })
+    expect(looks(screensOfRun(run, new Map([[at('solo'), taskDetail({ review_screens: reviewed({ before: [start], after: [start] }) })]])))).toEqual([
+      ['The start page', 'Before: As it was before the run.', 'Now: In its review.'],
+    ])
+  })
+})
+
+describe('the pages of a run that nobody saw', () => {
+  const server = { reason: 'its pages need a server', offer: 'npm run dev' }
+  const browser = { reason: 'there is no browser', offer: null }
+  const unseen = (why: typeof server | typeof browser, at = 1) => ({ images: 0, taking: null, at, unseen: why })
+  const blind = (id: string, why: typeof server | typeof browser) => task({ id, status: 'MERGED', merged_at: 1, screens: unseen(why) })
+
+  it('are told by the reason, with the tasks that have it', () => {
+    const run = runDetail({
+      tasks: [blind('cart', server), blind('mail', browser), blind('shop', server), task({ id: 'plain', status: 'MERGED' }), { ...blind('open', server), status: 'RUNNING' }],
+      groups: [planGroup({ id: 'look', review: 'group', members: ['cart', 'team'], merged: true, screens: unseen(server) })],
+    })
+    expect(unseenIn(run)).toEqual([
+      { ...server, tasks: ['cart', 'shop', 'team'] },
+      { ...browser, tasks: ['mail'] },
+    ])
+  })
+
+  it('are none once the review of the whole run had them, and all of them where that had none either', () => {
+    const review = finalReview({ screens: { images: 2, taking: null, at: 9 } })
+    expect(unseenIn(runDetail({ tasks: [blind('cart', server)], final_reviews: [review] }))).toEqual([])
+    expect(unseenIn(runDetail({ tasks: [], final_reviews: [{ ...review, screens: unseen(server) }] }))).toEqual([{ ...server, tasks: [] }])
+    expect(unseenIn(runDetail({ tasks: [task()] }))).toEqual([])
   })
 })

@@ -1369,6 +1369,23 @@ class StopRecordTests(unittest.TestCase):
         # Left from an earlier stop: this one is for another reason.
         F.write(self.plan / 'tasks/page/decision.md', 'reasons: cap\n')
         self.assertNotIn('outside', self.read()[1]['page']['decision'])
+
+    def test_a_file_of_another_task_says_what_has_become_of_it(self):
+        F.write(self.plan / 'tasks/page/status', 'NEEDS_DECISION\n')
+        F.write(self.plan / 'tasks/page/decision.md', 'reasons: plan\nThe review wants a change elsewhere.\n')
+        of_graph = dict(path='src/graph.py', owner='graph')
+        F.write(self.plan / 'tasks/page/outside.json', json.dumps([
+            dict(of_graph, owner_status='RUNNING', waits='owner'),
+            dict(of_graph, owner_status='MERGED', came_in=[{'task': 'graph', 'commit': '1a2b3c4d5e6f'}, {'task': None, 'commit': '0f'},
+                                                           {'task': 'graph'}, 'nothing']),
+            dict(of_graph, owner_status='PENDING', waits='rain', came_in={'task': 'graph'})]))
+        self.assertEqual(self.read()[1]['page']['decision']['outside'], [
+            dict(of_graph, owner_status='RUNNING', waits='owner'),
+            dict(of_graph, owner_status='MERGED', came_in=[dict(task='graph', commit='1a2b3c4d5e6f'), dict(task=None, commit='0f')]),
+            dict(of_graph, owner_status='PENDING')])
+
+    def test_a_damaged_list_of_those_files_is_told_and_takes_nothing_else(self):
+        F.write(self.plan / 'tasks/page/status', 'NEEDS_DECISION\n')
         F.write(self.plan / 'tasks/page/decision.md', 'reasons: plan\n')
         F.write(self.plan / 'tasks/page/outside.json', '{not json')
         data, tasks = self.read()

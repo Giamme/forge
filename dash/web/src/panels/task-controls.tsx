@@ -276,7 +276,7 @@ function TaskPage({ run, task }: { run: RunDetail; task: Task }) {
 
 // Looks are the task's pages, in the pictures that forge took of them, and what is to be said of those.
 function Looks({ task, home, detail }: { task: Task; home: { run: string; task: string }; detail: TaskDetail }) {
-  const { screens, wanted } = screensOf(home, detail)
+  const { screens, wanted } = screensOf(`/api/runs/${enc(home.run)}/tasks/${enc(home.task)}`, detail)
   const about = aboutPictures(task, detail)
   if (!screens.length && !about.length) return null
   return (

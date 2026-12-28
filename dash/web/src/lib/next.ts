@@ -9,7 +9,7 @@ import type { LampState } from '@/components/forge/states'
 import { NO_CHAIN, type Chain, type Link } from './chain'
 import { finalVerdict, working, type RunDetail, type RunLanding, type TakeIn, type Task, type Verification } from './forge'
 import { findTask, partsLeft, triesOn, withParts } from './parts'
-import { pictured } from './looks'
+import { notesInWords, pictured, type Note } from './looks'
 import { foundIn, foundWords, said, sizeOf } from './results'
 import { nextOfSolo } from './solo'
 import { splitSaid } from './splits'
@@ -468,10 +468,11 @@ const AGAIN = 10 // seconds, within which git is asked anew where a run's work i
 const unclear = (run: RunDetail) =>
   finalVerdict(run) === 'INVALIDATED' ? 'The final review does not count: files changed while it read them.' : 'The final review has no clear verdict.'
 
-function finished(run: RunDetail, now: number, landing: RunLanding | null | undefined, { before, then }: Chain): Next {
+function finished(run: RunDetail, now: number, landing: RunLanding | null | undefined, { before, then }: Chain, notes: readonly Note[]): Next {
   const total = countTasks(run).total
   const all = total === 1 ? 'The task is in' : `${total === 2 ? 'Both' : `All ${total}`} tasks are in`
   const looks: Act[] = pictured(run).length ? [{ do: 'look' }] : []
+  const stands = notesInWords(notes)
   const see: Act[] = [{ do: 'see', tab: 'changes', label: 'See the changes' }, ...looks]
   const change = landing?.change
   const size = change && sizeOf(change)
@@ -545,7 +546,7 @@ function finished(run: RunDetail, now: number, landing: RunLanding | null | unde
   }
   const checked = run.verification_status === 'PASS'
   if (review === 'unclear') {
-    return { lamp: 'hollow-amber', text: unclear(run), why: joined(`${all}${checked ? ' and the checks pass' : ''}.`, held), act: { do: 'review' }, also: [...(held ? [] : [{ do: 'take-in' } as const]), ...see] }
+    return { lamp: 'hollow-amber', text: unclear(run), why: joined(`${all}${checked ? ' and the checks pass' : ''}.`, stands, held), act: { do: 'review' }, also: [...(held ? [] : [{ do: 'take-in' } as const]), ...see] }
   }
   if (change?.files === 0) {
     const next: Act[] = left ? [{ do: 'next-stage' }] : []
@@ -559,7 +560,7 @@ function finished(run: RunDetail, now: number, landing: RunLanding | null | unde
   return {
     lamp: 'green',
     text: `${all}${well}.`,
-    why: joined(left, found && `Its reviewer ${found}.`, size, before && !before.landed && `Taking it in brings ${quoted(before.title)} too.`, !checked && !run.verification?.command && 'The run has no checks of its own.', held),
+    why: joined(left, found && `Its reviewer ${found}.`, stands, size, before && !before.landed && `Taking it in brings ${quoted(before.title)} too.`, !checked && !run.verification?.command && 'The run has no checks of its own.', held),
     act: way[0],
     held: !!held && way[0]?.do === 'take-in',
     also: [...(held ? [] : way.slice(1)), ...(reviewed || landing?.gone ? [] : [{ do: 'review' } as const]), ...(found ? [FINDINGS, ...looks] : see), ...(left ? [] : [{ do: 'follow-up' } as const])],
@@ -587,11 +588,11 @@ function stuck(run: RunDetail): Next | null {
 }
 
 // nextOf is what comes next on a run, or null when there is nothing to say: its work goes on, or it is the subtasks of a
-// task, which their owner looks after. now is in epoch seconds; landing is where its work would go, once it is done, and
-// chain the runs around it.
-export function nextOf(run: RunDetail, now: number, landing?: RunLanding | null, chain: Chain = NO_CHAIN): Next | null {
+// task, which their owner looks after. now is in epoch seconds; landing is where its work would go, once it is done, chain
+// the runs around it, and notes what stands out on its pages.
+export function nextOf(run: RunDetail, now: number, landing?: RunLanding | null, chain: Chain = NO_CHAIN, notes: readonly Note[] = []): Next | null {
   if (run.removed || run.parent || !countTasks(run).total) return null
-  if (run.kind === 'solo') return nextOfSolo(run, now, landing)
+  if (run.kind === 'solo') return nextOfSolo(run, now, landing, notes)
   if (run.approval === 'waiting') return { lamp: 'hollow-red', text: 'The plan waits for your approval.', why: 'Nothing runs before that.', act: { do: 'plan', label: 'Review plan' }, also: [] }
   if (run.approval === 'failed') return { lamp: 'red', text: 'The planning failed.', why: 'New run has what the planner said.', act: { do: 'plan', label: 'See the plan' }, also: [] }
   const cut = run.at_work && SPLITS.has(run.at_work.command) ? splits(run) : null
@@ -602,5 +603,5 @@ export function nextOf(run: RunDetail, now: number, landing?: RunLanding | null,
   if (held) return cut ? { ...held, why: joined(held.why, cut.text) } : held
   if (cut) return cut
   if (working(run)) return atWork(run, now)
-  return allDone(run) ? finished(run, now, landing, chain) : stopped(run, now)
+  return allDone(run) ? finished(run, now, landing, chain, notes) : stopped(run, now)
 }

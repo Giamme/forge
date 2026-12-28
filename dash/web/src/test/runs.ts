@@ -1,6 +1,6 @@
 // forge's answers for component tests: whole, valid values (forge.test checks them against their
 // shapes), each changed through overrides.
-import type { ControlTask, Controls, Execution, ExecutionDetail, Finding, RunDetail, RunSplit, RunSummary, Shot, Shots, Task, TaskChecks, TaskDetail } from '@/lib/forge'
+import type { ControlTask, Controls, Execution, ExecutionDetail, FinalReviewSummary, Finding, PlanGroup, RunDetail, RunSplit, RunSummary, Shot, Shots, Task, TaskChecks, TaskDetail } from '@/lib/forge'
 
 const T0 = 1_765_900_000 // seconds, as forge writes times
 
@@ -236,6 +236,28 @@ export function taskDetail(over: Partial<TaskDetail> = {}): TaskDetail {
     ...over,
   }
 }
+
+// planGroup is a group of a plan, and finalReview a review of a whole run that is done.
+export const planGroup = (over: Partial<PlanGroup> = {}): PlanGroup => ({ id: 'look', title: null, goal: null, members: [], review: 'task', ...over })
+
+export const finalReview = (over: Partial<FinalReviewSummary> = {}): FinalReviewSummary => ({
+  name: 'final-review-1765900500-7',
+  source: 'review',
+  at: T0 + 500,
+  published: true,
+  verdict: 'PASS',
+  state: 'done',
+  spec: 'opus:high',
+  threshold: 'P2',
+  outdated: false,
+  merged_since: [],
+  findings: null,
+  execution: null,
+  started: T0 + 500,
+  ended: T0 + 560,
+  duration_s: 60,
+  ...over,
+})
 
 // shot is a picture that forge took of a page, and shots a set of them, all taken in one go.
 export const shot = (file: string, over: Partial<Shot> = {}): Shot => ({ file, route: '/', width: 1280, state: null, title: null, ...over })

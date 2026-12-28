@@ -1,14 +1,17 @@
 // How a task's pages look, or a run's: the pictures that forge took of them (lib/looks.ts), small, each page as it looks
-// now. A press on one shows it whole, with its other looks (look-viewer.tsx).
-import { useState } from 'react'
+// now. A press on one shows it whole, with its other looks (look-viewer.tsx). Under them is what stands out.
+import { useMemo, useState } from 'react'
+import { Icon } from '@/components/icons'
 import { Reading, Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { usePicture } from '@/lib/app-picture'
 import type { RunDetail } from '@/lib/forge'
 import { useRun } from '@/lib/live'
-import { pictured, type Screen } from '@/lib/looks'
+import { notesOf, pictured, type Screen } from '@/lib/looks'
 import { showRunLooks, useAskedLooks, useRunLooks } from '@/lib/run-looks'
 import { cn } from '@/lib/utils'
+import { counted } from '@/lib/words'
+import { LookNotes } from './look-notes'
 import { GONE, LookViewer } from './look-viewer'
 
 const MOST = 6 // pages shown at once
@@ -20,13 +23,14 @@ const PAGE = 'flex aspect-[16/10] w-full justify-center overflow-hidden rounded-
 export function LookTiles({ screens }: { screens: readonly Screen[] }) {
   const [all, setAll] = useState(false)
   const [at, setAt] = useState<string | null>(null)
+  const notes = useMemo(() => notesOf(screens), [screens])
   const shown = all ? screens : screens.slice(0, MOST)
   return (
     <>
-      <ul className={LIST}>
+      <ul aria-label="The pages" className={LIST}>
         {shown.map((screen) => (
           <li key={screen.id} className="min-w-0">
-            <Tile screen={screen} onOpen={() => setAt(screen.id)} />
+            <Tile screen={screen} news={notes.filter((note) => !note.before && note.screens.includes(screen)).length} onOpen={() => setAt(screen.id)} />
           </li>
         ))}
       </ul>
@@ -35,24 +39,31 @@ export function LookTiles({ screens }: { screens: readonly Screen[] }) {
           {all ? 'Show fewer' : `Show all ${screens.length}`}
         </Button>
       )}
+      <LookNotes notes={notes} onOpen={({ id }) => setAt(id)} />
       <LookViewer screens={screens} at={at} onAt={setAt} />
     </>
   )
 }
 
-// Tile is a page small: the top of it, as wide as the tile. A phone's stands upright in it.
-function Tile({ screen, onOpen }: { screen: Screen; onOpen: () => void }) {
+// Tile is a page small: the top of it, as wide as the tile. A phone's stands upright in it. news is how many things stand
+// out on it that did not before.
+function Tile({ screen, news, onOpen }: { screen: Screen; news: number; onOpen: () => void }) {
   const look = screen.looks[screen.looks.length - 1]
   const { url, lost } = usePicture(look.address)
   return (
     <button
       type="button"
       onClick={onOpen}
-      aria-label={`Show ${[screen.name, screen.width].filter(Boolean).join(', ')}`}
+      aria-label={`Show ${[screen.name, screen.width, look.state].filter(Boolean).join(', ')}${news ? `: ${counted(news, 'thing')} ${news === 1 ? 'stands' : 'stand'} out` : ''}`}
       title={[screen.name, screen.route, screen.width, look.state].filter(Boolean).join(' · ')}
       className={cn('group cursor-pointer rounded-small', TILE)}
     >
-      <span className={cn('group-hover:border-rule-2', PAGE)}>
+      <span className={cn('relative group-hover:border-rule-2', PAGE)}>
+        {news > 0 && (
+          <span data-slot="tile-news" className="absolute top-1 right-1 flex rounded-small border border-rule bg-module p-[3px] text-warn-ink">
+            <Icon name="kit:alert" size={12} />
+          </span>
+        )}
         {url && <img src={url} alt="" className={cn('object-cover object-top', screen.narrow ? 'mt-1.5 h-full w-[34%] rounded-t-small border border-b-0 border-rule' : 'size-full')} />}
         {lost && <span className="self-center px-2 text-center mono-meta text-muted-foreground">The picture is not there</span>}
       </span>
@@ -60,6 +71,7 @@ function Tile({ screen, onOpen }: { screen: Screen; onOpen: () => void }) {
         <span className="min-w-0 truncate text-body text-ink">{screen.name}</span>
         {screen.wide !== null && <span className="flex-none mono-meta text-muted-foreground">{screen.wide}</span>}
       </span>
+      {look.state && <span className="truncate mono-meta text-muted-foreground">{look.state}</span>}
     </button>
   )
 }
@@ -70,7 +82,7 @@ export function RunLookTiles({ run }: { run: RunDetail }) {
   if (screens.length && !reading) return <LookTiles screens={screens} />
   if (error) return <Reading what="the pictures" error={error} className="p-0" />
   if (!reading) return <Say className="p-0">{GONE}</Say>
-  const pages = Math.max(...pictured(run).map((task) => task.screens?.images ?? 0))
+  const pages = Math.max(...pictured(run).map(({ screens }) => screens.images))
   return (
     <ul aria-hidden="true" className={LIST}>
       {Array.from({ length: Math.min(pages, MOST) }, (_, i) => (

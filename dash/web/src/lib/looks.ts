@@ -1,18 +1,19 @@
-// The pictures that forge takes of a task's pages, with the project's own .forge/screenshots: of what was there before
-// it, for its implementer who asked to see its work, for its review, and once it is merged. Here they are by page: each
-// page in one state and one width, with its looks from the oldest to the newest.
-import type { RunDetail, Shot, Shots, Task, TaskDetail } from './forge'
+// The pictures that forge takes of the pages a change shows on, with a browser of its own or with the project's
+// .forge/screenshots: of what was there before the change, for a dwarf who asked to see its work, for a review, and once a
+// task is merged. Here they are by page: each page in one state and one width, with its looks from the oldest to the newest.
+import type { FinalReviewSummary, PlanGroup, RunDetail, Screens, Shot, Shots, Task, TaskDetail, Unseen } from './forge'
 import { everyTask, homeOf } from './parts'
 import { isDone } from './status'
 import { capital } from './transcript'
-import { begun, ended, joined } from './words'
+import { begun, ended, joined, listed, quoted, shortened } from './words'
 
 export interface Look {
   of: 'before' | 'work' | 'review' | 'merged' | 'now' | 'wanted'
   name: string // what the key says that shows it
   about: string // when it was taken, in a sentence
   address: string
-  state: string | null // what the project's script said of the page as it took it
+  state: string | null // what was said of the page as it was taken: what was pressed on it, how far down it is
+  notes: readonly string[] // what stood out as it was taken, in forge's own sentences
 }
 
 export interface Screen {
@@ -26,15 +27,23 @@ export interface Screen {
   wanted?: Look // the picture its brief shows for it
 }
 
+// Pictures is what the detail of a task has of them, and that of a group or of a final review, which have only a review's.
+export type Pictures = Pick<TaskDetail, 'screenshots' | 'review_screens' | 'capture_request'>
+
 const PHONE = 600 // the width under which a window is a phone's
 
 const enc = encodeURIComponent
 const stemOf = (file: string) => file.replace(/\.[a-z]+$/i, '')
 
-// A file is often named after its page. One that is only numbered says nothing.
-function named({ title, route, file }: Pick<Shot, 'title' | 'route' | 'file'>): string {
-  const words = stemOf(file).replace(/^\d+[-_. ]+/, '').replace(/[-_ ]+/g, ' ').trim()
-  return begun(title?.trim() ?? '') || (/^(screen|screenshot|shot|image|picture|page)?\s*\d*$/i.test(words) ? route || file : capital(words))
+// A file is often named after its page, and then after the window it was taken in, which is told beside the name. One that is
+// only numbered says nothing.
+function named({ title, route, file, width }: Shot): string {
+  if (title?.trim()) return begun(title.trim())
+  const stem = stemOf(file).replace(/^\d+[-_. ]+/, '')
+  const window = typeof width === 'number' ? stem.search(new RegExp(`(^|[-_. ])${width}(?!\\d)`)) : -1
+  const words = (window < 0 ? stem : stem.slice(0, window)).replace(/[-_ ]+/g, ' ').replace(/ html?$/i, '').trim()
+  if (/^(index|screen|screenshot|shot|image|picture|page)?\s*\d*$/i.test(words)) return route === '/' ? 'Start page' : route || file
+  return capital(words)
 }
 
 function screenOf(shot: Shot): Screen {
@@ -50,20 +59,13 @@ function screenOf(shot: Shot): Screen {
   }
 }
 
-interface Place {
-  run: string
-  task: string
-}
-
-const at = ({ run, task }: Place, folder: string, file: string, taken: number | null | undefined) =>
-  `/api/runs/${enc(run)}/tasks/${enc(task)}/${folder}/${enc(file)}${taken ? `?v=${taken}` : ''}`
-
-// screensOf are the pages of a task that there are pictures of, in the order in which the newest of them were taken, and
-// after them the pictures that its brief names.
-export function screensOf(place: Place, detail: TaskDetail): { screens: Screen[]; wanted: Screen[] } {
-  const { screenshots: merged, review_screens: review, capture_request: asked } = detail
+// screensOf are the pages that there are pictures of, in the order in which the newest of them were taken, and after them
+// the pictures that a task's brief names. path is where their detail was read.
+export function screensOf(path: string, pictures: Pictures): { screens: Screen[]; wanted: Screen[] } {
+  const { screenshots: merged, review_screens: review, capture_request: asked } = pictures
   const reviewed = review?.ended ?? review?.started
   const try_ = review?.attempt && review.attempt !== '1' ? `try ${review.attempt}` : null
+  const at = (folder: string, file: string, taken: number | null | undefined) => `${path}/${folder}/${enc(file)}${taken ? `?v=${taken}` : ''}`
   const sets = [
     { of: 'before', name: 'Before', about: 'As it was before the task.', folder: 'qa-screens/before', shots: review?.before.images, taken: reviewed },
     { of: 'work', name: 'At work', about: joined('Its implementer asked to see it.', asked?.request && `“${asked.request}”`)!, folder: 'capture-request', shots: asked?.images, taken: asked?.ended },
@@ -73,11 +75,14 @@ export function screensOf(place: Place, detail: TaskDetail): { screens: Screen[]
   const screens = new Map<string, Screen>()
   for (const { shots } of [...sets].reverse()) for (const shot of shots ?? []) if (!screens.has(shot.file)) screens.set(shot.file, screenOf(shot))
   for (const { folder, shots, taken, ...look } of sets) {
-    for (const shot of shots ?? []) screens.get(shot.file)!.looks.push({ ...look, address: at(place, folder, shot.file, taken), state: shot.state })
+    for (const shot of shots ?? []) {
+      const state = shot.state === 'default' ? null : shot.state
+      screens.get(shot.file)!.looks.push({ ...look, address: at(folder, shot.file, taken), state, notes: shot.notes ?? [] })
+    }
   }
-  const wanted = (review?.references ?? []).map(({ file, path, note }): Screen => {
-    const about = `From its brief${path ? `: ${path}` : ''}.`
-    const look: Look = { of: 'wanted', name: 'Wanted', about, address: at(place, 'qa-screens/reference', file, reviewed), state: null }
+  const wanted = (review?.references ?? []).map(({ file, path: from, note }): Screen => {
+    const about = `From its brief${from ? `: ${from}` : ''}.`
+    const look: Look = { of: 'wanted', name: 'Wanted', about, address: at('qa-screens/reference', file, reviewed), state: null, notes: [] }
     return { ...screenOf({ file, route: null, width: null, state: null, title: note }), id: `wanted ${file}`, looks: [look] }
   })
   // The brief's picture belongs to the page of the same name. Where there is but one, all of them are held against it.
@@ -86,6 +91,54 @@ export function screensOf(place: Place, detail: TaskDetail): { screens: Screen[]
   }
   return { screens: [...screens.values()], wanted }
 }
+
+// ---- what stands out
+
+// Note is something that stands out on some pages as they are now. before: it did so before the change too.
+export interface Note {
+  text: string
+  screens: Screen[]
+  before: boolean
+}
+
+const isNow = ({ of }: Look) => of !== 'before' && of !== 'wanted'
+
+// oldNotes is what stood out on these pages before the change, on whichever of them.
+export const oldNotes = (screens: readonly Screen[]): ReadonlySet<string> =>
+  new Set(screens.flatMap(({ looks }) => looks.filter(({ of }) => of === 'before').flatMap(({ notes }) => notes)))
+
+// notesOf is each thing that stands out on these pages once, with the pages it stands out on: first what did not before.
+export function notesOf(screens: readonly Screen[]): Note[] {
+  const old = oldNotes(screens)
+  const found = new Map<string, Note>()
+  for (const screen of screens) {
+    const now = screen.looks[screen.looks.length - 1]
+    if (!isNow(now)) continue
+    for (const text of now.notes) {
+      const note = found.get(text) ?? { text, screens: [], before: old.has(text) }
+      found.set(text, { ...note, screens: [...note.screens, screen] })
+    }
+  }
+  return [...found.values()].sort((a, b) => Number(a.before) - Number(b.before))
+}
+
+// whereOf names the pages that something stands out on.
+export function whereOf(screens: readonly Screen[]): string {
+  const names = [...new Set(screens.map(({ name }) => name))]
+  if (names.length > 1) return listed([...names.slice(0, 2), ...(names.length > 2 ? [`${names.length - 2} more`] : [])])
+  const wide = [...new Set(screens.flatMap(({ wide }) => (wide === null ? [] : [String(wide)])))]
+  const states = [...new Set(screens.map(({ looks }) => looks[looks.length - 1].state))]
+  return [names[0], wide.length > 0 && `${listed(wide)} wide`, states.length === 1 && states[0]].filter(Boolean).join(', ')
+}
+
+// notesInWords is what a run that is done says of them: the one new thing itself, or how many there are.
+export function notesInWords(notes: readonly Note[]): string | null {
+  const news = notes.filter(({ before }) => !before)
+  if (!news.length) return null
+  return news.length > 1 ? `${news.length} things stand out on its pages that did not before.` : `One thing stands out on its pages: ${ended(shortened(news[0].text, 200))}`
+}
+
+// ---- what there is to say beside them
 
 // failed is a set that did not come, or not all of it. What the script printed is in the run's folder.
 function failed(set: Shots | null | undefined, when: string, log: string): string | false {
@@ -96,44 +149,106 @@ function failed(set: Shots | null | undefined, when: string, log: string): strin
   return joined(`${came}: ${ended(script ? set.reason.replace('the hook', '.forge/screenshots') : set.reason)}`, script && `What it printed is in ${log} in the run's folder.`)!
 }
 
-// aboutPictures is what there is to say of them: that forge takes more, which did not come and why, and what the brief
-// names that was not found.
-export function aboutPictures(task: Pick<Task, 'id' | 'screens'>, detail: TaskDetail): string[] {
-  const { screenshots: merged, review_screens: review } = detail
+// aboutPictures is what there is to say of a task's pictures: that forge takes more, which did not come and why, that there
+// was no difference to see, and what the brief names that was not found.
+export function aboutPictures(task: Pick<Task, 'id' | 'screens'>, pictures: Pictures): string[] {
+  const { screenshots: merged, review_screens: review } = pictures
   const folder = `tasks/${task.id.split('/').join('/sub/tasks/')}`
   return [
     task.screens?.taking && 'forge takes pictures of it now.',
     failed(merged, 'after the merge', `${folder}/screenshots/hook.log`),
     // What its review lacked is of no matter once there is a newer one.
     !merged?.images.length && failed(review?.after, 'for its review', `${folder}/qa-screens/after.log`),
+    !merged?.images.length && review?.status === 'same' && 'Its reviewer got no pictures: the pages look the same with the change and without it.',
     !!review?.after.images.length && failed(review.before, 'of how it was before', `${folder}/qa-screens/before.log`),
     ...(review?.missing_references ?? []).map(({ path, reason }) => `Its brief names ${path ?? 'a picture'}, which cannot be shown: ${ended(reason ?? 'it was not found')}`),
   ].filter((one): one is string => !!one)
 }
 
-// pictured are the tasks of the run whose work is in and that have pictures, in the order in which they were merged.
-export const pictured = (run: Pick<RunDetail, 'tasks'>): Task[] =>
-  everyTask(run.tasks)
-    .filter((task) => isDone(task.status) && task.screens?.images)
-    .sort((a, b) => (a.merged_at ?? 0) - (b.merged_at ?? 0))
+// unseenOf is why nobody saw a task's pages, where there is no picture of them for that reason.
+export function unseenOf({ screenshots: merged, review_screens: review }: Pictures): Unseen | null {
+  return review?.status === 'unseen' && !merged?.images.length ? { reason: review.reason ?? null, offer: review.offer ?? null } : null
+}
 
-// screensOfRun are the pages that a run's tasks have pictures of, each as it was before the first of them and as it is
-// now. Two tasks that look at the same page have it under the same name, for one script takes them all.
-export function screensOfRun(run: Pick<RunDetail, 'key' | 'tasks'>, details: ReadonlyMap<string, TaskDetail>): Screen[] {
+// ---- a whole run's
+
+// Source is who had pictures taken in a run, and whose work is in: a task, a group with one review for all of its tasks, and
+// the review of the whole run.
+export interface Source {
+  is: 'task' | 'group' | 'run'
+  id: string
+  path: string // where its detail is read, and under which its pictures are
+  from: Task | PlanGroup | FinalReviewSummary // as the run tells of it: once that is another, its detail is
+  at: number
+  screens: Screens
+  words: Partial<Record<Look['of'], string>> // when each of its looks was taken
+}
+
+// sourcesOf are all those of the run whose pages forge looked for, in the order in which their work came in. Of the reviews
+// of the whole run only the last counts.
+function sourcesOf(run: Pick<RunDetail, 'key' | 'kind' | 'tasks' | 'groups' | 'final_reviews'>): Source[] {
+  const solo = run.kind === 'solo'
+  const tasks = everyTask(run.tasks).flatMap((task): Source[] => {
+    if (!task.screens || !isDone(task.status)) return []
+    const home = homeOf(run, task)
+    const words = solo
+      ? { before: 'As it was before the run.', review: 'In its review.' }
+      : { before: `As it was before ${task.id}.`, work: `As the dwarf of ${task.id} saw it.`, review: `In the review of ${task.id}.`, merged: `With ${task.id} merged.` }
+    return [{ is: 'task', id: task.id, path: `/api/runs/${enc(home.run)}/tasks/${enc(home.task)}`, from: task, at: task.merged_at ?? 0, screens: task.screens, words }]
+  })
+  const groups = (run.groups ?? []).flatMap((group): Source[] => {
+    if (!group.screens || !group.merged) return []
+    const name = group.title ? `the group ${quoted(group.title)}` : `the group ${group.id}`
+    const words = { before: `As it was before ${name}.`, review: `In the review of ${name}.` }
+    return [{ is: 'group', id: group.id, path: `/api/runs/${enc(run.key)}/groups/${enc(group.id)}`, from: group, at: group.screens.at ?? 0, screens: group.screens, words }]
+  })
+  const last = run.final_reviews.reduce<FinalReviewSummary | null>((last, review) => (review.screens && review.at > (last?.at ?? -1) ? review : last), null)
+  const words = { before: 'As it was before the run.', review: 'In the review of the whole run.' }
+  const whole: Source[] = last?.screens ? [{ is: 'run', id: last.name, path: `/api/runs/${enc(run.key)}/final-reviews/${enc(last.name)}`, from: last, at: last.screens.at ?? last.at, screens: last.screens, words }] : []
+  return [...tasks, ...groups, ...whole].sort((a, b) => a.at - b.at)
+}
+
+type Looked = Parameters<typeof sourcesOf>[0]
+
+// pictured are those that there are pictures of.
+export const pictured = (run: Looked): Source[] => sourcesOf(run).filter(({ screens }) => screens.images > 0)
+
+// screensOfRun are the pages that a run has pictures of, each as it was before the first who changed it and as it is now.
+// Two that look at the same page have it under the same name, for one script takes them all.
+export function screensOfRun(run: Looked, details: ReadonlyMap<string, Pictures>): Screen[] {
   const found = new Map<string, Screen>()
-  for (const task of pictured(run)) {
-    const detail = details.get(task.id)
+  for (const { path, words } of pictured(run)) {
+    const detail = details.get(path)
     if (!detail) continue
-    for (const screen of screensOf(homeOf(run, task), detail).screens) {
+    for (const screen of screensOf(path, detail).screens) {
       const id = [screen.id, screen.route, screen.width, screen.name].join('\n')
-      const now = screen.looks.at(-1)!
-      if (now.of === 'before') continue
+      const now = screen.looks[screen.looks.length - 1]
+      if (!isNow(now)) continue
       const first = found.get(id)
-      const before = first ? first.looks.slice(0, -1) : screen.looks.filter((look) => look.of === 'before').map((look) => ({ ...look, about: `As it was before ${task.id}.` }))
-      const about = now.of === 'merged' ? `With ${task.id} merged.` : `In the review of ${task.id}.`
+      const before = first ? first.looks.slice(0, -1) : screen.looks.filter((look) => look.of === 'before').map((look) => ({ ...look, about: words.before ?? look.about }))
       found.delete(id) // the page looked at last comes last
-      found.set(id, { ...screen, id, wanted: undefined, looks: [...before, { ...now, of: 'now', name: 'Now', about }] })
+      found.set(id, { ...screen, id, wanted: undefined, looks: [...before, { ...now, of: 'now', name: 'Now', about: words[now.of] ?? now.about }] })
     }
+  }
+  return [...found.values()]
+}
+
+// UnseenIn is a reason for which nobody saw the pages of some tasks of a run, or of its review as a whole.
+export interface UnseenIn extends Unseen {
+  tasks: string[]
+}
+
+// unseenIn is each such reason once. What a task's review lacked is of no matter once the pages of the whole run were seen.
+export function unseenIn(run: Looked): UnseenIn[] {
+  const sources = sourcesOf(run)
+  if (sources.some(({ is, screens }) => is === 'run' && screens.images)) return []
+  const found = new Map<string, UnseenIn>()
+  for (const { is, from, id, screens } of sources) {
+    if (!screens.unseen) continue
+    const key = JSON.stringify(screens.unseen)
+    const one = found.get(key) ?? { ...screens.unseen, tasks: [] }
+    const tasks = is === 'task' ? [id] : is === 'group' ? ((from as PlanGroup).members ?? []) : []
+    found.set(key, { ...one, tasks: [...new Set([...one.tasks, ...tasks])] })
   }
   return [...found.values()]
 }
