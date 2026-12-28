@@ -76,11 +76,12 @@ export type CommandRequest =
   | { kind: 'run.discard'; plan: string }
   // What goes on with a run that stopped (each task of retry made ready for another try first), and what ends one:
   // its checks again, a final review by one model (qa: a model spec, else the run's own), and its work taken into the
-  // branch checked out in its repository.
+  // branch checked out in its repository: reviewed first by final_review, or by the one its profile names for it, whom
+  // no_final_review leaves out.
   | { kind: 'run.resume'; plan: string; retry?: string[]; take_over?: boolean; stop_checks?: boolean }
   | { kind: 'run.verify'; plan: string }
   | { kind: 'run.review'; plan: string; qa?: string }
-  | { kind: 'run.integrate'; plan: string; final_review?: string }
+  | { kind: 'run.integrate'; plan: string; final_review?: string; no_final_review?: boolean }
   // A planner (a model spec, else the run's own) is asked to split a task, or a part of one by its path, and the run
   // goes on with what it wrote; fresh sets the work done so far aside. One is asked at a time: run.split-stop ends it.
   | { kind: 'run.split'; plan: string; task: string; reason: string; planner?: string; fresh?: boolean; take_over?: boolean }
@@ -96,6 +97,7 @@ export type LibraryRequest =
   | { kind: 'findings.dismiss'; project: string; fps: string[]; reason: string }
   | { kind: 'findings.reopen'; project: string; fps: string[] }
   | { kind: 'findings.to-file'; project: string; fps: string[]; title?: string }
+  | { kind: 'findings.file'; project: string; fps: string[]; title?: string; dry_run?: boolean }
   | { kind: 'triage.start'; project: string; spec: string; max_findings?: number }
   | { kind: 'triage.apply'; project: string; triage: string; proposal: string; hash: string }
   | { kind: 'triage.reject'; project: string; triage: string; proposal: string; reason?: string }

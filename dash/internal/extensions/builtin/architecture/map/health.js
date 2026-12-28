@@ -1,5 +1,6 @@
 // health.js: what is worth mending in a project's architecture, each with where it is, why it matters and what would
-// mend it. A finding is a hint, not a verdict: people can accept one, with a reason, and it is not said again.
+// mend it. A finding is a hint, not a verdict: people can accept one, with a reason, and it is not said again. Tests are
+// none of it, also while the map shows them.
 import { dirOf } from '../read/resolve.js'
 import { cyclesOf } from './cycles.js'
 import { many } from './names.js'
@@ -94,10 +95,10 @@ function allOf(atlas, history) {
     }
 
     // Hubs: much depends on it, and it depends on much, so every change goes through it.
-    const files = [...atlas.files.keys()].filter((path) => atlas.files.get(path).after)
+    const files = [...atlas.files.keys()].filter((path) => atlas.files.get(path).after && !atlas.isTest(path))
     const wide = Math.max(12, Math.round(files.length * 0.06))
     for (const path of files) {
-      const [uses, used] = [atlas.from.get(path)?.filter((link) => link.after.length) ?? [], atlas.to.get(path)?.filter((link) => link.after.length) ?? []]
+      const [uses, used] = [atlas.from.get(path)?.filter((link) => link.after.length) ?? [], atlas.to.get(path)?.filter((link) => link.after.length && !atlas.isTest(link.from)) ?? []]
       if (used.length < wide || uses.length < 10) continue
       add('hub', `hub ${path}`, used.length > wide * 2 ? 'mid' : 'low', {
         say: [{ part: path }, ` is used by ${many(used.length, 'file')} and uses ${many(uses.length, 'other', 'others')}`],
@@ -202,7 +203,7 @@ function allOf(atlas, history) {
       const look = (id) => {
         for (const child of atlas.get(id).parts) {
           const part = atlas.get(child)
-          if (part.kind !== 'folder' || part.outside || atlas.said(child).layer) continue
+          if (part.kind !== 'folder' || part.outside || atlas.said(child).layer || atlas.isTest(child)) continue
           if (atlas.within(child).some((one) => atlas.said(one).layer)) look(child)
           else bare.push(child)
         }

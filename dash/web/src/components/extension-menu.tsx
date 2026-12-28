@@ -73,6 +73,7 @@ function FrameMenu({ menu }: { menu: OpenMenu }) {
         side="bottom"
         align="start"
         sideOffset={2}
+        sticky
         anchor={anchor}
         container={menu.frame.ownerDocument.body}
         className="min-w-44"

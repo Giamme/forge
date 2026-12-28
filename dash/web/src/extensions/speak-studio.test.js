@@ -1,5 +1,6 @@
 // What Speak's page shows, when the project's files answer late: a person who went on stays where they went.
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { length, line } from '../../../extensions/speak/doc/script.js'
 import { Studio } from '../../../extensions/speak/view/studio.js'
 import { speakWorld } from './speak-world.js'
 
@@ -164,4 +165,30 @@ it('a person who waits is taken to the script that was made', async () => {
   const { studio } = await opened()
   expect(await studio.make()).toBe(true)
   expect([studio.place, studio.doc.path]).toEqual(['script', 'new-script.md'])
+})
+
+it('each new script has a name of its own, and its file is called as the person calls it', async () => {
+  const { studio } = await opened()
+  for (let n = 0; n < 3; n++) await studio.make()
+  const titles = () => studio.library.scripts.map(({ title }) => title).sort()
+  expect(titles()).toEqual(['New script', 'New script 2', 'New script 3', 'Welcome'])
+  await studio.open('new-script-2.md')
+  studio.edit('Rename', (script) => void (script.title = 'Autumn sale'))
+  await studio.doc.flush()
+  await studio.named('New script 2')
+  expect(studio.doc.path).toBe('autumn-sale.md')
+  const [welcome] = studio.library.scripts.filter(({ title }) => title === 'Welcome')
+  await studio.copy(welcome)
+  await studio.copy(welcome)
+  expect(titles()).toEqual(['Autumn sale', 'New script', 'New script 3', 'Welcome', 'Welcome copy', 'Welcome copy 2'])
+})
+
+it('a script without a word lasts no time, open or not', async () => {
+  const { studio } = await opened()
+  await studio.make()
+  studio.edit('Begin a line', (script) => void script.items.push(line('', 'Kenzie')))
+  expect(length(studio.doc.script)).toBe(0)
+  studio.edit('Write', (script) => void (script.items[0].text = 'Good morning, everyone.'))
+  const end = studio.timeline.at(-1)
+  expect(length(studio.doc.script)).toBeCloseTo(end.from + end.seconds)
 })

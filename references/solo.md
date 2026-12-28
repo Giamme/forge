@@ -37,10 +37,11 @@ goal to `goal.txt` in a run directory of yours, and leave `--request` out.
 With `--review-fixes`, or a profile with `policy.review_fixes` (`balanced` and `lite` have it), the
 reviewer may repair a small finding it confirmed in its own copy, and reports it as `[P2][FIXED]`. forge
 takes the repair into the working tree, uncommitted like the rest of the change, under the rules of a
-[decomposed run](decompose-review.md#fixes-in-review-opt-in): at most 200 changed lines, only what
-the findings report. `review.fixes` says `taken`, `refused` with the reason, or `left`, and
+[decomposed run](decompose-review.md#fixes-in-review-opt-in): only what the findings report. A repair of more
+than 200 changed lines gets a second review by the same model in a new session before the run passes, and the
+run prints both. `review.fixes` says `taken`, `refused` with the reason, or `left`, and
 `review.fixes.diff` holds the repair. A refused repair leaves the tree as the implementer left it, and its
-findings are open again.
+findings are open again. After a `FAIL` nobody else has read a large repair: the last lines say so, so tell the user.
 
 ## After a FAIL
 
@@ -116,6 +117,13 @@ baseline via `--review-base`.
 `--fail-first` runs the change's new tests against the code without its non-test changes
 first and gives the reviewer the result (`failfirst.json`); see
 [fail-first evidence](decompose-review.md#fail-first-evidence-opt-in).
+
+When the change can show on a web page, forge opens the project's page before the review, with the change and
+without it, and gives the reviewer the pictures and what stood out, such as a button that a click does not reach
+(`screens/` in the run directory). A `## Screens` section in the request names other views than the start page.
+When it says that nobody sees the pages, tell the user why; `forge screens on` lets forge start the project's own
+server for it, and is theirs to decide. See
+[what a change looks like](decompose-opt-in.md#what-a-change-looks-like).
 
 Changes remain in the source working tree. Forge does not commit or integrate solo work.
 

@@ -1219,6 +1219,7 @@ def cmd_models(args):
         doctor(spec, 'qa')
     result = dict(changed=[], kept={})
     given = dict(dwarf=0, qa=0)      # how many of each pool's specs are given out: they go round over the whole tree
+    models = forge_models.registry_rows()
 
     def rewrite(prefix, here, text):
         lines, changed, kept, d_i, q_i = text.split('\n'), [], {}, given['dwarf'], given['qa']
@@ -1234,7 +1235,7 @@ def cmd_models(args):
                 cells[4] = dwarfs[d_i % len(dwarfs)]
                 d_i += 1
             if qas:
-                cells[5] = qas[q_i % len(qas)]
+                cells[5] = forge_models.reviewer_for(qas, q_i, cells[4], models)      # not the model that writes it, as in `plan`
                 q_i += 1
             if cells != before:
                 lines[i] = '\t'.join(cells)
@@ -1267,7 +1268,6 @@ def cmd_models(args):
             value = ';'.join(x for x in (f'dwarf={args.dwarf}' if dwarfs else '', f'qa={args.qa}' if qas else '') if x)
             audit(plan, args.actor, 'models', None, args.tier, value, None, tasks=[c['task'] for c in result['changed']])
     controls = show(plan, load(args.plan)[1])
-    models = forge_models.registry_rows()
     labels = {s: forge_models.describe(s, models) for s in (dwarfs or []) + (qas or [])}
     if args.json:
         json.dump(dict(ok=True, changed=dict(action='models', task=None, key=args.tier, value=value, previous=None),

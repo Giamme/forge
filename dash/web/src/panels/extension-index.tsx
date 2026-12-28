@@ -174,7 +174,7 @@ function Entry({ entry, here, busy, error, off, onInstall, onGo }: EntryProps) {
               Needs a newer forge: <span className="mono-code text-ink-2">forge update</span>
             </span>
           ) : (
-            <Button size="sm" variant="outline" disabled={!!busy || !!off} title={off} onClick={onInstall}>
+            <Button size="sm" variant="outline" disabled={!!busy || !!off} title={off} aria-label={`${busy === entry.id ? 'Installing' : 'Install'} ${name}`} onClick={onInstall}>
               {busy === entry.id ? 'Installing…' : 'Install…'}
             </Button>
           )}

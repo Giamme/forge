@@ -63,14 +63,14 @@ class PinTests(unittest.TestCase):
     def stub_skill(self):
         """A SKILL_DIR whose policy script only records that it was asked.
 
-        `record` writes escalations.tsv and `attempt-cap` reads the attempt cap; neither is a policy
-        decision, so both run the real forge-route.py. Counting them would make every applied pin
-        look like the policy ran.
+        `record` writes escalations.tsv, `attempt-cap` reads the attempt cap and `qa-fallback` finds
+        another reviewer; none is a policy decision, so they run the real forge-route.py. Counting them
+        would make every applied pin look like the policy ran.
         """
         skill = self.root / 'skill'; (skill / 'scripts').mkdir(parents=True)
         (skill / 'scripts' / 'forge-route.py').write_text(
             'import subprocess, sys\n'
-            'if len(sys.argv) > 1 and sys.argv[1] in ("record", "attempt-cap"):\n'
+            'if len(sys.argv) > 1 and sys.argv[1] in ("record", "attempt-cap", "qa-fallback"):\n'
             '    raise SystemExit(subprocess.call([sys.executable, %r, *sys.argv[1:]]))\n'
             'open(%r, "a").write("called\\n")\n' % (str(ROUTE), str(self.policy_calls)))
         return skill
@@ -214,6 +214,20 @@ class PinTests(unittest.TestCase):
         self.assertEqual(self.dwarf(), 'astra')
         self.assertEqual(self.records()[0][1:], ['3', 'sol', 'astra', 'policy'])
         self.assertIn('--set source=policy', self.event_lines()[0])
+
+    def test_a_move_onto_the_reviewers_model_gives_the_task_the_next_reviewer_of_its_pool(self):
+        qa = lambda: tsv(self.plan / 'tasks.tsv')[0][5]
+        self.assertEqual(self.retry('opus:high').returncode, 0)
+        self.assertEqual((self.dwarf(), qa()), ('opus:high', 'opus'), 'a reviewer that no pool lists stays')
+        (self.plan / 'qa-routing.json').write_text(json.dumps({'low': ['opus', 'sol:high', 'astra'], 'any': ['luna']}))
+        for spec, reviewer, says in (('opus:high', 'sol:high', 'so sol:high reviews it instead'), ('luna', 'sol:high', None),
+                                     ('sol', 'astra', 'so astra reviews it instead')):
+            with self.subTest(spec=spec):
+                self.assertEqual(self.retry('terra').returncode, 0)
+                result = self.retry(spec)
+                self.assertEqual((result.returncode, self.dwarf(), qa()), (0, spec, reviewer), result.stderr)
+                said = result.stdout + result.stderr
+                self.assertIn(says, said) if says else self.assertNotIn('reviews it instead', said)
 
     def test_the_same_spec_is_no_escalation_for_retry_and_policy(self):
         self.assertEqual(self.retry('sol').returncode, 0)

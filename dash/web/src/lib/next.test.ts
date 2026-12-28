@@ -15,7 +15,7 @@ function run(tasks: Task[], over: Partial<RunDetail> = {}): RunDetail {
   for (const { status } of tasks) counts[status] = (counts[status] ?? 0) + 1
   return runDetail({ tasks, counts, task_count: tasks.length, ...over })
 }
-const merged = (id: string) => task({ id, status: 'MERGED' })
+const merged = (id: string, over: Partial<Task> = {}) => task({ id, status: 'MERGED', ...over })
 const review = (attempt: number, verdict = 'FAIL') => ({ attempt, dwarf: null, verdict, findings: null, worst: null, reason: '', executions: [] })
 const failed = (id: string, over: Partial<Task> = {}) => task({ id, status: 'FAIL', merged_at: null, attempt: 2, attempts_total: 2, trail: [review(1), review(2)], ...over })
 const blocked = (id: string, deps: string[]) => task({ id, status: 'BLOCKED', deps, merged_at: null })
@@ -306,6 +306,19 @@ describe('what comes next on a run', () => {
     expect(cut('review', 143, { final_review: { verdict: 'PASS', published: true, at: NOW - 5 } as RunDetail['final_review'] })?.text).toBe('The task is in. The checks and the final review pass.')
   })
 
+  it('shows how its pages look, once forge took pictures of them', () => {
+    const screens = { images: 3, taking: null, at: NOW - 50 }
+    const does = (tasks: Task[], over: Partial<RunDetail> = {}, where = landing()) => nextOf(run(tasks, { verification_status: 'PASS', ...over }), NOW, where)?.also.map((one) => one.do)
+    const pictured = [merged('a'), merged('b', { screens })]
+    expect(does(pictured)).toEqual(['review', 'see', 'look', 'follow-up'])
+    expect(does([merged('a'), merged('b', { screens: { ...screens, images: 0 } })])).toEqual(['review', 'see', 'follow-up'])
+    // Beside what its review found, and what broke, and once it is in the branch.
+    expect(does(pictured, { final_review: { verdict: 'FAIL', published: true, findings: { confirmed: 1, worst: 'P0' } } as RunDetail['final_review'] })).toEqual(['see', 'take-in'])
+    expect(does(pictured, { final_review: { verdict: 'ACCEPTED', published: true, findings: { confirmed: 1, worst: 'P3' } } as RunDetail['final_review'] })).toEqual(['see', 'look', 'follow-up'])
+    expect(does(pictured, { launch: { command: 'review', at: NOW - 9, ended: NOW - 8, exit: 143, said: null } })).toEqual(['take-in', 'see', 'look'])
+    expect(does(pictured, {}, landing({ has: true }))).toEqual(['see', 'look'])
+  })
+
   it('takes a finished run in, once its checks pass', () => {
     const done = (over: Partial<RunDetail> = {}, where: RunLanding | null = landing()) => nextOf(run([merged('a'), merged('b')], { verification_status: 'PASS', ...over }), NOW, where)
     expect(done()).toEqual({
@@ -359,6 +372,31 @@ describe('what comes next on a run', () => {
     expect(taken(60)).toMatchObject({ text: 'Both tasks are in and the checks pass.', act: { do: 'take-in' } })
     expect(taken(60, landing({ has: true, branch: 'main' }))?.text).toBe('Both tasks are in main.')
     expect(taken(60, null)?.text).toBe('Both tasks are in dev.')
+  })
+
+  it('says that it is on the server alone, and brings your branch up to date with that instead of merging it again', () => {
+    const remote = { branch: 'origin/main', behind: 30, ahead: 0 }
+    const done = (where: RunLanding | null, over: Partial<RunDetail> = {}, chain?: Chain) => nextOf(run([merged('a'), merged('b')], { verification_status: 'PASS', ...over }), NOW, where, chain)
+    expect(done(landing({ remote }))).toEqual({
+      lamp: 'green',
+      text: 'Both tasks are in origin/main.',
+      why: 'Your own main does not have them yet.',
+      act: { do: 'catch-up' },
+      also: [{ do: 'see', tab: 'changes', label: 'See the changes' }],
+    })
+    expect(nextOf(run([merged('a')], { verification_status: 'PASS' }), NOW, landing({ remote }))).toMatchObject({ text: "The run's work is in origin/main.", why: 'Your own main does not have it yet.' })
+    // Your own branch counts for more, and files that are not committed or lines that both changed say nothing here.
+    expect(done(landing({ remote, has: true }))).toMatchObject({ text: 'Both tasks are in main.' })
+    expect(done(landing({ remote, dirty: { total: 1, paths: ['README.md'] } }))?.act).toEqual({ do: 'catch-up' })
+    // Of a run whose branch is gone the list still knows it.
+    expect(done(null, { landed: { branch: 'origin/main', at: null, remote: true } })).toMatchObject({ text: 'Both tasks are in origin/main.', why: 'Your own branch does not have them yet.' })
+    expect(done(null, { landed: { branch: 'origin/main', at: null, remote: true } })?.act).toBeUndefined()
+    // The next stage, or the run that goes on from it, stays within reach.
+    const later = { stages: [{ title: 'Orders from a cart.', goal: '' }], stage: null }
+    expect(done(landing({ remote }), { later })).toMatchObject({ why: expect.stringContaining('Next: Orders from a cart.'), act: { do: 'catch-up' }, also: [{ do: 'next-stage' }, { do: 'see' }] })
+    const then = { key: 'k2', title: 'Refunds in parts', state: 'finished', landed: false } as const
+    expect(done(landing({ remote }), {}, { before: null, then })?.also?.map((one) => one.do)).toEqual(['run', 'see'])
+    expect(done(landing({ remote }), {}, { before: null, then: { ...then, landed: true } })?.also?.map((one) => one.do)).toEqual(['see'])
   })
 
   it('has nothing to take in when the run changed nothing', () => {
@@ -434,6 +472,9 @@ describe('what comes next on a run', () => {
     const done = (where: RunLanding) => nextOf(run([merged('a')], { verification_status: 'PASS' }), NOW, where)
     expect(done(landing({ dirty: { total: 1, paths: ['README.md'] } }))).toMatchObject({ held: true, why: expect.stringContaining('Commit or stash your own changes first: README.md.') })
     expect(heldBy(landing({ dirty: { total: 12, paths: ['a', 'b', 'c', 'd'] } }))).toBe('Commit or stash your own changes first: a, b and 10 more.')
+    // New files, which a stash would leave where they are, are only ever told of where the run brings some of those names.
+    expect(heldBy(landing({ dirty: { total: 1, paths: ['notes.md'], new: true } }))).toBe('A new file of yours is in the way, for the run brings one of that name: notes.md. Commit, move or remove yours first.')
+    expect(heldBy(landing({ dirty: { total: 12, paths: ['a', 'b', 'c', 'd'], new: true } }))).toBe('New files of yours are in the way, for the run brings some of the same names: a, b and 10 more. Commit, move or remove yours first.')
     expect(heldBy(landing({ branch: null }))).toContain('on no branch')
     expect(done(landing({ gone: true, branch: null, change: null }))?.act).toBeUndefined()
     expect(heldBy(landing())).toBeNull()

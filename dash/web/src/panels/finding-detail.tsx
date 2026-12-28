@@ -18,6 +18,7 @@ import { useCommands } from '@/workbench/context'
 import { openFinding } from '@/workbench/open-finding'
 import { runHref } from '@/workbench/pages'
 import { FindingActions } from './finding-actions'
+import { IssueLink } from './finding-filing'
 import { FindingState } from './finding-parts'
 import { AddressLink } from './home-parts'
 import { Model } from './library-parts'
@@ -25,7 +26,7 @@ import { useFindingsPick } from './use-project'
 
 // What forge means by a state that its word alone does not say.
 const MEANS: Record<string, string> = {
-  'to-file': 'forge keeps a draft issue for it. forge issues files it on GitHub once you say so.',
+  'to-file': 'forge keeps a draft issue for it. “File as an issue” sends it to GitHub, once you have seen what it says.',
   swept: 'The run fixed it itself, before it ended.',
   superseded: 'A later review of the same work did not find it again.',
   shadow: 'A second review found it: it checks the first, and holds nothing back.',
@@ -38,10 +39,18 @@ export function FindingPeek({ project }: { project: ProjectRow }) {
   const rows = findings.value?.rows
   if (!rows) return <Reading what="the findings" error={findings.error} />
   const finding = picked ? rows.find((row) => findingKey(row) === picked) : undefined
-  return finding ? <FindingDetail key={picked} project={project} finding={finding} onChanged={changed} /> : <WhereTheyAre project={project} rows={rows} />
+  if (!finding) return <WhereTheyAre project={project} rows={rows} />
+  return <FindingDetail key={picked} project={project} repo={findings.value?.repo} finding={finding} onChanged={changed} />
 }
 
-function FindingDetail({ project, finding, onChanged }: { project: ProjectRow; finding: Finding; onChanged: () => void }) {
+interface DetailProps {
+  project: ProjectRow
+  repo: string | null | undefined // its GitHub repository
+  finding: Finding
+  onChanged: () => void
+}
+
+function FindingDetail({ project, repo, finding, onChanged }: DetailProps) {
   const store = useCommands()
   const now = useNow(60_000)
   const runs = useRuns().value?.runs
@@ -108,15 +117,15 @@ function FindingDetail({ project, finding, onChanged }: { project: ProjectRow; f
               ))}
             </KeyValue>
           )}
-          {recordedOf(finding).map(({ name, text }) => (
+          {recordedOf(finding).map(({ name, text, href }) => (
             <KeyValue key={name} name={name}>
-              <span className={cn('min-w-0 break-words', name === 'Fixed by' && 'font-mono text-[12.5px]')}>{text}</span>
+              <span className={cn('min-w-0 break-words', name === 'Fixed by' && 'font-mono text-[12.5px]')}>{href ? <IssueLink address={href} /> : text}</span>
             </KeyValue>
           ))}
         </div>
       </div>
       <div className="flex flex-none flex-col gap-2 border-t border-rule px-3 py-2.5">
-        {fpOf(finding) && <FindingActions project={project.id} id="detail" rows={[finding]} onDone={onChanged} />}
+        {fpOf(finding) && <FindingActions project={project.id} repo={repo} id="detail" rows={[finding]} onDone={onChanged} />}
         {run && (
           <Button size="sm" className="self-start" onClick={() => openFinding(store, finding)}>
             See it in the diff

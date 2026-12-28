@@ -57,9 +57,10 @@ export function queueOf(branch) {
   return pull ? { base, pull: Number(pull) } : null
 }
 
-// workOn is the branch that a run of forge would have to be on to mend what ran: undefined where the project cannot be on
-// it, as for a fork's, a tag, the merge queue, and one that is gone as far as the heads know.
-export const workOn = ({ branch, fork }, heads) => (branch && !fork && !queueOf(branch) && !heads?.lacks(branch) ? branch : undefined)
+// workOn is the branch that a run of forge would have to be on to mend what ran, and its newest commit that is known:
+// {branch, commit}. Neither is there where the project cannot be on the branch, as for a fork's, a tag, the merge queue, and
+// one that is gone as far as the heads know. newest is the last run on it.
+export const workOn = ({ branch, fork }, { heads, newest } = {}) => (branch && !fork && !queueOf(branch) && !heads?.lacks(branch) ? { branch, commit: newest?.sha || heads?.get(branch)?.sha } : {})
 
 export function runOf(raw) {
   const own = stateOf(raw)

@@ -1,6 +1,8 @@
 """Where a finished run's work goes (GET /api/runs/<key>/landing), the whole of what it changed (/diff) and what the run
 list says once forge took it in (RunSummary `landed`), on a real repository."""
+import json
 import os
+import shutil
 import subprocess
 from pathlib import Path
 import tempfile
@@ -19,6 +21,7 @@ class Landing(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         base = Path(temp.name)
+        self.restart()
         self.repo = base / 'shop'
         self.repo.mkdir()
         self.git('init', '-q', '-b', 'main')
@@ -37,6 +40,18 @@ class Landing(unittest.TestCase):
         self.catalog = reader.Catalog(plans=[self.plan], registry=False)
         self.key = reader.run_key(self.plan)
 
+    def restart(self):
+        """forge-ui starts again: nothing that it saw before is known."""
+        landing._SEEN.items.clear()
+        landing._LOOKED.clear()
+        landing._HEADS.clear()
+
+    def landed(self):
+        """What the list says of the run, and its page too."""
+        listed = self.catalog.runs()[0].get('landed')
+        self.assertEqual(self.catalog.get(self.key).get('landed'), listed)
+        return listed
+
     def git(self, *args):
         return subprocess.run(['git', '-C', str(self.repo), *args], check=True, capture_output=True, text=True, env=ENV).stdout.strip()
 
@@ -52,7 +67,7 @@ class Landing(unittest.TestCase):
 
     def test_the_branch_it_goes_into_and_how_much_it_brings(self):
         self.assertEqual(self.get('landing'), {
-            'run': self.key, 'gone': False, 'branch': 'main', 'has': False, 'dirty': {'paths': [], 'total': 0},
+            'run': self.key, 'gone': False, 'branch': 'main', 'has': False, 'remote': None, 'dirty': {'paths': [], 'total': 0},
             'change': {'files': 2, 'added': 2, 'removed': 1}, 'hooks': []})
         self.git('checkout', '-q', '-b', 'mine')
         self.assertEqual(self.get('landing')['branch'], 'mine')
@@ -88,31 +103,184 @@ class Landing(unittest.TestCase):
 
     @patch.object(reader, '_SETTLE_S', -1)     # the list keeps what it read, however young the files are
     def test_it_is_there_however_it_got_there(self):
-        self.assertNotIn('landed', self.catalog.runs()[0])
+        main = {'branch': 'main', 'at': None}
+        self.assertIsNone(self.landed())
+        # Nobody has to open the run's page first: not after the merge, and not once forge-ui started again.
         self.git('merge', '-q', '--no-ff', '-m', 'By hand', self.accepted)
+        self.assertEqual(self.landed(), main)
+        self.restart()
+        self.assertEqual(self.landed(), main)
         self.assertTrue(self.get('landing')['has'])
-        # The list says so too, once somebody looked. It takes it back when the branch has it no more.
-        self.assertEqual(self.catalog.runs()[0]['landed'], {'branch': 'main', 'at': None})
+        # It stays in main while another branch is checked out, and is there no more once main has it no more.
         self.git('checkout', '-q', '-b', 'older', self.base)
         self.assertFalse(self.get('landing')['has'])
-        self.assertEqual(self.catalog.runs()[0]['landed'], {'branch': 'main', 'at': None})
+        self.assertEqual(self.landed(), main)
         self.git('checkout', '-q', 'main')
         self.git('reset', '-q', '--hard', self.base)
+        self.assertIsNone(self.landed())
         self.assertFalse(self.get('landing')['has'])
-        self.assertNotIn('landed', self.catalog.runs()[0])
+
+    def server(self):
+        """A server that has main, as its branch here follows it: a function that merges the run there and nowhere else."""
+        bare = self.repo.with_name('server.git')
+        self.git('init', '-q', '--bare', str(bare))
+        self.git('remote', 'add', 'origin', str(bare))
+        self.git('push', '-q', '--set-upstream', 'origin', 'main', 'forge/r1-integration')
+
+        def merge():
+            there = self.repo.with_name('there')
+            self.git('worktree', 'add', '-q', '--detach', str(there), 'main')
+            self.git('-C', str(there), 'merge', '-q', '--no-ff', '-m', 'Merge pull request #1', self.accepted)
+            commit = self.git('-C', str(there), 'rev-parse', 'HEAD')
+            self.git('-C', str(there), 'push', '-q', str(bare), 'HEAD:main')
+            self.git('worktree', 'remove', str(there))
+            return commit
+        return merge
+
+    @patch.object(reader, '_SETTLE_S', -1)
+    def test_a_pull_request_that_was_merged_on_the_server(self):
+        merge = self.server()
+        self.assertIsNone(self.landed())    # its own branch is on the server too, for the pull request
+        merged = merge()
+        # Nobody but git knows, and git was not asked to look yet: the app never goes to the server by itself.
+        self.assertIsNone(self.landed())
+        self.assertIsNone(self.get('landing')['remote'])
+        here = landing.checkout(str(self.repo), files=False, needs=merged)
+        self.assertEqual(here, {'branch': 'main', 'dirty': None, 'remote': {'branch': 'origin/main', 'behind': 0, 'ahead': 0}, 'lacks': True})
+        self.git('fetch', '-q')
+        there = {'branch': 'origin/main', 'behind': 2, 'ahead': 0}
+        self.assertEqual(self.landed(), {'branch': 'origin/main', 'at': None, 'remote': True})
+        self.assertEqual({k: self.get('landing')[k] for k in ('branch', 'has', 'remote')}, {'branch': 'main', 'has': False, 'remote': there})
+        self.assertEqual(landing.checkout(str(self.repo), needs=merged)['remote'], there)
+        self.save('Mine', {'mine.txt': 'mine\n'})
+        self.assertEqual(self.get('landing')['remote'], {**there, 'ahead': 1})
+        # Once main here has it, that is where it is, also after forge-ui started again.
+        self.git('merge', '-q', '-m', 'Up to date', 'origin/main')
+        for _ in range(2):
+            self.assertEqual(self.landed(), {'branch': 'main', 'at': None})
+            self.restart()
+        self.assertEqual({k: self.get('landing')[k] for k in ('has', 'remote')}, {'has': True, 'remote': None})
+        self.assertFalse(landing.checkout(str(self.repo), needs=merged)['lacks'])
+
+    @patch.object(reader, '_SETTLE_S', -1)
+    def test_a_server_that_takes_it_back(self):
+        merge = self.server()
+        merge()
+        self.git('fetch', '-q')
+        self.assertEqual(self.landed()['branch'], 'origin/main')
+        self.git('push', '-q', '--force', 'origin', 'main')
+        self.assertIsNone(self.landed())
+        self.assertIsNone(self.get('landing')['remote'])
+        # A branch that follows none is behind none.
+        self.git('branch', '--unset-upstream', 'main')
+        self.assertIsNone(landing.checkout(str(self.repo))['remote'])
+
+    def test_it_is_looked_for_where_the_run_began(self):
+        F.write(self.plan / 'repo.identity', json.dumps({'root': str(self.repo), 'worktree': None, 'branch': 'main'}))
+        self.git('branch', 'older')
+        self.git('merge', '-q', '--ff-only', self.accepted)
+        self.git('checkout', '-q', 'older')
+        self.git('pack-refs', '--all')
+        self.assertEqual(self.landed(), {'branch': 'main', 'at': None})
+        # A branch that is deleted has nothing any more: the one that is checked out may have it.
+        self.git('merge', '-q', '--ff-only', self.accepted)
+        self.git('branch', '-D', '-q', 'main')
+        self.assertEqual(self.landed(), {'branch': 'older', 'at': None})
+
+    def test_a_worktree_and_what_it_leaves_behind(self):
+        tree = self.repo.parent / 'tree'
+        self.git('worktree', 'add', '-q', '-b', 'mine', str(tree))
+        F.write(self.plan / 'repo', str(tree) + '\n')
+        F.write(self.plan / 'repo.identity', json.dumps({'root': str(self.repo), 'worktree': str(tree), 'branch': 'mine'}))
+        self.assertIsNone(self.landed())
+        self.git('-C', str(tree), 'merge', '-q', '--ff-only', self.accepted)
+        self.assertEqual(self.landed(), {'branch': 'mine', 'at': None})
+        self.git('merge', '-q', 'mine')
+        self.git('worktree', 'remove', str(tree))
+        self.git('branch', '-d', '-q', 'mine')
+        self.restart()
+        self.assertEqual(self.landed(), {'branch': 'main', 'at': None})
+
+    def test_what_does_not_count_as_taken_in(self):
+        # A person tries the run's own branch.
+        self.git('checkout', '-q', 'forge/r1-integration')
+        self.assertIsNone(self.landed())
+        self.assertTrue(self.get('landing')['has'])
+        self.assertIsNone(self.landed())
+        self.git('checkout', '-q', 'main')
+        self.git('merge', '-q', '--ff-only', self.accepted)
+        # A task is still to come, and a run that changed nothing.
+        for name, value in (('tasks/t1/status', 'PENDING'), ('accepted.integration', self.base)):
+            before = (self.plan / name).read_text()
+            F.write(self.plan / name, value + '\n')
+            self.assertIsNone(self.landed())
+            F.write(self.plan / name, before)
+        self.assertEqual(self.landed(), {'branch': 'main', 'at': None})
+
+    def test_git_is_asked_once_for_all_the_runs_until_a_branch_moves(self):
+        plans = [self.plan]
+        for n in range(3):
+            self.git('checkout', '-q', '-B', f'forge/r{n + 2}-integration', 'main')
+            self.save(f'Run {n}', {f'{n}.txt': 'new\n'})
+            plans.append(self.plan.with_name(f'plan{n}'))
+            shutil.copytree(self.plan, plans[-1])
+            F.write(plans[-1] / 'accepted.integration', self.git('rev-parse', 'HEAD') + '\n')
+        self.git('checkout', '-q', 'main')
+        catalog, asked, git = reader.Catalog(plans=plans, registry=False), [], landing._git
+
+        def told(*args, **options):
+            asked.append(args[1])
+            return git(*args, **options)
+
+        def landed():
+            asked.clear()
+            return [run['path'] for run in catalog.runs() if run.get('landed')]
+        with patch.object(landing, '_git', told):
+            self.assertEqual((landed(), asked), ([], ['name-rev', 'for-each-ref']))
+            self.assertEqual((landed(), asked), ([], []))
+            self.git('merge', '-q', '--no-ff', '-m', 'By hand', 'forge/r3-integration')
+            self.assertEqual((landed(), asked), ([os.path.realpath(plans[2])], ['name-rev']))
+            self.assertEqual((landed(), asked), ([os.path.realpath(plans[2])], []))
+            # Git that does not answer is not asked over and over, and takes nothing back.
+            self.save('Mine', {'mine.txt': 'mine\n'})
+            with patch.object(landing.subprocess, 'run', side_effect=subprocess.TimeoutExpired('git', 5)):
+                self.assertEqual((landed(), asked), ([os.path.realpath(plans[2])], ['name-rev']))
+                self.assertEqual((landed(), asked), ([os.path.realpath(plans[2])], []))
+
+    def test_a_repository_that_keeps_its_branches_in_tables(self):
+        """git's reftable: HEAD is a file that says nothing, and one table lists the tables there are."""
+        self.git('merge', '-q', '--ff-only', self.accepted)
+        with patch.object(landing, '_line', lambda *parts: 'ref: refs/heads/.invalid' if parts[-1] == 'HEAD' else ''):
+            tables = self.repo / '.git/reftable/tables.list'
+            F.write(tables, 'one\n')
+            self.assertEqual(self.landed(), {'branch': 'main', 'at': None})
+            with patch.object(landing, '_git', side_effect=AssertionError('asked again')):
+                self.assertEqual(self.landed(), {'branch': 'main', 'at': None})
+            self.git('checkout', '-q', '--detach', self.base)
+            self.git('branch', '-f', 'main', self.base)
+            F.write(tables, 'one\ntwo\n')
+            self.assertIsNone(self.landed())
 
     def test_what_forge_would_refuse_on(self):
+        self.save('More', {f'{n}.txt': 'one\n' for n in range(12)})
         (self.repo / 'a.txt').write_text('mine\n')
-        (self.repo / 'caf\u00e9.txt').write_text('mine\n')
         self.git('mv', 'old name.txt', 'new name.txt')
         (self.repo / '.forge').mkdir()
         (self.repo / '.forge/memory.md').write_text("forge's own\n")
         dirty = self.get('landing')['dirty']
-        self.assertEqual((sorted(dirty['paths']), dirty['total']), (['a.txt', 'caf\u00e9.txt', 'new name.txt'], 3))
+        self.assertEqual((sorted(dirty['paths']), dirty['total']), (['a.txt', 'new name.txt'], 2))
         for n in range(12):
             (self.repo / f'{n}.txt').write_text('mine\n')
         dirty = self.get('landing')['dirty']
-        self.assertEqual((len(dirty['paths']), dirty['total']), (10, 15))
+        self.assertEqual((len(dirty['paths']), dirty['total']), (10, 14))
+
+    def test_a_new_file_of_the_users_own_counts_only_where_the_run_brings_one_of_that_name(self):
+        (self.repo / 'notes.txt').write_text('mine\n')
+        self.assertEqual(self.get('landing')['dirty'], {'paths': [], 'total': 0})
+        (self.repo / 'caf\u00e9.txt').write_text('mine\n')
+        self.assertEqual(self.get('landing')['dirty'], {'paths': ['caf\u00e9.txt'], 'total': 1, 'new': True})
+        (self.repo / 'a.txt').write_text('mine\n')    # what git tracks comes first, as a stash would take that
+        self.assertEqual(self.get('landing')['dirty'], {'paths': ['a.txt'], 'total': 1})
 
     def test_what_a_run_that_starts_in_a_folder_begins_with(self):
         self.save('More', {'web/page.js': 'one\n'})
@@ -129,15 +297,16 @@ class Landing(unittest.TestCase):
         self.git('config', 'core.fsmonitor', str(hook))
         # From a folder of the repository all of it is told, named from its top.
         for folder in (self.repo, self.repo / 'web'):
-            self.assertEqual(landing.checkout(str(folder)), {'branch': 'main', 'dirty': {'paths': ['web/page.js', 'design/boards/settings/board.json'], 'total': 2}})
+            self.assertEqual(landing.checkout(str(folder)), {
+                'branch': 'main', 'dirty': {'paths': ['web/page.js', 'design/boards/settings/board.json'], 'total': 2}, 'remote': None, 'lacks': None})
         self.assertFalse(asked.exists())
         with patch.object(landing, '_MAX_UNCOMMITTED', 1):
             self.assertEqual(landing.checkout(str(self.repo))['dirty'], {'paths': ['web/page.js'], 'total': 2})
         self.git('add', '-A')
         self.git('commit', '-qm', 'All of it')
         self.git('checkout', '-q', '--detach')
-        self.assertEqual(landing.checkout(str(self.repo)), {'branch': None, 'dirty': {'paths': [], 'total': 0}})
-        self.assertEqual(landing.checkout(str(self.repo.parent)), {'branch': None, 'dirty': None})
+        self.assertEqual(landing.checkout(str(self.repo)), {'branch': None, 'dirty': {'paths': [], 'total': 0}, 'remote': None, 'lacks': None})
+        self.assertEqual(landing.checkout(str(self.repo.parent)), {'branch': None, 'dirty': None, 'remote': None, 'lacks': None})
 
     def test_no_repository_and_no_work_yet(self):
         F.write(self.plan / 'accepted.integration', '')
@@ -145,7 +314,8 @@ class Landing(unittest.TestCase):
         self.assertEqual((self.get('diff')['available'], self.get('diff')['reason']), (False, 'no task has merged yet'))
         F.write(self.plan / 'accepted.integration', self.accepted + '\n')
         F.write(self.plan / 'repo', str(self.repo) + '-gone\n')
-        self.assertEqual(self.get('landing'), {'run': self.key, 'gone': True, 'branch': None, 'has': None, 'dirty': None, 'change': None, 'hooks': None})
+        self.assertEqual(self.get('landing'), {
+            'run': self.key, 'gone': True, 'branch': None, 'has': None, 'remote': None, 'dirty': None, 'change': None, 'hooks': None})
         F.write(self.plan / 'accepted.integration', 'f' * 40 + '\n')
         self.assertEqual(self.get('diff')['reason'], 'the repository is not there')
 

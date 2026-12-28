@@ -10,7 +10,7 @@ import { isBroken, isDone, judgedBy, taskThatStopped, verdictLook, verdictOn } f
 import { helpText, liftsAt, providerOf, stopText, toldBy } from './stops'
 import { nowText, partsNow, taskTime } from './tasknow'
 import { atWork, ofTheWhole, sessionSteps, startsAgain, stepEnd, stepVerdict, tryName } from './transcript'
-import { ended, joined, listed, quoted } from './words'
+import { counted, ended, joined, listed, quoted } from './words'
 
 // taskToShow is the task, or the part of one, that a run's page is about while the user has picked none: one that asks
 // something, one that broke, one that a planner splits, else the first at work or about to start again, or the one you had
@@ -93,6 +93,7 @@ export interface Try {
   lamp: LampState
   words: string
   findings: number
+  repair?: string // what its reviewer repaired itself, and what became of that
   time: number | null
   dwarf: string | null // the sessions to read
   qa: string | null
@@ -153,7 +154,8 @@ export function triesOf(task: Task, now: number): Try[] {
     const trail = trails.find((t) => t.attempt === n)
     const mine = ran.filter((step) => step.attempt === n && !step.purpose && !step.shadow)
     const whole = ofTheWhole({ attempt: n }, task)
-    const latest = (role: string) => mine.filter((step) => step.role === role).sort((a, b) => (b.started ?? 0) - (a.started ?? 0))[0]
+    const newest = (role: string) => mine.filter((step) => step.role === role).sort((a, b) => (b.started ?? 0) - (a.started ?? 0))
+    const latest = (role: string) => newest(role)[0]
     const running = mine.some((step) => step.state === 'running')
     const verdict = verdictOn(task, n)
     const end: { lamp: LampState; words: string } = running
@@ -172,6 +174,8 @@ export function triesOf(task: Task, now: number): Try[] {
       spec: whole ? null : (trail?.dwarf ?? latest('dwarf')?.model?.spec ?? null),
       ...end,
       findings: trail?.findings?.confirmed ?? 0,
+      // A second review of the same try may only have read what the first one repaired.
+      repair: repairWords(newest('qa').find((step) => step.repair) ?? {}, 'Its reviewer'),
       time: taskTime({ executions: mine, status: task.status }, now),
       dwarf: latest('dwarf')?.id ?? null,
       qa: latest('qa')?.id ?? null,
@@ -239,8 +243,18 @@ export function reviewVerdict(review: Pick<Review, 'kind' | 'execution' | 'attem
   return step ? stepVerdict(step, task) : (verdictOn(task, review.attempt) ?? review.verdict)
 }
 
-// ownWord is a reviewer's own word in a sentence, where forge took its review for something else.
+// repairWords is what a reviewer repaired by itself, and what became of that, in a sentence.
+export function repairWords({ repair }: Pick<Execution, 'repair'>, who = 'It'): string | undefined {
+  if (!repair) return undefined
+  const what = `${who} repaired ${repair.findings > 1 ? `${repair.findings} findings` : repair.findings ? 'a finding' : 'what it found'} itself`
+  if (!repair.taken) return ended(`${what}, but forge did not take that: ${repair.why}`)
+  return `${what}${repair.lines ? `, in ${counted(repair.lines, 'line')}` : ''}.${repair.unread ? ' No other reviewer has read that yet.' : ''}`
+}
+
+// ownWord is a reviewer's own word in a sentence, where forge took its review for something else. Where forge did not take
+// what it had repaired, that says why.
 export function ownWord(step: Execution, judged: string | null): string | undefined {
+  if (step.repair && !step.repair.taken) return undefined
   const own = stepVerdict(step)
   if (!own || own === judged) return undefined
   if (own === 'FAIL') return judged === 'ACCEPTED' ? 'It asked for changes, but for nothing that holds the work back.' : 'It asked for changes.'

@@ -479,6 +479,15 @@ final_review_body() {
     } > "$out/previous.md"
   fi
 
+  # What the whole work looks like, and what stands out on its pages: what the reviews of its tasks saw apart.
+  local qa_images=()
+  : > "$out/screens.txt"
+  if forge_screens_here "$plan" "$src"; then
+    python3 "$SKILL_DIR/scripts/forge-screenshots.py" final "$plan" "$(git -C "$src" rev-parse "$base^{commit}")" \
+      "$(git -C "$src" rev-parse "$tip^{commit}")" "$out" > "$out/screens.txt" || : > "$out/screens.txt"
+  fi
+  [ ! -s "$out/screens.txt" ] || forge_review_images "$out/screens"
+
   {
     cat "$out/context.md"
     python3 "$SKILL_DIR/scripts/forge-contract.py" qa --part head --kind final
@@ -487,6 +496,7 @@ final_review_body() {
     adopt_rows "$plan"
     cat "$out/notes.md"
     [ -s "$out/previous.md" ] && cat "$out/previous.md"
+    [ ! -s "$out/screens.txt" ] || { cat "$out/screens.txt"; echo; }
     local _tm="" _tm_flag=()
     if [ -f "$plan/qa_test_minutes" ]; then
       _tm="$(head -1 "$plan/qa_test_minutes" 2>/dev/null | tr -d ' \r')"
@@ -524,7 +534,8 @@ final_review_body() {
   fi
   local qa_cmd=(/bin/bash "$DISPATCH" qa "$spec" --repo "$review" --run-dir "$out"
       --review-base "$(cat "$out/review.base")" --ripwire-query-file "$out/context.md"
-      --prompt-file "$out/qa.input" ${yolo:+"$yolo"} $ft $tflag --output "${FORGE_OUTPUT:-summary}")
+      --prompt-file "$out/qa.input" ${yolo:+"$yolo"} $ft $tflag --output "${FORGE_OUTPUT:-summary}"
+      ${qa_images[@]+"${qa_images[@]}"})
   local cache_ttl; cache_ttl="$(session_cache_ttl "$plan")"
   FORGE_CACHE_TTL="$cache_ttl" FORGE_CAPABILITY_CACHE="${FORGE_CAPABILITY_CACHE:-$plan/capabilities}" \
     "${qa_cmd[@]}" ${rs_cont[@]+"${rs_cont[@]}"} > "$out/qa.out" 2>&1
@@ -588,7 +599,8 @@ final_review_body() {
   [ -z "$tests_note" ] || note "final review: the reviewer's tests did not complete: $tests_note"
   # Same gate as per-task QA, both ways: a FAIL made only of labelled findings below the
   # threshold is accepted with known issues; a PASS listing a blocking CONFIRMED finding fails.
-  gate_line="$(python3 "$SKILL_DIR/scripts/forge-contract.py" gate --verdict "$verdict" \
+  # --kind final: here a finding with reach=unusual is a known issue too, unless it is a P0.
+  gate_line="$(python3 "$SKILL_DIR/scripts/forge-contract.py" gate --kind final --verdict "$verdict" \
       --qa-last "$out/qa.last" --threshold "$thr" --known-issues "$out/known_issues.md" 2>/dev/null)" || gate_line=""
   gate_forced=""
   if [ -n "$gate_line" ]; then
@@ -608,10 +620,15 @@ final_review_body() {
   echo
   case "$verdict" in
     PASS)
-      echo "final review ($spec): verdict PASS — the reviewer found no confirmed defect in the combined result."
+      if [ -s "$out/known_issues.md" ]; then
+        echo "final review ($spec): verdict PASS — nothing that the reviewer confirmed holds the combined result back."
+        echo "  known issues: $out/known_issues.md"
+      else
+        echo "final review ($spec): verdict PASS — the reviewer found no confirmed defect in the combined result."
+      fi
       echo "  report: $out/qa.last" ;;
     ACCEPTED)
-      echo "final review ($spec): the reviewer said FAIL, but every confirmed finding is less severe than the $thr threshold — accepted with known issues."
+      echo "final review ($spec): the reviewer said FAIL, but no confirmed finding blocks at the $thr threshold: each is less severe, or takes a state that hardly ever comes up (reach=unusual) — accepted with known issues."
       echo "  known issues: $out/known_issues.md"
       echo "  report: $out/qa.last" ;;
     FAIL)
@@ -648,6 +665,8 @@ final_review_for_integrate() { # <plan> <parent> <candidate_sha> <candidate> <ou
     5) echo
        echo "integration stopped by the final review: nothing was merged and your branch is untouched."
        echo "  The reviewer's findings are in $out/final-review/qa.last; address them, then integrate again."
+       echo "  To take the run in over the review is the user's own decision:"
+       echo "    forge-parallel.sh integrate $plan --approved --no-final-review"
        echo "  The combined candidate is still at $candidate for inspection." ;;
   esac
   return "$rc"

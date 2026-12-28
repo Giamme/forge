@@ -1,13 +1,15 @@
 """`forge dataset facts`: the reach, origin and evidence reviewers give each finding (#119), measured in shadow.
 
 A reviewer ends a finding's first line with `{reach=main|realistic|unusual origin=new|existing
-evidence=ran|traced|suspected|seen}`. Nothing in forge decides on these facts yet. This report says whether
-a gate that did would be better than the severity line alone:
+evidence=ran|traced|suspected|seen}` (a final review also has `reach=hostile`). Only a final review's gate
+decides on one of them, the reach. This report says whether a task's gate that did would be better than the
+severity line alone:
 
   coverage   how many findings carry the facts, and how reach splits by severity
   agreement  pairs of reviews of one attempt (`--shadow-qa`): of the findings both reviewers name (same
              file, lines at most LINE_WINDOW apart), how often they agree on the severity and on each
-             fact, raw and chance-corrected (Cohen's kappa, since severity has four values and reach three)
+             fact, raw and chance-corrected (Cohen's kappa, since severity has four values and a task's
+             reach three)
   rules      each candidate rule replayed on the review every task attempt ended on, against the same
              replay without it: the reviews that would have passed, the attempts after them that would
              not have run, and the findings that would have stopped blocking, to check by hand whether
@@ -30,7 +32,7 @@ from collections import Counter, defaultdict
 from . import connect, dataset_dir, is_side_role
 from .export import Runs, Store, _ending_qa, not_an_attempt, shadow_pairs
 
-FACTS = {'reach': ('main', 'realistic', 'unusual'), 'origin': ('new', 'existing'),
+FACTS = {'reach': ('main', 'realistic', 'hostile', 'unusual'), 'origin': ('new', 'existing'),
          'evidence': ('ran', 'traced', 'suspected', 'seen')}
 LINE_WINDOW = 10
 EXAMPLES = 50
@@ -256,7 +258,7 @@ def main(args) -> int:
     print('facts: %d of %d findings carry reach, origin and evidence (%s), in %d of %d reviews'
           % (cov['findings_with_facts'], cov['findings'], _pct(cov['findings_with_facts'], cov['findings']),
              cov['reviews_with_facts'], cov['reviews']))
-    print('  (recorded in shadow: nothing in forge decides on them; advisory only)')
+    print('  (recorded in shadow: no task is judged by them, a final review by its reach alone; advisory only)')
     for key in FACTS:
         if cov['values'][key]:
             print('  %-9s %s' % (key, '  '.join('%s %d' % kv for kv in cov['values'][key].items())))

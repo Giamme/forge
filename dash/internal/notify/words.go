@@ -558,10 +558,11 @@ func landNote(run summary, own *launch, d *detail, at int64) *Note {
 	n := &Note{Kind: RunEnded, Lamp: "red", At: at, Run: run.Key}
 	try := d.lastTry(own)
 	branch := try.Branch
-	if run.Landed != nil {
+	landed := run.Landed != nil && !run.Landed.Remote
+	if landed {
 		branch = firstNonEmpty(run.Landed.Branch, branch)
 	}
-	if run.Landed != nil || try.State == "merged" {
+	if landed || try.State == "merged" {
 		n.Title, n.Lamp = "Taken into "+branchOf(branch)+": "+goalOf(run), "green"
 		n.Meta = join(repoName(run), plural(run.total(), "task"))
 		return n

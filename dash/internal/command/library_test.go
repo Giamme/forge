@@ -3,6 +3,7 @@ package command
 import (
 	"context"
 	"errors"
+	"fmt"
 	"runtime"
 	"strings"
 	"testing"
@@ -67,6 +68,10 @@ func TestEachLibraryRequestBuildsItsForgeCommand(t *testing.T) {
 			`forge findings reopen /work/wt/gone-2 0123456789ab --actor ui --json`},
 		{`{"kind":"findings.to-file","project":"1a2b3c4d","fps":["0123456789ab"],"title":"Refund twice"}`,
 			`forge findings to-file ` + root + ` 0123456789ab --title 'Refund twice' --actor ui --json`},
+		{`{"kind":"findings.file","project":"1a2b3c4d","fps":["ba9876543210","0123456789ab"],"dry_run":true}`,
+			`forge issues ` + root + ` --all-runs --include-plausible --only ba9876543210,0123456789ab --max-issues 2 --json`},
+		{`{"kind":"findings.file","project":"1a2b3c4d","fps":["0123456789ab"],"title":" -Refund twice ","dry_run":true}`,
+			`forge issues ` + root + ` --all-runs --include-plausible --only 0123456789ab --max-issues 1 '--title=-Refund twice' --json`},
 		{`{"kind":"triage.start","project":"1a2b3c4d","spec":"sol:high","max_findings":50}`,
 			`forge findings triage ` + root + ` --spec sol:high --max-findings 50 --detach --actor ui --json`},
 		{`{"kind":"triage.apply","project":"1a2b3c4d","triage":"3","proposal":"p2","hash":"0a1b2c3d4e5f"}`,
@@ -137,6 +142,8 @@ func TestALibraryRequestOfTheWrongShapeIsRefused(t *testing.T) {
 		`{"kind":"findings.reopen","fps":["0123456789ab"]}`:                                                       "project is required",
 		`{"kind":"findings.reopen","project":"1a2b3c4d","fps":["0123456789ab"],"run":"p1"}`:                       `unknown field "run"`,
 		`{"kind":"findings.to-file","project":"1a2b3c4d","fps":["0123456789ab"],"title":"a\u0007b"}`:              "title must be",
+		`{"kind":"findings.file","project":"1a2b3c4d","fps":["0123456789ab"],"title":" ","dry_run":true}`:         "title must be",
+		`{"kind":"findings.file","project":"1a2b3c4d","fps":[` + manyFPs(26) + `],"dry_run":true}`:                "at most 25 findings",
 		`{"kind":"findings.reopen","project":"00000000","fps":["0123456789ab"]}`:                                  "no folder of this project",
 		`{"kind":"triage.start","project":"1a2b3c4d","spec":"sol high"}`:                                          "spec must be",
 		`{"kind":"triage.start","project":"1a2b3c4d","spec":"sol","max_findings":0}`:                              "max_findings must be",
@@ -198,11 +205,23 @@ func TestALibraryRequestOfTheWrongShapeIsRefused(t *testing.T) {
 	}
 }
 
+// manyFPs are n fingerprints, as a JSON list holds them.
+func manyFPs(n int) string {
+	fps := make([]string, n)
+	for i := range fps {
+		fps[i] = fmt.Sprintf(`"%012x"`, i)
+	}
+	return strings.Join(fps, ",")
+}
+
 func TestARemovalOrAnInstallRunsOnlyAfterItsDryRun(t *testing.T) {
 	cases := []struct{ dry, other, real string }{
 		{`{"kind":"worktrees.rm","paths":["/work/leftover","/work/repos/payments api/.forge-worktrees/77b0/retry"],"dry_run":true}`,
 			`{"kind":"worktrees.rm","paths":["/work/leftover","/work/repos/payments api/.forge-worktrees/77b0/retry"],"branches":true}`,
 			`{"kind":"worktrees.rm","paths":["/work/repos/payments api/.forge-worktrees/77b0/retry","/work/leftover"]}`},
+		{`{"kind":"findings.file","project":"1a2b3c4d","fps":["0123456789ab"],"title":"Refund twice","dry_run":true}`,
+			`{"kind":"findings.file","project":"1a2b3c4d","fps":["0123456789ab"],"title":"Another"}`,
+			`{"kind":"findings.file","project":"1a2b3c4d","fps":["0123456789ab"],"title":"Refund twice"}`},
 		{`{"kind":"memory.forget","project":"1a2b3c4d","keys":["trap:a","trap:b"],"dry_run":true}`,
 			`{"kind":"memory.forget","project":"1a2b3c4d","keys":["trap:a"]}`,
 			`{"kind":"memory.forget","project":"1a2b3c4d","keys":["trap:b","trap:a"]}`},

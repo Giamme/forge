@@ -743,7 +743,8 @@ fields:
   up to 16 MB.
 - After each change the extension's pages hear `action.ended {action, fields, project, code}`, whoever asked for
   it: a page, a key in forge's own panels, an AI, a trigger. That is the moment to read anew what they show.
-- The environment is your `PATH`, `HOME`, the XDG folders and the locale, plus `LANGUAGE=en`, `NO_COLOR=1`,
+- The environment is your `PATH`, `HOME`, the XDG folders, the locale and where `gh`, `glab` and `git` keep your
+  settings (`GH_CONFIG_DIR`, `GLAB_CONFIG_DIR`, `GIT_CONFIG_GLOBAL`), plus `LANGUAGE=en`, `NO_COLOR=1`,
   `GH_PROMPT_DISABLED=1` and `GIT_TERMINAL_PROMPT=0`: nothing of the app's. A program answers in English, whatever
   language the computer speaks, so a page may look for its words. What it prints still follows the user's settings
   (`log.showSignature`, `diff.renames`): say each flag that counts in the command.
@@ -1124,7 +1125,8 @@ It asks GitHub through the `gh` you signed in to, so it sees what you may see th
   they are about. What came since you last looked is marked in the list and in the conversation. At its end stands
   what is between a pull request and its merge, also what the branch it goes into wants first, and the key that merges
   it. Where GitHub holds it back, **Merge when ready** has GitHub merge it once nothing does any more, if the repository
-  allows that.
+  allows that. Once it is merged, the page says when your own branch on this computer does not have it yet, and **Bring
+  it up to date** opens a terminal with the `git pull` typed.
 - **The changes** are files with their lines, in one column or side by side, with the lines between them when you ask,
   of all commits together or of one that you pick. Pick a line, or several, and write, or suggest other lines in their
   place: your comments wait in the page until you send them as one review. They stay with their lines when the author
@@ -1153,7 +1155,8 @@ does the bell when a run is finished (a switch in the extension's settings turns
 an issue** on a finding writes it up with its file and line. The finding then shows its issue, and forge does not file
 it a second time. **From an issue** in a message attaches an issue or a pull request with its text, and **Start a run**
 on an issue makes it the run's goal. A run that mends a failed check goes on from the run whose work the check was about;
-for any other branch, Start a run says which one is checked out, and types the line that switches.
+for any other branch, Start a run says which one is checked out, and types the line that switches. When GitHub has newer
+commits of your branch than this computer, it says that too, for a run starts from what is here.
 
 A run belongs to a pull request by its branch, or because its goal names an issue that the pull request closes. The
 extension keeps no list of its own for it.
@@ -1394,6 +1397,10 @@ code is taken out of them. Three can draw, and **What can draw** says what each 
 
 Several pictures let go of at once are drawn one after the other. What they draw waits among the results, beside what it
 was made from, until you put it into the project. What you throw away can be had back for a day.
+
+A full picture takes the small model minutes. When the window closes in the middle and forge is open again within two minutes, it
+goes on by itself. When that is later, or you stop it, what there is waits among the results too, and **Go on** has it draw on from
+there, for a day.
 
 **Put it on a board in Design**, in the menu of a drawing or a picture, sets it on the board that is open there.
 
@@ -1744,10 +1751,10 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `runs.control` | control | the app's server | Asks for one of forge's run controls that its controls list names: {kind, run, ...that command's fields}. The confirm dialog shows the forge line and the extension that asks; it answers {stdout, stderr, code} once it ended, or cancelled |
 | `ui.open` | none | the page | Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. With {panel, document, title, context}, one of its own pages in a tab of its own, for one document, such as a file’s path: the page finds it in hello.document, and the tab that a document has comes to the front when it is asked for again; busy with 12 open. With tab: false besides it makes none: the document shows in the tab that it has, or else in the page itself, which hears opened with the context. With {extension, panel, context}, a page of another extension, or unavailable when that is not on. With {file}, the page of an extension that opens such a file (app.opens), or of the one named by with. Answers {opened}; or {offered}, with a notice whose key opens it, when the user’s last click or key was not in the extension: from the background page, a page they left, or a handler that answers an AI |
 | `ui.openers` | none | the page | The other extensions that open a kind of file, for an entry such as Open in SVG Studio: {file}. With {extension, panel}, that extension when it is on and has the page. Answers {openers: [{id, title, icon}]}; ui.open takes an id as with |
-| `ui.toast` | none | the page | A toast: {title, description, lamp}, cut at 200 and 400 characters. Three of an extension show or wait at a time, and the next takes the place of one of them |
+| `ui.toast` | none | the page | A toast: {title, description, lamp}, cut at 200 and 400 characters. Three of an extension show or wait at a time, and the next takes the place of one of them. The same words once more are the same toast |
 | `ui.status` | none | the page | The extension's status bar item: {text, lamp}; an empty text takes it away |
 | `ui.notify` | notify | the app's server | A notification in the bell, told once per key: {key, title, meta, panel, context}. A press on it opens panel, one of the extension's own, in the project the call was about, and that page hears opened with the context (4 KB at most); without panel, the extension's first page |
-| `ui.start_run` | none | the page | Opens Start a run with a goal written in, in the frame's project: {goal, after, branch}; the user sends it, and has an Undo for what they were writing there. after is the key of a run that the new one goes on from, once every task of that one is in. branch is the one that has what the goal is about: where it is not checked out, the app says that the run would not see it, with a key that switches to it. Offered where ui.open is |
+| `ui.start_run` | none | the page | Opens Start a run with a goal written in, in the frame's project: {goal, after, branch, commit}; the user sends it, and has an Undo for what they were writing there. after is the key of a run that the new one goes on from, once every task of that one is in. branch is the one that has what the goal is about: where it is not checked out, the app says that the run would not see it, with a key that switches to it. commit is the newest commit of that branch, else of the one that is checked out, as its server has it: while it is not on this computer, the app says so, with a key that brings the branch up to date. Offered where ui.open is |
 | `ui.open_url` | none, after a click | the page | Opens an http or https address in the browser: {url} |
 | `ui.copy` | none, after a click | the page | Copies text: {text} |
 | `ui.menu` | none | the page | The app’s own menu, at a point of the frame the user just pressed in: {x, y, items: [{id, title, icon, keys, checked, disabled, danger, items} or {separator: true}]}. Answers {picked}: the id, or null when the user closed it. An entry {id, paste: true, disabled} is the app’s own Paste, for the capability clipboard: with its id comes text, what the clipboard holds |

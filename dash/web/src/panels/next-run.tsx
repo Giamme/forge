@@ -86,7 +86,7 @@ export function NextRunComposer({ label, placeholder, autoFocus, minRows = 2 }: 
       />
       <Problem small text={desk.problem} className="px-1" />
       {/* A run that goes on from another starts from that one's work, whatever is committed here. */}
-      {!after && <NotSeen folder={draft.repo.trim()} names={names} branch={draft.branch} className="px-1 pt-0.5" />}
+      {!after && draft.goal.trim() && <NotSeen folder={draft.repo.trim()} names={names} branch={draft.branch} newest={draft.newest} fetched className="px-1 pt-0.5" />}
     </div>
   )
 }

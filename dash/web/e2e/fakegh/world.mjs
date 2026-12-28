@@ -313,8 +313,12 @@ export class World {
   }
 
   merge(pull) {
+    const [sha, base] = [this.sha(), pull.base ?? this.data.repo.base]
     Object.assign(pull, { state: 'MERGED', closed: this.now(), mergedBy: this.data.me, auto: false })
-    this.happened(pull, 'MergedEvent', { sha: this.sha() })
+    this.happened(pull, 'MergedEvent', { sha })
+    // GitHub's branch moves, and the project's own folder knows nothing of it before somebody pulls.
+    this.data.branches = this.data.branches.map((one) => (one.name === base ? { ...one, sha, at: this.now(), title: `${pull.title} (#${pull.number})` } : one))
+    this.data.away = [...(this.data.away ?? []), sha]
     for (const number of pull.closes) {
       const issue = this.data.issues.find((one) => one.number === number)
       if (issue && issue.state !== 'CLOSED') {
@@ -322,6 +326,12 @@ export class World {
         this.happened(issue, 'ClosedEvent', { with: pull.number })
       }
     }
+  }
+
+  // pulls is what `git pull` does in the project's folder: the branch that is checked out is where GitHub's is.
+  pulls() {
+    this.data.away = []
+    this.data.local = this.data.local.map((one) => (one.here ? { ...one, sha: this.data.branches.find(({ name }) => name === one.name)?.sha ?? one.sha } : one))
   }
 
   sha() {
@@ -462,6 +472,7 @@ function pullNode(w, pull) {
     deletions: sum('deletions'),
     changedFiles: files.length,
     mergedBy: personOf(w, pull.mergedBy),
+    mergeCommit: pull.state === 'MERGED' ? { oid: pull.events.findLast(({ type }) => type === 'MergedEvent')?.sha ?? null } : null,
     mergeStateStatus: w.standing(pull),
     viewerCanEnableAutoMerge: mine && !pull.state && w.data.repo.auto !== false,
     baseRef: { refUpdateRule: null, rules: (args) => nodesOf(ruleNodes(w.rulesOf(pull)), args) },
@@ -910,6 +921,11 @@ const ROUTES = [
     }
     throw new Failed(`gh: No commit found for SHA: ${sha} (HTTP 422)`)
   }],
+  ['GET', /^commits\/heads\/(.+)$/, (w, [name]) => {
+    const branch = branchesOf(w).find((one) => one.name === name)
+    if (!branch) throw new Failed(`gh: No commit found for SHA: heads/${name} (HTTP 422)`)
+    return JSON.stringify({ sha: branch.sha, commit: { message: branch.title }, files: [] })
+  }],
   ['GET', /^contents\/(.+)$/, (w, [path], { ref, flags }) => {
     const picture = w.picture(path, ref)
     const text = w.files(ref).get(path)
@@ -1004,6 +1020,10 @@ const ROUTES = [
 function git(w, args) {
   const [, base, branch] = /^(?:origin\/)?(.+?)\.\.\.?(.+)$/.exec(args.at(-1)) ?? []
   if (args[0] === 'diff' && base) return w.local(branch).diff ?? ''
+  if (args[0] === 'log' && /^[0-9a-f]{40}$/.test(branch)) {
+    if (w.data.away?.includes(branch)) throw new Failed(`fatal: Invalid revision range ${args.at(-1)}`, 128)
+    return ''
+  }
   if (args[0] === 'log' && base) return commitsOf(w.local(branch)).map(({ sha, at, title, text }) => ['\x1e' + sha, at, title, text ?? ''].join('\x1f')).reverse().join('\n')
   if (args[0] === 'for-each-ref') return w.data.local.map(({ name, sha, at, upstream, title, here }) => [here ? '*' : ' ', name, sha, at, upstream ?? '', title].join('\t')).join('\n').concat('\n')
   if (args[0] === 'push') {

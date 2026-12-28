@@ -13,13 +13,18 @@ export function chatPlace(extension: string, chat: string, project: string): str
   return `${extension}\n${chat}\n${project}`
 }
 
+// What writeFor wrote last at each place.
+const written = new Map<string, string>()
+
 // writeFor writes words in a chat's composer for the person, who sends them, and gives it the keys. What they were
-// writing there comes back with Undo.
+// writing there comes back with Undo; other words that stand there as they were written for them are no loss.
 export function writeFor(place: string, words: string) {
   const { text } = deskAt(place)
   const write = (next: string) => changeDesk(place, { text: next, focus: deskAt(place).focus + 1 })
+  const theirs = text !== written.get(place)
   write(words)
-  if (!text.trim() || text.trim() === words.trim()) return
+  written.set(place, words)
+  if (!theirs || !text.trim() || text.trim() === words.trim()) return
   toast.add({ title: 'These words took the place of what you were writing', actionProps: { children: 'Undo', onClick: () => write(text) } })
 }
 

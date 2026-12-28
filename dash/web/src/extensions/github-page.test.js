@@ -666,6 +666,18 @@ describe('an issue', () => {
     expect(goal).toMatch(/^The size picker cannot be reached with the Tab key \(#16\)\n\n[^]*They need to be radio buttons\.[^]*\n\nThe GitHub issue: https:\/\/github\.com\/lantern\/shop\/issues\/16$/)
   })
 
+  it('hands on the newest commit that GitHub has of the branch that is checked out, for the app to say when it is not here', async () => {
+    await open()
+    const theirs = shop.world.data.branches.find(({ name }) => name === 'main')
+    theirs.sha = 'c'.repeat(40)
+    window.page.startRun(window.desk.lists.issue.open.items[0])
+    await until(() => expect(shop.bridge.ui.startRun).toHaveBeenCalledWith({ goal: expect.any(String), commit: theirs.sha }))
+    // Nothing of it where nobody knows, as for a branch that GitHub does not have.
+    shop.world.data.local = shop.world.data.local.map((one) => ({ ...one, here: one.name === 'fix/size-picker' }))
+    window.page.startRun(window.desk.lists.issue.open.items[0])
+    await until(() => expect(shop.bridge.ui.startRun).toHaveBeenLastCalledWith({ goal: expect.any(String), commit: undefined }))
+  })
+
   it('that cannot be read starts nothing, and says why', async () => {
     await open()
     shop.world.data.mode = 'offline'
@@ -803,6 +815,19 @@ describe('a new pull request', () => {
     press(one())
     await quiet()
     expect(window.desk.drafts.get('pull')).toMatchObject({ branch: 'fix/size-picker', title: 'Reach the size picker by keyboard', body: 'It cannot be now.' })
+  })
+
+  it('with the work of a run is named after the run, not after the last merge of a task', async () => {
+    const run = { key: 'r9', run_id: 'r9', repo_root: '/work/shop', goal: 'Reach the size picker by keyboard\n\nIt cannot be now.', counts: { MERGED: 2 }, task_count: 2 }
+    await open({ runs: [run], before: ({ world }) => world.data.local.push({ ...world.data.local[0], here: false, name: 'forge/r9-integration', title: 'forge: merge keys' }) })
+    window.page.open({ form: 'pull' })
+    await quiet()
+    press($('#pick-head'))
+    const one = () => $$('#picker [role=option]').find((el) => words(el).startsWith('forge/r9-integration'))
+    await until(() => expect(one()).toBeTruthy())
+    press(one())
+    await quiet()
+    expect(window.desk.drafts.get('pull')).toMatchObject({ branch: 'forge/r9-integration', title: 'Reach the size picker by keyboard' })
   })
 
   it('is begun for the branch that another extension names, unless it has one', async () => {

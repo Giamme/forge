@@ -12,7 +12,7 @@ import { boxSize } from '../../../extensions/model/geo/vec.js'
 import { glbOf } from '../../../extensions/model/out/glb.js'
 import { canUnpack, unpackPicked } from '../../../extensions/model/view/commands.js'
 import { listed } from '../../../extensions/model/view/carried.js'
-import { bring, dropped, exportInto, exportTo, fileIn, folderLine, fresh, modelOf, projectMenu } from '../../../extensions/model/view/files.js'
+import { bring, dropped, exportInto, exportTo, fileIn, folderLine, fresh, modelOf, projectMenu, removeModels } from '../../../extensions/model/view/files.js'
 import { Inspector } from '../../../extensions/model/view/inspector.js'
 import { Studio, YOU } from '../../../extensions/model/view/studio.js'
 import { viewFile } from '../../../extensions/model/view/viewed.js'
@@ -411,9 +411,9 @@ describe('a model that gets another name', () => {
     expect(at(lab)).toEqual(['edit', 'models/lamp', ['Foot'], []])
   })
 
-  it('but one that somebody deletes is let go of, with a word; and what the person takes back themselves, without one', async () => {
+  it('but one that somebody deletes is let go of, with a word; and what the person takes back or deletes themselves, without one', async () => {
     const lab = await opened()
-    const { studio, other } = lab
+    const { studio, other, toasts } = lab
     await studio.open('models/desk-lamp')
     await remove(await other(), ['models/desk-lamp'], 'Claude')
     await studio.reload()
@@ -421,6 +421,14 @@ describe('a model that gets another name', () => {
     await fresh(studio, 'Box')
     await studio.back()
     expect(at(lab)).toEqual(['wall', undefined, [], ['desk-lamp is not there any more']])
+    toasts.length = 0
+    await fresh(studio, 'Box')
+    // The app tells of the file at any moment, also while the deletion is still on its way.
+    await Promise.all([removeModels(studio, [studio.library.model('models/box')]), studio.reload()])
+    await studio.reload()
+    expect(at(lab)).toEqual(['wall', undefined, [], ['Box is gone. Undo brings back what was there.']])
+    await studio.back()
+    expect([studio.place, [...studio.marked]]).toEqual(['wall', ['models/box']])
   })
 })
 
@@ -460,6 +468,29 @@ describe('a model that a page or a game shows', () => {
     expect([file.path, others, studio.library.isOlder(file, studio.doc.text)]).toEqual(['public/lamp.glb', [], false])
     await studio.back()
     expect(where(studio)).toEqual(['public/lamp.glb'])
+  })
+
+  it('goes over no copy that somebody made, and says so', async () => {
+    const { studio, bridge, put, toasts } = await opened()
+    await studio.open('models/desk-lamp')
+    await exportInto(studio)
+    const own = 'models/desk-lamp/desk-lamp.glb'
+    const copies = ['archive/{old}/desk-lamp.glb', 'models/desk-lamp/desk-lamp-old.glb']
+    const read = async (path) => (await bridge.files.read({ folder: path.split('/')[0], path: path.split('/').slice(1).join('/') })).data
+    const first = await read(own)
+    for (const path of copies) put(path, first)
+    await studio.reload()
+    expect([where(studio), studio.library.copiesOf({ path: 'models/desk-lamp' }), studio.library.others.map(({ path }) => path)]).toEqual([[copies[0], copies[1], own], copies, [CART]])
+    await studio.doc.change('Foot: Size', null, (scene) => change(scene, 'Foot', { size: [2, 1, 1] }))
+    await exportInto(studio)
+    expect(toasts.at(-1)).toMatch(/^desk-lamp\.glb is in the project\. models\/desk-lamp\/desk-lamp\.glb, \d+ KB\. archive\/\{old\}\/desk-lamp\.glb, models\/desk-lamp\/desk-lamp-old\.glb, copies that somebody made of it, stay as they were\.$/)
+    expect([await read(own), await read(copies[0]), await read(copies[1])].map((bytes) => String(bytes) === String(first))).toEqual([false, true, true])
+    // They are still told from it once it has another name, and one that the person says is written from then on.
+    const to = await studio.act((on) => rename(on, 'models/desk-lamp', 'torch', YOU))
+    expect(studio.library.copiesOf({ path: to })).toEqual([copies[0]])
+    bridge.ui.prompt = async () => ({ value: copies[0] })
+    await exportTo(studio)
+    expect([studio.library.copiesOf({ path: to }), studio.library.goesTo({ path: to, name: 'torch' })]).toEqual([[], [copies[0], 'models/torch/torch.glb']])
   })
 
   it('goes over no other file without a word', async () => {

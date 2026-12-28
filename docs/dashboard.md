@@ -505,13 +505,16 @@ now** puts a run aside there until something changes in it, and a plan for good:
 | has checks that fail, or a final review that asks for changes | how many | **Plan a fix**, with the goal written from what failed |
 | passes its checks alone, and fails them together with your branch | how many tests fail, and that your branch is as it was | **See what failed**, and **Plan a fix**, which starts where the two are together |
 | has a final review that says nothing clear, or that does not count since files changed while it read them | which of the two | **Review it again**, or **Take it into** your branch without one |
-| is done | the size of the change, whether checks and review pass, and what a review that passed it found all the same | **Take it into** your branch, a review of the whole, **Plan a follow-up** |
+| is done | the size of the change, whether checks and review pass, and what a review that passed it found all the same | **Take it into** your branch, a review of the whole, **See how it looks** where forge took pictures of its pages, **Plan a follow-up** |
 | is the first part of a larger goal | which part comes next | **Plan the next stage** |
+| was merged on GitHub, and your own branch does not have it yet | the branch that has it, such as `origin/main` | **Bring main up to date**, a terminal with the `git pull` typed for you |
 | is in your branch | the branch | the next stage, if the goal has one |
 
 Each key shows the `forge` command it runs first. A task of a run that has stopped can be tried again,
 answered or taken as it is too: the app then starts the run again with it. **Take it into** merges the run
 with a copy of your branch and runs the project's checks on both together; your branch moves only when they pass.
+Where the run's profile names a final reviewer, **Have it reviewed as a whole first** is ticked there: take the tick
+away, and the run goes in without that review, or over one that asked for changes.
 When both changed the same lines, a terminal opens with the merge typed for you. A fix, a follow-up and
 the next stage are new runs that start from the work of this one, and each of the two names the other.
 
@@ -524,6 +527,14 @@ the ways on (**Try again**, **Another way** with a word to it or another model, 
 it as it is**), what its last review found, each try with its session and its review to read (and what it asked,
 with your answer), what it was asked to do, and how forge runs it (the model of its next try, its retries, which
 findings send it back, its agents and skills).
+
+**How it looks** has the pictures that [forge took](decomposed-runs.md#what-a-change-looks-like) of the task's pages: each
+page small, and whole after a press, with a key for each time it was taken. **Before** the task, **At work**, when its dwarf asked to see it, **In review**,
+**Merged**, and **Wanted**, the picture that its brief names. They lie on one another, so what changed shows as you go from
+one to the other; hold the picture down to see for a moment how it was, and go from page to page with `←` and `→`. The
+run's own page has the same for all of its tasks, before the run and now, and a run that is done has **See how it looks**
+among its keys. Where the script failed, the task says how, and where to read what it printed.
+
 **Inspector** has the numbers: each try with its models, times, tokens and verdict, the checks its criteria
 name, the run's goal, totals and critical path, and the exact prompt of each step, to copy. **Change log**
 lists the run's changes as sentences, each with who made it: you, a terminal, or forge.
@@ -605,7 +616,9 @@ to have a planner split it. A model is picked from those this machine has, with 
 A run starts from the last commit of the branch that is checked out. When a goal names files that you have not
 committed yet, such as a design board you just drew, the page says so under the goal, and once more beside the plan:
 **Commit it** opens a terminal with the line typed. When an extension wrote the goal about another branch, the page says
-that too, with **Switch to it**.
+that too, with **Switch to it**. And when the branch on the server has commits that yours lacks, as after a pull request
+that was merged there, the page says how many, with **Bring main up to date**. forge does not fetch by itself: it knows
+what git fetched last, and of an issue or a failed check what the [GitHub](extensions.md#github) and CI extensions read.
 
 While forge plans, the page shows what the planner reads and says. Then it shows the plan, wave by wave,
 as a list or as a map with the lines between the tasks. Pick a task to read what its agent will be told,
@@ -635,7 +648,9 @@ and openclaude stream it; other harnesses show each message once it is whole). O
 and codex a message goes on with the model's own session, so only the new message is sent; another
 model, or a harness without sessions, gets the whole talk. Enter sends, Shift+Enter starts a new
 line, and the square key stops an answer: what was written of it stays. The model can change between two
-messages.
+messages: its key lists those of your profiles first, then the others on this machine. Typing finds one by its
+name, its family or its harness, and an effort typed with it picks that one (`opus high`); the keys below the
+list change the effort alone.
 
 When no answer comes, the chat says why in a sentence: a usage limit and when it lifts, a harness that is
 not signed in, an answer cut off. **Try again** asks the same once more, with the model the box has then,
@@ -733,7 +748,7 @@ menu takes it away again, and nothing in the folder changes.
 |---|---|
 | **A finished run** | its page as for any run: the finish line under Controls, the diff with its files under Changes, the checks under Verification |
 | **A project: Runs** | the last four weeks as a chart, with how a run ended there day by day (a press keeps one day), beside its open findings, its memory, how long a run takes and the models it uses; then its runs in a table |
-| **A project: Findings** | the open findings by severity and by file, each a way to list only those; the picked one in full with every round that found it, and the diff its reviewer read; file it as an issue, or dismiss it. **Triage** has a model read what is open and propose what to do: which repeat another, which are fixed already, tags, an issue to file, a plan of runs. You approve or reject each. An approved plan is ready to start, as one of **New run**, and nothing starts by itself |
+| **A project: Findings** | the open findings by severity and by file, each a way to list only those; the picked one in full with every round that found it, and the diff its reviewer read; dismiss it, or file it as an issue on GitHub: you see what the issue will say before it is there, or keep a draft for later. **Triage** has a model read what is open and propose what to do: which repeat another, which are fixed already, tags, an issue to file, a plan of runs. You approve or reject each. An approved plan is ready to start, as one of **New run**, and nothing starts by itself |
 | **A project: Memory** | what forge learned there, by kind, with who is told and what forge does with it. A line that somebody wrote into `.forge/memory.md` is told only until forge writes that file again: **Keep it** makes it a learning of yours |
 | **A project: Worktrees** | the folders its runs left, each with the safe next step, and why one cannot go yet |
 | **Library: Models** | how each model does on your runs, with a column for each difficulty; the picked one in full: which version it stands for here, its first tries, what came after its misses, its time and tokens. **On this machine** has the models this machine can run, **Profiles** the ones forge routes tasks by, with how each model of one does here, and **Reviewers** how much each reviewer finds and how its verdicts held up |
@@ -984,7 +999,7 @@ have such runs open in forge-ui as before, set `FORGE_UI=forge-ui` in your envir
 ### What the app has of forge-ui
 
 Board 22 of the app's design lists forge-ui's features and where each lives in the app. All 37 are
-in, except the parts the last column names.
+in, except the parts the last column names, and so is the gallery of a task's pictures, which the board did not have.
 
 | forge-ui, or new | In the app | |
 |---|---|---|
@@ -994,6 +1009,7 @@ in, except the parts the last column names.
 | Plan and Files views of the run map, overlays, marks | A run's Map: Plan, and View for overlays and marks | ✓ but the map's Files view and its own window: forge-ui only |
 | Task table with the Now column and summaries | Tasks | ✓ |
 | Inspector for a task: attempts, checks, routing | Task, and Inspector's Task tab | ✓ |
+| The gallery of a task's pictures, after its merge and in its review | Task, How it looks: each page with its looks on one another; on the run's page for all of its tasks | ✓ |
 | Inspector for a run: timeline, critical path, scheduler | Inspector, Run tab (critical path); Controls (scheduler); Map, Execution (the flat one is a timeline) | ✓ |
 | The exact prompts of each step | Inspector, Prompts tab | ✓ |
 | The finish line: integration, verification, final review | what comes next, under the run's stages; Verification; Finish line in a workspace | ✓ |

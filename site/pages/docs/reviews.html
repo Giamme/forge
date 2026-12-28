@@ -32,7 +32,7 @@ FORGE_VERDICT: FAIL</pre>
 <h3>Cases the brief leaves out</h3>
 <p>A task's <code>prompt.md</code> can list what it doesn't need to handle under <code>## Out of scope</code>. The reviewer is told those entries bind: a case one covers is a note naming the entry, never a blocking finding, while anything no entry covers blocks as before. <code>plan</code> names tasks about timeouts, parsing or input formats that have no such section, and a task whose reviews keep finding new edge cases suggests an entry first.</p>
 <h3>Reviews that see the screen</h3>
-<p>For a UI task, the reviewer can get before and after screenshots of the change, next to the design it should match. See <a href="parallel-runs.html#screenshots">Screenshots of UI tasks</a>.</p>
+<p>When a change can show on a web page, the reviewer sees that page with the change and without it, and hears of any button that a click doesn't reach. See <a href="parallel-runs.html#screenshots">What a change looks like</a>.</p>
 
 <h2>When a task passes</h2>
 <p>forge decides from the findings, not the reviewer's word, against a threshold: <span class="sev p2">P2</span> unless you set <code>--qa-threshold</code>.</p>

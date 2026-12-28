@@ -244,12 +244,12 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
   return bound(json, pack)
 }
 
-// restamped is a .glb of ours that says another thing of what it was made of.
+// restamped is a .glb of ours that says other things of itself, as stamp has them.
 export function restamped(bytes, stamp) {
   const end = 20 + new DataView(bytes.buffer, bytes.byteOffset).getUint32(12, true)
   const { asset, ...json } = JSON.parse(new TextDecoder().decode(bytes.subarray(20, end)))
   const pack = bytes.subarray(end + 8) // behind the eight bytes that say how long it is, and what
-  return bound({ asset: { ...asset, extras: stamp }, ...json }, { size: pack.length, parts: [pack] })
+  return bound({ asset: { ...asset, extras: { ...asset.extras, ...stamp } }, ...json }, { size: pack.length, parts: [pack] })
 }
 
 const matrix16 = (m) => m.map((n) => round(n, 7))

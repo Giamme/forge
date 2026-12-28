@@ -9,7 +9,7 @@ import { linkSheet, sheetsFor, tokensFile } from './links.js'
 import { cut, Page, replace, setAttr, value, walk } from './markup.js'
 import { lasting } from './selector.js'
 import { addRule, selectorOf, wrapOf } from './style.js'
-import { namesIn, setToken, tokensOf } from './tokens.js'
+import { namesIn, setToken, tokensIn, tokensOf } from './tokens.js'
 
 // ---- what it takes along
 
@@ -112,7 +112,7 @@ export function bring(draft, file, { tokens, fonts }) {
   if (!tokens.length && !fonts.length) return []
   const path = tokensFile(draft)
   linkSheet(draft, file, path)
-  const { list } = tokensOf({ tokensPath: path, sheet: () => ({ items: css.parse(draft.text(path) ?? '').items }) })
+  const { list } = tokensIn(draft, path)
   const there = leads(file, path)
   const others = new Set()
   for (const { name, value: light, dark } of tokens) {

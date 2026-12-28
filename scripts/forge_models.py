@@ -9,6 +9,8 @@ that `astra` moved from gpt-6-astra to gpt-6.2-astra.
   forge_models.py describe SPEC...       one line per spec: `SPEC = MODEL on HARNESS`
   forge_models.py legend TASKS_TSV       the approval table's models block for a plan's specs
   forge_models.py json SPEC...           {spec: {alias, harness, model, effort, known, label}}
+  forge_models.py reviewer POOL TURN IMPLEMENTER
+                                         the reviewer that a task gets from a comma-separated pool (reviewer_for)
 
 Resolution is forge-dispatch.sh's: the first row of an alias is its default harness,
 alias:effort:harness picks that harness's row, and an unknown alias with a harness is a literal
@@ -83,6 +85,38 @@ def describe(spec: str, rows: list | None = None) -> str:
     return label(resolve(spec, rows))
 
 
+def model_key(model: str) -> str:
+    """A model id, named so that one model reached through two harnesses compares equal (`gpt-6.2-sol` on codex and
+    `github-copilot/gpt-6.2-sol` on opencode): without its provider prefix, and with dots and dashes alike."""
+    return model.rsplit('/', 1)[-1].lower().replace('.', '-')
+
+
+def _runs(spec: str, role: str, rows: list) -> tuple:
+    """(model, effort) that a spec runs in a role. One that names no effort runs at the role's (forge-dispatch.sh)."""
+    found = resolve(spec, rows)
+    alias, _, rest = spec.partition(':')
+    return (model_key(found['model'] if found else alias),
+            rest.partition(':')[0] or {'dwarf': 'medium', 'qa': 'high'}[role])
+
+
+def reviewer_for(specs: list, turn: int, implementer: str, rows: list | None = None) -> str:
+    """The reviewer that a task gets from its pool, whose turn it is by `turn` (from 0).
+
+    A plan's reviewers go round their pool as its implementers go round theirs. With the same models in both, each
+    task was reviewed by the one that had written it, although another was there: nine of 22 tasks in one day's runs. So
+    a turn of the implementer's own model passes to the next member, in the pool's order and round it, that runs another.
+    Where they all run that model, to the next at another effort; and where there is no such one either, it stays. The
+    turns of the other tasks do not change by it."""
+    order = [specs[(turn + step) % len(specs)] for step in range(len(specs))]
+    if len(set(order)) < 2 or (implementer or '') in NOT_MODELS:
+        return order[0]
+    rows = registry_rows() if rows is None else rows
+    model, effort = _runs(implementer, 'dwarf', rows)
+    ran = [(spec, _runs(spec, 'qa', rows)) for spec in order]
+    return next((spec for spec, (other, _) in ran if other != model),
+                next((spec for spec, (_, other) in ran if other != effort), order[0]))
+
+
 def pool(cell: str) -> list:
     """The specs of a tasks.tsv dwarf or qa cell: one spec, or a comma-separated pool."""
     return [s.strip() for s in (cell or '').split(',') if s.strip() and s.strip() not in NOT_MODELS]
@@ -143,7 +177,14 @@ def main(argv=None) -> int:
             out[spec] = dict(found, label=label(found)) if found else dict(label=label(None))
         print(json.dumps(out, indent=2, sort_keys=True))
         return 0
-    print('forge_models.py: unknown command %r (describe, legend, json)' % command, file=sys.stderr)
+    if command == 'reviewer':
+        specs = [s for s in args[0].replace(',', ' ').split()] if len(args) == 3 else []
+        if not specs or not args[1].isdigit():
+            print('usage: forge_models.py reviewer POOL TURN IMPLEMENTER', file=sys.stderr)
+            return 2
+        print(reviewer_for(specs, int(args[1]), args[2], rows))
+        return 0
+    print('forge_models.py: unknown command %r (describe, legend, json, reviewer)' % command, file=sys.stderr)
     return 2
 
 

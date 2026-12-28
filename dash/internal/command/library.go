@@ -25,6 +25,8 @@ import (
 //	findings.reopen   project, fps                       forge findings reopen ROOT FP…
 //	findings.to-file  project, fps, title?               forge findings to-file ROOT FP… [--title T]
 //	                                                     (each: --actor ui --json)
+//	findings.file     project, fps, title?, dry_run?     forge issues ROOT --all-runs --include-plausible --only FP,…
+//	                                                     --max-issues N [--title T] [--apply] --json
 //	triage.start      project, spec, max_findings?       forge findings triage ROOT --spec S [--max-findings N] --detach
 //	triage.apply      project, triage, proposal, hash    forge findings apply ROOT N PID --approve HASH --prepare
 //	triage.reject     project, triage, proposal, reason? forge findings reject ROOT N PID [--reason T]
@@ -52,8 +54,8 @@ import (
 //	config.unset      key, project?                      forge config unset KEY [--repo ROOT] --json
 //	app.icon          remove?                            forge dash icon [--remove]
 //
-// A removal (memory.forget, worktrees.rm, disk.compact) and an install (skills.install) run only after
-// their dry run, with the same choices, ended well. Never --force on a worktree; a skill's --force (to
+// A removal (memory.forget, worktrees.rm, disk.compact), an install (skills.install) and what others will
+// read on GitHub (findings.file) run only after their dry run, with the same choices, ended well. Never --force on a worktree; a skill's --force (to
 // replace a folder installed by hand) is the user's choice in the dialog.
 
 // Library finds the folders the library commands act on, in forge's own data (internal/app reads them
@@ -86,6 +88,7 @@ var ErrNoProject = errors.New("forge does not list this project")
 // The limits forge-ui puts on these values (control.py, skillsctl.py).
 const (
 	maxFPs          = 200   // MAX_FINDING_FPS
+	maxFiled        = 25    // MAX_FPS: issues filed at once
 	maxFindingTitle = 200   // MAX_DRAFT_TITLE
 	maxMemoryText   = 300   // MAX_MEMORY_TEXT
 	maxMemoryPaths  = 20    // MAX_MEMORY_PATHS
@@ -105,6 +108,7 @@ const (
 	libraryTimeout = 2 * time.Minute
 	installTimeout = 5 * time.Minute  // skillsctl INSTALL_TIMEOUT_S: downloads, file by file
 	scanTimeout    = 3 * time.Minute  // skillsctl SCAN_TIMEOUT_S: hashing every skills folder
+	filingTimeout  = 5 * time.Minute  // control.py ISSUES_FILE_TIMEOUT_S: one issue after the other
 	compactTimeout = 30 * time.Minute // compacting every run of every repository
 )
 
@@ -131,6 +135,7 @@ var libraryKinds = map[string][]string{
 	"findings.dismiss": {"project", "fps", "reason"},
 	"findings.reopen":  {"project", "fps"},
 	"findings.to-file": {"project", "fps", "title"},
+	"findings.file":    {"project", "fps", "title", "dry_run"},
 	"triage.start":     {"project", "spec", "max_findings"},
 	"triage.apply":     {"project", "triage", "proposal", "hash"},
 	"triage.reject":    {"project", "triage", "proposal", "reason"},
@@ -331,6 +336,8 @@ func (r *Runner) planFindings(ctx context.Context, q *libraryRequest) (libraryPl
 	plan := libraryPlan{lock: "findings\x00" + p.ID}
 	tail := []string{"--actor", "ui", "--json"}
 	switch q.Kind {
+	case "findings.file":
+		return planFiling(plan, p, root, q)
 	case "findings.fix", "findings.dismiss", "findings.reopen", "findings.to-file":
 		fps, err := fingerprints(q.FPs)
 		if err != nil {
@@ -366,9 +373,9 @@ func (r *Runner) planFindings(ctx context.Context, q *libraryRequest) (libraryPl
 			args = option(args, "reason", reason)
 		case "findings.to-file":
 			if q.Title != nil {
-				title := strings.TrimSpace(*q.Title)
-				if title == "" || utf8.RuneCountInString(title) > maxFindingTitle || !printable(title) {
-					return libraryPlan{}, invalid("title must be one line of 1 to %d characters", maxFindingTitle)
+				title, err := issueTitle(*q.Title)
+				if err != nil {
+					return libraryPlan{}, err
 				}
 				args = option(args, "title", title)
 			}
@@ -417,6 +424,44 @@ func (r *Runner) planFindings(ctx context.Context, q *libraryRequest) (libraryPl
 		plan.steps = [][]string{append(args, tail...)}
 	}
 	return plan, nil
+}
+
+// planFiling is an issue on GitHub for each of some findings, or with a title one for all of them. Its dry run is the
+// same command without --apply: it says what each issue would be, and changes nothing.
+func planFiling(plan libraryPlan, p Project, root string, q *libraryRequest) (libraryPlan, error) {
+	fps, err := fingerprints(q.FPs)
+	if err != nil {
+		return libraryPlan{}, err
+	}
+	if len(fps) > maxFiled {
+		return libraryPlan{}, invalid("fps must be at most %d findings: that many are filed at once", maxFiled)
+	}
+	args := []string{"issues", root, "--all-runs", "--include-plausible", "--only", strings.Join(fps, ","), "--max-issues", strconv.Itoa(len(fps))}
+	title := ""
+	if q.Title != nil {
+		if title, err = issueTitle(*q.Title); err != nil {
+			return libraryPlan{}, err
+		}
+		args = option(args, "title", title)
+	}
+	if !q.DryRun {
+		args = append(args, "--apply")
+	}
+	sort.Strings(fps)
+	plan.steps = [][]string{append(args, "--json")}
+	plan.gate = strings.Join(append([]string{p.ID, title}, fps...), "\x00")
+	plan.dryRun = q.DryRun
+	plan.timeout = filingTimeout
+	return plan, nil
+}
+
+// issueTitle is the title of an issue: one line of 1 to 200 characters.
+func issueTitle(text string) (string, error) {
+	title := strings.TrimSpace(text)
+	if title == "" || utf8.RuneCountInString(title) > maxFindingTitle || !printable(title) {
+		return "", invalid("title must be one line of 1 to %d characters", maxFindingTitle)
+	}
+	return title, nil
 }
 
 // option is `--name value`, or `--name=value` for a value that starts with "-", so that the CLI does

@@ -10,5 +10,5 @@ for script in scripts/*.sh tests/*.sh; do bash -n "$script"; done
 python3 tests/run_tests.py "$@"
 if command -v node >/dev/null 2>&1; then
   node --check bin/forge.js
-  for f in ui/forge_ui/static/*.js; do node --check "$f"; done
+  for f in scripts/*.js ui/forge_ui/static/*.js; do node --check "$f"; done
 fi

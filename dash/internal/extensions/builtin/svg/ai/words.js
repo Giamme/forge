@@ -146,4 +146,4 @@ export function foldersSay(library, entries) {
 
 const ENGINES = { tracer: 'traced', model: 'drawn by the small model', ai: 'drawn by an AI' }
 // takeSay is a result in a line.
-export const takeSay = ({ id, title, engine, by, about, from, kept }) => `- ${id} ${quoted(title)}: ${ENGINES[engine] ?? 'drawn'}${engine === 'ai' && by ? ` (${by})` : ''}${from ? ` from ${from}` : ''}${about ? `, for ${quoted(about, 120)}` : ''}${kept ? `. Kept as ${kept}` : ''}`
+export const takeSay = ({ id, title, engine, by, about, from, why, kept }) => `- ${id} ${quoted(title)}: ${ENGINES[engine] ?? 'drawn'}${engine === 'ai' && by ? ` (${by})` : ''}${from ? ` from ${from}` : ''}${why ? ', not done' : ''}${about ? `, for ${quoted(about, 120)}` : ''}${kept ? `. Kept as ${kept}` : ''}`

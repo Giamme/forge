@@ -41,7 +41,7 @@ attribute_commit() { # attribute_commit <k>
 attribute_scratch_pick() { # attribute_scratch_pick <wt_root>
   local root="$1" name="_attribute" i=0
   while :; do
-    if ! { [ -s "$ATTR_PLAN/tasks.tsv" ] && all_ids "$ATTR_PLAN/tasks.tsv" | grep -qxF -- "$name"; } \
+    if ! { [ -s "$ATTR_PLAN/tasks.tsv" ] && has_id "$ATTR_PLAN/tasks.tsv" "$name"; } \
        && { [ ! -e "$root/$name" ] || { [ -e "$root/$name/.git" ] && ! git -C "$root/$name" symbolic-ref -q HEAD >/dev/null 2>&1; }; }; then
       break
     fi

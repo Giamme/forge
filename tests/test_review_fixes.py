@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / 'scripts'
 FIXED = '- [P2][FIXED] a.txt:1 — it said implemented, now it says fixed {reach=main origin=new evidence=ran}'
 LEFT = '- [P1][CONFIRMED] a.txt:1 — still wrong {reach=main origin=new evidence=ran}'
+LARGE = ''.join(f'line {n}\n' for n in range(8))
 
 _spec = importlib.util.spec_from_file_location('forge_contract_under_test', SCRIPTS / 'forge-contract.py')
 contract = importlib.util.module_from_spec(_spec)
@@ -357,7 +358,30 @@ class TakeFixesTests(unittest.TestCase):
     def test_a_repair_over_the_limit_is_refused(self):
         self.write(self.snap, {'a.txt': ''.join(f'line {n}\n' for n in range(220))})
         self.refused('it changed 221 lines, over the limit of 200')
+        self.assertEqual(self.sh('forge_repair_unread "$1"', self.dir).returncode, 1)
         self.assertEqual(self.take(FORGE_FIX_MAX_LINES='300').returncode, 0)
+        self.assertEqual(self.sh('forge_repair_unread "$1"', self.dir).returncode, 1)
+
+    def test_a_repair_over_the_limit_is_taken_where_a_review_of_its_own_reads_it(self):
+        self.write(self.snap, {'a.txt': ''.join(f'line {n}\n' for n in range(220))})
+        take = lambda *declared, **env: self.sh('forge_take_fixes "$@"', self.snap, self.wt, self.base, self.reviewed, self.dir, *declared,
+                                                'fixed in review', 'read', **env)
+        done = take('a.txt')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.state(), f"taken {self.git('rev-parse', 'HEAD')} 1 221 unread {self.reviewed}")
+        self.assertEqual(self.git('rev-parse', 'HEAD^'), self.reviewed)
+        asked = self.sh('forge_repair_unread "$1"', self.dir)
+        self.assertEqual((asked.returncode, asked.stdout.strip()), (0, self.reviewed))
+        # With a limit of 0 every repair is one that has to be read.
+        self.git('reset', '-q', '--hard', self.reviewed)
+        self.write(self.snap, {'a.txt': 'fixed\n'})
+        self.assertEqual(take('a.txt', FORGE_FIX_MAX_LINES='0').returncode, 0)
+        self.assertRegex(self.state(), r'^taken [0-9a-f]{40} 1 2 unread ')
+        # Its size is all that such a review makes up for.
+        self.git('reset', '-q', '--hard', self.reviewed)
+        self.write(self.snap, {'keep.txt': 'changed\n'})
+        self.assertEqual(take('a.txt').returncode, 1)
+        self.assertEqual(self.state(), "refused it changed keep.txt, which is not one of the task's files")
 
     def test_a_copy_that_no_longer_holds_the_change_is_refused(self):
         self.git('checkout', '-q', 'HEAD~1', at=self.snap)         # to try the old behaviour, and never back
@@ -492,6 +516,131 @@ class RunTests(unittest.TestCase):
         self.assertIn("refused it changed base.txt, which is not one of the task's files", (task / 'review.fixes').read_text())
         self.assertIn('[P2][CONFIRMED] a.txt:1', (task / 'qa.last').read_text())
         self.assertFalse((task / 'merged').exists())
+
+    def large(self, *flags, table, qa='opus', run=('--retry-failed', 1)):
+        """A run whose reviewer repairs 9 lines where 5 go in unread."""
+        p, _table = self.plan('--review-fixes', *flags, qa=qa)
+        self.scenario({'a.qa.1': {'writes': {'a.txt': LARGE}, 'findings': FIXED, 'verdict': 'PASS'}, **table})
+        self.env['FORGE_FIX_MAX_LINES'] = '5'
+        return p, self.run_script('forge-parallel.sh', 'run', p, *run)
+
+    def rows(self, p):
+        return [line.split('\t')[1:3] for line in (p / 'tasks/a/attempts.tsv').read_text().splitlines()]
+
+    def reviewers(self, p):
+        """The alias that ran each review of the task, oldest first."""
+        return [dict(line.split('=', 1) for line in path.read_text().splitlines() if '=' in line)['alias']
+                for path in sorted((p / 'tasks/a').glob('attempts/qa-*/qa.resolved'), key=lambda path: path.stat().st_mtime_ns)]
+
+    def test_a_repair_over_the_limit_is_read_by_a_review_of_its_own_before_it_merges(self):
+        p, result = self.large(table={'a.dwarf.1': {'message': 'Built it. Uploads still run scripts.'}})
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(self.calls(), ['dwarf', 'qa', 'qa'], 'nobody implements it again')
+        self.assertEqual(self.merged(p), LARGE)
+        task = p / 'tasks/a'
+        self.assertEqual(self.rows(p)[:2], [['1', 'INVALIDATED'], ['1', 'PASS']])
+        told = (task / 'task.out').read_text()
+        self.assertIn('a: that is more than goes in unread (5 lines), so a second review reads it before it merges', told)
+        asked = (task / 'qa.input').read_text()
+        self.assertIn('## Findings from an earlier review of this same change\nforge: the reviewer that wrote this fixed the findings marked '
+                      '[FIXED] itself.\nNobody else has read those changes yet: 9 lines, where 5 is the most that goes in on the word of the '
+                      'reviewer that made them.\n\n- [P2][FIXED] a.txt:1', asked)
+        self.assertIn("The changes since that review, below, are that reviewer's own.", asked)
+        since = asked[asked.index('### Changes since that review'):]
+        self.assertIn('-implemented\n+line 0\n', since[:since.index('\n```\n')])
+        # What the implementer said goes to it as to the first reviewer: it answered none of these findings.
+        self.assertIn(contract.said_text('Built it. Uploads still run scripts.'), asked)
+        self.assertNotIn("The implementer's reply", asked)
+        kept = (task / 'review.fixes.tsv').read_text().rstrip('\n').split('\t')
+        self.assertRegex(' '.join(kept[1:]), r'^1 taken [0-9a-f]{40} 1 9 unread [0-9a-f]{40}$')
+
+    def test_what_that_review_finds_goes_to_the_next_attempt_which_starts_from_the_repair(self):
+        p, result = self.large(table={'a.qa.2': {'findings': LEFT, 'verdict': 'FAIL'}, 'a.dwarf.2': {'no_edit': True, 'files': {'a.txt': LARGE + 'more\n'}}})
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(self.calls(), ['dwarf', 'qa', 'qa', 'dwarf', 'qa'])
+        self.assertEqual(self.rows(p)[:3], [['1', 'INVALIDATED'], ['1', 'FAIL'], ['2', 'PASS']])
+        self.assertEqual(self.merged(p), LARGE + 'more\n')
+        task = p / 'tasks/a'
+        told = (task / 'dwarf.input').read_text()
+        self.assertIn('## Your previous attempt was reviewed and rejected\n' + LEFT, told)
+        self.assertNotIn('+line 0', (task / 'changes.since.diff').read_text())
+
+    def test_a_reviewer_that_leaves_a_finding_open_sends_its_large_repair_to_the_next_attempts_review(self):
+        p, result = self.large(table={'a.qa.1': {'writes': {'a.txt': LARGE}, 'findings': FIXED + '\n' + LEFT, 'verdict': 'FAIL'},
+                                      'a.dwarf.2': {'no_edit': True, 'files': {'a.txt': LARGE + 'more\n'}}})
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(self.calls(), ['dwarf', 'qa', 'dwarf', 'qa'])
+        self.assertEqual(self.rows(p)[:2], [['1', 'FAIL'], ['2', 'PASS']])
+        task = p / 'tasks/a'
+        told = 'its changes are committed in your working tree. Address the ones still open.\nNobody else has read those changes yet: 9 lines,'
+        self.assertIn(told, (task / 'dwarf.input').read_text())
+        self.assertIn(told, (task / 'qa.input').read_text())
+        since = (task / 'changes.since.diff').read_text()
+        self.assertIn('+line 0', since)
+        self.assertIn('+more', since)
+
+    def test_an_accepted_task_says_that_nobody_read_the_repair(self):
+        p, _result = self.large(table={'a.qa.1': {'writes': {'a.txt': LARGE}, 'findings': FIXED + '\n' + LEFT, 'verdict': 'FAIL'}}, run=())
+        done = self.run_script('forge-parallel.sh', 'accept', p, 'a', '--reason', 'fine', '--approved')
+        self.assertEqual(done.returncode, 0, done.stdout)
+        self.assertEqual(self.merged(p), LARGE)
+        self.assertIn('Nobody else has read those changes yet: 9 lines, where 5 is', (p / 'tasks/a/known_issues.md').read_text())
+
+    def test_another_model_of_the_pool_reads_the_repair_and_the_tasks_own_reviewer_where_that_one_cannot(self):
+        limit = {'rc': 1, 'verdict': 'none', 'stderr': "You've hit your usage limit. Try again in 2 hours."}
+        for table, read_by, calls in (({}, ['opus', 'sol'], 3), ({'a.qa.2': limit}, ['opus', 'sol', 'opus'], 4)):
+            with self.subTest(read_by=read_by):
+                self.setUp()
+                p, result = self.large('--qa', 'opus,sol', '--dwarf', 'sol', table=table, qa='-')
+                self.assertEqual(result.returncode, 0, result.stdout)
+                self.assertEqual(self.merged(p), LARGE)
+                self.assertEqual(self.reviewers(p), read_by)
+                self.assertEqual(len(self.calls()), calls)
+                self.assertEqual(self.rows(p)[:2], [['1', 'INVALIDATED'], ['1', 'PASS']])
+                row = next(line for line in (p / 'tasks.tsv').read_text().splitlines() if line.startswith('a\t'))
+                self.assertEqual(row.split('\t')[5], 'opus', 'the other one is for that review alone')
+
+    def test_a_reading_that_came_to_no_verdict_is_asked_for_again_and_until_then_nobody_has_read_it(self):
+        p, _result = self.large('--qa', 'opus,sol', '--dwarf', 'sol', qa='-', run=(),
+                                table={'a.qa.2': {'findings': 'I stopped here.', 'verdict': 'none'}})
+        task = p / 'tasks/a'
+        self.assertEqual((task / 'status').read_text().strip(), 'UNKNOWN')
+        self.assertRegex((task / 'review.fixes').read_text(), r'^taken [0-9a-f]{40} 1 9 unread [0-9a-f]{40}\n$')
+        self.assertTrue((task / 'review.fixes.diff').exists())
+        done = self.run_script('forge-parallel.sh', 'retry', p, 'a')
+        self.assertEqual(done.returncode, 0, done.stdout)
+        self.assertEqual(self.merged(p), LARGE)
+        self.assertEqual((self.calls(), self.reviewers(p)), (['dwarf', 'qa', 'qa', 'qa'], ['opus', 'sol', 'sol']))
+        self.assertIn("are that reviewer's own", (task / 'qa.input').read_text())
+        self.assertFalse((task / 'review.fixes').exists(), 'it has been read')
+
+    def test_a_second_repair_over_the_limit_goes_to_the_next_attempt_instead_of_being_lost(self):
+        more = LARGE.replace('line', 'row')
+        p, result = self.large(table={'a.qa.2': {'writes': {'a.txt': more}, 'findings': FIXED, 'verdict': 'PASS'},
+                                      'a.dwarf.2': {'no_edit': True, 'files': {'a.txt': more}}})
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(self.calls(), ['dwarf', 'qa', 'qa', 'dwarf', 'qa'])
+        task = p / 'tasks/a'
+        carried = task / 'retry_findings.fixes.diff'
+        told = (task / 'dwarf.input').read_text()
+        self.assertIn(f'to repair these findings are in {carried}, as a diff on top of the work it reviewed.', told)
+        self.assertIn('over the limit of 5), so what it had marked fixed is open again.', told)
+        self.assertIn('+row 7\n', carried.read_text())
+        # Each review keeps what became of its repair: the next one replaces review.fixes.
+        said = [line.split('\t')[1:] for line in (task / 'review.fixes.tsv').read_text().splitlines()]
+        self.assertEqual([said[0][1].split()[0], *said[1:]], ['taken', ['1', 'refused it changed 16 lines, over the limit of 5']])
+
+    def test_what_a_reviewer_did_in_a_copy_of_other_work_is_no_repair_to_go_on_from(self):
+        p, _table = self.plan('--review-fixes')
+        task = p / 'tasks/a'
+        (task / 'qa.last').write_text(FIXED + '\nFORGE_VERDICT: PASS\n')
+        (task / 'review.fixes.diff').write_text('diff --git a/a.txt b/a.txt\n')
+        for why, handed in (('its copy no longer holds the reviewed change', False), ('it changed 201 lines, over the limit of 200', True)):
+            (task / 'review.fixes').write_text(f'refused {why}\n')
+            subprocess.run(['bash', '-c', 'SKILL_DIR="$1"; . "$1/scripts/forge-lib-task.sh"; carry_findings "$2"', '_', str(ROOT), str(task)],
+                           env=self.env, check=True)
+            self.assertEqual((task / 'retry_findings.fixes.diff').exists(), handed, why)
+            self.assertEqual('as a diff on top of the work it reviewed' in (task / 'retry_findings.md').read_text(), handed, why)
 
     def test_one_task_on_the_whole_repository_takes_a_repair_in_a_file_it_did_not_touch(self):
         p, _table = self.plan('--review-fixes', files='.')

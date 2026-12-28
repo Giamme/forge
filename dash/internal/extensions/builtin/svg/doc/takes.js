@@ -20,8 +20,8 @@ const sizeOf = (take) => take.size ?? take.text.length
 // A take is {id, when, text, title, folder (where it is to go), engine: tracer | model | ai | run, by, from (the picture's
 // path, or its name), copied (that a copy of the picture is kept), about (the words it was made from), request (the id of
 // what was asked for, asks.js), settings (what the tracer or the model was told), tokens, seconds and why (of the model:
-// how much it wrote, how long that took, and what ended it early), size (of the text and the copy), kept (the path it was
-// put at), gone (when it was thrown away)}.
+// how much it wrote, how long that took, and what ended it early), rest (the id by which the model can go on with it, for a
+// day: model/notes.js), size (of the text and the copy), kept (the path it was put at), gone (when it was thrown away)}.
 export class Takes {
   constructor(bridge) {
     this.bridge = bridge
@@ -83,18 +83,22 @@ export class Takes {
   }
 
   // add puts new ones before all others, in the order they were given. picture is an address that holds a copy of the
-  // picture that one was drawn from.
+  // picture that one was drawn from. instead is the rest that the model went on with: the result that had it goes, or only
+  // has it no more where it is in the project.
   add = (...takes) =>
     this.turn(async () => {
       const made = []
-      for (const { picture, ...take } of takes) {
+      const on = new Set()
+      for (const { picture, instead, ...take } of takes) {
+        if (instead) on.add(instead)
         const one = { id: fresh(), when: Date.now(), ...take, ...(picture && { copied: true }), size: take.text.length + (picture?.length ?? 0) }
         await this.put(textOf(one.id), one.text)
         if (picture) await this.put(copyOf(one.id), picture)
         this.texts.set(one.id, one.text)
         made.push(one)
       }
-      await this.fit(() => this.alter(() => void (this.all = [...made, ...this.all])))
+      const others = (take) => (!on.has(take.rest) ? take : take.kept ? { ...take, rest: undefined } : [])
+      await this.fit(() => this.alter(() => void (this.all = [...made, ...this.all.flatMap(others)])))
       return made
     })
 

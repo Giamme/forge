@@ -886,8 +886,25 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
         result = subprocess.run([forge_proc.bash_executable(), script, '_merge', str(plan), name])
         if result.returncode and status(name) == 'PASS':
             mark(name, 'ERROR')
-        elif brief_mode != 'off' and status(name) == 'MERGED':
-            brief_stale(name)
+        elif status(name) == 'MERGED':
+            if brief_mode != 'off':
+                brief_stale(name)
+            overtaken()
+
+    def overtaken() -> None:
+        """Put back each task that waits for a person because its review asks for files of other tasks (#149), once those
+        tasks have changed them: the same work is reviewed again with theirs in it. forge-parallel.sh's _prepare_retry
+        --overtaken says whether that is so, and leaves the task as it is where it is not."""
+        for name in tasks:
+            if interrupted or graceful:
+                return
+            if name in pending or name in active or status(name) != 'NEEDS_DECISION' \
+                    or not (plan / 'tasks' / name / 'outside.json').is_file():
+                continue
+            if subprocess.run([forge_proc.bash_executable(), script, '_prepare_retry', str(plan), name,
+                               '--overtaken']).returncode == 0:
+                pairs_cache.pop(name, None)
+                pending.insert(0, name)
 
     def brief_stale(name: str) -> None:
         """Flag the open questions of the tasks that depend on a merge that touched undeclared files.
@@ -1859,6 +1876,8 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
         result = subprocess.run([forge_proc.bash_executable(), script, '_merge_group', str(plan), gid])
         if result.returncode != 0 and requeue_ok and not interrupted and not graceful:
             requeue_members(gid)   # a member the merge invalidated, when its review is what was voided
+        elif result.returncode == 0:
+            overtaken()
 
     def rereview(gid: str) -> bool:
         """An UNKNOWN verdict is reviewed again once per unit of the group's own budget (--retry-failed N),
@@ -2215,6 +2234,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
             elif state == 'UNKNOWN':
                 if not rereview(gid):
                     group_line(gid)
+        overtaken()     # what a task waits for may have merged with no scheduler there: a `retry` or an `accept` of its owner
         swept = time.monotonic()
         while pending or active or waiting_scopes() or sweep_due() or ready_groups() or splits_went_on():
             # Reap before honouring the stop. A signal during the sleep, and a task

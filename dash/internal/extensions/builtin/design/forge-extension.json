@@ -1022,7 +1022,7 @@
           },
           "rename": {
             "type": "object",
-            "description": "Old names to new ones, everywhere they are used",
+            "description": "Old names to new ones, everywhere they are used. In set, say such a token by its new name",
             "maxProperties": 60,
             "additionalProperties": {
               "type": "string",

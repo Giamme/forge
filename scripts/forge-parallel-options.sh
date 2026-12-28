@@ -53,6 +53,8 @@
 #                                                                  tasks already stopped are decided again
 #   --no-escalate-effort    run retry         (removes the file)   turn that step off (the default)
 #   --final-review SPEC     integrate         $PLAN/final_qa       QA spec for the whole-run review
+#   --no-final-review       integrate         (this run only)      no such review, though the plan's profile
+#                                                                  names a reviewer for it
 #   --sweep Pn              run               (this run only)      once every task merged, fix the open findings
 #                                                                  at Pn or worse in a few tasks, one per file
 #   --sweep-plausible       run               (this run only)      the sweep takes PLAUSIBLE findings too
@@ -76,6 +78,7 @@ PP_INFRA_RETRIES=0
 PP_RETRY_FAILED_SET=0     # given on this command line, so a frozen profile's value does not replace it
 PP_INFRA_RETRIES_SET=0
 PP_FINAL_REVIEW=""
+PP_NO_FINAL_REVIEW=0
 PP_SWEEP=""
 PP_SWEEP_MAX=5
 PP_SWEEP_MAX_SET=0
@@ -214,8 +217,11 @@ forge_pp_flag() {
       PP_SHIFT=1; rm -f "$plan/setup_before_verify" ;;
     --final-review)
       [ "$cmd" = integrate ] || return 1
-      PP_FINAL_REVIEW="${2:?--final-review needs a QA spec}"
+      PP_FINAL_REVIEW="${2:?--final-review needs a QA spec}"; PP_NO_FINAL_REVIEW=0
       printf '%s' "$PP_FINAL_REVIEW" > "$plan/final_qa" ;;
+    --no-final-review)
+      [ "$cmd" = integrate ] || return 1
+      PP_SHIFT=1; PP_FINAL_REVIEW=""; PP_NO_FINAL_REVIEW=1 ;;
     *) return 1 ;;
   esac
   return 0

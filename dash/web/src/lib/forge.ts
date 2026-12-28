@@ -4,7 +4,7 @@
 // contract test (forge.contract.test.ts) runs these shapes against forge-ui's demo runs, so a field
 // forge renames or retypes fails a test before it blanks a panel.
 import { CallFailure } from './failure'
-import { arr, bool, int, type Infer, lazy, literal, nullable, num, obj, type ObjectOf, optional, rec, type Shape, str, unknown } from './shape'
+import { arr, bool, int, type Infer, lazy, literal, nullable, num, obj, type ObjectOf, optional, rec, type Shape, str, union, unknown } from './shape'
 
 const severity = literal('P0', 'P1', 'P2', 'P3')
 
@@ -94,7 +94,9 @@ const runFields = {
   at_work: optional(obj('at work', { command: str, at: nullable(num) })),
   split: optional(RunSplit),
   worked: optional(nullable(num)), // seconds, of the commands on it that have ended
-  landed: optional(obj('landed', { branch: nullable(str), at: nullable(num) })), // forge took all of its work into this branch
+  // The branch that has all of its work. at: forge took it in then. remote: the branch is a server's, as origin/main, and
+  // the user's own does not have the work yet.
+  landed: optional(obj('landed', { branch: nullable(str), at: nullable(num), remote: optional(bool) })),
   // The run whose work it goes on from, and those that go on from its own (`forge run plan --after`).
   after: optional(nullable(obj('the run before', { key: str, run_id: nullable(str), path: str }))), // run_id is null once it is gone
   followed_by: optional(arr(obj('a run after', { key: str, run_id: nullable(str) }))),
@@ -143,6 +145,9 @@ export const Execution = obj('Execution', {
   verdict: nullable(str),
   findings: nullable(FindingsSummary),
   purpose: optional(literal('merge')), // it puts a task's finished work together with what merged before it
+  // What became of what this reviewer repaired itself: `findings` of them, `files` and `lines` that forge took, or why not.
+  // `unread`: too much of it to go in on its word alone, and no other review has read it yet.
+  repair: optional(obj('repair', { taken: bool, findings: int, files: nullable(int), lines: nullable(int), why: nullable(str), unread: optional(bool) })),
 })
 export type Execution = Infer<typeof Execution>
 
@@ -323,6 +328,9 @@ const taskFields = {
   steer_sending: optional(arr(SteerMessage)),
   steer_live: optional(nullable(int)), // the attempt whose implementer takes messages now (claude, openclaude)
   group: optional(nullable(str)),
+  // The pictures there are of its pages (TaskDetail has them): how many show it as it is now, since when forge takes more,
+  // and when the last were there. Absent when forge took none.
+  screens: optional(obj('pictures of its pages', { images: int, taking: nullable(num), at: nullable(num) })),
 }
 
 // What was decided about splitting a task into parts and, for one that was, the plan they are in (sub).
@@ -508,7 +516,8 @@ export const RunDetail = obj('RunDetail', {
     verify_retries: optional(nullable(int)),
     final_qa: nullable(str),
     planner: optional(nullable(str)), // who splits a task when nobody names another; absent from an older forge
-    profile: nullable(obj('profile', { name: str, level: str, overridden: arr(str) })),
+    // final_reviewer reviews the whole run on its way into your branch, unasked; absent from an older forge.
+    profile: nullable(obj('profile', { name: str, level: str, overridden: arr(str), final_reviewer: optional(nullable(str)) })),
   }),
   verification: nullable(Verification),
   waves: arr(arr(str)),
@@ -523,6 +532,14 @@ export const RunDetail = obj('RunDetail', {
 })
 export type RunDetail = Infer<typeof RunDetail>
 
+// Remote is the branch of a server that one of the user's follows, as git last fetched it.
+export const Remote = obj("the server's branch", {
+  branch: str, // origin/main
+  behind: int, // how many of its commits are not here
+  ahead: int, // how many are here alone
+})
+export type Remote = Infer<typeof Remote>
+
 // RunLanding: where `forge integrate` would take the run's work now, asked of git when a page shows it. Of a solo run, what
 // became of its change, which its dwarf made in the user's own files.
 export const RunLanding = obj('RunLanding', {
@@ -530,8 +547,9 @@ export const RunLanding = obj('RunLanding', {
   gone: bool, // the repository is not there
   branch: nullable(str), // the one checked out in it; null: none is
   has: nullable(bool), // whether it holds the run's work already, however it got there
+  remote: optional(nullable(Remote)), // the branch of a server that it follows, when that one holds the work and it does not
   // Forge takes nothing in over these. Of a solo run: those of its own files that are changed and not committed yet.
-  dirty: nullable(obj('changes not committed', { total: int, paths: arr(str) })),
+  dirty: nullable(obj('changes not committed', { total: int, paths: arr(str), new: optional(bool) })), // new: files of the user's own that the run brings too
   others: optional(nullable(int)), // a solo run: how many files of the user's are changed beside its own
   alone: optional(nullable(bool)), // a solo run: nothing but dirty is changed, forge's memory neither
   change: nullable(obj('what the run changed', { files: int, added: int, removed: int })),
@@ -559,6 +577,20 @@ const Answered = obj('answer', {
 })
 export type Answered = Infer<typeof Answered>
 
+// Shot is a picture of one of a task's pages, with what the project's own .forge/screenshots said of it.
+export const Shot = obj('picture', {
+  file: str,
+  route: nullable(str),
+  width: nullable(union(num, str)), // of the window it was taken in
+  state: nullable(str),
+  title: nullable(str),
+})
+export type Shot = Infer<typeof Shot>
+
+// Shots is a set of them taken in one go. status is ok, failed, timeout or, while they are taken, running.
+const Shots = obj('pictures', { status: nullable(str), reason: nullable(str), images: arr(Shot) })
+export type Shots = Infer<typeof Shots>
+
 // TaskDetail: the lazy part of a task, read when its inspector tab opens.
 export const TaskDetail = obj('TaskDetail', {
   run: str,
@@ -574,6 +606,24 @@ export const TaskDetail = obj('TaskDetail', {
   }),
   reviews: arr(Review),
   answers: optional(arr(Answered)), // what a person answered to its questions, the oldest first; absent from an older forge
+  // The pictures of its pages, each null when there was no such capture: after its merge, for its last review with what it
+  // was like before the task and the pictures that its brief names, and for its implementer, who asked to see it.
+  screenshots: optional(nullable(obj('pictures after the merge', { ...Shots.fields, started: nullable(num), ended: nullable(num) }))),
+  review_screens: optional(
+    nullable(
+      obj('pictures for a review', {
+        status: nullable(str),
+        attempt: nullable(str),
+        started: nullable(num),
+        ended: nullable(num),
+        after: Shots,
+        before: Shots,
+        references: arr(obj('reference', { file: str, path: nullable(str), note: nullable(str) })),
+        missing_references: arr(obj('missing reference', { path: nullable(str), reason: nullable(str) })),
+      }),
+    ),
+  ),
+  capture_request: optional(nullable(obj('pictures an implementer asked for', { ...Shots.fields, attempt: nullable(str), request: nullable(str), ended: nullable(num) }))),
   truncated: arr(str),
   warnings: arr(str),
 })

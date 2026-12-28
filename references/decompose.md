@@ -161,6 +161,12 @@ model *and* the harness it runs through. A comma-list pools several models withi
 and round-robins across them — useful when a tier has more tasks than one provider should
 carry, since distinct harnesses have independent quotas.
 
+A task's reviewer is not the model that writes it, as long as its pool has another. With
+`--dwarf sonnet:low,terra:medium --qa sonnet:low,terra:medium` each task goes to the other of the
+two: a reviewer whose turn it is passes a task that it writes itself to the next of the pool. The
+model counts, not the alias or the harness. In a pool of one model at several efforts, the
+reviewer takes another effort than the implementer's. A reviewer written into a row stays.
+
 Resolution order per task: explicit column value → the tier's rule → plain `--dwarf` → and if
 none of those exist, `UNASSIGNED`. An `UNASSIGNED` task makes `plan` exit 2 and `run` refuse
 outright. Forge does not invent a model when the user has not said which one should spend
@@ -478,6 +484,9 @@ So:
 
 - Split along independently verifiable behaviour and explicit interfaces, not to make more
   parallel tasks. A task should still be reviewable and correct on its own.
+- A task that changes what a person sees on a web page gets a `## Screens` section before its criteria, one
+  line for each view (`- /shop at 1280 and 390, press "Add to cart"`): its reviewers then see those views, and
+  the buttons that a click does not reach ([what a change looks like](decompose-opt-in.md#what-a-change-looks-like)).
 - End every `prompt.md` with an `## Acceptance criteria` section: observable checks the
   reviewer can verify (a behaviour, a command that passes, a file that exists), not
   restated goals. A command names the task's own tests, never the whole suite: the run's

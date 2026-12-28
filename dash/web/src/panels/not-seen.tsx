@@ -1,15 +1,16 @@
 // NotSeen says what a run will not see, for it starts from the last commit of the branch that is checked out: what is not
-// committed, first of all what its goal names, as a board that was drawn a minute ago; and what is on another branch, where
-// the goal is about that one. The keys open a terminal with the line typed, and once it is done the words go by themselves
-// (lib/checkout.ts).
+// committed, first of all what its goal names, as a board that was drawn a minute ago; what is on another branch, where
+// the goal is about that one; and what the server's branch has beyond it, as a pull request that was merged on GitHub. The
+// keys open a terminal with the line typed, and once it is done the words go by themselves (lib/checkout.ts).
 import { useMemo, type ReactNode } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Button } from '@/components/ui/button'
 import { finderOf, useCheckout } from '@/lib/checkout'
 import { useAppStatus } from '@/lib/live'
+import type { Newest } from '@/lib/plans'
 import { cn } from '@/lib/utils'
-import { listed } from '@/lib/words'
-import { saveByHand, switchByHand } from '@/workbench/by-hand'
+import { counted, listed } from '@/lib/words'
+import { pullByHand, saveByHand, switchByHand } from '@/workbench/by-hand'
 import { useCommands } from '@/workbench/context'
 
 const SHOWN = 3
@@ -19,20 +20,28 @@ interface NotSeenProps {
   folder: string // that the run starts in
   names: readonly string[] // what the goal names, or its tasks are to change (pathsIn)
   branch?: string // that the goal is about; '': none it is known of
+  newest?: Newest | null // the commit that has it, likewise, which counts while its branch is the one checked out
   all?: boolean // speaks of the other files too, when none of them is named
+  fetched?: boolean // speaks of all that the server's branch has beyond the one here, as git last fetched it
   inside?: boolean // the folder is one inside its repository
   className?: string
 }
 
-export function NotSeen({ folder, names, branch = '', all, inside, className }: NotSeenProps) {
+export function NotSeen({ folder, names, branch = '', newest, all, fetched, inside, className }: NotSeenProps) {
   const store = useCommands()
-  const found = useCheckout(folder && (all || branch || names.length) ? folder : null)
+  const files = !!all || !!branch || names.length > 0
+  const found = useCheckout(folder && (files || newest || fetched) ? folder : null, { files, commit: newest?.commit })
   const dirty = found?.dirty
   const find = useMemo(() => finderOf(dirty?.paths ?? NONE), [dirty])
   const named = useMemo(() => find(names), [find, names])
   const total = named.length || (all && dirty?.total) || 0
   const elsewhere = !!found?.dirty && !!branch && found.branch !== branch
-  if (!total && !elsewhere) return null
+  const here = found?.branch
+  const remote = found?.remote
+  const lacks = !!found?.lacks && here === newest?.branch
+  const behind = fetched && remote?.behind ? remote.behind : 0
+  const older = !!here && !elsewhere && (lacks || behind > 0)
+  if (!total && !elsewhere && !older) return null
   return (
     <div data-slot="not-seen" role="status" className={cn('flex flex-col gap-2', className)}>
       {elsewhere && (
@@ -42,6 +51,15 @@ export function NotSeen({ folder, names, branch = '', all, inside, className }: 
           text="A run starts from the branch that is checked out, so it will not see what is on the other."
           act="Switch to it"
           onAct={() => switchByHand(store, folder, branch)}
+        />
+      )}
+      {older && (
+        <Said
+          warns={lacks}
+          title={behind ? `${here} is ${counted(behind, 'commit')} behind ${remote!.branch}` : `Newer commits of ${here} are not on this computer yet`}
+          text={`A run starts from your last commit, so it will not see ${behind === 1 ? 'this one' : 'them'}.`}
+          act={`Bring ${here} up to date`}
+          onAct={() => pullByHand(store, folder, here, remote)}
         />
       )}
       {total > 0 && (

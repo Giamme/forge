@@ -5,7 +5,7 @@ import { write } from './format.js'
 import { FILE } from './doc.js'
 import { at } from './steps.js'
 import { worded } from './edit.js'
-import { folderOf, slugOf } from './library.js'
+import { baseOf, folderOf, slugOf } from './library.js'
 import { restamped } from '../out/glb.js'
 import { stampFor } from '../out/stamp.js'
 
@@ -79,7 +79,8 @@ export async function rename({ steps, library }, path, name, by) {
   if (slug === old) return path
   const to = `${folderOf(path)}/${slug}`
   if (taken(library, to)) throw new Error(`there is a model called ${slug} already`)
-  const exported = library.file(`${path}/${old}.glb`)
+  const beside = `${path}/${old}.glb`
+  const exported = library.file(beside)
   // What it was written out as elsewhere stays there, and says of which model it is now.
   const elsewhere = []
   for (const one of library.exports({ path }).filter((one) => folderOf(one.path) !== path)) elsewhere.push({ one, bytes: await library.bytes(one.path) })
@@ -90,8 +91,10 @@ export async function rename({ steps, library }, path, name, by) {
     const now = moved(text, path, to)
     await work.write(`${to}/${FILE}`, now)
     for (const { one, bytes } of elsewhere) {
+      const stamp = library.isOlder(one, text) ? { of: to } : stampFor(now, to)
+      const copied = library.stamps.of(one)?.at === beside && { at: `${to}/${slug}.glb` }
       await work.remove(one.path)
-      await work.create(one.path, restamped(bytes, library.isOlder(one, text) ? { scene: library.stamps.of(one).scene, of: to } : stampFor(now, to)))
+      await work.create(one.path, restamped(bytes, { ...stamp, ...copied }))
     }
   })
   await library.load()
@@ -106,15 +109,20 @@ export async function remove({ steps, library }, paths, by) {
   await library.load()
 }
 
-// put writes a file beside a model, or anywhere the extension may write, or the same one at several paths: bytes, or a
-// text. One that is there is replaced, which is taken back as well.
-export async function put({ steps, library }, paths, content, by, title) {
+// put writes a file beside a model, or anywhere the extension may write: bytes, or a text. files are [path, content] of
+// each. One that is there is replaced, which is taken back as well.
+export async function put({ steps, library }, files, by, title) {
   await steps.run({ title, by }, async (work) => {
-    for (const path of [paths].flat()) {
+    for (const [path, content] of files) {
       if (library.now.has(path)) await work.remove(path)
       await work.create(path, content)
     }
   })
   await library.load()
-  return paths
+}
+
+// out writes what was made of a model to each of some paths. A .glb says of itself where that is.
+export function out(on, paths, bytes, by) {
+  const of = (path) => (/\.glb$/i.test(path) ? restamped(bytes, { at: path }) : bytes)
+  return put(on, paths.map((path) => [path, of(path)]), by, `Export ${baseOf(paths[0])}`)
 }

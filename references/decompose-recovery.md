@@ -156,11 +156,14 @@ turns it off):
 
 - **Counting:** the count is the task's failed attempts (FAIL, or an implementer TIMEOUT) on its current model,
   from the fifth column of `attempts.tsv`, after the latest row of `tasks/<id>/decisions.tsv`.
-  Infrastructure stops, missing verdicts, `STALE` attempts and forge's own errors judge nothing and are skipped; a pass
+  Infrastructure stops, missing verdicts, reviews that do not count (`INVALIDATED`), `STALE` attempts and forge's own
+  errors judge nothing and are skipped; a pass
   or a change of model resets it. A lateral move does not: the streak carries across `tasks/<id>/lateral.tsv`.
 - **Escalation:** at the threshold, the next attempt goes to a different model in the next tier
   up of the pools given to `plan` (same position in the pool, as with exploration),
-  recorded in `escalations.tsv` and `tasks.tsv` like a `retry --dwarf`.
+  recorded in `escalations.tsv` and `tasks.tsv` like a `retry --dwarf`. Where that is the model of the
+  task's reviewer, the next of the reviewer's own pool that is neither takes over the review, and a note
+  says so; so it is after a pin and a `retry --dwarf`. With no other in the pool the reviewer stays.
 - **Stop:** when nothing is above (the model is in the top tier, or in no tier pool at
   all), the task stops as `NEEDS_DECISION` with reason `split` (see [When reviews don't converge](#when-reviews-dont-converge)).
   `tasks/<id>/split.suggested` still says to split it or name a model; the split is one choice
@@ -249,9 +252,10 @@ blocks, and a finding milder than the threshold does not. The check writes
 `tasks/<id>/outside.json`: a JSON list of `{path, owner, owners, owner_status}`. `owner` is the
 task that declares the path, or null when none does; `owners` is every such task; `owner_status`
 is `MERGED` when that task has `merged`, otherwise the text of its `status`, or `PENDING` when
-it has none, and null when there is no owner. If that does not hold, `outside.json` is removed
+it has none, and null when there is no owner. Two keys stand only where they apply: `came_in`
+and `waits` ([below](#work-of-other-tasks-that-comes-in-meanwhile)). If that does not hold, `outside.json` is removed
 and escalation runs as usual. `decision.md` lists each path as `path — declared by <id> (<status>)`
-or `path — declared by no task`, then the plan choices, which edit `tasks.tsv`: add the path to
+or `path — declared by no task`, and what has happened to it since, then the plan choices, which edit `tasks.tsv`: add the path to
 this task's `files`, make this task depend on the owner (edit its `deps`), or merge the two
 rows into one task. Then `forge-parallel.sh plan <plan>` again when no run is live, and
 `forge-parallel.sh retry <plan> <id> --decide retry=1 --reason "…" --approved`. The usual
@@ -281,8 +285,31 @@ brace; sweep, adopt, final and solo reviews are not, nor is the review of a task
 is `.`, which has no file outside it. The brace is its own, immediately before the facts
 brace: `- [P1][CONFIRMED] path/file.py:123 — {outside=a.py,b.py} {reach=main origin=new evidence=ran}`.
 
-`tasks/<id>/decision.md` gives the reasons and the choices. Nothing else resumes the task: not a
-re-run, not `--retry-failed`, not a retry budget and not a pin. A plain `retry` exits 2.
+#### Work of other tasks that comes in meanwhile
+
+Tasks run side by side, so the file that a review asks for may have been changed by its owner before the
+review ended: the copy that was reviewed was made earlier. Then nobody is asked. When every blocking finding
+names a path that the integration branch has changed since the task's base (`came_in` in `outside.json`:
+`[{task, commit}]`, the task null for an adopted commit), forge merges the branch into the task's reviewed
+commit and has the same work reviewed once more, with the findings and what came in told to the reviewer.
+No implementer runs. The first review does not count: its row in `attempts.tsv` is `INVALIDATED`, and the
+second has a row with the same attempt number, which spends one against the cap, as every review made again does.
+A second review that still asks for another task's file stops the task for you.
+
+- **The owner is still at work, or has not begun:** the task stops for you as above, and `decision.md` says
+  beside the path that a change of it starts that review by itself (`waits`: `owner`). The scheduler looks
+  after each merge, and once when a run starts. You can decide before that.
+- **The owner starts only after this task** (it depends on it, directly or through others): `decision.md` says so
+  (`waits`: `task`), and nothing starts by itself.
+- **The two do not merge:** the task stays as it was reviewed, and `decision.md` names the files that both changed.
+- **A path of the findings has no owner, or its owner merged before the copy was made:** nothing can come in, so
+  the task stops at once, as above.
+
+`tasks/<id>/overtaken.out` holds git's words of that merge. A member of a `review=group` group has no review of its
+own to make again, and stops as before.
+
+`tasks/<id>/decision.md` gives the reasons and the choices. Apart from what the last section says, nothing else
+resumes the task: not a re-run, not `--retry-failed`, not a retry budget and not a pin. A plain `retry` exits 2.
 
 `retry` holds the plan lock until its attempts end, so to resume several tasks side by side add
 `--no-dispatch` to each. It records the decision, carries the findings forward and starts nothing;
@@ -501,7 +528,8 @@ the next infrastructure stop. It runs at the dwarf stage and at the QA stage:
 - a **dwarf-stage** stop takes the next healthy model of the tier the task is running in: the tier
   recorded at its newest assignment (the plan's pick, explored or not, an escalation, a pin, a
   `retry --dwarf`, an earlier move), as long as it still runs that model; otherwise its difficulty.
-  A re-plan that keeps a row's model keeps its tier. A pinned implementer is not moved. No attempt
+  A re-plan that keeps a row's model keeps its tier. A pinned implementer is not moved, and none is
+  moved to the model of its reviewer: where two models are all there is, the task waits. No attempt
   is spent.
 - a **QA-stage** stop takes a reviewer of the same strength from `qa-routing.json`: the next member
   of the task's difficulty pool, then of `any`, on a pair nobody paused. Never the stopped
@@ -609,9 +637,12 @@ Four subcommands act on plans after tasks have run. Full usage and refusal condi
   over the combined result (`integration.base..tip`, or `parent..candidate`) in a disposable
   checkout with the goal, every task's requirements, known issues, drift, guard notes and the
   verification result in front of the reviewer. Same verdict/severity contract and
-  threshold gate as per-task QA; a mutation during the review is `INVALIDATED`; a `FAIL`
+  threshold gate as per-task QA, but for one rule (`gate --kind final`): a finding with
+  `reach=unusual` is a known issue, unless it is a P0 or the threshold is P3. A mutation during the review is `INVALIDATED`; a `FAIL`
   or missing verdict blocks `integrate` with exit `5`, an infrastructure stop with `8`, and the
-  user's branch is never touched. Nothing runs unless one of them is invoked.
+  user's branch is never touched. Nothing runs unless one of them is invoked, or the plan's profile
+  names `routing.final_reviewer`: then `integrate` has it by itself. `--no-final-review` leaves it
+  out; use it only when the user said to take the run in without that review, or over it.
 - **`split <plan> <new-plan> --tasks a,b`** copies the selected tasks' saved state to a new plan,
   renames their branches and worktrees to the new run id, starts a new integration branch at the
   source's accepted tip and removes them from the source (refuses plans made with Fractal, a sub-plan, a task that has
