@@ -2844,7 +2844,8 @@ do_task_body() (
   elif [ -e "$tdir/answer.judged" ]; then
     prompt_extra+=(--retry-unchanged)
   fi
-  if [ -s "$tdir/retry_findings.md" ] && [ -s "$tdir/dwarf.last" ]; then
+  if [ -s "$tdir/retry_findings.md" ] && [ -s "$tdir/dwarf.last" ] \
+      && [ "$(cat "$tdir/retry_findings.source" 2>/dev/null)" != overtaken ]; then
     prompt_extra+=(--reply "$tdir/dwarf.last")
   fi
   # A UI task's captures (#272): this attempt and its base, taken outside every sandbox with the repo's
@@ -3109,6 +3110,12 @@ do_task() {
   # A CONFLICT task's retry (#271): its reviewed commit is re-based on the integration branch, no attempt.
   if [ -f "$1/tasks/$2/remerge" ]; then remerge_task "$1" "$2"; return $?; fi
   do_task_body "$@"; rc=$?
+  # What its review asks of other tasks may be done by now (#149): then the same work is reviewed again with that in it,
+  # in this same entry, rather than stopped for a person.
+  if [ "$(task_status "$1" "$2")" = FAIL ] && overtaken_task "$1" "$2"; then
+    record_attempt "$1" "$2"
+    do_task_body "$@"; rc=$?
+  fi
   record_attempt "$1" "$2"
   # A split task waiting for its subtasks (#153) was not attempted: nothing to judge or escalate.
   [ -s "$1/tasks/$2/sub.waiting" ] || post_attempt "$1" "$2"

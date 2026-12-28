@@ -234,6 +234,14 @@ the status is `FAIL`, the verdict in `qa.last` is `PASS` or `FAIL`, every blocki
 carries `{outside=…}`, and each path is outside the task's declared files, the decomposed task
 stops as `NEEDS_DECISION` with reason `plan` after that attempt, before any escalation. A group
 member's settled `FAIL` is checked the same way. A solo review is not.
+
+Another task may have changed that file while the review ran, since tasks run side by side. Then nobody is
+asked: when every blocking finding names a file that has changed on the integration branch since the
+task began, forge brings that work in under the task's own and has the same work reviewed once more, without
+an implementer. The first verdict does not count. While the task that has the file is still at work, the stop
+says so, and that review starts by itself once its change has merged
+([more](../references/decompose-recovery.md#work-of-other-tasks-that-comes-in-meanwhile)).
+
 `tasks/<id>/outside.json` lists each path with the task that declares it, or none, and that
 task's status. `decision.md` prints `path — declared by <id> (<status>)` or
 `path — declared by no task`, then the plan choices: add the path to this task's `files`, make

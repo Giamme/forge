@@ -24,6 +24,16 @@ a bullet that leads with P0-P3: every labelled line is counted as an open findin
 differ from the last round's. Then review the full task diff below: the changes since that
 round are where new problems are most likely."""
 
+# The same when that review asked only for files of other tasks, and those tasks have changed them since (overtaken_task in
+# forge-lib-remerge.sh): the task's own work is what it was, on top of theirs.
+QA_OVERTAKEN_NOTE = """\
+Your working directory holds that work now, below this change, which is otherwise as that review left it.
+Check each finding above first: is it settled by what came in, or still present? Report one that is still
+present again, in the usual labelled format with its severity, and with its {outside=...} brace where the
+only fix is in a file of another task. Mention a settled one only in a plain sentence without its severity,
+never as a `- [Px][CONFIRMED]` or `- [Px][PLAUSIBLE]` line or a bullet that leads with P0-P3: every labelled
+line is counted as an open finding. Then review the task diff below where it meets what came in."""
+
 
 # The dwarf's heading for the retry findings, by where they came from (retry_findings.source).
 # An unknown word reads as a review, as a plan from before the source existed does.
@@ -34,6 +44,7 @@ RETRY_HEADINGS = {
     'message': 'Your previous attempt said it did not finish',
     'cutoff': 'Your previous attempt hit its output limit before it wrote anything',
     'answer': 'The user answered your question',
+    'overtaken': 'Your previous attempt was reviewed, and other tasks have changed files that its review names since',
 }
 
 
@@ -52,6 +63,9 @@ def carried(text: str) -> str:
 
 def qa_round(findings: str, diff: str | None, span: str | None, stat: str | None, reply: str | None,
              source: str = 'review', unchanged: bool = False) -> str:
+    if source == 'overtaken':
+        return '## Findings from an earlier review of this same change\n' + carried(findings).rstrip('\n') \
+            + '\n\n' + QA_OVERTAKEN_NOTE + '\n'
     if source == 'review':
         head = '## Findings from the previous review round\n'
     else:

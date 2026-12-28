@@ -264,6 +264,59 @@ remerge_task() ( # remerge_task <plan> <id>
   return 1
 )
 
+# --- overtaken by another task (#149) -------------------------------------------
+# A review can ask only for changes in files of other tasks, and those tasks, at work at the same time, have made them by
+# the time it ends. Its verdict is about a state that is gone. A person who was asked then had to find out that the work
+# was there. So the integration head is merged into the task's reviewed commit, as for a CONFLICT task, and the same work is
+# reviewed once more on top of it, with that review's findings to check: no implementer runs.
+#
+# 0 when the task is ready for that review: `resume` is `qa`, the status INVALIDATED, since the verdict counts for nothing.
+# 1, with everything as it was, when a blocking finding names no file that has changed since, or when what came in does
+# not merge with the task's work (overtaken.why says so, for decision.md).
+overtaken_task() { # overtaken_task <plan> <id>
+  local PLAN="$1" id="$2" tdir="$1/tasks/$2" wt head reviewed new files gid="" grev=""
+  rm -f "$tdir/overtaken.why"
+  [ "$(outside_report "$PLAN" "$id")" = overtaken ] || return 1
+  if [ -f "$PLAN/groups.tsv" ]; then     # a member of a review=group group has no review of its own to make again
+    IFS=$'\t' read -r gid grev _ < <(forge_groups_py of "$PLAN" "$id" 2>/dev/null) || true
+    [ -z "$gid" ] || [ "$grev" != group ] || return 1
+  fi
+  wt="$(cat "$PLAN/wt_root")/$id"
+  reviewed_state_matches "$tdir" "$wt" || return 1
+  reviewed="$(cat "$tdir/reviewed.commit")"
+  head="$(git -C "$(cat "$PLAN/wt_root")/_integration" rev-parse HEAD 2>/dev/null)" || return 1
+  if ! forge_git -C "$wt" -c user.name=forge -c user.email=forge@local merge --no-ff --no-edit \
+       -m "forge($id): re-base on the integration branch at ${head:0:12}" "$head" > "$tdir/overtaken.out" 2>&1; then
+    files="$(git -C "$wt" diff --name-only --diff-filter=U 2>/dev/null | tr '\n' ' ' | sed 's/ $//; s/ /, /g')"
+    printf 'it does not merge with this task\047s work%s\n' "${files:+, which changes $files too}" > "$tdir/overtaken.why"
+    git -C "$wt" merge --abort >/dev/null 2>&1 || true
+    git -C "$wt" reset -q --hard "$reviewed" >/dev/null 2>&1
+    return 1
+  fi
+  new="$(git -C "$wt" rev-parse HEAD)"
+  if git -C "$wt" diff --quiet "$head" "$new" -- . ':(exclude).forge'; then     # nothing of the task's own is left to review
+    git -C "$wt" reset -q --hard "$reviewed" >/dev/null 2>&1
+    return 1
+  fi
+  carry_findings "$tdir"
+  {
+    printf 'forge: each blocking finding below asks for a change in a file of another task. After the copy that was reviewed was made, these changed:\n\n'
+    python3 "$SKILL_DIR/scripts/forge_outside.py" --came-in "$PLAN" "$id" | sed 's/^/  - /'
+    ! grep -q '^taken ' "$tdir/review.fixes" 2>/dev/null ||
+      printf '\nThe findings marked [FIXED] were fixed by that reviewer: its changes are part of the task diff below.\n'
+    printf '\n'
+    cat "$tdir/qa.last"      # not as carry_findings leaves it, whose words over it are for an implementer
+  } > "$tdir/.retry_findings.md.tmp" && mv "$tdir/.retry_findings.md.tmp" "$tdir/retry_findings.md"
+  # No commit beside them: what lies between that review and this one is the other tasks' work, which is not to review.
+  printf 'overtaken\n' > "$tdir/retry_findings.source"; rm -f "$tdir/retry_findings.commit" "$tdir/retry_findings.fixes.diff"
+  remerge_settle "$wt" "$tdir" "$head" "$new" INVALIDATED && cp "$tdir/committed.diff" "$tdir/changes.diff" \
+    || { echo ERROR > "$tdir/status"; return 1; }
+  echo review > "$tdir/invalidated.reason"
+  echo qa > "$tdir/resume"
+  note "$id: its review asks only for changes in files of other tasks, and they have changed since ($(
+    python3 "$SKILL_DIR/scripts/forge_outside.py" --came-in "$PLAN" "$id" | tr '\n' ';' | sed 's/;$//; s/;/; /g')) — reviewing the same work again with that in it"
+}
+
 # Prevention (#271): the drift files another task of the run declares, one `  - <file>: declared by <task>`
 # line each. Told to the reviewer, and noted, so a likely merge conflict is named before the merge.
 drift_owners() { # drift_owners <plan> <id> <drift.txt>

@@ -75,7 +75,8 @@ follows, and Followed by, the plans whose `after` names this run.
 <plan-dir>/tasks/<id>/prompt.dispatched         prompt.md as given to the implementer; written last at dispatch
 <plan-dir>/tasks/<id>/approach.dispatched       approach.md as given; empty when there was none
 <plan-dir>/tasks/<id>/stale.diff                unified diff when prompt.md or approach.md changed during the attempt
-<plan-dir>/tasks/<id>/outside.json              paths a plan stop named, with owner, owners and owner_status
+<plan-dir>/tasks/<id>/outside.json              paths a plan stop named, with owner, owners, owner_status, and came_in or waits
+<plan-dir>/tasks/<id>/overtaken.out             git's words when other tasks' work came in under a review that asked for it
 <plan-dir>/tasks/<id>/risk                      low|medium|high, recorded only (#122), if rated
 <plan-dir>/groups.tsv                           id, review, qa, members, title, goal; absent unless groups are on
 <plan-dir>/groups.frozen                        sha256 of the six columns, then each member's deps and files

@@ -125,7 +125,7 @@ import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
 REGISTRY = SCRIPTS.parent / 'registry.tsv'
 FAILED = ('FAIL', 'TIMEOUT', 'BOUNCED', 'INCOMPLETE', 'CUTOFF')   # a judgment against the spec that ran
-NEUTRAL = ('INFRA', 'UNKNOWN', 'ERROR', 'RUNNING', 'INTERRUPTED', 'NEEDS_INPUT', 'NEEDS_DECISION', 'STALE')   # say nothing about it
+NEUTRAL = ('INFRA', 'UNKNOWN', 'INVALIDATED', 'ERROR', 'RUNNING', 'INTERRUPTED', 'NEEDS_INPUT', 'NEEDS_DECISION', 'STALE')   # say nothing about it
 DEFAULT_ESCALATE_AFTER = 3
 DEFAULT_MAX_ATTEMPTS = 8                          # `plan --max-attempts`; a plan without the file
 DEFAULT_EFFORT = 'medium'                         # forge-dispatch.sh dwarf default

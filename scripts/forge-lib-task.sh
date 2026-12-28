@@ -96,54 +96,23 @@ post_attempt() { # post_attempt <plan> <id>
 
 # Whether the last review's every blocking finding needs a file outside the task (#149). 0 only when the
 # task is FAIL on a real review, at least one finding blocks at the task's threshold, each of those carries
-# {outside=...}, and no path it names is declared by the task itself. Writes tasks/<id>/outside.json:
-# [{path, owner, owners, owner_status}], owner_status being the owner's task_status (null for no owner).
-# Any tool error returns non-zero and writes nothing.
+# {outside=...}, and no path it names is declared by the task itself. Writes tasks/<id>/outside.json: the
+# paths, who declares them, and what changed them since (forge_outside.py). Any tool error returns non-zero
+# and writes nothing.
 outside_stop_check() { # outside_stop_check <plan> <id>
-  local PLAN="$1" id="$2" tdir="$1/tasks/$2" thr rep paths owned tmp="$1/tasks/$2/.outside.json.tmp" p
-  local -a plist=()
-  [ "$(task_status "$PLAN" "$id")" = FAIL ] || return 1
+  [ "$(task_status "$1" "$2")" = FAIL ] || return 1
+  outside_report "$1" "$2" >/dev/null
+}
+
+# The same for a task that has stopped for it already. Prints `overtaken` when the files that the review asks
+# for have changed on the integration branch since (overtaken_task).
+outside_report() { # outside_report <plan> <id>
+  local tdir="$1/tasks/$2" thr
   [ -s "$tdir/qa.last" ] || return 1
   case "$(forge_verdict "$tdir/qa.last" 2>/dev/null)" in PASS|FAIL) ;; *) return 1 ;; esac
-  thr="$(qa_threshold_for "$PLAN" "$id")" || return 1
-  rep="$(python3 "$SKILL_DIR/scripts/forge-contract.py" outside --qa-last "$tdir/qa.last" --threshold "$thr" 2>/dev/null)" || return 1
-  paths="$(printf '%s' "$rep" | python3 -c '
-import json, sys
-rows = json.load(sys.stdin)
-blocking = [r for r in rows if r.get("blocking")]
-if not blocking or any(not r.get("outside") for r in blocking):
-    sys.exit(1)
-seen = []
-for r in blocking:
-    for p in r["outside"]:
-        if p not in seen:
-            seen.append(p)
-print("\n".join(seen))
-' 2>/dev/null)" || return 1
-  [ -n "$paths" ] || return 1
-  while IFS= read -r p; do plist+=("${p%$'\r'}"); done <<< "$paths"
-  owned="$(python3 "$SKILL_DIR/scripts/forge_owner.py" "$PLAN" "${plist[@]}" --task "$id" 2>/dev/null)" || return 1
-  printf '%s' "$owned" | python3 -c '
-import json, os, sys
-plan = sys.argv[1]
-items = json.load(sys.stdin)["paths"]
-if not items or any(i["outside"] is not True for i in items):
-    sys.exit(1)
-def status(task):
-    base = os.path.join(plan, "tasks", task)
-    if os.path.exists(os.path.join(base, "merged")):
-        return "MERGED"
-    try:
-        with open(os.path.join(base, "status"), encoding="utf-8") as f:
-            return f.read().strip()
-    except OSError:
-        return "PENDING"
-out = [{"path": i["path"], "owner": i["owner"], "owners": i["owners"],
-        "owner_status": status(i["owner"]) if i["owner"] else None} for i in items]
-json.dump(out, sys.stdout, indent=1)
-sys.stdout.write("\n")
-' "$PLAN" > "$tmp" 2>/dev/null && mv "$tmp" "$tdir/outside.json" || { rm -f "${tmp:?}"; return 1; }
-  return 0
+  thr="$(qa_threshold_for "$1" "$2")" || return 1
+  python3 "$SKILL_DIR/scripts/forge-contract.py" outside --qa-last "$tdir/qa.last" --threshold "$thr" 2>/dev/null |
+    python3 "$SKILL_DIR/scripts/forge_outside.py" "$1" "$2" 2>/dev/null
 }
 
 # --- infrastructure stops -------------------------------------------------------
@@ -852,6 +821,17 @@ decision_from() { # decision_from <task-dir>
   echo "${st:-FAIL}"
 }
 
+# The one exception to that: a task that stopped for files of tasks still at work, which forge looks at again once they
+# have changed those files (overtaken_task).
+outside_waits() { # outside_waits <plan> <id> <reason>...
+  local r files
+  for r in "${@:3}"; do
+    [ "$r" = plan ] || continue
+    files="$(python3 "$SKILL_DIR/scripts/forge_outside.py" --describe "$1" "$2" 2>/dev/null)" || files=""
+    if grep -q 'by itself$' <<< "$files"; then printf ' The work of a task that is not done yet does (below).'; fi
+  done
+}
+
 # decision.md, then the status. Reasons are words (`converging`, `split`); the first line of
 # the file lists them. The status is the last thing written, so a task never reads as
 # NEEDS_DECISION without its decision.md.
@@ -874,7 +854,7 @@ stop_for_decision() { # stop_for_decision <plan> <id> <reason>...
     echo "reasons: $reasons"
     echo
     echo "$id stopped for your decision. Nothing resumes it except a decision of yours: the scheduler,"
-    echo "a retry budget and a pinned model do not."
+    echo "a retry budget and a pinned model do not.$(outside_waits "$PLAN" "$id" "$@")"
     echo
     echo "What each reason means:"
     for r in "$@"; do echo "  $r: $(decision_reason_text "$r")"; done
@@ -896,14 +876,8 @@ stop_for_decision() { # stop_for_decision <plan> <id> <reason>...
     case ",${reasons// /}," in *,plan,*)
       if [ -s "$tdir/outside.json" ]; then
         echo "Files outside this task:"
-        python3 - "$tdir/outside.json" <<'PYEOF' 2>/dev/null
-import json, sys
-for item in json.load(open(sys.argv[1], encoding="utf-8")):
-    if item.get("owner"):
-        print("  %s \u2014 declared by %s (%s)" % (item["path"], item["owner"], item.get("owner_status") or "PENDING"))
-    else:
-        print("  %s \u2014 declared by no task" % item["path"])
-PYEOF
+        python3 "$SKILL_DIR/scripts/forge_outside.py" --describe "$PLAN" "$id" 2>/dev/null | sed 's/^/  /'
+        [ ! -s "$tdir/overtaken.why" ] || echo "forge did not review it again on what came in: $(cat "$tdir/overtaken.why")."
         echo
         local unowned
         unowned="$(python3 -c 'import json, sys
@@ -1319,12 +1293,6 @@ write_escalation() { # write_escalation <plan> <id> <from> <to> <retry|pin|polic
     set_dwarf "$PLAN" "$id" "$newdwarf" || {
       note "$id: could not write $newdwarf into tasks.tsv; nothing was retried"
       [ "$esc_source" = pin ] && settle_pin "$tdir" restore
-  # The move may have put the task on its reviewer's model. Then the next of the reviewer's own pool reads
-  # it, as `plan` hands reviewers out: a task is not reviewed by the model that wrote it where another is there.
-  if qa="$(python3 "$SKILL_DIR/scripts/forge-route.py" qa-fallback --plan "$PLAN" --task "$id" --if-same)" \
-      && [ -n "$qa" ] && set_qa "$PLAN" "$id" "$qa"; then
-    note "$id: its reviewer runs the model that writes it now, so $qa reviews it instead"
-  fi
       return 1
     }
   fi
@@ -1352,6 +1320,12 @@ write_escalation() { # write_escalation <plan> <id> <from> <to> <retry|pin|polic
   [ "$esc_source" = pin ] && rm -f "$tdir/escalation.stop" "$tdir/split.suggested"
   rm -f "$tdir/escalation.next"
   [ "$esc_source" = pin ] && settle_pin "$tdir" done
+  # The move may have put the task on its reviewer's model. Then the next of the reviewer's own pool reads
+  # it, as `plan` hands reviewers out: a task is not reviewed by the model that wrote it where another is there.
+  if qa="$(python3 "$SKILL_DIR/scripts/forge-route.py" qa-fallback --plan "$PLAN" --task "$id" --if-same)" \
+      && [ -n "$qa" ] && set_qa "$PLAN" "$id" "$qa"; then
+    note "$id: its reviewer runs the model that writes it now, so $qa reviews it instead"
+  fi
   return 0
 }
 
@@ -1521,9 +1495,10 @@ prepare_own_review() { # prepare_own_review <plan> <id>
 # reads as PENDING again. `retry` clears it itself, after its own preflight. With --resume it
 # prepares an infrastructure stop's resume instead (prepare_resume), and the status stays;
 # with --review the first review of its own for a task its group no longer reviews (prepare_own_review);
+# with --overtaken the next review of a task that stopped for files other tasks have changed since (overtaken_task);
 # with --dwarf <spec> the spec is the explicit new implementer; --fallback <pairs> [--cause <cause> [--role qa]]
 # is prepare_fallback.
-retry_for_scheduler() { # retry_for_scheduler <plan> <id> [--resume | --review | --prompt | --dwarf <spec> | --fallback <pairs> [--cause <cause> [--role qa]]]
+retry_for_scheduler() { # retry_for_scheduler <plan> <id> [--resume | --review | --overtaken | --prompt | --dwarf <spec> | --fallback <pairs> [--cause <cause> [--role qa]]]
   if [ "${3:-}" = --prompt ]; then
     prepare_prompt_retry "$1" "$2"
     return $?
@@ -1531,6 +1506,14 @@ retry_for_scheduler() { # retry_for_scheduler <plan> <id> [--resume | --review |
   if [ "${3:-}" = --review ]; then
     prepare_own_review "$1" "$2"
     return $?
+  fi
+  if [ "${3:-}" = --overtaken ]; then
+    # Only a task that waits for a person because of files of other tasks, whichever of them has come in since.
+    [ "$(task_status "$1" "$2")" = NEEDS_DECISION ] && [ "$(decision_from "$1/tasks/$2")" = FAIL ] || return 1
+    case ", $(sed -n '1s/^reasons: //p' "$1/tasks/$2/decision.md" 2>/dev/null)," in *", plan,"*) ;; *) return 1 ;; esac
+    overtaken_task "$1" "$2" || return 1
+    rm -f "$1/tasks/$2/status" "$1/tasks/$2/decision.md" "$1/tasks/$2/decision.from"
+    return 0
   fi
   if [ "${3:-}" = --resume ]; then
     # An infrastructure stop spends no attempt, but the resume starts one: at the cap it is stopped for a decision.
