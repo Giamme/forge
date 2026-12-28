@@ -166,7 +166,7 @@ describe('Inspector', () => {
     expect(lines[0]).toMatch(/confirmed · src\/token\.py:4 · hardly ever happens$/)
     expect(lines[1]).toMatch(/ · somebody outside can cause it$/)
     expect(lines[2]).toMatch(/ · src\/token\.py:4$/)
-    await userEvent.click(within(part).getByRole('button', { name: 'Show Start page, 1280 wide' }))
+    await userEvent.click(within(part).getByRole('button', { name: /Start page 1280 wide$/ }))
     expect(await screen.findByText('In the review of the whole run.')).toBeInTheDocument()
   })
 

@@ -71,7 +71,7 @@ export function Looked({ folder, screens, unseen, tasks, about }: LookedProps) {
 }
 
 // Tile is a page small: the top of it, as wide as the tile. A phone's stands upright in it. news is how many things stand
-// out on it that did not before.
+// out on it that did not before. The words on it are its name, so that a person can call it by what they see.
 function Tile({ screen, news, onOpen }: { screen: Screen; news: number; onOpen: () => void }) {
   const look = screen.looks[screen.looks.length - 1]
   const { url, lost } = usePicture(look.address)
@@ -79,9 +79,8 @@ function Tile({ screen, news, onOpen }: { screen: Screen; news: number; onOpen: 
     <button
       type="button"
       onClick={onOpen}
-      aria-label={`Show ${[screen.name, screen.width, look.state].filter(Boolean).join(', ')}${news ? `: ${counted(news, 'thing')} ${news === 1 ? 'stands' : 'stand'} out` : ''}`}
       title={[screen.name, screen.route, screen.width, look.state].filter(Boolean).join(' · ')}
-      className={cn('group cursor-pointer rounded-small', TILE)}
+      className={cn('group relative cursor-pointer rounded-small', TILE)}
     >
       <span className={cn('relative group-hover:border-rule-2', PAGE)}>
         {news > 0 && (
@@ -91,12 +90,17 @@ function Tile({ screen, news, onOpen }: { screen: Screen; news: number; onOpen: 
         )}
         {url && <img src={url} alt="" className={cn('object-cover object-top', screen.narrow ? 'mt-1.5 h-full w-[34%] rounded-t-small border border-b-0 border-rule' : 'size-full')} />}
         {lost && <span className="self-center px-2 text-center mono-meta text-muted-foreground">The picture is not there</span>}
-      </span>
+      </span>{' '}
       <span className="flex min-w-0 items-baseline justify-between gap-1.5">
-        <span className="min-w-0 truncate text-body text-ink">{screen.name}</span>
-        {screen.wide !== null && <span className="flex-none mono-meta text-muted-foreground">{screen.wide}</span>}
-      </span>
-      {look.state && <span className="truncate mono-meta text-muted-foreground">{look.state}</span>}
+        <span className="min-w-0 truncate text-body text-ink">{screen.name}</span>{' '}
+        {screen.wide !== null && (
+          <span className="flex-none mono-meta text-muted-foreground">
+            {screen.wide} <span className="sr-only">wide</span>
+          </span>
+        )}
+      </span>{' '}
+      {look.state && <span className="truncate mono-meta text-muted-foreground">{look.state}</span>}{' '}
+      {news > 0 && <span className="sr-only">{`${counted(news, 'thing')} ${news === 1 ? 'stands' : 'stand'} out`}</span>}
     </button>
   )
 }

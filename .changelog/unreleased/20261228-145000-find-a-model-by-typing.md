@@ -2,7 +2,7 @@
 type: added
 breaking: false
 audience: user
-commits: 
+commits: 4cbe3c0,912f4d9
 ---
 
 **The model of a chat is found by typing, as it is everywhere else in the app.** The key that picks it, in Start a run, in

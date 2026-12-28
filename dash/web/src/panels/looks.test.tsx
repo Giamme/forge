@@ -54,16 +54,14 @@ function Stage({ first = screens[0].id, of = screens }: { first?: string | null;
   return <LookViewer screens={of} at={at} onAt={setAt} />
 }
 
+// The words on them, which are their names.
+const named = (tiles: readonly HTMLElement[]) => tiles.map((one) => one.textContent?.replace(/\s+/g, ' ').trim())
+
 describe('the pictures of the pages, small', () => {
   it('show each page as it looks now, and a press shows it whole', async () => {
     await renderPanel(<LookTiles screens={screens} />, { routes: pictures() })
     const tiles = screen.getAllByRole('button')
-    expect(tiles.map((one) => one.getAttribute('aria-label'))).toEqual([
-      'Show The start page, 1280 wide',
-      'Show The cart, 1280 wide, two things in it',
-      'Show The start page on a phone, 390 wide',
-    ])
-    expect(tiles.map((one) => one.textContent)).toEqual(['The start page1280', 'The cart1280two things in it', 'The start page on a phone390'])
+    expect(named(tiles)).toEqual(['The start page 1280 wide', 'The cart 1280 wide two things in it', 'The start page on a phone 390 wide'])
     expect(tiles[1].title).toBe('The cart · /cart · 1280 wide · two things in it')
     await waitFor(() => expect(tiles[1].querySelector('img')?.src).toBe(`data:image/png;base64,${btoa('cart screenshots 2-cart.png')}`))
     await userEvent.click(tiles[1])
@@ -101,9 +99,9 @@ describe('what stands out on the pages', () => {
   it('is told under them and marked on each, and a press on it shows the page', async () => {
     const now = pages([noted(start, covered), noted(phone, covered, missing)], [noted(start, missing)])
     await renderPanel(<LookTiles screens={now} />, { routes: pictures() })
-    expect(within(screen.getByRole('list', { name: 'The pages' })).getAllByRole('button').map((one) => one.getAttribute('aria-label'))).toEqual([
-      'Show The start page, 1280 wide: 1 thing stands out',
-      'Show The start page on a phone, 390 wide: 1 thing stands out',
+    expect(named(within(screen.getByRole('list', { name: 'The pages' })).getAllByRole('button'))).toEqual([
+      'The start page 1280 wide 1 thing stands out',
+      'The start page on a phone 390 wide 1 thing stands out',
     ])
     expect(said().map((one) => one.textContent)).toEqual([`${covered}The start page and The start page on a phone`])
     await userEvent.click(screen.getByRole('button', { name: 'Show 1 that stood out before' }))
@@ -126,7 +124,7 @@ describe('what stands out on the pages', () => {
     // What there was before is one press away, and no mark says that it is new.
     await renderPanel(<LookTiles screens={pages([noted(start, missing)], [noted(start, missing)])} />)
     expect(screen.queryByRole('list', { name: 'What stands out' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Show The start page, 1280 wide' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'The start page 1280 wide' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Show 1 that stood out before' })).toBeTruthy()
     cleanup()
     await renderPanel(<LookTiles screens={pages([start])} />)
@@ -276,10 +274,10 @@ describe('the pictures of a whole run', () => {
     expect(screen.getAllByRole('listitem', { hidden: true })).toHaveLength(3)
     expect(screen.queryByRole('button')).toBeNull()
     await act(async () => answer(detail))
-    expect((await screen.findAllByRole('button')).map((one) => one.getAttribute('aria-label'))).toEqual([
-      'Show The start page on a phone, 390 wide',
-      'Show The start page, 1280 wide',
-      'Show The cart, 1280 wide, two things in it',
+    expect(named(await screen.findAllByRole('button'))).toEqual([
+      'The start page on a phone 390 wide',
+      'The start page 1280 wide',
+      'The cart 1280 wide two things in it',
     ])
   })
 
@@ -291,7 +289,7 @@ describe('the pictures of a whole run', () => {
     expect((await screen.findByRole('alert')).textContent).toMatch(/^forge could not read the pictures: /)
     cleanup()
     await renderPanel(<RunLookTiles run={run} />, { routes: { ...routes, 'GET /api/runs/k1/tasks/cart': () => new Response('{}', { status: 500 }) } })
-    expect((await screen.findAllByRole('button')).map((one) => one.getAttribute('aria-label'))).toEqual(['Show The start page, 1280 wide', 'Show The cart, 1280 wide, two things in it'])
+    expect(named(await screen.findAllByRole('button'))).toEqual(['The start page 1280 wide', 'The cart 1280 wide two things in it'])
   })
 
   it('open over whatever is there, for the run that they were asked of', async () => {
