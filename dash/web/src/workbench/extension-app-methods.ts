@@ -27,7 +27,7 @@ import { tellApp, tellFrames, tellHere } from './extension-frames'
 import { MAX_DOCUMENT } from './documents'
 import type { FrameEnv } from './extension-methods'
 import { written } from './keys'
-import { extensionPanelId, registry } from './registry'
+import { extensionPanelId, registry, scopeOf } from './registry'
 
 const MAX_KEYS = 8
 const MAX_COMMANDS = 40
@@ -41,9 +41,24 @@ export function resultOf(answer: BrokerAnswer): unknown {
 }
 
 // rootOf is the project a call works in: the one the AI works in, for a call that answers a live tool,
-// else the picked one.
+// else the one that the page is about.
 export function rootOf(env: FrameEnv, call: CallContext): string {
   return call.scope ? call.scope.project : (env.projectRoot?.() ?? '')
+}
+
+// ownProject is the project of a page that is about its own, whichever is picked: a piece in one of the app's panels is
+// about that of its slot, and a tab of a run's page, or of a project's, about that one's.
+const ownProject = (env: FrameEnv) => (env.piece || scopeOf(extensionPanelId(env.id, env.panel)) ? env.project() : null)
+
+// projectFor is the project that what a call opens is about, where that need not be the picked one: the one an AI works in
+// whose tool asks, and the page's own.
+export const projectFor = (env: FrameEnv, call: CallContext): string | undefined => call.scope?.project || ownProject(env)?.root
+
+// pickFor picks that project, for what opens next: a panel of an extension and its chat are about the picked one.
+export function pickFor(env: FrameEnv, call: CallContext) {
+  const about = ownProject(env)
+  if (call.scope) env.store.pickProjectAt(call.scope.project)
+  else if (about) env.store.pickProject(about.id)
 }
 
 function given(params: Params, name: string): boolean {
@@ -488,6 +503,7 @@ export function appMethods(env: FrameEnv): PageMethods {
       const words = text(params, 'text', MAX_MESSAGE, false)
       const { panel, title, place } = chatAt(params, call)
       return goTo(env, call, panel, words ? `${title} has a message for you to send` : `${title} has something to show`, (here) => {
+        pickFor(env, call)
         writeFor(place, words || deskAt(place).text)
         if (here) env.store.openHere(panel)
         else env.store.openPanel(panel)
@@ -497,6 +513,7 @@ export function appMethods(env: FrameEnv): PageMethods {
     'chat.send': (params, call) => {
       const { panel, place } = chatAt(params, call)
       changeDesk(place, { send: text(params, 'text', MAX_MESSAGE), focus: deskAt(place).focus + 1 })
+      pickFor(env, call)
       env.store.openHere(panel)
       return { opened: panel }
     },
