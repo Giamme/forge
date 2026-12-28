@@ -128,13 +128,12 @@ class Landing(unittest.TestCase):
         self.git('push', '-q', '--set-upstream', 'origin', 'main', 'forge/r1-integration')
 
         def merge():
+            # In a clone of its own: with git 2.56 a push from here to the server's address moves origin/main here too.
             there = self.repo.with_name('there')
-            self.git('worktree', 'add', '-q', '--detach', str(there), 'main')
+            self.git('clone', '-q', '--branch', 'main', str(bare), str(there))
             self.git('-C', str(there), 'merge', '-q', '--no-ff', '-m', 'Merge pull request #1', self.accepted)
-            commit = self.git('-C', str(there), 'rev-parse', 'HEAD')
-            self.git('-C', str(there), 'push', '-q', str(bare), 'HEAD:main')
-            self.git('worktree', 'remove', str(there))
-            return commit
+            self.git('-C', str(there), 'push', '-q', 'origin', 'main')
+            return self.git('-C', str(there), 'rev-parse', 'HEAD')
         return merge
 
     @patch.object(reader, '_SETTLE_S', -1)
