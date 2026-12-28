@@ -301,7 +301,8 @@ describe('going on from a finished run', () => {
   })
 
   it('has the findings of the final review in the goal, and shows them on their own', async () => {
-    const found = { findings: [finding({ severity: 'P1', location: 'src/cart.py:12', summary: '- [P1][CONFIRMED] src/cart.py:12 — Totals are rounded twice', facts: null })] }
+    const text = '- [P1][CONFIRMED] src/cart.py:12 — Totals are rounded twice'
+    const found = { findings: [finding({ severity: 'P1', location: 'src/cart.py:12', summary: text, text, facts: null })] }
     const { h } = await next(done({ final_review: review }), LANDING, { '/api/runs/k1/final-reviews/final-review-5-1': found })
     const open = vi.spyOn(h.store, 'openRun')
     await userEvent.click(await key('See its findings'))

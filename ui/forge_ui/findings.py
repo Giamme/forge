@@ -102,6 +102,12 @@ def summarize(text):
     return result
 
 
+def headline(first):
+    """A finding's first line for a list: one that is longer than a list needs says that it goes on."""
+    first = first.strip()
+    return first if len(first) <= _SUMMARY_MAX else first[:_SUMMARY_MAX - 1].rstrip() + '…'
+
+
 def listing(text, limit=200):
     """The first `limit` Findings of a reply, or None when there is no text or no contract module."""
     module, found = _parse(text)
@@ -118,7 +124,7 @@ def listing(text, limit=200):
             match = None
         result.append(dict(severity=None if severity is None else 'P%d' % severity, status=status,
                            location=match.group(0) if match else None, line=line,
-                           summary=first.strip()[:_SUMMARY_MAX], facts=facts,
+                           summary=headline(first), facts=facts,
                            text=block if len(block) <= _TEXT_MAX else block[:_TEXT_MAX] + '…'))
     return result
 

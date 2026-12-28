@@ -40,7 +40,7 @@ import { useKept } from '@/lib/kept'
 import { useRead, useRun } from '@/lib/live'
 import { findTask, homeOf, ownName } from '@/lib/parts'
 import { usePref } from '@/lib/prefs'
-import { bySeverity, said } from '@/lib/results'
+import { bySeverity, said, sureWord } from '@/lib/results'
 import { runModel } from '@/lib/runmap'
 import { totalsOf } from '@/lib/runtotals'
 import { runTitle } from '@/lib/runview'
@@ -347,7 +347,7 @@ function FindingList({ findings, onOpen }: { findings: Finding[]; onOpen?: (inde
               <Said text={said(finding)} />
             </span>
             <span className="mono-meta text-muted-foreground">
-              {finding.status.toLowerCase()}
+              {sureWord(finding.status)}
               {onOpen ? (
                 <>
                   {' · '}
