@@ -51,14 +51,14 @@ server.serve_forever()
 '''
 
 # Several servers from one command, on ports that go up in the order of its arguments and are printed the other way round: `page`;
-# `later`, which answers 503 for a moment first; `api`, which has no page.
+# `later`, which answers 503 for a moment first; `never`, which does nothing else; `api`, which has no page.
 MANY = '''import http.server, os, socketserver, sys, threading, time
 
 born = time.monotonic()
 class Answer(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         kind = self.server.kind
-        self.send_response(503 if kind == 'later' and time.monotonic() < born + 1.5 else 200)
+        self.send_response(503 if kind == 'never' or kind == 'later' and time.monotonic() < born + 1.5 else 200)
         self.send_header('Content-Type', 'application/json' if kind == 'api' else 'text/html')
         self.end_headers()
         self.wfile.write(kind.encode())
@@ -372,8 +372,8 @@ class ServingTests(Folder):
             self.addCleanup(server.close)
             self.assertEqual(self.ask(server.url, '/')[2], 'api')
             server.close()
-            with mock.patch.object(forge_look, 'START_SECONDS', 1), self.assertRaisesRegex(forge_browser.Failed, 'it still answers 503'):
-                forge_look.Started(f'"{PYTHON}" many.py later', self.repo, '/', 1)
+            with self.assertRaisesRegex(forge_browser.Failed, 'was not ready within 4 s: it still answers 503'):
+                forge_look.Started(f'"{PYTHON}" many.py never', self.repo, '/', 4)
         self.assertIn('started by a person\n', said.getvalue())
 
     def test_a_server_that_ends_or_gives_no_page_is_told_with_its_own_words(self):
