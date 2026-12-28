@@ -37,6 +37,7 @@ export type Act =
   | { do: 'review' }
   | { do: 'take-in' }
   | { do: 'by-hand' } // a terminal with the merge typed
+  | { do: 'catch-up' } // a terminal with the line that brings the user's branch up to date with the server's, which has the work
   | { do: 'commit' } // a terminal with the line that commits what a run of one task left in your files
   | { do: 'sign-in'; harness: string } // a terminal with the harness's own command for it
   | { do: 'see'; tab: 'verification' | 'changes'; label: string; findings?: boolean }
@@ -478,11 +479,24 @@ function finished(run: RunDetail, now: number, landing: RunLanding | null | unde
   const tryFailed = !fails && lastTry(run)?.state === 'checks'
   // What git said before forge took the run in is over the moment that is done.
   const justIn = !!run.landed?.at && now - run.landed.at < AGAIN
-  if (justIn || (landing ? landing.has : run.landed)) {
+  if (justIn || (landing ? landing.has : run.landed && !run.landed.remote)) {
     const branch = (justIn ? null : landing?.branch) ?? run.landed?.branch ?? 'your branch'
     const next = { lamp: 'green', text: total === 1 ? `The run's work is in ${branch}.` : `${all} ${branch}.` } as const
     if (then && !then.landed) return { ...next, lamp: GOES_ON[then.state].lamp, why: `${quoted(then.title)} ${GOES_ON[then.state].text}`, act: goTo(then), also: [see] }
     return { ...next, why: joined(size, !then && left), ...(left && !then ? { act: { do: 'next-stage' } as const } : {}), also: [see] }
+  }
+  // It was merged on the server, as a pull request: the user's own branch gets it from there. A merge of its own would part
+  // the two.
+  const remote = landing ? landing.remote?.branch : run.landed?.branch
+  if (remote) {
+    const on: Act[] = then ? (then.landed ? [] : [goTo(then)]) : left ? [{ do: 'next-stage' }] : []
+    return {
+      lamp: 'green',
+      text: total === 1 ? `The run's work is in ${remote}.` : `${all} ${remote}.`,
+      why: joined(`Your own ${landing?.branch ?? 'branch'} does not have ${total === 1 ? 'it' : 'them'} yet.`, !then && left),
+      act: landing ? { do: 'catch-up' } : undefined,
+      also: [...on, see],
+    }
   }
   const held = heldBy(landing)
   if (then) {

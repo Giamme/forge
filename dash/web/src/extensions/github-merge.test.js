@@ -4,7 +4,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import '../../../internal/extensions/kit/controls.js'
 import { add, around, bad, good, own as jobsOf, step } from './ci-runs.js'
 import { NOW, shopBridge } from './github-world.js'
-import { $, $$, app, button, emit, item, last, press, quiet, stage, until, words } from './page-app.js'
+import { $, $$, app, button, emit, forge, item, last, press, quiet, stage, until, words } from './page-app.js'
 
 vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
 vi.mock('../../../internal/extensions/kit/forge-kit.js', async () => ({ forge: (await import('./page-app.js')).forge }))
@@ -252,6 +252,30 @@ describe('a merge', () => {
     expect(item('Merge commit: ').checked).toBe(true)
     press('Merge', $('.head-row'))
     await until(() => expect(last()).toMatch(/^gh pr merge 30 --merge /))
+  })
+
+  it('leaves the branch of this computer as it was, which the page says until that one has it too', async () => {
+    window.page.behind.again = 10
+    await pull(30)
+    press('Merge', $('.head-row'))
+    await until(() => expect(words($('#merged li'))).toBe('Your own main does not have it yetA run that starts now would not see it.Bring it up to date'))
+    press('Bring it up to date', $('#merged'))
+    expect(forge.terminal.open).toHaveBeenLastCalledWith({ line: 'git pull', title: 'Bring main up to date' })
+    shop.world.pulls() // what the line does, once the person pressed Enter
+    await until(() => expect($('#merged li')).toBeNull())
+    expect(words($('#merged'))).toContain('Its branch fix/login is still on GitHub.')
+  })
+
+  it('says nothing of a branch that has it, or that is not on this computer', async () => {
+    await pull(23)
+    expect([words($('.pill')), $('#merged li')]).toEqual(['Merged', null])
+    await pull(30, { about: { base: 'release' } })
+    shop.world.data.branches.push({ name: 'release', sha: 'e'.repeat(40) })
+    shop.world.merge(shop.world.pull(30))
+    await window.desk.load({ kind: 'pr', number: 30 }, { again: true })
+    await until(() => expect(words($('.pill'))).toBe('Merged'))
+    await quiet()
+    expect($('#merged li')).toBeNull()
   })
 
   it('goes into the queue of a branch that has one, which merges it in its own way', async () => {

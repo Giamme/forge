@@ -811,9 +811,9 @@ def _note_taken(runs):
         wanted.setdefault(repo, {}).setdefault(accepted, []).append(run)
     for repo, asked in wanted.items():
         began = {accepted: same[0]['repo_branch'] for accepted, same in asked.items()}
-        for accepted, branch in landing.taken_into(repo, began).items():
+        for accepted, landed in landing.taken_into(repo, began).items():
             for run in asked[accepted]:
-                run['landed'] = dict(branch=branch, at=None)
+                run['landed'] = dict(landed)
 
 
 def _land_before(runs):
@@ -4477,7 +4477,7 @@ def run_landing(path, source='plan'):
     if kind != 'plan':
         return _solo_landing(reader) if kind == 'solo' else None
     found = landing.landing(reader.line('repo'), reader.line('integration.base'), reader.line('accepted.integration'))
-    return dict(found or dict(branch=None, has=None, dirty=None, change=None, hooks=None), run=run_key(reader.path),
+    return dict(found or dict(branch=None, has=None, remote=None, dirty=None, change=None, hooks=None), run=run_key(reader.path),
                 gone=found is None)
 
 

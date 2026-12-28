@@ -1,6 +1,7 @@
 // page.js: what a person does on the page. The desk (hub/desk.js) has what GitHub says; here is what is folded,
 // typed, picked and pressed, and what each key does.
 import { html } from '../~kit/html.js'
+import { Behind, pullLine } from '../hub/behind.js'
 import { isFor, isTyped, reviewOf } from '../hub/draft.js'
 import { readFailed } from '../hub/failed.js'
 import { only } from '../hub/filter.js'
@@ -8,7 +9,7 @@ import { troubleIn } from '../hub/gh.js'
 import { bare } from '../hub/hidden.js'
 import { update } from '../hub/kept.js'
 import { placed, rangeOf, saysOf } from '../hub/places.js'
-import { readBranches, readFile, readKind, readLocal, readPicture } from '../hub/read.js'
+import { readBranches, readFile, readKind, readLocal, readNewest, readPicture } from '../hub/read.js'
 import { goalOf, titleOf, workOf } from '../hub/ties.js'
 import { clip, listed, short } from '../hub/words.js'
 import { delta } from './bits.js'
@@ -40,17 +41,19 @@ const KEPT = {
 const asBlock = (lines) => `\`\`\`\n${clip(lines.join('\n').replaceAll('```', "'''"), 7000)}\n\`\`\``
 
 const PAUSE = 600 // ms after a letter before GitHub is asked for what is typed
+const PATIENCE = 2000 // ms that a new run waits for GitHub to say which commit is its newest
 const ROOM = 50 // logs, files and pictures that are kept of what was open before
 export const CHAT = 'maintainer'
 
 export class Page {
   // kept is what the page has from last time: what is folded, how the lines stand and so on.
-  constructor({ forge, desk, pictures, picker, names, looked, ticks, review, kept, draw, keep }) {
+  constructor({ forge, desk, pictures, picker, names, looked, ticks, review, kept, draw, keep, seen }) {
     Object.assign(this, { forge, desk, picker, names, looked, ticks, reviewPanel: review, kept: { folded: {}, shut: {}, beside: false, tree: true, ...kept }, draw, save: keep, flags: new Map(), logs: new Map(), between: new Map() })
     this.picture = pictures.of
     this.how = null // the way to merge that the person chose
     this.others = {} // other extensions that can show something of what is here: {ci, architecture}
     this.near = new Near(() => this.draw()) // the files of a change that are drawn
+    this.behind = new Behind(() => this.draw(), (pull) => seen() && desk.isShown(pull)) // what of it is not here yet
     this.clear()
   }
 
@@ -59,6 +62,7 @@ export class Page {
   // for the commit. The panels that are open about it are shut.
   clear() {
     for (const panel of [this.picker.el, this.reviewPanel]) panel.close()
+    this.behind.forget()
     Object.assign(this, { writing: null, editing: {}, words: null, naming: null, look: null, sha: null, mark: null, picks: null, file: null })
     for (const kept of [this.logs, this.between]) for (const key of [...kept.keys()].slice(0, -ROOM)) kept.delete(key)
   }
@@ -97,8 +101,18 @@ export class Page {
   ask(text) {
     this.forge.chat.open({ chat: CHAT, ...(text && { text: bare(text) }) }).catch((error) => this.desk.fail(error, 'The chat did not open'))
   }
+  // startRun has a run begun with an issue as its goal. It starts from what is here, so the app is told of the newest
+  // commit on GitHub, as far as that is known soon: it says so when that one is not here.
   startRun(issue) {
-    this.desk.all(issue).then((whole) => this.forge.ui.startRun({ goal: goalOf(whole) })).catch((error) => this.desk.fail(error))
+    const { gh, repo } = this.desk
+    const newest = Promise.race([readNewest(gh, repo, { soon: 2 }), new Promise((resolve) => setTimeout(resolve, PATIENCE))]).catch(() => null)
+    Promise.all([this.desk.all(issue), newest])
+      .then(([whole, commit]) => this.forge.ui.startRun({ goal: goalOf(whole), commit: commit ?? undefined }))
+      .catch((error) => this.desk.fail(error))
+  }
+  // bring has a branch of this computer brought up to date with GitHub's, in a terminal.
+  bring(own) {
+    this.forge.terminal.open({ line: pullLine(own), title: clip(`Bring ${own.name} up to date`, 80) }).catch((error) => this.desk.fail(error))
   }
   showRun({ key }) {
     this.forge.selection.pick({ run: key }).then(() => this.forge.ui.open({ panel: 'selected-run' })).catch((error) => this.desk.fail(error))
@@ -614,7 +628,7 @@ export class Page {
 
   mend(pull, check, log) {
     const goal = [`Mend the check "${check.name}" of pull request #${pull.number} (${pull.title})`, `It is on the branch ${pull.head}.${this.alike(pull, check, log)} It failed${log.step ? ` in "${log.step}"` : ''}:`, asBlock(log.told), `The pull request: ${pull.url}`].join('\n\n')
-    this.forge.ui.startRun({ goal: bare(goal), branch: pull.fork ? undefined : pull.head }).catch((error) => this.desk.fail(error))
+    this.forge.ui.startRun({ goal: bare(goal), ...(!pull.fork && { branch: pull.head, commit: pull.sha }) }).catch((error) => this.desk.fail(error))
   }
 
   // ---- forms

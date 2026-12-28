@@ -81,9 +81,11 @@ type summary struct {
 		Command string  `json:"command"`
 		At      float64 `json:"at"` // epoch seconds
 	} `json:"at_work"`
-	// Landed is the branch that has all of its work.
+	// Landed is the branch that has all of its work. Remote says that it is a server's, as origin/main, and that the user's
+	// own does not have it yet.
 	Landed *struct {
 		Branch string `json:"branch"`
+		Remote bool   `json:"remote"`
 	} `json:"landed"`
 	FollowedBy []json.RawMessage `json:"followed_by"` // the runs that go on from it
 	Parent     *struct{}         `json:"parent"`      // the task whose subtasks this plan has

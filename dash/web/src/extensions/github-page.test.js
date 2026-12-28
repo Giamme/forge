@@ -666,6 +666,18 @@ describe('an issue', () => {
     expect(goal).toMatch(/^The size picker cannot be reached with the Tab key \(#16\)\n\n[^]*They need to be radio buttons\.[^]*\n\nThe GitHub issue: https:\/\/github\.com\/lantern\/shop\/issues\/16$/)
   })
 
+  it('hands on the newest commit that GitHub has of the branch that is checked out, for the app to say when it is not here', async () => {
+    await open()
+    const theirs = shop.world.data.branches.find(({ name }) => name === 'main')
+    theirs.sha = 'c'.repeat(40)
+    window.page.startRun(window.desk.lists.issue.open.items[0])
+    await until(() => expect(shop.bridge.ui.startRun).toHaveBeenCalledWith({ goal: expect.any(String), commit: theirs.sha }))
+    // Nothing of it where nobody knows, as for a branch that GitHub does not have.
+    shop.world.data.local = shop.world.data.local.map((one) => ({ ...one, here: one.name === 'fix/size-picker' }))
+    window.page.startRun(window.desk.lists.issue.open.items[0])
+    await until(() => expect(shop.bridge.ui.startRun).toHaveBeenLastCalledWith({ goal: expect.any(String), commit: undefined }))
+  })
+
   it('that cannot be read starts nothing, and says why', async () => {
     await open()
     shop.world.data.mode = 'offline'

@@ -1,8 +1,8 @@
 // What a person does with their own git goes to a terminal in the run's repository, with the line typed, and not run. Once
 // it is done, the page says so by itself. So does the command that signs one in to a harness.
-import { saveLine, switchLine } from '@/lib/checkout'
+import { pullLine, saveLine, switchLine } from '@/lib/checkout'
 import { commitLine } from '@/lib/commit-line'
-import type { RunDetail, RunLanding } from '@/lib/forge'
+import type { Remote, RunDetail, RunLanding } from '@/lib/forge'
 import { signInLabel, signInLine } from '@/lib/stops'
 import { openTerminal, showTerminal } from '@/lib/terminals'
 import { fromHere } from './from-here'
@@ -21,6 +21,9 @@ export const saveByHand = (store: WorkbenchStore, folder: string, named: readonl
 
 // switchByHand is for a run that is to work on what another branch has.
 export const switchByHand = (store: WorkbenchStore, folder: string, branch: string) => typedIn(store, folder, switchLine(branch), `Switch to ${branch}`)
+
+// pullByHand is for a branch that lacks what the server's has: what a run is about, or the work of a run that was merged there.
+export const pullByHand = (store: WorkbenchStore, folder: string | null, branch: string, remote?: Remote | null) => typedIn(store, folder, pullLine(branch, remote), `Bring ${branch} up to date`)
 
 // signIn is for a harness that nobody is signed in to, or no longer: it asks for the account in the browser, or right there.
 export const signIn = (store: WorkbenchStore, harness: string, dir: string | null = null) => typedIn(store, dir, signInLine(harness), signInLabel(harness))

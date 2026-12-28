@@ -460,6 +460,7 @@ now** puts a run aside there until something changes in it, and a plan for good:
 | has a final review that says nothing clear, or that does not count since files changed while it read them | which of the two | **Review it again**, or **Take it into** your branch without one |
 | is done | the size of the change, whether checks and review pass, and what a review that passed it found all the same | **Take it into** your branch, a review of the whole, **Plan a follow-up** |
 | is the first part of a larger goal | which part comes next | **Plan the next stage** |
+| was merged on GitHub, and your own branch does not have it yet | the branch that has it, such as `origin/main` | **Bring main up to date**, a terminal with the `git pull` typed for you |
 | is in your branch | the branch | the next stage, if the goal has one |
 
 Each key shows the `forge` command it runs first. A task of a run that has stopped can be tried again,
@@ -557,7 +558,9 @@ to have a planner split it. A model is picked from those this machine has, with 
 A run starts from the last commit of the branch that is checked out. When a goal names files that you have not
 committed yet, such as a design board you just drew, the page says so under the goal, and once more beside the plan:
 **Commit it** opens a terminal with the line typed. When an extension wrote the goal about another branch, the page says
-that too, with **Switch to it**.
+that too, with **Switch to it**. And when the branch on the server has commits that yours lacks, as after a pull request
+that was merged there, the page says how many, with **Bring main up to date**. forge does not fetch by itself: it knows
+what git fetched last, and of an issue or a failed check what the [GitHub](extensions.md#github) and CI extensions read.
 
 While forge plans, the page shows what the planner reads and says. Then it shows the plan, wave by wave,
 as a list or as a map with the lines between the tasks. Pick a task to read what its agent will be told,

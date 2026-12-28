@@ -229,6 +229,43 @@ describe('Start a run', () => {
   })
 })
 
+describe('A branch that the server is ahead of', () => {
+  const NEWEST = '89e6b28a840e6067bc444b4b6ec160d4f24592c8'
+  const asks = (more = '') => `/api/projects/checkout?folder=%2Fsrc%2Fshop&files=0${more}`
+  const draft = (goal: string, more = {}) => ({ 'newrun.draft': { goal, repo: '/src/shop', ...more } })
+  const said = () => document.querySelector('[data-slot="not-seen"]')
+  const TERMINAL = { id: 't1', title: 'Bring main up to date', dir: '/src/shop', command: [], opener: 'you', harness: '', cols: 80, rows: 24, pid: 1, started: NOW, exit: null, ended: null }
+  const at = (over = {}) => ({ branch: 'main', dirty: null, remote: { branch: 'origin/main', behind: 0, ahead: 0 }, lacks: null, ...over })
+
+  it('is said once a goal is written, with a terminal that has the line to get what it has', async () => {
+    const behind = at({ remote: { branch: 'origin/main', behind: 30, ahead: 0 } })
+    const { h } = await panel(<StartRunPanel />, { values: draft(''), routes: { [asks()]: behind, 'POST /app/terminals': TERMINAL } })
+    const goal = await screen.findByRole('textbox', { name: 'What should this run do?' })
+    expect(h.fetch.mock.calls.some(([path]) => String(path).startsWith('/api/projects/checkout'))).toBe(false)
+    await userEvent.type(goal, 'Make the search faster')
+    expect(await screen.findByText('main is 30 commits behind origin/main')).toBeInTheDocument()
+    expect(screen.getByText('A run starts from your last commit, so it will not see them.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Bring main up to date' }))
+    const opened = h.fetch.mock.calls.filter(([path, init]) => path === '/app/terminals' && init?.method === 'POST').map(([, init]) => JSON.parse(String(init!.body)))
+    expect(opened).toEqual([{ dir: '/src/shop', title: 'Bring main up to date', typed: 'git pull' }])
+  })
+
+  it('is told of from what the goal needs too, which nobody fetched yet', async () => {
+    const needs = draft('The size picker cannot be reached with the Tab key (#16)', { newest: { branch: 'main', commit: NEWEST } })
+    await panel(<StartRunPanel />, { values: needs, routes: { [asks(`&needs=${NEWEST}`)]: at({ lacks: true }) } })
+    expect(await screen.findByText('Newer commits of main are not on this computer yet')).toBeInTheDocument()
+    expect(said()!.querySelector('[data-state]')).toHaveAttribute('data-state', 'amber')
+    cleanup()
+    // It is here, or the person went to another branch since, or nobody knows of any.
+    for (const quiet of [at({ lacks: false }), at({ branch: 'feat/tabs', remote: null, lacks: true }), at({ branch: null, remote: null })]) {
+      const { h } = await panel(<StartRunPanel />, { values: needs, routes: { [asks(`&needs=${NEWEST}`)]: quiet } })
+      await waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === asks(`&needs=${NEWEST}`))).toBe(true))
+      expect(said()).toBeNull()
+      cleanup()
+    }
+  })
+})
+
 describe('What a run would not see', () => {
   const CHECKOUT = '/api/projects/checkout?folder=%2Fsrc%2Fshop'
   const left = (...paths: string[]) => ({ [CHECKOUT]: { branch: 'main', dirty: { total: paths.length, paths } } })

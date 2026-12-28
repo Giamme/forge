@@ -50,7 +50,7 @@ class _Kept:
             self.items.pop(key, None)
 
 
-_HAS, _SIZES, _DIFFS, _MOVED = _Kept(_KEPT), _Kept(_KEPT), _Kept(8), _Kept(_KEPT)
+_HAS, _SIZES, _DIFFS, _MOVED, _COUNTS = _Kept(_KEPT), _Kept(_KEPT), _Kept(8), _Kept(_KEPT), _Kept(_KEPT)
 
 
 def _command(repo, args):
@@ -75,6 +75,12 @@ def commit(value):
     return value if isinstance(value, str) and len(value) in (40, 64) and _COMMIT.issuperset(value) else None
 
 
+def _commit_of(repo, ref):
+    """The commit that a branch is at, None when it is not there."""
+    _, out = _git(repo, 'rev-parse', '--verify', '-q', ref)
+    return commit(out.decode('utf-8', 'replace').strip())
+
+
 def _has(repo, head, accepted):
     def ask():
         code, _ = _git(repo, 'merge-base', '--is-ancestor', accepted, head)
@@ -82,19 +88,32 @@ def _has(repo, head, accepted):
     return _HAS.get((head, accepted), ask)
 
 
+_OWN, _THEIRS = 'refs/heads/', 'refs/remotes/'     # the user's branches, and those of a server as git last fetched them
+
 # accepted commit -> the branch that was seen to have it: work merged by hand, or through a pull request, leaves no word
 # in forge's own files.
 _SEEN = _Kept(10000)
 
 
 def _seen_in(accepted):
-    return _SEEN.get(accepted, lambda: None)
+    return _SEEN.get(accepted, lambda: None) or ''
 
 
-def _saw(accepted, branch):
-    """Keep that `branch` has this commit. Every run is in its own branch, which a person may check out to try it."""
-    if not (branch.startswith('forge/') and branch.endswith('-integration')):
-        _SEEN.get(accepted, lambda: branch)
+def _saw(accepted, ref):
+    """Keep that a branch has this commit; the user's own one counts for more than a server's. Every run is in its own
+    branch, which a person may check out to try it, and push for a pull request."""
+    if '/forge/' in ref and ref.endswith('-integration'):
+        return
+    if ref.startswith(_OWN) and _seen_in(accepted).startswith(_THEIRS):
+        _SEEN.drop(accepted)
+    _SEEN.get(accepted, lambda: ref)
+
+
+def _landed(ref):
+    """RunSummary's `landed` of a run whose work is in this branch."""
+    if ref.startswith(_OWN):
+        return dict(branch=ref[len(_OWN):], at=None)
+    return dict(branch=ref[len(_THEIRS):], at=None, remote=True)
 
 
 def _line(*parts):
@@ -146,36 +165,51 @@ def _checked_out(repo, own):
     return kept[1]
 
 
+# (repository, branch) -> (what git's settings were, the branch of a server that it follows)
+_FOLLOWED = {}
+
+
+def _follows(repo, common, branch):
+    """The branch of a server that a branch of the user's follows, as refs/remotes/origin/main; '' when it follows none."""
+    at, kept = _signed(common, 'config'), _FOLLOWED.get((repo, branch))
+    if kept is None or kept[0] != at:
+        _, out = _git(repo, 'for-each-ref', '--format=%(upstream)', _OWN + branch, timeout=_LIST_TIMEOUT_S)
+        ref = out.decode('utf-8', 'replace').strip()
+        kept = _FOLLOWED[repo, branch] = at, ref if ref.startswith(_THEIRS) else ''
+    return kept[1]
+
+
 # (repository, branch) -> (what git's files of it were, the commits that git was asked about then)
 _LOOKED = {}
 
 
-def _look_in(repo, branch, commits, at):
-    """Bring _SEEN up to date with what `branch` has of `commits`. `at` changes when the branch moves."""
-    kept = _LOOKED.get((repo, branch))
+def _look_in(repo, ref, commits, at):
+    """Bring _SEEN up to date with what the branch `ref` has of `commits`. `at` changes when the branch moves."""
+    kept = _LOOKED.get((repo, ref))
     looked = kept[1] if kept is not None and kept[0] == at else frozenset()
     new = [one for one in commits if one not in looked][:_MAX_LOOKED_UP]
     if not new:
         return
-    _LOOKED[repo, branch] = at, looked.union(new)
+    _LOOKED[repo, ref] = at, looked.union(new)
     # One answer for all of them: "<commit> main~3^2", or "<commit> undefined". One that git threw away has no line.
-    code, out = _git(repo, 'name-rev', f'--refs=refs/heads/{branch}', *new, timeout=_LIST_TIMEOUT_S)
+    code, out = _git(repo, 'name-rev', f'--refs={ref}', *new, timeout=_LIST_TIMEOUT_S)
     if code != 0:
         return
     named = dict(line.split(' ', 1) for line in out.decode('utf-8', 'replace').splitlines() if ' ' in line)
     for one in new:
         if named.get(one, 'undefined') != 'undefined':
-            _saw(one, branch)
-        elif _seen_in(one) == branch:
+            _saw(one, ref)
+        elif _seen_in(one) == ref:
             # name-rev goes by the commits' dates, so where a clock was wrong it may miss one that is there.
-            if _git(repo, 'merge-base', '--is-ancestor', one, f'refs/heads/{branch}', timeout=_LIST_TIMEOUT_S)[0]:
+            if _git(repo, 'merge-base', '--is-ancestor', one, ref, timeout=_LIST_TIMEOUT_S)[0]:
                 _SEEN.drop(one)
 
 
 def taken_into(repo, runs):
-    """{accepted commit: the branch that has it} of `runs`, {accepted commit: the branch its run began on, or None}. A
-    commit is looked for in the branch it was seen in; where it is in none, in the one its run began on and in the one
-    that is checked out."""
+    """{accepted commit: RunSummary's `landed`} for those that a branch has, of `runs`, {accepted commit: the branch its
+    run began on, or None}. A commit is looked for in the branch of the user's that it was seen in; where it is in none, in
+    the one its run began on and in the one that is checked out; and then in those of a server that these follow, for a
+    pull request that was merged there is in origin/main, once git fetched it, before it is in the user's own."""
     folders = _folders(repo) if os.path.isabs(repo) and os.path.isdir(repo) else None
     if folders is None:
         return {}
@@ -183,20 +217,43 @@ def taken_into(repo, runs):
     tables = [_signed(common, 'packed-refs'), _signed(common, 'reftable', 'tables.list')]
     head = _checked_out(repo, own)
 
-    def look_for(commits):
-        places = {}
-        for one in commits:
-            seen = _seen_in(one)
-            for branch in [seen] if seen else dict.fromkeys((runs[one], head)):
-                if branch:
-                    places.setdefault(branch, []).append(one)
-        for branch, those in places.items():
-            _look_in(repo, branch, those, [*tables, _signed(common, 'refs', 'heads', branch)])
+    def look_for(places):
+        by_ref = {}
+        for one, refs in places.items():
+            for ref in dict.fromkeys(refs):
+                by_ref.setdefault(ref, []).append(one)
+        for ref, those in by_ref.items():
+            _look_in(repo, ref, those, [*tables, _signed(common, *ref.split('/'))])
 
-    seen = [one for one in runs if _seen_in(one)]
-    look_for(runs)
-    look_for([one for one in seen if not _seen_in(one)])    # the branch that had it has it no more
-    return {one: _seen_in(one) for one in runs if _seen_in(one)}
+    def near(one):
+        return [branch for branch in (runs[one], head) if branch]
+
+    def own(one):
+        return [_OWN + branch for branch in near(one)]
+
+    seen = {one for one in runs if _seen_in(one).startswith(_OWN)}
+    look_for({one: [_seen_in(one)] if one in seen else own(one) for one in runs})
+    look_for({one: own(one) for one in seen if not _seen_in(one)})    # the branch that had it has it no more
+    look_for({one: filter(None, [_seen_in(one), *(_follows(repo, common, branch) for branch in near(one))])
+              for one in runs if not _seen_in(one).startswith(_OWN)})
+    return {one: _landed(_seen_in(one)) for one in runs if _seen_in(one)}
+
+
+def _remote(repo, branch, head):
+    """({branch, behind, ahead}, newest commit) of the branch of a server that `branch` follows, as git last fetched it:
+    how many commits the commit `head` lacks of it, and how many it has beside it. (None, None) when it follows none, or
+    git did not say."""
+    folders = _folders(repo) if branch and head else None
+    ref = folders and _follows(repo, folders[1], branch)
+    theirs = ref and _commit_of(repo, ref)
+
+    def ask():
+        code, out = _git(repo, 'rev-list', '--left-right', '--count', f'{head}...{theirs}')
+        return tuple(map(int, out.split())) if code == 0 else None
+    counts = _COUNTS.get((head, theirs), ask) if theirs else None
+    if counts is None:
+        return None, None
+    return dict(branch=ref[len(_THEIRS):], behind=counts[1], ahead=counts[0]), theirs
 
 
 def _changed(repo, most, *args):
@@ -220,15 +277,25 @@ def _dirty(repo):
     return _changed(repo, _MAX_DIRTY, 'status', '--porcelain', '-z', '--', '.', *_OURS)
 
 
-def checkout(folder):
-    """What a run that starts in `folder` begins with, which is the last commit of its repository: {branch, dirty}.
+def checkout(folder, files=True, needs=None):
+    """What a run that starts in `folder` begins with, which is the last commit of its repository: {branch, dirty, remote,
+    lacks}.
+
     `branch` is the one that is checked out, None when none is. `dirty`, {paths, total}, is what is not committed, so that
     the run does not see it: each file by its path from the repository's top; None when git did not say, as of a folder
-    that is in no repository. The program that its settings may name for a status does not run."""
+    that is in no repository, and without `files`. The program that its settings may name for a status does not run.
+    `remote`, {branch, behind, ahead}, is the branch of a server that it follows, as git last fetched it: how many of its
+    commits are not here, and how many are here alone; None when it follows none. `lacks` is whether the commit `needs` is
+    not here; None without it, and when there is no commit yet."""
     code, out = _git(folder, 'symbolic-ref', '--short', '-q', 'HEAD')
+    branch = out.decode('utf-8', 'replace').strip() or None if code == 0 else None
     dirty = _changed(folder, _MAX_UNCOMMITTED, '-c', 'core.fsmonitor=false', 'status', '--porcelain', '-z',
-                     '--untracked-files=all', '--', ':(top)', *(ours.replace('(', '(top,', 1) for ours in _OURS))
-    return dict(branch=out.decode('utf-8', 'replace').strip() or None if code == 0 else None, dirty=dirty)
+                     '--untracked-files=all', '--', ':(top)', *(ours.replace('(', '(top,', 1) for ours in _OURS)) if files else None
+    head = _commit_of(folder, 'HEAD')
+    remote, _ = _remote(folder, branch, head)
+    # Git says 1 of a commit that is elsewhere, and 128 of one that it does not know, as it was not fetched yet.
+    lacks = _git(folder, 'merge-base', '--is-ancestor', needs, head)[0] if head and commit(needs) else None
+    return dict(branch=branch, dirty=dirty, remote=remote, lacks=None if lacks is None else lacks != 0)
 
 
 def _size(repo, base, tip):
@@ -309,7 +376,7 @@ def _commit_hooks(repo):
 
 
 def landing(repo, base, accepted):
-    """RunLanding (docs/api.md): {branch, has, dirty, change, hooks}, or None when the repository is not there."""
+    """RunLanding (docs/api.md): {branch, has, remote, dirty, change, hooks}, or None when the repository is not there."""
     if not repo or not os.path.isabs(repo) or not os.path.isdir(repo):
         return None
     code, out = _git(repo, 'rev-parse', 'HEAD', '--abbrev-ref', 'HEAD')
@@ -321,10 +388,13 @@ def landing(repo, base, accepted):
     branch = None if branch == 'HEAD' else branch
     has = _has(repo, head, accepted) if accepted else None
     if has and branch:
-        _saw(accepted, branch)
-    elif has is False and _seen_in(accepted) == branch:
+        _saw(accepted, _OWN + branch)
+    elif has is False and branch and _seen_in(accepted) == _OWN + branch:
         _SEEN.drop(accepted)
-    return dict(branch=branch, has=has, dirty=_dirty(repo),
+    remote, theirs = _remote(repo, branch, head) if has is False else (None, None)
+    if theirs and not _has(repo, theirs, accepted):
+        remote = None
+    return dict(branch=branch, has=has, remote=remote, dirty=_dirty(repo),
                 change=_size(repo, base, accepted) if base and accepted else None, hooks=_commit_hooks(repo))
 
 

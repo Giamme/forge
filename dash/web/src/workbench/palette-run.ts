@@ -41,6 +41,7 @@ const ACTS: Partial<Record<Act['do'], Look>> = {
   review: { icon: 'eye', words: 'final review read' },
   'take-in': { icon: 'branch', words: 'merge integrate land' },
   'by-hand': { icon: 'term', words: 'conflict git resolve' },
+  'catch-up': { icon: 'term', words: 'pull fetch update sync git terminal' },
   commit: { icon: 'term', words: 'git save terminal' },
 }
 

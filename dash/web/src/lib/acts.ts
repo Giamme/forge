@@ -79,6 +79,8 @@ export function actLabel(act: Act, run: RunDetail, landing?: RunLanding | null):
       return landing?.branch ? `Take it into ${landing.branch}` : 'Take it in'
     case 'by-hand':
       return 'Open a terminal'
+    case 'catch-up':
+      return `Bring ${landing?.branch ?? 'your branch'} up to date`
     case 'commit':
       return 'Commit it'
     case 'sign-in':

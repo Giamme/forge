@@ -1,6 +1,7 @@
 // merge.js: what stands between an open pull request and its merge, and the key that does it; and the review a
 // person gives.
 import { html, live, nothing } from '../~kit/html.js'
+import { pullLine } from '../hub/behind.js'
 import { held, silent, wayInto, waysInto } from '../hub/next.js'
 import { placed, spanOf } from '../hub/places.js'
 import { openThreads, standOf } from '../hub/talk.js'
@@ -124,12 +125,18 @@ function methods(page, pull, how, at) {
   ])
 }
 
-// after is what is left to do once it is merged.
+// after is what is left to do once it is merged: what it brought is not in the project's own folder yet, and its branch is
+// still there.
 function after(page, pull) {
   const { desk } = page
+  const own = page.behind.branch(desk.gh, pull)
   const gone = pull.events?.some(({ say }) => say === 'deleted the branch')
-  if (gone || pull.fork || !desk.repo.writes || desk.readOnly || pull.events === null || pull.lacks.events) return nothing
-  return html`<div class="say"><span class="spot">${icon('git-branch', 15)}</span><section class="stand"><footer><span class="fd-caption">Its branch <code>${pull.head}</code> is still on GitHub.</span><span class="fd-spacer"></span>${key('Delete the branch', () => page.act('branch-delete', { host: desk.repo.host, repo: desk.repo.slug, branch: pull.head.split('/').map(encodeURIComponent).join('/') }, 'The branch is gone'), { icon: 'trash' })}</footer></section></div>`
+  const rests = !(gone || pull.fork || !desk.repo.writes || desk.readOnly || pull.events === null || pull.lacks.events)
+  if (!own && !rests) return nothing
+  return html`<div class="say" id="merged"><span class="spot">${icon('git-merge', 15)}</span><section class="stand">
+    ${own ? html`<ul><li><fd-lamp state="hollow-amber" decorative></fd-lamp><div><b>Your own ${own.name} does not have it yet</b><span>A run that starts now would not see it.</span></div>${pullLine(own) && !desk.readOnly ? key('Bring it up to date', () => page.bring(own), { variant: 'primary', tip: 'Opens a terminal with the line typed: read it, and press Enter' }) : nothing}</li></ul>` : nothing}
+    ${rests ? html`<footer><span class="fd-caption">Its branch <code>${pull.head}</code> is still on GitHub.</span><span class="fd-spacer"></span>${key('Delete the branch', () => page.act('branch-delete', { host: desk.repo.host, repo: desk.repo.slug, branch: pull.head.split('/').map(encodeURIComponent).join('/') }, 'The branch is gone'), { icon: 'trash' })}</footer>` : nothing}
+  </section></div>`
 }
 
 // ---- the review a person gives

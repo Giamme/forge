@@ -47,15 +47,18 @@ describe('ui.start_run', () => {
   // startOn asks for a goal that is about a run or a branch, where forge has one run as given.
   function startOn(about: Record<string, unknown>, over = {}) {
     const { value, openPanel, prefs } = env('/work/shop')
+    const asks: string[] = []
     const run = { key: 'k7', run_id: 'r7', goal: 'Refunds', repo: '/work/shop/api', repo_root: '/work/shop', task_count: 2, counts: { MERGED: 2 }, ...over }
     const socket = {
       subscribe: (topic: string, handler: (data: unknown) => void) => {
-        queueMicrotask(() => handler({ seq: 1, at: 1, full: topic === 'runs' ? { runs: [runSummary({ key: 'k1' }), runSummary(run)] } : runDetail(run) }))
+        asks.push(topic)
+        const full = topic === 'runs' ? { runs: [runSummary({ key: 'k1' }), runSummary(run)] } : topic.startsWith('/api/projects/checkout') ? { branch: 'main', dirty: null } : runDetail(run)
+        queueMicrotask(() => handler({ seq: 1, at: 1, full }))
         return () => {}
       },
     } as unknown as Socket
     const start = frameMethods({ ...value, data: new ForgeData(socket) })['ui.start_run']
-    return { asked: async () => start({ goal: 'Mend it', ...about }, call), draft: () => draftNow(prefs), openPanel }
+    return { asked: async () => start({ goal: 'Mend it', ...about }, call), draft: () => draftNow(prefs), openPanel, asks }
   }
 
   it('goes on from the work of a run that is done, which its branch stands for too', async () => {
@@ -70,6 +73,23 @@ describe('ui.start_run', () => {
     const { asked, draft } = startOn({ after: 'k7' }, { landed: { branch: 'main', at: 1 } })
     await asked()
     expect(draft()).toMatchObject({ repo: '/work/shop', after: null, branch: 'main' })
+    // Merged on a server alone it is not in the branch here yet, and its own work is there to go on from.
+    const merged = startOn({ after: 'k7' }, { landed: { branch: 'origin/main', at: null, remote: true } })
+    await merged.asked()
+    expect(merged.draft()).toMatchObject({ after: { key: 'k7', title: 'Refunds' }, branch: '' })
+  })
+
+  it('keeps the commit that the goal needs, of the branch it is about, else of the one that is checked out', async () => {
+    const commit = '89e6b28a840e6067bc444b4b6ec160d4f24592c8'
+    const of = async (about: Record<string, unknown>) => {
+      const { asked, draft, asks } = startOn({ commit, ...about })
+      await asked()
+      return [draft().branch, draft().newest, asks]
+    }
+    expect(await of({ branch: 'feat/refunds' })).toEqual(['feat/refunds', { branch: 'feat/refunds', commit }, []])
+    expect(await of({})).toEqual(['', { branch: 'main', commit }, [`/api/projects/checkout?folder=%2Fwork%2Fshop&files=0&needs=${commit}`]])
+    expect(await of({ commit: undefined })).toEqual(['', null, []])
+    for (const odd of ['main', 'c0ffee', `${commit}0`, commit.toUpperCase(), 7]) await expect(startOn({ commit: odd }).asked()).rejects.toMatchObject({ kind: 'invalid' })
   })
 
   it('says that a run is not done instead of leaving its work out', async () => {

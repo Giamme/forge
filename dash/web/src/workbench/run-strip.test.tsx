@@ -57,6 +57,9 @@ describe('RunStrip', () => {
     const items = await stages({ ...passed, landed: { branch: 'main', at: 1_765_900_600 } })
     expect(items[5]).toHaveTextContent('Shipped, done')
     expect(items[5]).toHaveAttribute('aria-current', 'step')
+    cleanup()
+    // So it is for the team once a pull request of it was merged.
+    expect((await stages({ ...passed, landed: { branch: 'origin/main', at: null, remote: true } }))[5]).toHaveTextContent('Shipped, done')
   })
 
   it('has an amber bar only while something works, and sends a light along them all once the work is in', async () => {

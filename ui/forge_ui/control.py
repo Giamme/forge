@@ -1077,16 +1077,17 @@ def _projects(ctx):
     return 200, projects.screen(ctx.server).listing(ctx.server.catalog, patience=projects.COUNT_S)
 
 
-def _of_folder(ctx, answer):
-    """`answer` of the folder that the query names."""
+def _of_folder(ctx, answer, *also):
+    """`answer` of the folder that the query names, and of what it may say `also`."""
     from forge_ui import projects
     try:
-        folder = _query_params(ctx.query, ('folder',)).get('folder') or ''
+        params = _query_params(ctx.query, ('folder', *also))
+        folder = params.pop('folder', '')
+        if not projects._isdir(folder):
+            raise BadBody('folder is the absolute path of a folder')
+        return 200, answer(folder, **params)
     except BadBody as exc:
         return _invalid(str(exc))
-    if not projects._isdir(folder):
-        return _invalid('folder is the absolute path of a folder')
-    return 200, answer(folder)
 
 
 def _project_of(ctx):
@@ -1098,7 +1099,12 @@ def _project_of(ctx):
 def _checkout(ctx):
     from forge_ui import landing
     ctx.route = 'checkout of a folder'
-    return _of_folder(ctx, landing.checkout)
+
+    def answer(folder, files='1', needs=None):
+        if needs is not None and landing.commit(needs) is None:
+            raise BadBody("needs must be a commit's whole name")
+        return landing.checkout(folder, files=_bit(dict(files=files), 'files'), needs=needs)
+    return _of_folder(ctx, answer, 'files', 'needs')
 
 
 def _project(ctx):

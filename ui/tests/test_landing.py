@@ -67,7 +67,7 @@ class Landing(unittest.TestCase):
 
     def test_the_branch_it_goes_into_and_how_much_it_brings(self):
         self.assertEqual(self.get('landing'), {
-            'run': self.key, 'gone': False, 'branch': 'main', 'has': False, 'dirty': {'paths': [], 'total': 0},
+            'run': self.key, 'gone': False, 'branch': 'main', 'has': False, 'remote': None, 'dirty': {'paths': [], 'total': 0},
             'change': {'files': 2, 'added': 2, 'removed': 1}, 'hooks': []})
         self.git('checkout', '-q', '-b', 'mine')
         self.assertEqual(self.get('landing')['branch'], 'mine')
@@ -119,6 +119,61 @@ class Landing(unittest.TestCase):
         self.git('reset', '-q', '--hard', self.base)
         self.assertIsNone(self.landed())
         self.assertFalse(self.get('landing')['has'])
+
+    def server(self):
+        """A server that has main, as its branch here follows it: a function that merges the run there and nowhere else."""
+        bare = self.repo.with_name('server.git')
+        self.git('init', '-q', '--bare', str(bare))
+        self.git('remote', 'add', 'origin', str(bare))
+        self.git('push', '-q', '--set-upstream', 'origin', 'main', 'forge/r1-integration')
+
+        def merge():
+            there = self.repo.with_name('there')
+            self.git('worktree', 'add', '-q', '--detach', str(there), 'main')
+            self.git('-C', str(there), 'merge', '-q', '--no-ff', '-m', 'Merge pull request #1', self.accepted)
+            commit = self.git('-C', str(there), 'rev-parse', 'HEAD')
+            self.git('-C', str(there), 'push', '-q', str(bare), 'HEAD:main')
+            self.git('worktree', 'remove', str(there))
+            return commit
+        return merge
+
+    @patch.object(reader, '_SETTLE_S', -1)
+    def test_a_pull_request_that_was_merged_on_the_server(self):
+        merge = self.server()
+        self.assertIsNone(self.landed())    # its own branch is on the server too, for the pull request
+        merged = merge()
+        # Nobody but git knows, and git was not asked to look yet: the app never goes to the server by itself.
+        self.assertIsNone(self.landed())
+        self.assertIsNone(self.get('landing')['remote'])
+        here = landing.checkout(str(self.repo), files=False, needs=merged)
+        self.assertEqual(here, {'branch': 'main', 'dirty': None, 'remote': {'branch': 'origin/main', 'behind': 0, 'ahead': 0}, 'lacks': True})
+        self.git('fetch', '-q')
+        there = {'branch': 'origin/main', 'behind': 2, 'ahead': 0}
+        self.assertEqual(self.landed(), {'branch': 'origin/main', 'at': None, 'remote': True})
+        self.assertEqual({k: self.get('landing')[k] for k in ('branch', 'has', 'remote')}, {'branch': 'main', 'has': False, 'remote': there})
+        self.assertEqual(landing.checkout(str(self.repo), needs=merged)['remote'], there)
+        self.save('Mine', {'mine.txt': 'mine\n'})
+        self.assertEqual(self.get('landing')['remote'], {**there, 'ahead': 1})
+        # Once main here has it, that is where it is, also after forge-ui started again.
+        self.git('merge', '-q', '-m', 'Up to date', 'origin/main')
+        for _ in range(2):
+            self.assertEqual(self.landed(), {'branch': 'main', 'at': None})
+            self.restart()
+        self.assertEqual({k: self.get('landing')[k] for k in ('has', 'remote')}, {'has': True, 'remote': None})
+        self.assertFalse(landing.checkout(str(self.repo), needs=merged)['lacks'])
+
+    @patch.object(reader, '_SETTLE_S', -1)
+    def test_a_server_that_takes_it_back(self):
+        merge = self.server()
+        merge()
+        self.git('fetch', '-q')
+        self.assertEqual(self.landed()['branch'], 'origin/main')
+        self.git('push', '-q', '--force', 'origin', 'main')
+        self.assertIsNone(self.landed())
+        self.assertIsNone(self.get('landing')['remote'])
+        # A branch that follows none is behind none.
+        self.git('branch', '--unset-upstream', 'main')
+        self.assertIsNone(landing.checkout(str(self.repo))['remote'])
 
     def test_it_is_looked_for_where_the_run_began(self):
         F.write(self.plan / 'repo.identity', json.dumps({'root': str(self.repo), 'worktree': None, 'branch': 'main'}))
@@ -181,7 +236,7 @@ class Landing(unittest.TestCase):
             asked.clear()
             return [run['path'] for run in catalog.runs() if run.get('landed')]
         with patch.object(landing, '_git', told):
-            self.assertEqual((landed(), asked), ([], ['name-rev']))
+            self.assertEqual((landed(), asked), ([], ['name-rev', 'for-each-ref']))
             self.assertEqual((landed(), asked), ([], []))
             self.git('merge', '-q', '--no-ff', '-m', 'By hand', 'forge/r3-integration')
             self.assertEqual((landed(), asked), ([os.path.realpath(plans[2])], ['name-rev']))
@@ -234,15 +289,16 @@ class Landing(unittest.TestCase):
         self.git('config', 'core.fsmonitor', str(hook))
         # From a folder of the repository all of it is told, named from its top.
         for folder in (self.repo, self.repo / 'web'):
-            self.assertEqual(landing.checkout(str(folder)), {'branch': 'main', 'dirty': {'paths': ['web/page.js', 'design/boards/settings/board.json'], 'total': 2}})
+            self.assertEqual(landing.checkout(str(folder)), {
+                'branch': 'main', 'dirty': {'paths': ['web/page.js', 'design/boards/settings/board.json'], 'total': 2}, 'remote': None, 'lacks': None})
         self.assertFalse(asked.exists())
         with patch.object(landing, '_MAX_UNCOMMITTED', 1):
             self.assertEqual(landing.checkout(str(self.repo))['dirty'], {'paths': ['web/page.js'], 'total': 2})
         self.git('add', '-A')
         self.git('commit', '-qm', 'All of it')
         self.git('checkout', '-q', '--detach')
-        self.assertEqual(landing.checkout(str(self.repo)), {'branch': None, 'dirty': {'paths': [], 'total': 0}})
-        self.assertEqual(landing.checkout(str(self.repo.parent)), {'branch': None, 'dirty': None})
+        self.assertEqual(landing.checkout(str(self.repo)), {'branch': None, 'dirty': {'paths': [], 'total': 0}, 'remote': None, 'lacks': None})
+        self.assertEqual(landing.checkout(str(self.repo.parent)), {'branch': None, 'dirty': None, 'remote': None, 'lacks': None})
 
     def test_no_repository_and_no_work_yet(self):
         F.write(self.plan / 'accepted.integration', '')
@@ -250,7 +306,8 @@ class Landing(unittest.TestCase):
         self.assertEqual((self.get('diff')['available'], self.get('diff')['reason']), (False, 'no task has merged yet'))
         F.write(self.plan / 'accepted.integration', self.accepted + '\n')
         F.write(self.plan / 'repo', str(self.repo) + '-gone\n')
-        self.assertEqual(self.get('landing'), {'run': self.key, 'gone': True, 'branch': None, 'has': None, 'dirty': None, 'change': None, 'hooks': None})
+        self.assertEqual(self.get('landing'), {
+            'run': self.key, 'gone': True, 'branch': None, 'has': None, 'remote': None, 'dirty': None, 'change': None, 'hooks': None})
         F.write(self.plan / 'accepted.integration', 'f' * 40 + '\n')
         self.assertEqual(self.get('diff')['reason'], 'the repository is not there')
 

@@ -282,9 +282,10 @@ describe('runs, jobs and steps', () => {
   })
 
   it('know the branch that would have to be checked out to mend them, where there is one', () => {
-    const heads = new Heads({ list: [{ name: 'feat' }], whole: true })
-    expect([{ branch: 'feat' }, { branch: 'feat', fork: true }, { branch: 'v1.0' }, { branch: `gh-readonly-queue/main/pr-7-${sha('d')}` }, { branch: '' }].map((one) => workOn(run(one), heads))).toEqual(['feat', undefined, undefined, undefined, undefined])
-    expect(workOn(run({ branch: 'feat/new' }))).toBe('feat/new')
+    const heads = new Heads({ list: [{ name: 'feat', sha: sha('b') }], whole: true })
+    expect([{ branch: 'feat' }, { branch: 'feat', fork: true }, { branch: 'v1.0' }, { branch: `gh-readonly-queue/main/pr-7-${sha('d')}` }, { branch: '' }].map((one) => workOn(run(one), { heads }))).toEqual([{ branch: 'feat', commit: sha('b') }, {}, {}, {}, {}])
+    expect(workOn(run({ branch: 'feat' }), { heads, newest: run({ sha: sha('c') }) })).toEqual({ branch: 'feat', commit: sha('c') }) // not that of the run, which may be an old one
+    expect(workOn(run({ branch: 'feat/new' }))).toEqual({ branch: 'feat/new', commit: undefined })
   })
 
   it('know the job that was not run again, and the step it broke at', () => {

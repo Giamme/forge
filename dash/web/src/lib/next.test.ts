@@ -361,6 +361,31 @@ describe('what comes next on a run', () => {
     expect(taken(60, null)?.text).toBe('Both tasks are in dev.')
   })
 
+  it('says that it is on the server alone, and brings your branch up to date with that instead of merging it again', () => {
+    const remote = { branch: 'origin/main', behind: 30, ahead: 0 }
+    const done = (where: RunLanding | null, over: Partial<RunDetail> = {}, chain?: Chain) => nextOf(run([merged('a'), merged('b')], { verification_status: 'PASS', ...over }), NOW, where, chain)
+    expect(done(landing({ remote }))).toEqual({
+      lamp: 'green',
+      text: 'Both tasks are in origin/main.',
+      why: 'Your own main does not have them yet.',
+      act: { do: 'catch-up' },
+      also: [{ do: 'see', tab: 'changes', label: 'See the changes' }],
+    })
+    expect(nextOf(run([merged('a')], { verification_status: 'PASS' }), NOW, landing({ remote }))).toMatchObject({ text: "The run's work is in origin/main.", why: 'Your own main does not have it yet.' })
+    // Your own branch counts for more, and files that are not committed or lines that both changed say nothing here.
+    expect(done(landing({ remote, has: true }))).toMatchObject({ text: 'Both tasks are in main.' })
+    expect(done(landing({ remote, dirty: { total: 1, paths: ['README.md'] } }))?.act).toEqual({ do: 'catch-up' })
+    // Of a run whose branch is gone the list still knows it.
+    expect(done(null, { landed: { branch: 'origin/main', at: null, remote: true } })).toMatchObject({ text: 'Both tasks are in origin/main.', why: 'Your own branch does not have them yet.' })
+    expect(done(null, { landed: { branch: 'origin/main', at: null, remote: true } })?.act).toBeUndefined()
+    // The next stage, or the run that goes on from it, stays within reach.
+    const later = { stages: [{ title: 'Orders from a cart.', goal: '' }], stage: null }
+    expect(done(landing({ remote }), { later })).toMatchObject({ why: expect.stringContaining('Next: Orders from a cart.'), act: { do: 'catch-up' }, also: [{ do: 'next-stage' }, { do: 'see' }] })
+    const then = { key: 'k2', title: 'Refunds in parts', state: 'finished', landed: false } as const
+    expect(done(landing({ remote }), {}, { before: null, then })?.also?.map((one) => one.do)).toEqual(['run', 'see'])
+    expect(done(landing({ remote }), {}, { before: null, then: { ...then, landed: true } })?.also?.map((one) => one.do)).toEqual(['see'])
+  })
+
   it('has nothing to take in when the run changed nothing', () => {
     const none = landing({ change: { files: 0, added: 0, removed: 0 } })
     const done = (over: Partial<RunDetail> = {}) => nextOf(run([merged('a'), merged('b')], { verification_status: 'PASS', ...over }), NOW, none)

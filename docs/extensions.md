@@ -1115,7 +1115,8 @@ It asks GitHub through the `gh` you signed in to, so it sees what you may see th
   they are about. What came since you last looked is marked in the list and in the conversation. At its end stands
   what is between a pull request and its merge, also what the branch it goes into wants first, and the key that merges
   it. Where GitHub holds it back, **Merge when ready** has GitHub merge it once nothing does any more, if the repository
-  allows that.
+  allows that. Once it is merged, the page says when your own branch on this computer does not have it yet, and **Bring
+  it up to date** opens a terminal with the `git pull` typed.
 - **The changes** are files with their lines, in one column or side by side, with the lines between them when you ask,
   of all commits together or of one that you pick. Pick a line, or several, and write, or suggest other lines in their
   place: your comments wait in the page until you send them as one review. They stay with their lines when the author
@@ -1144,7 +1145,8 @@ does the bell when a run is finished (a switch in the extension's settings turns
 an issue** on a finding writes it up with its file and line. The finding then shows its issue, and forge does not file
 it a second time. **From an issue** in a message attaches an issue or a pull request with its text, and **Start a run**
 on an issue makes it the run's goal. A run that mends a failed check goes on from the run whose work the check was about;
-for any other branch, Start a run says which one is checked out, and types the line that switches.
+for any other branch, Start a run says which one is checked out, and types the line that switches. When GitHub has newer
+commits of your branch than this computer, it says that too, for a run starts from what is here.
 
 A run belongs to a pull request by its branch, or because its goal names an issue that the pull request closes. The
 extension keeps no list of its own for it.
@@ -1742,7 +1744,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `ui.toast` | none | the page | A toast: {title, description, lamp}, cut at 200 and 400 characters. Three of an extension show or wait at a time, and the next takes the place of one of them. The same words once more are the same toast |
 | `ui.status` | none | the page | The extension's status bar item: {text, lamp}; an empty text takes it away |
 | `ui.notify` | notify | the app's server | A notification in the bell, told once per key: {key, title, meta, panel, context}. A press on it opens panel, one of the extension's own, in the project the call was about, and that page hears opened with the context (4 KB at most); without panel, the extension's first page |
-| `ui.start_run` | none | the page | Opens Start a run with a goal written in, in the frame's project: {goal, after, branch}; the user sends it, and has an Undo for what they were writing there. after is the key of a run that the new one goes on from, once every task of that one is in. branch is the one that has what the goal is about: where it is not checked out, the app says that the run would not see it, with a key that switches to it. Offered where ui.open is |
+| `ui.start_run` | none | the page | Opens Start a run with a goal written in, in the frame's project: {goal, after, branch, commit}; the user sends it, and has an Undo for what they were writing there. after is the key of a run that the new one goes on from, once every task of that one is in. branch is the one that has what the goal is about: where it is not checked out, the app says that the run would not see it, with a key that switches to it. commit is the newest commit of that branch, else of the one that is checked out, as its server has it: while it is not on this computer, the app says so, with a key that brings the branch up to date. Offered where ui.open is |
 | `ui.open_url` | none, after a click | the page | Opens an http or https address in the browser: {url} |
 | `ui.copy` | none, after a click | the page | Copies text: {text} |
 | `ui.menu` | none | the page | The app’s own menu, at a point of the frame the user just pressed in: {x, y, items: [{id, title, icon, keys, checked, disabled, danger, items} or {separator: true}]}. Answers {picked}: the id, or null when the user closed it. An entry {id, paste: true, disabled} is the app’s own Paste, for the capability clipboard: with its id comes text, what the clipboard holds |

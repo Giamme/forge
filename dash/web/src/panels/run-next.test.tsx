@@ -182,6 +182,22 @@ describe('what comes next, on the run page', () => {
     expect(await key('Take it into main')).toBeEnabled()
   })
 
+  it('opens a terminal with the line that brings your branch up to date, when the server has the run already', async () => {
+    const asked: unknown[] = []
+    const remote = { branch: 'origin/main', behind: 3, ahead: 0 }
+    await next(done(), { ...LANDING, remote }, {
+      'POST /app/terminals': (body: unknown) => {
+        asked.push(body)
+        return { id: 't1', title: 'Bring main up to date', dir: '/work', command: [], opener: 'you', harness: '', cols: 80, rows: 24, pid: 1, started: 1, exit: null, ended: null }
+      },
+    })
+    expect(await screen.findByText('Both tasks are in origin/main.')).toBeInTheDocument()
+    expect(place()).toHaveTextContent('Your own main does not have them yet.')
+    expect(screen.queryByRole('button', { name: /^Take it/ })).toBeNull()
+    await userEvent.click(await key('Bring main up to date'))
+    await waitFor(() => expect(asked).toEqual([{ dir: runDetail().repo, typed: 'git pull', title: 'Bring main up to date' }]))
+  })
+
   it('has the whole run reviewed by the model you pick', async () => {
     const { bodies } = await next(done({ models: ['sonnet:high', 'opus:high'] }))
     await userEvent.click(await key('Review it as a whole'))

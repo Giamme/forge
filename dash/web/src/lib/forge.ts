@@ -94,7 +94,9 @@ const runFields = {
   at_work: optional(obj('at work', { command: str, at: nullable(num) })),
   split: optional(RunSplit),
   worked: optional(nullable(num)), // seconds, of the commands on it that have ended
-  landed: optional(obj('landed', { branch: nullable(str), at: nullable(num) })), // forge took all of its work into this branch
+  // The branch that has all of its work. at: forge took it in then. remote: the branch is a server's, as origin/main, and
+  // the user's own does not have the work yet.
+  landed: optional(obj('landed', { branch: nullable(str), at: nullable(num), remote: optional(bool) })),
   // The run whose work it goes on from, and those that go on from its own (`forge run plan --after`).
   after: optional(nullable(obj('the run before', { key: str, run_id: nullable(str), path: str }))), // run_id is null once it is gone
   followed_by: optional(arr(obj('a run after', { key: str, run_id: nullable(str) }))),
@@ -526,6 +528,14 @@ export const RunDetail = obj('RunDetail', {
 })
 export type RunDetail = Infer<typeof RunDetail>
 
+// Remote is the branch of a server that one of the user's follows, as git last fetched it.
+export const Remote = obj("the server's branch", {
+  branch: str, // origin/main
+  behind: int, // how many of its commits are not here
+  ahead: int, // how many are here alone
+})
+export type Remote = Infer<typeof Remote>
+
 // RunLanding: where `forge integrate` would take the run's work now, asked of git when a page shows it. Of a solo run, what
 // became of its change, which its dwarf made in the user's own files.
 export const RunLanding = obj('RunLanding', {
@@ -533,6 +543,7 @@ export const RunLanding = obj('RunLanding', {
   gone: bool, // the repository is not there
   branch: nullable(str), // the one checked out in it; null: none is
   has: nullable(bool), // whether it holds the run's work already, however it got there
+  remote: optional(nullable(Remote)), // the branch of a server that it follows, when that one holds the work and it does not
   // Forge takes nothing in over these. Of a solo run: those of its own files that are changed and not committed yet.
   dirty: nullable(obj('changes not committed', { total: int, paths: arr(str) })),
   others: optional(nullable(int)), // a solo run: how many files of the user's are changed beside its own

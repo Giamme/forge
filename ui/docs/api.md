@@ -356,7 +356,7 @@ its last 20,000 behind a leading `…`. Their `truncated` lists the field names 
 | `GET /api/models/reviewers` | `200` the `forge dataset reviewers --json` report (how each reviewer's PASSed work held up); no parameters |
 | `GET /api/projects` | `200 {projects: [ProjectRow]}`: one row per repository (see Projects) |
 | `GET /api/projects/of?folder=<absolute path>` | `200 {id, root, name, git}`: the project a folder is in, or would be; `400` when it is no folder |
-| `GET /api/projects/checkout?folder=<absolute path>` | `200 {branch, dirty}`: what a run that starts in a folder begins with, which is the last commit of its repository. `branch` is the one checked out there, `null` when none is; `dirty` is what is not committed, which such a run does not see: `{paths, total}`, the first 2,000 files by their paths from the repository's top, forge's own memory left out, or `null` when git did not say; `400` when it is no folder |
+| `GET /api/projects/checkout?folder=<absolute path>[&files=0][&needs=<commit>]` | `200 {branch, dirty, remote, lacks}`: what a run that starts in a folder begins with, which is the last commit of its repository. `branch` is the one checked out there, `null` when none is; `dirty` is what is not committed, which such a run does not see: `{paths, total}`, the first 2,000 files by their paths from the repository's top, forge's own memory left out, or `null` when git did not say, and with `files=0`; `remote` is the branch of a server that it follows, as git last fetched it: `{branch, behind, ahead}`, how many of its commits are not here and how many are here alone, or `null` when it follows none; `lacks` is whether the commit that `needs` names (its whole name) is not here, `null` without it; `400` when it is no folder |
 | `GET /api/projects/<id>` | `200 Project`, `404` for an unknown id |
 | `GET /api/projects/<id>/findings[?refresh=1]` | `200 ProjectFindings`: every review's findings with status, tags, record and draft |
 | `GET /api/projects/<id>/memories[?refresh=1]` | `200 ProjectMemories`: what each checkout's memory gives models and every learning's state |
@@ -492,7 +492,9 @@ nothing when there is none. Every other response keeps
   merge made any other way (by hand, through a pull request) stands here with `at` `null`: git is asked whether the
   branch the run began on, or the one checked out, has its work. It is asked once for all the runs of a repository that
   are done and not older than 90 days, and again when one of these branches moved. Work that a pull request squashed or
-  rebased is not found: the branch has other commits then.
+  rebased is not found: the branch has other commits then. With `remote` `true` beside them `branch` is a server's, as
+  `origin/main`, which one of these branches follows: git fetched it with the run's work in it, and the branch here does
+  not have that yet.
 - `after`: `{key, run_id, path}` of the plan this one goes on from (its `after` file, `plan --after`), else `null`;
   `run_id` is `null` once that one is gone. `followed_by`: `[{key, run_id}]`, the listed runs that go on from this one,
   without a plan whose planning failed. Both on RunDetail too.
@@ -1556,7 +1558,7 @@ lines follow, a line was cut, or reaching them took more than 64 MB of reading.
 part of no summary: the branch and the changes nobody committed are the user's, and move while the run lies still.
 
 ```json
-{"run": "3f9a0c1d2e4b", "gone": false, "branch": "main", "has": false,
+{"run": "3f9a0c1d2e4b", "gone": false, "branch": "main", "has": false, "remote": null,
  "dirty": {"total": 2, "paths": ["README.md", "notes.txt"]},
  "change": {"files": 12, "added": 340, "removed": 25}, "hooks": ["pre-commit"]}
 ```
@@ -1565,6 +1567,9 @@ part of no summary: the branch and the changes nobody committed are the user's, 
 - `branch`: the one checked out in it, which `integrate` merges into; `null` when none is, and `integrate` refuses.
 - `has`: whether that branch holds all the work the run accepted, however it got there; `null` before the first merge
   or when git did not say.
+- `remote`: the branch of a server that it follows, when that one holds the work and `branch` does not: it was merged
+  there, and git fetched it since. `{branch, behind, ahead}`: `origin/main`, how many of its commits `branch` lacks, and
+  how many it has beside it. A second merge by `integrate` would part the two. `null` else.
 - `dirty`: what is changed and not committed, on which `integrate` refuses, without forge's own `.forge/memory.md` and
   `.forge/ledger.tsv`: how many paths, and the first 10. `null` when git did not say.
 - `change`: the files and lines the run changed in all, `.forge` left out; `null` before the first merge.
