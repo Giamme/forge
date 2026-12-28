@@ -1,6 +1,7 @@
 // What forge asks of a page that it has open (scripts/forge_browser.py). It runs in a world of its own beside the page's
-// scripts, and its value is an object with three functions:
+// scripts, and its value is an object with four functions:
 //
+//   clear()      takes away what a development server lays over the page for whoever works on it
 //   check()      tries every control that a person can see, without pressing any: elementFromPoint says what a click there
 //                would land on. What stands in the way is told once for all the controls it stands in the way of.
 //   find(text)   the same for one control, by the words on it: where to press it
@@ -183,6 +184,21 @@
     return { tried, blocked: [...groups.values()], sideways: sideways(), laid: document.documentElement.clientWidth, empty }
   }
 
+  // The badges of Next.js, Astro, Nuxt, Vue and TanStack: no visitor has them, and one can lie over a button. An error that they
+  // show over the whole window stays.
+  const tool = (el) => /^(nextjs-portal|astro-dev-toolbar|devframes-|nuxt-devtools|vercel-live-feedback)/.test(el.localName) ||
+    /devtools-container|tsqd-parent/.test(`${el.id} ${el.getAttribute('class') || ''}`)
+  const clear = () => {
+    const window = { left: 0, top: 0, right: innerWidth, bottom: innerHeight }
+    const large = (el) => {
+      const box = cut(el.getBoundingClientRect(), window)
+      return box.right > box.left && box.bottom > box.top && size(box) > size(window) / 4 && !takesNoClicks(el) && seen(el)
+    }
+    for (const el of [...document.querySelectorAll('*')].filter(tool)) {
+      if (![el, ...(el.shadowRoot || el).querySelectorAll('*')].some(large)) el.style.setProperty('display', 'none', 'important')
+    }
+  }
+
   // What a person scrolls: the page, or the part of it that fills most of the window.
   const scroller = () => {
     const goesOn = (el, height) => el.scrollHeight > height * 1.15
@@ -200,5 +216,5 @@
     return el.scrollTop === was ? null : was
   }
 
-  return { check, find, scroll }
+  return { clear, check, find, scroll }
 })()

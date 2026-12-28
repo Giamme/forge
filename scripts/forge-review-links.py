@@ -166,7 +166,9 @@ def _read_lines_file(path: Path, dep_dirs: set[str], allow_comments: bool) -> li
     return out
 
 
-def cmd_plan_extra(source: Path, snapshot: Path, extra_file: Path | None, dep_dirs: set[str]) -> int:
+def plan_extra(source: Path, snapshot: Path, extra_file: Path | None = None,
+               dep_dirs: set[str] = frozenset(DEFAULT_DEP_DIRS)) -> list[tuple[str, str]]:
+    """[(LINK_DIR, LINK_FILE or UNLINKED, path)] of what the setup of `source` made and what its .forge/review-links names."""
     candidates: dict[str, str] = {}
     gdir = _git_dir(source)
     if gdir is not None:
@@ -177,9 +179,6 @@ def cmd_plan_extra(source: Path, snapshot: Path, extra_file: Path | None, dep_di
     if extra_file is not None:
         for p in _read_lines_file(extra_file, dep_dirs, allow_comments=True):
             candidates.setdefault(p, 'config')
-
-    if not candidates:
-        return 0
 
     linked_dirs: list[str] = []
     rows: list[tuple[str, str]] = []
@@ -211,7 +210,11 @@ def cmd_plan_extra(source: Path, snapshot: Path, extra_file: Path | None, dep_di
         else:
             rows.append(('UNLINKED', rel))
 
-    lines = [f'{kind}\t{rel}\n' for kind, rel in sorted(rows, key=lambda item: item[1])]
+    return sorted(rows, key=lambda item: item[1])
+
+
+def cmd_plan_extra(source: Path, snapshot: Path, extra_file: Path | None, dep_dirs: set[str]) -> int:
+    lines = [f'{kind}\t{rel}\n' for kind, rel in plan_extra(source, snapshot, extra_file, dep_dirs)]
     sys.stdout.buffer.write(''.join(lines).encode('utf-8', 'surrogateescape'))
     sys.stdout.buffer.flush()
     return 0

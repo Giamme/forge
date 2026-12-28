@@ -464,6 +464,7 @@ class Window:
             self.call('Runtime.evaluate', dict(expression='document.fonts.ready.then(() => true)', awaitPromise=True,
                                                returnByValue=True), seconds=3)
         self.pause(0.4)
+        self.ask('clear')
 
     def ask(self, what: str, *args):
         """What one of forge_page.js's functions answers."""

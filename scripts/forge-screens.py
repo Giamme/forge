@@ -16,7 +16,8 @@ file that did not load, a page wider than the window. Pages of plain files need 
 of its own needs your word once, since forge then runs that command, in a throwaway copy of the project, for each review
 of such a change: `on` finds the command in package.json (`dev`, `start` or `serve`; at the top, or in the folder that the web
 app has to itself) or takes the one you give it. The command gets a free port in $PORT, and forge opens the address that
-it prints.
+it prints. The copy has the packages that are installed here, and no file that git ignores: where the server needs one,
+the command puts it there (--start 'cp ~/shop/.env.local . && npm run dev').
 
 The answer is kept in this clone's git config (forge.screens) and in no file. A project's own `.forge/screenshots`
 (docs/decomposed-runs.md) takes the pictures instead, where there is one. `on` and `auto` count from the next review of a
