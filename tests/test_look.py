@@ -167,6 +167,16 @@ class ReadingTests(Folder):
         for text in ('', '- /', 'none of the pages but /'):
             self.assertFalse(forge_look.wants_none(text), text)
 
+    def test_a_browser_out_of_a_snap_gets_a_folder_that_both_sides_see(self):
+        there = self.root / 'snap/chromium/common'
+        program = self.root / 'chromium-browser'
+        with mock.patch.object(os.path, 'expanduser', lambda path: path.replace('~', str(self.root))):
+            self.assertEqual(forge_browser.snapped('/snap/bin/chromium'), there)
+            for text, folder in (('#!/bin/sh\nexec /snap/bin/chromium "$@"\n', there), ('#!/bin/sh\nexec /opt/chrome "$@"\n', None),
+                                 ('\x7fELF /snap/bin/chromium', None)):
+                program.write_text(text)
+                self.assertEqual(forge_browser.snapped(str(program)), folder, text)
+
     def test_the_start_command_is_the_one_for_working_on_the_project(self):
         project = forge_look.Folder(self.repo)
         self.assertIsNone(forge_look.start_command(project))
@@ -291,10 +301,14 @@ class ServingTests(Folder):
         # Another site's page that reaches for a server on this computer comes under that site's name.
         self.assertEqual(self.ask(files.url, '/', host='evil.example:80')[0], 404)
         self.assertEqual(files.served, {'site/index.html', 'site/about.html', 'site/app.js'})
-        whole = forge_look.Files(self.repo, self.repo)
-        self.addCleanup(whole.close)
         if linked:
+            whole = forge_look.Files(self.repo, self.repo, ['node_modules'])
+            self.addCleanup(whole.close)
             self.assertEqual(self.ask(whole.url, '/node_modules/three/three.js')[2], 'three')
+            # A link of the project's own may lead anywhere, whatever it is called.
+            strict = forge_look.Files(self.repo, self.repo)
+            self.addCleanup(strict.close)
+            self.assertEqual(self.ask(strict.url, '/node_modules/three/three.js')[0], 404)
 
     def test_a_project_s_server_gets_a_free_port_and_ends_with_the_look(self):
         self.put('index.html', '<p>own</p>')
@@ -303,6 +317,7 @@ class ServingTests(Folder):
             self.addCleanup(server.close)
             self.assertIn(str(server.port), server.url)
             self.assertIn('own', self.ask(server.url, '/')[2])
+            self.assertTrue(forge_look.gives_page(server.url, '/über?q=ä#x'))
             self.assertIsNone(server.ended())
             server.close()
         self.assertIsNone(forge_look.gives_page(server.url, '/'))
@@ -631,6 +646,22 @@ class ScreensCommandTests(Folder):
         self.assertEqual(done.stdout.splitlines(), [str(out / 'index-1000.png'), '  A click on "Start night" does not reach it: it '
                          'lands on <div id="scene">, because pointer-events is none on <div id="ui">.'])
         self.assertEqual((self.git('status', '--porcelain'), (out / 'index-1000.png').read_bytes()[:4]), ('M index.html', b'\x89PNG'))
+
+    @needs_browser
+    @unittest.skipIf(os.name == 'nt', 'a link needs a right of its own there')
+    def test_a_page_gets_what_npm_installed_and_nothing_that_a_link_of_the_project_leads_to(self):
+        (self.root / 'private').mkdir()
+        (self.root / 'private/key.js').write_text('1')
+        (self.repo / 'assets').symlink_to(self.root / 'private')
+        self.put('.gitignore', 'node_modules\n')
+        self.put('node_modules/three/three.js', '1')
+        self.put('web/package.json', '{}')
+        self.put('web/node_modules/react/react.js', '1')
+        self.put('index.html', '<p>A page</p>' + ''.join(f'<script src="{name}"></script>' for name in (
+            'node_modules/three/three.js', 'web/node_modules/react/react.js', 'assets/key.js')))
+        self.commit()
+        done = self.forge('try', '--width', '1000', '--out', str(self.root / 'pictures'), browser=BROWSER)
+        self.assertEqual(done.stdout.splitlines()[1:], ['  /assets/key.js did not load: the server answered 404.'], done.stderr)
 
 
 if __name__ == '__main__':

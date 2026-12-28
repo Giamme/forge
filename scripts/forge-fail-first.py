@@ -67,7 +67,8 @@ def changed_paths(repo, base, reviewed):
 
 
 def export(repo, tree, dest, overlay_from=None, overlay=(), deps_from=None):
-    """Check `tree` out into `dest` through a private index; `overlay` paths come from `overlay_from`."""
+    """Check `tree` out into `dest` through a private index; `overlay` paths come from `overlay_from`. -> the names of the
+    dependency folders that it linked in."""
     handle, index = tempfile.mkstemp(prefix='forge-failfirst-index.')
     os.close(handle); os.unlink(index)
     env = dict(os.environ, GIT_INDEX_FILE=index)
@@ -83,13 +84,16 @@ def export(repo, tree, dest, overlay_from=None, overlay=(), deps_from=None):
     finally:
         if os.path.exists(index):
             os.unlink(index)
+    linked = []
     for name in DEP_DIRS:  # dependencies are not in the tree; link them so the export can run
         source = Path(deps_from) / name if deps_from else None
         if source and source.is_dir() and not (Path(dest) / name).exists():
             try:
                 forge_posix.link_folder(source, Path(dest) / name)
+                linked.append(name)
             except OSError:
                 pass
+    return linked
 
 
 def run_one(command, cwd, timeout):

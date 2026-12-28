@@ -47,7 +47,7 @@ import sys
 import tempfile
 import threading
 import time
-from urllib.parse import unquote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import forge_proc  # noqa: E402
@@ -236,12 +236,12 @@ TYPES = {'.html': 'text/html; charset=utf-8', '.htm': 'text/html; charset=utf-8'
 
 class Files:
     """A folder's files on a loopback port, as a plain web server gives them out. Nothing outside the checkout, but for
-    the dependency folders that are linked into it."""
+    the dependency folders that forge has `linked` into it: a link that the project brings itself could lead anywhere, and
+    a page of its would read there."""
 
-    def __init__(self, checkout: Path, folder: Path):
+    def __init__(self, checkout: Path, folder: Path, linked=()):
         self.checkout, self.folder, self.served = checkout, folder, set()
-        linked = [path for path in checkout.iterdir() if path.is_dir() and path.resolve() != checkout.resolve() / path.name]
-        self.allowed = [checkout.resolve(), *(path.resolve() for path in linked)]
+        self.allowed = [checkout.resolve(), *((checkout / name).resolve() for name in linked)]
         self.server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Answer, self))
         self.server.daemon_threads = True
         self.url = f'http://127.0.0.1:{self.server.server_address[1]}'
@@ -391,7 +391,7 @@ def gives_page(url: str, route: str):
         else:
             link = http.client.HTTPConnection(where.hostname, where.port or 80, timeout=OPEN_SECONDS)
         with contextlib.closing(link):
-            link.request('GET', route.split('#')[0] or '/', headers={'Accept': 'text/html,*/*;q=0.8'})
+            link.request('GET', quote(route.split('#')[0] or '/', safe="/?&=%:@!$'()*+,;~"), headers={'Accept': 'text/html,*/*;q=0.8'})
             reply = link.getresponse()
             return reply.status // 100 == 3 or 'html' in (reply.getheader('Content-Type') or '').lower()
     except (OSError, http.client.HTTPException, ValueError):
@@ -442,7 +442,7 @@ def changed_pages(checkout: Path, folder: str, files) -> list:
 
 # --- all of it --------------------------------------------------------------------------------------------------------
 
-def look(checkout: Path, out: Path, section: str = '', start=None, files=(), routes=(), widths=()) -> dict:
+def look(checkout: Path, out: Path, section: str = '', start=None, files=(), routes=(), widths=(), linked=()) -> dict:
     """Open what `section` asks for and keep its pictures in `out`. -> what goes into its index.json.
 
     Raises Unseen when nobody can see the page here, Failed when it should have opened and did not. What was seen by then
@@ -458,7 +458,7 @@ def look(checkout: Path, out: Path, section: str = '', start=None, files=(), rou
         shown = [] if start else changed_pages(checkout, folder, files)
         views = [(route, tuple(widths) or WIDTHS, ()) for route in shown or ['/']]
     data = dict(images=[], reason=None, start=start, browser=browser_path, tried=0)
-    source, browser = serve(checkout, folder, start, views[0][0]), None
+    source, browser = serve(checkout, folder, start, views[0][0], linked), None
     try:
         browser = Browser(browser_path)
         for route, sizes, presses in views:
@@ -484,10 +484,10 @@ def look(checkout: Path, out: Path, section: str = '', start=None, files=(), rou
     return data
 
 
-def serve(checkout: Path, folder, start, route: str):
+def serve(checkout: Path, folder, start, route: str, linked=()):
     """The server of the page: forge's own for plain files, else the project's."""
     if not start:
-        return Files(checkout, checkout / folder)
+        return Files(checkout, checkout / folder, linked)
     for turn in range(4):
         try:
             return Started(start, checkout, route)
@@ -602,7 +602,8 @@ def main(argv=None) -> int:
     section = Folder(Path()).text(asked) if asked else ''
     code = 0
     try:
-        data = look(args.checkout.resolve(), args.out, section, args.start, args.files, args.route, args.width)
+        data = look(args.checkout.resolve(), args.out, section, args.start, args.files, args.route, args.width,
+                    os.environ.get('FORGE_SCREENSHOTS_LINKED', '').splitlines())
     except (Unseen, Failed) as error:
         data = dict(getattr(error, 'seen', None) or dict(images=[]), reason=str(error), unseen=isinstance(error, Unseen))
         code = 3 if data['unseen'] else 1
