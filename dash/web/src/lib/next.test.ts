@@ -1,6 +1,6 @@
 // What comes next on a run: the sentence, the reason and the key, from its state alone.
 import { describe, expect, it } from 'vitest'
-import { awaiting, beingSplit, execution, finding, partTask, runDetail, splitOver, splitTask, task } from '@/test/runs'
+import { awaiting, beingSplit, execution, finalReview, finding, partTask, runDetail, splitOver, splitTask, task } from '@/test/runs'
 import { actLabel } from './acts'
 import type { Chain, Link } from './chain'
 import type { PlanGroup, RunDetail, RunLanding, RunSplit, Task } from './forge'
@@ -381,6 +381,11 @@ describe('what comes next on a run', () => {
     })
     // A review that settles nothing says nothing against the work either.
     const unclear = { lamp: 'hollow-amber', why: 'Both tasks are in and the checks pass.', act: { do: 'review' }, also: [{ do: 'take-in' }, { do: 'see', tab: 'changes' }] }
+    const rare = { P0: 0, P1: 1, P2: 0, P3: 0, unlabelled: 0, plausible: 0, decision: 0, confirmed: 1, worst: 'P1' as const }
+    expect(done({ final_review: finalReview({ verdict: 'ACCEPTED', findings: rare }) })).toMatchObject({
+      text: 'Both tasks are in. The checks and the final review pass.',
+      why: expect.stringMatching(/^Its reviewer confirmed 1 finding, a P1\. The P1 takes something that hardly ever happens, so the review passes all the same\./),
+    })
     expect(done({ final_review: { verdict: 'UNKNOWN', published: true } as RunDetail['final_review'] })).toMatchObject({ text: 'The final review has no clear verdict.', ...unclear })
     expect(done({ final_review: { verdict: 'INVALIDATED', published: true } as RunDetail['final_review'] })).toMatchObject({ text: 'The final review does not count: files changed while it read them.', ...unclear })
     // The branch has it already: forge took it in, or somebody merged it.

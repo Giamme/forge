@@ -62,9 +62,12 @@ function screenOf(shot: Shot): Screen {
   }
 }
 
+type Words = Partial<Record<Look['of'], string>>
+
 // screensOf are the pages that there are pictures of, in the order in which the newest of them were taken, and after them
-// the pictures that a task's brief names. path is where their detail was read.
-export function screensOf(path: string, pictures: Pictures): { screens: Screen[]; wanted: Screen[] } {
+// the pictures that a task's brief names. path is where their detail was read, words when its looks were taken where they
+// are not one task's.
+export function screensOf(path: string, pictures: Pictures, words: Words = {}): { screens: Screen[]; wanted: Screen[] } {
   const { screenshots: merged, review_screens: review, capture_request: asked } = pictures
   const reviewed = review?.ended ?? review?.started
   const try_ = review?.attempt && review.attempt !== '1' ? `try ${review.attempt}` : null
@@ -78,7 +81,7 @@ export function screensOf(path: string, pictures: Pictures): { screens: Screen[]
   const screens = new Map<string, Screen>()
   for (const { shots } of [...sets].reverse()) for (const shot of shots ?? []) if (!screens.has(shot.file)) screens.set(shot.file, screenOf(shot))
   for (const { folder, shots, taken, ...look } of sets) {
-    for (const shot of shots ?? []) screens.get(shot.file)!.looks.push({ ...look, address: at(folder, shot.file, taken), ...told(shot) })
+    for (const shot of shots ?? []) screens.get(shot.file)!.looks.push({ ...look, about: words[look.of] ?? look.about, address: at(folder, shot.file, taken), ...told(shot) })
   }
   const wanted = (review?.references ?? []).map(({ file, path: from, note }): Screen => {
     const about = `From its brief${from ? `: ${from}` : ''}.`
@@ -91,6 +94,26 @@ export function screensOf(path: string, pictures: Pictures): { screens: Screen[]
   }
   return { screens: [...screens.values()], wanted }
 }
+
+const BEFORE_RUN = 'As it was before the run.'
+const WHOLE: Words = { before: BEFORE_RUN, review: 'In the review of the whole run.' }
+
+// Where the detail of a group and of a final review is read, which has the pictures that this review was given.
+export const groupPath = (run: string, id: string) => `/api/runs/${enc(run)}/groups/${enc(id)}`
+export const reviewPath = (run: string, name: string) => `/api/runs/${enc(run)}/final-reviews/${enc(name)}`
+
+function groupWords({ id, title }: PlanGroup): Words {
+  const name = `the group ${title ? quoted(title) : id}`
+  return { before: `As it was before ${name}.`, review: `In the review of ${name}.` }
+}
+
+// seenWith is the group whose one review looked at the pages of a task, with the work of all its tasks in them.
+export const seenWith = (run: Pick<RunDetail, 'groups'>, task: Pick<Task, 'id'>): PlanGroup | undefined =>
+  run.groups?.find(({ review, screens, members }) => review === 'group' && screens && members?.includes(task.id))
+
+// screensOfGroup and screensOfReview are the pages that one review saw of the work of several tasks.
+export const screensOfGroup = (run: string, group: PlanGroup, detail: Pictures) => screensOf(groupPath(run, group.id), detail, groupWords(group))
+export const screensOfReview = (run: string, name: string, detail: Pictures) => screensOf(reviewPath(run, name), detail, WHOLE)
 
 // screensNow are the pages of one look that belongs to no task: as they are in the project's folder now.
 export const screensNow = (images: readonly Shot[], addressOf: (file: string) => string): Screen[] =>
@@ -153,23 +176,35 @@ function failed(set: Shots | null | undefined, when: string, log: string): strin
   return joined(`${came}: ${ended(script ? set.reason.replace('the hook', '.forge/screenshots') : set.reason)}`, script && `What it printed is in ${log} in the run's folder.`)!
 }
 
-// aboutPictures is what there is to say of a task's pictures: that forge takes more, which did not come and why, that there
-// was no difference to see, and what the brief names that was not found.
-export function aboutPictures(task: Pick<Task, 'id' | 'screens'>, pictures: Pictures): string[] {
-  const { screenshots: merged, review_screens: review } = pictures
+// Places are the folders of a run that hold the pictures of one of its tasks, or what one review of several was given.
+interface Places {
+  merged?: string
+  review: string
+}
+
+export function placesOf(run: Pick<RunDetail, 'kind'>, task: Pick<Task, 'id'>): Places {
   const folder = `tasks/${task.id.split('/').join('/sub/tasks/')}`
+  return run.kind === 'solo' ? { review: 'screens' } : { merged: `${folder}/screenshots`, review: `${folder}/qa-screens` }
+}
+export const placesOfGroup = ({ id }: Pick<PlanGroup, 'id'>): Places => ({ review: `groups/${id}/screens` })
+export const placesOfReview = ({ name, source }: Pick<FinalReviewSummary, 'name' | 'source'>): Places => ({ review: `${name}/${source === 'integrate' ? 'final-review/' : ''}screens` })
+
+// aboutPictures is what there is to say of them: that forge takes more, which did not come and why, that there was no
+// difference to see, and what a task's brief names that was not found.
+export function aboutPictures(pictures: Pictures, places: Places, taking = false): string[] {
+  const { screenshots: merged, review_screens: review } = pictures
   return [
-    task.screens?.taking && 'forge takes pictures of it now.',
-    failed(merged, 'after the merge', `${folder}/screenshots/hook.log`),
+    taking && 'forge takes pictures of it now.',
+    failed(merged, 'after the merge', `${places.merged}/hook.log`),
     // What its review lacked is of no matter once there is a newer one.
-    !merged?.images.length && failed(review?.after, 'for its review', `${folder}/qa-screens/after.log`),
+    !merged?.images.length && failed(review?.after, 'for its review', `${places.review}/after.log`),
     !merged?.images.length && review?.status === 'same' && 'Its reviewer got no pictures: the pages look the same with the change and without it.',
-    !!review?.after.images.length && failed(review.before, 'of how it was before', `${folder}/qa-screens/before.log`),
+    !!review?.after.images.length && failed(review.before, 'of how it was before', `${places.review}/before.log`),
     ...(review?.missing_references ?? []).map(({ path, reason }) => `Its brief names ${path ?? 'a picture'}, which cannot be shown: ${ended(reason ?? 'it was not found')}`),
   ].filter((one): one is string => !!one)
 }
 
-// unseenOf is why nobody saw a task's pages, where there is no picture of them for that reason.
+// unseenOf is why nobody saw the pages, where there is no picture of them for that reason.
 export function unseenOf({ screenshots: merged, review_screens: review }: Pictures): Unseen | null {
   return review?.status === 'unseen' && !merged?.images.length ? { reason: review.reason ?? null, offer: review.offer ?? null } : null
 }
@@ -185,7 +220,7 @@ export interface Source {
   from: Task | PlanGroup | FinalReviewSummary // as the run tells of it: once that is another, its detail is
   at: number
   screens: Screens
-  words: Partial<Record<Look['of'], string>> // when each of its looks was taken
+  words: Words // when each of its looks was taken
 }
 
 // sourcesOf are all those of the run whose pages forge looked for, in the order in which their work came in. Of the reviews
@@ -196,19 +231,16 @@ function sourcesOf(run: Pick<RunDetail, 'key' | 'kind' | 'tasks' | 'groups' | 'f
     if (!task.screens || !isDone(task.status)) return []
     const home = homeOf(run, task)
     const words = solo
-      ? { before: 'As it was before the run.', review: 'In its review.' }
+      ? { before: BEFORE_RUN, review: 'In its review.' }
       : { before: `As it was before ${task.id}.`, work: `As the dwarf of ${task.id} saw it.`, review: `In the review of ${task.id}.`, merged: `With ${task.id} merged.` }
     return [{ is: 'task', id: task.id, path: `/api/runs/${enc(home.run)}/tasks/${enc(home.task)}`, from: task, at: task.merged_at ?? 0, screens: task.screens, words }]
   })
   const groups = (run.groups ?? []).flatMap((group): Source[] => {
     if (!group.screens || !group.merged) return []
-    const name = group.title ? `the group ${quoted(group.title)}` : `the group ${group.id}`
-    const words = { before: `As it was before ${name}.`, review: `In the review of ${name}.` }
-    return [{ is: 'group', id: group.id, path: `/api/runs/${enc(run.key)}/groups/${enc(group.id)}`, from: group, at: group.screens.at ?? 0, screens: group.screens, words }]
+    return [{ is: 'group', id: group.id, path: groupPath(run.key, group.id), from: group, at: group.screens.at ?? 0, screens: group.screens, words: groupWords(group) }]
   })
   const last = run.final_reviews.reduce<FinalReviewSummary | null>((last, review) => (review.screens && review.at > (last?.at ?? -1) ? review : last), null)
-  const words = { before: 'As it was before the run.', review: 'In the review of the whole run.' }
-  const whole: Source[] = last?.screens ? [{ is: 'run', id: last.name, path: `/api/runs/${enc(run.key)}/final-reviews/${enc(last.name)}`, from: last, at: last.screens.at ?? last.at, screens: last.screens, words }] : []
+  const whole: Source[] = last?.screens ? [{ is: 'run', id: last.name, path: reviewPath(run.key, last.name), from: last, at: last.screens.at ?? last.at, screens: last.screens, words: WHOLE }] : []
   return [...tasks, ...groups, ...whole].sort((a, b) => a.at - b.at)
 }
 
@@ -224,14 +256,14 @@ export function screensOfRun(run: Looked, details: ReadonlyMap<string, Pictures>
   for (const { path, words } of pictured(run)) {
     const detail = details.get(path)
     if (!detail) continue
-    for (const screen of screensOf(path, detail).screens) {
+    for (const screen of screensOf(path, detail, words).screens) {
       const id = [screen.id, screen.route, screen.width, screen.name].join('\n')
       const now = screen.looks[screen.looks.length - 1]
       if (!isNow(now)) continue
       const first = found.get(id)
-      const before = first ? first.looks.slice(0, -1) : screen.looks.filter((look) => look.of === 'before').map((look) => ({ ...look, about: words.before ?? look.about }))
+      const before = first ? first.looks.slice(0, -1) : screen.looks.filter((look) => look.of === 'before')
       found.delete(id) // the page looked at last comes last
-      found.set(id, { ...screen, id, wanted: undefined, looks: [...before, { ...now, of: 'now', name: 'Now', about: words[now.of] ?? now.about }] })
+      found.set(id, { ...screen, id, wanted: undefined, looks: [...before, { ...now, of: 'now', name: 'Now' }] })
     }
   }
   return [...found.values()]

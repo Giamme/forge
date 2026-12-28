@@ -53,6 +53,7 @@ import { repoOf, type RunDetail, type Task } from '@/lib/forge'
 import { spelled } from '@/lib/hidden'
 import { useRead, useRun } from '@/lib/live'
 import { everyTask, findTask, ownName } from '@/lib/parts'
+import { reachOf } from '@/lib/reach'
 import { said } from '@/lib/results'
 import { verdictLook, verdictOn } from '@/lib/status'
 import { useNow } from '@/lib/time'
@@ -779,6 +780,7 @@ function FindingBox({ finding, current, loose }: { finding: DiffFinding; current
   const words = said(finding)
   const more = finding.text.trim()
   const where = loose ? [finding.location ?? 'no location', finding.off_diff].filter(Boolean).join(' · ') : null
+  const reach = finding.review.kind === 'final' ? reachOf(finding) : undefined
   return (
     <div
       role="note"
@@ -805,6 +807,7 @@ function FindingBox({ finding, current, loose }: { finding: DiffFinding; current
       )}
       <div className="mono-meta text-muted-foreground">
         {[reviewWords(finding.review), finding.status.toLowerCase(), where].filter(Boolean).join(' · ')}
+        {reach && <span title={reach.about}> · {reach.word}</span>}
       </div>
     </div>
   )

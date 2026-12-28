@@ -1,7 +1,26 @@
 import { describe, expect, it } from 'vitest'
-import type { Shot, TaskDetail } from '@/lib/forge'
+import type { Shot, Task, TaskDetail } from '@/lib/forge'
 import { askedFor, merged, partTask, planGroup, reviewed, finalReview, runDetail, shot, shots, splitTask, task, taskDetail } from '@/test/runs'
-import { aboutPictures, notesInWords, notesOf, pagesBy, pictured, screensOf, screensOfRun, unseenIn, unseenInWords, unseenOf, whereOf, type Pictures } from './looks'
+import {
+  aboutPictures,
+  notesInWords,
+  notesOf,
+  pagesBy,
+  pictured,
+  placesOf,
+  placesOfGroup,
+  placesOfReview,
+  screensOf,
+  screensOfGroup,
+  screensOfReview,
+  screensOfRun,
+  seenWith,
+  unseenIn,
+  unseenInWords,
+  unseenOf,
+  whereOf,
+  type Pictures,
+} from './looks'
 
 const place = '/api/runs/k1/tasks/cart'
 const start = shot('1-start.png', { title: 'The start page', state: 'empty' })
@@ -101,7 +120,8 @@ describe('the pictures that a brief names', () => {
 })
 
 describe('what there is to say of the pictures', () => {
-  const about = (over: Partial<TaskDetail>, own: Parameters<typeof aboutPictures>[0] = { id: 'cart' }) => aboutPictures(own, taskDetail(over))
+  const about = (over: Partial<TaskDetail>, own: Pick<Task, 'id' | 'screens'> = { id: 'cart' }, kind: 'plan' | 'solo' = 'plan') =>
+    aboutPictures(taskDetail(over), placesOf({ kind }, own), !!own.screens?.taking)
   const broke = (reason: string | null, status = 'failed') => ({ ...shots(), status, reason })
 
   it('is nothing where all of them came', () => {
@@ -133,6 +153,15 @@ describe('what there is to say of the pictures', () => {
     ])
   })
 
+  it('names the folder where what a script printed is, whoever it was for', () => {
+    const lacked = { review_screens: reviewed({}, { after: broke('the hook exited 2') }) }
+    const log = (said: string[]) => said[0].match(/is in (.*) in the run's folder/)?.[1]
+    expect(log(about(lacked, { id: 'solo' }, 'solo'))).toBe('screens/after.log')
+    expect(log(aboutPictures(lacked, placesOfGroup({ id: 'shop' })))).toBe('groups/shop/screens/after.log')
+    expect(log(aboutPictures(lacked, placesOfReview(finalReview())))).toBe('final-review-1765900500-7/screens/after.log')
+    expect(log(aboutPictures(lacked, placesOfReview(finalReview({ name: 'integrate-1765900500-7', source: 'integrate' }))))).toBe('integrate-1765900500-7/final-review/screens/after.log')
+  })
+
   it('is that there was nothing to see, until something newer shows it', () => {
     const same = { ...reviewed({})!, status: 'same' }
     expect(about({ review_screens: same })).toEqual(['Its reviewer got no pictures: the pages look the same with the change and without it.'])
@@ -157,6 +186,34 @@ describe('what there is to say of the pictures', () => {
       'Its brief names docs/design.png, which cannot be shown: no such file.',
       'Its brief names a picture, which cannot be shown: it was not found.',
     ])
+  })
+})
+
+describe('the pages that one review saw of the work of several tasks', () => {
+  const both = { review_screens: reviewed({ before: [start], after: [start, cart] }) }
+  const told = ({ screens }: ReturnType<typeof screensOf>) => screens.map(({ looks }) => looks.map(({ about, address }) => `${about} ${address}`))
+
+  it('say of which review they are, and are read where that is', () => {
+    expect(told(screensOfGroup('k1', planGroup({ id: 'shop', title: 'The shop' }), both))).toEqual([
+      [
+        'As it was before the group “The shop”. /api/runs/k1/groups/shop/qa-screens/before/1-start.png?v=1765900320',
+        'In the review of the group “The shop”. /api/runs/k1/groups/shop/qa-screens/after/1-start.png?v=1765900320',
+      ],
+      ['In the review of the group “The shop”. /api/runs/k1/groups/shop/qa-screens/after/3-cart.png?v=1765900320'],
+    ])
+    expect(told(screensOfReview('k1', 'final-review-1-7', both))[0]).toEqual([
+      'As it was before the run. /api/runs/k1/final-reviews/final-review-1-7/qa-screens/before/1-start.png?v=1765900320',
+      'In the review of the whole run. /api/runs/k1/final-reviews/final-review-1-7/qa-screens/after/1-start.png?v=1765900320',
+    ])
+  })
+
+  it('are those of a task whose group has one review for all, once that looked', () => {
+    const group = planGroup({ id: 'shop', review: 'group', members: ['cart', 'mail'], screens: there })
+    expect(seenWith({ groups: [planGroup(), group] }, { id: 'cart' })).toBe(group)
+    expect(seenWith({ groups: [group] }, { id: 'docs' })).toBeUndefined()
+    expect(seenWith({ groups: [{ ...group, review: 'task' }] }, { id: 'cart' })).toBeUndefined()
+    expect(seenWith({ groups: [{ ...group, screens: undefined }] }, { id: 'cart' })).toBeUndefined()
+    expect(seenWith({}, { id: 'cart' })).toBeUndefined()
   })
 })
 

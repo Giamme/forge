@@ -551,10 +551,11 @@ for it to happen, its `reach`:
 | `hostile` | somebody outside: a request, an upload, a link, a document they send | blocks |
 | `unusual` | what neither use nor anybody outside brings about: one of the project's own files damaged by hand, a built-in replaced, timing that hardly ever comes up | a known issue, unless it is a P0 |
 
-What it lets through stands in the review's `known_issues.md`, as a finding below the threshold does. The
-app calls such a review passed with findings, and `forge issues` files them. A finding whose reach is
-missing or no word of the table blocks by its severity. `--qa-threshold P3` (or `none`) keeps every finding
-blocking, the unusual ones too.
+What it lets through stands in the review's `known_issues.md`, as a finding below the threshold does, and
+`forge issues` files it. The app calls such a review passed with findings. It says at the finish line why a bad
+one of them does not stop the run, and beside each finding what it takes, where that is not ordinary use. A
+finding whose reach is missing or no word of the table blocks by its severity. `--qa-threshold P3` (or `none`)
+keeps every finding blocking, the unusual ones too.
 
 Three final reviews of one afternoon are the reason. Each kept its run out, the last one a change of 63 lines
 for three P2s: an answer with 11 rows from a server that sends 10, an answer that says `null`, and an array

@@ -10,6 +10,7 @@ import { NO_CHAIN, type Chain, type Link } from './chain'
 import { finalVerdict, working, type RunDetail, type RunLanding, type TakeIn, type Task, type Verification } from './forge'
 import { findTask, partsLeft, triesOn, withParts } from './parts'
 import { notesInWords, pictured, unseenInWords, type Note } from './looks'
+import { letThrough } from './reach'
 import { foundIn, foundWords, said, sizeOf } from './results'
 import { nextOfSolo } from './solo'
 import { splitSaid } from './splits'
@@ -561,7 +562,7 @@ function finished(run: RunDetail, now: number, landing: RunLanding | null | unde
   return {
     lamp: 'green',
     text: `${all}${well}.`,
-    why: joined(left, found && `Its reviewer ${found}.`, stands, size, before && !before.landed && `Taking it in brings ${quoted(before.title)} too.`, !checked && !run.verification?.command && 'The run has no checks of its own.', held),
+    why: joined(left, found && `Its reviewer ${found}.`, reviewed && letThrough(run.final_review), stands, size, before && !before.landed && `Taking it in brings ${quoted(before.title)} too.`, !checked && !run.verification?.command && 'The run has no checks of its own.', held),
     act: way[0],
     held: !!held && way[0]?.do === 'take-in',
     also: [...(held ? [] : way.slice(1)), ...(reviewed || landing?.gone ? [] : [{ do: 'review' } as const]), ...(found ? [FINDINGS, ...looks] : see), ...(left ? [] : [{ do: 'follow-up' } as const])],

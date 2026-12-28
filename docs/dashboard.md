@@ -459,7 +459,7 @@ now** puts a run aside there until something changes in it, and a plan for good:
 | has checks that fail, or a final review that asks for changes | how many | **Plan a fix**, with the goal written from what failed |
 | passes its checks alone, and fails them together with your branch | how many tests fail, and that your branch is as it was | **See what failed**, and **Plan a fix**, which starts where the two are together |
 | has a final review that says nothing clear, or that does not count since files changed while it read them | which of the two | **Review it again**, or **Take it into** your branch without one |
-| is done | the size of the change, whether checks and review pass, and what a review that passed it found all the same | **Take it into** your branch, a review of the whole, **See how it looks** where forge took pictures of its pages, **Plan a follow-up** |
+| is done | the size of the change, whether checks and review pass, what a review that passed it found all the same, and why it lets a bad finding through | **Take it into** your branch, a review of the whole, **See how it looks** where forge took pictures of its pages, **Plan a follow-up** |
 | is the first part of a larger goal | which part comes next | **Plan the next stage** |
 | was merged on GitHub, and your own branch does not have it yet | the branch that has it, such as `origin/main` | **Bring main up to date**, a terminal with the `git pull` typed for you |
 | is in your branch | the branch | the next stage, if the goal has one |
@@ -487,8 +487,10 @@ page small, and whole after a press, with a key for each time it was taken. **Be
 **Merged**, and **Wanted**, the picture that its brief names. They lie on one another, so what changed shows as you go from
 one to the other; hold the picture down to see for a moment how it was, and go from page to page with `←` and `→`. The
 run's own page has the same for all of its tasks, before the run and now, and a run that is done has **See how it looks**
-among its keys. Groups with [a review of their own](reviews.md#group-review-opt-in) and the review of the whole run bring
-their pictures to the run's page too. Where a script failed, the task says how, and where to read what it printed.
+among its keys. A group with [one review for all of its tasks](reviews.md#group-review-opt-in) has one set of pictures too: it
+stands on the page of each of these tasks, and on the run's once the group has merged. What the review of the whole run saw
+stands there as well, and in **Inspector** under what it found. Where a script failed, the task says how, and where to read
+what it printed.
 
 Under the pages stands what stood out on them: a button that a click does not reach, a file that did not load, an empty
 page. What the change brought comes first, and what was so before is one press away. A press on one shows its page, where
@@ -500,7 +502,9 @@ the pages need the project's own server, which forge starts only once you let it
 command, and counts from the next review on. A run that is ready to be taken in says it too.
 
 **Inspector** has the numbers: each try with its models, times, tokens and verdict, the checks its criteria
-name, the run's goal, totals and critical path, and the exact prompt of each step, to copy. **Change log**
+name, the run's goal, totals and critical path, and the exact prompt of each step, to copy. **Run** there has what the review
+of the whole run found, each finding with a key to its place in the diff, and with a word on
+[what it takes](reviews.md#what-holds-a-whole-run-back) where ordinary use does not bring it about. **Change log**
 lists the run's changes as sentences, each with who made it: you, a terminal, or forge.
 
 A large task can be [split into parts](decomposed-runs.md#splitting-a-task-into-subtasks): by the planner, when

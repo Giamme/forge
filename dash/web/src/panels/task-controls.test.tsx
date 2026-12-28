@@ -11,7 +11,7 @@ import { SCAN } from '@/test/models'
 import { renderPanel } from '@/test/panel'
 import { pickModel } from '@/test/pick-model'
 import { unseen } from '@/test/project-screens'
-import { awaiting, controlsAnswer, controlTask, execution, merged, reviewed, runDetail, shot, task } from '@/test/runs'
+import { awaiting, controlsAnswer, controlTask, execution, merged, planGroup, reviewed, runDetail, shot, task } from '@/test/runs'
 import TaskControlsPanel from './task-controls'
 
 afterEach(() => {
@@ -175,6 +175,23 @@ describe('Task', () => {
       await panel(null, controlsAnswer(), run, { pictures, routes })
       expect(await looks()).toHaveTextContent("Nobody saw the pages that token-model and tests changed: they need the project's own server (npm run dev)")
       expect(within(await looks()).queryByRole('list')).toBeNull()
+    })
+
+    it('is what the one review of its group saw, where it has none of its own', async () => {
+      const group = planGroup({ id: 'shop', review: 'group', title: 'The shop', members: ['token-model', 'tests'], status: 'REVIEWING', screens: screens(2) })
+      const run = runDetail({ repo_root: '/src/shop', tasks: [task({ status: 'IMPLEMENTED' }), task({ id: 'tests', status: 'IMPLEMENTED' })], groups: [group] })
+      const covered = 'A click on "Start" does not reach it.'
+      const path = '/api/runs/k1/groups/shop'
+      await panel('token-model', controlsAnswer(), run, { routes: { [path]: { id: 'shop', review_screens: reviewed({ before: [start], after: [{ ...start, notes: [covered] }] }) } } })
+      expect(await looks()).toHaveTextContent('One review looked at the work of token-model and tests together.')
+      expect(within(await looks()).getByRole('list', { name: 'What stands out' })).toHaveTextContent(covered)
+      await userEvent.click(within(await looks()).getByRole('button', { name: /^Show The start page, 1280 wide/ }))
+      expect(await screen.findByText('In the review of the group “The shop”.')).toBeInTheDocument()
+      cleanup()
+      const unseen = { status: 'unseen', reason: 'there is no Chrome, Chromium, Edge or Brave on this computer', offer: null }
+      await panel('tests', controlsAnswer(), { ...run, groups: [{ ...group, screens: { ...screens(0), unseen } }] }, { routes: { [path]: { id: 'shop', review_screens: { ...reviewed({})!, ...unseen } } } })
+      expect(await looks()).toHaveTextContent('Nobody saw the pages that token-model and tests changed: there is no Chrome, Chromium, Edge or Brave on this computer.')
+      expect(await looks()).not.toHaveTextContent('One review')
     })
 
     it('is on the page of the run for all of its tasks', async () => {

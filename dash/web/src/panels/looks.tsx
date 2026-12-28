@@ -5,7 +5,7 @@ import { Icon } from '@/components/icons'
 import { Reading, Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { usePicture } from '@/lib/app-picture'
-import type { RunDetail } from '@/lib/forge'
+import type { RunDetail, Unseen } from '@/lib/forge'
 import { useRun } from '@/lib/live'
 import { notesOf, pictured, type Screen } from '@/lib/looks'
 import { showRunLooks, useAskedLooks, useRunLooks } from '@/lib/run-looks'
@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils'
 import { counted } from '@/lib/words'
 import { LookNotes } from './look-notes'
 import { GONE, LookViewer } from './look-viewer'
+import { NobodyLooked } from './nobody-looked'
 
 const MOST = 6 // pages shown at once
 
@@ -41,6 +42,30 @@ export function LookTiles({ screens }: { screens: readonly Screen[] }) {
       )}
       <LookNotes notes={notes} onOpen={({ id }) => setAt(id)} />
       <LookViewer screens={screens} at={at} onAt={setAt} />
+    </>
+  )
+}
+
+interface LookedProps {
+  folder: string | null // the project's
+  screens: readonly Screen[]
+  unseen: Unseen | null
+  tasks?: readonly string[] // whose pages they are, where they are not one task's
+  about: readonly string[]
+}
+
+// Looked is what there is of the pages that a review looked at: their pictures, or why there are none, and what else there
+// is to say of them.
+export function Looked({ folder, screens, unseen, tasks, about }: LookedProps) {
+  return (
+    <>
+      {screens.length > 0 && <LookTiles screens={screens} />}
+      {unseen && <NobodyLooked folder={folder} tasks={tasks} reason={unseen.reason} />}
+      {about.map((one) => (
+        <p key={one} className="m-0 text-body text-muted-foreground">
+          {one}
+        </p>
+      ))}
     </>
   )
 }
