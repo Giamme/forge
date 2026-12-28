@@ -460,11 +460,11 @@ class AfterTests(FrontDoorCase):
 
     def test_what_is_refused_at_once_says_why(self):
         plan = self.over()
-        (self.repo / 'mine.txt').write_text('not committed\n')
+        (self.repo / 'base.txt').write_text('not committed\n')
         refused = self.front('integrate', plan, '--approved')
         self.assertEqual(refused.returncode, 2, refused.stderr)
         self.assertIn('working tree is dirty', refused.stderr)
-        self.assertIn('mine.txt', refused.stderr)
+        self.assertIn('base.txt', refused.stderr)
         self.assertEqual(self.state(refused)['after']['integrate']['exit'], 2)
 
     def test_a_git_that_holds_the_repository_is_waited_for_and_named(self):

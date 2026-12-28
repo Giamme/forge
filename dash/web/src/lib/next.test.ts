@@ -472,6 +472,9 @@ describe('what comes next on a run', () => {
     const done = (where: RunLanding) => nextOf(run([merged('a')], { verification_status: 'PASS' }), NOW, where)
     expect(done(landing({ dirty: { total: 1, paths: ['README.md'] } }))).toMatchObject({ held: true, why: expect.stringContaining('Commit or stash your own changes first: README.md.') })
     expect(heldBy(landing({ dirty: { total: 12, paths: ['a', 'b', 'c', 'd'] } }))).toBe('Commit or stash your own changes first: a, b and 10 more.')
+    // New files, which a stash would leave where they are, are only ever told of where the run brings some of those names.
+    expect(heldBy(landing({ dirty: { total: 1, paths: ['notes.md'], new: true } }))).toBe('A new file of yours is in the way, for the run brings one of that name: notes.md. Commit, move or remove yours first.')
+    expect(heldBy(landing({ dirty: { total: 12, paths: ['a', 'b', 'c', 'd'], new: true } }))).toBe('New files of yours are in the way, for the run brings some of the same names: a, b and 10 more. Commit, move or remove yours first.')
     expect(heldBy(landing({ branch: null }))).toContain('on no branch')
     expect(done(landing({ gone: true, branch: null, change: null }))?.act).toBeUndefined()
     expect(heldBy(landing())).toBeNull()

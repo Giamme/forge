@@ -50,7 +50,8 @@ class _Kept:
             self.items.pop(key, None)
 
 
-_HAS, _SIZES, _DIFFS, _MOVED, _COUNTS = _Kept(_KEPT), _Kept(_KEPT), _Kept(8), _Kept(_KEPT), _Kept(_KEPT)
+_HAS, _SIZES, _MOVED, _COUNTS = _Kept(_KEPT), _Kept(_KEPT), _Kept(_KEPT), _Kept(_KEPT)
+_DIFFS, _BRINGS = _Kept(8), _Kept(8)    # these can be long
 
 
 def _command(repo, args):
@@ -272,9 +273,20 @@ def _changed(repo, most, *args):
     return dict(paths=paths[:most], total=len(paths))
 
 
-def _dirty(repo):
-    """The paths `forge integrate` would refuse on, and how many there are; None when git did not say."""
-    return _changed(repo, _MAX_DIRTY, 'status', '--porcelain', '-z', '--', '.', *_OURS)
+def _dirty(repo, head, accepted):
+    """The paths `forge integrate` would refuse on, and how many there are (user_tree_in_the_way there): what nobody
+    committed of the files that git tracks, else the user's new files that the run brings too, which `new` says. None
+    when git did not say."""
+    found = _changed(repo, _MAX_DIRTY, 'status', '--porcelain', '-z', '--untracked-files=no', '--', '.', *_OURS)
+    if not accepted or found is None or found['total']:
+        return found
+
+    def ask():
+        code, out = _git(repo, 'diff', '--name-only', '-z', '--no-renames', '--diff-filter=A', head, accepted)
+        return None if code != 0 else [name.decode('utf-8', 'replace') for name in out.split(b'\0') if name]
+    brings = _BRINGS.get((head, accepted), ask)
+    there = [path for path in brings or () if os.path.lexists(os.path.join(repo, path))]
+    return dict(paths=there[:_MAX_DIRTY], total=len(there), new=True) if there else found
 
 
 def checkout(folder, files=True, needs=None):
@@ -394,7 +406,7 @@ def landing(repo, base, accepted):
     remote, theirs = _remote(repo, branch, head) if has is False else (None, None)
     if theirs and not _has(repo, theirs, accepted):
         remote = None
-    return dict(branch=branch, has=has, remote=remote, dirty=_dirty(repo),
+    return dict(branch=branch, has=has, remote=remote, dirty=_dirty(repo, head, None if has else accepted),
                 change=_size(repo, base, accepted) if base and accepted else None, hooks=_commit_hooks(repo))
 
 

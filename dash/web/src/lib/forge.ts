@@ -548,7 +548,7 @@ export const RunLanding = obj('RunLanding', {
   has: nullable(bool), // whether it holds the run's work already, however it got there
   remote: optional(nullable(Remote)), // the branch of a server that it follows, when that one holds the work and it does not
   // Forge takes nothing in over these. Of a solo run: those of its own files that are changed and not committed yet.
-  dirty: nullable(obj('changes not committed', { total: int, paths: arr(str) })),
+  dirty: nullable(obj('changes not committed', { total: int, paths: arr(str), new: optional(bool) })), // new: files of the user's own that the run brings too
   others: optional(nullable(int)), // a solo run: how many files of the user's are changed beside its own
   alone: optional(nullable(bool)), // a solo run: nothing but dirty is changed, forge's memory neither
   change: nullable(obj('what the run changed', { files: int, added: int, removed: int })),

@@ -262,17 +262,25 @@ class Landing(unittest.TestCase):
             self.assertIsNone(self.landed())
 
     def test_what_forge_would_refuse_on(self):
+        self.save('More', {f'{n}.txt': 'one\n' for n in range(12)})
         (self.repo / 'a.txt').write_text('mine\n')
-        (self.repo / 'caf\u00e9.txt').write_text('mine\n')
         self.git('mv', 'old name.txt', 'new name.txt')
         (self.repo / '.forge').mkdir()
         (self.repo / '.forge/memory.md').write_text("forge's own\n")
         dirty = self.get('landing')['dirty']
-        self.assertEqual((sorted(dirty['paths']), dirty['total']), (['a.txt', 'caf\u00e9.txt', 'new name.txt'], 3))
+        self.assertEqual((sorted(dirty['paths']), dirty['total']), (['a.txt', 'new name.txt'], 2))
         for n in range(12):
             (self.repo / f'{n}.txt').write_text('mine\n')
         dirty = self.get('landing')['dirty']
-        self.assertEqual((len(dirty['paths']), dirty['total']), (10, 15))
+        self.assertEqual((len(dirty['paths']), dirty['total']), (10, 14))
+
+    def test_a_new_file_of_the_users_own_counts_only_where_the_run_brings_one_of_that_name(self):
+        (self.repo / 'notes.txt').write_text('mine\n')
+        self.assertEqual(self.get('landing')['dirty'], {'paths': [], 'total': 0})
+        (self.repo / 'caf\u00e9.txt').write_text('mine\n')
+        self.assertEqual(self.get('landing')['dirty'], {'paths': ['caf\u00e9.txt'], 'total': 1, 'new': True})
+        (self.repo / 'a.txt').write_text('mine\n')    # what git tracks comes first, as a stash would take that
+        self.assertEqual(self.get('landing')['dirty'], {'paths': ['a.txt'], 'total': 1})
 
     def test_what_a_run_that_starts_in_a_folder_begins_with(self):
         self.save('More', {'web/page.js': 'one\n'})

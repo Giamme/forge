@@ -247,10 +247,11 @@ When it ends, `run` prints each task's status, what it accepted or leaves for yo
 the reports are. A run of one task prints both reports as well, as a solo run does: what the
 implementer built, chose and left open, and what the reviewer found and repaired.
 
-`integrate` refuses without `--approved`, and refuses on a dirty working tree. Each one leaves
-`integrate-<epoch>-<pid>/integrate.result` in the plan dir: its `state` (`merged`, or what stopped it:
-`conflict`, `refused`, `checks`, `review`, `moved`), your `branch`, the `parent` it was at, the run's own commit it
-takes in (`target`) and the `commit` your branch is at now. For `checks` and `review` that is the merge of the two
+`integrate` refuses without `--approved`, and while your working tree has changes that are not committed. A new
+file of yours, one that git does not track yet, stays as it is and stops it only where the run brings a file of the
+same name. Each one leaves `integrate-<epoch>-<pid>/integrate.result` in the plan dir: its `state` (`merged`, or
+what stopped it: `conflict`, `refused`, `checks`, `review`, `moved`), your `branch`, the `parent` it was at, the run's
+own commit it takes in (`target`) and the `commit` your branch is at now. For `checks` and `review` that is the merge of the two
 that did not pass, which no branch is at. After a conflict `conflict.files` lists the files, and `refused` is a
 merge git did not make for another reason, such as a signature it could not make (`merge.log`). The one that
 merged is kept as `integrated` in the plan dir: the run's work is all in that branch while its `target` is the

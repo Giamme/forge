@@ -4541,6 +4541,18 @@ user_tree_changes() { # user_tree_changes <repo>
   command git -C "$1" status --porcelain -- . ':(exclude).forge/memory.md' ':(exclude).forge/ledger.tsv' 2>/dev/null
 }
 
+# What keeps <commit> from going into the user's checkout, as `git status --porcelain` lines: the changes they have not
+# committed, else the new files of theirs that <commit> brings too. Any other new file git leaves as it is: it is in
+# nobody's way, and a stash, which is what a person would be told to make, does not take it.
+user_tree_in_the_way() { # user_tree_in_the_way <repo> <commit>
+  local changed path
+  changed="$(user_tree_changes "$1" | sed '/^??/d')"
+  [ -z "$changed" ] || { printf '%s\n' "$changed"; return 0; }
+  while IFS= read -r -d '' path; do
+    if [ -e "$1/$path" ] || [ -L "$1/$path" ]; then printf '?? %s\n' "$path"; fi
+  done < <(git -C "$1" diff --name-only -z --no-renames --diff-filter=A HEAD "$2" 2>/dev/null)
+}
+
 # --- verify -------------------------------------------------------------------
 # The plan's verification of its integration branch, and nothing else (#151): after a lane was
 # fixed, or to tell a flaky failure from a real one, without a `run` that has nothing to dispatch.
@@ -4639,9 +4651,14 @@ do_integrate() {
   cur="$(cd "$REPO" && git rev-parse --abbrev-ref HEAD)"
   [ "$cur" = HEAD ] && die "integration requires a checked-out user branch" 3
   [ "$cur" = "$int_br" ] && die "you are already on $int_br"
-  local dirty; dirty="$(user_tree_changes "$REPO")"
-  [ -z "$dirty" ] || die "working tree is dirty — commit or stash before integrating (forge's own .forge/memory.md and .forge/ledger.tsv do not count):
-$(printf '%s\n' "$dirty" | head -10)"
+  local dirty; dirty="$(user_tree_in_the_way "$REPO" "$int_br")"
+  case "$dirty" in
+    '') ;;
+    '??'*) die "new files of yours are in the way: the run brings files with the same names. Commit, move or remove yours before integrating:
+$(printf '%s\n' "$dirty" | head -10)" ;;
+    *) die "working tree is dirty — commit or stash before integrating (new files that the run does not bring, and forge's own .forge/memory.md and .forge/ledger.tsv, do not count):
+$(printf '%s\n' "$dirty" | head -10)" ;;
+  esac
   # Verify the actual combined candidate, including changes on the user's branch.
   local parent target candidate candidate_sha out
   parent="$(git -C "$REPO" rev-parse HEAD)" || return 3
@@ -4702,7 +4719,7 @@ $(printf '%s\n' "$dirty" | head -10)"
   [ "$(git -C "$REPO" rev-parse --abbrev-ref HEAD)" = "$cur" ] &&
     [ "$(git -C "$REPO" rev-parse HEAD)" = "$parent" ] &&
     [ "$(git -C "$REPO" rev-parse "$int_br")" = "$target" ] &&
-    [ -z "$(user_tree_changes "$REPO")" ] || {
+    [ -z "$(user_tree_in_the_way "$REPO" "$candidate_sha")" ] || {
       integrate_record "$out" moved "$cur" "$parent" "$target"; die "branch or working tree changed during verification" 3; }
   : > "$out/merging"   # from here on `forge control stop --now` leaves it alone
   if ! integrate_forward "$REPO" "$parent" "$candidate_sha" "$out/merge.log"; then

@@ -571,7 +571,9 @@ export function heldBy(landing: RunLanding | null | undefined): string | null {
   if (!landing) return null
   if (landing.gone) return 'Its repository is not where it was.'
   if (!landing.branch) return 'Your repository is on no branch. Switch to the one the work should go into.'
-  if (landing.dirty?.total) return `Commit or stash your own changes first: ${some(landing.dirty.paths, landing.dirty.total)}.`
+  const { total = 0, paths = [], new: news } = landing.dirty ?? {}
+  if (news) return `${total === 1 ? 'A new file of yours is in the way, for the run brings one of that name' : 'New files of yours are in the way, for the run brings some of the same names'}: ${some(paths, total)}. Commit, move or remove yours first.`
+  if (total) return `Commit or stash your own changes first: ${some(paths, total)}.`
   return null
 }
 

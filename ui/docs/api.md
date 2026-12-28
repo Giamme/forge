@@ -1588,7 +1588,7 @@ part of no summary: the branch and the changes nobody committed are the user's, 
 
 ```json
 {"run": "3f9a0c1d2e4b", "gone": false, "branch": "main", "has": false, "remote": null,
- "dirty": {"total": 2, "paths": ["README.md", "notes.txt"]},
+ "dirty": {"total": 2, "paths": ["README.md", "src/cart.ts"]},
  "change": {"files": 12, "added": 340, "removed": 25}, "hooks": ["pre-commit"]}
 ```
 
@@ -1600,7 +1600,9 @@ part of no summary: the branch and the changes nobody committed are the user's, 
   there, and git fetched it since. `{branch, behind, ahead}`: `origin/main`, how many of its commits `branch` lacks, and
   how many it has beside it. A second merge by `integrate` would part the two. `null` else.
 - `dirty`: what is changed and not committed, on which `integrate` refuses, without forge's own `.forge/memory.md` and
-  `.forge/ledger.tsv`: how many paths, and the first 10. `null` when git did not say.
+  `.forge/ledger.tsv`: how many paths, and the first 10. `null` when git did not say. A new file, one that git does not
+  track, counts only where the run brings a file of that name: with nothing else changed those stand here, and `new` is
+  `true`.
 - `change`: the files and lines the run changed in all, `.forge` left out; `null` before the first merge.
 - `hooks`: the commit hooks the repository has (of `pre-commit`, `prepare-commit-msg`, `commit-msg` and
   `pre-merge-commit`). They do not run on forge's own commits, so what they check has not been checked; `[]` where
