@@ -740,7 +740,8 @@ fields:
   up to 16 MB.
 - After each change the extension's pages hear `action.ended {action, fields, project, code}`, whoever asked for
   it: a page, a key in forge's own panels, an AI, a trigger. That is the moment to read anew what they show.
-- The environment is your `PATH`, `HOME`, the XDG folders and the locale, plus `LANGUAGE=en`, `NO_COLOR=1`,
+- The environment is your `PATH`, `HOME`, the XDG folders, the locale and where `gh`, `glab` and `git` keep your
+  settings (`GH_CONFIG_DIR`, `GLAB_CONFIG_DIR`, `GIT_CONFIG_GLOBAL`), plus `LANGUAGE=en`, `NO_COLOR=1`,
   `GH_PROMPT_DISABLED=1` and `GIT_TERMINAL_PROMPT=0`: nothing of the app's. A program answers in English, whatever
   language the computer speaks, so a page may look for its words. What it prints still follows the user's settings
   (`log.showSignature`, `diff.renames`): say each flag that counts in the command.
