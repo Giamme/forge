@@ -36,6 +36,7 @@ import {
   ended,
   linesOf,
   outcome,
+  outputJSON,
   prepareCommand,
   runCommand,
   succeeded,
@@ -481,7 +482,9 @@ interface CommandProps {
 function Command({ state, label, copy = false, summary, held = false }: CommandProps) {
   const words = useMemo(() => (state ? wordsOf(state) : []), [state])
   const over = !!state && ended(state)
-  const said = over && summary ? summary(state) : null
+  // A summary is of what forge answered. A command that failed before it did so says itself why.
+  const answered = over && (succeeded(state) || outputJSON(state).some((answer) => answer !== undefined))
+  const said = answered && summary ? summary(state) : null
   const why = over && !said ? whyFailed(state) : null
   const reads = words.length > 0 && (over ? !said && !why : !held)
   const folds = over && size(state.output) > (reads ? size(words) : 0)

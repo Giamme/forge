@@ -485,6 +485,22 @@ describe('the confirm dialog', () => {
     expect(screen.getByRole('alertdialog')).toBeInTheDocument()
   })
 
+  it('says why a command failed also where a summary would have told what it did', async () => {
+    const Told = ({ state }: { state: CommandState }) => (state.output.some(({ text }) => text.startsWith('{')) ? <span>It is told.</span> : null)
+    const h = await open({ ...threshold, summary: (state) => <Told state={state} /> }, {
+      'POST /app/commands': command(),
+      'POST /app/commands/c1/run': command({ state: 'running' }),
+    })
+    await press('Apply')
+    await waitFor(() => expect(runs(h)).toHaveLength(1))
+    h.event('command:c1', command({ state: 'failed', exit: 2, output: [{ stream: 'err', text: 'forge issues: gh issue list failed: not signed in\n' }] }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Failed: gh issue list failed: not signed in')
+    expect(document.querySelector('[data-slot=command-summary]')).toBeNull()
+    // What it answered before it failed is told as ever.
+    h.event('command:c1', command({ state: 'failed', exit: 1, output: [{ stream: 'out', text: '{"done": []}\n' }] }))
+    expect(await screen.findByText('It is told.')).toBeInTheDocument()
+  })
+
   it('keeps the last lines of any other failure in view, with its exit code', async () => {
     const h = await open(threshold, { 'POST /app/commands': command(), 'POST /app/commands/c1/run': command({ state: 'running' }) })
     await press('Apply')
