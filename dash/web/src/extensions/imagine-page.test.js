@@ -133,7 +133,7 @@ describe('drawing', () => {
       press(button(does))
       await until(() => expect(studio.orders).toEqual([]))
       await until(() => expect(boats().length).toBe(before + count - 1))
-      expect($('.order')).toBeNull()
+      await until(() => expect($('.order')).toBeNull())
     }
   })
 
