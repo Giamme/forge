@@ -137,6 +137,19 @@ class CrossPlatformGuardrailTests(unittest.TestCase):
                     wrong.append(f'{path.relative_to(ROOT).as_posix()}:{number}: {", ".join(sorted(its))}')
         self.assertEqual(wrong, [], '\n'.join(wrong))
 
+    def test_no_pipe_is_left_early_by_a_grep_that_only_answers(self):
+        """`grep -q` ends at the first line it looks for. Who still writes into the pipe then is ended by SIGPIPE, and
+        under pipefail the answer is no though the line is there: at times only, on a busy machine. A text in a variable
+        goes in as `<<< "$text"`; what a program writes is read to its end, by awk for instance."""
+        one_line = re.compile(r"""(printf '%s' "\$(\{2:-\}|value)"|head -(1|c 2) "[^"]+")\s*$""")
+        wrong = []
+        for path in (ROOT / 'forge', *sorted(SCRIPTS.rglob('*.sh'))):
+            for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
+                for pipe in re.finditer(r'(?<!\|)\|\s*[ef]?grep\s+(-\S+\s+)*(-\w*q|--quiet)', line):
+                    if not line.lstrip().startswith('#') and not one_line.search(line[:pipe.start()]):
+                        wrong.append(f'{path.relative_to(ROOT).as_posix()}:{number}: {line.strip()}')
+        self.assertEqual(wrong, [], '\n'.join(wrong))
+
     def test_open_nofollow_enforces_symlink_and_reparse_protection(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)

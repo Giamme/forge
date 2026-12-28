@@ -504,7 +504,7 @@ carry_findings() { # carry_findings <tdir>
       cat "$tdir/retry_findings.md"; } > "$tdir/.retry_findings.md.tmp" && mv "$tdir/.retry_findings.md.tmp" "$tdir/retry_findings.md"
   # A repair that forge did not take, for its size say, is still work done: the retry reads it instead of doing it
   # again. Only where the copy held other work is what changed there no repair of this one.
-  elif grep '^refused ' "$tdir/review.fixes" 2>/dev/null | grep -qv 'no longer holds the reviewed change' \
+  elif awk '/^refused / && !/no longer holds the reviewed change/ {found=1} END {exit !found}' "$tdir/review.fixes" 2>/dev/null \
       && [ -s "$tdir/review.fixes.diff" ] && cp "$tdir/review.fixes.diff" "$tdir/retry_findings.fixes.diff" 2>/dev/null; then
     { printf "forge: the changes the reviewer made to repair these findings are in %s, as a diff on top of the work it reviewed. Take over what is right of them and belongs to this task instead of writing it again: all of it is reviewed once more.\n\n" "$tdir/retry_findings.fixes.diff"
       cat "$tdir/retry_findings.md"; } > "$tdir/.retry_findings.md.tmp" && mv "$tdir/.retry_findings.md.tmp" "$tdir/retry_findings.md"

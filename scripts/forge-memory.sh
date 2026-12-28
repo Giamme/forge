@@ -89,7 +89,7 @@ memory_home() { # memory_home <repo>
   listing="$(git -C "$repo" worktree list --porcelain 2>/dev/null)"
   main="$(printf '%s\n' "$listing" | sed -n '1s/^worktree //p')"
   [ -n "$main" ] || { printf '%s\n' "$repo"; return 0; }
-  if printf '%s\n' "$listing" | awk 'NR > 1 && /^$/ { exit } NR > 1 && /^bare$/ { found = 1 } END { exit !found }'; then
+  if printf '%s\n' "$listing" | awk 'NR > 1 && /^$/ { over = 1 } !over && /^bare$/ { found = 1 } END { exit !found }'; then
     printf '%s\n' "$repo"; return 0
   fi
   [ -d "$main" ] || { printf '%s\n' "$repo"; return 0; }
@@ -435,10 +435,7 @@ do_inject() {
           # Only adopt a narrowed body that actually kept something. An awk that fails,
           # or a slice that matched nothing, must leave the full slice in place -- an
           # empty memory section is a worse outcome than an unnarrowed one.
-          if [ -n "$(printf '%s' "$sliced" | grep -c '^- ' | tr -d ' ')" ] \
-             && printf '%s' "$sliced" | grep -q '^- '; then
-            body="$sliced"
-          fi
+          if grep -q '^- ' <<< "$sliced"; then body="$sliced"; fi
         fi
         rm -f "$ftmp" "$ktmp" 2>/dev/null || true
       fi

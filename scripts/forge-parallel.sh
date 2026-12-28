@@ -264,6 +264,12 @@ field() { # field <tasks.tsv> <id> <colname>
 }
 all_ids() { awk -F'\t' '!/^#/ && NF {print $1}' "$1"; }
 
+# Not `all_ids … | grep -q`: grep leaves at the word it found, awk may still be writing then and is ended by SIGPIPE, and
+# with pipefail the answer is no for a task that is there.
+has_id() { # has_id <tasks.tsv> <id>
+  FORGE_ID="$2" awk -F'\t' '!/^#/ && NF && ($1 "") == (ENVIRON["FORGE_ID"] "") {found=1} END {exit !found}' "$1"
+}
+
 render_results_table() { # render_results_table <plan>
   local w
   w="$(id_col_width "$1/results.tsv" "$1/tasks.tsv")"
@@ -1197,7 +1203,7 @@ EOF
       case "$vdiff" in low|medium|high) ;; *) die "task '$vid' has difficulty '$vdiff' (expected low, medium or high)" ;; esac
       if [ "$vdeps" != "-" ]; then
         for vd in $(printf '%s' "$vdeps" | tr ',' ' '); do
-          all_ids "$T" | grep -qx "$vd" || die "task '$vid' depends on unknown task '$vd'"
+          has_id "$T" "$vd" || die "task '$vid' depends on unknown task '$vd'"
         done
       fi
     done < "$T"
@@ -1249,7 +1255,7 @@ EOF
     if [ "$deps" != "-" ]; then
       local d
       for d in $(printf '%s' "$deps" | tr ',' ' '); do
-        all_ids "$T" | grep -qx "$d" || die "task '$id' depends on unknown task '$d'"
+        has_id "$T" "$d" || die "task '$id' depends on unknown task '$d'"
       done
     fi
     # resolve dwarf. UNASSIGNED is a marker from a previous plan, not a user
@@ -3276,7 +3282,7 @@ do_retry() {
   if [ "$pre_ok" = 1 ] && [ "$pre_n" != 0 ]; then
     [ "$pre_n" = 1 ] || die "retry: give --answer or --answer-file once"
     [ "$pre_novalue" = 0 ] || die "retry: $pre_have needs a value"
-    [ -s "$PLAN/tasks.tsv" ] && all_ids "$PLAN/tasks.tsv" | grep -qx "$id" || die "no task '$id' in this plan"
+    [ -s "$PLAN/tasks.tsv" ] && has_id "$PLAN/tasks.tsv" "$id" || die "no task '$id' in this plan"
     local pre_st; pre_st="$(task_status "$PLAN" "$id")"
     [ "$pre_st" = NEEDS_INPUT ] || die "retry: '$id' is $pre_st, not waiting for an answer; --answer and --answer-file only answer a NEEDS_INPUT task"
     if [ "$pre_have" = --answer-file ]; then
@@ -3288,7 +3294,7 @@ do_retry() {
   fi
   # A decision is judged the same way, before any option writes: a NEEDS_DECISION task is resumed
   # only by --decide or --dwarf with --reason and --approved, and --decide is for no other task.
-  if [ "$pre_ok" = 1 ] && [ -s "$PLAN/tasks.tsv" ] && all_ids "$PLAN/tasks.tsv" | grep -qx "$id"; then
+  if [ "$pre_ok" = 1 ] && [ -s "$PLAN/tasks.tsv" ] && has_id "$PLAN/tasks.tsv" "$id"; then
     # Before any option writes: an implemented group member has nothing to retry.
     [ "$(task_status "$PLAN" "$id")" != IMPLEMENTED ] || plans_implemented_refuse "$PLAN" "$id"
     retry_decision_gate "$PLAN" "$id" "$(task_status "$PLAN" "$id")" "$pre_decide" "$pre_dwarf" "$pre_reason" "$pre_approved"
@@ -3338,7 +3344,7 @@ do_retry() {
   export FORGE_OUTPUT="$OUTPUT"
   local T="$PLAN/tasks.tsv" tdir="$PLAN/tasks/$id"
   [ -s "$T" ] || die "no tasks.tsv in '$PLAN'"
-  all_ids "$T" | grep -qx "$id" || die "no task '$id' in this plan"
+  has_id "$T" "$id" || die "no task '$id' in this plan"
   [ -s "$PLAN/wt_root" ] || die "this plan has never been run — use 'run', not 'retry'"
   local st; st="$(task_status "$PLAN" "$id")"
   [ "$st" = "MERGED" ] && die "task '$id' already merged — nothing to retry"
@@ -4470,10 +4476,10 @@ do_run() {
     local retry_held
     # shellcheck disable=SC2086  # ids are single words
     retry_held="$(python3 "$SKILL_DIR/scripts/forge-schedule.py" held "$PLAN" $retry_ids 2>/dev/null)"
-    if printf '%s\n' "$retry_held" | grep -q '^auto'; then
+    if grep -q '^auto' <<< "$retry_held"; then
       echo "or let a run retry them itself:  forge-parallel.sh run $PLAN --retry-failed 1"
     fi
-    if printf '%s\n' "$retry_held" | grep -q '^held'; then
+    if grep -q '^held' <<< "$retry_held"; then
       echo "a run does not retry these by itself; use retry:"
       printf '%s\n' "$retry_held" | awk -F'\t' '$1=="held" {printf "  %s: %s\n", $2, $3}'
     fi

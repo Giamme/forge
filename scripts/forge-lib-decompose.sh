@@ -297,7 +297,7 @@ except Exception:
   left="${left//$'\r'/}"
   # Cut off with a subtask at work. A run told to finish what it had begun (`forge control stop`) ends with the same
   # 130 and cut none off: what of the subtasks had not started is waited for below, like any that is left.
-  if [ "$rc" -gt 128 ] && { [ "$rc" != 130 ] || [ -z "$left" ] || printf '%s\n' "$left" | grep -Eq ' (INTERRUPTED|RUNNING)$'; }; then
+  if [ "$rc" -gt 128 ] && { [ "$rc" != 130 ] || [ -z "$left" ] || grep -Eq ' (INTERRUPTED|RUNNING)$' <<< "$left"; }; then
     echo INTERRUPTED > "$tdir/status"
     [ "$attempt" -gt 0 ] && echo $((attempt - 1)) > "$tdir/attempt"
     note "$id: interrupted while its subtasks ran"; return 1
