@@ -6,8 +6,9 @@ out files. A server that builds the pages needs more. Behind a link Next.js take
 not start. The project's own packages (an npm or pnpm workspace) and PHP's autoloader lead back into that checkout, so that
 the page shows other code than the commit's. And a server writes its caches there, where a person's own may be at work.
 
-So `lend` puts folders in the place of these links. The files of packages are hard links, which takes half a second for ten
-thousand of them, and copies where the disk allows none. forge-screenshots.py uses it.
+So `lend` puts folders in the place of these links. The files of packages are hard links, and copies where the disk allows
+none. The 22,000 files of a new Next.js project take 6 s so on GitHub's Macs and 14 s on its Windows machines, where more
+threads are no help; on Linux it is a fraction of a second. forge-screenshots.py uses it.
 """
 from __future__ import annotations
 
