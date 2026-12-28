@@ -976,6 +976,7 @@ window.ForgePanel = (() => {
       grid.append(fig);
     }
     s.append(grid);
+    for (const note of shotNotes(images)) muted(s, note);
   }
 
   // one figure per captured image; `folder` is where the task dir keeps it (#267, #272)
@@ -999,7 +1000,25 @@ window.ForgePanel = (() => {
     return [img.title || img.route, img.state, width].filter(Boolean).join(' · ') || img.file;
   }
 
-  // what the reviewer of a UI task saw (#272): this attempt and its base, captured outside the sandboxes,
+  // what stood out in the pictures: each thing once, with the pictures it is in where that is not all of them
+  function shotNotes(images) {
+    const found = new Map();
+    for (const img of images) for (const note of list(img.notes)) found.set(note, [...(found.get(note) || []), shotLabel(img)]);
+    return [...found].map(([note, where]) => where.length < images.length ? `${note} (${where.join(', ')})` : note);
+  }
+
+  // how the review's look at the page ended, in a sentence; a solo run has no number for its attempt
+  function shotState(shots, count) {
+    const change = shots.attempt ? `attempt ${shots.attempt}` : 'this change', { status, reason } = shots.after || {};
+    if (shots.status === 'running') return `Capturing ${change} for its review…`;
+    if (shots.status === 'same') return `The page looks the same with ${change} and without it`;
+    if (shots.status === 'unseen') return `Nobody saw the page of ${change}${shots.reason ? ': ' + shots.reason : ''}; it was reviewed from the code`
+      + (shots.offer ? `. forge screens on, in the project's folder, lets forge run “${shots.offer}” for its reviews` : '');
+    if (count) return `The reviewer of ${change} saw ${count} capture${count === 1 ? '' : 's'}`;
+    return `The capture of ${change} ${status === 'timeout' ? 'timed out' : 'failed'}${reason ? ': ' + reason : ''}; it was reviewed from the code. See after.log beside its pictures`;
+  }
+
+  // what the reviewer of a change to a page saw (#272): this attempt and its base, captured outside the sandboxes,
   // beside the brief's reference images; and the capture the implementer asked for during its attempt
   function reviewScreensSection(host, ctx, task, detail) {
     const shots = detail.data && detail.data.review_screens, asked = detail.data && detail.data.capture_request;
@@ -1008,12 +1027,13 @@ window.ForgePanel = (() => {
     if (shots) {
       const after = shots.after || {}, before = shots.before || {};
       const afterImgs = list(after.images), beforeImgs = list(before.images), refs = list(shots.references);
-      const state = shots.status === 'running' ? `Capturing attempt ${shots.attempt || ''} for its review…`
-        : afterImgs.length ? `The reviewer of attempt ${shots.attempt || '?'} saw ${afterImgs.length} capture${afterImgs.length === 1 ? '' : 's'}`
-        : `The capture of attempt ${shots.attempt || '?'} ${after.status === 'timeout' ? 'timed out' : 'failed'}${after.reason ? ': ' + after.reason : ''}; it was reviewed from the code. See qa-screens/after.log in the task dir.`;
-      muted(s, `${state}${shots.commit ? ' · commit ' + shots.commit.slice(0, 12) : ''}${num(shots.ended) !== null ? ' · ' + time(shots.ended) : ''}`);
+      muted(s, `${shotState(shots, afterImgs.length)}${shots.commit ? ' · commit ' + shots.commit.slice(0, 12) : ''}${num(shots.ended) !== null ? ' · ' + time(shots.ended) : ''}`);
       const v = shots.ended || shots.started;
-      if (afterImgs.length) { s.append(el('h4', 'After this attempt')); s.append(shotGrid(ctx, task, 'qa-screens/after', afterImgs, v, shotLabel)); }
+      if (afterImgs.length) {
+        s.append(el('h4', shots.attempt ? 'After this attempt' : 'After this change'));
+        s.append(shotGrid(ctx, task, 'qa-screens/after', afterImgs, v, shotLabel));
+        for (const note of shotNotes(afterImgs)) muted(s, note);
+      }
       if (beforeImgs.length) { s.append(el('h4', 'Before it (the task\'s base)')); s.append(shotGrid(ctx, task, 'qa-screens/before', beforeImgs, v, shotLabel)); }
       else if (afterImgs.length && before.status && before.status !== 'running') muted(s, `No capture of the base${before.reason ? ': ' + before.reason : ''}.`);
       if (refs.length) { s.append(el('h4', 'Reference (from the brief)')); s.append(shotGrid(ctx, task, 'qa-screens/reference', refs, v, r => r.note || r.path || r.file)); }
@@ -1024,6 +1044,7 @@ window.ForgePanel = (() => {
       s.append(el('h4', `The implementer asked to see it (attempt ${asked.attempt || '?'})`));
       muted(s, `${asked.request ? '“' + asked.request + '” · ' : ''}${asked.status === 'ok' ? imgs.length + ' captured' : asked.status === 'running' ? 'capturing…' : 'the capture ' + (asked.status === 'timeout' ? 'timed out' : 'failed') + (asked.reason ? ': ' + asked.reason : '')}`);
       if (imgs.length) s.append(shotGrid(ctx, task, 'capture-request', imgs, asked.ended, shotLabel));
+      for (const note of shotNotes(imgs)) muted(s, note);
     }
   }
 
@@ -1060,7 +1081,7 @@ window.ForgePanel = (() => {
     else if (RM.isWaiting(task.status)) waitingSection(host, ctx, task);
     if (RM.taskStatus(task) === 'INFRA') infraSection(host, ctx, task);
     if (!solo) screenshotsSection(host, ctx, task, detail);
-    if (!solo) reviewScreensSection(host, ctx, task, detail);
+    reviewScreensSection(host, ctx, task, detail);
     if (!solo) fields(host, [['Difficulty', task.difficulty], ['Depends on', depLinks(task.deps, ctx)], ['Files', list(task.files).join('\n') || '—', true], ['Branch', task.branch, true]]);
     if (C) C.nowSection(host, ctx, task);
     sweepSection(host, ctx, task);
@@ -1453,6 +1474,7 @@ window.ForgePanel = (() => {
     if (sel.kind === 'integration') return integrationView(host, ctx);
     return runView(host, ctx);
   }
-  return { render, cache, trailLine, reasonText, linkModel, headerActions, summaryBank, changeSummaries, answerOutcome, decompositionSection };
+  return { render, cache, trailLine, reasonText, linkModel, headerActions, summaryBank, changeSummaries, answerOutcome,
+    decompositionSection, shotState, shotNotes };
 })();
 if (typeof module === 'object' && module.exports) module.exports = window.ForgePanel;

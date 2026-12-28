@@ -42,9 +42,10 @@ homework isn't a check: the second stage is worth having because it sees the cod
 - **Only reviewed work merges.** Every task is reviewed on its own diff. A failed task keeps its
   branch for a retry with the reviewer's findings, and only passing tasks merge.
   → [Reviews](docs/reviews.md)
-- **UI work is checked by eye too.** With a `.forge/screenshots` hook, forge captures a UI task as it
-  merges, and its reviewer sees before/after screenshots next to the mockups the brief names.
-  → [Screenshots](docs/decomposed-runs.md#screenshots-after-merge)
+- **Web pages are looked at, not only their code.** Before a review forge opens the page in your browser, with the
+  change and without it. The reviewer gets the pictures, next to the mockups the brief names, and every button
+  that a click does not reach.
+  → [What a change looks like](docs/decomposed-runs.md#what-a-change-looks-like)
 - **Unattended runs still ship.** When nobody is there to decide, `run --on-decision` splits a stuck
   task or accepts its reviewed work with the findings as known issues, and a plan can hold the steps
   only a person can do (a sign-off, a deploy) so the tasks after them wait.

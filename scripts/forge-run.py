@@ -76,6 +76,9 @@ Each command prints one JSON object on stdout (plan without --detach: once auto 
         "waiting"   planned; nothing has run   run_id, planner (its spec), tasks: [{id, title, difficulty,
                     deps, files, dwarf, qa, wave}], groups: [{id, title, goal, members, review}], waves,
                     later: [{title, goal}] (the stages of its goal that are planned after it),
+                    screens: null, or how the reviews see the project's pages: what `forge screens --json` says, with
+                    tasks (those that are looked at, or ought to be where nobody can) and unasked (UI tasks that the
+                    project's own .forge/screenshots passes over, without a ## Screens section),
                     start: {argv, line} (this command's start),
                     run_command: {argv, line} (what start runs)
         "started"   the run was started        run: {pid, log, done, exit, alive, at} (null when the plan
@@ -263,6 +266,19 @@ def groups_of(plan: Path) -> list[dict]:
         return []       # start refuses a table forge cannot read, and says what is wrong with it
 
 
+def screens_of(plan: Path):
+    """How the reviews of this plan see the pages of its project (forge-screenshots.py), or None where no task shows on
+    one."""
+    try:
+        spec = importlib.util.spec_from_file_location('forge_run_screens', _SCRIPTS / 'forge-screenshots.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        found = module.plan_screens(plan, Path(repo_line(plan)))
+    except Exception:   # noqa: BLE001  -- a word beside the plan: what cannot be told is left out
+        return None
+    return found if found['tasks'] or found['unasked'] else None
+
+
 def follows(plan: Path, state: dict) -> dict | None:
     """The plan this one goes on from, or None. The state has it from the start, the plan once it is made."""
     before = first_line(plan / 'after') or state.get('follows')
@@ -357,6 +373,7 @@ def describe(plan: Path, log_lines=LOG_LINES, planner_events=PLANNER_EVENTS) -> 
         out['start'] = dict(argv=start, line=quoted(start))
         command = [str(PARALLEL), 'run', str(plan), *run_flags(plan, state.get('run_args', []))]
         out['run_command'] = dict(argv=command, line=quoted(command))
+        out['screens'] = screens_of(plan)
         out['planner_events'] = planner_transcript(plan, planner_events)
         return out
     if not planning:

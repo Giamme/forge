@@ -211,6 +211,7 @@ describe('how a step of a task went', () => {
     const refused = { taken: false, findings: 2, files: null, lines: null, why: 'it changed 240 lines, over the limit of 200' }
     expect(words(review('PASS', refused), 'FAIL')).toEqual(['It repaired 2 findings itself, but forge did not take that: it changed 240 lines, over the limit of 200.', undefined])
     expect(words(step('qa', 1, 90, { verdict: 'PASS' }), 'PASS')).toEqual([undefined, undefined])
+    expect(repairWords({ repair: { ...took, lines: 240, unread: true } })).toBe('It repaired 2 findings itself, in 240 lines. No other reviewer has read that yet.')
   })
 })
 
@@ -222,6 +223,13 @@ describe('the tries of a task', () => {
       NOW,
     )
     expect(tried.map((one) => [one.n, one.repair])).toEqual([[2, 'Its reviewer repaired a finding itself, in 3 lines.'], [1, undefined]])
+  })
+
+  it('keep that where a second review only read it', () => {
+    const repair = { taken: true, findings: 1, files: 4, lines: 230, why: null, unread: false }
+    const executions = [step('dwarf', 1, 900), step('qa', 1, 880, { repair, verdict: 'PASS' }), step('qa', 1, 700, { verdict: 'PASS' })]
+    const [one] = triesOf(task({ status: 'MERGED', attempts_total: 2, trail: [trail(1, 'PASS'), trail(1, 'PASS')], executions }), NOW)
+    expect([one.repair, one.words, one.qa]).toEqual(['Its reviewer repaired a finding itself, in 230 lines.', 'passed its review', executions[2].id])
   })
 
   it('are told the newest first: how each ended, its time and the sessions to read', () => {

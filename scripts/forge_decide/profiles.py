@@ -19,7 +19,7 @@ The shell reads and freezes a profile through the entry point at the end of this
 (`python3 -m forge_decide.profiles <command>`, with scripts/ on PYTHONPATH):
 
     freeze PLAN --repo R [--profile N | --no-profile] [--given KEY]...   `plan`: freeze, apply
-    solo RUN --repo R [--profile N | --no-profile] [--given TOKEN]...    forge-solo.sh: the same
+    solo RUN --repo R [--profile N | --no-profile] [--given TOKEN]... [--dwarf SPEC]    forge-solo.sh: the same
     decide FILE | line FILE | value FILE KEY...                          read a frozen profile.json
 """
 from __future__ import annotations
@@ -39,6 +39,7 @@ import unicodedata
 
 from . import GATES, MODES, load_repo, load_user
 import forge_legacy  # noqa: E402  (scripts/ is on sys.path: this package is imported from it)
+import forge_models  # noqa: E402
 import forge_proc  # noqa: E402
 
 LEVELS = ('user', 'repo', 'builtin')
@@ -784,14 +785,14 @@ SOLO_GIVEN = {'dwarf': None, 'qa': None, 'qa_threshold': 'policy.qa_threshold',
               'timeout': 'policy.timeout', 'fast': 'policy.fast', 'review_fixes': 'policy.review_fixes'}
 
 
-def _first(body, pool, tier):
-    """The first spec of `pool` (dwarf or qa) at the run's tier, else the any tier, else the medium one."""
+def _solo_pool(body, pool, tier):
+    """(key, specs) of `pool` (dwarf or qa) at the run's tier, else at the any tier, else at the medium one."""
     pools = flat(body)
     for name in (tier, 'any', 'medium'):
         specs = pools.get(f'routing.{pool}.{name}')
         if isinstance(specs, list) and specs:
-            return f'routing.{pool}.{name}', specs[0]
-    return None, None
+            return f'routing.{pool}.{name}', specs
+    return None, []
 
 
 def _solo_tier(run: Path, repo) -> str:
@@ -810,10 +811,11 @@ def _solo_tier(run: Path, repo) -> str:
     return planner.request_difficulty(request, bool(first.read_text().strip()) if first.is_file() else planner.new_program(repo, request))
 
 
-def solo_profile(run: Path, repo, name, none, given, use_frozen, write, validate_it=True) -> list:
+def solo_profile(run: Path, repo, name, none, given, use_frozen, write, validate_it=True, dwarf=None) -> list:
     """The solo run's values from a profile, as `key<TAB>value` lines; writes the frozen copy
     when `write`. Keys: dwarf, qa, qa_threshold, timeout, fast, review_fixes, line, decide. The dwarf and the qa
-    come from the tier of the request's size (_solo_tier)."""
+    come from the tier of the request's size (_solo_tier): the first of its implementers (`dwarf` where the call names
+    one), and the first of its reviewers that is not the model that writes (forge_models.reviewer_for)."""
     frozen_path = run / FROZEN
     action, chosen = _choose(repo, name, none, frozen_path, use_frozen, validate_it)
     if action == 'remove':
@@ -831,7 +833,7 @@ def solo_profile(run: Path, repo, name, none, given, use_frozen, write, validate
     overridden = []
     for token in given:
         if token in ('dwarf', 'qa'):
-            key, _ = _first(body, token, tier)
+            key, _ = _solo_pool(body, token, tier)
             overridden.append(key)
         else:
             overridden.append(SOLO_GIVEN.get(token))
@@ -839,11 +841,15 @@ def solo_profile(run: Path, repo, name, none, given, use_frozen, write, validate
     record = chosen if action == 'keep' else _record(chosen, overridden)
     shown = dict(record, overridden=overridden)
     out = []
-    for token in ('dwarf', 'qa'):
-        if token not in given:
-            _, spec = _first(body, token, tier)
-            if spec:
-                out.append(f'{token}\t{spec}')
+    if 'dwarf' not in given:
+        _, specs = _solo_pool(body, 'dwarf', tier)
+        if specs:
+            dwarf = specs[0]
+            out.append(f'dwarf\t{dwarf}')
+    if 'qa' not in given:
+        _, specs = _solo_pool(body, 'qa', tier)
+        if specs:
+            out.append(f'qa\t{forge_models.reviewer_for(specs, 0, dwarf)}')
     if 'qa_threshold' not in given and 'policy.qa_threshold' in keys:
         out.append(f'qa_threshold\t{keys["policy.qa_threshold"]}')
     if 'timeout' not in given and 'policy.timeout' in keys:
@@ -877,6 +883,7 @@ def _command_line() -> argparse.ArgumentParser:
         else:
             sub.add_argument('--use-frozen', action='store_true')
             sub.add_argument('--write', action='store_true')
+            sub.add_argument('--dwarf', default=None)
     commands.add_parser('routed').add_argument('directory')
     commands.add_parser('decide').add_argument('file')
     commands.add_parser('line').add_argument('file')
@@ -913,7 +920,7 @@ def main(argv=None) -> int:
                                 args.check_only, not args.no_validate)
         else:
             lines = solo_profile(Path(args.directory), repo, args.profile, args.no_profile, args.given,
-                                 args.use_frozen, args.write, not args.no_validate)
+                                 args.use_frozen, args.write, not args.no_validate, args.dwarf)
     except ProfileError as exc:
         print(f'forge: {exc}', file=sys.stderr)
         return 2

@@ -88,6 +88,22 @@ class PromptTests(unittest.TestCase):
                           % source, text)
             self.assertNotIn('Findings from the previous review round', text)
 
+    def test_the_reviewer_of_the_same_work_on_top_of_another_tasks_is_told_so(self):
+        text = self.render('overtaken', 'qa')
+        self.assertIn('## Findings from an earlier review of this same change\nFOUND\n\nYour working directory holds that '
+                      'work now, below this change', text)
+        self.assertNotIn('without a review', text)
+        self.assertNotIn('Changes since that review', text)
+
+    def test_the_reviewer_of_another_reviewers_repair_is_told_so(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, text in dict(req='REQ', found='FOUND', diff='-old\n+new\n').items():
+                (Path(tmp) / name).write_text(text)
+            text = self.prompt.context(f'{tmp}/req', retry=f'{tmp}/found', role='qa', retry_source='repair', retry_diff=f'{tmp}/diff')
+        self.assertIn("## Findings from an earlier review of this same change\nFOUND\n\nThe changes since that review, below, are that "
+                      "reviewer's own.", text)
+        self.assertTrue(text.endswith('### Changes since that review\n```patch\n-old\n+new\n```\n'))
+
 
 class EscalationTests(unittest.TestCase):
     route = load('forge_route_under_test', 'forge-route.py')
@@ -105,6 +121,10 @@ class EscalationTests(unittest.TestCase):
         self.assertEqual(self.streak('FAIL', 'NEEDS_INPUT', 'FAIL'), 2)
         self.assertEqual(self.streak('NEEDS_INPUT'), 0)
         self.assertEqual(self.streak('BOUNCED', 'NEEDS_INPUT'), 1)
+
+    def test_a_review_that_does_not_count_breaks_no_streak_and_adds_none(self):
+        self.assertEqual(self.streak('FAIL', 'INVALIDATED', 'FAIL'), 2)
+        self.assertEqual(self.streak('INVALIDATED'), 0)
 
 
 class RunCase(unittest.TestCase):

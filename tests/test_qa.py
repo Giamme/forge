@@ -523,6 +523,106 @@ class FactsTests(unittest.TestCase):
                 self.assertEqual(contract.parse_findings(tail), [])
 
 
+# What the three final reviews of one afternoon answered, cut to their findings' first words (2026-12-28, a game built
+# from an empty folder in seven runs; the last change had 63 lines). Each of them kept its run out of the branch.
+REFUSED = (
+    ('the first playable version', 'keep', 1, [
+        ('P1', 'src/scene/assets/loaders.js:9', 'a local model may name a buffer on another site', 'unusual'),
+        ('P1', 'server/app.js:110', 'an index.html that is a link leads outside the checkout', 'unusual'),
+        ('P1', 'server/app.js:90', 'a generated SVG with a script in public/ runs when opened', 'unusual'),
+        ('P1', 'server/nights.js:37', 'a damaged save file with an enormous string fills the memory', 'unusual'),
+        ('P2', 'src/ui/index.js:153', 'a night is saved twice when the connection drops after the first save', 'unusual'),
+        ('P2', 'src/scene/assets/index.js:62', 'a manifest path that ends in a space names another file', 'unusual'),
+        ('P2', 'src/ui/index.js:129', 'the form refuses a name of 11 emoji that the server takes', 'realistic')]),
+    ('its repairs', 'accept', 0, [
+        ('P1', 'test/ui.test.js:159', 'the test is fooled by a custom property that holds a declaration', 'unusual'),
+        ('P2', 'server/nights.js:106', 'a night that fell off the board can be saved again after a restart', 'unusual'),
+        ('P2', 'server/nights.js:57', 'an old save file with one broken byte is put aside as a whole', 'unusual'),
+        ('P2', 'server/nights.js:40', 'two rows of a save file may share an ID', 'unusual')]),
+    ('stars in the sky, 63 lines', 'accept', 0, [
+        ('P2', 'src/scene/stars.js:21', 'the sky is empty when an answer has 11 nights, and the server caps them at 10', 'unusual'),
+        ('P2', 'src/scene/stars.js:22', 'an answer that says null gives a star', 'unusual'),
+        ('P2', 'src/scene/stars.js:22', 'an array whose flatMap was taken away throws', 'unusual')]),
+)
+
+
+class FinalReviewTests(unittest.TestCase):
+    """The review of a whole run: a finding that takes a state nobody brings about does not hold the run back."""
+
+    @staticmethod
+    def line(severity, where='a.py:1', what='breaks', reach='unusual', status='CONFIRMED', origin='new'):
+        return '- %s[%s] %s — %s {reach=%s origin=%s evidence=ran}' % (
+            '[%s]' % severity if severity else '', status, where, what, reach, origin)
+
+    def decide(self, verdict, lines, threshold=None, kind='final'):
+        text = '\n'.join([lines] if isinstance(lines, str) else lines) + '\n\nFORGE_VERDICT: %s\n' % verdict
+        return contract.gate(verdict, text, threshold, kind)
+
+    def test_the_reviews_that_kept_three_runs_out(self):
+        for name, decision, blocking, found in REFUSED:
+            with self.subTest(name):
+                reply = [self.line(severity, where, what, reach) for severity, where, what, reach in found]
+                got = self.decide('FAIL', reply)
+                self.assertEqual((got.decision, got.n_confirmed, got.n_below), (decision, len(found), len(found) - blocking))
+                self.assertEqual(self.decide('PASS', reply).decision, 'fail' if blocking else 'keep')
+                self.assertEqual(self.decide('FAIL', reply, kind='task').decision, 'keep')     # a task's gate goes by severity alone
+                self.assertEqual(self.decide('FAIL', reply, 'none').decision, 'keep')
+
+    def test_what_still_blocks(self):
+        line = self.line
+        cases = [   # what the reviewer listed, the threshold, whether it holds the run back
+            ('unusual, P2', line('P2'), None, False),
+            ('unusual, P1', line('P1'), None, False),
+            ('unusual, P1, at a threshold of P1', line('P1'), 'P1', False),
+            ('unusual and there before', line('P2', origin='existing'), None, False),
+            ('its facts on the last line of a wrapped finding',
+             '- [P2][CONFIRMED] a.py:1 — breaks when the list\n  is empty\n  {reach=unusual origin=new evidence=ran}', None, False),
+            ('unusual, P0: data loss or a security hole', line('P0'), None, True),
+            ('unusual, where every finding blocks', line('P2'), 'P3', True),
+            ('a stranger can bring it about', line('P2', reach='hostile'), None, True),
+            ('realistic input', line('P2', reach='realistic'), None, True),
+            ('the main path', line('P1', reach='main'), None, True),
+            ('no facts', '- [P2][CONFIRMED] a.py:1 — breaks', None, True),
+            ('a reach that is no word of the prompt', line('P2', reach='rare'), None, True),
+            ('facts that do not close the line', line('P2') + ' (seen twice)', None, True),
+            ('without a severity', line(None), None, True),
+            ('without CONFIRMED', '- [P2] a.py:1 — breaks {reach=unusual origin=new evidence=ran}', None, True),
+            ('one of each', [line('P2'), line('P2', 'b.py:2', reach='realistic')], None, True),
+            ('unusual beside a guess', [line('P2'), line('P1', 'b.py:2', reach='main', status='PLAUSIBLE')], None, False),
+            ('failing tests', line('P2') + '\nFORGE_TESTS: RAN — FAILED: test_one', None, True),
+        ]
+        for name, lines, threshold, blocks in cases:
+            with self.subTest(name):
+                self.assertEqual(self.decide('FAIL', lines, threshold).decision, 'keep' if blocks else 'accept')
+                self.assertEqual(self.decide('PASS', lines, threshold).decision, 'fail' if blocks else 'keep')
+
+    def test_only_the_final_review_goes_by_the_reach(self):
+        for kind in contract.KINDS:
+            with self.subTest(kind):
+                self.assertEqual(self.decide('PASS', self.line('P2'), kind=kind).decision, 'keep' if kind == 'final' else 'fail')
+                for threshold in contract.SEVERITIES:
+                    tail = ' '.join(contract.qa_text('tail', kind, threshold).split())
+                    self.assertEqual('hostile (somebody outside can bring it about' in tail, kind == 'final')
+                    counts = kind == 'final' and threshold != 'P3'
+                    self.assertEqual('Neither does one with reach=unusual, unless it is a P0' in tail, counts)
+                    self.assertEqual('reach=unusual aside' in tail, counts)
+                    self.assertEqual('The facts are recorded for measurement only' in tail, not counts)
+        self.assertRaises(ValueError, contract.gate, 'FAIL', '', None, 'whole')
+
+    def test_the_known_issues_say_why_a_p1_is_among_them(self):
+        with tempfile.TemporaryDirectory() as folder:
+            qa, out = Path(folder, 'qa.last'), Path(folder, 'known_issues.md')
+            for lines, said in (([self.line('P1'), self.line('P3', 'b.py:2', reach='main')], True), ([self.line('P3')], False)):
+                qa.write_text('\n'.join(lines) + '\n\nFORGE_VERDICT: FAIL\n', encoding='utf-8')
+                done = run('gate', '--kind', 'final', '--verdict', 'FAIL', '--qa-last', qa, '--known-issues', out)
+                self.assertEqual(done.stdout, 'accept\t%s\t%d\t0\t%d\t-\n' % (lines[0][3:5], len(lines), len(lines)))
+                text = out.read_text(encoding='utf-8')
+                self.assertEqual('One with reach=unusual is here at any severity but P0' in text, said)
+                self.assertIn('by themselves block the run.', text)
+                self.assertEqual([f.text for f in contract.parse_findings(text)], lines)
+            self.assertEqual(run('gate', '--verdict', 'FAIL', '--qa-last', qa).stdout.split('\t')[0], 'accept')     # a P3 anywhere
+
+
 class KnownIssuesFileTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
@@ -648,12 +748,14 @@ class PromptTextTests(unittest.TestCase):
             self.assertLess(opening.index(every), opening.index(plain), kind)
             self.assertNotIn(every, rest, kind)
             self.assertNotIn('say so plainly', rest, kind)
-        final = contract.qa_text('tail', 'final')
-        task = contract.qa_text('tail', 'task')
-        self.assertNotIn(every, final)
-        self.assertNotIn('say so plainly', final)
+        self.assertNotIn(every, contract.qa_text('tail', 'final'))
+        self.assertNotIn('say so plainly', contract.qa_text('tail', 'final'))
         # #149 inserts the {outside=…} paragraph after the severity rules. Final has no
-        # such paragraph; everything else in the task tail is still the final tail.
+        # such paragraph, and words of its own for the reach. Where the reach counts for nothing
+        # (at P3 every finding blocks), everything else in the task tail is still the final tail.
+        task = contract.qa_text('tail', 'task', 'P3')
+        final = contract.qa_text('tail', 'final', 'P3').replace(
+            '\n'.join(contract._REACH_IN_FINAL), '\n'.join(contract._REACH), 1)
         outside = '\n' + '\n'.join(contract._OUTSIDE) + '\n'
         self.assertEqual(task, LEGACY_FINDINGS + extra + final[len(LEGACY_FINDINGS):].replace(
             '\n\nBlocking threshold:', '\n' + outside + '\nBlocking threshold:', 1))

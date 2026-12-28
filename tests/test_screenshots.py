@@ -222,7 +222,8 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(self.index()['status'], 'ok')
 
     def test_the_plan_table_names_who_is_captured_and_suggests_the_rest(self):
-        self.assertEqual(self.script('table', self.plan).stdout, '')
+        self.assertEqual(self.script('table', self.plan).stdout, 'screens: nobody sees this project\'s pages in the reviews of a: '
+                         'FORGE_BROWSER names no-browser-in-tests, which is not there\n')
         write_hook(self.repo)
         out = self.script('table', self.plan).stdout
         self.assertIn('screenshots: .forge/screenshots captures a after each merges', out)
@@ -302,7 +303,7 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual((self.plan / 'tasks/a/qa-screens/images.list').read_text(), '')
         self.assertIn('forge: warning: a: the review capture of attempt 1 failed', result.stderr)
 
-    def test_without_a_hook_or_a_screens_section_the_review_and_the_implementer_see_nothing(self):
+    def test_without_a_section_the_hook_is_not_run_and_without_the_hook_the_reviewer_knows_it(self):
         base, attempt = self.review_setup()
         stale = self.plan / 'tasks/b/qa-screens'; stale.mkdir()
         for task in ('b',):
@@ -313,7 +314,8 @@ class ScriptTests(unittest.TestCase):
         self.assertIn('FORGE_CAPTURE: <which screens', self.script('offer', self.plan, 'a').stdout)
         (self.repo / '.forge/screenshots').unlink()
         self.assertEqual(self.script('offer', self.plan, 'a').stdout, '')
-        self.assertEqual(self.script('review', self.plan, 'a', base, attempt, '1').stdout, '')
+        self.assertTrue(self.script('review', self.plan, 'a', base, attempt, '1').stdout.startswith(
+            'Screens: nobody has seen what this attempt looks like. Forge could not open the page: FORGE_BROWSER names'))
 
     def test_an_implementer_s_capture_request_is_answered_once_per_attempt_from_its_working_tree(self):
         write_hook(self.repo)
@@ -460,12 +462,14 @@ class RunnerTests(unittest.TestCase):
         self.assertIn('Screens: this task changes how something looks', (p / 'tasks/a/qa.input').read_text())
         self.assertEqual(self.calls(), ['dwarf', 'qa', 'dwarf', 'qa'])
 
-    def test_without_the_hook_a_run_is_unchanged(self):
+    def test_without_the_hook_the_reviewer_is_told_that_nobody_saw_it(self):
         p = self.plan()
         (self.repo / '.forge' / 'screenshots').unlink()
         result = self.run_script('forge-parallel.sh', 'run', p)
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertNotIn('screenshots', result.stdout)
+        self.assertEqual(result.stdout.count('nobody sees the pages of this run in its reviews: FORGE_BROWSER names'), 1, result.stdout)
+        self.assertIn('Screens: nobody has seen what this attempt looks like', (p / 'tasks/a/qa.input').read_text())
         self.assertFalse((p / 'tasks/a/screenshots').exists())
 
 

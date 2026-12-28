@@ -126,54 +126,23 @@ post_attempt() { # post_attempt <plan> <id>
 
 # Whether the last review's every blocking finding needs a file outside the task (#149). 0 only when the
 # task is FAIL on a real review, at least one finding blocks at the task's threshold, each of those carries
-# {outside=...}, and no path it names is declared by the task itself. Writes tasks/<id>/outside.json:
-# [{path, owner, owners, owner_status}], owner_status being the owner's task_status (null for no owner).
-# Any tool error returns non-zero and writes nothing.
+# {outside=...}, and no path it names is declared by the task itself. Writes tasks/<id>/outside.json: the
+# paths, who declares them, and what changed them since (forge_outside.py). Any tool error returns non-zero
+# and writes nothing.
 outside_stop_check() { # outside_stop_check <plan> <id>
-  local PLAN="$1" id="$2" tdir="$1/tasks/$2" thr rep paths owned tmp="$1/tasks/$2/.outside.json.tmp" p
-  local -a plist=()
-  [ "$(task_status "$PLAN" "$id")" = FAIL ] || return 1
+  [ "$(task_status "$1" "$2")" = FAIL ] || return 1
+  outside_report "$1" "$2" >/dev/null
+}
+
+# The same for a task that has stopped for it already. Prints `overtaken` when the files that the review asks
+# for have changed on the integration branch since (overtaken_task).
+outside_report() { # outside_report <plan> <id>
+  local tdir="$1/tasks/$2" thr
   [ -s "$tdir/qa.last" ] || return 1
   case "$(forge_verdict "$tdir/qa.last" 2>/dev/null)" in PASS|FAIL) ;; *) return 1 ;; esac
-  thr="$(qa_threshold_for "$PLAN" "$id")" || return 1
-  rep="$(python3 "$SKILL_DIR/scripts/forge-contract.py" outside --qa-last "$tdir/qa.last" --threshold "$thr" 2>/dev/null)" || return 1
-  paths="$(printf '%s' "$rep" | python3 -c '
-import json, sys
-rows = json.load(sys.stdin)
-blocking = [r for r in rows if r.get("blocking")]
-if not blocking or any(not r.get("outside") for r in blocking):
-    sys.exit(1)
-seen = []
-for r in blocking:
-    for p in r["outside"]:
-        if p not in seen:
-            seen.append(p)
-print("\n".join(seen))
-' 2>/dev/null)" || return 1
-  [ -n "$paths" ] || return 1
-  while IFS= read -r p; do plist+=("${p%$'\r'}"); done <<< "$paths"
-  owned="$(python3 "$SKILL_DIR/scripts/forge_owner.py" "$PLAN" "${plist[@]}" --task "$id" 2>/dev/null)" || return 1
-  printf '%s' "$owned" | python3 -c '
-import json, os, sys
-plan = sys.argv[1]
-items = json.load(sys.stdin)["paths"]
-if not items or any(i["outside"] is not True for i in items):
-    sys.exit(1)
-def status(task):
-    base = os.path.join(plan, "tasks", task)
-    if os.path.exists(os.path.join(base, "merged")):
-        return "MERGED"
-    try:
-        with open(os.path.join(base, "status"), encoding="utf-8") as f:
-            return f.read().strip()
-    except OSError:
-        return "PENDING"
-out = [{"path": i["path"], "owner": i["owner"], "owners": i["owners"],
-        "owner_status": status(i["owner"]) if i["owner"] else None} for i in items]
-json.dump(out, sys.stdout, indent=1)
-sys.stdout.write("\n")
-' "$PLAN" > "$tmp" 2>/dev/null && mv "$tmp" "$tdir/outside.json" || { rm -f "${tmp:?}"; return 1; }
-  return 0
+  thr="$(qa_threshold_for "$1" "$2")" || return 1
+  python3 "$SKILL_DIR/scripts/forge-contract.py" outside --qa-last "$tdir/qa.last" --threshold "$thr" 2>/dev/null |
+    python3 "$SKILL_DIR/scripts/forge_outside.py" "$1" "$2" 2>/dev/null
 }
 
 # --- infrastructure stops -------------------------------------------------------
@@ -528,10 +497,14 @@ carry_findings() { # carry_findings <tdir>
   else
     cp "$tdir/qa.last" "$tdir/retry_findings.md"
   fi
-  # --review-fixes: the retry starts from the reviewer's repair, and only what it left open is to do.
+  # --review-fixes: the retry starts from the reviewer's repair, and only what it left open is to do. One that nobody
+  # else has read is among the changes since that review, for the next reviewer.
   if grep -q '^taken ' "$tdir/review.fixes" 2>/dev/null; then
-    { printf 'forge: the reviewer fixed the findings marked [FIXED] itself, and its changes are committed in your working tree. Address the ones still open.\n\n'
+    { printf 'forge: the reviewer fixed the findings marked [FIXED] itself, and its changes are committed in your working tree. Address the ones still open.\n'
+      forge_repair_unread_line "$tdir"; printf '\n'
       cat "$tdir/retry_findings.md"; } > "$tdir/.retry_findings.md.tmp" && mv "$tdir/.retry_findings.md.tmp" "$tdir/retry_findings.md"
+    local made_on
+    if made_on="$(forge_repair_unread "$tdir")"; then printf '%s\n' "$made_on" > "$tdir/retry_findings.commit"; fi
   # A repair that forge did not take, for its size say, is still work done: the retry reads it instead of doing it
   # again. Only where the copy held other work is what changed there no repair of this one.
   elif awk '/^refused / && !/no longer holds the reviewed change/ {found=1} END {exit !found}' "$tdir/review.fixes" 2>/dev/null \
@@ -541,6 +514,34 @@ carry_findings() { # carry_findings <tdir>
   fi
   [ ! -f "$tdir/qa.session" ] || cp "$tdir/qa.session" "$tdir/retry_findings.session" 2>/dev/null || true
   [ ! -f "$tdir/qa.resolved" ] || cp "$tdir/qa.resolved" "$tdir/retry_findings.resolved" 2>/dev/null || true
+}
+
+# The work that was reviewed is to be reviewed once more, with no implementer between (do_task): the findings of its last
+# review go with it, under words of their own from stdin, since those of carry_findings are for an implementer. That
+# review does not count, so the status is INVALIDATED, which a later run takes up as this same review.
+review_once_more() { # review_once_more <tdir> <overtaken|repair> [<the commit that review was given>] < words
+  local tdir="$1"
+  carry_findings "$tdir"
+  { cat; printf '\n'; cat "$tdir/qa.last"; } > "$tdir/.retry_findings.md.tmp" \
+    && mv "$tdir/.retry_findings.md.tmp" "$tdir/retry_findings.md" && printf '%s\n' "$2" > "$tdir/retry_findings.source" || return 1
+  rm -f "$tdir/retry_findings.commit" "$tdir/retry_findings.fixes.diff"
+  [ -z "${3:-}" ] || printf '%s\n' "$3" > "$tdir/retry_findings.commit" || return 1
+  echo review > "$tdir/invalidated.reason" && echo qa > "$tdir/resume" && echo INVALIDATED > "$tdir/status"
+}
+
+# A task passed, and its reviewer had repaired more of it than goes in unread (FORGE_FIX_MAX_LINES): prepares the review
+# that reads the repair, which is told apart as what changed since the first one. The reader runs another model than
+# the reviewer that wrote it, where the pool has one (qa.once, for this review alone), and never that reviewer's session.
+# A task that failed needs no such review: its next attempt is reviewed as a whole. 1 when there is nothing to read.
+read_repair() { # read_repair <plan> <id>
+  local PLAN="$1" id="$2" tdir="$1/tasks/$2" from
+  from="$(forge_repair_unread "$tdir")" || return 1
+  { echo 'forge: the reviewer that wrote this fixed the findings marked [FIXED] itself.'; forge_repair_unread_line "$tdir"; } |
+    review_once_more "$tdir" repair "$from" || { echo ERROR > "$tdir/status"; note "$id: could not prepare the review of the repair"; return 0; }
+  rm -f "$tdir/retry_findings.session" "$tdir/retry_findings.resolved" "$tdir/qa.once"
+  python3 "$SKILL_DIR/scripts/forge-route.py" qa-fallback --plan "$PLAN" --task "$id" --repair > "$tdir/qa.once" 2>/dev/null \
+    || rm -f "$tdir/qa.once"
+  note "$id: that is more than goes in unread ($(forge_fix_max_lines) lines), so $(cat "$tdir/qa.once" 2>/dev/null || echo 'a second review') reads it before it merges"
 }
 
 # The retry findings of an attempt forge sent back without a review: <file> (prereview.md,
@@ -882,6 +883,17 @@ decision_from() { # decision_from <task-dir>
   echo "${st:-FAIL}"
 }
 
+# The one exception to that: a task that stopped for files of tasks still at work, which forge looks at again once they
+# have changed those files (overtaken_task).
+outside_waits() { # outside_waits <plan> <id> <reason>...
+  local r files
+  for r in "${@:3}"; do
+    [ "$r" = plan ] || continue
+    files="$(python3 "$SKILL_DIR/scripts/forge_outside.py" --describe "$1" "$2" 2>/dev/null)" || files=""
+    if grep -q 'by itself$' <<< "$files"; then printf ' The work of a task that is not done yet does (below).'; fi
+  done
+}
+
 # decision.md, then the status. Reasons are words (`converging`, `split`); the first line of
 # the file lists them. The status is the last thing written, so a task never reads as
 # NEEDS_DECISION without its decision.md.
@@ -904,7 +916,7 @@ stop_for_decision() { # stop_for_decision <plan> <id> <reason>...
     echo "reasons: $reasons"
     echo
     echo "$id stopped for your decision. Nothing resumes it except a decision of yours: the scheduler,"
-    echo "a retry budget and a pinned model do not."
+    echo "a retry budget and a pinned model do not.$(outside_waits "$PLAN" "$id" "$@")"
     echo
     echo "What each reason means:"
     for r in "$@"; do echo "  $r: $(decision_reason_text "$r")"; done
@@ -926,14 +938,8 @@ stop_for_decision() { # stop_for_decision <plan> <id> <reason>...
     case ",${reasons// /}," in *,plan,*)
       if [ -s "$tdir/outside.json" ]; then
         echo "Files outside this task:"
-        python3 - "$tdir/outside.json" <<'PYEOF' 2>/dev/null
-import json, sys
-for item in json.load(open(sys.argv[1], encoding="utf-8")):
-    if item.get("owner"):
-        print("  %s \u2014 declared by %s (%s)" % (item["path"], item["owner"], item.get("owner_status") or "PENDING"))
-    else:
-        print("  %s \u2014 declared by no task" % item["path"])
-PYEOF
+        python3 "$SKILL_DIR/scripts/forge_outside.py" --describe "$PLAN" "$id" 2>/dev/null | sed 's/^/  /'
+        [ ! -s "$tdir/overtaken.why" ] || echo "forge did not review it again on what came in: $(cat "$tdir/overtaken.why")."
         echo
         local unowned
         unowned="$(python3 -c 'import json, sys
@@ -1333,7 +1339,7 @@ prepare_retry() { # prepare_retry <plan> <id> [new-dwarf [decided]]
 # Puts the next implementer in place: tasks.tsv, the escalations.tsv record and the dataset
 # event. Returns 1, with tasks.tsv and a claimed pin given back, when nothing was changed.
 write_escalation() { # write_escalation <plan> <id> <from> <to> <retry|pin|policy>
-  local PLAN="$1" id="$2" cur="$3" newdwarf="$4" esc_source="$5" tdir="$1/tasks/$2" line
+  local PLAN="$1" id="$2" cur="$3" newdwarf="$4" esc_source="$5" tdir="$1/tasks/$2" line qa
   # A pin is held to its record: whether the record can be written is learned before
   # anything is changed, so a failure there leaves tasks.tsv and the pin as they were.
   if [ "$esc_source" = pin ] && ! escalation_record_ok "$PLAN" "$id"; then
@@ -1376,6 +1382,12 @@ write_escalation() { # write_escalation <plan> <id> <from> <to> <retry|pin|polic
   [ "$esc_source" = pin ] && rm -f "$tdir/escalation.stop" "$tdir/split.suggested"
   rm -f "$tdir/escalation.next"
   [ "$esc_source" = pin ] && settle_pin "$tdir" done
+  # The move may have put the task on its reviewer's model. Then the next of the reviewer's own pool reads
+  # it, as `plan` hands reviewers out: a task is not reviewed by the model that wrote it where another is there.
+  if qa="$(python3 "$SKILL_DIR/scripts/forge-route.py" qa-fallback --plan "$PLAN" --task "$id" --if-same)" \
+      && [ -n "$qa" ] && set_qa "$PLAN" "$id" "$qa"; then
+    note "$id: its reviewer runs the model that writes it now, so $qa reviews it instead"
+  fi
   return 0
 }
 
@@ -1545,9 +1557,10 @@ prepare_own_review() { # prepare_own_review <plan> <id>
 # reads as PENDING again. `retry` clears it itself, after its own preflight. With --resume it
 # prepares an infrastructure stop's resume instead (prepare_resume), and the status stays;
 # with --review the first review of its own for a task its group no longer reviews (prepare_own_review);
+# with --overtaken the next review of a task that stopped for files other tasks have changed since (overtaken_task);
 # with --dwarf <spec> the spec is the explicit new implementer; --fallback <pairs> [--cause <cause> [--role qa]]
 # is prepare_fallback.
-retry_for_scheduler() { # retry_for_scheduler <plan> <id> [--resume | --review | --prompt | --dwarf <spec> | --fallback <pairs> [--cause <cause> [--role qa]]]
+retry_for_scheduler() { # retry_for_scheduler <plan> <id> [--resume | --review | --overtaken | --prompt | --dwarf <spec> | --fallback <pairs> [--cause <cause> [--role qa]]]
   if [ "${3:-}" = --prompt ]; then
     prepare_prompt_retry "$1" "$2"
     return $?
@@ -1555,6 +1568,14 @@ retry_for_scheduler() { # retry_for_scheduler <plan> <id> [--resume | --review |
   if [ "${3:-}" = --review ]; then
     prepare_own_review "$1" "$2"
     return $?
+  fi
+  if [ "${3:-}" = --overtaken ]; then
+    # Only a task that waits for a person because of files of other tasks, whichever of them has come in since.
+    [ "$(task_status "$1" "$2")" = NEEDS_DECISION ] && [ "$(decision_from "$1/tasks/$2")" = FAIL ] || return 1
+    case ", $(sed -n '1s/^reasons: //p' "$1/tasks/$2/decision.md" 2>/dev/null)," in *", plan,"*) ;; *) return 1 ;; esac
+    overtaken_task "$1" "$2" || return 1
+    rm -f "$1/tasks/$2/status" "$1/tasks/$2/decision.md" "$1/tasks/$2/decision.from"
+    return 0
   fi
   if [ "${3:-}" = --resume ]; then
     # An infrastructure stop spends no attempt, but the resume starts one: at the cap it is stopped for a decision.
@@ -1742,23 +1763,23 @@ qa_gate() { # qa_gate <plan> <id> <tdir> <verdict> [threshold]
 # (forge_take_fixes) and make it the task's reviewed state, so every later step (the merge, a retry, accept) sees
 # one commit that holds the attempt and the repair. A repair forge refuses leaves the attempt as it was, and the
 # findings the reviewer had marked [FIXED] are open again for the gate. 1: git failed; the status says so.
-task_take_fixes() { # task_take_fixes <plan> <id> <tdir> <wt> <snapshot> <base> <reviewed> <attempt> <title>
-  local plan="$1" id="$2" tdir="$3" wt="$4" snap="$5" base="$6" reviewed="$7" attempt="$8" title="$9" rc state commit files lines
+task_take_fixes() { # task_take_fixes <plan> <id> <tdir> <wt> <snapshot> <base> <reviewed> <attempt> <title> [read]
+  local plan="$1" id="$2" tdir="$3" wt="$4" snap="$5" base="$6" reviewed="$7" attempt="$8" title="$9" rc state commit files lines unread
   forge_take_fixes "$snap" "$wt" "$base" "$reviewed" "$tdir" "$(field "$plan/tasks.tsv" "$id" files)" \
-    "forge($id) attempt $attempt, fixed in review: $title"
+    "forge($id) attempt $attempt, fixed in review: $title" "${10:-}"
   rc=$?
   if [ "$rc" = 2 ]; then
     echo ERROR > "$tdir/status"; note "$id: could not take the reviewer's fixes from its copy (git or python3 failed)"; return 1
   fi
   [ -s "$tdir/review.fixes" ] || return 0
-  read -r state commit files lines < "$tdir/review.fixes"
+  read -r state commit files lines unread < "$tdir/review.fixes"
   if [ "$state" = taken ]; then
     git -C "$wt" diff --binary "$base" "$commit" -- . ':(exclude).forge' > "$tdir/changes.diff" \
       && cp "$tdir/changes.diff" "$tdir/committed.diff" \
       && forge_fingerprint "$wt" > "$tdir/source.fingerprint.tmp" && mv "$tdir/source.fingerprint.tmp" "$tdir/source.fingerprint" \
       && printf '%s\n' "$commit" > "$tdir/reviewed.commit" || { echo ERROR > "$tdir/status"; return 1; }
     forge_dataset_event review_fixes --dir "$plan" --task "$id" --set state=taken --set files="$files" --set lines="$lines" \
-      --file fixes="$tdir/review.fixes.diff"
+      ${unread:+--set unread=yes} --file fixes="$tdir/review.fixes.diff"
     note "$id: the reviewer fixed what it found in its own copy — taken as ${commit:0:12} ($lines line(s) in $files file(s); $tdir/review.fixes.diff)"
   elif [ "$state" = left ]; then
     forge_dataset_event review_fixes --dir "$plan" --task "$id" --set state=left --set lines="$commit" \
@@ -2006,7 +2027,15 @@ report_one_task() { # report_one_task <plan>
   for t in $(all_ids "$1/tasks.tsv"); do id="$t"; n=$((n+1)); done
   [ "$n" = 1 ] || return 0
   role_message "The implementer's report" "$1/tasks/$id/dwarf.last"
+  [ "$(cat "$1/tasks/$id/retry_findings.source" 2>/dev/null)" != repair ] ||
+    role_message "The first review, whose repair the second one read" "$1/tasks/$id/retry_findings.md"
   role_message "The review" "$1/tasks/$id/qa.last"
+}
+
+# What stood out on the pages of the merged work, and why nobody saw any (forge-screenshots.py).
+report_pages() { # report_pages <plan>
+  [ -s "$1/screens.unseen" ] || compgen -G "$1/tasks/*/qa-screens/index.json" >/dev/null || return 0
+  python3 "$SKILL_DIR/scripts/forge-screenshots.py" report "$1" 2>/dev/null || true
 }
 
 run_report_extras() { # run_report_extras <plan> [<verification dir>]
@@ -2015,6 +2044,7 @@ run_report_extras() { # run_report_extras <plan> [<verification dir>]
   report_gate_flips "$1"
   report_known_issues "$1"
   python3 "$SKILL_DIR/scripts/forge-sweep.py" report "$1" 2>/dev/null || true
+  report_pages "$1"
   report_guard_notes "$1"
   report_verify_notes "${2:-$1}"
 }

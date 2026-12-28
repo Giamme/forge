@@ -305,3 +305,25 @@ test('a task the planner kept whole says why, and a task nobody decided about sa
   assert.deepEqual(sectionOf(bounded.host, 'Decomposition').querySelectorAll('div.chips span').map(span => span.textContent),
     ['kept whole at a limit', 'decided by planner']);
 });
+
+test('how the look at a page ended, for a task of a run and for a run of one task', () => {
+  const shots = { attempt: '2', status: 'ok', after: { status: 'ok' } };
+  assert.equal(P.shotState(shots, 2), 'The reviewer of attempt 2 saw 2 captures');
+  assert.equal(P.shotState({ ...shots, attempt: null }, 1), 'The reviewer of this change saw 1 capture');
+  assert.equal(P.shotState({ ...shots, status: 'running', after: {} }, 0), 'Capturing attempt 2 for its review…');
+  assert.equal(P.shotState({ ...shots, status: 'timeout', after: { status: 'timeout', reason: 'it ran past 600s' } }, 0),
+    'The capture of attempt 2 timed out: it ran past 600s; it was reviewed from the code. See after.log beside its pictures');
+  assert.equal(P.shotState({ ...shots, status: 'same', after: {} }, 0), 'The page looks the same with attempt 2 and without it');
+  const unseen = { ...shots, status: 'unseen', reason: 'they need a server', offer: null, after: {} };
+  assert.equal(P.shotState(unseen, 0), 'Nobody saw the page of attempt 2: they need a server; it was reviewed from the code');
+  assert.equal(P.shotState({ ...unseen, attempt: null, offer: 'npm start' }, 0),
+    'Nobody saw the page of this change: they need a server; it was reviewed from the code.'
+    + ' forge screens on, in the project\'s folder, lets forge run “npm start” for its reviews');
+});
+
+test('what stood out in the pictures is said once, with the picture it is in where that is not all of them', () => {
+  const wide = { file: 'a.png', route: '/', width: 1280, notes: ['A click on "Start" does not reach it.', 'It failed.'] };
+  const phone = { file: 'b.png', route: '/', width: 390, notes: ['A click on "Start" does not reach it.'] };
+  assert.deepEqual(P.shotNotes([wide, phone]), ['A click on "Start" does not reach it.', 'It failed. (/ · 1280px)']);
+  assert.deepEqual(P.shotNotes([{ file: 'old.png' }, { file: 'older.png', notes: null }]), []);
+});

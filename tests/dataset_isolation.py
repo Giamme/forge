@@ -52,6 +52,11 @@ os.environ['FORGE_STORAGE_WARN_GB'] = 'off'
 # time, so tests start with it off and the tests about it turn it on.
 os.environ['FORGE_ROUTE_EXPLORE'] = '0'
 
+# A review opens the pages of a project in the computer's own browser (scripts/forge_look.py). Tests that are not about
+# that see a computer without one; those that are ask for BROWSER.
+BROWSER = os.environ.get('FORGE_BROWSER')
+os.environ['FORGE_BROWSER'] = 'no-browser-in-tests'
+
 # The same for which decision provider answers: a developer's Cloudflare token or provider
 # override would send every Jev test to another provider (and its real credentials into it).
 for name in ('CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID', 'FORGE_CLEF', 'FORGE_JEV_PROVIDER',
