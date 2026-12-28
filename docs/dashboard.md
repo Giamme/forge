@@ -525,8 +525,8 @@ starts), **Stop after the tasks at work**, or **Stop now**, which cuts them off 
 the rules for what is still to come (which findings send a task back, the tasks at once, how often forge
 tries again by itself, when a stronger model takes over, the time limit) and the models of the tasks that
 have not started. They hold for the parts of a split task too. Below, **The run itself**: forge's report on how the run went, notes for the next session,
-where the run lives, **Export** (one HTML file that opens in any browser) and **Delete**, which says first
-what goes, what stays and which work would be lost.
+where the run lives, **Export** (one HTML file that opens in any browser; only its 3D map needs a network, see
+[Privacy](#privacy)) and **Delete**, which says first what goes, what stays and which work would be lost.
 
 **Session**, below the page, follows a task's dwarf or reviewer. With no task picked it reads the one at
 work, and steps to the next. The line under it talks to the task: a word while its dwarf works, the answer to
@@ -896,6 +896,9 @@ from another host. It has no account and sends no telemetry. What leaves your ma
   one, and `forge dash install` downloads the program from GitHub.
 - **The Chrome window's browser** keeps its own habits (its updates, Safe Browsing); the app's
   profile signs in to nothing. The desktop window loads only the app.
+
+A run that you exported is a file of its own. Opened in a browser, it loads three.js from `cdn.jsdelivr.net` for its 3D map,
+and sends nothing of the run there. Without a network it shows the run in 2D.
 
 Without a network the app itself works as always. A list that comes from GitHub then says that GitHub cannot be reached and
 has a key to try again, or shows the copy kept from earlier and says so. forge itself, and the harnesses your runs call,
