@@ -740,10 +740,16 @@ fields:
   and may not start with `-`. Arguments go to the program as a list: there is no shell.
 - An action that reads runs at once (4 at a time, 30 seconds, 4 MB of output). One with
   `changes: true` goes through the confirm dialog with its exact line. `check` knows which verbs of
-  `git`, `gh` and `glab` change something, and refuses an action that uses one without saying so.
+  `git`, `gh` and `glab` change something, and refuses an action that uses one without saying so. It takes these for a
+  change too: an option whose name a field fills (`--{how}`, `-n{count}`: give it a value behind `=` or as the next
+  argument), one of git's that writes a file or starts a program (`--output`, grep's `-O`), and `git -C` and `git -c`, but
+  for settings that no program can stand in, such as `core.quotePath`.
 - What a program prints is a text. For a picture, or any other bytes, ask for base64:
   `const { data } = await forge.act('picture', { at }, { base64: true })`. That is for an action that reads, and gives
   up to 16 MB.
+- What GitHub sends comes as it is, also a log with its colours in it. `gh` from 2.97 on refuses such an answer unless it is
+  given `--allow-escape-sequences`: the app adds that to an action that reads, for a `gh` that knows it, since what an
+  action prints never reaches a terminal. Take the codes out, or draw them. In JSON `gh` writes them as letters: `^[[31m`.
 - After each change the extension's pages hear `action.ended {action, fields, project, code}`, whoever asked for
   it: a page, a key in forge's own panels, an AI, a trigger. That is the moment to read anew what they show.
 - The environment is your `PATH`, `HOME`, the XDG folders and the locale, plus `LANGUAGE=en`, `NO_COLOR=1`,

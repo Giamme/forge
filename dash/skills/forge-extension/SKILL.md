@@ -67,7 +67,8 @@ Either may also have these. Read the page before you use one:
      command in its confirm dialog before it runs, and read-only mode refuses it. Add
      `destructive: true` to an action that deletes, closes, or force-pushes. The check knows the
      commands of git, gh and glab that change something, and refuses such an action without
-     `changes: true`.
+     `changes: true`. An option whose name a field fills (`--{how}`) counts as one: write it out, with
+     the field as its value (`--limit={count}`).
    - `permissions`: everything not listed is refused. That covers `runs` (true, "read" or
      "control"), `programs`, `hosts` (for `forge.net.fetch`), `folders` (for `forge.files.*`),
      `notify` and `terminal`.
