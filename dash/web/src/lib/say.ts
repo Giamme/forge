@@ -2,12 +2,14 @@
 // Each asks first, with the exact forge command.
 import { goingOn, tryText } from './acts'
 import type { Ask } from './ask'
+import { askOf } from './asks'
 import type { CommandRequest } from './commands'
 import type { RunDetail, Task } from './forge'
 import { partsLeft } from './parts'
 import { isDone } from './status'
 import { waysOn } from './task-story'
 import { atWork, sessionSteps } from './transcript'
+import { ended } from './words'
 
 export const STEER_MAX = 8000 // characters in one message (forge-control STEER_MAX)
 export const STEER_QUEUE = 20 // messages forge keeps waiting at once for one task (STEER_QUEUE)
@@ -29,6 +31,7 @@ export function sayLine(run: Pick<RunDetail, 'kind'>, task: Task): SayLine | nul
   if (run.kind !== 'plan' || isDone(status) || task.splitting || partsLeft(task).length) return null
   if (status === 'NEEDS_INPUT') return { kind: 'answer', hint: 'Your answer', action: 'Send' }
   if (status === 'NEEDS_DECISION') return { kind: 'see', hint: `${id} waits for your decision.`, action: 'Decide' }
+  if (status === 'AWAITING') return { kind: 'see', hint: ended(askOf(task).title), action: 'Decide now' }
   if (status === 'EXTERNAL') return { kind: 'see', hint: `${id} is a step outside forge, and yours to do.`, action: 'See it' }
   if (waysOn(task).includes('retry')) return { kind: 'retry', hint: `Tell ${id} what to do differently`, action: 'Try again' }
   if (typeof task.steer_live === 'number') return { kind: 'now', hint: `Tell ${id} something while it works`, action: 'Send' }

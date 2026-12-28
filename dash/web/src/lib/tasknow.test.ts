@@ -2,7 +2,7 @@
 // The Tasks panel's State column: what a running task's agent does, what a task that does not run waits for, and how
 // one ended that stopped.
 import { describe, expect, it } from 'vitest'
-import { beingSplit, execution, partTask, splitTask, task } from '@/test/runs'
+import { awaiting, beingSplit, execution, partTask, splitTask, task } from '@/test/runs'
 import type { Task, TaskWaiting } from './forge'
 import { triesOn } from './parts'
 import { countGroups, doingSince, nowRank, nowText, partsNow, taskGroup, taskTime } from './tasknow'
@@ -90,6 +90,8 @@ describe('nowText', () => {
       tone: 'wait',
     })
     expect(nowText(waits({ kind: 'overlap', on: ['c'] }), NOW)).toMatchObject({ text: 'Waits for', tasks: [{ id: 'c' }], detail: 'they change the same files' })
+    expect(nowText(awaiting('a', 'c', 'shop/tax.py'), NOW)).toEqual({ text: 'Waits for', tasks: [{ id: 'c', stopped: false }], detail: 'to change shop/tax.py', tone: 'wait' })
+    expect(taskGroup(awaiting('a', 'c'))).toBe('waiting') // for no person
     // In a run that stopped nothing says why: what it needs first does.
     const all = [task({ id: 'a' }), task({ id: 'b', status: 'FAIL' }), task({ id: 'c', status: 'BLOCKED' })]
     expect(nowText(task({ id: 'd', status: 'BLOCKED', deps: ['a', 'b', 'c'] }), NOW, all).tasks).toEqual([

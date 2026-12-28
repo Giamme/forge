@@ -784,6 +784,25 @@ func TestATaskThatItsRunSplitsByItselfWaitsForNobody(t *testing.T) {
 	}
 }
 
+// Its review wants a file of another task changed, which that one is still to do: forge reviews it again by itself then.
+func TestATaskThatWaitsForTheWorkOfAnotherAsksNobody(t *testing.T) {
+	f := newFixture(t)
+	cart := func(status, prices string) run {
+		return working("a1", task{"cart", status, "A cart"}, task{"prices", prices, "Prices"})
+	}
+	f.look(cart("RUNNING", "RUNNING"))
+	if notes := f.look(cart("AWAITING", "RUNNING")); len(notes) != 0 {
+		t.Fatalf("while prices is at work: %+v", notes)
+	}
+	if notes := f.look(cart("RUNNING", "MERGED")); len(notes) != 0 {
+		t.Fatalf("once prices is in: %+v", notes)
+	}
+	f.look(cart("AWAITING", "RUNNING"))
+	if notes := f.look(cart("NEEDS_DECISION", "MERGED")); len(notes) != 1 || notes[0].Kind != NeedsYou || !notes[0].Waiting {
+		t.Fatalf("prices is in without it: %+v", notes)
+	}
+}
+
 func TestATaskWhosePartsBrokeCountsOnce(t *testing.T) {
 	run := summary{Tasks: []taskState{{ID: "cart", Status: "BLOCKED"}, {ID: "prices", Status: "FAIL"}, {ID: "docs", Status: "PENDING"}},
 		Counts: map[string]int{"BLOCKED": 1, "FAIL": 1, "PENDING": 1}}

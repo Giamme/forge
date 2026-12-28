@@ -17,6 +17,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -140,6 +141,9 @@ type Options struct {
 	// HoldsHome says whether a folder is the person's home folder or one above it, which is never made a repository
 	// (repository.go).
 	HoldsHome func(dir string) bool
+	// Looks is the app's own folder for the pictures of a look at a project's pages (screens.try), one folder in it for
+	// each project; "": there is none, and that command is refused.
+	Looks string
 	// Extensions prepares the extensions' actions that change something (extension.go); nil: none runs.
 	Extensions Extensions
 	// Acted, when set, is told the end of each such action that ran.
@@ -244,6 +248,7 @@ type command struct {
 	env       []string
 	danger    bool
 	cleanup   func() // removes the empty folder it ran in
+	fills     string // a folder of the app's own that it fills: emptied as it starts
 	plan      string // the plan a run.* command acts on, or made
 	takes     *Takes // what the first commit of a repository takes in
 	steps     []step // a command of several steps (a harness command); nil: argv alone
@@ -599,6 +604,11 @@ func (r *Runner) launch(c *command) error {
 		return nil
 	}
 	argv, env := c.argv, r.opts.Env
+	if c.fills != "" {
+		if err := errors.Join(os.RemoveAll(c.fills), os.MkdirAll(c.fills, 0o700)); err != nil {
+			return fmt.Errorf("no folder for its pictures: %w", err)
+		}
+	}
 	if c.steps != nil {
 		argv = c.steps[c.step].argv
 		env = append(append([]string{}, env...), c.steps[c.step].env...) // the last value of a name wins

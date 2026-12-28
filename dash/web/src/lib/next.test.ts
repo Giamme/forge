@@ -1,9 +1,10 @@
 // What comes next on a run: the sentence, the reason and the key, from its state alone.
 import { describe, expect, it } from 'vitest'
-import { beingSplit, execution, finding, partTask, runDetail, splitOver, splitTask, task } from '@/test/runs'
+import { awaiting, beingSplit, execution, finalReview, finding, partTask, runDetail, splitOver, splitTask, task } from '@/test/runs'
 import { actLabel } from './acts'
 import type { Chain, Link } from './chain'
 import type { PlanGroup, RunDetail, RunLanding, RunSplit, Task, TaskInfra } from './forge'
+import type { Note } from './looks'
 import { driverOf, heldBy, nextOf, whatHolds } from './next'
 import { lastWord } from './stops'
 
@@ -125,6 +126,8 @@ describe('what comes next on a run', () => {
   it('offers a try also while the rest of the run works', () => {
     const next = nextOf(run([failed('a'), task({ id: 'b', status: 'RUNNING' })], { at_work: { command: 'run', at: NOW } }), NOW)
     expect(next).toMatchObject({ why: 'The rest of the run goes on.', act: { do: 'go-on', retry: ['a'] } })
+    // One waits for its change in a file of it.
+    expect(nextOf(run([failed('a'), merged('b'), awaiting('c', 'a')], { at_work: { command: 'run', at: NOW } }), NOW)?.why).toBe('c waits for it.')
     // With nothing left but what waits for it, there is no rest.
     expect(nextOf(run([failed('a'), merged('b'), blocked('c', ['a'])], { at_work: { command: 'run', at: NOW } }), NOW)?.why).toBe('c waits for it.')
     // The retry itself is at work: nothing to press.
@@ -319,6 +322,29 @@ describe('what comes next on a run', () => {
     expect(does(pictured, {}, landing({ has: true }))).toEqual(['see', 'look'])
   })
 
+  it('says what stands out on its pages before it is taken in', () => {
+    const note = { text: 'A click on "Pay" does not reach it.', screens: [], before: false }
+    const tasks = [merged('a'), merged('b', { screens: { images: 1, taking: null, at: NOW - 50, notes: [note.text] } })]
+    const says = (over: Partial<RunDetail> = {}, where = landing(), notes: Note[] = [note]) => nextOf(run(tasks, { verification_status: 'PASS', ...over }), NOW, where, undefined, notes)
+    const one = 'One thing stands out on its pages: A click on "Pay" does not reach it.'
+    expect(says()).toMatchObject({ lamp: 'green', text: 'Both tasks are in and the checks pass.', why: `${one} 12 files, 340 lines added and 25 removed.`, act: { do: 'take-in' }, held: false })
+    expect(says({}, landing(), [{ ...note, before: true }])?.why).toBe('12 files, 340 lines added and 25 removed.')
+    // Beside what stands in the way, and where its final review could not tell.
+    expect(says({}, landing({ dirty: { total: 1, paths: ['README.md'] } }))).toMatchObject({ held: true, why: expect.stringMatching(/^One thing stands out on its pages: .* Commit or stash/) })
+    expect(says({ final_review: { verdict: 'UNKNOWN', published: true } as RunDetail['final_review'] })?.why).toContain(one)
+    // What its review refused comes first, and what is in is in.
+    expect(says({ final_review: { verdict: 'FAIL', published: true, findings: { confirmed: 1, worst: 'P0' } } as RunDetail['final_review'] })?.why ?? '').not.toContain('stands out')
+    expect(says({}, landing({ has: true }))?.why ?? '').not.toContain('stands out')
+  })
+
+  it('says that nobody saw its pages before it is taken in', () => {
+    const unseen = { reason: 'its pages need a server', offer: 'npm run dev' }
+    const tasks = [merged('a'), merged('b', { screens: { images: 0, taking: null, at: NOW - 50, unseen } })]
+    const says = (over: Partial<RunDetail> = {}, where = landing()) => nextOf(run(tasks, { verification_status: 'PASS', ...over }), NOW, where)
+    expect(says()).toMatchObject({ lamp: 'green', why: 'Nobody saw the pages that b changed. 12 files, 340 lines added and 25 removed.', act: { do: 'take-in' } })
+    expect(says({}, landing({ has: true }))?.why ?? '').not.toContain('Nobody')
+  })
+
   it('takes a finished run in, once its checks pass', () => {
     const done = (over: Partial<RunDetail> = {}, where: RunLanding | null = landing()) => nextOf(run([merged('a'), merged('b')], { verification_status: 'PASS', ...over }), NOW, where)
     expect(done()).toEqual({
@@ -359,6 +385,11 @@ describe('what comes next on a run', () => {
     })
     // A review that settles nothing says nothing against the work either.
     const unclear = { lamp: 'hollow-amber', why: 'Both tasks are in and the checks pass.', act: { do: 'review' }, also: [{ do: 'take-in' }, { do: 'see', tab: 'changes' }] }
+    const rare = { P0: 0, P1: 1, P2: 0, P3: 0, unlabelled: 0, plausible: 0, decision: 0, confirmed: 1, worst: 'P1' as const }
+    expect(done({ final_review: finalReview({ verdict: 'ACCEPTED', findings: rare }) })).toMatchObject({
+      text: 'Both tasks are in. The checks and the final review pass.',
+      why: expect.stringMatching(/^Its reviewer confirmed 1 finding, a P1\. The P1 takes something that hardly ever happens, so the review passes all the same\./),
+    })
     expect(done({ final_review: { verdict: 'UNKNOWN', published: true } as RunDetail['final_review'] })).toMatchObject({ text: 'The final review has no clear verdict.', ...unclear })
     expect(done({ final_review: { verdict: 'INVALIDATED', published: true } as RunDetail['final_review'] })).toMatchObject({ text: 'The final review does not count: files changed while it read them.', ...unclear })
     // The branch has it already: forge took it in, or somebody merged it.

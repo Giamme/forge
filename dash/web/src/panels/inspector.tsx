@@ -24,6 +24,7 @@ import {
   ExecutionDetail,
   filesText,
   FinalReviewDetail,
+  repoOf,
   TaskChecks,
   TaskDetail,
   type DecompositionNode,
@@ -38,8 +39,10 @@ import { aboutRun } from '@/lib/extension-pieces'
 import { minutesOf } from '@/lib/controls'
 import { useKept } from '@/lib/kept'
 import { useRead, useRun } from '@/lib/live'
+import { aboutPictures, placesOfReview, reviewPath, screensOfReview, unseenOf } from '@/lib/looks'
 import { findTask, homeOf, ownName } from '@/lib/parts'
 import { usePref } from '@/lib/prefs'
+import { reachOf } from '@/lib/reach'
 import { bySeverity, said, sureWord } from '@/lib/results'
 import { runModel } from '@/lib/runmap'
 import { totalsOf } from '@/lib/runtotals'
@@ -58,6 +61,7 @@ import { copyText } from '@/lib/clipboard'
 import { PickTask } from '@/workbench/PickInPlace'
 import { PieceSections } from '@/workbench/PieceSections'
 import { RunChain } from './chain-parts'
+import { Looked } from './looks'
 import { FindingCounts as RunFindings, RunModels, RunStats } from './run-facts'
 
 type Tab = 'task' | 'run' | 'prompts'
@@ -334,9 +338,9 @@ function Step({ step, now, judged, onRead }: { step: Execution; now: number; jud
 
 const SEVERITY_INDEX: Record<string, 0 | 1 | 2 | 3> = { P0: 0, P1: 1, P2: 2, P3: 3 }
 
-// FindingList lists a review's findings; with onOpen each opens the diff that review read at it (its
+// FindingList lists a review's findings (whole: of a whole run); with onOpen each opens the diff that review read at it (its
 // location is the link).
-function FindingList({ findings, onOpen }: { findings: Finding[]; onOpen?: (index: number) => void }) {
+function FindingList({ findings, onOpen, whole = false }: { findings: Finding[]; onOpen?: (index: number) => void; whole?: boolean }) {
   if (!findings.length) return <span className="mono-meta text-muted-foreground">No findings.</span>
   return (
     <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
@@ -363,12 +367,19 @@ function FindingList({ findings, onOpen }: { findings: Finding[]; onOpen?: (inde
               ) : (
                 finding.location && ` · ${finding.location}`
               )}
+              {whole && <ReachWord of={finding} />}
             </span>
           </span>
         </li>
       ))}
     </ul>
   )
+}
+
+// ReachWord says what a finding of the review of a whole run takes to happen, where that is not ordinary use.
+function ReachWord({ of }: { of: Finding }) {
+  const reach = reachOf(of)
+  return reach && <span title={reach.about}> · {reach.word}</span>
 }
 
 // useOpenDiff shows a diff of the run in the Diff panel, at one of its findings.
@@ -601,12 +612,13 @@ function CriticalPath({ run, now, onOpenTask }: { run: RunDetail; now: number; o
 }
 
 function FinalReview({ run, name, outdated, mergedSince }: { run: RunDetail; name: string; outdated: boolean | null; mergedSince: string[] }) {
-  const [detail] = useRead(`/api/runs/${run.key}/final-reviews/${enc(name)}`, FinalReviewDetail, run.final_review)
+  const [detail] = useRead(reviewPath(run.key, name), FinalReviewDetail, run.final_review)
   const open = useOpenDiff(run.key)
   const openConversation = useOpenConversation(run.key)
   const review = detail.value
   if (!review) return <Reading small what="the review" error={detail.error} />
   const state = reviewLook(review)
+  const { screens, wanted } = screensOfReview(run.key, name, review)
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -627,8 +639,9 @@ function FinalReview({ run, name, outdated, mergedSince }: { run: RunDetail; nam
         </span>
       )}
       {review.findings ? (
-        <FindingList findings={review.findings} onOpen={(index) => open(diffURL.review(run.key, name), `${review.execution ?? 'final'}:${index}`)} />
+        <FindingList whole findings={review.findings} onOpen={(index) => open(diffURL.review(run.key, name), `${review.execution ?? 'final'}:${index}`)} />
       ) : null}
+      <Looked folder={repoOf(run)} screens={[...screens, ...wanted]} unseen={unseenOf(review)} about={aboutPictures(review, placesOfReview(review))} />
     </div>
   )
 }

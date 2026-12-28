@@ -1,14 +1,13 @@
-// The pages that a run's tasks have pictures of (lib/looks.ts), as the app shows them of the whole run: beside the run's
-// own page, and at its finish line, where a key opens the viewer over whatever is there (panels/looks.tsx).
+// The pages that a run has pictures of (lib/looks.ts), as the app shows them of the whole run: beside the run's own page,
+// and at its finish line, where a key opens the viewer over whatever is there (panels/looks.tsx).
 import { useMemo, useSyncExternalStore } from 'react'
-import { TaskDetail, type RunDetail } from './forge'
+import { FinalReviewDetail, GroupDetail, TaskDetail, type RunDetail } from './forge'
 import { useReads } from './live'
-import { pictured, screensOfRun, type Screen } from './looks'
-import { homeOf } from './parts'
+import { pictured, screensOfRun, type Pictures, type Screen, type Source } from './looks'
 
-const MOST = 24 // tasks: of a run with more, those that were merged last
+const MOST = 24 // tasks, groups and reviews: of a run with more, those whose work came in last
 
-const enc = encodeURIComponent
+const asksOf = (sources: readonly Source[], is: Source['is']) => sources.filter((source) => source.is === is).map(({ path, from }) => ({ path, version: from }))
 
 export interface RunLooks {
   screens: Screen[]
@@ -17,20 +16,22 @@ export interface RunLooks {
 }
 
 export function useRunLooks(run: RunDetail | undefined): RunLooks {
-  const tasks = useMemo(() => (run ? pictured(run).slice(-MOST) : []), [run])
-  const asks = tasks.map((task) => {
-    const home = homeOf(run!, task)
-    return { path: `/api/runs/${enc(home.run)}/tasks/${enc(home.task)}`, version: task }
-  })
-  const reads = useReads(asks, TaskDetail)
+  const sources = useMemo(() => (run ? pictured(run).slice(-MOST) : []), [run])
+  const asks = [asksOf(sources, 'task'), asksOf(sources, 'group'), asksOf(sources, 'run')] as const
+  const tasks = useReads(asks[0], TaskDetail)
+  const groups = useReads(asks[1], GroupDetail)
+  const reviews = useReads(asks[2], FinalReviewDetail)
+  const paths = asks.flat().map(({ path }) => path).join('\n')
   return useMemo(() => {
-    const details = new Map(tasks.flatMap((task, i) => (reads[i]?.value ? [[task.id, reads[i].value] as const] : [])))
+    const reads = [...tasks, ...groups, ...reviews]
+    const each = paths ? paths.split('\n') : []
+    const details = new Map(each.flatMap((path, i): [string, Pictures][] => (reads[i]?.value ? [[path, reads[i].value]] : [])))
     return {
       screens: run ? screensOfRun(run, details) : [],
-      reading: tasks.some((_, i) => reads[i]?.loading ?? true),
+      reading: each.some((_, i) => reads[i]?.loading ?? true),
       error: reads.find((read) => read.error)?.error,
     }
-  }, [run, tasks, reads])
+  }, [run, paths, tasks, groups, reviews])
 }
 
 // ---- the viewer over the page: one for the whole app, for the run it was asked for

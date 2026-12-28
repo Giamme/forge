@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RunDetail } from '@/lib/forge'
 import { useRun } from '@/lib/live'
 import { renderPanel } from '@/test/panel'
-import { merged, runDetail, shot, task, taskDetail } from '@/test/runs'
+import { finalReview, merged, planGroup, reviewed, runDetail, shot, task, taskDetail } from '@/test/runs'
 import { useRunLooks } from './run-looks'
 
 afterEach(() => {
@@ -40,6 +40,22 @@ describe('the pages of a whole run', () => {
     h.send('run:k1', runDetail({ tasks: [cart, pictured('mail', 2, 9), task({ id: 'plain' })] }))
     await waitFor(() => expect(read()).toHaveLength(3))
     expect(read().at(-1)).toBe('/api/runs/k1/tasks/mail')
+  })
+
+  it('are also those of its groups and of its last final review, each read where it is', async () => {
+    const screens = { images: 1, taking: null, at: 5 }
+    const group = { ...planGroup({ id: 'shop', review: 'group' }), status: 'MERGED', merged: true, screens }
+    const whole = finalReview({ name: 'final-review-9-1', screens })
+    const pages = (file: string) => ({ review_screens: reviewed({ after: [shot(file)] }) })
+    const h = await renderPanel(<Looks />, {
+      routes: {
+        '/api/runs/k1/tasks/cart': page('cart'),
+        '/api/runs/k1/groups/shop': { id: 'shop', ...pages('shop.png') },
+        '/api/runs/k1/final-reviews/final-review-9-1': { ...whole, findings: [], truncated: [], warnings: [], ...pages('whole.png') },
+      },
+    })
+    h.send('run:k1', runDetail({ tasks: [pictured('cart', 1)], groups: [group], final_reviews: [finalReview({ name: 'final-review-7-1', at: 1, screens }), whole] }))
+    await says('Cart, Shop, Whole')
   })
 
   it('are those of the 24 tasks that were merged last', async () => {

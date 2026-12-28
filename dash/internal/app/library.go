@@ -73,37 +73,73 @@ func (l forgeLibrary) Project(ctx context.Context, id string) (command.Project, 
 
 // configReader answers GET /app/config: `forge config show --json`, with --repo for a project's
 // repository, so that the page shows every key as forge itself reads it.
-func configReader(found forgefind.Result, library forgeLibrary) func(context.Context, string) (any, error) {
+func configReader(found forgefind.Result, library forgeLibrary) projectReader {
+	return projectReaderOf(found, library, readConfig)
+}
+
+func readConfig(ctx context.Context, reader forgeReader, repo string) (any, error) {
+	args := []string{"config", "show", "--json"}
+	if repo != "" {
+		args = append(args, "--repo", repo)
+	}
+	return reader.readJSON(ctx, args...)
+}
+
+// screensReader answers GET /app/screens: `forge screens --json` of a project's repository, which says how the project's
+// reviews see its pages, and what is in the way.
+func screensReader(found forgefind.Result, library forgeLibrary) projectReader {
+	return projectReaderOf(found, library, readScreens)
+}
+
+func readScreens(ctx context.Context, reader forgeReader, repo string) (any, error) {
+	if repo == "" {
+		return nil, &command.Invalid{Detail: "project is required"}
+	}
+	return reader.readJSON(ctx, "screens", "--repo", repo, "--json")
+}
+
+// projectReader answers what a page asks of forge about a project, by its id; "" is for forge as a whole.
+type projectReader = func(context.Context, string) (any, error)
+
+func projectReaderOf(found forgefind.Result, library forgeLibrary, read func(context.Context, forgeReader, string) (any, error)) projectReader {
 	reader, ok := newForgeReader(found)
 	if !ok {
 		return func(context.Context, string) (any, error) {
 			return nil, &command.Unavailable{Detail: "forge was not found"}
 		}
 	}
-	return configFrom(reader, library)
+	return inProject(reader, library, read)
 }
 
-func configFrom(reader forgeReader, library forgeLibrary) func(context.Context, string) (any, error) {
+// inProject has read ask forge in the repository of the project that the page names.
+func inProject(reader forgeReader, library forgeLibrary, read func(context.Context, forgeReader, string) (any, error)) projectReader {
 	return func(ctx context.Context, project string) (any, error) {
-		args := []string{"config", "show", "--json"}
-		if project != "" {
-			if !projectID.MatchString(project) {
-				return nil, &command.Invalid{Detail: "project is not a project's id"}
-			}
-			p, err := library.Project(ctx, project)
-			if err != nil {
-				return nil, err
-			}
-			if p.Root == "" || p.RootGone {
-				if len(p.Checkouts) == 0 {
-					return nil, &command.Invalid{Detail: "no folder of this project is on this machine any more"}
-				}
-				p.Root = p.Checkouts[0]
-			}
-			args = append(args, "--repo", p.Root)
+		repo, err := library.repo(ctx, project)
+		if err != nil {
+			return nil, err
 		}
-		return reader.readJSON(ctx, args...)
+		return read(ctx, reader, repo)
 	}
+}
+
+// repo is the folder of a project that is on disk: its root, else the first of its checkouts. "" for no project.
+func (l forgeLibrary) repo(ctx context.Context, project string) (string, error) {
+	if project == "" {
+		return "", nil
+	}
+	if !projectID.MatchString(project) {
+		return "", &command.Invalid{Detail: "project is not a project's id"}
+	}
+	p, err := l.Project(ctx, project)
+	switch {
+	case err != nil:
+		return "", err
+	case p.Root != "" && !p.RootGone:
+		return p.Root, nil
+	case len(p.Checkouts) > 0:
+		return p.Checkouts[0], nil
+	}
+	return "", &command.Invalid{Detail: "no folder of this project is on this machine any more"}
 }
 
 var projectID = regexp.MustCompile(`^[0-9a-f]{8}$`)

@@ -10,7 +10,7 @@ const waiting = (status: string) => ({ id: status, status, difficulty: 'easy', t
 describe('what waits for you', () => {
   it('counts every task that waits, by kind, and the plans at their approval', () => {
     const runs = [
-      runSummary({ task_statuses: [waiting('NEEDS_INPUT'), waiting('NEEDS_INPUT'), waiting('RUNNING')] }),
+      runSummary({ task_statuses: [waiting('NEEDS_INPUT'), waiting('NEEDS_INPUT'), waiting('RUNNING'), waiting('AWAITING')] }),
       runSummary({ task_statuses: [waiting('NEEDS_DECISION'), waiting('EXTERNAL')] }),
       runSummary({ approval: 'waiting', updated: now - 60, counts: { PENDING: 2 }, task_statuses: [] }),
       runSummary({ updated: now - 60, counts: { MERGED: 1, FAIL: 1 }, task_statuses: [] }),

@@ -1,13 +1,15 @@
 // What comes next on a run, under its stages (lib/next.ts): what happened in one sentence, why, and the key that goes on
 // from there. A task that asks something is answered right here. While the run simply works there is nothing to say.
-import { useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { lands, useLanding } from '@/lib/acts'
 import { askKey, askOf } from '@/lib/asks'
 import { useChain } from '@/lib/chain'
 import { useRun } from '@/lib/live'
+import { notesOf, pictured } from '@/lib/looks'
 import { nextOf, type Next } from '@/lib/next'
 import { findTask } from '@/lib/parts'
+import { useRunLooks } from '@/lib/run-looks'
 import { useSettled } from '@/lib/settled'
 import { agoSaid, duration, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
@@ -19,8 +21,13 @@ export function RunNext({ runKey, expected = false }: { runKey: string; expected
   const run = useRun(runKey).value
   const landing = useLanding(run)
   const chain = useChain(run)
+  // What stands out on its pages is said before its work goes into the user's branch. Which of it still does, only the
+  // pictures of all its tasks tell together.
+  const noted = !!run && lands(run) && !!landing && !landing.has && pictured(run).some(({ screens }) => screens.notes?.length)
+  const looks = useRunLooks(noted ? run : undefined)
+  const notes = useMemo(() => notesOf(looks.screens), [looks.screens])
   // Where the work of a run that is done goes, git says: the sentence waits for it.
-  const settled = useSettled(run ? !lands(run) || landing !== undefined : !expected)
+  const settled = useSettled(run ? !lands(run) || (landing !== undefined && !looks.reading) : !expected)
   // What just started is there a moment later, and a command at work has its time.
   const coming = run?.launch && run.launch.ended === null && !run.at_work
   const now = useNow(run?.at_work || coming ? 1000 : 30_000) / 1000
@@ -28,7 +35,7 @@ export function RunNext({ runKey, expected = false }: { runKey: string; expected
   const [sent, setSent] = useState<string | null>(null)
   if (!settled) return <NextToCome />
   if (!run) return null
-  const next = nextOf(run, now, landing, chain)
+  const next = nextOf(run, now, landing, chain, notes)
   if (!next) return null
   const asking = findTask(run, next.ask ?? null)
   if (asking) {

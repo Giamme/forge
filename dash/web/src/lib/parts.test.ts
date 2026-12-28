@@ -16,12 +16,22 @@ describe('the parts of a task', () => {
   it('are named by their path in the run, as is what they wait for', () => {
     const [code, tests] = partsOf(
       splitTask([
-        partTask('cart-code', { decision: { reasons: ['outside'], text: null, outside: [{ path: 'shop/tax.py', owner: 'cart-tests', owner_status: null }, { path: 'shop/x.py', owner: null, owner_status: null }] } }),
+        partTask('cart-code', {
+          decision: {
+            reasons: ['plan'],
+            text: null,
+            outside: [
+              { path: 'shop/tax.py', owner: 'cart-tests', owner_status: null, came_in: [{ task: 'cart-tests', commit: '1a' }, { task: null, commit: '1b' }] },
+              { path: 'shop/x.py', owner: null, owner_status: null },
+            ],
+          },
+        }),
         partTask('cart-tests', { deps: ['cart-code'], waiting: { kind: 'deps', on: ['cart-code'], stopped: ['cart-code'] } }),
       ]),
     )
     expect([code.id, code.title, tests.id]).toEqual(['cart/cart-code', 'The cart-code', 'cart/cart-tests'])
     expect(code.decision?.outside?.map(({ owner }) => owner)).toEqual(['cart/cart-tests', null])
+    expect(code.decision?.outside?.map(({ came_in }) => came_in?.map((change) => change.task))).toEqual([['cart/cart-tests', null], undefined])
     expect(tests).toMatchObject({ deps: ['cart/cart-code'], waiting: { kind: 'deps', on: ['cart/cart-code'], stopped: ['cart/cart-code'] } })
     // One with no title of its own says its path, not half of it.
     expect(partsOf(splitTask([partTask('cart-code', { title: 'cart-code' })]))[0].title).toBe('cart/cart-code')
