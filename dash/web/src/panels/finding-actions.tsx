@@ -26,7 +26,8 @@ const AT_ONCE = 25 // issues that one command files (internal/command/library.go
 const once = (rows: Finding[]) => [...new Set(rows.map(fpOf).filter((fp): fp is string => fp !== null))]
 
 // FindingActions are the keys for some findings of a project. id is the place that holds them, which keeps
-// its own half written reason; what is said of the findings stands before the keys, and clear after them.
+// its own half written reason; what is said of the findings stands before the keys, and what else there is to do after
+// them. That one is told whether a title or a reason is asked for now: the key that goes on is the main one then.
 export function FindingActions({
   project,
   repo,
@@ -43,7 +44,7 @@ export function FindingActions({
   rows: Finding[]
   onDone: () => void
   before?: React.ReactNode
-  after?: React.ReactNode
+  after?: (asking: boolean) => React.ReactNode
   className?: string
 }) {
   const ask = useAsk()
@@ -144,14 +145,15 @@ export function FindingActions({
           <Button
             key={which}
             size="sm"
-            variant={shown === which ? 'default' : 'outline'}
+            variant="outline"
+            className={cn(shown === which && 'border-ink-2 bg-key-hover text-ink-strong shadow-none')}
             aria-expanded={which === 'reopen' ? undefined : shown === which}
             onClick={() => (which === 'reopen' ? reopen() : setAction(shown === which ? null : which))}
           >
             {KEYS[which]}
           </Button>
         ))}
-        {after}
+        {after?.(field !== null)}
       </div>
       {field && (
         <form onSubmit={submit} className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
@@ -159,17 +161,17 @@ export function FindingActions({
           <label htmlFor={`${id}-finding-text`} className="label-small text-muted-foreground">
             {field.label}
           </label>
-          <span className="flex min-w-48 flex-1 items-center gap-1.5">
-            <Input
-              id={`${id}-finding-text`}
-              size="sm"
-              autoFocus
-              value={text}
-              maxLength={shown === 'file' ? 200 : 2000}
-              placeholder={field.placeholder}
-              onChange={(e) => setText(e.target.value)}
-              className="min-w-0 flex-1"
-            />
+          <Input
+            id={`${id}-finding-text`}
+            size="sm"
+            autoFocus
+            value={text}
+            maxLength={shown === 'file' ? 200 : 2000}
+            placeholder={field.placeholder}
+            onChange={(e) => setText(e.target.value)}
+            className="min-w-48 flex-1"
+          />
+          <span className="flex flex-none items-center gap-1.5">
             <Button size="sm" type="submit" disabled={shown !== 'file' && !said}>
               {shown === 'file' && !canFile ? 'Keep a draft' : 'Continue'}
             </Button>
