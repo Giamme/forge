@@ -148,9 +148,10 @@ class FolderLinkCase(unittest.TestCase):
         self.assertFalse((self.plan / 'other').exists())
 
     def test_who_makes_a_symbolic_link_has_another_way_too(self):
-        """The four that may: link_folder and make_link above, a skill's folder (then a junction, then a copy), and Node's own archive
-        for macOS and Linux. Anybody else takes forge_posix.link_folder."""
-        may = {'forge_posix.py', 'forge-submodules.py', 'forge_skillset.py', 'forge-dash-build.py'}
+        """The five that may: link_folder and make_link above, a skill's folder (then a junction, then a copy), Node's own archive for
+        macOS and Linux, and the links among a server's packages (a junction or a copy on Windows). Anybody else takes
+        forge_posix.link_folder."""
+        may = {'forge_posix.py', 'forge-submodules.py', 'forge_skillset.py', 'forge-dash-build.py', 'forge_packages.py'}
         found = {path.name for folder in (SCRIPTS, ROOT / 'ui' / 'forge_ui') for path in folder.rglob('*')
                  if path.suffix in ('.py', '.sh') and re.search(r'\bos\.symlink\(|\.symlink_to\(', path.read_text(encoding='utf-8'))}
         self.assertEqual(found, may)
