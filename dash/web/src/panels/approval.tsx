@@ -29,6 +29,7 @@ import { listed } from '@/lib/words'
 import { useCommands, usePickedPlan } from '@/workbench/context'
 import { PlanFailed } from './plan-failed'
 import { GoesOnFrom } from './chain-parts'
+import { PlanPages } from './nobody-looked'
 import { NotSeen } from './not-seen'
 import { DiscardKey, EditGoal } from './plan-keys'
 import { PlanRead } from './plan-read'
@@ -249,6 +250,7 @@ function Waiting({ plan, run }: { plan: Plan; run?: RunDetail }) {
     <>
       <PlanRead plan={plan} run={run} />
       {plan.repo && !plan.follows && <NotSeen all folder={plan.repo} inside={!!run?.repo_root && run.repo_root !== plan.repo} names={names} className="border-t border-rule px-3.5 py-2" />}
+      {plan.screens && <PlanPages folder={plan.repo ?? null} screens={plan.screens} className="border-t border-rule px-3.5 py-2" />}
       <Foot title={begins} line={plan.run_command?.line} needs={plan.key}>
         <DiscardKey plan={plan} />
         <Button size="lg" onClick={approve} disabled={readOnly || tasks.length === 0} data-goes-on>

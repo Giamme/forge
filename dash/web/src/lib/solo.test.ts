@@ -64,6 +64,11 @@ describe('what comes next on a run of one task', () => {
     expect(nextOf(run('PASS'), NOW, left())).toMatchObject({ why: expect.not.stringContaining('stand'), also: [FINDINGS, { do: 'look' }] })
   })
 
+  it('says that nobody saw its pages', () => {
+    const screens = { images: 0, taking: null, at: NOW, unseen: { reason: 'there is no browser', offer: null } }
+    expect(nextOf(soloRun('PASS', { task: { id: 'a', screens } }), NOW, left())!.why).toBe('Nobody saw the pages that a changed. 2 files, 70 lines added. A terminal opens with the line typed for you.')
+  })
+
   it('says what became of that change since', () => {
     const passed = (landing: RunLanding | null) => nextOn('PASS', landing)
     expect(passed(committed)).toMatchObject({ text: 'The change passed its review. It is in main.', act: CHANGES, also: [] })

@@ -494,6 +494,10 @@ page. What the change brought comes first, and what was so before is one press a
 the same stands beside the picture. A run that is ready to be taken in says it in a sentence, so you know before you take
 it. None of it stops a run: it is for you and the reviewers to judge.
 
+Where nobody saw the pages that a task changed, that stands in their place, with the reason: this computer has no browser, or
+the pages need the project's own server, which forge starts only once you let it. **Let forge start it** asks for that with the
+command, and counts from the next review on. A run that is ready to be taken in says it too.
+
 **Inspector** has the numbers: each try with its models, times, tokens and verdict, the checks its criteria
 name, the run's goal, totals and critical path, and the exact prompt of each step, to copy. **Change log**
 lists the run's changes as sentences, each with who made it: you, a terminal, or forge.
@@ -581,10 +585,13 @@ as a list or as a map with the lines between the tasks. Pick a task to read what
 its files, what it waits for and who reviews it. A task that the planner split has its parts under it in the
 list. Each is read as a task is, and the task itself says why it was split and what the parts together are
 checked against. Plan settings then has **The models of this plan**: change
-them by difficulty before anything runs, those of the parts too (`forge control models`). **Approve and run**
-shows the exact `forge run start` and runs it, **Edit the goal** puts the goal back to change it, **Plan again** plans the same
-goal with the settings beside it, and **Discard** drops the plan. A plan waits as long as you like, and the
-sidebar lists it with its size. Once you approve one plan of a goal, its other plans no longer ask for you.
+them by difficulty before anything runs, those of the parts too (`forge control models`). Where tasks change a web page, a
+line above **Approve and run** says how their [reviews will see it](decomposed-runs.md#what-a-change-looks-like), and where
+nobody will, why, with the key that mends it.
+
+**Approve and run** shows the exact `forge run start` and runs it, **Edit the goal** puts the goal back to change it, **Plan
+again** plans the same goal with the settings beside it, and **Discard** drops the plan. A plan waits as long as you like, and
+the sidebar lists it with its size. Once you approve one plan of a goal, its other plans no longer ask for you.
 
 When no plan comes of a goal, the page says why in a sentence: a usage limit and when it lifts, a harness
 that is not signed in, a question the planner asks, a goal it had nothing to do for. What the planner said
@@ -814,7 +821,10 @@ to that very setting.
   (every key), and About (which forge the app found, where its icon is and where its settings are kept,
   the first-launch setup and the tour again, and Quit).
 - **forge configuration**: every key of `forge config` in words, with who set it, for this machine or for
-  one repository. A change shows its command first.
+  one repository. A change shows its command first. **Pages in its reviews** (`forge screens`) says who opens a
+  repository's web pages when a task changes one: nobody, forge from their files, or the project's own server, which
+  the command there starts in a throwaway copy. **Look now** shows the pages as a reviewer would get them, and what
+  stands out on them. That one is kept in the git settings of your copy, for you alone.
 - **Harness defaults**: the model and the folder a session starts with, one harness at a time, and the
   updates (daily checks or none; when to update).
 - **Storage**: what takes the space, by kind, by project and by run, with the models that extensions keep.
@@ -942,6 +952,7 @@ in, except the parts the last column names, and so is the gallery of a task's pi
 | Task table with the Now column and summaries | Tasks | ✓ |
 | Inspector for a task: attempts, checks, routing | Task, and Inspector's Task tab | ✓ |
 | The gallery of a task's pictures, after its merge and in its review | Task, How it looks: each page with its looks on one another; on the run's page for all of its tasks | ✓ |
+| New: whether the reviews see the pages, and a look at them now | a plan that waits, How it looks, and Settings: forge configuration, Pages in its reviews | ✓ |
 | Inspector for a run: timeline, critical path, scheduler | Inspector, Run tab (critical path); Controls (scheduler); Map, Execution (the flat one is a timeline) | ✓ |
 | The exact prompts of each step | Inspector, Prompts tab | ✓ |
 | The finish line: integration, verification, final review | what comes next, under the run's stages; Verification; Finish line in a workspace | ✓ |

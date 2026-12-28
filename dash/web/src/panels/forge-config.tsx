@@ -19,11 +19,13 @@ import { useAsk } from '@/lib/ask'
 import { isModelKey, isProviderKey, isSet, knownOf, problemOf, REPO_SETTINGS, rowsOf, useConfig, useConfigProject, type ConfigRow, type ConfigShow, type Edit, type Group, type Known } from '@/lib/config'
 import { useKept } from '@/lib/kept'
 import { standingOf } from '@/lib/profile-words'
+import { useProjectScreens } from '@/lib/project-screens'
 import { useProjects, type ProjectRow } from '@/lib/projects'
 import { useProfileUse } from '@/lib/setup'
 import { cn, shellWord } from '@/lib/utils'
 import { TextLink } from './home-parts'
 import { Choices } from './library-parts'
+import { PagesRow } from './pages-row'
 import { SettingRow, SettingsColumn, SettingsGroup, SettingsNote } from './setting-parts'
 import { UnreadConfig } from './unread-config'
 
@@ -52,6 +54,7 @@ export default function ForgeConfigPanel() {
   const asked = known ? project : ''
   const [show, again] = useConfig(asked, version)
   const [which, setWhich] = useKept<Which>('config.which', 'all')
+  const [pages, pagesChanged] = useProjectScreens(asked || null)
   const rows = useMemo(() => (show.value ? rowsOf(show.value, !!asked) : []), [show.value, asked])
   const root = choices.find((p) => p.id === asked)
   const set = rows.filter(isSet)
@@ -59,9 +62,13 @@ export default function ForgeConfigPanel() {
   // The default profile is a row too: it counts as one, and as set when there is one.
   const profiles = show.value?.profiles?.profiles.length ? show.value.profiles : null
   const named = !!profiles?.default?.name
+  // So is how the repository's pages are seen, which git keeps.
+  const seen = root && pages.value
+  const seenSet = !!seen && seen.setting !== 'auto'
   const changed = () => {
     setVersion((n) => n + 1)
     again()
+    pagesChanged()
   }
 
   if (!show.value || (asked && !root)) return <Reading what="the configuration" error={show.value ? null : show.error} />
@@ -77,8 +84,8 @@ export default function ForgeConfigPanel() {
           label="Show"
           value={which}
           options={[
-            { value: 'all', label: 'All', count: rows.length + (profiles ? 1 : 0) },
-            { value: 'set', label: 'Set', count: set.length + (named ? 1 : 0) },
+            { value: 'all', label: 'All', count: rows.length + (profiles ? 1 : 0) + (seen ? 1 : 0) },
+            { value: 'set', label: 'Set', count: set.length + (named ? 1 : 0) + (seenSet ? 1 : 0) },
           ]}
           onChange={setWhich}
         />
@@ -103,9 +110,10 @@ export default function ForgeConfigPanel() {
         {own.map((row) => (
           <KeyRow key={`${asked}:${row.id}`} row={row} {...change} />
         ))}
-        {own.length === 0 && (
+        {seen && (which === 'all' || seenSet) && <PagesRow key={asked} project={root} now={seen} onChanged={pagesChanged} />}
+        {own.length === 0 && !seenSet && (
           <SettingsNote instead={REPO_SETTINGS}>
-            {asked ? 'It sets none of them.' : choices.length ? 'Pick one to read and change its verify and setup commands.' : 'A repository forge ran in shows here.'}
+            {asked ? 'It sets none of them.' : choices.length ? 'Pick one to read and change its commands, and how its reviewers see its pages.' : 'A repository forge ran in shows here.'}
           </SettingsNote>
         )}
       </SettingsGroup>
@@ -120,7 +128,7 @@ export default function ForgeConfigPanel() {
           </SettingsGroup>
         )
       })}
-      {which === 'set' && set.length === 0 && !named && <Say>Nothing is set: forge runs as it comes.</Say>}
+      {which === 'set' && set.length === 0 && !named && !seenSet && <Say>Nothing is set: forge runs as it comes.</Say>}
     </SettingsColumn>
   )
 }

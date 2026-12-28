@@ -1,8 +1,8 @@
 // @vitest-environment node
 // The contract: the forge-ui of this checkout, on its demo runs, answers in the shapes the panels read
-// (lib/forge.ts). A field forge renames or retypes fails here, not in a panel. Skipped without
-// Python or outside a forge checkout.
-import { type ChildProcess, execFileSync, spawn } from 'node:child_process'
+// (lib/forge.ts), and so does forge itself of a project's pages (lib/project-screens.ts). A field forge
+// renames or retypes fails here, not in a panel. Skipped without Python or outside a forge checkout.
+import { type ChildProcess, execFileSync, spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,6 +13,7 @@ import { DiffDetail } from './diff'
 import { FilesAnswer, RunFindings } from './files'
 import { notesOf, screensOf, type Pictures, unseenIn } from './looks'
 import { onlyOpened } from './opened-folders'
+import { pagesOf, PlanScreens, ProjectScreens, Tried } from './project-screens'
 import { Findings, Memories, ProjectDetail, ProjectList, Triage } from './projects'
 import { problemsOf, type Shape } from './shape'
 
@@ -275,4 +276,52 @@ describe.skipIf(!PYTHON)("forge-ui's answers fit the app's shapes", () => {
     expect(seen.findings).toBeGreaterThan(0)
     expect(seen.checkouts).toBe(3) // one with a memory, one without, and the opened folder
   }, 60_000)
+})
+
+// How the pages of a plan are seen, as `forge run show` has it.
+const OF_A_PLAN = `
+import importlib.util, json, pathlib, sys
+root, plan, repo = sys.argv[1:]
+sys.path.insert(0, root + '/scripts')
+spec = importlib.util.spec_from_file_location('screenshots', root + '/scripts/forge-screenshots.py')
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+print(json.dumps(module.plan_screens(pathlib.Path(plan), pathlib.Path(repo))))
+`
+
+describe.skipIf(!PYTHON)("forge's word on a project's pages fits the app's shapes", () => {
+  const sudo = process.getuid?.() === 0 // Chrome takes no root without this
+  const env = { ...process.env, ...(sudo ? { FORGE_BROWSER_ARGS: '--no-sandbox' } : {}) }
+  const run = (args: string[]) => {
+    const { stdout, stderr } = spawnSync(PYTHON!, args, { encoding: 'utf8', env })
+    if (!stdout) throw new Error(stderr)
+    return JSON.parse(stdout) as unknown
+  }
+
+  it('how the reviews see them, of a plan too, and what a look now found', () => {
+    const [repo, plan, out] = ['pages', 'pages-plan', 'pages-look'].map((name) => join(tmp, name))
+    mkdirSync(join(plan, 'tasks', 'front'), { recursive: true })
+    mkdirSync(repo)
+    writeFileSync(join(repo, 'index.html'), '<!doctype html><title>Shop</title><h1>Shop</h1><button hidden>Buy</button>')
+    writeFileSync(join(plan, 'tasks', 'front', 'prompt.md'), 'Make it brighter.\n')
+    writeFileSync(join(plan, 'tasks.tsv'), 'front\tsol\topus\tindex.html\t-\tlow\n')
+    const git = (...args: string[]) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args])
+    git('init', '-q')
+    git('add', 'index.html')
+    git('commit', '-q', '-m', 'A page')
+    const screens = (...args: string[]) => run([join(ROOT, 'scripts', 'forge-screens.py'), ...args, '--repo', repo, '--json'])
+    const now = screens('show') as ProjectScreens
+    expect(problemsOf(ProjectScreens, now)).toEqual([])
+    const planned = run(['-c', OF_A_PLAN, ROOT, plan, repo]) as PlanScreens
+    expect(problemsOf(PlanScreens, planned)).toEqual([])
+    expect(planned.tasks).toEqual(['front'])
+    if (!now.browser) return // nobody can look here
+    const found = screens('try', '--out', out) as Tried
+    expect(problemsOf(Tried, found)).toEqual([])
+    expect(found).toMatchObject({ status: 'ok', reason: null })
+    expect(pagesOf('p1', 'c1', found).map(({ name, wide }) => [name, wide])).toEqual([
+      ['Start page', 1280],
+      ['Start page', 390],
+    ])
+  }, 120_000)
 })

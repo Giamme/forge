@@ -113,6 +113,8 @@ export type LibraryRequest =
   | { kind: 'disk.compact'; project?: string; all?: boolean; dry_run?: boolean }
   | { kind: 'config.set'; project?: string; key: string; value: string }
   | { kind: 'config.unset'; project?: string; key: string }
+  | { kind: 'screens.on' | 'screens.try'; project: string; start?: string }
+  | { kind: 'screens.auto' | 'screens.off'; project: string }
   | { kind: 'app.icon'; remove?: boolean }
 
 export interface AgentFields {

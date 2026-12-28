@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Shot, TaskDetail } from '@/lib/forge'
 import { askedFor, merged, partTask, planGroup, reviewed, finalReview, runDetail, shot, shots, splitTask, task, taskDetail } from '@/test/runs'
-import { aboutPictures, notesInWords, notesOf, pictured, screensOf, screensOfRun, unseenIn, unseenOf, whereOf, type Pictures } from './looks'
+import { aboutPictures, notesInWords, notesOf, pagesBy, pictured, screensOf, screensOfRun, unseenIn, unseenInWords, unseenOf, whereOf, type Pictures } from './looks'
 
 const place = '/api/runs/k1/tasks/cart'
 const start = shot('1-start.png', { title: 'The start page', state: 'empty' })
@@ -317,7 +317,17 @@ describe('the pages of a run that nobody saw', () => {
   it('are none once the review of the whole run had them, and all of them where that had none either', () => {
     const review = finalReview({ screens: { images: 2, taking: null, at: 9 } })
     expect(unseenIn(runDetail({ tasks: [blind('cart', server)], final_reviews: [review] }))).toEqual([])
-    expect(unseenIn(runDetail({ tasks: [], final_reviews: [{ ...review, screens: unseen(server) }] }))).toEqual([{ ...server, tasks: [] }])
+    const blindReview = { ...review, screens: unseen(server) }
+    expect(unseenIn(runDetail({ tasks: [], final_reviews: [blindReview] }))).toEqual([{ ...server, tasks: [] }])
+    expect(unseenIn(runDetail({ tasks: [task({ id: 'cart', status: 'MERGED', screens: { images: 1, taking: null, at: 1 } })], final_reviews: [blindReview] }))).toEqual([])
     expect(unseenIn(runDetail({ tasks: [task()] }))).toEqual([])
+  })
+
+  it('are said in a sentence, with no more names than one reads', () => {
+    expect(unseenInWords(runDetail({ tasks: [blind('cart', server), blind('mail', browser)] }))).toBe('Nobody saw the pages that cart and mail changed.')
+    expect(unseenInWords(runDetail({ kind: 'solo', tasks: [], final_reviews: [finalReview({ screens: unseen(server) })] }))).toBe('Nobody saw its pages.')
+    expect(unseenInWords(runDetail({ tasks: [task()] }))).toBeNull()
+    expect(pagesBy(['a', 'b', 'c', 'd'], false)).toBe('the pages that a, b, c and d change')
+    expect(pagesBy(['a', 'b', 'c', 'd', 'e'], true)).toBe('the pages that a, b, c and 2 more changed')
   })
 })

@@ -271,7 +271,8 @@ function CommandDialog({
     endTold.current = true
     ask.onEnd?.(realState)
     lookAgain()
-  }, [realState, ask])
+    if (ask.closeOnDone && !succeeded(realState) && ask.answered?.(realState)) onClose()
+  }, [realState, ask, onClose])
 
   // The command the action key runs now: the dry run until it ran, then the change.
   const step = ask.dryRun && (!dryState || !ended(dryState)) ? dryState : realState

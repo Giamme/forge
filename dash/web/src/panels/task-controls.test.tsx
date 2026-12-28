@@ -1,6 +1,6 @@
 // Task: what happened to the picked task, the ways on, what its review found, its tries, and how forge runs it. Each
 // change goes through the confirm dialog.
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CommandState } from '@/lib/commands'
@@ -10,6 +10,7 @@ import { FakeWebSocket } from '@/test/fakes'
 import { SCAN } from '@/test/models'
 import { renderPanel } from '@/test/panel'
 import { pickModel } from '@/test/pick-model'
+import { unseen } from '@/test/project-screens'
 import { controlsAnswer, controlTask, execution, merged, reviewed, runDetail, shot, task } from '@/test/runs'
 import TaskControlsPanel from './task-controls'
 
@@ -30,13 +31,14 @@ async function panel(
   pick: string | null,
   controls: Controls = controlsAnswer(),
   run: RunDetail = runDetail(),
-  { reviews = [] as object[], answers = [] as object[], pictures = {} as Partial<TaskDetail> } = {},
+  { reviews = [] as object[], answers = [] as object[], pictures = {} as Partial<TaskDetail>, routes = {} as Record<string, unknown> } = {},
 ) {
   const bodies: unknown[] = []
   const h = await renderPanel(<TaskControlsPanel />, {
     values: { selection: { run: 'k1', task: pick } },
     routes: {
       '/api/runs/k1/controls': controls,
+      ...routes,
       ...Object.fromEntries(run.tasks.map((t) => [`/api/runs/k1/tasks/${t.id}`, { run: 'k1', id: t.id, texts: TEXTS, reviews, answers, ...pictures, truncated: [], warnings: [] }])),
       '/api/agents?run=k1': { agents: [{ name: 'backend', roles: ['dwarf'] }, { name: 'strict', roles: ['qa'] }] },
       '/api/skills': { skills: [{ name: 'pdf' }, { name: 'tdd' }] },
@@ -158,6 +160,21 @@ describe('Task', () => {
       expect(within(await looks()).queryByRole('list')).toBeNull()
       h.send('run:k1', runDetail({ tasks: [task({ screens: screens(0) })] }))
       await waitFor(() => expect(screen.queryByRole('region', { name: 'How it looks' })).toBeNull())
+    })
+
+    it('says where nobody saw them, with the key that lets forge look', async () => {
+      const why = { reason: "its pages need the project's own server (`npm run dev`), which nobody has allowed forge to start", offer: 'npm run dev' }
+      const blind = (id: string) => task({ id, screens: { ...screens(0), at: 1, unseen: why } })
+      const run = runDetail({ repo_root: '/src/shop', tasks: [blind('token-model'), blind('tests')] })
+      const pictures = { review_screens: { ...reviewed({})!, status: 'unseen', ...why } }
+      const routes = { '/api/projects': { projects: [{ id: 'p1', name: 'shop', root: '/src/shop', exists: true, runs: 1, live: 0 }] }, '/app/screens?project=p1': unseen() }
+      await panel('token-model', controlsAnswer(), run, { pictures, routes })
+      expect(await looks()).toHaveTextContent("Nobody saw the pages it changed: they need the project's own server (npm run dev), which nobody has allowed forge to start.")
+      expect(await within(await looks()).findByRole('button', { name: 'Let forge start it' })).toBeInTheDocument()
+      cleanup()
+      await panel(null, controlsAnswer(), run, { pictures, routes })
+      expect(await looks()).toHaveTextContent("Nobody saw the pages that token-model and tests changed: they need the project's own server (npm run dev)")
+      expect(within(await looks()).queryByRole('list')).toBeNull()
     })
 
     it('is on the page of the run for all of its tasks', async () => {

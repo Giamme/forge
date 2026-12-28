@@ -14,6 +14,7 @@ import { inFull } from '@/test/in-full'
 import { SCAN } from '@/test/models'
 import { renderPanel } from '@/test/panel'
 import { findModel, pickModel } from '@/test/pick-model'
+import { unseen } from '@/test/project-screens'
 import { controlsAnswer, partTask, runDetail, runSummary, splitTask, task, taskDetail } from '@/test/runs'
 import ApprovalPanel from './approval'
 import PlanSettingsPanel from './plan-settings'
@@ -626,6 +627,26 @@ describe('Approval', () => {
     expect(list.getByRole('heading', { name: 'Wave 2 after wave 1' })).toBeInTheDocument()
     expect(screen.getByText('Starts with 2 of 3 tasks')).toBeInTheDocument()
     expect(screen.getByText(inFull(/forge-parallel\.sh run .* --max-parallel 3/))).toBeInTheDocument()
+  })
+
+  it('says who will see the pages that it changes, and lets forge look at them where nobody would', async () => {
+    const { setting: _, ...state } = unseen()
+    const routes = {
+      ...waiting,
+      [PLAN_PATH]: plan({ screens: { ...state, tasks: ['ui-pager'], unasked: [] } }),
+      '/api/projects': { projects: [{ id: 's1', name: 'shop', root: '/src/shop', exists: true, runs: 1, live: 0 }] },
+      '/app/screens?project=s1': unseen(),
+    }
+    const { bodies } = await panel(<ApprovalPanel />, { values: { 'newrun.plan': 'p1' }, routes })
+    const says = "Nobody will see the pages that ui-pager changes: they need the project's own server (npm run dev), which nobody has allowed forge to start."
+    await waitFor(() => expect(document.querySelector('[data-slot=nobody-looked]')).toHaveTextContent(says))
+    fireEvent.click(await screen.findByRole('button', { name: 'Let forge start it' }))
+    expect(await screen.findByText('Let forge start the server of shop?')).toBeInTheDocument()
+    await waitFor(() => expect(bodies).toEqual([{ kind: 'screens.on', project: 's1', start: 'npm run dev' }]))
+    cleanup()
+    await panel(<ApprovalPanel />, { values: { 'newrun.plan': 'p1' }, routes: { ...routes, [PLAN_PATH]: plan({ screens: null }) } })
+    expect(await screen.findByText('Waits for your approval')).toBeInTheDocument()
+    expect(document.querySelector('[data-slot=nobody-looked]')).toBeNull()
   })
 
   it('shows what a task is told, its approach too, only once it has both', async () => {

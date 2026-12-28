@@ -2,7 +2,7 @@
 // one review reads what it changed, and forge commits nothing: the change lies there, theirs to look at and to commit.
 // Here is what comes next on such a run (lib/next.ts asks) and where it is on its way (for the run page's stages).
 import { working, type Execution, type RunDetail, type RunLanding, type RunSummary, type Task } from './forge'
-import { notesInWords, pictured, type Note } from './looks'
+import { notesInWords, pictured, unseenInWords, type Note } from './looks'
 import type { Act, Next } from './next'
 import { foundIn, foundWords, sizeOf } from './results'
 import type { Stage, StageOf } from './stage'
@@ -89,7 +89,7 @@ export function nextOfSolo(run: RunDetail, now: number, landing: Landing, notes:
       return {
         lamp: 'green',
         text: `The change passed its review. ${whereItIs(landing)}`,
-        why: joined(found && `Its reviewer ${found}.`, notesInWords(notes), size, lies && TYPED),
+        why: joined(found && `Its reviewer ${found}.`, notesInWords(notes), unseenInWords(run), size, lies && TYPED),
         ...keys(...commit, found ? FINDINGS : CHANGES, ...(pictured(run).length ? [{ do: 'look' } as const] : [])),
       }
     case 'FAIL':

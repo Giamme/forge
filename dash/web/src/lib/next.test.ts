@@ -335,6 +335,14 @@ describe('what comes next on a run', () => {
     expect(says({}, landing({ has: true }))?.why ?? '').not.toContain('stands out')
   })
 
+  it('says that nobody saw its pages before it is taken in', () => {
+    const unseen = { reason: 'its pages need a server', offer: 'npm run dev' }
+    const tasks = [merged('a'), merged('b', { screens: { images: 0, taking: null, at: NOW - 50, unseen } })]
+    const says = (over: Partial<RunDetail> = {}, where = landing()) => nextOf(run(tasks, { verification_status: 'PASS', ...over }), NOW, where)
+    expect(says()).toMatchObject({ lamp: 'green', why: 'Nobody saw the pages that b changed. 12 files, 340 lines added and 25 removed.', act: { do: 'take-in' } })
+    expect(says({}, landing({ has: true }))?.why ?? '').not.toContain('Nobody')
+  })
+
   it('takes a finished run in, once its checks pass', () => {
     const done = (over: Partial<RunDetail> = {}, where: RunLanding | null = landing()) => nextOf(run([merged('a'), merged('b')], { verification_status: 'PASS', ...over }), NOW, where)
     expect(done()).toEqual({

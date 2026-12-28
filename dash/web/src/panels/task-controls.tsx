@@ -44,7 +44,7 @@ import { aboutRun, aboutTask } from '@/lib/extension-pieces'
 import { beyondGoal, filesText, repoOf, SkillNames, TaskDetail, type Answered, type Controls, type Finding, type RunDetail, type Task } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
 import { useRead, useRun } from '@/lib/live'
-import { aboutPictures, pictured, screensOf } from '@/lib/looks'
+import { aboutPictures, pictured, screensOf, unseenIn, unseenOf } from '@/lib/looks'
 import { nextOf } from '@/lib/next'
 import { findTask, homeOf, ownName, partsOf, wholeOf } from '@/lib/parts'
 import { said } from '@/lib/results'
@@ -66,6 +66,7 @@ import { Bank, Labelled, SetField, Spec, Why } from './controls-parts'
 import { OneModel } from './one-model'
 import { RunChain } from './chain-parts'
 import { LookTiles, RunLookTiles } from './looks'
+import { NobodyLooked } from './nobody-looked'
 import { FindingCounts, RunModels, RunStats, RunVerdicts } from './run-facts'
 import { TaskAsk } from './task-asks'
 import { TaskLine } from './task-line'
@@ -125,11 +126,7 @@ function RunPage({ run }: { run: RunDetail }) {
     <div data-slot="details-run">
       <div className="flex flex-col gap-3 p-3">
         {long ? <Part title="What was asked">{said}</Part> : said}
-        {pictured(run).length > 0 && (
-          <Part title="How it looks">
-            <RunLookTiles run={run} />
-          </Part>
-        )}
+        <RunLooks run={run} />
         <RunStats totals={totals} />
         <div>
           <RunChain run={run} />
@@ -141,6 +138,21 @@ function RunPage({ run }: { run: RunDetail }) {
       </div>
       <PieceSections slot="run.sections" context={aboutRun(run)} />
     </div>
+  )
+}
+
+// RunLooks are the pages of a whole run, and those that nobody saw.
+function RunLooks({ run }: { run: RunDetail }) {
+  const seen = pictured(run).length > 0
+  const unseen = unseenIn(run)
+  if (!seen && !unseen.length) return null
+  return (
+    <Part title="How it looks">
+      {seen && <RunLookTiles run={run} />}
+      {unseen.map(({ tasks, reason }) => (
+        <NobodyLooked key={reason} folder={repoOf(run)} tasks={tasks} reason={reason} />
+      ))}
+    </Part>
   )
 }
 
@@ -244,7 +256,7 @@ function TaskPage({ run, task }: { run: RunDetail; task: Task }) {
       {task.summary?.text && <p className="m-0 text-body text-ink-2">{task.summary.text}</p>}
       {settled && (
         <>
-          {detail && <Looks task={task} home={home} detail={detail} />}
+          {detail && <Looks run={run} task={task} home={home} detail={detail} />}
           {found && (
             <Part title={found.title}>
               <Findings
@@ -275,13 +287,15 @@ function TaskPage({ run, task }: { run: RunDetail; task: Task }) {
 }
 
 // Looks are the task's pages, in the pictures that forge took of them, and what is to be said of those.
-function Looks({ task, home, detail }: { task: Task; home: { run: string; task: string }; detail: TaskDetail }) {
+function Looks({ run, task, home, detail }: { run: RunDetail; task: Task; home: { run: string; task: string }; detail: TaskDetail }) {
   const { screens, wanted } = screensOf(`/api/runs/${enc(home.run)}/tasks/${enc(home.task)}`, detail)
   const about = aboutPictures(task, detail)
-  if (!screens.length && !about.length) return null
+  const unseen = unseenOf(detail)
+  if (!screens.length && !about.length && !unseen) return null
   return (
     <Part title="How it looks">
       {screens.length > 0 && <LookTiles screens={[...screens, ...wanted]} />}
+      {unseen && <NobodyLooked folder={repoOf(run)} reason={unseen.reason} />}
       {about.map((one) => (
         <p key={one} className="m-0 text-body text-muted-foreground">
           {one}

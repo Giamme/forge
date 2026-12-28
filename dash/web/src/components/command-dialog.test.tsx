@@ -141,6 +141,22 @@ describe('the confirm dialog', () => {
     expect(onDone).toHaveBeenCalledTimes(1)
   })
 
+  it.each([
+    [1, 'goes at an end that is an answer for its panel'],
+    [3, 'stays at any other end that is not well'],
+  ])('with exit %i %s', async (exit) => {
+    const onEnd = vi.fn()
+    const h = await open({ ...threshold, closeOnDone: true, answered: (state) => state.exit === 1, onEnd }, {
+      'POST /app/commands': command(),
+      'POST /app/commands/c1/run': command({ state: 'running', started: 2 }),
+    })
+    await press('Apply')
+    h.event('command:c1', command({ state: 'failed', exit, started: 2, ended: 3 }))
+    await waitFor(() => expect(onEnd).toHaveBeenCalledTimes(1))
+    if (exit === 1) await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    else expect(screen.getByRole('alertdialog')).toHaveTextContent('exit 3')
+  })
+
   // The answer of `forge run start --json` made the box twice as high for the half second before it went.
   it('stands still while a command runs that ends it: what is printed shows once it takes longer', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })

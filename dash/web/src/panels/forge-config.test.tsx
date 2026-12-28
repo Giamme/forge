@@ -8,6 +8,7 @@ import { GATES, problemOf } from '@/lib/config'
 import { showSetting, TAB_SETTINGS } from '@/lib/settings'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
+import { seen, served } from '@/test/project-screens'
 import { notOnPage } from '@/test/settings'
 import ForgeConfigPanel from './forge-config'
 
@@ -67,7 +68,7 @@ function prepared(id: string, kind: string): CommandState {
   return { id, kind, line: `forge ${kind}`, copy: `forge ${kind}`, state: 'prepared', output: [], prepared: 1, timeout: 60 }
 }
 
-async function show(values: Record<string, unknown> = { 'config.project': 'p1' }, config: unknown = SHOW) {
+async function show(values: Record<string, unknown> = { 'config.project': 'p1' }, config: unknown = SHOW, screens = seen()) {
   const bodies: Record<string, unknown>[] = []
   const h = await renderPanel(<ForgeConfigPanel />, {
     values,
@@ -75,6 +76,7 @@ async function show(values: Record<string, unknown> = { 'config.project': 'p1' }
       '/api/projects': PROJECTS,
       '/app/config?project=p1': config,
       '/app/config': { ...SHOW, repo: undefined },
+      '/app/screens?project=p1': screens,
       'POST /app/commands': (body: Record<string, unknown>) => {
         bodies.push(body)
         return prepared('c1', String(body.kind))
@@ -148,6 +150,25 @@ describe('forge configuration', () => {
     h.comeBack()
     await screen.findByRole('region', { name: 'Every run' })
     expect(document.querySelector('[data-key="retro"]')).toBeNull() // the choice is kept
+  })
+
+  it('has how the reviews see the pages of the repository among its own, set or not', async () => {
+    const counts = () => ['All', 'Set'].map((name) => Number(screen.getByRole('button', { name: new RegExp(`^${name}\\s*\\d+$`) }).textContent!.replace(name, '')))
+    const pages = () => document.querySelector('[data-slot="pages-row"]')
+    await show()
+    await waitFor(() => expect(pages()).not.toBeNull())
+    expect(group('A repository’s own').getByText('Pages in its reviews')).toBeInTheDocument()
+    const [all, set] = counts()
+    fireEvent.click(screen.getByRole('button', { name: /^Set\s*\d+$/ }))
+    expect(pages()).toBeNull()
+    cleanup()
+    await show({ 'config.project': 'p1', 'config.which': 'set' }, SHOW, served())
+    await waitFor(() => expect(counts()).toEqual([all, set + 1]))
+    fireEvent.click(screen.getByRole('button', { name: /^Set\s*\d+$/ }))
+    expect(pages()).not.toBeNull()
+    cleanup()
+    await show({}) // no repository is picked
+    expect(pages()).toBeNull()
   })
 
   it('shows a setting one is led to, also one that is not set while only the set ones show', async () => {

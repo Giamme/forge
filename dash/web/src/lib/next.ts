@@ -9,7 +9,7 @@ import type { LampState } from '@/components/forge/states'
 import { NO_CHAIN, type Chain, type Link } from './chain'
 import { finalVerdict, working, type RunDetail, type RunLanding, type TakeIn, type Task, type Verification } from './forge'
 import { findTask, partsLeft, triesOn, withParts } from './parts'
-import { notesInWords, pictured, type Note } from './looks'
+import { notesInWords, pictured, unseenInWords, type Note } from './looks'
 import { foundIn, foundWords, said, sizeOf } from './results'
 import { nextOfSolo } from './solo'
 import { splitSaid } from './splits'
@@ -472,7 +472,7 @@ function finished(run: RunDetail, now: number, landing: RunLanding | null | unde
   const total = countTasks(run).total
   const all = total === 1 ? 'The task is in' : `${total === 2 ? 'Both' : `All ${total}`} tasks are in`
   const looks: Act[] = pictured(run).length ? [{ do: 'look' }] : []
-  const stands = notesInWords(notes)
+  const stands = joined(notesInWords(notes), unseenInWords(run))
   const see: Act[] = [{ do: 'see', tab: 'changes', label: 'See the changes' }, ...looks]
   const change = landing?.change
   const size = change && sizeOf(change)

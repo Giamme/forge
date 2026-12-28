@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -106,6 +108,11 @@ func TestEachLibraryRequestBuildsItsForgeCommand(t *testing.T) {
 		{`{"kind":"config.set","key":"decide.gate.drift","value":"shadow"}`, `forge config set decide.gate.drift shadow --json`},
 		{`{"kind":"config.set","key":"summaries.model","value":"haiku:medium"}`, `forge config set summaries.model haiku:medium --json`},
 		{`{"kind":"config.unset","project":"1a2b3c4d","key":"repo.setup"}`, `forge config unset repo.setup --repo ` + root + ` --json`},
+		{`{"kind":"screens.on","project":"1a2b3c4d"}`, `forge screens on --repo ` + root + ` --json`},
+		{`{"kind":"screens.on","project":"1a2b3c4d","start":" cd web && npm run dev "}`, `forge screens on --repo ` + root + ` --start 'cd web && npm run dev' --json`},
+		{`{"kind":"screens.on","project":"1a2b3c4d","start":"-x"}`, `forge screens on --repo ` + root + ` --start=-x --json`},
+		{`{"kind":"screens.auto","project":"deadbeef"}`, `forge screens auto --repo /work/wt/gone-2 --json`},
+		{`{"kind":"screens.off","project":"1a2b3c4d"}`, `forge screens off --repo ` + root + ` --json`},
 		{`{"kind":"app.icon"}`, `forge dash icon`},
 		{`{"kind":"app.icon","remove":true}`, `forge dash icon --remove`},
 	}
@@ -125,6 +132,42 @@ func TestEachLibraryRequestBuildsItsForgeCommand(t *testing.T) {
 	forget := h.prepare(`{"kind":"memory.forget","project":"1a2b3c4d","keys":["trap:a"],"dry_run":true}`)
 	if len(forget.Steps) != 2 || !forget.DryRun {
 		t.Errorf("a forget runs once per checkout, as a dry run first: %+v", forget)
+	}
+}
+
+// The pictures of a look at a project's pages go into a folder of the app's own. The last look stays there while the
+// next one is only shown, and goes as that one starts: names are used again, and nothing old may stand among them.
+func TestALookAtAProjectsPagesFillsAFolderOfItsOwn(t *testing.T) {
+	looks := t.TempDir()
+	h := newHarness(t, "echo", func(o *Options) { o.Library, o.Looks = fakeLibrary{}, looks })
+	own, other := filepath.Join(looks, "1a2b3c4d"), filepath.Join(looks, "deadbeef")
+	for _, dir := range []string{own, other} {
+		if err := errors.Join(os.MkdirAll(dir, 0o700), os.WriteFile(filepath.Join(dir, "index-1280.png"), []byte("old"), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	state := h.prepare(`{"kind":"screens.try","project":"1a2b3c4d","start":"npm run dev"}`)
+	if want := onDisk(`forge screens try --repo '/work/repos/payments api' --start 'npm run dev' --out `) + Quote(own) + ` --json`; state.Line != want {
+		t.Errorf("got  %s\nwant %s", state.Line, want)
+	}
+	if _, err := os.Stat(filepath.Join(own, "index-1280.png")); err != nil {
+		t.Error("the last look went before the next one was confirmed:", err)
+	}
+	if _, err := h.runner.Start(state.ID); err != nil {
+		t.Fatal(err)
+	}
+	if done := h.finished(state.ID); done.State != Done {
+		t.Fatalf("it ended %+v", done)
+	}
+	if left, err := os.ReadDir(own); err != nil || len(left) != 0 {
+		t.Errorf("the folder was not emptied: %v, %v", left, err)
+	}
+	if _, err := os.Stat(filepath.Join(other, "index-1280.png")); err != nil {
+		t.Error("another project's look went with it:", err)
+	}
+	var none *Unavailable
+	if _, err := newLibraryRunner(t, "echo").runner.Prepare(context.Background(), []byte(`{"kind":"screens.try","project":"1a2b3c4d"}`)); !errors.As(err, &none) {
+		t.Errorf("with no folder it is refused: %v", err)
 	}
 }
 
@@ -176,6 +219,11 @@ func TestALibraryRequestOfTheWrongShapeIsRefused(t *testing.T) {
 		`{"kind":"disk.compact","dry_run":true}`:                                                                  "a project or all",
 		`{"kind":"disk.compact","project":"1a2b3c4d","all":true,"dry_run":true}`:                                  "a project or all",
 		`{"kind":"disk.compact","project":"99999999","dry_run":true}`:                                             "does not list this project",
+		`{"kind":"screens.on","project":"1a2b3c4d","start":" "}`:                                                  "start is empty",
+		`{"kind":"screens.on","project":"1a2b3c4d","start":"npm run dev\nrm x"}`:                                  "in one line",
+		`{"kind":"screens.on","project":"1a2b3c4d","start":"` + strings.Repeat("x", 1001) + `"}`:                  "at most 1000",
+		`{"kind":"screens.off","project":"1a2b3c4d","start":"npm run dev"}`:                                       `unknown field "start"`,
+		`{"kind":"screens.auto","project":"00000000"}`:                                                            "no folder of this project",
 		`{"kind":"config.set","key":"jev.enabled","value":"on"}`:                                                  "jev.enabled is gone",
 		`{"kind":"config.set","key":"repo.secret","value":"x"}`:                                                   "key must be one of",
 		`{"kind":"config.set","key":"repo.verify","value":"pytest"}`:                                              "name its project",

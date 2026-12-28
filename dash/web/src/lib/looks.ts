@@ -46,6 +46,9 @@ function named({ title, route, file, width }: Shot): string {
   return capital(words)
 }
 
+// told is what goes with a picture. The state "default" says nothing.
+const told = ({ state, notes = [] }: Shot): Pick<Look, 'state' | 'notes'> => ({ state: state === 'default' ? null : state, notes })
+
 function screenOf(shot: Shot): Screen {
   const wide = typeof shot.width === 'number' ? shot.width : /^\d+(px)?$/.test(shot.width ?? '') ? parseInt(shot.width as string, 10) : null
   return {
@@ -75,10 +78,7 @@ export function screensOf(path: string, pictures: Pictures): { screens: Screen[]
   const screens = new Map<string, Screen>()
   for (const { shots } of [...sets].reverse()) for (const shot of shots ?? []) if (!screens.has(shot.file)) screens.set(shot.file, screenOf(shot))
   for (const { folder, shots, taken, ...look } of sets) {
-    for (const shot of shots ?? []) {
-      const state = shot.state === 'default' ? null : shot.state
-      screens.get(shot.file)!.looks.push({ ...look, address: at(folder, shot.file, taken), state, notes: shot.notes ?? [] })
-    }
+    for (const shot of shots ?? []) screens.get(shot.file)!.looks.push({ ...look, address: at(folder, shot.file, taken), ...told(shot) })
   }
   const wanted = (review?.references ?? []).map(({ file, path: from, note }): Screen => {
     const about = `From its brief${from ? `: ${from}` : ''}.`
@@ -91,6 +91,10 @@ export function screensOf(path: string, pictures: Pictures): { screens: Screen[]
   }
   return { screens: [...screens.values()], wanted }
 }
+
+// screensNow are the pages of one look that belongs to no task: as they are in the project's folder now.
+export const screensNow = (images: readonly Shot[], addressOf: (file: string) => string): Screen[] =>
+  images.map((shot) => ({ ...screenOf(shot), looks: [{ of: 'now', name: 'Now', about: 'As it is in the folder now.', address: addressOf(shot.file), ...told(shot) }] }))
 
 // ---- what stands out
 
@@ -238,17 +242,32 @@ export interface UnseenIn extends Unseen {
   tasks: string[]
 }
 
-// unseenIn is each such reason once. What a task's review lacked is of no matter once the pages of the whole run were seen.
+// unseenIn is each such reason once. What a task's review lacked is of no matter once the pages of the whole run were seen,
+// and the other way round.
 export function unseenIn(run: Looked): UnseenIn[] {
   const sources = sourcesOf(run)
   if (sources.some(({ is, screens }) => is === 'run' && screens.images)) return []
+  const seen = sources.some(({ screens }) => screens.images)
   const found = new Map<string, UnseenIn>()
   for (const { is, from, id, screens } of sources) {
-    if (!screens.unseen) continue
+    if (!screens.unseen || (is === 'run' && seen)) continue
     const key = JSON.stringify(screens.unseen)
     const one = found.get(key) ?? { ...screens.unseen, tasks: [] }
     const tasks = is === 'task' ? [id] : is === 'group' ? ((from as PlanGroup).members ?? []) : []
     found.set(key, { ...one, tasks: [...new Set([...one.tasks, ...tasks])] })
   }
   return [...found.values()]
+}
+
+// pagesBy names the pages of some tasks, with what these do to them: change, or changed.
+export function pagesBy(tasks: readonly string[], done: boolean): string {
+  if (!tasks.length) return 'its pages'
+  const names = tasks.length > 4 ? [...tasks.slice(0, 3), `${tasks.length - 3} more`] : tasks
+  return `the pages that ${listed(names)} ${done ? 'changed' : tasks.length === 1 ? 'changes' : 'change'}`
+}
+
+// unseenInWords is what a run that is done says of the pages that nobody saw. Why is on its page.
+export function unseenInWords(run: Looked): string | null {
+  const unseen = unseenIn(run)
+  return unseen.length ? `Nobody saw ${pagesBy([...new Set(unseen.flatMap(({ tasks }) => tasks))], true)}.` : null
 }

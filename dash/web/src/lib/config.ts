@@ -191,12 +191,16 @@ const GATE_SAID: Record<Gate, Said> = {
 }
 const GATE_ORDER = Object.keys(GATE_SAID) as Gate[]
 
+// PAGES_SETTING is how the reviews of a repository see its web pages (lib/project-screens.ts): git keeps it, and no file.
+export const PAGES_SETTING = 'Pages in its reviews'
+
 // REPO_SETTINGS are the names of the settings a repository has of its own.
-export const REPO_SETTINGS = REPO_FILES.map((file) => REPO_SAID[file].title)
+export const REPO_SETTINGS = [...REPO_FILES.map((file) => REPO_SAID[file].title), PAGES_SETTING]
 
 // CONFIG_SETTINGS are the names the page gives these keys. Each is found by its key too: retro, repo.verify.
 export const CONFIG_SETTINGS: { name: string; also: string }[] = [
   ...REPO_FILES.map((file) => ({ name: REPO_SAID[file].title, also: `repo.${file} repository` })),
+  { name: PAGES_SETTING, also: 'forge.screens repository screenshots pictures browser dev server preview' },
   { name: 'Profile', also: 'default profile' },
   ...Object.entries(FEATURES).map(([key, { title }]) => ({ name: title, also: key })),
   ...GATE_ORDER.map((gate) => ({ name: GATE_SAID[gate].title, also: `decide.gate.${gate}` })),
