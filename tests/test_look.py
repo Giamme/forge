@@ -5,6 +5,7 @@ browser of this computer, one for all of PageTests, and are skipped where there 
 import dataset_isolation
 import contextlib
 import http.client
+import io
 import json
 import os
 from pathlib import Path
@@ -27,24 +28,49 @@ import forge_look  # noqa: E402
 import forge_proc  # noqa: E402
 
 PYTHON = Path(sys.executable).as_posix()
-SERVE = f'"{PYTHON}" -m http.server $PORT --bind 127.0.0.1'      # a project's own server
+# A project's own server. All of these are plain TCP servers: http.server's own take half a minute to start on some Macs.
+SERVE = f'"{PYTHON}" -c "import http.server as web, socketserver as net, sys; net.ThreadingTCPServer((\'127.0.0.1\', ' \
+        'int(sys.argv[1])), web.SimpleHTTPRequestHandler).serve_forever()" $PORT'
 # One that says where it is (its process and its folder), and never answers for the path it is given.
-SLOW = '''import http.server, os, sys, time
+SLOW = '''import http.server, os, socketserver, sys, time
 
 class Slow(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path == sys.argv[2]:
+        if self.path == '/' + ''.join(sys.argv[2:]):
             time.sleep(600)
         self.send_response(200)
         self.send_header('Content-Type', 'text/html')
         self.end_headers()
         self.wfile.write(b'<!doctype html><img src="/never">')
 
-server = http.server.ThreadingHTTPServer(('127.0.0.1', int(os.environ['PORT'])), Slow)
+server = socketserver.ThreadingTCPServer(('127.0.0.1', int(os.environ['PORT'])), Slow)
 with open(sys.argv[1] + '.new', 'w', encoding='utf-8') as told:
     told.write(f'{os.getpid()} {os.getcwd()}')
 os.replace(sys.argv[1] + '.new', sys.argv[1])
 server.serve_forever()
+'''
+
+# Several servers from one command, on ports that go up in the order of its arguments and are printed the other way round: `page`;
+# `later`, which answers 503 for a moment first; `api`, which has no page.
+MANY = '''import http.server, os, socketserver, sys, threading, time
+
+born = time.monotonic()
+class Answer(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        kind = self.server.kind
+        self.send_response(503 if kind == 'later' and time.monotonic() < born + 1.5 else 200)
+        self.send_header('Content-Type', 'application/json' if kind == 'api' else 'text/html')
+        self.end_headers()
+        self.wfile.write(kind.encode())
+
+print('started by', os.environ.get('CLAUDECODE') or os.environ.get('AI_AGENT') or 'a person')
+servers = [socketserver.ThreadingTCPServer(('127.0.0.1', 0), Answer) for _kind in sys.argv[1:]]
+for server, kind in reversed(list(zip(sorted(servers, key=lambda one: one.server_address[1]), sys.argv[1:]))):
+    server.kind = kind
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    print(f'{kind}: http://localhost:{server.server_address[1]}/', flush=True)
+    time.sleep(0.1)
+time.sleep(600)
 '''
 
 
@@ -167,6 +193,16 @@ class ReadingTests(Folder):
         for text in ('', '- /', 'none of the pages but /'):
             self.assertFalse(forge_look.wants_none(text), text)
 
+    def test_a_browser_out_of_a_snap_gets_a_folder_that_both_sides_see(self):
+        there = self.root / 'snap/chromium/common'
+        program = self.root / 'chromium-browser'
+        with mock.patch.object(os.path, 'expanduser', lambda path: path.replace('~', str(self.root))):
+            self.assertEqual(forge_browser.snapped('/snap/bin/chromium'), there)
+            for text, folder in (('#!/bin/sh\nexec /snap/bin/chromium "$@"\n', there), ('#!/bin/sh\nexec /opt/chrome "$@"\n', None),
+                                 ('\x7fELF /snap/bin/chromium', None)):
+                program.write_text(text)
+                self.assertEqual(forge_browser.snapped(str(program)), folder, text)
+
     def test_the_start_command_is_the_one_for_working_on_the_project(self):
         project = forge_look.Folder(self.repo)
         self.assertIsNone(forge_look.start_command(project))
@@ -243,8 +279,8 @@ class ReadingTests(Folder):
         self.assertEqual(sorted(re.findall(r"'\*(\.\w+)'", body)), sorted(forge_look.PAGES))
 
         def pages():
-            return subprocess.run(['bash', '-c', '. "$1"; forge_pages_in "$2"', 'x', str(SCRIPTS / 'forge-artifact.sh'),
-                                   str(self.repo)], capture_output=True, text=True).returncode == 0
+            return subprocess.run(forge_proc.bash_cmd('-c', '. "$1"; forge_pages_in "$2"', 'x', (SCRIPTS / 'forge-artifact.sh').as_posix(),
+                                                      self.repo.as_posix()), capture_output=True, text=True).returncode == 0
         self.put('server.go')
         self.commit()
         self.assertFalse(pages())
@@ -280,7 +316,8 @@ class ServingTests(Folder):
         if linked:
             (self.repo / 'node_modules').symlink_to(outside)
             (self.repo / 'site/out.txt').symlink_to(self.root / 'secret.txt')
-        files = forge_look.Files(self.repo, self.repo / 'site')
+        with mock.patch('socket.getfqdn', side_effect=AssertionError('asks the network for a name')):
+            files = forge_look.Files(self.repo, self.repo / 'site')
         self.addCleanup(files.close)
         self.assertEqual(self.ask(files.url, '/'), (200, 'text/html; charset=utf-8', 'home'))
         self.assertEqual(self.ask(files.url, '/about?x=1'), (200, 'text/html; charset=utf-8', 'about'))
@@ -291,10 +328,14 @@ class ServingTests(Folder):
         # Another site's page that reaches for a server on this computer comes under that site's name.
         self.assertEqual(self.ask(files.url, '/', host='evil.example:80')[0], 404)
         self.assertEqual(files.served, {'site/index.html', 'site/about.html', 'site/app.js'})
-        whole = forge_look.Files(self.repo, self.repo)
-        self.addCleanup(whole.close)
         if linked:
+            whole = forge_look.Files(self.repo, self.repo, ['node_modules'])
+            self.addCleanup(whole.close)
             self.assertEqual(self.ask(whole.url, '/node_modules/three/three.js')[2], 'three')
+            # A link of the project's own may lead anywhere, whatever it is called.
+            strict = forge_look.Files(self.repo, self.repo)
+            self.addCleanup(strict.close)
+            self.assertEqual(self.ask(strict.url, '/node_modules/three/three.js')[0], 404)
 
     def test_a_project_s_server_gets_a_free_port_and_ends_with_the_look(self):
         self.put('index.html', '<p>own</p>')
@@ -303,12 +344,14 @@ class ServingTests(Folder):
             self.addCleanup(server.close)
             self.assertIn(str(server.port), server.url)
             self.assertIn('own', self.ask(server.url, '/')[2])
+            self.assertEqual(forge_look.answer_at(server.url, '/über?q=ä#x'), 'page')      # it is not there, but a page is
             self.assertIsNone(server.ended())
             server.close()
-        self.assertIsNone(forge_look.gives_page(server.url, '/'))
+        self.assertIsNone(forge_look.answer_at(server.url, '/'))
 
     def test_the_address_that_a_server_prints_counts(self):
-        self.put('serve.py', 'import http.server\nserver = http.server.HTTPServer(("127.0.0.1", 0), http.server.SimpleHTTPRequestHandler)\n'
+        self.put('serve.py', 'import http.server, socketserver\n'
+                 'server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), http.server.SimpleHTTPRequestHandler)\n'
                  'print(f"\\x1b[32mready\\x1b[0m on \\x1b[1mhttp://localhost:{server.server_address[1]}\\x1b[0m/", flush=True)\nserver.serve_forever()\n')
         self.put('index.html', '<p>own</p>')
         with contextlib.redirect_stdout(open(os.devnull, 'w')):
@@ -317,10 +360,28 @@ class ServingTests(Folder):
             self.assertNotIn(str(server.port), server.url)
             self.assertIn('own', self.ask(server.url, '/')[2])
 
+    def test_the_page_counts_and_not_what_is_up_before_it(self):
+        self.put('many.py', MANY)
+        with mock.patch.dict(os.environ, CLAUDECODE='1', AI_AGENT='some'), contextlib.redirect_stdout(io.StringIO()) as said:
+            server = forge_look.Started(f'"{PYTHON}" many.py api later page', self.repo, '/', 40)
+            self.addCleanup(server.close)
+            self.assertEqual(self.ask(server.url, '/'), (200, 'text/html', 'later'))
+            server.close()
+            with mock.patch.object(forge_look, 'BETTER_SECONDS', 0.5):
+                server = forge_look.Started(f'"{PYTHON}" many.py api', self.repo, '/shop', 40)
+            self.addCleanup(server.close)
+            self.assertEqual(self.ask(server.url, '/')[2], 'api')
+            server.close()
+            with mock.patch.object(forge_look, 'START_SECONDS', 1), self.assertRaisesRegex(forge_browser.Failed, 'it still answers 503'):
+                forge_look.Started(f'"{PYTHON}" many.py later', self.repo, '/', 1)
+        self.assertIn('started by a person\n', said.getvalue())
+
     def test_a_server_that_ends_or_gives_no_page_is_told_with_its_own_words(self):
         with contextlib.redirect_stdout(open(os.devnull, 'w')):
             with self.assertRaisesRegex(forge_browser.Failed, r'ended by itself \(exit 3\): Error: Cannot find module x'):
                 forge_look.Started('echo building; echo "Error: Cannot find module x"; echo at home; exit 3', self.repo, '/', 40)
+            with self.assertRaisesRegex(forge_browser.Failed, r'\(exit 0, and forge needs one that stays as long as its server\): up'):
+                forge_look.Started('echo up', self.repo, '/', 40)
             with self.assertRaisesRegex(forge_browser.Failed, 'gave no page within 1 s'):
                 forge_look.Started('sleep 30', self.repo, '/', 1)
 
@@ -394,6 +455,15 @@ class PageTests(Folder):
             self.assertEqual((window.notes(), window.press('Start night')), ([], None))
             self.assertNotEqual(window.picture(), before)
             self.assertEqual(window.press('Start night'), 'Nothing on the page is called "Start night", so it was not pressed.')
+
+    def test_what_a_development_server_lays_over_the_page_is_not_in_the_way(self):
+        page = HEAD + PHONE + """</head><body><button style="position:fixed;left:20px;bottom:20px">Buy</button><nextjs-portal></nextjs-portal>
+<script>document.querySelector('nextjs-portal').attachShadow({mode: 'open'}).innerHTML =
+'<div style="position:fixed;left:0;bottom:0;width:%s;height:%s;background:#111"></div>'</script></body></html>"""
+        window = self.window(page % ('90px', '60px'), 390)
+        self.assertEqual((window.notes(), window.tried, window.press('Buy')), ([], 1, None))
+        self.assertEqual(self.window(page % ('100%', '100%'), 390).notes(),       # an error that it shows there
+                         ['A click on "Buy" does not reach it: it lands on <nextjs-portal>, which lies over it.'])
 
     def test_a_dialog_covers_the_page_on_purpose(self):
         window = self.window(DIALOG)
@@ -491,8 +561,10 @@ class StopTests(Folder):
         (self.root / 'slow.py').write_text(SLOW, encoding='utf-8')
         self.told = self.root / 'told'
 
-    def begin(self, waits_at, browser=sys.executable, **env):
-        start = f'"{PYTHON}" "{(self.root / "slow.py").as_posix()}" "{self.told.as_posix()}" {waits_at}'
+    def begin(self, waits_at='', browser=sys.executable, start=None, **env):
+        """A look at the project's page, whose server never answers for the path `waits_at`: without its slash, which Git's bash
+        would take for a folder of its own."""
+        start = start or f'"{PYTHON}" "{(self.root / "slow.py").as_posix()}" "{self.told.as_posix()}" {waits_at}'
         look = subprocess.Popen([sys.executable, str(SCRIPTS / 'forge-screens.py'), 'try', '--start', start, '--repo', str(self.repo),
                                  '--out', str(self.root / 'out'), '--json'], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                                 env=dict(os.environ, FORGE_BROWSER=browser, **env), **forge_proc.popen_group_kwargs())
@@ -520,7 +592,10 @@ class StopTests(Folder):
         self.until(lambda: not folder.exists(), 30)
 
     def test_a_look_that_takes_too_long_ends_the_projects_server(self):
-        look = self.begin('/', FORGE_SCREENSHOTS_TIMEOUT='9')
+        for seconds in ('9', '60'):                   # the second for a computer that has not even started the server by then
+            look = self.begin(FORGE_SCREENSHOTS_TIMEOUT=seconds)
+            if self.until(lambda: self.told.exists() or look.poll() is not None, 90) and self.told.exists():
+                break
         pid, folder = self.server()
         out, err = look.communicate(timeout=60)
         self.assertEqual((look.returncode, json.loads(out)['status']), (1, 'timeout'), err)
@@ -530,7 +605,7 @@ class StopTests(Folder):
     def test_a_stop_ends_the_projects_server(self):
         for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
             with self.subTest(number):
-                look = self.begin('/')
+                look = self.begin()
                 pid, folder = self.server()
                 look.send_signal(number)
                 self.assertEqual((look.communicate(timeout=60), look.returncode), (('', ''), -number))
@@ -538,28 +613,59 @@ class StopTests(Folder):
                 self.told.unlink()
 
     def test_a_kill_of_the_command_alone_ends_the_projects_server(self):
-        look = self.begin('/')
+        look = self.begin()
         pid, folder = self.server()
         self.addCleanup(shutil.rmtree, folder, True)
         look.kill()
         self.nothing_is_left(pid, folder)
 
+    @unittest.skipIf(os.name == 'nt', 'there the job that holds the look has it')
+    def test_a_server_that_goes_to_the_background_ends_with_the_look(self):
+        self.put('slow.py', SLOW)
+        self.put('back.py', 'import os, subprocess, sys, time\n'
+                 'subprocess.Popen([sys.executable, os.path.abspath("slow.py"), sys.argv[1], "never"], start_new_session=True)\n'
+                 'while not os.path.exists(sys.argv[1]):\n    time.sleep(0.05)\n')
+        self.commit()
+        look = self.begin(start=f'"{PYTHON}" back.py "{self.told}"')
+        pid, folder = self.server()
+        out, err = look.communicate(timeout=60)
+        self.assertEqual((json.loads(out)['status'], look.returncode), ('failed', 1), err)
+        self.nothing_is_left(pid, folder)
+
+    def test_a_look_that_ends_by_itself_right_after_its_caller_was_killed_leaves_nothing(self):
+        folder = self.root / 'given'
+        (folder / 'checkout').mkdir(parents=True)
+        caller = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(600)'])
+        self.addCleanup(caller.wait)
+        self.addCleanup(caller.kill)
+        code = "import sys; sys.path.insert(0, sys.argv.pop()); import forge_look\n" \
+               "forge_look.main = lambda: print('at work', flush=True) or len(sys.stdin.read())\nforge_look.called()"
+        look = subprocess.Popen([sys.executable, '-c', code, str(SCRIPTS)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                                env=dict(os.environ, FORGE_SCREENSHOTS_PID=str(caller.pid), FORGE_SCREENSHOTS_TEMP=str(folder)))
+        self.addCleanup(look.kill)
+        self.assertEqual(look.stdout.readline(), 'at work\n')
+        caller.kill()
+        caller.wait()
+        look.communicate(timeout=60)
+        self.assertFalse(folder.exists())
+
     @needs_browser
     @unittest.skipIf(os.name == 'nt', 'as above')
     def test_a_stop_ends_the_browser(self):
-        look = self.begin('/never', browser=BROWSER)
+        look = self.begin('never', browser=BROWSER)
         pid, folder = self.server()
+        profiles = forge_browser.snapped(BROWSER) or folder
+        port = self.until(lambda: next(profiles.glob('look-*/profile/DevToolsActivePort'), None))
 
         def at_work():
             # By its name: the browser is given the path as it stands, which on a Mac leads through a link.
             every = subprocess.check_output(['ps', '-A', '-ww', '-o', 'args='], text=True).splitlines()
-            return [line for line in every if folder.name in line]
-        self.until(lambda: list(folder.glob('look-*/profile/DevToolsActivePort')))
+            return [line for line in every if port.parents[1].name in line]
         self.assertTrue(any('--user-data-dir=' in line for line in at_work()))
         look.terminate()
         self.assertEqual((look.communicate(timeout=60), look.returncode), (('', ''), -signal.SIGTERM))
         self.nothing_is_left(pid, folder)
-        self.assertEqual(at_work(), [])
+        self.assertEqual((at_work(), port.parents[1].exists()), ([], False))
 
 
 class ScreensCommandTests(Folder):
@@ -600,8 +706,8 @@ class ScreensCommandTests(Folder):
     def test_the_program_forge_has_the_command(self):
         self.put('index.html', USUAL)
         self.commit()
-        done = subprocess.run(['bash', str(SCRIPTS.parent / 'forge'), 'screens', '--json'], cwd=self.repo, capture_output=True,
-                              text=True, timeout=180, env=dict(os.environ, FORGE_BROWSER=sys.executable))
+        done = subprocess.run(forge_proc.bash_cmd((SCRIPTS.parent / 'forge').as_posix(), 'screens', '--json'), cwd=self.repo,
+                              capture_output=True, text=True, timeout=180, env=dict(os.environ, FORGE_BROWSER=sys.executable))
         self.assertEqual((done.returncode, done.stderr), (0, ''))
         self.assertEqual(json.loads(done.stdout)['by'], 'files')
 
@@ -620,6 +726,19 @@ class ScreensCommandTests(Folder):
         elsewhere = subprocess.run([sys.executable, str(SCRIPTS / 'forge-screens.py'), '--repo', str(self.root)], capture_output=True, text=True)
         self.assertEqual(elsewhere.returncode, 2)
 
+    def test_the_projects_server_has_the_packages_and_what_a_setup_made_in_its_own_folder(self):
+        self.put('.gitignore', 'node_modules\ngenerated\n')
+        self.put('.forge/review-links', 'generated\n')
+        self.put('generated/client.js', '1')
+        self.put('node_modules/react/index.js', '1')
+        self.put('package.json', '{}')
+        self.put('show.py', 'import os\nfor name in ("node_modules/react", "generated"):\n    print(os.path.relpath(os.path.realpath(name)))\n')
+        self.commit()
+        out = self.root / 'pictures'
+        self.forge('try', '--start', f'"{PYTHON}" show.py && {SERVE}', '--out', str(out))
+        said = (out / 'look.log').read_text(encoding='utf-8').splitlines()
+        self.assertEqual([Path(line).as_posix() for line in said[1:3]], ['node_modules/react', 'generated'], said)
+
     @needs_browser
     def test_try_shows_what_a_reviewer_would_get_of_the_folder_as_it_is(self):
         self.put('index.html', ALIVE)
@@ -631,6 +750,24 @@ class ScreensCommandTests(Folder):
         self.assertEqual(done.stdout.splitlines(), [str(out / 'index-1000.png'), '  A click on "Start night" does not reach it: it '
                          'lands on <div id="scene">, because pointer-events is none on <div id="ui">.'])
         self.assertEqual((self.git('status', '--porcelain'), (out / 'index-1000.png').read_bytes()[:4]), ('M index.html', b'\x89PNG'))
+
+    @needs_browser
+    @unittest.skipIf(os.name == 'nt', 'a link needs a right of its own there')
+    def test_a_page_gets_what_npm_installed_and_nothing_that_a_link_of_the_project_leads_to(self):
+        (self.root / 'private').mkdir()
+        (self.root / 'private/key.js').write_text('1')
+        (self.repo / 'assets').symlink_to(self.root / 'private')
+        self.put('.gitignore', 'node_modules\nbuilt\n')
+        self.put('.forge/review-links', 'built\n')
+        self.put('built/app.js', '1')
+        self.put('node_modules/three/three.js', '1')
+        self.put('web/package.json', '{}')
+        self.put('web/node_modules/react/react.js', '1')
+        self.put('index.html', '<p>A page</p>' + ''.join(f'<script src="{name}"></script>' for name in (
+            'node_modules/three/three.js', 'web/node_modules/react/react.js', 'built/app.js', 'assets/key.js')))
+        self.commit()
+        done = self.forge('try', '--width', '1000', '--out', str(self.root / 'pictures'), browser=BROWSER)
+        self.assertEqual(done.stdout.splitlines()[1:], ['  /assets/key.js did not load: the server answered 404.'], done.stderr)
 
 
 if __name__ == '__main__':

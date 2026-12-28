@@ -646,13 +646,15 @@ setting, and an empty page are noted too, twelve notes for a picture at most.
 **Review.** After the pre-review tests and before the review prompt is built,
 `forge-screenshots.py review PLAN TASK BASE COMMIT ATTEMPT` looks at the attempt's commit (`after`) and then at the
 task's base (`before`), each in a throwaway export of that commit (a private index, as fail-first does; `node_modules`,
-`.venv` and the other dependency directories are linked from the task's worktree, the integration worktree or the repo),
-under `screenshots.lock`, each bounded by `FORGE_SCREENSHOTS_TIMEOUT` (600 s). `group` and `final` do the same for a
-group and for the whole run, with the sections of all their tasks and the start page, into `groups/<gid>/screens/` and
-`<final review dir>/screens/`; `solo` does it for a solo run, into `<run-dir>/screens/`. It also copies the reference
-images the section names. A reference is a line `reference: <path> [— note]` or a Markdown image `![note](path)`, at
-most 6, PNG or JPEG of at most 20 MB. The path is read from `tasks/<id>/<path>` (no `..`, no link) or as
-`git cat-file blob <base>:<path>`. Absolute paths and URLs are refused. In `tasks/<id>/qa-screens/`:
+`.venv` and the other dependency directories are linked from the task's worktree, the integration worktree or the repo, and
+so is what a reviewer's snapshot gets from a setup and from `.forge/review-links`; a server that forge starts has the
+packages and these paths in folders of its own, `forge_packages.py`), under `screenshots.lock`, each bounded by
+`FORGE_SCREENSHOTS_TIMEOUT` (600 s). `group` and `final` do the same for a group and for the whole run, with the sections
+of all their tasks and the start page, into `groups/<gid>/screens/` and `<final review dir>/screens/`; `solo` does it for
+a solo run, into `<run-dir>/screens/`. It also copies the reference images the section names. A reference is a line
+`reference: <path> [— note]` or a Markdown image `![note](path)`, at most 6, PNG or JPEG of at most 20 MB. The path is
+read from `tasks/<id>/<path>` (no `..`, no link) or as `git cat-file blob <base>:<path>`. Absolute paths and URLs are
+refused. In `tasks/<id>/qa-screens/`:
 
 - `after/`, `before/` and `reference/` hold the images, and `after.log` and `before.log` what the server or the hook
   said.

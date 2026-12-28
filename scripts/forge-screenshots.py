@@ -74,6 +74,7 @@ SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 import forge_flock  # noqa: E402
 import forge_look  # noqa: E402
+import forge_packages  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
 
@@ -205,7 +206,7 @@ class Way(NamedTuple):
 def may_show(files, served: bool) -> bool:
     """Whether a page can show a change to these files. `served`: a server of the project's own makes its pages, so its
     code counts too."""
-    test = fail_first().TEST_PATH
+    test = script('forge-fail-first').TEST_PATH
     for name in files:
         low = name.lower()
         if low in ('.', './'):
@@ -240,7 +241,7 @@ def way_to(repo: Path, commit: str, section, files):
 
 def changed_files(repo: Path, base: str, commit: str) -> list:
     try:
-        return [path for _status, path in fail_first().changed_paths(repo, base, commit)]
+        return [path for _status, path in script('forge-fail-first').changed_paths(repo, base, commit)]
     except (OSError, subprocess.SubprocessError):
         return []
 
@@ -251,9 +252,9 @@ def worktree_of(plan: Path, name: str) -> Path:
 
 # --- capture ------------------------------------------------------------------------------------
 
-def fail_first():
-    """forge-fail-first.py's export (a private-index checkout, dependency dirs linked)."""
-    spec = importlib.util.spec_from_file_location('forge_fail_first', SCRIPTS / 'forge-fail-first.py')
+def script(name: str):
+    """Another of forge's scripts, as a module."""
+    spec = importlib.util.spec_from_file_location(name.replace('-', '_'), SCRIPTS / f'{name}.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -391,34 +392,42 @@ def run_look(way: Way, repo, commit, files, dest, log, phase, name, run_dir, dep
 
     -> status, reason, images, and `loaded` where forge gave out plain files: those that the pages asked for. The status
     is ok, failed or timeout, or unseen when nobody can see the page as things are. `phase` is FORGE_SCREENSHOTS_PHASE:
-    merged (#267), before or after (a review's captures, #272) or request (an implementer's capture round). Dependencies
-    are not in the tree: they are linked from the first of `deps` that has them, else from the repo. Never raises: a
-    capture never takes the run down."""
-    work = Path(tempfile.mkdtemp(prefix='forge-screens-'))
+    merged (#267), before or after (a review's captures, #272) or request (an implementer's capture round). What a package
+    manager or a setup made is not in the tree: it comes from the first of `deps` that has it, else from the repo, as links,
+    and as folders of its own for a server that forge starts (forge_packages.py). Never raises: a capture never takes the
+    run down."""
+    work = Path(tempfile.mkdtemp(prefix='forge-screens-')).resolve()      # on a Mac it is given through a link
     status, reason, images, told = 'failed', None, [], {}
     try:
         checkout, out = work / 'checkout', work / 'out'
         out.mkdir()
-        ff = fail_first()
+        ff = script('forge-fail-first')
         linked = next((path for path in deps if any((path / folder).is_dir() for folder in ff.DEP_DIRS)), repo)
         try:
-            ff.export(repo, commit, checkout, deps_from=linked)
+            links = ff.export(repo, commit, checkout, deps_from=linked)
         except (subprocess.SubprocessError, OSError) as error:
             reason = f'could not check out {commit[:12]}: {error}'
             raise
-        link_modules(checkout, (*deps, repo))
+        links += link_modules(checkout, (*deps, repo))
+        made = [] if way.by == 'hook' else link_generated(checkout, (*deps, repo))       # a hook may build it itself
+        told_first = forge_packages.lend(checkout, links + made, made) if way.by == 'server' else []
         (work / 'screens.md').write_text(way.screens + '\n', encoding='utf-8')
         env = dict(os.environ, FORGE_SCREENSHOTS_TASK=name, FORGE_SCREENSHOTS_CHECKOUT=str(checkout),
                    FORGE_SCREENSHOTS_OUT=str(out), FORGE_SCREENSHOTS_COMMIT=commit,
                    FORGE_SCREENSHOTS_FILES='\n'.join(files), FORGE_SCREENSHOTS_SCREENS=str(work / 'screens.md'),
                    FORGE_SCREENSHOTS_RUN_DIR=str(run_dir), FORGE_SCREENSHOTS_PHASE=phase, FORGE_LOOK=str(LOOK),
-                   FORGE_SCREENSHOTS_TEMP=str(work), FORGE_SCREENSHOTS_PID=str(os.getpid()), **(extra_env or {}))
+                   FORGE_SCREENSHOTS_LINKED='\n'.join(links + made), FORGE_SCREENSHOTS_TEMP=str(work),
+                   FORGE_SCREENSHOTS_PID=str(os.getpid()), **(extra_env or {}))
         argv = [*way.run, name, str(checkout), str(out), *files]
         if forge_proc.IS_WINDOWS:
             argv = forge_proc.held(forge_proc.bash_cmd(*argv) if way.by == 'hook' else argv)
         limit = timeout_s()
+        # Windows removes no folder that a process is in, and the look may have to throw this one away by itself.
+        where = checkout if way.by == 'hook' else Path(tempfile.gettempdir())
         with open(log, 'wb') as sink:
-            proc = subprocess.Popen(argv, cwd=str(checkout), env=env, stdin=subprocess.DEVNULL, stdout=sink,
+            sink.write(''.join(f'forge: {line}\n' for line in told_first).encode())
+            sink.flush()
+            proc = subprocess.Popen(argv, cwd=str(where), env=env, stdin=subprocess.DEVNULL, stdout=sink,
                                     stderr=subprocess.STDOUT, **forge_proc.popen_group_kwargs())
             try:
                 rc = proc.wait(timeout=limit)
@@ -442,6 +451,7 @@ def run_look(way: Way, repo, commit, files, dest, log, phase, name, run_dir, dep
     except Exception as error:  # a capture never takes the run down
         reason = reason or f'{type(error).__name__}: {error}'
     finally:
+        forge_look.end_all_of(work)
         with contextlib.suppress(OSError):
             forge_proc.remove_tree(work)
     trim(log)
@@ -460,8 +470,10 @@ def end(proc: subprocess.Popen) -> None:
             proc.wait(timeout=15)
 
 
-def link_modules(checkout: Path, sources) -> None:
-    """Link what npm installed for the parts of a project that have a package.json of their own (a web app in web/)."""
+def link_modules(checkout: Path, sources) -> list:
+    """Link what npm installed for the parts of a project that have a package.json of their own (a web app in web/). -> the
+    links it made."""
+    made = []
     for name in forge_look.Folder(checkout).names:
         if name.endswith('/package.json'):
             there = Path(name).parent / 'node_modules'
@@ -469,8 +481,27 @@ def link_modules(checkout: Path, sources) -> None:
             if source and not (checkout / there).exists():
                 try:
                     forge_posix.link_folder(source, checkout / there)
+                    made.append(there.as_posix())
                 except OSError:
                     pass
+    return made
+
+
+def link_generated(checkout: Path, sources) -> list:
+    """Link what else a review's snapshot gets: what the setup of the first of `sources` that has any made there, and what its
+    .forge/review-links names (forge-review-links.py). -> the folders; a file is copied."""
+    extra, made = script('forge-review-links').plan_extra, []
+    for source in sources:
+        for kind, name in extra(source, checkout) if source.is_dir() else ():
+            with contextlib.suppress(OSError):
+                if kind == 'LINK_DIR':
+                    forge_posix.link_folder(source / name, checkout / name)
+                    made.append(name)
+                elif kind == 'LINK_FILE':
+                    shutil.copy2(source / name, checkout / name)
+        if made:
+            break
+    return made
 
 
 def told_by(out: Path) -> dict:
