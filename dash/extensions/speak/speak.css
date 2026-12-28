@@ -311,6 +311,14 @@ h3 {
   font: 12px / 1.4 var(--fd-font-mono);
   text-overflow: ellipsis;
 }
+/* How large it is and how old, each under those of the others. */
+.sounds > li > .folder ~ span {
+  min-width: 54px;
+  text-align: right;
+}
+.sounds > li > .folder ~ span:last-of-type {
+  min-width: 64px;
+}
 
 /* ---- how something sounds */
 speak-wave {
