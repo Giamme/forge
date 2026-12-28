@@ -118,6 +118,13 @@ baseline via `--review-base`.
 first and gives the reviewer the result (`failfirst.json`); see
 [fail-first evidence](decompose-review.md#fail-first-evidence-opt-in).
 
+When the change can show on a web page, forge opens the project's page before the review, with the change and
+without it, and gives the reviewer the pictures and what stood out, such as a button that a click does not reach
+(`screens/` in the run directory). A `## Screens` section in the request names other views than the start page.
+When it says that nobody sees the pages, tell the user why; `forge screens on` lets forge start the project's own
+server for it, and is theirs to decide. See
+[what a change looks like](decompose-opt-in.md#what-a-change-looks-like).
+
 Changes remain in the source working tree. Forge does not commit or integrate solo work.
 
 Solo defaults to `--output summary`; `--output full` includes raw CLI output. Inspect the

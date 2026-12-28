@@ -35,6 +35,7 @@ usage() {
     '  issues    file the review findings a run left open as GitHub issues (plain gh)' \
     '  findings  every review finding of a repository: show, mark, tag, triage' \
     '  memory    a repository'"'"'s project memory: show, learnings --json (each learning and its state), prune, forget' \
+    '  screens   how the reviews see this project'"'"'s pages: on, auto, off; try opens them now' \
     '  pr        a draft pull-request description for a finished run (--create opens it with gh)' \
     '  ui        forge-ui, the run viewer: open [DIR], status, stop' \
     '  dash      the dashboard app: open [DIR], status, stop; install fetches it (asks first)' \
@@ -179,6 +180,10 @@ case "${1:-}" in
       *) printf 'forge memory: unknown command: %s (show, learnings, prune, spend, inject or forget, add or edit)\n' "$1" >&2; exit 2 ;;
     esac
     exec /bin/bash "$ROOT/scripts/forge-memory.sh" "$@"
+    ;;
+  screens)
+    shift
+    exec python3 "$ROOT/scripts/forge-screens.py" "$@"
     ;;
   pr)
     shift

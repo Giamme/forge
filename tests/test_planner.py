@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 SCRIPT = Path(__file__).resolve().parents[1] / 'scripts' / 'forge-planner.py'
 REQUEST = 'Add a `limits` section to the config.\n\n- It has a max_items key.\n- Defaults apply.\n'
@@ -463,6 +464,28 @@ class PromptTests(PlannerCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stdout.strip(), str(self.plan / 'planner.prompt'))
         return (self.plan / 'planner.prompt').read_text()
+
+    def test_where_forge_can_open_the_pages_each_task_names_the_views_to_look_at(self):
+        repo, rule = self.dir / 'repo', 'gets a `## Screens` section in its prompt'
+        git = lambda *args: subprocess.run(['git', '-C', str(repo), '-c', 'user.name=t', '-c', 'user.email=t@t', *args], check=True)
+        subprocess.run(['git', 'init', '-q', str(repo)], check=True)
+        def told(browser=sys.executable, *more):
+            with mock.patch.dict(os.environ, FORGE_BROWSER=browser):
+                return rule in self.prompt('--repo', str(repo), *more)
+        self.assertTrue(told())                                     # a new program: its pages are still to come
+        (repo / 'app.py').write_text('x\n')
+        git('add', '-A')
+        git('commit', '-qm', 'no pages')
+        self.assertFalse(told())
+        (repo / 'index.html').write_text('<p>x')
+        git('add', '-A')
+        git('commit', '-qm', 'a page')
+        self.assertTrue(told())
+        self.assertFalse(told(sys.executable, '--at', 'HEAD~1'))
+        self.assertFalse(told('nowhere'))
+        git('config', 'forge.screens', 'off')
+        self.assertFalse(told())
+        self.assertNotIn(rule, self.prompt())
 
     def test_contents_and_order(self):
         text = self.prompt('--level', 'high')

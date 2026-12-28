@@ -74,14 +74,15 @@ bash scripts/forge-parallel.sh integrate "$PLAN" --approved</pre>
 <pre>forge control done "$PLAN" signoff --evidence "https://example.com/design-review"</pre>
 <p>The run output, the summary, <code>forge handoff</code> and forge-ui say what each step waits for, whose it is and since when. The order lives in the plan instead of in someone's notes, and <code>plan --after</code> won't chain onto a plan with a step still open.</p>
 
-<h2 id="screenshots">Screenshots of UI tasks</h2>
-<p>A reviewer judges a UI task from its diff and its tests; you judge it by eye. Add an executable <code>.forge/screenshots</code> hook to the repo that starts your app and saves PNGs, and a <code>## Screens</code> section to a task's <code>prompt.md</code> naming the routes, states and widths that show its change. Then:</p>
+<h2 id="screenshots">What a change looks like</h2>
+<p>Code can read well, and pass every test, while the one button on the page can't be clicked. So forge opens your project's pages in the browser of your computer, without a window, and its reviewers judge what they see, not only the diff. Nothing to set up for a project whose pages are plain files; one with a server of its own needs your word once: <code>forge screens on</code>.</p>
 <ul>
-  <li><strong>As each task merges,</strong> forge captures it on the merged code while the other tasks keep running, so you can ask for a change before the run ends. The run prints where the images are, and forge-ui shows them on the task.</li>
-  <li><strong>Before each review,</strong> forge captures the attempt and the task's starting point, and the reviewer gets the before and after next to any reference image the brief names (<code>- reference: design/board.png — the mockup</code>). A finding about the look says it was seen.</li>
-  <li><strong>A claude or openclaude implementer</strong> can ask to look once per attempt, and gets the images back in the same session.</li>
+  <li><strong>Before each review,</strong> forge opens the page with the change and without it, in a wide window and in a phone's. The reviewer gets the pictures and what stood out: a button that a click doesn't reach and what lies over it, script errors, files that didn't load, a page wider than its window.</li>
+  <li><strong>A task can name its views.</strong> A <code>## Screens</code> section in its <code>prompt.md</code> says what to open and what to press on the way (<code>- /shop at 390, press "Add to cart"</code>), and which mockup it should match (<code>- reference: design/board.png</code>). forge's own planner writes it for you.</li>
+  <li><strong>As each task merges,</strong> forge takes its pictures on the merged code while the other tasks keep running, so you can ask for a change before the run ends. forge-ui shows them on the task.</li>
+  <li><strong>A claude or openclaude implementer</strong> can ask to look once per attempt, and gets the pictures back in the same session.</li>
 </ul>
-<p>Captures run outside every sandbox, in forge's own process. A hook that fails is one warning; it never changes a task's status. The approval table suggests the section for tasks whose files look like UI. The hook's contract, with a Playwright example, is in <a href="https://github.com/Giamme/forge/blob/main/docs/decomposed-runs.md#screenshots-after-merge">decomposed-runs.md</a>.</p>
+<p><code>forge screens</code> says how it stands for your project, and <code>forge screens try</code> shows what a reviewer would get. All of it runs outside the models' sandboxes, in forge's own process; what forge finds is told to the reviewer, who decides. A project that needs more than one command to start can take the pictures itself, with an executable <code>.forge/screenshots</code>: see <a href="https://github.com/Giamme/forge/blob/main/docs/decomposed-runs.md#what-a-change-looks-like">decomposed-runs.md</a>.</p>
 
 <h2 id="subtasks">A task that is really several</h2>
 <p>Sometimes a task turns out to be more than one piece of work. forge can split it into subtasks without you rewriting the plan. The subtasks run like any tasks, each in its own worktree with its own review, inside the files the task owns. When all of them have merged, the task is reviewed once more on everything they produced, and only then joins the run. A subtask can be split again the same way.</p>

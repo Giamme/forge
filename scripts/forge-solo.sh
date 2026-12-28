@@ -504,6 +504,14 @@ solo_review() { # solo_review [<forge-prompt.py arguments>...]
     solo_step forge_fail_first "$REVIEW" "$RUN" "$REPO"
     note "fail-first evidence for the reviewer: $RUN/failfirst.json"
   fi
+  # What the change looks like, and what stands out on the page. Codex's own reviewer takes no pictures.
+  local qa_images=()
+  : > "$RUN/screens.txt"
+  if [ -z "$NATIVE" ] && { forge_pages_in "$REPO" || forge_screens_asked "$RUN/prompt.md"; }; then
+    solo_step python3 "$SKILL_DIR/scripts/forge-screenshots.py" solo "$REPO" "$START" "$END" "$RUN" \
+      > "$RUN/screens.txt" || : > "$RUN/screens.txt"
+  fi
+  [ ! -s "$RUN/screens.txt" ] || forge_review_images "$RUN/screens"
   /bin/bash "$MEMORY" inject "$REPO" qa --run-dir "$RUN" > "$RUN/qa.memory"
   {
     # A request forge wrote (request.md) is all in prompt.md: its first line, goal.txt, adds nothing.
@@ -518,6 +526,7 @@ solo_review() { # solo_review [<forge-prompt.py arguments>...]
     fi
     echo
     if [ -s "$RUN/failfirst.txt" ]; then cat "$RUN/failfirst.txt"; echo; fi
+    if [ -s "$RUN/screens.txt" ]; then cat "$RUN/screens.txt"; echo; fi
     [ -z "$QA_TEST_MINS" ] || printf '%s\n' "$QA_TEST_MINS" > "$RUN/qa_test_minutes"
     _SOLO_TM="$(head -1 "$RUN/qa_test_minutes" 2>/dev/null | tr -d ' \r')"
     _SOLO_TM_FLAG=()
@@ -537,7 +546,8 @@ solo_review() { # solo_review [<forge-prompt.py arguments>...]
   forge_metric_phase dispatch
   note "qa $QA on $(wc -l < "$RUN/changes.diff" | tr -d ' ') diff lines"
   solo_step /bin/bash "$DISPATCH" qa "$QA" --repo "$REVIEW" --review-base "$(cat "$RUN/review.base")" --run-dir "$RUN" \
-    --ripwire-query-file "$RUN/prompt.md" --prompt-file "$RUN/qa.input" $YQ $NATIVE $TFLAG $ft_qa --output "$OUTPUT" ${FIXES[@]+"${FIXES[@]}"}
+    --ripwire-query-file "$RUN/prompt.md" --prompt-file "$RUN/qa.input" $YQ $NATIVE $TFLAG $ft_qa --output "$OUTPUT" \
+    ${qa_images[@]+"${qa_images[@]}"} ${FIXES[@]+"${FIXES[@]}"}
   rc=$?
   forge_metric_phase verification
   verdict="$(forge_verdict "$RUN/qa.last" 2>/dev/null)"      # a review that never came left no such file

@@ -41,6 +41,8 @@ A solo run also records, for forge-ui and for you:
   review.fixes{,.diff}  what forge took from the reviewer's copy into the working tree (`taken <tree> <files> <lines>`, with ` unread <the tree before it>` over FORGE_FIX_MAX_LINES, `refused <why>`, or `left <lines>`), and the change
   review.fixes.tsv    that line for every review: epoch, attempt, the line
   retry_findings.md, changes.since.{diff,stat}  the review whose repair a second one read, and that repair
+  screens/, screens.txt  the project's page with the change and without it, what stood out on it (index.json), and what the reviewer was told of it
+  screens.unseen      why nobody could see the page
   qa_threshold        only with --qa-threshold: P0-P3 or none; without it the default P2 applies
 ```
 
@@ -92,6 +94,9 @@ A decomposed run adds:
   sweep/plan.json, plan.md             run --sweep: the fix tasks, their findings, and every finding left out with its reason
   tasks/<id>/sweep.json                a fix task's findings (S1, S2, ...), each with its source task and key
   tasks/<id>/sweep.outcome.json        what the fix task's review said of each, written when it merged; forge issues reads it
+  tasks/<id>/qa-screens/               the project's pages as the task's review saw them, with the change and without it, and what stood out (index.json); screens/ in groups/<gid>/ and in a whole-run review is the same for those
+  tasks/<id>/screenshots/              the pages once the task had merged
+  screens.unseen                       why nobody could see the pages of this run
   tasks/<id>/sweep.ahead.json          run --sweep-ahead: the open findings this task was handed
   sweep_ahead                          run --sweep-ahead is on for this plan
   tasks/<id>/setup.out, setup.commit   what the worktree setup (`.forge/setup`) printed, and the commit it last succeeded at; the integration checkout's are in tasks/_integration/

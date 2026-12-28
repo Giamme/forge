@@ -4,6 +4,11 @@
 
 What a reviewer must answer, what forge does when it fails a task, how to retry, tolerate or accept findings, and the checks forge runs around the reviewer.
 
+**What the reviewer sees.** Each task's reviewer gets its own copy of the repository, the task's requirements and the
+diff. When the change can show on a web page, it also gets pictures of that page with the change and without it, and
+what stood out there, such as a button that a click does not reach. See
+[what a change looks like](decomposed-runs.md#what-a-change-looks-like).
+
 ## Verdicts and failure
 
 Decompose-mode QA must end with a sentinel line:

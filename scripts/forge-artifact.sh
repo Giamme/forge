@@ -550,6 +550,28 @@ forge_accept_tests() { # plan, task dir, repo, reviewed commit: 1 when the affec
   return 0
 }
 
+forge_pages_in() { # checkout: it has pages that forge can open for a reviewer, or somebody said how its server starts
+  case "$(git -C "$1" config --get forge.screens 2>/dev/null)" in
+    off|false|no|none) return 1 ;;
+    '') [ -n "$(git -C "$1" ls-files -co --exclude-standard -- '*.html' '*.htm' '*.vue' '*.svelte' '*.astro' '*.tsx' '*.jsx' \
+          '*.hbs' '*.ejs' '*.erb' '*.njk' '*.twig' '*.liquid' '*.mdx' 2>/dev/null | head -1)" ] ;;
+  esac
+}
+
+forge_screens_asked() { # prompt.md files: one of them has a `## Screens` section
+  grep -qisE '^#{2,3}[[:space:]]+screens[[:space:]]*#*[[:space:]]*$' "$@" 2>/dev/null
+}
+
+forge_review_images() { # folder with the pictures of a change: into the caller's array qa_images, as dispatch takes them
+  local image
+  qa_images=()
+  [ -s "$1/images.list" ] || return 0
+  while IFS= read -r image; do
+    image="${image%$'\r'}"
+    [ ! -f "$image" ] || qa_images+=(--image "$image")
+  done < "$1/images.list"
+}
+
 forge_review_ran() { # run or task dir, checkout, base, reviewed: what the implementer ran on the finished change
   # From the session's own log (forge-ran.py), for the reviewer to build on instead of running it again. Nothing when
   # the log does not say, and never a failure.

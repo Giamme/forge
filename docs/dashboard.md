@@ -481,9 +481,8 @@ it as it is**), what its last review found, each try with its session and its re
 with your answer), what it was asked to do, and how forge runs it (the model of its next try, its retries, which
 findings send it back, its agents and skills).
 
-**How it looks** has the pictures that forge took of the task's pages, in a project whose
-[`.forge/screenshots`](decomposed-runs.md#screenshots-after-merge) takes some: each page small, and whole after a press,
-with a key for each time it was taken. **Before** the task, **At work**, when its dwarf asked to see it, **In review**,
+**How it looks** has the pictures that [forge took](decomposed-runs.md#what-a-change-looks-like) of the task's pages: each
+page small, and whole after a press, with a key for each time it was taken. **Before** the task, **At work**, when its dwarf asked to see it, **In review**,
 **Merged**, and **Wanted**, the picture that its brief names. They lie on one another, so what changed shows as you go from
 one to the other; hold the picture down to see for a moment how it was, and go from page to page with `←` and `→`. The
 run's own page has the same for all of its tasks, before the run and now, and a run that is done has **See how it looks**

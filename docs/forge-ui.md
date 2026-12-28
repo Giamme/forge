@@ -105,14 +105,16 @@ question belongs to a group, or one is plan-scoped, the list is split: each grou
 goal, then a Plan heading, then No group for a question with no group. A list with neither stays
 flat. Parked questions stay behind a collapsed *Parked (wider scope)* block, grouped
 the same way. An answered parked `wave` or `plan` question has *Propose a change*. A solo run has
-the header and the trail only. A merged task whose screens the repo's `.forge/screenshots` captured
-(see [screenshots after merge](decomposed-runs.md#screenshots-after-merge)) shows them as a
+the header, the trail and the screens of its review only. A merged task whose pages forge or the
+repo's `.forge/screenshots` captured (see
+[screenshots after merge](decomposed-runs.md#screenshots-after-merge)) shows them as a
 Screenshots gallery: the capture's state, the merged commit and one thumbnail per image (route, state
 and width), each opening the full PNG; a failed or timed-out capture says why and that the task stays
 merged. A task whose review was captured (see
 [screens in the review](decomposed-runs.md#screens-in-the-review)) has *Screens in review*: the after
-and before captures of the latest reviewed attempt, the brief's reference images, and the capture its
-implementer asked for, if any. Above a plan's task table sit its open brief questions, flagged
+and before captures of the latest reviewed attempt with what stood out on them, the brief's reference
+images, and the capture its implementer asked for, if any. It says so when the page looks the same as
+before, and why when nobody could see it. Above a plan's task table sit its open brief questions, flagged
 first and then by projected start, in those same groups, and under them the proposals. Each
 proposal shows its state, scope, group, summary, diff and hash. One in state `proposed` has
 *Approve* and *Reject*; the reject reason is optional. A task an approved proposal marked carries

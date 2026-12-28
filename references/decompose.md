@@ -483,6 +483,9 @@ So:
 
 - Split along independently verifiable behaviour and explicit interfaces, not to make more
   parallel tasks. A task should still be reviewable and correct on its own.
+- A task that changes what a person sees on a web page gets a `## Screens` section before its criteria, one
+  line for each view (`- /shop at 1280 and 390, press "Add to cart"`): its reviewers then see those views, and
+  the buttons that a click does not reach ([what a change looks like](decompose-opt-in.md#what-a-change-looks-like)).
 - End every `prompt.md` with an `## Acceptance criteria` section: observable checks the
   reviewer can verify (a behaviour, a command that passes, a file that exists), not
   restated goals. A command names the task's own tests, never the whole suite: the run's

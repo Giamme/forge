@@ -1268,12 +1268,14 @@ are `null` when they are not numbers. A run without that file has its last answe
 `retry_findings.source` is `answer` (`at` `null`, `attempt` the one before the last `answer` of `retry_sources.tsv`).
 
 `screenshots`, `review_screens` and `capture_request` are the pictures of the task's pages, each `null` when there was no such
-capture, and all three for a solo run:
+look at them. A solo run has `review_screens` alone:
 
 ```json
 {"screenshots": {"status": "ok", "reason": null, "commit": "9c1e…", "started": 1760621101.0, "ended": 1760621130.5,
-                 "images": [{"file": "home.png", "route": "/", "width": 1280, "state": "default", "title": "Home"}]},
- "review_screens": {"status": "ok", "attempt": "2", "commit": "9c1e…", "base": "4b7a…", "started": 1760620900.0, "ended": 1760620950.0,
+                 "images": [{"file": "index-390.png", "route": "/", "width": 390, "state": null, "title": null,
+                             "notes": ["A click on \"Start\" does not reach it: it lands on <div id=\"scene\">."]}]},
+ "review_screens": {"status": "ok", "reason": null, "offer": null, "attempt": "2", "commit": "9c1e…", "base": "4b7a…",
+                    "started": 1760620900.0, "ended": 1760620950.0,
                     "after": {"status": "ok", "reason": null, "images": [...]}, "before": {"status": "ok", "reason": null, "images": [...]},
                     "references": [{"file": "board.png", "path": "design/board.png", "note": "the mockup"}],
                     "missing_references": [{"path": "design/old.png", "reason": "not found in the task dir or in the repository at the task's base"}]},
@@ -1281,9 +1283,13 @@ capture, and all three for a solo run:
                      "images": [...]}}
 ```
 
-`status` is `running`, `ok`, `failed` or `timeout`, or `null` when the index says something else, and `reason` why a capture failed.
+`status` is `running`, `ok`, `failed` or `timeout`, or `null` when the index says something else, and `reason` why a look failed.
+`review_screens` has two more, both without a picture: `same` (the page looks the same with the change and without it) and
+`unseen` (nobody could look: `reason` says why, and `offer` is the command that `forge screens on` would let forge run, or `null`).
 Only pictures whose file is there are listed, at most 50 of each. `route`, `width` (a number, or text), `state` and `title`
-are what the hook said of a picture, `null` when it said nothing.
+are what was said of a picture, `null` where nothing was, and `notes` the sentences on what stood out in it (a button that a
+click does not reach, a script error), `[]` for none. They come from the `index.json` of `tasks/<id>/screenshots`, `qa-screens`
+and `capture-request`, a solo run's from `screens`.
 
 ExecutionDetail: the Execution, plus `resolved` (every `key=value` of `<role>.resolved`, or
 `null`), `dataset` (`{trigger, parent, attempt_start, resume}` or `null`), `prompt` (the

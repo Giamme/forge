@@ -2002,12 +2002,19 @@ report_one_task() { # report_one_task <plan>
   role_message "The review" "$1/tasks/$id/qa.last"
 }
 
+# What stood out on the pages of the merged work, and why nobody saw any (forge-screenshots.py).
+report_pages() { # report_pages <plan>
+  [ -s "$1/screens.unseen" ] || compgen -G "$1/tasks/*/qa-screens/index.json" >/dev/null || return 0
+  python3 "$SKILL_DIR/scripts/forge-screenshots.py" report "$1" 2>/dev/null || true
+}
+
 run_report_extras() { # run_report_extras <plan> [<verification dir>]
   report_infra "$1"
   report_escalations "$1"
   report_gate_flips "$1"
   report_known_issues "$1"
   python3 "$SKILL_DIR/scripts/forge-sweep.py" report "$1" 2>/dev/null || true
+  report_pages "$1"
   report_guard_notes "$1"
   report_verify_notes "${2:-$1}"
 }

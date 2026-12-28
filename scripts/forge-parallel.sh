@@ -719,10 +719,12 @@ if signs.get("pending"):
   return 0
 }
 
-# The plan's repository has a screenshot hook (#267, #272). Without one forge-screenshots.py has nothing to do.
-forge_screens_here() { # forge_screens_here <plan>
+# There are pages to look at: the plan's repository has a screenshot hook (#267, #272), the checkout has pages, or a
+# task's brief asks for them. Without any of these forge-screenshots.py has nothing to do.
+forge_screens_here() { # forge_screens_here <plan> [<checkout>]
   local repo; repo="$(head -1 "$1/repo" 2>/dev/null)"
-  [ -n "$repo" ] && [ -e "$repo/.forge/screenshots" ]
+  [ -n "$repo" ] || return 1
+  [ -e "$repo/.forge/screenshots" ] || forge_pages_in "${2:-$repo}" || forge_screens_asked "$1"/tasks/*/prompt.md
 }
 
 # One line per feature that is on, from the plan files (what the run will do).
@@ -1622,7 +1624,7 @@ EOF
     echo "fast tier: $fast_roles — billed at a higher rate (codex service_tier=fast; claude fast mode needs extra usage enabled)"
   fi
   forge_features_table "$PLAN"
-  # Screenshots after merge (#267): nothing without the repo's .forge/screenshots.
+  # Who sees the pages of this project (#267): nothing for a project without any.
   ! forge_screens_here "$PLAN" || python3 "$SKILL_DIR/scripts/forge-screenshots.py" table "$PLAN" 2>/dev/null || true
   # Agents and per-task skills (#238, #234): nothing for a plan without them.
   [ ! -f "$PLAN/agents.json" ] || python3 "$SKILL_DIR/scripts/forge-skillset.py" table "$PLAN" 2>/dev/null || true
@@ -2503,10 +2505,10 @@ do_task_body() (
         --run-dir "$tdir" > "$tdir/dwarf.memory"
     # The messages queued for this task's next attempt (forge control steer, #134) are this attempt's.
     steer_take "$PLAN" "$id" "$attempt"
-    # A UI task's capture round (#272): offered only with the repo's hook, a ## Screens section, and an
-    # implementer whose session forge can continue (claude, openclaude).
+    # A UI task's capture round (#272): offered only with a ## Screens section, somebody who can take the
+    # pictures, and an implementer whose session forge can continue (claude, openclaude).
     rm -f "$tdir/dwarf.capture.offer" "$tdir/dwarf.capture.input"
-    if forge_screens_here "$PLAN"; then
+    if forge_screens_here "$PLAN" "$wt"; then
       python3 "$SKILL_DIR/scripts/forge-screenshots.py" offer "$PLAN" "$id" > "$tdir/dwarf.capture.offer" 2>/dev/null || rm -f "$tdir/dwarf.capture.offer"
     fi
     if [ -s "$tdir/dwarf.capture.offer" ]; then
@@ -2859,20 +2861,15 @@ do_task_body() (
   if [ "$findings_answered" = 1 ] && [ -s "$tdir/dwarf.last" ]; then
     prompt_extra+=(--reply "$tdir/dwarf.last")
   fi
-  # A UI task's captures (#272): this attempt and its base, taken outside every sandbox with the repo's
-  # .forge/screenshots, for the reviewer to see. Nothing without the hook and a ## Screens section.
-  local qa_images=() qa_image
+  # What the work looks like (#272): this attempt and its base, opened outside every sandbox by forge or by the
+  # repo's .forge/screenshots, for the reviewer to see, with what stood out on the page.
+  local qa_images=()
   : > "$tdir/qa-screens.txt"
-  if forge_screens_here "$PLAN" || [ -e "$tdir/qa-screens" ]; then
+  if forge_screens_here "$PLAN" "$wt" || [ -e "$tdir/qa-screens" ]; then
     python3 "$SKILL_DIR/scripts/forge-screenshots.py" review "$PLAN" "$id" "$base" "$reviewed" "$attempt" \
       > "$tdir/qa-screens.txt" || : > "$tdir/qa-screens.txt"
   fi
-  if [ -s "$tdir/qa-screens.txt" ] && [ -s "$tdir/qa-screens/images.list" ]; then
-    while IFS= read -r qa_image; do
-      qa_image="${qa_image%$'\r'}"
-      [ ! -f "$qa_image" ] || qa_images+=(--image "$qa_image")
-    done < "$tdir/qa-screens/images.list"
-  fi
+  [ ! -s "$tdir/qa-screens.txt" ] || forge_review_images "$tdir/qa-screens"
   # What became of the last review's repair stands until another review has judged that work with it.
   [ -n "$again" ] || rm -f "$tdir/review.fixes" "$tdir/review.fixes.diff"
   rm -f "$tdir/ran.txt"
@@ -3212,9 +3209,9 @@ merge_task() { # merge_task <plan> <id> -> 0 merged, 1 conflicted
     [ ! -f "$tdir/sweep.json" ] || python3 "$SKILL_DIR/scripts/forge-sweep.py" settle "$PLAN" "$id" >/dev/null 2>&1 || true
     forge_dataset_event merge --dir "$PLAN" --task "$id" --set status=MERGED --set commit="$reviewed" \
       --set integration="$integration"
-    # Screenshots of a UI task on the merged commit (#267): only with the repo's .forge/screenshots and the
-    # task's `## Screens` section. Detached, so the scheduler never waits; a failure is a warning, never a status.
-    ! forge_screens_here "$PLAN" || python3 "$SKILL_DIR/scripts/forge-screenshots.py" start "$PLAN" "$id" "$integration" || true
+    # Screenshots of a UI task on the merged commit (#267). Detached, so the scheduler never waits; a failure is a
+    # warning, never a status.
+    ! forge_screens_here "$PLAN" "$int_wt" || python3 "$SKILL_DIR/scripts/forge-screenshots.py" start "$PLAN" "$id" "$integration" || true
     return 0
   fi
   # Which files collided is the label for whether two tasks were coupled, and the abort

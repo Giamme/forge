@@ -479,6 +479,15 @@ final_review_body() {
     } > "$out/previous.md"
   fi
 
+  # What the whole work looks like, and what stands out on its pages: what the reviews of its tasks saw apart.
+  local qa_images=()
+  : > "$out/screens.txt"
+  if forge_screens_here "$plan" "$src"; then
+    python3 "$SKILL_DIR/scripts/forge-screenshots.py" final "$plan" "$(git -C "$src" rev-parse "$base^{commit}")" \
+      "$(git -C "$src" rev-parse "$tip^{commit}")" "$out" > "$out/screens.txt" || : > "$out/screens.txt"
+  fi
+  [ ! -s "$out/screens.txt" ] || forge_review_images "$out/screens"
+
   {
     cat "$out/context.md"
     python3 "$SKILL_DIR/scripts/forge-contract.py" qa --part head --kind final
@@ -487,6 +496,7 @@ final_review_body() {
     adopt_rows "$plan"
     cat "$out/notes.md"
     [ -s "$out/previous.md" ] && cat "$out/previous.md"
+    [ ! -s "$out/screens.txt" ] || { cat "$out/screens.txt"; echo; }
     local _tm="" _tm_flag=()
     if [ -f "$plan/qa_test_minutes" ]; then
       _tm="$(head -1 "$plan/qa_test_minutes" 2>/dev/null | tr -d ' \r')"
@@ -524,7 +534,8 @@ final_review_body() {
   fi
   local qa_cmd=(/bin/bash "$DISPATCH" qa "$spec" --repo "$review" --run-dir "$out"
       --review-base "$(cat "$out/review.base")" --ripwire-query-file "$out/context.md"
-      --prompt-file "$out/qa.input" ${yolo:+"$yolo"} $ft $tflag --output "${FORGE_OUTPUT:-summary}")
+      --prompt-file "$out/qa.input" ${yolo:+"$yolo"} $ft $tflag --output "${FORGE_OUTPUT:-summary}"
+      ${qa_images[@]+"${qa_images[@]}"})
   local cache_ttl; cache_ttl="$(session_cache_ttl "$plan")"
   FORGE_CACHE_TTL="$cache_ttl" FORGE_CAPABILITY_CACHE="${FORGE_CAPABILITY_CACHE:-$plan/capabilities}" \
     "${qa_cmd[@]}" ${rs_cont[@]+"${rs_cont[@]}"} > "$out/qa.out" 2>&1

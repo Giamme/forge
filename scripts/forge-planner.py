@@ -60,6 +60,7 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import forge_decompose  # noqa: E402
 import forge_groups  # noqa: E402
+import forge_look  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_utf8  # noqa: E402
 from forge_jev.coverage import split_requirements  # noqa: E402  (read-only use)
@@ -202,6 +203,23 @@ WHOLE_PROGRAM = (
     'at work: an implementer builds what its task says and nothing else.')
 
 
+# What forge's look at the pages reads (forge_look.py, views_of). Without it the look is at the start page.
+SCREENS = (
+    '**A task that changes what a person sees on a web page** gets a `## Screens` section in its prompt, before the '
+    'acceptance criteria: a line for each view that shows the change, at most four, with the path, the window widths and '
+    'what to press on the way there, such as `- /shop at 1280 and 390, press "Add to cart"`. Before the review forge '
+    'opens these views in a browser, with the change and without it, and gives the reviewer the pictures and the buttons '
+    'that a click does not reach. A task that shows on no page has no such section.')
+
+
+def shows_pages(repo, at, new: bool) -> bool:
+    """Whether forge can open this project's pages for the reviews; those of a new program (`new`) are still to come."""
+    if not repo:
+        return False
+    state = forge_look.state(Path(repo), at or 'HEAD')
+    return bool(state['by'] or (new and state['browser'] and not state['off']))
+
+
 def design_rule(piece: str) -> str:
     """What every implementer is told besides its prompt. A planner that did not know it wrote "a visually hidden
     text input" behind the stars of a rating, and the implementers built that over their own rule."""
@@ -212,7 +230,7 @@ def design_rule(piece: str) -> str:
 
 
 def build_prompt(request: str, level: str | None, repo=None, at=None) -> str:
-    rules = []
+    rules, new = [], new_program(repo, request, at)
     if level:
         rules.append(f'Decomposition level: {LEVEL_GUIDANCE[level]} The counts are guidance, '
                      'not quotas: a request with three natural seams yields three tasks at any level.')
@@ -255,7 +273,8 @@ def build_prompt(request: str, level: str | None, repo=None, at=None) -> str:
         'An example that itself holds a fenced block goes inside a longer fence (four backticks): a fence '
         'left open hides the acceptance criteria.',
         design_rule('task'),
-        *([WHOLE_PROGRAM] if new_program(repo, request, at) else []),
+        *([WHOLE_PROGRAM] if new else []),
+        *([SCREENS] if shows_pages(repo, at, new) else []),
         'Where tasks share a seam (an interface, a file format, a name), fix it in the `approach` of '
         'every task that touches it, so both sides build the same thing.',
         '**Keep each task** under about 7000 characters of prompt and 9 files. A smaller task with '
