@@ -9,7 +9,7 @@ import { addCause, causesOf, dropCause } from '../../../internal/extensions/buil
 import { commandOf, find, finderOf, groupsOf, linesOf, paint, partsOf, placesOf } from '../../../internal/extensions/builtin/ci/hub/log.js'
 import { branchesOf, commitsOf, groupOf, rateOf, share, sinceOf, standing, usual } from '../../../internal/extensions/builtin/ci/hub/past.js'
 import { brokeAt, jobOf, placeOf, runOf, stateOf, workOn, worst } from '../../../internal/extensions/builtin/ci/hub/shapes.js'
-import { inShort, stepIn, together, whyOf } from '../../../internal/extensions/builtin/ci/hub/why.js'
+import { inShort, reasonOf, stepIn, together, whyOf } from '../../../internal/extensions/builtin/ci/hub/why.js'
 import { about, ago, clip, dayOf, inBytes, into, lasted } from '../../../internal/extensions/builtin/ci/hub/words.js'
 import { parseYaml } from '../../../internal/extensions/builtin/ci/hub/yaml.js'
 import { many } from './ci-runs.js'
@@ -186,6 +186,33 @@ describe('why a step failed', () => {
     expect(why('ok one\n  FAIL the second thing\nok three\n1 failure(s)')).toMatchObject({ title: 'the second thing', n: 1 })
     expect(why('a\nb\nThe upload was denied by the server\nbye')).toMatchObject({ kind: 'other', title: 'The upload was denied by the server' })
     expect(why('nothing much')).toMatchObject({ title: 'It ended with exit code 1', n: 0, shows: ['nothing much'] })
+  })
+
+  // Before its log is read, the page says "Run npm run check failed". It must not say less once it is read.
+  it('is told by what ran, where the step does not say why', () => {
+    const failed = (name, script, step = 'Check', after = '') => {
+      const own = { number: 4, name: step, state: stateOf({ status: 'completed', conclusion: 'failure' }) }
+      const lines = linesOf(`##[group]Run ${script}\n${script}\nshell: bash\n##[endgroup]\nThree boats, two lamps\n${after}##[error]Process completed with exit code 1.`)
+      const job = { ...placeOf(name), name, state: own.state, steps: [own] }
+      return { job, why: reasonOf(job, { lines, parts: [{ step: own, from: 0, to: lines.length }] }) }
+    }
+    const title = ({ why: { title: said } }) => said
+    expect(title(failed('check', 'npm run check'))).toBe('npm run check ended with exit code 1')
+    expect(title(failed('check', 'npm ci\nnpm run check'))).toBe('Check ended with exit code 1') // either of them
+    // Nor do npm, pnpm and yarn say why a script failed.
+    for (const after of [
+      'npm error Lifecycle script `check` failed with error:\nnpm error code 1\nnpm error path /home/runner/work/shop/shop/web\nnpm error workspace web@1.0.0\nnpm error command failed\nnpm error command sh -c node check.mjs\n',
+      '\u2009ELIFECYCLE\u2009 Command failed with exit code 1.\n',
+      'error Command failed with exit code 1.\ninfo Visit https://yarnpkg.com/en/docs/cli/run for documentation about this command.\n',
+    ]) {
+      const one = failed('check', 'npm run check', 'Check', after)
+      expect(title(one)).toBe('npm run check ended with exit code 1')
+      expect(one.why.to).toBe(5) // the lines that show end where the script's own words do
+    }
+    // The jobs of a matrix ran a command each, and that is still one thing that failed.
+    const shard = (n) => failed(`unit (${n})`, `npm test -- --shard ${n}/3`, `Run npm test -- --shard ${n}/3`)
+    const groups = together([shard(1), shard(2), shard(3), failed('lint', 'npm run lint', 'Run npm run lint')])
+    expect(groups.map(({ jobs, title: said }) => [jobs.length, said])).toEqual([[3, 'Run npm test -- --shard … ended with exit code 1'], [1, 'npm run lint ended with exit code 1']])
   })
 })
 
