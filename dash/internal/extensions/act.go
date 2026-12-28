@@ -247,6 +247,8 @@ var actionEnvNames = map[string]bool{
 	"TMPDIR": true, "TEMP": true, "TMP": true,
 	"XDG_CONFIG_HOME": true, "XDG_DATA_HOME": true, "XDG_STATE_HOME": true, "XDG_CACHE_HOME": true,
 	"XDG_RUNTIME_DIR": true, "XDG_CONFIG_DIRS": true, "XDG_DATA_DIRS": true,
+	// A program that finds no settings where they usually are says that nobody is signed in, or asks who commits.
+	"GH_CONFIG_DIR": true, "GLAB_CONFIG_DIR": true, "GIT_CONFIG_GLOBAL": true,
 	// Windows: a program does not start, or finds no settings, without these.
 	"SYSTEMROOT": true, "SYSTEMDRIVE": true, "WINDIR": true, "USERPROFILE": true, "APPDATA": true,
 	"LOCALAPPDATA": true, "PROGRAMDATA": true, "PROGRAMFILES": true, "PROGRAMFILES(X86)": true,

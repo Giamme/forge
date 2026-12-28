@@ -129,6 +129,27 @@ def listing(text, limit=200):
     return result
 
 
+def repaired(text):
+    """How many findings the reply says its reviewer repaired itself ([FIXED], plan --review-fixes)."""
+    module = _load()
+    found = getattr(module, 'repaired', None)
+    try:
+        return len(found(text[:_MAX_CHARS])) if found and text else 0
+    except Exception:
+        return 0
+
+
+def reopened(text, why):
+    """The reply as forge keeps it once it did not take that repair, for the reason `why`: what the reviewer had marked
+    as repaired is open again (forge-contract.py's unfix). The reply as it is without a reason."""
+    module = _load() if text and why else None
+    unfix = getattr(module, 'unfix', None)
+    try:
+        return unfix(text, why) if unfix else text
+    except Exception:
+        return text
+
+
 def tests(text):
     """What the reply says about its tests (forge-contract.py's tests_report), or None."""
     module = _load()

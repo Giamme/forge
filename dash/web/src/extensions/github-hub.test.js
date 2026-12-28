@@ -1,5 +1,6 @@
 // The GitHub extension's own reading of what gh and git answer: its hub/, with no page.
 import { describe, expect, it, vi } from 'vitest'
+import { pullLine } from '../../../internal/extensions/builtin/github/hub/behind.js'
 import { besides, changedWords, linesOn, marksOf, pairsOf, parseDiff, patchOf } from '../../../internal/extensions/builtin/github/hub/diff.js'
 import { Drafts, empty, reviewOf, told } from '../../../internal/extensions/builtin/github/hub/draft.js'
 import { begun, facets, fits, parseQuery, termAt, textOf, toSearch, withTerm, withTerms } from '../../../internal/extensions/builtin/github/hub/filter.js'
@@ -267,6 +268,17 @@ it('reads issues, checks and branches', () => {
     { name: 'feat/a', sha: 'abc', at: '2026-12-22T10:00:00+01:00', upstream: 'origin/feat/a', title: 'Add a', here: true },
     { name: 'main', sha: 'def', at: '2026-12-20T10:00:00+01:00', upstream: null, title: 'First', here: false },
   ])
+})
+
+describe('a branch of this computer that GitHub is ahead of', () => {
+  it('is brought up to date by one line, whether it is checked out or not', () => {
+    const of = (more) => pullLine({ name: 'main', here: true, upstream: 'origin/main', ...more })
+    expect([of(), of({ upstream: null }), of({ here: false }), of({ here: false, upstream: 'theirs/trunk' })]).toEqual(['git pull', 'git pull origin main', 'git fetch origin main:main', 'git fetch theirs trunk:main'])
+  })
+
+  it('has no line where its name could be more than a name to a shell', () => {
+    for (const name of ['a;b', '$(id)', "it's", '-x', 'a b']) expect([name, pullLine({ name, here: false, upstream: null })]).toEqual([name, null])
+  })
 })
 
 describe('a diff', () => {

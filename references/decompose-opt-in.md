@@ -639,7 +639,7 @@ then stopped with its process group) is one warning line, `forge: warning: scree
 …`. It never changes a task's status or the run's verdict, and the scheduler never waits for it. A capture
 still going when the run ends finishes on its own. A sub-plan's tasks (the subtasks of a split task) are
 not captured: their task is, when it merges. `forge handoff` lists the captures (`screenshots` in
-`--json`), and forge-ui shows them as a gallery on the task. The screenshots are for people: forge never
+`--json`), and the app and forge-ui show them on the task. The screenshots are for people: forge never
 judges them, and nothing pauses for them.
 
 The hook also gets `FORGE_SCREENSHOTS_PHASE`: `merged` here, and `after`, `before` or `request` for the

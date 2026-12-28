@@ -44,6 +44,7 @@ import { aboutRun, aboutTask } from '@/lib/extension-pieces'
 import { beyondGoal, filesText, repoOf, SkillNames, TaskDetail, type Answered, type Controls, type Finding, type RunDetail, type Task } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
 import { useRead, useRun } from '@/lib/live'
+import { aboutPictures, pictured, screensOf } from '@/lib/looks'
 import { nextOf } from '@/lib/next'
 import { findTask, homeOf, ownName, partsOf, wholeOf } from '@/lib/parts'
 import { said, sureWord } from '@/lib/results'
@@ -64,6 +65,7 @@ import { usePlaced } from '@/workbench/use-pieces'
 import { Bank, Labelled, SetField, Spec, Why } from './controls-parts'
 import { OneModel } from './one-model'
 import { RunChain } from './chain-parts'
+import { LookTiles, RunLookTiles } from './looks'
 import { FindingCounts, RunModels, RunStats, RunVerdicts } from './run-facts'
 import { TaskAsk } from './task-asks'
 import { TaskLine } from './task-line'
@@ -123,6 +125,11 @@ function RunPage({ run }: { run: RunDetail }) {
     <div data-slot="details-run">
       <div className="flex flex-col gap-3 p-3">
         {long ? <Part title="What was asked">{said}</Part> : said}
+        {pictured(run).length > 0 && (
+          <Part title="How it looks">
+            <RunLookTiles run={run} />
+          </Part>
+        )}
         <RunStats totals={totals} />
         <div>
           <RunChain run={run} />
@@ -166,8 +173,10 @@ function TaskPage({ run, task }: { run: RunDetail; task: Task }) {
   const controls = settings.value
   const whole = wholeOf(task.id)
   const parts = partsOf(task)
-  // What its review found stands over its tries, and an answer in them: all of it comes together, so that nothing moves.
-  const settled = useSettled(!(task.trail.some((entry) => entry.verdict) || task.attempts?.some((one) => one.status === 'NEEDS_INPUT')) || !!detail || !!read.error)
+  // How it looks and what its review found stand over its tries, and an answer in them: all of it comes together, so that
+  // nothing moves.
+  const waits = !!task.screens || task.trail.some((entry) => entry.verdict) || task.attempts?.some((one) => one.status === 'NEEDS_INPUT')
+  const settled = useSettled(!waits || !!detail || !!read.error)
   const state = taskLook(task)
   const tries = triesOf(task, now)
   const time = taskTime(task, now)
@@ -235,6 +244,7 @@ function TaskPage({ run, task }: { run: RunDetail; task: Task }) {
       {task.summary?.text && <p className="m-0 text-body text-ink-2">{task.summary.text}</p>}
       {settled && (
         <>
+          {detail && <Looks task={task} home={home} detail={detail} />}
           {found && (
             <Part title={found.title}>
               <Findings
@@ -261,6 +271,23 @@ function TaskPage({ run, task }: { run: RunDetail; task: Task }) {
         </>
       )}
     </div>
+  )
+}
+
+// Looks are the task's pages, in the pictures that forge took of them, and what is to be said of those.
+function Looks({ task, home, detail }: { task: Task; home: { run: string; task: string }; detail: TaskDetail }) {
+  const { screens, wanted } = screensOf(home, detail)
+  const about = aboutPictures(task, detail)
+  if (!screens.length && !about.length) return null
+  return (
+    <Part title="How it looks">
+      {screens.length > 0 && <LookTiles screens={[...screens, ...wanted]} />}
+      {about.map((one) => (
+        <p key={one} className="m-0 text-body text-muted-foreground">
+          {one}
+        </p>
+      ))}
+    </Part>
   )
 }
 
@@ -373,6 +400,7 @@ function Tries({ run, task, tries, answers }: { run: string; task: string; tries
               </span>
               <span className="ml-auto flex-none mono-meta text-muted-foreground">{one.time ? duration(one.time) : ''}</span>
             </div>
+            {one.repair && <p className="m-0 text-pretty text-body text-ink-2">{one.repair}</p>}
             {answers.map((answered, i) => answered.attempt === one.n && <Reply key={i} task={task} of={answered} />)}
             {/* Its model is known a moment after the try began: the keys stand still before it. */}
             <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">

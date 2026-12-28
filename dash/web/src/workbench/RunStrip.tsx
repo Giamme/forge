@@ -68,7 +68,8 @@ export function RunStrip({ runKey: picked }: { runKey: string }) {
     )
   }
   // Work a person took in by hand is found when git is asked, which the page does while it shows (RunNext).
-  const taken = landing?.has && landing.branch && !summary.landed ? { ...summary, landed: { branch: landing.branch, at: null } } : summary
+  const there = landing?.has ? landing.branch : landing?.remote?.branch
+  const taken = there && !summary.landed ? { ...summary, landed: { branch: there, at: null } } : summary
   const look = runLook(taken)
   const solo = summary.kind === 'solo'
   const at = solo ? soloStage(summary, detail?.tasks[0], landing) : stageOf(taken, landing?.change?.files)

@@ -27,7 +27,7 @@
 #                                     [--no-dispatch]   (prepare it and start nothing: the next `run` dispatches it)
 #                                     [--timeout S] [--qa-threshold Pn|none|default] [--verify-retries N]
 #                                     [--retry-failed N] [--infra-retries M]
-#   forge-parallel.sh integrate <plan-dir> --approved [--verify-retries N] [--final-review <qa-spec>]
+#   forge-parallel.sh integrate <plan-dir> --approved [--verify-retries N] [--final-review <qa-spec> | --no-final-review]
 #   forge-parallel.sh review <plan-dir> [--qa <spec>] [--yolo-qa] [--qa-threshold Pn|none|default]
 #   forge-parallel.sh attribute <plan-dir> [--force]   (find a merge that breaks the failed verification)
 #   forge-parallel.sh verify <plan-dir> [--verify-retries N] [--verify-parallel N]   (verify the integration branch again, nothing else)
@@ -263,6 +263,12 @@ field() { # field <tasks.tsv> <id> <colname>
   awk -F'\t' -v id="$2" -v n="$(col_no "$3")" '!/^#/ && NF && $1==id {print $n; exit}' "$1"
 }
 all_ids() { awk -F'\t' '!/^#/ && NF {print $1}' "$1"; }
+
+# Not `all_ids … | grep -q`: grep leaves at the word it found, awk may still be writing then and is ended by SIGPIPE, and
+# with pipefail the answer is no for a task that is there.
+has_id() { # has_id <tasks.tsv> <id>
+  FORGE_ID="$2" awk -F'\t' '!/^#/ && NF && ($1 "") == (ENVIRON["FORGE_ID"] "") {found=1} END {exit !found}' "$1"
+}
 
 render_results_table() { # render_results_table <plan>
   local w
@@ -1197,7 +1203,7 @@ EOF
       case "$vdiff" in low|medium|high) ;; *) die "task '$vid' has difficulty '$vdiff' (expected low, medium or high)" ;; esac
       if [ "$vdeps" != "-" ]; then
         for vd in $(printf '%s' "$vdeps" | tr ',' ' '); do
-          all_ids "$T" | grep -qx "$vd" || die "task '$vid' depends on unknown task '$vd'"
+          has_id "$T" "$vd" || die "task '$vid' depends on unknown task '$vd'"
         done
       fi
     done < "$T"
@@ -1249,7 +1255,7 @@ EOF
     if [ "$deps" != "-" ]; then
       local d
       for d in $(printf '%s' "$deps" | tr ',' ' '); do
-        all_ids "$T" | grep -qx "$d" || die "task '$id' depends on unknown task '$d'"
+        has_id "$T" "$d" || die "task '$id' depends on unknown task '$d'"
       done
     fi
     # resolve dwarf. UNASSIGNED is a marker from a previous plan, not a user
@@ -2123,7 +2129,7 @@ record_retry_source() { # record_retry_source <tdir> <attempt>
   trail="$tdir/retry_sources.tsv"; tmp="$tdir/.retry_sources.tsv.tmp"
   [ -s "$tdir/retry_findings.md" ] || return 0
   src="$(cat "$tdir/retry_findings.source" 2>/dev/null)"
-  case "$src" in review|prereview|bounce|message|answer|prompt) ;; *) src=review ;; esac
+  case "$src" in review|prereview|bounce|message|cutoff|answer|prompt) ;; *) src=review ;; esac
   if [ -e "$trail" ]; then
     [ -f "$trail" ] && [ -r "$trail" ] || return 1
     awk -F'\t' -v n="$n" '$1 != n' "$trail" > "$tmp" 2>/dev/null || { rm -f "$tmp"; return 1; }
@@ -3312,7 +3318,7 @@ do_retry() {
   if [ "$pre_ok" = 1 ] && [ "$pre_n" != 0 ]; then
     [ "$pre_n" = 1 ] || die "retry: give --answer or --answer-file once"
     [ "$pre_novalue" = 0 ] || die "retry: $pre_have needs a value"
-    [ -s "$PLAN/tasks.tsv" ] && all_ids "$PLAN/tasks.tsv" | grep -qx "$id" || die "no task '$id' in this plan"
+    [ -s "$PLAN/tasks.tsv" ] && has_id "$PLAN/tasks.tsv" "$id" || die "no task '$id' in this plan"
     local pre_st; pre_st="$(task_status "$PLAN" "$id")"
     [ "$pre_st" = NEEDS_INPUT ] || die "retry: '$id' is $pre_st, not waiting for an answer; --answer and --answer-file only answer a NEEDS_INPUT task"
     if [ "$pre_have" = --answer-file ]; then
@@ -3324,7 +3330,7 @@ do_retry() {
   fi
   # A decision is judged the same way, before any option writes: a NEEDS_DECISION task is resumed
   # only by --decide or --dwarf with --reason and --approved, and --decide is for no other task.
-  if [ "$pre_ok" = 1 ] && [ -s "$PLAN/tasks.tsv" ] && all_ids "$PLAN/tasks.tsv" | grep -qx "$id"; then
+  if [ "$pre_ok" = 1 ] && [ -s "$PLAN/tasks.tsv" ] && has_id "$PLAN/tasks.tsv" "$id"; then
     # Before any option writes: an implemented group member has nothing to retry.
     [ "$(task_status "$PLAN" "$id")" != IMPLEMENTED ] || plans_implemented_refuse "$PLAN" "$id"
     retry_decision_gate "$PLAN" "$id" "$(task_status "$PLAN" "$id")" "$pre_decide" "$pre_dwarf" "$pre_reason" "$pre_approved"
@@ -3374,7 +3380,7 @@ do_retry() {
   export FORGE_OUTPUT="$OUTPUT"
   local T="$PLAN/tasks.tsv" tdir="$PLAN/tasks/$id"
   [ -s "$T" ] || die "no tasks.tsv in '$PLAN'"
-  all_ids "$T" | grep -qx "$id" || die "no task '$id' in this plan"
+  has_id "$T" "$id" || die "no task '$id' in this plan"
   [ -s "$PLAN/wt_root" ] || die "this plan has never been run — use 'run', not 'retry'"
   local st; st="$(task_status "$PLAN" "$id")"
   [ "$st" = "MERGED" ] && die "task '$id' already merged — nothing to retry"
@@ -4531,10 +4537,10 @@ do_run() {
     local retry_held
     # shellcheck disable=SC2086  # ids are single words
     retry_held="$(python3 "$SKILL_DIR/scripts/forge-schedule.py" held "$PLAN" $retry_ids 2>/dev/null)"
-    if printf '%s\n' "$retry_held" | grep -q '^auto'; then
+    if grep -q '^auto' <<< "$retry_held"; then
       echo "or let a run retry them itself:  forge-parallel.sh run $PLAN --retry-failed 1"
     fi
-    if printf '%s\n' "$retry_held" | grep -q '^held'; then
+    if grep -q '^held' <<< "$retry_held"; then
       echo "a run does not retry these by itself; use retry:"
       printf '%s\n' "$retry_held" | awk -F'\t' '$1=="held" {printf "  %s: %s\n", $2, $3}'
     fi
@@ -4600,6 +4606,18 @@ do_run() {
 user_tree_changes() { # user_tree_changes <repo>
   # By the person's own settings here: who has git leave out new files (status.showUntrackedFiles) is not asked about them.
   command git -C "$1" status --porcelain -- . ':(exclude).forge/memory.md' ':(exclude).forge/ledger.tsv' 2>/dev/null
+}
+
+# What keeps <commit> from going into the user's checkout, as `git status --porcelain` lines: the changes they have not
+# committed, else the new files of theirs that <commit> brings too. Any other new file git leaves as it is: it is in
+# nobody's way, and a stash, which is what a person would be told to make, does not take it.
+user_tree_in_the_way() { # user_tree_in_the_way <repo> <commit>
+  local changed path
+  changed="$(user_tree_changes "$1" | sed '/^??/d')"
+  [ -z "$changed" ] || { printf '%s\n' "$changed"; return 0; }
+  while IFS= read -r -d '' path; do
+    if [ -e "$1/$path" ] || [ -L "$1/$path" ]; then printf '?? %s\n' "$path"; fi
+  done < <(git -C "$1" diff --name-only -z --no-renames --diff-filter=A HEAD "$2" 2>/dev/null)
 }
 
 # --- verify -------------------------------------------------------------------
@@ -4713,17 +4731,22 @@ do_integrate() {
   cur="$(cd "$REPO" && git rev-parse --abbrev-ref HEAD)"
   [ "$cur" = HEAD ] && die "integration requires a checked-out user branch" 3
   [ "$cur" = "$int_br" ] && die "you are already on $int_br"
-  local dirty begun from to; dirty="$(user_tree_changes "$REPO")"
+  local dirty begun from to; dirty="$(user_tree_in_the_way "$REPO" "$int_br")"
   if [ -n "$dirty" ]; then
     # They may be those of an earlier integrate that was cut off, as by a power cut, or that could not put everything back.
     for begun in "$PLAN"/integrate-*/merging; do
       from='' to=''; [ ! -s "$begun" ] || read -r from to < "$begun"
       [ -z "$to" ] || [ "$from" != "$(git -C "$REPO" rev-parse HEAD)" ] || integrate_put_back "$REPO" "$from" "$to"
     done
-    dirty="$(user_tree_changes "$REPO")"
+    dirty="$(user_tree_in_the_way "$REPO" "$int_br")"
   fi
-  [ -z "$dirty" ] || die "working tree is dirty — commit or stash before integrating (forge's own .forge/memory.md and .forge/ledger.tsv do not count):
-$(printf '%s\n' "$dirty" | head -10)"
+  case "$dirty" in
+    '') ;;
+    '??'*) die "new files of yours are in the way: the run brings files with the same names. Commit, move or remove yours before integrating:
+$(printf '%s\n' "$dirty" | head -10)" ;;
+    *) die "working tree is dirty — commit or stash before integrating (new files that the run does not bring, and forge's own .forge/memory.md and .forge/ledger.tsv, do not count):
+$(printf '%s\n' "$dirty" | head -10)" ;;
+  esac
   # Verify the actual combined candidate, including changes on the user's branch.
   local parent target candidate candidate_sha out
   parent="$(git -C "$REPO" rev-parse HEAD)" || return 3
@@ -4764,11 +4787,13 @@ $(printf '%s\n' "$dirty" | head -10)"
   # Opt-in whole-run review of the combined candidate, after verification and before the
   # user's branch moves. Per-task review only ever saw one slice at a time.
   # A profile that names a final reviewer (#48) asks for this review: --final-review wins, then the spec
-  # `review` or an earlier --final-review left in final_qa, then the profile's own.
+  # `review` or an earlier --final-review left in final_qa, then the profile's own. --no-final-review leaves it out.
   if [ -z "$PP_FINAL_REVIEW" ] && [ -f "$PLAN/profile.json" ]; then
     local pf_final; pf_final="$(forge_profile_py value "$PLAN/profile.json" routing.final_reviewer 2>/dev/null)"
     pf_final="${pf_final#*$'\t'}"
-    if [ -n "$pf_final" ]; then
+    if [ -n "$pf_final" ] && [ "$PP_NO_FINAL_REVIEW" = 1 ]; then
+      note "final review: left out, as asked; the plan's profile names $pf_final for it"
+    elif [ -n "$pf_final" ]; then
       PP_FINAL_REVIEW="$(head -1 "$PLAN/final_qa" 2>/dev/null | tr -d ' \r')"
       [ -n "$PP_FINAL_REVIEW" ] || PP_FINAL_REVIEW="$pf_final"
       note "final review: $PP_FINAL_REVIEW, from the plan's profile"
@@ -4783,7 +4808,7 @@ $(printf '%s\n' "$dirty" | head -10)"
   [ "$(git -C "$REPO" rev-parse --abbrev-ref HEAD)" = "$cur" ] &&
     [ "$(git -C "$REPO" rev-parse HEAD)" = "$parent" ] &&
     [ "$(git -C "$REPO" rev-parse "$int_br")" = "$target" ] &&
-    [ -z "$(user_tree_changes "$REPO")" ] || {
+    [ -z "$(user_tree_in_the_way "$REPO" "$candidate_sha")" ] || {
       integrate_record "$out" moved "$cur" "$parent" "$target"; die "branch or working tree changed during verification" 3; }
   # From here on `forge control stop --now` leaves it alone. The two commits are for an integrate after this one, should this one be
   # cut off. Where even this line does not fit on the disk, git would not come far either.

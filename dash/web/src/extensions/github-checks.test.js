@@ -162,7 +162,7 @@ describe('the checks of a pull request', () => {
     expect(words(row('unit (macos)'))).toContain('It failed of the same as unit (ubuntu). Show its log')
     press('Start a run that mends it', row('unit (ubuntu)'))
     await until(() => expect(shop.bridge.ui.startRun).toHaveBeenCalled())
-    expect(shop.bridge.ui.startRun.mock.calls[0][0]).toEqual({ branch: 'feat/search', goal: expect.stringContaining('It is on the branch feat/search. "unit (macos)" failed of the same. It failed in "Run make":') })
+    expect(shop.bridge.ui.startRun.mock.calls[0][0]).toEqual({ branch: 'feat/search', commit: '89e6b28a840e6067bc444b4b6ec160d4f24592c8', goal: expect.stringContaining('It is on the branch feat/search. "unit (macos)" failed of the same. It failed in "Run make":') })
     press('Show its log')
     await until(() => expect($$('.checks pre')).toHaveLength(3))
   })

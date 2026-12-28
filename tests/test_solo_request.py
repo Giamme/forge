@@ -243,6 +243,8 @@ class RepairTests(SoloRequestCase):
         self.assertIn('[P2][CONFIRMED] change.txt:1', (run / 'qa.last').read_text())
         self.assertEqual((run / 'verdict').read_text().strip(), 'FAIL')
         self.assertIn('+implemented', (run / 'changes.diff').read_text())
+        logged = (run / 'review.fixes.tsv').read_text().rstrip('\n').split('\t')
+        self.assertEqual(logged[1:], ['1', 'refused it changed 2 lines, over the limit of 1'])
 
     def test_what_it_did_not_report_or_judge_stays_in_its_copy(self):
         for qa, state in ((dict(findings='Nothing found.'), 'left 2\n'), (dict(findings='I stopped here.', verdict='none'), None)):

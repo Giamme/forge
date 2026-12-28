@@ -618,7 +618,7 @@ export class Inspector {
       studio.attempt(() => studio.act(`Edit ${entry.inline ? 'its own style' : entry.selector}`, (draft) => setStyle(draft, view, one.key, values, entry.inline ? 'element' : entry, rules)))
     }
     const limit = entry.inline ? null : limitIn(entry.rule)
-    return html`<div class="rule">
+    return html`<div class="css-rule">
       <header><code>${entry.inline ? 'style, on the element' : entry.selector}</code><small>${entry.inline ? '' : (entry.sheet.path ?? 'this page')}${limit ? ` · ${lower(saysReach(limit))}` : ''}${entry.count > 1 ? ` · ${entry.count}` : ''}</small></header>
       <textarea class="source" spellcheck="false" rows=${Math.max(1, decls.length)} aria-label=${`What ${entry.inline ? 'its own style' : entry.selector} says`} ?readonly=${studio.readOnly} .value=${typing(text, `${this.about} ${entry.sheet?.path} ${entry.selector}`)} @change=${write}></textarea>
       ${beaten.length ? html`<small class="fd-caption">A stronger rule says ${beaten.join(', ')}.</small>` : nothing}

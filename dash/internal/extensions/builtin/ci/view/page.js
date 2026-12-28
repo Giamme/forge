@@ -305,7 +305,8 @@ export class Page {
     this.startRun(run, goalOf(run, jobs, why, log?.lines, { cause, since, url: jobs[0].url }))
   }
   startRun(run, goal) {
-    this.forge.ui.startRun({ goal, branch: workOn(run, this.desk.heads) }).catch((error) => this.desk.fail(error))
+    const { desk } = this
+    this.forge.ui.startRun({ goal, ...workOn(run, { heads: desk.heads, newest: desk.branch(run.branch)?.runs[0] }) }).catch((error) => desk.fail(error))
   }
 
   // faultsOf are the mistakes in the file of a run that GitHub could not begin, as far as the file shows them.

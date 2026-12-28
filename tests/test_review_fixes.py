@@ -493,6 +493,37 @@ class RunTests(unittest.TestCase):
         self.assertIn('[P2][CONFIRMED] a.txt:1', (task / 'qa.last').read_text())
         self.assertFalse((task / 'merged').exists())
 
+    def test_a_repair_over_the_limit_goes_to_the_next_attempt_instead_of_being_lost(self):
+        p, _table = self.plan('--review-fixes')
+        repaired = ''.join(f'line {n}\n' for n in range(8))
+        self.scenario({'a.qa.1': {'writes': {'a.txt': repaired}, 'findings': FIXED, 'verdict': 'PASS'},
+                       'a.dwarf.2': {'no_edit': True, 'files': {'a.txt': repaired}}})
+        self.env['FORGE_FIX_MAX_LINES'] = '5'
+        result = self.run_script('forge-parallel.sh', 'run', p, '--retry-failed', 1)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(self.calls(), ['dwarf', 'qa', 'dwarf', 'qa'])
+        task = p / 'tasks/a'
+        carried = task / 'retry_findings.fixes.diff'
+        told = (task / 'dwarf.input').read_text()
+        self.assertIn(f'to repair these findings are in {carried}, as a diff on top of the work it reviewed.', told)
+        self.assertIn('over the limit of 5), so what it had marked fixed is open again.', told)
+        self.assertIn('+line 7\n', carried.read_text())
+        # Each attempt keeps what became of its reviewer's repair: the next review replaces review.fixes.
+        said = [line.split('\t')[1:] for line in (task / 'review.fixes.tsv').read_text().splitlines()]
+        self.assertEqual(said, [['1', 'refused it changed 9 lines, over the limit of 5']])
+
+    def test_what_a_reviewer_did_in_a_copy_of_other_work_is_no_repair_to_go_on_from(self):
+        p, _table = self.plan('--review-fixes')
+        task = p / 'tasks/a'
+        (task / 'qa.last').write_text(FIXED + '\nFORGE_VERDICT: PASS\n')
+        (task / 'review.fixes.diff').write_text('diff --git a/a.txt b/a.txt\n')
+        for why, handed in (('its copy no longer holds the reviewed change', False), ('it changed 201 lines, over the limit of 200', True)):
+            (task / 'review.fixes').write_text(f'refused {why}\n')
+            subprocess.run(['bash', '-c', 'SKILL_DIR="$1"; . "$1/scripts/forge-lib-task.sh"; carry_findings "$2"', '_', str(ROOT), str(task)],
+                           env=self.env, check=True)
+            self.assertEqual((task / 'retry_findings.fixes.diff').exists(), handed, why)
+            self.assertEqual('as a diff on top of the work it reviewed' in (task / 'retry_findings.md').read_text(), handed, why)
+
     def test_one_task_on_the_whole_repository_takes_a_repair_in_a_file_it_did_not_touch(self):
         p, _table = self.plan('--review-fixes', files='.')
         self.scenario({'a.qa.1': {'writes': {'base.txt': 'repaired\n'}, 'findings': FIXED, 'verdict': 'PASS'}})

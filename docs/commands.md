@@ -66,7 +66,7 @@ forge run show PLAN_DIR [--log-lines N] [--planner-events N]
 forge run start PLAN_DIR [run flags…]
 forge run verify PLAN_DIR [verify flags…]
 forge run review PLAN_DIR [--qa SPEC] [review flags…]
-forge run integrate PLAN_DIR --approved [--final-review SPEC] [integrate flags…]
+forge run integrate PLAN_DIR --approved [--final-review SPEC | --no-final-review] [integrate flags…]
 forge run split PLAN_DIR TASK --reason TEXT --approved [--planner SPEC] [--fresh] [--harness H] [--take-over]
 forge run split PLAN_DIR --stop
 forge run discard PLAN_DIR
@@ -559,7 +559,8 @@ tasks that merged after it. Each issue carries a hidden
 fingerprint, so a finding is never filed twice, by this command or by gh-proman, also when
 the repository was renamed on GitHub in between. Also:
 `--min-severity`, `--repo`, `--lang`, `--label`, `--confirm-new`, `--max-issues` (default 10; pass
-the size of a `--only` selection).
+the size of a `--only` selection), `--title` (one issue of all that is drafted, with that title).
+Findings kept to file with the same draft, as a triage's issue keeps them, are one issue too.
 
 | Flag | Does |
 |---|---|
@@ -1031,7 +1032,7 @@ Without `--request` you write two files into the run directory; forge does the r
 | `dwarf.last` / `qa.last` | each role's final message, also printed at the end (up to 12,000 characters each) |
 | `changes.diff` | exactly what the reviewer read, and the repair forge took from it; of a run that ended before its review, what the dwarf had changed until then |
 | `verdict` | `PASS`, `FAIL`, `UNKNOWN` or `NOCHANGES` |
-| `review.fixes`, `review.fixes.diff` | what the reviewer repaired: `taken`, `refused` with the reason, or `left` |
+| `review.fixes`, `review.fixes.diff` | what the reviewer repaired: `taken`, `refused` with the reason, or `left`; `review.fixes.tsv` keeps it of every attempt |
 | `<role>.{input,log,resolved,cmd}` | the prompt, the transcript, the resolution, the command |
 
 A solo run has one implementer: `--dwarf-low`, `--dwarf-medium` and `--dwarf-high`, which only
@@ -1145,7 +1146,7 @@ forge-parallel.sh adopt     <plan-dir> <commit|a..b> | --head --reason "<why>" [
 forge-parallel.sh review    <plan-dir> [--qa <spec>] [--yolo-qa] [--qa-threshold P0|P1|P2|P3|none|default]
 forge-parallel.sh attribute <plan-dir> [--force]
 forge-parallel.sh verify    <plan-dir> [--verify-retries N] [--verify-parallel N] [--setup-before-verify | --no-setup-before-verify]
-forge-parallel.sh integrate <plan-dir> --approved [--final-review <qa-spec>] [--verify-retries N]
+forge-parallel.sh integrate <plan-dir> --approved [--final-review <qa-spec> | --no-final-review] [--verify-retries N]
                                      [--verify-parallel N] [--setup-before-verify | --no-setup-before-verify]
 forge-parallel.sh split     <plan-dir> <new-plan-dir> --tasks <id,id> [--dry-run]
 forge-parallel.sh combine   <new-plan-dir> <plan-dir> <plan-dir>... [--verify <cmd>] [--dry-run]
@@ -1288,6 +1289,7 @@ in a profile saved before forge 0.23, is still accepted and never applied or sho
 budget. `integrate` with no `--final-review`, when the profile names
 `routing.final_reviewer`, reviews the whole run: the spec already in `final_qa` if that
 file has one, else the profile's spec, and prints `final review: SPEC, from the plan's profile`.
+`--no-final-review` leaves that review out this once.
 The other routing and policy keys were copied into plan files when the profile was frozen.
 
 Solo freezes the same file in the solo run dir. From a profile it takes the dwarf and the

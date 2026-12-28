@@ -30,6 +30,23 @@ describe('the notices of extensions', () => {
     expect(document.querySelectorAll('[data-slot=toast]')).toHaveLength(MOST_NOTICES)
   })
 
+  it('say a thing once, however often it comes while it is up', () => {
+    render(<Toaster />)
+    const there = () => [...document.querySelectorAll('[data-slot=toast]')].map((one) => one.querySelector('[data-slot=toast-title]')?.textContent)
+    act(() => {
+      extensionNotice('again', { title: 'Copied', description: 'Again', data: { lamp: 'green' } })
+      extensionNotice('again', { title: '6 files made', description: 'Again', data: { lamp: 'green' } })
+      for (let n = 0; n < 5; n++) extensionNotice('again', { title: 'Copied', description: 'Again', data: { lamp: 'green' } })
+    })
+    expect(there().sort()).toEqual(['6 files made', 'Copied'])
+    // What a key does is of its own notice: two of those stay two.
+    act(() => {
+      for (let n = 0; n < 2; n++) extensionNotice('again', { title: 'Deleted', actionProps: { children: 'Undo' } })
+    })
+    // The oldest had to go for them: the files, since Copied came again after it.
+    expect(there().sort()).toEqual(['Copied', 'Deleted', 'Deleted'])
+  })
+
   it('beat for nothing: the amber of what is at work is a remark in a notice', () => {
     render(<Toaster />)
     act(() => {

@@ -24,12 +24,14 @@ const within = (path, named) => named === '' || path === named || path.startsWit
 
 // brokenRules holds the links of one state against the layers and rules:
 //   [{id, rule | layers: [from, to], links: [{link, uses}], outside}]
-// Of the links only those of the code itself count: pages that call the addresses of a service, and what people wrote
-// down, go against nothing. Types are let through a layer, since they leave nothing in the program that runs.
+// Of the links only those of the code itself count: pages that call the addresses of a service, what people wrote down
+// and what tests use go against nothing, but for a rule that is about tests. Types are let through a layer, since they
+// leave nothing in the program that runs.
 export function brokenRules(atlas, side = 'after') {
   return atlas.once(`broken ${side}`, () => {
     const { rules = [] } = atlas.book ?? {}
     const out = new Map()
+    const isFree = (id, rule) => atlas.isTest(id) && !(rule?.from && atlas.isTest(atlas.at(rule.from)))
     const add = (id, more, link, uses) => {
       const one = out.get(id) ?? out.set(id, { id, ...more, links: [] }).get(id)
       one.links.push({ link, uses })
@@ -39,8 +41,9 @@ export function brokenRules(atlas, side = 'after') {
       if (!uses.length) continue
       const real = uses.filter(runs)
       const [from, to] = [layerOf(atlas, link.from), layerOf(atlas, link.to)]
-      if (from && to && real.length && to.place < from.place) add(`layer ${from.id} ${to.id}`, { layers: [from, to] }, link, real)
+      if (from && to && real.length && to.place < from.place && !isFree(link.from)) add(`layer ${from.id} ${to.id}`, { layers: [from, to] }, link, real)
       for (const rule of rules) {
+        if (isFree(link.from, rule)) continue
         if (rule.never && !isOutside(rule.never) && within(link.from, rule.from) && within(link.to, rule.never) && !within(link.from, rule.never)) add(`rule ${rule.id}`, { rule }, link, uses)
         if (rule.only && !isOutside(rule.to) && within(link.to, rule.to) && !within(link.from, rule.only) && !within(link.from, rule.to)) add(`rule ${rule.id}`, { rule }, link, uses)
       }
@@ -55,7 +58,7 @@ export function brokenRules(atlas, side = 'after') {
       // What a compose file says of a folder has no line: a service that waits for a database does not use it by that.
       const uses = at.filter(([path, line]) => {
         const here = side === 'before' ? atlas.nowAt(path) : path
-        return line > 0 && atlas.at(here) !== null && (rule.never ? within(here, rule.from) : !within(here, rule.only))
+        return line > 0 && atlas.at(here) !== null && !isFree(atlas.at(here), rule) && (rule.never ? within(here, rule.from) : !within(here, rule.only))
       })
       if (uses.length) out.set(`rule ${rule.id}`, { id: `rule ${rule.id}`, rule, outside: named, links: [{ link: null, uses: uses.map(([path, line]) => ({ from: path, line, kind: '' })) }] })
     }

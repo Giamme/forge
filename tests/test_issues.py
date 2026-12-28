@@ -298,6 +298,31 @@ class ForgeIssuesTests(unittest.TestCase):
         self.assertTrue(any('0' * 12 in n for n in out['notes']))
         self.run_issues(str(self.plan), '--only', 'xyz', code=2)
 
+    def test_a_title_makes_one_issue_of_what_is_drafted(self):
+        self.write_state(issues=[{'number': 4, 'url': 'https://github.com/o/r/issues/4', 'state': 'OPEN',
+                                  'title': 'Receipts replay too late', 'body': 'by hand'}])
+        fp = self.forge_issues(str(self.plan))['findings'][0]['fp']
+        draft = self.forge_issues(str(self.plan), '--only', fp, '--title', ' Receipts replay too late ')['drafts'][0]
+        self.assertEqual((draft['title'], draft['same_title']),
+                         ('Receipts replay too late', 'https://github.com/o/r/issues/4'))
+        self.assertEqual(self.created(), [])
+        out = self.forge_issues(str(self.plan), '--only', fp, '--title', 'Companies come before their receipt', '--apply')
+        self.assertEqual([(c['title'], c['url']) for c in out['created']],
+                         [('Companies come before their receipt', 'https://github.com/o/r/issues/2')])
+        self.assertIn('Company creation runs before the receipt replay', self.gh_state()['issues'][-1]['body'])
+        # One title for the two that are left: one issue with both, of which each is known again.
+        out = self.forge_issues(str(self.plan), '--include-plausible', '--title', 'Small things of the import', '--apply')
+        self.assertEqual([c['title'] for c in out['created']], ['Small things of the import'])
+        body = self.gh_state()['issues'][-1]['body']
+        self.assertIn('Forge review findings left open in run `plan` (2).', body)
+        self.assertEqual(body.count('<!-- forge:finding fp='), 2)
+        self.assertEqual(self.forge_issues(str(self.plan), '--include-plausible')['summary']['already_filed'], 3)
+        self.forge_issues(str(self.plan), '--dismiss', fp, '--title', 'Not this', code=2)
+        for bad in ('', '  ', 'two\nlines', 'x' * 201):
+            self.assertIn('--title is one line of 1 to 200 characters',
+                          self.forge_issues(str(self.plan), '--only', fp, '--title', bad, code=2))
+        self.assertEqual(len(self.gh_state()['issues']), 3)
+
     def test_whole_run_review_is_current_only(self):
         old = self.review_dir(self.plan, 'final-review-0-1', ['- [P1][CONFIRMED] src/old.ts:1 — Superseded thing.'])
         cur = self.review_dir(self.plan, 'final-review-1-1', ['- [P1][CONFIRMED] src/a.ts:1 — Current thing.'])

@@ -4,6 +4,7 @@ import '../~kit/controls.js'
 import { forge } from '../~kit/forge-kit.js'
 import { html, nothing, render, repeat } from '../~kit/html.js'
 import { Readers } from '../ai/reader.js'
+import { Behind, pullLine } from '../hub/behind.js'
 import { carried } from '../hub/carry.js'
 import { awayOf, fits, only, parseQuery, toSearch } from '../hub/filter.js'
 import { Gh, troubleIn } from '../hub/gh.js'
@@ -17,6 +18,7 @@ const MOST = 8 // things a message takes
 const ROOM = 7_600 // characters of a message for all that is attached
 
 const app = document.getElementById('app')
+const gh = new Gh(forge)
 const hello = await forge.hello
 const readers = new Readers()
 const onRun = hello.piece?.slot === 'run.sections'
@@ -36,6 +38,7 @@ let me = null
 let repo = null
 let at = 0
 let round = 0 // the newest reading counts: an earlier one may be about another run, or from before a change
+const behind = new Behind(() => draw(), (one) => !document.hidden && one.number === pull?.number)
 
 async function readRun() {
   const mine = ++round
@@ -59,11 +62,13 @@ async function readRun() {
 
 async function merge() {
   try {
-    await new Gh(forge).change('pr-merge', { number: String(pull.number), how: wayInto(pull, repo), sha: pull.sha })
+    await gh.change('pr-merge', { number: String(pull.number), how: wayInto(pull, repo), sha: pull.sha })
   } catch (error) {
     notice(troubleIn(error).told('It was not merged'))
   }
 }
+
+const bring = (own) => forge.terminal.open({ line: pullLine(own), title: clip(`Bring ${own.name} up to date`, 80) }).catch(tell)
 
 // again reads anew what may have changed.
 function again() {
@@ -80,12 +85,14 @@ function ofRun() {
   const asked = pull.asked.filter((login) => !pull.verdicts.some((one) => one.who === login))
   const said = { approved: ['green', 'approved'], changes: ['red', 'asked for changes'] }
   const ready = live && pull.state === 'open' && stageOf(pull, me) === 'ready' && !held(pull) && repo.writes && !hello.read_only
+  const own = behind.branch(gh, pull)
   return html`<article class="pull">
     <header>${mark(pull)}<button type="button" class="words" @click=${() => open({ pr: pull.number })}>${pull.title}</button><span>#${pull.number}</span></header>
     <p>${pill(pull)}${live ? html`<span>${listed(whyOf(pull, me))}</span>` : html`<span>${pull.mergedBy ?? pull.author} ${when(pull.merged ?? pull.closed)}</span>`}</p>
     ${live && checks.length ? html`<ul>${bad.slice(0, 4).map((one) => html`<li><button type="button" class="words" @click=${() => open({ pr: pull.number, tab: 'checks' })}><fd-lamp state=${one.lamp} label=${one.word}></fd-lamp>${one.name}<span>${one.word}</span></button></li>`)}${passed ? html`<li><span class="line"><fd-lamp state="green" decorative></fd-lamp>${bad.length ? `${passed} more passed` : `${plural(passed, 'check')} passed`}</span></li>` : nothing}</ul>` : nothing}
     ${live && (pull.verdicts.length || asked.length) ? html`<div class="people">${pull.verdicts.map(({ who: login, state }) => html`<span>${who(login, { small: true })}${said[state] ? html`<fd-lamp state=${said[state][0]} label=${`${login} ${said[state][1]}`} title=${`${login} ${said[state][1]}`}></fd-lamp>` : nothing}</span>`)}${asked.map((login) => html`<span>${who(login, { small: true })}<fd-lamp state="hollow-amber" label=${`${login} was asked`} title=${`${login} was asked for a review`}></fd-lamp></span>`)}</div>` : nothing}
-    <footer>${key('Open it', () => open({ pr: pull.number }), { icon: 'git-pull-request' })}${ready ? key('Merge', merge, { icon: 'git-merge', variant: 'primary' }) : nothing}<span class="fd-spacer"></span>${tool('external-link', 'Open it on GitHub', () => forge.ui.openUrl({ url: pull.url }).catch(tell), { size: 14 })}</footer>
+    ${own ? html`<ul><li><span class="line"><fd-lamp state="hollow-amber" decorative></fd-lamp>Your own ${own.name} does not have it yet</span></li></ul>` : nothing}
+    <footer>${key('Open it', () => open({ pr: pull.number }), { icon: 'git-pull-request' })}${own && pullLine(own) && !hello.read_only ? key(`Bring ${clip(own.name, 40)} up to date`, () => bring(own), { variant: 'primary', tip: 'Opens a terminal with the line typed: read it, and press Enter' }) : nothing}${ready ? key('Merge', merge, { icon: 'git-merge', variant: 'primary' }) : nothing}<span class="fd-spacer"></span>${tool('external-link', 'Open it on GitHub', () => forge.ui.openUrl({ url: pull.url }).catch(tell), { size: 14 })}</footer>
   </article>`
 }
 

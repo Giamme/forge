@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { AgentList, Controls, ExecutionDetail, FinalReviewDetail, RunDetail, RunList, type RunSummary, SkillNames, TaskChecks, TaskDetail, Transcript } from './forge'
 import { DiffDetail } from './diff'
 import { FilesAnswer, RunFindings } from './files'
+import { screensOf } from './looks'
 import { onlyOpened } from './opened-folders'
 import { Findings, Memories, ProjectDetail, ProjectList, Triage } from './projects'
 import { problemsOf, type Shape } from './shape'
@@ -19,14 +20,29 @@ const ROOT = fileURLToPath(new URL('../../../..', import.meta.url))
 const BOOTSTRAP = 'import sys; sys.path.insert(0, sys.argv.pop(1)); from forge_ui.__main__ import main; sys.exit(main(sys.argv[1:]))'
 // forge-ui's rich plan and solo fixtures, and a plan with a task split twice, made with forge's own
 // decomposition module, as forge-ui's decomposition tests make it. The solo run and the split plan
-// worked in repositories that are here: the first has a memory, the second has none yet.
+// worked in repositories that are here: the first has a memory, the second has none yet. A task of the rich plan has
+// pictures of its pages, of every kind that forge takes.
 const FIXTURES = `
-import sys, pathlib
+import json, sys, pathlib
 root, base = sys.argv[1], pathlib.Path(sys.argv[2])
 sys.path[:0] = [root + '/ui/tests', root + '/ui', root + '/scripts']
 import run_fixture, forge_decompose
 rich = run_fixture.make_plan(base)
 (rich / 'tasks' / 'reader' / 'answers.jsonl').write_text('{"at": 5, "attempt": 1, "question": "Which one?", "answer": "The first"}\\n')
+def pictures(folder, index, *inside):
+    at = rich / 'tasks' / 'reader' / folder
+    for name in inside:
+        (at / name).mkdir(parents=True)
+        (at / name / '1-start.png').write_bytes(b'\\x89PNG\\r\\n\\x1a\\n')
+    (at / 'index.json').write_text(json.dumps(index))
+one = {'file': '1-start.png', 'commit': 'c1', 'route': '/', 'width': 1280, 'state': 'empty', 'title': 'The start page'}
+came = {'status': 'ok', 'reason': None, 'commit': 'c1', 'images': [one]}
+when = {'task': 'reader', 'attempt': '1', 'started': 3.5, 'ended': 4.5}
+pictures('screenshots', {**when, **came}, '')
+pictures('capture-request', {**when, **came, 'request': 'the start page'}, '')
+named = {'file': '1-start.png', 'path': 'docs/start.png', 'source': 'repo', 'note': 'as drawn'}
+pictures('qa-screens', {**when, 'status': 'ok', 'after': came, 'before': {**came, 'images': [{**one, 'width': 'wide'}]}, 'references': [named],
+                        'missing_references': [{'path': 'docs/end.png', 'reason': 'no such file'}]}, 'after', 'before', 'reference')
 print(rich)
 solo = run_fixture.make_solo(base)
 (base / 'told' / '.forge').mkdir(parents=True)
@@ -137,7 +153,7 @@ describe.skipIf(!PYTHON)("forge-ui's answers fit the app's shapes", () => {
   it('the run list, every run, task, check and step', async () => {
     const { runs } = await fits('/api/runs', RunList)
     expect(runs.length).toBeGreaterThan(3)
-    const seen = { plans: 0, solos: 0, subPlans: 0, tasks: 0, executions: 0, now: 0, split: 0, finalReviews: 0, controls: 0, transcripts: 0, diffs: 0, pinned: 0, answers: 0 }
+    const seen = { plans: 0, solos: 0, subPlans: 0, tasks: 0, executions: 0, now: 0, split: 0, finalReviews: 0, controls: 0, transcripts: 0, diffs: 0, pinned: 0, answers: 0, pictures: 0 }
     // The Diff panel's answers: a task's diff, the diff a review read, a final review's combined diff.
     const diff = async (path: string) => {
       const answer = await fits(path, DiffDetail)
@@ -168,7 +184,16 @@ describe.skipIf(!PYTHON)("forge-ui's answers fit the app's shapes", () => {
       for (const task of run.tasks) {
         seen.tasks++
         if (task.now) seen.now++
-        seen.answers += (await fits(`/api/runs/${key}/tasks/${enc(task.id)}`, TaskDetail)).answers?.length ?? 0
+        const detail = await fits(`/api/runs/${key}/tasks/${enc(task.id)}`, TaskDetail)
+        seen.answers += detail.answers?.length ?? 0
+        // Each picture is at the address that the app asks for it at.
+        const { screens, wanted } = screensOf({ run: key, task: task.id }, detail)
+        if (task.screens?.images) expect(screens.length).toBeGreaterThan(0)
+        for (const { address } of [...screens, ...wanted].flatMap((page) => page.looks)) {
+          const picture = await fetch(base + address)
+          expect([picture.status, picture.headers.get('content-type')], address).toEqual([200, 'image/png'])
+          seen.pictures++
+        }
         await fits(`/api/runs/${key}/tasks/${enc(task.id)}/checks`, TaskChecks)
         await diff(`/api/runs/${key}/tasks/${enc(task.id)}/diff`)
         for (const execution of task.executions) {
@@ -202,6 +227,7 @@ describe.skipIf(!PYTHON)("forge-ui's answers fit the app's shapes", () => {
     expect(seen.diffs).toBeGreaterThan(0)
     expect(seen.pinned).toBeGreaterThan(0)
     expect(seen.answers).toBe(1)
+    expect(seen.pictures).toBeGreaterThanOrEqual(5) // before its task, at work, in review, merged, and the one its brief names
     expect(seen.executions).toBeGreaterThan(seen.tasks)
   }, 120_000)
 

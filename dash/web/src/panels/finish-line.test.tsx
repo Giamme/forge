@@ -143,6 +143,7 @@ describe('Finish line', () => {
       return within(await screen.findByRole('alertdialog'))
     }
     let dialog = await open()
+    expect(dialog.getByText(/loads three\.js from cdn\.jsdelivr\.net/)).toBeInTheDocument()
     await userEvent.click(dialog.getByRole('button', { name: 'Export' }))
     expect(dialog.getByRole('button', { name: 'Exporting…' })).toBeDisabled()
     expect(files).toEqual([])

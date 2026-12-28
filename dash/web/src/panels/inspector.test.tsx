@@ -97,6 +97,15 @@ describe('Inspector', () => {
     expect(screen.getByText('pytest -q tests/test_tokens.py').parentElement).toHaveTextContent('Not run')
   })
 
+  it('says with a reviewer what it repaired itself', async () => {
+    const m = await inspect()
+    const detail = run()
+    detail.tasks[0].executions[3].repair = { taken: true, findings: 2, files: 1, lines: 14, why: null }
+    m.send('run:k1', detail)
+    const said = await screen.findByText('It repaired 2 findings itself, in 14 lines.')
+    expect(said.closest('button')).toHaveTextContent(/^Reviewer/)
+  })
+
   it('counts what a review left for the user to decide', async () => {
     const m = await inspect()
     expect(screen.queryByText('2 for you to decide')).not.toBeInTheDocument()

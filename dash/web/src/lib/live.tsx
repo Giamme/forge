@@ -179,6 +179,33 @@ export function useRead<T>(path: string | null, shape: Shape<T>, version?: unkno
   return [live, again]
 }
 
+// useReads is several answers of one kind at once, each read as useRead reads one: again whenever the version beside its
+// path changes. It is the same list for as long as each of them is the same.
+export function useReads<T>(asks: readonly { path: string; version?: unknown }[], shape: Shape<T>): readonly Live<T>[] {
+  const data = useForgeData()
+  const paths = asks.map(({ path }) => path).join('\n')
+  const { watch, now } = useMemo(() => readsOf<T>(data, paths ? paths.split('\n') : []), [data, paths])
+  useEffect(() => {
+    for (const { path, version } of asks) void data.read(path, shape as Shape<unknown>, version)
+  }) // read asks forge for what it does not have yet, and else nothing
+  return useSyncExternalStore(watch, now)
+}
+
+function readsOf<T>(data: ForgeData, paths: readonly string[]) {
+  let last: readonly Live<T>[] = []
+  return {
+    watch: (changed: () => void) => {
+      const stops = paths.map((path) => data.watchRead(path, changed))
+      return () => stops.forEach((stop) => stop())
+    },
+    now: () => {
+      const live = paths.map((path) => data.readState(path) as Live<T>)
+      if (live.length !== last.length || live.some((one, i) => one !== last[i])) last = live
+      return last
+    },
+  }
+}
+
 // useFollow is an answer that keeps changing, such as a log being written: while every is set it is read
 // again every ms after the last answer came (never two requests at once, however slow forge is, and one for all
 // that follow it); otherwise it is read once for version, as useRead reads.

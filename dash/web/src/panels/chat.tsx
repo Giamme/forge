@@ -183,7 +183,7 @@ function Talk({ chat }: { chat: Chat }) {
               <RepoChip repo={chat.repo ?? ''} fixed />
               <ModelChip
                 model={shown}
-                models={models.map(specWithEffort).includes(shown) || !shown ? models : [shown, ...models]}
+                models={models}
                 disabled={busy}
                 onPick={(spec) => {
                   changeDesk(place, { model: specWithEffort(spec) })

@@ -11,7 +11,7 @@ export interface Link {
   key: string
   title: string
   state: RunState | 'planning'
-  landed: boolean
+  landed: boolean // its work is in the user's branch
 }
 
 export interface Chain {
@@ -21,7 +21,7 @@ export interface Chain {
 
 export const NO_CHAIN: Chain = { before: null, then: null }
 
-const linkOf = (run: RunSummary): Link => ({ key: run.key, title: runTitle(run), state: runState(run), landed: !!run.landed })
+const linkOf = (run: RunSummary): Link => ({ key: run.key, title: runTitle(run), state: runState(run), landed: !!run.landed && !run.landed.remote })
 
 export function chainOf(run: Pick<RunSummary, 'key' | 'after'>, runs: readonly RunSummary[], plans: readonly Plan[]): Chain {
   const before = run.after && runs.find((one) => one.key === run.after?.key)

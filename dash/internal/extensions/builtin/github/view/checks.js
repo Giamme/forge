@@ -1,7 +1,7 @@
 // checks.js: the checks of a pull request, those that failed first, each with what it wrote and what to do about it.
 import { html, nothing } from '../~kit/html.js'
 import { silent } from '../hub/next.js'
-import { lasted, on, plural, short } from '../hub/words.js'
+import { lasted, on, plural, short, whole } from '../hub/words.js'
 import { icon, key, tool, unread, wait, when, who } from './bits.js'
 
 const RANK = { red: 0, amber: 1, 'hollow-amber': 2, green: 3, off: 4 }
@@ -11,6 +11,14 @@ const POINTS = /^[\s\d|]*[\^~]+\s*$/ // a line that points at a place in the one
 // Checks of one kind that a workflow shows; of more the others are one line.
 const FEW = { red: 12, amber: 6, 'hollow-amber': 6, green: 6, off: 3 }
 const MORE = { red: 'that failed', amber: 'on their way', 'hollow-amber': 'that have not reported', green: 'that passed', off: 'that were left out' }
+// The kinds beside each other in the line above them, and what it says where all of them are of one.
+const KINDS = [
+  ['red', 'failed', (n) => `${whole(n, 'check')} failed`],
+  ['amber', 'running', (n) => `${whole(n, 'check')} still ${n === 1 ? 'runs' : 'run'}`],
+  ['green', 'passed', (n) => `${whole(n, 'check')} passed`],
+  ['off', 'left out', (n) => `${whole(n, 'check')} ${n === 1 ? 'was' : 'were'} left out`],
+  ['hollow-amber', 'not reported yet', (n) => (n === 1 ? 'The check has not reported yet' : n === 2 ? 'Neither check has reported yet' : `None of the ${n} checks has reported yet`)],
+]
 
 export function checksPane(page, pull) {
   const { checks, lacks } = pull
@@ -20,11 +28,10 @@ export function checksPane(page, pull) {
   if (!checks.length && !quiet.length) return html`<fd-empty heading="No checks ran on it" description="Checks come from the repository’s workflows, or from services that watch it."></fd-empty>`
   const all = [...checks, ...quiet.map((name) => ({ name, group: 'Not reported yet', lamp: 'hollow-amber', word: `${pull.base} waits for it`, needed: true }))].sort((a, b) => RANK[a.lamp] - RANK[b.lamp] || !!b.needed - !!a.needed)
   const groups = Map.groupBy(all, ({ group }) => group)
-  const n = (lamp) => checks.filter((check) => check.lamp === lamp).length
-  const parts = [[n('red'), 'failed'], [n('amber'), n('amber') === 1 ? 'runs' : 'run'], [n('green'), 'passed'], [n('off'), 'left out'], [quiet.length, 'not reported yet']].filter(([count]) => count)
+  const kinds = KINDS.map(([lamp, word, every]) => ({ n: all.filter((check) => check.lamp === lamp).length, word, every })).filter(({ n }) => n)
   const seen = { first: firstOf(all), said: new Map() }
   return html`<div class="checks">
-    <p class="sum" role="status">${parts.map(([count, word], i) => html`${i ? ', ' : ''}<b>${count}</b> ${word}`)} of ${plural(all.length, 'check')}</p>
+    <p class="sum" role="status">${kinds.length === 1 ? kinds[0].every(all.length) : html`${kinds.map(({ n, word }, i) => html`${i ? ', ' : ''}<b>${n}</b> ${word}`)} of ${plural(all.length, 'check')}`}</p>
     ${[...groups].map(([name, own]) => html`<section class="fd-section"><h3>${name}<span class="fd-spacer"></span>${own[0].run && page.others.ci ? tool('workflow', 'Open the run in CI', () => page.inCI(own[0]), { size: 14 }) : nothing}</h3>
       ${[...Map.groupBy(own, ({ lamp }) => lamp)].map(([lamp, kin]) => some(page, `every ${pull.number} ${name} ${lamp}`, kin, lamp, (check) => row(page, pull, check, seen)))}
     </section>`)}

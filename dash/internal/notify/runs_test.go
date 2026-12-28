@@ -135,6 +135,7 @@ func TestTheEndOfARunSaysHowItWent(t *testing.T) {
 		"its checks were stopped": {end: run{tasks: three("MERGED", "MERGED", "MERGED"), verification: "INTERRUPTED"}, more: exit(130, "forge: stopped"),
 			want: "green | Finished: Orders | shop · 3 tasks · its checks were stopped"},
 		"already landed": {end: run{tasks: three("MERGED", "MERGED", "MERGED"), landed: "main"}, want: "green | Finished: Orders | shop · 3 tasks · in main"},
+		"already merged": {end: run{tasks: three("MERGED", "MERGED", "MERGED"), merged: "origin/main"}, want: "green | Finished: Orders | shop · 3 tasks · in origin/main"},
 		"the checks fail": {end: run{tasks: three("MERGED", "MERGED", "MERGED"), verification: "FAIL"}, kind: Verification,
 			more: map[string]any{"verification": map[string]any{"failing": []map[string]any{{"known": false}, {"known": true}, {"known": false}}}},
 			want: "red | The checks fail: Orders | shop · 2 tests fail"},
@@ -517,7 +518,9 @@ func TestWhatTheUserHasDoneWithADoneRunIsTold(t *testing.T) {
 		"the review is unclear": {command: "review", exit: 5, end: func(r *run) { r.review = "UNKNOWN" }, want: "hollow-amber | The final review has no clear verdict" + goal, kind: Review, outcome: stateStopped},
 		"files changed under the review": {command: "review", exit: 5, end: func(r *run) { r.review = "INVALIDATED" },
 			want: "hollow-amber | The final review does not count" + goal + " · files changed while it read them", kind: Review, outcome: stateStopped},
-		"taken in":       {command: "integrate", exit: 0, end: func(r *run) { r.landed = "main" }, want: "green | Taken into main" + goal + " · 1 task", kind: RunEnded},
+		"taken in": {command: "integrate", exit: 0, end: func(r *run) { r.landed = "main" }, want: "green | Taken into main" + goal + " · 1 task", kind: RunEnded},
+		"in on the server alone": {command: "integrate", exit: 6, more: landing("conflict"), end: func(r *run) { r.merged = "origin/main" },
+			want: "red | Not taken into main" + goal + " · main and this run changed the same lines", kind: RunEnded},
 		"the same lines": {command: "integrate", exit: 6, more: landing("conflict"), want: "red | Not taken into main" + goal + " · main and this run changed the same lines", kind: RunEnded},
 		"git says no": {command: "integrate", exit: 6, more: map[string]any{"integration": map[string]any{
 			"integrations": []map[string]any{{"at": t0.Unix(), "state": "refused", "branch": "main", "said": "gpg: signing failed: No secret key"}}}},

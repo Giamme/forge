@@ -148,6 +148,14 @@ export class Library {
     return path
   }
 
+  // unused is a title that no script here has yet, with a number behind it where one has.
+  unused(title) {
+    const known = new Set(this.scripts.map((one) => one.title))
+    let name = title
+    for (let n = 2; known.has(name); n++) name = `${title} ${n}`
+    return name
+  }
+
   // open has a step name a file as asked (work.create, work.move), with a number behind it where a script has that name.
   open(path) {
     const known = new Set(this.scripts.map((one) => one.path.toLowerCase()))

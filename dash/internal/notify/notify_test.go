@@ -34,6 +34,7 @@ type run struct {
 	atWork           string // the command that works on it
 	atWorkSince      time.Time
 	landed           string // the branch that has all of it
+	merged           string // the server's that does, where the user's own does not
 	ofTask           bool   // it has the subtasks of a task
 	updated          time.Time
 	tasks            []task
@@ -64,6 +65,8 @@ func list(runs ...run) []byte {
 		}
 		if r.landed != "" {
 			item["landed"] = map[string]any{"branch": r.landed, "at": 1}
+		} else if r.merged != "" {
+			item["landed"] = map[string]any{"branch": r.merged, "at": nil, "remote": true}
 		}
 		if r.ofTask {
 			item["parent"] = map[string]any{"key": "p1", "task": "t1"}

@@ -20,7 +20,7 @@ import { mendPastes } from '@/lib/pastes'
 import { mendPinches } from '@/lib/pinches'
 import { PrefsProvider, PrefsStore, usePref, usePrefsLoaded, usePrefsStore } from '@/lib/prefs'
 import { heedPresses } from '@/lib/pressed'
-import { newestFirst, useProjects } from '@/lib/projects'
+import { newestFirst, useProjects, useProjectsAgain } from '@/lib/projects'
 import { isDone, SETUP_DONE_KEY } from '@/lib/setup'
 import type { Socket } from '@/lib/socket'
 import { useStartingAgain } from '@/lib/start-again'
@@ -65,6 +65,7 @@ import { markWithin } from '@/workbench/mark-within'
 import { KeysSheet } from '@/workbench/KeysSheet'
 import { OpenFolder } from '@/workbench/OpenFolder'
 import { WhatMoved } from '@/workbench/WhatMoved'
+import { RunLooksViewer } from '@/panels/looks'
 import { TerminalAsks } from '@/panels/terminal-asks'
 import { Palette } from '@/workbench/Palette'
 import { SetupPage } from '@/workbench/Setup'
@@ -231,6 +232,7 @@ function LoadedDesk({ layouts, gone }: { layouts: LayoutsStore; gone: Gone | nul
   }, [store, list])
   const page = useRef<HTMLDivElement>(null)
   const projects = useProjects()[0].value?.projects
+  useProjectsAgain(projects)
   useEffect(() => {
     if (!projects) return
     const folders = projects.flatMap((project) => (project.exists ? [[project.id, project.root]] : []))
@@ -302,6 +304,7 @@ function LoadedDesk({ layouts, gone }: { layouts: LayoutsStore; gone: Gone | nul
       {blocker || extensionsOff() ? null : <ExtensionsAtWork />}
       <ExtensionPrompts />
       <ExtensionMenu />
+      <RunLooksViewer />
       {blocker ? null : <ToolAsks />}
     </WorkbenchProvider>
   )
