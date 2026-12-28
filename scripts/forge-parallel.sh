@@ -27,7 +27,7 @@
 #                                     [--no-dispatch]   (prepare it and start nothing: the next `run` dispatches it)
 #                                     [--timeout S] [--qa-threshold Pn|none|default] [--verify-retries N]
 #                                     [--retry-failed N] [--infra-retries M]
-#   forge-parallel.sh integrate <plan-dir> --approved [--verify-retries N] [--final-review <qa-spec>]
+#   forge-parallel.sh integrate <plan-dir> --approved [--verify-retries N] [--final-review <qa-spec> | --no-final-review]
 #   forge-parallel.sh review <plan-dir> [--qa <spec>] [--yolo-qa] [--qa-threshold Pn|none|default]
 #   forge-parallel.sh attribute <plan-dir> [--force]   (find a merge that breaks the failed verification)
 #   forge-parallel.sh verify <plan-dir> [--verify-retries N] [--verify-parallel N]   (verify the integration branch again, nothing else)
@@ -4681,11 +4681,13 @@ $(printf '%s\n' "$dirty" | head -10)"
   # Opt-in whole-run review of the combined candidate, after verification and before the
   # user's branch moves. Per-task review only ever saw one slice at a time.
   # A profile that names a final reviewer (#48) asks for this review: --final-review wins, then the spec
-  # `review` or an earlier --final-review left in final_qa, then the profile's own.
+  # `review` or an earlier --final-review left in final_qa, then the profile's own. --no-final-review leaves it out.
   if [ -z "$PP_FINAL_REVIEW" ] && [ -f "$PLAN/profile.json" ]; then
     local pf_final; pf_final="$(forge_profile_py value "$PLAN/profile.json" routing.final_reviewer 2>/dev/null)"
     pf_final="${pf_final#*$'\t'}"
-    if [ -n "$pf_final" ]; then
+    if [ -n "$pf_final" ] && [ "$PP_NO_FINAL_REVIEW" = 1 ]; then
+      note "final review: left out, as asked; the plan's profile names $pf_final for it"
+    elif [ -n "$pf_final" ]; then
       PP_FINAL_REVIEW="$(head -1 "$PLAN/final_qa" 2>/dev/null | tr -d ' \r')"
       [ -n "$PP_FINAL_REVIEW" ] || PP_FINAL_REVIEW="$pf_final"
       note "final review: $PP_FINAL_REVIEW, from the plan's profile"

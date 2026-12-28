@@ -359,7 +359,8 @@ class ExecutionTests(FixtureCase):
         self.assertEqual(data['settings'], {'explore': 0.25, 'shadow_rate': 0.5, 'shadow_qa': ['sol:xhigh'],
                                             'timeout': 3600, 'max_parallel': 2, 'qa_threshold': 'P2', 'qa_threshold_source': 'set',
                                             'escalate_after': 1, 'verify_retries': 1, 'final_qa': 'opus',
-                                            'profile': {'name': 'balanced', 'level': 'user', 'overridden': []}, 'planner': None})
+                                            'profile': {'name': 'balanced', 'level': 'user', 'overridden': [], 'final_reviewer': None},
+                                            'planner': None})
         checks = data['integration']['integrations'][0].pop('checks')      # as RunDetail.verification has the run's own
         self.assertEqual((checks['status'], checks['state'], checks['mode']), ('PASS', 'done', 'single'))
         self.assertEqual(data['integration'], {

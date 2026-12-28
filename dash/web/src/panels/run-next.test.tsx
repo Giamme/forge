@@ -103,6 +103,31 @@ describe('what comes next, on the run page', () => {
     }
   })
 
+  // forge reviews such a run on its way in without being asked, so the box has to say so, and to be a way out of it.
+  it('has the review that the run’s profile asks for ticked, and takes the run in without it when it is not', async () => {
+    const run = (over: Partial<RunDetail>) => {
+      const one = done(over)
+      return { ...one, settings: { ...one.settings, profile: { name: 'strict', level: 'user', overridden: [], final_reviewer: 'opus:high' } } }
+    }
+    const reviewed = (verdict: string) => ({ final_review: { verdict, published: true } as RunDetail['final_review'] })
+    for (const [over, name, hint] of [
+      [{}, 'Have it reviewed as a whole first', 'opus:high reads all of it. Changes it asks for keep the run out.'],
+      [reviewed('PASS'), 'Have it reviewed again first', 'opus:high reads all of it again. Changes it asks for keep the run out.'],
+      [reviewed('FAIL'), 'Have it reviewed again first', 'opus:high reads all of it again. Without the tick the run goes in as it is.'],
+    ] as const) {
+      const { bodies } = await next(run(over))
+      await userEvent.click(await key('Take it into main'))
+      const dialog = await screen.findByRole('alertdialog')
+      const box = within(dialog).getByRole('checkbox', { name: new RegExp(name) })
+      expect(box).toBeChecked()
+      expect(dialog).toHaveTextContent(`The run's profile asks for this: ${hint}`)
+      expect(bodies.at(-1)).toEqual({ kind: 'run.integrate', plan: 'k1' })
+      await userEvent.click(box)
+      await waitFor(() => expect(bodies.at(-1)).toEqual({ kind: 'run.integrate', plan: 'k1', no_final_review: true }))
+      cleanup()
+    }
+  })
+
   it('keeps its room until git has said where the work goes, and says it all at once', async () => {
     let tell = (_: unknown) => {}
     const told = new Promise((resolve) => (tell = resolve))

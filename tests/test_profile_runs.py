@@ -553,6 +553,23 @@ class ProfileRunsTests(unittest.TestCase):
         self.assertEqual(self.run_script('forge-parallel.sh', 'integrate', q, '--approved').returncode, 0)
         self.assertEqual(self.calls().count('qa'), before)
 
+    def test_integrate_leaves_the_profiles_final_review_out_when_told_to(self):
+        self.decide({'P': {**SMALL, 'routing': {**SMALL['routing'], 'final_reviewer': 'opus:high'}}})
+        p = self.planned('--profile', 'P')
+        self.assertEqual(self.run_script('forge-parallel.sh', 'run', p).returncode, 0)
+        head = self.git('rev-parse', 'HEAD')
+        self.scenario({'a.qa.*': {'verdict': 'FAIL', 'findings': '- [P1][CONFIRMED] a.txt:1 — the change breaks the build (a)'}})
+        r = self.run_script('forge-parallel.sh', 'integrate', p, '--approved')
+        self.assertEqual((r.returncode, self.git('rev-parse', 'HEAD')), (5, head), r.stdout)
+        self.assertIn("the user's own decision:\n    forge-parallel.sh integrate %s --approved --no-final-review" % p, r.stdout)
+        # Told so, it goes in over the review that asked for changes, and asks no model again. Of the two flags the last counts.
+        asked = self.calls().count('qa')
+        r = self.run_script('forge-parallel.sh', 'integrate', p, '--approved', '--final-review', 'opus', '--no-final-review')
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("final review: left out, as asked; the plan's profile names opus:high for it", r.stdout)
+        self.assertEqual(self.calls().count('qa'), asked)
+        self.assertNotEqual(self.git('rev-parse', 'HEAD'), head)
+
     # --- solo ---------------------------------------------------------------------------
     def test_solo_takes_its_models_and_policies_from_the_profile(self):
         self.decide({'P': FULL})

@@ -508,7 +508,8 @@ export const RunDetail = obj('RunDetail', {
     verify_retries: optional(nullable(int)),
     final_qa: nullable(str),
     planner: optional(nullable(str)), // who splits a task when nobody names another; absent from an older forge
-    profile: nullable(obj('profile', { name: str, level: str, overridden: arr(str) })),
+    // final_reviewer reviews the whole run on its way into your branch, unasked; absent from an older forge.
+    profile: nullable(obj('profile', { name: str, level: str, overridden: arr(str), final_reviewer: optional(nullable(str)) })),
   }),
   verification: nullable(Verification),
   waves: arr(arr(str)),

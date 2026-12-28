@@ -181,7 +181,7 @@ class ReaderTests(unittest.TestCase):
 
     def test_settings_profile_is_the_frozen_profile_or_null(self):
         plan = F.make_plan(self.base)
-        frozen = {key: F.FROZEN_PROFILE[key] for key in ('name', 'level', 'overridden')}
+        frozen = dict({key: F.FROZEN_PROFILE[key] for key in ('name', 'level', 'overridden')}, final_reviewer=None)
         data = detail(plan)
         self.assertEqual(data['settings']['profile'], frozen)
         self.assertFalse(any(item.startswith('profile.json') for item in data['warnings']))
@@ -204,7 +204,8 @@ class ReaderTests(unittest.TestCase):
             'name': 'lite', 'level': 'repo', 'body': {'policy': {'timeout': 1}},
             'shadowed': [], 'frozen_at': '2025-10-16T07:33:20Z', 'overridden': ['policy.timeout']}))
         data = detail(solo)
-        self.assertEqual(data['settings']['profile'], {'name': 'lite', 'level': 'repo', 'overridden': ['policy.timeout']})
+        self.assertEqual(data['settings']['profile'],
+                         {'name': 'lite', 'level': 'repo', 'overridden': ['policy.timeout'], 'final_reviewer': None})
         self.assertFalse(any(item.startswith('profile.json') for item in data['warnings']))
 
     def test_the_profile_forge_freezes_reads_with_its_overridden_keys(self):
@@ -212,12 +213,12 @@ class ReaderTests(unittest.TestCase):
         sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
         from forge_decide import profiles
         chosen = {'name': 'balanced', 'level': 'builtin', 'shadowed': [],
-                  'body': {'routing': {'qa': {'any': ['opus']}}, 'policy': {'timeout': 5}}}
+                  'body': {'routing': {'qa': {'any': ['opus']}, 'final_reviewer': 'opus:high'}, 'policy': {'timeout': 5}}}
         plan = F.make_plan(self.base)
         self.write(plan / 'profile.json', json.dumps(profiles._record(chosen, {'routing.qa.any'})))
         data = detail(plan)
         self.assertEqual(data['settings']['profile'],
-                         {'name': 'balanced', 'level': 'builtin', 'overridden': ['routing.qa.any']})
+                         {'name': 'balanced', 'level': 'builtin', 'overridden': ['routing.qa.any'], 'final_reviewer': 'opus:high'})
         self.assertFalse(any(item.startswith('profile.json') for item in data['warnings']))
 
     def test_missing_optional_files(self):

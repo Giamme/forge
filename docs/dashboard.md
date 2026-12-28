@@ -465,6 +465,8 @@ now** puts a run aside there until something changes in it, and a plan for good:
 Each key shows the `forge` command it runs first. A task of a run that has stopped can be tried again,
 answered or taken as it is too: the app then starts the run again with it. **Take it into** merges the run
 with a copy of your branch and runs the project's checks on both together; your branch moves only when they pass.
+Where the run's profile names a final reviewer, **Have it reviewed as a whole first** is ticked there: take the tick
+away, and the run goes in without that review, or over one that asked for changes.
 When both changed the same lines, a terminal opens with the merge typed for you. A fix, a follow-up and
 the next stage are new runs that start from the work of this one, and each of the two names the other.
 

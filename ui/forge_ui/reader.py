@@ -3268,8 +3268,9 @@ _SOLO_SETTINGS = ('explore', 'shadow_rate', 'shadow_qa', 'timeout', 'max_paralle
 
 
 def _frozen_profile(reader):
-    """settings.profile from profile.json: the name and level the run froze, and the dotted keys a flag
-    of the run replaced (`overridden`, a list, empty when none).
+    """settings.profile from profile.json: the name and level the run froze, the dotted keys a flag of the
+    run replaced (`overridden`, a list, empty when none), and who reviews the whole run before it goes into
+    the user's branch (`final_reviewer`, None when the profile names nobody).
 
     None when the file is absent, unreadable, or not a frozen profile. The rest of the file (body,
     shadowed, frozen_at) stays on disk; the page asks the profile endpoints for a live body."""
@@ -3282,7 +3283,14 @@ def _frozen_profile(reader):
             and isinstance(overridden, list) and all(isinstance(key, str) for key in overridden)):
         reader.warn(name, 'not a profile')
         return None
-    return dict(name=profile_name, level=level, overridden=overridden)
+    return dict(name=profile_name, level=level, overridden=overridden, final_reviewer=_routed(obj, 'final_reviewer'))
+
+
+def _routed(profile, role):
+    """The model that the body of a frozen profile names for a role of the run (planner, final_reviewer)."""
+    body = (profile or {}).get('body')
+    routing = body.get('routing') if isinstance(body, dict) else None
+    return _str(routing.get(role)) or None if isinstance(routing, dict) else None
 
 
 def _planner(reader):
@@ -3290,11 +3298,7 @@ def _planner(reader):
     forge_split_planner (scripts/forge-lib-decompose.sh): the one kept for that, the one that wrote the plan, the
     profile's. None when nothing names one, and forge has to be told."""
     kept = reader.line('split_planner') or reader.line('planner')
-    if kept:
-        return kept
-    routing = (reader.object('profile.json') or {}).get('body')
-    routing = routing.get('routing') if isinstance(routing, dict) else None
-    return _str(routing.get('planner')) or None if isinstance(routing, dict) else None
+    return kept or _routed(reader.object('profile.json'), 'planner')
 
 
 def _solo_infra(reader, status):

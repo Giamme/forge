@@ -648,6 +648,8 @@ final_review_for_integrate() { # <plan> <parent> <candidate_sha> <candidate> <ou
     5) echo
        echo "integration stopped by the final review: nothing was merged and your branch is untouched."
        echo "  The reviewer's findings are in $out/final-review/qa.last; address them, then integrate again."
+       echo "  To take the run in over the review is the user's own decision:"
+       echo "    forge-parallel.sh integrate $plan --approved --no-final-review"
        echo "  The combined candidate is still at $candidate for inspection." ;;
   esac
   return "$rc"

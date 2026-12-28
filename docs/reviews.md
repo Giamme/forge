@@ -505,6 +505,10 @@ branch or the integration branch. With `integrate --final-review`, it runs after
 and before your branch can move: `PASS` (or a `FAIL` the threshold accepts) continues,
 anything else stops with exit `5`; an infrastructure stop exits `8`. The QA spec is `--qa`, else
 the one remembered in `final_qa`, else the single spec every task shares (otherwise it asks).
+A plan whose profile names `routing.final_reviewer` has this review at `integrate` without being
+asked. `integrate --no-final-review` leaves it out this once: that is how a run goes into your
+branch over a review that asked for changes, and it is your decision, not an agent's. In the app,
+take the tick away from **Have it reviewed as a whole first**.
 Tasks that are not merged are not in the result, and it says so. `integrate` also names unmerged
 tasks even without a review.
 
