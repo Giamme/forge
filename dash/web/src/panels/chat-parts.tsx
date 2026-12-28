@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { fieldVariants, Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { WordKey } from '@/components/word-key'
-import { MAX_MESSAGE, validSpec } from '@/lib/chats'
+import { MAX_MESSAGE } from '@/lib/chats'
 import { repoAt, wholePath } from '@/lib/folders'
 import { repoName } from '@/lib/forge'
 import { useGrows } from '@/lib/grows'
@@ -23,6 +23,7 @@ import { sameFolder } from '@/lib/projects'
 import { useRepos } from '@/lib/repos'
 import { useFileDrop } from '@/lib/use-file-drop'
 import { cn } from '@/lib/utils'
+import { SpecFinder } from './spec-finder'
 
 const PICTURES = 'image/png,image/jpeg,image/webp,image/gif'
 const TEXTS = '.md,.markdown,.txt,text/plain,text/markdown'
@@ -296,51 +297,8 @@ export function ProfileChip({ profile, onPick, disabled }: { profile: string; on
   )
 }
 
-// SpecChoices are the models a popup offers: those forge's profiles route, and any other spec, typed.
-function SpecChoices({ picked, models, none, onPick }: { picked: string; models: string[]; none?: ReactNode; onPick: (spec: string) => void }) {
-  const [typed, setTyped] = useState('')
-  const id = useId()
-  const row = 'flex min-h-7 items-center gap-2 rounded-small px-1.5 py-1 text-left hover:bg-key-hover aria-pressed:bg-key-hover'
-  return (
-    <>
-      {none && (
-        <button type="button" aria-pressed={picked === ''} onClick={() => onPick('')} className={row}>
-          {none}
-          <span className="flex-1" />
-          {picked === '' && <Icon name="check" size={12} />}
-        </button>
-      )}
-      {models.length === 0 && !none && <p className="m-0 px-1 text-[12px] text-muted-foreground">forge&apos;s profiles name no model: type one below.</p>}
-      {models.map((spec) => (
-        <button key={spec} type="button" aria-pressed={spec === picked} onClick={() => onPick(spec)} className={row}>
-          <Spec spec={spec} />
-          <span className="flex-1" />
-          {spec === picked && <Icon name="check" size={12} />}
-        </button>
-      ))}
-      <form
-        className="mt-1 flex items-center gap-1.5 border-t border-rule pt-2"
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (!validSpec(typed)) return
-          onPick(typed.trim())
-          setTyped('')
-        }}
-      >
-        <label htmlFor={`${id}-spec`} className="sr-only">
-          Another model
-        </label>
-        <Input id={`${id}-spec`} code size="sm" className="flex-1" placeholder="alias:effort:harness" value={typed} onChange={(event) => setTyped(event.target.value)} />
-        <Button type="submit" size="sm" variant="outline" disabled={!validSpec(typed)}>
-          Use
-        </Button>
-      </form>
-    </>
-  )
-}
-
-// ModelChip shows the model the chat talks with, and picks another: one forge's profiles route, or any spec. reading: the
-// profiles, and with them the model that stands in, are on their way.
+// ModelChip shows the model the chat talks with, and picks another (spec-finder.tsx). reading: the profiles, and with
+// them the model that stands in, are on their way.
 export function ModelChip({ model, models, reading, onPick, disabled }: { model: string; models: string[]; reading?: boolean; onPick: (spec: string) => void; disabled?: boolean }) {
   const [open, setOpen] = useState(false)
   return (
@@ -360,9 +318,9 @@ export function ModelChip({ model, models, reading, onPick, disabled }: { model:
         )}
         <Icon name="chev-d" size={11} className={cn(reading && !model && 'ml-auto')} />
       </PopoverTrigger>
-      <PopoverContent align="start" side="top" className="w-64 gap-1 p-2">
+      <PopoverContent align="start" side="top" className="w-96 gap-1 p-2">
         <PopoverTitle className="px-1 pb-1">Talk with</PopoverTitle>
-        <SpecChoices
+        <SpecFinder
           picked={model}
           models={models}
           onPick={(spec) => {
@@ -411,10 +369,11 @@ export function SpecField({
         <span className="flex-1" />
         <Icon name="chev-d" size={12} className="flex-none text-muted-foreground" />
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-64 gap-1 p-2">
+      <PopoverContent align="start" className="w-96 gap-1 p-2">
         <PopoverTitle className="px-1 pb-1">{label}</PopoverTitle>
-        <SpecChoices
+        <SpecFinder
           picked={value}
+          standard={standard}
           models={models}
           none={
             required && !standard ? undefined : (

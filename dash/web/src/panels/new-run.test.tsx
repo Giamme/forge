@@ -13,7 +13,7 @@ import { FakeWebSocket } from '@/test/fakes'
 import { inFull } from '@/test/in-full'
 import { SCAN } from '@/test/models'
 import { renderPanel } from '@/test/panel'
-import { pickModel } from '@/test/pick-model'
+import { findModel, pickModel } from '@/test/pick-model'
 import { controlsAnswer, partTask, runDetail, runSummary, splitTask, task, taskDetail } from '@/test/runs'
 import ApprovalPanel from './approval'
 import PlanSettingsPanel from './plan-settings'
@@ -442,15 +442,14 @@ describe('Plan settings', () => {
   it('plans a plan’s goal again with every setting that differs from the profile, whatever goal is being written', async () => {
     const { h, bodies } = await panel(<PlanSettingsPanel />, {
       values: { 'newrun.draft': { goal: 'Another goal', repo: '/src/blog' }, 'newrun.plan': 'p1', 'newrun.goals': [{ plan: 'p1', goal: 'Paginate the product search\n\nCursor, not offset.' }] },
-      routes: { [PLAN_PATH]: plan() },
+      routes: { [PLAN_PATH]: plan(), '/app/models': SCAN },
     })
     const again = await screen.findByRole('button', { name: 'Plan again' }, { timeout: 2000 })
     const profiles = screen.getByRole('combobox', { name: 'Profile' })
     await within(profiles).findByRole('option', { name: 'cheap' }) // the profiles come after the plan on a slow machine
     await userEvent.selectOptions(profiles, 'cheap')
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Split' }), 'high')
-    await userEvent.click(screen.getByRole('button', { name: "Planner: sol, the profile's" }))
-    await userEvent.type(await screen.findByRole('textbox', { name: 'Another model' }), 'opus:xhigh{Enter}')
+    await findModel(screen.getByRole('button', { name: "Planner: sol, the profile's" }), 'opus xhigh')
     expect(screen.getByRole('button', { name: 'Planner: opus xhigh' })).toBeInTheDocument()
     // Picking how finely to split asks for a plan, and doing without a plan leaves nothing to split.
     const makes = screen.getByRole('combobox', { name: 'Make a plan' })

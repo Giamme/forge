@@ -599,7 +599,9 @@ and openclaude stream it; other harnesses show each message once it is whole). O
 and codex a message goes on with the model's own session, so only the new message is sent; another
 model, or a harness without sessions, gets the whole talk. Enter sends, Shift+Enter starts a new
 line, and the square key stops an answer: what was written of it stays. The model can change between two
-messages.
+messages: its key lists those of your profiles first, then the others on this machine. Typing finds one by its
+name, its family or its harness, and an effort typed with it picks that one (`opus high`); the keys below the
+list change the effort alone.
 
 When no answer comes, the chat says why in a sentence: a usage limit and when it lifts, a harness that is
 not signed in, an answer cut off. **Try again** asks the same once more, with the model the box has then,
