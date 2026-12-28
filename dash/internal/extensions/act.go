@@ -168,6 +168,9 @@ func (m *Manager) PrepareAct(key, project string, raw json.RawMessage) (Act, *Ca
 		}
 		args = append(args, filled)
 	}
+	if verdict, words := Judge(append([]string{program}, args...)); verdict == VerbSecret {
+		return Act{}, callError(KindPermission, "with these fields %s runs %q, which prints a sign-in token: an extension never gets one", p.Name, words).at(pointer("/actions", p.Name)+"/run", "leave the token to the program: run the command that needs it")
+	}
 	act := Act{
 		Key: e.Key, Extension: e.ID, Name: p.Name, Title: a.Title,
 		Argv:  append([]string{full}, args...),

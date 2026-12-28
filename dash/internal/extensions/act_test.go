@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -357,6 +358,34 @@ func TestALogWithColoursComesFromAnOldGHAndFromANewOne(t *testing.T) {
 	}
 	log(without, with)
 	log(with)
+}
+
+// One that says so asks first, with a field for the command: what the field makes of it is looked at too.
+func TestNoFieldMakesACommandPrintTheToken(t *testing.T) {
+	dir := t.TempDir()
+	if err := itself(dir, "gh"); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	l := newLab(t, nil)
+	e := l.on("asker", `{"forge_dash_extension": 1, "id": "asker", "name": "Asker",
+  "panels": [{"id": "main", "title": "Main", "page": "index.html"}],
+  "permissions": {"programs": ["gh"]},
+  "actions": {
+    "auth": {"title": "Sign in or out", "run": ["gh", "auth", "{what}"], "changes": true, "fields": {"what": {}}},
+    "status": {"title": "Look", "run": ["gh", "auth", "status", "--{how}"], "changes": true, "fields": {"how": {}}}
+  }}`, "index.html")
+	for call, want := range map[string]string{
+		`{"name": "auth", "fields": {"what": "token"}}`:       "gh auth token",
+		`{"name": "status", "fields": {"how": "show-token"}}`: "gh auth status",
+		`{"name": "auth", "fields": {"what": "logout"}}`:      "",
+		`{"name": "status", "fields": {"how": "active"}}`:     "",
+	} {
+		_, err := l.m.PrepareAct(e.Key, l.project, json.RawMessage(call))
+		if want == "" && err != nil || want != "" && (err == nil || err.Kind != KindPermission || !strings.Contains(err.Message, strconv.Quote(want)+", which prints a sign-in token")) {
+			t.Errorf("%s: %v", call, err)
+		}
+	}
 }
 
 func TestTheOptionForATerminalsCodesGoesWhereGHTakesIt(t *testing.T) {
