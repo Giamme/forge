@@ -1,0 +1,48 @@
+# Throwaway: forge's look at a page in browsers that the suite's machines do not use by themselves.
+name: Look probe
+on:
+  push:
+    branches: [ci/look-probe]
+permissions:
+  contents: read
+jobs:
+  snap:
+    name: Ubuntu, Chromium from its snap
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          sudo snap install chromium
+          ls -l /snap/bin/chromium
+          head -c 600 /usr/bin/chromium-browser || true
+      - name: One page
+        env:
+          FORGE_BROWSER: /snap/bin/chromium
+        run: |
+          mkdir -p "$RUNNER_TEMP/page" && cd "$RUNNER_TEMP/page"
+          printf '<!doctype html><title>x</title><div id="ui" style="pointer-events:none"><button>Start night</button></div>' > index.html
+          time python3 "$GITHUB_WORKSPACE/scripts/forge_look.py" probe . "$RUNNER_TEMP/out"
+          cat "$RUNNER_TEMP/out/index.json"; ls -la "$RUNNER_TEMP/out" ~/snap/chromium/common
+      - name: The tests
+        env:
+          FORGE_BROWSER: /snap/bin/chromium
+        working-directory: tests
+        run: python3 -m unittest -v test_look.LookTests test_look.PageTests test_look.StopTests.test_a_stop_ends_the_browser
+  edge:
+    name: Windows, Edge
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    env:
+      FORGE_BROWSER: C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: 3.x
+      - name: The tests
+        working-directory: tests
+        run: python -m unittest -v test_look test_look_reviews.ReviewTests
