@@ -607,7 +607,8 @@ Four subcommands act on plans after tasks have run. Full usage and refusal condi
   over the combined result (`integration.base..tip`, or `parent..candidate`) in a disposable
   checkout with the goal, every task's requirements, known issues, drift, guard notes and the
   verification result in front of the reviewer. Same verdict/severity contract and
-  threshold gate as per-task QA; a mutation during the review is `INVALIDATED`; a `FAIL`
+  threshold gate as per-task QA, but for one rule (`gate --kind final`): a finding with
+  `reach=unusual` is a known issue, unless it is a P0 or the threshold is P3. A mutation during the review is `INVALIDATED`; a `FAIL`
   or missing verdict blocks `integrate` with exit `5`, an infrastructure stop with `8`, and the
   user's branch is never touched. Nothing runs unless one of them is invoked, or the plan's profile
   names `routing.final_reviewer`: then `integrate` has it by itself. `--no-final-review` leaves it

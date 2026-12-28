@@ -588,7 +588,8 @@ final_review_body() {
   [ -z "$tests_note" ] || note "final review: the reviewer's tests did not complete: $tests_note"
   # Same gate as per-task QA, both ways: a FAIL made only of labelled findings below the
   # threshold is accepted with known issues; a PASS listing a blocking CONFIRMED finding fails.
-  gate_line="$(python3 "$SKILL_DIR/scripts/forge-contract.py" gate --verdict "$verdict" \
+  # --kind final: here a finding with reach=unusual is a known issue too, unless it is a P0.
+  gate_line="$(python3 "$SKILL_DIR/scripts/forge-contract.py" gate --kind final --verdict "$verdict" \
       --qa-last "$out/qa.last" --threshold "$thr" --known-issues "$out/known_issues.md" 2>/dev/null)" || gate_line=""
   gate_forced=""
   if [ -n "$gate_line" ]; then
@@ -608,10 +609,15 @@ final_review_body() {
   echo
   case "$verdict" in
     PASS)
-      echo "final review ($spec): verdict PASS — the reviewer found no confirmed defect in the combined result."
+      if [ -s "$out/known_issues.md" ]; then
+        echo "final review ($spec): verdict PASS — nothing that the reviewer confirmed holds the combined result back."
+        echo "  known issues: $out/known_issues.md"
+      else
+        echo "final review ($spec): verdict PASS — the reviewer found no confirmed defect in the combined result."
+      fi
       echo "  report: $out/qa.last" ;;
     ACCEPTED)
-      echo "final review ($spec): the reviewer said FAIL, but every confirmed finding is less severe than the $thr threshold — accepted with known issues."
+      echo "final review ($spec): the reviewer said FAIL, but no confirmed finding blocks at the $thr threshold: each is less severe, or takes a state that hardly ever comes up (reach=unusual) — accepted with known issues."
       echo "  known issues: $out/known_issues.md"
       echo "  report: $out/qa.last" ;;
     FAIL)

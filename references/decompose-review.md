@@ -23,7 +23,8 @@ forge decides the verdict from the findings, at a blocking threshold: `P2` unles
 severity, blocks: a PASS that lists one becomes FAIL. A CONFIRMED finding below the threshold
 never blocks: a FAIL made only of those is accepted, and either way they are recorded in
 `known_issues.md`, which `forge issues` and the sweep pick up. PLAUSIBLE findings never block.
-`--qa-threshold P3` (or `none`) makes every CONFIRMED finding block.
+`--qa-threshold P3` (or `none`) makes every CONFIRMED finding block. In a final review a CONFIRMED
+finding with `reach=unusual` does not block either, unless it is a P0 or the threshold is P3.
 
 The runner accepts only a standalone verdict on the final nonempty line (the shared parser
 also tolerates the dash gloss the prompt prints after each verdict, trailing whitespace and

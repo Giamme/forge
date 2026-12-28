@@ -25,7 +25,8 @@ in prose, and so do tests that still expect the old behavior and that the task s
 alone. A CONFIRMED finding below the threshold never blocks on its own:
 a FAIL made only of those (with no failing tests reported) is accepted, and either way they are
 recorded in `known_issues.md`, which `forge issues` and the sweep pick up. PLAUSIBLE findings never
-block. `--qa-threshold P3` (or `none`) makes every CONFIRMED finding block.
+block. `--qa-threshold P3` (or `none`) makes every CONFIRMED finding block. The review of a whole run
+also lets through what [hardly ever comes up](#what-holds-a-whole-run-back).
 
 Besides correctness, the prompt asks the reviewer what a hostile value can do. It follows each value
 the change takes from outside the program (a request, a file, a template, a model's answer) to where
@@ -340,9 +341,10 @@ is never tolerated.
 
 Every finding also ends its first line with three facts, `{reach=main|realistic|unusual
 origin=new|existing evidence=ran|traced|suspected}`: how likely the trigger is, whether this change
-introduced the problem, and how the reviewer knows. They are **recorded in shadow** and decide
+introduced the problem, and how the reviewer knows. For a task they are **recorded in shadow** and decide
 nothing: the gate, `forge issues`, the ledger and forge-ui read a finding with the suffix exactly as
-one without it, and a missing or malformed suffix changes nothing. They go to the run dataset, and
+one without it, and a missing or malformed suffix changes nothing. (In a final review the reach
+[counts](#what-holds-a-whole-run-back).) They go to the run dataset, and
 `forge dataset facts` says whether a gate on them would do better than the severity line alone: how
 often two reviewers of one attempt agree on reach versus severity (with `--shadow-qa`), and how many
 reviews and rounds rules such as "unusual reach does not block unless P0" or "existing problems do
@@ -502,7 +504,7 @@ reads `integration.base..integration tip` from a disposable checkout, writes
 `<plan>/final-review-<epoch>-<pid>/` (`qa.input`, `qa.last`, `verdict`, `qa.gate`, …), keeps
 `<plan>/final-review` and `final-review.verdict` pointing at the newest, and never touches your
 branch or the integration branch. With `integrate --final-review`, it runs after verification
-and before your branch can move: `PASS` (or a `FAIL` the threshold accepts) continues,
+and before your branch can move: `PASS` (or a `FAIL` [without a finding that blocks](#what-holds-a-whole-run-back)) continues,
 anything else stops with exit `5`; an infrastructure stop exits `8`. The QA spec is `--qa`, else
 the one remembered in `final_qa`, else the single spec every task shares (otherwise it asks).
 A plan whose profile names `routing.final_reviewer` has this review at `integrate` without being
@@ -521,6 +523,30 @@ otherwise `none`, and the prompt says the range cannot be shown). When the two r
 share a commit, `since=` is that commit and the prompt says nothing changed. The same
 labelled-line rule applies: restate only what is still open, because every labelled line
 is filed.
+
+### What holds a whole run back
+
+A final review reads work that has passed a review task by task, and its `FAIL` keeps all of it out of
+your branch. So it takes more than a task's review does. The reviewer says of each finding what it takes
+for it to happen, its `reach`:
+
+| `reach=` | What it takes | At the threshold or worse |
+|---|---|---|
+| `main` | the ordinary way through the program | blocks |
+| `realistic` | input that people really give it | blocks |
+| `hostile` | somebody outside: a request, an upload, a link, a document they send | blocks |
+| `unusual` | what neither use nor anybody outside brings about: one of the project's own files damaged by hand, a built-in replaced, timing that hardly ever comes up | a known issue, unless it is a P0 |
+
+What it lets through stands in the review's `known_issues.md`, as a finding below the threshold does. The
+app calls such a review passed with findings, and `forge issues` files them. A finding whose reach is
+missing or no word of the table blocks by its severity. `--qa-threshold P3` (or `none`) keeps every finding
+blocking, the unusual ones too.
+
+Three final reviews of one afternoon are the reason. Each kept its run out, the last one a change of 63 lines
+for three P2s: an answer with 11 rows from a server that sends 10, an answer that says `null`, and an array
+whose method somebody had taken away. With this rule the last two of the three would have gone in with known
+issues, and the first would have stopped for one finding of its seven, a name that the form refuses and the
+server takes.
 
 ## Group review (opt-in)
 

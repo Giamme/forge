@@ -1171,9 +1171,10 @@ first match of the contract's `_LOCATION` in the first line, or `null`; `line` i
 block's 1-based line in the reply. Lists of Findings keep the first 200. `facts` is the
 reviewer's `{reach=… origin=… evidence=…}` suffix (#119), cut from `summary`: `null` when the
 finding has none, and a fact whose value is not one of its words is `null`. `reach` is `main`,
-`realistic` or `unusual`, `origin` `new` or `existing`, `evidence` `ran`, `traced` or
-`suspected`. They are recorded in shadow: nothing in forge decides on them. A diff's and a
-RunFindings' Findings carry `facts` too.
+`realistic`, `hostile` (a final review's word) or `unusual`, `origin` `new` or `existing`, `evidence`
+`ran`, `traced`, `suspected` or `seen`. For a task they are recorded in shadow: its gate does not decide on
+them. A final review's gate lets a finding with the reach `unusual` through, unless it is a `P0` or the
+threshold is `P3`. A diff's and a RunFindings' Findings carry `facts` too.
 
 ## FinalReviewSummary
 
