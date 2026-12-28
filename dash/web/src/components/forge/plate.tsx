@@ -24,7 +24,8 @@ export function Plate({ size = 'default', className, ...props }: PlateProps) {
 // ModelPlate is a model and its effort, as forge resolves them: the alias as the theme writes a model's name (narrow
 // capitals, or in Quiet the words' own face), the effort beside it, on a small ground without an edge, for a table shows
 // many of them. Without an effort, the name alone. It is read as it looks ("opus high"), so that a key with one on it can
-// be called by what it shows. Where there is too little room the name gives way, never the effort.
+// be called by what it shows. Where there is too little room the name gives way, never the effort. On a picked line, whose
+// ground is a shade further, the effort is a shade stronger too.
 export interface ModelPlateProps extends React.ComponentProps<'span'> {
   model: string
   effort?: string
@@ -41,7 +42,7 @@ export function ModelPlate({ model, effort, className, ...props }: ModelPlatePro
       {effort && (
         <>
           {' '}
-          <i className="flex-none not-italic text-muted-foreground">{effort}</i>
+          <i className="flex-none text-muted-foreground not-italic in-aria-selected:text-ink-2">{effort}</i>
         </>
       )}
     </span>
