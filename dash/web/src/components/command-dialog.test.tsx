@@ -501,6 +501,33 @@ describe('the confirm dialog', () => {
     expect(await screen.findByText('It is told.')).toBeInTheDocument()
   })
 
+  it('offers no change after a dry run that found nothing to do', async () => {
+    const dry = command({ id: 'd1', kind: 'findings.file', line: 'forge issues /work/shop', copy: 'x', dry_run: true })
+    const prepared: unknown[] = []
+    const h = await open(
+      {
+        title: 'File this finding on GitHub?',
+        action: 'File on GitHub',
+        dryRun: 'now',
+        nothing: (state) => state.output.some(({ text }) => text.includes('nothing')),
+        request: { kind: 'findings.file', project: '1a2b3c4d', fps: ['0123456789ab'] },
+      },
+      {
+        'POST /app/commands': (body: { dry_run?: boolean }) => {
+          prepared.push(body)
+          return dry
+        },
+        'POST /app/commands/d1/run': { ...dry, state: 'running' },
+      },
+    )
+    await waitFor(() => expect(runs(h)).toEqual(['/app/commands/d1/run']))
+    h.event('command:d1', { ...dry, state: 'done', exit: 0, output: [{ stream: 'out', text: 'nothing to file' }] })
+    expect(await screen.findByText('nothing to file')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus())
+    expect(screen.queryByRole('button', { name: 'File on GitHub' })).toBeNull()
+    expect(prepared).toHaveLength(1)
+  })
+
   it('keeps the last lines of any other failure in view, with its exit code', async () => {
     const h = await open(threshold, { 'POST /app/commands': command(), 'POST /app/commands/c1/run': command({ state: 'running' }) })
     await press('Apply')

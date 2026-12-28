@@ -145,6 +145,7 @@ function Findings({ project, projects }: { project: ProjectRow; projects: Projec
       {ticked.length > 0 && (
         <FindingActions
           project={id}
+          repo={findings.value?.repo}
           id="list"
           rows={ticked}
           onDone={() => {

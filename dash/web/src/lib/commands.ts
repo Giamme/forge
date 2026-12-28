@@ -95,6 +95,7 @@ export type LibraryRequest =
   | { kind: 'findings.dismiss'; project: string; fps: string[]; reason: string }
   | { kind: 'findings.reopen'; project: string; fps: string[] }
   | { kind: 'findings.to-file'; project: string; fps: string[]; title?: string }
+  | { kind: 'findings.file'; project: string; fps: string[]; title?: string; dry_run?: boolean }
   | { kind: 'triage.start'; project: string; spec: string; max_findings?: number }
   | { kind: 'triage.apply'; project: string; triage: string; proposal: string; hash: string }
   | { kind: 'triage.reject'; project: string; triage: string; proposal: string; reason?: string }

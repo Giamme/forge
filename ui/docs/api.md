@@ -2156,14 +2156,17 @@ Project = {id, name, root, exists, live, last, path_only, memory_off_runs,
            checkouts: [{path, exists, branch (the one it is on now, null on a detached HEAD; that of its runs when the
                         checkout is gone), runs, root}], runs: [RunSummary + identity_source, dataset_uid, no_memory]}
 ProjectFindings = {id, rows: [Finding], notes: [text], runs, dataset_runs, computed, available,
-                   issues_online (true when that listing was the online one and asked GitHub: false for a repository with no GitHub remote), issues_read_at (unix time the listing was read, or null)}
+                   issues_online (true when that listing was the online one and asked GitHub: false for a repository with no GitHub remote), issues_read_at (unix time the listing was read, or null),
+                   repo (the `owner/name` on GitHub that an issue would go to: "" when it has none, null when `forge issues` could not be read)}
 Finding = {source: run|dataset, run (key or null), run_id, task, final_review (its dir name, 'final' from the
            dataset), attempt, kind: primary|shadow|final, reviewer, verdict, at, id, severity, confidence, location,
            summary, text, fp (forge issues' key, null when it cannot parse the line), record_fp (the finding
            record's 12-hex key, or null when the row cannot be keyed), record (that record entry, or null),
            tags (the entry's tags, or the default for the path when none are stored), draft (the to-file
            draft, or null), count, occurrences: [{run, run_id, task, attempt, kind, reviewer, at, href}],
-           status, fileable, origin, href (the diff at the finding)}
+           status, fileable (`forge issues` can file it: open, and a finished review of a run that is still here found
+           it), origin, filed ({url, state} of the issue on GitHub that it became, or null),
+           href (the diff at the finding)}
 ProjectMemories = {id, sources: [{path, root, branch, ok, ledger, memory, rebuilt_differs, max_lines}], differs,
                    learnings: [{category, key, text, count, states: {source path: state}, rows, last, dataset_only}],
                    notes, memory_off_runs, runs, computed}

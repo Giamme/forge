@@ -38,6 +38,8 @@ export interface Ask {
   // dryRun: the request runs as a dry run first (dry_run: true), and its action only after that dry run
   // ended well and the user confirmed again. 'now': the key that led here asked for the dry run, so it starts by itself.
   dryRun?: boolean | 'now'
+  // nothing: that dry run found nothing to do, so the action is not offered after it. The summary says so.
+  nothing?: (dry: CommandState) => boolean
   destructive?: boolean // the action key is the red one
   // wait: an update of a harness. While a session or a forge agent uses the harness it waits, and runs
   // once nothing does (no update starts under a running session); the dialog says what it waits for.
