@@ -1423,7 +1423,7 @@ def _note_repairs(reader, name, execs):
     return execs
 
 
-def _not_taken(item):
+def _repair_refused(item):
     """Why forge did not take what this reviewer repaired itself, or None."""
     return (item.get('repair') or {}).get('why')
 
@@ -3932,7 +3932,7 @@ def task_detail(path, task_id, source='plan'):
         if item['role'] == 'qa' and not item['shadow']:
             text = reader.text(item.rel + '/qa.last') if item['state'] == 'done' else None
             if text is not None:
-                text = findings.reopened(text, _not_taken(item))
+                text = findings.reopened(text, _repair_refused(item))
                 seen.add(text)
             reviews.append(_review('primary', item, text))
     live = reader.text(base + 'qa.last')
@@ -4020,7 +4020,7 @@ def execution_detail(path, name, source='plan'):
             prompt = reader.excerpt(posixpath.join(owner_dir, f'{role}.{suffix}'), 40000, 20000, 'prompt')
         last = reader.cap(reader.text(f'{item.rel}/{role}.last', 4 * 20000 + 4), 'last', 20000, True)
         if role == 'qa' and item['state'] == 'done':
-            listed = findings.listing(findings.reopened(reader.text(f'{item.rel}/qa.last'), _not_taken(item)))
+            listed = findings.listing(findings.reopened(reader.text(f'{item.rel}/qa.last'), _repair_refused(item)))
         # its agent and skills (#239): the attempt's copy of the record, else, while it runs, the owner dir's
         skills = skillsets.attempt_record(reader, f'{item.rel}/{role}.skills')
         if skills is None and running:
@@ -4297,7 +4297,7 @@ def _regular(reader, rel):
 
 def _diff_review(kind, item, attempt, spec, verdict, last, prompts, execution=None):
     return dict(kind=kind, item=item, execution=item['id'] if item is not None else execution, attempt=attempt,
-                spec=spec, verdict=verdict, last=last, prompts=prompts, why=_not_taken(item or {}))
+                spec=spec, verdict=verdict, last=last, prompts=prompts, why=_repair_refused(item or {}))
 
 
 def _prompts(item, owner_dir):
@@ -4332,7 +4332,7 @@ def _diff_task(reader, task_id, tasks=None):
     for item in execs:
         if item['role'] == 'qa' and not item['shadow']:
             last = item.rel + '/qa.last' if item['state'] == 'done' else None
-            copies.add(findings.reopened(reader.text(last), _not_taken(item)) if last else None)
+            copies.add(findings.reopened(reader.text(last), _repair_refused(item)) if last else None)
             reviews.append(_diff_review('primary', item, item['attempt'], (item['model'] or {}).get('spec'),
                                         item['verdict'], last, _prompts(item, base)))
     live = posixpath.join(base, 'qa.last')
