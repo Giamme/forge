@@ -723,11 +723,22 @@ def _launches(path):
     return found
 
 
-def _worked(launches):
+def _worked(path, tasks, launches):
     """RunSummary.worked: the seconds of the commands started on their own for this run that have ended, without the hours
     in between: a plan that waited for a yes, a run that stood still, the day it was taken in. None when it has none, as
-    a run in a terminal."""
+    a run in a terminal.
+
+    A terminal keeps no times of its commands. Of a run that worked there before the first of these commands, and is only
+    taken in by one, it is the time from its start to the last step that is left of it."""
     times = [max(0.0, ended - at) for (at, _), ended in launches.items() if ended is not None]
+    first = min((at for at, _ in launches), default=None)
+    if first is not None:
+        def before(name):
+            info = _look(_under(path, name))
+            return [info.st_mtime] if info is not None and info.st_mtime < first else []
+        steps = [at for name in ('results.tsv', 'verification.status', *(f"tasks/{task['id']}/merged" for task in tasks))
+                 for at in before(name)]
+        times += [max(0.0, max(steps) - begun) for begun in before('integration.base') if steps]
     return sum(times) if times else None
 
 
@@ -1184,7 +1195,7 @@ def _summary(reader, source):
         for task in tasks:
             if task['status'] == 'MERGED':
                 reader.stat(f"tasks/{task['id']}/screenshots/index.json")
-    result.update(updated=reader.updated, created=_created(reader.path, _PLAN_START_FILES), worked=_worked(launches),
+    result.update(updated=reader.updated, created=_created(reader.path, _PLAN_START_FILES), worked=_worked(reader.path, tasks, launches),
                   task_count=len(tasks), counts=counts,
                   task_statuses=[dict(id=task['id'], status=task['status'], difficulty=task['difficulty'] or None,
                                       title=_brief(task['title']), accepted=task['accepted']) for task in tasks],

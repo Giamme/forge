@@ -1491,6 +1491,24 @@ class SummaryExtensionTests(unittest.TestCase):
         after = summarize(self.plan)
         self.assertEqual((after['worked'], after['updated']), (122.0, before['updated']))
 
+    def test_a_run_of_a_terminal_that_the_app_takes_in_keeps_the_time_it_worked_there(self):
+        (self.plan / 'integration.base').write_text('0' * 40 + '\n')
+        for name, at in (('integration.base', 1000), ('tasks/page/merged', 1500), ('tasks/reader/merged', 1700),
+                         ('verification.status', 1790), ('results.tsv', 1800)):
+            (self.plan / name).write_text('x\n') if not (self.plan / name).exists() else None
+            os.utime(self.plan / name, (at, at))
+        self.assertIsNone(summarize(self.plan)['worked'])         # no command of its own yet: created and updated tell
+        (self.plan / 'integrate-90000.log').write_text('')        # a day later, and at work
+        self.assertEqual(summarize(self.plan)['worked'], 800.0)
+        (self.plan / 'integrate-90000.done').write_text('0\n')
+        os.utime(self.plan / 'integrate-90000.done', (90003, 90003))
+        self.assertEqual(summarize(self.plan)['worked'], 803.0)
+        # A run that the app began: what it left came after its first command.
+        (self.plan / 'run-900.log').write_text('')
+        (self.plan / 'run-900.done').write_text('0\n')
+        os.utime(self.plan / 'run-900.done', (1801, 1801))
+        self.assertEqual(summarize(self.plan)['worked'], 904.0)
+
 
 class TaskSummaryTests(unittest.TestCase):
     """tasks/<id>/summary.json and summary.error, the stale rule, each task's override and the run's switch (#133 B).
