@@ -94,6 +94,15 @@ class PromptTests(unittest.TestCase):
         self.assertNotIn('without a review', text)
         self.assertNotIn('Changes since that review', text)
 
+    def test_the_reviewer_of_another_reviewers_repair_is_told_so(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, text in dict(req='REQ', found='FOUND', diff='-old\n+new\n').items():
+                (Path(tmp) / name).write_text(text)
+            text = self.prompt.context(f'{tmp}/req', retry=f'{tmp}/found', role='qa', retry_source='repair', retry_diff=f'{tmp}/diff')
+        self.assertIn("## Findings from an earlier review of this same change\nFOUND\n\nThe changes since that review, below, are that "
+                      "reviewer's own.", text)
+        self.assertTrue(text.endswith('### Changes since that review\n```patch\n-old\n+new\n```\n'))
+
 
 class EscalationTests(unittest.TestCase):
     route = load('forge_route_under_test', 'forge-route.py')

@@ -62,13 +62,15 @@ bias (inverse-propensity weighting needs the probability each choice had).
       Never a model of another tier.
       The move is recorded by `lateral` below, not as an escalation.
 
-  forge-route.py qa-fallback --plan P --task ID [--exclude harness/model,...] [--if-same]
+  forge-route.py qa-fallback --plan P --task ID [--exclude harness/model,...] [--if-same | --repair]
       The lateral move of a review stopped on infrastructure: prints the peer reviewer from
       plan/qa-routing.json (the --qa, --qa-low, --qa-medium and --qa-high pools `plan` was given): the
       next member of the task's difficulty pool and then of `any`, never the stopped reviewer's model nor
       the implementer's (a task is not reviewed by the model that wrote it), or exits 1 when there is none.
       A plan with no qa-routing.json, or a reviewer no pool lists, has no peer. With `--if-same`, only for
-      a task whose implementer runs its reviewer's model: an escalation or a pin can move it there.
+      a task whose implementer runs its reviewer's model: an escalation or a pin can move it there. With
+      `--repair`, who reads what that reviewer changed itself: where no other peer is left, one that runs
+      the implementer's model, which did not write that part.
 
   forge-route.py record --plan P --task ID (--probe | --line TEXT)
       Internal. Probe or append tasks/<id>/escalations.tsv through forge-control.py, which
@@ -505,8 +507,10 @@ def qa_fallback(args) -> int:
     current, implementer, registry = _row_cell(plan, args.task, 5), _dwarf_of(plan, args.task), registry_models()
     if not current or current in ('-', 'UNASSIGNED') or (args.if_same and not same_model(current, implementer, registry)):
         return 1
-    pick = qa_fallback_pick(current, implementer, load_qa_pools(plan / 'qa-routing.json'), registry,
-                            parse_excluded(args.exclude), _row_cell(plan, args.task, 2))
+    pools, excluded, difficulty = load_qa_pools(plan / 'qa-routing.json'), parse_excluded(args.exclude), _row_cell(plan, args.task, 2)
+    pick = qa_fallback_pick(current, implementer, pools, registry, excluded, difficulty)
+    if not pick and args.repair:
+        pick = qa_fallback_pick(current, '-', pools, registry, excluded, difficulty)
     if not pick:
         return 1
     print(pick)
@@ -1259,6 +1263,7 @@ def main(argv=None) -> int:
     p.add_argument('--task', required=True)
     p.add_argument('--exclude', default='', help='harness/model pairs to skip, comma-separated (harness/* for all)')
     p.add_argument('--if-same', action='store_true', help="only where the implementer runs the reviewer's model")
+    p.add_argument('--repair', action='store_true', help="who reads the reviewer's own repair: the implementer's model too")
     p = sub.add_parser('per-model', help='whether a task may retry under plan --retry-per-model (exit 2 without it)')
     p.add_argument('--plan', required=True)
     p.add_argument('--task', required=True)

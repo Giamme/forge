@@ -1391,22 +1391,27 @@ _REMERGE = 'remerge.d'         # a task's dir of the retry that merges what it c
 
 def _note_repairs(reader, name, execs):
     """What became of the changes by which a reviewer repaired what it found (plan --review-fixes), as `repair` on its
-    execution. forge logs a line for each attempt; the last word of an attempt counts. The findings of a repair that
-    forge did not take are open again, as in the task's own qa.last."""
+    execution. forge logs a line when a review has ended, so a line is about the last review of its attempt that had
+    ended by then: a second one reads what is too large to go in on the word of the first. The last word on a review
+    counts. The findings of a repair that forge did not take are open again, as in the task's own qa.last."""
+    reviews = [one for one in execs if one['role'] == 'qa' and one['state'] == 'done' and not one['shadow']]
     for label, row in reader.rows(name, 3):
         state, _, rest = row[2].strip().partition(' ')
-        item = next((one for one in reversed(execs) if one['role'] == 'qa' and one['state'] == 'done'
-                     and not one['shadow'] and str(one['attempt']) == row[1]), None)
-        if item is None or state not in ('taken', 'refused'):     # `left`: changes that nobody called a repair
+        mine = [one for one in reviews if str(one['attempt']) == row[1]]
+        if not mine or state not in ('taken', 'refused'):     # `left`: changes that nobody called a repair
             continue
+        at = int(row[0]) if row[0].isdecimal() else math.inf
+        item = next((one for one in reversed(mine) if (one['ended'] or 0) < at + 1), mine[-1])
         why = None if state == 'taken' else rest or 'forge gave no reason'
-        numbers = rest.split()[1:] if state == 'taken' else []
-        if state == 'taken' and not (len(numbers) == 2 and all(number.isdigit() for number in numbers)):
+        numbers, large = rest.split()[1:3], rest.split()[3:4] == ['unread']
+        if state == 'taken' and not (len(numbers) == 2 and all(number.isdecimal() for number in numbers)):
             reader.warn(label, 'not `taken <commit> <files> <lines>`')
             numbers = []
-        files, lines = map(int, numbers) if numbers else (None, None)
+        files, lines = map(int, numbers) if numbers and not why else (None, None)
         count, summary = executions.repair_result(reader, item.rel + '/qa.last', why)
-        item['repair'] = dict(taken=state == 'taken', findings=count, files=files, lines=lines, why=why)
+        read = any(one['verdict'] in ('PASS', 'FAIL') for one in reviews[reviews.index(item) + 1:])
+        item['repair'] = dict(taken=state == 'taken', findings=count, files=files, lines=lines, why=why,
+                              unread=state == 'taken' and large and not read)
         if why:
             item['findings'] = summary
     return execs

@@ -298,21 +298,17 @@ overtaken_task() { # overtaken_task <plan> <id>
     git -C "$wt" reset -q --hard "$reviewed" >/dev/null 2>&1
     return 1
   fi
-  carry_findings "$tdir"
+  # No commit goes with them: what lies between that review and this one is the other tasks' work, which is not to review.
   {
     printf 'forge: each blocking finding below asks for a change in a file of another task. After the copy that was reviewed was made, these changed:\n\n'
     python3 "$SKILL_DIR/scripts/forge_outside.py" --came-in "$PLAN" "$id" | sed 's/^/  - /'
-    ! grep -q '^taken ' "$tdir/review.fixes" 2>/dev/null ||
+    if grep -q '^taken ' "$tdir/review.fixes" 2>/dev/null; then
       printf '\nThe findings marked [FIXED] were fixed by that reviewer: its changes are part of the task diff below.\n'
-    printf '\n'
-    cat "$tdir/qa.last"      # not as carry_findings leaves it, whose words over it are for an implementer
-  } > "$tdir/.retry_findings.md.tmp" && mv "$tdir/.retry_findings.md.tmp" "$tdir/retry_findings.md"
-  # No commit beside them: what lies between that review and this one is the other tasks' work, which is not to review.
-  printf 'overtaken\n' > "$tdir/retry_findings.source"; rm -f "$tdir/retry_findings.commit" "$tdir/retry_findings.fixes.diff"
-  remerge_settle "$wt" "$tdir" "$head" "$new" INVALIDATED && cp "$tdir/committed.diff" "$tdir/changes.diff" \
+      forge_repair_unread_line "$tdir"
+    fi
+  } | review_once_more "$tdir" overtaken \
+    && remerge_settle "$wt" "$tdir" "$head" "$new" INVALIDATED && cp "$tdir/committed.diff" "$tdir/changes.diff" \
     || { echo ERROR > "$tdir/status"; return 1; }
-  echo review > "$tdir/invalidated.reason"
-  echo qa > "$tdir/resume"
   note "$id: its review asks only for changes in files of other tasks, and they have changed since ($(
     python3 "$SKILL_DIR/scripts/forge_outside.py" --came-in "$PLAN" "$id" | tr '\n' ';' | sed 's/;$//; s/;/; /g')) — reviewing the same work again with that in it"
 }

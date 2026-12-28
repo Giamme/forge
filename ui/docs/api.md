@@ -1139,10 +1139,12 @@ The group endpoint returns that summary plus the review itself:
   own, `service_tier` falls back to the live `<role>.resolved` and the speed stays unknown.
 - `tokens` is `null` when all three counts are; `timed_out` is whether `<role>.timedout` exists.
 - `verdict` and `findings` (FindingsSummary): `qa` only, from its own `qa.last` copy once done.
-- `repair`: what became of what the reviewer repaired itself (`plan --review-fixes`), from the attempt's last line of
-  `review.fixes.tsv` (`tasks/<id>/` or the solo run's dir), on that attempt's newest done `qa`:
-  `{taken, findings, files, lines, why}`. `findings` is how many the reply marks as repaired. `files` and `lines` are what
-  forge took, `null` when it took nothing; `why` is then the reason, as forge gave it, and `null` otherwise. Absent when the
+- `repair`: what became of what the reviewer repaired itself (`plan --review-fixes`), from the last line about it in
+  `review.fixes.tsv` (`tasks/<id>/` or the solo run's dir): a line is about the last `qa` of its attempt that had ended when
+  it was written. `{taken, findings, files, lines, why, unread}`. `findings` is how many the reply marks as repaired. `files`
+  and `lines` are what forge took, `null` when it took nothing; `why` is then the reason, as forge gave it, and `null`
+  otherwise. `unread` is `true` while a repair that is past `FORGE_FIX_MAX_LINES` has had no review of its own: forge takes
+  it, and a second `qa` of the same attempt, or the next attempt's, reads it before anything merges. `repair` is absent when the
   reviewer repaired nothing, and in a run of an older forge. The findings of a repair forge did not take are open again:
   the reply counts and lists them so in `findings`, in `trail`, in the TaskDetail, beside the diffs and in RunFindings.
 - Executions are ordered by `started` (unknown last), then `id`.

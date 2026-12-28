@@ -686,8 +686,8 @@ class LazyTests(FixtureCase):
         self.write(tdir / 'review.fixes.tsv', '\n'.join(log) + '\n')
         data = detail(self.plan)
         execs, task = self.execs(data, 'reader'), self.task(data, 'reader')
-        self.assertEqual(execs[F.READER_QA1]['repair'], dict(taken=False, findings=2, files=None, lines=None, why=why))
-        self.assertEqual(execs[F.READER_QA2]['repair'], dict(taken=True, findings=1, files=2, lines=14, why=None))
+        self.assertEqual(execs[F.READER_QA1]['repair'], dict(taken=False, findings=2, files=None, lines=None, why=why, unread=False))
+        self.assertEqual(execs[F.READER_QA2]['repair'], dict(taken=True, findings=1, files=2, lines=14, why=None, unread=False))
         self.assertNotIn('repair', execs[F.READER_DWARF1])
         # What forge did not take is open again, wherever that try's findings are counted or listed.
         opened = counts(P1=1, P2=1, confirmed=2, worst='P1')
@@ -705,11 +705,24 @@ class LazyTests(FixtureCase):
         self.assertEqual([(review['execution'], severities(review['findings'])) for review in reviews],
                          [(F.READER_QA1, ['P1', 'P2']), (F.READER_QA2, ['P2'])])
 
+    def test_a_large_repair_belongs_to_the_review_that_made_it_and_is_unread_until_another_one_judged(self):
+        self.write(self.solo / 'review.fixes.tsv', f'{T0 + 680:.0f}\t1\ttaken {"a" * 40} 4 230 unread {"b" * 40}\n')
+        large = dict(taken=True, findings=0, files=4, lines=230, why=None)
+        self.assertEqual(self.execs(detail(self.solo), 'solo')[F.SOLO_QA]['repair'], dict(large, unread=True))
+        # The same try's second review: first one that says nothing forge can read, then one that judged.
+        for number, (reply, unread) in enumerate((('I stopped here.\n', True), ('Read it.\n\nFORGE_VERDICT: PASS\n', False))):
+            with self.subTest(reply=reply):
+                second = 'qa-' + F.uid(910 + number)
+                F.execution(self.solo, second, 681.5 + number, 682 + number, parent=F.SOLO_RUN, spec=('opus', None, 'claude'), last=reply)
+                execs = self.execs(detail(self.solo), 'solo')
+                self.assertEqual(execs[F.SOLO_QA]['repair'], dict(large, unread=unread))
+                self.assertNotIn('repair', execs[second])
+
     def test_a_log_of_repairs_that_says_something_else_is_warned_of_and_passed_over(self):
         self.write(self.solo / 'review.fixes.tsv', f'{T0:.0f}\t1\ttaken by hand\n{T0:.0f}\t9\trefused no such try\nhalf a line\n')
         data = detail(self.solo)
         self.assertEqual(self.execs(data, 'solo')[F.SOLO_QA]['repair'],
-                         dict(taken=True, findings=0, files=None, lines=None, why=None))
+                         dict(taken=True, findings=0, files=None, lines=None, why=None, unread=False))
         self.assertEqual([text for text in data['warnings'] if 'review.fixes' in text],
                          ['review.fixes.tsv line 1: not `taken <commit> <files> <lines>`',
                           'review.fixes.tsv line 3: expected at least 3 columns'])

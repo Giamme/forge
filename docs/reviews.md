@@ -748,12 +748,17 @@ your working tree with the rest of the change, uncommitted.
 - Changes the reviewer did not report as a fix, such as a lockfile its test run rewrote, are left out.
 - The fix may lie in any file the task owns. For a request built as one task, and in a solo run, that
   is the whole repository.
-- forge refuses a fix that is too large (over 200 changed lines; `FORGE_FIX_MAX_LINES` in the
-  environment sets another limit) or that touches files outside the task. The attempt then stays as it was, and the findings are open
-  again. The next attempt gets the reviewer's change to go on from, so the work is not done twice.
-- The app says with each try what its reviewer repaired, and why forge did not take it.
-- No second reviewer reads the fix. `tasks/<id>/review.fixes.diff` (`review.fixes.diff` in a solo run
-  directory) shows it, and a decomposed run's verification covers it like the rest of the task.
+- A fix of up to 200 changed lines goes in on the word of the reviewer that made it. forge takes a larger one
+  too, and has a second review read it before the task merges: by another model of your reviewer list where
+  there is one, else by the same model in a new session. That costs one review; throwing the fix away would cost
+  another implementation too. `FORGE_FIX_MAX_LINES` in the environment sets another limit, and with `0` every fix is read.
+- forge refuses a fix that touches files outside the task, and one over the limit from that second review. The attempt
+  then stays as it was, and the findings are open again. The next attempt gets the reviewer's change to go on from,
+  so the work is not done twice.
+- The app says with each try what its reviewer repaired, whether another reviewer has read a large repair, and why forge
+  did not take one.
+- `tasks/<id>/review.fixes.diff` (`review.fixes.diff` in a solo run directory) shows the fix, and a decomposed run's
+  verification covers it like the rest of the task.
 
 The built-in profiles `balanced` and `lite` turn it on; without a profile it is off. `--no-review-fixes`
 turns it off for a run, and `forge config profile set NAME policy.review_fixes off` for a profile of yours. See

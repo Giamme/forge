@@ -2466,6 +2466,14 @@ do_task_body() (
     is_split=1
     if [ -n "$resume" ]; then resume=""; rm -f "$tdir/resume"; attempt=$(( attempt + 1 )); echo "$attempt" > "$tdir/attempt"; fi
   fi
+  # `again`: why the same work is reviewed once more with no implementer between (review_once_more), empty otherwise. What
+  # the last reviewer repaired itself is read by another one for this review alone (read_repair).
+  local again="" qa_own="$qa"
+  [ -z "$resume" ] || case "$(cat "$tdir/retry_findings.source" 2>/dev/null)" in
+    repair) again=repair; [ ! -s "$tdir/qa.once" ] || qa="$(cat "$tdir/qa.once")" ;;
+    overtaken) again=overtaken ;;
+  esac
+  [ "$again" = repair ] || rm -f "$tdir/qa.once"
   if [ -z "$resume" ]; then
     # Persist each source separately; QA receives complete context once.
     write_capsule "$PLAN" "$id" dwarf >/dev/null
@@ -2844,8 +2852,11 @@ do_task_body() (
   elif [ -e "$tdir/answer.judged" ]; then
     prompt_extra+=(--retry-unchanged)
   fi
-  if [ -s "$tdir/retry_findings.md" ] && [ -s "$tdir/dwarf.last" ] \
-      && [ "$(cat "$tdir/retry_findings.source" 2>/dev/null)" != overtaken ]; then
+  # Where the same work is reviewed once more, the implementer answered no findings: its message is what the first
+  # review got.
+  local findings_answered=1
+  [ -z "$again" ] && [ -s "$tdir/retry_findings.md" ] || findings_answered=0
+  if [ "$findings_answered" = 1 ] && [ -s "$tdir/dwarf.last" ]; then
     prompt_extra+=(--reply "$tdir/dwarf.last")
   fi
   # A UI task's captures (#272): this attempt and its base, taken outside every sandbox with the repo's
@@ -2862,7 +2873,9 @@ do_task_body() (
       [ ! -f "$qa_image" ] || qa_images+=(--image "$qa_image")
     done < "$tdir/qa-screens/images.list"
   fi
-  rm -f "$tdir/review.fixes" "$tdir/review.fixes.diff" "$tdir/ran.txt"
+  # What became of the last review's repair stands until another review has judged that work with it.
+  [ -n "$again" ] || rm -f "$tdir/review.fixes" "$tdir/review.fixes.diff"
+  rm -f "$tdir/ran.txt"
   # QA uses the dispatch-time ownership and baseline, never later merge state.
   /bin/bash "$MEMORY" inject "$REPO" qa --task "$tdir/prompt.md" \
       --run-dir "$tdir" > "$tdir/qa.memory"
@@ -2969,7 +2982,7 @@ for r in json.load(sys.stdin):
     echo; /bin/bash "$MEMORY" note qa
     echo "Place any learning notes before the final FORGE_VERDICT: PASS or FORGE_VERDICT: FAIL line."
     # A retry's reviewer has the implementer's reply already, beside the findings it answers.
-    [ "${#fixes_flag[@]}" = 0 ] || [ -s "$tdir/retry_findings.md" ] || forge_review_said "$tdir"
+    [ "${#fixes_flag[@]}" = 0 ] || [ "$findings_answered" = 1 ] || forge_review_said "$tdir"
     [ "$qa_kind" != task ] || forge_quick_review "$qa"
     # Last, so a shadow review, which gets this file without the repair instructions, carries the
     # same instruction. Its notes are not recorded: only this task's own dispatch is.
@@ -3003,7 +3016,7 @@ for r in json.load(sys.stdin):
       [ "$rs_mode" = continued ] && rs_cont=(--continue-session "$rs_id")
     fi
   fi
-  local qa_cmd=(/bin/bash "$DISPATCH" qa "$qa" --repo "$review" --run-dir "$tdir" \
+  local agent_ok=1 qa_cmd=(/bin/bash "$DISPATCH" qa "$qa" --repo "$review" --run-dir "$tdir" \
         --review-base "$(cat "$tdir/review.base")" --ripwire-query-file "$tdir/prompt.md" --prompt-file "$tdir/qa.input" ${yq:+"$yq"} $ft_qa --output "${FORGE_OUTPUT:-summary}" \
         ${qa_images[@]+"${qa_images[@]}"} ${fixes_flag[@]+"${fixes_flag[@]}"})
   if forge_agent_spec "$PLAN" "$id" qa "$tdir" 2>"$tdir/qa.out"; then
@@ -3011,7 +3024,7 @@ for r in json.load(sys.stdin):
     "${qa_cmd[@]}" ${rs_cont[@]+"${rs_cont[@]}"} >"$tdir/qa.out" 2>&1
     rc=$?
   else
-    rc=3
+    rc=3 agent_ok=0
   fi
   if [ "$rc" = 9 ] && [ "$rs_mode" = continued ]; then
     # The session was not continued (the harness cannot, or it failed). Same input, fresh: the
@@ -3029,6 +3042,16 @@ for r in json.load(sys.stdin):
     forge_retro_record "$PLAN" qa "$tdir" "$id" "$attempt"
     "${qa_cmd[@]}" >"$tdir/qa.out" 2>&1
     rc=$?
+  fi
+  if [ "$qa" != "$qa_own" ] && [ "$agent_ok" = 1 ]; then
+    # The one reader of a repair could not be started, broke off or is out of usage: the task does not wait for it, its own
+    # reviewer reads the repair. A reader that ran out of time (7) is not followed by another review as long.
+    case "$rc" in 0|7) ;; *)
+      note "$id: $qa could not review it (exit $rc, see $(ls -td "$tdir"/attempts/qa-* 2>/dev/null | head -1)), so $qa_own does"
+      qa="$qa_own"; qa_cmd[3]="$qa"
+      "${qa_cmd[@]}" >"$tdir/qa.out" 2>&1
+      rc=$? ;;
+    esac
   fi
   if [ "$rs_on" = 1 ]; then
     # One row per round, describing the dispatch whose result counts.
@@ -3079,9 +3102,12 @@ for r in json.load(sys.stdin):
   local verdict
   verdict="$(forge_verdict "$tdir/qa.last")"
   # A review without a verdict may have stopped halfway through a repair: nothing of it is taken.
-  if [ "${#fixes_flag[@]}" -gt 0 ] && { [ "$verdict" = PASS ] || [ "$verdict" = FAIL ]; }; then
-    task_take_fixes "$PLAN" "$id" "$tdir" "$wt" "$review" "$base" "$reviewed" "$attempt" "$(field "$T" "$id" title)" || return 1
-  fi
+  case "$verdict" in PASS|FAIL)
+    rm -f "$tdir/review.fixes" "$tdir/review.fixes.diff"
+    [ "${#fixes_flag[@]}" = 0 ] ||
+      task_take_fixes "$PLAN" "$id" "$tdir" "$wt" "$review" "$base" "$reviewed" "$attempt" "$(field "$T" "$id" title)" \
+        "$([ "${repair_reads:-0}" = 0 ] || echo read)" || return 1 ;;
+  esac
   /bin/bash "$MEMORY" record "$REPO" --last "$tdir/qa.last" --role qa \
       --run-id "$run_id" --task "$id" --model "$qa" --verdict "${verdict:-UNKNOWN}" \
       --run-dir "$tdir" \
@@ -3100,22 +3126,37 @@ for r in json.load(sys.stdin):
   # one attempt agree. Before record_attempt, so attempts.tsv shows the gated status.
   qa_gate "$PLAN" "$id" "$tdir" "$verdict" "$qa_thr"
   record_reviewed_inputs "$tdir" "$qa_thr" || true
+  # Here, so that a task never stands as passed, ready to merge, with a repair in it that is still to be read.
+  [ "$(task_status "$PLAN" "$id")" != PASS ] || read_repair "$PLAN" "$id" || true
   return 0
 )
 
 # Entry point for both the scheduler's `_task` and `retry`: runs the pipeline, then logs
 # the attempt (including infrastructure stops, which spend nothing) for later audit.
 do_task() {
-  local rc
+  # What may follow the first review in this same entry, with no implementer: one review of a repair, two on top of what
+  # other tasks have done meanwhile. do_task_body reads the first.
+  local rc repair_reads=1 overtakes=2
   # A CONFLICT task's retry (#271): its reviewed commit is re-based on the integration branch, no attempt.
   if [ -f "$1/tasks/$2/remerge" ]; then remerge_task "$1" "$2"; return $?; fi
   do_task_body "$@"; rc=$?
-  # What its review asks of other tasks may be done by now (#149): then the same work is reviewed again with that in it,
-  # in this same entry, rather than stopped for a person.
-  if [ "$(task_status "$1" "$2")" = FAIL ] && overtaken_task "$1" "$2"; then
+  while :; do
+    case "$(task_status "$1" "$2")" in
+      # It passed, and its reviewer had repaired more than goes in unread (read_repair).
+      INVALIDATED)
+        [ "$repair_reads" -gt 0 ] && [ -f "$1/tasks/$2/resume" ] \
+          && [ "$(cat "$1/tasks/$2/retry_findings.source" 2>/dev/null)" = repair ] || break
+        repair_reads=$((repair_reads - 1)) ;;
+      # What its review asks of other tasks may be done by now (#149): then the same work is reviewed again with that in
+      # it, rather than stopped for a person.
+      FAIL)
+        [ "$overtakes" -gt 0 ] && overtaken_task "$1" "$2" || break
+        overtakes=$((overtakes - 1)) ;;
+      *) break ;;
+    esac
     record_attempt "$1" "$2"
     do_task_body "$@"; rc=$?
-  fi
+  done
   record_attempt "$1" "$2"
   # A split task waiting for its subtasks (#153) was not attempted: nothing to judge or escalate.
   [ -s "$1/tasks/$2/sub.waiting" ] || post_attempt "$1" "$2"

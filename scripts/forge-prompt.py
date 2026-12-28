@@ -34,6 +34,16 @@ only fix is in a file of another task. Mention a settled one only in a plain sen
 never as a `- [Px][CONFIRMED]` or `- [Px][PLAUSIBLE]` line or a bullet that leads with P0-P3: every labelled
 line is counted as an open finding. Then review the task diff below where it meets what came in."""
 
+# The same when that reviewer repaired what it found, and more than goes in unread (read_repair in forge-lib-task.sh): the
+# changes since that review are its own.
+QA_REPAIR_NOTE = """\
+The changes since that review, below, are that reviewer's own. They are part of the full task diff. Read them
+first, as you would read an implementer's: does each one fix its finding, and does it break or drop nothing
+else? Report what is wrong with them, and each finding above that is still present, in the usual labelled
+format with its severity. Mention a finding that is fixed only in a plain sentence without its severity,
+never as a `- [Px][CONFIRMED]` or `- [Px][PLAUSIBLE]` line or a bullet that leads with P0-P3: every labelled
+line is counted as an open finding. Then review the full task diff below."""
+
 
 # The dwarf's heading for the retry findings, by where they came from (retry_findings.source).
 # An unknown word reads as a review, as a plan from before the source existed does.
@@ -45,6 +55,7 @@ RETRY_HEADINGS = {
     'cutoff': 'Your previous attempt hit its output limit before it wrote anything',
     'answer': 'The user answered your question',
     'overtaken': 'Your previous attempt was reviewed, and other tasks have changed files that its review names since',
+    'repair': 'Your previous attempt was reviewed, and its reviewer repaired what it found',
 }
 
 
@@ -63,15 +74,16 @@ def carried(text: str) -> str:
 
 def qa_round(findings: str, diff: str | None, span: str | None, stat: str | None, reply: str | None,
              source: str = 'review', unchanged: bool = False) -> str:
-    if source == 'overtaken':
-        return '## Findings from an earlier review of this same change\n' + carried(findings).rstrip('\n') \
-            + '\n\n' + QA_OVERTAKEN_NOTE + '\n'
-    if source == 'review':
+    note = QA_ROUND_NOTE
+    if source in ('overtaken', 'repair'):
+        head = '## Findings from an earlier review of this same change\n'
+        note = QA_OVERTAKEN_NOTE if source == 'overtaken' else QA_REPAIR_NOTE
+    elif source == 'review':
         head = '## Findings from the previous review round\n'
     else:
         head = ('## forge sent the previous attempt back without a review (' + source
                 + '); what it was told:\n')
-    parts = [head + carried(findings).rstrip('\n') + '\n\n' + QA_ROUND_NOTE]
+    parts = [head + carried(findings).rstrip('\n') + '\n\n' + note]
     # A git diff carries raw source bytes, so a file that is not UTF-8 must not abort the prompt.
     patch = read(diff, 'replace')
     if patch:

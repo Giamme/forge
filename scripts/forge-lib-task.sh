@@ -467,10 +467,14 @@ carry_findings() { # carry_findings <tdir>
   else
     cp "$tdir/qa.last" "$tdir/retry_findings.md"
   fi
-  # --review-fixes: the retry starts from the reviewer's repair, and only what it left open is to do.
+  # --review-fixes: the retry starts from the reviewer's repair, and only what it left open is to do. One that nobody
+  # else has read is among the changes since that review, for the next reviewer.
   if grep -q '^taken ' "$tdir/review.fixes" 2>/dev/null; then
-    { printf 'forge: the reviewer fixed the findings marked [FIXED] itself, and its changes are committed in your working tree. Address the ones still open.\n\n'
+    { printf 'forge: the reviewer fixed the findings marked [FIXED] itself, and its changes are committed in your working tree. Address the ones still open.\n'
+      forge_repair_unread_line "$tdir"; printf '\n'
       cat "$tdir/retry_findings.md"; } > "$tdir/.retry_findings.md.tmp" && mv "$tdir/.retry_findings.md.tmp" "$tdir/retry_findings.md"
+    local made_on
+    if made_on="$(forge_repair_unread "$tdir")"; then printf '%s\n' "$made_on" > "$tdir/retry_findings.commit"; fi
   # A repair that forge did not take, for its size say, is still work done: the retry reads it instead of doing it
   # again. Only where the copy held other work is what changed there no repair of this one.
   elif awk '/^refused / && !/no longer holds the reviewed change/ {found=1} END {exit !found}' "$tdir/review.fixes" 2>/dev/null \
@@ -480,6 +484,34 @@ carry_findings() { # carry_findings <tdir>
   fi
   [ ! -f "$tdir/qa.session" ] || cp "$tdir/qa.session" "$tdir/retry_findings.session" 2>/dev/null || true
   [ ! -f "$tdir/qa.resolved" ] || cp "$tdir/qa.resolved" "$tdir/retry_findings.resolved" 2>/dev/null || true
+}
+
+# The work that was reviewed is to be reviewed once more, with no implementer between (do_task): the findings of its last
+# review go with it, under words of their own from stdin, since those of carry_findings are for an implementer. That
+# review does not count, so the status is INVALIDATED, which a later run takes up as this same review.
+review_once_more() { # review_once_more <tdir> <overtaken|repair> [<the commit that review was given>] < words
+  local tdir="$1"
+  carry_findings "$tdir"
+  { cat; printf '\n'; cat "$tdir/qa.last"; } > "$tdir/.retry_findings.md.tmp" \
+    && mv "$tdir/.retry_findings.md.tmp" "$tdir/retry_findings.md" && printf '%s\n' "$2" > "$tdir/retry_findings.source" || return 1
+  rm -f "$tdir/retry_findings.commit" "$tdir/retry_findings.fixes.diff"
+  [ -z "${3:-}" ] || printf '%s\n' "$3" > "$tdir/retry_findings.commit" || return 1
+  echo review > "$tdir/invalidated.reason" && echo qa > "$tdir/resume" && echo INVALIDATED > "$tdir/status"
+}
+
+# A task passed, and its reviewer had repaired more of it than goes in unread (FORGE_FIX_MAX_LINES): prepares the review
+# that reads the repair, which is told apart as what changed since the first one. The reader runs another model than
+# the reviewer that wrote it, where the pool has one (qa.once, for this review alone), and never that reviewer's session.
+# A task that failed needs no such review: its next attempt is reviewed as a whole. 1 when there is nothing to read.
+read_repair() { # read_repair <plan> <id>
+  local PLAN="$1" id="$2" tdir="$1/tasks/$2" from
+  from="$(forge_repair_unread "$tdir")" || return 1
+  { echo 'forge: the reviewer that wrote this fixed the findings marked [FIXED] itself.'; forge_repair_unread_line "$tdir"; } |
+    review_once_more "$tdir" repair "$from" || { echo ERROR > "$tdir/status"; note "$id: could not prepare the review of the repair"; return 0; }
+  rm -f "$tdir/retry_findings.session" "$tdir/retry_findings.resolved" "$tdir/qa.once"
+  python3 "$SKILL_DIR/scripts/forge-route.py" qa-fallback --plan "$PLAN" --task "$id" --repair > "$tdir/qa.once" 2>/dev/null \
+    || rm -f "$tdir/qa.once"
+  note "$id: that is more than goes in unread ($(forge_fix_max_lines) lines), so $(cat "$tdir/qa.once" 2>/dev/null || echo 'a second review') reads it before it merges"
 }
 
 # The retry findings of an attempt forge sent back without a review: <file> (prereview.md,
@@ -1701,23 +1733,23 @@ qa_gate() { # qa_gate <plan> <id> <tdir> <verdict> [threshold]
 # (forge_take_fixes) and make it the task's reviewed state, so every later step (the merge, a retry, accept) sees
 # one commit that holds the attempt and the repair. A repair forge refuses leaves the attempt as it was, and the
 # findings the reviewer had marked [FIXED] are open again for the gate. 1: git failed; the status says so.
-task_take_fixes() { # task_take_fixes <plan> <id> <tdir> <wt> <snapshot> <base> <reviewed> <attempt> <title>
-  local plan="$1" id="$2" tdir="$3" wt="$4" snap="$5" base="$6" reviewed="$7" attempt="$8" title="$9" rc state commit files lines
+task_take_fixes() { # task_take_fixes <plan> <id> <tdir> <wt> <snapshot> <base> <reviewed> <attempt> <title> [read]
+  local plan="$1" id="$2" tdir="$3" wt="$4" snap="$5" base="$6" reviewed="$7" attempt="$8" title="$9" rc state commit files lines unread
   forge_take_fixes "$snap" "$wt" "$base" "$reviewed" "$tdir" "$(field "$plan/tasks.tsv" "$id" files)" \
-    "forge($id) attempt $attempt, fixed in review: $title"
+    "forge($id) attempt $attempt, fixed in review: $title" "${10:-}"
   rc=$?
   if [ "$rc" = 2 ]; then
     echo ERROR > "$tdir/status"; note "$id: could not take the reviewer's fixes from its copy (git or python3 failed)"; return 1
   fi
   [ -s "$tdir/review.fixes" ] || return 0
-  read -r state commit files lines < "$tdir/review.fixes"
+  read -r state commit files lines unread < "$tdir/review.fixes"
   if [ "$state" = taken ]; then
     git -C "$wt" diff --binary "$base" "$commit" -- . ':(exclude).forge' > "$tdir/changes.diff" \
       && cp "$tdir/changes.diff" "$tdir/committed.diff" \
       && forge_fingerprint "$wt" > "$tdir/source.fingerprint.tmp" && mv "$tdir/source.fingerprint.tmp" "$tdir/source.fingerprint" \
       && printf '%s\n' "$commit" > "$tdir/reviewed.commit" || { echo ERROR > "$tdir/status"; return 1; }
     forge_dataset_event review_fixes --dir "$plan" --task "$id" --set state=taken --set files="$files" --set lines="$lines" \
-      --file fixes="$tdir/review.fixes.diff"
+      ${unread:+--set unread=yes} --file fixes="$tdir/review.fixes.diff"
     note "$id: the reviewer fixed what it found in its own copy — taken as ${commit:0:12} ($lines line(s) in $files file(s); $tdir/review.fixes.diff)"
   elif [ "$state" = left ]; then
     forge_dataset_event review_fixes --dir "$plan" --task "$id" --set state=left --set lines="$commit" \
@@ -1965,6 +1997,8 @@ report_one_task() { # report_one_task <plan>
   for t in $(all_ids "$1/tasks.tsv"); do id="$t"; n=$((n+1)); done
   [ "$n" = 1 ] || return 0
   role_message "The implementer's report" "$1/tasks/$id/dwarf.last"
+  [ "$(cat "$1/tasks/$id/retry_findings.source" 2>/dev/null)" != repair ] ||
+    role_message "The first review, whose repair the second one read" "$1/tasks/$id/retry_findings.md"
   role_message "The review" "$1/tasks/$id/qa.last"
 }
 

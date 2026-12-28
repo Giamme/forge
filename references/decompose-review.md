@@ -152,9 +152,16 @@ review that ends in a verdict, forge compares the copy's tracked content with th
   tree must equal the tree the reviewer left, so what merges is what it checked. `changes.diff`,
   the reviewed commit and the fingerprint then describe the attempt and the fix together. A new
   file counts once the reviewer has `git add`ed it; untracked files never do.
+- **Taken and read again**: more than `FORGE_FIX_MAX_LINES` changed lines (200; `0` for every repair) do not
+  merge on the word of the reviewer that made them. When the task passed, the same attempt gets a second
+  review, without the implementer: its prompt has the first review's findings and the repair as a diff of its own, and
+  it judges the whole task. It goes to another model of the plan's reviewer list (the implementer's model counts, since it
+  did not write that part), and to the task's own reviewer, in a new session, where no other can do it.
+  `attempts.tsv` has two rows for that attempt: `INVALIDATED` for the first review, then what the second came to. When
+  the task failed, the next attempt starts from the repair and its review reads both.
 - **Left**: the reply marks no finding `[FIXED]`, so nobody says the changes are a repair: a test run
   rewrote a lockfile or a snapshot, say. They stay in the copy, and the verdict stands.
-- **Refused**: more than `FORGE_FIX_MAX_LINES` changed lines (200), a path that the task does not
+- **Refused**: a second repair over that limit in one attempt, a path that the task does not
   declare and the attempt did not change, anything under `.forge/`, a new file that the fix begins to use
   but the reviewer never added to git, a copy that no longer holds the
   reviewed change, or a patch that does not apply. The attempt stays as it was, and every `[FIXED]`
@@ -174,7 +181,8 @@ and the old one stays behind a setting.
 `known_issues.md` keeps it, and the run's report lists it under "for you to decide". A review that stops
 without a verdict gives nothing to take. `tasks/<id>/review.fixes` holds the outcome,
 `review.fixes.diff` the change, `review.fixes.tsv` the outcome of every attempt, and the dataset records a
-`review_fixes` event. No second reviewer reads the fix. A shadow reviewer of the same attempt is not asked to fix anything.
+`review_fixes` event. A task accepted while nobody has read a large repair has that said in its `known_issues.md`.
+A shadow reviewer of the same attempt is not asked to fix anything.
 `plan --no-review-fixes` turns it off.
 
 ### Implementer session (opt-in)

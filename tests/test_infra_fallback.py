@@ -267,6 +267,18 @@ class QaPickTests(unittest.TestCase):
                                 '--task', 'a', '--exclude', 'codex/model-a'], env=env, capture_output=True, text=True)
             self.assertEqual((r.returncode, r.stdout.strip()), (0, 'review-b'), r.stderr)
 
+    def test_a_reviewers_own_repair_may_be_read_by_the_implementers_model_where_no_other_is_left(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            plan = Path(tmp)
+            (plan / 'tasks.tsv').write_text('a\t-\tmedium\ta.txt\tsol\topus\tA\n')
+            for pool, flags, reader in ((['opus', 'sol', 'astra'], ['--repair'], 'astra'), (['opus', 'sol'], ['--repair'], 'sol'),
+                                        (['opus', 'sol'], [], None), (['opus', 'opus:high'], ['--repair'], None)):
+                with self.subTest(pool=pool, flags=flags):
+                    (plan / 'qa-routing.json').write_text(json.dumps({'medium': pool}))
+                    r = subprocess.run([sys.executable, str(ROOT / 'scripts/forge-route.py'), 'qa-fallback', '--plan', str(plan),
+                                        '--task', 'a', *flags], capture_output=True, text=True)
+                    self.assertEqual((r.returncode, r.stdout.strip() or None), (0 if reader else 1, reader), r.stderr)
+
 
 class RunTests(unittest.TestCase):
     git = fixtures.ForgeTests.git
