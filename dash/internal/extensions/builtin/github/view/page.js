@@ -9,8 +9,8 @@ import { bare } from '../hub/hidden.js'
 import { update } from '../hub/kept.js'
 import { placed, rangeOf, saysOf } from '../hub/places.js'
 import { readBranches, readFile, readKind, readLocal, readPicture } from '../hub/read.js'
-import { goalOf, workOf } from '../hub/ties.js'
-import { clip, firstLine, listed, short } from '../hub/words.js'
+import { goalOf, titleOf, workOf } from '../hub/ties.js'
+import { clip, listed, short } from '../hub/words.js'
 import { delta } from './bits.js'
 import { fileId, named, printOf } from './changes.js'
 import { change } from './facts.js'
@@ -685,7 +685,7 @@ export class Page {
 
   // fromRun begins a pull request with the work of a run.
   fromRun(run) {
-    this.begin('pull', { branch: workOf(run), title: firstLine(run.goal).slice(0, 200) })
+    this.begin('pull', { branch: workOf(run), title: titleOf(run) })
   }
 
   async discard(form) {

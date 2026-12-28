@@ -1,6 +1,10 @@
 // words.js: times, counts and names as the page says them.
 
 export const plural = (n, one, many = `${one}s`) => `${n.toLocaleString('en')} ${n === 1 ? one : many}`
+// whole names all of some things, at the start of a sentence: The check, Both checks, All 5 checks. partly names some of
+// them: 2 checks of 5.
+export const whole = (n, one, many = `${one}s`) => (n === 1 ? `The ${one}` : n === 2 ? `Both ${many}` : `All ${plural(n, one, many)}`)
+export const partly = (n, all, one) => (n === all ? whole(n, one) : `${plural(n, one)} of ${all.toLocaleString('en')}`)
 // few is a count with few signs, for a key: 950, 1.3k, 21k.
 export const few = (n) => (n < 1000 ? String(n) : n < 9950 ? `${(n / 1000).toFixed(1).replace('.0', '')}k` : n < 999_500 ? `${Math.round(n / 1000)}k` : `${(n / 1_000_000).toFixed(1).replace('.0', '')}m`)
 export const short = (sha) => (sha ?? '').slice(0, 7)

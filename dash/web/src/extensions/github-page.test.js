@@ -805,6 +805,19 @@ describe('a new pull request', () => {
     expect(window.desk.drafts.get('pull')).toMatchObject({ branch: 'fix/size-picker', title: 'Reach the size picker by keyboard', body: 'It cannot be now.' })
   })
 
+  it('with the work of a run is named after the run, not after the last merge of a task', async () => {
+    const run = { key: 'r9', run_id: 'r9', repo_root: '/work/shop', goal: 'Reach the size picker by keyboard\n\nIt cannot be now.', counts: { MERGED: 2 }, task_count: 2 }
+    await open({ runs: [run], before: ({ world }) => world.data.local.push({ ...world.data.local[0], here: false, name: 'forge/r9-integration', title: 'forge: merge keys' }) })
+    window.page.open({ form: 'pull' })
+    await quiet()
+    press($('#pick-head'))
+    const one = () => $$('#picker [role=option]').find((el) => words(el).startsWith('forge/r9-integration'))
+    await until(() => expect(one()).toBeTruthy())
+    press(one())
+    await quiet()
+    expect(window.desk.drafts.get('pull')).toMatchObject({ branch: 'forge/r9-integration', title: 'Reach the size picker by keyboard' })
+  })
+
   it('is begun for the branch that another extension names, unless it has one', async () => {
     await open({}, { branch: 'feat/checkout', base: 'main', goal: 'Not this' })
     expect(window.desk.shown).toEqual({ kind: 'pr', number: 31 })

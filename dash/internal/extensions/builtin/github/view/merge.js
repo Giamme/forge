@@ -4,7 +4,7 @@ import { html, live, nothing } from '../~kit/html.js'
 import { held, silent, wayInto, waysInto } from '../hub/next.js'
 import { placed, spanOf } from '../hub/places.js'
 import { openThreads, standOf } from '../hub/talk.js'
-import { clip, listed, plural } from '../hub/words.js'
+import { clip, listed, partly, plural, whole } from '../hub/words.js'
 import { icon, key, wait } from './bits.js'
 import { writer } from './write.js'
 
@@ -41,11 +41,11 @@ function standing(page, pull) {
     : !pull.checks.length
     ? { lamp: 'off', title: 'No checks ran on it' }
     : failed.length
-      ? { lamp: 'red', title: `${plural(failed.length, 'check')} of ${pull.checks.length} failed`, about: needs(base, failed) }
+      ? { lamp: 'red', title: `${partly(failed.length, pull.checks.length, 'check')} failed`, about: needs(base, failed) }
       : running.length
-        ? { lamp: 'amber', title: `${plural(running.length, 'check')} of ${pull.checks.length} still ${running.length === 1 ? 'runs' : 'run'}`, about: needs(base, running) }
+        ? { lamp: 'amber', title: `${partly(running.length, pull.checks.length, 'check')} still ${running.length === 1 ? 'runs' : 'run'}`, about: needs(base, running) }
         : passed.length
-          ? { lamp: 'green', title: passed.length === 1 ? 'The check passed' : `All ${passed.length} checks passed` }
+          ? { lamp: 'green', title: `${whole(passed.length, 'check')} passed` }
           : { lamp: 'off', title: 'Its checks were left out' }
   const lines = [
     { ...review, about: lacks.threads ? 'The conversations on its lines could not be read' : rules.threads ? '' : talks },

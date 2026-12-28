@@ -2,7 +2,7 @@
 // on a branch of its own name, and a run from an issue says so in its goal.
 import { bare } from './hidden.js'
 import { asShown } from './shown.js'
-import { cutTo, firstLine } from './words.js'
+import { clip, cutTo, firstLine } from './words.js'
 
 const DONE = new Set(['MERGED', 'PASS', 'ACCEPTED', 'NOCHANGES'])
 const BAD = new Set(['FAIL', 'ERROR', 'CONFLICT', 'TIMEOUT', 'BLOCKED', 'BOUNCED', 'INCOMPLETE', 'CUTOFF'])
@@ -13,8 +13,9 @@ export const issuesNamed = (goal) => new Set([...(goal ?? '').matchAll(/(?<![\w&
 // runsHere are the runs of the project at a folder, the newest first.
 export const runsHere = (runs, root) => runs.filter((run) => (run.repo_root ?? run.repo) === root).sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0))
 
-// workOf is the branch forge collects a run's work on.
+// workOf is the branch forge collects a run's work on, and titleOf what a pull request with it is called.
 export const workOf = (run) => (run.run_id ? `forge/${run.run_id}-integration` : null)
+export const titleOf = (run) => clip(firstLine(run.goal), 200)
 
 // branchesOf are the branches a pull request of the run may be on, the likeliest first: the one its work is on,
 // then the one the project was on, unless that is where everybody's work goes.
