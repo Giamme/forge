@@ -101,9 +101,10 @@ export function PagesRow({ project, now, onChanged }: PagesRowProps) {
           project={project}
           now={start}
           first={command ?? ''}
-          onSet={(next) =>
+          onSet={(next, forget) =>
             ask(
               letStart(project, next, () => {
+                forget()
                 setOpen(false)
                 onChanged()
               }),
@@ -116,8 +117,15 @@ export function PagesRow({ project, now, onChanged }: PagesRowProps) {
   )
 }
 
+interface StartEditProps {
+  project: ProjectRow
+  now: string | null
+  first: string
+  onSet: (command: string, forget: () => void) => void // forget: it is no draft any more
+}
+
 // StartEdit is the command written out, with the line that it will run.
-function StartEdit({ project, now, first, onSet }: { project: ProjectRow; now: string | null; first: string; onSet: (command: string) => void }) {
+function StartEdit({ project, now, first, onSet }: StartEditProps) {
   const id = useId()
   const [typed, setTyped] = useKept(`screens.start:${project.id}`, first)
   const command = typed.trim()
@@ -128,7 +136,7 @@ function StartEdit({ project, now, first, onSet }: { project: ProjectRow; now: s
       className="mb-3 flex min-w-0 flex-col gap-2 rounded-key bg-module-2 px-3.5 py-3"
       onSubmit={(event) => {
         event.preventDefault()
-        if (news) onSet(command)
+        if (news) onSet(command, () => setTyped(first))
       }}
     >
       <Input code size="sm" autoFocus={!first} aria-label="Command" aria-describedby={`${id}-says`} placeholder="npm run dev" value={typed} onChange={(e) => setTyped(e.target.value)} />

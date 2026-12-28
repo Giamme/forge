@@ -101,15 +101,19 @@ describe('how the reviews of a repository see its pages', () => {
     expect(changed).toHaveBeenCalledTimes(1)
   })
 
-  it('changes the command that starts it', async () => {
-    const { bodies } = await draw(served())
+  it('changes the command that starts it, and keeps no draft of it then', async () => {
+    const { bodies, confirm } = await draw(served())
     await press(START)
     const field = screen.getByRole('textbox', { name: 'Command' })
     expect(field).toHaveValue('npm run dev')
     expect(screen.getByRole('button', { name: 'Let forge start it' })).toBeDisabled() // that is what it does already
     await userEvent.type(field, ':docs')
     await press('Let forge start it')
-    await waitFor(() => expect(bodies).toEqual([{ kind: 'screens.on', project: 'p1', start: 'npm run dev:docs' }]))
+    await confirm('Let forge start it', ended('screens.on', 0))
+    expect(bodies).toEqual([{ kind: 'screens.on', project: 'p1', start: 'npm run dev:docs' }])
+    await waitFor(() => expect(screen.queryByRole('form')).toBeNull())
+    await press(START)
+    expect(screen.getByRole('textbox', { name: 'Command' })).toHaveValue('npm run dev') // what the app is told that it is
   })
 })
 

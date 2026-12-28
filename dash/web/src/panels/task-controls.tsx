@@ -162,8 +162,8 @@ function RunLooks({ run }: { run: RunDetail }) {
   return (
     <Part title="How it looks">
       {seen && <RunLookTiles run={run} />}
-      {unseen.map(({ tasks, reason }) => (
-        <NobodyLooked key={reason} folder={repoOf(run)} tasks={tasks} reason={reason} />
+      {unseen.map(({ tasks, reason, offer }) => (
+        <NobodyLooked key={`${reason} ${offer}`} folder={repoOf(run)} tasks={tasks} reason={reason} />
       ))}
     </Part>
   )
