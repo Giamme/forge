@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clock, convoModel, costWords, folds, patchCounts, relPath, sameEvent, shownOf, tokenWords } from './conversation'
+import { clock, convoModel, costWords, folds, patchCounts, relPath, sameEvent, shownOf, tokenWords, unmarked } from './conversation'
 import type { Transcript } from './forge'
 
 const transcript = (events: Transcript['events']): Transcript => ({
@@ -70,6 +70,11 @@ describe('conversation', () => {
     expect(costWords(0.4521)).toBe('$0.452')
     expect(costWords(12.5)).toBe('$12.50')
     expect(costWords(null)).toBeNull()
+  })
+
+  it('peeks at a line of Markdown without its marks', () => {
+    expect(unmarked('## **Looking** at `notes.py`')).toBe('Looking at notes.py')
+    expect(unmarked('- 2 * 3 * 4 in tests/__init__.py')).toBe('2 * 3 * 4 in tests/__init__.py')
   })
 
   it('tells two answers of the same event apart from a changed one', () => {
