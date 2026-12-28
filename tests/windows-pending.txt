@@ -67,6 +67,7 @@ forge:test_interrupt_harness
 forge:test_issues
 forge:test_lateral
 forge:test_locations
+forge:test_look_reviews.RunTests
 forge:test_memory_checkout
 forge:test_message_gate
 forge:test_needs_decision

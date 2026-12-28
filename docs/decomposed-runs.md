@@ -576,9 +576,14 @@ forge screens off                          # nobody opens a page of this project
 
 `on` takes the `dev`, `start` or `serve` script of `package.json`, or of the folder that the web app has to itself (`cd web
 && npm run dev`), and keeps the command in this clone's git config (`forge.screens`), in no file of the project. From
-then on forge runs it for each review of a change to a page, in a throwaway copy of the project with its dependencies
-linked in, and ends it afterwards. The command gets a free port in `$PORT`; forge opens the address that it prints, or
-that port.
+then on forge runs it for each review of a change to a page, in a throwaway copy of the project with the packages that
+are installed in your checkout, and ends it afterwards. The command gets a free port in `$PORT`; forge opens the address
+that it prints, or that port. Of several, as a monorepo's `npm run dev` starts them, it opens the one with the lowest
+port: name another with `--start "cd apps/docs && npm run dev"`.
+
+The copy holds what git has. A file that git ignores, such as a `.env.local`, is not in it: let the command put it there,
+`forge screens on --start 'cp ~/shop/.env.local . && npm run dev'`. What the run's setup made, and what
+`.forge/review-links` names, is there as it is for the reviewers.
 
 Where nobody can see a page that changes (no browser, or a server that you have not allowed), the approval table and the
 last lines of the run say so, with the command that helps. The reviewer is told as well, and follows in the code what a

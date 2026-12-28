@@ -57,6 +57,7 @@ WIDTHS = (1280, 390)
 MAX_VIEWS = 8                   # of one section, each at its widths
 MAX_PRESSES = 6
 START_SECONDS = 90              # how long a project's server may take until it answers
+BETTER_SECONDS = 10             # once something does that is no page: how long to wait for the page beside it
 
 
 # --- a project's files, in a folder or in a commit --------------------------------------------------------------------
@@ -308,6 +309,12 @@ ANSI = re.compile(r'\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)'
 ADDRESS = re.compile(r'\bhttps?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])(?::\d+)?(?![\w.-])', re.IGNORECASE)
 IN_USE = re.compile(r'EADDRINUSE|already in use', re.IGNORECASE)
 TROUBLE = re.compile(r'error\b|not found|cannot find|no such', re.IGNORECASE)
+# How a program learns that an agent started it. Some then do otherwise than for a person: Astro's server goes to the
+# background, and its command is over. A page is opened as the person would see it.
+AGENTS = ('AI_AGENT', 'AGENT', 'AMP_CURRENT_THREAD_ID', 'ANTIGRAVITY_AGENT', 'AUGMENT_AGENT', 'CLAUDECODE', 'CLAUDE_CODE',
+          'CLAUDE_CODE_IS_COWORK', 'CODEX_CI', 'CODEX_SANDBOX', 'CODEX_THREAD_ID', 'COPILOT_AGENT', 'COPILOT_ALLOW_ALL',
+          'COPILOT_CLI', 'COPILOT_MODEL', 'CRUSH', 'CURSOR_AGENT', 'CURSOR_TRACE_ID', 'GEMINI_CLI', 'GOOSE_PROVIDER', 'OPENCODE',
+          'OPENCODE_APP_INFO', 'OPENCODE_BIN_PATH', 'OPENCODE_MODES', 'OPENCODE_SERVER', 'PI_CODING_AGENT', 'QWEN_CODE', 'REPL_ID')
 
 
 class Started:
@@ -320,8 +327,8 @@ class Started:
             self.port = probe.getsockname()[1]
         self.log = tempfile.NamedTemporaryFile(prefix='look-server-', suffix='.log', dir=place(), delete=False)
         # CI: some development servers end with their input unless it is set, and it keeps them from asking anything.
-        env = dict(os.environ, PORT=str(self.port), HOST='127.0.0.1', BROWSER='none', NO_COLOR='1', FORCE_COLOR='0',
-                   CI=os.environ.get('CI') or 'true')
+        env = dict({name: value for name, value in os.environ.items() if name not in AGENTS}, PORT=str(self.port),
+                   HOST='127.0.0.1', BROWSER='none', NO_COLOR='1', FORCE_COLOR='0', CI=os.environ.get('CI') or 'true')
         self.proc = subprocess.Popen(forge_proc.held(forge_proc.bash_cmd('-c', command)), cwd=str(checkout), env=env,
                                      stdin=subprocess.DEVNULL, stdout=self.log, stderr=subprocess.STDOUT,
                                      **forge_proc.popen_group_kwargs())
@@ -345,28 +352,43 @@ class Started:
             return None
         lines = [line.strip() for line in self.said().splitlines() if line.strip()]
         told = next((line for line in lines if TROUBLE.search(line)), lines[-1] if lines else '')
-        return f'`{self.command}` ended by itself (exit {code})' + (f': {clean(told, 200)}' if told else '')
+        return f'`{self.command}` ended by itself (exit {code}' + ('' if code else ', and forge needs one that stays as long as its '
+                                                                   'server') + ')' + (f': {clean(told, 200)}' if told else '')
+
+    def addresses(self) -> list:
+        """What it has printed, the lowest port first: where one command starts several servers, which of them is up first is
+        chance, and the pictures before and after a change have to be of the same one."""
+        found = {}
+        for match in ADDRESS.finditer(self.said()):
+            url = match.group(0).replace('//0.0.0.0', '//localhost').replace('//[::]', '//localhost')
+            found.setdefault(urlsplit(url).port or 0, url)
+        return [found[port] for port in sorted(found)]
 
     def wait(self, route: str, seconds: float) -> str:
         """The address at which it gives a page."""
-        until, other, since = time.monotonic() + seconds, None, 0.0
+        until, since, answers, best = time.monotonic() + seconds, None, {}, None
         while time.monotonic() < until:
-            printed = [found.group(0) for found in ADDRESS.finditer(self.said())]
-            for url in dict.fromkeys(printed + [f'http://localhost:{self.port}', f'http://127.0.0.1:{self.port}']):
-                url = url.replace('//0.0.0.0', '//localhost').replace('//[::]', '//localhost')
-                page = gives_page(url, route)
-                if page is False and other is None:
-                    other, since = url, time.monotonic()      # perhaps its API, and the page comes up beside it
-                if page or (other == url and time.monotonic() - since > 4):
-                    # A server that found its port taken ends in a moment, and what answers there is somebody else's.
-                    time.sleep(0.3)
-                    if not self.ended():
-                        return url
+            printed = self.addresses()
+            every = [*printed, f'http://localhost:{self.port}', f'http://127.0.0.1:{self.port}']
+            for url in every:
+                if answers.get(url) != 'page':
+                    answers[url] = answer_at(url, route, 5 if 'page' in answers.values() else OPEN_SECONDS)
+            best = next((url for kind in ('page', 'other') for url in every if answers[url] == kind), None)
+            since = since or best and time.monotonic()
+            if best and (answers[best] == 'page' and all(answers[url] in ('page', 'other') for url in printed)
+                         or time.monotonic() - since > BETTER_SECONDS and 'later' not in answers.values()):
+                # A server that found its port taken ends in a moment, and what answers there is somebody else's.
+                time.sleep(0.3)
+                if not self.ended() and self.addresses() == printed:
+                    return best
             gone = self.ended()
             if gone:
                 raise Failed(gone)
             time.sleep(0.2)
-        raise Failed(f'`{self.command}` gave no page within {seconds:g} s')
+        if best:
+            return best
+        raise Failed(f'`{self.command}` ' + (f'was not ready within {seconds:g} s: it still answers 503'
+                                             if 'later' in answers.values() else f'gave no page within {seconds:g} s'))
 
     def close(self) -> None:
         for force in (False, True):
@@ -374,28 +396,52 @@ class Started:
             with contextlib.suppress(subprocess.TimeoutExpired):
                 self.proc.wait(timeout=5)
         said = self.said().strip()
-        if said:
-            print(f'--- {self.command}\n{said[-6000:]}\n---', flush=True)
+        if said:                                      # the head too: there it says what it lacks
+            said = said if len(said) <= 6000 else f'{said[:3000]}\n...\n{said[-3000:]}'
+            print(f'--- {self.command}\n{said}\n---', flush=True)
         self.log.close()
         with contextlib.suppress(OSError):
             os.unlink(self.log.name)
 
 
-def gives_page(url: str, route: str):
-    """Whether what answers at `url` is a page; None when nothing answers."""
+def answer_at(url: str, route: str, seconds: float = OPEN_SECONDS):
+    """What answers at `url`: a 'page', 'other' (its API, an error), 'later' while it asks to come back (503: Nuxt, until it has
+    built the page), or None where nothing does. Where only the route is not there, it is the page's server all the same."""
     where = urlsplit(url)
     try:
         if where.scheme == 'https':                   # with a certificate of its own, on this computer
-            link = http.client.HTTPSConnection(where.hostname, where.port or 443, timeout=OPEN_SECONDS,
+            link = http.client.HTTPSConnection(where.hostname, where.port or 443, timeout=seconds,
                                                context=ssl._create_unverified_context())
         else:
-            link = http.client.HTTPConnection(where.hostname, where.port or 80, timeout=OPEN_SECONDS)
+            link = http.client.HTTPConnection(where.hostname, where.port or 80, timeout=seconds)
         with contextlib.closing(link):
             link.request('GET', quote(route.split('#')[0] or '/', safe="/?&=%:@!$'()*+,;~"), headers={'Accept': 'text/html,*/*;q=0.8'})
             reply = link.getresponse()
-            return reply.status // 100 == 3 or 'html' in (reply.getheader('Content-Type') or '').lower()
+            kind, status = (reply.getheader('Content-Type') or '').lower(), reply.status
     except (OSError, http.client.HTTPException, ValueError):
         return None
+    if status == 503:
+        return 'later'
+    if status // 100 == 3 or status < 400 and 'html' in kind:
+        return 'page'
+    return 'page' if route != '/' and answer_at(url, '/', seconds) == 'page' else 'other'
+
+
+def end_all_of(folder: Path) -> None:
+    """End what still runs out of a look's folder: a server that goes to the background is in no group of the look any more. On
+    Windows the job that holds the look has it still (forge_proc.held)."""
+    for force in () if os.name == 'nt' else (False, True):
+        try:
+            every = subprocess.run(['ps', '-A', '-ww', '-o', 'pid=,args='], capture_output=True, stdin=subprocess.DEVNULL, timeout=20)
+        except (OSError, subprocess.SubprocessError):
+            return
+        lines = [line.split(None, 1) for line in every.stdout.decode('utf-8', 'replace').splitlines()]
+        left = [int(line[0]) for line in lines if len(line) == 2 and folder.name in line[1] and int(line[0]) != os.getpid()]
+        for pid in left:
+            forge_proc.signal_pid(pid, force=force)
+        if not left:
+            return
+        time.sleep(1)
 
 
 # --- what to open -----------------------------------------------------------------------------------------------------
@@ -541,23 +587,29 @@ def look_at(window: Window, route: str, presses, out: Path, data: dict):
         window.close()
 
 
-def run(program) -> None:
-    """Run a whole program that opens pages. A stop (forge's own, Ctrl-C, a terminal that closes) ends what it has started, the
-    project's server and the browser, and then the program, by that same signal, for a shell that waits for it goes by that.
-    What was told to outlive its terminal still does (nohup)."""
+def run(program, last=None) -> None:
+    """Run a whole program that opens pages, and then `last`, which no stop cuts short. A stop (forge's own, Ctrl-C, a terminal
+    that closes) ends what it has started, the project's server and the browser, and then the program, by that same signal, for
+    a shell that waits for it goes by that. What was told to outlive its terminal still does (nohup)."""
     sorts = [getattr(signal, name) for name in ('SIGINT', 'SIGTERM', 'SIGHUP') if hasattr(signal, name)]
     sorts, came = [sort for sort in sorts if signal.getsignal(sort) != signal.SIG_IGN], []
 
-    def stop(number, _frame):
+    def answer(how) -> None:
         for sort in sorts:
-            signal.signal(sort, signal.SIG_IGN)       # a second one would cut the tidying short
+            signal.signal(sort, how)
+
+    def stop(number, _frame):
+        answer(signal.SIG_IGN)                        # a second one would cut the tidying short
         came.append(number)
         raise SystemExit(128 + number)
-    for sort in sorts:
-        signal.signal(sort, stop)
+    answer(stop)
     try:
         sys.exit(program())
     finally:
+        if last:
+            answer(signal.SIG_IGN)
+            last()
+            answer(signal.SIG_DFL)
         if came and os.name != 'nt':
             with contextlib.suppress(OSError):
                 sys.stdout.flush()
@@ -565,20 +617,24 @@ def run(program) -> None:
             os.kill(os.getpid(), came[0])
 
 
-def end_with(caller: str) -> threading.Event:
+def end_with(caller: str):
     """Stop as well once the process that waits for these pictures is gone. A kill of a run, as an agent's time limit is one,
-    reaches the run's process group only, and a look has its own. -> whether that has come."""
-    gone = threading.Event()
+    reaches the run's process group only, and a look has its own. -> what says whether that has come."""
     if not caller.isdigit():
-        return gone
+        return lambda: False
     pid, child = int(caller), os.getppid() == int(caller)       # an ended one that nobody collects keeps its number
+    itself = forge_proc.process_identity(pid) if os.name == 'nt' else None      # there another one may soon have it
+
+    def gone() -> bool:
+        return not forge_proc.still_running(pid, itself) or child and os.getppid() != pid
 
     def watch():
-        while forge_proc.pid_alive(pid) and not (child and os.getppid() != pid):
+        while not gone():
             time.sleep(1)
-        gone.set()
         if os.name == 'nt':
             _thread.interrupt_main()
+            # That wakes nobody there who waits for an answer. The end of the server and of the browser is one.
+            forge_proc.kill_tree(os.getpid(), force=True)
         else:
             signal.pthread_kill(threading.main_thread().ident, signal.SIGTERM)
     threading.Thread(target=watch, daemon=True).start()
@@ -614,18 +670,19 @@ def main(argv=None) -> int:
     return code
 
 
-def called() -> int:
+def called() -> None:
     """The look that forge-screenshots.py waits for. Where that has gone first, its folder, the copy of the project with it, is
     this one's to throw away."""
     alone = end_with(os.environ.get('FORGE_SCREENSHOTS_PID', ''))
-    try:
-        return main()
-    finally:
-        if alone.is_set() and place():
+
+    def leave() -> None:
+        if alone() and place():
+            end_all_of(Path(place()))
             os.chdir(tempfile.gettempdir())
             with contextlib.suppress(OSError):
                 forge_proc.remove_tree(place())
+    run(main, leave)
 
 
 if __name__ == '__main__':
-    run(called)
+    called()

@@ -5,6 +5,7 @@ what is kept. RunTests open real pages: a run with fake models whose implementer
 What a project's own .forge/screenshots does is in test_screenshots.py, the look itself in test_look.py."""
 import dataset_isolation  # noqa: F401  keeps forge's dataset and config out of the developer's home
 import contextlib
+import importlib.util
 import io
 import json
 import os
@@ -16,13 +17,22 @@ import time
 import unittest
 from unittest import mock
 
-import test_forge as fixtures
 from test_look import ALIVE, BROWSER, DEAD, needs_browser
-from test_screenshots import load
+try:
+    import test_forge as fixtures
+except ImportError:         # native Windows has no fcntl
+    fixtures = None
 
 ROOT = Path(__file__).resolve().parents[1]
 PNG = b'\x89PNG\r\n\x1a\n'
 DEAD_NOTE = 'A click on "Start night" does not reach it: it lands on <div id="scene">, because pointer-events is none on <div id="ui">.'
+
+
+def load():
+    spec = importlib.util.spec_from_file_location('forge_screenshots', ROOT / 'scripts/forge-screenshots.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 class ReviewTests(unittest.TestCase):
@@ -273,12 +283,14 @@ class ReviewTests(unittest.TestCase):
 
 
 @needs_browser
+@unittest.skipIf(fixtures is None, 'its fake models are for Linux and macOS (test_forge.py)')
 class RunTests(unittest.TestCase):
     """From the implementer to the reviews, with real pages."""
-    git = fixtures.ForgeTests.git
-    run_script = fixtures.ForgeTests.run_script
-    calls = fixtures.ForgeTests.calls
-    scenario = fixtures.ForgeTests.scenario
+    if fixtures:
+        git = fixtures.ForgeTests.git
+        run_script = fixtures.ForgeTests.run_script
+        calls = fixtures.ForgeTests.calls
+        scenario = fixtures.ForgeTests.scenario
 
     def setUp(self):
         fixtures.ForgeTests.setUp(self)
