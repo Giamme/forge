@@ -417,13 +417,14 @@ def answer_at(url: str, route: str, seconds: float = OPEN_SECONDS):
     """What answers at `url`: a 'page', 'other' (its API, an error), 'later' while it asks to come back (503: Nuxt, until it has
     built the page), or None where nothing does. Where only the route is not there, it is the page's server all the same."""
     where = urlsplit(url)
+    secure = where.scheme == 'https'
     try:
-        if where.scheme == 'https':                   # with a certificate of its own, on this computer
-            link = http.client.HTTPSConnection(where.hostname, where.port or 443, timeout=seconds,
-                                               context=ssl._create_unverified_context())
-        else:
-            link = http.client.HTTPConnection(where.hostname, where.port or 80, timeout=seconds)
-        with contextlib.closing(link):
+        with contextlib.closing(http.client.HTTPConnection(where.netloc)) as link:
+            # Who is there takes a connection at once. That nobody is, Windows says after two seconds only.
+            link.sock = socket.create_connection((where.hostname, where.port or (443 if secure else 80)), 0.3)
+            link.sock.settimeout(seconds)
+            if secure:                                # with a certificate of its own, on this computer
+                link.sock = ssl._create_unverified_context().wrap_socket(link.sock, server_hostname=where.hostname)
             link.request('GET', quote(route.split('#')[0] or '/', safe="/?&=%:@!$'()*+,;~"), headers={'Accept': 'text/html,*/*;q=0.8'})
             reply = link.getresponse()
             kind, status = (reply.getheader('Content-Type') or '').lower(), reply.status
