@@ -1,6 +1,6 @@
 // What comes next on a run: the sentence, the reason and the key, from its state alone.
 import { describe, expect, it } from 'vitest'
-import { beingSplit, execution, finding, partTask, runDetail, splitOver, splitTask, task } from '@/test/runs'
+import { awaiting, beingSplit, execution, finding, partTask, runDetail, splitOver, splitTask, task } from '@/test/runs'
 import { actLabel } from './acts'
 import type { Chain, Link } from './chain'
 import type { PlanGroup, RunDetail, RunLanding, RunSplit, Task } from './forge'
@@ -126,6 +126,8 @@ describe('what comes next on a run', () => {
   it('offers a try also while the rest of the run works', () => {
     const next = nextOf(run([failed('a'), task({ id: 'b', status: 'RUNNING' })], { at_work: { command: 'run', at: NOW } }), NOW)
     expect(next).toMatchObject({ why: 'The rest of the run goes on.', act: { do: 'go-on', retry: ['a'] } })
+    // One waits for its change in a file of it.
+    expect(nextOf(run([failed('a'), merged('b'), awaiting('c', 'a')], { at_work: { command: 'run', at: NOW } }), NOW)?.why).toBe('c waits for it.')
     // With nothing left but what waits for it, there is no rest.
     expect(nextOf(run([failed('a'), merged('b'), blocked('c', ['a'])], { at_work: { command: 'run', at: NOW } }), NOW)?.why).toBe('c waits for it.')
     // The retry itself is at work: nothing to press.

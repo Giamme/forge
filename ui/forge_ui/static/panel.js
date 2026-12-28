@@ -243,9 +243,12 @@ window.ForgePanel = (() => {
     const d = task.decision || {};
     const reasons = list(d.reasons).map(r => Object.prototype.hasOwnProperty.call(REASON_WORDS, r) ? REASON_WORDS[r] : r);
     const s = el('section', undefined, 'insp-section');
-    s.append(el('h3', reasons.length ? reasons.join(', ') : 'waiting for a decision', 'decision-reasons'));
+    // AWAITING: its review asks for a change in a file of a task that is not done yet, and forge looks again once that is in.
+    const on = task.status === 'AWAITING' ? list(task.waiting && task.waiting.on).map(String).join(', ') : '';
+    s.append(el('h3', on ? 'waiting for the work of ' + on : reasons.length ? reasons.join(', ') : 'waiting for a decision', 'decision-reasons'));
     host.append(s);
-    muted(s, 'This task stopped for a decision only you can make. Nothing retries it until you run one of the commands below.');
+    muted(s, on ? `Its last review asks for a change in a file of ${on}. forge reviews it again by itself once that has merged. You can decide before, with one of the commands below.`
+      : 'This task stopped for a decision only you can make. Nothing retries it until you run one of the commands below.');
     const attempts = attemptsText(task);
     if (attempts) s.append(el('p', attempts));
     ledgerTable(s, list(task.ledger));
@@ -1076,7 +1079,7 @@ window.ForgePanel = (() => {
     const dl = diffLink(ctx, solo ? 'View the diff →' : 'View its diff, findings pinned to their lines →', { kind: 'task', task: task.id, source: 'current' }); if (dl) head.append(dl);
     host.append(head);
     if (task.external) externalSection(host, ctx, task);
-    else if (task.status === 'NEEDS_DECISION') decisionSection(host, ctx, task);
+    else if (task.status === 'NEEDS_DECISION' || task.status === 'AWAITING') decisionSection(host, ctx, task);
     else if (RM.isWaiting(task.status)) waitingSection(host, ctx, task);
     if (RM.taskStatus(task) === 'INFRA') infraSection(host, ctx, task);
     if (!solo) screenshotsSection(host, ctx, task, detail);
@@ -1474,6 +1477,6 @@ window.ForgePanel = (() => {
     return runView(host, ctx);
   }
   return { render, cache, trailLine, reasonText, linkModel, headerActions, summaryBank, changeSummaries, answerOutcome,
-    decompositionSection, shotState, shotNotes };
+    decisionSection, decompositionSection, shotState, shotNotes };
 })();
 if (typeof module === 'object' && module.exports) module.exports = window.ForgePanel;

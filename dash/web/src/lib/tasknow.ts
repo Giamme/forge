@@ -2,7 +2,7 @@
 // long, flagged once its log has been quiet five minutes; what a task that does not run waits for; how one ended that
 // stopped. forge-ui says the same in its own words (checksview.js), closer to the scheduler's.
 import type { LampState } from '@/components/forge/states'
-import { decisionOf, questionOf } from './asks'
+import { awaitedFiles, decisionOf, questionOf } from './asks'
 import type { Task, TaskNow } from './forge'
 import { whatBroke, whatHolds } from './next'
 import { ownName, partsLeft, partsOf, triesOn, withParts } from './parts'
@@ -144,6 +144,10 @@ export function nowText(task: Task, now: number, all: readonly Task[] = []): Now
       }
       case 'overlap':
         return { text: 'Waits for', tasks: (w.on ?? []).map((id) => ({ id, stopped: false })), detail: 'they change the same files', tone: 'wait' }
+      case 'owner': {
+        const stopped = new Set(w.stopped ?? [])
+        return { text: 'Waits for', tasks: (w.on ?? []).map((id) => ({ id, stopped: stopped.has(id) })), detail: `to change ${listed(awaitedFiles(task))}`, tone: 'wait' }
+      }
       case 'slot':
         return { text: 'Waits for room', detail: `${String(w.running ?? '?')} of ${String(w.max_parallel ?? '?')} at work`, tone: 'wait' }
       case 'drained':
@@ -202,7 +206,7 @@ export function nowText(task: Task, now: number, all: readonly Task[] = []): Now
 
 // The State column's order: running, then what starts soonest, then what waits for others, then what is held, then what
 // stopped; a task that neither runs nor waits comes last.
-const RANK: Record<string, number> = { next: 1, slot: 2, overlap: 2, brief: 2, deps: 3, infra: 4, drained: 5, stopping: 5, escalation: 6, stale: 6 }
+const RANK: Record<string, number> = { next: 1, slot: 2, overlap: 2, brief: 2, deps: 3, owner: 3, infra: 4, drained: 5, stopping: 5, escalation: 6, stale: 6 }
 
 export function nowRank(task: Pick<Task, 'now' | 'waiting' | 'splitting'>): number {
   if (task.now || task.splitting) return 0

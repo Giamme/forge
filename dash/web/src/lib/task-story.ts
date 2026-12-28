@@ -79,7 +79,8 @@ export function storyOf(task: Task, now: number, all: readonly Task[] = [], solo
   if (tasks?.length) {
     const broken = tasks.filter((t) => t.stopped).map((t) => ownName(t.id))
     const names = listed(tasks.map((t) => ownName(t.id)))
-    return { text: `It waits for ${names}${detail ? ', for they change the same files' : ''}.${broken.length ? ` ${listed(broken)} stopped.` : ''}` }
+    const why = task.waiting?.kind === 'overlap' ? ', for they change the same files' : detail ? ` ${detail}` : ''
+    return { text: `It waits for ${names}${why}.${broken.length ? ` ${listed(broken)} stopped.` : ''}` }
   }
   const line = tone === 'live' ? `${text}${detail ? ` (${detail})` : ''}` : [text, detail].filter(Boolean).join(': ')
   return { text: `${line}.${quiet ? ` Its log is ${quiet}.` : ''}`, words: code }

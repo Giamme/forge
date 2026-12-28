@@ -304,6 +304,19 @@ test('a task the planner kept whole says why, and a task nobody decided about sa
     ['kept whole at a limit', 'decided by planner']);
 });
 
+test('a decision that another task may settle first says whom the task waits for, and that forge goes on by itself', () => {
+  const decision = { reasons: ['plan'], text: 'forge-parallel.sh accept <plan> d', outside: [{ path: 'cart.py', owner: 'cart', owner_status: 'RUNNING', waits: 'owner' }] };
+  const said = extra => {
+    const host = document.createElement('div');
+    P.decisionSection(host, {}, { id: 'd', decision, ledger: [], ...extra });
+    return host.textContent;
+  };
+  const waits = said({ status: 'AWAITING', waiting: { kind: 'owner', on: ['cart'], stopped: [] } });
+  assert.match(waits, /^waiting for the work of cartIts last review asks for a change in a file of cart\. forge reviews it again by itself once that has merged\./);
+  assert.match(waits, /You can decide before, with one of the commands below\..*forge-parallel\.sh accept/s);
+  assert.match(said({ status: 'NEEDS_DECISION' }), /^planThis task stopped for a decision only you can make\./);
+});
+
 test('how the look at a page ended, for a task of a run and for a run of one task', () => {
   const shots = { attempt: '2', status: 'ok', after: { status: 'ok' } };
   assert.equal(P.shotState(shots, 2), 'The reviewer of attempt 2 saw 2 captures');

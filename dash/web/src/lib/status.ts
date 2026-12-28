@@ -31,6 +31,7 @@ export const STATUS: Record<string, Look> = {
   IMPLEMENTED: { lamp: 'hollow-amber', word: 'awaiting group review' }, // forge reviews the group once all of it is in
   PENDING: { lamp: 'off', word: 'pending' },
   BLOCKED: { lamp: 'off', word: 'blocked' }, // nothing is wrong with it: a task it waits on stopped
+  AWAITING: { lamp: 'off', word: 'waits for another task' }, // its review asks for a change in a file of that one: once it is in, forge looks again
   UNKNOWN: { lamp: 'hollow-amber', word: 'no clear verdict' },
   INVALIDATED: { lamp: 'hollow-amber', word: 'needs a new review' }, // files changed under its review, or after it
   STALE: { lamp: 'hollow-amber', word: 'starts over' }, // its plan changed while it was at work
@@ -115,7 +116,7 @@ interface Splits {
 // became of them is over.
 const below = (task: Splits): string[] => (isDone(task.status) ? [] : (task.decomposition?.tasks ?? []).flatMap((part) => [part.status, ...below(part)]))
 
-const WAITS = ['PENDING', 'BLOCKED', 'RUNNING']
+const WAITS = ['PENDING', 'BLOCKED', 'AWAITING', 'RUNNING']
 
 // standing is how a task stands that waits for its parts, which forge calls blocked: as the one that asks something, else
 // as one that broke, else at work while one of them is split again, else as one that was stopped.

@@ -171,6 +171,12 @@ A task that a planner is asked to split now (`split.json` of the whole run, or i
 forge writes no such status: once the planner has answered, the task is what its `status` says. It is an active status,
 and `decision` is `null` meanwhile: nobody has to decide about it before the planner did.
 
+A task that stopped `NEEDS_DECISION` with the reason `plan` reads as `AWAITING` while forge will review it again by itself:
+its last review asks for changes in files of other tasks of the plan, which those are still to make (`waits` is `owner` in
+`outside.json`). forge writes no such status either, and takes a decision about the task as before. Nobody has to make one
+until the others have merged, so it is a waiting status of its own: `decision` is there as for `NEEDS_DECISION`, and
+`waiting` names the tasks it waits for. Once their change is in it is reviewed again, or reads as `NEEDS_DECISION`.
+
 Only the ids listed in `tasks.tsv` are tasks: `tasks/` may also hold forge's own dirs (e.g.
 `tasks/_integration/`), and a task dir holds many other files (`attempts/` is a directory of
 receipts, not `attempts.tsv`), all of which the reader ignores.
@@ -904,7 +910,7 @@ Every RunSummary field, plus:
 - `ledger`: the rows of `tasks/<id>/ledger.tsv`, the newest 50 (the list is in `truncated` when rows were cut).
   `gate`, `worst` and `delta_bytes` read `-` as `null`; the counts and `diff_bytes` are integers; a row with a
   bad number is warned and skipped. `[]` without the file.
-- `decision`: for a `NEEDS_DECISION` task, `{reasons, text}`: `reasons` from the first line of
+- `decision`: for a `NEEDS_DECISION` or `AWAITING` task, `{reasons, text}`: `reasons` from the first line of
   `tasks/<id>/decision.md` (`[]` when it has none, and that is warned), `text` the rest of the file, capped
   like `needs_input` (`null` when the file is missing). `null` for every other status. Its `text` is blanked
   by the export unless texts are chosen; `reasons` stay. With the reason `plan` it also has
@@ -913,7 +919,8 @@ Every RunSummary field, plus:
   `[{task, commit}]`, where the integration branch has changed it since the copy that was reviewed was made (`task` is
   `null` for a commit that is no merge of a task), and `waits` where it has not and its owner has not merged: `owner` when
   forge reviews the task again by itself once the owner's change has merged, `task` when the owner starts only once this
-  task has merged. Each key is absent otherwise.
+  task has merged. Each key is absent otherwise. Beside `outside`, `unmerged` is why forge did not review the task again on
+  what came in (`tasks/<id>/overtaken.why`, as "it does not merge with this task's work"), absent when it has no reason.
 - `decisions`: the rows of `tasks/<id>/decisions.tsv` as `{at, attempt, choice, reason}`, `reason` `null` when
   empty; `[]` without the file. A human's `retry=N` grants N more attempts (see `attempt_cap`).
 - `attempts_total`: the number of `attempts.tsv` rows whose status is not `INFRA` or `STALE`: an infrastructure stop
@@ -951,7 +958,8 @@ Every RunSummary field, plus:
   run's one task has it too, and so have a `review=group` group and a final review, each of what its own review saw.
 - `waiting`: why a task that is not running waits, as far as the run dir says, or `null`:
   `{"kind": "stale", "status": "RUNNING", "command": "forge handoff resume <plan>"}` for a task a forge
-  process that is gone left `RUNNING` (#229); else
+  process that is gone left `RUNNING` (#229); `{"kind": "owner", "on", "stopped"}` for an `AWAITING` task, `on` the tasks
+  whose change it waits for and `stopped` those of them in a stopped status; else
   `{"kind": "escalation", "attempts", "model", "split"}` when `escalation.stop` exists (whether or
   not a scheduler runs); else, while `scheduler.live` is true, for a `PENDING` or `INFRA` task:
   `infra` (a pause in `scheduler.pauses` holds it: scope `all`, or its id in `tasks`; the pause's
@@ -2467,7 +2475,7 @@ Suggested meaning: merged and pass green, running blue, pending grey, fail, erro
 red, infra and timeout orange, blocked, interrupted, invalidated, unknown and nochanges muted
 purple. `NEEDS_DECISION` takes the same waiting colour as `NEEDS_INPUT` (`--lamp-wait`, the
 `st-needs_input` class in `style.css`): a task that waits for the user is neither done nor failed.
-`SPLITTING` is painted as work under way. `IMPLEMENTED` is the same kind of waiting status as `NEEDS_DECISION`: the
+`SPLITTING` is painted as work under way, `AWAITING` as pending. `IMPLEMENTED` is the same kind of waiting status as `NEEDS_DECISION`: the
 member's work is in and it is awaiting the group's review. `reader.status_class` returns `waiting` for it, and a task that depends on one
 lists it in `waiting.on` and not in `waiting.stopped`. The page paints it with
 `st-implemented`, the same waiting colour; until that class exists the stage falls back to `#888`.

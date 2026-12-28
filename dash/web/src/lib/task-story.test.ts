@@ -1,7 +1,7 @@
 // @vitest-environment node
 // What a task's page tells first: which task, what happened to it, its tries and the ways on.
 import { describe, expect, it } from 'vitest'
-import { beingSplit, execution, partTask, runDetail, splitOver, splitTask, task } from '@/test/runs'
+import { awaiting, beingSplit, execution, partTask, runDetail, splitOver, splitTask, task } from '@/test/runs'
 import type { RunSplit, Task, TaskDetail, TrailEntry } from './forge'
 import { lastReview, ownWord, repairWords, stepLook, storyOf, taskToShow, triesOf, waysOn } from './task-story'
 
@@ -70,6 +70,8 @@ describe('what happened to a task', () => {
     const all = [task({ id: 'cart', status: 'FAIL' }), task({ id: 'coupons', status: 'PENDING' })]
     expect(storyOf(task({ id: 'orders', status: 'BLOCKED', deps: ['cart', 'coupons'] }), NOW, all).text).toBe('It waits for cart and coupons. cart stopped.')
     expect(storyOf(task({ status: 'PENDING', waiting: { kind: 'overlap', on: ['cart'] } }), NOW, all).text).toBe('It waits for cart, for they change the same files.')
+    expect(storyOf(awaiting('orders', 'cart'), NOW, all).text).toBe('It waits for cart to change shop/cart.py.')
+    expect(storyOf(awaiting('orders', 'cart', 'shop/cart.py', { waiting: { kind: 'owner', on: ['cart'], stopped: ['cart'] } }), NOW, all).text).toBe('It waits for cart to change shop/cart.py. cart stopped.')
     expect(storyOf(task({ status: 'PENDING', waiting: { kind: 'slot', running: 4, max_parallel: 4 } }), NOW).text).toBe('Waits for room: 4 of 4 at work.')
     const call = { kind: 'command', command: 'pytest -q', tool: null, started: NOW - 5, check: 'test' }
     const now = { role: 'dwarf', execution: 'e', attempt: 1, phase: 'model', phase_started: NOW, started: NOW, last_output_at: NOW - 600, call }

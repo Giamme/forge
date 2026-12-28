@@ -203,7 +203,7 @@
     if (!statuses.length) return 'PENDING';
     if (statuses.some(s => s === 'RUNNING')) return 'RUNNING';
     if (statuses.every(s => s === 'MERGED')) return 'MERGED';
-    if (statuses.some(s => s === 'PENDING' || s === 'PASS')) return 'PENDING';
+    if (statuses.some(s => s === 'PENDING' || s === 'PASS' || s === 'AWAITING')) return 'PENDING';
     // only the user is missing (an answer or a decision): the integration waits, not for a fix
     if (statuses.some(isWaiting) && statuses.every(s => s === 'MERGED' || isWaiting(s))) return 'WAITING';
     return 'BLOCKED';
@@ -238,8 +238,8 @@
     auth: 'login needed', network: 'network down', provider_down: 'provider down', empty: 'empty answer', cancelled: 'cancelled' };
   const causeLabel = cause => cause ? (Object.prototype.hasOwnProperty.call(CAUSE_LABELS, cause) ? CAUSE_LABELS[cause] : String(cause)) : null;
   // Words the page shows in place of a status word. IMPLEMENTED is a member whose work is in and whose group has not reviewed it,
-  // SPLITTING a task that a planner is asked to split now.
-  const STATUS_LABELS = { IMPLEMENTED: 'awaiting group review', EXTERNAL: 'waiting on a person', SPLITTING: 'being split' };
+  // SPLITTING a task that a planner is asked to split now, AWAITING one that is reviewed again once another task's change is in.
+  const STATUS_LABELS = { IMPLEMENTED: 'awaiting group review', EXTERNAL: 'waiting on a person', SPLITTING: 'being split', AWAITING: 'awaiting another task' };
   function statusLabel(status) {
     const word = status == null ? '' : String(status);
     return Object.prototype.hasOwnProperty.call(STATUS_LABELS, word) ? STATUS_LABELS[word] : word;

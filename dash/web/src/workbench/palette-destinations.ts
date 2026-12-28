@@ -67,6 +67,7 @@ const TASK_NOTES: Record<string, string> = {
   NEEDS_DECISION: 'Needs decision',
   EXTERNAL: 'Needs a person',
   SPLITTING: 'Being split',
+  AWAITING: 'Waits for another task',
   IMPLEMENTED: 'Needs group review',
 }
 

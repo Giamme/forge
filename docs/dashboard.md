@@ -446,6 +446,7 @@ now** puts a run aside there until something changes in it, and a plan for good:
 |---|---|---|
 | has a question | the task's question, with what waits for its answer | a field for the answer, or the choices the task gave |
 | has a failed task to decide on | what its review found | more tries, the files it lacks, a lower bar, another model, parts instead of one task, or its work as it is |
+| has a task whose review wants a file changed that another task has, and is still to change | whom it waits for, and for which file. forge reviews it again by itself then, so nobody is asked; the task's own page lets you decide before that | what the rest of the run needs |
 | waits for a step outside forge | what to do, and where | **It is done** |
 | has a plan to approve | that nothing runs before that | **Review plan** |
 | has tasks that broke | why, in words: a failed review, a conflict and in which files, an error, a time limit | **Try again**, which goes on from the task's own work |

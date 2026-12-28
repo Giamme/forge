@@ -304,7 +304,7 @@ describe.skipIf(!PYTHON)("forge's word on a project's pages fits the app's shape
     mkdirSync(repo)
     writeFileSync(join(repo, 'index.html'), '<!doctype html><title>Shop</title><h1>Shop</h1><button hidden>Buy</button>')
     writeFileSync(join(plan, 'tasks', 'front', 'prompt.md'), 'Make it brighter.\n')
-    writeFileSync(join(plan, 'tasks.tsv'), 'front\tsol\topus\tindex.html\t-\tlow\n')
+    writeFileSync(join(plan, 'tasks.tsv'), 'front\t-\tlow\tindex.html\tsol\topus\tThe front page\n')
     const git = (...args: string[]) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args])
     git('init', '-q')
     git('add', 'index.html')

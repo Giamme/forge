@@ -244,7 +244,8 @@ Another task may have changed that file while the review ran, since tasks run si
 asked: when every blocking finding names a file that has changed on the integration branch since the
 task began, forge brings that work in under the task's own and has the same work reviewed once more, without
 an implementer. The first verdict does not count. While the task that has the file is still at work, the stop
-says so, and that review starts by itself once its change has merged
+says so, and that review starts by itself once its change has merged; the app and forge-ui say whom the task waits for,
+and call you only once that one has merged without the change, or with one that does not merge with this task's work
 ([more](../references/decompose-recovery.md#work-of-other-tasks-that-comes-in-meanwhile)).
 
 `tasks/<id>/outside.json` lists each path with the task that declares it, or none, and that

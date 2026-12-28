@@ -11,7 +11,7 @@ import { SCAN } from '@/test/models'
 import { renderPanel } from '@/test/panel'
 import { pickModel } from '@/test/pick-model'
 import { unseen } from '@/test/project-screens'
-import { controlsAnswer, controlTask, execution, merged, reviewed, runDetail, shot, task } from '@/test/runs'
+import { awaiting, controlsAnswer, controlTask, execution, merged, reviewed, runDetail, shot, task } from '@/test/runs'
 import TaskControlsPanel from './task-controls'
 
 afterEach(() => {
@@ -327,6 +327,17 @@ describe('Task', () => {
     act(() => h.store.openRun('k1', 'tasks'))
     expect(await screen.findByText('Answer it at the top of the page.')).toBeInTheDocument()
     expect(screen.queryByLabelText('Your answer to tests')).toBeNull()
+  })
+
+  it('says whose work a task waits for, that forge goes on by itself then, and lets you decide before', async () => {
+    const { bodies } = await panel('tests', controlsAnswer(), with_(awaiting('tests', 'cart'), { at_work: { command: 'run', at: 1 } }))
+    expect(await screen.findByText('tests waits for the work of cart')).toBeInTheDocument()
+    expect(screen.getByText(/^Its review wants a change in shop\/cart\.py, which belongs to cart\. forge reviews tests again by itself once cart has merged\./)).toBeInTheDocument()
+    await userEvent.click(within(screen.getByRole('group', { name: 'Decide tests' })).getByRole('button', { name: 'Take it as it is' }))
+    await userEvent.type(screen.getByLabelText('Why'), 'cart brings it')
+    await userEvent.click(screen.getByRole('button', { name: 'Decide' }))
+    expect(await dialogTitle('Take tests as it is?')).toBeInTheDocument()
+    expect(bodies.at(-1)).toMatchObject({ kind: 'control.accept', run: 'k1', task: 'tests', reason: 'cart brings it' })
   })
 
   it('takes one that asked instead of working as it stands, beside the form for an answer', async () => {

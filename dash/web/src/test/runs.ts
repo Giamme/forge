@@ -138,6 +138,19 @@ export const splitOver = (over: Partial<RunSplit> = {}): RunSplit => ({
 export const beingSplit = (id = 'cart', over: Partial<Task> = {}): Task =>
   task({ id, status: 'SPLITTING', verdict: null, merged_at: null, splitting: { planner: 'opus:high', at: T0 + 700, waits: null }, ...over })
 
+// awaiting is a task whose review wants a file changed that another task has, and is still to change: forge reviews it again
+// by itself once that one is in.
+export const awaiting = (id: string, owner: string, path = `shop/${owner}.py`, over: Partial<Task> = {}): Task =>
+  task({
+    id,
+    status: 'AWAITING',
+    verdict: 'FAIL',
+    merged_at: null,
+    decision: { reasons: ['plan'], text: 'forge control decide', outside: [{ path, owner, owner_status: 'RUNNING', waits: 'owner' }] },
+    waiting: { kind: 'owner', on: [owner], stopped: [] },
+    ...over,
+  })
+
 // partsIn is what a run's answer says of the parts of its tasks: {'cart/cart-code': 'NEEDS_INPUT'}.
 export const partsIn = (statuses: Record<string, string>): NonNullable<RunSummary['decomposition']> => ({
   limits: { depth: 2, children: 6, nodes: 24, frozen: true },

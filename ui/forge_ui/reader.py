@@ -532,6 +532,7 @@ def _tasks(reader):
                           merged_at=float(merged.st_mtime) if merged is not None else None, accepted=accepted))
     _mark_stale(reader, tasks)
     _mark_splitting(reader, tasks)
+    _mark_awaiting(reader, tasks)
     return tasks
 
 
@@ -674,6 +675,22 @@ def _mark_splitting(reader, tasks):
         if told is not None:
             task.update(status='SPLITTING', splitting=dict(planner=_str(told.get('planner')), at=_finite(told.get('at')),
                                                            waits=_str(told.get('waits'))))
+
+
+def _mark_awaiting(reader, tasks):
+    """A task whose review wants changes in files of other tasks, which those are still to make, reads as AWAITING, not as
+    NEEDS_DECISION: once such a change has merged forge reviews it again by itself (`waits` in outside.json), so nobody has
+    to decide about it before. `awaits` is the tasks it waits for, which _waiting takes off again."""
+    known = {task['id'] for task in tasks}
+    for task in tasks:
+        if task['status'] != 'NEEDS_DECISION':
+            continue
+        prefix = f"tasks/{task['id']}"
+        if 'plan' in _decision_reasons(reader, prefix)[0]:
+            files = _outside(reader, prefix, warn=False)     # what is wrong with the list _decision tells
+            owners = dict.fromkeys(item['owner'] for item in files if item.get('waits') == 'owner')
+            if owners and known.issuperset(owners):
+                task.update(status='AWAITING', awaits=list(owners))
 
 
 _TITLE_CAP = 160
@@ -1607,8 +1624,8 @@ def _scheduler(reader):
 
 
 # Not NEEDS_INPUT or NEEDS_DECISION: those wait for the user, so a task that depends on one waits rather than stops.
-# IMPLEMENTED is not here either: the member's own work is in and it waits for the group's review.
-# A task that depends on one waits, it does not stop.
+# IMPLEMENTED is not here either: the member's own work is in and it waits for the group's review. Nor is AWAITING, whose
+# next review waits for another task's change. A task that depends on one waits, it does not stop.
 _STOPPED = ('FAIL', 'BLOCKED', 'INFRA', 'INTERRUPTED', 'TIMEOUT', 'ERROR', 'CONFLICT', 'NOCHANGES', 'INVALIDATED', 'UNKNOWN')
 
 # How status_class, and through it _waiting, reads a status.
@@ -1619,7 +1636,7 @@ _STOPPED = ('FAIL', 'BLOCKED', 'INFRA', 'INTERRUPTED', 'TIMEOUT', 'ERROR', 'CONF
 # It is not done, not active and not failed.
 _DONE_STATUS = frozenset(('MERGED',))
 _ACTIVE_STATUS = frozenset(('RUNNING', 'SPLITTING'))
-_WAITING_STATUS = frozenset(('NEEDS_INPUT', 'NEEDS_DECISION', 'IMPLEMENTED', forge_external.STATUS))
+_WAITING_STATUS = frozenset(('NEEDS_INPUT', 'NEEDS_DECISION', 'AWAITING', 'IMPLEMENTED', forge_external.STATUS))
 
 
 def status_class(status):
@@ -1834,26 +1851,35 @@ def _ledger(reader, name):
     return result
 
 
-def _decision(reader, prefix, status):
-    """task['decision'] of a NEEDS_DECISION task: `reasons` from decision.md's first line, `text` the markdown after it.
-    With the reason `plan`, `outside` is the files its last review wants changed that the task does not declare."""
-    if status != 'NEEDS_DECISION':
-        return None
+def _decision_reasons(reader, prefix):
+    """(the reasons on decision.md's first line, the text after it or None without the file, whether it has that line)."""
     text = reader.text(prefix + '/decision.md')
     first, _, rest = (text or '').partition('\n')
     match = re.fullmatch(r'\s*reasons:(.*)', first)
-    if text is not None and match is None:
+    return _list(match.group(1)) if match else [], rest if match else text, match is not None
+
+
+def _decision(reader, prefix, status):
+    """task['decision'] of a task that stopped for one (NEEDS_DECISION, and AWAITING while its own review comes first):
+    `reasons` from decision.md's first line, `text` the markdown after it. With the reason `plan`, `outside` is the files
+    its last review wants changed that the task does not declare, and `unmerged` why forge did not review it again on what
+    came in of them (overtaken.why)."""
+    if status not in ('NEEDS_DECISION', 'AWAITING'):
+        return None
+    reasons, text, told = _decision_reasons(reader, prefix)
+    if text is not None and not told:
         reader.warn(prefix + '/decision.md', 'no reasons line')
-    body = rest if match else text
-    decision = dict(reasons=_list(match.group(1)) if match else [],
-                    text=None if body is None else reader.cap(body, prefix + '/decision'))
-    outside = _outside(reader, prefix) if 'plan' in decision['reasons'] else []
+    decision = dict(reasons=reasons, text=None if text is None else reader.cap(text, prefix + '/decision'))
+    outside = _outside(reader, prefix) if 'plan' in reasons else []
     if outside:
         decision['outside'] = outside
+        why = (reader.text(prefix + '/overtaken.why') or '').strip()
+        if why:
+            decision['unmerged'] = reader.cap(why, prefix + '/overtaken.why', _DETAIL_CAP)
     return decision
 
 
-def _outside(reader, prefix):
+def _outside(reader, prefix, warn=True):
     """[{path, owner, owner_status, came_in?, waits?}] of tasks/<id>/outside.json (scripts/forge_outside.py writes it):
     `owner` is the task that declares the path, or None; `came_in` what has changed it since the copy that was reviewed was
     made, [{task, commit}]; `waits` is `owner` where forge reviews the task again by itself once the owner's change has
@@ -1861,7 +1887,8 @@ def _outside(reader, prefix):
     try:
         items = json.loads(reader.text(prefix + '/outside.json') or '[]')
     except ValueError:
-        reader.warn(prefix + '/outside.json', 'not JSON')
+        if warn:
+            reader.warn(prefix + '/outside.json', 'not JSON')
         return []
 
     def dicts(value):
@@ -1972,10 +1999,10 @@ def _brief_wait(reader, ident):
 def _waiting(reader, tasks, scheduler):
     """Task.waiting: why a task that is not running is not, as far as the run dir tells.
 
-    escalation (the retry policy stopped it, whether or not a scheduler runs); and while one runs: infra (a pause
-    holds it), deps (on tasks not merged yet), drained, stopping, brief (a gated plan waits for your answer),
-    overlap (it shares files with a running task), slot (the run is at its capacity) or next (nothing holds it:
-    it starts at the scheduler's next turn)."""
+    owner (its next review waits for the change of the tasks that have the files its last one asks for) and escalation
+    (the retry policy stopped it), whether or not a scheduler runs; and while one runs: infra (a pause holds it), deps (on
+    tasks not merged yet), drained, stopping, brief (a gated plan waits for your answer), overlap (it shares files with a
+    running task), slot (the run is at its capacity) or next (nothing holds it: it starts at the scheduler's next turn)."""
     status = {task['id']: task['status'] for task in tasks}
     running = [task for task in tasks if task['status'] == 'RUNNING']
     for task in tasks:
@@ -1986,6 +2013,10 @@ def _waiting(reader, tasks, scheduler):
                                    command='forge handoff resume ' + shlex.quote(str(reader.path)))
             continue
         if task['status'] in ('RUNNING', 'MERGED'):
+            continue
+        if (owners := task.pop('awaits', None)) is not None:
+            task['waiting'] = dict(kind='owner', on=owners,
+                                   stopped=[owner for owner in owners if status_class(status.get(owner)) == 'failed'])
             continue
         stop = _escalation_stop(reader, task['id'])
         if stop is not None:

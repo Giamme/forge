@@ -70,13 +70,14 @@ const BROKEN = new Set(['FAIL', 'ERROR', 'CONFLICT', 'TIMEOUT', 'UNKNOWN', 'INVA
 const ASKS: Record<string, string> = { NEEDS_INPUT: 'has a question', NEEDS_DECISION: 'waits for your decision', EXTERNAL: 'is a step outside forge' }
 
 // heldUp are these tasks and the ones that wait, one after the other, on any of them. One that was split waits for its
-// parts.
+// parts, and one whose review wants a file of another task changed waits for that one.
 function heldUp(all: readonly Task[], ids: readonly string[]): ReadonlySet<string> {
   const held = new Set(ids)
   for (let grown = true; grown; ) {
     grown = false
     for (const task of all) {
-      if (held.has(task.id) || !(task.deps.some((dep) => held.has(dep)) || partsLeft(task).some((part) => held.has(part.id)))) continue
+      const on = [...task.deps, ...partsLeft(task).map((part) => part.id), ...(task.status === 'AWAITING' ? (task.waiting?.on ?? []) : [])]
+      if (held.has(task.id) || !on.some((id) => held.has(id))) continue
       held.add(task.id)
       grown = true
     }

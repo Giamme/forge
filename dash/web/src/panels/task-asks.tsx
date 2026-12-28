@@ -1,5 +1,6 @@
 // What a task asks of you, and the form that answers it (lib/asks.ts): its question, the decision it stopped for, or
-// the step outside forge that it is. Needs you lists them for every run, the run page has the first under its stages.
+// the step outside forge that it is. Needs you lists them for every run, the run page has the first under its stages. A
+// decision that another task's work may settle asks nobody: only the task's own page has it.
 // Each answer asks first, with the exact forge command. While nothing works on the run, it also starts the run again.
 import { type FormEvent, type ReactNode } from 'react'
 import { Clamp } from '@/components/clamp'
@@ -36,7 +37,7 @@ export function TaskAsk({ small, ...props }: AskProps & { small: ReactNode }) {
   const { title, body } = askOf(props.task)
   return (
     <div data-needs={`${props.run.key}:${props.task.id}`} className="flex min-w-0 items-start gap-2.5">
-      <Lamp state="hollow-red" decorative className="mt-[6px]" />
+      <Lamp state={props.task.status === 'AWAITING' ? 'off' : 'hollow-red'} decorative className="mt-[6px]" />
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div className="flex min-w-0 flex-col gap-0.5">
           <p className="m-0 text-panel text-ink-strong">{title}</p>
@@ -49,7 +50,7 @@ export function TaskAsk({ small, ...props }: AskProps & { small: ReactNode }) {
           </Clamp>
         )}
         {props.task.status === 'NEEDS_INPUT' && <AnswerForm {...props} />}
-        {props.task.status === 'NEEDS_DECISION' && <DecisionForm {...props} />}
+        {(props.task.status === 'NEEDS_DECISION' || props.task.status === 'AWAITING') && <DecisionForm {...props} />}
         {props.task.status === 'EXTERNAL' && <StepForm {...props} />}
       </div>
     </div>

@@ -311,7 +311,7 @@ function Told({ run, task, now, children }: { run: RunDetail; task: Task; now: n
   const [area, shown] = useAddress().path
   const [sent, setSent] = useState<string | null>(null)
   const asked = askKey(run, task)
-  const asks = task.status === 'NEEDS_INPUT' || task.status === 'NEEDS_DECISION' || task.status === 'EXTERNAL'
+  const asks = ['NEEDS_INPUT', 'NEEDS_DECISION', 'AWAITING', 'EXTERNAL'].includes(task.status)
   if (asks && sent !== asked) {
     const above = area === 'runs' && shown === run.key && nextOf(run, now)?.ask === task.id
     if (!above) return <TaskAsk run={run} task={task} onSent={() => setSent(asked)} small={null} bare />

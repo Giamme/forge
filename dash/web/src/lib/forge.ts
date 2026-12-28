@@ -171,12 +171,12 @@ export type TaskNow = Infer<typeof TaskNow>
 
 // Why a task that is not running waits. kind names the reason; the other keys belong to some kinds.
 const TaskWaiting = obj('waiting', {
-  kind: literal('stale', 'escalation', 'infra', 'deps', 'stopping', 'drained', 'brief', 'overlap', 'slot', 'next'),
+  kind: literal('stale', 'escalation', 'infra', 'deps', 'owner', 'stopping', 'drained', 'brief', 'overlap', 'slot', 'next'),
   command: optional(str), // stale
   attempts: optional(unknown), // escalation
   model: optional(nullable(str)),
-  on: optional(arr(str)), // deps, overlap
-  stopped: optional(arr(str)), // deps
+  on: optional(arr(str)), // deps, overlap, owner: the tasks whose files its review wants changed (status AWAITING)
+  stopped: optional(arr(str)), // deps, owner
   mode: optional(nullable(str)), // stopping
   questions: optional(arr(str)), // brief
   running: optional(unknown), // slot
@@ -342,6 +342,7 @@ const taskFields = {
           }),
         ),
       ),
+      unmerged: optional(str), // why forge did not review it again on what came in of those files
     }),
   ),
   infra: optional(nullable(TaskInfra)),
