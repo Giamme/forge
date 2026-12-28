@@ -41,6 +41,7 @@ import re
 import shlex
 import signal
 import socket
+import socketserver
 import ssl
 import subprocess
 import sys
@@ -235,6 +236,15 @@ TYPES = {'.html': 'text/html; charset=utf-8', '.htm': 'text/html; charset=utf-8'
          '.csv': 'text/csv; charset=utf-8'}
 
 
+class Loopback(http.server.ThreadingHTTPServer):
+    daemon_threads = True
+
+    def server_bind(self):
+        # The usual one asks the network for the name of this address (socket.getfqdn), for half a minute on some Macs.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 class Files:
     """A folder's files on a loopback port, as a plain web server gives them out. Nothing outside the checkout, but for
     the dependency folders that forge has `linked` into it: a link that the project brings itself could lead anywhere, and
@@ -243,8 +253,7 @@ class Files:
     def __init__(self, checkout: Path, folder: Path, linked=()):
         self.checkout, self.folder, self.served = checkout, folder, set()
         self.allowed = [checkout.resolve(), *((checkout / name).resolve() for name in linked)]
-        self.server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Answer, self))
-        self.server.daemon_threads = True
+        self.server = Loopback(('127.0.0.1', 0), functools.partial(Answer, self))
         self.url = f'http://127.0.0.1:{self.server.server_address[1]}'
         threading.Thread(target=self.server.serve_forever, kwargs=dict(poll_interval=0.1), daemon=True).start()
 

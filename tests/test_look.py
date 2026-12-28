@@ -28,9 +28,11 @@ import forge_look  # noqa: E402
 import forge_proc  # noqa: E402
 
 PYTHON = Path(sys.executable).as_posix()
-SERVE = f'"{PYTHON}" -m http.server $PORT --bind 127.0.0.1'      # a project's own server
+# A project's own server. All of these are plain TCP servers: http.server's own take half a minute to start on some Macs.
+SERVE = f'"{PYTHON}" -c "import http.server as web, socketserver as net, sys; net.ThreadingTCPServer((\'127.0.0.1\', ' \
+        'int(sys.argv[1])), web.SimpleHTTPRequestHandler).serve_forever()" $PORT'
 # One that says where it is (its process and its folder), and never answers for the path it is given.
-SLOW = '''import http.server, os, sys, time
+SLOW = '''import http.server, os, socketserver, sys, time
 
 class Slow(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
@@ -41,7 +43,7 @@ class Slow(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b'<!doctype html><img src="/never">')
 
-server = http.server.ThreadingHTTPServer(('127.0.0.1', int(os.environ['PORT'])), Slow)
+server = socketserver.ThreadingTCPServer(('127.0.0.1', int(os.environ['PORT'])), Slow)
 with open(sys.argv[1] + '.new', 'w', encoding='utf-8') as told:
     told.write(f'{os.getpid()} {os.getcwd()}')
 os.replace(sys.argv[1] + '.new', sys.argv[1])
@@ -50,7 +52,7 @@ server.serve_forever()
 
 # Several servers from one command, on ports that go up in the order of its arguments and are printed the other way round: `page`;
 # `later`, which answers 503 for a moment first; `api`, which has no page.
-MANY = '''import http.server, os, sys, threading, time
+MANY = '''import http.server, os, socketserver, sys, threading, time
 
 born = time.monotonic()
 class Answer(http.server.BaseHTTPRequestHandler):
@@ -62,7 +64,7 @@ class Answer(http.server.BaseHTTPRequestHandler):
         self.wfile.write(kind.encode())
 
 print('started by', os.environ.get('CLAUDECODE') or os.environ.get('AI_AGENT') or 'a person')
-servers = [http.server.ThreadingHTTPServer(('127.0.0.1', 0), Answer) for _kind in sys.argv[1:]]
+servers = [socketserver.ThreadingTCPServer(('127.0.0.1', 0), Answer) for _kind in sys.argv[1:]]
 for server, kind in reversed(list(zip(sorted(servers, key=lambda one: one.server_address[1]), sys.argv[1:]))):
     server.kind = kind
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -314,7 +316,8 @@ class ServingTests(Folder):
         if linked:
             (self.repo / 'node_modules').symlink_to(outside)
             (self.repo / 'site/out.txt').symlink_to(self.root / 'secret.txt')
-        files = forge_look.Files(self.repo, self.repo / 'site')
+        with mock.patch('socket.getfqdn', side_effect=AssertionError('asks the network for a name')):
+            files = forge_look.Files(self.repo, self.repo / 'site')
         self.addCleanup(files.close)
         self.assertEqual(self.ask(files.url, '/'), (200, 'text/html; charset=utf-8', 'home'))
         self.assertEqual(self.ask(files.url, '/about?x=1'), (200, 'text/html; charset=utf-8', 'about'))
@@ -347,7 +350,8 @@ class ServingTests(Folder):
         self.assertIsNone(forge_look.answer_at(server.url, '/'))
 
     def test_the_address_that_a_server_prints_counts(self):
-        self.put('serve.py', 'import http.server\nserver = http.server.HTTPServer(("127.0.0.1", 0), http.server.SimpleHTTPRequestHandler)\n'
+        self.put('serve.py', 'import http.server, socketserver\n'
+                 'server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), http.server.SimpleHTTPRequestHandler)\n'
                  'print(f"\\x1b[32mready\\x1b[0m on \\x1b[1mhttp://localhost:{server.server_address[1]}\\x1b[0m/", flush=True)\nserver.serve_forever()\n')
         self.put('index.html', '<p>own</p>')
         with contextlib.redirect_stdout(open(os.devnull, 'w')):
@@ -588,7 +592,10 @@ class StopTests(Folder):
         self.until(lambda: not folder.exists(), 30)
 
     def test_a_look_that_takes_too_long_ends_the_projects_server(self):
-        look = self.begin(FORGE_SCREENSHOTS_TIMEOUT='9')
+        for seconds in ('9', '60'):                   # the second for a computer that has not even started the server by then
+            look = self.begin(FORGE_SCREENSHOTS_TIMEOUT=seconds)
+            if self.until(lambda: self.told.exists() or look.poll() is not None, 90) and self.told.exists():
+                break
         pid, folder = self.server()
         out, err = look.communicate(timeout=60)
         self.assertEqual((look.returncode, json.loads(out)['status']), (1, 'timeout'), err)
