@@ -741,6 +741,9 @@ fields:
 - What a program prints is a text. For a picture, or any other bytes, ask for base64:
   `const { data } = await forge.act('picture', { at }, { base64: true })`. That is for an action that reads, and gives
   up to 16 MB.
+- What GitHub sends comes as it is, also a log with its colours in it. `gh` from 2.97 on refuses such an answer unless it is
+  given `--allow-escape-sequences`: the app adds that to an action that reads, for a `gh` that knows it, since what an
+  action prints never reaches a terminal. Take the codes out, or draw them. In JSON `gh` writes them as letters: `^[[31m`.
 - After each change the extension's pages hear `action.ended {action, fields, project, code}`, whoever asked for
   it: a page, a key in forge's own panels, an AI, a trigger. That is the moment to read anew what they show.
 - The environment is your `PATH`, `HOME`, the XDG folders and the locale, plus `LANGUAGE=en`, `NO_COLOR=1`,

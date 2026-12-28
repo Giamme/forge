@@ -33,6 +33,15 @@ export function lineOf(manifest, action, fields = {}) {
   return { line: args.join(' '), args, stdin: one.stdin ? fields[one.stdin] : '', changes: !!one.changes }
 }
 
+// printed is what gh prints for a read, with a terminal's codes in it where GitHub sent them: runRead in
+// internal/extensions/act.go.
+function printed(world, [program, ...rest], stdin) {
+  const plain = () => world.run(program, rest, stdin)
+  if (program !== 'gh' || rest[0] !== 'api' || rest.some((arg) => /^(graphql|--jq)$/.test(arg))) return plain()
+  const told = world.run(program, ['api', '--allow-escape-sequences', ...rest.slice(1)], stdin)
+  return told.stderr.includes('unknown flag: --allow-escape-sequences') ? plain() : told
+}
+
 const MOST = 4 << 20 // bytes of what a program writes that the app takes: past that it stops the program
 
 // taken is what a program wrote, as the app gives it to a page.
@@ -56,8 +65,7 @@ export function shopBridge(id, { project = { id: 'p1', name: 'shop', root: '/wor
     if (!fake.project || fake.project.missing) throw Object.assign(new Error('this action runs in the picked project, and none is picked'), { kind: 'unavailable' })
     fake.ran.push(line)
     if (changes) fake.asked.push(stdin ? `${line} <<< ${stdin}` : line)
-    const [program, ...rest] = args
-    return taken(world.run(program, rest, stdin))
+    return taken(changes ? world.run(args[0], args.slice(1), stdin) : printed(world, args, stdin))
   })
   bridge.project = { get: async () => fake.project }
   fake.bridge = {

@@ -190,7 +190,7 @@ describe('reading a repository of any size', () => {
     const job = id * 10
     const text = await call('log', { job, lines: 5 })
     expect(text).toMatch(/The log is too long to be read whole here: \d+(\.\d)? MB of its 2\d(\.\d)? MB are left out in the middle, where line \d+ says so/)
-    expect(text).toContain(`gh api repos/lantern/shop/actions/jobs/${job}/logs`)
+    expect(text).toContain(`\`gh api repos/lantern/shop/actions/jobs/${job}/logs\` writes, with --allow-escape-sequences from gh 2.97 on.`)
     expect(text).toContain('no member named dusk')
   })
 })
