@@ -629,7 +629,8 @@ window.ForgePanel = (() => {
   // Why an attempt ran, in the words the trail shows. Anything else reads as unrecorded.
   const TRAIL_REASONS = {
     first: 'first attempt', review: 'after review findings', prereview: 'after failing tests before review',
-    bounce: 'after unaddressed findings', message: 'after an unfinished message', answer: 'after your answer',
+    bounce: 'after unaddressed findings', message: 'after an unfinished message', cutoff: 'after it hit its output limit',
+    answer: 'after your answer', prompt: 'after its brief changed',
     escalation: 'escalated to a stronger model', manual: 'manual retry', unknown: 'reason not recorded',
   };
   function reasonText(reason) {

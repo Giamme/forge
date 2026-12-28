@@ -2007,7 +2007,7 @@ _ATX = re.compile(r'^[ ]{0,3}#{1,6}(?:[ \t]|$)')
 _CRITERIA = re.compile(r'^## Acceptance criteria[ \t]*:?[ \t]*$')
 _FENCE = re.compile(r'^( {0,3})(`{3,}|~{3,})(.*)$')
 # retry_sources.tsv sources. Anything else is warned and skipped; the last known row for an attempt wins.
-_RETRY_SOURCES = frozenset(('review', 'prereview', 'bounce', 'message', 'answer'))
+_RETRY_SOURCES = frozenset(('review', 'prereview', 'bounce', 'message', 'cutoff', 'answer', 'prompt'))
 _DATASET = None
 
 

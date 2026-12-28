@@ -103,7 +103,7 @@ remembered), never to `TIMEOUT`/`ERROR`/`CONFLICT` or an `INVALIDATED` merge, an
 a row that changed nothing (`tasks/<id>/noretry`). Every entry is logged in `tasks/<id>/attempts.tsv`.
 An attempt that carries retry findings also gets one row in `tasks/<id>/retry_sources.tsv`:
 the attempt number, the source of those findings (`review`, `prereview`, `bounce`, `message`,
-`answer` or `prompt`) and the epoch time. A row for the same attempt replaces the earlier one, because an
+`cutoff`, `answer` or `prompt`) and the epoch time. A row for the same attempt replaces the earlier one, because an
 infrastructure stop refunds the attempt and its restart runs the same number again. forge-ui's
 attempt trail reads this file.
 

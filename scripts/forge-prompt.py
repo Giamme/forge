@@ -33,6 +33,7 @@ RETRY_HEADINGS = {
     'bounce': 'Your previous attempt left blocking review findings unaddressed',
     'message': 'Your previous attempt said it did not finish',
     'cutoff': 'Your previous attempt hit its output limit before it wrote anything',
+    'prompt': 'The requirements changed since your previous attempt',
     'answer': 'The user answered your question',
 }
 

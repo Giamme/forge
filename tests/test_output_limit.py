@@ -116,6 +116,7 @@ class RunTests(retry_fixtures.RunCase):
         self.assertEqual(self.statuses(p), ['CUTOFF', 'PASS'])
         self.assertIn('stopped at its output limit before it wrote anything', self.text(p, 'task.out'))
         self.assertEqual(self.text(p, 'retry_findings.source'), 'cutoff')
+        self.assertEqual(self.text(p, 'retry_sources.tsv').split('\t')[:2], ['2', 'cutoff'])
         dwarf = self.text(p, 'dwarf.input')
         self.assertIn('## Your previous attempt hit its output limit before it wrote anything', dwarf)
         self.assertIn('Write large files in parts', dwarf)
