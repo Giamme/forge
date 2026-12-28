@@ -458,7 +458,7 @@ now** puts a run aside there until something changes in it, and a plan for good:
 | has checks that fail, or a final review that asks for changes | how many | **Plan a fix**, with the goal written from what failed |
 | passes its checks alone, and fails them together with your branch | how many tests fail, and that your branch is as it was | **See what failed**, and **Plan a fix**, which starts where the two are together |
 | has a final review that says nothing clear, or that does not count since files changed while it read them | which of the two | **Review it again**, or **Take it into** your branch without one |
-| is done | the size of the change, whether checks and review pass, and what a review that passed it found all the same | **Take it into** your branch, a review of the whole, **Plan a follow-up** |
+| is done | the size of the change, whether checks and review pass, and what a review that passed it found all the same | **Take it into** your branch, a review of the whole, **See how it looks** where forge took pictures of its pages, **Plan a follow-up** |
 | is the first part of a larger goal | which part comes next | **Plan the next stage** |
 | was merged on GitHub, and your own branch does not have it yet | the branch that has it, such as `origin/main` | **Bring main up to date**, a terminal with the `git pull` typed for you |
 | is in your branch | the branch | the next stage, if the goal has one |
@@ -480,6 +480,15 @@ the ways on (**Try again**, **Another way** with a word to it or another model, 
 it as it is**), what its last review found, each try with its session and its review to read (and what it asked,
 with your answer), what it was asked to do, and how forge runs it (the model of its next try, its retries, which
 findings send it back, its agents and skills).
+
+**How it looks** has the pictures that forge took of the task's pages, in a project whose
+[`.forge/screenshots`](decomposed-runs.md#screenshots-after-merge) takes some: each page small, and whole after a press,
+with a key for each time it was taken. **Before** the task, **At work**, when its dwarf asked to see it, **In review**,
+**Merged**, and **Wanted**, the picture that its brief names. They lie on one another, so what changed shows as you go from
+one to the other; hold the picture down to see for a moment how it was, and go from page to page with `←` and `→`. The
+run's own page has the same for all of its tasks, before the run and now, and a run that is done has **See how it looks**
+among its keys. Where the script failed, the task says how, and where to read what it printed.
+
 **Inspector** has the numbers: each try with its models, times, tokens and verdict, the checks its criteria
 name, the run's goal, totals and critical path, and the exact prompt of each step, to copy. **Change log**
 lists the run's changes as sentences, each with who made it: you, a terminal, or forge.
@@ -912,7 +921,7 @@ so either can stop while the other runs. Both list the same runs.
 ### What the app has of forge-ui
 
 Board 22 of the app's design lists forge-ui's features and where each lives in the app. All 37 are
-in, except the parts the last column names.
+in, except the parts the last column names, and so is the gallery of a task's pictures, which the board did not have.
 
 | forge-ui, or new | In the app | |
 |---|---|---|
@@ -922,6 +931,7 @@ in, except the parts the last column names.
 | Plan and Files views of the run map, overlays, marks | A run's Map: Plan, and View for overlays and marks | ✓ but the map's Files view and its own window: forge-ui only |
 | Task table with the Now column and summaries | Tasks | ✓ |
 | Inspector for a task: attempts, checks, routing | Task, and Inspector's Task tab | ✓ |
+| The gallery of a task's pictures, after its merge and in its review | Task, How it looks: each page with its looks on one another; on the run's page for all of its tasks | ✓ |
 | Inspector for a run: timeline, critical path, scheduler | Inspector, Run tab (critical path); Controls (scheduler); Map, Execution (the flat one is a timeline) | ✓ |
 | The exact prompts of each step | Inspector, Prompts tab | ✓ |
 | The finish line: integration, verification, final review | what comes next, under the run's stages; Verification; Finish line in a workspace | ✓ |

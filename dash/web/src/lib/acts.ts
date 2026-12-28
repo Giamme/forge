@@ -75,6 +75,8 @@ export function actLabel(act: Act, run: RunDetail, landing?: RunLanding | null):
       return run.verification_status ? 'Run the checks again' : 'Run the checks'
     case 'review':
       return run.final_review ? 'Review it again' : 'Review it as a whole'
+    case 'look':
+      return 'See how it looks'
     case 'take-in':
       return landing?.branch ? `Take it into ${landing.branch}` : 'Take it in'
     case 'by-hand':

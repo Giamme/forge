@@ -15,7 +15,7 @@ function run(tasks: Task[], over: Partial<RunDetail> = {}): RunDetail {
   for (const { status } of tasks) counts[status] = (counts[status] ?? 0) + 1
   return runDetail({ tasks, counts, task_count: tasks.length, ...over })
 }
-const merged = (id: string) => task({ id, status: 'MERGED' })
+const merged = (id: string, over: Partial<Task> = {}) => task({ id, status: 'MERGED', ...over })
 const review = (attempt: number, verdict = 'FAIL') => ({ attempt, dwarf: null, verdict, findings: null, worst: null, reason: '', executions: [] })
 const failed = (id: string, over: Partial<Task> = {}) => task({ id, status: 'FAIL', merged_at: null, attempt: 2, attempts_total: 2, trail: [review(1), review(2)], ...over })
 const blocked = (id: string, deps: string[]) => task({ id, status: 'BLOCKED', deps, merged_at: null })
@@ -304,6 +304,19 @@ describe('what comes next on a run', () => {
     expect(cut('integrate', 143, {}, dirty)).toMatchObject({ act: { do: 'take-in' }, held: true, why: expect.stringContaining('Commit or stash') })
     // A later try says more.
     expect(cut('review', 143, { final_review: { verdict: 'PASS', published: true, at: NOW - 5 } as RunDetail['final_review'] })?.text).toBe('The task is in. The checks and the final review pass.')
+  })
+
+  it('shows how its pages look, once forge took pictures of them', () => {
+    const screens = { images: 3, taking: null, at: NOW - 50 }
+    const does = (tasks: Task[], over: Partial<RunDetail> = {}, where = landing()) => nextOf(run(tasks, { verification_status: 'PASS', ...over }), NOW, where)?.also.map((one) => one.do)
+    const pictured = [merged('a'), merged('b', { screens })]
+    expect(does(pictured)).toEqual(['review', 'see', 'look', 'follow-up'])
+    expect(does([merged('a'), merged('b', { screens: { ...screens, images: 0 } })])).toEqual(['review', 'see', 'follow-up'])
+    // Beside what its review found, and what broke, and once it is in the branch.
+    expect(does(pictured, { final_review: { verdict: 'FAIL', published: true, findings: { confirmed: 1, worst: 'P0' } } as RunDetail['final_review'] })).toEqual(['see', 'take-in'])
+    expect(does(pictured, { final_review: { verdict: 'ACCEPTED', published: true, findings: { confirmed: 1, worst: 'P3' } } as RunDetail['final_review'] })).toEqual(['see', 'look', 'follow-up'])
+    expect(does(pictured, { launch: { command: 'review', at: NOW - 9, ended: NOW - 8, exit: 143, said: null } })).toEqual(['take-in', 'see', 'look'])
+    expect(does(pictured, {}, landing({ has: true }))).toEqual(['see', 'look'])
   })
 
   it('takes a finished run in, once its checks pass', () => {

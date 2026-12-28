@@ -559,7 +559,7 @@ and `_RUN_DIR`. The hook starts the app however the repo needs, writes PNGs into
 write `<out dir>/index.json`, a list of `{"file", "route", "width", "state", "title"}`. forge copies the
 PNGs into `tasks/<id>/screenshots/` with its own `index.json` (status, commit, the images) and the
 hook's output in `hook.log`, and the run prints `forge: screenshots for <id>: <dir> (N images)`. They
-also show in forge-ui on the task and in `forge handoff`.
+also show on the task, in [the app](dashboard.md#a-runs-page) and in forge-ui, and in `forge handoff`.
 
 A hook that exits non-zero, writes no PNG, or runs past `FORGE_SCREENSHOTS_TIMEOUT` seconds (600) is one
 `forge: warning: screenshots for <id> failed: …` line. It never changes a task's status or the run's
@@ -590,7 +590,8 @@ Captures always run outside them, in forge's own process.
 A capture that fails is said in the prompt, and the review goes on from the code. A group review
 (`review=group`) gets no captures. Review captures wait for the run's capture lock, like the ones after
 a merge, and each one is bounded by `FORGE_SCREENSHOTS_TIMEOUT`. The images stay in
-`tasks/<id>/qa-screens/` and `tasks/<id>/capture-request/`, and forge-ui shows them on the task.
+`tasks/<id>/qa-screens/` and `tasks/<id>/capture-request/`, and the app and forge-ui show them on the task:
+the app lays how a page was before the task, what the review saw and what was merged on one another.
 
 An example for a Next.js app: a dev server on a free port, Playwright with the system Chrome, every
 route listed as `- /path` in the task's `## Screens` section at a desktop and a phone width.

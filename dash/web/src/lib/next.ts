@@ -9,6 +9,7 @@ import type { LampState } from '@/components/forge/states'
 import { NO_CHAIN, type Chain, type Link } from './chain'
 import { finalVerdict, working, type RunDetail, type RunLanding, type TakeIn, type Task, type Verification } from './forge'
 import { findTask, partsLeft, triesOn, withParts } from './parts'
+import { pictured } from './looks'
 import { foundIn, foundWords, said, sizeOf } from './results'
 import { nextOfSolo } from './solo'
 import { splitSaid } from './splits'
@@ -41,6 +42,7 @@ export type Act =
   | { do: 'commit' } // a terminal with the line that commits what a run of one task left in your files
   | { do: 'sign-in'; harness: string } // a terminal with the harness's own command for it
   | { do: 'see'; tab: 'verification' | 'changes'; label: string; findings?: boolean }
+  | { do: 'look' } // the pictures that forge took of its pages
   | { do: 'read'; task: string; step: string; label: string } // what its dwarf or its reviewer said and did
   | { do: 'task'; task: string }
 
@@ -469,7 +471,8 @@ const unclear = (run: RunDetail) =>
 function finished(run: RunDetail, now: number, landing: RunLanding | null | undefined, { before, then }: Chain): Next {
   const total = countTasks(run).total
   const all = total === 1 ? 'The task is in' : `${total === 2 ? 'Both' : `All ${total}`} tasks are in`
-  const see: Act = { do: 'see', tab: 'changes', label: 'See the changes' }
+  const looks: Act[] = pictured(run).length ? [{ do: 'look' }] : []
+  const see: Act[] = [{ do: 'see', tab: 'changes', label: 'See the changes' }, ...looks]
   const change = landing?.change
   const size = change && sizeOf(change)
   const left = stagesLeft(run)
@@ -482,8 +485,8 @@ function finished(run: RunDetail, now: number, landing: RunLanding | null | unde
   if (justIn || (landing ? landing.has : run.landed && !run.landed.remote)) {
     const branch = (justIn ? null : landing?.branch) ?? run.landed?.branch ?? 'your branch'
     const next = { lamp: 'green', text: total === 1 ? `The run's work is in ${branch}.` : `${all} ${branch}.` } as const
-    if (then && !then.landed) return { ...next, lamp: GOES_ON[then.state].lamp, why: `${quoted(then.title)} ${GOES_ON[then.state].text}`, act: goTo(then), also: [see] }
-    return { ...next, why: joined(size, !then && left), ...(left && !then ? { act: { do: 'next-stage' } as const } : {}), also: [see] }
+    if (then && !then.landed) return { ...next, lamp: GOES_ON[then.state].lamp, why: `${quoted(then.title)} ${GOES_ON[then.state].text}`, act: goTo(then), also: see }
+    return { ...next, why: joined(size, !then && left), ...(left && !then ? { act: { do: 'next-stage' } as const } : {}), also: see }
   }
   // It was merged on the server, as a pull request: the user's own branch gets it from there. A merge of its own would part
   // the two.
@@ -495,7 +498,7 @@ function finished(run: RunDetail, now: number, landing: RunLanding | null | unde
       text: total === 1 ? `The run's work is in ${remote}.` : `${all} ${remote}.`,
       why: joined(`Your own ${landing?.branch ?? 'branch'} does not have ${total === 1 ? 'it' : 'them'} yet.`, !then && left),
       act: landing ? { do: 'catch-up' } : undefined,
-      also: [...on, see],
+      also: [...on, ...see],
     }
   }
   const held = heldBy(landing)
@@ -508,7 +511,7 @@ function finished(run: RunDetail, now: number, landing: RunLanding | null | unde
       text: `${all}${wrong ? WRONG[wrong](landing?.branch ?? 'your branch') : ''}.`,
       why: `${quoted(then.title)} ${GOES_ON[then.state].text}`,
       act: goTo(then),
-      also: [...(broke && wrong ? [{ do: 'fix', of: wrong } as const] : []), ...(well ? [{ do: 'take-in' } as const] : []), see],
+      also: [...(broke && wrong ? [{ do: 'fix', of: wrong } as const] : []), ...(well ? [{ do: 'take-in' } as const] : []), ...see],
     }
   }
   if (fails) {
@@ -523,11 +526,11 @@ function finished(run: RunDetail, now: number, landing: RunLanding | null | unde
   const cut = cutOff(run)
   if (cut) {
     const takes = cut.act?.do === 'take-in'
-    return { ...cut, why: held ?? undefined, held: takes && !!held, also: [...(takes || held ? [] : [{ do: 'take-in' } as const]), see] }
+    return { ...cut, why: held ?? undefined, held: takes && !!held, also: [...(takes || held ? [] : [{ do: 'take-in' } as const]), ...see] }
   }
   const refused = notStarted(run)
   // What holds it now says more than why forge refused it then.
-  if (refused && !held) return { ...refused, also: refused.act?.do === 'take-in' ? [see] : [{ do: 'take-in' }, see] }
+  if (refused && !held) return { ...refused, also: refused.act?.do === 'take-in' ? see : [{ do: 'take-in' }, ...see] }
   const tried = notTaken(run)
   if (tried) return held ? { ...tried, why: joined(tried.why, held), held: tried.act?.do === 'take-in' } : tried
   if (changes) {
@@ -542,7 +545,7 @@ function finished(run: RunDetail, now: number, landing: RunLanding | null | unde
   }
   const checked = run.verification_status === 'PASS'
   if (review === 'unclear') {
-    return { lamp: 'hollow-amber', text: unclear(run), why: joined(`${all}${checked ? ' and the checks pass' : ''}.`, held), act: { do: 'review' }, also: [...(held ? [] : [{ do: 'take-in' } as const]), see] }
+    return { lamp: 'hollow-amber', text: unclear(run), why: joined(`${all}${checked ? ' and the checks pass' : ''}.`, held), act: { do: 'review' }, also: [...(held ? [] : [{ do: 'take-in' } as const]), ...see] }
   }
   if (change?.files === 0) {
     const next: Act[] = left ? [{ do: 'next-stage' }] : []
@@ -559,7 +562,7 @@ function finished(run: RunDetail, now: number, landing: RunLanding | null | unde
     why: joined(left, found && `Its reviewer ${found}.`, size, before && !before.landed && `Taking it in brings ${quoted(before.title)} too.`, !checked && !run.verification?.command && 'The run has no checks of its own.', held),
     act: way[0],
     held: !!held && way[0]?.do === 'take-in',
-    also: [...(held ? [] : way.slice(1)), ...(reviewed || landing?.gone ? [] : [{ do: 'review' } as const]), found ? FINDINGS : see, ...(left ? [] : [{ do: 'follow-up' } as const])],
+    also: [...(held ? [] : way.slice(1)), ...(reviewed || landing?.gone ? [] : [{ do: 'review' } as const]), ...(found ? [FINDINGS, ...looks] : see), ...(left ? [] : [{ do: 'follow-up' } as const])],
   }
 }
 

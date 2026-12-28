@@ -4,13 +4,13 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CommandState } from '@/lib/commands'
-import type { Controls, RunDetail, Task } from '@/lib/forge'
+import type { Controls, RunDetail, Task, TaskDetail } from '@/lib/forge'
 import { forgetSharedScan } from '@/lib/model-scan'
 import { FakeWebSocket } from '@/test/fakes'
 import { SCAN } from '@/test/models'
 import { renderPanel } from '@/test/panel'
 import { pickModel } from '@/test/pick-model'
-import { controlsAnswer, controlTask, execution, runDetail, task } from '@/test/runs'
+import { controlsAnswer, controlTask, execution, merged, reviewed, runDetail, shot, task } from '@/test/runs'
 import TaskControlsPanel from './task-controls'
 
 afterEach(() => {
@@ -26,13 +26,18 @@ function prepared(body: { kind: string }): CommandState {
 const review = (over: object = {}) => ({ kind: 'primary', execution: 'qa-1', attempt: 1, spec: 'sol:high', verdict: 'FAIL', state: 'done', findings: [], tests: null, ...over })
 const finding = (severity: string, summary: string, location: string) => ({ severity, status: 'CONFIRMED', location, line: 4, summary: `- [${severity}][CONFIRMED] ${location} — ${summary}`, facts: null, text: summary })
 
-async function panel(pick: string | null, controls: Controls = controlsAnswer(), run: RunDetail = runDetail(), { reviews = [] as object[], answers = [] as object[] } = {}) {
+async function panel(
+  pick: string | null,
+  controls: Controls = controlsAnswer(),
+  run: RunDetail = runDetail(),
+  { reviews = [] as object[], answers = [] as object[], pictures = {} as Partial<TaskDetail> } = {},
+) {
   const bodies: unknown[] = []
   const h = await renderPanel(<TaskControlsPanel />, {
     values: { selection: { run: 'k1', task: pick } },
     routes: {
       '/api/runs/k1/controls': controls,
-      ...Object.fromEntries(run.tasks.map((t) => [`/api/runs/k1/tasks/${t.id}`, { run: 'k1', id: t.id, texts: TEXTS, reviews, answers, truncated: [], warnings: [] }])),
+      ...Object.fromEntries(run.tasks.map((t) => [`/api/runs/k1/tasks/${t.id}`, { run: 'k1', id: t.id, texts: TEXTS, reviews, answers, ...pictures, truncated: [], warnings: [] }])),
       '/api/agents?run=k1': { agents: [{ name: 'backend', roles: ['dwarf'] }, { name: 'strict', roles: ['qa'] }] },
       '/api/skills': { skills: [{ name: 'pdf' }, { name: 'tdd' }] },
       '/app/models': SCAN,
@@ -134,6 +139,35 @@ describe('Task', () => {
     expect(found.map((item) => item.textContent)).toEqual(['severity P1A total can fall below zeroa.py:44', 'severity P3The error could name xa.py:8'])
     await userEvent.click(within(found[0]).getByRole('button'))
     expect(h.store.selection.getDiff()).toMatchObject({ url: '/api/runs/k1/executions/qa-1/diff', finding: 'qa-1:1' })
+  })
+
+  describe('how its pages look', () => {
+    const screens = (images: number, taking: number | null = null) => ({ images, taking, at: images ? 1 : null })
+    const looks = () => screen.findByRole('region', { name: 'How it looks' })
+    const start = shot('1-start.png', { title: 'The start page' })
+
+    it('is in the pictures that forge took of them, and those that its brief names after them', async () => {
+      const references = [{ file: 'design.png', path: 'docs/design.png', note: 'as drawn' }]
+      await panel('token-model', controlsAnswer(), runDetail({ tasks: [task({ screens: screens(1) })] }), { pictures: { screenshots: merged([start]), review_screens: reviewed({}, { references }) } })
+      expect(within(await looks()).getAllByRole('button').map((one) => one.getAttribute('aria-label'))).toEqual(['Show The start page, 1280 wide', 'Show As drawn'])
+    })
+
+    it('has what there is to say of them, also where there is none', async () => {
+      const { h } = await panel('token-model', controlsAnswer(), runDetail({ tasks: [task({ screens: screens(0, 5) })] }))
+      expect(await looks()).toHaveTextContent('forge takes pictures of it now.')
+      expect(within(await looks()).queryByRole('list')).toBeNull()
+      h.send('run:k1', runDetail({ tasks: [task({ screens: screens(0) })] }))
+      await waitFor(() => expect(screen.queryByRole('region', { name: 'How it looks' })).toBeNull())
+    })
+
+    it('is on the page of the run for all of its tasks', async () => {
+      const both = [task({ screens: screens(1) }), task({ id: 'tests', merged_at: 9, screens: screens(1) })]
+      const { h } = await panel(null, controlsAnswer(), runDetail({ tasks: both }), { pictures: { screenshots: merged([start]) } })
+      expect(within(await looks()).getAllByRole('listitem', { hidden: true })).toHaveLength(1)
+      expect(await within(await looks()).findByRole('button', { name: 'Show The start page, 1280 wide' })).toBeInTheDocument()
+      h.send('run:k1', runDetail({ tasks: [task(), task({ id: 'tests' })] }))
+      await waitFor(() => expect(screen.queryByRole('region', { name: 'How it looks' })).toBeNull())
+    })
   })
 
   it('lists its tries, and opens what each agent said', async () => {

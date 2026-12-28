@@ -92,6 +92,9 @@ export function stubFetch(routes: Record<string, Answer> = {}) {
   return fetch
 }
 
+// pngAnswer is an answer that is a picture. Its blob is jsdom's own, which jsdom's FileReader can read.
+export const pngAnswer = (bytes: string) => Object.assign(new Response(null), { blob: async () => new Blob([bytes], { type: 'image/png' }) })
+
 export function Providers({ socket, prefs, children }: { socket: Socket; prefs: PrefsStore; children: ReactNode }) {
   return (
     <LiveProvider socket={socket}>

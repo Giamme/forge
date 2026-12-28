@@ -1179,6 +1179,11 @@ def _summary(reader, source):
     approval = _approval(reader, tasks)
     if approval is not None:
         result['approval'] = approval
+    # The pictures of what merged are taken beside the run, the last of them after its end. The lock is there from the first on.
+    if reader.exists('screenshots.lock'):
+        for task in tasks:
+            if task['status'] == 'MERGED':
+                reader.stat(f"tasks/{task['id']}/screenshots/index.json")
     result.update(updated=reader.updated, created=_created(reader.path, _PLAN_START_FILES), worked=_worked(launches),
                   task_count=len(tasks), counts=counts,
                   task_statuses=[dict(id=task['id'], status=task['status'], difficulty=task['difficulty'] or None,
@@ -2729,10 +2734,51 @@ def _task_detail(reader, task, run_id, waves, branches, max_attempts, origin, re
     reader.stat(prefix)
     for name in _TASK_CONTROLS:
         reader.stat(f'{prefix}/{name}')
-    # A capture after the merge (#267) rewrites this as it starts and ends, so the page asks for the gallery again.
-    if task['status'] == 'MERGED':
-        reader.stat(prefix + '/screenshots/index.json')
+    screens = _screens(reader, prefix, task['status'])
+    if screens is not None:
+        task['screens'] = screens
     return task['executions'] + [item for _, items, _ in shadows for item in items]
+
+
+# --- the pictures of a task's pages (#267, #272) ----------------------------------------------------------------
+
+# Forge writes a capture's index as it begins and again as it ends. The one after the merge goes on beside the run, so
+# one that ended with the computer says for ever that it runs: none takes longer than this.
+_CAPTURE_S = 900
+
+
+def _capture_told(text):
+    """(how many pictures, whether it runs, when it began, when it ended) of a capture's index.json, or None."""
+    try:
+        obj = json.loads(text)
+    except ValueError:
+        return None     # the task's own page says so
+    if not isinstance(obj, dict):
+        return None
+    # A review's index has two sets: what it was about, and its base.
+    about = obj.get('after') if isinstance(obj.get('after'), dict) else obj
+    images = about.get('images') if isinstance(about.get('images'), list) else []
+    count = sum(1 for item in images[:_MAX_SCREENSHOTS]
+                if isinstance(item, dict) and isinstance(item.get('file'), str) and SCREENSHOT_NAME.fullmatch(item['file']))
+    return count, obj.get('status') == 'running', _json_number(obj.get('started')), _json_number(obj.get('ended'))
+
+
+def _screens(reader, prefix, status):
+    """task['screens'], absent when forge never took a picture of the task's pages: {images, taking, at}. `images` is how
+    many there are of how it looks now: after its merge, else in its last review, else while it was worked on. `taking` is
+    since when forge takes more, else null, and `at` when the last were there. The task's detail has the pictures."""
+    images = taking = at = None
+    for name in ('screenshots', 'qa-screens', 'capture-request'):
+        told = executions._cached(reader, f'{prefix}/{name}/index.json', 'capture', _capture_told)
+        if told is None:
+            continue
+        count, runs, began, ended = told
+        images = images or count
+        if runs and began is not None and (time.time() - began < _CAPTURE_S if name == 'screenshots' else status == 'RUNNING'):
+            taking = began if taking is None else max(taking, began)
+        if ended is not None:
+            at = ended if at is None else max(at, ended)
+    return None if images is None else dict(images=images, taking=taking, at=at)
 
 
 # --- the finding sweep (run --sweep): its plan, each fix task's findings and what became of them ------------------

@@ -1,6 +1,6 @@
 // forge's answers for component tests: whole, valid values (forge.test checks them against their
 // shapes), each changed through overrides.
-import type { ControlTask, Controls, Execution, ExecutionDetail, Finding, RunDetail, RunSplit, RunSummary, Task, TaskChecks, TaskDetail } from '@/lib/forge'
+import type { ControlTask, Controls, Execution, ExecutionDetail, Finding, RunDetail, RunSplit, RunSummary, Shot, Shots, Task, TaskChecks, TaskDetail } from '@/lib/forge'
 
 const T0 = 1_765_900_000 // seconds, as forge writes times
 
@@ -236,6 +236,31 @@ export function taskDetail(over: Partial<TaskDetail> = {}): TaskDetail {
     ...over,
   }
 }
+
+// shot is a picture that forge took of a page, and shots a set of them, all taken in one go.
+export const shot = (file: string, over: Partial<Shot> = {}): Shot => ({ file, route: '/', width: 1280, state: null, title: null, ...over })
+
+export const shots = (...images: Shot[]): Shots => ({ status: 'ok', reason: null, images })
+
+// The three captures a task can have: after its merge, for its last review and as its implementer asked.
+export const merged = (images: Shot[], over: Partial<NonNullable<TaskDetail['screenshots']>> = {}): TaskDetail['screenshots'] => ({ ...shots(...images), started: T0 + 430, ended: T0 + 440, ...over })
+
+export const reviewed = (
+  { before = [], after = [] }: { before?: Shot[]; after?: Shot[] },
+  over: Partial<NonNullable<TaskDetail['review_screens']>> = {},
+): TaskDetail['review_screens'] => ({
+  status: 'ok',
+  attempt: '1',
+  started: T0 + 300,
+  ended: T0 + 320,
+  before: shots(...before),
+  after: shots(...after),
+  references: [],
+  missing_references: [],
+  ...over,
+})
+
+export const askedFor = (images: Shot[], request: string | null = null): TaskDetail['capture_request'] => ({ ...shots(...images), attempt: '1', request, ended: T0 + 200 })
 
 export function taskChecks(over: Partial<TaskChecks> = {}): TaskChecks {
   return {

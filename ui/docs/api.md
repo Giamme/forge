@@ -114,6 +114,10 @@ written), and the reader must never raise because of one.
 | `tasks/<id>/drift.txt`, `conflict.files` | one path per line: files the diff changed without declaring them; files that conflicted on merge |
 | `tasks/<id>/noretry` | exists when the last attempt of a `FAIL` task changed nothing new, so no run retries it by itself |
 | `tasks/<id>/task.out` | what forge said of the task; for an `ERROR` its last line names the log with the reason |
+| `tasks/<id>/screenshots/` | the pictures that the repository's `.forge/screenshots` made of the task's pages on the merged commit (#267): PNGs, `hook.log`, and `index.json` `{task, commit, status, reason, hook, started, ended, images: [{file, commit, route, width, state, title}]}`, written as the capture begins (`status` `running`, `ended` `null`) and again as it ends (`ok`, `failed`, `timeout`). Returned as TaskDetail `screenshots` |
+| `tasks/<id>/qa-screens/` | what a review saw (#272): `after/`, `before/` (the task's base) and `reference/` (the pictures its brief names), with `index.json` `{task, attempt, commit, base, status, started, ended, after: {status, reason, commit, images}, before, references: [{file, path, source, note}], missing_references: [{path, reason}]}`. Returned as `review_screens` |
+| `tasks/<id>/capture-request/` | what an implementer asked to see while it worked (`FORGE_CAPTURE`): its PNGs and `index.json`, as in `screenshots/`, with `attempt` and `request`. Returned as `capture_request` |
+| `screenshots.lock` | there from the first capture of the plan on: one runs at a time |
 | `attempts/qa-<uuid>/qa.prompt` | the copy of the prompt a reviewer read; the diff it reviewed is its **last** fenced block: a line exactly ` ```diff `, the diff, a line exactly ` ``` ` (a section may follow) |
 | `final-review-*/combined.diff` | the diff a final review read, absent when larger than 400 KB (then not inlined in `qa.input`) |
 | `fractal-selection.json` | written by forge before 0.23 only: `{"enabled": true, …}` marks a run made with Fractal, which is read and never run again (RunSummary `removed`) |
@@ -307,6 +311,7 @@ its last 20,000 behind a leading `…`. Their `truncated` lists the field names 
 | `GET /api/runs/<key>/executions/<role>-<uuid>` | `200 ExecutionDetail` |
 | `GET /api/runs/<key>/final-reviews/<name>` | `200 FinalReviewDetail`; `<name>` is `final-review-<e>-<p>` or `integrate-<e>-<p>` |
 | `GET /api/runs/<key>/tasks/<id>/diff[/<which>]` | `200 DiffDetail`; `<which>` is `current` (the default: `changes.diff`), `prev`, `committed` (plan tasks), `existing` (solo) |
+| `GET /api/runs/<key>/tasks/<id>/screenshots/<file>` | the PNG of that name that TaskDetail `screenshots` lists; so do `…/qa-screens/after/<file>`, `…/qa-screens/before/<file>`, `…/qa-screens/reference/<file>` (a PNG or a JPEG) and `…/capture-request/<file>`. A query such as `?v=<ended>` tells a newer picture of the same name from the one before |
 | `GET /api/runs/<key>/executions/<qa-or-dwarf>/diff` | `200 DiffDetail` of the diff that review read (a dwarf: its attempt's primary review) |
 | `GET /api/runs/<key>/final-reviews/<name>/diff` | `200 DiffDetail` |
 | `GET /api/runs/<key>/adoptions/<name>` | `200 AdoptionDetail`; `<name>` is the `adopt-<e>-<p>` an `adoptions.tsv` row names: `{name, adoption, verdict, threshold, gate, started, ended, duration_s, qa_input, qa_last, known_issues, findings, tests, diff}` (`adoption` is its row in `RunDetail.adoptions`; `diff` says the range's diff is there) |
@@ -515,9 +520,10 @@ when a spec file is missing, `*.resolved`. It also stats `dwarf.log` and `qa.log
 reading them, so `updated` moves while a model is writing a log. A plan summary reads
 `final-review.verdict` besides the files it always read. For `final_review_outdated` it also
 reads `accepted.integration` and, through the `final-review` link, that dir's `verdict` and
-`review.meta`, and stats each task's `merged` marker. Those reads count toward `updated`, the
-same way as every other file the summary reads, so a newer `accepted.integration` moves the
-run's activity time. It does not open a review's attempts or scan the other review dirs.
+`review.meta`, and stats each task's `merged` marker. Once the plan has a `screenshots.lock` it also stats
+the `screenshots/index.json` of each merged task: the pictures of the last one may come after the run has
+ended. Those reads count toward `updated`, the same way as every other file the summary reads, so a newer
+`accepted.integration` moves the run's activity time. It does not open a review's attempts or scan the other review dirs.
 
 ## RunDetail
 
@@ -923,6 +929,11 @@ Every RunSummary field, plus:
   mark, when one does), `{"why": "error", "said"}` for `ERROR`: the last line of its `task.out`, followed
   through each `see FILE` to the log of the task that has the reason, or `null`. A `NEEDS_INPUT` task whose last
   attempt left nothing new has `empty` or `same` too, with `said` `null`: its question is `needs_input`.
+- `screens`: what there is of pictures of the task's pages, absent when forge never took one: `{"images", "taking", "at"}`.
+  `images` is how many show it as it is now: after its merge, else in its last review, else while it was worked on;
+  `taking` is since when forge takes more (an epoch), or `null`; `at` is when the last capture ended, or `null`. A capture
+  after the merge that says for 15 minutes that it runs has ended with the computer and is not told of. TaskDetail has the
+  pictures.
 - `waiting`: why a task that is not running waits, as far as the run dir says, or `null`:
   `{"kind": "stale", "status": "RUNNING", "command": "forge handoff resume <plan>"}` for a task a forge
   process that is gone left `RUNNING` (#229); else
@@ -1252,6 +1263,24 @@ something else), and `reason` or `null`; `null` when the reply has none.
 `[]` when it asked nothing, and for a solo run. A line without a `question` and an `answer` is left out; `at` and `attempt`
 are `null` when they are not numbers. A run without that file has its last answer only, read from `retry_findings.md` while
 `retry_findings.source` is `answer` (`at` `null`, `attempt` the one before the last `answer` of `retry_sources.tsv`).
+
+`screenshots`, `review_screens` and `capture_request` are the pictures of the task's pages, each `null` when there was no such
+capture, and all three for a solo run:
+
+```json
+{"screenshots": {"status": "ok", "reason": null, "commit": "9c1e…", "started": 1760621101.0, "ended": 1760621130.5,
+                 "images": [{"file": "home.png", "route": "/", "width": 1280, "state": "default", "title": "Home"}]},
+ "review_screens": {"status": "ok", "attempt": "2", "commit": "9c1e…", "base": "4b7a…", "started": 1760620900.0, "ended": 1760620950.0,
+                    "after": {"status": "ok", "reason": null, "images": [...]}, "before": {"status": "ok", "reason": null, "images": [...]},
+                    "references": [{"file": "board.png", "path": "design/board.png", "note": "the mockup"}],
+                    "missing_references": [{"path": "design/old.png", "reason": "not found in the task dir or in the repository at the task's base"}]},
+ "capture_request": {"status": "ok", "attempt": "2", "request": "the page at 390", "reason": null, "commit": "77de…", "ended": 1760620700.0,
+                     "images": [...]}}
+```
+
+`status` is `running`, `ok`, `failed` or `timeout`, or `null` when the index says something else, and `reason` why a capture failed.
+Only pictures whose file is there are listed, at most 50 of each. `route`, `width` (a number, or text), `state` and `title`
+are what the hook said of a picture, `null` when it said nothing.
 
 ExecutionDetail: the Execution, plus `resolved` (every `key=value` of `<role>.resolved`, or
 `null`), `dataset` (`{trigger, parent, attempt_start, resume}` or `null`), `prompt` (the

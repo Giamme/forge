@@ -61,6 +61,7 @@ import { markWithin } from '@/workbench/mark-within'
 import { KeysSheet } from '@/workbench/KeysSheet'
 import { OpenFolder } from '@/workbench/OpenFolder'
 import { WhatMoved } from '@/workbench/WhatMoved'
+import { RunLooksViewer } from '@/panels/looks'
 import { TerminalAsks } from '@/panels/terminal-asks'
 import { Palette } from '@/workbench/Palette'
 import { SetupPage } from '@/workbench/Setup'
@@ -296,6 +297,7 @@ function LoadedDesk({ layouts, gone }: { layouts: LayoutsStore; gone: Gone | nul
       {blocker || extensionsOff() ? null : <ExtensionsAtWork />}
       <ExtensionPrompts />
       <ExtensionMenu />
+      <RunLooksViewer />
       {blocker ? null : <ToolAsks />}
     </WorkbenchProvider>
   )

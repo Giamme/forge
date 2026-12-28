@@ -9,7 +9,8 @@ import { RAN } from '@/lib/fresh'
 import { draftNow } from '@/lib/plans'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
-import { finding, runDetail, runSummary, soloRun, task } from '@/test/runs'
+import { finding, merged as pictures, runDetail, runSummary, shot, soloRun, task, taskDetail } from '@/test/runs'
+import { RunLooksViewer } from './looks'
 import { RunNext } from './run-next'
 
 afterEach(() => {
@@ -28,7 +29,13 @@ function prepared(body: { kind: string }): CommandState {
 
 async function next(run: RunDetail, landing: unknown = LANDING, routes: Record<string, unknown> = {}) {
   const bodies: Record<string, unknown>[] = []
-  const h = await renderPanel(<RunNext runKey="k1" expected={!run.at_work} />, {
+  const ui = (
+    <>
+      <RunNext runKey="k1" expected={!run.at_work} />
+      <RunLooksViewer />
+    </>
+  )
+  const h = await renderPanel(ui, {
     routes: {
       '/api/runs/k1/landing': landing,
       'POST /app/commands': (body: { kind: string }) => {
@@ -82,6 +89,16 @@ describe('what comes next, on the run page', () => {
     // The whole of it may be reviewed first, on its way in.
     await userEvent.click(within(dialog).getByRole('checkbox', { name: /reviewed as a whole first/ }))
     await waitFor(() => expect(bodies.at(-1)).toEqual({ kind: 'run.integrate', plan: 'k1', final_review: 'sol:high' }))
+  })
+
+  it('shows the pictures of its pages over the page', async () => {
+    const run = done({ tasks: [merged('prices'), merged('cart', { screens: { images: 1, taking: null, at: 1 } })] })
+    const { h } = await next(run, LANDING, { '/api/runs/k1/tasks/cart': taskDetail({ screenshots: pictures([shot('1-cart.png', { title: 'The cart' })]) }) })
+    await userEvent.click(await key('See how it looks'))
+    h.send('run:k1', run)
+    expect(await screen.findByRole('dialog', { name: 'The cart' })).toHaveTextContent('With cart merged.')
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
   it('promises no checks on the way in where the project has none', async () => {

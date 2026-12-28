@@ -4,7 +4,7 @@
 // contract test (forge.contract.test.ts) runs these shapes against forge-ui's demo runs, so a field
 // forge renames or retypes fails a test before it blanks a panel.
 import { CallFailure } from './failure'
-import { arr, bool, int, type Infer, lazy, literal, nullable, num, obj, type ObjectOf, optional, rec, type Shape, str, unknown } from './shape'
+import { arr, bool, int, type Infer, lazy, literal, nullable, num, obj, type ObjectOf, optional, rec, type Shape, str, union, unknown } from './shape'
 
 const severity = literal('P0', 'P1', 'P2', 'P3')
 
@@ -327,6 +327,9 @@ const taskFields = {
   steer_sending: optional(arr(SteerMessage)),
   steer_live: optional(nullable(int)), // the attempt whose implementer takes messages now (claude, openclaude)
   group: optional(nullable(str)),
+  // The pictures there are of its pages (TaskDetail has them): how many show it as it is now, since when forge takes more,
+  // and when the last were there. Absent when forge took none.
+  screens: optional(obj('pictures of its pages', { images: int, taking: nullable(num), at: nullable(num) })),
 }
 
 // What was decided about splitting a task into parts and, for one that was, the plan they are in (sub).
@@ -573,6 +576,20 @@ const Answered = obj('answer', {
 })
 export type Answered = Infer<typeof Answered>
 
+// Shot is a picture of one of a task's pages, with what the project's own .forge/screenshots said of it.
+export const Shot = obj('picture', {
+  file: str,
+  route: nullable(str),
+  width: nullable(union(num, str)), // of the window it was taken in
+  state: nullable(str),
+  title: nullable(str),
+})
+export type Shot = Infer<typeof Shot>
+
+// Shots is a set of them taken in one go. status is ok, failed, timeout or, while they are taken, running.
+const Shots = obj('pictures', { status: nullable(str), reason: nullable(str), images: arr(Shot) })
+export type Shots = Infer<typeof Shots>
+
 // TaskDetail: the lazy part of a task, read when its inspector tab opens.
 export const TaskDetail = obj('TaskDetail', {
   run: str,
@@ -588,6 +605,24 @@ export const TaskDetail = obj('TaskDetail', {
   }),
   reviews: arr(Review),
   answers: optional(arr(Answered)), // what a person answered to its questions, the oldest first; absent from an older forge
+  // The pictures of its pages, each null when there was no such capture: after its merge, for its last review with what it
+  // was like before the task and the pictures that its brief names, and for its implementer, who asked to see it.
+  screenshots: optional(nullable(obj('pictures after the merge', { ...Shots.fields, started: nullable(num), ended: nullable(num) }))),
+  review_screens: optional(
+    nullable(
+      obj('pictures for a review', {
+        status: nullable(str),
+        attempt: nullable(str),
+        started: nullable(num),
+        ended: nullable(num),
+        after: Shots,
+        before: Shots,
+        references: arr(obj('reference', { file: str, path: nullable(str), note: nullable(str) })),
+        missing_references: arr(obj('missing reference', { path: nullable(str), reason: nullable(str) })),
+      }),
+    ),
+  ),
+  capture_request: optional(nullable(obj('pictures an implementer asked for', { ...Shots.fields, attempt: nullable(str), request: nullable(str), ended: nullable(num) }))),
   truncated: arr(str),
   warnings: arr(str),
 })
