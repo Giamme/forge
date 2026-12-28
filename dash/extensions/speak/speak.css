@@ -300,13 +300,16 @@ h3 {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.sounds .folder {
+.sounds > li > span {
+  flex: none;
+  white-space: nowrap;
+}
+.sounds > li > .folder {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   font: 12px / 1.4 var(--fd-font-mono);
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* ---- how something sounds */
