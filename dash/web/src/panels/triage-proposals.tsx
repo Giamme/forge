@@ -218,7 +218,7 @@ function Words({ text }: { text: string }) {
     <>
       <Markdown text={all || !long ? text : `${start} …`} className="text-[13px] leading-[19px] text-ink-2" />
       {long && (
-        <Button size="sm" variant="ghost" className="self-start" aria-expanded={all} onClick={() => setAll(!all)}>
+        <Button size="sm" variant="ghost" className="-ml-2 self-start" aria-expanded={all} onClick={() => setAll(!all)}>
           {all ? 'Show less' : 'Read all of it'}
         </Button>
       )}

@@ -20,7 +20,7 @@ export function LookNotes({ notes, onOpen }: { notes: readonly Note[]; onOpen: (
   return (
     <div className="flex flex-col gap-1">
       {shown.length > 0 && (
-        <ul aria-label="What stands out" className={cn('gap-0.5', LIST)}>
+        <ul aria-label="What stands out" className={cn(LIST, '-mx-1.5 gap-0.5')}>
           {shown.map((note) => (
             <li key={note.text}>
               <button
@@ -42,7 +42,7 @@ export function LookNotes({ notes, onOpen }: { notes: readonly Note[]; onOpen: (
         </ul>
       )}
       {notes.length > Math.min(news.length, MOST) && (
-        <Button size="sm" variant="ghost" className="self-start" aria-expanded={all} onClick={() => setAll(!all)}>
+        <Button size="sm" variant="ghost" className="-ml-2 self-start" aria-expanded={all} onClick={() => setAll(!all)}>
           {all ? 'Show less of what stands out' : news.length > MOST ? `Show all ${notes.length} that stand out` : `Show ${notes.length - news.length} that stood out before`}
         </Button>
       )}

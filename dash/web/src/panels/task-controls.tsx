@@ -137,7 +137,7 @@ function RunPage({ run }: { run: RunDetail }) {
   if (!run.tasks.length) return <Say>This run has no task yet: they come with its plan.</Say>
   return (
     <div data-slot="details-run">
-      <div className="flex flex-col gap-3 p-3">
+      <div className="flex flex-col gap-4 p-3">
         {long ? <Part title="What was asked">{said}</Part> : said}
         <RunLooks run={run} />
         <RunStats totals={totals} />
@@ -404,7 +404,7 @@ function Findings({ findings, onOpen }: { findings: Finding[]; onOpen: (index: n
         ))}
       </ul>
       {sorted.length > MOST && (
-        <Button size="sm" variant="ghost" className="self-start" aria-expanded={all} onClick={() => setAll(!all)}>
+        <Button size="sm" variant="ghost" className="-ml-2 self-start" aria-expanded={all} onClick={() => setAll(!all)}>
           {all ? 'Show fewer' : `Show all ${sorted.length}`}
         </Button>
       )}

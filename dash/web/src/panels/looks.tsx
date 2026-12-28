@@ -36,7 +36,7 @@ export function LookTiles({ screens }: { screens: readonly Screen[] }) {
         ))}
       </ul>
       {screens.length > MOST && (
-        <Button size="sm" variant="ghost" className="self-start" aria-expanded={all} onClick={() => setAll(!all)}>
+        <Button size="sm" variant="ghost" className="-ml-2 self-start" aria-expanded={all} onClick={() => setAll(!all)}>
           {all ? 'Show fewer' : `Show all ${screens.length}`}
         </Button>
       )}
