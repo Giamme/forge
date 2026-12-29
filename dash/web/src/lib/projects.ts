@@ -11,8 +11,10 @@ import { useKept } from './kept'
 import { useFollow, useForgeData, useRead, useRuns, useTopic } from './live'
 import { inAll, needsOf, useAside, type Aside } from './needs'
 import { usePref } from './prefs'
+import { withoutMarks } from './results'
 import { arr, bool, literal, nullable, num, obj, optional, rec, str, unknown, type Infer, type Shape } from './shape'
 import { useNow } from './time'
+import { begun } from './words'
 
 export const ProjectRow = obj('project', {
   id: str,
@@ -368,10 +370,12 @@ export function fpOf(row: Finding): string | null {
   return fp && /^[0-9a-f]{12}$/.test(fp) ? fp : null
 }
 
-// withoutLead is a finding's text without forge's "- [P1][CONFIRMED] file:line —" lead, as a sentence.
-function withoutLead(text: string): string {
+// withoutLead is a finding's text without forge's "- [P1][CONFIRMED] file:line —" lead and without the marks that its
+// reviewer wrote for forge at its end, as a sentence.
+function withoutLead(all: string): string {
+  const text = withoutMarks(all)
   const said = text.replace(/^\s*-\s*(\[[^\]]*\]\s*)*/, '').replace(/^\S+:\d+(-\d+)?\s+[—-]\s+/, '').trim() || text
-  return said.charAt(0).toUpperCase() + said.slice(1)
+  return begun(said)
 }
 
 // summaryOf is a finding in a line, textOf all its reviewer wrote.

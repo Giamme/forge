@@ -98,18 +98,23 @@ function startsBlock(line: string, next: string | undefined): boolean {
   )
 }
 
+// A \| is a | in a cell and does not end it, as in a table of commands.
+const PIPE = '\ue000'
+
 function cells(line: string): string[] {
   return line
     .trim()
+    .replaceAll('\\|', PIPE)
     .replace(/^\|/, '')
     .replace(/\|$/, '')
     .split('|')
-    .map((c) => c.trim())
+    .map((c) => c.trim().replaceAll(PIPE, '|'))
 }
 
 // ---- inline
 
-const INLINE = /(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)|\*\*([^*]+?)\*\*|__([^_]+?)__|\*([^*\s][^*]*?)\*|\b_([^_\s][^_]*?)_\b|\[([^\]]+)\]\(([^)\s]+)\)/g
+// __init__ is a name of code and no bold word: it stays as it is written.
+const INLINE = /(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)|\*\*([^*]+?)\*\*|(__[a-z]\w*?__)(?!\w)|__([^_]+?)__|\*([^*\s][^*]*?)\*|\b_([^_\s][^_]*?)_\b|\[([^\]]+)\]\(([^)\s]+)\)/g
 
 function inline(text: string, key = ''): ReactNode[] {
   const out: ReactNode[] = []
@@ -120,17 +125,18 @@ function inline(text: string, key = ''): ReactNode[] {
     if (at > last) out.push(...breaks(text.slice(last, at), `${key}t${n}`))
     const k = `${key}i${n++}`
     if (match[1]) out.push(<code key={k} className="rounded-small bg-ink/[0.07] box-decoration-clone px-1 py-px font-mono text-[0.92em] text-ink">{match[2]}</code>)
-    else if (match[3] || match[4]) out.push(<strong key={k} className="font-semibold text-ink">{inline(match[3] ?? match[4], k)}</strong>)
-    else if (match[5] || match[6]) out.push(<em key={k}>{inline(match[5] ?? match[6], k)}</em>)
-    else if (match[7]) {
-      const href = match[8]
+    else if (match[4]) out.push(match[4])
+    else if (match[3] || match[5]) out.push(<strong key={k} className="font-semibold text-ink">{inline(match[3] ?? match[5], k)}</strong>)
+    else if (match[6] || match[7]) out.push(<em key={k}>{inline(match[6] ?? match[7], k)}</em>)
+    else if (match[8]) {
+      const href = match[9]
       out.push(
         /^https?:\/\//i.test(href) ? (
           <a key={k} href={href} target="_blank" rel="noreferrer noopener" className="text-route underline underline-offset-2">
-            {inline(match[7], k)}
+            {inline(match[8], k)}
           </a>
         ) : (
-          <span key={k}>{inline(match[7], k)}</span>
+          <span key={k}>{inline(match[8], k)}</span>
         ),
       )
     }

@@ -145,7 +145,7 @@ describe('Triage', () => {
     )
     const card = within(await screen.findByRole('region', { name: 'Duplicates' }))
     // Of the runs that found it, the newest where it is open.
-    await waitFor(() => expect(card.getByText('A retry can run twice.').parentElement).toHaveTextContent('src/pay.py:12'))
+    await waitFor(() => expect(card.getByText('A retry can run twice.').closest('button')).toHaveTextContent('src/pay.py:12'))
     expect(card.getByText('Retries repeat a refund')).toBeInTheDocument()
     expect(card.queryByText(/which is gone/)).toBeNull()
     // The question says it in the same words, not in fingerprints.

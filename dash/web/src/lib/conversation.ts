@@ -43,6 +43,11 @@ export function firstLine(text: string | undefined): string {
   return (text ?? '').split('\n').find((line) => line.trim() !== '') ?? ''
 }
 
+// unmarked is a line of Markdown without its marks, for a peek at what is set as Markdown when it is opened.
+export function unmarked(line: string): string {
+  return line.replace(/^\s*(#{1,6}\s+|>\s?|[-*+]\s+)/, '').replace(/(\*\*|`)([^*`]+)\1/g, '$2')
+}
+
 // patchCounts are the lines an edit's patch adds and removes.
 export function patchCounts(patch: string): { add: number; del: number } {
   let add = 0

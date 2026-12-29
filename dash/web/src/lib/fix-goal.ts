@@ -2,11 +2,12 @@
 // in the user's branch, or its final review asks for changes. The planner reads the run's work and what went wrong with
 // it; you read the goal first, and change it.
 import type { Finding, RunDetail, TakeIn, Verification } from './forge'
-import { said } from './results'
+import { allSaid } from './results'
 import { runTitle } from './runview'
 import { shortened } from './words'
 
 const MOST = 12 // tests or findings told one by one
+const LONGEST = 2_000 // characters of one finding
 const LINES = 40 // of what the checks printed last
 
 type Failing = NonNullable<Verification['failing']>[number]
@@ -73,17 +74,21 @@ export function checksGoal(run: Pick<RunDetail, 'goal' | 'run_id' | 'key' | 'ver
   ].join('\n\n')
 }
 
+// A finding's further lines stay in its entry of the list.
 function findingLine(finding: Finding): string {
-  return `- ${finding.severity ? `**${finding.severity}**` : 'One'}${finding.location ? ` in \`${finding.location}\`` : ''}: ${said(finding)}`
+  const words = shortened(allSaid(finding), LONGEST).replace(/\n+(?=.)/g, '\n  ')
+  return `- ${finding.severity ? `**${finding.severity}**` : 'One'}${finding.location ? ` in \`${finding.location}\`` : ''}: ${words}`
 }
 
 const rank = (finding: Finding) => finding.severity ?? 'P9'
 
-// The findings its reviewer is sure of come first, the worst on top; one it only holds possible is said to be that.
+// The findings its reviewer is sure of come first, the worst on top; one it only holds possible is said to be that, and
+// so is one that it left to the person who asked for the work: no agent is to settle that on its own.
 export function reviewGoal(run: Titled, findings: readonly Finding[]): string {
   const sorted = [...findings].sort((a, b) => rank(a).localeCompare(rank(b)))
-  const sure = sorted.filter((finding) => finding.status !== 'PLAUSIBLE')
+  const sure = sorted.filter((finding) => finding.status !== 'PLAUSIBLE' && finding.status !== 'DECISION')
   const maybe = sorted.filter((finding) => finding.status === 'PLAUSIBLE')
+  const yours = sorted.filter((finding) => finding.status === 'DECISION')
   const list = (some: Finding[]) => [...some.slice(0, MOST).map(findingLine), ...more(some)].join('\n')
   const { name, count } = about(run, 'Fix')
   return [
@@ -91,6 +96,7 @@ export function reviewGoal(run: Titled, findings: readonly Finding[]): string {
     'A reviewer read all the work of that run, which this plan starts from, and asks for changes before it is taken in.',
     ...(sure.length ? ['What it found:', list(sure)] : []),
     ...(maybe.length ? ['What it holds possible, to look into:', list(maybe)] : []),
+    ...(yours.length ? ['What it leaves for a person to decide, so leave it as it is:', list(yours)] : []),
   ].join('\n\n')
 }
 

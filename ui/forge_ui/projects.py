@@ -399,7 +399,7 @@ def _dataset_occurrences(hist, runs_here):
                                 reviewer=review.get('reviewer'), verdict=review.get('verdict'), at=review.get('ts'),
                                 id=None, severity='P%d' % sev if isinstance(sev, int) else None,
                                 confidence=item.get('status'), location=match.group(0) if match else None,
-                                summary=head.strip()[:240], text=head, fp=fingerprint(head), superseded=superseded,
+                                summary=F.headline(head), text=head, fp=fingerprint(head), superseded=superseded,
                                 href=None))
     return out
 

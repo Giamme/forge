@@ -43,7 +43,7 @@ import { aboutPictures, placesOfReview, reviewPath, screensOfReview, unseenOf } 
 import { findTask, homeOf, ownName } from '@/lib/parts'
 import { usePref } from '@/lib/prefs'
 import { reachOf } from '@/lib/reach'
-import { bySeverity, said } from '@/lib/results'
+import { bySeverity, said, sureWord } from '@/lib/results'
 import { runModel } from '@/lib/runmap'
 import { totalsOf } from '@/lib/runtotals'
 import { runTitle } from '@/lib/runview'
@@ -352,7 +352,7 @@ function FindingList({ findings, onOpen, whole = false }: { findings: Finding[];
               <Said text={said(finding)} />
             </span>
             <span className="mono-meta text-muted-foreground">
-              {finding.status.toLowerCase()}
+              {sureWord(finding.status)}
               {onOpen ? (
                 <>
                   {' · '}

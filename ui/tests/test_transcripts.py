@@ -272,6 +272,16 @@ class Times(unittest.TestCase):
         self.assertEqual([(ev['kind'], ev.get('command') or ev.get('text')) for ev in result['events']],
                          [('command', 'pytest -q "tests/a b.py" && echo $HOME'), ('message', 'one\u2028two')])
 
+    def test_a_codex_wrapper_in_quotes_of_both_kinds_is_taken_off(self):
+        # As Codex 0.180 wrote it on a Mac, for a command with both kinds of quotes in it.
+        ran = r'''/bin/zsh -lc 'd=$(mktemp -d) && printf '"'Buy Rice\\nother\\n' > \""'$d/notes.txt" && (cd "$d" && python3 "$OLDPWD/notes.py" find RICE)' '''.strip()
+        said = r'''d=$(mktemp -d) && printf 'Buy Rice\nother\n' > "$d/notes.txt" && (cd "$d" && python3 "$OLDPWD/notes.py" find RICE)'''
+        for command, shown in ((ran, said), ("bash -lc ls", 'ls'), ("/bin/bash -lc 'echo '\\''a'\\'''", "echo 'a'"),
+                               ("bash -lc 'ls' && pwd", "bash -lc 'ls' && pwd"), ('bash -lc', 'bash -lc')):
+            with self.subTest(command):
+                lines = jsonl({'type': 'item.completed', 'item': {'id': 'c', 'type': 'command_execution', 'command': command, 'exit_code': 0}})
+                self.assertEqual([ev['command'] for ev in self.commands(self.write(lines))], [shown])
+
     def test_the_call_codex_wraps_around_its_steps_is_no_step_of_its_own(self):
         # From 0.180 on. One that failed is told: there may be nothing in it.
         call = lambda ident, **more: {'id': ident, 'type': 'tool_call', 'tool': 'exec', **more}

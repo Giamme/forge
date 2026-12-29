@@ -8,6 +8,7 @@ import { DataGrid } from '@/components/data-grid/data-grid'
 import { useDataGrid, type GridColumn } from '@/components/data-grid/grid'
 import { Severity } from '@/components/forge/severity'
 import { AgainKey } from '@/components/again-key'
+import { Said } from '@/components/said'
 import { Reading, Say } from '@/components/say'
 import { SearchField } from '@/components/search-field'
 import { Button } from '@/components/ui/button'
@@ -226,7 +227,7 @@ function FindingCell({ finding: f, project }: { finding: Finding; project: strin
       <div className="group/cell grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center">
         <div className="flex min-w-0 items-center gap-2">
           <span className="min-w-0 truncate text-body font-semibold text-ink-strong" title={summaryOf(f)}>
-            {summaryOf(f)}
+            <Said text={summaryOf(f)} />
           </span>
           {times > 1 && (
             <span className="flex-none mono-meta text-muted-foreground" title={`Found in ${times} reviews`}>

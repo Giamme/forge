@@ -355,7 +355,11 @@ describe('what comes next on a run', () => {
       held: false,
       also: [{ do: 'review' }, { do: 'see', tab: 'changes', label: 'See the changes' }, { do: 'follow-up' }],
     })
+    // What a task's own review left to you is said before the run is taken in, unless a final review sums it all up.
+    const asks = { ...merged('b'), trail: [], findings: { P0: 0, P1: 0, P2: 0, P3: 0, unlabelled: 0, plausible: 0, decision: 1, confirmed: 0, worst: null } }
+    expect(done({ tasks: [merged('a'), asks] })?.why).toBe('1 finding is left for you to decide, in b. 12 files, 340 lines added and 25 removed.')
     const passed = { verdict: 'PASS', published: true } as RunDetail['final_review']
+    expect(done({ tasks: [merged('a'), asks], final_review: passed })?.why).toBe('12 files, 340 lines added and 25 removed.')
     expect(done({ final_review: passed })?.text).toBe('Both tasks are in. The checks and the final review pass.')
     expect(done({ final_review: passed })?.also).toEqual([{ do: 'see', tab: 'changes', label: 'See the changes' }, { do: 'follow-up' }])
     expect(done({ verification_status: null })).toMatchObject({ text: 'Both tasks are in.', why: expect.stringContaining('The run has no checks of its own.') })
