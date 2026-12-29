@@ -51,7 +51,7 @@ describe('the page in the workbench place', () => {
     expect(within(page).getByRole('list', { name: 'It looked in' })).toHaveTextContent('/opt/forge/home/me/.local/share/forge')
     expect(within(page).getByRole('heading', { name: 'Install forge' })).toBeInTheDocument()
     // Without forge, `forge dash stop` cannot run: the app's own program stops it.
-    expect(commands(page)).toEqual(['npm install -g @giamme/forge && forge install', 'forge-dash stop && forge dash open'])
+    expect(commands(page)).toEqual(['npm install -g @giamme/forge && forge install', 'forge dash stop && forge dash open'])
     expect(within(within(page).getByRole('list', { name: 'What to do' })).getAllByRole('listitem')).toHaveLength(2)
   })
 

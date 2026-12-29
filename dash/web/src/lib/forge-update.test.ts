@@ -49,14 +49,14 @@ describe('the news of Forge', () => {
 
 describe('the question of an update of Forge', () => {
   const git = { id: 'git', name: 'a checkout' }
-  const later = 'Agents at work are waited for, and Forge starts again only when you say so.'
+  const later = 'Runs at work are waited for, and Forge starts again only when you say so.'
 
   it.each([
     ['from npm', {}, `forge comes from npm, and the app from its release, about 40 MB. ${later}`],
-    ['from npm, with an app from elsewhere', { comes: undefined }, 'forge comes from npm. Agents at work are waited for.'],
+    ['from npm, with an app from elsewhere', { comes: undefined }, 'forge comes from npm. Runs at work are waited for.'],
     ['from a checkout', { channel: git }, `The checkout moves on to the newest of its branch, and the app comes from its release, about 40 MB. ${later}`],
     ['from a checkout that builds its app', { channel: git, comes: 'build' }, `The checkout moves on to the newest of its branch, and the app is built from the checkout. ${later}`],
-    ['from a checkout, with an app from elsewhere', { channel: git, comes: undefined }, 'The checkout moves on to the newest of its branch. Agents at work are waited for.'],
+    ['from a checkout, with an app from elsewhere', { channel: git, comes: undefined }, 'The checkout moves on to the newest of its branch. Runs at work are waited for.'],
     ['of the app alone', { version: '0.25' }, `forge is 0.25 already. The app that goes with it comes from its release, about 40 MB. ${later}`],
     ['of the app alone, built here', { version: '0.25', channel: git, comes: 'build' }, `forge is 0.25 already. The app that goes with it is built from the checkout. ${later}`],
   ] as const)('says where it comes from: %s', (_, self, text) => {

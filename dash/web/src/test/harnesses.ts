@@ -78,7 +78,7 @@ export function withForge(self: Partial<Self> = {}, newest: Partial<Newest> = { 
     ...here,
     self: { version: '0.24', app: '0.24', channel: { id: 'npm', name: 'npm' }, comes: 'install', ...self },
     newest: { ...here.newest, forge: { state: 'ready', checked: Date.now() - 9 * 60_000, ...newest } },
-    update: { forge: { lines: ['npm install -g @giamme/forge@latest', 'forge install', 'forge dash install --yes'] }, ...here.update },
+    update: { forge: { lines: ['npm cache add @giamme/forge@0.25', 'npm install -g @giamme/forge@0.25', 'forge install', 'forge dash install --yes'] }, ...here.update },
   }
 }
 

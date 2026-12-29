@@ -69,9 +69,9 @@ func TestForgeIsUpdatedTheWayItCame(t *testing.T) {
 		manual          string
 	}{
 		{"npm", npmRoot, downloaded, false,
-			[]string{"npm install -g @giamme/forge@latest", "forge install", "forge dash install --yes"}, ""},
+			[]string{"npm cache add @giamme/forge@0.25", "npm install -g @giamme/forge@0.25", "forge install", "forge dash install --yes"}, ""},
 		{"npm, and an app from elsewhere", npmRoot, "elsewhere", false,
-			[]string{"npm install -g @giamme/forge@latest", "forge install"}, ""},
+			[]string{"npm cache add @giamme/forge@0.25", "npm install -g @giamme/forge@0.25", "forge install"}, ""},
 		{"a checkout that the app was built in", "code/forge", "code/forge/dash/bin", true,
 			[]string{"forge update", "forge dash build"}, ""},
 		{"a checkout, and an app that was downloaded", "code/forge", downloaded, true,
@@ -230,13 +230,16 @@ func TestAnUpdateOfForgeWaitsForWhatRunsIt(t *testing.T) {
 		o.Sessions = func() []Use { return []Use{{Harness: "codex", Kind: "session", Title: "codex · app"}} }
 		o.Working = func() []string { return []string{"a plan in the making"} }
 		o.Fetch = forgeData(map[string]string{
-			"/api/runs": `{"runs":[{"key":"a82592c2685b","counts":{"RUNNING":1}}]}`,
+			// The second run checks what its agents made: npm must not put another forge under it either.
+			"/api/runs": `{"runs":[{"key":"a82592c2685b","goal":"Add a dark theme","counts":{"RUNNING":1},"at_work":{"command":"run","at":1700000000}},
+				{"key":"b71592c2685b","goal":"Mend the search","counts":{"MERGED":2},"at_work":{"command":"verify","at":1700000000}},
+				{"key":"c60592c2685b","goal":"Done long ago","counts":{"MERGED":2}}]}`,
 			"/api/runs/a82592c2685b": `{"goal":"Add a dark theme","tasks":[{"id":"t1","executions":[
 				{"id":"x","role":"dwarf","state":"running","started":1700000000,"model":{"alias":"astra","harness":"claude"}}]}],
 				"timeline":{"runs":[],"verifications":[]}}`,
 		})
 	})
-	want := []string{"t1 · dwarf", "a plan in the making"}
+	want := []string{"t1 · dwarf", "the run “Mend the search”", "a plan in the making"}
 	if got, err := f.m.InUse(context.Background(), ForgeID); err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("InUse = %q %v, want %q: a session in a terminal does not hold it", got, err, want)
 	}
@@ -255,7 +258,7 @@ func TestTheHistoryKeepsTheUpdatesOfForge(t *testing.T) {
 		t.Fatalf("the history has %d records, want %d", len(f.m.History(10)), n)
 		return nil
 	}
-	const line = "npm install -g @giamme/forge@latest\nforge install\nforge dash install --yes"
+	const line = "npm install -g @giamme/forge@0.25\nforge install\nforge dash install --yes"
 	file(t, filepath.Join(f.root, "VERSION"), "0.25\n")
 	f.build("0.25")
 	f.m.Ended("harness.update", ForgeID, command.State{State: command.Done, Started: 1, Line: line})
@@ -276,7 +279,7 @@ func TestTheHistoryKeepsTheUpdatesOfForge(t *testing.T) {
 
 func TestAForgeThatThisAppCannotRunIsUpdatedInATerminal(t *testing.T) {
 	// There forge install would ask what a first run needs, if it was not told that this is an update.
-	want := "npm install -g @giamme/forge@latest && FORGE_SETUP=off forge install && forge dash install --yes"
+	want := "npm install -g @giamme/forge@0.25 && FORGE_SETUP=off forge install && forge dash install --yes"
 	f := newForgeRig(t, npmRoot, downloaded, func(o *Options) {
 		o.Forge = false // it is too old
 		if runtime.GOOS == "windows" {

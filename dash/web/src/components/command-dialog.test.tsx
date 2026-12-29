@@ -199,7 +199,10 @@ describe('the confirm dialog', () => {
     await waitFor(() => expect(runs(h)).toHaveLength(2))
   })
 
-  it('says in a toast how a command ended when its dialog was closed while it ran', async () => {
+  it.each([
+    ['what ran', {}, 'forge control set /runs/p1 qa-threshold P1 --actor ui'],
+    ['how it stands', { detail: 'P2 is as it was' }, 'P2 is as it was'],
+  ])('says in a toast how a command ended when its dialog was closed while it ran, with %s', async (_, said, shown) => {
     const onDone = vi.fn()
     const onEnd = vi.fn()
     const h = await renderPanel(
@@ -220,9 +223,9 @@ describe('the confirm dialog', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), { timeout: 3000 })
     expect(document.querySelector('[data-slot=toast]')).toBeNull() // nothing to say yet
 
-    h.event('command:c1', command({ state: 'failed', exit: 2, started: 2, ended: 3 }))
+    h.event('command:c1', command({ state: 'failed', exit: 2, started: 2, ended: 3, ...said }))
     expect(await screen.findByText('Block reviews from P1 instead of P2: Failed: exit 2', undefined, { timeout: 3000 })).toBeInTheDocument()
-    expect(screen.getByText('forge control set /runs/p1 qa-threshold P1 --actor ui')).toBeInTheDocument()
+    expect(screen.getByText(shown)).toBeInTheDocument()
     expect(onDone).not.toHaveBeenCalled() // a failure changes nothing the panel shows
     expect(onEnd).toHaveBeenCalledTimes(1) // its watcher tells how it ended
     expect(onEnd.mock.calls[0][0]).toMatchObject({ state: 'failed', exit: 2 })

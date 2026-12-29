@@ -7,7 +7,7 @@ import { useSyncExternalStore } from 'react'
 import type { ExtensionCommand, ExtensionLayout } from '@/lib/extension-contributions'
 import type { IconName } from '@/components/icons'
 import type { Piece, SlotName } from '@/lib/extension-pieces'
-import { isPanelId, PANEL_BY_ID, PANELS, type PanelDef } from './panels'
+import { isPanelId, PANEL_BY_ID, PANELS, type PanelDef, type Scope } from './panels'
 
 // EXTENSION_COMPONENT is the dock component of every extension panel.
 export const EXTENSION_COMPONENT = 'extension'
@@ -282,6 +282,13 @@ class PanelRegistry {
 
 // registry is the app's one panel registry.
 export const registry = new PanelRegistry()
+
+// scopeOf is what a tab that an extension has on such a page is about: one run, or one project. A document's tab is about
+// its own project, and any other panel about the picked one.
+export function scopeOf(id: string): Scope | undefined {
+  const def = registry.get(id)
+  return isExtensionPanel(def) && !def.instances ? def.scope : undefined
+}
 
 // usePanels is every panel, read again when an extension's panels change.
 export function usePanels(): readonly PanelDef[] {

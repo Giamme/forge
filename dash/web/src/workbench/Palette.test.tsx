@@ -317,7 +317,7 @@ describe('the command palette', () => {
   })
 
   it('has what there is to do about a newer Forge: look for one, fetch it, start it', async () => {
-    const prepared = { id: 'c1', kind: 'harness.update', line: 'npm install -g @giamme/forge@latest', state: 'prepared', output: [], prepared: 1, timeout: 900 }
+    const prepared = { id: 'c1', kind: 'harness.update', line: 'npm cache add @giamme/forge@0.25', state: 'prepared', output: [], prepared: 1, timeout: 900 }
     const { asked, event } = await renderApp({}, { 'POST /app/commands': prepared })
     const own = appWindow('darwin')
     // pick chooses what the palette has for the words: one command, by the name it has now.
