@@ -170,11 +170,18 @@ func (s Self) apart() bool {
 // with it. An app that is behind an up to date forge comes alone.
 func (p planner) self(s Self, newest Newest) (command.Plan, *Manual) {
 	var steps []command.Step
+	var fetch []command.Step
 	if newest.State != UpdateReady || newest.Version != s.Version {
 		switch s.Channel.ID {
 		case "npm":
-			steps = append(steps, p.npm(s.Channel.Prefix).step("install", "-g", s.Channel.Package+"@latest"),
-				command.Step{Argv: []string{"install"}, Forge: true})
+			// That one, and not npm's latest: npm can be set to take only what has been out for some days, and would bring an older one.
+			npm, what := p.npm(s.Channel.Prefix), s.Channel.Package+"@"+cmp.Or(newest.Version, "latest")
+			steps = append(steps, npm.step("install", "-g", what), command.Step{Argv: []string{"install"}, Forge: true})
+			// npm takes the old forge away before it fetches the new one, and there is none for as long as that takes. With the new
+			// one in npm's cache it is a moment.
+			ahead := npm.step("cache", "add", what)
+			ahead.Guard = untouched(s.Version)
+			fetch = append(fetch, ahead)
 		case "git":
 			steps = append(steps, command.Step{Argv: []string{"update"}, Forge: true})
 		default:
@@ -191,11 +198,10 @@ func (p planner) self(s Self, newest Newest) (command.Plan, *Manual) {
 	if manual := p.byAdmin(s.Channel.npmFolder(), s.Channel.Package, steps); manual != nil {
 		return command.Plan{}, manual
 	}
-	plan := command.Plan{Steps: steps, Lock: linkLock, WaitIdle: true, Timeout: SelfTimeout}
 	if !p.forge { // it is too old for this app to run it
 		return command.Plan{}, &Manual{Copy: p.oneLine(steps, false), Runs: true, Note: "Run it in a terminal, then start the app again."}
 	}
-	return plan, nil
+	return command.Plan{Steps: append(fetch, steps...), Lock: linkLock, WaitIdle: true, Timeout: SelfTimeout}, nil
 }
 
 // ownSelf is Forge as it was at the last look.
@@ -228,21 +234,28 @@ func (m *Manager) planSelf() (command.Plan, *Manual, error) {
 		return command.Plan{}, nil, &command.Unavailable{Detail: "forge was not found, so it cannot be updated"}
 	}
 	plan, manual := m.plan.self(self, self.newest(asked))
-	return plan, manual, nil
+	return m.guarded(plan, ForgeID, self.Version, self.Channel), manual, nil
 }
 
-// selfInUse names what runs forge now: its agents, and what the app has it do.
-func (m *Manager) selfInUse(uses []Use) []string {
+// selfInUse names what runs forge now: its agents, its runs that have none at work just now, and what the app has it do.
+func (m *Manager) selfInUse(ctx context.Context, uses []Use) ([]string, error) {
 	var names []string
+	seen := map[string]bool{}
 	for _, use := range uses {
 		if use.Kind == "agent" {
-			names = append(names, use.Title)
+			names, seen[use.Run] = append(names, use.Title), true
 		}
+	}
+	var err error
+	if m.opts.Fetch != nil {
+		var runs []string
+		runs, err = RunsAtWork(ctx, m.opts.Fetch, seen)
+		names = append(names, runs...)
 	}
 	if m.opts.Working != nil {
 		names = append(names, m.opts.Working()...)
 	}
-	return names
+	return names, err
 }
 
 // selfRecord is what the history keeps of an update of Forge.

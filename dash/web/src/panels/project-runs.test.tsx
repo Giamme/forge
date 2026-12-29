@@ -6,11 +6,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { lookAgain } from '@/lib/fresh'
 import { draftNow } from '@/lib/plans'
 import { projectNow, runsIn, sameFolder } from '@/lib/projects'
-import { appWindow } from '@/test/app-window'
 import { fakeSocket, Providers } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
 import { runSummary } from '@/test/runs'
 import { useWorkbench, WorkbenchProvider } from '@/workbench/context'
+import { projectHref } from '@/workbench/pages'
 import { ProjectStrip } from '@/workbench/ProjectStrip'
 import ProjectRunsPanel from './project-runs'
 
@@ -18,11 +18,11 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const PAY = '1a2b3c4d' // an id as forge-ui makes them
+const [PAY, SHOP] = ['1a2b3c4d', '5e6f7a8b'] // ids as forge-ui makes them
 const PROJECTS = {
   projects: [
     { id: PAY, name: 'payments-api', root: '/src/payments-api', exists: true, runs: 2, live: 1, last: 1_765_800_000, open_findings: 3 },
-    { id: 'shop', name: 'shop', root: '/src/shop', exists: true, runs: 1, live: 0, last: 1_765_700_000 },
+    { id: SHOP, name: 'shop', root: '/src/shop', exists: true, runs: 1, live: 0, last: 1_765_700_000 },
   ],
 }
 
@@ -101,6 +101,14 @@ describe('the Runs tab', () => {
     expect(room()).toBe(whole)
   })
 
+  it('stays about the project whose page it is on, whichever another window picks', async () => {
+    const h = await renderPanel(<ProjectRunsPanel />, { at: projectHref(PAY), values: { 'projects.picked': PAY }, routes: { '/api/projects': PROJECTS } })
+    h.send('runs', { runs })
+    expect(rowsOf(await screen.findByLabelText('Runs in payments-api', { selector: 'table' }))).toEqual(['k3', 'k1'])
+    act(() => h.prefs.replace({ 'projects.picked': SHOP }))
+    expect(rowsOf(screen.getByLabelText('Runs in payments-api', { selector: 'table' }))).toEqual(['k3', 'k1'])
+  })
+
   it('puts the project’s numbers over them, each a way to its tab', async () => {
     const h = await renderPanel(<ProjectRunsPanel />, { values: { 'projects.picked': PAY }, routes: { '/api/projects': PROJECTS } })
     h.send('runs', { runs: ended })
@@ -126,48 +134,21 @@ describe('the Runs tab', () => {
 describe('a project that no run was in yet', () => {
   const NOTES = { id: PAY, name: 'notes', root: '/src/notes', exists: true, runs: 0, live: 0, last: null, opened: 5 }
 
-  it('starts one, makes a folder without a repository one first, and comes off the list again', async () => {
+  it('says how one starts, what a folder without a repository needs first, and comes off the list again', async () => {
     let list = [{ ...NOTES, git: true }]
-    const command = { id: 'c1', kind: 'repository.start', line: 'git init /src/notes', copy: '', state: 'prepared', output: [], prepared: 1, timeout: 300 }
-    const h = await renderPanel(<ProjectRunsPanel />, {
-      routes: {
-        'GET /api/projects': () => ({ projects: list }),
-        'POST /app/projects/close': {},
-        'POST /app/commands': command,
-        'POST /app/commands/c1/run': command,
-      },
-    })
+    const h = await renderPanel(<ProjectRunsPanel />, { routes: { 'GET /api/projects': () => ({ projects: list }), 'POST /app/projects/close': {} } })
     h.send('runs', { runs: [] })
-    const go = vi.spyOn(h.store, 'go')
-    await userEvent.click(await screen.findByRole('button', { name: 'New run here' }))
-    expect(go).toHaveBeenCalledWith('#/new/describe')
+    expect(await screen.findByText('New run here starts one in this project.')).toBeInTheDocument()
     list = [{ ...NOTES, git: false }]
     h.event('projects', { at: 1 })
-    expect(await screen.findByText('A run needs a git repository, and this folder is none yet.')).toBeInTheDocument()
-    const key = screen.getByRole('button', { name: 'Make it a repository' })
-    await userEvent.click(key)
-    const yes = await screen.findByRole('button', { name: 'Make it one' })
-    await waitFor(() => expect(yes).toBeEnabled())
-    await userEvent.click(yes)
-    list = [{ ...NOTES, git: true }]
-    h.event('command:c1', { ...command, state: 'done', exit: 0 })
-    // The next step takes its place, under the hand that made it.
-    await waitFor(() => expect(key).toHaveTextContent('New run here'))
-    await waitFor(() => expect(key).toHaveFocus())
-    // One may be made in a terminal too: the page looks again when somebody comes back to it.
-    list = [{ ...NOTES, git: false }]
-    h.event('projects', { at: 2 })
-    await waitFor(() => expect(key).toHaveTextContent('Make it a repository'))
-    list = [{ ...NOTES, git: true }]
-    act(() => lookAgain())
-    await waitFor(() => expect(key).toHaveTextContent('New run here'))
+    expect(await screen.findByText('A run needs a git repository. Run git init in this folder, and one can start here.')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Take it off the list' }))
     await waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === '/app/projects/close')).toBe(true))
     const [, sent] = h.fetch.mock.calls.find(([path]) => path === '/app/projects/close')!
     expect(JSON.parse(String(sent!.body))).toEqual({ root: '/src/notes' })
     // One that a run was in is there by it, opened or not.
     list = [{ ...NOTES, runs: 1, git: true }]
-    h.event('projects', { at: 3 })
+    h.event('projects', { at: 2 })
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Take it off the list' })).toBeNull())
   })
 
@@ -188,12 +169,13 @@ describe('a project that no run was in yet', () => {
     expect(within(strip).queryByRole('button')).toBeNull()
   })
 
-  it('asks to make a folder without a repository one before a run starts there', async () => {
+  it('has no run started in a folder without a repository, and says why', async () => {
     const Strip = () => <ProjectStrip store={useWorkbench()} id={PAY} />
-    await renderPanel(<Strip />, { routes: { '/api/projects': { projects: [{ ...NOTES, git: false }] }, 'POST /app/commands': () => new Promise(() => {}) } })
+    await renderPanel(<Strip />, { routes: { '/api/projects': { projects: [{ ...NOTES, git: false }] } } })
     const strip = await screen.findByRole('region', { name: 'This project' })
-    await userEvent.click(within(strip).getByRole('button', { name: 'New run here' }))
-    expect(await screen.findByRole('alertdialog', { name: 'Make notes a git repository?' })).toBeInTheDocument()
+    expect(within(strip).getByRole('button', { name: 'New run here' })).toBeDisabled()
+    expect(within(strip).getByTitle('A run needs a git repository: run git init here first')).toBeInTheDocument()
+    expect(within(strip).getByRole('button', { name: 'Terminal' })).toBeEnabled()
   })
 })
 
@@ -214,14 +196,6 @@ describe('the project strip', () => {
     await userEvent.click(within(strip).getByRole('button', { name: 'New run here' }))
     expect(go).toHaveBeenCalledWith('#/new/describe')
     expect(draftNow(h.prefs).repo).toBe('/src/payments-api')
-  })
-
-  it('has the system show the folder, in the app’s own window', async () => {
-    const own = appWindow('linux', { folders: true })
-    const Strip = () => <ProjectStrip store={useWorkbench()} id={PAY} />
-    await renderPanel(<Strip />, { routes: { '/api/projects': PROJECTS } })
-    await userEvent.click(await screen.findByRole('button', { name: 'Show in the file manager: the project’s folder' }))
-    expect(own.said('forge:show:KEY7:')).toEqual([expect.stringMatching(/^forge:show:KEY7:\d+:\/src\/payments-api$/)])
   })
 
   it('says the branch that the folder is on now, after one was checked out in a terminal', async () => {

@@ -15,17 +15,14 @@
 import { LIMITS, METHODS } from './api.js'
 import './elements.js'
 import './controls.js'
-import { beatAsOne } from './beat.js'
 import { comeIn } from './come-in.js'
 import { mendDrags } from './drags.js'
 import { bringsFiles, mendDrops } from './drops.js'
 import { unfit } from './fit.js'
 import { growBoxes } from './grows.js'
-import { mendMenuKey } from './menu-key.js'
 import { readOn } from './page-keys.js'
 import { mendPastes } from './pastes.js'
 import { toBlob } from './picture.js'
-import { mendPinches } from './pinches.js'
 
 // The stylesheet, linked once, before anything shows (a page may link it in its <head> itself).
 const sheet = new URL('./forge-kit.css', import.meta.url).href
@@ -777,8 +774,7 @@ function worker(path, { name } = {}) {
 
 // forge.models.open(id) answers a model that is ready as { url, file(path) }: fetch(model.file('x.onnx'))
 // reads it, with ranges. forge.models.device() says what this frame can run one on, and how many GB of memory the
-// computer has: a page cannot ask how much its graphics card has. Its name is a sentence's, after "the" or "your": "NVIDIA
-// graphics card", or all of it where the browser tells ("NVIDIA GeForce RTX 3070").
+// computer has: a page cannot ask how much its graphics card has.
 forge.models.open = async (id) => {
   const { models } = await forge.models.list()
   const model = models.find((m) => m.id === id)
@@ -787,9 +783,6 @@ forge.models.open = async (id) => {
   const url = new URL(model.url, document.baseURI).href
   return { ...model, url, file: (path) => new URL(path, url).href }
 }
-// WebGPU writes the makers of graphics cards small, and one capital does for those that are not here. Safari makes "intelr"
-// of Intel(R), and has the maker again where the card would be described.
-const MAKERS = { amd: 'AMD', intelr: 'Intel', nvidia: 'NVIDIA', 'img-tec': 'Imagination' }
 forge.models.device = async () => {
   // Several threads need memory that they share, which only a page with the capability threads has, in Chrome and Edge.
   const processor = { wasm: typeof WebAssembly === 'object', threads: window.crossOriginIsolated ? navigator.hardwareConcurrency : 1 }
@@ -797,14 +790,13 @@ forge.models.device = async () => {
   if (!navigator.gpu) return { ...none, reason: 'This window has no WebGPU. Chrome and Edge have it; on a Mac so have Safari and Forge’s own window, from macOS 26 on.' }
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null)
   if (!adapter) return { ...none, reason: 'The browser found no graphics card it can use for WebGPU.' }
-  const { vendor, description } = adapter.info ?? {}
-  const maker = vendor && (MAKERS[vendor] ?? vendor[0].toUpperCase() + vendor.slice(1))
+  const { vendor, architecture, description } = adapter.info ?? {}
   const { memory } = await forge.models.list().catch(() => ({})) // the app may be away: the card is there all the same
   return {
     gpu: true,
     ...processor,
     software: !!adapter.info?.isFallbackAdapter,
-    name: description && description !== vendor ? description : maker ? `${maker} graphics card` : 'graphics card',
+    name: description || [vendor, architecture].filter(Boolean).join(' ') || 'a graphics card',
     half: adapter.features.has('shader-f16'),
     buffer: adapter.limits.maxBufferSize,
     binding: adapter.limits.maxStorageBufferBindingSize,
@@ -1025,8 +1017,6 @@ window.addEventListener('keydown', (event) => {
 mendDrags(window)
 mendDrops(window)
 mendPastes(window)
-mendPinches(window)
-beatAsOne(window)
 growBoxes()
 
 // A menu or a question of the app takes the keyboard out of the page, and the browser forgets which element had it.
@@ -1061,7 +1051,6 @@ window.addEventListener(
   },
   { capture: true },
 )
-mendMenuKey(window, () => 'fdPressed' in pressed)
 // A key that only scrolls the page asks nothing about where the keys are.
 readOn(window, {
   place: (at) => at.closest('[popover]') ?? modal() ?? document.body,

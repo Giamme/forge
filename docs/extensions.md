@@ -151,11 +151,14 @@ own page, `#/extensions/<id>/<panel>`; `#/extensions/<id>` leads to its first), 
 detail pane, `stream` in the drawer and `tool` in the detail pane beside the page. A main panel with a
 `scope` of `project` or `run` is also a tab on every project page or run page, after the app's own tabs;
 `forge.scope.get()` gives it the project or run that page shows, and `scope.changed` tells it when the
-page shows another. Opened from elsewhere, such a tab comes up on the page of the project that is picked,
-or of the run that its `context` names: `forge.ui.open({ panel: 'checks', context: { run } })`. Role and
-scope are on the consent card. The older `home` still works and is read as a role; `ext check` warns
-about it. Under Extensions, Manage, an extension's page lists each of its panels, commands and workspaces
-with where it shows, and a switch hides any one of them.
+page shows another. Its project is that one, or the run's, whichever the person picked last:
+`forge.project.get()` gives it, every call about a project goes to it, and `project.changed` comes when the
+page shows a run of another. Until the app has read whose run it is, there is none. Opened from elsewhere,
+such a tab comes up on the page of the project that is picked, or of the run that its `context` names:
+`forge.ui.open({ panel: 'checks', context: { run } })`. Role and scope are on the consent card. The older
+`home` still works and is read as a role; `ext check` warns about it. Under Extensions, Manage, an
+extension's page lists each of its panels, commands and workspaces with where it shows, and a switch hides
+any one of them.
 
 A panel that is about a project says so with `"needs": "project"`. While there is none to work in, the app says that in
 its place, with **Open a folder**; when the project's folder was moved away, it says so too, with **Look again** and a
@@ -502,9 +505,9 @@ a computer that is short of memory, it goes on from there. `for await (const par
 in Safari or in forge's own window on a Mac and on Linux; and these two keep the parts that their `getReader()` gave for
 minutes, gigabytes of them.
 
-`forge.models.device()` says what this window can run one on: whether there is a graphics card, its name (as a
-sentence has it: "runs on the *NVIDIA graphics card*") and largest buffer, how many threads WebAssembly can have, and
-how many GB of memory the computer has. No page can ask how much of it a graphics card has.
+`forge.models.device()` says what this window can run one on: whether there is a graphics card, its name and
+largest buffer, how many threads WebAssembly can have, and how many GB of memory the computer has. No page can ask
+how much of it a graphics card has.
 
 | Where the app is open | Graphics card (WebGPU) | Several threads (`threads`) |
 |---|---|---|
@@ -734,10 +737,16 @@ fields:
   and may not start with `-`. Arguments go to the program as a list: there is no shell.
 - An action that reads runs at once (4 at a time, 30 seconds, 4 MB of output). One with
   `changes: true` goes through the confirm dialog with its exact line. `check` knows which verbs of
-  `git`, `gh` and `glab` change something, and refuses an action that uses one without saying so.
+  `git`, `gh` and `glab` change something, and refuses an action that uses one without saying so. It takes these for a
+  change too: an option whose name a field fills (`--{how}`, `-n{count}`: give it a value behind `=` or as the next
+  argument), one of git's that writes a file or starts a program (`--output`, grep's `-O`), and `git -C` and `git -c`, but
+  for settings that no program can stand in, such as `core.quotePath`.
 - What a program prints is a text. For a picture, or any other bytes, ask for base64:
   `const { data } = await forge.act('picture', { at }, { base64: true })`. That is for an action that reads, and gives
   up to 16 MB.
+- What GitHub sends comes as it is, also a log with its colours in it. `gh` from 2.97 on refuses such an answer unless it is
+  given `--allow-escape-sequences`: the app adds that to an action that reads, for a `gh` that knows it, since what an
+  action prints never reaches a terminal. Take the codes out, or draw them. In JSON `gh` writes them as letters: `^[[31m`.
 - After each change the extension's pages hear `action.ended {action, fields, project, code}`, whoever asked for
   it: a page, a key in forge's own panels, an AI, a trigger. That is the moment to read anew what they show.
 - The environment is your `PATH`, `HOME`, the XDG folders and the locale, plus `LANGUAGE=en`, `NO_COLOR=1`,
@@ -1019,11 +1028,8 @@ side pane give way there, and lie over the middle when a person asks for it.
 A few classes give a text the app's looks: `mono-code` for a path, a command or an id, `mono-value` for one that stands
 alone, and `mono-meta` for the quiet detail beside a name, such as an age or a count. What moves takes as long as things
 in the app do: `var(--fd-motion-fast)` for an answer to the pointer, `--fd-motion-base` for what opens and
-`--fd-motion-slow` for a pane that comes in. What moves for as long as something is at work may do so for hours: have it go in
-steps (`animation-timing-function: steps(8)` in each keyframe, and `steps(1)` where it rests), as an amber `<fd-lamp>` does,
-or the app's own window draws your page anew at every refresh of the screen. In a list of your own, a row under the pointer
-has `var(--fd-row-hover)`, and the one that is picked `var(--fd-module-2)` with an edge in `var(--fd-tile-line)`, as in the
-kit's and the app's.
+`--fd-motion-slow` for a pane that comes in. In a list of your own, a row under the pointer has `var(--fd-row-hover)`,
+and the one that is picked `var(--fd-module-2)` with an edge in `var(--fd-tile-line)`, as in the kit's and the app's.
 
 In high contrast, a setting of Windows, the browser takes a page's fills, rings, shadows and gradients away. What says of
 itself that it is on (`aria-selected`, `aria-pressed`, `aria-current`) has an outline there by the kit. What means nothing
@@ -1033,10 +1039,7 @@ tools show a page so: Rendering, "forced-colors".
 The app's own window is a program and no web page, and the app sees to it on your page too: a right click brings the web
 view's menu only in a field and on marked words, and a marking begins only on words. What can be pressed has an arrow
 there, and a hand in a browser, where a page has one: write `cursor: var(--fd-hand, pointer)`, as the kit's elements do.
-A menu of your own still opens with `contextmenu` and `preventDefault()`, and by the keyboard too: the menu key, Shift F10
-and Control Return on a Mac bring that event to what has the keys. Two fingers that pinch on a trackpad come as a `wheel`
-with Ctrl held (`event.ctrlKey`), in every browser and in the app's own window: what listens to that zooms by both, as
-`~kit/stage.js` does. Where nobody does, nothing becomes larger in the app's own window.
+A menu of your own still opens with `contextmenu` and `preventDefault()`.
 
 A page is often drawn anew while somebody types in it: an AI's tool has just changed the same document. The
 kit's number and colour fields keep what is being typed. A field of your own does with `typing`, which takes
@@ -1728,11 +1731,11 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 
 | Method | Permission | Answered by | What it does |
 |---|---|---|---|
-| `hello` | none | the page | The contract version, the extension and panel, the theme, the granted permissions, the settings and the app's keys; the picked project and run when runs is granted |
+| `hello` | none | the page | The contract version, the extension and panel, the theme, the granted permissions, the settings and the app's keys; the project, as project.get answers it, and the picked run when runs is granted |
 | `runs.list` | runs | the page | Forge's runs, as the app's own panels read them. One is of the project whose root is its repo_root, or its repo where it has none: repo alone is the folder it was started in |
 | `runs.get` | runs | the page | One run with its tasks: {run}. The parts of a task that was split are in its decomposition.tasks. Wherever else a task is named, a part is by its path: cart/cart-code |
 | `runs.follow` | runs | the page | runs.changed for the list, or for one run with {run}; {on: false} stops it |
-| `project.get` | runs | the page | The picked project: {id, name, root}, with missing: true while its folder is not there; null when none is picked. A page that asks while it is missing has the app look again: project.changed says when the folder is back |
+| `project.get` | runs | the page | The picked project, or for a tab with a scope that of its page or run: {id, name, root}, with missing: true while its folder is not there; null when there is none. A page that asks while it is missing has the app look again: project.changed says when the folder is back |
 | `selection.get` | runs | the page | The picked run and task |
 | `selection.pick` | runs | the page | Picks a run, and a task in it, for the user who just did in the extension: {run, task} |
 | `scope.get` | runs | the page | What a tab with a scope is about: {scope: 'project', project: {id, name, root}} on a project page, {scope: 'run', run} on a run page; {scope: null} for a panel without one |
@@ -1805,7 +1808,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `focus.entered` | none | Tab brought the focus into the frame: {from: 'start' \| 'end'}; the kit puts it on the page's first or last control |
 | `press.passed` | none | The browser gave the app a press that was in the frame, or its way down, as it may while another frame comes or changes its size: {type, button, times, x, y, ctrl, alt, shift, meta}, type mousedown, click, dblclick or contextmenu, x and y as shares of its width and height. The kit does the press there |
 | `runs.changed` | runs | The run list, or the run followed: {runs} or {run, detail} |
-| `project.changed` | runs | The picked project, as project.get answers it |
+| `project.changed` | runs | Another project, as project.get answers it |
 | `selection.changed` | runs | The picked run and task |
 | `scope.changed` | runs | The project or run a tab with a scope is about, when the page shows another |
 | `settings.changed` | none | The settings, after the user changed them |

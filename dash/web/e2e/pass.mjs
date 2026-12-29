@@ -292,8 +292,8 @@ let focusStops = 0
 // atFocus names the element with the focus, where it is inside `scope`, and says whether it shows the app's ring: an
 // outline of two pixels of the screen, a shadow or an edge in the ring's colour, on it, on the box that draws it for it
 // (data-focus-ring="within", the chat composer: the text and its keys in one box), on the thumb or card around a native
-// control, on the card that a name opens (data-opens), on a table's picked row, or over the box that a table is seen
-// through while it has none. The line and the shadow of a tile that is on are no ring: it shows one as well.
+// control, on the card that a name opens (data-opens), or over the box that a table is seen through. The line and the
+// shadow of a tile that is on are no ring: it shows one as well.
 const atFocus = (scope) =>
   page.evaluate((scope) => {
     const node = document.activeElement
@@ -311,16 +311,11 @@ const atFocus = (scope) =>
       const outline = style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) * zoom > 1.5 && inRoute(style.outlineColor)
       return outline || inRoute(style.boxShadow) || (style.borderTopStyle !== 'none' && parseFloat(style.borderTopWidth) > 0 && inRoute(style.borderTopColor)) || (element.matches('[role=separator]') && inRoute(style.backgroundColor))
     }
-    const around = [node.closest('[data-focus-ring="within"]'), ...(node.matches('input') ? [node.parentElement, node.closest('label')] : [])]
-    const inTable = () => {
-      const [box, row] = [node.closest('[data-slot="data-grid"]'), node.querySelector('[data-row][aria-selected="true"]')]
-      if (!box || !row) return !!box && shows(box, '::after')
-      const [over, at] = [box.getBoundingClientRect(), row.getBoundingClientRect()]
-      return shows(row) && at.bottom > over.top && at.top < over.bottom
-    }
+    const around = [node.closest('[data-focus-ring="within"]'), ...(node.matches('input') ? [node.parentElement, node.closest('label')] : []), ...(node.matches('[data-opens]') ? [node.closest('li')] : [])]
+    const grid = node.closest('[data-slot="data-grid"]')
     const label = node.getAttribute('aria-label') || node.textContent?.trim().slice(0, 40) || node.getAttribute('placeholder') || ''
     const slot = node.closest('[data-slot]')?.getAttribute('data-slot') ?? ''
-    return { name: `<${node.tagName.toLowerCase()}${node.getAttribute('role') ? ` role=${node.getAttribute('role')}` : ''}> “${label}” in ${slot || 'no slot'}`, visible: shows(node) || around.some((box) => box && shows(box)) || (node.matches('[data-opens]') && shows(node, '::after')) || (node.matches('table') && inTable()) }
+    return { name: `<${node.tagName.toLowerCase()}${node.getAttribute('role') ? ` role=${node.getAttribute('role')}` : ''}> “${label}” in ${slot || 'no slot'}`, visible: shows(node) || around.some((box) => box && shows(box)) || (node.matches('table') && !!grid && shows(grid, '::after')) }
   }, scope)
 
 // walkRings presses Tab, or another key, from where the focus is and fails for each stop that shows no ring: a keyboard
@@ -522,27 +517,6 @@ try {
   if (!(await until(() => page.locator('[data-slot=app-settings]').evaluate((el) => el.scrollTop > 200)))) fail(`Page Down did not scroll the settings: the keys are on ${(await withKeys()).what}`)
   else if ((await withKeys()).ring) fail('Page Down brought the ring of the keyboard up')
   else step('the page that opens has the keys, with no ring: Page Down reads on')
-
-  // --- The arrow keys go into a table that is all of a page, to the row that is picked, and Tab leaves it where it is. ---
-  const whole = page.viewportSize()
-  await page.setViewportSize({ ...whole, height: 420 })
-  await go('#/runs/all/table')
-  const table = page.getByRole('grid', { name: 'All runs' })
-  await table.locator('[data-row]').first().waitFor()
-  const far = () => table.evaluate((el) => Math.round(el.parentElement.scrollTop))
-  await page.keyboard.press('ArrowDown')
-  await page.keyboard.press('End')
-  const inIt = await until(async () => (await far()) > 0)
-  await still(page)
-  const [end, stop, passed] = [await far(), await atFocus('main'), []]
-  for (let i = 0; i < 4; i++) {
-    await page.keyboard.press('Tab')
-    passed.push(await far())
-  }
-  if (!inIt || !stop?.visible) fail(`Down and End did not go through the table of all runs: the keys are on ${stop?.name}, its last row ${stop?.visible ? 'has' : 'lacks'} the ring`)
-  else if (passed.some((at) => at !== end)) fail(`Tab took the table of all runs from ${end} to ${passed.join(', ')}`)
-  else step('the arrow keys go into a page’s table, and Tab leaves it where it is')
-  await page.setViewportSize(whole)
   await go('#/home')
   await page.getByText(firstLine, { exact: false }).first().waitFor()
 
@@ -1027,9 +1001,22 @@ try {
   })
   if (fromEnd === null || fromEnd > 24) fail(`behind another tab and back, the session's log is ${fromEnd} px from its end`)
 
+  // --- Two windows, each on the page of a project: what the one shows does not go along when the other goes elsewhere. ---
+  const { projects = [] } = await askApp(page, '/api/projects')
+  const [mine, another] = projects.filter((project) => project.runs)
+  const runsOf = (where, project) => where.getByLabel(`Runs in ${project.name}`, { exact: true })
+  await go(`#/projects/${mine.id}/runs`)
+  await runsOf(page, mine).waitFor()
+  const second = await page.context().newPage()
+  await second.goto(`${new URL(page.url()).origin}/#/projects/${another.id}/runs`)
+  await runsOf(second, another).waitFor()
+  await second.close()
+  await pause(500) // where the other one went comes in
+  if (await runsOf(page, mine).isVisible()) step('a project’s page stays about that project when a second window goes to another one')
+  else fail(`the page of ${mine.name} lists the runs of ${another.name}, which a second window went to`)
+
   // --- Every panel of every page, in both themes; then the panels no page holds. ---
   await put('selection', { run: picked.key, task: task ?? null })
-  const { projects = [] } = await askApp(page, '/api/projects')
   const params = { run: picked.key, project: projects[0]?.id }
   for (const theme of THEMES) {
     await put('theme', theme)

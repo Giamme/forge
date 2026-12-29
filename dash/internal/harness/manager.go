@@ -1,11 +1,13 @@
 package harness
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -35,7 +37,8 @@ type Options struct {
 	Catalogue *Catalogue
 	System    System
 	Checker   *Checker
-	StateDir  string // where the last scan and the history are kept; "" keeps them in memory
+	StateDir  string   // where the last scan and the history are kept; "" keeps them in memory
+	Back      []Record // what TakeBack took back before the app began: the history keeps it
 	Publish   func(topic string, data any)
 	Setting   func(key string) string
 	// Sessions are the harness sessions open in the app's terminals.
@@ -141,6 +144,9 @@ func NewManager(opts Options) *Manager {
 	m.program, _ = os.Stat(opts.App.Program)
 	m.self = m.lookAtSelf(context.Background())
 	m.history = OpenHistory(m.file("harness-history.jsonl"))
+	for _, record := range opts.Back {
+		m.history.Add(record)
+	}
 	if data, err := m.scanFile().Read(); err == nil && data != nil {
 		var kept cache
 		// One of another forge can hold other harnesses, which the catalogue does not have. The scan at the
@@ -481,6 +487,7 @@ func (m *Manager) Plan(kind, id, channel string) (command.Plan, error) {
 			return command.Plan{}, &command.Invalid{Detail: fmt.Sprintf("%q is not one of forge's harnesses", id)}
 		}
 		plan, manual, err = m.plan.update(f)
+		plan = m.guarded(plan, id, f.Version, f.Channel)
 	case "harness.install":
 		entry, ok := m.opts.Catalogue.Entry(id)
 		if !ok {
@@ -559,7 +566,9 @@ func (m *Manager) InUse(ctx context.Context, id string) ([]string, error) {
 	uses, err := m.Usage(ctx)
 	var names []string
 	if id == ForgeID {
-		names, uses = m.selfInUse(uses), nil
+		var failed error
+		names, failed = m.selfInUse(ctx, uses)
+		uses, err = nil, cmp.Or(err, failed)
 	}
 	for _, use := range uses {
 		if use.Harness != id {
@@ -619,18 +628,23 @@ func (m *Manager) Ended(kind, id string, state command.State) {
 	}()
 }
 
-// failure is why a command did not end well: its detail, else the last line it printed.
+// npmsLog is where npm's log of a failure is, which it says last, on one line or on two.
+var npmsLog = regexp.MustCompile(`^npm (?:error|ERR!)(?:\s+A complete log of this run .*|\s+\S.*-debug(?:-\d+)?\.log)?$`)
+
+// failure is why a command did not end well: its detail, or the last line that one which failed printed.
 func failure(state command.State) string {
-	if state.Detail != "" {
+	if state.Detail != "" && state.State != command.Failed {
 		return state.Detail
 	}
 	for i := len(state.Output) - 1; i >= 0; i-- {
 		if state.Output[i].Stream == "step" {
 			continue
 		}
-		lines := strings.Split(strings.TrimSpace(state.Output[i].Text), "\n")
-		if last := strings.TrimSpace(lines[len(lines)-1]); last != "" {
-			return firstLine(last)
+		lines := strings.Split(state.Output[i].Text, "\n")
+		for _, line := range slices.Backward(lines) {
+			if line = strings.TrimSpace(line); line != "" && !npmsLog.MatchString(line) {
+				return firstLine(line)
+			}
 		}
 	}
 	if state.Exit != nil {

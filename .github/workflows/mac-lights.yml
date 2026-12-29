@@ -1,0 +1,58 @@
+# A throwaway probe: Forge 0.50 as a release makes it brings 0.51, and is cut off on the way.
+name: Update trial
+on:
+  push:
+    branches: [ci/mac-lights]
+permissions:
+  contents: read
+concurrency:
+  group: mac-older
+  cancel-in-progress: true
+jobs:
+  make:
+    name: The programs of two releases
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm, cache-dependency-path: dash/web/package-lock.json }
+      - uses: actions/setup-go@v6
+        with: { go-version: stable, cache-dependency-path: dash/go.sum }
+      - run: |
+          set -e
+          mkdir -p made/npm made/releases
+          (cd made/npm && npm pack --silent @giamme/forge@0.24.0)
+          for v in 0.50 0.51; do
+            echo $v > VERSION; sed -i "s/\"version\": \"[^\"]*\"/\"version\": \"$v.0\"/" package.json
+            npm pack --silent --pack-destination made/npm
+            make -C dash release TARGETS='darwin/arm64 linux/amd64 windows/amd64' > made.log 2>&1 || { tail -40 made.log; exit 1; }
+            mv dash/release made/releases/v$v
+          done
+          ls -la made/npm made/releases/*
+      - uses: actions/upload-artifact@v4
+        with: { name: made, path: made, retention-days: 1 }
+  probe:
+    name: Forge's update on ${{ matrix.on }}
+    needs: make
+    strategy:
+      fail-fast: false
+      matrix:
+        on: [macos-26, macos-15, windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v6
+        with: { python-version: '3.13' }
+      - uses: actions/download-artifact@v4
+        with: { name: made, path: made }
+      - name: Try
+        shell: bash
+        env: { PYTHONUTF8: '1', PYTHONIOENCODING: utf-8 }
+        run: |
+          [ "$RUNNER_OS" = macOS ] && sw_vers | tail -2
+          python -m pip install -q --disable-pip-version-check pillow
+          python probe/cut.py made "$RUNNER_TEMP/out"

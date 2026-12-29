@@ -3,14 +3,13 @@
 // (showSection). forge's own configuration, the harnesses' defaults and the disk are the page's
 // other tabs.
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { CopyKey } from '@/components/copy-key'
 import { PathWords } from '@/components/forge/path-words'
 import { Icon } from '@/components/icons'
-import { PathKeys } from '@/components/path-keys'
 import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useAppIcon } from '@/lib/app-icon'
-import { useDesktop } from '@/lib/desktop'
 import { useAppStatus } from '@/lib/live'
 import { KIND_LABELS, kindKey, SYSTEM_KEY, useNotifications } from '@/lib/notifications'
 import { usePref, usePrefState } from '@/lib/prefs'
@@ -322,7 +321,6 @@ const ALSO_SYSTEM = 'Also as system notifications'
 function Notifications() {
   const list = useNotifications()
   const system = useSystemNotes()
-  const counts = useDesktop()?.os === 'darwin' // a Mac shows a number on the icon only of a program that may notify
   return (
     <Group id="notifications" about="The bell in the bar keeps them all. Tell me when:">
       {(list?.kinds ?? []).map((kind) => (
@@ -337,7 +335,7 @@ function Notifications() {
       ) : (
         <SwitchRow
           label={ALSO_SYSTEM}
-          about={system.says ?? `Shown by the system while you look at something else${counts ? ', and what waits for you is counted on the icon in the Dock' : ''}.`}
+          about={system.says ?? 'Shown by the system while you look at something else.'}
           setting={SYSTEM_KEY}
           checked={system.on}
           disabled={system.off}
@@ -409,23 +407,23 @@ function About() {
     <Group id="about">
       <ForgeVersion />
       {forge && (
-        <Fact name="forge" path={forge.root} what="forge" meta={forge.source && upper(FOUND_BY[forge.source] ?? '')}>
+        <Fact name="forge" path={forge.root} what="the path of forge" meta={forge.source && upper(FOUND_BY[forge.source] ?? '')}>
           {forge.state === 'missing' ? 'Not found' : `forge ${forge.version}`}
           {forge.state === 'too-old' && <span className="text-alert-ink"> (too old: {forge.min_version} or later)</span>}
         </Fact>
       )}
       {status && (
-        <Fact name="This app" path={status.state} what="the app’s folder" meta="What it remembers: notes, commands, extensions’ data">
+        <Fact name="This app" path={status.state} what="the path of the app’s folder" meta="What it remembers: notes, commands, extensions’ data">
           forge-dash {status.version}
         </Fact>
       )}
       {icon && (
-        <Fact name="Icon" path={icon.path} what="the icon" action={icon.there ? 'Take it out…' : 'Put it there…'} onAction={icon.ask}>
+        <Fact name="Icon" path={icon.path} what="the icon’s path" action={icon.there ? 'Take it out…' : 'Put it there…'} onAction={icon.ask}>
           {icon.there ? upper(icon.place) : `Not ${icon.place}`}
         </Fact>
       )}
       {status?.settings && (
-        <Fact name="Settings file" path={status.settings} what="the settings file" meta="Point at a setting to see its key in it. layouts.json beside it has your pages">
+        <Fact name="Settings file" path={status.settings} what="the settings file’s path" meta="Point at a setting to see its key in it. layouts.json beside it has your pages">
           prefs.json
         </Fact>
       )}
@@ -457,7 +455,7 @@ function Fact({ name, path, what = '', meta, action, onAction, children }: { nam
       {path && (
         <span className="flex min-w-0 items-center gap-1 text-ink-2">
           <span className="min-w-0 mono-code wrap-anywhere"><PathWords text={path} /></span>
-          <PathKeys path={path} what={what} />
+          <CopyKey text={path} what={what} />
         </span>
       )}
       {meta && <span className="text-[12px] text-muted-foreground">{meta}</span>}

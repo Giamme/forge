@@ -161,9 +161,9 @@ func readMenu(message string) (menuState, bool) {
 func (s menuState) can(what string) bool   { return slices.Contains(s.Can, what) }
 func (s menuState) shown(what string) bool { return slices.Contains(s.Shown, what) }
 
-// face is how an item stands in the menu while the page is in state s and the window full screen, closed, or covered by a dialog of
-// the system's: its title, and whether it can be picked.
-func (e menuEntry) face(s menuState, fullscreen, closed, covered bool) (title string, enabled bool) {
+// face is how an item stands in the menu while the page is in state s and the window full screen or closed: its title, and
+// whether it can be picked.
+func (e menuEntry) face(s menuState, fullscreen, closed bool) (title string, enabled bool) {
 	shown := s.shown(e.Needs)
 	if e.Role == "full-screen" {
 		shown = fullscreen
@@ -171,9 +171,6 @@ func (e menuEntry) face(s menuState, fullscreen, closed, covered bool) (title st
 	enabled = !closed || e.Opens
 	if e.Command != nil {
 		enabled = enabled && s.can("page") && (e.Needs == "" || s.can(e.Needs))
-	}
-	if covered && (e.Command != nil || e.Role == "close-window") {
-		enabled = false // the dialog comes first: what happened under it nobody would see
 	}
 	if e.Shown != "" && shown {
 		return e.Shown, enabled
@@ -189,20 +186,16 @@ func (d *desktop) showMenu() {
 	}
 	d.onMain(func() {
 		d.mu.Lock()
-		s, fullscreen, closed, covered := d.menu, d.told != nil && d.told.Fullscreen, d.closed, d.folderFor != ""
-		lately := len(d.recent.roots) > 0
+		s, fullscreen, closed := d.menu, d.told != nil && d.told.Fullscreen, d.closed
 		d.mu.Unlock()
 		for _, m := range d.items {
-			title, enabled := m.face(s, fullscreen, closed, covered)
+			title, enabled := m.face(s, fullscreen, closed)
 			if m.item.Label() != title {
 				m.item.SetLabel(title)
 			}
 			if m.item.Enabled() != enabled {
 				m.item.SetEnabled(enabled)
 			}
-		}
-		if d.recent.menu != nil {
-			d.recent.menu.SetEnabled(lately && !covered)
 		}
 		badge(d.win, s.Waiting)
 	})
@@ -289,7 +282,6 @@ func (d *desktop) askQuit(wait time.Duration) {
 	case <-d.took: // an answer that came too late, to a question before this one
 	default:
 	}
-	d.dropFolder() // what the page asks would stand under it
 	d.tell(commandScript([]byte(quitCommand)))
 	select {
 	case <-d.took:

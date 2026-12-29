@@ -23,7 +23,6 @@ import { openOutside } from '@/lib/outside'
 import { turns } from '@/lib/terminal-turns'
 import { TerminalStream, type StreamState, type TerminalInfo } from '@/lib/terminals'
 import { useDroppedPaths } from '@/lib/use-dropped-paths'
-import { onSystemMode } from '@/theme/theme'
 import { platform } from '@/workbench/keys'
 import { PointMenu } from '@/workbench/PieceMenu'
 import { takesTyped } from '@/workbench/type-ahead'
@@ -279,11 +278,6 @@ export function TerminalView({
     }
     element.addEventListener('mousedown', pressed, true)
     element.addEventListener('mouseup', pressed, true)
-    // Two fingers that pinch come as a wheel with Ctrl, and scroll nothing: xterm would send a program the arrow keys for it.
-    const pinched = (event: WheelEvent) => {
-      if (event.ctrlKey && term.modes.mouseTrackingMode === 'none') event.stopPropagation()
-    }
-    element.addEventListener('wheel', pinched, true)
 
     // The theme: glass changes a shade between dark and light.
     const retheme = () => {
@@ -291,7 +285,8 @@ export function TerminalView({
     }
     const themes = new MutationObserver(retheme)
     themes.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-palette-rev'] })
-    const unwatch = onSystemMode(retheme)
+    const scheme = window.matchMedia?.('(prefers-color-scheme: light)')
+    scheme?.addEventListener('change', retheme)
 
     // What is selected has a quieter shade while the keys are elsewhere, as in the terminal's own menu. When they come
     // back, xterm draws no line again but the cursor's, and the words would keep it.
@@ -309,8 +304,7 @@ export function TerminalView({
       element.removeEventListener('focusin', shaded)
       element.removeEventListener('mousedown', pressed, true)
       element.removeEventListener('mouseup', pressed, true)
-      element.removeEventListener('wheel', pinched, true)
-      unwatch()
+      scheme?.removeEventListener('change', retheme)
       themes.disconnect()
       leaveSight()
       leaveBox()
