@@ -1,0 +1,656 @@
+332238189	fix(dash): keep the app's token away from other servers on 127.0.0.1
+1fa8efefb	fix(dash): the app opens in Chrome for a person whose folder has other letters
+7063cdffc	fix(design): the first page says what is true in a folder without git too
+537ab0930	fix(dash): Architecture says why there is no map as GitHub and CI do
+52606b4d3	fix(speak): cutting a line that says nothing leaves the clipboard alone
+42054f186	fix(dash): the Dock lists every project of late on macOS 15 too
+2ce8a979e	fix(dash): the page of a project with no run says so once
+94f906978	fix(dash): a question that closes by itself does not grow for its last moment
+789c1b964	fix(dash): a Mac shows the window before its first page has come
+df7cf58e1	fix(dash): a computer that can have no icon says so, and not with an error
+f2988343d	fix(dash): a page that ended by itself comes back, and not for ever
+6c65f1d15	fix(dash): the window that is open comes forward as it was left
+21644d1f7	perf(dash): each page opens at once the first time
+dd24b7bff	fix(dash): a Forge kept in the Dock is found where it has moved to
+eb2a543d8	fix(dash): two keys are named by the words that show on them
+4ca4bcf34	fix(speak): the menu copies what the keys copy, and nothing of an empty line
+95e822998	fix(model): the colour that one drags for a thing without a material is kept
+7d7704692	fix(dash): the tests of the icon on Windows, by what the shell and the paths there are like
+3dce9915e	fix(dash): keys of 24 px, and names and headings that a screen reader needs
+c23b614e1	fix(dash): the page that a person is at has the last word on what is open
+09195b652	fix(dash): a section takes less room only once the pointer has left
+a250ba738	fix(dash): a chat has the keyboard in its field, and Plan it once the goal is there
+e03021851	fix(dash): the keyboard has a place from the start of the app
+8a78c7d36	fix(imagine): a project whose folder is gone keeps no look
+246f6b0c0	fix(model): the smoke of the rocket's launch begins at the start of the movement
+c64ccce99	fix(dash): the key to what waits for you knows a run that stopped, as Home does
+89b21f497	fix(dash): only a command that is there counts as the command's line
+1caf7fb6d	fix(imagine): a look is saved once it has a name and its words
+252cf7705	fix(dash): a file that cannot be read is not copied
+ef83db53c	fix(svg-studio): the colour picker of an app's icons opens
+749818d68	fix(dash): the pane and the session of a task stand still as its agents come and go
+d43461882	fix(dash): what one is about to press stays where it is while agents work
+b2d3d2b41	fix(design): two quick presses of a tile are no double click on the canvas
+6f8b3033b	fix(dash): small things seen with all extensions side by side
+70ad8365b	fix(dash): what has no room in a line is left out whole
+0d37f74a8	fix(dash): the fields of one form are of one height
+c227d877c	fix(dash): code in a sentence shows on any ground
+a53bf7a8e	fix(dash): a section that reads keeps its room and says so
+f534ee452	fix(dash): the critical path is there with the rest of a run's details
+761de6806	fix(dash): a section that comes late stands below the others on another run too
+64f1a34fa	fix(dash): the chat of an extension has room from the start for what its page says
+1840f74dc	fix(dash): the tabs of a page stay where they are while the number on one comes
+1493fce82	fix(dash): SVG Studio says how many drawings there are, not the first figure of it
+cff05ae34	fix(dash): a quiet command that its shell starts late is seen as running
+9968f1ab1	fix(dash): what extensions show on a page stays where it is while the page loads
+b9a14bc56	fix: the agent of an extension's chat reads only the project with Codex too
+5763ac055	fix(dash): every row that can be pressed answers to the pointer
+6040d4d6f	fix(dash): the keys that an extension adds to a row lie over none of its words
+1219aeb43	fix(dash): a tip of several lines is as wide as its longest one
+7a033173f	fix(dash): a triage with something to decide has the lamp of what waits for a person
+e90777513	fix(dash): the key of a result on Home covers none of its words
+3ba714809	fix(dash): cells out of a table go into the chat as words
+92edd62e1	fix(dash): the rows of a sidebar stand under the heading they belong to
+137f4ae28	fix(dash): the key of a column never lies over its name
+2c06eca3c	fix(dash): a tip says its thing once, and in full
+a550ba646	fix(dash): a panel out of a narrow column has room in a window of its own
+e4dc93a59	fix(design): a box around things on a board has whole places in Firefox too
+96b4d0366	fix(dash): what a page of an extension gives the focus to has the keys once the person is there
+cc9ce80b5	fix(dash): in Firefox and WebKit a page gets nothing by taking the keyboard by itself
+6b3de04db	fix(dash): the app's own script is the first of an extension's page, however it begins
+02e3d60a2	fix(dash): the page shows at once in WebKit again
+0e351e44e	fix(dash): nothing at the top moves as an AI begins to work in an extension
+e7148f9f7	fix(dash): the top of a page can be read in a narrow window
+2247ac664	fix(dash): lengths and rules go with the interface size in every engine
+86b323047	fix(dash): a file dropped on forge's window has arrived for its program too
+27a06b439	fix(dash): dropped files and pasted pictures reach a page in forge's window on Linux
+6208dba6f	fix(dash): a drag that begins in forge's window brings no file on Linux
+f89355335	fix(dash): a box for words shows a scroll bar only when it is full
+9e6eb1ce3	fix(dash): the starter app and the examples keep to what was asked last
+1f19847af	fix(dash): a page that is busy as one leaves it writes what was typed last
+e002d68d6	fix(dash): the boxes of extensions grow with their words in every window
+1bdeeca1c	fix(dash): a last look at running work: plans of one goal, notices, times, folders
+9fedb228a	fix(dash): the first press in a page that just opened counts at once in every browser
+200243da3	fix(dash): an extension's thread may load its own files in Firefox
+4d6240d1d	fix(dash): underlines and scroll bars in the WebKit of macOS 15
+2add5e85d	fix(dash): the letter under the pointer in an older WebKit
+841dac16b	fix(dash): SVG Studio keeps what one says on the pages that make drawings
+9153a03d3	fix(dash): a box for an answer grows with its words in every window
+29e1630a2	fix(dash): menus, panels and drags in place in an older WebKit
+4110ca9bb	fix(dash): a name in Arabic or Hebrew runs from the right in a list, and is cut where it ends
+4fe7aa50a	fix(dash): Arabic and Hebrew run from the right in what is written and answered
+89b351120	fix(dash): a busy app or a computer that slept no longer cuts off what a page writes last
+a295f02a0	fix(dash): in high contrast what is on is told in every extension, and drawings keep their colours
+9d7977ec3	fix(dash): a key that composes a word sends, closes and moves nothing
+44556ce85	fix(dash): what an extension makes is named in any script
+a63120c80	fix(dash): dates are English in the app, whatever language the browser is set to
+325588ce8	fix(dash): the menu for words in Forge's window, on Windows and on a Mac
+ba5706ab1	revert: `#/` as Home, which #519 brings with a run of one task
+2902d80d6	fix(dash): a long list of repositories has a field that finds one
+fee2346e6	fix(dash): the lists over a message fill what is picked too, and a test finds a white row
+f38e2da95	fix(dash): `#/` opens Home without a complaint
+50b45ccf0	fix(dash): what is picked in an extension's list is the filled row in the light too
+a5fc200b6	fix(dash): a run whose model changed nothing says that, not that nothing was needed
+0a342d54f	fix(dash): a run of one task has one notice, in the words of its page
+ef62b61b8	fix(dash): an extension's tab of a run opens on that run's page
+178c5b176	fix(dash): what has a tab of its own comes up there from its picture on a project's page
+ef84b3602	fix(dash): Design brings a step to its end that was cut short, and writes several files at once
+87c22df68	fix(dash): Design looks at a page again once its pictures and typefaces are there
+e8dddfd74	fix(dash): the parts of Home keep their line at the right in WebKit
+635321665	fix(dash): what is picked in a dialog or a menu is filled
+2f0276c7a	fix(dash): a key that comes without its place on the keyboard is known by what it types
+bc65e4ee0	fix(dash): what is dragged in from elsewhere goes into the field under it, and nowhere else
+d8a869587	fix(dash): what is typed for a command stays as it is typed
+1bd6191db	fix(dash): the tabs of several extensions keep their order, whichever goes first
+ed17d1b91	fix(dash): an extension's tabs come back in the order they had
+0bc7ef8b9	fix(dash): Design's check gets past a drawing scaled to nothing, a move of the canvas and an error
+557e2c3db	fix(dash): another colour for a whole board of Design measures no screen
+c7ebc6878	perf(dash): a look through a project's files follows each folder once
+605c45a50	fix(dash): the page of a project whose folder is gone offers no run there
+7bc27c22e	fix(dash): a file of an extension that does not come leaves no empty folder behind
+cfe3b6023	fix(dash): Design checks a long page in small bits, and a change asks only the screens it touches
+c443160f0	fix(dash): who comes back to all boards or all models goes on at the one they left
+81e0d504b	fix(dash): SVG Studio's tools go by the room they have, and stay one row
+685e43d90	fix(dash): a project that is back opens, though the page heard before that it was gone
+045ff30d4	fix(dash): Imagine reads a run's pictures only while somebody looks at them
+ba04ddec3	perf(dash): one look at a project for all that watch it
+ab2356b1a	fix(dash): SVG Studio deletes a drawing in its own tab to the end
+67da6a288	fix(dash): on Linux the window goes dark and light with the desktop, and opens in the right one
+03427b9c6	fix(dash): on Linux the window drags and resizes from the press it was given, and has a desktop's corners
+266a023be	fix(dash): what goes with a message about a run's picture is the picture too
+d1e1f553f	fix(dash): SVG Studio marks a drawing by the name that it has in the end
+1eea73d3b	fix(dash): a model that gets its old name back has the keyboard again
+fbd116a32	fix(dash): the search within the page goes to words that come only later
+35f138f6a	fix(dash): one slow look at a project does not hold up what comes next
+279949ad5	revert(dash): leave the list of repositories on Windows to #509
+b54efa831	fix(dash): New run lists a repository once on Windows
+56d6bf99a	fix(dash): Architecture lists every run of the project
+3da052351	fix(dash): an extension's page has the app's theme from its first picture on
+edfbc3121	fix(dash): on Windows, extensions work in a project as git writes its path
+5a3aec791	fix(dash): what Ember and Quiet write follows the theme
+ac42d023e	fix(dash): what stands in one bar is equally high
+57ffa4ab2	fix(dash): a page opened while the project's folder was away begins once it is back
+9b95ff783	fix(dash): a page without a project has no keys in the header
+09bbedd2d	fix(dash): a page whose project's folder is gone says so once
+90cd48737	fix(dash): the middle button pastes into fields alone, and brings the keyboard
+60913d409	fix(dash): a data server that is back within seconds moves no page
+5736dc315	fix(ui): a folder that was opened is the same project once it is a repository
+a4fa64229	fix(dash): the home folder is no project either where a link leads to it
+0393df65e	fix(dash): what a project without a run says stays where it is while extensions add to its page
+2b2610e95	fix(dash): an extension that comes on again has a new address, and so fresh pages
+90b8d988d	fix(dash): close a terminal's search at Escape from its keys too
+1700a6391	fix(dash): leave Enter to the keys of the search's bar, and close it at the first Escape
+0962442b7	fix(dash): read what the search of a CI log finds in red words too
+c4de2dbf7	fix(dash): draw the replay's handle and three captions in the app's own window
+5886bf500	fix(dash): a key that is switched off says why
+e342323c7	fix(dash): let a mouse's side buttons go back and forward in the app's own window
+141edc025	fix(dash): open the popovers of extensions in the window on a Mac
+31f4cf89d	fix(dash): a yes to an extension's question is a press, and a long name in a select ends in "…"
+1b1028ef6	fix(dash): the studios say in the middle that there is nothing, and a Mac's keys in sentences
+1b510e1a3	fix(dash): the keys of a Mac stand in the order of its menus, chord by chord
+1bfc96511	fix(dash): the drawer's key knows its place before the drawer has shown
+70b25477d	fix(dash): in its own window the app names its short keys, Cmd W ends what is in front
+215a0ae6e	fix(dash): names and outlines go along when a canvas glides
+5311bbfa4	fix(dash): Forge opens from a Mac's Dock, and its title bar grows quiet behind another window
+b50dc2239	fix(dash): a layout from elsewhere opens no document in a project of its author's choice
+6dbffc0dc	fix(dash): a model that fills the view fills it in a page of another shape too
+f5b043865	fix(dash): two extensions side by side on a small screen
+41e862945	fix(dash): the page you press for is the one in use, also from its tab and its keys
+d5d6d6d02	fix(dash): a stopped app is told from another program on its port, and a busy key shows the arrow
+07f452e62	fix(dash): what a walk from the first launch to main found
+22a28d236	fix(dash): after an answer the keys go to the next question
+0273f4038	fix(dash): a new drawing opens, whatever was added right before it
+d9eb06d8c	fix(dash): a menu that ends in a button keeps its order on a phone
+b298ccebd	fix(dash): the drawings on a project's page say where each lies
+d51fddec9	fix(dash): Design's small pictures show the whole of what they are of
+75f73a650	fix(dash): a press on a folded section of both studios is never lost
+19e02322d	fix(dash): a paste that the browser refuses is told by a hollow lamp
+ba567ad86	fix(dash): what the joined branches say of a split task and of a notice
+f0892e53a	fix(dash): both studios say it plainly, and short pages stand in the middle of their covers
+a27e6e98c	fix(dash): the page somebody presses in is the one in use, and has the keyboard
+f6f78cfca	fix(dash): thin lines are equally thin everywhere
+b17729ee9	fix(dash): the key that asks for a model is named by what it says
+a54a42c9f	fix(dash): the keys stay in a form when a model is picked in it
+945da55f0	fix(dash): a question of the app goes when the person goes back
+d044885de	fix(dash): what is open over an extension's page keeps the keyboard
+745e0ba41	fix(dash): the colour picker shows the colours of a folder whole
+6f2422be6	fix(dash): a task whose parts start is told by its parts at once
+66ee744a8	fix(dash): pictures of one name pasted into a board right after each other are all kept
+7ecccd081	fix(dash): what waits its turn among the steps may read them again
+c17d10dbe	fix(dash): the second of two quick pastes or copies gets the next name
+844f1ea0a	fix(dash): CI says a state with a capital where it stands by itself
+dd10ab005	fix(dash): the pages of extensions are sharp on a screen at 125%
+cb68f2218	fix(dash): the lamps of the extensions mean what they mean in the app
+b4516719c	fix(dash): no step is lost to Undo when two pages write at once, and points that meet are one
+40f3cdd15	fix(dash): an extension that is turned off ends at once
+69af85806	fix(dash): a page stands still while work goes on beside it
+947811f9d	fix(dash): a run that changed nothing says so, and parts at work are counted
+ff667c427	fix(dash): on Windows a stopped command takes along what it started, and nothing else
+f625c8b17	fix(dash): the starter app loses no text that an AI wrote while somebody typed
+1b0491a39	fix(dash): an amber lamp says that something is at work, and nothing else
+adabfa247	fix(dash): an AI's pictures are written where the window knows no WebP
+63f9079f7	fix(dash): Speak is heard from the middle of a line in the app's own window on Linux
+fa1d43003	fix(dash): findings have the room in the table that they take
+4314d51e2	fix(dash): a component outlives its frame in Design, and a phone's page is one that a designer would make
+0c3419997	fix(dash): Speak reads the question of a split task's part
+c09c9a99f	fix(dash): Architecture leads a page of Django to the one below the same kind of folder
+4ab213e36	fix(dash): a row says a thing once
+3ff35033f	fix(dash): runs as blocks have one edge each, and every card in the app looks alike
+193a39f0a	fix(dash): Architecture has room for its tools in a small window, and says how one part uses another
+4b1eacc8d	fix(dash): a pane that comes back goes to its top in the app's own window too
+02f8cca9e	fix(dash): a drag marks no words in the app's own window either
+63b0210c0	fix(dash): the sidebar always shows where one is, and its filter looks into folded groups
+91659ce77	fix(dash): the key that sends a chat message is round, and the titles of an extension's menu stand in a line
+fccc3acd3	fix(dash): a finding without a severity is counted and shown, and one P1 comes before ten P2
+505f44684	fix(dash): a page that is left in the middle of its start tells of no error
+1f5c7f7be	fix(dash): A and M work all over a failed run in CI, and its log takes the arrows
+91c502a65	fix(dash): GitHub's list, menus and forms hold in odd moments
+0fd0994b4	fix(dash): an extension has what was copied only when somebody pastes it
+5151474c0	fix(dash): large numbers are whole in the lists of runs and in the table of tasks
+7df0c9e9f	fix(dash): in a text of an extension the app's keys work, and Tab stops there
+a7df78391	fix(dash): Model says when the app could not look through all of a project
+185e3b64d	fix(brief): a task that a brief adds to a run at work is added again
+779ef842a	fix(dash): the programs of an extension answer in English on every computer
+6865b762d	fix(dash): Model draws one small picture at a time, whatever changes meanwhile
+4ede69a65	fix(dash): no word gets out of an extension's page past the hosts on its card
+424374ecb	fix(dash): Architecture writes to the project that its map is of
+9f27b8f3f	fix(dash): on Windows a stopped command takes along all that it started
+861b8cf8b	fix(dash): the keys stay where the person is, and out of an extension's page that nobody sees
+edd315868	fix(chat): hold the agent of an extension's chat to reading
+6eb655f01	fix(dash): what an extension has begun to write is written, in the project it was begun in
+c0a283636	fix(dash): Architecture knows a folder without a repository in every language of git
+fc7de7c69	fix(dash): Architecture follows an import of a folder by dots alone
+71199ecba	fix(dash): Architecture's tools say it when nothing is committed yet
+b9ae35f98	fix(dash): the bullets of a list in a chat stay as they are when its words are marked
+63976477b	fix(dash): the whole gap between panels is their edge, and what one marks stays in its panel
+faa81f2f0	fix(dash): Architecture reads a project the same however git is set up
+21f721260	fix(dash): what is selected in a terminal has one shade once its menu has closed
+48fe4fdf1	fix(dash): the notice of an app that is gone has the look and the words of the app's questions
+38684c165	fix(dash): Architecture draws many bows in 3D thinner and fainter
+155ba481d	fix(dash): a slow answer of forge's no longer holds up the whole app
+61f2a53a5	fix(dash): Design takes back what its files do not get, and a failed write says why
+169dd042a	fix(dash): Architecture's flags keep off other names, and a test's last timer goes with it
+d4c5ff862	fix(dash): Model says how old a model is, and its first page stands in the middle
+470217da8	fix(dash): Architecture's names keep off the cards, and stay whole at the edge
+e4262f970	fix(dash): Imagine leaves its person where they went after Draw
+407a96d01	fix(dash): SVG Studio stays on the drawing of a run that you came for
+b05b7f692	fix(dash): a panel keeps its tab's name as it is dragged, and what hangs on the pointer covers no words
+d23cc5a81	fix(dash): in the app's own window the press after a drag counts, and a drag that nothing took ends
+32ce5b7cc	fix(ui): the run map stands beside its keys, not partly under them
+e3baf1a48	fix(dash): what is too large is told to a sender that still writes
+3f6056f7f	fix(dash): Architecture goes to several picked parts again, and three smaller things
+3a212502c	fix(dash): what two write at the same moment is kept by Speak and Imagine
+2507f824d	fix(dash): the page of an extension that is off keeps its name and icon
+d6c26564a	fix(dash): a command is in the log before its end is seen
+b15017641	fix(dash): a window that comes to the front is no press in its panel
+66c44cb5c	fix(dash): Architecture holds what one looks at while its map stands up
+b6128b385	fix(dash): Imagine says how much of the graphics card it really takes
+075ba0830	fix(dash): SVG Studio says nothing of checks where there is no drawing
+8b8b6eed9	fix(dash): Speak lists the licences and the like of a project last
+f8759ad90	fix(dash): an extension opens also when what it kept from the last time does not read
+2d994d4fd	fix(dash): a project that is slow to look through is not shown as empty
+b6989464b	fix(dash): an extension can save a text of any length as a file
+564b89f7c	fix(dash): an extension's panel in a window of its own keeps the keyboard
+498e8795a	fix(dash): Model keeps what two change at the same moment, and says why a file does not read
+2329cf8d5	fix(dash): a path or an address longer than its line goes on after a slash
+1a839f90d	fix(dash): SVG Studio copies a drawing as it is now, right after a change or an undo too
+111796c14	fix(dash): commands keep their words whole, and in a narrow table a task's name comes before its title
+1debe8d8a	fix(dash): SVG Studio copies a drawing as it is, right after a change too
+7ef59ed3c	fix(dash): SVG Studio copies a drawing as it is now, also right after a change or an undo
+ff9367925	fix(dash): where forge's answers take seconds, the next page no longer waits behind the pages one has left
+2be7e4558	fix(dash): the browser's own keys work on an extension's page, and Back in forge's own window
+55f7fbbd3	fix(dash): Changes says that no file changed, and a command's line is broken between words
+add72b652	fix(dash): the note of a run that stopped at a review of several tasks says why
+37d018fce	fix(dash): panels that follow the same answer share each read of it
+a6da0cb46	fix(dash): the app's questions have their keys in one order, and the words of a menu stand in one column
+588d70c0e	fix(dash): the app ends its looks at watched folders when it stops
+a18b597fc	fix(dash): fields on an extension's page have all their keys, and its own keys work on every keyboard
+8d8ca1451	fix(dash): a command of forge's that is given up no longer holds the list of chats on Windows
+7a14b3ea5	fix(dash): a mark whose extension was still starting comes within seconds
+cf06de590	fix(dash): a new file in a large project shows on an extension's page sooner
+7fd361816	fix(dash): a command of forge's that is given up no longer holds the list of chats on Windows
+1b1bbe6c8	fix(dash): the map of a large project can be saved as SVG
+21e9a8ded	fix(dash): an AI's pictures of the map are cut to what is on them, and names in 3D are written once
+f8e611d93	fix(dash): the shown tab of a dock has its tile wherever it stands in its row
+fa25c3dfc	fix(dash): a page that has only just loaded takes no keys from a question
+0a0b7a4d5	fix(dash): a run counts what its final review found, and says what that review only suspects
+21bde95d9	fix(dash): a question that a page asks as one comes to it keeps the keys
+659db0793	fix(dash): a table in a narrow panel shows its last column whole, and a page's name stands once in the header
+5ea86e8fe	fix(dash): a question that a page asks as one comes to it keeps the keys
+81d08ba02	fix(dash): the Review column of All runs says its word in full, and a plan that is gone has a heading
+825cca2e2	fix(dash): Model marks a closed group too when something in it was changed, and shows all of a note
+6d264e90e	fix(dash): what two windows write in GitHub and CI in the same moment is all kept
+8b529b9a9	fix(dash): Architecture's keys work on keyboards with other letters, and it says less while it begins
+49db4b5b5	fix(dash): an extension's page that crashed or is stuck says so and comes back, and its mistakes in what the app asks are told
+e556da57e	fix(dash): what two write on the architecture at the same moment stays, both of it
+6acb612ee	fix(dash): Model's numbers fit their fields, and their letters have the colours of the handles
+bdcd3e534	perf(dash): Architecture stays quick with large files of a large project open
+6f0b840b8	fix(dash): a slow answer of forge's no longer holds up the whole app
+25a8d9205	fix(dash): a press on one of Model's cards counts also when its picture comes meanwhile
+08535ce0d	fix(dash): the run map, the change log and a diff say "try" and "second review"
+5e7292596	fix(dash): a finding's state says Second review in full
+3257e881b	fix(dash): the Library, Projects and Settings say try and second review, as a run does
+ff96f8fa8	fix(dash): Model works without WebGL again, but for its picture
+fe6105689	fix(dash): a run of two tasks says "both", and a refused command ends its sentence
+2d68b1e04	fix(dash): Architecture says who uses what a class has over its children too
+83dc92967	fix(dash): Undo says above and below for a panel that went there
+e4125a213	fix(dash): a page that does not show a terminal leaves its size alone
+4bd366893	fix(dash): Model's page answers while the graphics card makes the programs of its small pictures
+7541a7a3c	fix(dash): a panel closed by its own cross does not leave the keyboard on nothing
+2f9a8ac7b	perf(dash): Architecture's walkthroughs take half the time on large projects
+af5f9ee9b	fix(dash): an AI hears at once that a page's answer to its tool call cannot be taken
+128cb5180	fix(dash): no value of an extension's page stops the window, and one that cannot be sent ends its own call alone
+893038b45	fix(dash): a task's row and a plan's bar show their command, not its first letters
+31549162f	fix(dash): Model's small pictures come in half the time: each no longer has the graphics card make its programs anew
+5f2b49636	fix(dash): the list of keys of every extension is no longer empty in the app's own window on a Mac and on Linux
+54afc37a5	fix(dash): Model's check measures the gap between round things that are far apart in a moment
+e6a9198b0	fix(dash): Architecture says who uses a function over interfaces too, and leads Rust's modules right
+3ee7b0ffc	fix(dash): what an extension asks as it is turned off is no error in its page
+27906e948	fix(dash): an extension that is moved to a window of its own has the keyboard there
+5f6924a1a	fix(dash): in the first launch, Enter waits while Scan again looks
+390cca6df	fix(dash): a hand on Model's view never waits for a heap of pictures on a slow graphics card
+a023ea187	fix(dash): the keyboard never goes from Discard changes to Delete
+6145c709c	fix(dash): a key that is held does not press its way down a list
+2b7aabd0c	fix(dash): the marketplace keeps its cards while it reads the index again
+1ba59a28e	fix(dash): the keyboard stays where one works, also when the key that had it goes
+e364c0bbb	fix(dash): a click on an extension draws no keyboard ring round its page
+a01d1d3d7	fix(dash): Model's first page has the ground of every other page
+d3382ec05	fix(dash): a press in an extension's page is not lost while another one comes or goes
+6d9cc900e	fix(dash): many calls of extensions at once no longer wait for one another
+712e96f73	fix(dash): what a press changes on GitHub's and CI's page is drawn in the same turn as its click
+2f538fe72	fix(dash): what is new in Model fits where the view will be, not where it is on its way
+9cad16e30	fix(dash): the keyboard's ring lies around the box a table is seen through
+526c2f68f	fix(dash): an extension's page about a run is named and opened as one
+10ef90c1f	fix(dash): Model's first question has a field as wide as the starters below it
+cbd3db8c5	fix(dash): a table's filter fields stand with its headings, not against their rule
+ae9ecd1aa	fix(dash): a board comes back where it was left in a window of any size
+28fe4e1a0	fix(dash): the keys go to Close after the dry run of something that removes, and when nothing more can run
+9cd3cfedf	fix(dash): no dot of a far colour stands alone in Model's pictures that move
+9bed76f0c	fix(dash): the captions the other branches brought begin with a capital too
+2d7892517	fix(dash): no "See its changes" of a try that changed nothing, and a name that is not cut
+c7f413071	fix(dash): a run just started reads as running, and a dialog goes once its change shows
+d862967e3	fix(dash): no key acts on a panel in a region that is closed
+c043ff37e	fix(dash): captions, states and choices that stand by themselves begin with a capital
+0dc15b728	fix(dash): a side pane comes home from its own window open, not as an empty strip
+422405d2a	fix(dash): Imagine's own model loads in the app
+bf25e25cb	fix(dash): a maximised panel has the whole page, docks included
+317defba0	fix(dash): a notice names the page that shows, not its address
+786ebaf74	fix(dash): a press on GitHub's or CI's page counts while a new list comes in
+bc08cf7e6	fix(dash): what is open in Architecture follows the files when they are read again
+f1e47062d	fix(dash): one shared line for what is being read, and for what cannot be
+ad7b6260b	fix(dash): Shift and Tab in the app's own window on Linux
+20b3b6891	fix(dash): Measure again shows that it measures, and then the new numbers
+e525d8fc3	fix(dash): Architecture's flows go behind the cards they pass, and the last thing asked for comes
+4204fd271	fix(dash): what an extension says by itself is heard in every window
+e532e74af	fix(dash): an extension's files load whatever their names hold
+2a3f0490e	fix(dash): in Model a Mac's mouse wheel comes nearer, not round
+e7104776d	fix(dash): SVG Studio's wall has a new file as soon as one comes to it
+25fa988c1	fix(dash): a repository's own extension shares nothing with another one of the same id
+b778083ad	fix(dash): Model's view has exactly the dots of the screen
+f1e384f43	fix(dash): what an extension draws on a canvas is sharp in Safari's engine
+18a1050e3	fix(dash): no ring of the keyboard after a click in Safari's engine
+271677b25	fix(dash): Architecture's marks sit in the middle of their boxes in WebKit too
+4894b272f	fix(dash): Model opens at once, and works in the app's own window
+da659f9b8	fix(dash): a command that makes a plan is done only once its plan is known
+51e37d675	fix(dash): a command to copy is shown in full in a narrow pane
+41cb78a8c	fix(dash): Escape leaves a line of memory, and the keys stay where they were
+f5919fd3b	fix(dash): a colour changed for dark alone leaves the light page as it was
+e471abaf6	fix(dash): Architecture keeps what it read among files of its own, not in its small store
+91a514547	fix(dash): Speak is heard in Safari and in forge's own window
+8799e19f2	fix(dash): a line of a script stays on the page when it is moved
+592dd4ccd	fix(dash): what a change or an issue on GitHub hides shows, and goes no further
+75423f4d8	fix(dash): Ctrl and a press on a Mac, and a press beside what is picked
+ef1edde7b	fix(dash): what extensions say of a run stands on its page again
+a5c1efb99	fix(dash): a finished run counts all its tasks, and its changes show where its repository has moved
+5b7960475	fix(dash): New run offers every project the app knows
+822500a85	fix(dash): an extension that asks for a run gets what holds now
+f5993f785	fix(dash): one filter in the sidebar of Runs, one bright key among ended terminals
+c175cc5e1	fix(dash): the keys follow to another tab of the same page
+083602eea	fix(dash): Imagine says that nothing can draw yet, and small keys hold their words in the middle
+dd398b2a4	fix(dash): a watched folder rests while no page shows the extension that watches it
+0046fbdc8	fix(dash): a drawing closed before it is looked over, and browser steps that wait for a slow screen
+0d18aad84	fix(dash): where a window draws slowly, its terminals read more in each frame
+32cb96d9f	fix(dash): a page that shows a terminal behind a tab is sent no more than it draws
+044261b32	fix(dash): GitHub and CI say in plain words what is not there any more, and lead back
+4949e7800	fix(dash): less motion starts no transition at all
+110b77a55	fix(dash): the palette shows an extension's own icon beside its commands
+024585419	fix(dash): GitHub changes a pull request with every gh, and asks again while GitHub works something out
+75fc5e3b2	fix(dash): Design and SVG Studio say at once which board or drawing is open
+20cdd5eb6	fix(dash): Imagine has a picture on the wall as soon as its drawing ends
+3523d690b	fix(dash): undo in Speak is for the script and the project it was pressed in
+903cc06cb	fix(dash): a line of a script stays on the page when it is moved
+79eb1b0bd	fix(dash): the docks have their size back when a small window is large again
+dde554783	fix(dash): the words of a line stand in its middle, in the app and in extensions' pages
+0ee474c1f	fix(dash): a panel from a saved arrangement is kept as one that was just added
+535049ed2	perf(dash): Model's view is quick on a computer without a graphics card
+318e0faab	fix(dash): a program that is busy draws again for a page that was reloaded
+7a9612804	perf(dash): dates are written by one formatter
+0085e00ec	fix(dash): a saved arrangement does not say what draws a tab
+45d113160	fix(dash): the terminals of a window are drawn in turns
+691ca1e1c	fix(dash): a click on a link in a terminal says how it opens
+2e9ba8ff3	fix(dash): Design puts a new thing into the box that holds the page's things
+4c2a5b48e	fix(dash): the map's names follow the states, and a decision stands before the retry policy's stop
+bfbed2cc8	fix(dash): GitHub's merge box goes by the rules of the branch that takes the pull request
+13ad765f0	fix(dash): a tab that shows a terminal's name alone does not cut it
+96a9e3e30	fix(dash): a run says itself to a screen reader when it asks, stops or ends
+a1098f21c	fix(dash): names, numbers and links on Architecture's map keep out of each other's way
+8bbd41de3	fix(dash): what forge refuses is said in its own sentence, and a kept message is not forgotten
+c9cef031c	fix(dash): what one types while a terminal opens goes into it
+f42ef8247	fix(dash): a key held down opens one terminal, and closes one panel
+359c2af24	fix(dash): Speak takes each press of Delete and undo in its turn
+06480ed5e	fix(dash): a plan that waits for you looks the same in every list
+57b86057c	fix(dash): GitHub says that nothing waits for you only once all of it was read
+c319fffb5	fix(dash): an extension's page takes the keys when it opens, and a message says which picture shows what
+d11131093	fix(dash): the page header stays one row in any window
+c063f5de9	fix(dash): CI says what it knows, what it could not read, and why GitHub refused
+28104ac10	fix(dash): GitHub keeps what you write until it is sent, and shows long names whole
+5d32b5ebf	fix(dash): Design and SVG Studio by hand in the app's own window
+4d2939f29	fix(dash): the keyboard keeps its place in Model, and what hand-trying found
+30da64dfc	fix(dash): the name of a terminal is whole in its tab, however short
+fca15f299	fix(dash): a long chat is not drawn anew for every key
+e6ab0abab	fix(dash): Ctrl A marks the panel one is in, not the whole window
+034ea4df1	fix(dash): a dialog takes the keys as it opens, and gives them back as it closes
+fdd6ddc91	fix(dash): Imagine takes each press of undo, redo and Delete in its turn
+6546f6c7b	fix(dash): every drawing lies on the ground that shows all of it, and pieces stand in whole rows
+98128c8f9	fix(dash): Design opens in the app's own window on macOS and Linux
+529d192a7	fix(dash): Design opens in the app's own window on macOS and Linux
+9e9aebbeb	fix(dash): a repository's own keys wait for the list of repositories
+aefa7bbe3	fix(dash): Design's keys undo and redo quickly
+71138903e	fix(dash): the app's own window on macOS and Linux draws extensions' pages and the detail pane's tabs whole
+0730d8800	fix(dash): four slips in the Library and in a theme's editor
+17e8e538f	fix(dash): Triage names its findings again, and a plan it proposes can be opened and started
+3bf3e97ec	fix(dash): SVG Studio's tools say what is no colour, and Android gets its gradients
+b355746c6	fix(dash): a typed folder is looked at before a goal is planned in it
+707869567	fix(dash): a chat shows every line its model said while it writes
+623db66aa	fix(dash): Tab from an extension's page goes past a closed drawer and detail pane
+d7012d34b	fix(dash): Imagine asks again what was asked before its unseen page was there
+05d60db16	fix(dash): in the palette a setting gives way to a command or a task found as well
+0342593fc	fix(dash): an undo key that is held ends when it is let go
+9a2665351	fix(dash): what a person stopped is not drawn as broken
+ba5dad083	fix(dash): SVG Studio writes over a text of several parts without losing the room between them
+c862448ed	fix(dash): a task that starts again stays in view, and its try at work counts
+0f6df93f5	fix(dash): a run tells the time it worked, and that it is paused or stopping
+bee009ce8	fix(dash): a page's tab dropped on the edge of the page goes along that edge
+fc9ec0d35	fix(dash): SVG Studio's points tool and pen do what a hand means
+b99de14c0	fix(dash): a terminal dropped on the edge of the page goes along that edge
+cda2c9e26	fix(dash): a drop on the edge of the page is undone whole
+11cd2b2fb	fix(dash): an extension reaches no dot file by another name
+4128c7588	fix(dash): SVG Studio joins groups as shapes, and closes what comes out
+1307a977f	fix(dash): after a drag what one types goes to the terminal
+7bcff4bcf	fix(dash): what two windows did at the same moment can all be taken back and done again
+065d78649	fix(dash): an agent or a profile deleted elsewhere keeps what you wrote of it
+b5054b8d6	fix(ui): a checkout says the branch it is on now
+82eab42a5	fix(config): the policy check of a profile can be called with two arguments again
+c408e2acb	fix(models): one harness that cannot answer keeps nobody else's list from being read
+385e0d0b2	fix(dash): what gets lost while the computer's network changes is asked for again
+7380e5bee	fix(dash): a tile that goes beside another one can be undone
+b3d183990	fix(dash): a tile dragged by its head says its own name
+5a4e9bff9	fix(dash): starting all terminals again gives no keys away, and a locked page says why a key does nothing
+7a76ab708	fix(dash): pages of an extension that write at the same moment keep what the others wrote
+bcfa60ad8	fix(dash): what the app's own window shows and Chrome does not: found words covered, tabs that creep back
+bdda9b15f	fix(dash): a terminal resized just as its shell draws the prompt keeps its new size
+a5a3200ac	fix(dash): GitHub and CI still tell in high contrast what they tell by a fill
+1228e3e90	fix(dash): what a terminal or an editor changed shows when one comes back to it
+d37cd7229	fix(dash): SVG Studio leaves copies, animations and gradients as they look
+86c2a498c	fix(dash): long tables show their first column
+4ec309fab	fix(dash): the words on fields still empty lead to the first of them
+3f707de0d	fix(dash): what AIs read of GitHub and CI stays short where there is much
+e1e2e0bc5	fix(dash): sixteen terminals: names whole in crowded tabs, one plain notice at the limit, slim scroll bars
+91949999a	fix(dash): what comes into Model lands where it is let go of, and drawings that cross are solid
+f52032558	fix(dash): groups of a table stand apart by room, and a fact's name beside its first line
+6b7e07535	fix(dash): what the pointer is over in light themes, and what is on in high contrast
+ecb9a2556	fix(dash): GitHub and CI offer what the person may do, and say why not more
+2bf19c994	fix(dash): an extension that tells of everything fills neither the page nor the bell
+9b181663d	fix(dash): the keyboard through an extension's page, and what two windows note
+3291222b8	fix(dash): what is closed has no keys, so nothing typed goes to a terminal out of sight
+c6f84e4b7	fix(dash): the desk comes in whole, at the place where it was left
+043f63d0f	fix(dash): Speak leaves you where you went, and lists what there is to listen to
+c43b40857	fix(dash): SVG Studio keeps a change made during a write, and undo takes back lines close together
+5d91c5c2b	fix(dash): GitHub and CI without an answer, and by keys only
+17a1b6db0	fix(dash): the first launch and the page of a missing forge fit half a small screen
+6555adcfb	fix(dash): Undo of a deleted default profile makes it the default again
+fd91678fe	fix(dash): an answer of another shape no longer stops a panel or the window
+466e25b78	fix(dash): Design's keys undo and redo quickly, and the index says how one stands
+3db954fdd	fix(dash): Add panel shows which panel is marked
+f277c3256	fix(dash): a failed check shows its log while the others still run, at any size
+8343ebc6f	fix(dash): GitHub and CI say in one quiet line what could not be read
+4ba38178f	fix(ui): work merged by hand is seen where the app looked for it, and a merge's retry has its session
+5e2d12e17	fix(dash): half a screen is enough for the page
+f4941eae0	fix(dash): the panes of the Library and of Projects begin with a heading of the second level
+c320067b4	perf(dash): the kit's gliding tile is placed once the page is laid out
+b9e7dbc7d	fix(dash): an extension's keys come under a pointer that rests on the row
+5de2ad1fa	fix(dash): the keys follow the person, and two windows keep to themselves
+b0f733028	fix(dash): a heading on every page, and closed docks out of Tab's way
+7f2b998e5	fix(dash): a narrow composer keeps the model's chip clear of the send key
+87b15da71	fix(dash): CI in narrow windows, light themes and with very long lines
+c18329700	fix(dash): themes deleted because they cannot be read can be had back
+73fafc98c	fix(dash): the first seconds after a command are read more often
+683158d7c	fix(design): a board that was asked for and is not there says so
+808d21f03	fix(design): each link, label and button's words can be picked and written on their own
+361f6d71f	fix(dash): a page of an extension still decides where its lamp stands
+d2426c42f	fix(dash): extensions' slow calls leave the app's own requests alone
+0c3f42b3e	fix(dash): an app that stops ends what its extensions run
+cec0aca93	fix(dash): a profile whose models' harness is missing no longer looks as if it ran here
+70be3bf18	fix(dash): an install says when npm or Homebrew is missing, and a read-only app shows its command
+38d1e8a85	fix(dash): the keyboard's ring is two pixels everywhere, the map's keys too
+35d12a5ac	fix(dash): the notice that the app stopped stays on the page
+5b547d36f	fix(dash): the app starts whatever became of its own files
+ed0b0b2b1	fix(dash): what changed several places near one another is undone, and redone
+672f793c2	fix(dash): boxes and blocks join in a terminal
+b8f140893	fix(dash): on Windows a file is written though another program looks at it
+4c5c3af96	fix(github): failures say what helps, and large repositories find it all
+d43ef9ad2	fix(dash): an app that does not answer is not left running unknown
+e7d14d22b	fix(design): what goes to another page, or becomes a component, keeps its whole look
+c00e56f93	fix(dash): a settings file that cannot be read is not taken for an empty one
+61fb08e85	fix(dash): forge's settings are checked while typed, and a project says its folder is gone
+d0dda8d14	fix(dash): the page from its sources follows its address
+46248068c	fix(dash): behind a proxy that alone can look up hosts, extensions reach theirs
+1b4f69f8f	fix(dash): the findings' counts agree, and In use can show one harness
+cf88c09bc	fix(dash): a setting that could not be saved says so
+c93b2120c	fix(dash): an extension is checked again only when it changed
+9e93b833b	fix(dash): the pages catch up at once when the data server is back
+c1496ebda	fix(ui): a server started by a program says that it listens before it reads the runs
+3ff0abf24	fix(dash): a picture becomes one of its folder's icons also when that is known late
+16ad9f9ff	perf(github): a large change is drawn as you reach it
+99800379a	fix(design): grouping and laying out leave everything where it stands
+a51b431e0	fix(github): any gh opens a pull request, and large ones come in parts
+4e46e9dec	fix(dash): an extension gets the whole of a large diff, log or file
+ea1a735ff	fix(dash): a data server that is ending says how it ended
+e401ae911	fix(dash): what a Copy key is called begins with the words on it
+d0b53d16f	fix(dash): the kit's controls take disabled as a property, and a form keeps its fields apart
+d72cd3ec9	fix(dash): the small model's last file has its hash
+47d66ca7f	fix(dash): GitHub and CI go on saying that a project's folder is gone
+c84e45f99	fix(dash): a late answer leaves a person where they went in SVG Studio and Design
+8269ee244	fix(dash): the app starter loses nothing that is typed while it reads
+8b87f2320	fix(dash): the tracer draws what lies in uneven light, and loses no long edge
+bb210d16d	fix(dash): the trace tool counts the colours that are in the drawing
+31e5be2b7	fix(dash): a busy computer gets the time it needs to answer
+d7af9d6ae	fix(dash): the tracer keeps two near colours that a picture has exactly
+f59da5ce3	fix(dash): app icons take a logo apart only where a name stands beside its mark
+41a7974ca	fix(dash): Attach a drawing says why it has none to show
+107199d01	fix(dash): every page of an extension has the app's thin scroll bars
+7270bdfbe	fix(dash): Alt Shift and an arrow leave out a panel that the detail pane covers whole
+410c1b7b3	fix(dash): an extension's page no longer flashes light, and a key over a diff is about the file one went to
+1dd684451	fix(dash): the words page of SVG Studio opens, and four faults its pass in the browser found
+3a6edba4f	fix(dash): the keys come back to the page from a panel in a window of its own
+9e218e197	fix(dash): Alt Shift and an arrow reaches the detail pane, the drawer and the sidebar
+429f179aa	fix(dash): the goals to start from again keep their titles in a small window
+e4f3ae9b2	fix(dash): what an extension did on its own is said in words
+83850a097	fix(dash): three notices at most, and an extension's page that says why it is empty
+9fb0812ea	fix(dash): a hand on Design's or SVG Studio's canvas and an AI at work beside it both keep their change
+ccccd1ff7	fix(dash): a notice that is up moves off a message box that opens under it
+9726ad505	fix(dash): what extensions add to a row stands whole beside its title
+3852816fd	fix(dash): a long model name gives way before its effort, and an attachment's title has room
+b82c677b1	fix(dash): a project that has no memory yet is no mismatch
+eb46f8f01	fix(dash): what somebody types in a field stays while an AI works beside them
+02b0700fc	fix(dash): SVG Studio takes a path apart with every hole it has
+d4a69b3ba	fix(dash): what ends after the person went elsewhere takes them nowhere
+76bb4675e	fix(dash): what was asked before forge's data server runs is asked again once it does
+331a58aaf	fix(dash): Architecture keeps what one is typing when its page is drawn anew
+b23bc2377	fix(dash): scroll bars are thin and in the app's colours, and a page has one
+219468a56	fix(dash): the default profile counts among what is set, and says whose it is
+4956d35a6	fix(dash): a narrow table shows every column it has room for
+5108d6641	fix(dash): a setting stays as it was changed, whatever the app tells meanwhile
+6d47f04a9	fix(dash): a panel alone in its pane opens in a window of its own, and comes back to its place
+9c08eeb7f	fix(dash): a page's header keeps its one row while an AI works in the extension
+e6715a966	fix(dash): every table says which columns it left out, and a column goes by its header
+737f5bb4d	fix(dash): a setting just changed is not undone by what the app told before it had the change
+ee82190e5	fix(ui): what Claude says of itself before its first message is no step
+783282038	fix(dash): a setting just changed is not undone by what the app told before it had the change
+222995813	fix(dash): a tab keeps its name when its panel goes to another group
+a61c9fa81	fix(dash): a chat that has answered says so in its page's header
+a03a73e1c	fix(dash): a tab and a model key are named by what they show
+106292fb9	fix(dash): SVG Studio's panes change also while the canvas waits to be drawn
+741f42e86	fix(dash): menus and floating panels throw a light shadow in the light themes
+8f3ea99df	fix(dash): an extension may copy when its own menu entry, key or command was picked
+6546c01f4	fix(dash): a missing diff says why in words, and a workspace's address names its task
+836f2720a	fix(dash): SVG Studio says lines, turns and decimals where a person would
+db50fe17f	fix(dash): Architecture reads a compose file with Windows line ends as any other
+2f9cd5960	fix(dash): Architecture keeps a file ready where the app does not take it at once
+b26d37837	fix(dash): the app's windows hear each other in every browser
+74a095d71	fix(dash): what a look at every page on a fresh machine showed
+c287886e5	fix(dash): a project has the same lamp wherever it is listed
+3f4b1a79a	fix(dash): a quick hand in the map's search, and a folder called constructor
+12543578a	fix(dash): the model names on Profiles are high enough to press at the usual interface size
+646ccb9c9	fix(dash): Tab gets out of an extension's own page again
+57e277c45	fix(dash): Architecture's roads that lead back up make no loops, and small pictures name every part
+49e0c1875	fix(dash): a narrow window keeps the name of the tab, one status line and a composer in two clean rows
+daee9dc3a	fix(dash): Architecture's legend names the levels the map shows
+6a64a117c	fix(dash): a keyboard reaches every box that scrolls, and a block of code can be copied
+3cd941362	fix(dash): a file dropped beside what takes it no longer opens in the page's place
+c1cd178a8	fix(dash): going from one run to another changes the page once, without emptying it
+75c1c7d52	fix(dash): the tracer of SVG Studio draws what a picture on paper shows, and nothing else
+bb372a0ae	fix(dash): the 3D views fill their panel at any interface size
+0db8d0219	fix(dash): a layer's name field stays while the tree is drawn again
+d95b4c2c0	fix(dash): a side pane keeps the width it was given, and a field has one focus ring
+899d61c78	fix(dash): a model whose download failed never says it still has the file
+489c6b961	fix(dash): Design's check measures a field, not only the label beside it
+ef681d59f	Architecture's pages in small windows keep what one reads, and a run without commits says so (in progress)
+63c7c7c3b	Architecture's page in small windows, all themes and every state (in progress)
+6f77825d9	fix(dash): Design opens the last board on a slow computer too
+fbe3515d2	fix(dash): an extension's page has its state back when the app starts
+d6bed483e	fix(dash): the kit's list of elements counts the pane key
+9188827b0	fix(dash): the extensions pass presses in a frame once the pointer is on it
+908dabafb	fix(dash): a press on an extension's key in the page header leaves the keyboard with its page
+1b5f00546	fix(dash): far out, Design handles frames as wholes and keeps their names apart
+b5a7e47b9	fix(dash): a file dropped beside its target no longer takes an extension's page away
+0c8c69c7d	fix(dash): Design undoes a delete with the same things picked, and more tests
+c8eb5cace	fix(dash): a picture is ready at once, not when the browser is idle
+f9fc249d9	fix(dash): a page gone to just after its tabs changed is not Customized
+c03b84ec7	fix(dash): text picked in an extension's page can be copied with the keys
+8755989ae	fix(dash): a row's marks are asked for again when the rows come back
+943fcc6b4	fix(dash): the panels fill the page from its first frame
+604a8bfd9	fix(dash): a panel in a window of its own has its menus and tips there
+b42bf1662	fix(dash): the bar follows the views and names set in another window
+ec1438378	fix(dash): the move from the old layouts waits until the saved ones can be read
+388ad715c	fix(dash): a terminal that starts late opens on the view it was asked on
+5fc35455d	fix(dash): two extensions with one id each have a page of their own
+8574e6953	fix(dash): picking a task leaves the page, its keys and its hidden panes as they are
+363d43fb1	fix(dash): the detail pane comes back after a narrow window, the next launch too
+2e62afb69	fix(dash): the sidebar's edge stays under the pointer, and a drag is kept once
+59f1ccbb4	fix(dash): a page left as it came gets its new panels, and a deleted view leaves nothing behind
+83208a6c2	fix(dash): Undo brings a closed panel back as it was, names what it undoes, and works from another page
+ebd14af18	fix(dash): a view that follows a run gives back the tasks it hid, and a Reset keeps them
+e532f1bad	fix(dash): Add panel says what it did, and a workspace that is not saved says so
+46ecef058	fix(dash): the breadcrumb's extension link, Ctrl B on Home, and Back's keys on a Mac
+79d02f6ba	fix(dash): an extension's card names the place a panel's home gives it
+62164b493	fix(dash): a run whose final review is out of date is at Review, not Shipped
+ee608aee6	fix(dash): a run's panel opened with no run picked shows All runs, and is not added there
+a94f6dc9a	fix(dash): a panel is where you had scrolled it when you come back to it
+52de4901d	fix(dash): what you are writing is still there when you come back to a page
+0df6d5ceb	fix(dash): a floating panel keeps its size, and its edges can be dragged
+b09fbbab9	fix(dash): the first setup opens the harness you asked to see, and Back works after a typed address
+4b4cb254a	fix(dash): an extension's workspaces and tabs come and go with the extension
+86e0adf84	fix(dash): a panel in its own window is back on its page when the page is
+891f3ca1b	fix(dash): a run's page waits for the run, a project's for the project
+6c89f9713	fix(dash): a task that joins a view leaves the message you are writing alone
+fdc9346c2	fix(dash): a run filter pinned to the bar leaves your own alone
+35494f8e4	fix(dash): opening a run keeps the page it was opened from
+a389ab8b5	fix(dash): list a plan while it is being made
+3b4877fce	fix(dash): New run opens a new goal once its plan has started
+6d27ea66e	fix(dash): a workspace keeps the tab strip of its first group
+a697fb476	fix(dash): duplicating a terminal view with a long name does not freeze the app
+3fb228e4a	fix(dash): New run's message box takes its height once it is shown
+7d9579352	fix(dash): hold a workspace address's run and project to their shapes (Z32)
+32a4b2845	fix(dash): a layout file brings no terminal launch records (Z32)
+090beb6dd	fix(dash): the header's Changed mark uses the warning text colour, which meets contrast in light
+87b72b680	fix(dash): the extensions' tests pass on macOS and Windows; the click gate waits for a frame's click
+60112de3b	fix(dash): workbench keys work in a floating panel
+d49c48d6c	fix(dash): copy through the app when the window refuses the clipboard
+8847ae6cd	fix(dash): a sweep of every panel for readability
+6c07bbb43	fix(dash): the macOS window keeps its close, minimise and zoom buttons
+350ff674f	fix(dash): keys stay 24px at the 90% interface size, and the e2e pass opens a terminal from the launcher
+50e9bd483	fix(dash): forge dash open waits up to 45 s for the app's window, as WebView2's first start took 20 s on a fresh Windows
+bceacf4ea	fix(dash): a Run map too short for its view keys hides them rather than let them cover the panel below (#319)
+1238cce01	fix: forge dash install says plainly when the release carries no app (#299)
+349d350b0	fix(dash): a box of text that scrolls is a Tab stop while it scrolls, so a keyboard reaches it (#312)
+a16488dcb	fix(dash): the page builds on macOS and Windows: no two files differ only in case
+7926b3025	fix(dash): Git Bash gets each argument exactly as it was sent, on Windows (#348)
+ee884d4b7	fix(dash): a focus ring on every control, less motion for the 3D stage, terminals for screen readers (#312)
+6d6fe0eba	fix(dash): security review: the launcher's page opens the app, the data server answers only the app (#348)
+34e57228c	fix(dash): the disk panel's status wraps before it runs under Measure again
+bc2470733	fix: let forge run locate the data home past the dataset independence test (#328)
+0d83db098	fix(dash): harness updates stay in the package's npm prefix; paths under a linked home; row keys pick their harness (#335 #337 #338)
+d91b2b591	fix(dash): one page answers a terminal program's questions (#331)
+a392d095f	fix(dash): resize a terminal through creack/pty, guarded against its close
+86c706c45	fix(dash): `forge dash --help` without the app
